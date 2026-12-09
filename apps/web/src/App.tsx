@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { commands } from '@webcad/document';
-import { docStore, kernel, storage, toast, useApp } from './state/app';
+import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
 import { Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
@@ -11,9 +11,6 @@ import { StatusBar } from './ui/StatusBar';
 import { HelpDialog, RecoveryDialog, Toasts } from './ui/Overlays';
 import { useShortcuts } from './ui/shortcuts';
 
-// Start the storage session exactly once (React StrictMode runs effects twice in development).
-let sessionStart: ReturnType<typeof storage.beginSession> | null = null;
-
 export function App() {
   useShortcuts();
 
@@ -21,31 +18,39 @@ export function App() {
     let cancelled = false;
     (async () => {
       try {
-        sessionStart ??= storage.beginSession();
-        const recovery = await sessionStart;
+        // beginSession is idempotent (React StrictMode runs effects twice in development).
+        const recovery = await storage.beginSession();
         if (cancelled) return;
         if (recovery && recovery.project.rootIds.length > 0) {
           useApp.setState({ recovery });
         } else {
-          // Clean shutdown: reopen the last autosaved project, like a desktop app.
+          // Reopen the last autosaved project, like a desktop app.
           const last = await storage.loadAutosave();
-          if (last && !cancelled && last.project.rootIds.length > 0) {
-            docStore.load(last.project);
-            // Adopt a closed tab's snapshot into this tab's session.
-            if (last.sessionId !== storage.sessionId) void storage.discard(last.sessionId);
-            await kernel.whenIdle();
-            A.fitAll();
+          // Never replace work the user started while storage was loading.
+          if (!last || cancelled || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return;
+          // A closed tab's snapshot is copied into this tab before its original is removed.
+          if (last.sessionId !== storage.sessionId && !(await storage.adopt(last))) {
+            toast('Reopened your last design; its original snapshot was kept because it could not be moved into this tab.', 'warning', 7000);
           }
+          if (docStore.revision !== initialRevision) return;
+          docStore.load(last.project);
+          await kernel.whenIdle();
+          A.fitAll();
         }
       } catch (e) {
         toast(`Local storage unavailable: ${e instanceof Error ? e.message : String(e)}. Autosave is disabled.`, 'warning', 8000);
       }
     })();
     const onHide = () => storage.endSession(docStore.project);
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) void storage.resume();
+    };
     window.addEventListener('pagehide', onHide);
+    window.addEventListener('pageshow', onShow);
     return () => {
       cancelled = true;
       window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('pageshow', onShow);
     };
   }, []);
 

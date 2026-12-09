@@ -17,19 +17,19 @@ const api = {
     // Meshes stay cached in the worker, so they are structured-cloned rather than transferred.
     return evaluator.evaluate(req);
   },
-  exportMeshes(req: ExportRequest): ExportMesh[] {
-    const meshes = evaluator.exportMeshes(req);
+  async exportMeshes(req: ExportRequest): Promise<ExportMesh[]> {
+    const meshes = await evaluator.exportMeshes(req);
     return Comlink.transfer(meshes, meshes.flatMap((m) => [m.positions.buffer, m.indices.buffer]));
   },
   /** Lets a newer edit cancel the evaluation that is running now. */
   supersede(generation: number): void {
     evaluator.supersede(generation);
   },
-  exportStl(req: ExportRequest): { bytes: Uint8Array; objects: number; triangles: number } {
-    const r = evaluator.exportStl(req);
+  async exportStl(req: ExportRequest): Promise<{ bytes: Uint8Array; objects: number; triangles: number }> {
+    const r = await evaluator.exportStl(req);
     return Comlink.transfer(r, [r.bytes.buffer]);
   },
-  resolveFace(q: FaceQuery): ExactFaceHit | null {
+  resolveFace(q: FaceQuery): Promise<ExactFaceHit | null> {
     return evaluator.resolveFace(q);
   },
   async exportStep(req: ExportRequest): Promise<Uint8Array> {

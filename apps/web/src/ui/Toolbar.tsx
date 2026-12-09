@@ -21,7 +21,7 @@ import {
   Ungroup,
   Focus,
 } from 'lucide-react';
-import { topLevelSelection, type Axis, type AlignMode } from '@webcad/document';
+import { isEffectivelyLocked, topLevelSelection, type Axis, type AlignMode } from '@webcad/document';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { MirrorIcon } from './icons';
@@ -76,9 +76,13 @@ export function Toolbar() {
   const dirty = useApp((s) => s.dirty);
   const fileInput = useRef<HTMLInputElement>(null);
   const has = selection.length > 0;
+  // Editing controls follow the same rule as the commands: locked objects (or children of locked
+  // groups) cannot be changed.
+  const editable = useApp((s) => s.selection.filter((id) => s.project.nodes[id] && !isEffectivelyLocked(s.project, id)).length);
+  const canEdit = editable > 0;
   const resizable = useApp((s) => {
     const roots = topLevelSelection(s.project, s.selection);
-    return roots.length === 1 && s.project.nodes[roots[0]!]?.kind === 'primitive';
+    return roots.length === 1 && s.project.nodes[roots[0]!]?.kind === 'primitive' && !isEffectivelyLocked(s.project, roots[0]!);
   });
   // The viewport shows the Move gizmo when Resize does not apply; the buttons say so too.
   const effectiveMode = gizmoMode === 'scale' && has && !resizable ? 'translate' : gizmoMode;
@@ -128,7 +132,7 @@ export function Toolbar() {
         <Btn title="Move (M)" onClick={() => useApp.setState({ gizmoMode: 'translate', tool: 'select' })} active={effectiveMode === 'translate'}><Move size={18} /></Btn>
         <Btn title="Rotate (R)" onClick={() => useApp.setState({ gizmoMode: 'rotate', tool: 'select' })} active={effectiveMode === 'rotate'}><Rotate3d size={18} /></Btn>
         <Btn
-          title={resizable ? "Resize (E) — changes the object's dimensions" : 'Resize (E) — select a single shape; groups cannot be resized yet'}
+          title={resizable ? "Resize (E) — changes the object's dimensions" : 'Resize (E) — select a single unlocked shape; groups cannot be resized yet'}
           onClick={() => useApp.setState({ gizmoMode: 'scale', tool: 'select' })}
           active={effectiveMode === 'scale'}
           disabled={has && !resizable}
@@ -138,10 +142,10 @@ export function Toolbar() {
       </div>
 
       <div className="tb-group">
-        <Btn title="Group (Ctrl+G) — holes are subtracted" onClick={() => void A.groupSelection()} disabled={selection.length < 2} testId="group" label="Group"><Group size={18} /></Btn>
-        <Btn title="Ungroup (Ctrl+Shift+G)" onClick={A.ungroupSelection} disabled={!has}><Ungroup size={18} /></Btn>
-        <Btn title="Make solid (S)" onClick={() => A.setRole('solid')} disabled={!has} testId="solid" label="Solid"><span className="swatch swatch-solid" /></Btn>
-        <Btn title="Make hole (H)" onClick={() => A.setRole('hole')} disabled={!has} testId="hole" label="Hole"><span className="swatch swatch-hole" /></Btn>
+        <Btn title="Group (Ctrl+G) — holes are subtracted" onClick={() => void A.groupSelection()} disabled={editable < 2} testId="group" label="Group"><Group size={18} /></Btn>
+        <Btn title="Ungroup (Ctrl+Shift+G)" onClick={A.ungroupSelection} disabled={!canEdit}><Ungroup size={18} /></Btn>
+        <Btn title="Make solid (S)" onClick={() => A.setRole('solid')} disabled={!canEdit} testId="solid" label="Solid"><span className="swatch swatch-solid" /></Btn>
+        <Btn title="Make hole (H)" onClick={() => A.setRole('hole')} disabled={!canEdit} testId="hole" label="Hole"><span className="swatch swatch-hole" /></Btn>
       </div>
 
       <div className="tb-group">
@@ -152,11 +156,11 @@ export function Toolbar() {
                 <div key={ax} className="align-row">
                   <span className="align-axis">{'XYZ'[ax]}</span>
                   {MODES.map((m) => (
-                    <button key={m} type="button" className="menu-btn" disabled={selection.length < 2} onClick={() => { void A.alignSelection(ax, m); close(); }}>
+                    <button key={m} type="button" className="menu-btn" disabled={editable < 2} onClick={() => { void A.alignSelection(ax, m); close(); }}>
                       {m === 'min' ? 'Min' : m === 'center' ? 'Centre' : 'Max'}
                     </button>
                   ))}
-                  <button type="button" className="menu-btn" disabled={selection.length < 3} onClick={() => { void A.distributeSelection(ax); close(); }}>Distribute</button>
+                  <button type="button" className="menu-btn" disabled={editable < 3} onClick={() => { void A.distributeSelection(ax); close(); }}>Distribute</button>
                 </div>
               ))}
               <div className="menu-sep" />
@@ -165,7 +169,7 @@ export function Toolbar() {
                 <div key={`k${ax}`} className="align-row">
                   <span className="align-axis">{'XYZ'[ax]}</span>
                   {MODES.map((m) => (
-                    <button key={m} type="button" className="menu-btn" disabled={selection.length < 2} onClick={() => { void A.alignToKey(ax, m); close(); }}>
+                    <button key={m} type="button" className="menu-btn" disabled={editable < 2} onClick={() => { void A.alignToKey(ax, m); close(); }}>
                       {m === 'min' ? 'Min' : m === 'center' ? 'Centre' : 'Max'}
                     </button>
                   ))}
@@ -174,17 +178,17 @@ export function Toolbar() {
             </div>
           )}
         </Menu>
-        <Btn title="Mirror across X" onClick={() => void A.mirrorSelection(0)} disabled={!has}><MirrorIcon axis="X" /></Btn>
-        <Btn title="Mirror across Y" onClick={() => void A.mirrorSelection(1)} disabled={!has}><MirrorIcon axis="Y" /></Btn>
-        <Btn title="Mirror across Z" onClick={() => void A.mirrorSelection(2)} disabled={!has}><MirrorIcon axis="Z" /></Btn>
-        <Btn title="Drop to build plate (D)" onClick={() => void A.dropSelection()} disabled={!has} testId="drop"><ArrowDownToLine size={18} /></Btn>
-        <Btn title="Duplicate (Ctrl+D)" onClick={A.duplicateSelection} disabled={!has}><Copy size={18} /></Btn>
-        <Btn title="Delete (Del)" onClick={A.deleteSelection} disabled={!has} testId="delete"><Trash size={18} /></Btn>
+        <Btn title="Mirror across X" onClick={() => void A.mirrorSelection(0)} disabled={!canEdit}><MirrorIcon axis="X" /></Btn>
+        <Btn title="Mirror across Y" onClick={() => void A.mirrorSelection(1)} disabled={!canEdit}><MirrorIcon axis="Y" /></Btn>
+        <Btn title="Mirror across Z" onClick={() => void A.mirrorSelection(2)} disabled={!canEdit}><MirrorIcon axis="Z" /></Btn>
+        <Btn title="Drop to build plate (D)" onClick={() => void A.dropSelection()} disabled={!canEdit} testId="drop"><ArrowDownToLine size={18} /></Btn>
+        <Btn title="Duplicate (Ctrl+D)" onClick={A.duplicateSelection} disabled={!canEdit}><Copy size={18} /></Btn>
+        <Btn title="Delete (Del)" onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash size={18} /></Btn>
       </div>
 
       <div className="tb-group">
         <Btn title="Workplane (W) — click a face to model on it" onClick={() => A.setTool(tool === 'workplane' ? 'select' : 'workplane')} active={tool === 'workplane'}><Crosshair size={18} /></Btn>
-        <Btn title="Place on face — move the selected object onto a face" onClick={() => A.setTool(tool === 'placeOnFace' ? 'select' : 'placeOnFace')} active={tool === 'placeOnFace'} disabled={!has}><Focus size={18} /></Btn>
+        <Btn title="Place on face — move the selected object onto a face" onClick={() => A.setTool(tool === 'placeOnFace' ? 'select' : 'placeOnFace')} active={tool === 'placeOnFace'} disabled={!canEdit}><Focus size={18} /></Btn>
       </div>
 
       <div className="tb-spacer" />

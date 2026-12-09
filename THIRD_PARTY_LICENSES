@@ -17,7 +17,7 @@ Versions and licence identifiers are taken from each package's package.json in n
 | comlink                 | 4.4.2   | Apache-2.0       | |
 | lucide-react            | 1.89.0  | ISC              | Icons |
 
-Development-only tools (not shipped): TypeScript, Vite, Vitest, Playwright, tsx, and, for
+Development-only tools (not shipped): TypeScript, Vite, Vitest, Playwright, tsx, fake-indexeddb 6.2.9 (Apache-2.0, persistence tests), and, for
 validation, Python trimesh (MIT), numpy (BSD-3-Clause), networkx (BSD-3-Clause).
 
 Fonts: none bundled yet. See docs/FONT_LICENSES.md before adding any.

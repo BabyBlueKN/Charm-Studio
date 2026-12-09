@@ -22,7 +22,7 @@ import {
 import { faceXDir, primitiveLocalBounds, restOnFace, type Transform } from '@webcad/document';
 import { downloadBytes, safeFileName } from '@webcad/io';
 import type { GizmoResult } from '@webcad/render';
-import { boundsOf, docStore, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, toast, useApp, viewportRef, type Tool } from './app';
+import { boundsOf, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, toast, useApp, viewportRef, type Tool } from './app';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -63,17 +63,30 @@ function placementOnFace(point: Vec3, normal: Vec3, localBounds: Aabb, mirror: [
   return restOnFace(snapOnPlane(point, vec3.normalize(normal)), normal, localBounds, mirror);
 }
 
-/** Exact face point/normal from the B-rep; falls back to the display hit if it cannot be resolved. */
-async function exactHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<{ point: Vec3; normal: Vec3 }> {
-  const root = rootOf(project(), hit.id);
+/**
+ * Exact face point and normal on the trimmed B-rep face. Returns null (with a message) if the
+ * face cannot be resolved exactly, or if the document changed while the kernel was answering:
+ * display triangles are never used to define persistent geometry.
+ */
+async function exactHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }, label: string): Promise<{ point: Vec3; normal: Vec3 } | null> {
+  const p = project();
+  const root = rootOf(p, hit.id);
+  let exact: { point: Vec3; normal: Vec3 } | null = null;
   try {
-    const p = project();
-    const exact = await kernel.resolveFace({ nodes: p.nodes, rootIds: p.rootIds, id: root, point: hit.point, normal: hit.normal });
-    if (exact) return { point: exact.point, normal: exact.normal };
-  } catch {
-    /* fall through to the display hit */
+    exact = await kernel.resolveFace({ nodes: p.nodes, rootIds: p.rootIds, id: root, point: hit.point, normal: hit.normal });
+  } catch (e) {
+    toast(`${label}: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    return null;
   }
-  return { point: hit.point, normal: vec3.normalize(hit.normal) };
+  if (project() !== p) {
+    toast(`${label}: the design changed while the face was being measured. Click the face again.`, 'warning');
+    return null;
+  }
+  if (!exact) {
+    toast(`${label}: could not find the exact face at that point. Click closer to the middle of a face.`, 'warning');
+    return null;
+  }
+  return exact;
 }
 
 export function setSelection(ids: NodeId[]): void {
@@ -91,15 +104,16 @@ export function selectAll(): void {
 
 /** Place a new object in free space on the active workplane (or at a given plate point). */
 export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void> {
-  const p = project();
   let offset: Vec3 = [0, 0, 0];
   if (at) {
     offset = snapVec(at);
-  } else if (!p.settings.workplane) {
-    // Find a free spot along +X so new objects don't overlap existing ones.
-    await kernel.whenIdle();
+  } else if (!project().settings.workplane) {
+    // Find a free spot along +X so new objects don't overlap existing ones. Uses one snapshot:
+    // the bounds and the object list must describe the same document state.
+    const ok = await kernel.whenIdle();
+    const p = project();
     const size = primitiveDefs[kind].size(primitiveDefs[kind].defaults);
-    const boxes = p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+    const boxes = ok && resultsAreCurrent() ? p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
     for (let i = 0; i < 40; i++) {
       const x = i * (size[0] + 5);
       const candidate: Aabb = { min: [x - size[0] / 2 - 2, -size[1] / 2 - 2, 0], max: [x + size[0] / 2 + 2, size[1] / 2 + 2, size[2]] };
@@ -126,8 +140,9 @@ export function addPrimitiveAtPlatePoint(kind: PrimitiveKind, at: Vec3): void {
 
 /** Library drop onto a face: create the primitive already resting on that exact face (one undo step). */
 export async function addPrimitiveOnFace(kind: PrimitiveKind, hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
-  const { point, normal } = await exactHit(hit);
-  const t = placementOnFace(point, normal, primitiveLocalBounds(kind, primitiveDefs[kind].defaults), [false, false, false]);
+  const exact = await exactHit(hit, 'Add');
+  if (!exact) return;
+  const t = placementOnFace(exact.point, exact.normal, primitiveLocalBounds(kind, primitiveDefs[kind].defaults), [false, false, false]);
   run('Add', () => {
     const id = commands.addPrimitive(docStore, kind, { transform: t });
     setSelection([id]);
@@ -253,9 +268,10 @@ export function setTool(tool: Tool): void {
 /** Set the workplane on a picked face, using the exact B-rep point and normal (undoable). */
 export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
   useApp.setState({ tool: 'select' });
-  const { point, normal } = await exactHit(hit);
-  const n = vec3.normalize(normal);
-  const wp: Workplane = { origin: point, normal: n, xDir: faceXDir(n) };
+  const exact = await exactHit(hit, 'Workplane');
+  if (!exact) return;
+  const n = vec3.normalize(exact.normal);
+  const wp: Workplane = { origin: exact.point, normal: n, xDir: faceXDir(n) };
   run('Workplane', () => commands.setWorkplane(docStore, wp));
   toast('Workplane set. New objects are placed on it. Press W then click empty space to reset.', 'info');
 }
@@ -275,10 +291,13 @@ export async function placeSelectionOnFace(hit: { id: NodeId; point: Vec3; norma
   const ok = await kernel.whenIdle();
   const lb = localBoundsOf(id);
   if (!ok || !resultsAreCurrent() || !lb) return toast('Place on face: the exact geometry of the object is not available', 'error');
-  const { point, normal } = await exactHit(hit);
+  const before = project();
+  const exact = await exactHit(hit, 'Place on face');
+  if (!exact) return;
+  if (project() !== before) return toast('Place on face: the design changed meanwhile. Try again.', 'warning');
   const n = project().nodes[id];
   if (!n) return;
-  const t = placementOnFace(point, normal, lb, [...n.transform.mirror]);
+  const t = placementOnFace(exact.point, exact.normal, lb, [...n.transform.mirror]);
   run('Place on face', () => commands.setTransform(docStore, id, t));
 }
 
@@ -334,15 +353,18 @@ const fmtMm = (v: number) => String(Math.round(v * 1000) / 1000);
 // ---------------------------------------------------------------- files
 
 /**
- * The file a project was opened from or saved to. Bound to the project id: replacing the open
- * project (new, open, recover) always drops it, so Save can never write one project over
- * another project's file.
+ * The file the open document was saved to. Bound to the document's load epoch (not its project
+ * id, which copies of a file share): replacing the document (new, open, recover) invalidates it,
+ * so Save can never write one document over another document's file.
  */
-let fileHandle: { handle: FileSystemFileHandleLike; projectId: string } | null = null;
+let fileHandle: { handle: FileSystemFileHandleLike; epoch: number } | null = null;
 
 function releaseFileHandle(): void {
   fileHandle = null;
 }
+
+/** Saves run one at a time, in order, so an older write can never land after a newer one. */
+let saveQueue: Promise<void> = Promise.resolve();
 
 export function newProject(): void {
   if (useApp.getState().dirty && project().rootIds.length > 0 && !confirm('Discard unsaved changes and start a new project?')) return;
@@ -351,14 +373,22 @@ export function newProject(): void {
   useApp.setState({ selection: [], fileName: null });
 }
 
-export async function saveProject(saveAs = false): Promise<void> {
+export function saveProject(saveAs = false): Promise<void> {
+  const next = saveQueue.then(() => saveNow(saveAs));
+  saveQueue = next.catch(() => undefined);
+  return next;
+}
+
+async function saveNow(saveAs: boolean): Promise<void> {
+  // Captured when this save actually starts (after any earlier save in the queue finished).
+  const epoch = docStore.loadEpoch;
   const p = project();
   const revision = docStore.revision;
   const text = serializeProject(p);
   const name = safeFileName(useApp.getState().fileName ?? p.name, FILE_EXTENSION);
+  const sameDocument = () => docStore.loadEpoch === epoch;
   try {
-    const bound = fileHandle && fileHandle.projectId === p.id ? fileHandle.handle : null;
-    let handle = bound;
+    let handle = fileHandle && fileHandle.epoch === epoch ? fileHandle.handle : null;
     if (window.showSaveFilePicker && (saveAs || !handle)) {
       handle = await window.showSaveFilePicker({
         suggestedName: name,
@@ -369,15 +399,19 @@ export async function saveProject(saveAs = false): Promise<void> {
       const w = await handle.createWritable();
       await w.write(new Blob([text], { type: 'application/json' }));
       await w.close();
-      // Only bind if the same project is still open (it may have been replaced mid-save).
-      if (project().id === p.id) fileHandle = { handle, projectId: p.id };
-      useApp.setState({ fileName: handle.name });
     } else {
       downloadBytes(new TextEncoder().encode(text), name, 'application/json');
-      useApp.setState({ fileName: name });
     }
+    if (!sameDocument()) {
+      // The document was replaced while writing: the file holds the old document, and nothing
+      // about the newly opened document (file link, name, saved state) may change.
+      toast(`Saved the previous design to ${handle?.name ?? name}. The design open now is not linked to that file.`, 'warning', 7000);
+      return;
+    }
+    if (handle) fileHandle = { handle, epoch };
+    useApp.setState({ fileName: handle?.name ?? name });
     // Edits made while the write was in progress keep the document dirty.
-    if (project().id === p.id) markSaved(revision);
+    markSaved(revision);
     toast('Project saved', 'success');
   } catch (e) {
     if ((e as { name?: string }).name === 'AbortError') return;
@@ -461,18 +495,30 @@ export function redo(): void {
 
 export async function recover(accept: boolean): Promise<void> {
   const r = useApp.getState().recovery;
+  if (!r) return;
+  if (accept && hasUnsavedWork() && !confirm('Replace the design you are working on with the recovered one? Your current changes will be lost.')) return;
   useApp.setState({ recovery: null });
-  if (accept && r) {
-    releaseFileHandle();
-    docStore.load(r.project);
-    // A recovered session has never been written to a file.
-    markSaved(-1);
-    // The snapshot now lives on in this tab's session; the crashed session's copy is removed.
-    if (r.sessionId !== storage.sessionId) void storage.discard(r.sessionId);
-    await kernel.whenIdle();
-    fitAll();
-    toast('Recovered your previous session', 'success');
-  } else {
-    if (r) await storage.discard(r.sessionId);
+  if (!accept) {
+    // Declining removes the crashed tab's snapshot (only if that tab is really gone).
+    await storage.discard(r.sessionId, r.savedAt);
+    return;
   }
+  // Copy the snapshot into this tab's own record first; the crashed tab's copy is removed in the
+  // same transaction, so there is always exactly one durable copy.
+  const adopted = await storage.adopt(r);
+  if (!adopted) {
+    toast(`Could not move the recovered design into this tab${storage.error ? ` (${storage.error})` : ''}. It was opened, and the original snapshot was kept.`, 'warning', 8000);
+  }
+  releaseFileHandle();
+  docStore.load(r.project);
+  // A recovered session has never been written to a file.
+  markSaved(-1);
+  await kernel.whenIdle();
+  fitAll();
+  toast('Recovered your previous session', 'success');
+}
+
+/** True if the user changed the document since this page opened. */
+export function hasUnsavedWork(): boolean {
+  return docStore.revision !== initialRevision && project().rootIds.length > 0;
 }

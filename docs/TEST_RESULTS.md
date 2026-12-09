@@ -7,9 +7,7 @@ Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0,
 
 ### Automated tests
 
-| Suite | Command | Result |
-|---|---|---|
-Final run, after the review fixes:
+Run after the first review's fixes (see the second review below for the final numbers):
 
 | Suite | Command | Result |
 |---|---|---|
@@ -108,4 +106,47 @@ because replicad's `pointOnSurface` expects normalised UV parameters while `uvCo
 ones, so every pick silently fell back to the display triangles. Fixed; the tests cover a cylinder and
 a mirrored, rotated box.
 
-The fixes themselves have not had a second independent review yet.
+### Second independent review (Codex CLI, read-only, 2026-12-09)
+
+Codex reviewed the fixes above and again recommended keeping the phase open. Findings: **2 critical,
+10 major, 3 minor**, plus test-coverage gaps (save races untested, cancellation only tested at the first
+yield, precision tests used values that survive rounding). All were fixed (see CHANGELOG) and covered:
+
+- Critical: a pending save rebound the old file to a newly opened design; duplicated tabs shared one
+  autosave session.
+- Major: overlapping saves; recovery deleted the source before the copy was durable; a backgrounded
+  live tab could be "recovered"; startup could overwrite edits made during loading; lock gaps in
+  duplicate and delete; align reference inside a moved group; stale measurements shown; display-face
+  fallback, stale replies and trimmed faces in face picking; worker failures left calls hanging;
+  cancellation not checked inside group builds.
+- Minor: resize and numeric-field rounding; toolbar enabled for locked selections; OCCT cleanup on errors.
+
+New regression tests: document 5 (locks, align reference, bit-exact resize, load epoch), kernel 3 (tube
+bore rejected as outside the trimmed face, deterministic cancellation at the third checkpoint inside an
+8-cylinder group with nothing cached, export/face calls now async), persistence 13 (new suite on
+fake-indexeddb, run both with Web Locks and with the heartbeat fallback: per-tab records, recovery only
+after the tab is gone, live sessions cannot be adopted or discarded, atomic version-checked adoption,
+clean shutdown, duplicated tab), e2e 3 new and 2 strengthened (a held-open fake file picker proves a
+save finishing after "open" does not rebind the file, and overlapping saves land in order; a duplicated
+tab gets a new session and leaves the original's autosave intact; numeric field with 12.3456789 stays
+exact, blur and Escape do not change the revision, arrow steps from the exact value).
+
+The worker-failure handling in `KernelClient` (timeouts, rejection on fatal error or restart, ignoring
+replies from a replaced worker) is covered by typecheck and code reading only: there is no automated
+test that kills the worker mid-call. Recorded as a gap.
+
+Final run after the second-review fixes:
+
+| Suite | Result |
+|---|---|
+| `npm run typecheck` | clean |
+| `npm test` | **108 / 108 passed** |
+| Playwright e2e (Edge) | **13 / 13 passed**, twice in a row; round-2 tests also passed 5 / 5 repeats |
+| `npm run validate` | **26 passed, 0 failed, 0 not run** (13 STL + 13 STEP in FreeCAD) |
+| Perf (headed, 50 objects) | cold eval 451 ms; orbit 16.7 / 16.9 ms (60 FPS); move → frame 33 / 81 ms; param edit → frame 192 / 223 ms |
+
+One e2e test (viewport selection) failed once in the full run: it fitted the view before the second
+box had been added (adding waits for exact bounds). The test now waits for both objects; it then passed
+5 / 5 repeats and both full runs. The fix in the app was not needed.
+
+The second-round fixes are self-reviewed only; no third independent review has been run.

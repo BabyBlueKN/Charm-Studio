@@ -36,9 +36,18 @@ export class DocumentStore {
   private readonly maxDepth: number;
   private coalesceOpen: string | undefined;
   private rev = 0;
+  private epoch = 0;
   /** Changes on every edit, undo, redo and load; used to tell whether a save is still current. */
   get revision(): number {
     return this.rev;
+  }
+  /**
+   * Changes only when the whole document is replaced (new, open, recover). Anything bound to "the
+   * open document", such as a file handle, is bound to this value, never to the project id: two
+   * files can be copies with the same project id.
+   */
+  get loadEpoch(): number {
+    return this.epoch;
   }
 
   constructor(initial: Project, maxDepth: number = modelingDefaults.historyDepth) {
@@ -138,6 +147,7 @@ export class DocumentStore {
     this.undoStack = [];
     this.redoStack = [];
     this.coalesceOpen = undefined;
+    this.epoch++;
     this.emit('load');
   }
 }

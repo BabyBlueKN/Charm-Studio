@@ -3,26 +3,27 @@ import { newId } from '@webcad/core';
 import { parseProject, serializeProject, type Project } from '@webcad/document';
 
 /**
- * Local-first storage with per-tab sessions.
+ * Local-first storage with one autosave record per browser tab.
  *
- * Every browser tab has its own session id (kept in sessionStorage, so a reload keeps it) and its
- * own autosave record. A tab therefore never overwrites another tab's snapshot or clears another
- * tab's crash marker.
+ * Ownership. Each tab has a session id (in sessionStorage, so a reload keeps it) and, where the
+ * Web Locks API exists, holds an exclusive lock named after it for as long as the page lives. The
+ * browser releases the lock when the tab closes or crashes, so:
+ * - a duplicated tab (which inherits sessionStorage) cannot get the lock, takes a new session id,
+ *   and starts from a copy of the original tab's snapshot;
+ * - another tab's record is only offered for recovery, deleted, adopted or pruned after taking
+ *   that tab's lock, which proves the owner is gone (a backgrounded tab still holds its lock).
+ * Without Web Locks (old browsers, Node tests) a heartbeat timestamp is used instead.
  *
- * Crash detection: while a tab is open it writes a heartbeat timestamp to localStorage. A clean
- * close writes a final snapshot flagged `clean` and only then removes the heartbeat. On start, a
- * reload reopens this tab's own last snapshot directly; another session's record that is not
- * `clean` and whose heartbeat is stale means that tab or the browser crashed, and is offered for
- * recovery. Recovery always offers a snapshot that was actually persisted.
+ * Every destructive change to another session's record also checks, inside the transaction, that
+ * the record is still the version that was read.
  */
 interface AutosaveRecord {
-  /** Session id (legacy schema used the fixed key "current"). */
   key: string;
   savedAt: string;
   projectId: string;
   name: string;
   data: string;
-  /** Written by a clean shutdown. Missing on legacy records. */
+  /** Written by a clean shutdown. */
   clean?: boolean;
 }
 
@@ -35,11 +36,10 @@ const DB_NAME = 'web-cad';
 const DB_VERSION = 1;
 const SESSION_KEY = 'web-cad:session-id';
 const HEARTBEAT_PREFIX = 'web-cad:heartbeat:';
+const LOCK_PREFIX = 'web-cad:session:';
 const LEGACY_MARKER = 'web-cad:session-open';
 const HEARTBEAT_MS = 5000;
-/** A heartbeat older than this means its tab is gone. */
 const STALE_MS = 20000;
-/** Keep at most this many autosave records (newest first). */
 const MAX_RECORDS = 10;
 
 export interface RecoveryInfo {
@@ -50,6 +50,18 @@ export interface RecoveryInfo {
   sessionId: string;
 }
 
+interface LockManagerLike {
+  request(name: string, options: { ifAvailable?: boolean; mode?: 'exclusive' }, cb: (lock: unknown) => Promise<void> | void): Promise<unknown>;
+}
+
+function locks(): LockManagerLike | null {
+  try {
+    return (globalThis.navigator as { locks?: LockManagerLike } | undefined)?.locks ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function ls(): Storage | null {
   try {
     return globalThis.localStorage ?? null;
@@ -58,18 +70,34 @@ function ls(): Storage | null {
   }
 }
 
-function ownSessionId(): string {
+function ss(): Storage | null {
   try {
-    const ss = globalThis.sessionStorage;
-    let id = ss?.getItem(SESSION_KEY);
-    if (!id) {
-      id = newId();
-      ss?.setItem(SESSION_KEY, id);
-    }
-    return id;
+    return globalThis.sessionStorage ?? null;
   } catch {
-    return newId(); // storage disabled: autosave still works for this page
+    return null;
   }
+}
+
+/** Take an exclusive lock if nobody holds it. Resolves to a release function, or null if held. */
+function tryLock(name: string): Promise<(() => void) | null> {
+  const lm = locks();
+  if (!lm) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    lm.request(name, { ifAvailable: true, mode: 'exclusive' }, (lock) => {
+      if (!lock) {
+        resolve(null);
+        return;
+      }
+      return new Promise<void>((release) => resolve(() => release()));
+    }).catch(() => resolve(null));
+  });
+}
+
+export interface StorageOptions {
+  /** Fixed session id (tests). */
+  sessionId?: string;
+  /** IndexedDB database name (tests). */
+  dbName?: string;
 }
 
 export class ProjectStorage {
@@ -77,16 +105,22 @@ export class ProjectStorage {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private beat: ReturnType<typeof setInterval> | null = null;
   private lastError: string | null = null;
-  readonly sessionId: string;
+  private sid: string;
+  private releaseOwn: (() => void) | null = null;
+  private started: Promise<RecoveryInfo | null> | null = null;
 
-  constructor(sessionId: string = ownSessionId()) {
-    this.sessionId = sessionId;
-    this.dbp = openDB<CadDB>(DB_NAME, DB_VERSION, {
+  constructor(opts: StorageOptions = {}) {
+    this.sid = opts.sessionId ?? ss()?.getItem(SESSION_KEY) ?? newId();
+    this.dbp = openDB<CadDB>(opts.dbName ?? DB_NAME, DB_VERSION, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('autosave')) db.createObjectStore('autosave', { keyPath: 'key' });
         if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
       },
     });
+  }
+
+  get sessionId(): string {
+    return this.sid;
   }
 
   get error(): string | null {
@@ -95,15 +129,36 @@ export class ProjectStorage {
 
   private heartbeat(): void {
     try {
-      ls()?.setItem(HEARTBEAT_PREFIX + this.sessionId, String(Date.now()));
+      ls()?.setItem(HEARTBEAT_PREFIX + this.sid, String(Date.now()));
     } catch {
       /* storage full or disabled: crash detection degrades, autosave still works */
     }
   }
 
-  private isLive(sessionId: string, now = Date.now()): boolean {
+  private startHeartbeat(): void {
+    if (locks()) return; // the lock is the liveness signal
+    this.heartbeat();
+    this.beat ??= setInterval(() => this.heartbeat(), HEARTBEAT_MS);
+  }
+
+  /**
+   * Run `fn` only if the session `sessionId` is provably not running in any tab. With Web Locks,
+   * its lock is held for the duration; otherwise a stale heartbeat is required.
+   */
+  private async withDeadSession<T>(sessionId: string, fn: () => Promise<T>): Promise<T | null> {
+    if (sessionId === this.sid) return fn();
+    if (locks()) {
+      const release = await tryLock(LOCK_PREFIX + sessionId);
+      if (!release) return null; // owner is alive
+      try {
+        return await fn();
+      } finally {
+        release();
+      }
+    }
     const ts = Number(ls()?.getItem(HEARTBEAT_PREFIX + sessionId) ?? NaN);
-    return Number.isFinite(ts) && now - ts < STALE_MS;
+    if (Number.isFinite(ts) && Date.now() - ts < STALE_MS) return null;
+    return fn();
   }
 
   private toInfo(r: AutosaveRecord): RecoveryInfo | null {
@@ -114,42 +169,71 @@ export class ProjectStorage {
     }
   }
 
+  /** Claim this tab's session. A duplicated tab gets a new id seeded from the original. */
+  private async claim(): Promise<void> {
+    if (locks()) {
+      let release = await tryLock(LOCK_PREFIX + this.sid);
+      if (!release) {
+        // Another live tab owns this id: this is a duplicated tab. Start a new session that
+        // begins as a copy of the original tab's latest snapshot.
+        const original = this.sid;
+        this.sid = newId();
+        release = await tryLock(LOCK_PREFIX + this.sid);
+        try {
+          const db = await this.dbp;
+          const src = await db.get('autosave', original);
+          if (src) await db.put('autosave', { ...src, key: this.sid, clean: false, savedAt: new Date().toISOString() });
+        } catch (e) {
+          this.lastError = e instanceof Error ? e.message : String(e);
+        }
+      }
+      this.releaseOwn = release;
+    }
+    ss()?.setItem(SESSION_KEY, this.sid);
+    this.startHeartbeat();
+  }
+
   /**
-   * Call once at startup. Returns a snapshot to offer for recovery (this tab's, or a crashed
-   * tab's) and starts this tab's heartbeat.
+   * Call at startup (repeat calls return the same result). Claims this tab's session and returns
+   * another tab's crashed snapshot to offer for recovery, if any.
    */
-  async beginSession(): Promise<RecoveryInfo | null> {
+  beginSession(): Promise<RecoveryInfo | null> {
+    this.started ??= this.start();
+    return this.started;
+  }
+
+  private async start(): Promise<RecoveryInfo | null> {
     ls()?.removeItem(LEGACY_MARKER);
+    await this.claim();
     const db = await this.dbp;
-    const all = await db.getAll('autosave');
-    const now = Date.now();
-    this.heartbeat();
-    this.beat ??= setInterval(() => this.heartbeat(), HEARTBEAT_MS);
-    // This tab's own snapshot is reopened by loadAutosave() without a prompt (a reload whose final
-    // write did not finish loses nothing). Only other tabs that died are offered for recovery.
-    const crashed = all
-      .filter((r) => r.clean === false && r.key !== this.sessionId && !this.isLive(r.key, now))
-      .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-    for (const r of crashed) {
+    const all = (await db.getAll('autosave')).filter((r) => r.clean === false && r.key !== this.sid).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+    for (const r of all) {
+      const dead = await this.withDeadSession(r.key, async () => true);
+      if (!dead) continue;
       const info = this.toInfo(r);
       if (info) return info;
     }
     return null;
   }
 
+  /** The page was restored from the back/forward cache: resume ownership and heartbeat. */
+  async resume(): Promise<void> {
+    if (locks() && !this.releaseOwn) this.releaseOwn = await tryLock(LOCK_PREFIX + this.sid);
+    this.startHeartbeat();
+  }
+
   /**
-   * Mark a clean shutdown: write the final snapshot flagged clean, then drop the heartbeat.
-   * Call from `pagehide`. If the page dies before the write finishes, the previous snapshot
-   * stays flagged unclean and is offered for recovery next time.
+   * Clean shutdown (pagehide): write the final snapshot flagged clean, then stop the heartbeat.
+   * The Web Lock is released by the browser when the page is gone.
    */
   endSession(project: Project): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     if (this.beat) clearInterval(this.beat);
     this.beat = null;
-    const done = () => ls()?.removeItem(HEARTBEAT_PREFIX + this.sessionId);
+    const done = () => ls()?.removeItem(HEARTBEAT_PREFIX + this.sid);
     if (project.rootIds.length === 0) {
-      void this.discard(this.sessionId).finally(done);
+      void this.discard(this.sid).finally(done);
       return;
     }
     void this.saveNow(project, true).then((at) => {
@@ -158,17 +242,19 @@ export class ProjectStorage {
   }
 
   /**
-   * The project to reopen on a normal start: this tab's last snapshot (reload), otherwise the
-   * most recent cleanly closed snapshot of a tab that is no longer open.
+   * The project to reopen on a normal start: this tab's own last snapshot (reload or duplicate),
+   * otherwise the most recent cleanly closed snapshot of a tab that is no longer open.
    */
   async loadAutosave(): Promise<RecoveryInfo | null> {
+    await this.beginSession();
     const db = await this.dbp;
     const all = await db.getAll('autosave');
-    const own = all.find((r) => r.key === this.sessionId);
+    const own = all.find((r) => r.key === this.sid);
     if (own) return this.toInfo(own);
-    const now = Date.now();
-    const candidates = all.filter((r) => r.clean !== false && !this.isLive(r.key, now)).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+    const candidates = all.filter((r) => r.clean !== false).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
     for (const r of candidates) {
+      const dead = await this.withDeadSession(r.key, async () => true);
+      if (!dead) continue;
       const info = this.toInfo(r);
       if (info) return info;
     }
@@ -188,9 +274,9 @@ export class ProjectStorage {
     try {
       const db = await this.dbp;
       const savedAt = new Date().toISOString();
-      await db.put('autosave', { key: this.sessionId, savedAt, projectId: project.id, name: project.name, data: serializeProject(project), clean });
+      await db.put('autosave', { key: this.sid, savedAt, projectId: project.id, name: project.name, data: serializeProject(project), clean });
       this.lastError = null;
-      void this.prune(db);
+      void this.prune();
       return savedAt;
     } catch (e) {
       this.lastError = e instanceof Error ? e.message : String(e);
@@ -198,28 +284,86 @@ export class ProjectStorage {
     }
   }
 
-  /** Remove a session's snapshot (recovery declined, or adopted into this tab). */
-  async discard(sessionId: string): Promise<void> {
-    const db = await this.dbp;
-    await db.delete('autosave', sessionId);
-    if (sessionId !== this.sessionId) ls()?.removeItem(HEARTBEAT_PREFIX + sessionId);
+  /**
+   * Move another session's snapshot into this tab's record: write the copy and delete the source
+   * in one transaction, only if the source is unchanged and its tab is gone. Returns false (and
+   * keeps the source) on any failure.
+   */
+  async adopt(info: RecoveryInfo): Promise<boolean> {
+    if (info.sessionId === this.sid) return true;
+    try {
+      const ok = await this.withDeadSession(info.sessionId, async () => {
+        const db = await this.dbp;
+        const tx = db.transaction('autosave', 'readwrite');
+        const src = await tx.store.get(info.sessionId);
+        if (!src || src.savedAt !== info.savedAt) {
+          tx.abort();
+          await tx.done.catch(() => undefined);
+          return false;
+        }
+        await tx.store.put({ ...src, key: this.sid, clean: false, savedAt: new Date().toISOString() });
+        await tx.store.delete(info.sessionId);
+        await tx.done;
+        return true;
+      });
+      if (ok !== true) this.lastError = 'the snapshot changed or its tab is still open';
+      return ok === true;
+    } catch (e) {
+      this.lastError = e instanceof Error ? e.message : String(e);
+      return false;
+    }
+  }
+
+  /**
+   * Remove a session's snapshot. For another session this only happens if its tab is gone and,
+   * when `expectedSavedAt` is given, the record is still that version.
+   */
+  async discard(sessionId: string, expectedSavedAt?: string): Promise<boolean> {
+    const res = await this.withDeadSession(sessionId, async () => {
+      const db = await this.dbp;
+      const tx = db.transaction('autosave', 'readwrite');
+      const cur = await tx.store.get(sessionId);
+      if (cur && expectedSavedAt !== undefined && cur.savedAt !== expectedSavedAt) {
+        tx.abort();
+        await tx.done.catch(() => undefined);
+        return false;
+      }
+      if (cur) await tx.store.delete(sessionId);
+      await tx.done;
+      if (sessionId !== this.sid) ls()?.removeItem(HEARTBEAT_PREFIX + sessionId);
+      return true;
+    });
+    return res === true;
+  }
+
+  /**
+   * Give up this session without a clean shutdown (what a closed or crashed tab amounts to):
+   * releases the lock and stops the heartbeat, but leaves the snapshot as it is.
+   */
+  dispose(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    if (this.beat) clearInterval(this.beat);
+    this.beat = null;
+    this.releaseOwn?.();
+    this.releaseOwn = null;
   }
 
   /** Remove this tab's snapshot. */
   async clearAutosave(): Promise<void> {
-    await this.discard(this.sessionId);
+    await this.discard(this.sid);
   }
 
-  private async prune(db: IDBPDatabase<CadDB>): Promise<void> {
+  private async prune(): Promise<void> {
     try {
+      const db = await this.dbp;
       const all = await db.getAll('autosave');
       if (all.length <= MAX_RECORDS) return;
-      const now = Date.now();
       const old = all
-        .filter((r) => r.key !== this.sessionId && !this.isLive(r.key, now))
+        .filter((r) => r.key !== this.sid)
         .sort((a, b) => a.savedAt.localeCompare(b.savedAt))
         .slice(0, all.length - MAX_RECORDS);
-      for (const r of old) await db.delete('autosave', r.key);
+      for (const r of old) await this.discard(r.key, r.savedAt);
     } catch {
       /* pruning is best-effort */
     }

@@ -1,4 +1,4 @@
-import { exportSTEP, measureVolume, type Shape3D } from 'replicad';
+import { exportSTEP, getOC, measureVolume, type Shape3D } from 'replicad';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@webcad/core';
 import { modelingDefaults } from '@webcad/defaults';
 import { transformToMatrix, type NodeId, type SceneNode, type Transform } from '@webcad/document';
@@ -62,16 +62,59 @@ const isIdentity = (t: Transform) =>
  * Mirror first, then intrinsic XYZ rotation (= extrinsic Z, then Y, then X), then translation.
  */
 export function applyTransform(shape: Shape3D, t: Transform): Shape3D {
+  // Each replicad transform consumes its input and returns a new wrapper. If one throws, the
+  // wrapper held at that moment is freed here, so the caller never owns anything after a failure.
   let s = shape;
-  if (t.mirror[0]) s = s.mirror('YZ', [0, 0, 0]) as Shape3D;
-  if (t.mirror[1]) s = s.mirror('XZ', [0, 0, 0]) as Shape3D;
-  if (t.mirror[2]) s = s.mirror('XY', [0, 0, 0]) as Shape3D;
-  if (t.rotation[2]) s = s.rotate(t.rotation[2], [0, 0, 0], [0, 0, 1]) as Shape3D;
-  if (t.rotation[1]) s = s.rotate(t.rotation[1], [0, 0, 0], [0, 1, 0]) as Shape3D;
-  if (t.rotation[0]) s = s.rotate(t.rotation[0], [0, 0, 0], [1, 0, 0]) as Shape3D;
-  if (t.position.some((v) => v !== 0)) s = s.translate([...t.position]) as Shape3D;
-  return s;
+  try {
+    if (t.mirror[0]) s = s.mirror('YZ', [0, 0, 0]) as Shape3D;
+    if (t.mirror[1]) s = s.mirror('XZ', [0, 0, 0]) as Shape3D;
+    if (t.mirror[2]) s = s.mirror('XY', [0, 0, 0]) as Shape3D;
+    if (t.rotation[2]) s = s.rotate(t.rotation[2], [0, 0, 0], [0, 0, 1]) as Shape3D;
+    if (t.rotation[1]) s = s.rotate(t.rotation[1], [0, 0, 0], [0, 1, 0]) as Shape3D;
+    if (t.rotation[0]) s = s.rotate(t.rotation[0], [0, 0, 0], [1, 0, 0]) as Shape3D;
+    if (t.position.some((v) => v !== 0)) s = s.translate([...t.position]) as Shape3D;
+    return s;
+  } catch (e) {
+    safeDelete(s);
+    throw e;
+  }
 }
+
+function safeDelete(s: { delete(): void } | null | undefined): void {
+  try {
+    s?.delete();
+  } catch {
+    /* already freed */
+  }
+}
+
+/** Clone a cached shape and place it; the result is owned by the caller. */
+function placedClone(shape: Shape3D, t: Transform): Shape3D {
+  const c = shape.clone() as Shape3D;
+  return isIdentity(t) ? c : applyTransform(c, t);
+}
+
+/** Exact distance from a point to a trimmed face (OCCT BRepExtrema), in the face's frame. */
+function distanceToFace(p: Vec3, face: { wrapped: unknown }): number {
+  const oc = getOC();
+  const pnt = new oc.gp_Pnt(p[0], p[1], p[2]);
+  const mv = new oc.BRepBuilderAPI_MakeVertex(pnt);
+  const dist = new oc.BRepExtrema_DistShapeShape();
+  try {
+    dist.LoadS1(mv.Vertex());
+    dist.LoadS2(face.wrapped as Parameters<typeof dist.LoadS2>[0]);
+    if (!dist.Perform() || !dist.IsDone()) return Infinity;
+    return dist.Value();
+  } finally {
+    dist.delete();
+    mv.delete();
+    pnt.delete();
+  }
+}
+
+/** Between steps of a long build: yield if the slice is used up, stop if superseded. */
+type Checkpoint = () => Promise<void>;
+const noCheckpoint: Checkpoint = async () => undefined;
 
 /**
  * Exact bounds (BRepBndLib::AddOptimal on the B-rep, not the mesh). OCCT can enlarge boxes by
@@ -162,7 +205,12 @@ export class Evaluator {
     return key;
   }
 
-  private build(nodes: Record<NodeId, SceneNode>, id: NodeId, key: string, memo: Map<NodeId, string | null>, stats: { built: number; hits: number }): CacheEntry {
+  /**
+   * Build (or fetch) the exact shape for a node. Groups pass `cp` between child builds and
+   * boolean steps, so a superseded evaluation stops there (one OCCT call is the smallest
+   * interruptible unit). Cancellation is never cached as an error.
+   */
+  private async build(nodes: Record<NodeId, SceneNode>, id: NodeId, key: string, memo: Map<NodeId, string | null>, stats: { built: number; hits: number }, cp: Checkpoint = noCheckpoint): Promise<CacheEntry> {
     const cached = this.shapes.get(key);
     if (cached) {
       stats.hits++;
@@ -175,8 +223,8 @@ export class Evaluator {
       if (n.kind === 'primitive') {
         shape = buildPrimitive(n.primitive, n.params);
       } else {
-        // Every temporary OCCT shape is tracked in `owned` and freed in `finally`, so a child
-        // or boolean that throws part-way does not leak WASM memory.
+        // Every OCCT shape this group owns is in `owned` from the moment it exists until it is
+        // handed on; `finally` frees whatever is left after a failure or cancellation.
         const owned = new Set<Shape3D>();
         try {
           const solids: Shape3D[] = [];
@@ -186,41 +234,48 @@ export class Evaluator {
             if (!cn || !cn.visible) continue;
             const ck = this.geomKey(nodes, c, memo);
             if (!ck) continue;
-            const ce = this.build(nodes, c, ck, memo, stats);
+            const ce = await this.build(nodes, c, ck, memo, stats, cp);
             if (!ce.shape) throw new Error(`"${cn.name}": ${ce.error ?? 'no geometry'}`);
-            const placed = isIdentity(cn.transform) ? (ce.shape.clone() as Shape3D) : applyTransform(ce.shape.clone() as Shape3D, cn.transform);
+            const placed = placedClone(ce.shape, cn.transform);
             owned.add(placed);
             (cn.role === 'hole' ? holes : solids).push(placed);
+            await cp();
           }
           if (solids.length === 0) throw new Error('Group contains no solid objects');
           const consume = (a: Shape3D, b: Shape3D, next: Shape3D): Shape3D => {
             owned.add(next);
             owned.delete(a);
-            a.delete();
+            safeDelete(a);
             owned.delete(b);
-            b.delete();
+            safeDelete(b);
             return next;
           };
           let acc = solids[0]!;
           for (let i = 1; i < solids.length; i++) {
             const s = solids[i]!;
             acc = consume(acc, s, n.op === 'intersect' ? (acc.intersect(s) as Shape3D) : (acc.fuse(s) as Shape3D));
+            await cp();
           }
-          for (const h of holes) acc = consume(acc, h, acc.cut(h) as Shape3D);
+          for (const h of holes) {
+            acc = consume(acc, h, acc.cut(h) as Shape3D);
+            await cp();
+          }
           owned.delete(acc);
           shape = acc;
         } finally {
-          for (const s of owned) s.delete();
+          for (const s of owned) safeDelete(s);
         }
       }
-      const volume = measureVolume(shape);
-      if (!(volume > 1e-9)) {
-        entry = { shape, volume, localBounds: null, error: 'Result is empty (zero volume)' };
-      } else {
-        entry = { shape, volume, localBounds: boundsOf(shape) };
+      try {
+        const volume = measureVolume(shape);
+        entry = volume > 1e-9 ? { shape, volume, localBounds: boundsOf(shape) } : { shape, volume, localBounds: null, error: 'Result is empty (zero volume)' };
+      } catch (e) {
+        safeDelete(shape);
+        throw e;
       }
       stats.built++;
     } catch (e) {
+      if (e instanceof CancelledError) throw e;
       entry = { shape: null, volume: null, localBounds: null, error: e instanceof Error ? e.message : String(e) };
     }
     this.shapes.set(key, entry);
@@ -241,9 +296,13 @@ export class Evaluator {
     const hit = this.boundsMemo.get(memoKey);
     if (hit) return hit;
     let s = entry.shape.clone() as Shape3D;
-    for (let i = chain.length - 1; i >= 0; i--) s = applyTransform(s, chain[i]!);
-    const b = boundsOf(s);
-    s.delete();
+    for (let i = chain.length - 1; i >= 0; i--) s = applyTransform(s, chain[i]!); // frees s on failure
+    let b: Aabb;
+    try {
+      b = boundsOf(s);
+    } finally {
+      safeDelete(s);
+    }
     this.boundsMemo.set(memoKey, b);
     if (this.boundsMemo.size > 2000) this.boundsMemo.delete(this.boundsMemo.keys().next().value as string);
     return b;
@@ -263,18 +322,28 @@ export class Evaluator {
       return { generation: req.generation, results: [], timings: { totalMs: performance.now() - t0, built: 0, cacheHits: 0 }, cancelled: true };
     }
     let lastYield = performance.now();
+    const superseded = () => req.generation < this.latestGeneration;
+    const cp: Checkpoint = async () => {
+      this.onCheckpoint?.();
+      if (superseded()) throw new CancelledError();
+      if (performance.now() - lastYield > YIELD_SLICE_MS) {
+        await yieldToEventLoop();
+        lastYield = performance.now();
+        if (superseded()) throw new CancelledError();
+      }
+    };
 
     const visit = async (id: NodeId, chain: Transform[], isRoot: boolean): Promise<void> => {
       const n = req.nodes[id];
       if (!n) return;
-      if (req.generation < this.latestGeneration) throw new CancelledError();
+      if (superseded()) throw new CancelledError();
       const key = this.geomKey(req.nodes, id, memo);
       const myChain = [...chain, n.transform];
       if (!key) {
         results.push({ id, geomKey: null, meshKey: null, bounds: null, localBounds: null, volume: null, error: 'No geometry' });
         return;
       }
-      const entry = this.build(req.nodes, id, key, memo, stats);
+      const entry = await this.build(req.nodes, id, key, memo, stats, cp);
       const result: NodeResult = {
         id,
         geomKey: key,
@@ -294,13 +363,11 @@ export class Evaluator {
         if (!known.has(result.meshKey)) result.mesh = mesh;
       }
       results.push(result);
-      if (performance.now() - lastYield > YIELD_SLICE_MS) {
-        await yieldToEventLoop();
-        lastYield = performance.now();
-      }
+      await cp();
       if (n.kind === 'group') for (const c of n.childIds) await visit(c, myChain, false);
     };
 
+    const cancelled = (): EvalResponse => ({ generation: req.generation, results: [], timings: { totalMs: performance.now() - t0, built: stats.built, cacheHits: stats.hits }, cancelled: true });
     try {
       for (const r of req.rootIds) {
         const n = req.nodes[r];
@@ -308,13 +375,16 @@ export class Evaluator {
         await visit(r, [], true);
       }
     } catch (e) {
-      if (e instanceof CancelledError) {
-        return { generation: req.generation, results: [], timings: { totalMs: performance.now() - t0, built: stats.built, cacheHits: stats.hits }, cancelled: true };
-      }
+      if (e instanceof CancelledError) return cancelled();
       throw e;
     }
+    // A newer state may have been requested during the last step: never report this one as current.
+    if (superseded()) return cancelled();
     return { generation: req.generation, results, timings: { totalMs: performance.now() - t0, built: stats.built, cacheHits: stats.hits } };
   }
+
+  /** Test hook, called at every cancellation checkpoint. */
+  onCheckpoint: (() => void) | undefined;
 
   /** Mark a newer document generation as requested, so an in-flight evaluation stops early. */
   supersede(generation: number): void {
@@ -326,7 +396,7 @@ export class Evaluator {
    * Only error-free solids with positive volume are exportable: an empty intersection or a
    * failed boolean is reported by name instead of producing an empty file.
    */
-  private exportShapes(req: ExportRequest): Array<{ id: NodeId; name: string; color: string; shape: Shape3D }> {
+  private async exportShapes(req: ExportRequest): Promise<Array<{ id: NodeId; name: string; color: string; shape: Shape3D }>> {
     const memo = new Map<NodeId, string | null>();
     const stats = { built: 0, hits: 0 };
     const ids = req.only ?? req.rootIds;
@@ -337,14 +407,14 @@ export class Evaluator {
         if (!n || !n.visible || n.role === 'hole' || n.parentId) continue;
         const key = this.geomKey(req.nodes, id, memo);
         if (!key) continue;
-        const entry = this.build(req.nodes, id, key, memo, stats);
+        const entry = await this.build(req.nodes, id, key, memo, stats);
         if (!entry.shape || entry.error || !(entry.volume !== null && entry.volume > 1e-9)) {
           throw new Error(`Cannot export "${n.name}": ${entry.error ?? 'it has no solid volume'}`);
         }
-        out.push({ id, name: n.name, color: n.color, shape: applyTransform(entry.shape.clone() as Shape3D, n.transform) });
+        out.push({ id, name: n.name, color: n.color, shape: placedClone(entry.shape, n.transform) });
       }
     } catch (e) {
-      for (const s of out) s.shape.delete();
+      for (const s of out) safeDelete(s.shape);
       throw e;
     }
     if (out.length === 0) throw new Error('Nothing to export: no visible solid objects');
@@ -356,8 +426,8 @@ export class Evaluator {
    * Float32 mesh formats lose precision far from the origin, so objects beyond
    * `maxExportCoordinateMm` are rejected with a message rather than exported inaccurately.
    */
-  exportMeshes(req: ExportRequest, tolerance: number = modelingDefaults.exportTessellation.tolerance, angularTolerance: number = modelingDefaults.exportTessellation.angularTolerance): ExportMesh[] {
-    const shapes = this.exportShapes(req);
+  async exportMeshes(req: ExportRequest, tolerance: number = modelingDefaults.exportTessellation.tolerance, angularTolerance: number = modelingDefaults.exportTessellation.angularTolerance): Promise<ExportMesh[]> {
+    const shapes = await this.exportShapes(req);
     try {
       const limit = modelingDefaults.maxExportCoordinateMm;
       for (const { name, shape } of shapes) {
@@ -376,13 +446,13 @@ export class Evaluator {
         return { name, color, positions: welded.positions, indices: welded.indices };
       });
     } finally {
-      for (const s of shapes) s.shape.delete();
+      for (const s of shapes) safeDelete(s.shape);
     }
   }
 
   /** Binary STL bytes, encoded here in the worker so large exports never block the UI. */
-  exportStl(req: ExportRequest): { bytes: Uint8Array; objects: number; triangles: number } {
-    const meshes = this.exportMeshes(req);
+  async exportStl(req: ExportRequest): Promise<{ bytes: Uint8Array; objects: number; triangles: number }> {
+    const meshes = await this.exportMeshes(req);
     const bytes = writeBinaryStl(meshes);
     return { bytes, objects: meshes.length, triangles: meshes.reduce((s, m) => s + m.indices.length / 3, 0) };
   }
@@ -390,14 +460,16 @@ export class Evaluator {
   /**
    * Snap a display-mesh hit to the exact B-rep surface: find the face of the root's shape whose
    * surface is nearest the hit (and faces the same way), project onto it, and return the exact
-   * world point and outward normal. Returns null if no face is within 0.5 mm.
+   * world point and outward normal. The projected point must lie on the trimmed face itself (not
+   * just its underlying surface, e.g. not inside a tube's bore). Returns null if no face is
+   * within 0.5 mm.
    */
-  resolveFace(q: FaceQuery): ExactFaceHit | null {
+  async resolveFace(q: FaceQuery): Promise<ExactFaceHit | null> {
     const n = q.nodes[q.id];
     if (!n || n.parentId) return null;
     const key = this.geomKey(q.nodes, q.id, new Map());
     if (!key) return null;
-    const entry = this.build(q.nodes, q.id, key, new Map(), { built: 0, hits: 0 });
+    const entry = await this.build(q.nodes, q.id, key, new Map(), { built: 0, hits: 0 });
     if (!entry.shape) return null;
     const world = transformToMatrix(n.transform);
     const inv = mat4.invertRigid(world);
@@ -423,7 +495,9 @@ export class Evaluator {
         nv.delete();
         if (vec3.dot(nn, dn) < 0.3) continue;
         const d = vec3.length(vec3.sub(qp, p));
-        if (!best || d < best.d) best = { d, point: qp, normal: nn };
+        if (best && d >= best.d) continue;
+        if (distanceToFace(qp, face) > 1e-6) continue; // outside the face's trimming boundary
+        best = { d, point: qp, normal: nn };
       } catch {
         /* a face whose surface cannot be projected onto is skipped */
       } finally {
@@ -439,12 +513,12 @@ export class Evaluator {
 
   /** STEP AP214 export of exact B-rep solids with names and colours. */
   async exportStep(req: ExportRequest): Promise<Uint8Array> {
-    const shapes = this.exportShapes(req);
+    const shapes = await this.exportShapes(req);
     try {
       const blob = exportSTEP(shapes.map((s) => ({ shape: s.shape, name: s.name, color: s.color })), { unit: 'MM', modelUnit: 'MM' });
       return new Uint8Array(await blob.arrayBuffer());
     } finally {
-      for (const s of shapes) s.shape.delete();
+      for (const s of shapes) safeDelete(s.shape);
     }
   }
 

@@ -158,8 +158,10 @@ export const commands = {
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'primitive') throw new Error('Only primitives can be resized in this version');
     const next = primitiveDefs[n.primitive].resize(n.params, factors);
-    for (const k of Object.keys(next)) next[k] = cleanNumber(next[k]!, 6);
-    commands.setParams(store, id, next);
+    // Only recomputed values lose float noise; untouched parameters are kept bit for bit.
+    const patch: PrimitiveParams = {};
+    for (const k of Object.keys(next)) if (next[k] !== n.params[k]) patch[k] = cleanNumber(next[k]!, 9);
+    if (Object.keys(patch).length) commands.setParams(store, id, patch);
   },
 
   setTransform(store: DocumentStore, id: NodeId, t: Partial<Transform>, coalesceKey?: string): void {
@@ -252,6 +254,9 @@ export const commands = {
     const all = new Set<NodeId>();
     for (const id of roots) for (const s of subtreeIds(p, id)) all.add(s);
     if (all.size === 0) return;
+    // Deleting a group would also delete anything locked inside it.
+    const lockedInside = [...all].find((id) => p.nodes[id]?.locked);
+    if (lockedInside) throw new Error(`"${p.nodes[lockedInside]!.name}" is locked. Unlock it before deleting the group that contains it.`);
     store.transact(roots.length > 1 ? `Delete ${roots.length} objects` : 'Delete', (d) => {
       for (const id of roots) removeFromParent(d, id);
       for (const id of all) delete d.nodes[id];
@@ -262,6 +267,8 @@ export const commands = {
   duplicate(store: DocumentStore, ids: readonly NodeId[], offset: Vec3 = [modelingDefaults.duplicateOffsetMm, modelingDefaults.duplicateOffsetMm, 0]): NodeId[] {
     const p = store.project;
     ids = outermost(p, ids);
+    // A copy is inserted next to its source, so the source's parent group changes too.
+    assertEditable(p, ids.map((id) => p.nodes[id]?.parentId).filter((x): x is NodeId => !!x));
     const created: NodeId[] = [];
     const copies: SceneNode[] = [];
     const parentInsert: Array<{ parentId: NodeId | null; afterId: NodeId; id: NodeId }> = [];
@@ -428,9 +435,15 @@ export const commands = {
   /** Align nodes along an axis to the selection bounds or to a key (reference) node. */
   align(store: DocumentStore, ids: readonly NodeId[], axis: Axis, mode: AlignMode, bounds: BoundsProvider, keyId?: NodeId): void {
     const p = store.project;
-    const items = outermost(p, ids).map((id) => ({ id, b: bounds(id) })).filter((x): x is { id: NodeId; b: Aabb } => !!x.b && !!p.nodes[x.id]);
+    const roots = outermost(p, ids);
+    if (keyId) {
+      // The reference must stay put: it may not sit inside a group that is being moved.
+      const carrier = roots.find((r) => r !== keyId && subtreeIds(p, r).includes(keyId));
+      if (carrier) throw new Error(`The reference object "${p.nodes[keyId]?.name}" is inside the selected group "${p.nodes[carrier]?.name}", so aligning would move it too. Select the reference outside that group.`);
+    }
+    assertEditable(p, roots.filter((id) => id !== keyId));
+    const items = roots.map((id) => ({ id, b: bounds(id) })).filter((x): x is { id: NodeId; b: Aabb } => !!x.b && !!p.nodes[x.id]);
     if (items.length === 0) return;
-    assertEditable(p, items.map((i) => i.id).filter((id) => id !== keyId));
     const keyBox = keyId ? bounds(keyId) : undefined;
     const ref = keyBox ?? aabb.unionAll(items.map((i) => i.b));
     const target = mode === 'min' ? ref.min[axis] : mode === 'max' ? ref.max[axis] : (ref.min[axis] + ref.max[axis]) / 2;

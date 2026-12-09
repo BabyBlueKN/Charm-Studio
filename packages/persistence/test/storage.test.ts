@@ -1,0 +1,166 @@
+/**
+ * Autosave and recovery (Phase 1 review rounds 1 and 2), on an in-memory IndexedDB. Every case
+ * runs twice: with Web Locks (Node 26 implements them, like the browser) and with the heartbeat
+ * fallback used where Web Locks are missing.
+ */
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { commands, createProject, DocumentStore, type Project } from '@webcad/document';
+import { ProjectStorage } from '../src/index';
+
+class MemStorage {
+  private m = new Map<string, string>();
+  getItem(k: string) {
+    return this.m.has(k) ? this.m.get(k)! : null;
+  }
+  setItem(k: string, v: string) {
+    this.m.set(k, v);
+  }
+  removeItem(k: string) {
+    this.m.delete(k);
+  }
+}
+
+let db = 0;
+const dbName = () => `web-cad-test-${++db}`;
+
+function projectWithBox(width: number): Project {
+  const s = new DocumentStore(createProject(`W${width}`));
+  commands.addPrimitive(s, 'box', { params: { width, depth: 5, height: 5 } });
+  return s.project;
+}
+const width = (p: Project) => (Object.values(p.nodes)[0] as unknown as { params: { width: number } }).params.width;
+
+for (const mode of ['web locks', 'heartbeat'] as const) {
+  describe(`autosave and recovery (${mode})`, () => {
+    const all: ProjectStorage[] = [];
+    const open = (sessionId: string, name: string) => {
+      const s = new ProjectStorage({ sessionId, dbName: name });
+      all.push(s);
+      return s;
+    };
+    /** The tab goes away without a clean shutdown. */
+    const crash = (s: ProjectStorage) => {
+      s.dispose();
+      localStorage.setItem(`web-cad:heartbeat:${s.sessionId}`, '0');
+    };
+
+    beforeEach(() => {
+      vi.stubGlobal('localStorage', new MemStorage());
+      vi.stubGlobal('sessionStorage', new MemStorage());
+      if (mode === 'heartbeat') vi.stubGlobal('navigator', {});
+    });
+    afterEach(() => {
+      for (const s of all.splice(0)) s.dispose();
+      vi.unstubAllGlobals();
+    });
+
+    it('each session writes its own record; one never overwrites another', async () => {
+      const name = dbName();
+      const a = open('A', name);
+      const b = open('B', name);
+      await a.beginSession();
+      await b.beginSession();
+      await a.saveNow(projectWithBox(11));
+      await b.saveNow(projectWithBox(22));
+      expect(width((await a.loadAutosave())!.project)).toBe(11);
+      expect(width((await b.loadAutosave())!.project)).toBe(22);
+    });
+
+    it('a session is offered for recovery only after its tab is gone', async () => {
+      const name = dbName();
+      const c = open('C', name);
+      await c.beginSession();
+      await c.saveNow(projectWithBox(33));
+      expect(await open('D', name).beginSession()).toBeNull(); // C is still open
+      crash(c);
+      const rec = await open('E', name).beginSession();
+      expect(rec?.sessionId).toBe('C');
+      expect(width(rec!.project)).toBe(33);
+    });
+
+    it('a live session cannot be discarded or adopted by another tab', async () => {
+      const name = dbName();
+      const live = open('L', name);
+      await live.beginSession();
+      const at = (await live.saveNow(projectWithBox(44)))!;
+      const other = open('O', name);
+      await other.beginSession();
+      expect(await other.discard('L', at)).toBe(false);
+      expect(await other.adopt({ sessionId: 'L', savedAt: at, name: 'x', project: projectWithBox(44) })).toBe(false);
+      expect(width((await live.loadAutosave())!.project)).toBe(44);
+    });
+
+    it('adoption copies the snapshot into this tab and removes the source in one step (round 2)', async () => {
+      const name = dbName();
+      const dead = open('X', name);
+      await dead.beginSession();
+      const at = (await dead.saveNow(projectWithBox(55)))!;
+      crash(dead);
+      const me = open('Y', name);
+      const rec = (await me.beginSession())!;
+      expect(rec.savedAt).toBe(at);
+      expect(await me.adopt(rec)).toBe(true);
+      // This tab owns a durable copy before any autosave of its own has run.
+      expect(width((await me.loadAutosave())!.project)).toBe(55);
+      expect(await open('Z', name).beginSession()).toBeNull(); // the source is not offered again
+    });
+
+    it('adoption and discard keep the source if it changed after it was read (round 2)', async () => {
+      const name = dbName();
+      const dead = open('P', name);
+      await dead.beginSession();
+      await dead.saveNow(projectWithBox(66));
+      crash(dead);
+      const me = open('Q', name);
+      const rec = (await me.beginSession())!;
+      await new Promise((r) => setTimeout(r, 5));
+      await dead.saveNow(projectWithBox(67)); // a newer version of the record appears
+      expect(await me.adopt(rec)).toBe(false);
+      expect(await me.discard('P', rec.savedAt)).toBe(false);
+      expect(width((await open('R', name).beginSession())!.project)).toBe(67);
+    });
+
+    it('a clean shutdown is reopened by the next tab, not offered as a crash', async () => {
+      const name = dbName();
+      const a = open('S1', name);
+      await a.beginSession();
+      a.endSession(projectWithBox(77));
+      a.dispose();
+      await vi.waitFor(async () => {
+        const b = new ProjectStorage({ sessionId: `probe-${Math.random()}`, dbName: name });
+        all.push(b);
+        expect(width((await b.loadAutosave())!.project)).toBe(77);
+      });
+      const b = open('S2', name);
+      expect(await b.beginSession()).toBeNull();
+      expect(width((await b.loadAutosave())!.project)).toBe(77);
+    });
+  });
+}
+
+describe('duplicated tab (round 2, critical)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', new MemStorage());
+    vi.stubGlobal('sessionStorage', new MemStorage());
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('a second page with the same session id gets its own session, seeded from the original', async () => {
+    const name = dbName();
+    const original = new ProjectStorage({ sessionId: 'T', dbName: name });
+    await original.beginSession();
+    await original.saveNow(projectWithBox(88));
+    const duplicate = new ProjectStorage({ sessionId: 'T', dbName: name }); // inherited sessionStorage
+    await duplicate.beginSession();
+    expect(duplicate.sessionId).not.toBe('T');
+    expect(width((await duplicate.loadAutosave())!.project)).toBe(88); // starts as a copy
+    await duplicate.saveNow(projectWithBox(99));
+    expect(width((await original.loadAutosave())!.project)).toBe(88); // the original is untouched
+    duplicate.endSession(projectWithBox(99));
+    // Closing the duplicate never marks or removes the original's record.
+    expect(await new ProjectStorage({ sessionId: 'U', dbName: name }).discard('T')).toBe(false);
+    original.dispose();
+    duplicate.dispose();
+  });
+});

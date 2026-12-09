@@ -24,9 +24,10 @@ export function Inspector() {
   const selection = useApp((s) => s.selection);
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
+  const current = useApp((s) => s.resultsProject === s.project);
   if (selection.length === 0) return <ProjectPanel />;
   if (selection.length > 1) {
-    const boxes = selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b);
+    const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
     const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
     return (
       <section className="panel inspector" aria-label="Properties">
@@ -49,8 +50,11 @@ export function Inspector() {
 }
 
 function NodeInspector({ node: n }: { node: SceneNode }) {
-  const result = useApp((s) => s.results.get(n.id));
   const project = useApp((s) => s.project);
+  const kernelStatus = useApp((s) => s.kernelStatus);
+  // Stale results (from before the latest edit, or from a failed evaluation) are never shown as
+  // exact measurements.
+  const result = useApp((s) => (s.resultsProject === s.project ? s.results.get(n.id) : undefined));
   // A child of a locked group is locked too (enforced again in the commands).
   const locked = isEffectivelyLocked(project, n.id);
   const t = n.transform;
@@ -172,7 +176,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
             <p className="readout">Min Z {fmt(result!.bounds!.min[2])} mm · Volume {result?.volume != null ? fmt(result.volume / 1000, 3) : '—'} cm³</p>
           </>
         ) : (
-          <p className="readout dim">Computing…</p>
+          <p className="readout dim">{kernelStatus === 'error' ? 'Exact geometry unavailable (kernel error)' : 'Computing…'}</p>
         )}
       </fieldset>
 

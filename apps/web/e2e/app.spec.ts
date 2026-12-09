@@ -91,6 +91,9 @@ function selectionCount(page: Page): Promise<number> {
 test('viewport click, shift-click, Escape and box selection', async ({ page }) => {
   await page.getByTestId('add-box').click();
   await page.getByTestId('add-box').click();
+  // Adding is asynchronous (it waits for exact bounds to find free space): wait for both boxes
+  // to exist before waiting for the kernel, or the view may be fitted to the first box only.
+  await expect.poll(() => rootCount(page)).toBe(2);
   await idle(page);
   await page.evaluate(() => (window as unknown as { __webcad: { actions: { viewFrom: (d: number[]) => void } } }).__webcad.actions.viewFrom([0, 0, 1]));
   await page.keyboard.press('Escape');
@@ -233,26 +236,155 @@ test('reload reopens the autosave; an unclean exit offers recovery', async ({ pa
 });
 
 test('numeric fields keep full precision, Escape discards, and locked objects are read-only', async ({ page }) => {
-  type W = { __webcad: { docStore: { project: { rootIds: string[]; nodes: Record<string, { params: Record<string, number> }> } } } };
+  type W = { __webcad: { docStore: { revision: number; project: { rootIds: string[]; nodes: Record<string, { params: Record<string, number> }> } } } };
   const width = () => page.evaluate(() => { const p = (window as unknown as W).__webcad.docStore.project; return p.nodes[p.rootIds[0]!]!.params.width; });
+  const revision = () => page.evaluate(() => (window as unknown as W).__webcad.docStore.revision);
   await page.getByTestId('add-box').click();
-  await setField(page, 'param-width', '12.3456');
-  expect(await width()).toBe(12.3456);
-  // Enter, then blur: the field still holds the exact value and blurring commits nothing new.
-  await expect(page.getByTestId('param-width')).toHaveValue('12.3456');
+  // More decimals than the 4-decimal display format: must be stored and shown exactly.
+  await setField(page, 'param-width', '12.3456789');
+  expect(await width()).toBe(12.3456789);
+  await expect(page.getByTestId('param-width')).toHaveValue('12.3456789');
+  // Blurring after Enter commits nothing (no second, identical edit).
+  const afterEnter = await revision();
   await page.getByTestId('param-depth').click();
-  expect(await width()).toBe(12.3456);
+  expect(await revision()).toBe(afterEnter);
+  expect(await width()).toBe(12.3456789);
 
   // Escape discards the draft, and the blur it causes does not commit it.
   const f = page.getByTestId('param-width');
   await f.click();
+  await expect(f).toHaveValue('12.3456789'); // focused text is the exact stored value
   await f.fill('99');
   await f.press('Escape');
-  expect(await width()).toBe(12.3456);
+  expect(await width()).toBe(12.3456789);
+  expect(await revision()).toBe(afterEnter);
+
+  // Arrow keys step from the exact value without rounding it.
+  await f.click();
+  await f.press('ArrowUp');
+  expect(await width()).toBe(12.8456789); // step 0.5
+  await f.press('Escape');
 
   // Lock from the object list: dimension fields become read-only.
   await page.getByTestId('tree-Box').getByRole('button', { name: 'Lock' }).click();
   await expect(page.getByTestId('param-width')).toBeDisabled();
+});
+
+/**
+ * Fake File System Access picker: each call returns a new handle (A.wcad, B.wcad, ...). Writes are
+ * recorded and every close() waits until the test releases it, so save timing is controlled.
+ */
+async function installFakePicker(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    const log: string[] = [];
+    const releases: Array<() => void> = [];
+    let n = 0;
+    w.__saveLog = log;
+    w.__releaseClose = () => releases.shift()?.();
+    w.showSaveFilePicker = async () => {
+      const name = `${String.fromCharCode(65 + n++)}.wcad`;
+      log.push(`pick ${name}`);
+      return {
+        name,
+        async createWritable() {
+          let text = '';
+          return {
+            async write(b: Blob) {
+              text = await b.text();
+              log.push(`write ${name} ${JSON.parse(text).project.name}`);
+            },
+            close() {
+              log.push(`closing ${name}`);
+              return new Promise<void>((r) => releases.push(() => {
+                log.push(`closed ${name}`);
+                r();
+              }));
+            },
+          };
+        },
+      };
+    };
+  });
+  await page.reload();
+  await kernelReady(page);
+}
+const saveLog = (page: Page) => page.evaluate(() => (window as unknown as { __saveLog: string[] }).__saveLog.slice());
+const releaseClose = (page: Page) => page.evaluate(() => (window as unknown as { __releaseClose: () => void }).__releaseClose());
+
+test('a save that finishes after another design was opened never links that design to the old file (round 2, critical)', async ({ page }) => {
+  await installFakePicker(page);
+  await page.getByTestId('add-box').click();
+  await idle(page);
+  // Save the first design; the write stays open.
+  await page.getByTestId('save').click();
+  await expect.poll(async () => (await saveLog(page)).includes('closing A.wcad')).toBe(true);
+  // Open a copy of the same project (same project id) while that save is still running.
+  const copy = await page.evaluate(() => {
+    const w = window as unknown as { __webcad: { docStore: { project: unknown } } };
+    return JSON.stringify({ format: 'web-cad-project', schemaVersion: 1, project: { ...(w.__webcad.docStore.project as object), name: 'Opened copy' } });
+  });
+  await page.getByTestId('open-input').setInputFiles({ name: 'copy.wcad', mimeType: 'application/json', buffer: Buffer.from(copy) });
+  await expect(page.getByLabel('Project name')).toHaveValue('Opened copy');
+  await releaseClose(page);
+  await expect(page.getByText(/not linked to that file/)).toBeVisible();
+  // Saving the opened design asks for a new file instead of overwriting A.wcad.
+  await page.getByTestId('save').click();
+  await expect.poll(async () => (await saveLog(page)).includes('closing B.wcad')).toBe(true);
+  await releaseClose(page);
+  await expect.poll(async () => (await saveLog(page)).includes('closed B.wcad')).toBe(true);
+  const log = await saveLog(page);
+  expect(log.filter((l) => l.startsWith('write A.wcad'))).toHaveLength(1); // A.wcad was written once, by the first save
+  expect(log.filter((l) => l.startsWith('write A.wcad'))[0]).not.toContain('Opened copy');
+  expect(log).toContain('write B.wcad Opened copy');
+});
+
+test('overlapping saves run in order, so an older write never lands last (round 2)', async ({ page }) => {
+  await installFakePicker(page);
+  await page.getByTestId('add-box').click();
+  await idle(page);
+  const firstName = await page.getByLabel('Project name').inputValue();
+  await page.getByTestId('save').click(); // picks A.wcad, write held open
+  await expect.poll(async () => (await saveLog(page)).includes('closing A.wcad')).toBe(true);
+  await page.getByLabel('Project name').fill('Second version');
+  await page.getByLabel('Project name').press('Enter');
+  await page.getByTestId('save').click(); // queued behind the first
+  await page.waitForTimeout(300);
+  expect((await saveLog(page)).filter((l) => l.startsWith('write'))).toHaveLength(1);
+  await releaseClose(page);
+  await expect.poll(async () => (await saveLog(page)).filter((l) => l.startsWith('closing')).length).toBe(2);
+  await releaseClose(page);
+  await expect.poll(async () => (await saveLog(page)).filter((l) => l.startsWith('closed')).length).toBe(2);
+  const log = await saveLog(page);
+  expect(log).toEqual(['pick A.wcad', `write A.wcad ${firstName}`, 'closing A.wcad', 'closed A.wcad', 'write A.wcad Second version', 'closing A.wcad', 'closed A.wcad']);
+  await expect(page.locator('.dirty-dot')).toHaveCount(0);
+});
+
+test('a duplicated tab gets its own autosave and never overwrites the original tab (round 2, critical)', async ({ page, context }) => {
+  await page.getByTestId('add-box').click();
+  await setField(page, 'param-width', '31');
+  await page.waitForTimeout(1500); // autosave debounce
+  type S = { __webcad: { storage: { sessionId: string } } };
+  const sid = await page.evaluate(() => (window as unknown as S).__webcad.storage.sessionId);
+
+  // A duplicated tab inherits sessionStorage, including the session id.
+  const dup = await context.newPage();
+  await dup.addInitScript((id) => sessionStorage.setItem('web-cad:session-id', id), sid);
+  await dup.goto('/');
+  await kernelReady(dup);
+  expect(await dup.evaluate(() => (window as unknown as S).__webcad.storage.sessionId)).not.toBe(sid);
+  await expect.poll(() => rootCount(dup)).toBe(1); // starts as a copy of the original
+  await dup.getByTestId('tree-Box').click();
+  await setField(dup, 'param-width', '45');
+  await dup.waitForTimeout(1500);
+  await dup.close();
+
+  // The original tab's snapshot still holds its own design.
+  await page.reload();
+  await kernelReady(page);
+  await page.getByTestId('tree-Box').click();
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('31 × 20 × 20 mm');
 });
 
 test('a second tab neither offers recovery for a live tab nor overwrites its autosave', async ({ page, context }) => {

@@ -237,4 +237,59 @@ describe('document revision (critical: save must only mark the revision it wrote
     s.load(createProject());
     expect(new Set([r0, r1, r2, r3, s.revision]).size).toBe(5);
   });
+  it('load epoch changes only when the document is replaced, even by a copy with the same project id (round 2)', () => {
+    const p = createProject();
+    const s = new DocumentStore(p);
+    const e0 = s.loadEpoch;
+    commands.addPrimitive(s, 'box');
+    s.undo();
+    expect(s.loadEpoch).toBe(e0);
+    s.load(structuredClone(p) as Project); // same id, e.g. a copy of the same file
+    expect(s.loadEpoch).not.toBe(e0);
+  });
+});
+
+describe('round 2: structural lock checks, align reference, exact resize', () => {
+  it('duplicating a child of a locked group is refused (it would add geometry to that group)', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addPrimitive(s, 'box');
+    const b = commands.addPrimitive(s, 'cylinder', { offset: [30, 0, 0] });
+    const g = commands.group(s, [a, b], analyticBounds(s.project));
+    commands.setLocked(s, [g], true);
+    const before = JSON.stringify(s.project);
+    expect(() => commands.duplicate(s, [a])).toThrow(/locked/);
+    expect(JSON.stringify(s.project)).toBe(before);
+  });
+  it('deleting an unlocked group that contains a locked object is refused', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addPrimitive(s, 'box');
+    const b = commands.addPrimitive(s, 'cylinder', { offset: [30, 0, 0] });
+    const g = commands.group(s, [a, b], analyticBounds(s.project));
+    commands.setLocked(s, [b], true);
+    expect(() => commands.delete(s, [g])).toThrow(/locked/);
+    expect(s.project.nodes[b]).toBeDefined();
+    commands.setLocked(s, [b], false);
+    commands.delete(s, [g]);
+    expect(s.project.nodes[b]).toBeUndefined();
+  });
+  it('align to a reference inside a selected group is refused, so the reference never moves', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addPrimitive(s, 'box', { offset: [10, 0, 0] });
+    const b = commands.addPrimitive(s, 'cylinder', { offset: [40, 0, 0] });
+    const g = commands.group(s, [a, b], analyticBounds(s.project));
+    const c = commands.addPrimitive(s, 'sphere', { offset: [-50, 7, 0] });
+    const keyBefore = worldMatrix(s.project, a);
+    expect(() => commands.align(s, [c, g, a], 1, 'min', analyticBounds(s.project), a)).toThrow(/reference/);
+    expectMatClose(worldMatrix(s.project, a), keyBefore);
+    // A reference outside the moved subtrees works and stays fixed.
+    const cBefore = worldMatrix(s.project, c);
+    commands.align(s, [g, c], 1, 'min', analyticBounds(s.project), c);
+    expectMatClose(worldMatrix(s.project, c), cBefore);
+  });
+  it('resize keeps untouched parameters bit for bit, even with more than six decimals', () => {
+    const s = new DocumentStore(createProject());
+    const b = commands.addPrimitive(s, 'box', { params: { width: 30, depth: 12.3456789123, height: 7.000000001 } });
+    commands.resize(s, b, [0.5, 1, 1]);
+    expect(params(s, b)).toEqual({ width: 15, depth: 12.3456789123, height: 7.000000001 });
+  });
 });

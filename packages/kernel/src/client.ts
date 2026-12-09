@@ -55,14 +55,21 @@ export class KernelClient {
   }
 
   private start(): void {
+    const epoch = ++this.epoch;
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'geometry-kernel' });
-    this.worker.addEventListener('error', (e) => this.fail(`Geometry worker error: ${e.message}`));
+    this.worker.addEventListener('error', (e) => {
+      if (epoch === this.epoch) this.fail(`Geometry worker error: ${e.message}`);
+    });
     this.api = Comlink.wrap<KernelWorkerApi>(this.worker);
     this.meshes.clear();
     this.setStatus('loading');
     this.initPromise = this.api.init().then(
-      () => this.setStatus('ready'),
-      (e: unknown) => this.fail(`Could not load the geometry kernel: ${String(e)}`),
+      () => {
+        if (epoch === this.epoch) this.setStatus('ready');
+      },
+      (e: unknown) => {
+        if (epoch === this.epoch) this.fail(`Could not load the geometry kernel: ${String(e)}`);
+      },
     );
   }
 
@@ -71,10 +78,47 @@ export class KernelClient {
     this.onStatus(s);
   }
 
+  /** Fatal failure: every waiting caller is settled, nothing is left hanging. */
   private fail(msg: string): void {
     this.lastError = msg;
     this.setStatus('error');
+    this.rejectOutstanding(new Error(msg));
     this.settleWaiters(false);
+  }
+
+  /** Worker instance counter: replies from a terminated worker are ignored. */
+  private epoch = 0;
+  private outstanding = new Set<(e: Error) => void>();
+
+  private rejectOutstanding(e: Error): void {
+    const all = [...this.outstanding];
+    this.outstanding.clear();
+    for (const reject of all) reject(e);
+  }
+
+  /**
+   * Call the worker with a deadline. Rejects if the kernel is unavailable, fails, restarts, or
+   * does not answer in time; a reply from a previous worker instance is never returned.
+   */
+  private async call<T>(label: string, fn: (api: Comlink.Remote<KernelWorkerApi>) => Promise<T>, timeoutMs: number): Promise<T> {
+    await this.initPromise;
+    if (this.status === 'error') throw new Error(this.lastError ?? 'The geometry kernel is unavailable');
+    const epoch = this.epoch;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let reject!: (e: Error) => void;
+    const abort = new Promise<never>((_, rej) => {
+      reject = rej;
+      timer = setTimeout(() => rej(new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)} s`)), timeoutMs);
+    });
+    this.outstanding.add(reject);
+    try {
+      const res = await Promise.race([fn(this.api), abort]);
+      if (epoch !== this.epoch) throw new Error(`${label} was interrupted because the geometry kernel restarted`);
+      return res;
+    } finally {
+      clearTimeout(timer);
+      this.outstanding.delete(reject);
+    }
   }
 
   ready(): Promise<void> {
@@ -99,16 +143,15 @@ export class KernelClient {
         const { project, quality, generation } = this.pending;
         this.pending = null;
         this.setStatus('busy');
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<never>((_, rej) => {
-          timer = setTimeout(() => rej(new Error('Geometry evaluation timed out')), this.hangTimeoutMs);
-        });
+        const epoch = this.epoch;
         try {
-          const res = await Promise.race([
-            this.api.evaluate({ generation, nodes: project.nodes, rootIds: project.rootIds, quality, knownMeshKeys: [...this.meshes.keys()] }),
-            timeout,
-          ]);
-          if (res.cancelled) continue;
+          const res = await this.call(
+            'Geometry evaluation',
+            (api) => api.evaluate({ generation, nodes: project.nodes, rootIds: project.rootIds, quality, knownMeshKeys: [...this.meshes.keys()] }),
+            this.hangTimeoutMs,
+          );
+          // A reply from a replaced worker, or after a fatal error, is never published.
+          if (res.cancelled || epoch !== this.epoch || (this.status as KernelStatus) === 'error') continue;
           for (const r of res.results) if (r.mesh && r.meshKey) this.meshes.set(r.meshKey, r.mesh);
           // A newer state is queued: skip publishing this one, unless the display would
           // otherwise go stale during a long burst of edits.
@@ -125,14 +168,19 @@ export class KernelClient {
         } catch (e) {
           lastOk = false;
           if (String(e).includes('timed out')) {
+            // One restart per hanging document state; a state that hangs again is reported, not retried forever.
+            if (this.timedOutGeneration === generation) {
+              this.worker.terminate(); // stop the hung computation; the error stays until reload
+              this.fail(`Geometry evaluation keeps timing out for this design (over ${Math.round(this.hangTimeoutMs / 1000)} s). Reload the page, then undo the last change.`);
+              break;
+            }
+            this.timedOutGeneration = generation;
             this.restart();
             this.pending = this.pending ?? { project, quality, generation };
             await this.initPromise;
           } else {
             this.lastError = e instanceof Error ? e.message : String(e);
           }
-        } finally {
-          clearTimeout(timer);
         }
       }
     } finally {
@@ -173,31 +221,31 @@ export class KernelClient {
     if (this.meshes.size > 200) for (const k of [...this.meshes.keys()]) if (!used.has(k)) this.meshes.delete(k);
   }
 
+  private timedOutGeneration = -1;
+
+  /** Replace the worker. Calls still waiting on the old worker are rejected. */
   restart(): void {
     this.worker.terminate();
+    this.rejectOutstanding(new Error('The geometry kernel restarted'));
     this.start();
   }
 
-  async exportMeshes(project: Project, only?: string[]): Promise<ExportMesh[]> {
-    await this.initPromise;
-    return this.api.exportMeshes({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) });
+  exportMeshes(project: Project, only?: string[]): Promise<ExportMesh[]> {
+    return this.call('Mesh export', (api) => api.exportMeshes({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2);
   }
 
   /** Binary STL, encoded in the worker. */
-  async exportStl(project: Project, only?: string[]): Promise<{ bytes: Uint8Array; objects: number; triangles: number }> {
-    await this.initPromise;
-    return this.api.exportStl({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) });
+  exportStl(project: Project, only?: string[]): Promise<{ bytes: Uint8Array; objects: number; triangles: number }> {
+    return this.call('STL export', (api) => api.exportStl({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2);
   }
 
-  async exportStep(project: Project, only?: string[]): Promise<Uint8Array> {
-    await this.initPromise;
-    return this.api.exportStep({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) });
+  exportStep(project: Project, only?: string[]): Promise<Uint8Array> {
+    return this.call('STEP export', (api) => api.exportStep({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2);
   }
 
   /** Snap a display pick to the exact B-rep face (point and outward normal, world space). */
-  async resolveFace(q: FaceQuery): Promise<ExactFaceHit | null> {
-    await this.initPromise;
-    return this.api.resolveFace(q);
+  resolveFace(q: FaceQuery): Promise<ExactFaceHit | null> {
+    return this.call('Face measurement', (api) => api.resolveFace(q), 15000);
   }
 
   dispose(): void {

@@ -42,6 +42,8 @@ export interface AppState {
 
 /** Singletons that live outside React. */
 export const docStore = new DocumentStore(createProject());
+/** Revision of the empty document this page starts with; startup loads never replace later edits. */
+export const initialRevision = docStore.revision;
 export const kernel = new KernelClient();
 export const storage = new ProjectStorage();
 export const viewportRef: { current: Viewport | null } = { current: null };

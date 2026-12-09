@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { cleanNumber } from '@webcad/core';
 import { evaluateExpression, fmt } from './expr';
 
 interface Props {
@@ -20,8 +19,10 @@ interface Props {
  * Precise numeric input. Accepts arithmetic ("20+0.5"), commits on Enter/blur, Esc reverts,
  * ArrowUp/Down step (Shift ×10). Invalid input is shown inline and never committed.
  */
-/** Full-precision text for editing (no display rounding, float noise below 1e-9 removed). */
-const exactText = (v: number) => String(cleanNumber(v, 9));
+/** Round-trip exact text for editing: what is stored is what is shown while focused. */
+const exactText = (v: number) => String(v);
+/** Remove binary float noise from arithmetic (0.1 + 0.2) without touching meaningful digits. */
+const denoise = (v: number) => Number(v.toPrecision(15));
 
 export function NumberField({ label, value, unit = 'mm', min, max, step = 1, integer, disabled, onCommit, testId }: Props) {
   const [text, setText] = useState(fmt(value));
@@ -102,7 +103,7 @@ export function NumberField({ label, value, unit = 'mm', min, max, step = 1, int
               e.preventDefault();
               const base = evaluateExpression(text) ?? value;
               const d = (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : 1);
-              commitValue(cleanNumber(base + d, 9));
+              commitValue(denoise(base + d));
             }
           }}
         />

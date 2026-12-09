@@ -86,6 +86,41 @@ export const textDefaults = {
   capHeightMm: 10.0,
 } as const;
 
+/**
+ * Artwork import and contour processing (Phase 2). See docs/GEOMETRY_SPECIFICATIONS.md §Contours.
+ * Widths are physical sizes after scaling to the nominal footprint.
+ */
+export const contourDefaults = {
+  /** Longest side of the imported artwork's footprint (transparent margins ignored). */
+  targetLongestMm: 65,
+  /** Pixels with colour distance (0..441) below this from the border colour count as background. */
+  backgroundTolerance: 48,
+  /** Luminance threshold 0..255 for dark detail; null = automatic (Otsu). */
+  threshold: null as number | null,
+  /** Alpha (0..255) at which a pixel counts as opaque. */
+  alphaThreshold: 128,
+  /** Contour smoothing strength 0..1 (0 = none). Corners sharper than cornerAngleDeg are kept. */
+  smoothing: 0.5,
+  cornerAngleDeg: 35,
+  /** Simplification tolerance for traced raster contours (mm). Raster edges are only accurate to about half a pixel anyway. */
+  simplifyMm: 0.02,
+  /** Islands and holes smaller than this are noise (mm²). */
+  noiseAreaMm2: 0.25,
+  /** Minimum printable feature width (mm); matches the default minimum raised top width. */
+  minFeatureWidthMm: 1.0,
+  /**
+   * Minimum gap kept between separate features and inside counters while thickening (mm).
+   * Interp: two 0.2 mm nozzle lines plus margin; exposed and overridable.
+   */
+  minGapMm: 0.6,
+  /** Growth step of intelligent thickening (mm per side per iteration). */
+  thickenStepMm: 0.05,
+  /** Curve flattening tolerance for SVG paths (mm). */
+  svgFlatteningMm: 0.005,
+  /** Hard limits for hostile input. */
+  limits: { maxPixels: 16_000_000, maxSvgBytes: 20_000_000, maxSvgElements: 50_000, maxPoints: 2_000_000 },
+} as const;
+
 export const toleranceDefaults = {
   criticalLinearMm: 0.01,
   offsetArcToleranceMm: 0.005,

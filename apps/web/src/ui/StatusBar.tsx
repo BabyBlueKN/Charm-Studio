@@ -12,8 +12,10 @@ export function StatusBar() {
   const kernelError = useApp((s) => s.kernelError);
   const lastEvalMs = useApp((s) => s.lastEvalMs);
   const autosavedAt = useApp((s) => s.autosavedAt);
+  // Exact measurements are shown only when they describe the current document state.
+  const current = useApp((s) => s.resultsProject === s.project);
   const errors = [...results.values()].filter((r) => r.error);
-  const boxes = selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b);
+  const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
   const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
 
   return (
@@ -36,7 +38,7 @@ export function StatusBar() {
         </select>
       </span>
       <span className="sb-item" data-testid="selection-size">
-        {size ? `Selection: ${fmt(size[0])} × ${fmt(size[1])} × ${fmt(size[2])} mm` : 'No selection'}
+        {size ? `Selection: ${fmt(size[0])} × ${fmt(size[1])} × ${fmt(size[2])} mm` : selection.length ? 'Selection: measuring…' : 'No selection'}
       </span>
       <span className={`sb-item ${errors.length ? 'sb-error' : 'sb-ok'}`} title={errors.map((e) => e.error).join('\n')}>
         {errors.length ? `${errors.length} geometry problem${errors.length > 1 ? 's' : ''}` : 'Geometry valid'}

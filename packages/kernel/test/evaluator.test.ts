@@ -128,7 +128,7 @@ describe('Evaluator', () => {
     const id = commands.addPrimitive(s, 'box', { params: { width: 10, depth: 10, height: 10 }, offset: [100, 0, 0] });
     const hole = commands.addPrimitive(s, 'box');
     commands.setRole(s, [hole], 'hole');
-    const meshes = ev.exportMeshes({ nodes: s.project.nodes, rootIds: s.project.rootIds });
+    const meshes = await ev.exportMeshes({ nodes: s.project.nodes, rootIds: s.project.rootIds });
     expect(meshes.length).toBe(1); // top-level holes are not exported
     const xs = [...meshes[0]!.positions].filter((_, i) => i % 3 === 0);
     expect(Math.min(...xs)).toBeCloseTo(95, 5);

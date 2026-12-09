@@ -38,6 +38,16 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 - Autosave and crash recovery are per tab (session id + heartbeat); a live tab is never "recovered" by another.
 - Resize is disabled with an explanation for groups and multi-selections.
 
+### Fixed after the second independent review
+- A save still running when another design (even a copy with the same project id) was opened no longer links the new design to the old file; saves run one at a time, in order.
+- Duplicated browser tabs get their own autosave session (Web Locks), seeded from the original; a backgrounded live tab is never treated as crashed.
+- Recovery copies the snapshot into the new tab in one transaction before removing the source, and refuses if the snapshot changed; accepting recovery asks before replacing unsaved work.
+- Duplicate into a locked group and delete of a group with a locked descendant are refused; align refuses a reference inside a moved group.
+- Resize keeps untouched parameters bit for bit; numeric fields show and step from the exact stored value.
+- Toolbar actions are disabled when every selected object is locked; measurements are hidden while results are stale.
+- Workplane and place-on-face never fall back to display triangles, ignore replies for an older project, and reject points outside a trimmed face (such as a tube bore).
+- Kernel: cancellation is checked between every boolean inside large groups, partial builds are never cached, OCCT objects are freed on errors, and worker calls (exports, face picks) time out and are rejected when the worker fails or restarts; a design that hangs twice is reported instead of retried forever.
+
 ### Validation
 - STEP exports are now independently re-imported in FreeCAD 26.3 (13/13 pass). The validator finds per-user FreeCAD installs and uses exact bounding boxes.
 

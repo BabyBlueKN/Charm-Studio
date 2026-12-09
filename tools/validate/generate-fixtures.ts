@@ -39,7 +39,7 @@ async function fixture(
   const p = s.project;
   // Evaluate first so groups use the same path as the app.
   await ev.evaluate({ generation: Date.now(), nodes: p.nodes, rootIds: p.rootIds, quality: 'quality', knownMeshKeys: [] });
-  const meshes = ev.exportMeshes({ nodes: p.nodes, rootIds: p.rootIds, only: [id] });
+  const meshes = await ev.exportMeshes({ nodes: p.nodes, rootIds: p.rootIds, only: [id] });
   writeFileSync(join(outDir, `${name}.stl`), writeBinaryStl(meshes));
   cases.push({
     name: `${name} (STL)`,
