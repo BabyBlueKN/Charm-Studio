@@ -1,0 +1,141 @@
+# Geometry Specifications
+
+Canonical unit: **millimetres**. Angles are stored in **degrees** in documents and UI, converted to radians only inside kernel code.
+All defaults below live in one central, versioned defaults module (`packages/defaults`) — never hard-code them in algorithms.
+
+Status legend: **Spec** = required by REQUIREMENTS.md, **Interp** = our documented interpretation of an ambiguous requirement (parameter exposed so the user can change it).
+
+## 1. Coordinate system and conventions
+
+- Right-handed, **Z up**, build plate is the XY plane at Z = 0. Matches Bambu Studio / 3MF.
+- Stamps are modelled in **print orientation**: backing on the plate, raised detail pointing +Z (debossing). Embossing stamps: face with engravings on the plate side is *up* (engraving from top face downward) — see §4.
+- Cutters are modelled in print orientation: gripping lip on the plate, cutting edge at the top.
+- Artwork is authored as seen on the **finished cookie**. A stamp's detail face is the mirror image; "stamp-facing orientation" (Spec 12.3) mirrors artwork about the Y axis automatically so the imprint reads correctly.
+
+## 2. Imported design sizing (Spec 7)
+
+| Parameter | Default | Notes |
+|---|---|---|
+| Longest dimension of nominal stamp footprint | 65.0 mm | Measured on the artwork's trimmed bounds (transparent margins ignored). |
+| Aspect ratio | preserved | Non-uniform scaling only on explicit user action. |
+
+**Interp:** "nominal stamp footprint" = the 2D bounding box of the backing outline when backing = Automatic contoured. If clearance, recess accommodation or minimum widths force the backing larger, the final size is reported (never silently changed) and the user can choose to shrink the artwork to keep 65 mm.
+
+## 3. Debossing stamp (default mode, Spec 8)
+
+| Parameter | Default |
+|---|---|
+| Backing thickness | 4.0 mm |
+| Raised detail height | 3.0 mm |
+| Overall height (no handle) | 7.0 mm (derived = backing + detail) |
+| Raised detail draft | 3° per side, inward toward top |
+| Minimum raised detail width at top | 1.0 mm (overridable) |
+| Root fillet | enabled, radius auto (user-overridable) |
+| Handle recess | enabled, 15.5 × 15.5 × 1.6 mm, on the rear (plate-side) face |
+
+### 3.1 Taper math
+For a draft angle θ per side and detail height h, each side of a feature moves inward by `h·tan θ` from base to top.
+
+    base_width = top_width + 2·h·tan(θ)
+
+Reference: top 1.0, h 3.0, θ 3° → `1 + 6·tan 3° = 1 + 6·0.0524078 = 1.31445 mm` (Spec says ≈ 1.314). This is a **regression test**.
+
+Construction: the **top** contour is the authored (and thickened) artwork. The base contour is its outward offset by `h·tan θ` (round joins). The tapered solid is a ruled loft between offset levels (OCCT draft / loft, not visual scaling). This keeps the user's design at the top face — the face that touches the dough — dimensionally exact.
+
+**Interp:** Spec 8.2 says the *top* keeps the 1 mm minimum, so taper is added outward at the base. Where outward base offsets of neighbouring features would collide, the base offset is locally limited and a validation warning is raised (never merge unrelated features silently).
+
+### 3.2 Root fillet
+- Concave fillet between detail side walls and the backing top face.
+- Auto radius `r = min(0.6 mm, 0.4·local_gap, 0.5·local_feature_width)`, floored at 0 (fillet suppressed with a warning where no room). **Interp:** 0.6 mm cap is an initial engineering value for 0.2–0.4 mm nozzles; exposed.
+- Fillets must not bridge the gap between two separate features.
+
+## 4. Embossing stamp (Spec 11)
+
+| Parameter | Default |
+|---|---|
+| Backing thickness | 6.5 mm |
+| Engraving depth | 3.0 mm |
+| Engraving draft | 3° per side, narrowing toward the bottom of the engraving |
+| Minimum detail width | 1.0 mm at the narrowest point |
+| Bottom fillet | enabled |
+| Handle recess | 15.5 × 15.5 × 1.6 mm, rear face |
+
+Remaining material where front engraving overlaps rear recess: `6.5 − 3.0 − 1.6 = 1.9 mm` nominal. Validation measures the **actual** minimum thickness (including fillets) on the solid, not the nominal formula. Configurations below a configurable minimum (default 1.2 mm, **Interp**) are blocked with an explanation.
+
+Orientation: **Interp:** embossing stamps print with the engraved face **up** (rear face with recess on the plate) so engravings need no support. The recess is then on the plate side; it is a 1.6 mm pocket, i.e. a bridged pocket opening downward — flagged for review in Phase 3 (alternative: print face down, recess up, engravings bridged). Final choice made with slicer evidence in Phase 3.
+
+## 5. Handle (Spec 9.1)
+
+| Parameter | Default |
+|---|---|
+| Mounting base | 15.0 × 15.0 × 1.5 mm square |
+| Body | parametric, independently editable (no hard-coded body) |
+
+Fit: recess 15.5 vs base 15.0 → 0.25 mm clearance per side; recess depth 1.6 vs base 1.5 → 0.1 mm proud of nothing (base sits 0.1 mm below the rear face). Both clearances derived and shown in the UI.
+
+## 6. Handle recess placement (Spec 9.3)
+
+Force-application estimate = area-weighted centroid of the **contact** region (raised detail top faces for debossing, flat face minus engravings for embossing), blended with the backing centroid. Search outward from that point (with rotation 0–90°) for the nearest pose where the recess square plus a minimum wall margin (default 2.0 mm, **Interp**) lies inside the backing and, for embossing, keeps the measured remaining thickness ≥ minimum. Treated as a geometric approximation, not a structural simulation.
+
+## 7. Silhouette cutter (Spec 10)
+
+| Parameter | Default | Status |
+|---|---|---|
+| Clearance from stamp | 1.0 mm per side | Spec |
+| Total additional internal width | ≈ 2.0 mm (derived) | Spec/Interp |
+| Overall height | 20.0 mm | Spec |
+| Main wall thickness at base of blade taper | 3.0 mm | Spec |
+| Cutting edge thickness | 1.0 mm | Spec |
+| External gripping lip extension | 4.0 mm beyond main wall | Interp |
+| Lower lip / transition height | 3.0 mm axial | Interp |
+| Taper | exterior only | Spec |
+| Internal wall | vertical | Spec |
+
+### 7.1 Cross-section (perpendicular to the contour, inside on the left)
+
+Let `C` = stamp backing outline. Inner wall contour `I = offset(C, +clearance)`.
+
+    z ∈ [0, lip_h]          : solid from I to offset(I, wall_base + lip_ext)  (lip, 7.0 mm wide by default)
+    transition              : smooth (fillet/chamfer) from lip top to main wall outer face, within lip_h  (Interp: 45° chamfer + fillet, exposed)
+    z ∈ [lip_h, height]     : solid from I to offset(I, t(z)), t linear from wall_base (3.0) at z = lip_h to edge (1.0) at z = height
+
+The inner face is exactly `I` extruded vertically for the whole height. The taper never touches `I`. Offsets use Clipper2 (round joins, arc tolerance ≤ 0.005 mm) to handle concave regions and topology changes; tapered outer wall is built as a ruled surface between offset levels in OCCT.
+
+## 8. Text (Spec 12)
+
+| Parameter | Default |
+|---|---|
+| Font | Bút Lụa (subject to license verification, see FONT_LICENSES.md) |
+| Capital letter height | 10.0 mm physical, measured as the font's cap-height (OS/2 `sCapHeight`, fallback: measured height of "H") |
+
+Scale factor `s = 10.0 / capHeight_units`. Descenders, diacritics and ascenders scale with the same factor (not normalised).
+
+## 9. Tolerances
+
+| Item | Target |
+|---|---|
+| Critical linear dimensions in exported geometry | ±0.01 mm (Spec 18.2) |
+| Export tessellation chordal deviation (STL/3MF) | ≤ 0.005 mm, angular 0.1 rad (`modelingDefaults.exportTessellation`). Mesh vertices lie on the true surface, so on convex curved faces the STL extents can sit up to 0.005 mm inside the exact B-rep bounds; still within the ±0.01 mm tolerance |
+| Display tessellation | adaptive, independent of export; never used for measurement |
+| 2D offset arc tolerance | ≤ 0.005 mm |
+
+Digital model accuracy ≠ physical print accuracy. Physical tolerances are never claimed without real prints.
+
+## 10. Phase 1 primitives (parametric)
+
+All primitives are exact OCCT B-rep solids, created with their minimum-Z face on the workplane, centred in XY on their placement origin unless noted.
+
+| Primitive | Parameters (defaults, mm / °) |
+|---|---|
+| Box | width 20, depth 20, height 20 |
+| Rounded box | width 20, depth 20, height 20, radius 2 (≤ min/2) |
+| Cylinder | radius 10, height 20, segments n/a (exact) |
+| Tube | outer radius 10, wall 2, height 20 |
+| Sphere | radius 10 (bottom touches workplane) |
+| Cone | bottom radius 10, top radius 0, height 20 |
+| Pyramid | base width 20, depth 20, height 20, sides 4 |
+| Torus | major radius 10, minor radius 3 |
+| Wedge | width 20, depth 20, height 20 |
+| Polygon prism | sides 6, circumradius 10, height 20 |
+
+Every primitive has an analytic volume and bounding box used as a geometry accuracy test.

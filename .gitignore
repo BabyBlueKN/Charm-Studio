@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+test-results/
+playwright-report/
+tools/validate/.venv/
+tools/validate/out/
+.DS_Store
+*.log
+.env
+.env.*
+.claude/settings.local.json

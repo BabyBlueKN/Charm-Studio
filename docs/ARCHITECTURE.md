@@ -1,0 +1,131 @@
+# Architecture
+
+Status: Phase 0 decision record, 2026-12-09. Revisit at each phase gate.
+
+## 1. Goals that drive the architecture
+
+1. Exact geometry is the source of truth. Display meshes are disposable views of it.
+2. The UI thread never runs heavy geometry. All kernel work happens in a worker.
+3. Modules have one job each and talk through typed interfaces: kernel, 2D geometry, document, rendering, typography, image processing, print optimization, printer/filament catalogs, export.
+4. Local-first. No server is needed to model, save or export.
+5. Millimetres are the only internal unit.
+
+## 2. Technology decisions
+
+| Concern | Choice | Licence | Why | Rejected alternatives |
+|---|---|---|---|---|
+| UI | React 19 + TypeScript, Vite | MIT | Mature, typed, fast HMR, large ecosystem. | Svelte/Solid: smaller CAD/3D ecosystem. |
+| State | Zustand + Immer patches | MIT | Small store; Immer patches give exact, cheap undo/redo transactions. | Redux: more boilerplate, same model. |
+| B-rep kernel | OpenCascade (OCCT 7.x/8.x) WASM via `replicad` + `replicad-opencascadejs` | OCCT: LGPL-2.1 + exception; replicad: MIT | Only mature open B-rep kernel that runs in the browser: exact primitives, booleans, fillets, chamfers, drafts, lofts, sweeps, shells, STEP I/O. | JSCAD/Manifold-only: mesh kernels cannot export real STEP or do exact fillets/drafts. `occt-wasm`: promising, younger; kept as fallback behind our interface. |
+| Mesh booleans + validation | Manifold (`manifold-3d`) | Apache-2.0 | Guaranteed-manifold mesh booleans; fast; used for watertightness checks and preview-speed booleans when needed. | CGAL (GPL). |
+| 2D contours | Clipper2 (`clipper2-js` or WASM build) | BSL-1.0 | Robust polygon offset/boolean with holes, needed from Phase 2. | polygon-clipping: no offsets. |
+| Rendering | Three.js (WebGL2) + `three-mesh-bvh` | MIT | Widest browser support, mature tooling, BVH picking. WebGPU renderer can be adopted later behind the same `render` package. Path tracing via `three-gpu-pathtracer` in Phase 9. | Babylon.js: fine but heavier; raw WebGPU: browser coverage. |
+| Worker RPC | Comlink | Apache-2.0 | Typed async RPC with transferables. | Hand-written postMessage. |
+| Storage | IndexedDB via `idb` | ISC | Autosave, recovery, local project library. | localStorage: size limits. |
+| Icons | lucide-react | ISC | Consistent, tree-shakeable. | |
+| Unit / geometry tests | Vitest | MIT | Fast, TS-native, runs WASM in Node. | Jest. |
+| Browser tests | Playwright | Apache-2.0 | Real Chromium, screenshots, traces. | Cypress. |
+| Independent validation | Python + trimesh/numpy (now); FreeCAD headless (when installed); Bambu Studio CLI (Phase 7) | MIT / LGPL / AGPL (used only as external tools) | Measurements made by code we did not write, on exported files. | Trusting our own displayed dimensions. |
+
+### 2.1 OCCT licence note
+OCCT is LGPL-2.1 with the Open CASCADE exception. We load it as a separate, unmodified WASM + JS file fetched at runtime, so users can replace it. We keep its licence text in `THIRD_PARTY_LICENSES` and do not statically merge it into our bundle chunk. Re-review before any commercial distribution.
+
+## 3. Repository layout (npm workspaces)
+
+    apps/web                 React application (shell, workspaces, panels, tools)
+    packages/core            math (vec3, quaternions, matrices), units, ids, Result/error types
+    packages/defaults        central, versioned manufacturing + modeling defaults
+    packages/document        project data model, commands, undo/redo, serialization, migrations
+    packages/kernel          kernel interface, OCCT implementation, worker, evaluation cache, tessellation, STEP/STL
+    packages/render          Three.js viewport, camera, gizmos, picking, grid, scene sync
+    packages/persistence     IndexedDB project store, autosave, crash recovery
+    packages/io              file formats (STL writer/reader now; 3MF, OBJ, DXF, SVG later)
+    tools/validate           independent Python validation scripts (not shipped)
+
+Planned packages (created when their phase starts, never as empty stubs): `geometry2d` (Clipper2, Phase 2), `imaging` (Phase 2), `stamp` (Phase 3), `typography` (Phase 4), `catalog` (printers/filaments, Phase 5), `printopt` (Phase 6), `bambu3mf` (Phase 7).
+
+Dependency direction (enforced by package.json deps + lint rule):
+
+    core <- defaults <- document <- kernel
+                          ^           ^
+                          |           |
+                 render ---+     io --+
+                          ^
+                     apps/web (may import everything)
+
+`render` never imports `kernel` internals; it consumes plain mesh buffers. `kernel` never imports React or Three.js.
+
+## 4. Data model
+
+A **Project** holds a scene tree of **Nodes**, project settings, and (later) printer/plate config.
+
+    Project { schemaVersion, id, name, units:'mm', nodes: Record<NodeId, Node>, rootIds: NodeId[], settings, createdAt, modifiedAt }
+
+    Node (common) { id, name, parentId, transform, visible, locked, role:'solid'|'hole', color }
+      PrimitiveNode { kind:'primitive', primitive: 'box'|'roundedBox'|'cylinder'|'tube'|'sphere'|'cone'|'pyramid'|'torus'|'wedge'|'polygon', params }
+      GroupNode     { kind:'group', op:'union'|'intersect', childIds }   // holes subtract, Tinkercad-style
+      (later) SketchNode, FeatureNode (extrude/revolve/fillet...), StampNode, TextNode, ImportNode
+
+    Transform { position: Vec3 (mm), rotation: Vec3 (deg, XYZ intrinsic), scale: Vec3 }
+
+Rules
+- Parameters are the truth. Changing a box's width edits `params.width`; it does not bake into a mesh.
+- Group booleans are non-destructive: children stay editable; ungroup restores them.
+- A node's world transform = parent world × local. Groups evaluate children in group space.
+- Semantic tags (`feature: 'backing'|'raisedDetail'|...`) are attached to nodes/faces from Phase 3 for print optimization.
+
+### 4.1 Commands, undo/redo
+Every edit is a command that runs inside `document.transact(label, draft => ...)` using Immer `produceWithPatches`. The history stores `{label, patches, inversePatches}`. Continuous gestures (gizmo drags) are coalesced into one transaction. History depth default 200.
+
+### 4.2 Persistence and migration
+- Native file: `.wcad` JSON (UTF-8), `{ format:'web-cad-project', schemaVersion, project }`. Later versions may become a zip with embedded assets.
+- `migrations[n]` upgrades schema n → n+1; loading always runs the chain. Unknown future versions are refused with a clear message.
+- Autosave: debounced (1 s) to IndexedDB after every committed transaction; on startup, an unclean shutdown offers recovery.
+- All loaded files are validated against a schema before use (never `eval`, never trust shape).
+
+## 5. Geometry evaluation pipeline
+
+    document change
+      -> scene diff (which node hashes changed)
+      -> kernel client: evaluate(requests, generation)
+           worker: for each dirty node, bottom-up:
+             cache hit? (key = hash(kind, params, role, child keys))  -> reuse OCCT shape
+             else build shape with OCCT, store in LRU cache
+             tessellate for display (tolerance by render mode), extract edges
+             compute exact bbox + volume (BRepBndLib / GProp)
+           <- transfer Float32Array/Uint32Array buffers
+      -> render: replace only changed meshes
+
+- Local transforms of top-level objects are applied on the GPU for display; they do not trigger re-tessellation. Transforms are applied in the kernel only where they matter (inside boolean groups, exports, measurements).
+- Every request carries a generation number. The worker skips work for superseded generations between steps; the client drops stale replies. A hard timeout restarts the worker (state is rebuilt from the document, which is the truth).
+- Export uses a separate, fine tessellation (chordal deviation ≤ 0.005 mm) or exact STEP, never the display mesh.
+
+## 6. Rendering
+
+- Render on demand (only when camera, scene or selection changes); idle viewport costs ~0 GPU.
+- Modes: Performance (coarse tessellation, no shadows), High-quality CAD (default: finer tessellation, MSAA, hemisphere + key light, feature edges), Photorealistic (Phase 9, path traced, opt-in).
+- Picking: raycast against BVH-accelerated meshes; face and edge ids map back to kernel topology for snap-to-face and workplanes.
+- Gizmos: translate/rotate/scale with grid snapping and numeric overlay; drags update a GPU-only transform preview and commit one transaction on release.
+
+## 7. UI shell
+
+Top toolbar (file, edit, undo/redo, booleans, align, measure, export) · left sidebar (primitive library, later sketches/cookie/text tools) · centre viewport · right inspector (context-sensitive parameters, transform, appearance) · object tree · status bar (units, snap, selection size, validation, worker status).
+Workspaces (General CAD, Cookie Cutter Studio, Text & Stamp Studio, Print Preparation, Materials & Printers) appear only when functional; no placeholder controls.
+
+## 8. Security
+
+- Uploaded SVG (Phase 2) is parsed into geometry by our own parser; never inserted into the DOM. Fonts are parsed in a worker; malformed files fail gracefully.
+- Project JSON is schema-validated; size limits on imports.
+- Strict CSP for production builds; no remote code at runtime.
+- Dependencies reviewed for licence and audited (`npm audit`) in CI.
+
+## 9. Performance budgets (to be measured, not assumed)
+
+| Interaction | Target |
+|---|---|
+| Orbit/pan/zoom | 60 FPS on modern desktop |
+| Moderately complex cookie project | ≥ 30 FPS |
+| Transform feedback | < 100 ms |
+| Parameter edit → visual | immediate preview; geometry when ready; stale jobs cancelled |
+
+Benchmarks live in `apps/web/e2e/perf` and results go into TEST_RESULTS.md with hardware details.

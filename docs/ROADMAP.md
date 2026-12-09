@@ -1,0 +1,30 @@
+# Roadmap
+
+Each phase ships a working build, automated tests, measured results, and updated docs. A phase does not start until the previous phase's critical acceptance criteria pass.
+
+| Phase | Name | Key deliverables | Gate evidence | Status |
+|---|---|---|---|---|
+| 0 | Research & architecture | Stack decision, data model, docs set, test infrastructure, risk register | Docs reviewed; tooling runs | in progress (2026-12-09) |
+| 1 | CAD foundation | Shell UI, viewport, primitives, selection, transforms, numeric editing, workplanes, snapping, hierarchy, alignment, booleans, undo/redo, save/autosave, STL+STEP export | Unit + geometry tests, independent STL validation, Playwright e2e, FPS measurement | next |
+| 2 | Image → contours | PNG/SVG import, background removal, vectorisation, smoothing, holes, feature-width analysis, intelligent thickening, repair | Contour fixtures with known geometry; before/after visual tests | |
+| 3 | Cookie cutter engine | Debossing/embossing stamps, taper, root fillet, backings, cutter, handle, recess + placement, cross-section view | FreeCAD (or independent) measurement of every default in GEOMETRY_SPECIFICATIONS | |
+| 4 | Typography | Font manager, Bút Lụa (licence permitting), shaping, Vietnamese, physical sizing, curved text, backing shapes, auto/manual fit | Typography fixture suite (§18.3) | |
+| 5 | Printers & filaments | Versioned Bambu printer + PLA/PETG catalogs, printer manager, plates, arrangement | Catalog checked against installed Bambu Studio profiles | |
+| 6 | Print optimisation | Semantic regions, strategies, height-range/part settings, mixed nozzle where supported | Slicer time/quality comparisons | |
+| 7 | Bambu 3MF export | Native project packaging, settings, modifiers, plates, compatibility report | Real Bambu Studio load + slice (CLI) for A1 0.2 and X2D configs | |
+| 8 | Advanced CAD | Sketches, constraints, fillet/chamfer, shell, sweep, loft, patterns, feature history | Geometry tests | |
+| 9 | Rendering | Adaptive tessellation, photoreal path tracing, progressive render | Benchmarks | |
+| 10 | Hardening | Regression, browsers, memory, recovery, security, a11y, deployment | Release checklist | |
+
+## Risk register
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| OCCT WASM size (~10–20 MB) and startup time | Slow first load | Lazy-load in worker, cache via service worker, show progress; consider `occt-wasm` slimmer build |
+| OCCT robustness on complex fillets/drafts (cursive text) | Phase 3/4 failures | Fallback strategies: Clipper2 2D offset stacks + Manifold, per-feature fillet suppression with warnings |
+| Bambu 3MF format is partly undocumented and changes across Studio versions | Exports ignored or broken | Validate against real files from installed Studio; track supported versions; CLI slicing tests |
+| Mixed-nozzle X2D unsupported today | Spec §15.4 not achievable as written | Documented fallback; re-check each Studio release |
+| Bút Lụa licence may forbid redistribution | Cannot bundle | User-import flow + instructions |
+| Supplied YouTube video may be inaccessible to automated tools | §15.5 cannot be analysed | Document; ask owner for key settings |
+| No FreeCAD on dev machine yet | Independent validation weaker | Python trimesh checks now; FreeCAD install requested from owner |
+| TypeScript 7 (native compiler) ecosystem changes | Tooling friction | Pin versions; fall back to TS 5.x/6.x if needed |
