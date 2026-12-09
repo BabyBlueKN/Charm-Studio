@@ -38,5 +38,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 - Autosave and crash recovery are per tab (session id + heartbeat); a live tab is never "recovered" by another.
 - Resize is disabled with an explanation for groups and multi-selections.
 
+### Validation
+- STEP exports are now independently re-imported in FreeCAD 26.3 (13/13 pass). The validator finds per-user FreeCAD installs and uses exact bounding boxes.
+
 ### Known limitations
 See the Phase 1 section of `docs/TEST_RESULTS.md` and the statuses in `docs/REQUIREMENTS.md`.

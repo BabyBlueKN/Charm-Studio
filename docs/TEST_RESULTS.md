@@ -37,7 +37,13 @@ Fixtures are exported through the real export path and checked by a separate Pyt
 | Check | Result |
 |---|---|
 | STL: watertight, consistent winding, single body, no degenerate triangles, volume, bounds ±0.01 mm | **13 / 13 passed** (20 mm box, offset 37.5 × 12.25 × 3.1 box with non-default dimensions, cylinder, sphere, torus, cone frustum, rounded box, tube Ø30 wall 2.4, pyramid 24 × 16 × 9, hexagonal prism Ø20, box rotated 90° about Z, mirrored wedge, box − cylinder hole) |
-| STEP: re-import in an independent CAD kernel | **not run (13 cases)**: FreeCAD is not installed on this machine |
+| STEP: re-import in FreeCAD 26.3 (`freecadcmd`), one valid closed solid, volume rel. 1e-5, bounds ±0.01 mm | **13 / 13 passed** (same 13 cases; FreeCAD installed with Khoi's approval on 2026-12-09) |
+
+`npm run validate` total: **26 passed, 0 failed, 0 not run**.
+
+The first STEP run failed the torus on bounds (14.07 mm instead of 13 mm) with an exact volume. The
+cause was the checker: FreeCAD's `BoundBox` bounds a torus's control polygon (13 / cos 22.5° = 14.07).
+The checker now uses `optimalBoundingBox`, which measures the surfaces; the tolerance was not loosened.
 
 Findings the validator caught during development, all fixed with regression coverage:
 - the sphere STL had two degenerate pole triangles and was not watertight; export meshes are now welded

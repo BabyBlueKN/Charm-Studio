@@ -82,7 +82,12 @@ def find_freecad() -> Path | None:
         if executable:
             return Path(executable).resolve()
     if os.name == "nt":
-        for directory in sorted(Path("C:/Program Files").glob("FreeCAD*"), reverse=True):
+        roots = [Path("C:/Program Files")]
+        # winget installs FreeCAD per user under %LOCALAPPDATA%\Programs.
+        if os.environ.get("LOCALAPPDATA"):
+            roots.append(Path(os.environ["LOCALAPPDATA"]) / "Programs")
+        candidates = [d for root in roots if root.is_dir() for d in root.glob("FreeCAD*")]
+        for directory in sorted(candidates, key=lambda d: d.name, reverse=True):
             for name in ("FreeCADCmd.exe", "freecadcmd.exe"):
                 executable = directory / "bin" / name
                 if executable.is_file():
@@ -98,7 +103,12 @@ import Part
 shape = Part.read(INPUT)
 if shape.isNull():
     raise ValueError("STEP contains no shape")
-box = shape.BoundBox
+# BoundBox can be loose on curved surfaces (it bounds a torus's control polygon: 13 / cos 22.5°
+# instead of 13 mm). optimalBoundingBox measures the actual surfaces.
+try:
+    box = shape.optimalBoundingBox(False, False)
+except Exception:
+    box = shape.BoundBox
 solids = len(shape.Solids)
 shells = shape.Shells
 result = {

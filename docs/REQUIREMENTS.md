@@ -24,7 +24,7 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | P1-UNDO-1 | Undo/redo for every edit | Property test: N random commands then N undos returns to initial state | done: random-command property test + e2e |
 | P1-SAVE-1 | Save/open native `.wcad` with schema version + migrations; autosave + recovery in IndexedDB | Round-trip test; corrupted-file test | done: round-trip, migration and corrupt-file unit tests; e2e save/open, autosave reopen, crash recovery |
 | P1-EXP-1 | STL (binary) export from fine tessellation | Independent Python validation: watertight, volume, bounds | done: 10/10 independent trimesh checks (watertight, volume, bounds ±0.01 mm) |
-| P1-EXP-2 | STEP export from exact B-rep | Re-import STEP into an independent tool; compare bbox/volume | blocked: STEP is written (AP214, mm; e2e checks header and units) but has not been re-imported in an independent tool because FreeCAD is not installed |
+| P1-EXP-2 | STEP export from exact B-rep | Re-import STEP into an independent tool; compare bbox/volume | done: 13/13 STEP fixtures re-imported in FreeCAD 26.3 match analytic volume and bounds (docs/TEST_RESULTS.md) |
 | P1-PLATE-1 | Drop to build plate | min Z = 0 exactly after action | done: unit test (min Z = 0 exactly) |
 | P1-MEAS-1 | Selection dimensions in status bar from exact bbox | Matches kernel bbox | done: readout comes from exact B-rep bounds; e2e checks the measured size |
 
