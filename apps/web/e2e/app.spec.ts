@@ -1,0 +1,279 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+const errors: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  // Force the download fallback for saving (the native file picker cannot be driven here).
+  await page.addInitScript(() => {
+    delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+  });
+  await page.goto('/');
+  await clearProject(page);
+});
+
+test.afterEach(() => {
+  expect(errors, 'console errors').toEqual([]);
+});
+
+async function kernelReady(page: Page) {
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+}
+
+/** Start each test from an empty project with no stored autosave. */
+async function clearProject(page: Page) {
+  await kernelReady(page);
+  // Each test runs in a fresh browser context, so storage starts empty; this is a safeguard.
+  await page.getByTestId('viewport').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await expect.poll(() => rootCount(page)).toBe(0);
+}
+
+function rootCount(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { __webcad: { docStore: { project: { rootIds: string[] } } } }).__webcad.docStore.project.rootIds.length);
+}
+
+async function setField(page: Page, testId: string, value: string) {
+  const f = page.getByTestId(testId);
+  await f.click();
+  await f.fill(value);
+  await f.press('Enter');
+}
+
+async function idle(page: Page) {
+  await page.evaluate(() => (window as unknown as { __webcad: { kernel: { whenIdle: () => Promise<void> } } }).__webcad.kernel.whenIdle());
+}
+
+/** Signed volume of a binary STL (mm³) and its triangle count. */
+function stlVolume(buf: Buffer): { volume: number; triangles: number } {
+  const n = buf.readUInt32LE(80);
+  let v = 0;
+  for (let i = 0; i < n; i++) {
+    const o = 84 + i * 50 + 12;
+    const p = (k: number) => buf.readFloatLE(o + k * 4);
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = [p(0), p(1), p(2), p(3), p(4), p(5), p(6), p(7), p(8)];
+    v += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+  }
+  return { volume: v, triangles: n };
+}
+
+test('loads with a ready kernel and no console errors', async ({ page }) => {
+  await expect(page.getByRole('toolbar', { name: 'Main toolbar' })).toBeVisible();
+  await expect(page.getByTestId('viewport')).toBeVisible();
+});
+
+test('adds primitives and edits dimensions numerically with expressions', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await expect.poll(() => rootCount(page)).toBe(1);
+  await setField(page, 'param-width', '30+2.5');
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('32.5 × 20 × 20 mm');
+  // Invalid input is rejected inline and not committed.
+  await setField(page, 'param-depth', '-4');
+  await expect(page.getByText(/Minimum is/)).toBeVisible();
+  await page.getByTestId('param-depth').press('Escape');
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('32.5 × 20 × 20 mm');
+  for (const k of ['cylinder', 'sphere', 'torus'] as const) await page.getByTestId(`add-${k}`).click();
+  await expect.poll(() => rootCount(page)).toBe(4);
+});
+
+function selectionCount(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { __webcad: { useApp: { getState: () => { selection: string[] } } } }).__webcad.useApp.getState().selection.length);
+}
+
+test('viewport click, shift-click, Escape and box selection', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').click();
+  await idle(page);
+  await page.evaluate(() => (window as unknown as { __webcad: { actions: { viewFrom: (d: number[]) => void } } }).__webcad.actions.viewFrom([0, 0, 1]));
+  await page.keyboard.press('Escape');
+  await expect.poll(() => selectionCount(page)).toBe(0);
+
+  // Project each box centre to screen space to click it.
+  const pts = await page.evaluate(() => {
+    const w = (window as unknown as { __webcad: { docStore: { project: { rootIds: string[]; nodes: Record<string, { transform: { position: number[] } }> } }; viewport: { camera: { matrixWorldInverse: unknown }; } } }).__webcad;
+    const vp = w.viewport as unknown as { camera: { updateMatrixWorld: () => void; projectionMatrix: { elements: number[] }; matrixWorldInverse: { elements: number[] } } };
+    vp.camera.updateMatrixWorld();
+    const canvas = document.querySelector('[data-testid="viewport"] canvas')!.getBoundingClientRect();
+    const mul = (m: number[], v: number[]) => [0, 1, 2, 3].map((r) => m[r]! * v[0]! + m[4 + r]! * v[1]! + m[8 + r]! * v[2]! + m[12 + r]! * v[3]!);
+    return w.docStore.project.rootIds.map((id) => {
+      const p = w.docStore.project.nodes[id]!.transform.position;
+      const c = mul(vp.camera.projectionMatrix.elements, mul(vp.camera.matrixWorldInverse.elements, [p[0]!, p[1]!, p[2]! + 10, 1]));
+      return { x: canvas.left + ((c[0]! / c[3]! + 1) / 2) * canvas.width, y: canvas.top + ((1 - c[1]! / c[3]!) / 2) * canvas.height };
+    });
+  });
+  await page.mouse.click(pts[0]!.x, pts[0]!.y);
+  await expect.poll(() => selectionCount(page)).toBe(1);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(pts[1]!.x, pts[1]!.y);
+  await page.keyboard.up('Shift');
+  await expect.poll(() => selectionCount(page)).toBe(2);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => selectionCount(page)).toBe(0);
+
+  // Box-select: a rectangle around only the first box selects just it; the whole canvas selects both.
+  const r = (await page.locator('[data-testid="viewport"] canvas').boundingBox())!;
+  const drag = async (x0: number, y0: number, x1: number, y1: number) => {
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 5 });
+    await page.mouse.move(x1, y1, { steps: 5 });
+    await page.mouse.up();
+  };
+  const mid = (pts[0]!.x + pts[1]!.x) / 2;
+  await drag(r.x + 15, r.y + 15, mid, r.y + r.height - 15);
+  await expect.poll(() => selectionCount(page)).toBe(1);
+  await page.keyboard.press('Escape');
+  await drag(r.x + 15, r.y + 15, r.x + r.width - 15, r.y + r.height - 15);
+  await expect.poll(() => selectionCount(page)).toBe(2);
+});
+
+test('undo and redo restore exact state', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await setField(page, 'param-height', '12');
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('20 × 20 × 12 mm');
+  await page.getByTestId('undo').click();
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('20 × 20 × 20 mm');
+  await page.getByTestId('redo').click();
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('20 × 20 × 12 mm');
+});
+
+test('a hole in a group is subtracted and the STL volume matches the analytic value', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-cylinder').click();
+  await setField(page, 'param-width', '10');
+  await setField(page, 'param-depth', '10');
+  await setField(page, 'param-height', '30');
+  await setField(page, 'pos-x', '0');
+  await setField(page, 'pos-y', '0');
+  await page.getByTestId('hole').click();
+  await page.keyboard.press('Control+a');
+  await page.getByTestId('group').click();
+  await expect.poll(() => rootCount(page)).toBe(1);
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('20 × 20 × 20 mm');
+
+  await page.getByTestId('export-menu').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-stl').click()]);
+  const { volume, triangles } = stlVolume(await readFile((await download.path())!));
+  const expected = 20 ** 3 - Math.PI * 5 ** 2 * 20;
+  expect(triangles).toBeGreaterThan(0);
+  // Tessellation sits within 0.005 mm of the true surface; allow 0.05 %.
+  expect(Math.abs(volume - expected)).toBeLessThan(expected * 5e-4);
+});
+
+test('STEP export produces an AP214 file in millimetres', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await idle(page);
+  await page.getByTestId('export-menu').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-step').click()]);
+  const text = await readFile((await download.path())!, 'utf8');
+  expect(text.startsWith('ISO-10303-21;')).toBe(true);
+  expect(text).toMatch(/MANIFOLD_SOLID_BREP|BREP_WITH_VOIDS/);
+  expect(text).toMatch(/SI_UNIT\(\.MILLI\.,\.METRE\.\)/);
+});
+
+test('save then open round-trips the project', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await setField(page, 'param-width', '42');
+  await page.getByTestId('add-sphere').click();
+  await idle(page);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save').click()]);
+  const path = (await download.path())!;
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await expect.poll(() => rootCount(page)).toBe(0);
+  await page.getByTestId('open-input').setInputFiles({ name: 'roundtrip.wcad', mimeType: 'application/json', buffer: await readFile(path) });
+  await expect.poll(() => rootCount(page)).toBe(2);
+  await page.getByTestId('tree-Box').click();
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('42 × 20 × 20 mm');
+});
+
+test('reload reopens the autosave; an unclean exit offers recovery', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await setField(page, 'param-width', '33');
+  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  await page.waitForTimeout(1500); // autosave debounce
+
+  await page.reload();
+  await kernelReady(page);
+  await expect.poll(() => rootCount(page)).toBe(1);
+  await expect(page.getByTestId('recover')).toHaveCount(0);
+
+  // Simulate a crashed tab: it never runs its clean shutdown, its heartbeat is long stale, and the
+  // page that opens next is a different tab (new session id).
+  await page.getByTestId('tree-Box').click();
+  await setField(page, 'param-width', '34');
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => {
+    (window as unknown as { __webcad: { storage: { endSession: () => void } } }).__webcad.storage.endSession = () => {};
+  });
+  await page.addInitScript(() => {
+    sessionStorage.removeItem('web-cad:session-id');
+    for (const k of Object.keys(localStorage)) if (k.startsWith('web-cad:heartbeat:')) localStorage.setItem(k, '0');
+  });
+  await page.reload();
+  await kernelReady(page);
+  await page.getByTestId('recover').click();
+  await expect.poll(() => rootCount(page)).toBe(1);
+  await page.getByTestId('tree-Box').click();
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('34 × 20 × 20 mm');
+});
+
+test('numeric fields keep full precision, Escape discards, and locked objects are read-only', async ({ page }) => {
+  type W = { __webcad: { docStore: { project: { rootIds: string[]; nodes: Record<string, { params: Record<string, number> }> } } } };
+  const width = () => page.evaluate(() => { const p = (window as unknown as W).__webcad.docStore.project; return p.nodes[p.rootIds[0]!]!.params.width; });
+  await page.getByTestId('add-box').click();
+  await setField(page, 'param-width', '12.3456');
+  expect(await width()).toBe(12.3456);
+  // Enter, then blur: the field still holds the exact value and blurring commits nothing new.
+  await expect(page.getByTestId('param-width')).toHaveValue('12.3456');
+  await page.getByTestId('param-depth').click();
+  expect(await width()).toBe(12.3456);
+
+  // Escape discards the draft, and the blur it causes does not commit it.
+  const f = page.getByTestId('param-width');
+  await f.click();
+  await f.fill('99');
+  await f.press('Escape');
+  expect(await width()).toBe(12.3456);
+
+  // Lock from the object list: dimension fields become read-only.
+  await page.getByTestId('tree-Box').getByRole('button', { name: 'Lock' }).click();
+  await expect(page.getByTestId('param-width')).toBeDisabled();
+});
+
+test('a second tab neither offers recovery for a live tab nor overwrites its autosave', async ({ page, context }) => {
+  await page.getByTestId('add-box').click();
+  await setField(page, 'param-width', '27');
+  await page.waitForTimeout(1500); // autosave debounce
+
+  const second = await context.newPage();
+  await second.goto('/');
+  await kernelReady(second);
+  await expect(second.getByTestId('recover')).toHaveCount(0);
+  await expect.poll(() => rootCount(second)).toBe(0); // the live tab's project stays with that tab
+  await second.getByTestId('add-cylinder').click();
+  await second.waitForTimeout(1500);
+  await second.close();
+
+  // The first tab's own snapshot is intact: reloading it brings back the 27 mm box only.
+  await page.reload();
+  await kernelReady(page);
+  await expect.poll(() => rootCount(page)).toBe(1);
+  await page.getByTestId('tree-Box').click();
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('27 × 20 × 20 mm');
+});

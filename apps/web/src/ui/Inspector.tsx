@@ -1,0 +1,225 @@
+import { aabb, type Vec3 } from '@webcad/core';
+import { commands, isEffectivelyLocked, primitiveDefs, PALETTE, type NodeId, type SceneNode } from '@webcad/document';
+import { docStore, toast, useApp } from '../state/app';
+import * as A from '../state/actions';
+import { NumberField } from './NumberField';
+import { fmt } from './expr';
+
+const tryCommit = (fn: () => void): string | void => {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+};
+
+/** Run a command from a button; show its error (e.g. a lock) instead of throwing. */
+const act = (fn: () => void) => () => {
+  const err = tryCommit(fn);
+  if (err) toast(err, 'warning');
+};
+
+/** Right sidebar: context-sensitive properties for the selection. */
+export function Inspector() {
+  const selection = useApp((s) => s.selection);
+  const project = useApp((s) => s.project);
+  const results = useApp((s) => s.results);
+  if (selection.length === 0) return <ProjectPanel />;
+  if (selection.length > 1) {
+    const boxes = selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b);
+    const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
+    return (
+      <section className="panel inspector" aria-label="Properties">
+        <h2 className="panel-title">{selection.length} objects selected</h2>
+        {size && <p className="readout">Combined size: {fmt(size[0])} × {fmt(size[1])} × {fmt(size[2])} mm</p>}
+        <div className="button-row">
+          <button type="button" className="btn" onClick={() => void A.groupSelection()}>Group</button>
+          <button type="button" className="btn" onClick={() => A.setRole('solid')}>Solid</button>
+          <button type="button" className="btn" onClick={() => A.setRole('hole')}>Hole</button>
+        </div>
+        <ColorRow ids={selection} current={project.nodes[selection[0]!]?.color ?? '#4f8cff'} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
+        <p className="hint">Use Align in the toolbar to line objects up. The last selected object is the reference for "align to reference".</p>
+      </section>
+    );
+  }
+  const id = selection[0]!;
+  const n = project.nodes[id];
+  if (!n) return null;
+  return <NodeInspector key={id} node={n} />;
+}
+
+function NodeInspector({ node: n }: { node: SceneNode }) {
+  const result = useApp((s) => s.results.get(n.id));
+  const project = useApp((s) => s.project);
+  // A child of a locked group is locked too (enforced again in the commands).
+  const locked = isEffectivelyLocked(project, n.id);
+  const t = n.transform;
+  const setPos = (axis: number) => (v: number) =>
+    tryCommit(() => {
+      const p: Vec3 = [...t.position];
+      p[axis] = v;
+      commands.setTransform(docStore, n.id, { position: p });
+    });
+  const setRot = (axis: number) => (v: number) =>
+    tryCommit(() => {
+      const r: Vec3 = [...t.rotation];
+      r[axis] = v;
+      commands.setTransform(docStore, n.id, { rotation: r });
+    });
+  const size = result?.bounds ? aabb.size(result.bounds) : null;
+
+  return (
+    <section className="panel inspector" aria-label="Properties">
+      <h2 className="panel-title">
+        {n.kind === 'primitive' ? primitiveDefs[n.primitive].label : n.op === 'intersect' ? 'Intersection group' : 'Group'}
+        {locked && <span className="tag">{n.locked ? 'locked' : 'locked by group'}</span>}
+      </h2>
+      <label className="field">
+        <span className="field-label">Name</span>
+        <input
+          className="text-input"
+          defaultValue={n.name}
+          key={n.name}
+          disabled={locked}
+          onBlur={(e) => commands.rename(docStore, n.id, e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          }}
+        />
+      </label>
+
+      <div className="segmented" role="radiogroup" aria-label="Role">
+        <button type="button" role="radio" aria-checked={n.role === 'solid'} className={n.role === 'solid' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'solid'))}>Solid</button>
+        <button type="button" role="radio" aria-checked={n.role === 'hole'} className={n.role === 'hole' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'hole'))}>Hole</button>
+      </div>
+
+      {result?.error && <div className="alert alert-error">{result.error}</div>}
+
+      {n.kind === 'primitive' && (
+        <fieldset className="section">
+          <legend>Dimensions</legend>
+          {primitiveDefs[n.primitive].params.map((d) => (
+            <NumberField
+              key={d.key}
+              label={d.label}
+              value={n.params[d.key]!}
+              unit={d.unit}
+              min={d.min}
+              max={d.max}
+              step={d.unit === 'count' ? 1 : 0.5}
+              integer={d.integer}
+              disabled={locked}
+              testId={`param-${d.key}`}
+              onCommit={(v) => tryCommit(() => commands.setParams(docStore, n.id, { [d.key]: v }))}
+            />
+          ))}
+        </fieldset>
+      )}
+
+      {n.kind === 'group' && (
+        <fieldset className="section">
+          <legend>Boolean</legend>
+          <div className="segmented">
+            <button type="button" className={n.op === 'union' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setGroupOp(docStore, n.id, 'union'))}>Union</button>
+            <button type="button" className={n.op === 'intersect' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setGroupOp(docStore, n.id, 'intersect'))}>Intersect</button>
+          </div>
+          <p className="hint">Solids are combined, then holes are subtracted. Children stay editable in the object list.</p>
+          <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>Ungroup</button>
+        </fieldset>
+      )}
+
+      <fieldset className="section">
+        <legend>Position {n.parentId ? '(in group)' : ''}</legend>
+        <div className="xyz">
+          {[0, 1, 2].map((a) => (
+            <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="section">
+        <legend>Rotation</legend>
+        <div className="xyz">
+          {[0, 1, 2].map((a) => (
+            <NumberField key={a} label={'XYZ'[a]!} value={t.rotation[a]!} unit="deg" disabled={locked} step={15} testId={`rot-${'xyz'[a]}`} onCommit={setRot(a)} />
+          ))}
+        </div>
+        <div className="mirror-flags">
+          Mirrored:
+          {[0, 1, 2].map((a) => (
+            <label key={a} className="check">
+              <input
+                type="checkbox"
+                checked={t.mirror[a]}
+                disabled={locked}
+                onChange={(e) => {
+                  const m: [boolean, boolean, boolean] = [...t.mirror];
+                  m[a] = e.target.checked;
+                  act(() => commands.setTransform(docStore, n.id, { mirror: m }))();
+                }}
+              />
+              {'XYZ'[a]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="section">
+        <legend>Measured (exact B-rep)</legend>
+        {size ? (
+          <>
+            <p className="readout" data-testid="measured-size">{fmt(size[0])} × {fmt(size[1])} × {fmt(size[2])} mm</p>
+            <p className="readout">Min Z {fmt(result!.bounds!.min[2])} mm · Volume {result?.volume != null ? fmt(result.volume / 1000, 3) : '—'} cm³</p>
+          </>
+        ) : (
+          <p className="readout dim">Computing…</p>
+        )}
+      </fieldset>
+
+      <ColorRow ids={[n.id]} current={n.color} disabled={locked} />
+    </section>
+  );
+}
+
+function ColorRow({ ids, current, disabled }: { ids: NodeId[]; current: string; disabled?: boolean }) {
+  return (
+    <fieldset className="section">
+      <legend>Colour</legend>
+      <div className="swatches">
+        {PALETTE.map((c) => (
+          <button key={c} type="button" className={`swatch-btn ${c === current ? 'on' : ''}`} style={{ background: c }} aria-label={`Colour ${c}`} disabled={disabled} onClick={act(() => commands.setColor(docStore, ids, c))} />
+        ))}
+        <input type="color" aria-label="Custom colour" value={current} disabled={disabled} onChange={(e) => act(() => commands.setColor(docStore, ids, e.target.value))()} />
+      </div>
+    </fieldset>
+  );
+}
+
+function ProjectPanel() {
+  const settings = useApp((s) => s.project.settings);
+  const count = useApp((s) => s.project.rootIds.length);
+  return (
+    <section className="panel inspector" aria-label="Project">
+      <h2 className="panel-title">Project</h2>
+      <p className="hint">
+        {count === 0
+          ? 'Add a shape from the library, or drag one onto the build plate. Right-drag to orbit, middle-drag to pan, scroll to zoom.'
+          : 'Select an object to edit its dimensions. Shift-click or drag a box to select several.'}
+      </p>
+      <fieldset className="section">
+        <legend>Snapping</legend>
+        <label className="check">
+          <input type="checkbox" checked={settings.snapEnabled} onChange={(e) => commands.setSettings(docStore, { snapEnabled: e.target.checked })} />
+          Snap to grid
+        </label>
+        <NumberField label="Grid step" value={settings.snapMm} min={0.001} max={100} onCommit={(v) => tryCommit(() => commands.setSettings(docStore, { snapMm: v }))} />
+        <NumberField label="Rotation step" value={settings.rotationSnapDeg} unit="deg" min={0.1} max={180} onCommit={(v) => tryCommit(() => commands.setSettings(docStore, { rotationSnapDeg: v }))} />
+      </fieldset>
+      <fieldset className="section">
+        <legend>Workplane</legend>
+        <p className="readout">{settings.workplane ? 'Custom workplane active' : 'Build plate (Z = 0)'}</p>
+        {settings.workplane && <button type="button" className="btn" onClick={A.resetWorkplane}>Reset to build plate</button>}
+      </fieldset>
+    </section>
+  );
+}

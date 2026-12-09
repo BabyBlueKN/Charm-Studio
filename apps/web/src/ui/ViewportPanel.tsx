@@ -1,0 +1,169 @@
+import { useEffect, useRef } from 'react';
+import { quatFromEulerDeg, mat4 } from '@webcad/core';
+import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@webcad/document';
+import { Viewport, type ViewItem } from '@webcad/render';
+import { docStore, useApp, viewportRef } from '../state/app';
+import {
+  addPrimitive,
+  addPrimitiveAtPlatePoint,
+  addPrimitiveOnFace,
+  commitGizmo,
+  placeSelectionOnFace,
+  resetWorkplane,
+  setSelection,
+  setWorkplaneFromHit,
+  toggleSelection,
+} from '../state/actions';
+
+/** Last mesh key shown per node, so objects stay visible while new geometry is computed. */
+const shownMeshKey = new Map<string, string>();
+
+export function ViewportPanel() {
+  const host = useRef<HTMLDivElement>(null);
+  const project = useApp((s) => s.project);
+  const results = useApp((s) => s.results);
+  const meshes = useApp((s) => s.meshes);
+  const selection = useApp((s) => s.selection);
+  const gizmoMode = useApp((s) => s.gizmoMode);
+  const tool = useApp((s) => s.tool);
+  const renderMode = useApp((s) => s.renderMode);
+
+  useEffect(() => {
+    const vp = new Viewport(host.current!);
+    viewportRef.current = vp;
+    vp.setWorkplane(docStore.project.settings.workplane);
+    vp.onPick = (hit, ev) => {
+      const { tool } = useApp.getState();
+      if (tool === 'workplane') {
+        if (hit) void setWorkplaneFromHit(hit);
+        else resetWorkplane();
+        return;
+      }
+      if (tool === 'placeOnFace') {
+        if (hit) void placeSelectionOnFace(hit);
+        else useApp.setState({ tool: 'select' });
+        return;
+      }
+      const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+      if (!hit) {
+        if (!additive) setSelection([]);
+        return;
+      }
+      const id = rootOf(docStore.project, hit.id);
+      const n = docStore.project.nodes[id];
+      if (n?.locked && !additive) {
+        setSelection([id]);
+        return;
+      }
+      if (additive) toggleSelection(id);
+      else setSelection([id]);
+    };
+    vp.onBoxSelect = (ids, additive) => {
+      const unlocked = ids.filter((id) => !docStore.project.nodes[id]?.locked);
+      setSelection(additive ? [...useApp.getState().selection, ...unlocked] : unlocked);
+    };
+    vp.onGizmoEnd = (r) => commitGizmo(r);
+    vp.onHover = (hit) => {
+      const id = hit ? rootOf(docStore.project, hit.id) : null;
+      if (useApp.getState().hoverId !== id) useApp.setState({ hoverId: id });
+    };
+    (window.__webcad ??= {}).viewport = vp;
+    return () => {
+      vp.dispose();
+      viewportRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    viewportRef.current?.setRenderMode(renderMode);
+  }, [renderMode]);
+
+  // Sync display items: root objects only (groups display their boolean result).
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const selRoots = new Set(topLevelSelection(project, selection));
+    const items: ViewItem[] = [];
+    for (const id of project.rootIds) {
+      const n = project.nodes[id];
+      if (!n || !n.visible) continue;
+      const r = results.get(id);
+      let key = r?.meshKey ?? undefined;
+      if (!key || !meshes.has(key)) key = shownMeshKey.get(id);
+      const mesh = key ? meshes.get(key) : undefined;
+      if (!key || !mesh) continue;
+      shownMeshKey.set(id, key);
+      items.push({
+        id,
+        meshKey: key,
+        mesh,
+        matrix: transformToMatrix(n.transform),
+        color: n.color,
+        role: n.role,
+        selected: selRoots.has(id),
+        locked: n.locked,
+        error: !!r?.error,
+      });
+    }
+    vp.setItems(items);
+  }, [project, results, meshes, selection]);
+
+  // Gizmo placement follows the selection.
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const roots = topLevelSelection(project, selection).filter((id) => {
+      const n = project.nodes[id];
+      return n && n.visible && !n.locked;
+    });
+    if (tool !== 'select' || roots.length === 0) {
+      vp.setGizmo([], gizmoMode, null, { move: null, rotateDeg: null });
+      return;
+    }
+    const first = project.nodes[roots[0]!]!;
+    const pivot = mat4.compose(first.transform.position, roots.length === 1 ? quatFromEulerDeg(first.transform.rotation) : [0, 0, 0, 1]);
+    const mode = gizmoMode === 'scale' && (roots.length !== 1 || first.kind !== 'primitive') ? 'translate' : gizmoMode;
+    const s = project.settings;
+    vp.setGizmo(roots, mode, pivot, {
+      move: s.snapEnabled ? s.snapMm : null,
+      rotateDeg: s.snapEnabled ? s.rotationSnapDeg : null,
+    });
+  }, [project, selection, gizmoMode, tool]);
+
+  const onDrop = (e: React.DragEvent) => {
+    const kind = e.dataTransfer.getData('application/x-webcad-primitive') as PrimitiveKind;
+    if (!kind) return;
+    e.preventDefault();
+    const vp = viewportRef.current;
+    if (!vp) return;
+    // Dropped on an object: rest on that exact face. On the plate: at that plate point.
+    // Both are a single undo step and use world coordinates, whatever the active workplane.
+    const hit = vp.pick(e, false);
+    if (hit) {
+      void addPrimitiveOnFace(kind, hit);
+      return;
+    }
+    const at = vp.pickPlate(e);
+    if (at) addPrimitiveAtPlatePoint(kind, at);
+    else void addPrimitive(kind);
+  };
+
+  return (
+    <div
+      className={`viewport tool-${tool}`}
+      ref={host}
+      data-testid="viewport"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('application/x-webcad-primitive')) e.preventDefault();
+      }}
+      onDrop={onDrop}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {tool !== 'select' && (
+        <div className="viewport-hint">
+          {tool === 'workplane' ? 'Click a face to set the workplane · click empty space to reset · Esc to cancel' : 'Click a face to place the selected object on it · Esc to cancel'}
+        </div>
+      )}
+    </div>
+  );
+}

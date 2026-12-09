@@ -1,0 +1,33 @@
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const local = (path) => fileURLToPath(new URL(path, import.meta.url));
+const generator = local('generate-fixtures.mjs');
+const python = local(process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
+
+function run(command, args) {
+  const result = spawnSync(command, args, { cwd: root, stdio: 'inherit' });
+  if (result.error) {
+    console.error(`Could not start ${command}: ${result.error.message}`);
+    process.exit(1);
+  }
+  if (result.signal) {
+    console.error(`${command} was terminated by ${result.signal}`);
+    process.exit(1);
+  }
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
+
+if (!existsSync(generator)) {
+  console.error('Missing tools/validate/generate-fixtures.mjs. Add the fixture generator before running this command.');
+  process.exit(1);
+}
+
+if (!existsSync(python)) {
+  run('python', ['-m', 'venv', local('.venv')]);
+}
+run(python, ['-I', '-m', 'pip', 'install', '-r', local('requirements.txt')]);
+run(process.execPath, [generator]);
+run(python, ['-I', local('validate.py'), local('out/manifest.json'), '--report', local('out/report.json')]);

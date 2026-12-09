@@ -1,0 +1,204 @@
+import { CadError } from '@webcad/core';
+import { primitiveDefs, validatePrimitiveParams } from './primitives';
+import { CURRENT_SCHEMA_VERSION } from './project';
+import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
+
+export const FILE_FORMAT = 'web-cad-project';
+export const FILE_EXTENSION = '.wcad';
+/** Refuse absurdly large inputs before parsing (64 MB). */
+export const MAX_PROJECT_BYTES = 64 * 1024 * 1024;
+
+export interface ProjectFile {
+  format: typeof FILE_FORMAT;
+  schemaVersion: number;
+  app: { name: string; version: string };
+  project: Project;
+}
+
+export function serializeProject(project: Project, appVersion = '0.1.0'): string {
+  const file: ProjectFile = {
+    format: FILE_FORMAT,
+    schemaVersion: project.schemaVersion,
+    app: { name: 'Web CAD', version: appVersion },
+    project,
+  };
+  return JSON.stringify(file, null, 2);
+}
+
+type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
+
+/**
+ * migrations[n] upgrades a raw project object from schema n to n + 1.
+ * Schema 0 was a pre-release layout without `settings` and with `scale` in transforms.
+ */
+/**
+ * Schema 0 stored a per-node scale. Its magnitude is folded into the primitive's parameters so
+ * the geometry is preserved exactly; its sign becomes a mirror flag. Scales the current model
+ * cannot represent exactly (e.g. an elliptical tube or a scaled group) are rejected with a
+ * readable message instead of being silently dropped.
+ */
+function migrateScale(n: Record<string, unknown>, scale: number[]): void {
+  const [sx, sy, sz] = scale.map((v) => Math.abs(v)) as [number, number, number];
+  const same = (a: number, b: number) => Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+  if (same(sx, 1) && same(sy, 1) && same(sz, 1)) return;
+  if (!(sx > 0 && sy > 0 && sz > 0)) fail(`node ${String(n.id)} has a zero scale`);
+  const name = String(n.name ?? n.id);
+  const unsupported = (why: string): never =>
+    fail(`"${name}" uses a legacy scale (${sx}, ${sy}, ${sz}) that ${why}. Open it in the version that created it and apply the scale first.`);
+  if (n.kind !== 'primitive') unsupported('cannot be kept on a group');
+  const p = n.params as Record<string, number> | undefined;
+  if (!isObj(p)) return; // validation reports the missing params
+  const mul = (k: string, f: number) => {
+    if (isNum(p[k])) p[k] = p[k] * f;
+  };
+  switch (n.primitive) {
+    case 'box': case 'cylinder': case 'sphere': case 'pyramid': case 'wedge':
+      mul('width', sx); mul('depth', sy); mul('height', sz);
+      break;
+    case 'roundedBox':
+      if (!same(sx, sy)) unsupported('would make the corners elliptical');
+      mul('width', sx); mul('depth', sy); mul('height', sz); mul('radius', sx);
+      break;
+    case 'tube':
+      if (!same(sx, sy)) unsupported('would make the tube elliptical');
+      mul('diameter', sx); mul('wall', sx); mul('height', sz);
+      break;
+    case 'cone':
+      if (!same(sx, sy)) unsupported('would make the cone elliptical');
+      mul('bottomDiameter', sx); mul('topDiameter', sx); mul('height', sz);
+      break;
+    case 'polygon':
+      if (!same(sx, sy)) unsupported('would distort the polygon');
+      mul('diameter', sx); mul('height', sz);
+      break;
+    case 'torus':
+      if (!same(sx, sy) || !same(sx, sz)) unsupported('would make the torus section elliptical');
+      mul('majorRadius', sx); mul('minorRadius', sx);
+      break;
+    default:
+      unsupported('is not supported for this shape');
+  }
+}
+
+export const migrations: Record<number, Migration> = {
+  0: (raw) => {
+    const nodes = (raw.nodes ?? {}) as Record<string, Record<string, unknown>>;
+    for (const n of Object.values(nodes)) {
+      const t = (n.transform ?? {}) as Record<string, unknown>;
+      const scale = (t.scale as number[] | undefined) ?? [1, 1, 1];
+      if (!isVec3(scale)) fail(`node ${String(n.id)} scale invalid`);
+      t.mirror = [scale[0]! < 0, scale[1]! < 0, scale[2]! < 0];
+      migrateScale(n, scale);
+      delete t.scale;
+      n.transform = t;
+    }
+    return {
+      ...raw,
+      schemaVersion: 1,
+      settings: raw.settings ?? { snapMm: 1, rotationSnapDeg: 15, snapEnabled: true, workplane: null },
+    };
+  },
+};
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isVec3 = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every(isNum);
+const isStr = (v: unknown, max = 1000): v is string => typeof v === 'string' && v.length <= max;
+
+function fail(msg: string): never {
+  throw new CadError(`Invalid project file: ${msg}`, 'project/invalid');
+}
+
+/** Structural validation. Never trusts input shape; rejects anything unexpected. */
+export function validateProject(raw: unknown): Project {
+  if (!isObj(raw)) fail('project is not an object');
+  if (raw.schemaVersion !== CURRENT_SCHEMA_VERSION) fail('unexpected schema version');
+  if (!isStr(raw.id, 100) || !isStr(raw.name, 200)) fail('missing id or name');
+  if (raw.units !== 'mm') fail('units must be mm');
+  if (!isObj(raw.nodes)) fail('nodes missing');
+  if (!Array.isArray(raw.rootIds)) fail('rootIds missing');
+  const nodes = raw.nodes as Record<string, unknown>;
+  const ids = Object.keys(nodes);
+  if (ids.length > 100000) fail('too many nodes');
+  for (const id of ids) {
+    const n = nodes[id];
+    if (!isObj(n)) fail(`node ${id} is not an object`);
+    if (n.id !== id) fail(`node id mismatch for ${id}`);
+    if (!isStr(n.name, 200)) fail(`node ${id} has an invalid name`);
+    if (n.parentId !== null && !(isStr(n.parentId, 100) && n.parentId in nodes)) fail(`node ${id} has an invalid parent`);
+    if (typeof n.visible !== 'boolean' || typeof n.locked !== 'boolean') fail(`node ${id} flags invalid`);
+    if (n.role !== 'solid' && n.role !== 'hole') fail(`node ${id} role invalid`);
+    if (!isStr(n.color, 7) || !/^#[0-9a-fA-F]{6}$/.test(n.color)) fail(`node ${id} colour invalid`);
+    const t = n.transform;
+    if (!isObj(t) || !isVec3(t.position) || !isVec3(t.rotation)) fail(`node ${id} transform invalid`);
+    if (!Array.isArray(t.mirror) || t.mirror.length !== 3 || !t.mirror.every((b) => typeof b === 'boolean'))
+      fail(`node ${id} mirror invalid`);
+    if (n.kind === 'primitive') {
+      if (!isStr(n.primitive, 40) || !(n.primitive in primitiveDefs)) fail(`node ${id} unknown primitive`);
+      if (!isObj(n.params)) fail(`node ${id} params missing`);
+      const params = n.params as Record<string, unknown>;
+      for (const v of Object.values(params)) if (!isNum(v)) fail(`node ${id} has a non-numeric parameter`);
+      const err = validatePrimitiveParams(n.primitive as PrimitiveKind, params as Record<string, number>);
+      if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'group') {
+      if (n.op !== 'union' && n.op !== 'intersect') fail(`group ${id} op invalid`);
+      if (!Array.isArray(n.childIds) || !n.childIds.every((c) => isStr(c, 100) && c in nodes)) fail(`group ${id} children invalid`);
+    } else {
+      fail(`node ${id} has unknown kind`);
+    }
+  }
+  // Tree consistency: each node appears exactly once, parents agree, no cycles.
+  const seen = new Set<NodeId>();
+  const visit = (id: NodeId, parent: NodeId | null, depth: number) => {
+    if (depth > 256) fail('hierarchy too deep');
+    if (seen.has(id)) fail(`node ${id} appears more than once`);
+    seen.add(id);
+    const n = nodes[id] as unknown as SceneNode;
+    if (n.parentId !== parent) fail(`node ${id} parent mismatch`);
+    if (n.kind === 'group') for (const c of n.childIds) visit(c, id, depth + 1);
+  };
+  for (const r of raw.rootIds as unknown[]) {
+    if (!isStr(r, 100) || !(r in nodes)) fail('rootIds reference a missing node');
+    visit(r, null, 0);
+  }
+  if (seen.size !== ids.length) fail('orphan nodes found');
+  const s = raw.settings;
+  if (!isObj(s) || !isNum(s.snapMm) || s.snapMm <= 0 || !isNum(s.rotationSnapDeg) || typeof s.snapEnabled !== 'boolean')
+    fail('settings invalid');
+  if (s.workplane !== null) {
+    const w = s.workplane;
+    if (!isObj(w) || !isVec3(w.origin) || !isVec3(w.normal) || !isVec3(w.xDir)) fail('workplane invalid');
+  }
+  if (!isStr(raw.createdAt, 64) || !isStr(raw.modifiedAt, 64)) fail('timestamps invalid');
+  return raw as unknown as Project;
+}
+
+/** Parse, migrate and validate a project file. Throws CadError with a readable message. */
+export function parseProject(text: string): Project {
+  if (text.length > MAX_PROJECT_BYTES) throw new CadError('Project file is too large', 'project/too-large');
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new CadError('Project file is not valid JSON', 'project/json');
+  }
+  if (!isObj(data) || data.format !== FILE_FORMAT) throw new CadError('Not a Web CAD project file', 'project/format');
+  let version = data.schemaVersion;
+  if (!isNum(version) || !Number.isInteger(version) || version < 0) throw new CadError('Unknown project version', 'project/version');
+  if (version > CURRENT_SCHEMA_VERSION)
+    throw new CadError(
+      `This project was saved by a newer version (schema ${version}). Please update the app.`,
+      'project/newer',
+    );
+  if (!isObj(data.project)) fail('project missing');
+  let raw = structuredClone(data.project) as Record<string, unknown>;
+  raw.schemaVersion = version;
+  while (version < CURRENT_SCHEMA_VERSION) {
+    const m = migrations[version];
+    if (!m) throw new CadError(`No migration from schema ${version}`, 'project/migration');
+    raw = m(raw);
+    version += 1;
+    raw.schemaVersion = version;
+  }
+  return validateProject(raw);
+}

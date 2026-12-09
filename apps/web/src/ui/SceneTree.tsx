@@ -1,0 +1,127 @@
+import { useState } from 'react';
+import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen } from 'lucide-react';
+import { commands, type NodeId, type SceneNode } from '@webcad/document';
+import { docStore, toast, useApp } from '../state/app';
+import { setSelection, toggleSelection } from '../state/actions';
+import { PrimitiveIcon } from './icons';
+
+/** Editable scene hierarchy with rename, visibility, locking and drag-to-reparent. */
+export function SceneTree() {
+  const project = useApp((s) => s.project);
+  const results = useApp((s) => s.results);
+  return (
+    <section className="panel tree" aria-label="Objects">
+      <h2 className="panel-title">
+        Objects <span className="count">{Object.keys(project.nodes).length}</span>
+      </h2>
+      <div
+        className="tree-body"
+        role="tree"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          const id = e.dataTransfer.getData('application/x-webcad-node');
+          if (id && e.target === e.currentTarget) moveNode(id, null);
+        }}
+      >
+        {project.rootIds.length === 0 && <p className="empty">No objects yet. Click a shape on the left to add one.</p>}
+        {project.rootIds.map((id) => (
+          <TreeRow key={id} id={id} depth={0} nodes={project.nodes} errors={results} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function moveNode(id: NodeId, parent: NodeId | null) {
+  try {
+    commands.reparent(docStore, id, parent);
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'warning');
+  }
+}
+
+function TreeRow({ id, depth, nodes, errors }: { id: NodeId; depth: number; nodes: Record<NodeId, SceneNode>; errors: Map<NodeId, { error?: string }> }) {
+  const n = nodes[id];
+  const selected = useApp((s) => s.selection.includes(id));
+  const hovered = useApp((s) => s.hoverId === id);
+  const [open, setOpen] = useState(true);
+  const [editing, setEditing] = useState(false);
+  if (!n) return null;
+  const err = errors.get(id)?.error;
+  return (
+    <>
+      <div
+        role="treeitem"
+        aria-selected={selected}
+        className={`tree-row ${selected ? 'selected' : ''} ${hovered ? 'hovered' : ''} ${n.visible ? '' : 'hidden-node'}`}
+        style={{ paddingLeft: 6 + depth * 14 }}
+        draggable={!editing}
+        data-testid={`tree-${n.name}`}
+        onDragStart={(e) => e.dataTransfer.setData('application/x-webcad-node', id)}
+        onDragOver={(e) => n.kind === 'group' && e.preventDefault()}
+        onDrop={(e) => {
+          const dragged = e.dataTransfer.getData('application/x-webcad-node');
+          if (dragged && dragged !== id && n.kind === 'group') {
+            e.stopPropagation();
+            moveNode(dragged, id);
+          }
+        }}
+        onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? toggleSelection(id) : setSelection([id]))}
+        onDoubleClick={() => setEditing(true)}
+      >
+        {n.kind === 'group' ? (
+          <button type="button" className="icon-btn tiny" aria-label={open ? 'Collapse' : 'Expand'} onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>
+            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+        ) : (
+          <span className="tree-icon" style={{ color: n.role === 'hole' ? '#8a94a6' : n.color }}>
+            <PrimitiveIcon kind={n.primitive} size={16} />
+          </span>
+        )}
+        {editing ? (
+          <input
+            className="tree-rename"
+            autoFocus
+            defaultValue={n.name}
+            onClick={(e) => e.stopPropagation()}
+            onBlur={(e) => {
+              commands.rename(docStore, id, e.target.value);
+              setEditing(false);
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              if (e.key === 'Escape') setEditing(false);
+            }}
+          />
+        ) : (
+          <span className="tree-name" title={err ? `Error: ${err}` : n.name}>
+            {n.name}
+            {n.kind === 'group' && <span className="tag">{n.op === 'intersect' ? 'intersect' : 'group'}</span>}
+            {n.role === 'hole' && <span className="tag tag-hole">hole</span>}
+            {err && <span className="tag tag-error">error</span>}
+          </span>
+        )}
+        <button
+          type="button"
+          className="icon-btn tiny"
+          title={n.locked ? 'Unlock' : 'Lock'}
+          aria-label={n.locked ? 'Unlock' : 'Lock'}
+          onClick={(e) => { e.stopPropagation(); commands.setLocked(docStore, [id], !n.locked); }}
+        >
+          {n.locked ? <Lock size={13} /> : <LockOpen size={13} className="dim" />}
+        </button>
+        <button
+          type="button"
+          className="icon-btn tiny"
+          title={n.visible ? 'Hide' : 'Show'}
+          aria-label={n.visible ? 'Hide' : 'Show'}
+          onClick={(e) => { e.stopPropagation(); commands.setVisible(docStore, [id], !n.visible); }}
+        >
+          {n.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+        </button>
+      </div>
+      {n.kind === 'group' && open && n.childIds.map((c) => <TreeRow key={c} id={c} depth={depth + 1} nodes={nodes} errors={errors} />)}
+    </>
+  );
+}

@@ -1,0 +1,21 @@
+{
+    "name": "@webcad/kernel",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "main": "./src/index.ts",
+    "types": "./src/index.ts",
+    "exports": {
+        ".": "./src/index.ts",
+        "./browser": "./src/browser.ts"
+    },
+    "dependencies": {
+        "@webcad/core": "*",
+        "@webcad/defaults": "*",
+        "@webcad/document": "*",
+        "@webcad/io": "*",
+        "comlink": "^4.4.2",
+        "replicad": "^1.2.2",
+        "replicad-opencascadejs": "^1.2.1"
+    }
+}

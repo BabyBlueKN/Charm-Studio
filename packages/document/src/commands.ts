@@ -1,0 +1,540 @@
+import {
+  aabb,
+  cleanNumber,
+  eulerDegFromMat4,
+  mat4,
+  newId,
+  quatFromEulerDeg,
+  vec3,
+  type Aabb,
+  type Vec3,
+} from '@webcad/core';
+import { modelingDefaults } from '@webcad/defaults';
+import type { Draft } from 'immer';
+import { primitiveDefs, validatePrimitiveParams } from './primitives';
+import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, subtreeIds, uniqueName } from './project';
+import type { DocumentStore } from './store';
+import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
+import type {
+  GroupNode,
+  GroupOp,
+  NodeId,
+  PrimitiveKind,
+  PrimitiveParams,
+  Project,
+  ProjectSettings,
+  Role,
+  SceneNode,
+  Transform,
+  Workplane,
+} from './types';
+
+/** World-space exact bounds of a node, supplied by the kernel. */
+export type BoundsProvider = (id: NodeId) => Aabb | undefined;
+
+export type Axis = 0 | 1 | 2;
+export type AlignMode = 'min' | 'center' | 'max';
+
+const fixVec = (v: Vec3): Vec3 => [cleanNumber(v[0]), cleanNumber(v[1]), cleanNumber(v[2])];
+
+/** Locks are enforced here, at the command boundary, so no UI path can bypass them. */
+function assertEditable(p: Project, ids: readonly NodeId[]): void {
+  for (const id of ids) {
+    if (p.nodes[id] && isEffectivelyLocked(p, id)) {
+      throw new Error(`"${p.nodes[id]!.name}" is locked. Unlock it, or the group that contains it, to change it.`);
+    }
+  }
+}
+
+/** Drop ids whose ancestor is also in the list, so each selected subtree is changed once. */
+export function outermost(p: Project, ids: readonly NodeId[]): NodeId[] {
+  const set = new Set(ids.filter((id) => p.nodes[id]));
+  return [...set].filter((id) => {
+    let cur = p.nodes[id]!.parentId;
+    while (cur) {
+      if (set.has(cur)) return false;
+      cur = p.nodes[cur]?.parentId ?? null;
+    }
+    return true;
+  });
+}
+
+function removeFromParent(d: Draft<Project>, id: NodeId): void {
+  const n = d.nodes[id];
+  if (!n) return;
+  if (n.parentId) {
+    const p = d.nodes[n.parentId];
+    if (p && p.kind === 'group') p.childIds = p.childIds.filter((c) => c !== id);
+  } else {
+    d.rootIds = d.rootIds.filter((c) => c !== id);
+  }
+}
+
+/** Translate a node by a world-space delta (converted into its parent frame). */
+function translateWorld(d: Draft<Project>, project: Project, id: NodeId, delta: Vec3, frameOf: NodeId = id): void {
+  const n = d.nodes[id];
+  if (!n) return;
+  const inv = mat4.invertRigid(parentWorldMatrix(project, frameOf));
+  const local = mat4.transformDirection(inv, delta);
+  n.transform.position = fixVec(vec3.add(n.transform.position, local));
+}
+
+/** In-plane X direction for a face or workplane normal, kept as close to world X as possible. */
+export function faceXDir(normal: Vec3): Vec3 {
+  const n = vec3.normalize(normal);
+  let x = vec3.sub([1, 0, 0], vec3.scale(n, n[0]));
+  if (vec3.length(x) < 1e-6) x = vec3.sub([0, 1, 0], vec3.scale(n, n[1]));
+  return vec3.normalize(x);
+}
+
+/**
+ * Transform that rests an object on a face: local Z along the outward normal, the lowest point of
+ * its exact local bounds (after its mirror flags) on the face, and its XY bounds centre on `point`.
+ * A mirrored object therefore sits on the face instead of extending into it.
+ */
+export function restOnFace(point: Vec3, normal: Vec3, localBounds: Aabb, mirror: [boolean, boolean, boolean]): Transform {
+  const n = vec3.normalize(normal);
+  const base = workplaneTransform({ origin: [0, 0, 0], normal: n, xDir: faceXDir(n) });
+  const lo: Vec3 = [0, 0, 0];
+  const hi: Vec3 = [0, 0, 0];
+  for (let a = 0; a < 3; a++) {
+    lo[a] = mirror[a] ? -localBounds.max[a]! : localBounds.min[a]!;
+    hi[a] = mirror[a] ? -localBounds.min[a]! : localBounds.max[a]!;
+  }
+  const anchor: Vec3 = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]];
+  const r = transformToMatrix({ position: [0, 0, 0], rotation: base.rotation, mirror: [false, false, false] });
+  const position = fixVec(vec3.sub(point, mat4.transformDirection(r, anchor)));
+  return { position, rotation: base.rotation, mirror: [...mirror] };
+}
+
+/** Placement on the active workplane: local origin on the plane, local Z along its normal. */
+export function workplaneTransform(wp: Workplane | null, offset: Vec3 = [0, 0, 0]): Transform {
+  if (!wp) return { position: fixVec(offset), rotation: [0, 0, 0], mirror: [false, false, false] };
+  const z = vec3.normalize(wp.normal);
+  const x = vec3.normalize(wp.xDir);
+  const y = vec3.cross(z, x);
+  const m = [x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, 0, 0, 0, 1];
+  const p = vec3.add(wp.origin, vec3.add(vec3.add(vec3.scale(x, offset[0]), vec3.scale(y, offset[1])), vec3.scale(z, offset[2])));
+  return { position: fixVec(p), rotation: eulerDegFromMat4(m), mirror: [false, false, false] };
+}
+
+export const commands = {
+  /**
+   * Add a primitive. `transform` places it exactly (e.g. onto a picked face) in one undo step;
+   * otherwise it goes on the active workplane at `offset`.
+   */
+  addPrimitive(store: DocumentStore, kind: PrimitiveKind, opts: { offset?: Vec3; params?: PrimitiveParams; transform?: Transform } = {}): NodeId {
+    const p = store.project;
+    const node = makePrimitiveNode(kind, uniqueName(p, primitiveDefs[kind].label), nextColor(p));
+    if (opts.params) node.params = { ...node.params, ...opts.params };
+    const err = validatePrimitiveParams(kind, node.params);
+    if (err) throw new Error(err);
+    node.transform = opts.transform
+      ? { position: fixVec(opts.transform.position), rotation: fixVec(opts.transform.rotation), mirror: [...opts.transform.mirror] }
+      : workplaneTransform(p.settings.workplane, opts.offset);
+    store.transact(`Add ${primitiveDefs[kind].label}`, (d) => {
+      d.nodes[node.id] = node;
+      d.rootIds.push(node.id);
+    });
+    return node.id;
+  },
+
+  /** Update primitive parameters. Throws with a readable message if invalid (state unchanged). */
+  setParams(store: DocumentStore, id: NodeId, patch: PrimitiveParams, coalesceKey?: string): void {
+    const n = store.project.nodes[id];
+    if (!n || n.kind !== 'primitive') throw new Error('Not a primitive');
+    assertEditable(store.project, [id]);
+    const next = { ...n.params, ...patch };
+    const err = validatePrimitiveParams(n.primitive, next);
+    if (err) throw new Error(err);
+    store.transact(`Edit ${n.name}`, (d) => {
+      const dn = d.nodes[id];
+      if (dn && dn.kind === 'primitive') Object.assign(dn.params, patch);
+    }, coalesceKey ? { coalesceKey } : {});
+  },
+
+  /** Resize a primitive by per-axis factors (gizmo scale or size fields). */
+  resize(store: DocumentStore, id: NodeId, factors: Vec3): void {
+    const n = store.project.nodes[id];
+    if (!n || n.kind !== 'primitive') throw new Error('Only primitives can be resized in this version');
+    const next = primitiveDefs[n.primitive].resize(n.params, factors);
+    for (const k of Object.keys(next)) next[k] = cleanNumber(next[k]!, 6);
+    commands.setParams(store, id, next);
+  },
+
+  setTransform(store: DocumentStore, id: NodeId, t: Partial<Transform>, coalesceKey?: string): void {
+    const n = store.project.nodes[id];
+    if (!n) return;
+    assertEditable(store.project, [id]);
+    store.transact(`Move ${n.name}`, (d) => {
+      const dn = d.nodes[id];
+      if (!dn) return;
+      if (t.position) dn.transform.position = fixVec(t.position);
+      if (t.rotation) dn.transform.rotation = fixVec(t.rotation);
+      if (t.mirror) dn.transform.mirror = [...t.mirror];
+    }, coalesceKey ? { coalesceKey } : {});
+  },
+
+  /** Set several transforms in one undo step (multi-object gizmo drags). */
+  setTransforms(store: DocumentStore, updates: ReadonlyArray<{ id: NodeId; transform: Transform }>, label = 'Transform'): void {
+    assertEditable(store.project, updates.map((u) => u.id));
+    store.transact(label, (d) => {
+      for (const u of updates) {
+        const dn = d.nodes[u.id];
+        if (!dn) continue;
+        dn.transform.position = fixVec(u.transform.position);
+        dn.transform.rotation = fixVec(u.transform.rotation);
+        dn.transform.mirror = [...u.transform.mirror];
+      }
+    });
+  },
+
+  rename(store: DocumentStore, id: NodeId, name: string): void {
+    const trimmed = name.trim().slice(0, 120);
+    if (!trimmed) return;
+    store.transact('Rename', (d) => {
+      const n = d.nodes[id];
+      if (n) n.name = trimmed;
+    });
+  },
+
+  setVisible(store: DocumentStore, ids: readonly NodeId[], visible: boolean): void {
+    store.transact(visible ? 'Show' : 'Hide', (d) => {
+      for (const id of ids) {
+        const n = d.nodes[id];
+        if (n) n.visible = visible;
+      }
+    });
+  },
+
+  setLocked(store: DocumentStore, ids: readonly NodeId[], locked: boolean): void {
+    store.transact(locked ? 'Lock' : 'Unlock', (d) => {
+      for (const id of ids) {
+        const n = d.nodes[id];
+        if (n) n.locked = locked;
+      }
+    });
+  },
+
+  setRole(store: DocumentStore, ids: readonly NodeId[], role: Role): void {
+    assertEditable(store.project, ids);
+    store.transact(role === 'hole' ? 'Make hole' : 'Make solid', (d) => {
+      for (const id of ids) {
+        const n = d.nodes[id];
+        if (n) n.role = role;
+      }
+    });
+  },
+
+  setColor(store: DocumentStore, ids: readonly NodeId[], color: string): void {
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new Error('Colour must be #RRGGBB');
+    assertEditable(store.project, ids);
+    store.transact('Colour', (d) => {
+      for (const id of ids) {
+        const n = d.nodes[id];
+        if (n) n.color = color;
+      }
+    });
+  },
+
+  setGroupOp(store: DocumentStore, id: NodeId, op: GroupOp): void {
+    assertEditable(store.project, [id]);
+    store.transact(op === 'intersect' ? 'Intersect' : 'Union', (d) => {
+      const n = d.nodes[id];
+      if (n && n.kind === 'group') n.op = op;
+    });
+  },
+
+  delete(store: DocumentStore, ids: readonly NodeId[]): void {
+    const p = store.project;
+    const roots = outermost(p, ids);
+    assertEditable(p, roots);
+    const all = new Set<NodeId>();
+    for (const id of roots) for (const s of subtreeIds(p, id)) all.add(s);
+    if (all.size === 0) return;
+    store.transact(roots.length > 1 ? `Delete ${roots.length} objects` : 'Delete', (d) => {
+      for (const id of roots) removeFromParent(d, id);
+      for (const id of all) delete d.nodes[id];
+    });
+  },
+
+  /** Duplicate subtrees; returns new root ids. Copies are offset unless offset is [0,0,0]. */
+  duplicate(store: DocumentStore, ids: readonly NodeId[], offset: Vec3 = [modelingDefaults.duplicateOffsetMm, modelingDefaults.duplicateOffsetMm, 0]): NodeId[] {
+    const p = store.project;
+    ids = outermost(p, ids);
+    const created: NodeId[] = [];
+    const copies: SceneNode[] = [];
+    const parentInsert: Array<{ parentId: NodeId | null; afterId: NodeId; id: NodeId }> = [];
+    const copySubtree = (id: NodeId, parentId: NodeId | null): NodeId => {
+      const src = p.nodes[id]!;
+      const nid = newId();
+      const copy: SceneNode = structuredClone(src) as SceneNode;
+      copy.id = nid;
+      copy.parentId = parentId;
+      if (copy.kind === 'group') copy.childIds = (src as GroupNode).childIds.map((c) => copySubtree(c, nid));
+      copies.push(copy);
+      return nid;
+    };
+    const names = new Set(Object.values(p.nodes).map((n) => n.name));
+    for (const id of ids) {
+      const src = p.nodes[id];
+      if (!src) continue;
+      const nid = copySubtree(id, src.parentId);
+      const root = copies.find((c) => c.id === nid)!;
+      let name = `${src.name} copy`;
+      for (let i = 2; names.has(name); i++) name = `${src.name} copy ${i}`;
+      names.add(name);
+      root.name = name;
+      created.push(nid);
+      parentInsert.push({ parentId: src.parentId, afterId: id, id: nid });
+    }
+    store.transact('Duplicate', (d) => {
+      for (const c of copies) d.nodes[c.id] = c as Draft<SceneNode>;
+      for (const ins of parentInsert) {
+        const list = ins.parentId ? (d.nodes[ins.parentId] as Draft<GroupNode>).childIds : d.rootIds;
+        const idx = list.indexOf(ins.afterId);
+        list.splice(idx + 1, 0, ins.id);
+        // The copy is not in `p` yet: convert the world offset through the source's parent frame.
+        translateWorld(d, p, ins.id, offset, ins.afterId);
+      }
+    });
+    return created;
+  },
+
+  /**
+   * Group sibling nodes. Children keep their world placement; the group origin is placed at the
+   * bottom-centre of their combined bounds (in the parent frame when bounds are available).
+   */
+  group(store: DocumentStore, ids: readonly NodeId[], bounds?: BoundsProvider, op: GroupOp = 'union'): NodeId {
+    const p = store.project;
+    const valid = ids.filter((id) => p.nodes[id]);
+    if (valid.length < 1) throw new Error('Select objects to group');
+    const parentId = p.nodes[valid[0]!]!.parentId;
+    if (valid.some((id) => p.nodes[id]!.parentId !== parentId)) throw new Error('Grouped objects must share the same parent');
+    assertEditable(p, parentId ? [...valid, parentId] : valid);
+    const siblings = parentId ? (p.nodes[parentId] as GroupNode).childIds : p.rootIds;
+    const ordered = siblings.filter((s) => valid.includes(s));
+    let origin: Vec3 = [0, 0, 0];
+    // Place the origin on the group's material (solids), not on holes that stick out of it.
+    const solidIds = ordered.filter((id) => p.nodes[id]!.role === 'solid');
+    const basis = solidIds.length > 0 ? solidIds : ordered;
+    const boxes = basis.map((id) => bounds?.(id)).filter((b): b is Aabb => !!b);
+    if (boxes.length === basis.length && boxes.length > 0) {
+      const u = aabb.unionAll(boxes);
+      const c = aabb.center(u);
+      const worldOrigin: Vec3 = [c[0], c[1], u.min[2]];
+      const inv = mat4.invertRigid(parentId ? worldMatrix(p, parentId) : mat4.identity());
+      origin = fixVec(mat4.transformPoint(inv, worldOrigin));
+    } else {
+      const ps = ordered.map((id) => p.nodes[id]!.transform.position);
+      origin = fixVec(vec3.scale(ps.reduce((a, b) => vec3.add(a, b), [0, 0, 0] as Vec3), 1 / ps.length));
+    }
+    const gid = newId();
+    const group: GroupNode = {
+      id: gid,
+      kind: 'group',
+      op,
+      childIds: ordered,
+      name: uniqueName(p, 'Group'),
+      parentId,
+      transform: { position: origin, rotation: [0, 0, 0], mirror: [false, false, false] },
+      visible: true,
+      locked: false,
+      role: 'solid',
+      color: p.nodes[ordered[0]!]!.color,
+    };
+    store.transact('Group', (d) => {
+      const list = parentId ? (d.nodes[parentId] as Draft<GroupNode>).childIds : d.rootIds;
+      const firstIdx = list.indexOf(ordered[0]!);
+      const remaining = list.filter((x) => !ordered.includes(x));
+      remaining.splice(Math.min(firstIdx, remaining.length), 0, gid);
+      if (parentId) (d.nodes[parentId] as Draft<GroupNode>).childIds = remaining;
+      else d.rootIds = remaining;
+      d.nodes[gid] = group as Draft<GroupNode>;
+      for (const id of ordered) {
+        const n = d.nodes[id]!;
+        n.parentId = gid;
+        n.transform.position = fixVec(vec3.sub(n.transform.position, origin));
+      }
+    });
+    return gid;
+  },
+
+  /** Dissolve groups; children keep their world placement. Returns the released child ids. */
+  ungroup(store: DocumentStore, ids: readonly NodeId[]): NodeId[] {
+    const p = store.project;
+    const released: NodeId[] = [];
+    const groupIds = ids.filter((id) => p.nodes[id]?.kind === 'group');
+    if (groupIds.length === 0) return [];
+    assertEditable(p, groupIds);
+    store.transact('Ungroup', (d) => {
+      // Read the *current* draft for every group: dissolving an outer group first changes the
+      // parent and transform of a nested selected group (review finding: nested ungroup threw).
+      for (const gid of groupIds) {
+        const g = d.nodes[gid];
+        if (!g || g.kind !== 'group') continue;
+        const gTransform: Transform = { position: [...g.transform.position], rotation: [...g.transform.rotation], mirror: [...g.transform.mirror] };
+        const gm = transformToMatrix(gTransform);
+        const childIds = [...g.childIds];
+        const list = g.parentId ? (d.nodes[g.parentId] as Draft<GroupNode>).childIds : d.rootIds;
+        const idx = list.indexOf(gid);
+        list.splice(idx, 1, ...childIds);
+        for (const c of childIds) {
+          const cn = d.nodes[c]!;
+          const ct: Transform = { position: [...cn.transform.position], rotation: [...cn.transform.rotation], mirror: [...cn.transform.mirror] };
+          const composed = matrixToTransform(mat4.multiply(gm, transformToMatrix(ct)));
+          // Preserve the child's own mirror flags when the group is not mirrored.
+          if (!gTransform.mirror.some(Boolean)) {
+            const rq = mat4.multiply(gm, mat4.compose([0, 0, 0], quatFromEulerDeg(ct.rotation)));
+            composed.rotation = eulerDegFromMat4(rq);
+            composed.mirror = [...ct.mirror];
+          }
+          cn.transform = composed;
+          cn.parentId = g.parentId;
+          // Holes inside a dissolved group keep their role; the group role is not inherited.
+          released.push(c);
+        }
+        delete d.nodes[gid];
+      }
+    });
+    return released.filter((id) => store.project.nodes[id]);
+  },
+
+  /** Mirror nodes across a world axis plane through the centre of their combined bounds. */
+  mirror(store: DocumentStore, ids: readonly NodeId[], axis: Axis, bounds: BoundsProvider): void {
+    const p = store.project;
+    // A selected group already carries its children: reflect each subtree once.
+    const valid = outermost(p, ids);
+    assertEditable(p, valid);
+    const boxes = valid.map((id) => bounds(id)).filter((b): b is Aabb => !!b);
+    if (boxes.length === 0) return;
+    const centre = aabb.center(aabb.unionAll(boxes))[axis];
+    const s: Vec3 = [axis === 0 ? -1 : 1, axis === 1 ? -1 : 1, axis === 2 ? -1 : 1];
+    store.transact('Mirror', (d) => {
+      for (const id of valid) {
+        const src = p.nodes[id]!;
+        const pm = parentWorldMatrix(p, id);
+        const world = mat4.multiply(pm, transformToMatrix(src.transform));
+        // Reflection about plane x_axis = centre: S·(x - c) + c
+        const refl = mat4.compose([axis === 0 ? 2 * centre : 0, axis === 1 ? 2 * centre : 0, axis === 2 ? 2 * centre : 0], [0, 0, 0, 1], s);
+        const newWorld = mat4.multiply(refl, world);
+        const local = mat4.multiply(mat4.invertRigid(pm), newWorld);
+        const n = d.nodes[id]!;
+        n.transform = matrixToTransform(local);
+      }
+    });
+  },
+
+  /** Align nodes along an axis to the selection bounds or to a key (reference) node. */
+  align(store: DocumentStore, ids: readonly NodeId[], axis: Axis, mode: AlignMode, bounds: BoundsProvider, keyId?: NodeId): void {
+    const p = store.project;
+    const items = outermost(p, ids).map((id) => ({ id, b: bounds(id) })).filter((x): x is { id: NodeId; b: Aabb } => !!x.b && !!p.nodes[x.id]);
+    if (items.length === 0) return;
+    assertEditable(p, items.map((i) => i.id).filter((id) => id !== keyId));
+    const keyBox = keyId ? bounds(keyId) : undefined;
+    const ref = keyBox ?? aabb.unionAll(items.map((i) => i.b));
+    const target = mode === 'min' ? ref.min[axis] : mode === 'max' ? ref.max[axis] : (ref.min[axis] + ref.max[axis]) / 2;
+    store.transact(`Align ${'XYZ'[axis]} ${mode}`, (d) => {
+      for (const { id, b } of items) {
+        if (id === keyId) continue;
+        const cur = mode === 'min' ? b.min[axis] : mode === 'max' ? b.max[axis] : (b.min[axis] + b.max[axis]) / 2;
+        const delta: [number, number, number] = [0, 0, 0];
+        delta[axis] = target - cur;
+        translateWorld(d, p, id, delta);
+      }
+    });
+  },
+
+  /** Distribute 3+ nodes so the gaps between their bounds are equal along an axis. */
+  distribute(store: DocumentStore, ids: readonly NodeId[], axis: Axis, bounds: BoundsProvider): void {
+    const p = store.project;
+    const items = outermost(p, ids)
+      .map((id) => ({ id, b: bounds(id) }))
+      .filter((x): x is { id: NodeId; b: Aabb } => !!x.b && !!p.nodes[x.id])
+      .sort((a, b) => a.b.min[axis] - b.b.min[axis]);
+    if (items.length < 3) throw new Error('Select at least three objects to distribute');
+    assertEditable(p, items.map((i) => i.id));
+    const first = items[0]!.b;
+    const last = items[items.length - 1]!.b;
+    const span = last.max[axis] - first.min[axis];
+    const total = items.reduce((s, i) => s + (i.b.max[axis] - i.b.min[axis]), 0);
+    const gap = (span - total) / (items.length - 1);
+    store.transact(`Distribute ${'XYZ'[axis]}`, (d) => {
+      let cursor = first.min[axis];
+      for (const { id, b } of items) {
+        const delta: [number, number, number] = [0, 0, 0];
+        delta[axis] = cursor - b.min[axis];
+        translateWorld(d, p, id, delta);
+        cursor += b.max[axis] - b.min[axis] + gap;
+      }
+    });
+  },
+
+  /** Move nodes so their lowest point rests on Z = 0. */
+  dropToPlate(store: DocumentStore, ids: readonly NodeId[], bounds: BoundsProvider): void {
+    const p = store.project;
+    const roots = outermost(p, ids);
+    assertEditable(p, roots);
+    const items = roots.map((id) => ({ id, b: bounds(id) })).filter((x): x is { id: NodeId; b: Aabb } => !!x.b);
+    store.transact('Drop to build plate', (d) => {
+      for (const { id, b } of items) translateWorld(d, p, id, [0, 0, -b.min[2]]);
+    });
+  },
+
+  /** Move a node to a new parent/position in the tree, keeping its world placement. */
+  reparent(store: DocumentStore, id: NodeId, newParentId: NodeId | null, index?: number): void {
+    const p = store.project;
+    const n = p.nodes[id];
+    if (!n) return;
+    if (newParentId) {
+      const np = p.nodes[newParentId];
+      if (!np || np.kind !== 'group') throw new Error('Target is not a group');
+      if (subtreeIds(p, id).includes(newParentId)) throw new Error('Cannot move a group into itself');
+    }
+    // Moving out of or into a locked group changes that group's geometry.
+    assertEditable(p, newParentId ? [id, newParentId] : [id]);
+    const world = worldMatrix(p, id);
+    const newParentWorld = newParentId ? worldMatrix(p, newParentId) : mat4.identity();
+    const local = matrixToTransform(mat4.multiply(mat4.invertRigid(newParentWorld), world));
+    store.transact('Move in tree', (d) => {
+      removeFromParent(d, id);
+      const list = newParentId ? (d.nodes[newParentId] as Draft<GroupNode>).childIds : d.rootIds;
+      list.splice(index === undefined ? list.length : Math.max(0, Math.min(index, list.length)), 0, id);
+      const dn = d.nodes[id]!;
+      dn.parentId = newParentId;
+      dn.transform = local;
+    });
+  },
+
+  /**
+   * View preferences (snap increment, snap on/off) saved with the project but not part of the
+   * undo history, like other CAD tools. Use setWorkplane for the workplane, which is undoable.
+   */
+  setSettings(store: DocumentStore, patch: Partial<Omit<ProjectSettings, 'workplane'>>): void {
+    store.transact('Settings', (d) => {
+      Object.assign(d.settings, patch);
+    }, { untracked: true });
+  },
+
+  /** Set or clear the active workplane (one undo step). */
+  setWorkplane(store: DocumentStore, wp: Workplane | null): void {
+    store.transact(wp ? 'Set workplane' : 'Reset workplane', (d) => {
+      d.settings.workplane = wp ? { origin: fixVec(wp.origin), normal: [...wp.normal], xDir: [...wp.xDir] } : null;
+    });
+  },
+
+  setProjectName(store: DocumentStore, name: string): void {
+    const t = name.trim().slice(0, 120);
+    if (!t) return;
+    store.transact('Rename project', (d) => {
+      d.name = t;
+    });
+  },
+};
+
+/** Selection helpers used by UI and tests. */
+export function topLevelSelection(project: Project, ids: readonly NodeId[]): NodeId[] {
+  return [...new Set(ids.map((id) => rootOf(project, id)))];
+}
+
+export { childrenOf };

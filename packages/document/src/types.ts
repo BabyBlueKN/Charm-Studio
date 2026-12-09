@@ -1,0 +1,84 @@
+import type { Vec3 } from '@webcad/core';
+
+export type NodeId = string;
+
+/** Rigid placement + optional mirroring. world = T(position) · R(rotation) · M(mirror). */
+export interface Transform {
+  /** Position of the node's local origin, mm, in parent space. */
+  position: Vec3;
+  /** Intrinsic XYZ Euler angles, degrees. */
+  rotation: Vec3;
+  /** Mirror flags per local axis. */
+  mirror: [boolean, boolean, boolean];
+}
+
+export type Role = 'solid' | 'hole';
+
+export type PrimitiveKind =
+  | 'box'
+  | 'roundedBox'
+  | 'cylinder'
+  | 'tube'
+  | 'sphere'
+  | 'cone'
+  | 'pyramid'
+  | 'torus'
+  | 'wedge'
+  | 'polygon';
+
+export type PrimitiveParams = Record<string, number>;
+
+interface NodeBase {
+  id: NodeId;
+  name: string;
+  parentId: NodeId | null;
+  transform: Transform;
+  visible: boolean;
+  locked: boolean;
+  role: Role;
+  /** sRGB hex, e.g. "#4f8cff". */
+  color: string;
+}
+
+export interface PrimitiveNode extends NodeBase {
+  kind: 'primitive';
+  primitive: PrimitiveKind;
+  params: PrimitiveParams;
+}
+
+export type GroupOp = 'union' | 'intersect';
+
+export interface GroupNode extends NodeBase {
+  kind: 'group';
+  op: GroupOp;
+  childIds: NodeId[];
+}
+
+export type SceneNode = PrimitiveNode | GroupNode;
+
+/** A user workplane: origin + orthonormal frame. null means the build plate (XY at Z=0). */
+export interface Workplane {
+  origin: Vec3;
+  normal: Vec3;
+  xDir: Vec3;
+}
+
+export interface ProjectSettings {
+  snapMm: number;
+  rotationSnapDeg: number;
+  snapEnabled: boolean;
+  workplane: Workplane | null;
+}
+
+export interface Project {
+  schemaVersion: number;
+  id: string;
+  name: string;
+  units: 'mm';
+  nodes: Record<NodeId, SceneNode>;
+  /** Top-level node order. */
+  rootIds: NodeId[];
+  settings: ProjectSettings;
+  createdAt: string;
+  modifiedAt: string;
+}

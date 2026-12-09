@@ -1,0 +1,23 @@
+Third-party software shipped in the Web CAD browser bundle
+==========================================================
+
+Versions and licence identifiers are taken from each package's package.json in node_modules
+(checked 2026-12-09). Full licence texts are in each package's LICENSE file.
+
+| Package                 | Version | Licence          | Notes |
+|-------------------------|---------|------------------|-------|
+| replicad-opencascadejs  | 1.2.1   | LGPL-2.1-only    | OpenCASCADE Technology compiled to WebAssembly. Loaded as a separate, replaceable .wasm file (not statically merged into app code), which keeps LGPL relinking possible. Source: https://github.com/sgenoud/replicad and https://dev.opencascade.org |
+| replicad                | 1.2.2   | MIT              | |
+| three                   | 0.187.0 | MIT              | |
+| three-mesh-bvh          | 0.10.0  | MIT              | |
+| react, react-dom        | 19.3.1  | MIT              | |
+| zustand                 | 5.1.0   | MIT              | |
+| immer                   | 11.2.14 | MIT              | |
+| idb                     | 8.0.4   | ISC              | |
+| comlink                 | 4.4.2   | Apache-2.0       | |
+| lucide-react            | 1.89.0  | ISC              | Icons |
+
+Development-only tools (not shipped): TypeScript, Vite, Vitest, Playwright, tsx, and, for
+validation, Python trimesh (MIT), numpy (BSD-3-Clause), networkx (BSD-3-Clause).
+
+Fonts: none bundled yet. See docs/FONT_LICENSES.md before adding any.

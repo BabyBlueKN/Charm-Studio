@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes are recorded here. Dates use the dev machine's local clock.
+
+## [0.1.0] Phase 1: CAD foundation (2026-12-09)
+
+### Added
+- npm-workspaces monorepo: `core`, `defaults`, `document`, `kernel`, `render`, `persistence`, `io`, and `apps/web`.
+- Exact geometry kernel: OpenCASCADE (WASM, via replicad) in a Web Worker, with cancellation of stale jobs, an LRU shape cache keyed by geometry content (transform edits never rebuild geometry), and automatic worker restart on a hang.
+- Ten parametric primitives: box, rounded box, cylinder (elliptical), tube, sphere (ellipsoid), cone/frustum, pyramid, torus, wedge, polygon prism.
+- Non-destructive groups: solids are unioned (or intersected) and holes are subtracted.
+- Document model with immer patches: undo/redo for every edit, with coalescing of continuous drags.
+- Three.js viewport: on-demand rendering, build plate, move/rotate/resize gizmos with snapping, click/shift/box selection, workplane on a face, place on face, view presets, fit, quality/performance render modes.
+- Inspector with precise numeric fields that accept arithmetic expressions; object tree with rename, hide, lock, group/ungroup; align, distribute, mirror, drop to plate, duplicate, delete.
+- Exports: binary STL from a fine tessellation (0.005 mm, welded, watertight) and STEP AP214 from the exact B-rep, in millimetres.
+- Native `.wcad` project files (schema version 1, migration from schema 0, strict validation of hostile input), IndexedDB autosave, reopen on start, and crash recovery.
+- Independent validation harness (`npm run validate`, Python trimesh) and Playwright end-to-end tests on Edge.
+- Phase 0 documentation: architecture, numbered requirements, geometry specification, roadmap and risk register, test plan, Bambu compatibility notes, print optimisation notes, font licences, AGENTS.md.
+
+### Fixed during Phase 1
+- Sphere STL was not watertight (degenerate pole triangles): export meshes are welded.
+- Torus export was far too dense: export tessellation set to 0.005 mm / 0.1 rad.
+- Edit latency at 50 objects was about 455 ms because the evaluator's per-node `setTimeout(0)` was clamped: it now yields on a time slice through an unclamped task (50 ms median).
+- False crash-recovery prompt after a normal reload: the session marker moved to synchronous localStorage.
+- Group origin was pulled below the plate by holes: the origin uses solid children only.
+- Bounds showed −1e-7 from OCCT tolerance: rounded to 1e-6 mm.
+- Fit/view could flip the camera's up axis.
+
+### Fixed after the independent review
+- Save marked later edits as saved and could overwrite another project's file: revision-based dirty state, file handle bound to the project.
+- Rotation decomposition near ±90°, resize side effects and silent clamping, double-applied nested ungroup/mirror/align/drop, duplicate offset inside rotated groups.
+- Locks (including inherited locks) are enforced in every editing command and reflected in the UI.
+- Exports refuse empty results and coordinates beyond 65,536 mm; STL is encoded in the worker.
+- Schema-0 files keep scale magnitudes, or are rejected with a readable message when they cannot be represented.
+- Stale kernel results are never measured; superseded evaluations stop early.
+- Workplane and place-on-face snap to the exact B-rep surface (the UV projection bug is fixed) and are single undo steps.
+- Numeric fields keep full precision; Escape discards; blur never commits twice.
+- Autosave and crash recovery are per tab (session id + heartbeat); a live tab is never "recovered" by another.
+- Resize is disabled with an explanation for groups and multi-selections.
+
+### Known limitations
+See the Phase 1 section of `docs/TEST_RESULTS.md` and the statuses in `docs/REQUIREMENTS.md`.

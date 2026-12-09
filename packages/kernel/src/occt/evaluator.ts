@@ -1,0 +1,463 @@
+import { exportSTEP, measureVolume, type Shape3D } from 'replicad';
+import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@webcad/core';
+import { modelingDefaults } from '@webcad/defaults';
+import { transformToMatrix, type NodeId, type SceneNode, type Transform } from '@webcad/document';
+import { writeBinaryStl } from '@webcad/io';
+import {
+  CancelledError,
+  type EvalRequest,
+  type EvalResponse,
+  type ExactFaceHit,
+  type ExportMesh,
+  type ExportRequest,
+  type FaceQuery,
+  type MeshData,
+  type NodeResult,
+} from '../types';
+import { buildPrimitive } from './primitives';
+import { weldMesh } from '../meshClean';
+
+interface CacheEntry {
+  shape: Shape3D | null;
+  error?: string;
+  volume: number | null;
+  /** Local bounds (exact) used to short-cut translations. */
+  localBounds: Aabb | null;
+}
+
+/** Small LRU that frees OCCT memory on eviction. */
+class ShapeCache {
+  private map = new Map<string, CacheEntry>();
+  constructor(private readonly max: number) {}
+  get(key: string): CacheEntry | undefined {
+    const v = this.map.get(key);
+    if (v) {
+      this.map.delete(key);
+      this.map.set(key, v);
+    }
+    return v;
+  }
+  set(key: string, v: CacheEntry): void {
+    this.map.set(key, v);
+    while (this.map.size > this.max) {
+      const [k, old] = this.map.entries().next().value as [string, CacheEntry];
+      this.map.delete(k);
+      old.shape?.delete();
+    }
+  }
+  clear(): void {
+    for (const v of this.map.values()) v.shape?.delete();
+    this.map.clear();
+  }
+  get size(): number {
+    return this.map.size;
+  }
+}
+
+const isIdentity = (t: Transform) =>
+  t.position.every((v) => v === 0) && t.rotation.every((v) => v === 0) && !t.mirror.some(Boolean);
+
+/**
+ * Apply a document Transform (T · R · M) to a shape. Consumes `shape` (replicad semantics).
+ * Mirror first, then intrinsic XYZ rotation (= extrinsic Z, then Y, then X), then translation.
+ */
+export function applyTransform(shape: Shape3D, t: Transform): Shape3D {
+  let s = shape;
+  if (t.mirror[0]) s = s.mirror('YZ', [0, 0, 0]) as Shape3D;
+  if (t.mirror[1]) s = s.mirror('XZ', [0, 0, 0]) as Shape3D;
+  if (t.mirror[2]) s = s.mirror('XY', [0, 0, 0]) as Shape3D;
+  if (t.rotation[2]) s = s.rotate(t.rotation[2], [0, 0, 0], [0, 0, 1]) as Shape3D;
+  if (t.rotation[1]) s = s.rotate(t.rotation[1], [0, 0, 0], [0, 1, 0]) as Shape3D;
+  if (t.rotation[0]) s = s.rotate(t.rotation[0], [0, 0, 0], [1, 0, 0]) as Shape3D;
+  if (t.position.some((v) => v !== 0)) s = s.translate([...t.position]) as Shape3D;
+  return s;
+}
+
+/**
+ * Exact bounds (BRepBndLib::AddOptimal on the B-rep, not the mesh). OCCT can enlarge boxes by
+ * its 1e-7 mm modelling tolerance; values are rounded to 1e-6 mm (1 nm), far below the 0.01 mm
+ * manufacturing tolerance, so a box on the plate reports min Z = 0 rather than -1e-7.
+ */
+function boundsOf(shape: Shape3D): Aabb {
+  const bb = shape.boundingBox;
+  const [min, max] = bb.bounds as [[number, number, number], [number, number, number]];
+  bb.delete();
+  const r = (v: number) => cleanNumber(v, 6);
+  return { min: [r(min[0]), r(min[1]), r(min[2])], max: [r(max[0]), r(max[1]), r(max[2])] };
+}
+
+function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number): MeshData {
+  const m = shape.mesh({ tolerance, angularTolerance });
+  const e = shape.meshEdges({ tolerance, angularTolerance });
+  const faceGroups = new Uint32Array(m.faceGroups.length * 3);
+  m.faceGroups.forEach((g: { start: number; count: number; faceId: number }, i: number) => {
+    faceGroups[i * 3] = g.start;
+    faceGroups[i * 3 + 1] = g.count;
+    faceGroups[i * 3 + 2] = g.faceId;
+  });
+  return {
+    positions: new Float32Array(m.vertices),
+    normals: new Float32Array(m.normals),
+    indices: new Uint32Array(m.triangles),
+    faceGroups,
+    edges: new Float32Array(e.lines),
+  };
+}
+
+/**
+ * Yield to the event loop so newer requests (and cancellation) can arrive. setTimeout(0) is
+ * clamped to >= 4 ms once nested, which cost ~200 ms per 50-node evaluation; a MessageChannel
+ * task is not clamped. Callers yield only after a time slice, not after every node.
+ */
+const yieldResolvers: Array<() => void> = [];
+let yieldChannel: MessageChannel | null = null;
+function yieldToEventLoop(): Promise<void> {
+  // Node (tests, fixture generator): setImmediate is unclamped and, unlike an open
+  // MessageChannel port, does not keep the process alive after the work is done.
+  if (typeof setImmediate === 'function') return new Promise((r) => setImmediate(r));
+  if (typeof MessageChannel === 'undefined') return new Promise((r) => setTimeout(r, 0));
+  if (!yieldChannel) {
+    yieldChannel = new MessageChannel();
+    yieldChannel.port1.onmessage = () => yieldResolvers.shift()?.();
+  }
+  return new Promise((r) => {
+    yieldResolvers.push(r);
+    yieldChannel!.port2.postMessage(null);
+  });
+}
+const YIELD_SLICE_MS = 8;
+
+/**
+ * Evaluates the document's scene tree into exact OCCT solids.
+ * Shapes are cached by geometry key (content hash), so pure transform edits never rebuild geometry.
+ */
+export class Evaluator {
+  private shapes = new ShapeCache(400);
+  private meshes = new Map<string, MeshData>();
+  /** World bounds of rotated/mirrored placements, keyed by geometry key + transform chain. */
+  private boundsMemo = new Map<string, Aabb>();
+  private latestGeneration = -1;
+
+  /** Geometry key: depends only on geometry-defining content, never on the node's own transform. */
+  private geomKey(nodes: Record<NodeId, SceneNode>, id: NodeId, memo: Map<NodeId, string | null>): string | null {
+    if (memo.has(id)) return memo.get(id)!;
+    const n = nodes[id];
+    let key: string | null = null;
+    if (n) {
+      if (n.kind === 'primitive') {
+        key = 'p' + hashString(stableStringify({ k: n.primitive, p: n.params }));
+      } else {
+        const parts = n.childIds
+          .map((c) => {
+            const cn = nodes[c];
+            if (!cn || !cn.visible) return null;
+            const ck = this.geomKey(nodes, c, memo);
+            return ck ? { k: ck, t: cn.transform, r: cn.role } : null;
+          })
+          .filter(Boolean);
+        key = 'g' + hashString(stableStringify({ op: n.op, c: parts }));
+      }
+    }
+    memo.set(id, key);
+    return key;
+  }
+
+  private build(nodes: Record<NodeId, SceneNode>, id: NodeId, key: string, memo: Map<NodeId, string | null>, stats: { built: number; hits: number }): CacheEntry {
+    const cached = this.shapes.get(key);
+    if (cached) {
+      stats.hits++;
+      return cached;
+    }
+    const n = nodes[id]!;
+    let entry: CacheEntry;
+    try {
+      let shape: Shape3D;
+      if (n.kind === 'primitive') {
+        shape = buildPrimitive(n.primitive, n.params);
+      } else {
+        // Every temporary OCCT shape is tracked in `owned` and freed in `finally`, so a child
+        // or boolean that throws part-way does not leak WASM memory.
+        const owned = new Set<Shape3D>();
+        try {
+          const solids: Shape3D[] = [];
+          const holes: Shape3D[] = [];
+          for (const c of n.childIds) {
+            const cn = nodes[c];
+            if (!cn || !cn.visible) continue;
+            const ck = this.geomKey(nodes, c, memo);
+            if (!ck) continue;
+            const ce = this.build(nodes, c, ck, memo, stats);
+            if (!ce.shape) throw new Error(`"${cn.name}": ${ce.error ?? 'no geometry'}`);
+            const placed = isIdentity(cn.transform) ? (ce.shape.clone() as Shape3D) : applyTransform(ce.shape.clone() as Shape3D, cn.transform);
+            owned.add(placed);
+            (cn.role === 'hole' ? holes : solids).push(placed);
+          }
+          if (solids.length === 0) throw new Error('Group contains no solid objects');
+          const consume = (a: Shape3D, b: Shape3D, next: Shape3D): Shape3D => {
+            owned.add(next);
+            owned.delete(a);
+            a.delete();
+            owned.delete(b);
+            b.delete();
+            return next;
+          };
+          let acc = solids[0]!;
+          for (let i = 1; i < solids.length; i++) {
+            const s = solids[i]!;
+            acc = consume(acc, s, n.op === 'intersect' ? (acc.intersect(s) as Shape3D) : (acc.fuse(s) as Shape3D));
+          }
+          for (const h of holes) acc = consume(acc, h, acc.cut(h) as Shape3D);
+          owned.delete(acc);
+          shape = acc;
+        } finally {
+          for (const s of owned) s.delete();
+        }
+      }
+      const volume = measureVolume(shape);
+      if (!(volume > 1e-9)) {
+        entry = { shape, volume, localBounds: null, error: 'Result is empty (zero volume)' };
+      } else {
+        entry = { shape, volume, localBounds: boundsOf(shape) };
+      }
+      stats.built++;
+    } catch (e) {
+      entry = { shape: null, volume: null, localBounds: null, error: e instanceof Error ? e.message : String(e) };
+    }
+    this.shapes.set(key, entry);
+    return entry;
+  }
+
+  /** World bounds of a cached local shape under a chain of transforms (outermost first). */
+  private worldBounds(key: string, entry: CacheEntry, chain: Transform[]): Aabb | null {
+    if (!entry.shape || !entry.localBounds) return null;
+    const nonTrivial = chain.filter((t) => !isIdentity(t));
+    if (nonTrivial.every((t) => t.rotation.every((v) => v === 0) && !t.mirror.some(Boolean))) {
+      // Pure translations: exact shift without touching OCCT.
+      const d = nonTrivial.reduce<[number, number, number]>((a, t) => [a[0] + t.position[0], a[1] + t.position[1], a[2] + t.position[2]], [0, 0, 0]);
+      const b = entry.localBounds;
+      return { min: [b.min[0] + d[0], b.min[1] + d[1], b.min[2] + d[2]], max: [b.max[0] + d[0], b.max[1] + d[1], b.max[2] + d[2]] };
+    }
+    const memoKey = key + '|' + stableStringify(nonTrivial);
+    const hit = this.boundsMemo.get(memoKey);
+    if (hit) return hit;
+    let s = entry.shape.clone() as Shape3D;
+    for (let i = chain.length - 1; i >= 0; i--) s = applyTransform(s, chain[i]!);
+    const b = boundsOf(s);
+    s.delete();
+    this.boundsMemo.set(memoKey, b);
+    if (this.boundsMemo.size > 2000) this.boundsMemo.delete(this.boundsMemo.keys().next().value as string);
+    return b;
+  }
+
+  async evaluate(req: EvalRequest): Promise<EvalResponse> {
+    const t0 = performance.now();
+    this.latestGeneration = Math.max(this.latestGeneration, req.generation);
+    const memo = new Map<NodeId, string | null>();
+    const stats = { built: 0, hits: 0 };
+    const results: NodeResult[] = [];
+    const known = new Set(req.knownMeshKeys);
+    const tess = modelingDefaults.displayTessellation[req.quality];
+    // Yield once up front so a burst of requests collapses to the newest before any work.
+    await yieldToEventLoop();
+    if (req.generation < this.latestGeneration) {
+      return { generation: req.generation, results: [], timings: { totalMs: performance.now() - t0, built: 0, cacheHits: 0 }, cancelled: true };
+    }
+    let lastYield = performance.now();
+
+    const visit = async (id: NodeId, chain: Transform[], isRoot: boolean): Promise<void> => {
+      const n = req.nodes[id];
+      if (!n) return;
+      if (req.generation < this.latestGeneration) throw new CancelledError();
+      const key = this.geomKey(req.nodes, id, memo);
+      const myChain = [...chain, n.transform];
+      if (!key) {
+        results.push({ id, geomKey: null, meshKey: null, bounds: null, localBounds: null, volume: null, error: 'No geometry' });
+        return;
+      }
+      const entry = this.build(req.nodes, id, key, memo, stats);
+      const result: NodeResult = {
+        id,
+        geomKey: key,
+        meshKey: entry.shape ? `${key}:${req.quality}` : null,
+        bounds: this.worldBounds(key, entry, myChain),
+        localBounds: entry.localBounds,
+        volume: entry.volume,
+      };
+      if (entry.error) result.error = entry.error;
+      if (isRoot && entry.shape && result.meshKey) {
+        let mesh = this.meshes.get(result.meshKey);
+        if (!mesh) {
+          mesh = toMeshData(entry.shape, tess.tolerance, tess.angularTolerance);
+          this.meshes.set(result.meshKey, mesh);
+          if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
+        }
+        if (!known.has(result.meshKey)) result.mesh = mesh;
+      }
+      results.push(result);
+      if (performance.now() - lastYield > YIELD_SLICE_MS) {
+        await yieldToEventLoop();
+        lastYield = performance.now();
+      }
+      if (n.kind === 'group') for (const c of n.childIds) await visit(c, myChain, false);
+    };
+
+    try {
+      for (const r of req.rootIds) {
+        const n = req.nodes[r];
+        if (!n || !n.visible) continue;
+        await visit(r, [], true);
+      }
+    } catch (e) {
+      if (e instanceof CancelledError) {
+        return { generation: req.generation, results: [], timings: { totalMs: performance.now() - t0, built: stats.built, cacheHits: stats.hits }, cancelled: true };
+      }
+      throw e;
+    }
+    return { generation: req.generation, results, timings: { totalMs: performance.now() - t0, built: stats.built, cacheHits: stats.hits } };
+  }
+
+  /** Mark a newer document generation as requested, so an in-flight evaluation stops early. */
+  supersede(generation: number): void {
+    this.latestGeneration = Math.max(this.latestGeneration, generation);
+  }
+
+  /**
+   * World-placed exact solids for export (visible solid roots, or `only`). Caller must delete.
+   * Only error-free solids with positive volume are exportable: an empty intersection or a
+   * failed boolean is reported by name instead of producing an empty file.
+   */
+  private exportShapes(req: ExportRequest): Array<{ id: NodeId; name: string; color: string; shape: Shape3D }> {
+    const memo = new Map<NodeId, string | null>();
+    const stats = { built: 0, hits: 0 };
+    const ids = req.only ?? req.rootIds;
+    const out: Array<{ id: NodeId; name: string; color: string; shape: Shape3D }> = [];
+    try {
+      for (const id of ids) {
+        const n = req.nodes[id];
+        if (!n || !n.visible || n.role === 'hole' || n.parentId) continue;
+        const key = this.geomKey(req.nodes, id, memo);
+        if (!key) continue;
+        const entry = this.build(req.nodes, id, key, memo, stats);
+        if (!entry.shape || entry.error || !(entry.volume !== null && entry.volume > 1e-9)) {
+          throw new Error(`Cannot export "${n.name}": ${entry.error ?? 'it has no solid volume'}`);
+        }
+        out.push({ id, name: n.name, color: n.color, shape: applyTransform(entry.shape.clone() as Shape3D, n.transform) });
+      }
+    } catch (e) {
+      for (const s of out) s.shape.delete();
+      throw e;
+    }
+    if (out.length === 0) throw new Error('Nothing to export: no visible solid objects');
+    return out;
+  }
+
+  /**
+   * Fine, manufacturing-grade tessellation in world space. Never the display mesh.
+   * Float32 mesh formats lose precision far from the origin, so objects beyond
+   * `maxExportCoordinateMm` are rejected with a message rather than exported inaccurately.
+   */
+  exportMeshes(req: ExportRequest, tolerance: number = modelingDefaults.exportTessellation.tolerance, angularTolerance: number = modelingDefaults.exportTessellation.angularTolerance): ExportMesh[] {
+    const shapes = this.exportShapes(req);
+    try {
+      const limit = modelingDefaults.maxExportCoordinateMm;
+      for (const { name, shape } of shapes) {
+        const b = boundsOf(shape);
+        const far = Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs));
+        if (far > limit) {
+          throw new Error(
+            `Cannot export "${name}" accurately: it lies ${Math.round(far)} mm from the origin. Mesh files store 32-bit coordinates, so move it within ${limit} mm of the origin first.`,
+          );
+        }
+      }
+      return shapes.map(({ name, color, shape }) => {
+        const m = shape.mesh({ tolerance, angularTolerance });
+        const welded = weldMesh(new Float32Array(m.vertices), new Uint32Array(m.triangles));
+        if (welded.indices.length === 0) throw new Error(`Cannot export "${name}": tessellation produced no triangles`);
+        return { name, color, positions: welded.positions, indices: welded.indices };
+      });
+    } finally {
+      for (const s of shapes) s.shape.delete();
+    }
+  }
+
+  /** Binary STL bytes, encoded here in the worker so large exports never block the UI. */
+  exportStl(req: ExportRequest): { bytes: Uint8Array; objects: number; triangles: number } {
+    const meshes = this.exportMeshes(req);
+    const bytes = writeBinaryStl(meshes);
+    return { bytes, objects: meshes.length, triangles: meshes.reduce((s, m) => s + m.indices.length / 3, 0) };
+  }
+
+  /**
+   * Snap a display-mesh hit to the exact B-rep surface: find the face of the root's shape whose
+   * surface is nearest the hit (and faces the same way), project onto it, and return the exact
+   * world point and outward normal. Returns null if no face is within 0.5 mm.
+   */
+  resolveFace(q: FaceQuery): ExactFaceHit | null {
+    const n = q.nodes[q.id];
+    if (!n || n.parentId) return null;
+    const key = this.geomKey(q.nodes, q.id, new Map());
+    if (!key) return null;
+    const entry = this.build(q.nodes, q.id, key, new Map(), { built: 0, hits: 0 });
+    if (!entry.shape) return null;
+    const world = transformToMatrix(n.transform);
+    const inv = mat4.invertRigid(world);
+    const p = mat4.transformPoint(inv, q.point);
+    const dn = vec3.normalize(mat4.transformDirection(inv, q.normal));
+    const slack = 0.25 + modelingDefaults.displayTessellation.performance.tolerance;
+    let best: { d: number; point: Vec3; normal: Vec3 } | null = null;
+    for (const face of entry.shape.faces) {
+      try {
+        const bb = face.boundingBox;
+        const [mn, mx] = bb.bounds;
+        bb.delete();
+        if (p.some((v, i) => v < mn[i]! - slack || v > mx[i]! + slack)) continue;
+        // uvCoordinates returns raw surface parameters; pointOnSurface expects them normalised
+        // to the face's UV bounds (replicad 1.2), so convert before projecting back.
+        const [u, v] = face.uvCoordinates(p);
+        const { uMin, uMax, vMin, vMax } = face.UVBounds;
+        const qv = face.pointOnSurface(uMax > uMin ? (u - uMin) / (uMax - uMin) : 0, vMax > vMin ? (v - vMin) / (vMax - vMin) : 0);
+        const qp = qv.toTuple() as Vec3;
+        qv.delete();
+        const nv = face.normalAt(qp);
+        const nn = vec3.normalize(nv.toTuple() as Vec3);
+        nv.delete();
+        if (vec3.dot(nn, dn) < 0.3) continue;
+        const d = vec3.length(vec3.sub(qp, p));
+        if (!best || d < best.d) best = { d, point: qp, normal: nn };
+      } catch {
+        /* a face whose surface cannot be projected onto is skipped */
+      } finally {
+        face.delete();
+      }
+    }
+    if (!best || best.d > 0.5) return null;
+    const wn = vec3.normalize(mat4.transformDirection(world, best.normal));
+    const wp = mat4.transformPoint(world, best.point);
+    const r = (x: number) => cleanNumber(x, 9);
+    return { point: [r(wp[0]), r(wp[1]), r(wp[2])], normal: [r(wn[0]), r(wn[1]), r(wn[2])], correctionMm: best.d };
+  }
+
+  /** STEP AP214 export of exact B-rep solids with names and colours. */
+  async exportStep(req: ExportRequest): Promise<Uint8Array> {
+    const shapes = this.exportShapes(req);
+    try {
+      const blob = exportSTEP(shapes.map((s) => ({ shape: s.shape, name: s.name, color: s.color })), { unit: 'MM', modelUnit: 'MM' });
+      return new Uint8Array(await blob.arrayBuffer());
+    } finally {
+      for (const s of shapes) s.shape.delete();
+    }
+  }
+
+  /** Release all cached OCCT memory. */
+  reset(): void {
+    this.shapes.clear();
+    this.meshes.clear();
+    this.boundsMemo.clear();
+  }
+
+  stats(): { shapes: number; meshes: number } {
+    return { shapes: this.shapes.size, meshes: this.meshes.size };
+  }
+}
+
+export { transformToMatrix };

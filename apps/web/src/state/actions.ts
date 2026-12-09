@@ -1,0 +1,478 @@
+import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@webcad/core';
+import {
+  commands,
+  createProject,
+  FILE_EXTENSION,
+  matrixToTransform,
+  parseProject,
+  primitiveDefs,
+  rootOf,
+  serializeProject,
+  topLevelSelection,
+  transformToMatrix,
+  workplaneTransform,
+  worldMatrix,
+  type Axis,
+  type AlignMode,
+  type NodeId,
+  type PrimitiveKind,
+  type Role,
+  type Workplane,
+} from '@webcad/document';
+import { faceXDir, primitiveLocalBounds, restOnFace, type Transform } from '@webcad/document';
+import { downloadBytes, safeFileName } from '@webcad/io';
+import type { GizmoResult } from '@webcad/render';
+import { boundsOf, docStore, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, toast, useApp, viewportRef, type Tool } from './app';
+
+const sel = () => useApp.getState().selection;
+const project = () => docStore.project;
+
+function run(label: string, fn: () => void): void {
+  try {
+    fn();
+  } catch (e) {
+    toast(`${label}: ${e instanceof Error ? e.message : String(e)}`, 'error');
+  }
+}
+
+/**
+ * Actions that need exact bounds wait until the kernel has evaluated the latest state, and refuse
+ * to run on results that do not match the current document (failed or stale evaluation).
+ */
+async function withBounds(label: string, fn: () => void): Promise<void> {
+  const ok = await kernel.whenIdle();
+  if (!ok || !resultsAreCurrent()) {
+    toast(`${label}: the exact geometry is not up to date${kernel.lastError ? ` (${kernel.lastError})` : ''}. Fix the objects marked with errors and try again.`, 'error', 7000);
+    return;
+  }
+  run(label, fn);
+}
+
+// ---------------------------------------------------------------- placement on faces
+
+/** Snap only the in-plane components of horizontal faces; other faces keep the exact point. */
+function snapOnPlane(p: Vec3, n: Vec3): Vec3 {
+  if (Math.abs(Math.abs(n[2]) - 1) < 1e-9) {
+    const s = snapVec([p[0], p[1], 0]);
+    return [s[0], s[1], p[2]];
+  }
+  return p;
+}
+
+function placementOnFace(point: Vec3, normal: Vec3, localBounds: Aabb, mirror: [boolean, boolean, boolean]): Transform {
+  return restOnFace(snapOnPlane(point, vec3.normalize(normal)), normal, localBounds, mirror);
+}
+
+/** Exact face point/normal from the B-rep; falls back to the display hit if it cannot be resolved. */
+async function exactHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<{ point: Vec3; normal: Vec3 }> {
+  const root = rootOf(project(), hit.id);
+  try {
+    const p = project();
+    const exact = await kernel.resolveFace({ nodes: p.nodes, rootIds: p.rootIds, id: root, point: hit.point, normal: hit.normal });
+    if (exact) return { point: exact.point, normal: exact.normal };
+  } catch {
+    /* fall through to the display hit */
+  }
+  return { point: hit.point, normal: vec3.normalize(hit.normal) };
+}
+
+export function setSelection(ids: NodeId[]): void {
+  useApp.setState({ selection: [...new Set(ids)].filter((id) => project().nodes[id]) });
+}
+
+export function toggleSelection(id: NodeId): void {
+  const s = sel();
+  setSelection(s.includes(id) ? s.filter((x) => x !== id) : [...s, id]);
+}
+
+export function selectAll(): void {
+  setSelection(project().rootIds.filter((id) => project().nodes[id]?.visible && !project().nodes[id]?.locked));
+}
+
+/** Place a new object in free space on the active workplane (or at a given plate point). */
+export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void> {
+  const p = project();
+  let offset: Vec3 = [0, 0, 0];
+  if (at) {
+    offset = snapVec(at);
+  } else if (!p.settings.workplane) {
+    // Find a free spot along +X so new objects don't overlap existing ones.
+    await kernel.whenIdle();
+    const size = primitiveDefs[kind].size(primitiveDefs[kind].defaults);
+    const boxes = p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+    for (let i = 0; i < 40; i++) {
+      const x = i * (size[0] + 5);
+      const candidate: Aabb = { min: [x - size[0] / 2 - 2, -size[1] / 2 - 2, 0], max: [x + size[0] / 2 + 2, size[1] / 2 + 2, size[2]] };
+      if (!boxes.some((b) => overlaps(b, candidate))) {
+        offset = [x, 0, 0];
+        break;
+      }
+    }
+  }
+  run('Add', () => {
+    const id = commands.addPrimitive(docStore, kind, { offset });
+    setSelection([id]);
+  });
+}
+
+/** Library drop on empty plate: place at that point on the build plate (world), one undo step. */
+export function addPrimitiveAtPlatePoint(kind: PrimitiveKind, at: Vec3): void {
+  const s = snapVec(at);
+  run('Add', () => {
+    const id = commands.addPrimitive(docStore, kind, { transform: { position: [s[0], s[1], 0], rotation: [0, 0, 0], mirror: [false, false, false] } });
+    setSelection([id]);
+  });
+}
+
+/** Library drop onto a face: create the primitive already resting on that exact face (one undo step). */
+export async function addPrimitiveOnFace(kind: PrimitiveKind, hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+  const { point, normal } = await exactHit(hit);
+  const t = placementOnFace(point, normal, primitiveLocalBounds(kind, primitiveDefs[kind].defaults), [false, false, false]);
+  run('Add', () => {
+    const id = commands.addPrimitive(docStore, kind, { transform: t });
+    setSelection([id]);
+  });
+}
+
+function overlaps(a: Aabb, b: Aabb): boolean {
+  return a.min[0] < b.max[0] && a.max[0] > b.min[0] && a.min[1] < b.max[1] && a.max[1] > b.min[1];
+}
+
+function snapVec(v: Vec3): Vec3 {
+  const { snapEnabled, snapMm } = project().settings;
+  if (!snapEnabled) return v;
+  return [Math.round(v[0] / snapMm) * snapMm, Math.round(v[1] / snapMm) * snapMm, v[2]];
+}
+
+export function deleteSelection(): void {
+  const ids = editableSelection();
+  if (ids.length === 0) return;
+  run('Delete', () => commands.delete(docStore, ids));
+  setSelection([]);
+}
+
+/** Selection minus locked nodes (locked objects cannot be edited). */
+export function editableSelection(): NodeId[] {
+  const p = project();
+  return sel().filter((id) => {
+    let cur: NodeId | null = id;
+    while (cur) {
+      const n: (typeof p.nodes)[string] | undefined = p.nodes[cur];
+      if (!n) return false;
+      if (n.locked) return false;
+      cur = n.parentId;
+    }
+    return true;
+  });
+}
+
+export function duplicateSelection(): void {
+  const ids = editableSelection();
+  if (ids.length === 0) return;
+  run('Duplicate', () => setSelection(commands.duplicate(docStore, ids)));
+}
+
+export async function groupSelection(): Promise<void> {
+  const ids = topLevelOrSiblings(editableSelection());
+  if (ids.length < 2) return toast('Select two or more objects to group', 'warning');
+  await withBounds('Group', () => setSelection([commands.group(docStore, ids, boundsOf)]));
+}
+
+/** Use the selection as-is if all share a parent; otherwise promote to top-level ancestors. */
+function topLevelOrSiblings(ids: NodeId[]): NodeId[] {
+  const p = project();
+  const parents = new Set(ids.map((id) => p.nodes[id]?.parentId ?? null));
+  return parents.size <= 1 ? ids : topLevelSelection(p, ids);
+}
+
+export function ungroupSelection(): void {
+  const ids = editableSelection().filter((id) => project().nodes[id]?.kind === 'group');
+  if (ids.length === 0) return toast('Select a group to ungroup', 'warning');
+  run('Ungroup', () => setSelection(commands.ungroup(docStore, ids)));
+}
+
+export function setRole(role: Role): void {
+  const ids = editableSelection();
+  if (ids.length === 0) return;
+  run('Role', () => commands.setRole(docStore, ids, role));
+}
+
+export async function alignSelection(axis: Axis, mode: AlignMode): Promise<void> {
+  const ids = editableSelection();
+  if (ids.length < 2) return toast('Select two or more objects to align (the last selected is not moved when it is the key object)', 'warning');
+  await withBounds('Align', () => commands.align(docStore, ids, axis, mode, boundsOf));
+}
+
+export async function alignToKey(axis: Axis, mode: AlignMode): Promise<void> {
+  const ids = editableSelection();
+  if (ids.length < 2) return toast('Select objects, then the reference object last', 'warning');
+  const key = ids[ids.length - 1]!;
+  await withBounds('Align', () => commands.align(docStore, ids, axis, mode, boundsOf, key));
+}
+
+export async function distributeSelection(axis: Axis): Promise<void> {
+  const ids = editableSelection();
+  await withBounds('Distribute', () => commands.distribute(docStore, ids, axis, boundsOf));
+}
+
+export async function mirrorSelection(axis: Axis): Promise<void> {
+  const ids = editableSelection();
+  if (ids.length === 0) return;
+  await withBounds('Mirror', () => commands.mirror(docStore, ids, axis, boundsOf));
+}
+
+export async function dropSelection(): Promise<void> {
+  const ids = topLevelSelection(project(), editableSelection());
+  if (ids.length === 0) return;
+  await withBounds('Drop', () => commands.dropToPlate(docStore, ids, boundsOf));
+}
+
+export function nudge(delta: Vec3): void {
+  const ids = topLevelSelection(project(), editableSelection());
+  if (ids.length === 0) return;
+  run('Move', () =>
+    commands.setTransforms(
+      docStore,
+      ids.map((id) => {
+        const t = project().nodes[id]!.transform;
+        return { id, transform: { ...t, position: vec3.add(t.position, delta) } };
+      }),
+      'Nudge',
+    ),
+  );
+}
+
+export function setTool(tool: Tool): void {
+  if (tool === 'placeOnFace' && topLevelSelection(project(), editableSelection()).length !== 1) {
+    toast('Select one object first, then click the face to place it on', 'warning');
+    return;
+  }
+  useApp.setState({ tool });
+}
+
+/** Set the workplane on a picked face, using the exact B-rep point and normal (undoable). */
+export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+  useApp.setState({ tool: 'select' });
+  const { point, normal } = await exactHit(hit);
+  const n = vec3.normalize(normal);
+  const wp: Workplane = { origin: point, normal: n, xDir: faceXDir(n) };
+  run('Workplane', () => commands.setWorkplane(docStore, wp));
+  toast('Workplane set. New objects are placed on it. Press W then click empty space to reset.', 'info');
+}
+
+export function resetWorkplane(): void {
+  useApp.setState({ tool: 'select' });
+  if (project().settings.workplane) run('Workplane', () => commands.setWorkplane(docStore, null));
+}
+
+/** Move the selected object so it rests on the clicked face (exact face, exact local bounds). */
+export async function placeSelectionOnFace(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+  useApp.setState({ tool: 'select' });
+  const ids = topLevelSelection(project(), editableSelection());
+  if (ids.length !== 1) return;
+  const id = ids[0]!;
+  if (rootOf(project(), hit.id) === id) return toast('Pick a face on a different object', 'warning');
+  const ok = await kernel.whenIdle();
+  const lb = localBoundsOf(id);
+  if (!ok || !resultsAreCurrent() || !lb) return toast('Place on face: the exact geometry of the object is not available', 'error');
+  const { point, normal } = await exactHit(hit);
+  const n = project().nodes[id];
+  if (!n) return;
+  const t = placementOnFace(point, normal, lb, [...n.transform.mirror]);
+  run('Place on face', () => commands.setTransform(docStore, id, t));
+}
+
+/** Commit a gizmo drag as document commands. */
+export function commitGizmo(r: GizmoResult): void {
+  const ids = topLevelSelection(project(), editableSelection());
+  if (ids.length === 0) return;
+  if (r.mode === 'scale') {
+    if (ids.length !== 1) return;
+    const id = ids[0]!;
+    const n = project().nodes[id]!;
+    if (n.kind !== 'primitive') return toast('Resizing groups is not available yet; resize the parts inside the group', 'warning');
+    const def = primitiveDefs[n.primitive];
+    const size = def.size(n.params);
+    const { snapEnabled, snapMm } = project().settings;
+    // Only the axes the user dragged are snapped; untouched dimensions are kept exactly.
+    const factors = r.scale.map((f, i) => {
+      if (Math.abs(Math.abs(f) - 1) < 1e-9) return 1;
+      const target = Math.abs(size[i]! * f);
+      const snapped = snapEnabled ? Math.max(snapMm, Math.round(target / snapMm) * snapMm) : target;
+      return snapped / size[i]!;
+    }) as Vec3;
+    if (factors.every((f) => f === 1)) return;
+    run('Resize', () => {
+      commands.resize(docStore, id, factors);
+      const changedXY = factors[0] !== 1 || factors[1] !== 1;
+      if (def.uniformXY && changedXY && factors[0] !== factors[1]) {
+        const s = def.size((project().nodes[id] as typeof n).params);
+        toast(`${def.label} keeps a circular section, so X and Y resize together: now ${fmtMm(s[0])} × ${fmtMm(s[1])} × ${fmtMm(s[2])} mm`, 'info', 6000);
+      }
+    });
+    return;
+  }
+  const updates = ids.map((id) => {
+    const world = worldMatrix(project(), id);
+    const next = mat4.multiply(r.delta, world);
+    const t = matrixToTransform(next);
+    // A pure rotation/translation never changes handedness, so keep the user's mirror flags
+    // and recompute the rotation that reproduces the same matrix with them.
+    const old = project().nodes[id]!.transform;
+    if (old.mirror.some(Boolean)) {
+      const flip = transformToMatrix({ position: [0, 0, 0], rotation: [0, 0, 0], mirror: old.mirror });
+      const rot = matrixToTransform(mat4.multiply(next, flip)); // next · M⁻¹ (M is its own inverse)
+      return { id, transform: { position: t.position, rotation: rot.rotation, mirror: [...old.mirror] as [boolean, boolean, boolean] } };
+    }
+    return { id, transform: t };
+  });
+  run(r.mode === 'rotate' ? 'Rotate' : 'Move', () => commands.setTransforms(docStore, updates, r.mode === 'rotate' ? 'Rotate' : 'Move'));
+}
+
+const fmtMm = (v: number) => String(Math.round(v * 1000) / 1000);
+
+// ---------------------------------------------------------------- files
+
+/**
+ * The file a project was opened from or saved to. Bound to the project id: replacing the open
+ * project (new, open, recover) always drops it, so Save can never write one project over
+ * another project's file.
+ */
+let fileHandle: { handle: FileSystemFileHandleLike; projectId: string } | null = null;
+
+function releaseFileHandle(): void {
+  fileHandle = null;
+}
+
+export function newProject(): void {
+  if (useApp.getState().dirty && project().rootIds.length > 0 && !confirm('Discard unsaved changes and start a new project?')) return;
+  releaseFileHandle();
+  docStore.load(createProject());
+  useApp.setState({ selection: [], fileName: null });
+}
+
+export async function saveProject(saveAs = false): Promise<void> {
+  const p = project();
+  const revision = docStore.revision;
+  const text = serializeProject(p);
+  const name = safeFileName(useApp.getState().fileName ?? p.name, FILE_EXTENSION);
+  try {
+    const bound = fileHandle && fileHandle.projectId === p.id ? fileHandle.handle : null;
+    let handle = bound;
+    if (window.showSaveFilePicker && (saveAs || !handle)) {
+      handle = await window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: 'Web CAD project', accept: { 'application/json': [FILE_EXTENSION] } }],
+      });
+    }
+    if (handle) {
+      const w = await handle.createWritable();
+      await w.write(new Blob([text], { type: 'application/json' }));
+      await w.close();
+      // Only bind if the same project is still open (it may have been replaced mid-save).
+      if (project().id === p.id) fileHandle = { handle, projectId: p.id };
+      useApp.setState({ fileName: handle.name });
+    } else {
+      downloadBytes(new TextEncoder().encode(text), name, 'application/json');
+      useApp.setState({ fileName: name });
+    }
+    // Edits made while the write was in progress keep the document dirty.
+    if (project().id === p.id) markSaved(revision);
+    toast('Project saved', 'success');
+  } catch (e) {
+    if ((e as { name?: string }).name === 'AbortError') return;
+    toast(`Save failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+  }
+}
+
+export async function openProjectFile(file: File): Promise<void> {
+  try {
+    const p = parseProject(await file.text());
+    releaseFileHandle();
+    docStore.load(p);
+    useApp.setState({ selection: [], fileName: file.name });
+    await kernel.whenIdle();
+    fitAll();
+    toast(`Opened ${file.name}`, 'success');
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error', 8000);
+  }
+}
+
+export async function exportStl(onlySelection: boolean): Promise<void> {
+  const p = project();
+  const ids = onlySelection ? topLevelSelection(p, sel()) : undefined;
+  try {
+    toast('Exporting STL…', 'info', 1500);
+    const r = await kernel.exportStl(p, ids);
+    downloadBytes(r.bytes, safeFileName(p.name, '.stl'), 'model/stl');
+    toast(`Exported STL: ${r.objects} object(s), ${r.triangles.toLocaleString()} triangles`, 'success');
+  } catch (e) {
+    toast(`STL export failed: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
+  }
+}
+
+export async function exportStep(onlySelection: boolean): Promise<void> {
+  const p = project();
+  const ids = onlySelection ? topLevelSelection(p, sel()) : undefined;
+  try {
+    toast('Exporting STEP…', 'info', 1500);
+    const bytes = await kernel.exportStep(p, ids);
+    downloadBytes(bytes, safeFileName(p.name, '.step'), 'model/step');
+    toast('Exported STEP (exact B-rep, mm)', 'success');
+  } catch (e) {
+    toast(`STEP export failed: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
+  }
+}
+
+// ---------------------------------------------------------------- view
+
+export function fitAll(): void {
+  const boxes = project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+  viewportRef.current?.fit(boxes.length ? aabb.unionAll(boxes) : null);
+}
+
+export function fitSelection(): void {
+  const boxes = sel().map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+  if (boxes.length === 0) return fitAll();
+  viewportRef.current?.fit(aabb.unionAll(boxes));
+}
+
+export function viewFrom(dir: Vec3): void {
+  const boxes = project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+  viewportRef.current?.fit(boxes.length ? aabb.unionAll(boxes) : null, dir);
+}
+
+export function renameProject(name: string): void {
+  if (name.trim() && name.trim() !== project().name) run('Rename', () => commands.setProjectName(docStore, name));
+}
+
+export function setRenderMode(mode: 'performance' | 'quality'): void {
+  useApp.setState({ renderMode: mode });
+  kernel.update(project(), mode);
+}
+
+export function undo(): void {
+  docStore.undo();
+}
+export function redo(): void {
+  docStore.redo();
+}
+
+export async function recover(accept: boolean): Promise<void> {
+  const r = useApp.getState().recovery;
+  useApp.setState({ recovery: null });
+  if (accept && r) {
+    releaseFileHandle();
+    docStore.load(r.project);
+    // A recovered session has never been written to a file.
+    markSaved(-1);
+    // The snapshot now lives on in this tab's session; the crashed session's copy is removed.
+    if (r.sessionId !== storage.sessionId) void storage.discard(r.sessionId);
+    await kernel.whenIdle();
+    fitAll();
+    toast('Recovered your previous session', 'success');
+  } else {
+    if (r) await storage.discard(r.sessionId);
+  }
+}

@@ -1,0 +1,133 @@
+import { create } from 'zustand';
+import { createProject, DocumentStore, type NodeId, type Project } from '@webcad/document';
+import { KernelClient, type KernelSnapshot, type KernelStatus, type MeshData, type NodeResult } from '@webcad/kernel/browser';
+import { ProjectStorage, type RecoveryInfo } from '@webcad/persistence';
+import type { GizmoMode, RenderMode, Viewport } from '@webcad/render';
+import { modelingDefaults } from '@webcad/defaults';
+
+export type Tool = 'select' | 'workplane' | 'placeOnFace';
+
+export interface Toast {
+  id: number;
+  kind: 'info' | 'success' | 'warning' | 'error';
+  text: string;
+}
+
+export interface AppState {
+  project: Project;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | undefined;
+  redoLabel: string | undefined;
+  selection: NodeId[];
+  tool: Tool;
+  gizmoMode: GizmoMode;
+  renderMode: RenderMode;
+  kernelStatus: KernelStatus;
+  kernelError: string | null;
+  results: Map<NodeId, NodeResult>;
+  /** The document state `results` were computed from. */
+  resultsProject: Project | null;
+  meshes: Map<string, MeshData>;
+  lastEvalMs: number | null;
+  autosavedAt: string | null;
+  /** Unsaved changes since the last explicit file save. */
+  dirty: boolean;
+  fileName: string | null;
+  toasts: Toast[];
+  helpOpen: boolean;
+  recovery: RecoveryInfo | null;
+  hoverId: NodeId | null;
+}
+
+/** Singletons that live outside React. */
+export const docStore = new DocumentStore(createProject());
+export const kernel = new KernelClient();
+export const storage = new ProjectStorage();
+export const viewportRef: { current: Viewport | null } = { current: null };
+
+export const useApp = create<AppState>(() => ({
+  project: docStore.project,
+  canUndo: false,
+  canRedo: false,
+  undoLabel: undefined,
+  redoLabel: undefined,
+  selection: [],
+  tool: 'select',
+  gizmoMode: 'translate',
+  renderMode: 'quality',
+  kernelStatus: kernel.status,
+  kernelError: null,
+  results: new Map(),
+  resultsProject: null,
+  meshes: new Map(),
+  lastEvalMs: null,
+  autosavedAt: null,
+  dirty: false,
+  fileName: null,
+  toasts: [],
+  helpOpen: false,
+  recovery: null,
+  hoverId: null,
+}));
+
+let toastSeq = 0;
+export function toast(text: string, kind: Toast['kind'] = 'info', ms = 4000): void {
+  const id = ++toastSeq;
+  useApp.setState((s) => ({ toasts: [...s.toasts, { id, kind, text }] }));
+  setTimeout(() => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), ms);
+}
+
+let shownWorkplane: Project['settings']['workplane'] = docStore.project.settings.workplane;
+
+/** Document revision last written to a project file (dirty = current revision differs). */
+let savedRevision = docStore.revision;
+export function markSaved(revision: number): void {
+  savedRevision = revision;
+  useApp.setState({ dirty: docStore.revision !== savedRevision });
+}
+
+// ---- Wire document → React state, kernel and autosave.
+docStore.subscribe((project, kind) => {
+  if (kind === 'load') savedRevision = docStore.revision;
+  const sel = useApp.getState().selection.filter((id) => project.nodes[id]);
+  useApp.setState({
+    project,
+    selection: sel,
+    canUndo: docStore.canUndo(),
+    canRedo: docStore.canRedo(),
+    undoLabel: docStore.undoLabel(),
+    redoLabel: docStore.redoLabel(),
+    dirty: docStore.revision !== savedRevision,
+  });
+  // The workplane is document state (undoable), so the viewport follows the store.
+  if (project.settings.workplane !== shownWorkplane) {
+    shownWorkplane = project.settings.workplane;
+    viewportRef.current?.setWorkplane(shownWorkplane);
+  }
+  kernel.update(project, useApp.getState().renderMode);
+  if (kind !== 'load' || project.rootIds.length > 0) {
+    storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => useApp.setState({ autosavedAt: at }));
+  }
+});
+
+kernel.onStatus = (s) => useApp.setState({ kernelStatus: s, kernelError: kernel.lastError });
+kernel.onResult = (snap: KernelSnapshot) => {
+  useApp.setState({ results: snap.results, resultsProject: snap.project, meshes: new Map(snap.meshes), lastEvalMs: snap.timings.totalMs });
+};
+kernel.update(docStore.project, 'quality');
+
+/** True when the published kernel results describe the current document state. */
+export function resultsAreCurrent(): boolean {
+  return useApp.getState().resultsProject === docStore.project;
+}
+
+/** Exact world bounds from the latest kernel results. */
+export function boundsOf(id: NodeId) {
+  return useApp.getState().results.get(id)?.bounds ?? undefined;
+}
+
+/** Exact bounds of a node's shape in its own frame. */
+export function localBoundsOf(id: NodeId) {
+  return useApp.getState().results.get(id)?.localBounds ?? undefined;
+}

@@ -1,0 +1,143 @@
+import { applyPatches, enablePatches, produceWithPatches, setAutoFreeze, type Draft, type Patch } from 'immer';
+import { modelingDefaults } from '@webcad/defaults';
+import type { Project } from './types';
+
+enablePatches();
+// Frozen state guards against accidental mutation outside transactions.
+setAutoFreeze(true);
+
+export interface HistoryEntry {
+  label: string;
+  patches: Patch[];
+  inverse: Patch[];
+  /** Consecutive transactions with the same coalesce key merge into one undo step. */
+  coalesceKey?: string;
+  time: number;
+}
+
+export type ChangeKind = 'edit' | 'undo' | 'redo' | 'load';
+export type Listener = (project: Project, kind: ChangeKind) => void;
+
+export interface TransactOptions {
+  coalesceKey?: string;
+  /** Skip recording to history (for view-only settings). */
+  untracked?: boolean;
+}
+
+/**
+ * The document store owns the project state. Every change goes through `transact`,
+ * which records Immer patches for exact undo/redo.
+ */
+export class DocumentStore {
+  private state: Project;
+  private undoStack: HistoryEntry[] = [];
+  private redoStack: HistoryEntry[] = [];
+  private listeners = new Set<Listener>();
+  private readonly maxDepth: number;
+  private coalesceOpen: string | undefined;
+  private rev = 0;
+  /** Changes on every edit, undo, redo and load; used to tell whether a save is still current. */
+  get revision(): number {
+    return this.rev;
+  }
+
+  constructor(initial: Project, maxDepth: number = modelingDefaults.historyDepth) {
+    this.state = initial;
+    this.maxDepth = maxDepth;
+  }
+
+  get project(): Project {
+    return this.state;
+  }
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(kind: ChangeKind): void {
+    this.rev++;
+    for (const l of this.listeners) l(this.state, kind);
+  }
+
+  /**
+   * Run a mutation. Returns false if the recipe made no change.
+   * Throws (and leaves state untouched) if the recipe throws.
+   */
+  transact(label: string, recipe: (draft: Draft<Project>) => void, opts: TransactOptions = {}): boolean {
+    const [next, patches, inverse] = produceWithPatches(this.state, (d) => {
+      recipe(d);
+    });
+    if (patches.length === 0) return false;
+    const stamped = produceWithPatches(next, (d) => {
+      d.modifiedAt = new Date().toISOString();
+    });
+    this.state = stamped[0];
+    if (!opts.untracked) {
+      const allPatches = [...patches, ...stamped[1]];
+      const allInverse = [...stamped[2], ...inverse];
+      const top = this.undoStack[this.undoStack.length - 1];
+      if (opts.coalesceKey && top && top.coalesceKey === opts.coalesceKey && this.coalesceOpen === opts.coalesceKey) {
+        top.patches.push(...allPatches);
+        top.inverse.unshift(...allInverse);
+        top.time = Date.now();
+      } else {
+        const entry: HistoryEntry = { label, patches: allPatches, inverse: allInverse, time: Date.now() };
+        if (opts.coalesceKey) entry.coalesceKey = opts.coalesceKey;
+        this.undoStack.push(entry);
+        if (this.undoStack.length > this.maxDepth) this.undoStack.shift();
+      }
+      this.coalesceOpen = opts.coalesceKey;
+      this.redoStack = [];
+    }
+    this.emit('edit');
+    return true;
+  }
+
+  /** End any open coalescing run (e.g. on pointer-up after a drag). */
+  endCoalesce(): void {
+    this.coalesceOpen = undefined;
+  }
+
+  canUndo(): boolean {
+    return this.undoStack.length > 0;
+  }
+  canRedo(): boolean {
+    return this.redoStack.length > 0;
+  }
+  undoLabel(): string | undefined {
+    return this.undoStack[this.undoStack.length - 1]?.label;
+  }
+  redoLabel(): string | undefined {
+    return this.redoStack[this.redoStack.length - 1]?.label;
+  }
+
+  undo(): boolean {
+    const e = this.undoStack.pop();
+    if (!e) return false;
+    this.state = applyPatches(this.state, e.inverse);
+    this.redoStack.push(e);
+    this.coalesceOpen = undefined;
+    this.emit('undo');
+    return true;
+  }
+
+  redo(): boolean {
+    const e = this.redoStack.pop();
+    if (!e) return false;
+    this.state = applyPatches(this.state, e.patches);
+    this.undoStack.push(e);
+    this.coalesceOpen = undefined;
+    this.emit('redo');
+    return true;
+  }
+
+  /** Replace the whole project (open / new / recover). Clears history. */
+  load(project: Project): void {
+    this.state = project;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.coalesceOpen = undefined;
+    this.emit('load');
+  }
+}
