@@ -49,6 +49,12 @@ export interface ThickenResult {
 
 /** Margin by which protected space retreats from a detail's own edge, so growth and edge overlap (no hairline slivers). */
 const SEAM = 0.001;
+/**
+ * Arc tolerance for the morphology that only *finds* thin parts and protected space (0.01 mm, far
+ * below the 1 mm feature scale). Added material itself is drawn at 0.005 mm, and the final width
+ * check runs at full precision, so nothing reported depends on this coarser value.
+ */
+const FIND_TOL = 0.01;
 
 
 type B = { min: [number, number]; max: [number, number] };
@@ -91,7 +97,7 @@ function growStep(r: Region[], seeds: Region[], step: number, gap: number): Regi
     // The detail's own geometry around the window (a margin wider than the gap, so the cut edges
     // of this local copy cannot create false narrow spaces inside the window).
     const ownLocal = intersection([r[own]!], [box(pad(zb, gap + 1))]);
-    const selfNarrow = intersection(difference(closing(ownLocal, gap / 2 + step), offset(ownLocal, SEAM)), zone);
+    const selfNarrow = intersection(difference(closing(ownLocal, gap / 2 + step, FIND_TOL), offset(ownLocal, SEAM)), zone);
     const keepOut = union(near.length ? offset(near, gap + step) : [], selfNarrow);
     if (keepOut.length) g = difference(g, keepOut);
     // Only growth still attached to its own detail counts; a piece cut off by the protected
@@ -106,7 +112,7 @@ function thinNear(r: Region[], w: number, prev: Region[], step: number, gap: num
   const margin = w + 4 * step + gap;
   const windows = union(prev.map((g) => box(pad(bb(g), margin + w))), []);
   const local = intersection(r, windows);
-  const t = thinParts(local, w);
+  const t = thinParts(local, w, FIND_TOL);
   // Ignore fragments created by the window's own cut edges: keep those reaching the inner window.
   const inner = offset(windows, -w);
   return touching(t, inner, 1e-6);
@@ -212,7 +218,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   // Automatic thickening of thin parts only.
   if (w > 0) {
     const maxIter = Math.ceil(w / (2 * step)) + 4;
-    const res = growLoop(r, step, o.minGapMm, maxIter, (x, prev) => (prev ? thinNear(x, w, prev, step, o.minGapMm) : thinParts(x, w)));
+    const res = growLoop(r, step, o.minGapMm, maxIter, (x, prev) => (prev ? thinNear(x, w, prev, step, o.minGapMm) : thinParts(x, w, FIND_TOL)));
     r = res.r;
     iterations += res.iterations;
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aabb, mat4, type Aabb } from '@webcad/core';
 import {
+  CURRENT_SCHEMA_VERSION,
   commands,
   createProject,
   DocumentStore,
@@ -222,7 +223,7 @@ describe('project files', () => {
       },
     };
     const p = parseProject(JSON.stringify(v0));
-    expect(p.schemaVersion).toBe(3); // migrated through every schema to the current one
+    expect(p.schemaVersion).toBe(CURRENT_SCHEMA_VERSION); // migrated through every schema to the current one
     expect(p.nodes.n_a!.transform.mirror).toEqual([true, false, false]);
     expect(p.settings.snapMm).toBe(1);
   });

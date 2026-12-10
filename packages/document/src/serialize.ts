@@ -3,6 +3,7 @@ import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
 import { validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION } from './project';
+import { defaultBackingSettings, validateTextNotes, validateTextSpec } from './text';
 import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
 
 export const FILE_FORMAT = 'web-cad-project';
@@ -104,6 +105,19 @@ export const migrations: Record<number, Migration> = {
   1: (raw) => ({ ...raw, schemaVersion: 2 }),
   // New node kinds only; existing nodes are unchanged.
   2: (raw) => ({ ...raw, schemaVersion: 3 }),
+  // Schema 4: text nodes (new kind); stamps gain backing-shape settings (default: follows the
+  // design, as in schema 3) and a text field (null for artwork stamps).
+  3: (raw) => {
+    const nodes = (raw.nodes ?? {}) as Record<string, Record<string, unknown>>;
+    for (const n of Object.values(nodes)) {
+      if (n.kind !== 'stamp') continue;
+      const s = n.settings as Record<string, unknown> | undefined;
+      const a = n.artwork as Record<string, unknown> | undefined;
+      if (s && s.backing === undefined) s.backing = defaultBackingSettings();
+      if (a && a.text === undefined) a.text = null;
+    }
+    return { ...raw, schemaVersion: 4 };
+  },
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -153,6 +167,13 @@ export function validateProject(raw: unknown): Project {
       if (src !== null && !(isObj(src) && (src.kind === 'png' || src.kind === 'svg') && isStr(src.fileName, 260))) fail(`node ${id} source invalid`);
     } else if (n.kind === 'stamp') {
       const err = validateStampArtwork(n.artwork) ?? validateStampSettings(n.settings);
+      if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'text') {
+      const err =
+        validateTextSpec(n.text) ??
+        (Array.isArray(n.regions) && n.regions.length === 0 ? null : validateProfile(n.regions, 1)) ??
+        (isNum(n.heightMm) && n.heightMm > 0 && n.heightMm <= 1000 ? null : 'Text height must be between 0 and 1000 mm') ??
+        validateTextNotes(n.notes);
       if (err) fail(`node ${id}: ${err}`);
     } else if (n.kind === 'cutter') {
       if (n.stampId !== null && !isStr(n.stampId, 100)) fail(`node ${id} stamp reference invalid`);

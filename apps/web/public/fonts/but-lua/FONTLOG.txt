@@ -1,0 +1,12 @@
+FONTLOG for Bút Lụa
+
+2026-11-29 — Bút Lụa 1.0, Nhật Phúc
+- Derived from Parisienne 1.000 by Brian J. Bonislawsky (Astigmatic).
+- Added 92 precomposed Vietnamese letterforms, eight combining marks,
+  and the Vietnamese đồng symbol.
+- Added canonical composition and mark positioning. Inherited the source
+  kerning for the new forms and kept the original connecting advances.
+- Shortened the Q flourish and drew a connected horn and a curved currency bar.
+- Released one Regular face in TTF and WOFF2 under the SIL OFL 1.1.
+
+See FONTLOG-Parisienne.txt for the upstream changelog.

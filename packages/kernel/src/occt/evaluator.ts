@@ -218,6 +218,9 @@ export class Evaluator {
         key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? regionsHash(st.artwork.detail) + regionsHash(st.artwork.silhouette) + hashString(stableStringify(st.settings)) : ':none');
       } else if (n.kind === 'handle') {
         key = 'h' + hashString(stableStringify(n.settings));
+      } else if (n.kind === 'text') {
+        // The generated outlines define the geometry (the text settings only produced them).
+        key = 't' + regionsHash(n.regions) + ':' + n.heightMm;
       } else {
         const parts = n.childIds
           .map((c) => {
@@ -255,6 +258,9 @@ export class Evaluator {
         shape = buildPrimitive(n.primitive, n.params);
       } else if (n.kind === 'profile') {
         shape = buildProfile(n.regions, n.height);
+      } else if (n.kind === 'text') {
+        if (!n.regions.length) throw new Error(n.text.content.trim() ? `No letters could be drawn with ${n.text.fontName}.` : 'The text is empty.');
+        shape = buildProfile(n.regions, n.heightMm);
       } else if (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') {
         await cp();
         const b = n.kind === 'stamp' ? buildStampNode(n) : n.kind === 'cutter' ? buildCutterNode(n, nodes) : buildHandleNode(n.settings);
@@ -316,7 +322,7 @@ export class Evaluator {
       stats.built++;
     } catch (e) {
       if (e instanceof CancelledError) throw e;
-      entry = { shape: null, volume: null, localBounds: null, error: e instanceof Error ? e.message : String(e), ...(e instanceof BuildIssuesError ? { issues: e.issues } : {}) };
+      entry = { shape: null, volume: null, localBounds: null, error: e instanceof Error ? e.message : String(e), ...(e instanceof BuildIssuesError ? { issues: e.issues, info: e.info } : {}) };
     }
     this.shapes.set(key, entry);
     return entry;

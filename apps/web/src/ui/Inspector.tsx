@@ -4,7 +4,7 @@ import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
-import { CutterSection, HandleSection, Issues, StampSection } from './CookieInspector';
+import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -86,6 +86,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
                 ? 'Cookie cutter'
                 : n.kind === 'handle'
                   ? 'Stamp handle'
+                  : n.kind === 'text'
+                    ? '3D text'
                   : n.op === 'intersect' ? 'Intersection group' : 'Group'}
         {locked && <span className="tag">{n.locked ? 'locked' : 'locked by group'}</span>}
       </h2>
@@ -114,6 +116,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} />}
       {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} />}
       {n.kind === 'handle' && <HandleSection n={n} locked={locked} />}
+      {n.kind === 'text' && <TextSection n={n} locked={locked} />}
 
       {n.kind === 'primitive' && (
         <fieldset className="section">

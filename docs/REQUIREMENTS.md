@@ -59,6 +59,22 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | P3-FILE-1 | Schema 3 with migration | Migration test | done: unit tests (schema 2 → 3, validation of hostile values) |
 | P3-VAL-1 | FreeCAD validation of exported parts | Independent checks | done: 12 new STEP/STL cases in `npm run validate`, 45/45 pass |
 
+## Phase 4 — Text, fonts and backing shapes
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| P4-FONT-1 | Bút Lụa as the default font, only after licence verification | Hash, licence, coverage checked; licence file shipped | done: SHA-256 equals the publisher's; OFL 1.1 with OFL.txt and FONTLOGs bundled; 146 Vietnamese letters + ₫ present; test sheet rendered |
+| P4-FONT-2 | Font picker with search and live previews; user font import (stored locally, never redistributed) | e2e | done: list drawn in each font (CSS FontFace), search, TTF/OTF import into IndexedDB keyed by SHA-256, remove; e2e checks the project file holds no font data. WOFF/WOFF2 refused with a message |
+| P4-SHAPE-1 | Shaping with kerning, ligatures, Vietnamese marks; missing glyphs reported | Unit tests | done: HarfBuzz; NFC = NFD output test; missing characters named in a warning |
+| P4-SIZE-1 | Capital height 10.0 mm physical from the font's cap height | Independent measurement | done: unit tests; FreeCAD measures DejaVu "H" extruded: 10.0 mm (see TEST_RESULTS) |
+| P4-FMT-1 | Letter and line spacing, alignment, bold (separate from minimum stroke), slant | Unit tests | done |
+| P4-CURVE-1 | Arc (by radius or angle), circle, ellipse; up or down; cursive joins kept | Unit tests | done: continuous warp, area within 1 %, overlap warning |
+| P4-STROKE-1 | Detect thin strokes; offer alternatives; thickening separate from bold | e2e | done: warning with the capital height that fixes it; thickening opt-in (interpretation I-14) |
+| P4-BACK-1 | Backing shapes: follows design, pill, rectangle, square, rounded rectangle, circle, ellipse, star, cloud, heart, custom | Kernel tests, FreeCAD | done: every shape builds a valid stamp around Vietnamese text (kernel test); manual 70 × 30 pill measured in FreeCAD |
+| P4-BACK-2 | Auto fit (minimal, design centred, never scaled) and manual size; too small → error with the minimum and fixes | Unit + e2e | done: "too small" names the minimum, one-click "use it" / "fit automatically"; auto fit grows for the handle recess |
+| P4-UI-1 | Text tool: add 3D text or a text stamp; edit text in place; inspector controls | e2e | done: `text.spec.ts` (2 tests) |
+| P4-FILE-1 | Schema 4 with migration | Unit tests | done: schema 3 → 4 adds the automatic backing and `text: null`; hostile text values refused |
+
 ## Later phases (summary; detailed when each phase starts)
 
 | Phase | Scope (spec section) |
@@ -90,6 +106,9 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | I-11 | Handle body | Stem Ø10 × 10, 45° flare, grip Ø24 × 8, 3 mm top round; all editable. Prints base down, no supports. |
 | I-12 | Mirroring | Stamps are mirrored by default so the imprint reads the right way round; can be turned off. |
 | I-13 | Cutter for designs with holes | The silhouette cutter follows the outer outline only; inner cutters for holes are not made yet (reported). |
+| I-14 | Minimum stroke for text | Thin strokes are warned about and a larger capital height is offered; automatic thickening is opt-in for text, because on script faces such as Bút Lụa it reaches 1 mm only by filling the letters in (rule 7: never destroy artwork). |
+| I-15 | Text in projects | Projects store the text settings and the generated outlines, so they open and build without the font; editing the text needs the font (a missing user font is reported). |
+| I-16 | Resizing text and shaped stamps | Text is sized by its capital height (the resize gizmo explains this). On a shaped backing the gizmo sets the backing's manual size; the design keeps its size. |
 
 ## Out of scope until explicitly scheduled
 Direct printer communication (spec §16.3, "later"), cloud sync, collaboration.

@@ -7,7 +7,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commands, createProject, defaultStampSettings, DocumentStore, type NodeId, type StampMode } from '@webcad/document';
+import { commands, createProject, defaultStampSettings, defaultTextSpec, DocumentStore, type NodeId, type StampMode } from '@webcad/document';
+import { loadFont, textArtwork } from '@webcad/typography';
 import { Evaluator, initOCCT } from '@webcad/kernel';
 import { writeBinaryStl } from '@webcad/io';
 import { defaultContourOptions, importSvgArtwork, rect, thicken, traceRaster, type Region } from '@webcad/contours';
@@ -279,6 +280,57 @@ await fixture(
     const ids = commands.addCookieSet(s, { name: 'Teddy', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
     await exportPart('teddy_stamp', s, ids.stampId, { size: [null, null, 7] }, { size: [null, null, 7] });
     await exportPart('teddy_cutter', s, ids.cutterId!, { size: [null, null, 20] }, { size: [null, null, 20] });
+  }
+}
+
+// ---- Phase 4: text. Expected values are the user's dimensions (capital height, manual backing
+// size, stamp heights), not the kernel's own measurements.
+{
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const font = (f: string) => loadFont(new Uint8Array(readFileSync(join(root, 'apps/web/public/fonts', f))));
+  const dejavu = font('dejavu-sans/DejaVuSans.ttf'), butLua = font('but-lua/ButLua-Regular.ttf');
+  async function exportNode(file: string, s: DocumentStore, id: NodeId, step: Record<string, unknown>) {
+    const p = s.project;
+    const r = await ev.evaluate({ generation: Date.now(), nodes: p.nodes, rootIds: p.rootIds, quality: 'quality', knownMeshKeys: [] });
+    const res = r.results.find((x) => x.id === id);
+    if (!res || res.error) throw new Error(`${file}: ${res?.error ?? 'no result'}`);
+    writeFileSync(join(outDir, `${file}.stl`), writeBinaryStl(await ev.exportMeshes({ nodes: p.nodes, rootIds: p.rootIds, only: [id] })));
+    writeFileSync(join(outDir, `${file}.step`), await ev.exportStep({ nodes: p.nodes, rootIds: p.rootIds, only: [id] }));
+    const { sections: _s, volume: _v, volumeRelTol: _t, ...stl } = step;
+    cases.push({ name: `${file} (STL)`, file: `${file}.stl`, kind: 'stl', expect: { watertight: true, ...stl } });
+    cases.push({ name: `${file} (STEP)`, file: `${file}.step`, kind: 'step', expect: step });
+  }
+  // "H" in DejaVu Sans: flat top and baseline, so its ink height is the 10.0 mm capital height.
+  {
+    const text = { ...defaultTextSpec('H', 'dejavu-sans', 'DejaVu Sans') };
+    const art = textArtwork(dejavu, text);
+    const s = new DocumentStore(createProject('text H'));
+    const id = commands.addText(s, { text, regions: art.regions, heightMm: 2 });
+    await exportNode('text_H_dejavu', s, id, { size: [null, 10, 2], bodies: 1 });
+  }
+  // Bút Lụa text stamp on a manual 70 × 30 mm pill: the backing size is exactly the user's.
+  {
+    const text = defaultTextSpec('Bánh quy');
+    const art = textArtwork(butLua, text);
+    const s = new DocumentStore(createProject('text stamp'));
+    const ids = commands.addCookieSet(s, { name: 'Bánh quy', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'pill', sizing: 'manual', widthMm: 70, heightMm: 30 } });
+    await exportNode('text_stamp_pill_70x30', s, ids.stampId, {
+      size: [70, 30, 7], bodies: 1,
+      sections: [
+        { z: 7.005, wires: [], label: 'nothing above 7.0 total' },
+        { z: 3.995, wires: [[70, 30]], label: 'manual pill backing 70 × 30' },
+        { z: 1.595, wires: [[70, 30], [15.5, 15.5]], label: 'handle recess 15.5 × 15.5' },
+      ],
+    });
+    await exportNode('text_cutter_pill_70x30', s, ids.cutterId!, { size: [70 + 2 + 14, 30 + 2 + 14, 20], sizeTol: 0.02, bodies: 1 });
+  }
+  // Vietnamese text on an arc, circle backing fitted automatically: a valid single solid.
+  {
+    const text = { ...defaultTextSpec('Chúc mừng'), curve: { ...defaultTextSpec().curve, mode: 'arc' as const, radiusMm: 30 } };
+    const art = textArtwork(butLua, text);
+    const s = new DocumentStore(createProject('arc stamp'));
+    const ids = commands.addCookieSet(s, { name: 'Chúc mừng', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'circle' } });
+    await exportNode('text_stamp_arc_circle', s, ids.stampId, { size: [null, null, 7], bodies: 1 });
   }
 }
 

@@ -3,7 +3,7 @@ import { cutterDefaults, handleDefaults, stampDefaults } from '@webcad/defaults'
 import { commands, createProject, DocumentStore, migrations, parseProject, serializeProject, type ProfileRegion, type StampArtwork } from './index';
 
 const sq = (h: number): ProfileRegion => ({ outer: [[-h, -h], [h, -h], [h, h], [-h, h]], holes: [] });
-const art = (): StampArtwork => ({ detail: [{ outer: sq(20).outer, holes: [sq(15).outer.reverse()] }], silhouette: [sq(20)], source: { kind: 'svg', fileName: 'frame.svg' } });
+const art = (): StampArtwork => ({ detail: [{ outer: sq(20).outer, holes: [sq(15).outer.reverse()] }], silhouette: [sq(20)], source: { kind: 'svg', fileName: 'frame.svg' }, text: null });
 
 describe('cookie set nodes', () => {
   it('adds stamp, cutter and handle in one undo step, with every default from @webcad/defaults', () => {

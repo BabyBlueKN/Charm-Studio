@@ -13,6 +13,7 @@ export default defineConfig({
   },
   optimizeDeps: {
     // The OCCT build is a large Emscripten module: let it load as-is.
-    exclude: ['replicad-opencascadejs'],
+    // HarfBuzz loads its wasm next to its own module (new URL(..., import.meta.url)).
+    exclude: ['replicad-opencascadejs', 'harfbuzzjs'],
   },
 });

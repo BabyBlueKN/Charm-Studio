@@ -9,5 +9,6 @@ export { thicken, type ThickenOptions, type ThickenResult, type Alternative } fr
 export { validateRegions, type ValidationReport } from './validate';
 export { traceRaster, importSvgArtwork, defaultContourOptions, removeNoise, type Artwork, type ContourOptions, type SizeSpec } from './pipeline';
 export { draftProfile, pocketProfile, draftRegion, boundaryGrid, crossingPoints, type DraftLevel, type DraftResult, type Facet } from './draft';
-export { debossStamp, stampBacking, recessFits, placeRecess, recessRing, centroid, pointInRing, type DebossParams, type StampParams, type DebossResult, type PolyFace, type P3, type RecessSpec, type RecessPose, type StampSolidFaces } from './stamp';
+export { debossStamp, stampBacking, stampBackingFit, type StampBackingResult, recessFits, placeRecess, recessRing, centroid, pointInRing, type DebossParams, type StampParams, type DebossResult, type PolyFace, type P3, type RecessSpec, type RecessPose, type StampSolidFaces } from './stamp';
 export { silhouetteCutter, cutterValidate, type CutterParams, type CutterResult } from './cutter';
+export { fitBacking, shapeOutline, connectBacking, BACKING_SHAPES, type BackingShape, type BackingSpec, type BackingFit } from './backing';

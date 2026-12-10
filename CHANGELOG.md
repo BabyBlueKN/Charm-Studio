@@ -2,6 +2,27 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [0.4.0] Phase 4: text, fonts and backing shapes (2026-12-10)
+
+### Added
+- Text tool (toolbar "Text"): write one or more lines, pick a font from a searchable list drawn in each font, and add the result as 3D text (extruded letters) or as a debossing or embossing text stamp with its cutter and handle. Existing text and text stamps are edited in the same dialog ("Edit text…").
+- Bút Lụa bundled as the default font after verifying the package (publisher's SHA-256), its SIL OFL 1.1 licence (shipped with OFL.txt and FONTLOGs), and full Vietnamese coverage; DejaVu Sans bundled as a second font. Vietnamese test sheet in `docs/test-sheets/`.
+- Font import (TTF/OTF): stored only in this browser, keyed by the file's SHA-256, never written into projects or exports; Vietnamese coverage reported on import.
+- `typography` package (harfbuzzjs 1.6.4, MIT): HarfBuzz shaping with kerning and mark positioning, capital height in mm from the font's cap height (10.0 mm default), letter and line spacing, alignment, bold (outline growth), slant, and text on an arc (by radius or angle), circle or ellipse, bent up or down, with cursive joins kept.
+- Stroke check: strokes thinner than the minimum (1.0 mm) are reported with the capital height that would fix them; thickening is available as an option (separate from bold).
+- Stamp backing shapes: follows the design (default), pill, rectangle, square, rounded rectangle, circle, ellipse, star, cloud, heart, or an imported outline. Automatic size (smallest shape that holds the design, centred, grown for the handle recess) or manual size; a backing too small for the design is refused with its minimum size and one-click fixes. The design is never scaled or cut to fit. Dragging the resize gizmo on a shaped stamp sets the backing size.
+- Project schema 4 (text nodes, text stamps, backing settings) with a migration from schema 3.
+- `npm run validate`: FreeCAD checks of text exports (capital height of "H", a Bút Lụa stamp on a manual 70 × 30 mm pill with its cutter, arc text on a circle).
+
+### Fixed during Phase 4
+- Thickening Bút Lụa's hairlines took 15 s for two words and turned the letters into blobs: thickening is now opt-in for text, the check takes about 0.3 s, and the preview appears in about 20 ms while it runs. When thickening is chosen it uses 0.1 mm steps and finds thin parts with a coarser (0.01 mm) arc tolerance (about 5 s instead of 15 s for "Bánh quy" in Node).
+- A font imported right after opening the dialog never finished loading: the text worker's first messages arrived while HarfBuzz was still loading and were dropped. The worker now signals when it is ready (covered by the e2e test).
+- A speed-up that also simplified the input of coarse 2D offsets reached the stamp and cutter code and hung OCCT on the teddy cookie set (found when the full test suite and the fixture generator ran for an hour); it was removed. The teddy set test and the 53 validation fixtures cover it.
+- A failed stamp build showed a size readout computed from the backing alone; it is hidden while the part has an error.
+
+### Changed
+- The automatic (follows the design) backing is now always one piece: separate words or details are joined by a closing, and the bridging distance is reported. Before, a design with separate parts got a stamp with several loose backings.
+
 ## [0.3.0] Phase 3: stamps, cutter and handle (2026-12-10)
 
 ### Added

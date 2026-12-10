@@ -18,8 +18,10 @@ Versions and licence identifiers are taken from each package's package.json in n
 | lucide-react            | 1.89.0  | ISC              | Icons |
 | clipper2-ts             | 3.0.0   | BSL-1.0          | TypeScript port of Angus Johnson's Clipper2 (2D booleans and offsets). Source: https://github.com/countertype/clipper2-ts |
 | earcut                  | 3.2.4   | ISC              | Polygon triangulation for display meshes of planar faces (kernel worker). Source: https://github.com/mapbox/earcut |
+| harfbuzzjs              | 1.6.4   | MIT              | HarfBuzz text shaping compiled to WebAssembly (text worker); HarfBuzz itself is under the MIT-style "Old MIT" licence. Source: https://github.com/harfbuzz/harfbuzzjs |
 
 Development-only tools (not shipped): TypeScript, Vite, Vitest, Playwright, tsx, fake-indexeddb 6.2.9 (Apache-2.0, persistence tests), and, for
 validation, Python trimesh (MIT), numpy (BSD-3-Clause), networkx (BSD-3-Clause), shapely 2.2.0 (BSD-3-Clause, independent contour checks).
 
-Fonts: none bundled yet. See docs/FONT_LICENSES.md before adding any.
+Fonts: Bút Lụa (SIL OFL 1.1) and DejaVu Sans (Bitstream Vera licence), each shipped with its licence file. Details in docs/FONT_LICENSES.md.
+Development-only: dejavu-fonts-ttf 2.37.3 (source of the bundled DejaVu Sans file).

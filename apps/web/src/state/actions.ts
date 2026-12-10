@@ -325,6 +325,23 @@ export function commitGizmo(r: GizmoResult): void {
       return;
     }
     if (n.kind === 'cutter') return toast('A cutter follows its stamp: resize the stamp instead', 'warning');
+    if (n.kind === 'text') return toast('Text is sized by its capital height: change it in Edit text', 'warning');
+    if (n.kind === 'stamp' && n.settings.backing.shape !== 'auto') {
+      // Shaped backings: the gizmo sets the backing size; the design keeps its size.
+      const info = useApp.getState().results.get(id)?.info;
+      if (!info?.widthMm || !info.depthMm) return;
+      const dragged = [0, 1].filter((i) => Math.abs(Math.abs(r.scale[i]!) - 1) > 1e-9);
+      if (dragged.length === 0) return toast("A stamp's height comes from its backing and detail settings", 'warning');
+      const snap = (v: number) => (snapEnabled ? Math.max(snapMm, Math.round(v / snapMm) * snapMm) : v);
+      const b = n.settings.backing;
+      const w = dragged.includes(0) ? snap(info.widthMm * Math.abs(r.scale[0]!)) : info.widthMm;
+      const h = dragged.includes(1) ? snap(info.depthMm * Math.abs(r.scale[1]!)) : info.depthMm;
+      const uniform = b.shape === 'square' || b.shape === 'circle';
+      const s = Math.max(w, h);
+      run('Resize', () => commands.setStampSettings(docStore, id, { backing: { ...b, sizing: 'manual', widthMm: uniform ? s : w, heightMm: uniform ? s : h } }));
+      return;
+    }
+    if (n.kind === 'stamp' && n.artwork.text) return toast('A text stamp is sized by its letters: change the capital height in Edit text, or pick a backing shape to size the backing', 'warning');
     if (n.kind === 'handle') return toast('Change the handle sizes in the properties panel', 'warning');
     if (n.kind === 'stamp') {
       // The artwork scales in XY with its proportions; heights come from the stamp settings.

@@ -108,10 +108,34 @@ The inner face is exactly `I` extruded vertically for the whole height. The tape
 
 | Parameter | Default |
 |---|---|
-| Font | Bút Lụa (subject to license verification, see FONT_LICENSES.md) |
+| Font | Bút Lụa (licence verified and bundled, see FONT_LICENSES.md); DejaVu Sans bundled as well |
 | Capital letter height | 10.0 mm physical, measured as the font's cap-height (OS/2 `sCapHeight`, fallback: measured height of "H") |
 
 Scale factor `s = 10.0 / capHeight_units`. Descenders, diacritics and ascenders scale with the same factor (not normalised).
+
+As built (Phase 4, `packages/typography`):
+- Shaping: HarfBuzz (kerning on/off, GSUB/GPOS incl. mark positioning, so NFC and NFD Vietnamese give the same result). Glyph outlines are flattened at 0.005 mm (`textDefaults.flatteningMm`) and united with the non-zero rule; overlapping glyph parts and cursive joins become one region.
+- Line height = (ascender − descender + line gap) × line spacing. Letter spacing (mm) is added between grapheme clusters, never inside one (marks stay on their letters). Alignment left/centre/right per line; vertically the block is placed by the first line's cap top and the last line's baseline (`middle` = centred on those).
+- Bold = outward offset of the outlines (mm, round joins); a warning when it closes a counter. Slant = shear about the baseline, applied before any curve.
+- Curves: the shaped line is bent continuously (not letter by letter, so cursive joins stay connected). The neutral line runs at half the cap height above the baseline, so letters keep their area within about 1 %. `radiusMm` is the baseline radius; an arc can instead be set by the angle the text spans (radius = width / angle). Circle = arc whose length wraps; ellipse = the baseline follows an ellipse with radii rx, ry. Text bent down sits under the curve. Overlap of the first and last letter on a full circle is reported.
+- Minimum strokes: after layout the strokes are measured against `minStrokeMm` (default 1.0 mm = `contourDefaults.minFeatureWidthMm`) and `minGapMm` (0.6). Thin strokes are warned about with the capital height that would bring the thinnest stroke to the minimum (rounded up to 0.5 mm). Thickening (the Phase 2 algorithm, 0.1 mm steps for text) is opt-in, because on script faces it reaches the minimum only by filling letters in.
+- The document stores both the text settings and the generated outlines; the kernel builds from the outlines, so a project builds identically without the font.
+
+## 8.1 Stamp backing shapes (Spec 13)
+
+| Shape | Outline (centred on the design's bounding-box centre) |
+|---|---|
+| Follows the design (default) | offset of the design by draft travel + edge clearance; separate parts joined by a closing so the backing is one piece (reported with the bridging distance) |
+| Pill | rectangle with semicircular ends (radius = half the short side) |
+| Rectangle / rounded rectangle | exact w × h; rounded corners `cornerRadiusMm` (4 mm default, clamped to half the short side) |
+| Square | equal sides, the smallest that holds the design |
+| Circle | exact: diameter = twice the distance from the centre to the design's farthest point |
+| Ellipse | axes w × h (vertex count a multiple of 4, so the bounding box is exact) |
+| Star | `starPoints` (5) points, inner radius ratio 0.55, tips and notches rounded by 1 mm (`minCornerRadiusMm`, at most a sixth of the short side), refit to w × h |
+| Cloud / heart | parametric outlines (heart rounded like the star) refit to exactly w × h |
+| Custom | an imported outline, scaled uniformly to fit |
+
+Automatic size: the smallest size of the shape (keeping its proportions) that contains the design offset by draft travel + edge clearance, found by bisection to 0.01 mm; then grown in 3 % steps (up to 2×) until the handle recess fits with its margin. Manual size: exactly the user's w × h; when the design plus clearance does not fit, the stamp is not built and the error names the minimum size of that shape (both offered as one-click fixes). The design is never scaled, cut or moved to fit a backing.
 
 ## 9. Tolerances
 

@@ -13,3 +13,5 @@ tools/validate/out/
 .env.*
 .claude/settings.local.json
 __pycache__/
+fonts-incoming/
+fixtures-incoming/

@@ -18,25 +18,25 @@ import type { Issue, Region } from './types';
 /** Numerical slack so a stroke exactly w wide is not reported as thinner than w. */
 const EPS = 0.002;
 
-export function thinParts(rs: Region[], w: number): Region[] {
+export function thinParts(rs: Region[], w: number, arcToleranceMm?: number): Region[] {
   if (rs.length === 0 || w <= 0) return [];
-  const open = opening(rs, Math.max(0, w / 2 - EPS));
+  const open = opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm);
   const t = difference(rs, open);
   if (t.length === 0) return [];
-  const sig = difference(t, offset(open, 0.25 * w));
+  const sig = difference(t, offset(open, 0.25 * w, arcToleranceMm));
   return touching(t, sig, 1e-5);
 }
 
-export function narrowGaps(rs: Region[], g: number): Region[] {
+export function narrowGaps(rs: Region[], g: number, arcToleranceMm?: number): Region[] {
   if (rs.length === 0 || g <= 0) return [];
   const r = Math.max(0, g / 2 - EPS);
-  const n = difference(closing(rs, r), rs);
+  const n = difference(closing(rs, r, arcToleranceMm), rs);
   if (n.length === 0) return [];
   const b = bounds(rs)!;
   const pad = g * 2 + 1;
   const empty = difference([rect(b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad)], rs);
-  const openEmpty = opening(empty, r);
-  const sig = difference(n, offset(openEmpty, 0.25 * g));
+  const openEmpty = opening(empty, r, arcToleranceMm);
+  const sig = difference(n, offset(openEmpty, 0.25 * g, arcToleranceMm));
   return touching(n, sig, 1e-5);
 }
 

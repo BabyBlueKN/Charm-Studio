@@ -115,9 +115,9 @@ export function simplify(rs: Region[], eps: number): Region[] {
 }
 
 /** Morphological opening: removes every part narrower than 2r. */
-export const opening = (rs: Region[], r: number) => offset(offset(rs, -r), r);
+export const opening = (rs: Region[], r: number, arcToleranceMm?: number) => offset(offset(rs, -r, arcToleranceMm), r, arcToleranceMm);
 /** Morphological closing: fills every gap narrower than 2r. */
-export const closing = (rs: Region[], r: number) => offset(offset(rs, r), -r);
+export const closing = (rs: Region[], r: number, arcToleranceMm?: number) => offset(offset(rs, r, arcToleranceMm), -r, arcToleranceMm);
 
 export function bounds(rs: Region[]): Bounds2 | null {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;

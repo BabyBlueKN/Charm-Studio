@@ -7,3 +7,4 @@ export * from './commands';
 export * from './serialize';
 export * from './profile';
 export * from './stamp';
+export * from './text';

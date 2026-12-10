@@ -1,0 +1,65 @@
+/**
+ * Text → outlines ready for the CAD: layout, then a printability check of the strokes, and
+ * (only when asked) minimum-stroke thickening. Typographic boldness and this thickening are
+ * separate settings. Thickening is opt-in for text: on script faces it can only reach the
+ * minimum by filling the letters in, so the default is to warn and offer a larger letter height.
+ */
+import { textDefaults } from '@webcad/defaults';
+import { analyzeWidths, bounds, thicken, type Issue, type Region } from '@webcad/contours';
+import type { TypeFont } from './font';
+import { layoutText, type TextStyle } from './layout';
+
+/** The document's text settings (structurally the same as @webcad/document's TextSpec). */
+export interface TextSettings extends TextStyle {
+  content: string;
+  thicken: { enabled: boolean; minStrokeMm: number; minGapMm: number };
+}
+
+export interface TextArtwork {
+  regions: Region[];
+  notes: Issue[];
+  /** Ink size of the result (mm). */
+  widthMm: number;
+  heightMm: number;
+  /** Thinnest stroke below the minimum (mm), or null when every stroke is wide enough / not checked. */
+  thinnestMm: number | null;
+  /** Capital height at which the thinnest stroke would reach the minimum (rounded up to 0.5 mm). */
+  suggestCapHeightMm: number | null;
+}
+
+export interface TextArtworkOptions {
+  /** Run the stroke check and (if enabled) thickening. false = shaped letters only (fast preview). */
+  check?: boolean;
+  stepMm?: number;
+}
+
+export function textArtwork(font: TypeFont, t: TextSettings, o: TextArtworkOptions = {}): TextArtwork {
+  const check = o.check ?? true;
+  const layout = layoutText(font, t.content, t);
+  let regions = layout.regions;
+  const notes: Issue[] = [...layout.issues];
+  let thinnestMm: number | null = null;
+  if (check && regions.length) {
+    const b = bounds(regions)!;
+    const longestMm = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]);
+    const a = analyzeWidths(regions, { minFeatureWidthMm: t.thicken.minStrokeMm, minGapMm: t.thicken.minGapMm });
+    thinnestMm = a.minWidthMm;
+    if (t.thicken.enabled && a.thin.length) {
+      const r = thicken(regions, { minFeatureWidthMm: t.thicken.minStrokeMm, minGapMm: t.thicken.minGapMm, stepMm: o.stepMm ?? textDefaults.thickenStepMm, longestMm });
+      regions = r.regions;
+      notes.push(...r.issues);
+      thinnestMm = r.remainingThin.length ? analyzeWidths(regions, { minFeatureWidthMm: t.thicken.minStrokeMm, minGapMm: t.thicken.minGapMm }).minWidthMm : null;
+    } else if (a.thin.length && a.minWidthMm !== null) {
+      notes.push({
+        severity: 'warning',
+        code: 'text-thin-strokes',
+        message: `${a.thin.length} stroke${a.thin.length === 1 ? ' is' : 's are'} thinner than ${fmt(t.thicken.minStrokeMm)} mm (thinnest about ${fmt(a.minWidthMm)} mm) and may not print or press cleanly at this size.`,
+      });
+    }
+  }
+  const suggestCapHeightMm = thinnestMm && thinnestMm > 0 ? Math.ceil(((t.capHeightMm * t.thicken.minStrokeMm) / thinnestMm) * 2) / 2 : null;
+  const b = regions.length ? bounds(regions)! : null;
+  return { regions, notes, widthMm: b ? b.max[0] - b.min[0] : 0, heightMm: b ? b.max[1] - b.min[1] : 0, thinnestMm, suggestCapHeightMm };
+}
+
+const fmt = (x: number) => (Math.round(x * 100) / 100).toString();

@@ -1,6 +1,7 @@
 import type { Vec3 } from '@webcad/core';
 import type { ProfileRegion, ProfileSource } from './profile';
 import type { CutterSettings, HandleSettings, StampArtwork, StampSettings } from './stamp';
+import type { TextNote, TextSpec } from './text';
 
 export type NodeId = string;
 
@@ -85,7 +86,18 @@ export interface HandleNode extends NodeBase {
   settings: HandleSettings;
 }
 
-export type SceneNode = PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode;
+/** Text as an extruded solid (spec §12): the settings are the truth; regions are generated from them. */
+export interface TextNode extends NodeBase {
+  kind: 'text';
+  text: TextSpec;
+  /** Outlines generated from `text` (mm, XY); empty when the text has no visible letters. */
+  regions: ProfileRegion[];
+  heightMm: number;
+  /** Messages from the last generation (missing letters, closed counters…). */
+  notes: TextNote[];
+}
+
+export type SceneNode = PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | TextNode;
 
 /** A user workplane: origin + orthonormal frame. null means the build plate (XY at Z=0). */
 export interface Workplane {

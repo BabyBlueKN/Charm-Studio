@@ -3,6 +3,51 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## Phase 4 (2026-12-10)
+
+### Automated tests
+- `npm test`: 23 files, 229 tests passed (198 s). New: typography layout (11: cap height from OS/2 and from "H", NFC = NFD shaping, missing glyphs, spacing, alignment, multi-line, bold, slant, arc/circle/ellipse with area kept within 1 %, curve overlap), backing shapes (7: exact bounding boxes, minimal fit, too-small error with the minimum, recess growth, connected automatic backing, cloud asymmetry), document schema 4 (6: defaults, add/edit/undo/round trip, invalid text refused, text stamp edit and backing validation, migration 3 → 4, hostile file), kernel text (4: Bút Lụa stamp on the automatic backing with cutter and handle; every one of 9 shapes around "Việt" with recess and cutter; too-small manual size refused with the minimum, then built at the minimum; extruded text volume = outline area × height).
+- `npm run test:e2e` (Edge): 19 passed, 1 skipped (the perf test runs only with PERF=1). New `text.spec.ts` (2): Bút Lụa preview and thin-stroke options, text stamp 7 mm with cutter, heart backing, manual 30 mm refused with "Smallest heart…", "Use it" builds, text edited in place; font imported straight after opening the dialog (regression for the dropped-message bug), arc 3D text at 8 mm capitals, project file holds the font id but no font data, extrusion edit.
+- `npm run typecheck`: clean. Production build (`vite build`): HarfBuzz wasm bundled (444 kB, 183 kB gzip); the text dialog works from the built files (checked in the browser).
+
+### Independent validation (`npm run validate`: FreeCAD 26.3, trimesh)
+53/53 passed (8 new). Expected values are the user's dimensions, not kernel output.
+
+| Case | Measured |
+|---|---|
+| DejaVu "H", capitals 10 mm, extruded 2 mm | STEP bounds Y −5.0 … 5.0 = 10.0 mm, Z 2.0; valid, 1 solid; STL watertight |
+| Bút Lụa "Bánh quy" stamp on a manual 70 × 30 mm pill | STEP X −35.2788 … 34.7212 = 70.0, Y −18.0767 … 11.9233 = 30.0, Z 7.0; sections: backing 70 × 30 at 3.995, recess 15.5 × 15.5 at 1.595, nothing above 7.0; valid, 1 solid |
+| Its cutter | 86 × 46 × 20 (70 + 2·1 clearance + 2·7 lip); valid, 1 solid |
+| "Chúc mừng" on an arc, circle backing fitted automatically | valid single solid, 53.81 mm circle, 7.0 tall; STL watertight |
+
+### Performance (Node 26, this machine)
+| Measure | Result (median of 5) |
+|---|---|
+| Load a font (HarfBuzz) | Bút Lụa 6.5 ms, DejaVu 3.5 ms |
+| Shape and outline "Bánh quy" / "Chúc mừng sinh nhật" / three lines | Bút Lụa 6 / 5 / 7 ms; DejaVu 1 / 1 / 2 ms; on an arc ≤ 18 ms |
+| Outline + stroke check (what Apply waits for) | Bút Lụa 142 / 376 / 500 ms; DejaVu 83 / 338 / 310 ms (measured while the unit suite was running) |
+| Opt-in thickening of "Bánh quy" (Bút Lụa) | about 5 s idle (15 s before the 0.1 mm text step); 8–11 s while browser tests ran |
+| Browser, open the text dialog → checked preview | 274–299 ms shown in the dialog (dev and production builds) |
+| Kernel, Bút Lụa stamp on a pill / circle | stamp 1.3–1.5 s, cutter 0.6 s, handle 0.3 s; STEP export 3 s (31–33 MB, many planar facets) |
+| UI thread | shaping, checks and thickening run in the text worker; a superseded check is stopped by restarting the worker |
+
+### Manual checks
+- Browser (self-review, not independent): text stamp, heart backing, manual size too small → options → fixed, edit text, 3D text on an arc, font import, font list previews, production build.
+- Vietnamese test sheet `docs/test-sheets/but-lua-vietnamese.png`: looked right to Claude; the owner looked at it and found it fine (2026-12-10).
+
+### Known limitations
+- Bút Lụa's hairlines are about 0.3 mm at 10 mm capitals, well under the 1 mm minimum stroke. The app warns and suggests about 32 mm capitals; thickening is opt-in because it fills script letters in. No physical print has tested how thin strokes press.
+- Pointed accent tips (for example DejaVu's acute accents) are reported as very thin strokes (down to about 0.05 mm), which overstates the problem; the suggested capital height is hidden when it would exceed 500 mm.
+- Thickening text takes seconds (background, cancellable); no progress percentage.
+- One text block per text stamp; several lines are supported, mixed fonts or sizes in one block are not.
+- Text cannot be resized with the gizmo (the capital height is the size); shaped stamps resize their backing with it.
+- STEP exports of text stamps are large (about 30 MB) because every flattened curve segment is a planar face.
+- WOFF/WOFF2 imports are refused (HarfBuzz reads TTF/OTF only); variable-font axes are not exposed.
+- A project whose user font is not installed keeps building from the stored outlines; editing its text needs the font.
+
+### Code review (self-review by Claude, not independent)
+Checked: migration 3 → 4 and validation of every new field; commands keep state unchanged on errors; resize rules; the automatic backing is now connected (behaviour change, recorded in the changelog); the backing-fit error path returns no solids; worker cancellation and the ready handshake; font data never reaches project files. Found and fixed: inaccurate option text ("the warning stays on the part" was not true for stamps), a misleading size readout on failed stamps, the offset change that hung OCCT.
+
 ## Phase 3 (2026-12-10)
 
 ### Automated tests

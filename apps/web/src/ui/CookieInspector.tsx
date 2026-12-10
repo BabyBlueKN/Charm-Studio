@@ -1,6 +1,6 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
 import { draftProfile } from '@webcad/contours';
-import { commands, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings } from '@webcad/document';
+import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@webcad/document';
 import type { NodeResult } from '@webcad/kernel';
 import { docStore, useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -56,17 +56,24 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
         <label className="check">
           <input type="checkbox" checked={s.mirror} disabled={locked} onChange={(e) => void set({ mirror: e.target.checked })} data-testid="stamp-mirror" /> Mirror so the imprint reads correctly
         </label>
-        {info && (
+        {info && !result?.error && (
           <p className="readout" data-testid="stamp-info">
             Stamp {fmt(info.widthMm!)} × {fmt(info.depthMm!)} × {fmt(info.heightMm!)} mm
             {info.minRemainingMm !== undefined && <> · {fmt(info.minRemainingMm)} mm left under the engravings</>}
           </p>
+        )}
+        {n.artwork.text && (
+          <div className="text-summary-row">
+            <span className="readout">“{n.artwork.text.content.length > 40 ? n.artwork.text.content.slice(0, 40) + '…' : n.artwork.text.content}” · {n.artwork.text.fontName}, capitals {fmt(n.artwork.text.capHeightMm)} mm</span>
+            <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => useApp.setState({ textEditor: { id: n.id } })}>Edit text…</button>
+          </div>
         )}
         <p className="hint">
           {n.artwork.detail.length} detail region{n.artwork.detail.length === 1 ? '' : 's'}
           {n.artwork.source ? ` · from ${n.artwork.source.fileName}` : ''}. The {emboss ? 'engraving floors are' : 'raised tops are'} the artwork exactly; the draft{s.filletMm > 0 ? ' and fillet' : ''} widen{s.filletMm > 0 ? '' : 's'} it toward the {emboss ? 'stamp face' : 'backing'}.
         </p>
       </fieldset>
+      <BackingSection n={n} result={result} locked={locked} />
       <fieldset className="section">
         <legend>Handle recess</legend>
         <label className="check">
@@ -222,5 +229,134 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
         <p className="hint">The stem widens to the grip at 45°, so the handle prints standing on its base without supports.</p>
       </fieldset>
     </>
+  );
+}
+
+/** Backing shape and size (spec §13). The design is never scaled or cut to fit the backing. */
+function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResult | undefined; locked: boolean }) {
+  const project = useApp((s) => s.project);
+  const b = n.settings.backing;
+  const set = (patch: Partial<BackingSettings>) => tryCommit(() => commands.setStampSettings(docStore, n.id, { backing: { ...b, ...patch } }));
+  const info = result?.info;
+  const profiles = Object.values(project.nodes).filter((x) => x.kind === 'profile');
+  const tooSmall = result?.issues?.some((i) => i.code === 'backing-too-small');
+  const minW = info?.backingMinWidthMm, minH = info?.backingMinHeightMm;
+  const up = (v: number) => Math.ceil(v * 10) / 10;
+  const shapes = (Object.keys(BACKING_SHAPE_NAMES) as BackingSettings['shape'][]).filter((k) => k !== 'custom' || profiles.length > 0 || b.shape === 'custom');
+  return (
+    <fieldset className="section">
+      <legend>Backing shape</legend>
+      <label className="field">
+        <span className="field-label">Shape</span>
+        <select
+          value={b.shape}
+          disabled={locked}
+          data-testid="backing-shape"
+          onChange={(e) => {
+            const shape = e.target.value as BackingSettings['shape'];
+            if (shape === 'custom' && !b.custom) {
+              const p = profiles[0];
+              if (p && p.kind === 'profile') return void set({ shape, custom: p.regions, sizing: 'auto' });
+            }
+            void set({ shape });
+          }}
+        >
+          {shapes.map((k) => (
+            <option key={k} value={k}>{BACKING_SHAPE_NAMES[k]}</option>
+          ))}
+        </select>
+      </label>
+      {b.shape === 'custom' && profiles.length > 0 && (
+        <label className="field">
+          <span className="field-label">Outline from</span>
+          <select
+            defaultValue=""
+            disabled={locked}
+            onChange={(e) => {
+              const p = project.nodes[e.target.value];
+              if (p && p.kind === 'profile') void set({ custom: p.regions });
+            }}
+          >
+            <option value="" disabled>Choose an imported outline…</option>
+            {profiles.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {b.shape !== 'auto' && (
+        <>
+          <div className="segmented" role="radiogroup" aria-label="Backing size">
+            <button type="button" role="radio" aria-checked={b.sizing === 'auto'} className={b.sizing === 'auto' ? 'on' : ''} disabled={locked} data-testid="backing-auto" onClick={() => void set({ sizing: 'auto' })}>Fit the design</button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={b.sizing === 'manual'}
+              className={b.sizing === 'manual' ? 'on' : ''}
+              disabled={locked}
+              data-testid="backing-manual"
+              onClick={() => void set({ sizing: 'manual', widthMm: up(info?.widthMm ?? b.widthMm), heightMm: up(info?.depthMm ?? b.heightMm) })}
+            >
+              Manual size
+            </button>
+          </div>
+          {b.sizing === 'manual' && (
+            <div className="xyz">
+              <NumberField label="Width" value={b.widthMm} unit="mm" min={1} max={2000} step={1} disabled={locked} testId="backing-width" onCommit={(v) => set({ widthMm: v, ...(b.shape === 'square' || b.shape === 'circle' ? { heightMm: v } : {}) })} />
+              {b.shape !== 'square' && b.shape !== 'circle' && b.shape !== 'custom' && (
+                <NumberField label="Height" value={b.heightMm} unit="mm" min={1} max={2000} step={1} disabled={locked} testId="backing-height" onCommit={(v) => set({ heightMm: v })} />
+              )}
+            </div>
+          )}
+          {b.shape === 'roundedRect' && <NumberField label="Corner radius" value={b.cornerRadiusMm} unit="mm" min={0} max={500} step={0.5} disabled={locked} onCommit={(v) => set({ cornerRadiusMm: v })} />}
+          {b.shape === 'star' && (
+            <div className="xyz">
+              <NumberField label="Points" value={b.starPoints} unit="count" min={3} max={24} integer step={1} disabled={locked} onCommit={(v) => set({ starPoints: v })} />
+              <NumberField label="Inner ratio" value={b.starInnerRatio} unit="×" min={0.1} max={0.95} step={0.05} disabled={locked} onCommit={(v) => set({ starInnerRatio: v })} />
+            </div>
+          )}
+          {tooSmall && minW !== undefined && minH !== undefined && (
+            <div className="import-alternatives" data-testid="backing-too-small">
+              <div className="alt">
+                <span>Smallest {BACKING_SHAPE_NAMES[b.shape].toLowerCase()} that holds the design: {fmt(up(minW))} × {fmt(up(minH))} mm.</span>
+                <button type="button" className="btn" disabled={locked} data-testid="backing-use-min" onClick={() => void set({ sizing: 'manual', widthMm: up(minW), heightMm: up(minH) })}>Use it</button>
+              </div>
+              <div className="alt">
+                <span>Or let the backing follow the design size.</span>
+                <button type="button" className="btn" disabled={locked} onClick={() => void set({ sizing: 'auto' })}>Fit automatically</button>
+              </div>
+            </div>
+          )}
+          {!tooSmall && minW !== undefined && minH !== undefined && b.sizing === 'manual' && (
+            <p className="hint">The design needs at least {fmt(up(minW))} × {fmt(up(minH))} mm of this shape (plus room for the handle recess).</p>
+          )}
+        </>
+      )}
+      <p className="hint">
+        {b.shape === 'auto'
+          ? 'The backing follows the outside of the design; separate parts are joined into one piece.'
+          : 'The design keeps its size and stays centred; it is never cut or scaled to fit the backing.'}
+      </p>
+    </fieldset>
+  );
+}
+
+/** 3D text: the letters come from the text settings; edit them in the text editor. */
+export function TextSection({ n, locked }: { n: TextNode; locked: boolean }) {
+  const t = n.text;
+  return (
+    <fieldset className="section">
+      <legend>Text</legend>
+      <p className="readout text-quote" data-testid="text-node-content">“{t.content.length > 60 ? t.content.slice(0, 60) + '…' : t.content}”</p>
+      <p className="readout">
+        {t.fontName} · capitals {fmt(t.capHeightMm)} mm{t.curve.mode !== 'none' ? ` · ${t.curve.mode}` : ''}
+      </p>
+      <button type="button" className="btn" disabled={locked} data-testid="text-edit" onClick={() => useApp.setState({ textEditor: { id: n.id } })}>Edit text…</button>
+      <NumberField label="Extrude" value={n.heightMm} unit="mm" min={0.1} max={1000} step={0.5} disabled={locked} testId="text-height" onCommit={(v) => tryCommit(() => commands.setTextHeight(docStore, n.id, v))} />
+      {n.notes.map((x, k) => (
+        <p key={k} className={`issue issue-${x.severity}`}>{x.message}</p>
+      ))}
+      <p className="hint">The outlines are stored in the project, so it opens and exports even on a computer without this font.</p>
+    </fieldset>
   );
 }

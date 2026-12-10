@@ -11,6 +11,7 @@
  * Every face is returned counter-clockwise seen from outside the solid (holes the other way).
  */
 import { bounds, difference, intersection, mapRegions, offset, regionArea, simplify, union } from './clip';
+import { connectBacking, fitBacking, type BackingSpec } from './backing';
 import { boundaryGrid, crossingPoints, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
 import type { Bounds2, Issue, Region, Ring, Vec2 } from './types';
 
@@ -52,6 +53,8 @@ export interface StampParams {
   minRemainingMm?: number;
   /** User-placed recess (stamp coordinates, after mirroring); automatic placement when absent. */
   recessPose?: RecessPose | null;
+  /** Backing shape (spec §13); absent or 'auto' = follows the design. */
+  backingShape?: BackingSpec | null;
 }
 
 /** @deprecated name kept for the debossing-only callers. */
@@ -162,13 +165,50 @@ export function recessFits(backing: Region[], pose: RecessPose, spec: RecessSpec
  * only); the cutter is fitted around it.
  */
 export function stampBacking(detailIn: Region[], silhouetteIn: Region[], p: StampParams): Region[] {
+  return stampBackingFit(detailIn, silhouetteIn, p).backing;
+}
+
+export interface StampBackingResult {
+  backing: Region[];
+  widthMm: number;
+  heightMm: number;
+  /** Shaped backings: the smallest size of that shape that holds the design. */
+  minWidthMm: number | null;
+  minHeightMm: number | null;
+  issues: Issue[];
+}
+
+/** The backing outline and how it was sized (auto contour, or a fitted / manual shape). */
+export function stampBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampParams): StampBackingResult {
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   const levels = p.mode === 'emboss' ? pocketProfile(p.detailMm, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(p.detailMm, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);
   const sFull = levels[levels.length - 1]!.s;
+  const detail = mirror(detailIn);
+  // The area the backing must cover: the design grown by the detail's full flare and the edge clearance.
+  const need = offset(union(mirror(silhouetteIn), detail), sFull + p.backingClearanceMm, 0.005);
+  if (!need.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
+  const issues: Issue[] = [];
+  const shape = p.backingShape;
+  let backing: Region[];
+  let minW: number | null = null, minH: number | null = null;
+  if (!shape || shape.shape === 'auto') {
+    // One connected piece: separate words or details are bridged.
+    const c = connectBacking(need);
+    if (c.bridgedMm > 0)
+      issues.push({ severity: 'info', code: 'backing-bridged', message: `Separate parts of the design were joined into one backing (gaps bridged with a ${c.bridgedMm.toFixed(1)} mm closing).` });
+    backing = c.backing;
+  } else {
+    const recessAccept = p.recess && !p.recessPose ? (bk: Region[]) => placeRecess(bk, detail.length ? detail : bk, p.recess!) !== null : undefined;
+    const fit = fitBacking(need, shape, recessAccept);
+    backing = fit.backing;
+    minW = fit.minWidthMm;
+    minH = fit.minHeightMm;
+    issues.push(...fit.issues);
+  }
   // Simplified within 1 µm: the backing edge is not a critical dimension, and fewer points keep the face count practical.
-  const backing = simplify(offset(union(mirror(silhouetteIn), mirror(detailIn)), sFull + p.backingClearanceMm, 0.005), 0.001);
-  if (!backing.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
-  return backing;
+  backing = simplify(backing, 0.001);
+  const b = bounds(backing)!;
+  return { backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, issues };
 }
 
 /** Index of the smallest ring (among `rings`) containing p, or -1. */
@@ -191,7 +231,12 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   /** Wall heights are relative to the backing top: up for raised detail, down for engravings. */
   const zAbs = (z: number) => (emboss ? B - z : B + z);
   const zArt = zAbs(H);
-  const backing = stampBacking(detailIn, silhouetteIn, p);
+  const fitted = stampBackingFit(detailIn, silhouetteIn, p);
+  const backing = fitted.backing;
+  issues.push(...fitted.issues);
+  // A backing too small for the design is never built with the design hanging over its edge.
+  if (fitted.issues.some((i) => i.severity === 'error'))
+    return { solids: [], backing, detailTop: detail, recess: null, sizeMm: { width: fitted.widthMm, depth: fitted.heightMm, height: B }, clampedFraction: 0, reducedDraft: [], issues };
 
   // Detail walls.
   const grid = boundaryGrid(detail);

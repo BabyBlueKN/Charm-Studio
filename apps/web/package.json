@@ -18,6 +18,7 @@
     "@webcad/kernel": "*",
     "@webcad/persistence": "*",
     "@webcad/render": "*",
+    "@webcad/typography": "*",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -95,7 +95,43 @@ export const cutterDefaults = {
 
 export const textDefaults = {
   fontFamily: 'Bút Lụa',
+  /** Font used while Bút Lụa is not installed; the UI says so (never a silent substitute). */
+  fallbackFontId: 'dejavu-sans',
+  defaultFontId: 'but-lua',
+  /** Physical height of capital letters in the generated geometry (OS/2 cap height, else the measured "H"). */
   capHeightMm: 10.0,
+  /** Extra space between letters (mm), added after kerning. */
+  letterSpacingMm: 0,
+  /** Baseline-to-baseline distance as a multiple of the font's own line height. */
+  lineSpacing: 1.0,
+  kerning: true,
+  /** Typographic boldness: outward offset of the letter outlines (mm). Separate from minimum-stroke thickening. */
+  boldMm: 0,
+  /** Synthetic slant for fonts without an italic style (degrees, positive leans right). */
+  italicDeg: 12,
+  /** Curve flattening tolerance for glyph outlines (mm). */
+  flatteningMm: 0.005,
+  /** Growth per step when thickening thin strokes of text (mm per side; coarser than artwork, for speed on script fonts). */
+  thickenStepMm: 0.1,
+  /** Curved text: default arc radius (mm). */
+  curveRadiusMm: 40,
+  /** Hard limits for hostile input. */
+  limits: { maxFontBytes: 30_000_000, maxChars: 2_000, maxLines: 50 },
+} as const;
+
+/** Stamp backing shapes (spec §13). Sizes are filled in by auto fit unless the user sets them. */
+export const backingDefaults = {
+  shape: 'auto' as const,
+  sizing: 'auto' as const,
+  /** Rounded rectangle corner radius (mm). */
+  cornerRadiusMm: 4,
+  /** Star: number of points and inner/outer radius ratio. */
+  starPoints: 5,
+  starInnerRatio: 0.55,
+  /** Corners of star, heart and cloud are rounded at least this much so they print cleanly (mm). */
+  minCornerRadiusMm: 1,
+  /** Auto fit stops growing the backing for the recess at this many times the fitted size. */
+  maxRecessGrowth: 2,
 } as const;
 
 /**

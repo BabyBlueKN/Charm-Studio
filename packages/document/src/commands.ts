@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@webcad/core';
-import { modelingDefaults } from '@webcad/defaults';
+import { modelingDefaults, stampDefaults } from '@webcad/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -27,6 +27,7 @@ import {
   type StampMode,
   type StampSettings,
 } from './stamp';
+import { defaultBackingSettings, validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
@@ -40,6 +41,7 @@ import type {
   PrimitiveKind,
   PrimitiveParams,
   ProfileNode,
+  TextNode,
   Project,
   ProjectSettings,
   Role,
@@ -190,23 +192,101 @@ export const commands = {
   },
 
   /**
+   * Add a text object (extruded letters). `regions` are the outlines generated from `text` by the
+   * typography engine; both are stored so the text stays editable.
+   */
+  addText(store: DocumentStore, opts: { name?: string; text: TextSpec; regions: ProfileRegion[]; notes?: TextNote[]; heightMm?: number; offset?: Vec3; color?: string }): NodeId {
+    const notes = opts.notes ?? [];
+    const heightMm = opts.heightMm ?? stampDefaults.debossing.detailHeightMm;
+    const err = validateTextSpec(opts.text) ?? (opts.regions.length ? validateProfile(opts.regions, heightMm) : null) ?? validateTextNotes(notes) ?? (heightMm > 0 && heightMm <= 1000 ? null : 'Text height must be between 0 and 1000 mm');
+    if (err) throw new Error(err);
+    const p = store.project;
+    const label = opts.name?.trim() || opts.text.content.split('\n')[0]!.trim().slice(0, 40) || 'Text';
+    const node: TextNode = {
+      id: newId(),
+      kind: 'text',
+      name: uniqueName(p, label),
+      parentId: null,
+      transform: workplaneTransform(p.settings.workplane, opts.offset),
+      visible: true,
+      locked: false,
+      role: 'solid',
+      color: opts.color ?? nextColor(p),
+      text: structuredClone(opts.text),
+      regions: copyRegions(opts.regions),
+      heightMm,
+      notes: structuredClone(notes),
+    };
+    store.transact(`Add ${node.name}`, (d) => {
+      d.nodes[node.id] = node;
+      d.rootIds.push(node.id);
+    });
+    return node.id;
+  },
+
+  /**
+   * Replace the text settings and the outlines generated from them (text objects and text
+   * stamps), in one undo step. Throws (state unchanged) when invalid; a stamp needs letters.
+   */
+  setText(store: DocumentStore, id: NodeId, next: { text: TextSpec; regions: ProfileRegion[]; notes?: TextNote[] }, coalesceKey?: string): void {
+    const n = store.project.nodes[id];
+    if (!n || !(n.kind === 'text' || (n.kind === 'stamp' && n.artwork.text))) throw new Error('Not a text object');
+    assertEditable(store.project, [id]);
+    const notes = next.notes ?? [];
+    const err = validateTextSpec(next.text) ?? validateTextNotes(notes);
+    if (err) throw new Error(err);
+    if (n.kind === 'stamp' && !next.regions.length) throw new Error('A text stamp needs at least one visible letter.');
+    if (next.regions.length) {
+      const e = validateProfile(next.regions, 1);
+      if (e) throw new Error(e);
+    }
+    const text = structuredClone(next.text), regions = copyRegions(next.regions);
+    store.transact(`Edit ${n.name}`, (d) => {
+      const dn = d.nodes[id];
+      if (dn && dn.kind === 'text') {
+        dn.text = text;
+        dn.regions = regions;
+        dn.notes = structuredClone(notes);
+      } else if (dn && dn.kind === 'stamp') {
+        dn.artwork = { ...dn.artwork, text, detail: regions, silhouette: copyRegions(regions) };
+      }
+    }, coalesceKey ? { coalesceKey } : {});
+  },
+
+  /** Change a text object's extrusion height. */
+  setTextHeight(store: DocumentStore, id: NodeId, heightMm: number, coalesceKey?: string): void {
+    const n = store.project.nodes[id];
+    if (!n || n.kind !== 'text') throw new Error('Not a text object');
+    assertEditable(store.project, [id]);
+    if (!(heightMm > 0 && heightMm <= 1000)) throw new Error('Text height must be between 0 and 1000 mm');
+    store.transact(`Edit ${n.name}`, (d) => {
+      const dn = d.nodes[id];
+      if (dn && dn.kind === 'text') dn.heightMm = heightMm;
+    }, coalesceKey ? { coalesceKey } : {});
+  },
+
+  /**
    * Add a cookie set from artwork in one undo step: the stamp, and (by default) its silhouette
    * cutter and a handle, placed side by side on the active workplane. Returns the new ids.
    */
   addCookieSet(
     store: DocumentStore,
-    opts: { name: string; artwork: StampArtwork; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3 },
+    opts: { name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3; backing?: Partial<BackingSettings> },
   ): { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null } {
     const artwork: StampArtwork = {
       detail: copyRegions(opts.artwork.detail),
       silhouette: copyRegions(opts.artwork.silhouette),
       source: opts.artwork.source ? { ...opts.artwork.source } : null,
+      text: opts.artwork.text ? structuredClone(opts.artwork.text) : null,
     };
     const err = validateStampArtwork(artwork);
     if (err) throw new Error(err);
     const p = store.project;
     const base = opts.name.trim().slice(0, 100) || 'Cookie';
     const settings = defaultStampSettings(opts.mode ?? 'deboss');
+    if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
+    const serr = validateStampSettings(settings);
+    if (serr) throw new Error(serr);
     const cutter = defaultCutterSettings();
     const handle = defaultHandleSettings();
     // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
@@ -249,7 +329,7 @@ export const commands = {
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'stamp') throw new Error('Not a stamp');
     assertEditable(store.project, [id]);
-    let next: StampSettings = { ...n.settings, ...patch, recess: { ...n.settings.recess, ...(patch.recess ?? {}) } };
+    let next: StampSettings = { ...n.settings, ...patch, recess: { ...n.settings.recess, ...(patch.recess ?? {}) }, backing: { ...n.settings.backing, ...(patch.backing ?? {}) } };
     if (patch.mode && patch.mode !== n.settings.mode) {
       const from = defaultStampSettings(n.settings.mode), to = defaultStampSettings(patch.mode);
       for (const k of ['backingMm', 'detailMm', 'draftDeg', 'filletMm'] as const) if (n.settings[k] === from[k] && !(k in patch)) next = { ...next, [k]: to[k] };
@@ -334,6 +414,9 @@ export const commands = {
       });
       return;
     }
+    if (n && n.kind === 'text') throw new Error('Change the letter height to resize text; the outlines are regenerated from the font.');
+    if (n && n.kind === 'stamp' && (n.artwork.text || n.settings.backing.shape !== 'auto'))
+      throw new Error(n.settings.backing.shape !== 'auto' ? 'Set the backing size in the inspector (Manual size); the design keeps its size.' : 'Change the letter height to resize a text stamp.');
     if (n && n.kind === 'stamp') {
       assertEditable(store.project, [id]);
       const f = factors.map((x) => Math.abs(x)) as Vec3;

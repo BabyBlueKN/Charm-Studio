@@ -5,6 +5,7 @@
  */
 import { cutterDefaults, handleDefaults, stampDefaults } from '@webcad/defaults';
 import { validateProfile, type ProfileRegion, type ProfileSource } from './profile';
+import { defaultBackingSettings, validateBackingSettings, validateTextSpec, type BackingSettings, type TextSpec } from './text';
 
 export type StampMode = 'deboss' | 'emboss';
 
@@ -14,6 +15,8 @@ export interface StampArtwork {
   /** The artwork's outer shape; the backing follows it at a clearance. */
   silhouette: ProfileRegion[];
   source: ProfileSource | null;
+  /** Text stamps: the text settings the detail was generated from (detail = silhouette = the letters). */
+  text: TextSpec | null;
 }
 
 export interface RecessSettings {
@@ -42,6 +45,8 @@ export interface StampSettings {
   minFaceWallMm: number;
   minRemainingMm: number;
   recess: RecessSettings;
+  /** Backing shape and sizing (spec §13). */
+  backing: BackingSettings;
 }
 
 export interface CutterSettings {
@@ -80,6 +85,7 @@ export function defaultStampSettings(mode: StampMode = 'deboss'): StampSettings 
     minFaceWallMm: e.minFaceWallMm,
     minRemainingMm: e.minRemainingThicknessMm,
     recess: { enabled: r.enabled, widthMm: r.widthMm, lengthMm: r.lengthMm, depthMm: r.depthMm, marginMm: r.minWallMarginMm, manual: null },
+    backing: defaultBackingSettings(),
   };
 }
 
@@ -134,7 +140,7 @@ export function validateStampSettings(s: unknown): string | null {
   if ((r.depthMm as number) >= (v.backingMm as number)) return 'The handle recess must be shallower than the backing';
   const m = r.manual as Record<string, unknown> | null;
   if (m !== null && !(typeof m === 'object' && num(m.x) && num(m.y) && num(m.angleDeg) && Math.abs(m.x) < 10_000 && Math.abs(m.y) < 10_000)) return 'The recess position is invalid';
-  return null;
+  return validateBackingSettings(v.backing, (rs) => validateProfile(rs, 1));
 }
 
 export function validateCutterSettings(s: unknown): string | null {
@@ -185,5 +191,6 @@ export function validateStampArtwork(a: unknown): string | null {
   if (e) return e;
   const src = v.source as Record<string, unknown> | null;
   if (src !== null && !(typeof src === 'object' && (src.kind === 'png' || src.kind === 'svg') && typeof src.fileName === 'string' && src.fileName.length <= 260)) return 'Stamp artwork source is invalid';
+  if (v.text !== null) return validateTextSpec(v.text);
   return null;
 }

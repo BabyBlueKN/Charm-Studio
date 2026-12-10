@@ -4,7 +4,7 @@
  * OCCT solids here.
  */
 import { makeCompound, type Shape3D } from 'replicad';
-import { debossStamp, recessRing, silhouetteCutter, stampBacking, type Issue, type PolyFace, type StampParams } from '@webcad/contours';
+import { debossStamp, recessRing, silhouetteCutter, stampBacking, stampBackingFit, type Issue, type PolyFace, type StampParams } from '@webcad/contours';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@webcad/document';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
@@ -20,7 +20,7 @@ export interface NodeBuild {
 
 /** Errors that make a part unsafe or unbuildable stop the build; the message lists them all. */
 export class BuildIssuesError extends Error {
-  constructor(public readonly issues: Issue[]) {
+  constructor(public readonly issues: Issue[], public readonly info: Record<string, number> = {}) {
     super(issues.filter((i) => i.severity === 'error').map((i) => i.message).join(' '));
   }
 }
@@ -38,6 +38,7 @@ export function stampParams(s: StampSettings): StampParams {
     minRemainingMm: s.minRemainingMm,
     recess: s.recess.enabled ? { widthMm: s.recess.widthMm, lengthMm: s.recess.lengthMm, depthMm: s.recess.depthMm, marginMm: s.recess.marginMm } : null,
     recessPose: s.recess.manual ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
+    backingShape: s.backing.shape === 'auto' ? null : { ...s.backing, custom: s.backing.custom },
   };
 }
 
@@ -47,14 +48,21 @@ const solidOf = (faceSets: { faces: Parameters<typeof buildPolySolid>[0] }[]): S
 };
 
 export function buildStampNode(n: StampNode): NodeBuild {
-  const r = debossStamp(n.artwork.detail, n.artwork.silhouette, stampParams(n.settings));
-  if (r.issues.some((i) => i.severity === 'error')) throw new BuildIssuesError(r.issues);
+  const p = stampParams(n.settings);
+  const r = debossStamp(n.artwork.detail, n.artwork.silhouette, p);
   const info: Record<string, number> = {
     widthMm: r.sizeMm.width,
     depthMm: r.sizeMm.depth,
     heightMm: r.sizeMm.height,
     draftReduced: r.reducedDraft.length,
   };
+  if (p.backingShape) {
+    // The smallest backing of this shape that holds the design (for "too small" options and the inspector).
+    const fit = stampBackingFit(n.artwork.detail, n.artwork.silhouette, { ...p, backingShape: { ...p.backingShape, sizing: 'auto' }, recess: null });
+    info.backingMinWidthMm = fit.minWidthMm ?? fit.widthMm;
+    info.backingMinHeightMm = fit.minHeightMm ?? fit.heightMm;
+  }
+  if (r.issues.some((i) => i.severity === 'error')) throw new BuildIssuesError(r.issues, info);
   if (r.minRemainingMm !== undefined) info.minRemainingMm = r.minRemainingMm;
   if (r.recess) {
     info.recessX = r.recess.center[0];

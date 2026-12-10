@@ -369,3 +369,45 @@ export class ProjectStorage {
     }
   }
 }
+
+// ---- User fonts (spec §12): stored only on this computer, never written into project files or exports.
+
+export interface StoredFont {
+  /** "user:" + SHA-256 of the file. */
+  id: string;
+  family: string;
+  style: string;
+  fileName: string;
+  license: string;
+  bytes: ArrayBuffer;
+  addedAt: string;
+}
+
+interface FontDB extends DBSchema {
+  fonts: { key: string; value: StoredFont };
+}
+
+export class FontLibrary {
+  private dbp: Promise<IDBPDatabase<FontDB>>;
+  constructor(dbName = 'web-cad-fonts') {
+    this.dbp = openDB<FontDB>(dbName, 1, {
+      upgrade(db) {
+        if (!db.objectStoreNames.contains('fonts')) db.createObjectStore('fonts', { keyPath: 'id' });
+      },
+    });
+  }
+  async put(f: StoredFont): Promise<void> {
+    await (await this.dbp).put('fonts', f);
+  }
+  async get(id: string): Promise<StoredFont | undefined> {
+    return (await this.dbp).get('fonts', id);
+  }
+  /** Fonts without their bytes, for listing. */
+  async list(): Promise<Omit<StoredFont, 'bytes'>[]> {
+    const all = await (await this.dbp).getAll('fonts');
+    return all.map(({ bytes: _b, ...rest }) => rest).sort((a, b) => a.family.localeCompare(b.family));
+  }
+  async remove(id: string): Promise<void> {
+    await (await this.dbp).delete('fonts', id);
+  }
+}

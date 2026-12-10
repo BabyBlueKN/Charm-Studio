@@ -37,6 +37,8 @@ export interface AppState {
   toasts: Toast[];
   helpOpen: boolean;
   importOpen: boolean;
+  /** Text editor: adding (id null) or editing a text object / text stamp. */
+  textEditor: { id: NodeId | null } | null;
   recovery: RecoveryInfo | null;
   hoverId: NodeId | null;
 }
@@ -71,6 +73,7 @@ export const useApp = create<AppState>(() => ({
   toasts: [],
   helpOpen: false,
   importOpen: false,
+  textEditor: null,
   recovery: null,
   hoverId: null,
 }));

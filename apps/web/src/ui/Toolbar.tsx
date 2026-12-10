@@ -21,6 +21,7 @@ import {
   Undo2,
   Ungroup,
   Focus,
+  Type,
 } from 'lucide-react';
 import { isEffectivelyLocked, topLevelSelection, type Axis, type AlignMode } from '@webcad/document';
 import { useApp } from '../state/app';
@@ -230,6 +231,7 @@ export function Toolbar() {
             </>
           )}
         </Menu>
+        <Btn title="Add text: 3D letters or a text stamp" onClick={() => useApp.setState({ textEditor: { id: null } })} testId="add-text" label="Text"><Type size={18} /></Btn>
         <Btn title="Import artwork (PNG or SVG) as an outline" onClick={() => useApp.setState({ importOpen: true })} testId="import-artwork" label="Import"><ImagePlus size={18} /></Btn>
         <Btn title="Help and keyboard shortcuts (?)" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard size={18} /></Btn>
       </div>
