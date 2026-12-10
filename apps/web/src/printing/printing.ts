@@ -22,7 +22,10 @@ import {
 import { modelingDefaults, printingDefaults } from '@webcad/defaults';
 import { commands, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@webcad/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@webcad/persistence';
-import { planPrint, projectFeatures, type PlanResult } from '@webcad/printopt';
+import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@webcad/printopt';
+import type { BambuExportSummary, ExportIssue, PartMesh } from '@webcad/bambu3mf';
+import { downloadBytes, safeFileName } from '@webcad/io';
+import { buildInWorker } from '../export/client';
 import type { NodeResult } from '@webcad/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
 
@@ -34,6 +37,12 @@ export interface PrintingUiState {
   /** Printing dialog: which tab is open (null = closed). */
   dialog: 'printer' | 'filaments' | 'plates' | 'optimise' | null;
   activePlate: number;
+  /** Bambu Studio export dialog open. */
+  exportOpen: boolean;
+  /** An export is being built. */
+  exporting: boolean;
+  /** Summary of the last export made in this session. */
+  lastExport: { file: string; summary: BambuExportSummary; issues: ExportIssue[] } | null;
 }
 
 export const usePrinting = create<PrintingUiState>(() => ({
@@ -43,6 +52,9 @@ export const usePrinting = create<PrintingUiState>(() => ({
   savedFilaments: [],
   dialog: null,
   activePlate: 0,
+  exportOpen: false,
+  exporting: false,
+  lastExport: null,
 }));
 
 export const library = new PrintingLibrary();
@@ -163,7 +175,77 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
   const bounds = new Map(parts.map((q) => [q.id, q.bounds]));
   const features = projectFeatures(p, (id) => bounds.get(id) ?? null);
   const o = p.printing.optimisation;
-  return planPrint(cat, p.printing.printer, features, o.strategy, o.custom);
+  return planPrint(cat, p.printing.printer, features, o.strategy, o.custom, primeTowerGroups(p, checkProject(p, results, cat).plateOf));
+}
+
+/**
+ * What stops or affects a Bambu Studio export (spec §16): the printer setup, the plan, placement,
+ * filaments and geometry. Errors block the export; warnings and notes are shown with it.
+ */
+export interface ExportReport {
+  ready: boolean;
+  waiting: boolean;
+  issues: ExportIssue[];
+  plan: PlanResult | null;
+  parts: number;
+}
+
+export function exportReport(p: Project, results: Map<NodeId, NodeResult>, current: boolean, cat: BambuCatalog | null): ExportReport {
+  const issues: ExportIssue[] = [];
+  if (!cat) return { ready: false, waiting: true, issues: [{ severity: 'info', message: 'Loading the printer catalog…' }], plan: null, parts: 0 };
+  const check = checkProject(p, results, cat);
+  for (const i of check.setup) issues.push({ severity: i.severity === 'error' ? 'error' : 'warning', message: i.code === 'no-printer' ? 'Choose a printer before exporting a Bambu Studio project.' : i.message });
+  if (!p.printing.printer) issues[issues.length - 1]!.severity = 'error';
+  for (const s of p.printing.filaments) for (const i of check.filaments.get(s.id) ?? []) issues.push({ severity: i.severity === 'error' ? 'error' : 'warning', message: `${s.name} ${s.colourName}: ${i.message}` });
+  for (const i of check.placement) issues.push({ severity: 'error', message: i.message });
+  const failed = p.rootIds.filter((id) => { const n = p.nodes[id]; return n && n.visible && n.role === 'solid' && results.get(id)?.error; });
+  for (const id of failed) issues.push({ severity: 'error', message: `"${p.nodes[id]!.name}" has a geometry problem: ${results.get(id)!.error}` });
+  const parts = printedParts(p, results).length;
+  if (current && parts === 0 && failed.length === 0) issues.push({ severity: 'error', message: 'Nothing to export: the project has no visible solid parts.' });
+  const plan = planFor(p, results, cat);
+  if (plan && !plan.ok) issues.push({ severity: 'error', message: plan.error });
+  if (plan && plan.ok) {
+    if (plan.plan.nozzle) issues.push({ severity: 'warning', message: plan.plan.nozzle.message });
+    for (const o of plan.plan.objects) if (o.note) issues.push({ severity: 'info', message: `${o.name}: ${o.note}` });
+  }
+  if (!current) issues.push({ severity: 'info', message: 'Waiting for the exact geometry…' });
+  return { ready: current && !issues.some((i) => i.severity === 'error'), waiting: !current, issues, plan, parts };
+}
+
+/** Build the Bambu Studio project from the exact geometry (in workers) and download it. */
+export async function exportBambu(): Promise<void> {
+  const results = await currentResults('Bambu export');
+  if (!results) return;
+  const cat = await loadCatalog();
+  const p = docStore.project;
+  const rep = exportReport(p, results, true, cat);
+  if (!cat || !rep.ready || !rep.plan?.ok) {
+    toast(`Bambu export: ${rep.issues.find((i) => i.severity === 'error')?.message ?? 'not ready'}`, 'error', 8000);
+    return;
+  }
+  usePrinting.setState({ exporting: true });
+  try {
+    const check = checkProject(p, results, cat);
+    const parts = printedParts(p, results);
+    const meshes: [string, PartMesh][] = [];
+    for (const q of parts) {
+      const [m] = await kernel.exportMeshes(p, [q.id]);
+      if (m) meshes.push([q.id, m]);
+    }
+    const r = await buildInWorker({ project: p, catalog: cat, plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes });
+    if (!r.ok) {
+      toast(`Bambu export: ${r.issues.find((i) => i.severity === 'error')?.message ?? 'failed'}`, 'error', 8000);
+      return;
+    }
+    const file = safeFileName(p.name, '.3mf');
+    downloadBytes(r.bytes, file, 'model/3mf');
+    usePrinting.setState({ lastExport: { file, summary: r.summary, issues: r.issues } });
+    toast(`Exported ${file} for Bambu Studio: ${r.summary.objects} object(s) on ${r.summary.plates.length} plate(s)`, 'success');
+  } catch (e) {
+    toast(`Bambu export failed: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
+  } finally {
+    usePrinting.setState({ exporting: false });
+  }
 }
 
 // ---------------------------------------------------------------- actions

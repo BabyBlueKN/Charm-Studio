@@ -296,3 +296,5 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .plan-table td { padding: 2px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .plan-precision td:nth-child(3) { color: var(--accent); font-weight: 500; }
 .plan-dimensional td:nth-child(3) { color: #b7791f; }
+.modal-head h2 { font-size: 15px; margin: 0; font-weight: 600; }
+.plan-table th { white-space: nowrap; }

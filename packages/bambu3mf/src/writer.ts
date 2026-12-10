@@ -39,6 +39,10 @@ export interface PlateInput {
   name: string;
   /** Indices into objects. */
   objects: number[];
+  /** "Manual" or "Auto For Flush" (Bambu chooses each filament's extruder). */
+  filamentMapMode?: string;
+  /** Extruder (1-based) of each filament on this plate. */
+  filamentMaps?: number[];
 }
 
 export interface ProjectInput {
@@ -46,7 +50,7 @@ export interface ProjectInput {
   plates: PlateInput[];
   /** Complete print configuration (machine, process and filaments), Bambu Studio keys and string values. */
   projectSettings: Config;
-  /** Bambu Studio version the file claims compatibility with, e.g. "02.09.02.62". */
+  /** Bambu Studio version the file claims compatibility with, e.g. "02.09.02.65". */
   bambuVersion: string;
   title?: string;
 }
@@ -164,6 +168,8 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
     ms.push(kv('    ', 'plater_id', String(k + 1)));
     ms.push(kv('    ', 'plater_name', pl.name));
     ms.push(kv('    ', 'locked', 'false'));
+    if (pl.filamentMapMode) ms.push(kv('    ', 'filament_map_mode', pl.filamentMapMode));
+    if (pl.filamentMaps) ms.push(kv('    ', 'filament_maps', pl.filamentMaps.join(' ')));
     for (const i of pl.objects) {
       ms.push('    <model_instance>\n');
       ms.push(kv('      ', 'object_id', String(2 * i + 2)));

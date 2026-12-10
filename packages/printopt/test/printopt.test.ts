@@ -153,3 +153,45 @@ describe('strategies', () => {
     if (!bad.ok) expect(bad.error).toMatch(/0\.04–0\.14 mm/);
   });
 });
+
+describe('shared layering on prime tower plates', () => {
+  const A1 = makeSetup(a1, 0.2);
+
+  it('gives every part on a two-filament plate one range list, cut at each part, keeping each critical height', () => {
+    const { s } = cookieSet();
+    const ids = s.project.rootIds.slice();
+    const f = feats(s.project);
+    const r = planPrint(cat, A1, f, 'intelligent', null, [{ label: 'Plate 1', ids: [ids[0]!, ids[2]!] }]);
+    if (!r.ok) throw new Error(r.error);
+    const [stamp, cutter, handle] = r.plan.objects as [PlanObject, PlanObject, PlanObject];
+    const sig = (o: PlanObject) => o.ranges.map((x) => [x.minZ, x.maxZ, x.layerHeightMm]);
+    // The shorter object's ranges are the start of the taller one's.
+    const [short, tall] = stamp.heightMm < handle.heightMm ? [stamp, handle] : [handle, stamp];
+    expect(sig(tall).slice(0, sig(short).length)).toEqual(sig(short));
+    expect(short.ranges.at(-1)!.maxZ).toBeCloseTo(short.heightMm, 6);
+    expect(stamp.layerHeightMm).toBe(handle.layerHeightMm);
+    // Every boundary of each part is still a layer boundary.
+    for (const o of [stamp, handle]) for (const reg of f.find((x) => x.id === o.id)!.regions) expect(o.ranges.some((x) => Math.abs(x.maxZ - reg.maxZ) < 1e-6)).toBe(true);
+    // Recess and detail keep their precision where they were.
+    expect(stamp.ranges.find((x) => x.minZ >= 4 - 1e-9)!.cls).toBe('precision');
+    // The cutter is on another plate: its own plan, unchanged.
+    const alone = planPrint(cat, A1, f, 'intelligent');
+    if (!alone.ok) throw new Error(alone.error);
+    expect(cutter.ranges).toEqual(alone.plan.objects[1]!.ranges);
+    expect(r.plan.notes.some((n) => n.includes('prime tower'))).toBe(true);
+  });
+
+  it('primeTowerGroups lists only plates with two or more filaments and two or more parts', async () => {
+    const { primeTowerGroups } = await import('../src');
+    const { s } = cookieSet();
+    const ids = s.project.rootIds.slice();
+    const pla = commands.addFilament(s, { vendor: 'Bambu Lab', name: 'PLA', type: 'PLA', productId: 'GFA00', colourName: 'White', colourCode: null, hex: '#FFFFFF', custom: null, extruder: 'auto' });
+    const petg = commands.addFilament(s, { vendor: 'Bambu Lab', name: 'PETG', type: 'PETG', productId: 'GFG02', colourName: 'Black', colourCode: null, hex: '#000000', custom: null, extruder: 'auto' });
+    commands.assignFilament(s, ids, pla);
+    expect(primeTowerGroups(s.project, new Map(ids.map((id) => [id, 0])))).toEqual([]);
+    commands.assignFilament(s, [ids[1]!], petg);
+    expect(primeTowerGroups(s.project, new Map(ids.map((id) => [id, 0])))).toEqual([{ label: 'Plate 1', ids }]);
+    // Cutter alone on plate 2: no tower anywhere; off-plate parts are ignored.
+    expect(primeTowerGroups(s.project, new Map([[ids[0]!, 0], [ids[1]!, 1], [ids[2]!, -1]]))).toEqual([]);
+  });
+});

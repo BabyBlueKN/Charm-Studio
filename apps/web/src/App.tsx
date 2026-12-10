@@ -13,6 +13,7 @@ import { useShortcuts } from './ui/shortcuts';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
 import { PrintingDialog } from './ui/PrintingDialog';
+import { ExportDialog } from './ui/ExportDialog';
 import * as P from './printing/printing';
 
 export function App() {
@@ -82,6 +83,7 @@ export function App() {
       <ImportArtworkDialog />
       <TextEditorDialog />
       <PrintingDialog />
+      <ExportDialog />
       <RecoveryDialog />
     </div>
   );

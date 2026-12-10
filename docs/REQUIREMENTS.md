@@ -102,6 +102,18 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | P6-UI-1 | Optimise tab showing the plan per part and height range, recomputed on every change | e2e | done; parts with geometry errors are listed as not in the plan |
 | P6-FILE-1 | Strategy stored in the project; schema 6 with migration | Unit tests | done: 5 → 6 adds Intelligent; invalid strategies and layer heights refused |
 
+## Phase 7 — Bambu Studio 3MF export
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| P7-EXP-1 | Export a native Bambu Studio project: parts from the exact geometry, plates, positions, filaments, printer and process | Real Bambu Studio load + slice | done: A1 0.2, X2D 0.2, X2D 0.4, two-filament plates on A1 and X2D, and a file downloaded in the browser: all load and slice every plate in Bambu Studio 02.09.02.65 (CLI) |
+| P7-EXP-2 | Complete, correct project configuration | Compared with Bambu's own merge | done: Bambu's preset files bundled and resolved like Bambu; X2D 453/453 shared keys equal, A1 449 equal plus a documented acceleration difference (I-24) |
+| P7-EXP-3 | Per-part settings and height ranges (modifiers) from the print plan | Bambu's re-saved file compared independently | done: settings, ranges and layers on 1.6 / 4.0 / 7.0 mm kept (`bambu_export.py`, 84/84) |
+| P7-EXP-4 | Filaments: catalog products with their presets, custom filaments, extruder mapping | Unit + real slicer | done: custom filaments on Bambu's Generic preset with their own values (I-23); manual or Auto For Flush mapping on two-extruder printers |
+| P7-EXP-5 | Plates with more than one filament slice in Bambu Studio | Real slicer | done: shared layer heights on prime tower plates (I-25) and the tower placed clear of parts |
+| P7-UI-1 | Export dialog with compatibility report; errors block the export | e2e | done: Export menu → Bambu Studio project; printer, profile, strategy, filaments and plates; errors (no printer, no parts, part off a plate, geometry errors, plan errors) disable the button; built in a worker; the download is checked in the e2e test |
+| P7-VAL-1 | Repeatable validation with the installed Bambu Studio | `npm run validate` | done: `tools/bambu/check-export.ts` + `tools/validate/bambu_export.py`, skipped with a message when Bambu Studio is missing |
+
 ## Later phases (summary; detailed when each phase starts)
 
 | Phase | Scope (spec section) |
@@ -140,7 +152,12 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | I-18 | Extruders a part may use | Single-nozzle printers: the one nozzle. A filament fixed to a nozzle: that nozzle's reach. "Any nozzle" with several filaments on the plate: the area both nozzles reach; with one filament, the nozzle that reaches the most. Arrangement keeps parts inside that area. |
 | I-19 | Precision presets | Precision regions use Bambu's own "High Quality" preset for the nozzle (its layer height, speeds and line widths) rather than invented values; the structural preset is the coarsest non-HQ preset with layers up to 0.6 × nozzle. |
 | I-20 | Video recommendations | Gap closing radius 0.01 mm only on parts with fine detail; resolution 0.004 mm only in Maximum Detail because it enlarges G-code; arc fitting left to Bambu's printer presets. |
-| I-21 | Strategy scope | One strategy per project (not per plate) in Phase 6; the plan is advice until the Phase 7 export writes it into the Bambu project. |
+| I-21 | Strategy scope | One strategy per project (not per plate); the Phase 7 export writes the plan into the Bambu project. |
+| I-22 | Project without filaments | Exported with Bambu PLA Basic (Jade White) for the printer, with a warning, rather than refused. |
+| I-23 | Custom filaments in Bambu projects | Based on Bambu's Generic PLA/PETG preset for the printer, with the filament's own vendor, type, density, flow, nozzle temperature range (printing at its middle, rounded to 5 °C) and bed temperature on every plate type. |
+| I-24 | A1 acceleration limits | Bambu Studio's CLI lowers the A1's X/Y and travel acceleration limits to 6000 when it builds a project from loose preset files; the export keeps the preset values (12000 / 12000 / 9000), which Bambu Studio keeps when it opens the file. |
+| I-25 | Prime tower plates | When a plate uses more than one filament, all its parts share one set of height ranges built from every part's boundaries (Bambu requires equal layer heights there). Each part keeps its critical heights; parts may get finer layers where a neighbour needs them. Putting parts with different filaments on separate plates avoids this. |
+| I-26 | Thumbnails | Not written; Bambu Studio shows the preview after slicing. |
 
 ## Out of scope until explicitly scheduled
 Direct printer communication (spec §16.3, "later"), cloud sync, collaboration.

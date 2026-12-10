@@ -33,3 +33,12 @@ run(process.execPath, [generator]);
 run(python, ['-I', local('validate.py'), local('out/manifest.json'), '--report', local('out/report.json')]);
 // Phase 5: the printer/filament catalog against the installed Bambu Studio's own profiles.
 run(python, ['-I', local('catalog.py'), fileURLToPath(new URL('../../packages/catalog/data/bambu.json', import.meta.url))]);
+// Phase 7: Bambu Studio project export, loaded and sliced by the installed Bambu Studio, then the
+// files it saves compared with ours. Needs Bambu Studio; skipped (and reported) without it.
+const studio = process.env.BAMBU_STUDIO_DIR ?? 'C:/Program Files/Bambu Studio';
+if (existsSync(`${studio}/bambu-studio.exe`)) {
+  run(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('../bambu/check-export.ts', import.meta.url)), '--studio', studio]);
+  run(python, ['-I', local('bambu_export.py'), fileURLToPath(new URL('../bambu/out/export.json', import.meta.url))]);
+} else {
+  console.log(`bambu export: not run (Bambu Studio not found at ${studio}; set BAMBU_STUDIO_DIR)`);
+}

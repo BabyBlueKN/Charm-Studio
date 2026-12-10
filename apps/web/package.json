@@ -10,6 +10,7 @@
     "test:e2e": "playwright test --trace off"
   },
   "dependencies": {
+    "@webcad/bambu3mf": "*",
     "@webcad/catalog": "*",
     "@webcad/printopt": "*",
     "@webcad/contours": "*",

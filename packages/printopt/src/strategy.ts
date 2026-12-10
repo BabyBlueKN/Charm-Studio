@@ -8,8 +8,8 @@
 import { printOptDefaults } from '@webcad/defaults';
 import type { BambuCatalog, MachinePreset, PrinterModel, ProcessPreset } from '@webcad/catalog';
 import { checkSetup } from '@webcad/catalog';
-import type { CustomStrategy, PrinterSetup, StrategyKind } from '@webcad/document';
-import { FEATURE_LABELS, type FeatureKind, type ObjectFeatures, type RegionClass } from './features';
+import type { CustomStrategy, PrinterSetup, Project, StrategyKind } from '@webcad/document';
+import { FEATURE_LABELS, type FeatureKind, type FeatureRegion, type ObjectFeatures, type RegionClass } from './features';
 
 export type { CustomStrategy, StrategyKind };
 
@@ -182,12 +182,60 @@ function nozzlePlan(cat: BambuCatalog, model: PrinterModel, setup: PrinterSetup,
 }
 
 /** Build the plan for a strategy. Never changes geometry or the printer setup. */
+/**
+ * Parts that must share one set of layer heights: Bambu Studio adds a prime tower to a plate that
+ * uses more than one filament, and then refuses to slice unless every object on that plate has the
+ * same layer heights (Print::validate, "The prime tower is only supported if all objects have the
+ * same variable layer height").
+ */
+export interface SharedLayering {
+  label: string;
+  ids: string[];
+}
+
+const CLASS_RANK: Record<RegionClass, number> = { structural: 0, dimensional: 1, precision: 2 };
+
+/**
+ * One region list for several objects: at every height, the most demanding region of any of them.
+ * Every boundary of every object stays a boundary (a handle base top at 1.5 mm next to a stamp
+ * recess at 1.6 mm keeps both), so each part's critical heights still land on a layer.
+ */
+export function mergeRegions(objects: readonly ObjectFeatures[]): FeatureRegion[] {
+  const zs = [...new Set(objects.flatMap((o) => o.regions.flatMap((r) => [round6(r.minZ), round6(r.maxZ)])))].sort((a, b) => a - b);
+  const out: FeatureRegion[] = [];
+  for (let i = 0; i + 1 < zs.length; i++) {
+    const a = zs[i]!, b = zs[i + 1]!, mid = (a + b) / 2;
+    let best: FeatureRegion | null = null;
+    for (const o of objects) for (const r of o.regions) if (r.minZ - EPS <= mid && mid <= r.maxZ + EPS && (!best || CLASS_RANK[r.cls] > CLASS_RANK[best.cls])) best = r;
+    if (!best) best = { kind: 'structural', cls: 'structural', minZ: a, maxZ: b };
+    out.push({ kind: best.kind, cls: best.cls, minZ: a, maxZ: b });
+  }
+  return out;
+}
+
+/**
+ * Plates where Bambu Studio will add a prime tower (two or more filaments on one plate). `plateOf`
+ * maps each printed part to its plate; a part without a filament prints with filament 1.
+ */
+export function primeTowerGroups(project: Project, plateOf: ReadonlyMap<string, number>): SharedLayering[] {
+  const byPlate = new Map<number, string[]>();
+  for (const [id, plate] of plateOf) if (plate >= 0) byPlate.set(plate, [...(byPlate.get(plate) ?? []), id]);
+  const slots = project.printing.filaments;
+  const out: SharedLayering[] = [];
+  for (const [plate, ids] of [...byPlate].sort((a, b) => a[0] - b[0])) {
+    const used = new Set(ids.map((id) => Math.max(0, slots.findIndex((f) => f.id === project.nodes[id]?.filamentId))));
+    if (used.size > 1 && ids.length > 1) out.push({ label: project.printing.plates[plate]?.name ?? `Plate ${plate + 1}`, ids });
+  }
+  return out;
+}
+
 export function planPrint(
   cat: BambuCatalog,
   setup: PrinterSetup,
   objects: ObjectFeatures[],
   kind: StrategyKind,
   custom: CustomStrategy | null = null,
+  shared: readonly SharedLayering[] = [],
 ): PlanResult {
   const sc = checkSetup(cat, setup);
   if (!sc.model || !sc.preset) return { ok: false, error: sc.issues[0]?.message ?? 'The printer setup is not supported.' };
@@ -216,11 +264,52 @@ export function planPrint(
   const globalSettings: Settings = {};
   if (kind === 'max-detail') globalSettings.resolution = String(printOptDefaults.maxDetailResolutionMm);
 
+  const rangesFor = (regions: readonly FeatureRegion[]): PlanRange[] => {
+    const ranges: PlanRange[] = [];
+    for (const r of regions) {
+      const target = r.cls === 'precision' ? precisionLayer : structuralLayer;
+      const { h, n } = layersFor(r.minZ, r.maxZ, target, first);
+      if (n === 0) continue;
+      if (h < mp.layerHeightMm.min - EPS && ranges.length) {
+        // Too thin for its own layers: join the range below.
+        const prev = ranges[ranges.length - 1]!;
+        const j = layersFor(prev.minZ, r.maxZ, prev.layerHeightMm, first);
+        Object.assign(prev, { maxZ: round6(r.maxZ), layerHeightMm: j.h, layers: j.n });
+        prev.settings.layer_height = String(j.h);
+        continue;
+      }
+      const settings: Settings = { layer_height: String(h) };
+      if (r.cls === 'precision') Object.assign(settings, diff(precision.settings, PRECISION_KEYS, base));
+      if (r.cls === 'dimensional') Object.assign(settings, diff(precision.settings, DIMENSIONAL_KEYS, base));
+      ranges.push({ minZ: round6(r.minZ), maxZ: round6(r.maxZ), kind: r.kind, cls: r.cls, layerHeightMm: h, layers: n, settings });
+    }
+    return ranges;
+  };
+  // Objects that share layer heights (prime tower plates) get one range list, cut at each object's top.
+  const sharedRanges = new Map<string, { label: string; ranges: PlanRange[] }>();
+  if (zoned) {
+    for (const g of shared) {
+      const members = objects.filter((o) => g.ids.includes(o.id));
+      if (members.length < 2) continue;
+      const ranges = rangesFor(mergeRegions(members.map((o) => (o.note ? { ...o, regions: [{ kind: 'structural' as const, cls: 'structural' as const, minZ: 0, maxZ: o.heightMm }] } : o))));
+      for (const o of members) sharedRanges.set(o.id, { label: g.label, ranges });
+    }
+  }
+
   const plans: PlanObject[] = objects.map((o) => {
     const hasDetail = o.regions.some((r) => r.cls === 'precision');
     const objSettings: Settings = {};
     if (hasDetail && kind !== 'max-speed') objSettings.slice_closing_radius = String(printOptDefaults.detailSliceClosingRadiusMm);
     const allPrecision = o.regions.every((r) => r.cls === 'precision');
+    const sh = sharedRanges.get(o.id);
+    if (sh) {
+      if (structuralLayer !== process.layerHeightMm) objSettings.layer_height = String(structuralLayer);
+      const top = round6(o.heightMm);
+      const ranges = sh.ranges
+        .filter((r) => r.minZ < top - EPS)
+        .map((r) => (r.maxZ <= top + EPS ? { ...r, settings: { ...r.settings } } : { ...r, maxZ: top, layers: Math.max(1, Math.round((top - (r.minZ < EPS ? first : r.minZ)) / r.layerHeightMm)), settings: { ...r.settings } }));
+      return { id: o.id, name: o.name, role: o.role, heightMm: o.heightMm, layerHeightMm: structuralLayer, settings: objSettings, ranges, note: o.note };
+    }
     if (!zoned || o.note) {
       return { id: o.id, name: o.name, role: o.role, heightMm: o.heightMm, layerHeightMm: structuralLayer, settings: objSettings, ranges: [], note: o.note };
     }
@@ -230,30 +319,17 @@ export function planPrint(
       return { id: o.id, name: o.name, role: o.role, heightMm: o.heightMm, layerHeightMm: precisionLayer, settings: objSettings, ranges: [], note: o.note };
     }
     if (structuralLayer !== process.layerHeightMm) objSettings.layer_height = String(structuralLayer);
-    const ranges: PlanRange[] = [];
-    for (const r of o.regions) {
-      const target = r.cls === 'precision' ? precisionLayer : structuralLayer;
-      const { h, n } = layersFor(r.minZ, r.maxZ, target, first);
-      if (n === 0) continue;
-      if (h < mp.layerHeightMm.min - EPS && ranges.length) {
-        // Too thin for its own layers: join the range below.
-        const prev = ranges[ranges.length - 1]!;
-        const j = layersFor(prev.minZ, r.maxZ, prev.layerHeightMm, first);
-        Object.assign(prev, { maxZ: r.maxZ, layerHeightMm: j.h, layers: j.n });
-        prev.settings.layer_height = String(j.h);
-        continue;
-      }
-      const settings: Settings = { layer_height: String(h) };
-      if (r.cls === 'precision') Object.assign(settings, diff(precision.settings, PRECISION_KEYS, base));
-      if (r.cls === 'dimensional') Object.assign(settings, diff(precision.settings, DIMENSIONAL_KEYS, base));
-      ranges.push({ minZ: round6(r.minZ), maxZ: round6(r.maxZ), kind: r.kind, cls: r.cls, layerHeightMm: h, layers: n, settings });
-    }
+    const ranges = rangesFor(o.regions);
     return { id: o.id, name: o.name, role: o.role, heightMm: o.heightMm, layerHeightMm: structuralLayer, settings: objSettings, ranges, note: o.note };
   });
 
   const notes: string[] = [];
   if (zoned) notes.push(`Structural regions: ${structuralLayer} mm layers from "${structural.name}". Precision regions: ${precisionLayer} mm layers and the walls of "${precision.name}".`);
   else notes.push(`Every object prints with "${process.name}" (${process.layerHeightMm} mm layers).`);
+  for (const g of shared) {
+    if (zoned && g.ids.filter((id) => sharedRanges.has(id)).length > 1)
+      notes.push(`${g.label} uses more than one filament, so Bambu Studio adds a prime tower and needs every part on it to share the same layer heights: its parts use one set of height ranges that keeps every part's critical heights.`);
+  }
   if (kind === 'max-detail') notes.push(`G-code resolution ${printOptDefaults.maxDetailResolutionMm} mm (Bambu Studio default ${String(base.resolution ?? '0.012')} mm).`);
   if (plans.some((p) => p.settings.slice_closing_radius)) notes.push(`Objects with fine detail use a slice gap closing radius of ${printOptDefaults.detailSliceClosingRadiusMm} mm (Bambu Studio default 0.049 mm), so narrow gaps in the artwork are kept.`);
 

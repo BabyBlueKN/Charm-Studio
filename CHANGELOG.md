@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [0.7.0] Phase 7: Bambu Studio project export (2026-12-10)
+
+### Added
+- Export → "Bambu Studio project (.3mf)": a dialog showing what the project file will contain (printer, nozzle and plate, print profile, strategy and number of height ranges, each filament with the Bambu preset it uses, parts per plate) and a compatibility report. Errors (no printer, nothing to export, a part off the plates, geometry errors, an unsupported printer setup) disable the export; warnings and notes are listed with it. The file is built in a background worker from the exact geometry.
+- The project holds the complete configuration Bambu Studio needs, from Bambu's own preset files (bundled, 170 kB compressed, loaded only when exporting) resolved the way Bambu resolves them; every filament slot (Bambu products with their presets, custom filaments on Bambu's Generic preset with their own temperatures, density and flow); parts at their positions on Bambu's plate grid; per-part settings and height ranges from the print strategy; filament-to-extruder mapping on two-extruder printers.
+- Plates with more than one filament: the parts on them share one set of layer heights, as Bambu Studio's prime tower requires, still with every part's critical heights on a layer; the prime tower is placed clear of the parts, near the printer's default corner.
+- `npm run validate` now exports cookie sets for the A1 0.2, X2D 0.2 and X2D 0.4 (one and two filaments per plate), has the installed Bambu Studio load, slice and re-save each one plus a file downloaded in the browser test, and compares Bambu's saved files with ours independently (`tools/validate/bambu_export.py`). Skipped with a message when Bambu Studio is not installed.
+
+### Fixed during Phase 7
+- `tools/printopt/compare.ts` (Phase 6 timings) resolved Bambu presets with the include templates before the parent; corrected. A1 time estimates are 3–5% longer with the right order; layer heights, wall speeds and the strategy ranking are unchanged (TEST_RESULTS Phase 7).
+- The installed Bambu Studio is 02.09.02.65 (docs said 02.09.02.62).
+
 ## [0.6.0] Phase 6: print optimisation (2026-12-10)
 
 ### Added

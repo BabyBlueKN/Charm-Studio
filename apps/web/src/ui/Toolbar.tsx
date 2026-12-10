@@ -229,6 +229,7 @@ export function Toolbar() {
               <button type="button" className="menu-btn" disabled={!has} onClick={() => { void A.exportStl(true); close(); }}>STL — selection</button>
               <button type="button" className="menu-btn" data-testid="export-step" onClick={() => { void A.exportStep(false); close(); }}>STEP — all visible solids</button>
               <button type="button" className="menu-btn" disabled={!has} onClick={() => { void A.exportStep(true); close(); }}>STEP — selection</button>
+              <button type="button" className="menu-btn" data-testid="export-bambu" onClick={() => { usePrinting.setState({ exportOpen: true }); close(); }}>Bambu Studio project (.3mf)…</button>
               <div className="menu-note">STL uses a manufacturing tessellation (≤ 0.005 mm chordal deviation). STEP is exact.</div>
             </>
           )}

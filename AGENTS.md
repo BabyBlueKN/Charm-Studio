@@ -43,7 +43,7 @@ A professional, local-first, web-based CAD application for FDM 3D printing, with
 | Default export strategy | Intelligent Cookie Cutter |
 
 ## Priority printer configs
-Bambu Lab A1 with 0.2 mm nozzle; Bambu Lab X2D with 0.2 mm main + 0.4 mm auxiliary. Mixed nozzle diameters in one print are **not** supported by Bambu Studio 02.09 (verify again before relying on it). Bambu Studio 02.09.02.62 is installed on the dev machine at `C:\Program Files\Bambu Studio` for real load/slice validation.
+Bambu Lab A1 with 0.2 mm nozzle; Bambu Lab X2D with 0.2 mm main + 0.4 mm auxiliary. Mixed nozzle diameters in one print are **not** supported by Bambu Studio 02.09 (verify again before relying on it). Bambu Studio 02.09.02.65 is installed on the dev machine at `C:\Program Files\Bambu Studio` for real load/slice validation.
 
 ## Workflow
 - Install: `npm install`. Dev: `npm run dev`. Tests: `npm test` (unit + geometry), `npm run test:e2e` (Playwright), `npm run validate` (independent Python checks on exported files). Typecheck: `npm run typecheck`. Lint: `npm run lint`.

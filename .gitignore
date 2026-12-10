@@ -16,3 +16,4 @@ __pycache__/
 fonts-incoming/
 fixtures-incoming/
 tools/printopt/out/
+tools/bambu/out/

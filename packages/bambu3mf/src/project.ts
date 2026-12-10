@@ -1,0 +1,281 @@
+/**
+ * A complete Bambu Studio project from a Web CAD project (spec §16): the chosen printer, process
+ * and filament presets resolved from Bambu Studio's own preset files, every printed part as an
+ * object on its plate, the print plan's per-object settings and height ranges, and the plates.
+ */
+import { genericFilamentFor, presetFor, printerById, resolvePreset, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData } from '@webcad/catalog';
+import type { FilamentSlot, Project } from '@webcad/document';
+import type { PrintPlan } from '@webcad/printopt';
+import { projectConfig, type FilamentInput } from './config';
+import { writeBambu3mf, type Config, type ObjectInput, type PlateInput } from './writer';
+
+import { BAMBU_STUDIO_VERSION } from './version';
+import { excludedRects, placePrimeTower, sharedBed, type Rect } from './tower';
+
+/**
+ * Prime tower footprint reserved when placing it. Bambu Studio sizes the real tower when slicing
+ * (rib walls, purge volume, height); measured in its G-code for 20–26 mm tall cookie sets: 47 × 45
+ * and 51 × 49 mm on the A1 (prime_tower_width 35), 44 × 43 mm on the X2D (width 60).
+ */
+const TOWER_RESERVE_MM = 60;
+const TOWER_AUTO_BRIM_MM = 8;
+const TOWER_CLEARANCE_MM = 3;
+
+export { BAMBU_STUDIO_VERSION };
+
+export interface ExportIssue {
+  severity: 'error' | 'warning' | 'info';
+  message: string;
+}
+
+export interface PartMesh {
+  /** World positions (document coordinates, mm), xyz interleaved. */
+  positions: ArrayLike<number>;
+  indices: ArrayLike<number>;
+}
+
+export interface BambuExportInput {
+  project: Project;
+  catalog: BambuCatalog;
+  presets: PresetData;
+  plan: PrintPlan;
+  geometry: PlateGeometry;
+  /** Plate index of every printed part (-1: on no plate). */
+  plateOf: ReadonlyMap<string, number>;
+  /** Exact-geometry export meshes of the printed parts. */
+  meshes: ReadonlyMap<string, PartMesh>;
+}
+
+export interface FilamentUse {
+  slot: number;
+  name: string;
+  preset: string;
+  extruder: number | 'auto';
+  custom: boolean;
+}
+
+export interface BambuExportSummary {
+  printer: string;
+  process: string;
+  filaments: FilamentUse[];
+  plates: { name: string; objects: string[] }[];
+  objects: number;
+  heightRanges: number;
+  triangles: number;
+}
+
+export type BambuExportResult =
+  | { ok: true; bytes: Uint8Array; summary: BambuExportSummary; issues: ExportIssue[] }
+  | { ok: false; issues: ExportIssue[] };
+
+/** Bambu Studio's plate grid: columns ≈ √n, plates 1.2 × their size apart, rows towards −Y. */
+export function bambuPlateOrigin(index: number, count: number, widthMm: number, depthMm: number): [number, number] {
+  const v = Math.sqrt(count);
+  const r = Math.round(v);
+  const cols = v > r ? r + 1 : r;
+  const row = Math.floor(index / cols), col = index % cols;
+  return [col * widthMm * 1.2, row === 0 ? 0 : -row * depthMm * 1.2];
+}
+
+const BED_TEMP_KEYS = ['cool_plate_temp', 'eng_plate_temp', 'hot_plate_temp', 'textured_plate_temp', 'supertack_plate_temp'];
+
+function filamentInput(cat: BambuCatalog, presets: PresetData, machinePreset: string, slot: FilamentSlot, issues: ExportIssue[]): { input: FilamentInput; use: Omit<FilamentUse, 'slot'> } | null {
+  const product = slot.productId ? cat.filaments.find((f) => f.id === slot.productId) : undefined;
+  const own = product ? presetFor(product, machinePreset) : undefined;
+  let presetName = own?.name ?? null;
+  const overrides: Config = {};
+  if (!presetName) {
+    presetName = genericFilamentFor(presets, slot.type, machinePreset);
+    if (!presetName) {
+      issues.push({ severity: 'error', message: `${slot.name} ${slot.colourName}: Bambu Studio has no ${slot.type} profile for ${machinePreset}.` });
+      return null;
+    }
+    if (product) issues.push({ severity: 'warning', message: `${slot.name} has no profile for ${machinePreset}; exported with "${presetName}". Check its temperatures in Bambu Studio.` });
+  }
+  if (slot.custom) {
+    const c = slot.custom;
+    const mid = Math.round((c.nozzleTempC.min + c.nozzleTempC.max) / 2 / 5) * 5;
+    overrides.filament_vendor = [slot.vendor];
+    overrides.filament_type = [slot.type];
+    overrides.filament_density = [String(c.densityGcm3)];
+    overrides.filament_max_volumetric_speed = [String(c.maxVolumetricSpeedMm3S)];
+    overrides.nozzle_temperature_range_low = [String(c.nozzleTempC.min)];
+    overrides.nozzle_temperature_range_high = [String(c.nozzleTempC.max)];
+    overrides.nozzle_temperature = [String(mid)];
+    overrides.nozzle_temperature_initial_layer = [String(mid)];
+    for (const k of BED_TEMP_KEYS) {
+      overrides[k] = [String(c.bedTempC)];
+      overrides[`${k}_initial_layer`] = [String(c.bedTempC)];
+    }
+    issues.push({ severity: 'info', message: `${slot.vendor} ${slot.name} (custom) is exported as "${presetName}" with its own temperatures (${mid} °C nozzle, ${c.bedTempC} °C bed), density and flow.` });
+  }
+  const preset = resolvePreset(presets, 'filament', presetName);
+  // Keep only overrides of keys the preset knows, plus vendor/type.
+  return {
+    input: {
+      preset,
+      presetName,
+      filamentId: slot.custom ? '' : String(preset.filament_id ?? ''),
+      colour: slot.hex.toUpperCase(),
+      extruder: slot.extruder === 'auto' ? 1 : slot.extruder + 1,
+      overrides,
+    },
+    use: { name: `${slot.name} ${slot.colourName}`.trim(), preset: presetName, extruder: slot.extruder, custom: !!slot.custom },
+  };
+}
+
+export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
+  const { project, catalog, presets, plan, geometry } = inp;
+  const issues: ExportIssue[] = [];
+  const printer = project.printing.printer;
+  if (!printer) return { ok: false, issues: [{ severity: 'error', message: 'Choose a printer before exporting a Bambu Studio project.' }] };
+  const model = printerById(catalog, printer.modelId);
+  if (!model) return { ok: false, issues: [{ severity: 'error', message: `Unknown printer ${printer.modelName}.` }] };
+  const machineName = plan.machinePreset.name;
+
+  // Filaments: every slot of the project, in order (Bambu filament n = slot n). Without any, the
+  // printer's Bambu PLA Basic preset is used and reported.
+  const slots: FilamentSlot[] = project.printing.filaments.length
+    ? project.printing.filaments
+    : [{ id: '', vendor: 'Bambu Lab', name: 'Bambu PLA Basic', type: 'PLA', productId: 'GFA00', colourName: 'Jade White', colourCode: '10100', hex: '#FFFFFF', custom: null, extruder: 'auto' }];
+  if (!project.printing.filaments.length) issues.push({ severity: 'warning', message: 'The project has no filaments; exported with Bambu PLA Basic (Jade White). Add filaments in the Printer dialog to choose.' });
+  const fil: FilamentInput[] = [];
+  const uses: FilamentUse[] = [];
+  for (const s of slots) {
+    const r = filamentInput(catalog, presets, machineName, s, issues);
+    if (r) {
+      fil.push(r.input);
+      uses.push({ slot: fil.length, ...r.use });
+    }
+  }
+  if (issues.some((i) => i.severity === 'error')) return { ok: false, issues };
+
+  // Objects, on their plates.
+  const planById = new Map(plan.objects.map((o) => [o.id, o]));
+  const objects: ObjectInput[] = [];
+  const objectPlate: number[] = [];
+  const footprints: Rect[] = [];
+  const plateCount = project.printing.plates.length;
+  let triangles = 0;
+  for (const id of project.rootIds) {
+    const node = project.nodes[id];
+    const mesh = inp.meshes.get(id);
+    if (!node || !mesh) continue;
+    const k = inp.plateOf.get(id) ?? -1;
+    if (k < 0 || k >= plateCount) {
+      issues.push({ severity: 'error', message: `"${node.name}" is not on a plate. Move it onto a plate or use Arrange.` });
+      continue;
+    }
+    const n = mesh.positions.length / 3;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const x = mesh.positions[3 * i]!, y = mesh.positions[3 * i + 1]!, z = mesh.positions[3 * i + 2]!;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const local = new Float64Array(mesh.positions.length);
+    for (let i = 0; i < n; i++) {
+      local[3 * i] = mesh.positions[3 * i]! - cx;
+      local[3 * i + 1] = mesh.positions[3 * i + 1]! - cy;
+      local[3 * i + 2] = mesh.positions[3 * i + 2]! - z0;
+    }
+    const [px, py] = toPrinter(geometry, k, cx, cy);
+    const [gx, gy] = bambuPlateOrigin(k, plateCount, geometry.widthMm, geometry.depthMm);
+    const slotIndex = node.filamentId ? project.printing.filaments.findIndex((f) => f.id === node.filamentId) : -1;
+    const po = planById.get(id);
+    if (!po) issues.push({ severity: 'warning', message: `"${node.name}" has no print plan; it uses the project's process settings.` });
+    objects.push({
+      name: node.name,
+      mesh: { positions: local, indices: mesh.indices },
+      position: [px + gx, py + gy, 0],
+      filament: slotIndex >= 0 ? slotIndex + 1 : 1,
+      settings: po ? po.settings : {},
+      ranges: po ? po.ranges.map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, settings: r.settings })) : [],
+    });
+    objectPlate.push(k);
+    footprints.push({ x0: px - (x1 - x0) / 2, y0: py - (y1 - y0) / 2, x1: px + (x1 - x0) / 2, y1: py + (y1 - y0) / 2 });
+    triangles += mesh.indices.length / 3;
+  }
+  // A plate with more than one filament gets a prime tower, and Bambu Studio then refuses to slice
+  // unless all its objects have the same layer heights (plan with primeTowerGroups to get that).
+  for (let k = 0; k < project.printing.plates.length; k++) {
+    const on = objects.filter((_, i) => objectPlate[i] === k);
+    if (new Set(on.map((o) => o.filament)).size < 2) continue;
+    const layering = (o: (typeof on)[number]) => JSON.stringify([o.settings.layer_height ?? null, o.ranges.map((r) => [r.minZ, r.settings.layer_height])]);
+    const tallest = on.reduce((a, b) => (b.ranges.at(-1)?.maxZ ?? 0) > (a.ranges.at(-1)?.maxZ ?? 0) ? b : a);
+    const ref = JSON.parse(layering(tallest)) as [unknown, [number, unknown][]];
+    for (const o of on) {
+      const mine = JSON.parse(layering(o)) as [unknown, [number, unknown][]];
+      const prefix = ref[1].slice(0, mine[1].length);
+      if (JSON.stringify(mine[0]) !== JSON.stringify(ref[0]) || JSON.stringify(mine[1]) !== JSON.stringify(prefix))
+        issues.push({ severity: 'error', message: `${project.printing.plates[k]!.name} uses more than one filament, so Bambu Studio adds a prime tower and needs every part on it to share the same layer heights, but "${o.name}" and "${tallest.name}" differ.` });
+    }
+  }
+  if (objects.length === 0 && !issues.some((i) => i.severity === 'error')) issues.push({ severity: 'error', message: 'Nothing to export: the project has no visible solid parts.' });
+  if (issues.some((i) => i.severity === 'error')) return { ok: false, issues };
+
+  const autoMap = slots.some((s) => s.extruder === 'auto') && model.extruders.length > 1;
+  const plates: PlateInput[] = project.printing.plates.map((pl, k) => ({
+    name: pl.name,
+    objects: objectPlate.flatMap((p, i) => (p === k ? [i] : [])),
+    filamentMapMode: autoMap ? 'Auto For Flush' : 'Manual',
+    filamentMaps: fil.map((f) => f.extruder),
+  }));
+
+  const projectSettings = projectConfig({
+    machine: resolvePreset(presets, 'machine', machineName),
+    machineName,
+    process: resolvePreset(presets, 'process', plan.process.name),
+    processName: plan.process.name,
+    processOverrides: plan.globalSettings,
+    filaments: fil,
+    bedType: printer.bedType,
+    bambuVersion: BAMBU_STUDIO_VERSION,
+  });
+  // Prime tower position on every plate (Bambu Studio adds one where a plate uses several filaments).
+  const str = (k: string) => String(projectSettings[k] ?? '');
+  const list = (k: string) => { const v = projectSettings[k]; return Array.isArray(v) ? v : v ? String(v).split(',') : []; };
+  const bed = sharedBed(list('printable_area'), (Array.isArray(projectSettings.extruder_printable_area) ? projectSettings.extruder_printable_area : []).filter((s) => s.trim()));
+  const [fx, fy] = (str('default_wipe_tower_pos') || '0.644x0.977').split(/[x,]/).map(Number);
+  const towerW = Number.parseFloat(str('prime_tower_width')) || 35;
+  const brim = Number.parseFloat(str('prime_tower_brim_width'));
+  const towerX: string[] = [], towerY: string[] = [];
+  for (let k = 0; k < plates.length; k++) {
+    const pf = footprints.filter((_, i) => objectPlate[i] === k);
+    const multi = new Set(objects.filter((_, i) => objectPlate[i] === k).map((o) => o.filament)).size > 1;
+    const def: [number, number] = bed ? [bed.x0 + (fx ?? 0.644) * (bed.x1 - bed.x0), bed.y0 + (fy ?? 0.977) * (bed.y1 - bed.y0)] : [15, 220];
+    let pos: [number, number] | null = def;
+    if (bed) {
+      // Bambu sizes the tower from the purge volumes and the tallest part; reserve a conservative square.
+      const size = { w: Math.max(towerW, TOWER_RESERVE_MM), d: Math.max(towerW, TOWER_RESERVE_MM) };
+      pos = placePrimeTower({ bed, excluded: excludedRects(list('bed_exclude_area')), parts: pf, size, margin: (brim >= 0 ? brim : TOWER_AUTO_BRIM_MM) + TOWER_CLEARANCE_MM, preferred: def });
+      if (!pos && multi) issues.push({ severity: 'error', message: `${plates[k]!.name} uses more than one filament, so Bambu Studio needs room for a prime tower (about ${Math.round(size.w)} × ${Math.round(size.d)} mm), and the parts leave none. Move some parts to another plate.` });
+      pos ??= def;
+    }
+    towerX.push(String(Math.round(pos[0] * 1000) / 1000));
+    towerY.push(String(Math.round(pos[1] * 1000) / 1000));
+  }
+  projectSettings.wipe_tower_x = towerX;
+  projectSettings.wipe_tower_y = towerY;
+  if (issues.some((i) => i.severity === 'error')) return { ok: false, issues };
+  const bytes = writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
+  if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
+  return {
+    ok: true,
+    bytes,
+    issues,
+    summary: {
+      printer: machineName,
+      process: plan.process.name,
+      filaments: uses,
+      plates: plates.map((p) => ({ name: p.name, objects: p.objects.map((i) => objects[i]!.name) })),
+      objects: objects.length,
+      heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
+      triangles,
+    },
+  };
+}

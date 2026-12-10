@@ -1,9 +1,9 @@
 # Bambu Lab Compatibility
 
-Status: Phase 0 research. Nothing here is validated by slicing yet; Phase 7 adds real load/slice evidence.
+Status: Phase 7. The project export is checked by loading and slicing exported files with the installed Bambu Studio's command line (evidence in TEST_RESULTS.md, Phase 7).
 
 ## Installed reference
-- Bambu Studio **02.09.02.62** at `C:\Program Files\Bambu Studio` on the development machine (checked 2026-12-09).
+- Bambu Studio **02.09.02.65** (file version of `bambu-studio.exe`, read 2026-12-10) at `C:\Program Files\Bambu Studio` on the development machine. Docs before Phase 7 said 02.09.02.62; whether it updated itself in between cannot be told now.
 - System profiles: `resources\profiles\BBL\{machine,process,filament}\*.json`. These are the authoritative source for preset names, setting ids and limits for the installed version. The catalog in Phase 5 is generated from these files, with version tracking.
 
 ## Priority configurations
@@ -22,13 +22,39 @@ Status: Phase 0 research. Nothing here is validated by slicing yet; Phase 7 adds
 3. When Studio adds mixed diameters for X2D, enable the native workflow behind a version check.
 The UI will state which one is used and why.
 
-## 3MF project format (partly verified in Phase 6; full export is Phase 7)
-- Bambu project 3MF = 3MF core (main model with components pointing to `3D/Objects/object_N.model`) + `Metadata/model_settings.config` (object names, extruder, per-object settings, parts, plates), `Metadata/layer_config_ranges.xml` (height ranges per object, 1-based object index), `Metadata/project_settings.config` (full JSON configuration) and `Metadata/slice_info.config`. Read from the Bambu Studio source (`bbs_3mf.cpp`, AGPL-3.0; reference only, no code copied).
-- `packages/bambu3mf` writes this minimal form. Bambu Studio 02.09.02.62's CLI (`bambu-studio.exe --slice 0 --outputdir <dir> <file.3mf>`) loads and slices it for the A1 0.2, X2D 0.2 and X2D 0.4 configurations (Phase 6 comparisons). The CLI reports through `result.json` and prints nothing.
-- Required: `filament_colour` in `project_settings.config` (without it: "The input model file to the slicer can not be parsed"); without `project_settings.config` the CLI crashes.
-- Still to do in Phase 7: building the full configuration in the browser, thumbnails, reopening in the GUI to confirm settings were kept, not silently reset.
+## 3MF project export (Phase 7)
+
+### What the file contains
+- 3MF core (main model with components pointing to `3D/Objects/object_N.model`) + `Metadata/model_settings.config` (object names, extruder, per-object settings, parts, plates with `filament_map_mode` / `filament_maps`), `Metadata/layer_config_ranges.xml` (height ranges), `Metadata/project_settings.config` (the complete configuration) and `Metadata/slice_info.config`. Layout read from the Bambu Studio source (`bbs_3mf.cpp`, AGPL-3.0; reference only, no code copied) and from projects Bambu Studio saves.
+- Every visible solid part, from the exact B-rep tessellated at 0.005 mm, centred on its footprint with its lowest point on the plate; placed at its position on its plate.
+- Plates are laid out on Bambu's grid (`PartPlate`): columns = ⌈√n⌉ by Bambu's rounding rule, plate origin (col × width × 1.2, −row × depth × 1.2). The app keeps plates in one row, so each part is moved onto Bambu's grid.
+- Filaments: every filament slot of the project in order (Bambu filament n = slot n). Bambu products use their own preset for the printer and nozzle; products without one and custom filaments use Bambu's Generic PLA/PETG preset for the printer, custom filaments with their own temperatures, bed temperature, density and flow. A project without filaments is exported with Bambu PLA Basic (Jade White) and a warning.
+- Per-part settings and height ranges come from the print plan (PRINT_OPTIMIZATION.md).
+
+### Configuration
+- Bambu Studio needs the complete resolved configuration in the project: with preset names only, its command line crashes. The app therefore bundles Bambu's own preset files (`packages/catalog/data/bambu-presets.json`, 2.4 MB, 169 kB gzip, loaded only when exporting) and resolves them like Bambu: the inherited parent first, then the `include` templates, then the preset's own keys.
+- Project format, learned from what Bambu Studio writes: filament settings listed in `filament_options_with_variant` (PrintConfig.cpp) keep one row per extruder variant per filament, with `filament_extruder_variant` and `filament_self_index`; other filament settings have one value per filament; `inherits_group`, `different_settings_to_system`, `name: project_settings`, `from: project`.
+- Checked against Bambu Studio's own merge (its CLI building a project from the same preset files): X2D 0.2 all 453 shared keys equal; A1 0.2 449 equal. The A1 difference: the CLI lowers `machine_max_acceleration_x/y/travel` to 6000 when it builds a project from loose files, while the presets say 12000 / 12000 / 9000; the export keeps the preset values, and Bambu Studio keeps them when it opens the export (its G-code has `M201 X12000 Y12000`).
+- 12–13 keys from Bambu's preset files are not used by this Bambu Studio version and are dropped when it saves (`adaptive_layer_height`, `extruder_clearance_radius`, `extruder_height_gap`, `filament_contact_safe`, `filament_emission_safe`, `filament_ingredients_safe`, `filament_long_retractions_when_ec`, `filament_retraction_distances_when_ec`, `layer_time_smoothing`, `layer_time_smoothing_threshold`, `only_one_wall_top`, `wall_infill_order`, and on the X2D `deretract_speed_extruder_change`). They are written as the presets have them and are harmless.
+- A filament preset without a setting adds no value for it (Bambu does the same; seen with `pre_start_fan_time`, which Generic PLA leaves out).
+
+### Plates with more than one filament
+- Bambu Studio adds a prime tower to a plate that uses more than one filament, and then refuses to slice unless every object on that plate has the same layer heights ("The prime tower is only supported if all objects have the same variable layer height", `Print::validate`; the CLI reports only "There are some incorrect slicing parameters"). The print plan gives the parts of such a plate one set of height ranges that keeps every part's boundaries (`printopt.primeTowerGroups`, `mergeRegions`). The export refuses a plan that does not.
+- The tower position is per plate (`wipe_tower_x/y`). Without it Bambu uses (15, 220), where a tower for 20 mm parts runs off a 256 mm plate ("Found G-code outside of the printable area"). The export places it like Bambu's GUI: as close as possible to the printer's `default_wipe_tower_pos`, inside the area every nozzle reaches, clear of the parts and excluded areas, reserving 60 × 60 mm plus brim and 3 mm clearance (Bambu's real towers measured in its G-code: 44–51 mm square for these sets). A plate without room for it is refused with a message.
+
+### How it is checked
+`tools/bambu/check-export.ts` (run by `npm run validate` when Bambu Studio is installed) builds teddy cookie sets as the app does, exports them, and has Bambu Studio load, slice every plate and save its own project; it also slices the file the browser test downloads. `tools/validate/bambu_export.py` then compares the two files independently (objects, positions to 0.01 mm, triangles, extruders, per-object settings, plates, height ranges, project settings, filament ids and colours, G-code per plate and the Z of the stamp's critical heights).
+
+### Not done
+- Thumbnails (Bambu shows a blank preview until the project is sliced once).
+- Only the command line was used: the GUI was not opened on an export, so GUI-only checks (for example its filament compatibility pop-ups) are not covered.
+- One strategy per project; per-plate printers are not supported by Bambu projects.
+
+## 3MF writer history
+- Phase 6 built the minimal writer used for slicer comparisons; `filament_colour` is required (without it: "The input model file to the slicer can not be parsed"), and without `project_settings.config` the CLI crashes.
 
 ## Version tracking
 | Studio version | Status |
 |---|---|
-| 02.09.02.62 | Reference version for Phase 5–7 development |
+| 02.09.02.65 | Reference version for Phase 7 (load, slice and re-save of exports); profiles 02.09.00.89 |
+| 02.09.02.62 | Version recorded for Phases 5–6 |

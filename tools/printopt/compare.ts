@@ -18,7 +18,7 @@ import { defaultContourOptions, importSvgArtwork, thicken } from '@webcad/contou
 import { bambuCatalog as cat } from '@webcad/catalog/bambu';
 import { makeSetup, printerById } from '@webcad/catalog';
 import { planPrint, projectFeatures, type PrintPlan, type StrategyKind } from '@webcad/printopt';
-import { weld, writeBambu3mf, type Config, type ObjectInput } from '@webcad/bambu3mf';
+import { BAMBU_STUDIO_VERSION, projectConfig, weld, writeBambu3mf, type Config, type ObjectInput } from '@webcad/bambu3mf';
 
 const arg = (name: string, d: string) => {
   const i = process.argv.indexOf(name);
@@ -46,7 +46,8 @@ function presets(kind: string) {
     const own = raw.get(n);
     if (!own) throw new Error(`No ${kind} preset "${n}"`);
     const merged: Raw = {};
-    const parents = [...((own.include as string[]) ?? []), ...(own.inherits ? [String(own.inherits)] : [])];
+    // Bambu's order: the parent first, then the include templates, then the preset's own keys.
+    const parents = [...(own.inherits ? [String(own.inherits)] : []), ...((own.include as string[]) ?? [])];
     for (const p of parents) Object.assign(merged, resolveName(p));
     Object.assign(merged, own);
     return merged;
@@ -56,23 +57,21 @@ function presets(kind: string) {
 const machine = presets('machine');
 const process_ = presets('process');
 const filament = presets('filament');
-const META = new Set(['name', 'inherits', 'include', 'from', 'instantiation', 'type', 'setting_id', 'filament_id', 'compatible_printers', 'compatible_printers_condition', 'compatible_prints', 'compatible_prints_condition', 'description', 'version']);
-const strip = (d: Raw) => Object.fromEntries(Object.entries(d).filter(([k]) => !META.has(k))) as Config;
 
-function projectSettings(machineName: string, processName: string, filamentName: string, extruders: number): Config {
-  const m = machine(machineName), p = process_(processName), f = filament(filamentName);
-  const cfg: Config = { ...strip(m), ...strip(p) };
-  // Filament settings are per filament: one filament here, repeated for each extruder slot Bambu expects.
-  for (const [k, v] of Object.entries(strip(f))) cfg[k] = v;
-  cfg.printer_settings_id = machineName;
-  cfg.print_settings_id = processName;
-  cfg.filament_settings_id = [filamentName];
-  cfg.filament_ids = [String(f.filament_id ?? '')];
-  cfg.printer_model = String(m.printer_model);
-  // Bambu Studio refuses a project without filament colours (found by bisecting the keys of a saved project).
-  cfg.filament_colour = ['#FFFFFF'];
-  void extruders;
-  return cfg;
+function projectSettings(machineName: string, processName: string, filamentName: string, bedType: string, globalSettings: Config): Config {
+  // The presets are resolved here (own resolver); the project format is the export's (Phase 7).
+  const asPreset = (d: Raw) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'inherits' && k !== 'include').map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : String(v)])) as Config;
+  const f = filament(filamentName);
+  return projectConfig({
+    machine: asPreset(machine(machineName)),
+    machineName,
+    process: asPreset(process_(processName)),
+    processName,
+    processOverrides: globalSettings,
+    filaments: [{ preset: asPreset(f), presetName: filamentName, filamentId: String(f.filament_id ?? ''), colour: '#FFFFFF', extruder: 1, overrides: {} }],
+    bedType,
+    bambuVersion: BAMBU_STUDIO_VERSION,
+  });
 }
 
 // ---------- the teddy cookie set, exact geometry, exported meshes
@@ -186,12 +185,12 @@ for (const s of setups) {
     }
     const plan = res.plan;
     row.process = plan.process.name;
-    const cfg = projectSettings(plan.machinePreset.name, plan.process.name, s.filament, model.extruders.length);
+    const cfg = projectSettings(plan.machinePreset.name, plan.process.name, s.filament, s.setup.bedType, plan.globalSettings);
     Object.assign(cfg, plan.globalSettings);
     const name = `${s.label.replace(/\W+/g, '_')}_${kind}`;
     const objects = place(plan, bedW, bedD);
     const file = join(outDir, `${name}.3mf`);
-    writeFileSync(file, writeBambu3mf({ objects, plates: [{ name: 'Teddy', objects: objects.map((_, i) => i) }], projectSettings: cfg, bambuVersion: '02.09.02.62', title: 'Teddy' }));
+    writeFileSync(file, writeBambu3mf({ objects, plates: [{ name: 'Teddy', objects: objects.map((_, i) => i) }], projectSettings: cfg, bambuVersion: BAMBU_STUDIO_VERSION, title: 'Teddy' }));
     const out = slice(file, join(outDir, name));
     if (!out.result || out.result.return_code !== 0 || !out.gcode) {
       row.error = `slice failed: ${String(out.result?.error_string ?? out.log.slice(-400))}`;
@@ -204,7 +203,7 @@ for (const s of setups) {
     // The stamp alone: its layer tops show where the slicer put layer boundaries.
     const stampIdx = features.findIndex((f) => f.role === 'stamp');
     const solo = join(outDir, `${name}_stamp.3mf`);
-    writeFileSync(solo, writeBambu3mf({ objects: [objects[stampIdx]!], plates: [{ name: 'Stamp', objects: [0] }], projectSettings: cfg, bambuVersion: '02.09.02.62' }));
+    writeFileSync(solo, writeBambu3mf({ objects: [objects[stampIdx]!], plates: [{ name: 'Stamp', objects: [0] }], projectSettings: cfg, bambuVersion: BAMBU_STUDIO_VERSION }));
     const so = slice(solo, join(outDir, `${name}_stamp`));
     if (so.gcode) {
       const zs = zHeights(so.gcode);

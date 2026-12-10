@@ -3,6 +3,45 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## Phase 7 (2026-12-10)
+
+### Automated tests
+- `npm test`: 32 files, 289 tests passed. New: catalog presets (4: parent → include → own order, unknown and self-inheriting presets refused, bundled A1/X2D/PLA presets resolve, generic preset choice for custom filaments), bambu3mf project (6: Bambu plate grid for 1–5 plates; parts at their plate positions with printer, process and filament presets; no-filament fallback with warning; custom filament on Generic PETG with its own temperatures, density and bed temperature on filament 2; a part on no plate refused; prime tower clear of the parts and an unshared plan refused), prime tower placement (4), printopt shared layering (2: one range list cut at each part with every boundary kept, the other plate unchanged; prime tower plates found only with two filaments and two parts).
+- `npx playwright test` (Edge): 23 passed, 1 skipped (perf, PERF=1 only). New: Bambu export dialog: blocked with nothing to export and with a part off the plates (message names it), then a cross cookie set with Bambu PLA Basic and a custom PETG downloads a .3mf whose configuration, colours, temperatures, ranges and extruder assignment are checked; the file is saved for the Bambu Studio check below.
+- Typecheck clean. Production build OK: Bambu presets chunk 2.43 MB (171 kB gzip, loaded only by the export worker), export worker 32 kB. The repo has no lint script, so lint was not run.
+- Checked by hand in the browser: the dialog with the Bánh quy project on the X2D 0.2 (blocked by the heart stamp whose backing is too small, with the message; after hiding that part, a 767 kB file with 6 objects and 14 height ranges downloaded).
+
+### Independent validation (real Bambu Studio 02.09.02.65 command line)
+- Configuration against Bambu Studio's own merge of the same preset files: X2D 0.2 453/453 shared keys equal; A1 0.2 449 equal and 3 different, all acceleration limits that Bambu's CLI lowers only when building from loose files (I-24); in the re-saved export Bambu Studio keeps ours (G-code `M201 X12000 Y12000`).
+- Round trip (`tools/bambu/check-export.ts`): teddy cookie sets built as the app builds them (3 filaments: Bambu PLA Basic, Bambu PETG HF, a custom PLA), exported, then loaded, sliced and saved by Bambu Studio. All 6 files load and slice every plate:
+
+| Case | Plates | File | Build (Node) | Bambu Studio |
+|---|---|---|---|---|
+| A1 0.2, Intelligent, cutter alone on plate 2 | 2 | 1133 kB, 100 340 triangles, 9 ranges | 413 ms | Success, 2 plates sliced (175 + 217 min) |
+| X2D 0.2, Intelligent | 2 | 1134 kB | 349 ms | Success, 2 plates (162 + 142 min) |
+| X2D 0.4, Maximum Detail | 2 | 1134 kB | 310 ms | Success, 2 plates (101 + 105 min) |
+| A1 0.2, Intelligent, PLA stamp + PETG handle on plate 1 | 2 | 1133 kB, 12 shared ranges | 297 ms | Success, 2 plates (plate 1: 224 min, prime tower) |
+| X2D 0.2, same two-filament plate | 2 | 1134 kB | 362 ms | Success, 2 plates (plate 1: 225 min, prime tower) |
+| File downloaded in the browser test (cross set, PLA + custom PETG on one plate, A1 0.2) | 1 | 767 kB | in the browser | Success, 1 plate (269 min) |
+
+- `tools/validate/bambu_export.py` on Bambu's re-saved files vs ours: 84/84 checks passed (per case: objects, names, footprints and heights to 0.01 mm, triangle counts, extruders, per-object settings, plates and their objects, height ranges with their settings, project settings except the keys Bambu owns or drops, filament ids and colours, G-code for every plate, layers at exactly 1.6, 4.0 and 7.0 mm on the stamp).
+- Found and fixed with this check: Bambu refuses a two-filament plate whose parts have different layer heights (prime tower rule), and its fallback tower position runs off the plate; both are now handled (BAMBU_COMPATIBILITY.md).
+- Phase 6 timings re-run with the corrected preset order (`tools/printopt/compare.ts`): A1 0.2 Max Speed 248.8, Balanced 274.6, Intelligent 322.7, Max Detail 441.8 min (were 241.2 / 263.9 / 306.2 / 423.7); X2D 0.2 261.9 / 284.8 / 298.2 / 353.0; X2D 0.4 54.4 / 62.8 / 77.9 / 199.0 (within 0.6 min of Phase 6). Layer heights, wall speeds and Z checks unchanged. Intelligent still takes 27% (A1 0.2), 16% (X2D 0.2) and 61% (X2D 0.4) less time than Maximum Detail.
+- `npm run validate`: FreeCAD and trimesh fixtures 53/53, catalog 45/45, Bambu export round trip 8/8 passes and independent check 84/84.
+
+### Performance
+| Measurement | Result |
+|---|---|
+| Build the project file (teddy set, 3 parts, 100 340 triangles, 1.1 MB) in Node | 297–428 ms over two runs |
+| Load the Bambu presets (first export only) | 171 kB gzip download |
+
+### Limitations
+- Validation used Bambu Studio's command line only; the GUI was not opened on an export. No thumbnails are written.
+- Two filaments on one plate cost purge and time: the A1 two-filament plate used 41 g of PLA for 10 g of parts (flushing), and shared layer heights can make a part print finer than it needs. Separate plates avoid both; the app does not suggest this automatically yet.
+- The bundled Bambu preset files are AGPL-3.0 data (THIRD_PARTY_LICENSES); whether distributing them needs AGPL treatment is open for the owner.
+- The prime tower reserve (60 × 60 mm) is larger than the towers measured (44–51 mm); a crowded plate may be refused where Bambu Studio would have fitted the tower.
+- No physical print was made.
+
 ## Phase 6 (2026-12-10)
 
 ### Automated tests

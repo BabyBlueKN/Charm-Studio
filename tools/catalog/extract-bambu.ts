@@ -275,6 +275,39 @@ const catalog: BambuCatalog = {
   filaments: [...products.values()].sort((a, b) => a.name.localeCompare(b.name)),
   processes: processList,
 };
+// ---------- raw presets for the Bambu project export (Phase 7)
+// Bambu Studio needs the complete configuration in a project file, so the export resolves the
+// chosen printer, process and filament presets in the browser. The files are kept as Bambu ships
+// them (each inherits from its parent), which is far smaller than resolved copies.
+const genericFilaments = filaments.names.filter((n) => {
+  const own = filaments.raw.get(n)!;
+  if (own.instantiation !== 'true' || !/^Generic (PLA|PETG)( HF)? @/.test(n)) return false;
+  return ((filaments.resolve(n).compatible_printers as string[] | undefined) ?? []).some((m) => machineNames.has(m));
+});
+function closure(r: ReturnType<typeof resolver>, names: Iterable<string>): Record<string, Raw> {
+  const out: Record<string, Raw> = {};
+  const add = (n: string) => {
+    if (out[n]) return;
+    const own = r.raw.get(n);
+    if (!own) throw new Error(`Profile not found: ${n}`);
+    const { description: _d, ...keep } = own;
+    out[n] = keep;
+    for (const l of [...((own.include as string[] | undefined) ?? []), ...(typeof own.inherits === 'string' && own.inherits ? [own.inherits] : [])]) add(l);
+  };
+  for (const n of names) add(n);
+  return out;
+}
+const presetData = {
+  format: 1,
+  profilesVersion: String(vendor.version),
+  machine: closure(machines, machineNames),
+  process: closure(processes, processList.map((p) => p.name)),
+  filament: closure(filaments, [...[...products.values()].flatMap((p) => p.presets.map((q) => q.name)), ...genericFilaments]),
+  genericFilaments,
+};
+writeFileSync(resolve('packages/catalog/data/bambu-presets.json'), JSON.stringify(presetData) + '\n');
+console.log(`presets: ${Object.keys(presetData.machine).length} machine, ${Object.keys(presetData.process).length} process, ${Object.keys(presetData.filament).length} filament files (${genericFilaments.length} generic)`);
+
 const out = resolve('packages/catalog/data/bambu.json');
 writeFileSync(out, JSON.stringify(catalog, null, 1) + '\n');
 console.log(`${catalog.processes.length} process presets, ${catalog.printers.length} printers, ${catalog.filaments.length} filaments, ${catalog.filaments.reduce((n, f) => n + f.colours.length, 0)} colours → ${out}`);
