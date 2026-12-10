@@ -7,7 +7,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commands, createProject, defaultStampSettings, defaultTextSpec, DocumentStore, type NodeId, type StampMode } from '@webcad/document';
+import { commands, createProject, defaultStampSettings, defaultTextSpec, DocumentStore, workplaneTransform, type NodeId, type StampMode } from '@webcad/document';
+import { addEntity, addPoint, addRectangle, emptySketch } from '@webcad/sketch';
 import { loadFont, textArtwork } from '@webcad/typography';
 import { Evaluator, initOCCT } from '@webcad/kernel';
 import { writeBinaryStl } from '@webcad/io';
@@ -332,6 +333,48 @@ await fixture(
     const ids = commands.addCookieSet(s, { name: 'Chúc mừng', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'circle' } });
     await exportNode('text_stamp_arc_circle', s, ids.stampId, { size: [null, null, 7], bodies: 1 });
   }
+}
+
+// ---- Phase 8: sketch solids, loft, sweep and the feature history. Expected volumes and bounds
+// are closed-form (frustum, Pappus, fillet and chamfer prisms), never the kernel's measurements.
+{
+  const rad = (d: number) => (d * PI) / 180;
+  const T = workplaneTransform(null);
+  const rectSk = (x0: number, y0: number, x1: number, y1: number) => addRectangle(emptySketch(), x0, y0, x1, y1);
+  const circleSk = (cx: number, cy: number, r: number, base = emptySketch()) => {
+    const c = addPoint(base, cx, cy);
+    return addEntity(c.sketch, { kind: 'circle', c: c.id, r }).sketch;
+  };
+  const extrude = (depthMm: number, draftDeg = 0) => ({ kind: 'extrude' as const, depthMm, draftDeg, symmetric: false });
+  await fixture('p8_sketch_plate_hole', (s) => commands.addSketchNode(s, { sketch: circleSk(20, 12.5, 5, rectSk(0, 0, 40, 25)), operation: extrude(7.5), transform: T }), [[0, 0, 0], [40, 25, 7.5]], (1000 - 25 * PI) * 7.5, true);
+  {
+    const top = 20 - 2 * 10 * Math.tan(rad(5));
+    await fixture('p8_draft_square', (s) => commands.addSketchNode(s, { sketch: rectSk(-10, -10, 10, 10), operation: extrude(10, 5), transform: T }), [[-10, -10, 0], [10, 10, 10]], (10 / 3) * (400 + top * top + 20 * top), false);
+    const r2 = 10 - 10 * Math.tan(rad(5));
+    await fixture('p8_draft_circle', (s) => commands.addSketchNode(s, { sketch: circleSk(0, 0, 10), operation: extrude(10, 5), transform: T }), [[-10, -10, 0], [10, 10, 10]], ((PI * 10) / 3) * (100 + r2 * r2 + 10 * r2), true);
+  }
+  await fixture('p8_revolve_tube', (s) => commands.addSketchNode(s, { sketch: rectSk(8, 0, 10, 30), operation: { kind: 'revolve', angleDeg: 360 }, transform: T }), [[-10, -10, 0], [10, 10, 30]], PI * (100 - 64) * 30, true);
+  await fixture('p8_loft_cone', (s) => commands.addLoft(s, { sections: [{ zMm: 0, sketch: circleSk(0, 0, 10) }, { zMm: 15, sketch: circleSk(0, 0, 5) }], ruled: true, transform: T }), [[-10, -10, 0], [10, 10, 15]], ((PI * 15) / 3) * (100 + 25 + 50), true);
+  {
+    // Quarter arc of radius 20 about (20, 0) in XZ, from (20, 20) to (0, 0); a 3 mm radius circle swept along it.
+    let path = emptySketch();
+    const c = addPoint(path, 20, 0); path = c.sketch;
+    const a = addPoint(path, 20, 20); path = a.sketch;
+    const b = addPoint(path, 0, 0); path = b.sketch;
+    path = addEntity(path, { kind: 'arc', c: c.id, a: a.id, b: b.id }).sketch;
+    await fixture('p8_sweep_quarter_torus', (s) => commands.addSweep(s, { profile: circleSk(0, 0, 3), path, transform: T }), [[-3, -3, 0], [20, 3, 23]], PI * 9 * ((PI * 20) / 2), true);
+  }
+  const boxWith = (f: Parameters<typeof commands.addFeature>[2], params = { width: 20, depth: 20, height: 20 }) => (s: DocumentStore) => {
+    const id = commands.addPrimitive(s, 'box', { params });
+    commands.addFeature(s, id, f);
+    return id;
+  };
+  const box20: number[][] = [[-10, -10, 0], [10, 10, 20]];
+  await fixture('p8_fillet_vertical_r2', boxWith({ kind: 'fillet', radiusMm: 2, edges: 'vertical' }), box20, 8000 - 4 * (4 - PI) * 20, true);
+  await fixture('p8_chamfer_top_d1', boxWith({ kind: 'chamfer', distanceMm: 1, edges: 'top' }), box20, 8000 - 4 * 0.5 * 20 + 4 / 3, false);
+  await fixture('p8_shell_open_top_t2', boxWith({ kind: 'shell', thicknessMm: 2, open: 'top' }), box20, 8000 - 16 * 16 * 18, false);
+  await fixture('p8_linear_pattern_overlap', boxWith({ kind: 'linearPattern', count: 3, spacingMm: 15, axis: 'x' }), [[-10, -10, 0], [40, 10, 20]], 20000, false);
+  await fixture('p8_circular_pattern_cross', boxWith({ kind: 'circularPattern', count: 4, angleDeg: 360, centreX: 0, centreY: 0 }, { width: 20, depth: 4, height: 3 }), [[-10, -10, 0], [10, 10, 3]], 2 * 240 - 48, false);
 }
 
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ cases }, null, 2));

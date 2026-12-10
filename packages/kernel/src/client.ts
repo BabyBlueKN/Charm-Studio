@@ -1,7 +1,7 @@
 import * as Comlink from 'comlink';
 import type { Project } from '@webcad/document';
 import type { KernelWorkerApi } from './worker';
-import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, RenderQuality } from './types';
+import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, PropertiesResult, RenderQuality } from './types';
 
 export type KernelStatus = 'loading' | 'ready' | 'busy' | 'error';
 
@@ -246,6 +246,11 @@ export class KernelClient {
   /** Snap a display pick to the exact B-rep face (point and outward normal, world space). */
   resolveFace(q: FaceQuery): Promise<ExactFaceHit | null> {
     return this.call('Face measurement', (api) => api.resolveFace(q), 15000);
+  }
+
+  /** Exact volume, area and centre of mass of one or two objects, and the distance between two. */
+  properties(project: Project, ids: string[]): Promise<PropertiesResult> {
+    return this.call('Measurement', (api) => api.properties({ nodes: project.nodes, rootIds: project.rootIds, ids }), 30000);
   }
 
   dispose(): void {

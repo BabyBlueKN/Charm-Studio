@@ -2,6 +2,19 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [0.8.0] Phase 8: advanced CAD tools (2026-12-10)
+
+### Added
+- Sketch → New sketch: a sketch editor with lines, rectangles, circles, arcs and construction geometry on a millimetre grid, snapping to existing points. Constraints: coincident, horizontal, vertical, fixed, distance, horizontal and vertical distance, radius, equal, parallel, perpendicular, angle, point on line, point on circle and tangent. Dimensions are edited as numbers; the editor shows the degrees of freedom left, marks redundant constraints and refuses a constraint or dimension that conflicts with the others (with a message) instead of distorting the sketch. Points can be dragged while every constraint holds.
+- Sketch objects extrude (one way or both ways, with a draft angle) or revolve; Loft joins 2 to 20 closed sections (smooth or straight sides); Sweep moves a closed profile, holes included, along a path of lines and arcs. Arcs and circles stay exact arcs and circles in the solid.
+- Modify menu: fillet and chamfer (all, vertical, top, bottom, or top and bottom edges), shell (open at the top or bottom, or a closed hollow), linear and circular patterns. Each is a step in the object's feature history, shown in the properties panel, where steps are edited, suppressed, reordered and deleted, each as one undo step. Works on every kind of object, including groups and cookie-set parts. A step that cannot be built (for example a fillet larger than the part) is reported on the object by number.
+- Exact measurement: volume, surface area and centre of mass of an object, and the minimum distance between two selected objects; the ruler tool measures between two picked faces (distance, ΔX/ΔY/ΔZ, angle, and the gap along the normal for parallel faces). All from the exact B-rep.
+- Project schema 7 (sketch, loft and sweep objects and feature lists) with a migration from schema 6 (no content change).
+- `npm run validate` exports 11 Phase 8 parts (drafted square and cylinder, plate with a hole, revolved tube, lofted cone, swept quarter torus, fillet, chamfer, shell and both patterns) and FreeCAD checks them against closed-form volumes and sizes.
+
+### Fixed during Phase 8
+- First version of the "top edges" rule picked the vertical edges too (OCCT's box filter keeps edges that touch the box); found by the chamfer volume test and replaced by a plane test.
+
 ## [0.7.0] Phase 7: Bambu Studio project export (2026-12-10)
 
 ### Added

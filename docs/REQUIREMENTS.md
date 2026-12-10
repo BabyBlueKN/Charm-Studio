@@ -114,6 +114,25 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | P7-UI-1 | Export dialog with compatibility report; errors block the export | e2e | done: Export menu → Bambu Studio project; printer, profile, strategy, filaments and plates; errors (no printer, no parts, part off a plate, geometry errors, plan errors) disable the button; built in a worker; the download is checked in the e2e test |
 | P7-VAL-1 | Repeatable validation with the installed Bambu Studio | `npm run validate` | done: `tools/bambu/check-export.ts` + `tools/validate/bambu_export.py`, skipped with a message when Bambu Studio is missing |
 
+## Phase 8 — Advanced CAD tools
+
+| ID | Requirement (spec §4.3) | Verification | Status |
+|---|---|---|---|
+| P8-SK-1 | Parametric 2D sketches: lines, arcs, circles, rectangles, construction geometry, on the current workplane | Unit + e2e | done: `packages/sketch`, sketch editor (Sketch → New sketch) |
+| P8-SK-2 | Sketch constraints: coincident, horizontal, vertical, fixed, distance, horizontal/vertical distance, radius, equal, parallel, perpendicular, angle, point on line, point on circle, tangent; editable dimensions; degrees of freedom shown; conflicting constraints refused with a message; redundant ones marked | Unit (solver: exact rectangle, 60° wedge with tangent circle, conflicts, redundancy, drag) + e2e | done |
+| P8-SK-3 | Profiles from sketches: closed shapes, holes (even–odd nesting), open paths; branching, overlapping and self-crossing shapes reported | Unit (exact areas of rectangle with hole, slot, nested islands) | done |
+| P8-SOL-1 | Extrude (one way or symmetric) with draft angle; revolve about the sketch's vertical axis | Kernel tests vs frustum and Pappus volumes; FreeCAD fixtures | done |
+| P8-SOL-2 | Loft through 2–20 closed sections (smooth or ruled) | Kernel tests (cone and square frustum); FreeCAD fixture | done |
+| P8-SOL-3 | Sweep a closed profile (with holes) along an open or closed path of lines and arcs | Kernel tests (straight and quarter-arc sweeps, Pappus); FreeCAD fixture | done |
+| P8-FT-1 | Fillet and chamfer by edge rule (all, vertical, top, bottom, top and bottom) | Kernel tests (exact removed volumes); FreeCAD fixtures | done |
+| P8-FT-2 | Shell: open at the top or bottom, or closed hollow | Kernel tests (exact wall volumes); FreeCAD fixture | done |
+| P8-FT-3 | Linear and circular patterns (copies fused) | Kernel tests; FreeCAD fixtures | done |
+| P8-FT-4 | Feature history on every object: edit, suppress, reorder, delete, each one undo step; saved in the project (schema 7, migration from 6) | Unit + e2e (incl. save and reopen) | done |
+| P8-MS-1 | Advanced measurement: exact volume, area and centre of mass; minimum distance between two objects; face-to-face distance, components and angle with the Measure tool, all from the B-rep | Kernel test + e2e | done |
+| P8-VAL-1 | Independent validation of exported Phase 8 geometry | `npm run validate` (FreeCAD) | done: 11 parts × STL and STEP, 22/22 |
+
+Limitations (Phase 8): edges for fillets and chamfers are chosen by rule, not picked one by one (avoids the topological naming problem; I-27); no user variables or formulas between objects yet (dimensions accept arithmetic); no offset or projection of existing geometry into sketches; cross-section views exist for stamps only; sketches solve on the page (measured 13 ms at 250 constraints, 258 ms at the 750-constraint limit); resizing sketch, loft and sweep objects is done in their sketches, not with the resize gizmo.
+
 ## Later phases (summary; detailed when each phase starts)
 
 | Phase | Scope (spec section) |
@@ -158,6 +177,10 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | I-24 | A1 acceleration limits | Bambu Studio's CLI lowers the A1's X/Y and travel acceleration limits to 6000 when it builds a project from loose preset files; the export keeps the preset values (12000 / 12000 / 9000), which Bambu Studio keeps when it opens the file. |
 | I-25 | Prime tower plates | When a plate uses more than one filament, all its parts share one set of height ranges built from every part's boundaries (Bambu requires equal layer heights there). Each part keeps its critical heights; parts may get finer layers where a neighbour needs them. Putting parts with different filaments on separate plates avoids this. |
 | I-26 | Thumbnails | Not written; Bambu Studio shows the preview after slicing. |
+| I-27 | Edge selection for fillets and chamfers | Chosen by rule (all, vertical, top, bottom, both) in the object's own frame, so a feature keeps applying when earlier steps change. Picking individual edges is not offered because edge identities change when the model is rebuilt. |
+| I-28 | Draft reference | The sketch plane is the neutral plane: positive draft narrows the solid above it (and widens it below for a symmetric extrusion). Holes widen as the outline narrows. |
+| I-29 | Sweep placement | The path is drawn seen from the front (local XZ). The profile's origin is put on the path's first point, square to the path, with the profile's y along +Y. |
+| I-30 | Features on cookie-set parts | Allowed. A shell or a vertical pattern on a stamp, cutter or handle makes its print plan use structural settings with a note, because its height profile no longer matches the part's settings. |
 
 ## Out of scope until explicitly scheduled
 Direct printer communication (spec §16.3, "later"), cloud sync, collaboration.

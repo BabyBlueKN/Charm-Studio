@@ -12,7 +12,6 @@
   "dependencies": {
     "@webcad/bambu3mf": "*",
     "@webcad/catalog": "*",
-    "@webcad/printopt": "*",
     "@webcad/contours": "*",
     "@webcad/core": "*",
     "@webcad/defaults": "*",
@@ -20,7 +19,9 @@
     "@webcad/io": "*",
     "@webcad/kernel": "*",
     "@webcad/persistence": "*",
+    "@webcad/printopt": "*",
     "@webcad/render": "*",
+    "@webcad/sketch": "*",
     "@webcad/typography": "*",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",

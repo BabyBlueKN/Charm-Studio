@@ -53,6 +53,11 @@ export function HelpDialog() {
           measured sizes in the inspector come from that exact geometry, not from the display mesh. Groups combine their
           solids and subtract their holes, and stay editable.
         </p>
+        <p className="hint">
+          Sketch → New sketch draws a constrained profile to extrude (with draft) or revolve; Loft and Sweep build from
+          several sketches. Modify adds fillets, chamfers, shells and patterns to the selected object’s feature history,
+          which you can edit, suppress and reorder in the properties panel. The ruler tool measures between two exact faces.
+        </p>
         <table className="shortcuts">
           <tbody>
             {SHORTCUTS.map(([k, v]) => (

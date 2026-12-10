@@ -10,6 +10,7 @@ import {
   addPrimitiveAtPlatePoint,
   addPrimitiveOnFace,
   commitGizmo,
+  measurePick,
   placeSelectionOnFace,
   resetWorkplane,
   setSelection,
@@ -41,6 +42,10 @@ export function ViewportPanel() {
       if (tool === 'workplane') {
         if (hit) void setWorkplaneFromHit(hit);
         else resetWorkplane();
+        return;
+      }
+      if (tool === 'measure') {
+        if (hit) void measurePick(hit);
         return;
       }
       if (tool === 'placeOnFace') {

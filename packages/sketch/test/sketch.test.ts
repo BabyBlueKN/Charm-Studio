@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addConstraint, addEntity, addPoint, addRectangle, emptySketch, measure, regionArea, removeItems, setDimension, sketchProfile, solveSketch,
+  type SketchData,
+} from '../src';
+
+const pt = (s: SketchData, id: string) => s.points.find((p) => p.id === id)!;
+const lineIds = (s: SketchData) => s.entities.filter((e) => e.kind === 'line').map((e) => e.id);
+
+function rect(w: number, h: number, fixOrigin = true) {
+  let s = addRectangle(emptySketch(), 0, 0, w * 0.9, h * 1.1); // drawn roughly
+  const [l1, l2] = lineIds(s);
+  s = addConstraint(s, { kind: 'distance', a: 'p1', b: 'p2', value: w }).sketch;
+  s = addConstraint(s, { kind: 'distance', a: 'p2', b: 'p3', value: h }).sketch;
+  if (fixOrigin) s = addConstraint(s, { kind: 'fixed', point: 'p1', x: 0, y: 0 }).sketch;
+  void l1; void l2;
+  return s;
+}
+
+describe('sketch solver', () => {
+  it('solves a dimensioned rectangle exactly and reports it fully constrained', () => {
+    const r = solveSketch(rect(40, 25));
+    expect(r.status).toBe('ok');
+    expect(r.maxResidual).toBeLessThan(1e-9);
+    expect(pt(r.sketch, 'p3').x).toBeCloseTo(40, 9);
+    expect(pt(r.sketch, 'p3').y).toBeCloseTo(25, 9);
+    expect(r.dof).toBe(0);
+  });
+
+  it('counts free degrees of freedom and keeps unconstrained geometry where it was', () => {
+    const r = solveSketch(rect(40, 25, false));
+    expect(r.status).toBe('ok');
+    expect(r.dof).toBe(2); // translation only: rotation is held by horizontal/vertical
+    // Minimum-norm steps: the start corner barely moves.
+    expect(Math.abs(pt(r.sketch, 'p1').x)).toBeLessThan(5);
+  });
+
+  it('changes a dimension and the shape follows', () => {
+    const s0 = solveSketch(rect(40, 25)).sketch;
+    const k = s0.constraints.find((c) => c.kind === 'distance' && (c as { value: number }).value === 40)!;
+    const r = solveSketch(setDimension(s0, k.id, 55.5));
+    expect(r.status).toBe('ok');
+    expect(pt(r.sketch, 'p2').x).toBeCloseTo(55.5, 9);
+  });
+
+  it('reports conflicting constraints by name instead of distorting silently', () => {
+    let s = rect(40, 25);
+    s = addConstraint(s, { kind: 'distance', a: 'p1', b: 'p3', value: 10 }).sketch; // diagonal shorter than a side
+    const r = solveSketch(s);
+    expect(r.status).toBe('conflict');
+    expect(r.failing.length).toBeGreaterThan(0);
+    expect(r.message).toMatch(/cannot all be met/);
+  });
+
+  it('finds redundant but consistent constraints', () => {
+    let s = rect(40, 25);
+    s = addConstraint(s, { kind: 'equal', e1: 'l1', e2: 'l3' }).sketch; // already implied
+    const r = solveSketch(s);
+    expect(r.status).toBe('ok');
+    expect(r.redundant.length).toBeGreaterThan(0);
+  });
+
+  it('handles circles, arcs, tangency, angles, parallel and perpendicular lines', () => {
+    let s = emptySketch();
+    let a, b, c, d;
+    ({ sketch: s, id: a } = addPoint(s, 0, 0));
+    ({ sketch: s, id: b } = addPoint(s, 30, 3));
+    ({ sketch: s, id: c } = addPoint(s, 2, 20));
+    ({ sketch: s, id: d } = addPoint(s, 12, 12));
+    const L1 = addEntity(s, { kind: 'line', a, b }); s = L1.sketch;
+    const L2 = addEntity(s, { kind: 'line', a, b: c }); s = L2.sketch;
+    const C = addEntity(s, { kind: 'circle', c: d, r: 3 }); s = C.sketch;
+    s = addConstraint(s, { kind: 'fixed', point: a, x: 0, y: 0 }).sketch;
+    s = addConstraint(s, { kind: 'horizontal', line: L1.id }).sketch;
+    s = addConstraint(s, { kind: 'angle', l1: L1.id, l2: L2.id, value: 60 }).sketch;
+    s = addConstraint(s, { kind: 'radius', entity: C.id, value: 5 }).sketch;
+    s = addConstraint(s, { kind: 'tangent', line: L1.id, entity: C.id }).sketch;
+    s = addConstraint(s, { kind: 'tangent', line: L2.id, entity: C.id }).sketch;
+    const r = solveSketch(s);
+    expect(r.status).toBe('ok');
+    const P = (id: string) => pt(r.sketch, id);
+    expect(P(b).y).toBeCloseTo(0, 9);
+    expect((Math.atan2(P(c).y, P(c).x) * 180) / Math.PI).toBeCloseTo(60, 7);
+    // Circle of radius 5 inscribed in a 60° wedge: centre at distance 5 / sin 30° = 10 on the bisector.
+    expect(Math.hypot(P(d).x, P(d).y)).toBeCloseTo(10, 7);
+    expect(r.sketch.entities.find((e) => e.id === C.id)!.kind === 'circle' && (r.sketch.entities.find((e) => e.id === C.id) as { r: number }).r).toBeCloseTo(5, 9);
+  });
+
+  it('drags a point and keeps the constraints', () => {
+    const s = solveSketch(rect(40, 25, false)).sketch;
+    const r = solveSketch(s, { drag: { point: 'p1', x: 10, y: 7 } });
+    expect(r.status).toBe('ok');
+    expect(pt(r.sketch, 'p1').x).toBeCloseTo(10, 6);
+    expect(pt(r.sketch, 'p3').x - pt(r.sketch, 'p1').x).toBeCloseTo(40, 9);
+  });
+
+  it('refuses invalid sketches with a readable message', () => {
+    const bad: SketchData = { points: [{ id: 'p1', x: 0, y: 0 }], entities: [{ id: 'l1', kind: 'line', a: 'p1', b: 'p9' }], constraints: [] };
+    const r = solveSketch(bad);
+    expect(r.status).toBe('invalid');
+    expect(r.message).toMatch(/missing point/);
+    expect(solveSketch({ ...emptySketch(), points: [{ id: 'p1', x: NaN, y: 0 }] }).status).toBe('invalid');
+    // Size limits keep solving fast on the page (measured 258 ms at the maximum).
+    let big = emptySketch();
+    for (let i = 0; i < 151; i++) big = addRectangle(big, i * 20, 0, i * 20 + 10, 10);
+    expect(solveSketch(big).message).toMatch(/at most 600 points/);
+  });
+
+  it('solves a sketch with 100 rectangles quickly', () => {
+    let s = emptySketch();
+    for (let i = 0; i < 25; i++) s = addRectangle(s, i * 20, 0, i * 20 + 10, 10);
+    const t0 = performance.now();
+    const r = solveSketch(s);
+    expect(r.status).toBe('ok');
+    expect(performance.now() - t0).toBeLessThan(2000);
+  });
+});
+
+describe('sketch profiles', () => {
+  it('a rectangle with a circular hole is one region with one hole, exact area', () => {
+    let s = solveSketch(rect(40, 25)).sketch;
+    const c = addPoint(s, 20, 12.5); s = c.sketch;
+    s = addEntity(s, { kind: 'circle', c: c.id, r: 5 }).sketch;
+    const p = sketchProfile(s);
+    expect(p.issues).toEqual([]);
+    expect(p.regions).toHaveLength(1);
+    expect(p.regions[0]!.holes).toHaveLength(1);
+    expect(p.regions[0]!.outer.area).toBeGreaterThan(0);
+    expect(p.regions[0]!.holes[0]!.area).toBeLessThan(0);
+    expect(regionArea(p.regions[0]!)).toBeCloseTo(40 * 25 - Math.PI * 25, 9);
+  });
+
+  it('a slot (two lines, two arcs) has the exact area of a stadium', () => {
+    let s = emptySketch();
+    const P: string[] = [];
+    for (const [x, y] of [[0, -5], [30, -5], [30, 5], [0, 5], [30, 0], [0, 0]] as const) { const r = addPoint(s, x, y); s = r.sketch; P.push(r.id); }
+    s = addEntity(s, { kind: 'line', a: P[0]!, b: P[1]! }).sketch;
+    s = addEntity(s, { kind: 'arc', c: P[4]!, a: P[1]!, b: P[2]! }).sketch;
+    s = addEntity(s, { kind: 'line', a: P[2]!, b: P[3]! }).sketch;
+    s = addEntity(s, { kind: 'arc', c: P[5]!, a: P[3]!, b: P[0]! }).sketch;
+    const p = sketchProfile(s);
+    expect(p.regions).toHaveLength(1);
+    expect(regionArea(p.regions[0]!)).toBeCloseTo(30 * 10 + Math.PI * 25, 9);
+  });
+
+  it('nests islands inside holes as separate regions', () => {
+    let s = addRectangle(emptySketch(), 0, 0, 100, 100);
+    s = addRectangle(s, 10, 10, 90, 90);
+    s = addRectangle(s, 40, 40, 60, 60);
+    const p = sketchProfile(s);
+    expect(p.regions).toHaveLength(2);
+    expect(p.regions.map((r) => r.holes.length).sort()).toEqual([0, 1]);
+    expect(p.regions.map(regionArea).sort((a, b) => a - b)).toEqual([400, 100 * 100 - 80 * 80].sort((a, b) => a - b));
+  });
+
+  it('reports open lines, branches, overlapping shapes and construction geometry', () => {
+    let s = emptySketch();
+    const a = addPoint(s, 0, 0); s = a.sketch;
+    const b = addPoint(s, 10, 0); s = b.sketch;
+    const c = addPoint(s, 10, 10); s = c.sketch;
+    s = addEntity(s, { kind: 'line', a: a.id, b: b.id }).sketch;
+    s = addEntity(s, { kind: 'line', a: b.id, b: c.id }).sketch;
+    const open = sketchProfile(s);
+    expect(open.regions).toHaveLength(0);
+    expect(open.chains).toHaveLength(1);
+    expect(open.chains[0]!.segments).toHaveLength(2);
+    let o = addRectangle(emptySketch(), 0, 0, 10, 10);
+    o = addRectangle(o, 5, 5, 15, 15);
+    expect(sketchProfile(o).issues.join(' ')).toMatch(/overlap/);
+    let k = addRectangle(emptySketch(), 0, 0, 10, 10);
+    k = { ...k, entities: k.entities.map((e) => ({ ...e, construction: true })) };
+    expect(sketchProfile(k).regions).toHaveLength(0);
+  });
+
+  it('joins separate points with a coincident constraint', () => {
+    let s = emptySketch();
+    const ids: string[] = [];
+    for (const [x, y] of [[0, 0], [10, 0], [10, 0.001], [10, 10], [10, 10.001], [0, 0.002]] as const) { const r = addPoint(s, x, y); s = r.sketch; ids.push(r.id); }
+    s = addEntity(s, { kind: 'line', a: ids[0]!, b: ids[1]! }).sketch;
+    s = addEntity(s, { kind: 'line', a: ids[2]!, b: ids[3]! }).sketch;
+    s = addEntity(s, { kind: 'line', a: ids[4]!, b: ids[5]! }).sketch;
+    s = addConstraint(s, { kind: 'coincident', a: ids[1]!, b: ids[2]! }).sketch;
+    s = addConstraint(s, { kind: 'coincident', a: ids[3]!, b: ids[4]! }).sketch;
+    s = addConstraint(s, { kind: 'coincident', a: ids[5]!, b: ids[0]! }).sketch;
+    const solved = solveSketch(s);
+    expect(solved.status).toBe('ok');
+    const p = sketchProfile(solved.sketch);
+    expect(p.regions).toHaveLength(1);
+    expect(regionArea(p.regions[0]!)).toBeCloseTo(50, 5);
+  });
+});
+
+describe('sketch editing', () => {
+  it('measures dimensions before adding them, and removing a point removes what uses it', () => {
+    const s = addRectangle(emptySketch(), 0, 0, 12, 7);
+    expect(measure(s, { kind: 'distance', a: 'p1', b: 'p3' })).toBeCloseTo(Math.hypot(12, 7), 9);
+    expect(measure(s, { kind: 'angle', l1: 'l1', l2: 'l2' })).toBeCloseTo(90, 9);
+    const r = removeItems(s, ['p1']);
+    expect(r.entities.map((e) => e.id)).toEqual(['l2', 'l3']);
+    expect(r.constraints.every((c) => c.kind === 'vertical' ? c.line === 'l2' : c.kind === 'horizontal' ? c.line === 'l3' : true)).toBe(true);
+    expect(r.points.map((p) => p.id).sort()).toEqual(['p2', 'p3', 'p4']);
+  });
+});

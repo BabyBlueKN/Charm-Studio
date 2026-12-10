@@ -19,7 +19,11 @@ import {
   type PrimitiveKind,
   type Role,
   type Workplane,
+  defaultFeature,
+  FEATURE_LABELS,
+  type FeatureKind,
 } from '@webcad/document';
+import type { PropertiesResult } from '@webcad/kernel/browser';
 import { faceXDir, primitiveLocalBounds, restOnFace, type Transform } from '@webcad/document';
 import { downloadBytes, safeFileName } from '@webcad/io';
 import type { GizmoResult } from '@webcad/render';
@@ -356,6 +360,7 @@ export function commitGizmo(r: GizmoResult): void {
       run('Resize', () => commands.resize(docStore, id, [f, f, 1]));
       return;
     }
+    if (n.kind !== 'primitive') return toast('Change this object’s size in its sketch or properties; the gizmo moves and rotates it', 'warning');
     const def = primitiveDefs[n.primitive];
     const size = def.size(n.params);
     // Only the axes the user dragged are snapped; untouched dimensions are kept exactly.
@@ -566,4 +571,56 @@ export async function recover(accept: boolean): Promise<void> {
 /** True if the user changed the document since this page opened. */
 export function hasUnsavedWork(): boolean {
   return docStore.revision !== initialRevision && project().rootIds.length > 0;
+}
+
+// ---------------------------------------------------------------- advanced modelling (Phase 8)
+
+/** The single unlocked top-level object a feature would apply to, or null. */
+export function featureTarget(): NodeId | null {
+  const roots = topLevelSelection(project(), editableSelection());
+  return roots.length === 1 ? roots[0]! : null;
+}
+
+/** Append a feature (with its defaults) to the selected object's history. */
+export function addFeature(kind: FeatureKind): void {
+  const id = featureTarget();
+  if (!id) return toast('Select one unlocked object first', 'warning');
+  run(FEATURE_LABELS[kind], () => {
+    const f = defaultFeature(kind);
+    // Start with a visible result: copies one object-width apart, or turning about a point
+    // beside the object (a pattern about its own centre would stack the copies).
+    if (f.kind === 'circularPattern') {
+      const lb = localBoundsOf(id);
+      if (lb) Object.assign(f, { centreX: Number((lb.min[0] - (lb.max[0] - lb.min[0])).toFixed(3)), centreY: Number(((lb.min[1] + lb.max[1]) / 2).toFixed(3)) });
+    }
+    if (f.kind === 'linearPattern') {
+      const lb = localBoundsOf(id);
+      if (lb) Object.assign(f, { spacingMm: Number((lb.max[0] - lb.min[0] + 5).toFixed(3)) });
+    }
+    commands.addFeature(docStore, id, f);
+  });
+}
+
+/** Exact properties of the selected objects (one or two). */
+export async function measureSelection(): Promise<PropertiesResult | null> {
+  const ids = topLevelSelection(project(), sel());
+  if (ids.length < 1 || ids.length > 2) {
+    toast('Select one or two objects to measure', 'warning');
+    return null;
+  }
+  try {
+    return await kernel.properties(project(), ids);
+  } catch (e) {
+    toast(`Measure: ${e instanceof Error ? e.message : String(e)}`, 'error', 7000);
+    return null;
+  }
+}
+
+/** Measure tool: each click picks an exact face point; two picks give the distance. */
+export async function measurePick(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+  const exact = await exactHit(hit, 'Measure');
+  if (!exact) return;
+  const m = useApp.getState().measure;
+  const pick = { point: exact.point as [number, number, number], normal: exact.normal as [number, number, number] };
+  useApp.setState({ measure: !m.a || m.b ? { a: pick, b: null } : { a: m.a, b: pick } });
 }

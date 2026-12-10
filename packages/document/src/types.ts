@@ -3,6 +3,8 @@ import type { ProfileRegion, ProfileSource } from './profile';
 import type { CutterSettings, HandleSettings, StampArtwork, StampSettings } from './stamp';
 import type { TextNote, TextSpec } from './text';
 import type { PrintingSettings } from './printing';
+import type { Feature, LoftSection, SketchOperation } from './features';
+import type { SketchData } from '@webcad/sketch';
 
 export type NodeId = string;
 
@@ -44,6 +46,8 @@ interface NodeBase {
   color: string;
   /** Filament slot this part prints with (top-level parts); absent or null = the first filament. */
   filamentId?: string | null;
+  /** Feature history applied to this object's own geometry, in order (schema 7). Absent = none. */
+  features?: Feature[];
 }
 
 export interface PrimitiveNode extends NodeBase {
@@ -100,7 +104,33 @@ export interface TextNode extends NodeBase {
   notes: TextNote[];
 }
 
-export type SceneNode = PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | TextNode;
+/** A parametric sketch made solid by extruding (with optional draft) or revolving it (schema 7). */
+export interface SketchNode extends NodeBase {
+  kind: 'sketch';
+  sketch: SketchData;
+  operation: SketchOperation;
+}
+
+/** A solid through closed sketch sections at increasing heights (schema 7). */
+export interface LoftNode extends NodeBase {
+  kind: 'loft';
+  sections: LoftSection[];
+  /** Straight (ruled) sides between sections instead of smooth ones. */
+  ruled: boolean;
+}
+
+/**
+ * A closed profile swept along a path (schema 7). The path is drawn in the local XZ plane
+ * (sketch x → X, sketch y → Z) and starts at its first point; the profile is drawn in its own
+ * plane and placed square to the path at its start, with the profile's origin on the path.
+ */
+export interface SweepNode extends NodeBase {
+  kind: 'sweep';
+  profile: SketchData;
+  path: SketchData;
+}
+
+export type SceneNode = PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | TextNode | SketchNode | LoftNode | SweepNode;
 
 /** A user workplane: origin + orthonormal frame. null means the build plate (XY at Z=0). */
 export interface Workplane {

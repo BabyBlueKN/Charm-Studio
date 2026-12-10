@@ -78,6 +78,29 @@ export interface FaceQuery {
   normal: [number, number, number];
 }
 
+/** Exact properties of top-level objects (Phase 8 measurement). */
+export interface PropertiesQuery {
+  nodes: Record<NodeId, SceneNode>;
+  rootIds: NodeId[];
+  /** One or two top-level objects; with two, their minimum distance is measured too. */
+  ids: NodeId[];
+}
+
+export interface ObjectProperties {
+  id: NodeId;
+  /** mm³ and mm², from the exact B-rep. */
+  volume: number;
+  area: number;
+  /** World-space centre of mass (uniform density). */
+  centreOfMass: [number, number, number];
+}
+
+export interface PropertiesResult {
+  objects: ObjectProperties[];
+  /** Two objects: exact minimum distance between them (0 when they touch or overlap), with the closest points. */
+  distance?: { mm: number; a: [number, number, number]; b: [number, number, number] };
+}
+
 export interface ExactFaceHit {
   /** World-space point on the exact surface and its outward unit normal. */
   point: [number, number, number];

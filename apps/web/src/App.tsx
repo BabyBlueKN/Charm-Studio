@@ -14,6 +14,8 @@ import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
 import { PrintingDialog } from './ui/PrintingDialog';
 import { ExportDialog } from './ui/ExportDialog';
+import { SketchDialog } from './sketch/SketchDialog';
+import { MeasurePanel } from './ui/MeasurePanel';
 import * as P from './printing/printing';
 
 export function App() {
@@ -84,6 +86,8 @@ export function App() {
       <TextEditorDialog />
       <PrintingDialog />
       <ExportDialog />
+      <SketchDialog />
+      <MeasurePanel />
       <RecoveryDialog />
     </div>
   );

@@ -6,6 +6,7 @@ import { usePrinting } from '../printing/printing';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
+import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -42,6 +43,7 @@ export function Inspector() {
         </div>
         <ColorRow ids={selection} current={project.nodes[selection[0]!]?.color ?? '#4f8cff'} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
         {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} />}
+        {selection.length === 2 && <MeasureSection count={2} />}
         <p className="hint">Use Align in the toolbar to line objects up. The last selected object is the reference for "align to reference".</p>
       </section>
     );
@@ -90,6 +92,12 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
                   ? 'Stamp handle'
                   : n.kind === 'text'
                     ? '3D text'
+                  : n.kind === 'sketch'
+                    ? n.operation.kind === 'revolve' ? 'Revolved sketch' : 'Extruded sketch'
+                  : n.kind === 'loft'
+                    ? 'Loft'
+                  : n.kind === 'sweep'
+                    ? 'Sweep'
                   : n.op === 'intersect' ? 'Intersection group' : 'Group'}
         {locked && <span className="tag">{n.locked ? 'locked' : 'locked by group'}</span>}
       </h2>
@@ -119,6 +127,10 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} />}
       {n.kind === 'handle' && <HandleSection n={n} locked={locked} />}
       {n.kind === 'text' && <TextSection n={n} locked={locked} />}
+      {n.kind === 'sketch' && <SketchSection n={n} locked={locked} />}
+      {n.kind === 'loft' && <LoftSection n={n} locked={locked} />}
+      {n.kind === 'sweep' && <SweepSection n={n} locked={locked} />}
+      <HistorySection n={n} locked={locked} />
 
       {n.kind === 'primitive' && (
         <fieldset className="section">
@@ -236,6 +248,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         )}
       </fieldset>
 
+      {n.parentId === null && <MeasureSection count={1} />}
       <ColorRow ids={[n.id]} current={n.color} disabled={locked} />
       {n.parentId === null && <FilamentRow ids={[n.id]} disabled={locked} />}
     </section>

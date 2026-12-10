@@ -3,6 +3,30 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## Phase 8 (2026-12-10)
+
+### Automated tests
+- `npm test`: 35 files, 324 tests passed. New: sketch solver and profiles (15: dimensioned rectangle solved exactly and fully constrained; free degrees of freedom counted and free geometry kept in place; dimension change followed; conflicts named and refused; redundant constraints found; circle tangent to both sides of a 60° wedge at distance 10 from the apex; drag holding constraints; invalid sketches and the size limit refused; 100 rectangles in < 2 s; exact areas of a rectangle with a hole, a slot and nested islands; open lines, branches, overlaps and construction geometry; coincident joins), document schema 7 (5: migration, sketch/loft/sweep round trip and undo, invalid values refused, feature history edit/suppress/reorder/delete with undo, malformed feature lists in files refused), kernel geometry (15, all against closed-form values: plate with a round hole, symmetric extrusion, drafted square and cylinder frustums and a drafted plate with a hole, revolved tube full and quarter turn, open and axis-crossing sketches refused, ruled lofts circle→circle and square→square, sweeps along a line and a quarter arc, fillet of vertical edges, chamfer of top edges only, shells open and closed, linear and circular patterns, features in order with suppression, a fillet too large reported by feature number, evaluator geometry keys with features and suppression, exact properties and minimum distance).
+- `npx playwright test` (Edge): 26 passed, 1 skipped (perf, PERF=1 only). New (3): draw a rectangle in the sketch editor, fix a corner, dimension an edge to 42.5 mm, a conflicting constraint refused with a message, extrude 7.5 mm (exact 42.5 × 20 × 7.5 mm, volume exact), 3° draft from the properties panel (frustum volume); box with fillet, pattern, suppress, reorder, a too-large fillet reported and undone, save and reopen keeps the history, delete; default ruled loft and a revolved tube from the dialog (exact volumes), minimum distance 25 mm between them, and the ruler tool between two opposite faces (180°, 30 mm along the normal).
+- Typecheck clean. Production build OK (main bundle 1.21 MB, 338 kB gzip; the sketch editor is part of it). No lint script, so lint was not run.
+- Checked by hand in the browser: a default loft added from the dialog (30 × 30 × 20 mm, 10.5 cm³ shown), then Modify → Shell; the history panel shows the step and the part updates.
+
+### Independent validation
+- FreeCAD (STEP) and trimesh (STL) on 11 Phase 8 parts exported through the app's export path, against closed-form volumes and bounds computed in the generator (not the kernel): plate with a hole (1000 − 25π)·7.5 mm³; 5° drafted square and cylinder frustums; revolved tube π(10² − 8²)·30; lofted cone; quarter torus sweep π·3²·(π·20/2); fillet r2 on vertical edges 8000 − 4(4 − π)·20; chamfer 1 mm on top edges 8000 − 40 + 4/3; shell 2 mm open top 3392; overlapping linear pattern 20000; circular pattern cross 432: 22/22 passed (volume to 1e-5 relative for STEP and planar STL, 1e-3 for curved STL; bounds to 0.01 mm; one valid closed solid each).
+- `npm run validate` in full: fixtures 75/75, catalog 45/45, Bambu Studio export round trip (6 files load and slice) and the independent comparison 84/84.
+- Not independent: the code was written and reviewed by the same agent (self-review). The FreeCAD checks and closed-form expectations are the independent part.
+
+### Performance (Node, same machine)
+| Operation | Time |
+|---|---|
+| Solve 1 / 10 / 25 / 50 rectangles (5 to 250 constraints) | 0.2 / 2.4 / 4.9 / 13.4 ms |
+| Drag a point in 50 rectangles | 20.9 ms per step |
+| Solve at the limit (600 points, 750 constraints) | 258 ms |
+| Extrude plate with hole / revolve tube / loft / sweep | 1.1 / 0.9 / 1.5 / 1.1 ms |
+| Plate with hole with 3° draft (ruled-loft path) | 23.4 ms |
+| Fillet all 12 box edges / shell | 23.7 / 9.2 ms |
+| Linear pattern of 20 cylinders / circular pattern of 12 overlapping bars | 90.5 / 175.5 ms |
+
 ## Phase 7 (2026-12-10)
 
 ### Automated tests

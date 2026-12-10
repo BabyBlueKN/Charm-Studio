@@ -298,3 +298,44 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .plan-dimensional td:nth-child(3) { color: #b7791f; }
 .modal-head h2 { font-size: 15px; margin: 0; font-weight: 600; }
 .plan-table th { white-space: nowrap; }
+
+/* ---- Sketch editor (Phase 8) */
+.sketch-editor { display: flex; flex-direction: column; gap: 6px; }
+.sketch-tools { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.sketch-tools .btn.on { background: #2563eb; color: #fff; border-color: #2563eb; }
+.sketch-tools .btn.small { padding: 2px 8px; font-size: 12px; }
+.sketch-sep { width: 1px; height: 22px; background: #d6dbe4; margin: 0 4px; }
+.sketch-canvas { width: 100%; height: 380px; background: #fbfcfe; border: 1px solid #d6dbe4; border-radius: 8px; cursor: crosshair; touch-action: none; outline: none; }
+.sketch-canvas.tool-select { cursor: default; }
+.sketch-canvas * { vector-effect: non-scaling-stroke; }
+.sketch-canvas .sk-grid { stroke: #e8ecf2; stroke-width: 1px; }
+.sketch-canvas .sk-axis { stroke: #b9c2d0; stroke-width: 1px; }
+.sketch-canvas .sk-revolve-axis { stroke: #db2777; stroke-width: 1.5px; stroke-dasharray: 6 4; }
+.sketch-canvas .sk-fill { fill: rgba(37, 99, 235, 0.10); stroke: none; }
+.sketch-canvas .sk-ent { stroke: #1f2937; stroke-width: 2px; fill: none; }
+.sketch-canvas .sk-ent.construction { stroke: #94a3b8; stroke-dasharray: 5 4; }
+.sketch-canvas .sk-ent.sel { stroke: #2563eb; stroke-width: 3px; }
+.sketch-canvas .sk-pt { fill: #fff; stroke: #1f2937; stroke-width: 1.5px; }
+.sketch-canvas .sk-pt.sel, .sketch-canvas .sk-pt.pending { fill: #2563eb; stroke: #2563eb; }
+.sketch-canvas .sk-preview { stroke: #2563eb; stroke-width: 1.5px; stroke-dasharray: 4 3; fill: none; }
+.sketch-canvas .sk-cursor { fill: #2563eb; opacity: 0.6; }
+.sketch-status { margin: 0; font-size: 12px; }
+.sketch-status.ok { color: #166534; }
+.sketch-status.warn { color: #92400e; }
+.sketch-status.error { color: #b91c1c; }
+.constraint-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 160px; overflow: auto; font-size: 12px; }
+.constraint-list li { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
+.constraint-list li.sel { background: #eff6ff; }
+.constraint-list li.bad { background: #fef2f2; color: #b91c1c; }
+.constraint-list li .field { margin: 0; flex: 0 0 120px; }
+.sketch-layout { display: grid; grid-template-columns: 1fr 250px; gap: 14px; }
+.sketch-side fieldset { margin-bottom: 8px; }
+.tab-row { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+.tab-row .btn.on { background: #2563eb; color: #fff; border-color: #2563eb; }
+.feature-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.feature-item { border: 1px solid #e2e7ef; border-radius: 8px; padding: 6px 8px; }
+.feature-item.suppressed { opacity: 0.55; }
+.feature-head { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 12px; }
+.feature-head .grow { flex: 1; }
+.measure-panel { position: fixed; left: 300px; bottom: 44px; background: #fff; border: 1px solid #d6dbe4; border-radius: 10px; padding: 10px 12px; font-size: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.12); z-index: 5; min-width: 240px; }
+.measure-panel h3 { margin: 0 0 4px; font-size: 13px; }

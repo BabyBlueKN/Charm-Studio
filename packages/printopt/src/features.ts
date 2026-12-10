@@ -91,6 +91,11 @@ export function featuresOf(project: Project, node: SceneNode, heightMm: number):
   const notUpright = (role: ObjectFeatures['role'], kind: FeatureKind) =>
     whole(kind, 'structural', role, 'Turned away from its printing orientation, so its height ranges cannot be used; it prints with structural settings.');
 
+  // Features that change the height profile (a shell, a vertical pattern) invalidate the part's
+  // known height ranges; fillets, chamfers and flat patterns keep them.
+  if (node.features?.some((f) => !f.suppressed && (f.kind === 'shell' || (f.kind === 'linearPattern' && f.axis === 'z'))) && (node.kind === 'stamp' || node.kind === 'cutter' || node.kind === 'handle')) {
+    return whole('structural', 'structural', node.kind, 'Its feature history changes its height profile, so it prints with structural settings.');
+  }
   switch (node.kind) {
     case 'stamp': {
       if (!upright(node)) return notUpright('stamp', 'stamp-backing');

@@ -11,6 +11,7 @@
     "dependencies": {
         "@webcad/core": "*",
         "@webcad/defaults": "*",
+        "@webcad/sketch": "*",
         "immer": "^11.2.14"
     }
 }

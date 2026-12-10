@@ -5,7 +5,16 @@ import { ProjectStorage, type RecoveryInfo } from '@webcad/persistence';
 import type { GizmoMode, RenderMode, Viewport } from '@webcad/render';
 import { modelingDefaults } from '@webcad/defaults';
 
-export type Tool = 'select' | 'workplane' | 'placeOnFace';
+export type Tool = 'select' | 'workplane' | 'placeOnFace' | 'measure';
+
+/** Which advanced object the sketch dialog creates or edits (null id = a new one). */
+export type SketchDialogState = { kind: 'sketch' | 'loft' | 'sweep'; id: NodeId | null };
+
+/** Exact face-to-face measurement (Measure tool): picks so far and the result. */
+export interface MeasureState {
+  a: { point: [number, number, number]; normal: [number, number, number] } | null;
+  b: { point: [number, number, number]; normal: [number, number, number] } | null;
+}
 
 export interface Toast {
   id: number;
@@ -41,6 +50,8 @@ export interface AppState {
   textEditor: { id: NodeId | null } | null;
   recovery: RecoveryInfo | null;
   hoverId: NodeId | null;
+  sketchDialog: SketchDialogState | null;
+  measure: MeasureState;
 }
 
 /** Singletons that live outside React. */
@@ -76,6 +87,8 @@ export const useApp = create<AppState>(() => ({
   textEditor: null,
   recovery: null,
   hoverId: null,
+  sketchDialog: null,
+  measure: { a: null, b: null },
 }));
 
 let toastSeq = 0;

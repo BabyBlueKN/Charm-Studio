@@ -6,6 +6,7 @@ import { CURRENT_SCHEMA_VERSION } from './project';
 import { defaultBackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
 import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
+import { validateFeatures, validateLoftSections, validateSketchData, validateSketchOperation } from './features';
 
 export const FILE_FORMAT = 'web-cad-project';
 export const FILE_EXTENSION = '.wcad';
@@ -127,6 +128,9 @@ export const migrations: Record<number, Migration> = {
     const printing = raw.printing as Record<string, unknown> | undefined;
     return { ...raw, printing: printing ? { ...printing, optimisation: printing.optimisation ?? defaultOptimisation() } : printing, schemaVersion: 6 };
   },
+  // Schema 7: sketch, loft and sweep nodes and per-object feature lists (new, optional). Existing
+  // content is unchanged.
+  6: (raw) => ({ ...raw, schemaVersion: 7 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -163,6 +167,8 @@ export function validateProject(raw: unknown): Project {
     if (!isObj(t) || !isVec3(t.position) || !isVec3(t.rotation)) fail(`node ${id} transform invalid`);
     if (!Array.isArray(t.mirror) || t.mirror.length !== 3 || !t.mirror.every((b) => typeof b === 'boolean'))
       fail(`node ${id} mirror invalid`);
+    const ferr = validateFeatures(n.features);
+    if (ferr) fail(`node ${id}: ${ferr}`);
     if (n.kind === 'primitive') {
       if (!isStr(n.primitive, 40) || !(n.primitive in primitiveDefs)) fail(`node ${id} unknown primitive`);
       if (!isObj(n.params)) fail(`node ${id} params missing`);
@@ -191,6 +197,15 @@ export function validateProject(raw: unknown): Project {
       if (err) fail(`node ${id}: ${err}`);
     } else if (n.kind === 'handle') {
       const err = validateHandleSettings(n.settings);
+      if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'sketch') {
+      const err = validateSketchData(n.sketch) ?? validateSketchOperation(n.operation);
+      if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'loft') {
+      const err = validateLoftSections(n.sections, n.ruled);
+      if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'sweep') {
+      const err = validateSketchData(n.profile) ?? validateSketchData(n.path);
       if (err) fail(`node ${id}: ${err}`);
     } else if (n.kind === 'group') {
       if (n.op !== 'union' && n.op !== 'intersect') fail(`group ${id} op invalid`);

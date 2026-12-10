@@ -9,4 +9,6 @@ export * from './profile';
 export * from './stamp';
 export * from './text';
 export * from './printing';
+export * from './features';
+export { defaultFeature } from './featureCommands';
 export type { PlacementUpdates } from './printingCommands';

@@ -23,7 +23,12 @@ import {
   Focus,
   Type,
   Printer,
+  PenTool,
+  Ruler,
+  Wrench,
 } from 'lucide-react';
+import { FEATURE_LABELS, type FeatureKind } from '@webcad/document';
+import { openSketchDialog } from '../sketch/SketchDialog';
 import { isEffectivelyLocked, topLevelSelection, type Axis, type AlignMode } from '@webcad/document';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -87,6 +92,10 @@ export function Toolbar() {
   const resizable = useApp((s) => {
     const roots = topLevelSelection(s.project, s.selection);
     return roots.length === 1 && s.project.nodes[roots[0]!]?.kind === 'primitive' && !isEffectivelyLocked(s.project, roots[0]!);
+  });
+  const featureTarget = useApp((s) => {
+    const roots = topLevelSelection(s.project, s.selection);
+    return roots.length === 1 && !isEffectivelyLocked(s.project, roots[0]!);
   });
   // The viewport shows the Move gizmo when Resize does not apply; the buttons say so too.
   const effectiveMode = gizmoMode === 'scale' && has && !resizable ? 'translate' : gizmoMode;
@@ -188,6 +197,30 @@ export function Toolbar() {
         <Btn title="Drop to build plate (D)" onClick={() => void A.dropSelection()} disabled={!canEdit} testId="drop"><ArrowDownToLine size={18} /></Btn>
         <Btn title="Duplicate (Ctrl+D)" onClick={A.duplicateSelection} disabled={!canEdit}><Copy size={18} /></Btn>
         <Btn title="Delete (Del)" onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash size={18} /></Btn>
+      </div>
+
+      <div className="tb-group">
+        <Menu title="Sketch, loft and sweep" label={<span className="tb-text"><PenTool size={16} /> Sketch ▾</span>} testId="sketch-menu">
+          {(close) => (
+            <>
+              <button type="button" className="menu-btn" data-testid="new-sketch" onClick={() => { openSketchDialog('sketch'); close(); }}>New sketch (extrude or revolve)…</button>
+              <button type="button" className="menu-btn" data-testid="new-loft" onClick={() => { openSketchDialog('loft'); close(); }}>Loft through sections…</button>
+              <button type="button" className="menu-btn" data-testid="new-sweep" onClick={() => { openSketchDialog('sweep'); close(); }}>Sweep along a path…</button>
+              <div className="menu-note">Sketches sit on the current workplane.</div>
+            </>
+          )}
+        </Menu>
+        <Menu title="Modify the selected object" label={<span className="tb-text"><Wrench size={16} /> Modify ▾</span>} testId="modify-menu">
+          {(close) => (
+            <>
+              {(['fillet', 'chamfer', 'shell', 'linearPattern', 'circularPattern'] as FeatureKind[]).map((k) => (
+                <button key={k} type="button" className="menu-btn" disabled={!featureTarget} data-testid={`add-${k}`} onClick={() => { A.addFeature(k); close(); }}>{FEATURE_LABELS[k]}</button>
+              ))}
+              <div className="menu-note">{featureTarget ? 'Adds a step to the object’s feature history; edit it in the properties panel.' : 'Select one unlocked object first.'}</div>
+            </>
+          )}
+        </Menu>
+        <Btn title="Measure — click two faces for the exact distance and angle" onClick={() => { A.setTool(tool === 'measure' ? 'select' : 'measure'); useApp.setState({ measure: { a: null, b: null } }); }} active={tool === 'measure'} testId="measure-tool"><Ruler size={18} /></Btn>
       </div>
 
       <div className="tb-group">

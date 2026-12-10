@@ -3,7 +3,7 @@ import * as Comlink from 'comlink';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
 import { initOCCT } from './occt/init';
 import { Evaluator } from './occt/evaluator';
-import type { EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery } from './types';
+import type { EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
 
 const evaluator = new Evaluator();
 
@@ -31,6 +31,9 @@ const api = {
   },
   resolveFace(q: FaceQuery): Promise<ExactFaceHit | null> {
     return evaluator.resolveFace(q);
+  },
+  properties(q: PropertiesQuery): Promise<PropertiesResult> {
+    return evaluator.properties(q);
   },
   async exportStep(req: ExportRequest): Promise<Uint8Array> {
     const bytes = await evaluator.exportStep(req);

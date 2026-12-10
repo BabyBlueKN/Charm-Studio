@@ -1,4 +1,4 @@
-import { exportSTEP, getOC, measureVolume, type Shape3D } from 'replicad';
+import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, measureVolume, type Shape3D } from 'replicad';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@webcad/core';
 import { modelingDefaults } from '@webcad/defaults';
 import { transformToMatrix, type NodeId, type ProfileRegion, type SceneNode, type Transform } from '@webcad/document';
@@ -13,11 +13,14 @@ import {
   type FaceQuery,
   type MeshData,
   type NodeResult,
+  type PropertiesQuery,
+  type PropertiesResult,
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
 import { BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode } from './stampNodes';
 import type { Issue, PolyFace } from '@webcad/contours';
 import { polyMesh, polyVolume } from './meshFaces';
+import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';
 
 interface CacheEntry {
@@ -221,6 +224,12 @@ export class Evaluator {
       } else if (n.kind === 'text') {
         // The generated outlines define the geometry (the text settings only produced them).
         key = 't' + regionsHash(n.regions) + ':' + n.heightMm;
+      } else if (n.kind === 'sketch') {
+        key = 'k' + hashString(stableStringify({ s: n.sketch, o: n.operation }));
+      } else if (n.kind === 'loft') {
+        key = 'l' + hashString(stableStringify({ s: n.sections, r: n.ruled }));
+      } else if (n.kind === 'sweep') {
+        key = 'w' + hashString(stableStringify({ p: n.profile, q: n.path }));
       } else {
         const parts = n.childIds
           .map((c) => {
@@ -233,6 +242,8 @@ export class Evaluator {
         key = 'g' + hashString(stableStringify({ op: n.op, c: parts }));
       }
     }
+    // The feature history is part of the geometry (suppressed features are not).
+    if (key && n && hasActiveFeatures(n.features)) key += '|f' + hashString(stableStringify(n.features!.filter((f) => !f.suppressed).map(({ id: _id, ...f }) => f)));
     memo.set(id, key);
     return key;
   }
@@ -268,6 +279,12 @@ export class Evaluator {
         extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces } : {}) };
         // Exact: the solid is exactly these planar faces.
         if (b.faces) knownVolume = polyVolume(b.faces);
+      } else if (n.kind === 'sketch') {
+        shape = buildSketchSolid(n);
+      } else if (n.kind === 'loft') {
+        shape = buildLoft(n);
+      } else if (n.kind === 'sweep') {
+        shape = buildSweep(n);
       } else {
         // Every OCCT shape this group owns is in `owned` from the moment it exists until it is
         // handed on; `finally` frees whatever is left after a failure or cancellation.
@@ -311,6 +328,13 @@ export class Evaluator {
         } finally {
           for (const s of owned) safeDelete(s);
         }
+      }
+      if (hasActiveFeatures(n.features)) {
+        await cp();
+        // Features change the solid: the planar-face shortcut and its exact volume no longer apply.
+        shape = applyFeatures(shape, n.features);
+        knownVolume = null;
+        delete extra.faces;
       }
       try {
         const volume = knownVolume ?? measureVolume(shape);
@@ -557,6 +581,56 @@ export class Evaluator {
     const wp = mat4.transformPoint(world, best.point);
     const r = (x: number) => cleanNumber(x, 9);
     return { point: [r(wp[0]), r(wp[1]), r(wp[2])], normal: [r(wn[0]), r(wn[1]), r(wn[2])], correctionMm: best.d };
+  }
+
+  /**
+   * Exact mass properties of one or two placed top-level objects, and the minimum distance
+   * between two (OCCT BRepGProp / BRepExtrema on the B-rep, never the display mesh).
+   */
+  async properties(q: PropertiesQuery): Promise<PropertiesResult> {
+    if (q.ids.length < 1 || q.ids.length > 2) throw new Error('Pick one or two objects to measure.');
+    const shapes = await this.exportShapes({ nodes: q.nodes, rootIds: q.rootIds, only: q.ids });
+    try {
+      const r = (x: number) => cleanNumber(x, 9);
+      const objects = shapes.map(({ id, shape }) => {
+        const vp = measureShapeVolumeProperties(shape);
+        const sp = measureShapeSurfaceProperties(shape);
+        try {
+          const c = vp.centerOfMass;
+          return { id, volume: r(vp.volume), area: r(sp.area), centreOfMass: [r(c[0]), r(c[1]), r(c[2])] as [number, number, number] };
+        } finally {
+          vp.delete();
+          sp.delete();
+        }
+      });
+      const out: PropertiesResult = { objects };
+      if (shapes.length === 2) {
+        const oc = getOC();
+        const d = new oc.BRepExtrema_DistShapeShape();
+        try {
+          d.LoadS1(shapes[0]!.shape.wrapped as never);
+          d.LoadS2(shapes[1]!.shape.wrapped as never);
+          if (!d.Perform() || !d.IsDone() || d.NbSolution() < 1) throw new Error('The distance could not be measured.');
+          const p1 = d.PointOnShape1(1), p2 = d.PointOnShape2(1);
+          // Overlapping solids: BRepExtrema measures between boundaries; report 0 when they intersect.
+          const inter = shapes[0]!.shape.clone().intersect(shapes[1]!.shape.clone()) as Shape3D;
+          let overlap = 0;
+          try {
+            overlap = measureVolume(inter);
+          } finally {
+            safeDelete(inter);
+          }
+          out.distance = { mm: overlap > 1e-9 ? 0 : r(d.Value()), a: [r(p1.X()), r(p1.Y()), r(p1.Z())], b: [r(p2.X()), r(p2.Y()), r(p2.Z())] };
+          p1.delete();
+          p2.delete();
+        } finally {
+          d.delete();
+        }
+      }
+      return out;
+    } finally {
+      for (const s of shapes) safeDelete(s.shape);
+    }
   }
 
   /** STEP AP214 export of exact B-rep solids with names and colours. */

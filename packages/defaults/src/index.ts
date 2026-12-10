@@ -215,3 +215,20 @@ export const printOptDefaults = {
    */
   maxDetailResolutionMm: 0.004,
 } as const;
+
+/**
+ * Initial values of new modelling features (Phase 8). Shell walls default to 5 perimeters of a
+ * 0.4 mm line, like the tube primitive.
+ */
+export const featureDefaults = {
+  filletRadiusMm: 1,
+  chamferDistanceMm: 0.5,
+  shellThicknessMm: 2,
+  linearPattern: { count: 3, spacingMm: 25 },
+  circularPattern: { count: 6, angleDeg: 360 },
+  extrudeDepthMm: 10,
+  revolveAngleDeg: 360,
+  loftHeightMm: 20,
+  /** Point snapping radius in the sketch editor, screen pixels. */
+  sketchSnapPx: 8,
+} as const;

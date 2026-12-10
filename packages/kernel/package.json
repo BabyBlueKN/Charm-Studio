@@ -15,6 +15,7 @@
         "@webcad/defaults": "*",
         "@webcad/document": "*",
         "@webcad/io": "*",
+        "@webcad/sketch": "*",
         "comlink": "^4.4.2",
         "earcut": "^3.2.4",
         "replicad": "^1.2.2",

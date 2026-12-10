@@ -109,7 +109,7 @@ describe('printer, filaments and plates (schema 5)', () => {
 
 describe('print optimisation strategy (schema 6)', () => {
   it('defaults to Intelligent Cookie Cutter and migrates schema 5 projects to it', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(6);
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(6);
     expect(createProject().printing.optimisation).toEqual({ strategy: 'intelligent', custom: null });
     const raw = JSON.parse(serializeProject(createProject())) as { project: Record<string, unknown> };
     const v5 = structuredClone(raw.project);
