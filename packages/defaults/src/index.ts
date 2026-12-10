@@ -62,7 +62,9 @@ export const primitiveDefaults = {
 export const cookiePreviewDefaults = {
   doughThicknessMm: 6.0,
   imprintDepthMm: 1.5,
-  colour: '#d9a15b',
+  colour: '#e3b276',
+  /** Pressed areas and imprint walls: a dark baked brown, so the design stands out from the dough. */
+  imprintColour: '#5c3416',
   /** Gap between the cutter and its preview cookie on screen. */
   gapMm: 12,
 } as const;
@@ -205,6 +207,23 @@ export const backingDefaults = {
  * Artwork import and contour processing (Phase 2). See docs/GEOMETRY_SPECIFICATIONS.md §Contours.
  * Widths are physical sizes after scaling to the nominal footprint.
  */
+/** Raster tracing heuristics (not manufacturing dimensions). */
+export const rasterDefaults = {
+  /** Layered artwork (line art over coloured fills): when the dark side of the image splits again. */
+  layered: {
+    /** Otsu separation (0..1) of the dark side needed to call it two groups. */
+    minSeparation: 0.75,
+    /** Minimum difference of the two dark groups' mean luminance (0..255). */
+    minClassGap: 30,
+    /** Each group's minimum share of the dark pixels. */
+    minShare: 0.1,
+    /** Thin-line detection radius as a fraction of the image's longest side (lines up to about twice this wide are found). */
+    lineRadiusFraction: 0.02,
+    /** How much darker than its surroundings a mid-tone line must be (luminance 0..255). */
+    minLineContrast: 25,
+  },
+} as const;
+
 export const contourDefaults = {
   /** Longest side of the imported artwork's footprint (transparent margins ignored). */
   targetLongestMm: 65,

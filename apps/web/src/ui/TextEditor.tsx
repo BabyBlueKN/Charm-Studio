@@ -245,6 +245,42 @@ function TextEditor({ id }: { id: string | null }) {
           </div>
 
           <div className="import-controls">
+            {!id && (
+              <fieldset className="section">
+                <legend>Create</legend>
+                <label className="field">
+                  <span className="field-label">Make</span>
+                  <select value={create} onChange={(e) => setCreate(e.target.value as Create)} data-testid="text-create">
+                    <option value="deboss">Text stamp: debossing</option>
+                    <option value="emboss">Text stamp: embossing</option>
+                    <option value="text">3D text (extruded letters)</option>
+                  </select>
+                </label>
+                {create === 'text' ? (
+                  <NumberField label="Extrude" value={extrudeMm} unit="mm" min={0.1} max={1000} step={0.5} testId="text-extrude" onCommit={setExtrudeMm} />
+                ) : (
+                  <>
+                    <label className="field">
+                      <span className="field-label">Backing shape</span>
+                      <select value={shape} onChange={(e) => setShape(e.target.value as BackingSettings['shape'])} data-testid="text-backing-shape">
+                        {(Object.keys(BACKING_SHAPE_NAMES) as BackingSettings['shape'][]).filter((k) => k !== 'custom').map((k) => (
+                          <option key={k} value={k}>{BACKING_SHAPE_NAMES[k]}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="check"><input type="checkbox" checked={withCutter} onChange={(e) => setWithCutter(e.target.checked)} /> Cookie cutter around the backing</label>
+                    <label className="check"><input type="checkbox" checked={withHandle} onChange={(e) => setWithHandle(e.target.checked)} /> Handle</label>
+                    <p className="hint">The backing is sized to the text automatically; shape, size and sizing can be changed after adding.</p>
+                  </>
+                )}
+              </fieldset>
+            )}
+            {id && node?.kind === 'text' && (
+              <fieldset className="section">
+                <legend>Solid</legend>
+                <NumberField label="Extrude" value={extrudeMm} unit="mm" min={0.1} max={1000} step={0.5} testId="text-extrude" onCommit={setExtrudeMm} />
+              </fieldset>
+            )}
             <fieldset className="section">
               <legend>Font</legend>
               <FontPicker
@@ -330,42 +366,6 @@ function TextEditor({ id }: { id: string | null }) {
               </label>
               <p className="hint">Thickening adds material only where a stroke is too thin, keeps letters and counters apart, and is separate from Bold.</p>
             </fieldset>
-            {!id && (
-              <fieldset className="section">
-                <legend>Create</legend>
-                <label className="field">
-                  <span className="field-label">Make</span>
-                  <select value={create} onChange={(e) => setCreate(e.target.value as Create)} data-testid="text-create">
-                    <option value="deboss">Text stamp: debossing</option>
-                    <option value="emboss">Text stamp: embossing</option>
-                    <option value="text">3D text (extruded letters)</option>
-                  </select>
-                </label>
-                {create === 'text' ? (
-                  <NumberField label="Extrude" value={extrudeMm} unit="mm" min={0.1} max={1000} step={0.5} testId="text-extrude" onCommit={setExtrudeMm} />
-                ) : (
-                  <>
-                    <label className="field">
-                      <span className="field-label">Backing shape</span>
-                      <select value={shape} onChange={(e) => setShape(e.target.value as BackingSettings['shape'])} data-testid="text-backing-shape">
-                        {(Object.keys(BACKING_SHAPE_NAMES) as BackingSettings['shape'][]).filter((k) => k !== 'custom').map((k) => (
-                          <option key={k} value={k}>{BACKING_SHAPE_NAMES[k]}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="check"><input type="checkbox" checked={withCutter} onChange={(e) => setWithCutter(e.target.checked)} /> Cookie cutter around the backing</label>
-                    <label className="check"><input type="checkbox" checked={withHandle} onChange={(e) => setWithHandle(e.target.checked)} /> Handle</label>
-                    <p className="hint">The backing is sized to the text automatically; shape, size and sizing can be changed after adding.</p>
-                  </>
-                )}
-              </fieldset>
-            )}
-            {id && node?.kind === 'text' && (
-              <fieldset className="section">
-                <legend>Solid</legend>
-                <NumberField label="Extrude" value={extrudeMm} unit="mm" min={0.1} max={1000} step={0.5} testId="text-extrude" onCommit={setExtrudeMm} />
-              </fieldset>
-            )}
           </div>
         </div>
         <div className="modal-actions">

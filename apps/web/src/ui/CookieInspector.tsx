@@ -6,6 +6,7 @@ import { docStore, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
+import { Section } from './Section';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -37,8 +38,8 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
   const emboss = s.mode === 'emboss';
   return (
     <>
-      <fieldset className="section">
-        <legend>Stamp</legend>
+      <BackingSection n={n} result={result} locked={locked} />
+      <Section title="Stamp">
         <div className="segmented" role="radiogroup" aria-label="Stamp type">
           <button type="button" role="radio" aria-checked={!emboss} className={!emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-deboss" onClick={() => void set({ mode: 'deboss' })}>Debossing</button>
           <button type="button" role="radio" aria-checked={emboss} className={emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-emboss" onClick={() => void set({ mode: 'emboss' })}>Embossing</button>
@@ -72,10 +73,8 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
           {n.artwork.detail.length} detail region{n.artwork.detail.length === 1 ? '' : 's'}
           {n.artwork.source ? ` · from ${n.artwork.source.fileName}` : ''}. The {emboss ? 'engraving floors are' : 'raised tops are'} the artwork exactly; the draft{s.filletMm > 0 ? ' and fillet' : ''} widen{s.filletMm > 0 ? '' : 's'} it toward the {emboss ? 'stamp face' : 'backing'}.
         </p>
-      </fieldset>
-      <BackingSection n={n} result={result} locked={locked} />
-      <fieldset className="section">
-        <legend>Handle recess</legend>
+      </Section>
+      <Section title="Handle recess">
         <label className="check">
           <input type="checkbox" checked={s.recess.enabled} disabled={locked} onChange={(e) => void setRecess({ enabled: e.target.checked })} data-testid="recess-enabled" /> Recess for the detachable handle
         </label>
@@ -125,7 +124,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
             )}
           </>
         )}
-      </fieldset>
+      </Section>
     </>
   );
 }
@@ -139,8 +138,7 @@ export function CutterSection({ n, result, locked }: { n: CutterNode; result: No
     <NumberField label={label} value={s[key]} min={0} step={step} disabled={locked} testId={`cutter-${key}`} onCommit={set(key)} />
   );
   return (
-    <fieldset className="section">
-      <legend>Cutter</legend>
+    <Section title="Cutter">
       <p className="hint">
         Fits around{' '}
         {stamp ? (
@@ -168,7 +166,7 @@ export function CutterSection({ n, result, locked }: { n: CutterNode; result: No
       {result?.info?.clearanceMm !== undefined && (
         <p className="readout" data-testid="cutter-clearance-measured">Measured clearance to the stamp: {fmt(result.info.clearanceMm, 3)} mm</p>
       )}
-    </fieldset>
+    </Section>
   );
 }
 
@@ -226,8 +224,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
   );
   return (
     <>
-      <fieldset className="section">
-        <legend>Style</legend>
+      <Section title="Style">
         <div className="segmented" role="radiogroup" aria-label="Handle style">
           {(['fin', 'knob'] as const).map((st) => (
             <button key={st} type="button" role="radio" aria-checked={s.style === st} className={s.style === st ? 'on' : ''} disabled={locked} data-testid={`handle-style-${st}`} onClick={() => void commit({ style: st })}>
@@ -236,9 +233,8 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
           ))}
         </div>
         <p className="hint">{s.style === 'fin' ? 'A flat grip as deep as the base. It prints lying on its side, so it needs no supports.' : 'A round stem that widens to the grip at 45°, so it prints standing on its base without supports.'}</p>
-      </fieldset>
-      <fieldset className="section">
-        <legend>Mounting base</legend>
+      </Section>
+      <Section title="Mounting base">
         {f('Width', 'baseWidthMm', 0.1)}
         {f('Length', 'baseLengthMm', 0.1)}
         {f('Thickness', 'baseThicknessMm', 0.1)}
@@ -255,25 +251,23 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
             {hole('Entrance chamfer', 'entranceChamferMm')}
           </>
         )}
-      </fieldset>
+      </Section>
       {s.style === 'fin' ? (
-        <fieldset className="section">
-          <legend>Fin</legend>
+        <Section title="Fin">
           {fin('Thickness at the root', 'rootThicknessMm')}
           {fin('Thickness at the top', 'topThicknessMm')}
           {fin('Height', 'heightMm', 0.5)}
           {fin('Root fillet', 'rootFilletMm')}
           {fin('Top rounding', 'topRoundMm')}
-        </fieldset>
+        </Section>
       ) : (
-        <fieldset className="section">
-          <legend>Knob</legend>
+        <Section title="Knob">
           {f('Stem Ø', 'stemDiameterMm')}
           {f('Stem height', 'stemHeightMm')}
           {f('Grip Ø', 'gripDiameterMm')}
           {f('Grip height', 'gripHeightMm')}
           {f('Top rounding', 'topRoundMm')}
-        </fieldset>
+        </Section>
       )}
     </>
   );
@@ -291,8 +285,7 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
   const up = (v: number) => Math.ceil(v * 10) / 10;
   const shapes = (Object.keys(BACKING_SHAPE_NAMES) as BackingSettings['shape'][]).filter((k) => k !== 'custom' || profiles.length > 0 || b.shape === 'custom');
   return (
-    <fieldset className="section">
-      <legend>Backing shape</legend>
+    <Section title="Backing shape">
       <label className="field">
         <span className="field-label">Shape</span>
         <select
@@ -384,7 +377,7 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
           ? 'The backing follows the outside of the design; separate parts are joined into one piece.'
           : 'The design keeps its size and stays centred; it is never cut or scaled to fit the backing.'}
       </p>
-    </fieldset>
+    </Section>
   );
 }
 
@@ -392,8 +385,7 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
 export function TextSection({ n, locked }: { n: TextNode; locked: boolean }) {
   const t = n.text;
   return (
-    <fieldset className="section">
-      <legend>Text</legend>
+    <Section title="Text">
       <p className="readout text-quote" data-testid="text-node-content">“{t.content.length > 60 ? t.content.slice(0, 60) + '…' : t.content}”</p>
       <p className="readout">
         {t.fontName} · capitals {fmt(t.capHeightMm)} mm{t.curve.mode !== 'none' ? ` · ${t.curve.mode}` : ''}
@@ -404,6 +396,6 @@ export function TextSection({ n, locked }: { n: TextNode; locked: boolean }) {
         <p key={k} className={`issue issue-${x.severity}`}>{x.message}</p>
       ))}
       <p className="hint">The outlines are stored in the project, so it opens and exports even on a computer without this font.</p>
-    </fieldset>
+    </Section>
   );
 }

@@ -372,62 +372,6 @@ function ImportArtworkBody() {
             </div>
 
             <div className="import-controls">
-              {isPng && (
-                <fieldset className="section">
-                  <legend>Image</legend>
-                  <label className="field">
-                    <span className="field-label">Background</span>
-                    <select value={s.background} onChange={(e) => set('background', e.target.value as Settings['background'])} data-testid="import-background">
-                      <option value="auto">Automatic</option>
-                      <option value="alpha">Transparent pixels</option>
-                      <option value="colour">Border colour</option>
-                      <option value="none">Keep everything</option>
-                    </select>
-                  </label>
-                  <label className="check">
-                    <input type="checkbox" checked={s.autoThreshold} onChange={(e) => set('autoThreshold', e.target.checked)} /> Automatic threshold
-                    {result?.artwork.threshold != null && s.autoThreshold ? ` (${Math.round(result.artwork.threshold)})` : ''}
-                  </label>
-                  {!s.autoThreshold && (
-                    <label className="field">
-                      <span className="field-label">Threshold {s.threshold}</span>
-                      <input type="range" min={1} max={254} value={s.threshold} onChange={(e) => set('threshold', Number(e.target.value))} />
-                    </label>
-                  )}
-                  <label className="field">
-                    <span className="field-label">Smoothing {Math.round(s.smoothing * 100)} %</span>
-                    <input type="range" min={0} max={1} step={0.05} value={s.smoothing} onChange={(e) => set('smoothing', Number(e.target.value))} />
-                  </label>
-                </fieldset>
-              )}
-              <fieldset className="section">
-                <legend>Artwork</legend>
-                <label className="check">
-                  <input type="checkbox" checked={s.invert} onChange={(e) => set('invert', e.target.checked)} data-testid="import-invert" /> Invert (light lines on dark)
-                </label>
-                <NumberField label="Ignore specks under" value={s.noiseAreaMm2} unit="mm²" min={0} max={100} step={0.05} onCommit={(v) => set('noiseAreaMm2', v)} />
-                <label className="field">
-                  <span className="field-label">Use</span>
-                  <select value={s.use} onChange={(e) => set('use', e.target.value as Use)} data-testid="import-use">
-                    <option value="detail">Artwork lines and shapes</option>
-                    <option value="silhouette">Outer silhouette only</option>
-                  </select>
-                </label>
-              </fieldset>
-              <fieldset className="section">
-                <legend>Size</legend>
-                <label className="check">
-                  <input type="checkbox" checked={s.keepAspect} onChange={(e) => set('keepAspect', e.target.checked)} data-testid="import-keep-aspect" /> Keep proportions
-                </label>
-                {s.keepAspect ? (
-                  <NumberField label="Longest side" value={s.longestMm} unit="mm" min={1} max={2000} step={1} testId="import-longest" onCommit={(v) => set('longestMm', v)} />
-                ) : (
-                  <div className="xyz">
-                    <NumberField label="Width" value={s.widthMm} unit="mm" min={1} max={2000} step={1} onCommit={(v) => set('widthMm', v)} />
-                    <NumberField label="Height" value={s.heightMm} unit="mm" min={1} max={2000} step={1} onCommit={(v) => set('heightMm', v)} />
-                  </div>
-                )}
-              </fieldset>
               <fieldset className="section">
                 <legend>Create</legend>
                 <label className="field">
@@ -456,6 +400,64 @@ function ImportArtworkBody() {
                 )}
               </fieldset>
               <fieldset className="section">
+                <legend>Size</legend>
+                <label className="check">
+                  <input type="checkbox" checked={s.keepAspect} onChange={(e) => set('keepAspect', e.target.checked)} data-testid="import-keep-aspect" /> Keep proportions
+                </label>
+                {s.keepAspect ? (
+                  <NumberField label="Longest side" value={s.longestMm} unit="mm" min={1} max={2000} step={1} testId="import-longest" onCommit={(v) => set('longestMm', v)} />
+                ) : (
+                  <div className="xyz">
+                    <NumberField label="Width" value={s.widthMm} unit="mm" min={1} max={2000} step={1} onCommit={(v) => set('widthMm', v)} />
+                    <NumberField label="Height" value={s.heightMm} unit="mm" min={1} max={2000} step={1} onCommit={(v) => set('heightMm', v)} />
+                  </div>
+                )}
+              </fieldset>
+              {isPng && (
+                <fieldset className="section">
+                  <legend>Image</legend>
+                  <label className="field">
+                    <span className="field-label">Background</span>
+                    <select value={s.background} onChange={(e) => set('background', e.target.value as Settings['background'])} data-testid="import-background">
+                      <option value="auto">Automatic</option>
+                      <option value="alpha">Transparent pixels</option>
+                      <option value="colour">Border colour</option>
+                      <option value="none">Keep everything</option>
+                    </select>
+                  </label>
+                  <label className="check">
+                    <input type="checkbox" checked={s.autoThreshold} onChange={(e) => set('autoThreshold', e.target.checked)} /> Automatic threshold
+                    {result?.artwork.threshold != null && s.autoThreshold ? ` (${Math.round(result.artwork.threshold)})` : ''}
+                  </label>
+                  {!s.autoThreshold && (
+                    <label className="field">
+                      <span className="field-label">Threshold {s.threshold}</span>
+                      <input type="range" min={1} max={254} value={s.threshold} onChange={(e) => set('threshold', Number(e.target.value))} />
+                    </label>
+                  )}
+                  <label className="field">
+                    <span className="field-label">Smoothing {Math.round(s.smoothing * 100)} %</span>
+                    <input type="range" min={0} max={1} step={0.05} value={s.smoothing} onChange={(e) => set('smoothing', Number(e.target.value))} />
+                  </label>
+                </fieldset>
+              )}
+              <details className="more-options">
+                <summary>More options</summary>
+              <fieldset className="section">
+                <legend>Artwork</legend>
+                <label className="check">
+                  <input type="checkbox" checked={s.invert} onChange={(e) => set('invert', e.target.checked)} data-testid="import-invert" /> Invert (light lines on dark)
+                </label>
+                <NumberField label="Ignore specks under" value={s.noiseAreaMm2} unit="mm²" min={0} max={100} step={0.05} onCommit={(v) => set('noiseAreaMm2', v)} />
+                <label className="field">
+                  <span className="field-label">Use</span>
+                  <select value={s.use} onChange={(e) => set('use', e.target.value as Use)} data-testid="import-use">
+                    <option value="detail">Artwork lines and shapes</option>
+                    <option value="silhouette">Outer silhouette only</option>
+                  </select>
+                </label>
+              </fieldset>
+              <fieldset className="section">
                 <legend>Printability</legend>
                 <NumberField label="Minimum width" value={s.minFeatureWidthMm} unit="mm" min={0.1} max={20} step={0.1} testId="import-min-width" onCommit={(v) => set('minFeatureWidthMm', v)} />
                 <NumberField label="Minimum gap" value={s.minGapMm} unit="mm" min={0} max={20} step={0.1} onCommit={(v) => set('minGapMm', v)} />
@@ -465,6 +467,7 @@ function ImportArtworkBody() {
                 <NumberField label="Extra outline" value={s.extraOutlineMm} unit="mm" min={0} max={10} step={0.1} onCommit={(v) => set('extraOutlineMm', v)} />
                 <p className="hint">Thickening only adds material around thin parts and never merges separate shapes or fills counters. Parts that cannot reach the minimum are marked in red.</p>
               </fieldset>
+              </details>
             </div>
           </div>
         )}

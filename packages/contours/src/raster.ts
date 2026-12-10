@@ -6,6 +6,7 @@
  * - silhouette: everything that is not background (the artwork's footprint)
  * - detail: the dark "ink" inside the footprint (lines, letters, facial features)
  */
+import { rasterDefaults } from '@webcad/defaults';
 import type { Issue, Raster } from './types';
 
 export type BackgroundMode = 'auto' | 'alpha' | 'color' | 'none';
@@ -113,6 +114,67 @@ export function refineThreshold(hist: Float64Array, t0: number): number {
     t = nt;
   }
   return t;
+}
+
+/** Separable square min or max filter of radius r (van Herk/Gil–Werman would be O(1); a sliding deque is O(n) per pass too). */
+function rankFilter(src: Float32Array, w: number, h: number, r: number, max: boolean): Float32Array {
+  const tmp = new Float32Array(w * h);
+  const out = new Float32Array(w * h);
+  const better = max ? (a: number, b: number) => a >= b : (a: number, b: number) => a <= b;
+  const q = new Int32Array(Math.max(w, h));
+  const pass = (from: Float32Array, to: Float32Array, len: number, lines: number, at: (line: number, k: number) => number) => {
+    for (let line = 0; line < lines; line++) {
+      let head = 0, tail = 0;
+      // Window [k - r, k + r]; indices enter at k + r.
+      for (let k = -r; k < len; k++) {
+        const e = k + r;
+        if (e < len) {
+          const v = from[at(line, e)]!;
+          while (tail > head && better(v, from[at(line, q[tail - 1]!)]!)) tail--;
+          q[tail++] = e;
+        }
+        if (k < 0) continue;
+        while (q[head]! < k - r) head++;
+        to[at(line, k)] = from[at(line, q[head]!)]!;
+      }
+    }
+  };
+  pass(src, tmp, w, h, (y, x) => y * w + x);
+  pass(tmp, out, h, w, (x, y) => y * w + x);
+  return out;
+}
+
+/**
+ * Layered artwork (line art over coloured fills, e.g. a cartoon with brown horns): the dark side of
+ * the histogram splits again into the line art and the mid-tone fills. Returns the line-art
+ * threshold, or null for plain two-tone artwork.
+ */
+export function layeredInkThreshold(hist: Float64Array, t: number): number | null {
+  const sub = new Float64Array(256);
+  let total = 0;
+  for (let i = 0; i < Math.min(256, Math.floor(t)); i++) {
+    sub[i] = hist[i]!;
+    total += hist[i]!;
+  }
+  if (total === 0) return null;
+  const s = otsu(sub);
+  const td = refineThreshold(sub, s.t);
+  let w0 = 0, m0 = 0, w1 = 0, m1 = 0;
+  for (let i = 0; i < 256; i++) {
+    if (i < td) {
+      w0 += sub[i]!;
+      m0 += i * sub[i]!;
+    } else {
+      w1 += sub[i]!;
+      m1 += i * sub[i]!;
+    }
+  }
+  if (w0 === 0 || w1 === 0) return null;
+  m0 /= w0;
+  m1 /= w1;
+  const d = rasterDefaults.layered;
+  // Two well-separated dark groups, each a real share of the dark pixels (not anti-aliased fringes).
+  return s.separation >= d.minSeparation && m1 - m0 >= d.minClassGap && w0 / total >= d.minShare && w1 / total >= d.minShare ? td : null;
 }
 
 export function computeFields(img: Raster, o: RasterOptions): Fields {
@@ -240,7 +302,26 @@ export function computeFields(img: Raster, o: RasterOptions): Fields {
   let threshold = o.threshold ?? refineThreshold(hist, otsu(hist).t);
   const det = new Float32Array(n);
   let detIso: number;
-  if (singleColour) {
+  const lineArt = !singleColour && !o.invert && o.threshold === null ? layeredInkThreshold(hist, threshold) : null;
+  if (lineArt !== null) {
+    // Ink is the line art (darker than the line-art threshold), plus thin lines clearly darker than
+    // their surroundings among the mid tones (a black top-hat: e.g. ridges drawn on a brown horn).
+    // Large mid-tone fills stay flat, so they keep their outlines and inner lines instead of
+    // turning into solid blobs.
+    const d = rasterDefaults.layered;
+    const r = Math.max(2, Math.round(Math.max(w, h) * d.lineRadiusFraction));
+    const bgL = rankFilter(rankFilter(pl, w, h, r, true), w, h, r, false);
+    const contrast = d.minLineContrast;
+    for (let i = 0; i < n; i++) {
+      const L = pl[i]!;
+      const f1 = lineArt - L;
+      const f2 = Math.min(threshold - L, bgL[i]! - L - contrast);
+      det[i] = 128 + Math.max(f1, f2);
+    }
+    detIso = 128;
+    issues.push({ severity: 'info', code: 'layered', message: `Line art over coloured fills: the darkest lines (below ${Math.round(lineArt)}) and thin lines drawn on the fills are raised; large mid-tone fills stay flat. Set the threshold by hand to raise the fills too.` });
+    threshold = lineArt;
+  } else if (singleColour) {
     det.set(sil);
     detIso = silIso;
     threshold = o.threshold ?? 128;

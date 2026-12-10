@@ -2,6 +2,21 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [Unreleased] 1.1.1
+
+### Fixed
+- Name and text stamps could still run past the 60 s geometry limit and fail. Stamps and cutters are built from flat faces, and their exact solid is now built only when something needs it (export, measuring, grouping, features). The display, volume and bounds come straight from the faces, so evaluating "Happy Birthday Emma" in Bút Lụa now takes about 2 s in the browser, where building every solid used to take 13 s or more.
+- "Thicken" for script text took over 30 s on a long name. Thin strokes in the same word are now grown together, pockets sealed off by growth are filled as they appear, and later spacing checks search only near the last change. "Happy Birthday Emma" went from 32.6 s to 20.1 s (Node); short names take about 2 s.
+- Pictures with line art over coloured fills (a cartoon goat's brown horns and hooves) traced the fills as solid blobs. When the dark side of the picture splits into line art and mid-tone fills, the line art is raised, plus thin lines drawn on the fills (horn ridges, toe lines). Large fills stay flat. Plain black-on-white art is unchanged, and setting the threshold by hand restores the old behaviour.
+- New cookie sets (from the studio, a picture, text, a duplicate or a paste) were added beside the plate. They now move to the nearest free spot on a plate, in the same undo step as the add. If no plate has room, the unlocked parts are re-packed, adding plates when needed.
+
+### Changed
+- The cookie preview is on by default and sits in free space on the plate (it never covers a part). With no free space it waits just in front of the plate.
+- Cookie preview: the pressed areas and the imprint's walls are a dark baked brown, so the design stands out from the light dough.
+- Dialogs keep their title and action buttons in view while their content scrolls. Picture import and text open with "Create" (what to make, cutter and handle) at the top. The import dialog's fine-tuning options are under "More options".
+- Inspector sections fold away, and this browser remembers which are folded. A stamp's "Backing shape" now comes first.
+- The left panel keeps the object list visible below the Create panel, which scrolls on its own. Panels scale with the window width.
+
 ## [Unreleased] 1.1
 
 ### Added

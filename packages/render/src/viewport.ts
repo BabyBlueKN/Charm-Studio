@@ -55,6 +55,8 @@ export interface CookieView {
   thicknessMm: number;
   imprintDepthMm: number;
   colour: string;
+  /** Colour of the pressed areas and the imprint's walls (much darker than the dough, so the design reads clearly). */
+  imprintColour: string;
   /** World position of the outline's origin. */
   position: Vec3;
 }
@@ -478,7 +480,8 @@ export class Viewport {
       g.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose();
-        (m.material as THREE.Material | undefined)?.dispose();
+        const mats = m.material as THREE.Material | THREE.Material[] | undefined;
+        for (const x of Array.isArray(mats) ? mats : mats ? [mats] : []) x.dispose();
       });
     }
     this.cookieKeys = keep;
@@ -836,18 +839,21 @@ function buildCookie(c: CookieView): THREE.Group {
   const g = new THREE.Group();
   g.userData.cookie = c.id;
   const mat = new THREE.MeshStandardMaterial({ color: c.colour, roughness: 0.85, metalness: 0 });
+  const dark = new THREE.MeshStandardMaterial({ color: c.imprintColour, roughness: 0.9, metalness: 0 });
   const base = Math.max(0.5, c.thicknessMm - c.imprintDepthMm);
   const bevel = Math.min(1.2, base / 3);
   const slab = new THREE.ExtrudeGeometry(toShapes(c.outline), { depth: base - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelOffset: -bevel * 0.8, bevelSegments: 3, curveSegments: 4 });
   slab.translate(0, 0, bevel);
-  const slabMesh = new THREE.Mesh(slab, mat);
+  // Extrude groups: 0 = caps (the slab's top is the pressed floor: dark), 1 = sides (dough).
+  const slabMesh = new THREE.Mesh(slab, [dark, mat]);
   g.add(slabMesh);
   if (c.top.length) {
     const r = Math.min(0.4, c.imprintDepthMm / 3);
     // Starts r below the slab top so its lower rounding is hidden inside the slab.
     const top = new THREE.ExtrudeGeometry(toShapes(c.top), { depth: c.imprintDepthMm - r, bevelEnabled: true, bevelThickness: r, bevelSize: r * 0.7, bevelOffset: -r * 0.7, bevelSegments: 2, curveSegments: 4 });
     top.translate(0, 0, base);
-    g.add(new THREE.Mesh(top, mat));
+    // The raised dough's top is light; its walls (the imprint's edges) are dark.
+    g.add(new THREE.Mesh(top, [mat, dark]));
   }
   for (const m of g.children as THREE.Mesh[]) {
     m.castShadow = true;

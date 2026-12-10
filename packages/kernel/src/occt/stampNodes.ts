@@ -10,7 +10,10 @@ import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
 
 export interface NodeBuild {
-  shape: Shape3D;
+  /** Built now (handles), or on first use from `faces` (stamps, cutters: see makeShape). */
+  shape?: Shape3D;
+  /** Faceted parts: builds the exact B-rep from `faces` only when something needs it (export, measuring, groups, features). */
+  makeShape?: () => Shape3D;
   /** The planar faces the solid was built from (all solids, in shell order): display mesh and exact volume come from these. */
   faces?: PolyFace[];
   issues: Issue[];
@@ -82,7 +85,7 @@ export function buildStampNode(n: StampNode): NodeBuild {
     const ring = recessRing(r.recess, n.settings.recess.widthMm, n.settings.recess.lengthMm);
     info.recessWidthMm = Math.hypot(ring[1]![0] - ring[0]![0], ring[1]![1] - ring[0]![1]);
   }
-  return { shape: solidOf(r.solids), faces: r.solids.flatMap((x) => x.faces), issues: r.issues, info };
+  return { makeShape: () => solidOf(r.solids), faces: r.solids.flatMap((x) => x.faces), issues: r.issues, info };
 }
 
 export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>): NodeBuild {
@@ -91,7 +94,7 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
   const backing = stampBacking(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings));
   const r = silhouetteCutter(backing, n.settings);
   return {
-    shape: solidOf(r.solids),
+    makeShape: () => solidOf(r.solids),
     faces: r.solids.flatMap((x) => x.faces),
     issues: r.issues,
     info: { widthMm: r.sizeMm.width, depthMm: r.sizeMm.depth, heightMm: r.sizeMm.height, clearanceMm: r.clearanceMeasuredMm },

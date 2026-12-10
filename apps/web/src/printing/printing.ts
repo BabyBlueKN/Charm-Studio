@@ -8,6 +8,7 @@ import { newId } from '@webcad/core';
 import {
   arrange,
   makeRoom,
+  placeParts,
   checkFilament,
   checkPlacement,
   checkSetup,
@@ -395,7 +396,12 @@ async function settleAndMakeRoom(): Promise<void> {
       if (!p.rootIds.every((id) => !p.nodes[id]?.visible || results.has(id))) continue;
       const base = settled;
       settled = { project: p, results };
-      if (base && base.project !== p && lastChange === 'edit') makeRoomAfterEdit(base, p, results);
+      if (base?.project !== p && lastChange === 'edit') {
+        // No baseline yet (the first evaluation of a new, empty project): everything is new.
+        const added = p.rootIds.filter((id) => !base?.project.nodes[id]);
+        if (added.length) placeAdded(p, results, new Set(added));
+        else if (base) makeRoomAfterEdit(base, p, results);
+      }
     } while (recheck);
   } finally {
     checking = false;
@@ -445,6 +451,36 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
   if (run('Make room', () => commands.makeRoom(docStore, moves, plates)))
     toast(plates.length > p.printing.plates.length ? `The parts no longer fit on one plate; rearranged them over ${a.plateCount} plates.` : 'Rearranged the parts to make room.', 'info', 5000);
+}
+
+/**
+ * Newly added parts (a cookie set, a duplicate, an import) that landed off the plate or on top of
+ * other parts move to the nearest free spot on a plate, folded into the add's undo step. If no
+ * plate has room, every unlocked part is re-packed (adding plates as needed).
+ */
+function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: ReadonlySet<NodeId>): void {
+  const g = geometryFor(p, usePrinting.getState().catalog);
+  const parts = printedParts(p, results);
+  if (!parts.some((q) => added.has(q.id))) return;
+  const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
+  const fps: PartFootprint[] = parts.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex }));
+  const locked = new Set(parts.filter((q) => p.nodes[q.id]!.locked).map((q) => q.id));
+  const o = { spacingMm: printingDefaults.arrangeSpacingMm, edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: p.printing.plates.length };
+  const r = placeParts(g, fps, added, locked, o);
+  if (!r.noRoom.length) {
+    if (!r.moves.length) return;
+    const moves = r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
+    run('Place on the plate', () => commands.makeRoom(docStore, moves));
+    return;
+  }
+  const movable = fps.filter((f) => !locked.has(f.id));
+  const a = arrange(g, movable, fps.filter((f) => locked.has(f.id)), { ...o, maxPlates: printingDefaults.maxPlates });
+  if (a.tooLarge.length) toast(`Too large for this printer's plate: ${a.tooLarge.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
+  const plates = [...p.printing.plates];
+  for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
+  const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
+  if (moves.length && run('Place on the plate', () => commands.makeRoom(docStore, moves, plates)) && plates.length > p.printing.plates.length)
+    toast(`The parts no longer fit on one plate; arranged them over ${a.plateCount} plates.`, 'info', 5000);
 }
 
 /** Frame one plate in the viewport. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bambuCatalog as cat } from '../src/bambu';
 import { printerById } from '../src/catalog';
-import { arrange, checkPlacement, makeRoom, plateGeometry, plateIndexOf, plateRect, toPrinter, toWorld, usableArea, type PartFootprint, type Rect } from '../src/plates';
+import { arrange, checkPlacement, makeRoom, placeParts, plateGeometry, plateIndexOf, plateRect, toPrinter, toWorld, usableArea, type PartFootprint, type Rect } from '../src/plates';
 
 const fallback = { width: 256, depth: 256, height: 256 };
 const a1 = plateGeometry(printerById(cat, 'N2S')!, fallback, 0.2);
@@ -195,5 +195,45 @@ describe('make room after a part grows in place', () => {
     const r = makeRoom(a1, parts, new Set(['stamp']), new Set(), ro);
     expect(r.moves).toEqual([]);
     expect(r.noRoom).toEqual(['cutter']);
+  });
+});
+
+describe('placing newly added parts (1.1.1: new cookie sets landed off the plate)', () => {
+  const ro = { spacingMm: 5, edgeMarginMm: 2, plateCount: 1 };
+  const after = (parts: PartFootprint[], m: ReturnType<typeof placeParts>['moves']) =>
+    parts.map((p) => {
+      const mv = m.find((q) => q.id === p.id);
+      return { x0: p.min[0] + (mv?.dx ?? 0), y0: p.min[1] + (mv?.dy ?? 0), x1: p.max[0] + (mv?.dx ?? 0), y1: p.max[1] + (mv?.dy ?? 0) };
+    });
+
+  it('a set added beside the plate moves onto it, clear of the parts already there, which stay put', () => {
+    const plate = plateRect(a1, 0);
+    const parts = [part('old-stamp', 70, 70), part('old-cutter', 80, 80, 20, [-80, 0]), part('new-stamp', 70, 50, 7, [plate.x1 + 60, 0]), part('new-cutter', 80, 60, 20, [plate.x1 + 160, 0]), part('new-handle', 15, 15, 17, [plate.x1 + 240, 0])];
+    const r = placeParts(a1, parts, new Set(['new-stamp', 'new-cutter', 'new-handle']), new Set(), ro);
+    expect(r.noRoom).toEqual([]);
+    expect(r.moves.map((m) => m.id).sort()).toEqual(['new-cutter', 'new-handle', 'new-stamp']);
+    const rects = after(parts, r.moves);
+    const usable = usableArea(a1, [0]).area;
+    const [ux0, uy0] = toWorld(a1, 0, usable.x0 + 2, usable.y0 + 2);
+    const [ux1, uy1] = toWorld(a1, 0, usable.x1 - 2, usable.y1 - 2);
+    for (const q of rects) {
+      expect(q.x0).toBeGreaterThanOrEqual(ux0 - 1e-9);
+      expect(q.y0).toBeGreaterThanOrEqual(uy0 - 1e-9);
+      expect(q.x1).toBeLessThanOrEqual(ux1 + 1e-9);
+      expect(q.y1).toBeLessThanOrEqual(uy1 + 1e-9);
+    }
+    for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) expect(gapBetween(rects[i]!, rects[j]!)).toBeGreaterThanOrEqual(5 - 1e-9);
+  });
+
+  it('a new part already on a free spot of the plate is left where it is', () => {
+    const parts = [part('old', 50, 50), part('new', 30, 30, 5, [60, 60])];
+    expect(placeParts(a1, parts, new Set(['new']), new Set(), ro).moves).toEqual([]);
+  });
+
+  it('reports parts that fit nowhere, and leaves locked parts alone', () => {
+    const parts = [part('big', 240, 240), part('new', 60, 60, 5, [400, 0])];
+    const r = placeParts(a1, parts, new Set(['new']), new Set(), ro);
+    expect(r.noRoom).toEqual(['new']);
+    expect(placeParts(a1, [part('new', 60, 60, 5, [400, 0])], new Set(['new']), new Set(['new']), ro).moves).toEqual([]);
   });
 });

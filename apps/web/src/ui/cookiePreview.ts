@@ -4,11 +4,13 @@
  * them. Not a document node, so it is never saved, arranged or exported.
  */
 import { useEffect } from 'react';
-import { cookiePreviewDefaults } from '@webcad/defaults';
+import { placeParts, plateRect, type PartFootprint } from '@webcad/catalog';
+import { cookiePreviewDefaults, printingDefaults } from '@webcad/defaults';
 import type { NodeId, Project, StampNode } from '@webcad/document';
 import type { CookiePreviewRegions, NodeResult } from '@webcad/kernel/browser';
 import type { CookieView } from '@webcad/render';
 import { kernel, useApp, viewportRef } from '../state/app';
+import { geometryFor, usePrinting } from '../printing/printing';
 
 const cache = new WeakMap<StampNode, Map<number, Promise<CookiePreviewRegions>>>();
 /** Every edit makes a new stamp object (immutable document), so its identity is the version. */
@@ -50,6 +52,45 @@ function cutters(project: Project, results: ReadonlyMap<NodeId, NodeResult>) {
   return out;
 }
 
+/**
+ * Cookies go in free space on the plate (nearest to the spot in front of their cutter), never on
+ * top of a part. Display only: the parts themselves never move for a preview. With no free spot
+ * the cookie waits just in front of the plate, below its cutter.
+ */
+function placeOnPlate(project: Project, results: ReadonlyMap<NodeId, NodeResult>, list: { view: CookieView; ob: { x0: number; y0: number; x1: number; y1: number } }[]): void {
+  if (!list.length) return;
+  const g = geometryFor(project, usePrinting.getState().catalog);
+  const parts: PartFootprint[] = [];
+  for (const id of project.rootIds) {
+    const n = project.nodes[id];
+    const b = results.get(id)?.bounds;
+    if (n?.visible && b) parts.push({ id, min: [...b.min] as [number, number, number], max: [...b.max] as [number, number, number], extruders: [] });
+  }
+  const ids = new Set<string>();
+  for (const { view, ob } of list) {
+    const id = `cookie:${view.id}`;
+    ids.add(id);
+    const [px, py] = view.position;
+    parts.push({ id, min: [ob.x0 + px, ob.y0 + py, 0], max: [ob.x1 + px, ob.y1 + py, view.thicknessMm], extruders: [] });
+  }
+  const r = placeParts(g, parts, ids, new Set(), { spacingMm: printingDefaults.arrangeSpacingMm, edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: project.printing.plates.length });
+  for (const m of r.moves) {
+    const v = list.find((x) => `cookie:${x.view.id}` === m.id)!.view;
+    v.position = [v.position[0] + m.dx, v.position[1] + m.dy, v.position[2]];
+  }
+  // No room on any plate: in a row just in front of the plates (never over a part).
+  const front = plateRect(g, 0).y0 - cookiePreviewDefaults.gapMm;
+  let x = -Infinity;
+  const waiting = r.noRoom.map((id) => list.find((q) => `cookie:${q.view.id}` === id)!).sort((a, b) => a.view.position[0] + a.ob.x0 - (b.view.position[0] + b.ob.x0));
+  for (const c of waiting) {
+    const v = c.view, ob = c.ob;
+    const wantX = v.position[0];
+    const px = Math.max(wantX, x - ob.x0);
+    v.position = [px, front - ob.y1, v.position[2]];
+    x = px + ob.x1 + printingDefaults.arrangeSpacingMm;
+  }
+}
+
 export function useCookiePreview(): void {
   const on = useApp((s) => s.cookiePreview);
   const project = useApp((s) => s.project);
@@ -70,16 +111,19 @@ export function useCookiePreview(): void {
           const r = await regionsFor(c.stamp, c.clearanceMm);
           if (!r.outline.length) return null;
           const ob = boundsOf(r.outline);
-          // In front of the cutter (−Y), centred on it in X.
+          // In front of the cutter (−Y), centred on it in X; moved into free plate space below.
           const position: [number, number, number] = [(c.bounds.min[0] + c.bounds.max[0]) / 2 - (ob.x0 + ob.x1) / 2, c.bounds.min[1] - d.gapMm - ob.y1, 0];
-          const view: CookieView = { id: c.id, key: `${c.id}:${versionOf(c.stamp)}:${c.clearanceMm}`, outline: r.outline, top: r.top, thicknessMm: d.doughThicknessMm, imprintDepthMm: d.imprintDepthMm, colour: d.colour, position };
-          return view;
+          const view: CookieView = { id: c.id, key: `${c.id}:${versionOf(c.stamp)}:${c.clearanceMm}`, outline: r.outline, top: r.top, thicknessMm: d.doughThicknessMm, imprintDepthMm: d.imprintDepthMm, colour: d.colour, imprintColour: d.imprintColour, position };
+          return { view, ob };
         } catch {
           return null; // the stamp has an error; its cutter shows it
         }
       }),
-    ).then((views) => {
-      if (!stale) viewportRef.current?.setCookies(views.filter((v): v is CookieView => !!v));
+    ).then((found) => {
+      if (stale) return;
+      const list = found.filter((v): v is { view: CookieView; ob: ReturnType<typeof boundsOf> } => !!v);
+      placeOnPlate(project, results, list);
+      viewportRef.current?.setCookies(list.map((x) => x.view));
     });
     return () => {
       stale = true;

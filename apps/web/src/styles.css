@@ -440,3 +440,36 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .studio-svg .sp-cookie { fill: #f3dcb2; stroke: #c78b3c; stroke-width: 0.6; }
 .studio-svg .sp-border { fill: #c78b3c; }
 .studio-facts { margin-top: 4px; }
+
+/* ---------------------------------------------------------------- 1.1.1 refresh: nothing important below the fold */
+:root { --bg: #e8ecf2; --radius: 12px; --radius-sm: 8px; }
+.app { grid-template-columns: clamp(220px, 18vw, 264px) minmax(0, 1fr) clamp(272px, 22vw, 320px); }
+.toolbar { box-shadow: 0 1px 0 var(--border), 0 2px 8px rgba(16, 24, 40, 0.04); border-bottom: none; }
+
+/* Left: Create scrolls on its own at the top; Objects always keeps its share below. */
+.sidebar-left > .library { flex: 0 1 auto; min-height: 0; max-height: 62%; overflow-y: auto; }
+.sidebar-left > .tree { flex: 1 1 0; min-height: 140px; }
+.library-grid { grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 5px; }
+.library-item { padding: 7px 1px 6px; font-size: 10.5px; background: #fff; }
+.create-card { border-radius: var(--radius); }
+
+/* Inspector sections fold away (remembered per browser). */
+.section legend { padding: 0; width: 100%; }
+.section-toggle {
+  display: flex; align-items: center; gap: 6px; width: 100%; border: none; background: none; padding: 11px 0 7px; margin: 0;
+  font: inherit; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2); cursor: pointer; text-align: left;
+}
+.section-toggle:hover { color: var(--text); }
+.section-chevron { flex: none; transition: transform 0.15s ease; }
+.section.collapsed .section-chevron { transform: rotate(-90deg); }
+
+/* Dialogs: the title and the action buttons stay in view while the content scrolls. */
+.modal { padding: 0 22px; border-radius: 16px; }
+.modal > :last-child:not(.modal-actions) { margin-bottom: 20px; }
+.modal-head { position: sticky; top: 0; z-index: 3; background: #fff; padding: 16px 0 12px; margin-bottom: 6px; border-bottom: 1px solid var(--border); }
+.modal-actions { position: sticky; bottom: 0; z-index: 3; background: rgba(255, 255, 255, 0.97); padding: 12px 0 16px; margin-top: 14px; border-top: 1px solid var(--border); }
+.import-body > :first-child { position: sticky; top: 64px; align-self: start; }
+.more-options { margin-top: 12px; border-top: 1px solid var(--border); }
+.more-options > summary { cursor: pointer; padding: 11px 0 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2); list-style-position: inside; }
+.more-options > summary:hover { color: var(--text); }
+.import-controls .check, .studio-side .check { display: flex; }

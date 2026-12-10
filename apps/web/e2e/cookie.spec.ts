@@ -191,8 +191,7 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   const stampW = after[0]!.bounds!.max[0] - after[0]!.bounds!.min[0];
   expect(Math.abs(stampW - 90)).toBeLessThan(0.05); // the heart's sides are smooth: no flare rounding there
 
-  // Cookie preview: shown on demand, not a document node, not in the exported meshes.
-  await page.getByTestId('cookie-preview-toggle').click();
+  // Cookie preview: on by default (1.1.1), not a document node, not in the exported meshes.
   await expect(page.getByTestId('cookie-preview-toggle')).toHaveAttribute('aria-pressed', 'true');
   const cookies = await page.evaluate(async () => {
     const w = window as unknown as { __webcad: { viewport?: { cookieCount: () => number }; docStore: { project: { nodes: Record<string, unknown> } }; kernel: { exportMeshes: (p: unknown) => Promise<unknown[]> } } };
@@ -203,6 +202,7 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   expect(cookies).toEqual({ shown: 1, nodes: 3, exported: 3 });
   await page.screenshot({ path: 'test-results/studio-heart-cookie.png' });
   await page.getByTestId('cookie-preview-toggle').click();
+  await expect(page.getByTestId('cookie-preview-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect.poll(() => page.evaluate(() => (window as unknown as { __webcad: { viewport?: { cookieCount: () => number } } }).__webcad.viewport?.cookieCount())).toBe(0);
 });
 

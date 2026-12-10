@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countHoles, defaultContourOptions, marchingSquares, ringArea, totalArea, traceRaster, validateRegions, type ContourOptions } from '../src/index';
+import { computeFields } from '../src/raster';
 import { BLACK, BROWN, CLEAR, WHITE, box, disk, render, ring } from './fixtures';
 
 const opts = (o: Partial<ContourOptions> = {}): ContourOptions => ({ ...defaultContourOptions(), ...o });
@@ -144,5 +145,42 @@ describe('raster tracing with known geometry', () => {
 
   it('rejects an image above the pixel limit before doing any work', () => {
     expect(() => traceRaster({ width: 5000, height: 5000, data: new Uint8ClampedArray(4) }, opts())).toThrow(/megapixels/);
+  });
+});
+
+describe('layered artwork: line art over coloured fills (1.1.1: goat horns and hooves became blobs)', () => {
+  const CREAM: [number, number, number, number] = [250, 235, 215, 255];
+  const FILL: [number, number, number, number] = [171, 91, 41, 255]; // brown horn, luminance ≈ 106
+  const STRIPE: [number, number, number, number] = [112, 62, 30, 255]; // darker ridge on it, ≈ 70
+  const img = render(200, 200, CLEAR, [
+    { color: BLACK, inside: disk(100, 100, 92) },
+    { color: CREAM, inside: disk(100, 100, 86) },
+    { color: BLACK, inside: box(40, 40, 110, 110) },
+    { color: FILL, inside: box(44, 44, 106, 106) },
+    { color: STRIPE, inside: box(44, 70, 106, 76) },
+  ]);
+  const opts = { background: 'auto' as const, backgroundTolerance: 48, alphaThreshold: 128, threshold: null, invert: false };
+  const inkAt = (f: ReturnType<typeof computeFields>, x: number, y: number) => f.detail[y * f.width + x]! > f.detailIso;
+
+  it('raises the outlines and the thin ridge, and keeps the large brown fill flat', () => {
+    const f = computeFields(img, opts);
+    expect(f.issues.map((i) => i.code)).toContain('layered');
+    expect(inkAt(f, 100, 10)).toBe(true); // outer outline
+    expect(inkAt(f, 42, 60)).toBe(true); // the fill's own outline
+    expect(inkAt(f, 75, 73)).toBe(true); // the ridge drawn on the fill
+    expect(inkAt(f, 75, 55)).toBe(false); // the fill itself
+    expect(inkAt(f, 75, 95)).toBe(false);
+    expect(inkAt(f, 140, 140)).toBe(false); // cream
+  });
+
+  it('a threshold set by hand still raises the fill (the previous behaviour)', () => {
+    const f = computeFields(img, { ...opts, threshold: 150 });
+    expect(f.issues.map((i) => i.code)).not.toContain('layered');
+    expect(inkAt(f, 75, 55)).toBe(true);
+  });
+
+  it('plain black-on-white line art is not treated as layered', () => {
+    const plain = render(160, 160, WHITE, [{ color: BLACK, inside: ring(80, 80, 30, 60) }]);
+    expect(computeFields(plain, opts).issues.map((i) => i.code)).not.toContain('layered');
   });
 });

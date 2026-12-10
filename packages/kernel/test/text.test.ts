@@ -78,3 +78,30 @@ describe('text objects', () => {
     expect(id).toBeTruthy();
   }, 300_000);
 });
+
+describe('faceted parts build their exact solid only when needed (1.1.1 text-stamp timeouts)', () => {
+  it('a long script name evaluates from its planar faces; measuring builds the same solid', async () => {
+    const { s, ids } = textStamp('Happy Birthday Emma', {});
+    const ev = new Evaluator();
+    const req = () => ({ generation: ++gen, nodes: s.project.nodes, rootIds: s.project.rootIds, quality: 'quality' as const, knownMeshKeys: [] });
+    const r = await ev.evaluate(req());
+    for (const x of r.results) expect(x.error, x.id).toBeUndefined();
+    const st = r.results.find((x) => x.id === ids.stampId)!;
+    expect(st.mesh).toBeDefined();
+    // Not built yet: evaluation needs only the faces (display mesh, exact volume and bounds).
+    const entries = [...(ev as unknown as { shapes: { map: Map<string, { lazy?: { built: unknown } }> } }).shapes.map.values()];
+    const lazy = entries.filter((e) => e.lazy);
+    expect(lazy.length).toBe(2); // stamp and cutter
+    for (const e of lazy) expect(e.lazy!.built).toBeNull();
+    // The exact solid, built on demand, has exactly the volume computed from the faces.
+    const props = await ev.properties({ nodes: s.project.nodes, rootIds: s.project.rootIds, ids: [ids.stampId] });
+    expect(props.objects[0]!.volume).toBeCloseTo(st.volume!, 3);
+    // Rotated a quarter turn, the bounds from the transformed faces swap width and depth.
+    const w = st.bounds!.max[0] - st.bounds!.min[0], d = st.bounds!.max[1] - st.bounds!.min[1];
+    commands.setTransform(s, ids.stampId, { rotation: [0, 0, 90] });
+    const r2 = await ev.evaluate(req());
+    const b = r2.results.find((x) => x.id === ids.stampId)!.bounds!;
+    expect(b.max[0] - b.min[0]).toBeCloseTo(d, 6);
+    expect(b.max[1] - b.min[1]).toBeCloseTo(w, 6);
+  }, 300_000);
+});

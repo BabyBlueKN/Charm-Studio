@@ -168,10 +168,15 @@ Limitations (Phase 9): no true path tracing (no glass refraction through several
 | R11-UI-1 | Polished, modern UI; no icons over text | Screenshots at 1440 and 800 px wide; e2e suite | done: new header, tool rail, create panel and styles (self-reviewed in the browser; no independent design review) |
 | R11-PNG-1 | A custom PNG converts to a cookie cutter, easy to find | e2e (import, studio dough stamp) | done: Create panel, header "From picture", Studio; picture import can also make a stamp alone |
 | R11-PERF-1 | No 60 s timeouts on text stamps with follow-the-design backings; recover without a reload | Unit test (thin zigzag), e2e (stalled worker) | done |
-| R11-ARR-1 | Parts that grow do not overlap their neighbours on the plate | Unit tests (makeRoom), e2e (backing shape change) | done for edits; new sets are still placed beside the scene, not arranged |
+| R11-ARR-1 | Parts that grow do not overlap their neighbours on the plate | Unit tests (makeRoom), e2e (backing shape change) | done |
 | R11-COOKIE-1 | Cookie preview, excluded from export | e2e: shown, not a node, export unchanged | done (display only) |
 | R11-REC-1 | Follow-the-design backings make room for the handle socket | Unit tests (pad, C-shaped design) | done |
 | R11-V3-1 | Stamp socket and handle from the owner's V3 3MF | Unit tests, FreeCAD sections, Bambu slice | done; no physical print |
+| R111-PERF-1 | Name and text stamps never hit the geometry time limit; thickening script text is reasonably quick | Unit test (lazy exact solid, same volume and rotated bounds); browser timing | done |
+| R111-PNG-1 | Picture tracing keeps line art and inner lines of coloured fills (horns, hooves) | Unit tests (synthetic layered image); owner's goat picture in the browser | done |
+| R111-ARR-1 | New sets are placed on the plate automatically | Unit tests (placeParts); e2e | done |
+| R111-COOKIE-1 | Cookie preview on by default, inside the plate, imprint clearly darker than the dough | Browser check; e2e | done (display only) |
+| R111-UI-1 | Actions reachable without scrolling; more modern look | Screenshots; e2e | done: sticky dialog actions, create options first, folding inspector sections, object list always visible (self-reviewed) |
 | R11-STUDIO-1 | Cookie Cutter Studio features like the owner's reference tool (shapes, sliders with hints, preview, size summary), own design | e2e (heart with non-default sizes; cutter only; dough stamp) | done |
 
 ## Later phases (summary; detailed when each phase starts)

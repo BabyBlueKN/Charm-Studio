@@ -3,6 +3,23 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1.1: text-stamp speed, layered picture tracing, plate placement, cookie preview, UI (2026-12-10)
+
+| Check | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | clean |
+| `npm test` | 38 files, 372 tests pass. New tests: lazy exact solid (same volume, rotated bounds), 3 layered-tracing tests, 3 placement tests. A first run failed 1 test (a thickened teddy region drafted into an invalid solid) after I simplified the whole outline each step; that change was reverted |
+| `npm run test:e2e`, Edge 158 | full run: 36 passed, 2 failed, 2 skipped. Both failures came from intended changes: the preview is on by default, and "Use" moved under "More options". Both tests updated; rerun of cookie.spec and import.spec: all passed |
+| `npm run validate` | FreeCAD 77/77, catalog 45/45, Bambu Studio export 84/84 (real slicing) |
+| Text stamp "Happy Birthday Emma", Bút Lụa, browser | geometry evaluation 1.9 s (before: about 13 s; the exact solid is now built on demand) |
+| Thicken "Happy Birthday Emma" (Node) | 32.6 s → 20.1 s |
+| Export of that stamp (Node) | 6.1 s plain, 10.7 s thickened; within the 120 s export limit (unchanged path) |
+| Owner's goat PNG (browser) | horns trace as outlines with ridges, hooves as outlines with toe lines; set built and placed on the plate |
+| Plate placement (browser) | heart, star and goat sets all placed on one A1 plate, at least 5 mm apart; previews in free space or in front of the plate |
+| Chrome, WebKit, production build, physical print | not run |
+
+Self-review only (same agent); the visual changes were checked in screenshots, with no independent design review.
+
 ## 1.1: interface redesign, Cookie Cutter Studio, cookie preview (2026-12-10)
 
 | Check | Result |

@@ -34,6 +34,28 @@ interface CacheEntry {
   volume: number | null;
   /** Local bounds (exact) used to short-cut translations. */
   localBounds: Aabb | null;
+  /** Faceted parts: the exact solid is built from `faces` on first access of `shape`. */
+  lazy?: { make: () => Shape3D; built: Shape3D | null };
+}
+
+/** Whether the entry has (or can build) a solid, without building it. */
+const hasShape = (e: CacheEntry) => !!e.lazy || !!e.shape;
+/** Free an entry's OCCT shape; a lazy solid that was never built costs nothing. */
+const freeShape = (e: CacheEntry) => (e.lazy ? e.lazy.built?.delete() : e.shape?.delete());
+
+/** Exact bounds of planar faces (their vertices are the solid's extreme points). */
+function facesBounds(faces: readonly PolyFace[], m?: readonly number[]): Aabb {
+  const min: [number, number, number] = [Infinity, Infinity, Infinity], max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (const f of faces)
+    for (const p of f.outer) {
+      const q = m ? [m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!, m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!, m[2]! * p[0] + m[6]! * p[1] + m[10]! * p[2] + m[14]!] : p;
+      for (let k = 0; k < 3; k++) {
+        if (q[k]! < min[k]!) min[k] = q[k]!;
+        if (q[k]! > max[k]!) max[k] = q[k]!;
+      }
+    }
+  const r = (v: number) => cleanNumber(v, 6);
+  return { min: [r(min[0]), r(min[1]), r(min[2])], max: [r(max[0]), r(max[1]), r(max[2])] };
 }
 
 /** Small LRU that frees OCCT memory on eviction. */
@@ -53,11 +75,11 @@ class ShapeCache {
     while (this.map.size > this.max) {
       const [k, old] = this.map.entries().next().value as [string, CacheEntry];
       this.map.delete(k);
-      old.shape?.delete();
+      freeShape(old);
     }
   }
   clear(): void {
-    for (const v of this.map.values()) v.shape?.delete();
+    for (const v of this.map.values()) freeShape(v);
     this.map.clear();
   }
   get size(): number {
@@ -272,8 +294,9 @@ export class Evaluator {
     let entry: CacheEntry;
     let extra: Pick<CacheEntry, 'issues' | 'info' | 'faces'> = {};
     let knownVolume: number | null = null;
+    let lazyMake: (() => Shape3D) | null = null;
     try {
-      let shape: Shape3D;
+      let shape!: Shape3D;
       if (n.kind === 'primitive') {
         shape = buildPrimitive(n.primitive, n.params);
       } else if (n.kind === 'profile') {
@@ -284,7 +307,8 @@ export class Evaluator {
       } else if (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') {
         await cp();
         const b = n.kind === 'stamp' ? buildStampNode(n) : n.kind === 'cutter' ? buildCutterNode(n, nodes) : buildHandleNode(n.settings);
-        shape = b.shape;
+        if (b.shape) shape = b.shape;
+        else lazyMake = b.makeShape!;
         extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces } : {}) };
         // Exact: the solid is exactly these planar faces.
         if (b.faces) knownVolume = polyVolume(b.faces);
@@ -338,6 +362,24 @@ export class Evaluator {
           for (const s of owned) safeDelete(s);
         }
       }
+      if (lazyMake && hasActiveFeatures(n.features)) {
+        // Features need the solid now.
+        shape = lazyMake();
+        lazyMake = null;
+      }
+      if (lazyMake && extra.faces) {
+        // Planar-face parts: volume and bounds are exact from the faces; the B-rep waits until needed.
+        const make = lazyMake;
+        const lazy = { make, built: null as Shape3D | null };
+        entry = { shape: null, volume: knownVolume!, localBounds: facesBounds(extra.faces), ...extra, lazy };
+        Object.defineProperty(entry, 'shape', {
+          enumerable: true,
+          get: () => (lazy.built ??= lazy.make()),
+        });
+        stats.built++;
+        this.shapes.set(key, entry);
+        return entry;
+      }
       if (hasActiveFeatures(n.features)) {
         await cp();
         // Features change the solid: the planar-face shortcut and its exact volume no longer apply.
@@ -363,7 +405,7 @@ export class Evaluator {
 
   /** World bounds of a cached local shape under a chain of transforms (outermost first). */
   private worldBounds(key: string, entry: CacheEntry, chain: Transform[]): Aabb | null {
-    if (!entry.shape || !entry.localBounds) return null;
+    if (!hasShape(entry) || !entry.localBounds) return null;
     const nonTrivial = chain.filter((t) => !isIdentity(t));
     if (nonTrivial.every((t) => t.rotation.every((v) => v === 0) && !t.mirror.some(Boolean))) {
       // Pure translations: exact shift without touching OCCT.
@@ -374,7 +416,15 @@ export class Evaluator {
     const memoKey = key + '|' + stableStringify(nonTrivial);
     const hit = this.boundsMemo.get(memoKey);
     if (hit) return hit;
-    let s = entry.shape.clone() as Shape3D;
+    if (entry.faces) {
+      // Faceted parts: transform the vertices (exact) instead of building the solid.
+      let m = mat4.identity();
+      for (const t of chain) m = mat4.multiply(m, transformToMatrix(t));
+      const b = facesBounds(entry.faces, m);
+      this.boundsMemo.set(memoKey, b);
+      return b;
+    }
+    let s = entry.shape!.clone() as Shape3D;
     for (let i = chain.length - 1; i >= 0; i--) s = applyTransform(s, chain[i]!); // frees s on failure
     let b: Aabb;
     try {
@@ -425,7 +475,7 @@ export class Evaluator {
       const result: NodeResult = {
         id,
         geomKey: key,
-        meshKey: entry.shape ? `${key}:${req.quality}` : null,
+        meshKey: hasShape(entry) ? `${key}:${req.quality}` : null,
         bounds: this.worldBounds(key, entry, myChain),
         localBounds: entry.localBounds,
         volume: entry.volume,
@@ -433,11 +483,11 @@ export class Evaluator {
       if (entry.error) result.error = entry.error;
       if (entry.issues?.length) result.issues = entry.issues;
       if (entry.info) result.info = entry.info;
-      if (isRoot && entry.shape && result.meshKey) {
+      if (isRoot && hasShape(entry) && result.meshKey) {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
           const tess = displayTessellationFor(req.quality, entry.localBounds);
-          mesh = entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape, tess.tolerance, tess.angularTolerance);
+          mesh = entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance);
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
         }

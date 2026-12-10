@@ -81,7 +81,7 @@ export const useApp = create<AppState>(() => ({
   tool: 'select',
   gizmoMode: 'translate',
   renderMode: 'quality',
-  cookiePreview: false,
+  cookiePreview: true,
   kernelStatus: kernel.status,
   kernelError: null,
   results: new Map(),

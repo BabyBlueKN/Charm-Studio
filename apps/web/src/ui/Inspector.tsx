@@ -7,6 +7,7 @@ import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
+import { Section } from './Section';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -133,8 +134,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       <HistorySection n={n} locked={locked} />
 
       {n.kind === 'primitive' && (
-        <fieldset className="section">
-          <legend>Dimensions</legend>
+        <Section title="Dimensions">
           {primitiveDefs[n.primitive].params.map((d) => (
             <NumberField
               key={d.key}
@@ -150,12 +150,11 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
               onCommit={(v) => tryCommit(() => commands.setParams(docStore, n.id, { [d.key]: v }))}
             />
           ))}
-        </fieldset>
+        </Section>
       )}
 
       {n.kind === 'profile' && (
-        <fieldset className="section">
-          <legend>Outline</legend>
+        <Section title="Outline">
           {(() => {
             const fs = profileSize(n.regions, n.height);
             // Footprint fields scale both axes together so the artwork keeps its proportions.
@@ -186,19 +185,18 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
             {n.regions.length} region{n.regions.length === 1 ? '' : 's'}, {n.regions.reduce((k, g) => k + g.holes.length, 0)} hole(s)
             {n.source ? ` · from ${n.source.fileName}` : ''}. Width and depth keep the proportions; the resize gizmo can stretch one axis.
           </p>
-        </fieldset>
+        </Section>
       )}
 
       {n.kind === 'group' && (
-        <fieldset className="section">
-          <legend>Boolean</legend>
+        <Section title="Boolean">
           <div className="segmented">
             <button type="button" className={n.op === 'union' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setGroupOp(docStore, n.id, 'union'))}>Union</button>
             <button type="button" className={n.op === 'intersect' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setGroupOp(docStore, n.id, 'intersect'))}>Intersect</button>
           </div>
           <p className="hint">Solids are combined, then holes are subtracted. Children stay editable in the object list.</p>
           <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>Ungroup</button>
-        </fieldset>
+        </Section>
       )}
 
       <fieldset className="section">
@@ -209,8 +207,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
           ))}
         </div>
       </fieldset>
-      <fieldset className="section">
-        <legend>Rotation</legend>
+      <Section title="Rotation">
         <div className="xyz axes">
           {[0, 1, 2].map((a) => (
             <NumberField key={a} label={'XYZ'[a]!} value={t.rotation[a]!} unit="deg" disabled={locked} step={15} testId={`rot-${'xyz'[a]}`} onCommit={setRot(a)} />
@@ -234,10 +231,9 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
             </label>
           ))}
         </div>
-      </fieldset>
+      </Section>
 
-      <fieldset className="section">
-        <legend>Measured (exact B-rep)</legend>
+      <Section title="Measured (exact B-rep)">
         {size ? (
           <>
             <p className="readout" data-testid="measured-size">{fmt(size[0])} × {fmt(size[1])} × {fmt(size[2])} mm</p>
@@ -246,7 +242,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         ) : (
           <p className="readout dim">{kernelStatus === 'error' ? 'Exact geometry unavailable (kernel error)' : 'Computing…'}</p>
         )}
-      </fieldset>
+      </Section>
 
       {n.parentId === null && <MeasureSection count={1} />}
       <ColorRow ids={[n.id]} current={n.color} disabled={locked} />
@@ -257,15 +253,14 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
 
 function ColorRow({ ids, current, disabled }: { ids: NodeId[]; current: string; disabled?: boolean }) {
   return (
-    <fieldset className="section">
-      <legend>Colour</legend>
+    <Section title="Colour">
       <div className="swatches">
         {PALETTE.map((c) => (
           <button key={c} type="button" className={`swatch-btn ${c === current ? 'on' : ''}`} style={{ background: c }} aria-label={`Colour ${c}`} disabled={disabled} onClick={act(() => commands.setColor(docStore, ids, c))} />
         ))}
         <input type="color" aria-label="Custom colour" value={current} disabled={disabled} onChange={(e) => act(() => commands.setColor(docStore, ids, e.target.value))()} />
       </div>
-    </fieldset>
+    </Section>
   );
 }
 
@@ -276,8 +271,7 @@ function FilamentRow({ ids, disabled }: { ids: NodeId[]; disabled?: boolean }) {
   const values = new Set(ids.map((id) => project.nodes[id]?.filamentId ?? ''));
   const value = values.size === 1 ? [...values][0]! : 'mixed';
   return (
-    <fieldset className="section">
-      <legend>Filament</legend>
+    <Section title="Filament">
       {slots.length === 0 ? (
         <p className="hint">
           No filaments in this project yet.{' '}
@@ -295,7 +289,7 @@ function FilamentRow({ ids, disabled }: { ids: NodeId[]; disabled?: boolean }) {
           </select>
         </label>
       )}
-    </fieldset>
+    </Section>
   );
 }
 
@@ -310,20 +304,18 @@ function ProjectPanel() {
           ? 'Add a shape from the library, or drag one onto the build plate. Right-drag to orbit, middle-drag to pan, scroll to zoom.'
           : 'Select an object to edit its dimensions. Shift-click or drag a box to select several.'}
       </p>
-      <fieldset className="section">
-        <legend>Snapping</legend>
+      <Section title="Snapping">
         <label className="check">
           <input type="checkbox" checked={settings.snapEnabled} onChange={(e) => commands.setSettings(docStore, { snapEnabled: e.target.checked })} />
           Snap to grid
         </label>
         <NumberField label="Grid step" value={settings.snapMm} min={0.001} max={100} onCommit={(v) => tryCommit(() => commands.setSettings(docStore, { snapMm: v }))} />
         <NumberField label="Rotation step" value={settings.rotationSnapDeg} unit="deg" min={0.1} max={180} onCommit={(v) => tryCommit(() => commands.setSettings(docStore, { rotationSnapDeg: v }))} />
-      </fieldset>
-      <fieldset className="section">
-        <legend>Workplane</legend>
+      </Section>
+      <Section title="Workplane">
         <p className="readout">{settings.workplane ? 'Custom workplane active' : 'Build plate (Z = 0)'}</p>
         {settings.workplane && <button type="button" className="btn" onClick={A.resetWorkplane}>Reset to build plate</button>}
-      </fieldset>
+      </Section>
     </section>
   );
 }
