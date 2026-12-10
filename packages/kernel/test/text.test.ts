@@ -1,7 +1,6 @@
 /** Phase 4: text stamps (Bút Lụa) with every backing shape, and extruded text, as exact solids. */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { measureVolume } from 'replicad';
 import { commands, createProject, defaultBackingSettings, defaultTextSpec, DocumentStore, type BackingSettings } from '@webcad/document';
 import { loadFont, textArtwork } from '@webcad/typography';
 import { Evaluator } from '../src/occt/evaluator';

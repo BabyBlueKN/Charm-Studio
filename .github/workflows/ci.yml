@@ -1,0 +1,55 @@
+# Continuous integration: every push to main and every pull request is linted, type-checked,
+# unit-tested, built and tested in a browser. A tag v* additionally keeps the production build as
+# a downloadable artifact (deployment to a host is a manual step: docs/DEPLOYMENT.md).
+# Not run here: `npm run validate` (needs FreeCAD and Bambu Studio on the machine).
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Install Chromium for the browser tests
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Browser tests (development server)
+        run: npx playwright test --trace off
+        working-directory: apps/web
+        env:
+          PW_CHANNEL: chromium
+      - name: Smoke test of the production build (strict CSP)
+        run: npx playwright test -c playwright.preview.config.ts --trace off
+        working-directory: apps/web
+        env:
+          PW_CHANNEL: chromium
+      - name: Keep the production build
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-cad-${{ github.ref_name }}
+          path: apps/web/dist
+          retention-days: 90

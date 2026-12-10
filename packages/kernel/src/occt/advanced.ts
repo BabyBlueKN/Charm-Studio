@@ -106,7 +106,6 @@ function fuseAll(parts: Shape3D[]): Shape3D {
   }
 }
 
-const xy: Map3 = (p) => [p[0], p[1], 0];
 
 /** Sketch → solid: extrude (optionally drafted, optionally symmetric) or revolve about local Z. */
 export function buildSketchSolid(n: SketchNode): Shape3D {
@@ -216,7 +215,7 @@ function draftedByLoft(regions: SketchRegion[], z0: number, depth: number, draft
     }
   } catch (e) {
     freeAll(solids);
-    throw new Error(`The draft angle could not be applied to this sketch (${e instanceof Error ? e.message : String(e)}). Try a smaller angle.`);
+    throw new Error(`The draft angle could not be applied to this sketch (${e instanceof Error ? e.message : String(e)}). Try a smaller angle.`, { cause: e });
   }
   return fuseAll(solids);
 }
@@ -340,7 +339,7 @@ function applyOne(shape: Shape3D, f: Feature): Shape3D {
         const out = shape.shell(f.thicknessMm, (ff) => ff.inPlane('XY', z)) as Shape3D;
         return out;
       } catch (e) {
-        throw new Error(`A ${f.thicknessMm} mm shell does not fit this shape. Use thinner walls, or check that the ${f.open === 'none' ? 'object' : f.open + ' face'} is flat.`);
+        throw new Error(`A ${f.thicknessMm} mm shell does not fit this shape. Use thinner walls, or check that the ${f.open === 'none' ? 'object' : f.open + ' face'} is flat.`, { cause: e });
       }
     }
     case 'linearPattern': {
@@ -370,7 +369,7 @@ export function applyFeatures(shape: Shape3D, features: readonly Feature[] | und
     } catch (e) {
       s.delete();
       const msg = e instanceof Error ? e.message : String(e);
-      throw new Error(`Feature ${i + 1}: ${msg}`);
+      throw new Error(`Feature ${i + 1}: ${msg}`, { cause: e });
     }
   }
   return s;

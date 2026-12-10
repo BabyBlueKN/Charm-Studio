@@ -28,11 +28,20 @@ export function App() {
         // beginSession is idempotent (React StrictMode runs effects twice in development).
         const recovery = await storage.beginSession();
         if (cancelled) return;
+        // This tab's own snapshot (a reload) always comes back, even when another tab's crashed
+        // snapshot is offered for recovery: otherwise declining the offer would leave this tab
+        // empty and its next autosave would drop its own design.
+        const last = await storage.loadAutosave();
+        if (cancelled) return;
+        const own = last && last.sessionId === storage.sessionId && last.project.rootIds.length > 0 ? last : null;
+        if (own && docStore.revision === initialRevision) {
+          docStore.load(own.project);
+          void kernel.whenIdle().then(() => A.fitAll());
+        }
         if (recovery && recovery.project.rootIds.length > 0) {
           useApp.setState({ recovery });
-        } else {
-          // Reopen the last autosaved project, like a desktop app.
-          const last = await storage.loadAutosave();
+        } else if (!own) {
+          // Reopen the last autosaved project of a closed tab, like a desktop app.
           // Never replace work the user started while storage was loading.
           if (!last || cancelled || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return;
           // A closed tab's snapshot is copied into this tab before its original is removed.

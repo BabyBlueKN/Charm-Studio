@@ -20,7 +20,7 @@ const api = {
     try {
       f = loadFont(new Uint8Array(bytes));
     } catch (e) {
-      throw new Error(e instanceof FontError || e instanceof Error ? e.message : String(e));
+      throw new Error(e instanceof FontError || e instanceof Error ? e.message : String(e), { cause: e });
     }
     fonts.set(id, f);
     return { info: f.info, vietnameseGaps: vietnameseGaps(f) };

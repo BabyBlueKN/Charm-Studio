@@ -2,6 +2,26 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [0.10.0] Phase 10: production hardening (2026-12-10)
+
+### Added
+- `npm run lint` (ESLint) with module-boundary rules: a package can only import the packages it declares, only `render` and the app use Three.js, only the app uses React.
+- Browser matrix: `PW_BROWSERS=all npx playwright test` adds Chrome, Firefox and WebKit to Edge.
+- Tests for memory (GPU, JS and WebAssembly memory stay flat over repeated work), error recovery (kernel crash, broken and future project files, corrupt autosave) and accessibility (axe-core, WCAG 2.1 A/AA).
+- `npm run test:e2e:prod`: builds the app and runs a smoke test against the production build under its strict Content Security Policy.
+- GitHub Actions CI: lint, types, unit tests, build, browser tests and the production smoke test on every push and pull request; tags keep the build as an artifact.
+- `docs/DEPLOYMENT.md`, `docs/SECURITY_REVIEW.md`, `docs/RELEASE_CHECKLIST.md`; README brought up to date.
+
+### Changed
+- If the geometry kernel crashes, it restarts by itself and rebuilds the design (a message says so); before, it stayed in an error state until the page was reloaded.
+- The production build only connects to its own origin (the development server still allows hot reload).
+- Project, image and SVG files that are too large are refused before they are read into memory.
+- Accessibility: stronger text contrast for units and status text, menu and tree roles, and dialogs take keyboard focus when they open (Escape closes them right away) and give it back when they close.
+
+### Fixed
+- Reloading a tab while another tab's crashed autosave was waiting showed only the recovery offer: the tab's own design did not come back, and declining the offer could lose it. The tab's own design now always reopens, with the offer on top (found in WebKit; regression test added).
+- PNG import failed in browsers whose workers cannot draw images (WebKit builds without OffscreenCanvas in workers); the page now decodes the image there.
+
 ## [0.9.0] Phase 9: rendering (2026-12-10)
 
 ### Added

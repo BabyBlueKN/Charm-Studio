@@ -15,6 +15,7 @@ export function downloadBytes(bytes: Uint8Array, filename: string, mime = 'appli
 
 /** Make a safe file name from user text. */
 export function safeFileName(name: string, ext: string): string {
+  // eslint-disable-next-line no-control-regex -- control characters are not allowed in file names
   const base = name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').trim().slice(0, 100) || 'export';
   return base.endsWith(ext) ? base : base + ext;
 }

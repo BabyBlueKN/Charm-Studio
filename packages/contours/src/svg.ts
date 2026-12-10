@@ -686,7 +686,7 @@ export function importSvg(text: string, o: SvgOptions): SvgResult {
   const wAttr = svg.attrs.get('width'), hAttr = svg.attrs.get('height');
   const absolute = (v?: string) => v !== undefined && /\d\s*(mm|cm|in|pt|pc|px)?\s*$/.test(v) && !v.trim().endsWith('%');
   let rootM: M = I;
-  let physical = false;
+  let physical: boolean;
   let vbW = hasVb ? vb[2]! : length(wAttr, 0, 300);
   let vbH = hasVb ? vb[3]! : length(hAttr, 0, 150);
   if (hasVb) {

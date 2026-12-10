@@ -10,6 +10,7 @@ import { BAMBU_STUDIO_VERSION } from '@webcad/bambu3mf/version';
 import { STRATEGIES } from '@webcad/printopt';
 import { useApp } from '../state/app';
 import { checkProject, exportBambu, exportReport, loadCatalog, usePrinting } from '../printing/printing';
+import { dialogFocus } from './dialogFocus';
 
 export function ExportDialog() {
   const open = usePrinting((s) => s.exportOpen);
@@ -37,7 +38,7 @@ export function ExportDialog() {
   const errors = rep.issues.filter((i) => i.severity === 'error');
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal modal-wide" role="dialog" aria-label="Export for Bambu Studio" data-testid="export-dialog">
+      <div ref={dialogFocus} tabIndex={-1} aria-modal="true" className="modal modal-wide" role="dialog" aria-label="Export for Bambu Studio" data-testid="export-dialog">
         <div className="modal-head">
           <h2>Export for Bambu Studio</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>

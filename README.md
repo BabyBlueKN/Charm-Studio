@@ -1,16 +1,19 @@
 # Web CAD
 
 A local-first, browser-based CAD application for FDM 3D printing. Exact OpenCASCADE B-rep geometry
-runs in a Web Worker; the UI is React + Three.js. Planned studios: Cookie Cutter Studio, Text & Stamp
-Studio, and Bambu Studio-compatible 3MF export (see `docs/ROADMAP.md`).
+runs in a Web Worker; the UI is React + Three.js. It includes Cookie Cutter Studio (stamps, cutters
+and handles from artwork), Text & Stamp Studio (fonts, Vietnamese text, backing shapes), parametric
+sketches and features, a printer and filament catalog with print optimisation, Bambu Studio 3MF project
+export, and a photorealistic render mode.
 
-**Status:** Phase 1 (CAD foundation) is implemented. See `CHANGELOG.md` for what exists and
-`docs/TEST_RESULTS.md` for measured results and known limitations.
+**Status:** Phases 0–10 implemented (`docs/ROADMAP.md`). `CHANGELOG.md` lists what exists,
+`docs/TEST_RESULTS.md` the measured results and known limitations, `docs/RELEASE_CHECKLIST.md` the
+state of the 1.0 release.
 
 ## Requirements
 - Node.js 22 or newer (developed on 26.15)
-- A WebGL2 browser (Chrome, Edge, Firefox recent versions)
-- Python 3.11+ only for `npm run validate`
+- A WebGL 2 browser: tested in Microsoft Edge, Google Chrome and WebKit (see `docs/TEST_RESULTS.md`, Phase 10)
+- Python 3.11+, FreeCAD and Bambu Studio only for `npm run validate`
 
 ## Quick start
 ```powershell
@@ -23,11 +26,15 @@ Open http://localhost:5173. Projects autosave to the browser; use Save (Ctrl+S) 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Vite dev server |
-| `npm run build` / `npm run preview` | Production build and local preview |
+| `npm run build` / `npm run preview` | Production build (`apps/web/dist`) and local preview |
 | `npm test` | Unit and geometry tests (Vitest, real OCCT kernel) |
-| `npm run test:e2e` | Playwright end-to-end tests (uses the system Microsoft Edge; set `PW_CHANNEL` to change) |
-| `npm run validate` | Exports fixtures and checks them with an independent Python validator |
+| `npm run test:e2e` | Playwright end-to-end tests (system Microsoft Edge; `PW_CHANNEL` changes it, `PW_BROWSERS=all` adds Chrome, Firefox and WebKit) |
+| `npm run test:e2e:prod` | Builds, serves the build with the production CSP and runs the release smoke test |
+| `npm run validate` | Exports fixtures and checks them independently (FreeCAD, trimesh, real Bambu Studio slicing) |
 | `npm run typecheck` | TypeScript, strict |
+| `npm run lint` | ESLint, including the module-boundary rules of `docs/ARCHITECTURE.md` §3 |
+
+Deployment: `docs/DEPLOYMENT.md`. Security review: `docs/SECURITY_REVIEW.md`.
 
 ## Controls
 Right-drag orbits, middle-drag pans, wheel zooms to the cursor. Left-click selects, Shift adds,
@@ -36,20 +43,28 @@ all shortcuts.
 
 ## Layout
 ```
-apps/web            React UI, state, actions
-packages/core       math, ids, hashing (no dependencies)
-packages/defaults   every manufacturing and modelling default
-packages/document   scene model, commands, undo/redo, file format
-packages/kernel     OCCT worker, evaluator, exports
-packages/render     Three.js viewport
-packages/persistence IndexedDB autosave and recovery
-packages/io         STL read/write, downloads
-tools/validate      independent export validation (Python)
-docs/               specification, architecture, requirements, test results
+apps/web              React UI, state, actions, workers for artwork, text and export
+packages/core         math, ids, hashing (no dependencies)
+packages/defaults     every manufacturing and modelling default
+packages/document     scene model, commands, undo/redo, file format and migrations
+packages/sketch       2D sketches, constraint solver, profiles
+packages/kernel       OCCT worker, evaluator, exports, measurement
+packages/render       Three.js viewport, materials, photorealistic renderer
+packages/persistence  IndexedDB autosave and recovery
+packages/contours     image/SVG import, tracing, thickening, stamps and cutters (2D)
+packages/typography   fonts, shaping, text layout
+packages/catalog      Bambu printers, filaments and presets; plates
+packages/printopt     feature regions and print strategies
+packages/bambu3mf     Bambu Studio project export
+packages/io           STL read/write, downloads
+tools/                validation, catalog extraction, Bambu Studio checks
+docs/                 specification, architecture, requirements, test results
 ```
 
 Contributors and AI agents: read `AGENTS.md` first.
 
 ## Licences
 OpenCASCADE (via replicad-opencascadejs) is LGPL-2.1 with exception; see `THIRD_PARTY_LICENSES` and
-`docs/FONT_LICENSES.md`. No part made with this app is food-safe by virtue of its geometry.
+`docs/FONT_LICENSES.md`. The bundled Bambu Studio preset files are AGPL-3.0 data; whether distributing
+them needs AGPL treatment is an open question for the owner (`THIRD_PARTY_LICENSES`). No part made with
+this app is food-safe by virtue of its geometry.

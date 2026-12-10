@@ -146,6 +146,22 @@ Limitations (Phase 8): edges for fillets and chamfers are chosen by rule, not pi
 
 Limitations (Phase 9): no true path tracing (no glass refraction through several surfaces, no colour bleeding between parts); the adaptive resolution only helps on high-DPI screens (the test machine is at 100 %, so it did not trigger there); no level-of-detail switching while orbiting, because 500 objects stayed above 50 FPS; WebGPU not used.
 
+## Phase 10 — Production hardening
+
+| ID | Requirement (spec §19 Phase 10) | Verification | Status |
+|---|---|---|---|
+| P10-REG-1 | Comprehensive regression testing | Unit, e2e, independent validation, all in one run | done (TEST_RESULTS Phase 10) |
+| P10-BR-1 | Browser compatibility testing | e2e suite in Edge, Chrome and WebKit | done for Edge, Chrome, WebKit; Firefox could not be started on the test machine (Windows refused Playwright's Firefox build), so it is untested |
+| P10-PERF-1 | Performance profiling | Startup of the production build, frame rates, photorealistic sampling, memory | done |
+| P10-MEM-1 | Memory leak detection | `hardening.spec.ts`: GPU buffers, textures, shaders, JS heap and WASM heap over 6 rounds | done |
+| P10-REC-1 | Error recovery testing | Kernel crash, broken/future/foreign project files, corrupt autosave, crashed tab with reload | done; kernel crashes now recover automatically, and a reload keeps its own design when another tab crashed (bug fixed) |
+| P10-SEC-1 | Security review | `docs/SECURITY_REVIEW.md` | done (self-review) |
+| P10-A11Y-1 | Accessibility improvements | axe-core WCAG 2.1 A/AA on the main screen, menus and 8 dialogs | done: contrast, roles and dialog focus fixed; no violations remain in the scanned states |
+| P10-EXP-1 | Export compatibility testing | `npm run validate`: STL/STEP in FreeCAD and trimesh, 3MF in Bambu Studio | done |
+| P10-DOC-1 | Documentation | README, DEPLOYMENT, SECURITY_REVIEW, RELEASE_CHECKLIST, TEST_PLAN | done |
+| P10-DEP-1 | Deployment automation | GitHub Actions CI; production smoke test | done: CI on every push; deploying to a host stays a manual, owner-approved step |
+| P10-LINT-1 | Lint with module boundaries (ARCHITECTURE §3 says they are enforced) | `npm run lint` | done |
+
 ## Later phases (summary; detailed when each phase starts)
 
 | Phase | Scope (spec section) |

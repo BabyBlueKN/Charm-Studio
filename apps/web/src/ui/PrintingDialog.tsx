@@ -43,6 +43,7 @@ import {
 } from '../printing/printing';
 import { NumberField } from './NumberField';
 import { OptimiseTab } from './OptimiseTab';
+import { dialogFocus } from './dialogFocus';
 
 export function Issues({ list, testId }: { list: readonly CatalogIssue[]; testId?: string }) {
   if (!list.length) return null;
@@ -458,14 +459,15 @@ export function PrintingDialog() {
     void refreshLibrary();
   }, [tab]);
   // Escape closes the dialog wherever focus is (buttons that become disabled drop focus).
+  const open = !!tab;
   useEffect(() => {
-    if (!tab) return;
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') usePrinting.setState({ dialog: null });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [!tab]);
+  }, [open]);
   if (!tab) return null;
   const close = () => usePrinting.setState({ dialog: null });
   const tabs = [
@@ -476,7 +478,7 @@ export function PrintingDialog() {
   ] as const;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal modal-wide" role="dialog" aria-label="Printer and filaments" data-testid="printing-dialog" onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}>
+      <div ref={dialogFocus} tabIndex={-1} aria-modal="true" className="modal modal-wide" role="dialog" aria-label="Printer and filaments" data-testid="printing-dialog" onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}>
         <div className="modal-head">
           <div className="segmented" role="tablist">
             {tabs.map(([k, label]) => (

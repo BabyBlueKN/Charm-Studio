@@ -1,0 +1,13 @@
+import { defineConfig } from '@playwright/test';
+
+// Production build check: serves dist/ with `vite preview` (strict production CSP) and runs the
+// release smoke test. Build first: `npm run build`.
+export default defineConfig({
+  testDir: './e2e',
+  testMatch: 'smoke.spec.ts',
+  timeout: 180_000,
+  workers: 1,
+  reporter: [['list']],
+  use: { baseURL: 'http://localhost:4173', channel: process.env.PW_CHANNEL ?? 'msedge', viewport: { width: 1600, height: 900 }, acceptDownloads: true },
+  webServer: { command: 'npm run preview', url: 'http://localhost:4173', reuseExistingServer: false, timeout: 120_000 },
+});

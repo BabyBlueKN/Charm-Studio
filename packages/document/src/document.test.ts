@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aabb, mat4, type Aabb } from '@webcad/core';
+import { aabb, type Aabb } from '@webcad/core';
 import {
   CURRENT_SCHEMA_VERSION,
   commands,

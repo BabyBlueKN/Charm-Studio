@@ -45,6 +45,11 @@ export class KernelClient {
   lastError: string | null = null;
   onStatus: (s: KernelStatus) => void = () => {};
   onResult: (snap: KernelSnapshot) => void = () => {};
+  /** The worker crashed and was restarted automatically (the message is the worker's error). */
+  onCrash: (message: string) => void = () => {};
+  /** Last requested document state, re-evaluated after a crash. */
+  private lastRequest: { project: Project; quality: RenderQuality; generation: number } | null = null;
+  private crashedGeneration = -1;
 
   constructor(
     private readonly hangTimeoutMs = 60000,
@@ -58,7 +63,23 @@ export class KernelClient {
     const epoch = ++this.epoch;
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'geometry-kernel' });
     this.worker.addEventListener('error', (e) => {
-      if (epoch === this.epoch) this.fail(`Geometry worker error: ${e.message}`);
+      if (epoch !== this.epoch) return;
+      e.preventDefault();
+      // A crash (uncaught error, WASM abort) restarts the worker once and re-evaluates the current
+      // design; the document is the truth, so nothing is lost. A second crash on the same design
+      // is reported instead of looping.
+      const generation = this.lastRequest?.generation ?? -1;
+      if (this.crashedGeneration === generation) {
+        this.fail(`The geometry kernel stopped twice on this design (${e.message || 'worker error'}). Reload the page, then undo the last change.`);
+        return;
+      }
+      this.crashedGeneration = generation;
+      this.onCrash(e.message || 'worker error');
+      this.restart();
+      if (this.lastRequest) {
+        this.pending ??= this.lastRequest;
+        void this.pump();
+      }
     });
     this.api = Comlink.wrap<KernelWorkerApi>(this.worker);
     this.meshes.clear();
@@ -129,6 +150,7 @@ export class KernelClient {
   update(project: Project, quality: RenderQuality): void {
     const generation = ++this.generation;
     this.pending = { project, quality, generation };
+    this.lastRequest = this.pending;
     if (this.running) void this.api.supersede(generation).catch(() => {});
     void this.pump();
   }
@@ -251,6 +273,16 @@ export class KernelClient {
   /** Exact volume, area and centre of mass of one or two objects, and the distance between two. */
   properties(project: Project, ids: string[]): Promise<PropertiesResult> {
     return this.call('Measurement', (api) => api.properties({ nodes: project.nodes, rootIds: project.rootIds, ids }), 30000);
+  }
+
+  /** Worker cache sizes and WebAssembly heap size (memory checks). */
+  stats(): Promise<{ shapes: number; meshes: number; wasmHeapBytes: number }> {
+    return this.call('Kernel statistics', (api) => api.stats(), 10000);
+  }
+
+  /** Tests only: crash the worker as an uncaught error would. */
+  crashForTest(): Promise<void> {
+    return this.call('Crash test', (api) => api.crashForTest(), 10000);
   }
 
   dispose(): void {

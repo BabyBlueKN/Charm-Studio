@@ -16,7 +16,8 @@ export function SceneTree() {
       </h2>
       <div
         className="tree-body"
-        role="tree"
+        role={project.rootIds.length ? 'tree' : undefined}
+        aria-label={project.rootIds.length ? 'Objects' : undefined}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           const id = e.dataTransfer.getData('application/x-webcad-node');

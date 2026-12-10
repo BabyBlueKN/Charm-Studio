@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useApp } from '../state/app';
 import { recover } from '../state/actions';
+import { dialogFocus } from './dialogFocus';
 
 export function Toasts() {
   const toasts = useApp((s) => s.toasts);
@@ -43,7 +44,7 @@ export function HelpDialog() {
   const close = () => useApp.setState({ helpOpen: false });
   return (
     <div className="modal-backdrop" onClick={close}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="help-title" onClick={(e) => e.stopPropagation()}>
+      <div ref={dialogFocus} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-labelledby="help-title" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2 id="help-title">Help and shortcuts</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
@@ -77,7 +78,7 @@ export function RecoveryDialog() {
   if (!r) return null;
   return (
     <div className="modal-backdrop">
-      <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="rec-title">
+      <div ref={dialogFocus} tabIndex={-1} className="modal" role="alertdialog" aria-modal="true" aria-labelledby="rec-title">
         <h2 id="rec-title">Recover unsaved work?</h2>
         <p>
           The previous session ended unexpectedly. An autosave of <strong>{r.name}</strong> from{' '}

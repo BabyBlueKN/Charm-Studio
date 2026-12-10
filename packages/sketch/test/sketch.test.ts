@@ -62,7 +62,7 @@ describe('sketch solver', () => {
 
   it('handles circles, arcs, tangency, angles, parallel and perpendicular lines', () => {
     let s = emptySketch();
-    let a, b, c, d;
+    let a: string, b: string, c: string, d: string;
     ({ sketch: s, id: a } = addPoint(s, 0, 0));
     ({ sketch: s, id: b } = addPoint(s, 30, 3));
     ({ sketch: s, id: c } = addPoint(s, 2, 20));

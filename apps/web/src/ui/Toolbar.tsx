@@ -70,12 +70,17 @@ function Menu({ label, title, children, testId }: { label: React.ReactNode; titl
         {label}
       </button>
       {open && (
-        <div className="tb-dropdown" role="menu">
+        <div className="tb-dropdown" role="menu" ref={menuItems}>
           {children(() => setOpen(false))}
         </div>
       )}
     </div>
   );
+}
+
+/** Menu entries are plain buttons; give them menu item roles (radio items keep theirs). */
+function menuItems(el: HTMLDivElement | null): void {
+  el?.querySelectorAll('button:not([role])').forEach((b) => b.setAttribute('role', 'menuitem'));
 }
 
 const AXES: Axis[] = [0, 1, 2];

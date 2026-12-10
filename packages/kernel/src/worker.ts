@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import * as Comlink from 'comlink';
+import { getOC } from 'replicad';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
 import { initOCCT } from './occt/init';
 import { Evaluator } from './occt/evaluator';
@@ -42,8 +43,21 @@ const api = {
   reset(): void {
     evaluator.reset();
   },
-  stats(): { shapes: number; meshes: number } {
-    return evaluator.stats();
+  /** Cache sizes and the WebAssembly heap (bytes), for memory checks. */
+  stats(): { shapes: number; meshes: number; wasmHeapBytes: number } {
+    let wasmHeapBytes = 0;
+    try {
+      wasmHeapBytes = (getOC() as unknown as { wasmMemory?: WebAssembly.Memory }).wasmMemory?.buffer.byteLength ?? 0;
+    } catch {
+      /* not initialised yet */
+    }
+    return { ...evaluator.stats(), wasmHeapBytes };
+  },
+  /** Error-recovery tests: make the worker fail the way an uncaught error or a WASM abort does. */
+  crashForTest(): void {
+    setTimeout(() => {
+      throw new Error('Simulated kernel crash');
+    });
   },
 };
 

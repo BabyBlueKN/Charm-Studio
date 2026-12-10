@@ -147,6 +147,8 @@ export function ViewportPanel() {
       reach,
       active: Math.min(activePlate, project.printing.plates.length - 1),
     });
+    // Plates depend only on the printing setup, not on geometry edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.printing, catalog, activePlate]);
 
   // Gizmo placement follows the selection.

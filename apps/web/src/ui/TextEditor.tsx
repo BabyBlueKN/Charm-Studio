@@ -13,6 +13,7 @@ import * as A from '../state/actions';
 import { fonts, type FontEntry } from '../text/fonts';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
+import { dialogFocus } from './dialogFocus';
 
 type Create = 'text' | StampMode;
 
@@ -73,7 +74,7 @@ function FontPicker({ list, value, onPick, onImported, onRemoved }: { list: Font
   return (
     <div className="font-picker">
       <input className="text-input" type="search" placeholder="Search fonts" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} aria-label="Search fonts" data-testid="font-search" />
-      <ul className="font-list" role="listbox" aria-label="Fonts">
+      {shown.length > 0 && <ul className="font-list" role="listbox" aria-label="Fonts">
         {shown.map((f) => (
           <li key={f.id} role="option" aria-selected={f.id === value} className={f.id === value ? 'on' : ''} data-testid={`font-${f.id}`} onClick={() => onPick(f)}>
             <span className="font-sample" style={{ fontFamily: `${fonts().previewFamily(f.id)}, sans-serif` }}>{f.name} · Bánh quy</span>
@@ -95,8 +96,9 @@ function FontPicker({ list, value, onPick, onImported, onRemoved }: { list: Font
             </span>
           </li>
         ))}
-        {shown.length === 0 && <li className="hint">No font matches “{q}”.</li>}
-      </ul>
+      </ul>}
+      {/* Outside the listbox: a listbox may only contain options. */}
+      {shown.length === 0 && <p className="hint font-list-empty">{q ? `No font matches “${q}”.` : 'Loading fonts…'}</p>}
       <input ref={fileRef} type="file" accept=".ttf,.otf,font/ttf,font/otf" hidden data-testid="font-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
       <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()} data-testid="font-import">
         <Upload size={14} /> {busy ? 'Reading font…' : 'Import font (TTF or OTF)'}
@@ -184,7 +186,7 @@ function TextEditor({ id }: { id: string | null }) {
   const c = t.curve;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal modal-wide" role="dialog" aria-label={id ? 'Edit text' : 'Add text'} data-testid="text-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
+      <div ref={dialogFocus} tabIndex={-1} aria-modal="true" className="modal modal-wide" role="dialog" aria-label={id ? 'Edit text' : 'Add text'} data-testid="text-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
         <div className="modal-head">
           <h2>{id ? `Edit text · ${node?.name ?? ''}` : 'Add text'}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>

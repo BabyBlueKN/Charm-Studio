@@ -43,7 +43,7 @@ const photo = (page: Page) => page.evaluate(() => (window as unknown as W).__web
 async function analyse(page: Page, png: Buffer) {
   return page.evaluate(async (b64) => {
     const img = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], { type: 'image/png' }));
-    const c = new OffscreenCanvas(img.width, img.height);
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
     const g = c.getContext('2d')!;
     g.drawImage(img, 0, 0);
     const d = g.getImageData(0, 0, img.width, img.height).data;

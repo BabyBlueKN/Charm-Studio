@@ -1,8 +1,24 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+/**
+ * Production CSP: the development server needs WebSocket and localhost connections for hot
+ * reload; the built app connects to nothing but its own origin.
+ */
+function productionCsp(): Plugin {
+  return {
+    name: 'webcad-production-csp',
+    apply: 'build',
+    transformIndexHtml(html) {
+      const dev = "connect-src 'self' ws: http://localhost:*";
+      if (!html.includes(dev)) throw new Error('index.html CSP changed: update the production CSP plugin');
+      return html.replace(dev, "connect-src 'self'");
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), productionCsp()],
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   worker: { format: 'es' },

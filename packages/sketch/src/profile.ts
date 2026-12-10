@@ -245,7 +245,7 @@ export function regionArea(r: SketchRegion): number {
       if (s.kind === 'line') a += (s.from[0] * s.to[1] - s.to[0] * s.from[1]) / 2;
       else {
         const c = s.centre, rr = Math.hypot(s.from[0] - c[0], s.from[1] - c[1]);
-        let t0 = Math.atan2(s.from[1] - c[1], s.from[0] - c[0]);
+        const t0 = Math.atan2(s.from[1] - c[1], s.from[0] - c[0]);
         let t1 = Math.atan2(s.to[1] - c[1], s.to[0] - c[0]);
         if (s.ccw) while (t1 <= t0 + EPS) t1 += 2 * Math.PI;
         else while (t1 >= t0 - EPS) t1 -= 2 * Math.PI;

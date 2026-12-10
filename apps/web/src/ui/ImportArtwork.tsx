@@ -13,6 +13,7 @@ import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
+import { dialogFocus } from './dialogFocus';
 
 type View = 'before' | 'after' | 'both';
 type Use = 'detail' | 'silhouette';
@@ -261,7 +262,7 @@ function ImportArtworkBody() {
   const isPng = loaded?.kind === 'png';
   return (
     <div className="modal-backdrop" onClick={close}>
-      <div
+      <div ref={dialogFocus} tabIndex={-1}
         className="modal modal-wide"
         role="dialog"
         aria-modal="true"

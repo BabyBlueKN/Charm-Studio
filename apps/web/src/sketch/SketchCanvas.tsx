@@ -96,7 +96,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
     let bd = snapRadius();
     for (const p of s.points) {
       const d = Math.hypot(p.x - m[0], p.y - m[1]);
-      if (d <= bd) (bd = d), (best = [p.x, p.y]);
+      if (d <= bd) { bd = d; best = [p.x, p.y]; }
     }
     return best ?? [snapGrid(m[0]), snapGrid(m[1])];
   };
@@ -124,13 +124,13 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
     let bd = r;
     for (const p of s.points) {
       const d = Math.hypot(p.x - m[0], p.y - m[1]);
-      if (d <= bd) (bd = d), (best = p.id);
+      if (d <= bd) { bd = d; best = p.id; }
     }
     if (best) return best;
     bd = r;
     for (const e of s.entities) {
       const d = distanceToEntity(e, m, P);
-      if (d <= bd) (bd = d), (best = e.id);
+      if (d <= bd) { bd = d; best = e.id; }
     }
     return best;
   };

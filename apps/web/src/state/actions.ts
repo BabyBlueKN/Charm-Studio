@@ -5,13 +5,13 @@ import {
   FILE_EXTENSION,
   matrixToTransform,
   parseProject,
+  MAX_PROJECT_BYTES,
   primitiveDefs,
   profileSize,
   rootOf,
   serializeProject,
   topLevelSelection,
   transformToMatrix,
-  workplaneTransform,
   worldMatrix,
   type Axis,
   type AlignMode,
@@ -76,7 +76,7 @@ function placementOnFace(point: Vec3, normal: Vec3, localBounds: Aabb, mirror: [
 async function exactHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }, label: string): Promise<{ point: Vec3; normal: Vec3 } | null> {
   const p = project();
   const root = rootOf(p, hit.id);
-  let exact: { point: Vec3; normal: Vec3 } | null = null;
+  let exact: { point: Vec3; normal: Vec3 } | null;
   try {
     exact = await kernel.resolveFace({ nodes: p.nodes, rootIds: p.rootIds, id: root, point: hit.point, normal: hit.normal });
   } catch (e) {
@@ -471,6 +471,8 @@ async function saveNow(saveAs: boolean): Promise<void> {
 
 export async function openProjectFile(file: File): Promise<void> {
   try {
+    // Refuse oversized files before reading them (the parser checks the exact limit).
+    if (file.size > MAX_PROJECT_BYTES * 2) throw new Error(`Project files are limited to ${Math.round(MAX_PROJECT_BYTES / 2 ** 20)} MB; this one is ${(file.size / 2 ** 20).toFixed(0)} MB.`);
     const p = parseProject(await file.text());
     releaseFileHandle();
     docStore.load(p);

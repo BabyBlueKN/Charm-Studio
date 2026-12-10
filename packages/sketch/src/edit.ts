@@ -27,7 +27,7 @@ export function pointAt(s: SketchData, x: number, y: number, snap: number): { sk
   let bd = snap;
   for (const p of s.points) {
     const d = Math.hypot(p.x - x, p.y - y);
-    if (d <= bd) (bd = d), (best = p);
+    if (d <= bd) { bd = d; best = p; }
   }
   return best ? { sketch: s, id: best.id } : addPoint(s, x, y);
 }

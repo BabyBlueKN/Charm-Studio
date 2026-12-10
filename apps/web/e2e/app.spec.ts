@@ -382,6 +382,7 @@ test('a duplicated tab gets its own autosave and never overwrites the original t
   // The original tab's snapshot still holds its own design.
   await page.reload();
   await kernelReady(page);
+  await dismissClosedTabOffer(page);
   await page.getByTestId('tree-Box').click();
   await idle(page);
   await expect(page.getByTestId('measured-size')).toHaveText('31 × 20 × 20 mm');
@@ -405,7 +406,50 @@ test('a second tab neither offers recovery for a live tab nor overwrites its aut
   await page.reload();
   await kernelReady(page);
   await expect.poll(() => rootCount(page)).toBe(1);
+  await dismissClosedTabOffer(page);
   await page.getByTestId('tree-Box').click();
   await idle(page);
   await expect(page.getByTestId('measured-size')).toHaveText('27 × 20 × 20 mm');
 });
+
+test('reloading a tab reopens its own design even when another tab crashed (Phase 10 regression)', async ({ page, context }) => {
+  // Found in WebKit, where closing a tab does not always run its clean shutdown: the reload showed
+  // only the other tab's recovery offer, and declining it left this tab empty.
+  await page.getByTestId('add-box').click();
+  await setField(page, 'param-width', '29');
+  await page.waitForTimeout(1500); // autosave debounce
+
+  const other = await context.newPage();
+  await other.goto('/');
+  await kernelReady(other);
+  await other.getByTestId('add-cylinder').click();
+  await other.waitForTimeout(1500);
+  await other.evaluate(() => {
+    (window as unknown as { __webcad: { storage: { endSession: () => void } } }).__webcad.storage.endSession = () => {};
+  });
+  await other.close(); // looks like a crash: no clean shutdown
+
+  await page.reload();
+  await kernelReady(page);
+  await expect(page.getByTestId('recover')).toBeVisible();
+  await expect.poll(() => rootCount(page)).toBe(1);
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.getByTestId('tree-Box').click();
+  await idle(page);
+  await expect(page.getByTestId('measured-size')).toHaveText('29 × 20 × 20 mm');
+  await page.waitForTimeout(1500);
+  // The design survives another reload (its snapshot was not dropped).
+  await page.reload();
+  await kernelReady(page);
+  await expect.poll(() => rootCount(page)).toBe(1);
+});
+
+/**
+ * Playwright's WebKit closes a page without running pagehide, so the closed tab looks crashed and
+ * its snapshot is offered for recovery (correct for a real crash). Chromium runs pagehide.
+ */
+async function dismissClosedTabOffer(page: Page): Promise<void> {
+  if (page.context().browser()?.browserType().name() !== 'webkit') return;
+  await expect(page.getByTestId('recover')).toBeVisible();
+  await page.getByRole('button', { name: 'Discard' }).click();
+}

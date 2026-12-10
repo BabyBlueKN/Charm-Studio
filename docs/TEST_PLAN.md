@@ -7,10 +7,15 @@
 | Unit (math, document, commands, snapping, alignment, migrations) | Vitest | `packages/*/src/**/*.test.ts` | `npm test` |
 | Geometry accuracy (kernel, analytic fixtures) | Vitest + OCCT WASM in Node | `packages/kernel/test` | `npm test` |
 | Export validation (independent) | Python 3 + trimesh + numpy, FreeCAD headless when available | `tools/validate` | `npm run validate` |
-| End-to-end browser | Playwright (Chromium) | `apps/web/e2e` | `npm run test:e2e` |
-| Visual rendering | Playwright screenshots (tolerance-compared) | `apps/web/e2e/visual` | `npm run test:e2e` |
-| Performance | Playwright + in-app frame timer | `apps/web/e2e/perf` | `npm run bench` |
-| Slicer compatibility (Phase 7) | Bambu Studio CLI | `tools/slicer` | manual/CI on Windows |
+| End-to-end browser | Playwright (system Edge; `PW_BROWSERS=all` adds Chrome, Firefox, WebKit) | `apps/web/e2e` | `npm run test:e2e` |
+| Rendering | Pixel checks on saved images (`render.spec.ts`) | `apps/web/e2e` | `npm run test:e2e` |
+| Accessibility | axe-core, WCAG 2.1 A/AA (`a11y.spec.ts`) | `apps/web/e2e` | `npm run test:e2e` |
+| Memory and recovery | GPU/JS/WASM memory over repeated rounds, kernel crash, broken files (`hardening.spec.ts`) | `apps/web/e2e` | `npm run test:e2e` |
+| Production build | Smoke test under the production CSP (`smoke.spec.ts`) | `apps/web/e2e` | `npm run test:e2e:prod` |
+| Performance | Playwright + in-app frame timer (`perf.spec.ts`, headed) | `apps/web/e2e` | `PERF=1 npx playwright test perf --headed` |
+| Slicer compatibility (Phase 7) | Bambu Studio CLI | `tools/bambu`, `tools/validate` | `npm run validate` (Windows dev machine) |
+| Lint and module boundaries | ESLint | `eslint.config.js` | `npm run lint` |
+| Continuous integration | GitHub Actions: lint, types, unit, build, e2e and production smoke on Chromium | `.github/workflows/ci.yml` | every push and pull request |
 
 ## Phase 1 test inventory
 

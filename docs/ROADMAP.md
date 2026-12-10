@@ -4,17 +4,17 @@ Each phase ships a working build, automated tests, measured results, and updated
 
 | Phase | Name | Key deliverables | Gate evidence | Status |
 |---|---|---|---|---|
-| 0 | Research & architecture | Stack decision, data model, docs set, test infrastructure, risk register | Docs reviewed; tooling runs | in progress (2026-12-09) |
-| 1 | CAD foundation | Shell UI, viewport, primitives, selection, transforms, numeric editing, workplanes, snapping, hierarchy, alignment, booleans, undo/redo, save/autosave, STL+STEP export | Unit + geometry tests, independent STL validation, Playwright e2e, FPS measurement | next |
-| 2 | Image → contours | PNG/SVG import, background removal, vectorisation, smoothing, holes, feature-width analysis, intelligent thickening, repair | Contour fixtures with known geometry; before/after visual tests | |
-| 3 | Cookie cutter engine | Debossing/embossing stamps, taper, root fillet, backings, cutter, handle, recess + placement, cross-section view | FreeCAD (or independent) measurement of every default in GEOMETRY_SPECIFICATIONS | |
-| 4 | Typography | Font manager, Bút Lụa (licence permitting), shaping, Vietnamese, physical sizing, curved text, backing shapes, auto/manual fit | Typography fixture suite (§18.3) | |
+| 0 | Research & architecture | Stack decision, data model, docs set, test infrastructure, risk register | Docs reviewed; tooling runs | done (2026-12-09) |
+| 1 | CAD foundation | Shell UI, viewport, primitives, selection, transforms, numeric editing, workplanes, snapping, hierarchy, alignment, booleans, undo/redo, save/autosave, STL+STEP export | Unit + geometry tests, independent STL validation, Playwright e2e, FPS measurement | done (2026-12-09) |
+| 2 | Image → contours | PNG/SVG import, background removal, vectorisation, smoothing, holes, feature-width analysis, intelligent thickening, repair | Contour fixtures with known geometry; before/after visual tests | done (2026-12-10) |
+| 3 | Cookie cutter engine | Debossing/embossing stamps, taper, root fillet, backings, cutter, handle, recess + placement, cross-section view | FreeCAD (or independent) measurement of every default in GEOMETRY_SPECIFICATIONS | done (2026-12-10) |
+| 4 | Typography | Font manager, Bút Lụa (licence permitting), shaping, Vietnamese, physical sizing, curved text, backing shapes, auto/manual fit | Typography fixture suite (§18.3) | done (2026-12-10) |
 | 5 | Printers & filaments | Versioned Bambu printer + PLA/PETG catalogs, printer manager, plates, arrangement | Catalog checked against installed Bambu Studio profiles | done (2026-12-10) |
 | 6 | Print optimisation | Semantic regions, strategies, height-range/part settings, mixed nozzle where supported | Slicer time/quality comparisons | done (2026-12-10); a minimal Bambu 3MF writer was built for the slicer comparisons, Phase 7 completes the export |
 | 7 | Bambu 3MF export | Native project packaging, settings, modifiers, plates, compatibility report | Real Bambu Studio load + slice (CLI) for A1 0.2 and X2D configs | done (2026-12-10) |
 | 8 | Advanced CAD | Sketches, constraints, fillet/chamfer, shell, sweep, loft, patterns, feature history | Geometry tests | done (2026-12-10); user variables and edge picking are later (REQUIREMENTS P8 limitations) |
 | 9 | Rendering | Adaptive tessellation, photoreal path tracing, progressive render | Benchmarks | done (2026-12-10); progressive accumulation with shadows and ambient occlusion instead of full path tracing (I-31) |
-| 10 | Hardening | Regression, browsers, memory, recovery, security, a11y, deployment | Release checklist | |
+| 10 | Hardening | Regression, browsers, memory, recovery, security, a11y, deployment | Release checklist | done (2026-12-10); Firefox not tested on this machine, licence question open (RELEASE_CHECKLIST) |
 
 ## Risk register
 

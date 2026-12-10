@@ -27,7 +27,7 @@ import {
   type StampMode,
   type StampSettings,
 } from './stamp';
-import { defaultBackingSettings, validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
+import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { printingCommands } from './printingCommands';

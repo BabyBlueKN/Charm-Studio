@@ -323,7 +323,7 @@ function rankOf(rows: Map<number, number>[], n: number): { rank: number; depende
   const scale = Math.max(1e-12, ...R.map((r) => r.reduce((m, v) => Math.max(m, Math.abs(v)), 0)));
   for (let col = 0; col < n && rank < R.length; col++) {
     let best = -1, bv = 1e-9 * scale;
-    for (let i = 0; i < R.length; i++) if (!pivots[i] && Math.abs(R[i]![col]!) > bv) (bv = Math.abs(R[i]![col]!)), (best = i);
+    for (let i = 0; i < R.length; i++) if (!pivots[i] && Math.abs(R[i]![col]!) > bv) { bv = Math.abs(R[i]![col]!); best = i; }
     if (best < 0) continue;
     pivots[best] = true;
     rank++;

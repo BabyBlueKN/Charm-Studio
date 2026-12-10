@@ -3,6 +3,52 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## Phase 10 (2026-12-10)
+
+### Automated tests
+| Check | Result |
+|---|---|
+| `npm run lint` (ESLint with module-boundary rules) | clean; a probe file with forbidden cross-package imports was rejected |
+| `npm run typecheck` | clean |
+| `npm test` | 37 files, 330 tests pass |
+| `npm run test:e2e`, Edge 158 | 34 passed, 2 skipped (the headed-only benchmarks) |
+| Chrome (Playwright `chrome` channel) | 34 passed, 2 skipped (benchmarks) |
+| WebKit (Playwright's Windows build) | first matrix run: 2 failures, both fixed and rerun (below); the rest passed |
+| Firefox | **not run**: every launch fails with `spawn UNKNOWN`, and starting Playwright's `firefox.exe` directly gives "Permission denied". Windows policy on this machine blocks it; not worked around. |
+| `npm run test:e2e:prod` (production build under the production CSP) | passed, no console errors or CSP violations |
+| `npm run validate` | exit 0: FreeCAD 75 / 75, catalog 45 / 45, Bambu export 84 / 84 with real Bambu Studio 02.09.02.65 slicing (STL, STEP and 3MF export compatibility) |
+| `npm audit` (production and all) | 0 vulnerabilities |
+
+### Bugs found and fixed in this phase
+- WebKit: reloading a tab while another tab's crashed autosave was offered did not reopen the tab's own design (declining could lose it). Fixed in `App.tsx`; regression test in `app.spec.ts` (passes in Edge, Chrome and WebKit).
+- WebKit: PNG import failed (no OffscreenCanvas in workers). The page now decodes the image. The render test helper had the same problem.
+- WebKit, accessibility: while fonts were loading the font list was an empty listbox holding a plain list item (axe: `aria-required-children`, `listitem`). The message is now outside the list. Edge did not show it because the fonts were already loaded when it scanned.
+- WebKit, memory test: the texture count went down in later rounds (the browser released render targets). The test now checks that it never grows, which is what a leak would show.
+- Accessibility (all browsers): low contrast of units, status text and library hover text; empty `tree` and `menu` without required children; dialogs did not take focus (Escape only worked after clicking into them).
+
+### Memory (Edge, 6 rounds of 20 new parts, all three render modes, delete all)
+| Measure | Round 1 | Round 6 |
+|---|---|---|
+| GPU geometries (baseline 7) | 9 | 9 (plate, grid, photorealistic ground and screen quad) |
+| GPU textures | 10 | 10 |
+| Shader programs | 11 | 11 |
+| JS heap after forced GC | 15.5 MB | 16.3 MB |
+| OCCT WebAssembly heap | 100 MB | 100 MB |
+| Kernel cache entries (shapes / meshes) | 20 / 40 | 120 / 240 (bounded at 400 each by eviction) |
+
+### Recovery
+A simulated kernel crash restarts the worker, shows a warning and rebuilds the design (volumes exact after the restart); broken JSON, a schema-999 file and foreign JSON are refused with a message and the open design is untouched; a corrupt autosave record does not block startup.
+
+### Startup (production build via `vite preview`, Edge, 3 loads)
+| Load | First contentful paint | Kernel ready (navigation start → "Kernel ready") | Transferred |
+|---|---|---|---|
+| Cold cache | 288 ms | 2.0 s | 553 kB |
+| Warm | 88 ms | 1.5 s | 1 kB |
+| Warm | 272 ms | 1.6 s | 1 kB |
+
+### Review
+Implementation and review were by the same agent (self-review). No independent review of Phase 10 was run.
+
 ## Phase 9 (2026-12-10)
 
 ### Automated tests

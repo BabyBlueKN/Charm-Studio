@@ -10,6 +10,7 @@ import { addRectangle, emptySketch, sketchProfile, solveSketch, type SketchData 
 import { docStore, toast, useApp } from '../state/app';
 import { NumberField } from '../ui/NumberField';
 import { SketchCanvas } from './SketchCanvas';
+import { dialogFocus } from '../ui/dialogFocus';
 
 const square = (w: number) => addRectangle(emptySketch(), -w / 2, -w / 2, w / 2, w / 2);
 
@@ -94,7 +95,7 @@ function SketchDialogBody() {
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal modal-wide" role="dialog" aria-label={title} data-testid="sketch-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
+      <div ref={dialogFocus} tabIndex={-1} aria-modal="true" className="modal modal-wide" role="dialog" aria-label={title} data-testid="sketch-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
         <div className="modal-head">
           <h2>{title}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>

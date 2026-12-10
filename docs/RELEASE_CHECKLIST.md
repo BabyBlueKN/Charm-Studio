@@ -1,0 +1,20 @@
+# Release checklist (1.0)
+
+State on 2026-12-10, after Phase 10. "Done" items were checked in that run (docs/TEST_RESULTS.md, Phase 10).
+
+| Item | State |
+|---|---|
+| All phases 0–10 implemented and gated (ROADMAP) | done |
+| `npm run lint`, `npm run typecheck`, `npm test` | pass |
+| `npm run test:e2e` in Edge | pass |
+| Browser matrix: Chrome, WebKit | pass (see TEST_RESULTS) |
+| Browser matrix: Firefox | **not tested**: Windows refuses to start Playwright's Firefox build on the dev machine. Test on another machine or in CI before claiming Firefox support. |
+| `npm run test:e2e:prod` (production build, strict CSP) | pass |
+| `npm run validate` (FreeCAD, trimesh, Bambu Studio slicing) | pass (see TEST_RESULTS) |
+| Accessibility (axe, WCAG 2.1 A/AA) in the scanned states | no violations |
+| `npm audit` | 0 known vulnerabilities |
+| Security review | done, self-review (SECURITY_REVIEW.md) |
+| CI workflow | added; first run happens on the push of Phase 10 |
+| Physical print of the sample designs | **not done** (no print evidence recorded) |
+| Licence question: bundled Bambu Studio preset files (AGPL-3.0 data) | **open, owner decision** before any public distribution |
+| Version tag `v1.0.0`, GitHub release, public deployment | **waiting for the owner's approval** |

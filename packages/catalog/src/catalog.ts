@@ -91,7 +91,7 @@ export function checkSetup(cat: BambuCatalog, setup: PrinterSetup): SetupCheck {
     if (!(n.material in cat.nozzleHrc)) issues.push({ severity: 'error', code: 'nozzle-material', message: `${where}: unknown nozzle material "${n.material}".` });
   });
   const sizes = [...new Set(setup.nozzles.map((n) => n.diameterMm))];
-  let preset: MachinePreset | null = null;
+  let preset: MachinePreset | null;
   if (sizes.length > 1) {
     if (model.mixedNozzleDiameters) {
       issues.push({ severity: 'warning', code: 'mixed-nozzles-unverified', message: `Bambu Studio lists rules for mixing nozzle sizes on ${model.name}, but this app has not yet checked such a project by slicing it. Treat it as untested.` });

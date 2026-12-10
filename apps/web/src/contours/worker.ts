@@ -51,7 +51,24 @@ export interface ProcessResult {
 
 let file: { kind: 'png' | 'svg'; raster?: Raster; text?: string } | null = null;
 
+const MAX_PIXELS = 16_000_000;
+const tooLarge = (w: number, h: number) => new Error(`The image is ${(w * h / 1e6).toFixed(1)} megapixels; the limit is 16. Reduce its resolution first.`);
+
 const api = {
+  /** Whether this worker can decode images itself (some browsers lack OffscreenCanvas in workers). */
+  canDecode(): boolean {
+    return typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap !== 'undefined';
+  },
+
+  /** A raster decoded by the page (fallback when the worker cannot decode). */
+  loadRaster(width: number, height: number, data: Uint8ClampedArray): LoadedFile {
+    file = null;
+    if (width * height > MAX_PIXELS) throw tooLarge(width, height);
+    if (data.length !== width * height * 4) throw new Error('This file could not be read as an image. Use a PNG or SVG file.');
+    file = { kind: 'png', raster: { width, height, data } };
+    return { kind: 'png', pixelWidth: width, pixelHeight: height };
+  },
+
   async load(name: string, type: string, bytes: ArrayBuffer): Promise<LoadedFile> {
     file = null;
     const isSvg = type === 'image/svg+xml' || /\.svg$/i.test(name);
@@ -66,10 +83,9 @@ const api = {
     } catch {
       throw new Error('This file could not be read as an image. Use a PNG or SVG file.');
     }
-    const max = 16_000_000;
-    if (bmp.width * bmp.height > max) {
+    if (bmp.width * bmp.height > MAX_PIXELS) {
       bmp.close();
-      throw new Error(`The image is ${(bmp.width * bmp.height / 1e6).toFixed(1)} megapixels; the limit is 16. Reduce its resolution first.`);
+      throw tooLarge(bmp.width, bmp.height);
     }
     const canvas = new OffscreenCanvas(bmp.width, bmp.height);
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;

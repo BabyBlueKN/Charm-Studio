@@ -84,7 +84,7 @@ export function removeNoise(rs: Region[], minArea: number): { regions: Region[];
 
 /** Separate boundaries that touch at single points (they make invalid solid faces). Moves geometry by at most 0.0005 mm. */
 function repair(rs: Region[]): { regions: Region[]; report: ValidationReport; repaired: boolean } {
-  let report = validateRegions(rs);
+  const report = validateRegions(rs);
   if (report.touchings === 0 && report.valid) return { regions: rs, report, repaired: false };
   const fixed = opening(normalize(rs), 0.0005);
   const r2 = validateRegions(fixed);

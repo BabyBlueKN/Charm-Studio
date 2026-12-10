@@ -174,7 +174,7 @@ export const contourDefaults = {
   /** Curve flattening tolerance for SVG paths (mm). */
   svgFlatteningMm: 0.005,
   /** Hard limits for hostile input. */
-  limits: { maxPixels: 16_000_000, maxSvgBytes: 20_000_000, maxSvgElements: 50_000, maxPoints: 2_000_000 },
+  limits: { maxPixels: 16_000_000, maxImageBytes: 100_000_000, maxSvgBytes: 20_000_000, maxSvgElements: 50_000, maxPoints: 2_000_000 },
 } as const;
 
 export const toleranceDefaults = {

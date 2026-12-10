@@ -5,6 +5,7 @@
  */
 import * as Comlink from 'comlink';
 import type { ContourOptions } from '@webcad/contours';
+import { contourDefaults } from '@webcad/defaults';
 import type { ContourWorkerApi, LoadedFile, ProcessResult, WidthOptions } from './worker';
 
 export type { LoadedFile, ProcessResult, WidthOptions };
@@ -23,8 +24,34 @@ export class ContourClient {
 
   async load(file: File): Promise<LoadedFile> {
     this.seq++;
+    const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+    // Refuse oversized files before reading them into memory.
+    const limit = isSvg ? contourDefaults.limits.maxSvgBytes : contourDefaults.limits.maxImageBytes;
+    if (file.size > limit) throw new Error(`${isSvg ? 'SVG' : 'Image'} files are limited to ${Math.round(limit / 1e6)} MB; this one is ${(file.size / 1e6).toFixed(1)} MB.`);
+    if (!isSvg && !(await this.api.canDecode())) return this.loadOnPage(file);
     const bytes = await file.arrayBuffer();
     return this.api.load(file.name, file.type, Comlink.transfer(bytes, [bytes]));
+  }
+
+  /** Decode on the page when the worker cannot (no OffscreenCanvas in workers, e.g. some WebKit builds). */
+  private async loadOnPage(file: File): Promise<LoadedFile> {
+    let bmp: ImageBitmap;
+    try {
+      bmp = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    } catch {
+      throw new Error('This file could not be read as an image. Use a PNG or SVG file.');
+    }
+    const { width, height } = bmp;
+    if (width * height > 16_000_000) {
+      bmp.close();
+      return this.api.loadRaster(width, height, new Uint8ClampedArray(0)); // reports the size limit
+    }
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close();
+    const data = ctx.getImageData(0, 0, width, height).data;
+    return this.api.loadRaster(width, height, Comlink.transfer(data, [data.buffer]));
   }
 
   /** Resolves with the result, or null if a newer request superseded this one. */

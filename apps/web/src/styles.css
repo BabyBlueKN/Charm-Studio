@@ -6,12 +6,12 @@
   --border-strong: #c6cfdb;
   --text: #1c2430;
   --text-2: #5a6678;
-  --text-3: #8a94a6;
+  --text-3: #687387; /* 4.6:1 on white (WCAG AA) */
   --accent: #2f6fed;
   --accent-2: #e8f0fe;
   --warn: #b7791f;
   --error: #d64545;
-  --ok: #2f9e5b;
+  --ok: #22804a; /* 4.6:1 on white */
   --radius: 8px;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -107,7 +107,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); cursor: pointer; color: #3b4a61;
   font-size: 11px; line-height: 1.1; text-align: center;
 }
-.library-item:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-2); }
+.library-item:hover { border-color: var(--accent); color: #1c4fbd; background: var(--accent-2); }
 .library-item:active { transform: translateY(1px); }
 .tree { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tree-body { flex: 1; overflow-y: auto; margin: 0 -12px; padding-bottom: 20px; }
@@ -362,3 +362,6 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .photoreal-panel label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .photoreal-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .menu-btn.active { background: var(--panel-2); font-weight: 600; }
+
+/* Dialogs take focus when they open (accessibility); the dialog itself needs no ring. */
+.modal:focus { outline: none; }

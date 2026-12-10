@@ -21,7 +21,7 @@ Versions and licence identifiers are taken from each package's package.json in n
 | fflate                  | 0.8.4   | MIT              | ZIP compression for Bambu 3MF projects. Source: https://github.com/101arrowz/fflate |
 | harfbuzzjs              | 1.6.4   | MIT              | HarfBuzz text shaping compiled to WebAssembly (text worker); HarfBuzz itself is under the MIT-style "Old MIT" licence. Source: https://github.com/harfbuzz/harfbuzzjs |
 
-Development-only tools (not shipped): TypeScript, Vite, Vitest, Playwright, tsx, fake-indexeddb 6.2.9 (Apache-2.0, persistence tests), and, for
+Development-only tools (not shipped): TypeScript, Vite, Vitest, Playwright, tsx, ESLint and typescript-eslint (MIT), @axe-core/playwright (MPL-2.0, accessibility tests), fake-indexeddb 6.2.9 (Apache-2.0, persistence tests), and, for
 validation, Python trimesh (MIT), numpy (BSD-3-Clause), networkx (BSD-3-Clause), shapely 2.2.0 (BSD-3-Clause, independent contour checks).
 
 Data: `packages/catalog/data/bambu.json` holds printer and filament facts (names, dimensions, temperatures, speeds, colour names and codes)
