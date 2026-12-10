@@ -28,3 +28,11 @@ Each phase ships a working build, automated tests, measured results, and updated
 | Supplied YouTube video may be inaccessible to automated tools | §15.5 cannot be analysed | Document; ask owner for key settings |
 | No FreeCAD on dev machine yet | Independent validation weaker | Python trimesh checks now; FreeCAD install requested from owner |
 | TypeScript 7 (native compiler) ecosystem changes | Tooling friction | Pin versions; fall back to TS 5.x/6.x if needed |
+
+## Planned after 1.0
+
+| Feature | Notes |
+|---|---|
+| Import of existing CAD files | Requested by the owner for a future release (2026-12-10). STEP as exact B-rep solids (editable with booleans and features); STL and 3MF as meshes (place and print, no exact editing). |
+| Firefox testing | Needs a machine where Playwright's Firefox can start. |
+| Physical print validation | Test prints on the Bambu Lab A1 and X2D, results recorded in TEST_RESULTS. |
