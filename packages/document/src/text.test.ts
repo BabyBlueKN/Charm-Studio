@@ -60,12 +60,12 @@ describe('text objects and text stamps (schema 4)', () => {
   });
 
   it('migrates schema 3: stamps get the "follows the design" backing and no text', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(4);
     const s = new DocumentStore(createProject());
     const ids = commands.addCookieSet(s, { name: 'Old', artwork: { detail: letters, silhouette: letters, source: null } });
     const raw = JSON.parse(serializeProject(s.project)) as { project: Record<string, unknown> };
     const v3 = structuredClone(raw.project) as { schemaVersion: number; nodes: Record<string, { settings?: Record<string, unknown>; artwork?: Record<string, unknown> }> };
     v3.schemaVersion = 3;
+    delete (v3 as { printing?: unknown }).printing;
     delete v3.nodes[ids.stampId]!.settings!.backing;
     delete v3.nodes[ids.stampId]!.artwork!.text;
     const m = migrations[3]!(v3 as unknown as Record<string, unknown>) as typeof v3;
@@ -74,7 +74,7 @@ describe('text objects and text stamps (schema 4)', () => {
     expect(m.nodes[ids.stampId]!.artwork!.text).toBeNull();
     const file = JSON.stringify({ ...raw, schemaVersion: 3, project: v3 });
     const p = parseProject(file);
-    expect(p.schemaVersion).toBe(4);
+    expect(p.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
   });
 
   it('refuses hostile text in a project file', () => {

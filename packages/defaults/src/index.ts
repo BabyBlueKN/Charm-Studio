@@ -173,3 +173,21 @@ export const toleranceDefaults = {
   criticalLinearMm: 0.01,
   offsetArcToleranceMm: 0.005,
 } as const;
+
+/** Printer, filament and build-plate defaults (Phase 5). Geometry settings stay elsewhere. */
+export const printingDefaults = {
+  /** Printer of new projects: Bambu Lab A1 (model id N2S) with a 0.2 mm stainless steel nozzle. */
+  printer: { modelId: 'N2S', modelName: 'Bambu Lab A1', nozzleMm: 0.2, nozzleMaterial: 'stainless_steel', flow: 'Standard', bedType: 'Textured PEI Plate' },
+  /** First filament of new projects: Bambu PLA Basic, Jade White. */
+  filament: { productId: 'GFA00', colourCode: '10100' },
+  /** Space kept between parts by automatic arrangement (mm). */
+  arrangeSpacingMm: 5,
+  /** Space kept between parts and the edge of the printable area (mm). */
+  arrangeEdgeMarginMm: 2,
+  /** Gap between neighbouring plates in the viewport, as a fraction of the plate width. */
+  plateGapRatio: 0.2,
+  /** Most plates one project may hold. */
+  maxPlates: 50,
+  /** Most filaments one project may list (a limit against hostile files). */
+  maxFilaments: 32,
+} as const;

@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { newId } from '@webcad/core';
-import { parseProject, serializeProject, type Project } from '@webcad/document';
+import { parseProject, serializeProject, validateFilamentSlot, validatePrinterSetup, type FilamentSlot, type PrinterSetup, type Project } from '@webcad/document';
 
 /**
  * Local-first storage with one autosave record per browser tab.
@@ -409,5 +409,60 @@ export class FontLibrary {
   }
   async remove(id: string): Promise<void> {
     await (await this.dbp).delete('fonts', id);
+  }
+}
+
+/** A printer configuration the user saved (spec §14.1 printer manager). */
+export interface SavedPrinter {
+  id: string;
+  name: string;
+  setup: PrinterSetup;
+}
+
+/** A custom (third-party) filament the user saved for reuse. */
+export interface SavedFilament {
+  id: string;
+  slot: Omit<FilamentSlot, 'id' | 'extruder'>;
+}
+
+interface PrintingDB extends DBSchema {
+  printers: { key: string; value: SavedPrinter };
+  filaments: { key: string; value: SavedFilament };
+}
+
+/** Saved printer configurations and custom filaments, kept in this browser (never in project files). */
+export class PrintingLibrary {
+  private dbp: Promise<IDBPDatabase<PrintingDB>>;
+  constructor(dbName = 'web-cad-printing') {
+    this.dbp = openDB<PrintingDB>(dbName, 1, {
+      upgrade(db) {
+        if (!db.objectStoreNames.contains('printers')) db.createObjectStore('printers', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('filaments')) db.createObjectStore('filaments', { keyPath: 'id' });
+      },
+    });
+  }
+  async listPrinters(): Promise<SavedPrinter[]> {
+    return (await (await this.dbp).getAll('printers')).filter((p) => validatePrinterSetup(p.setup) === null).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  async putPrinter(p: SavedPrinter): Promise<void> {
+    const err = validatePrinterSetup(p.setup);
+    if (err) throw new Error(err);
+    await (await this.dbp).put('printers', p);
+  }
+  async removePrinter(id: string): Promise<void> {
+    await (await this.dbp).delete('printers', id);
+  }
+  async listFilaments(): Promise<SavedFilament[]> {
+    return (await (await this.dbp).getAll('filaments'))
+      .filter((f) => validateFilamentSlot({ ...f.slot, id: f.id, extruder: 'auto' }) === null)
+      .sort((a, b) => a.slot.name.localeCompare(b.slot.name));
+  }
+  async putFilament(f: SavedFilament): Promise<void> {
+    const err = validateFilamentSlot({ ...f.slot, id: f.id, extruder: 'auto' });
+    if (err) throw new Error(err);
+    await (await this.dbp).put('filaments', f);
+  }
+  async removeFilament(id: string): Promise<void> {
+    await (await this.dbp).delete('filaments', id);
   }
 }

@@ -2,6 +2,17 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [0.5.0] Phase 5: printers, filaments and plates (2026-12-10)
+
+### Added
+- `catalog` package with a printer and filament catalog generated from the installed Bambu Studio 02.09 (profiles 02.09.00.89) by `tools/catalog/extract-bambu.ts`: 16 Bambu Lab printers (presets per nozzle size, build volume, extruders and the area each reaches, speeds, layer heights, AMS type), 24 Bambu PLA and PETG products with their per-printer presets, temperatures, max flow, density, drying and AMS limits, and 246 official colours. Loaded only when needed (19 kB gzip).
+- Printer dialog (toolbar "Printer", or the printer chip on the plate bar): model, nozzle size, nozzle material and flow per nozzle, build plate type, with the preset's facts from Bambu Studio. Setups Bambu Studio cannot slice are refused with alternatives; the X2D with 0.2 + 0.4 mm nozzles is refused because no Bambu Studio 02.09 X2D preset mixes nozzle sizes ("use 0.2 mm on every nozzle" / "use 0.4 mm on every nozzle"). Named setups are saved in the browser.
+- Filaments: add Bambu products by colour (optionally only those with a profile for the chosen printer and nozzle) or custom filaments (vendor, type, colour, density, temperatures, flow; can be saved for other projects). Each part can be assigned a filament in the inspector; the viewport shows its colour. Warnings for filaments without a profile, too hot for the printer, abrasive on a soft nozzle, not AMS compatible, or unsuited to the build plate.
+- Plates: several named build plates side by side, a plate bar to switch, add and arrange, excluded zones and the auxiliary nozzle's reach drawn on the plate, and placement checks (off the plate, outside the nozzles' reach, in an excluded zone, too tall, below the plate).
+- Automatic arrangement: packs parts by their exact footprint with 5 mm spacing and a 2 mm edge margin (defaults in `packages/defaults`), adds plates as needed, keeps locked parts in place, one undo step.
+- Project schema 5 (printer setup, filament slots, plates, per-part filament) with a migration from schema 4; older projects open with no printer chosen.
+- `npm run validate` also checks the catalog against the installed Bambu Studio's own profile files with an independent Python reader (`tools/validate/catalog.py`).
+
 ## [0.4.0] Phase 4: text, fonts and backing shapes (2026-12-10)
 
 ### Added

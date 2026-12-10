@@ -12,6 +12,8 @@ import { HelpDialog, RecoveryDialog, Toasts } from './ui/Overlays';
 import { useShortcuts } from './ui/shortcuts';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
+import { PrintingDialog } from './ui/PrintingDialog';
+import * as P from './printing/printing';
 
 export function App() {
   useShortcuts();
@@ -58,7 +60,7 @@ export function App() {
 
   useEffect(() => {
     // Test and benchmark hooks. They expose read-only state and actions; no secrets.
-    Object.assign((window.__webcad ??= {}), { docStore, kernel, actions: A, useApp, commands, storage });
+    Object.assign((window.__webcad ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P });
   }, []);
 
   return (
@@ -79,6 +81,7 @@ export function App() {
       <HelpDialog />
       <ImportArtworkDialog />
       <TextEditorDialog />
+      <PrintingDialog />
       <RecoveryDialog />
     </div>
   );

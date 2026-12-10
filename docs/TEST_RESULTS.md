@@ -3,6 +3,33 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## Phase 5 (2026-12-10)
+
+### Automated tests
+- `npm test`: 27 files, 257 tests passed (181 s). New: catalog (12: versioned printer list, A1 and X2D facts, PLA/PETG products with colours and no support materials, A1 0.2 accepted with its preset, X2D 0.2 + 0.4 refused with both alternatives, X2D 0.2 + 0.2 accepted, warning where Bambu Studio lists mixed-nozzle rules, unknown sizes/flows/materials/plates, filament preset lookup, carbon-fibre PLA refused on the A1 0.2 stainless nozzle, plate warnings, custom filaments against printer limits), plates (8: plate layout and printer coordinates, X2D shared area, placement codes, nine 60 mm parts on one A1 plate and the tenth on a new one, single set centred, locked parts and excluded zones kept clear with too-large and no-room parts reported separately, two-filament prints inside the shared X2D area, 200 seeded random parts with no overlap in under 2 s), document schema 5 (6: defaults, migration 4 → 5, filament commands and undo, invalid data refused, plate commands, hostile files), persistence (2: saved printers and custom filaments, invalid records refused).
+- `npm run test:e2e` (Edge): 21 passed, 1 skipped (perf test runs only with PERF=1). New `printing.spec.ts` (2): A1 0.2 default; X2D 0.2 + 0.4 refused, "use 0.2 mm on every nozzle" applied; saved printer survives reload; PLA Basic Jade White, PETG HF and a custom filament added; filament assigned in the inspector; six 100 mm boxes arranged onto two A1 plates (4 + 2); removing a plate with parts refused; switching to the A1 mini keeps parts on their plates and reports the misfits, arranging again uses six plates, one undo restores two.
+- Typecheck clean. Production build: the catalog is a separate chunk loaded when needed (202 kB, 17 kB gzip).
+- Also checked by hand in the browser: the Printer, Filaments and Plates tabs, the X2D refusal and its alternatives, filament colours on parts in the viewport, Arrange and the placement messages.
+
+### Independent validation
+- `tools/validate/catalog.py` (own profile resolver, written separately from the extractor) against the installed Bambu Studio 02.09 (profiles 02.09.00.89): 43/43 passed: profile version; the list of 16 printers; for each printer its presets, layer heights, max speed, nozzle diameters per extruder (no preset mixes sizes), build area and height, extruder count and each extruder's area, and the mixed-nozzle flag against `multi_nozzle_rules.json`; the list of 24 PLA/PETG products; for each its presets, compatible printers, max flow, nozzle temperature, density and every colour's name and hex.
+- `npm run validate` (FreeCAD fixtures plus the catalog check): FreeCAD and trimesh fixtures 53/53 passed (no geometry regressions), catalog 43/43 passed.
+
+### Performance (Node 26, this machine)
+| Measurement | Result |
+|---|---|
+| Catalog file | 312 kB, 19 kB gzip; JSON parse 1.0 ms |
+| Setup + compatible filament check | 0.02 ms |
+| Arrange 10 / 50 / 200 / 500 parts (A1 plate) | 0.1 / 0.6 / 2.1 / 4.1 ms (median of 5) |
+
+### Limitations
+- Arrangement uses each part's exact bounding box and does not rotate parts, so irregular shapes are packed less tightly than they could be.
+- Mixed nozzle sizes: refused on every printer whose presets do not mix sizes (all of them in Bambu Studio 02.09). Printers listed in `multi_nozzle_rules.json` (H2D, H2D Pro, H3C, P3C) are allowed with a warning that this was not verified by slicing; Phase 7 slices for real.
+- Nozzle materials are recorded only for the A1 (stainless steel, hardened steel optional) and the X2D (hardened steel); for other printers all materials are allowed. The A1's maximum bed temperature is not in Bambu Studio's files, so bed temperature is not checked on the A1.
+- Four build plate types (Cool, Engineering, Smooth PEI / High Temp, Textured PEI).
+- Catalog licensing: the facts come from Bambu Studio's AGPL-3.0 profile files. Before distributing the app, the owner should decide whether that needs AGPL treatment or a different source.
+- Self-review only for this phase; no independent code review.
+
 ## Phase 4 (2026-12-10)
 
 ### Automated tests

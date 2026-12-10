@@ -2,6 +2,7 @@ import type { Vec3 } from '@webcad/core';
 import type { ProfileRegion, ProfileSource } from './profile';
 import type { CutterSettings, HandleSettings, StampArtwork, StampSettings } from './stamp';
 import type { TextNote, TextSpec } from './text';
+import type { PrintingSettings } from './printing';
 
 export type NodeId = string;
 
@@ -41,6 +42,8 @@ interface NodeBase {
   role: Role;
   /** sRGB hex, e.g. "#4f8cff". */
   color: string;
+  /** Filament slot this part prints with (top-level parts); absent or null = the first filament. */
+  filamentId?: string | null;
 }
 
 export interface PrimitiveNode extends NodeBase {
@@ -122,6 +125,8 @@ export interface Project {
   /** Top-level node order. */
   rootIds: NodeId[];
   settings: ProjectSettings;
+  /** Printer, filaments and plates (schema 5). */
+  printing: PrintingSettings;
   createdAt: string;
   modifiedAt: string;
 }

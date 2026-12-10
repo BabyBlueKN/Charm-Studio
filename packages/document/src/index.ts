@@ -8,3 +8,5 @@ export * from './serialize';
 export * from './profile';
 export * from './stamp';
 export * from './text';
+export * from './printing';
+export type { PlacementUpdates } from './printingCommands';

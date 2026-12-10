@@ -30,6 +30,7 @@ import {
 import { defaultBackingSettings, validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
+import { printingCommands } from './printingCommands';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
 import type {
   CutterNode,
@@ -140,6 +141,8 @@ export function workplaneTransform(wp: Workplane | null, offset: Vec3 = [0, 0, 0
 }
 
 export const commands = {
+  ...printingCommands,
+
   /**
    * Add a primitive. `transform` places it exactly (e.g. onto a picked face) in one undo step;
    * otherwise it goes on the active workplane at `offset`.

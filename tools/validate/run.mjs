@@ -31,3 +31,5 @@ if (!existsSync(python)) {
 run(python, ['-I', '-m', 'pip', 'install', '-r', local('requirements.txt')]);
 run(process.execPath, [generator]);
 run(python, ['-I', local('validate.py'), local('out/manifest.json'), '--report', local('out/report.json')]);
+// Phase 5: the printer/filament catalog against the installed Bambu Studio's own profiles.
+run(python, ['-I', local('catalog.py'), fileURLToPath(new URL('../../packages/catalog/data/bambu.json', import.meta.url))]);

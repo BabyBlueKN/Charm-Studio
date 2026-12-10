@@ -1,0 +1,99 @@
+/** Catalog data as extracted from Bambu Studio's system profiles (tools/catalog/extract-bambu.ts). */
+
+export type Point2 = [number, number];
+
+export interface MachinePreset {
+  /** Bambu Studio machine preset name, e.g. "Bambu Lab A1 0.2 nozzle". */
+  name: string;
+  settingId: string;
+  nozzleMm: number;
+  /** Nozzle diameter per extruder in this preset (Bambu Studio sets all extruders alike). */
+  extruderNozzlesMm: number[];
+  layerHeightMm: { min: number; max: number };
+  /** Firmware limits (normal mode, first extruder variant). */
+  maxSpeedMmS: { x: number; y: number; z: number; e: number };
+  maxAccelMmS2: { x: number; y: number; z: number; extruding: number; travel: number };
+  defaultProcess: string | null;
+  defaultFilament: string | null;
+}
+
+export interface PrinterExtruder {
+  index: number;
+  /** "Main" / "Auxiliary" on two-nozzle printers; null on single-nozzle printers. */
+  name: string | null;
+  drive: string;
+  /** Nozzle flow variants, e.g. ["Standard", "High Flow"]. */
+  variants: string[];
+  /** Bed area this extruder can reach (printer coordinates, mm, origin at the front-left corner). */
+  printableArea: Point2[];
+  printableHeightMm: number;
+}
+
+export interface PrinterModel {
+  /** Bambu model id, e.g. "N2S" (A1), "N6" (X2D). */
+  id: string;
+  name: string;
+  structure: string;
+  enclosed: boolean | null;
+  nozzleDiametersMm: number[];
+  /** Nozzle materials available for the printer; null when not recorded. */
+  nozzleMaterials: string[] | null;
+  nozzleMaterialsSource: string | null;
+  bed: { area: Point2[]; heightMm: number; excluded: Point2[][] };
+  bedTypes: { default: string; unsupported: string[] };
+  extruders: PrinterExtruder[];
+  nozzleTempMaxC: number | null;
+  bedTempMaxC: number | null;
+  amsType: 'AMS' | 'AMS lite' | null;
+  /** Bambu Studio has rules for different nozzle diameters in one print on this model. */
+  mixedNozzleDiameters: boolean;
+  presets: MachinePreset[];
+}
+
+export interface FilamentColour {
+  /** Bambu colour code, e.g. "10100". */
+  code: string;
+  name: string;
+  /** One sRGB hex per colour in the spool (gradients and multicolour spools have several). */
+  hex: string[];
+  kind: 'single' | 'gradient' | 'multicolour';
+}
+
+export interface FilamentPreset {
+  name: string;
+  settingId: string;
+  /** Machine presets this filament preset is for. */
+  printerPresets: string[];
+  nozzleTempC: number;
+  maxVolumetricSpeedMm3S: number;
+}
+
+export interface FilamentProduct {
+  /** Bambu filament id, e.g. "GFA00". */
+  id: string;
+  name: string;
+  vendor: string;
+  type: string;
+  densityGcm3: number;
+  diameterMm: number;
+  nozzleTempC: { min: number; max: number };
+  bedTempC: { coolPlate: number | null; engineeringPlate: number | null; smoothPei: number | null; texturedPei: number | null };
+  softeningTempC: number | null;
+  cooling: { fanMinPct: number; fanMaxPct: number; noFanFirstLayers: number; overhangFanPct: number | null };
+  drying: { tempC: number | null; hours: number | null };
+  /** Minimum nozzle hardness (HRC) Bambu Studio asks for. */
+  minNozzleHrc: number;
+  finish: string;
+  amsCompatible?: boolean;
+  colours: FilamentColour[];
+  presets: FilamentPreset[];
+}
+
+export interface BambuCatalog {
+  format: 1;
+  source: { app: string; profilesVersion: string; extractedAt: string; licence: string };
+  /** Hardness (HRC) of each nozzle material, as Bambu Studio rates them. */
+  nozzleHrc: Record<string, number>;
+  printers: PrinterModel[];
+  filaments: FilamentProduct[];
+}

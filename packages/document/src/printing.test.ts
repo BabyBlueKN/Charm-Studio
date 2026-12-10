@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import { printingDefaults } from '@webcad/defaults';
+import { commands, createProject, CURRENT_SCHEMA_VERSION, DocumentStore, migrations, parseProject, serializeProject, type FilamentSlot } from './index';
+
+const pla: Omit<FilamentSlot, 'id'> = {
+  vendor: 'Bambu Lab',
+  name: 'Bambu PLA Basic',
+  type: 'PLA',
+  productId: 'GFA00',
+  colourName: 'Jade White',
+  colourCode: '10100',
+  hex: '#FFFFFF',
+  custom: null,
+  extruder: 'auto',
+};
+
+describe('printer, filaments and plates (schema 5)', () => {
+  it('new projects start on the default printer with one plate and no filaments', () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(5);
+    const p = createProject();
+    expect(p.printing.printer).toEqual({
+      modelId: printingDefaults.printer.modelId,
+      modelName: 'Bambu Lab A1',
+      bedType: 'Textured PEI Plate',
+      nozzles: [{ diameterMm: 0.2, material: 'stainless_steel', flow: 'Standard' }],
+    });
+    expect(p.printing.plates).toHaveLength(1);
+    expect(p.printing.filaments).toEqual([]);
+  });
+
+  it('migrates schema 4: no printer, no filaments, one plate', () => {
+    const raw = JSON.parse(serializeProject(createProject())) as { project: Record<string, unknown> };
+    const v4 = structuredClone(raw.project);
+    v4.schemaVersion = 4;
+    delete v4.printing;
+    const m = migrations[4]!(v4);
+    expect(m.schemaVersion).toBe(5);
+    const pr = m.printing as { printer: unknown; filaments: unknown[]; plates: { name: string }[] };
+    expect(pr.printer).toBeNull();
+    expect(pr.filaments).toEqual([]);
+    expect(pr.plates.map((p) => p.name)).toEqual(['Plate 1']);
+    expect(parseProject(JSON.stringify({ ...raw, schemaVersion: 4, project: v4 })).printing.printer).toBeNull();
+  });
+
+  it('adds, edits, assigns and removes filaments in single undo steps, and round-trips', () => {
+    const s = new DocumentStore(createProject());
+    const box = commands.addPrimitive(s, 'box');
+    const f1 = commands.addFilament(s, pla);
+    const f2 = commands.addFilament(s, { ...pla, colourName: 'Black', colourCode: '10101', hex: '#000000' });
+    commands.assignFilament(s, [box], f2);
+    expect(s.project.nodes[box]!.filamentId).toBe(f2);
+    commands.updateFilament(s, f2, { extruder: 1 });
+    expect(s.project.printing.filaments[1]!.extruder).toBe(1);
+    const back = parseProject(serializeProject(s.project));
+    expect(back.printing).toEqual(s.project.printing);
+    expect(back.nodes[box]!.filamentId).toBe(f2);
+    commands.removeFilament(s, f2);
+    expect(s.project.nodes[box]!.filamentId).toBeNull();
+    expect(s.project.printing.filaments.map((f) => f.id)).toEqual([f1]);
+    s.undo();
+    expect(s.project.nodes[box]!.filamentId).toBe(f2);
+  });
+
+  it('refuses invalid filaments and printers without changing anything', () => {
+    const s = new DocumentStore(createProject());
+    const before = s.project;
+    expect(() => commands.addFilament(s, { ...pla, hex: 'red' })).toThrow(/#RRGGBB/);
+    expect(() => commands.addFilament(s, { ...pla, productId: null })).toThrow(/custom filament/);
+    expect(() =>
+      commands.addFilament(s, { ...pla, productId: null, custom: { densityGcm3: 1.2, nozzleTempC: { min: 230, max: 200 }, bedTempC: 60, maxVolumetricSpeedMm3S: 10 } }),
+    ).toThrow(/lowest first/);
+    expect(() => commands.assignFilament(s, [], 'nope')).toThrow(/not found/);
+    expect(() => commands.setPrinter(s, { modelId: 'N2S', modelName: 'A1', bedType: 'x', nozzles: [{ diameterMm: -1, material: 'brass', flow: 'Standard' }] })).toThrow(/diameter/);
+    expect(s.project).toBe(before);
+  });
+
+  it('adds, renames and replaces plates; moves come in the same undo step', () => {
+    const s = new DocumentStore(createProject());
+    const box = commands.addPrimitive(s, 'box');
+    const p2 = commands.addPlate(s);
+    commands.renamePlate(s, p2, '  Cutters ');
+    expect(s.project.printing.plates.map((p) => p.name)).toEqual(['Plate 1', 'Cutters']);
+    const t = s.project.nodes[box]!.transform;
+    commands.setPlates(s, s.project.printing.plates, [{ id: box, transform: { ...t, position: [300, 0, 0] } }], 'Arrange');
+    expect(s.project.nodes[box]!.transform.position).toEqual([300, 0, 0]);
+    s.undo();
+    expect(s.project.nodes[box]!.transform.position).toEqual(t.position);
+    expect(s.project.printing.plates).toHaveLength(2);
+    expect(() => commands.setPlates(s, [], [], 'x')).toThrow(/at least one plate/);
+    commands.setLocked(s, [box], true);
+    expect(() => commands.setPlates(s, s.project.printing.plates, [{ id: box, transform: t }], 'Arrange')).toThrow(/locked/);
+  });
+
+  it('refuses hostile printing data in a project file', () => {
+    const s = new DocumentStore(createProject());
+    const box = commands.addPrimitive(s, 'box');
+    const raw = JSON.parse(serializeProject(s.project)) as { project: { printing: { plates: unknown[]; filaments: unknown[] }; nodes: Record<string, { filamentId?: string }> } };
+    const bad1 = structuredClone(raw);
+    bad1.project.printing.plates = [];
+    expect(() => parseProject(JSON.stringify(bad1))).toThrow(/plate/);
+    const bad2 = structuredClone(raw);
+    bad2.project.nodes[box]!.filamentId = 'ghost';
+    expect(() => parseProject(JSON.stringify(bad2))).toThrow(/missing filament/);
+    const bad3 = structuredClone(raw);
+    bad3.project.printing.filaments = [{ ...pla, id: 'a', hex: '#12' }];
+    expect(() => parseProject(JSON.stringify(bad3))).toThrow(/#RRGGBB/);
+  });
+});

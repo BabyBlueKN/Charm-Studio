@@ -1,11 +1,15 @@
 import { newId } from '@webcad/core';
-import { modelingDefaults } from '@webcad/defaults';
+import { modelingDefaults, printingDefaults } from '@webcad/defaults';
+import { defaultPrintingSettings, type PrintingSettings } from './printing';
 import { primitiveDefs } from './primitives';
 import { identityTransform } from './transform';
 import type { NodeId, PrimitiveKind, PrimitiveNode, Project, SceneNode } from './types';
 
-/** 2: adds the 'profile' node kind (imported outlines). 3: adds 'stamp', 'cutter' and 'handle'. */
-export const CURRENT_SCHEMA_VERSION = 4;
+/**
+ * 2: adds the 'profile' node kind (imported outlines). 3: adds 'stamp', 'cutter' and 'handle'.
+ * 4: text nodes and stamp backing shapes. 5: printer, filaments and plates (`printing`).
+ */
+export const CURRENT_SCHEMA_VERSION = 5;
 
 export const PALETTE = ['#4f8cff', '#f2994a', '#27ae60', '#eb5757', '#9b51e0', '#2d9cdb', '#f2c94c', '#6fcf97'];
 export const HOLE_COLOR = '#8a94a6';
@@ -25,8 +29,18 @@ export function createProject(name = 'Untitled project'): Project {
       snapEnabled: true,
       workplane: null,
     },
+    printing: newProjectPrinting(),
     createdAt: now,
     modifiedAt: now,
+  };
+}
+
+/** New projects start on the default printer (printingDefaults) with one plate and no filament list. */
+function newProjectPrinting(): PrintingSettings {
+  const d = printingDefaults.printer;
+  return {
+    ...defaultPrintingSettings(),
+    printer: { modelId: d.modelId, modelName: d.modelName, bedType: d.bedType, nozzles: [{ diameterMm: d.nozzleMm, material: d.nozzleMaterial, flow: d.flow }] },
   };
 }
 

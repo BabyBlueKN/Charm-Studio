@@ -3,6 +3,8 @@ import { quatFromEulerDeg, mat4 } from '@webcad/core';
 import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@webcad/document';
 import { Viewport, type ViewItem } from '@webcad/render';
 import { docStore, useApp, viewportRef } from '../state/app';
+import { geometryFor, slotOf, usePrinting } from '../printing/printing';
+import { PlateBar } from './PlateBar';
 import {
   addPrimitive,
   addPrimitiveAtPlatePoint,
@@ -27,6 +29,8 @@ export function ViewportPanel() {
   const gizmoMode = useApp((s) => s.gizmoMode);
   const tool = useApp((s) => s.tool);
   const renderMode = useApp((s) => s.renderMode);
+  const catalog = usePrinting((s) => s.catalog);
+  const activePlate = usePrinting((s) => s.activePlate);
 
   useEffect(() => {
     const vp = new Viewport(host.current!);
@@ -98,7 +102,8 @@ export function ViewportPanel() {
         meshKey: key,
         mesh,
         matrix: transformToMatrix(n.transform),
-        color: n.color,
+        // Parts show their filament's colour once the project lists filaments (spec §14.2).
+        color: slotOf(project, id)?.hex ?? n.color,
         role: n.role,
         selected: selRoots.has(id),
         locked: n.locked,
@@ -107,6 +112,30 @@ export function ViewportPanel() {
     }
     vp.setItems(items);
   }, [project, results, meshes, selection]);
+
+  // Plates: size from the printer, one per project plate, with excluded zones.
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const g = geometryFor(project, catalog);
+    const toCentred = (r: { x0: number; y0: number; x1: number; y1: number }) => ({
+      x0: r.x0 - g.bed.x0 - g.widthMm / 2,
+      y0: r.y0 - g.bed.y0 - g.depthMm / 2,
+      x1: r.x1 - g.bed.x0 - g.widthMm / 2,
+      y1: r.y1 - g.bed.y0 - g.depthMm / 2,
+    });
+    const smallest = g.extruders.reduce((a, e) => ((e.area.x1 - e.area.x0) * (e.area.y1 - e.area.y0) < (a.x1 - a.x0) * (a.y1 - a.y0) ? e.area : a), g.bed);
+    const reach = g.extruders.length > 1 && (smallest.x1 - smallest.x0 < g.widthMm || smallest.y1 - smallest.y0 < g.depthMm) ? toCentred(smallest) : null;
+    vp.setPlates({
+      width: g.widthMm,
+      depth: g.depthMm,
+      pitch: g.pitchMm,
+      names: project.printing.plates.map((p) => p.name),
+      excluded: g.excluded.map(toCentred),
+      reach,
+      active: Math.min(activePlate, project.printing.plates.length - 1),
+    });
+  }, [project.printing, catalog, activePlate]);
 
   // Gizmo placement follows the selection.
   useEffect(() => {
@@ -159,6 +188,7 @@ export function ViewportPanel() {
       onDrop={onDrop}
       onContextMenu={(e) => e.preventDefault()}
     >
+      <PlateBar />
       {tool !== 'select' && (
         <div className="viewport-hint">
           {tool === 'workplane' ? 'Click a face to set the workplane · click empty space to reset · Esc to cancel' : 'Click a face to place the selected object on it · Esc to cancel'}

@@ -2,6 +2,7 @@ import { aabb, type Vec3 } from '@webcad/core';
 import { commands, isEffectivelyLocked, primitiveDefs, profileSize, PALETTE, type NodeId, type SceneNode } from '@webcad/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { usePrinting } from '../printing/printing';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
@@ -40,6 +41,7 @@ export function Inspector() {
           <button type="button" className="btn" onClick={() => A.setRole('hole')}>Hole</button>
         </div>
         <ColorRow ids={selection} current={project.nodes[selection[0]!]?.color ?? '#4f8cff'} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
+        {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} />}
         <p className="hint">Use Align in the toolbar to line objects up. The last selected object is the reference for "align to reference".</p>
       </section>
     );
@@ -235,6 +237,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       </fieldset>
 
       <ColorRow ids={[n.id]} current={n.color} disabled={locked} />
+      {n.parentId === null && <FilamentRow ids={[n.id]} disabled={locked} />}
     </section>
   );
 }
@@ -249,6 +252,36 @@ function ColorRow({ ids, current, disabled }: { ids: NodeId[]; current: string; 
         ))}
         <input type="color" aria-label="Custom colour" value={current} disabled={disabled} onChange={(e) => act(() => commands.setColor(docStore, ids, e.target.value))()} />
       </div>
+    </fieldset>
+  );
+}
+
+/** Filament a top-level part prints with (spec §14.2); its colour is shown in the viewport. */
+function FilamentRow({ ids, disabled }: { ids: NodeId[]; disabled?: boolean }) {
+  const project = useApp((s) => s.project);
+  const slots = project.printing.filaments;
+  const values = new Set(ids.map((id) => project.nodes[id]?.filamentId ?? ''));
+  const value = values.size === 1 ? [...values][0]! : 'mixed';
+  return (
+    <fieldset className="section">
+      <legend>Filament</legend>
+      {slots.length === 0 ? (
+        <p className="hint">
+          No filaments in this project yet.{' '}
+          <button type="button" className="link-btn" onClick={() => usePrinting.setState({ dialog: 'filaments' })}>Add filaments…</button>
+        </p>
+      ) : (
+        <label className="field">
+          <span className="field-label">Prints with</span>
+          <select value={value} disabled={disabled} data-testid="node-filament" onChange={(e) => act(() => commands.assignFilament(docStore, ids, e.target.value || null))()}>
+            {value === 'mixed' && <option value="mixed" disabled>Several</option>}
+            <option value="">First filament ({slots[0]!.name.replace('Bambu ', '')} {slots[0]!.colourName})</option>
+            {slots.map((f, i) => (
+              <option key={f.id} value={f.id}>{i + 1}. {f.name.replace('Bambu ', '')} · {f.colourName}</option>
+            ))}
+          </select>
+        </label>
+      )}
     </fieldset>
   );
 }

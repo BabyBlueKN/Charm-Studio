@@ -4,6 +4,7 @@ import { validateProfile } from './profile';
 import { validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION } from './project';
 import { defaultBackingSettings, validateTextNotes, validateTextSpec } from './text';
+import { defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
 import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
 
 export const FILE_FORMAT = 'web-cad-project';
@@ -118,6 +119,9 @@ export const migrations: Record<number, Migration> = {
     }
     return { ...raw, schemaVersion: 4 };
   },
+  // Schema 5: printer, filaments and plates. Older projects had none: no printer chosen, no
+  // filament list, one plate.
+  4: (raw) => ({ ...raw, printing: raw.printing ?? defaultPrintingSettings(), schemaVersion: 5 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -149,6 +153,7 @@ export function validateProject(raw: unknown): Project {
     if (typeof n.visible !== 'boolean' || typeof n.locked !== 'boolean') fail(`node ${id} flags invalid`);
     if (n.role !== 'solid' && n.role !== 'hole') fail(`node ${id} role invalid`);
     if (!isStr(n.color, 7) || !/^#[0-9a-fA-F]{6}$/.test(n.color)) fail(`node ${id} colour invalid`);
+    if (n.filamentId !== undefined && n.filamentId !== null && !isStr(n.filamentId, 64)) fail(`node ${id} filament invalid`);
     const t = n.transform;
     if (!isObj(t) || !isVec3(t.position) || !isVec3(t.rotation)) fail(`node ${id} transform invalid`);
     if (!Array.isArray(t.mirror) || t.mirror.length !== 3 || !t.mirror.every((b) => typeof b === 'boolean'))
@@ -210,6 +215,13 @@ export function validateProject(raw: unknown): Project {
   if (s.workplane !== null) {
     const w = s.workplane;
     if (!isObj(w) || !isVec3(w.origin) || !isVec3(w.normal) || !isVec3(w.xDir)) fail('workplane invalid');
+  }
+  const printErr = validatePrintingSettings(raw.printing);
+  if (printErr) fail(printErr);
+  const slots = new Set((raw.printing as PrintingSettings).filaments.map((f) => f.id));
+  for (const id of ids) {
+    const f = (nodes[id] as { filamentId?: unknown }).filamentId;
+    if (typeof f === 'string' && !slots.has(f)) fail(`node ${id} refers to a missing filament`);
   }
   if (!isStr(raw.createdAt, 64) || !isStr(raw.modifiedAt, 64)) fail('timestamps invalid');
   return raw as unknown as Project;

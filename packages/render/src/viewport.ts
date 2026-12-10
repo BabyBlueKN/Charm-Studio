@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import type { Vec3 } from '@webcad/core';
-import { createBuildPlate, createWorkplaneGrid } from './plate';
+import { createPlates, createWorkplaneGrid, type PlateLayout } from './plate';
 
 // BVH-accelerated picking for large meshes.
 (THREE.BufferGeometry.prototype as unknown as { computeBoundsTree: typeof computeBoundsTree }).computeBoundsTree = computeBoundsTree;
@@ -78,6 +78,8 @@ export class Viewport {
   private readonly entries = new Map<string, Entry>();
   private readonly geometryCache = new Map<string, { tri: THREE.BufferGeometry; edges: THREE.BufferGeometry; refs: number }>();
   private plate: THREE.Group;
+  private plateKey = '';
+  private plateExtent: { min: Vec3; max: Vec3 } = { min: [-128, -128, 0], max: [128, 128, 40] };
   private workplaneGrid: THREE.Group | null = null;
   private needsRender = true;
   private disposed = false;
@@ -119,7 +121,7 @@ export class Viewport {
     this.camera.add(new THREE.DirectionalLight('#ffffff', 0.35));
     this.scene.add(hemi, key, fill, this.camera, this.objects);
 
-    this.plate = createBuildPlate(256, 256);
+    this.plate = createPlates({ width: 256, depth: 256, pitch: 256, names: ['Plate 1'], excluded: [], reach: null, active: 0 });
     this.scene.add(this.plate);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -188,9 +190,20 @@ export class Viewport {
   }
 
   setBuildPlate(width: number, depth: number): void {
+    this.setPlates({ width, depth, pitch: width, names: ['Plate 1'], excluded: [], reach: null, active: 0 });
+  }
+
+  /** Draw the project's plates (size from the printer, one per project plate). */
+  setPlates(layout: PlateLayout): void {
+    const key = JSON.stringify(layout);
+    if (key === this.plateKey) return;
+    this.plateKey = key;
+    this.plateExtent = { min: [-layout.width / 2, -layout.depth / 2, 0], max: [(layout.names.length - 1) * layout.pitch + layout.width / 2, layout.depth / 2, 40] };
+    const visible = this.plate.visible;
     this.scene.remove(this.plate);
     disposeObject(this.plate);
-    this.plate = createBuildPlate(width, depth);
+    this.plate = createPlates(layout);
+    this.plate.visible = visible;
     this.scene.add(this.plate);
     this.requestRender();
   }
@@ -479,9 +492,9 @@ export class Viewport {
 
   // ---------------------------------------------------------------- camera
 
-  /** Frame a world-space box (or the whole plate when null). */
+  /** Frame a world-space box (or all plates when null). */
   fit(box: { min: Vec3; max: Vec3 } | null, direction?: Vec3): void {
-    const b = box ?? { min: [-128, -128, 0], max: [128, 128, 40] };
+    const b = box ?? this.plateExtent;
     const c = new THREE.Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
     const radius = Math.max(5, new THREE.Vector3(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]).length() / 2);
     const dir = direction

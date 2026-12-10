@@ -75,6 +75,20 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | P4-UI-1 | Text tool: add 3D text or a text stamp; edit text in place; inspector controls | e2e | done: `text.spec.ts` (2 tests) |
 | P4-FILE-1 | Schema 4 with migration | Unit tests | done: schema 3 → 4 adds the automatic backing and `text: null`; hostile text values refused |
 
+## Phase 5 — Printers, filaments and plates
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| P5-CAT-1 | Versioned Bambu printer catalog taken from Bambu Studio, not typed by hand | Independent check against the installed profiles | done: 16 printers from Bambu Studio 02.09 profiles 02.09.00.89 (presets, bed, height, extruders and their reach, speeds, layer heights, AMS type); `tools/validate/catalog.py` re-reads the profiles with its own resolver: 43/43 checks pass |
+| P5-CAT-2 | Bambu PLA and PETG filament catalog with official colours | Same check | done: 24 products, 246 colours (names and hex from `filaments_color_codes.json`), presets per printer and nozzle, temperatures, max flow, density, drying, AMS compatibility |
+| P5-PRN-1 | Printer manager: model, nozzle size, material and flow per nozzle, plate type; save named setups | e2e | done: Printer dialog; saved printers in IndexedDB survive reload; A1 0.2 and X2D 0.2 + 0.4 offered as starting points |
+| P5-PRN-2 | Refuse setups Bambu Studio cannot slice; offer alternatives | Unit + e2e | done: X2D 0.2 + 0.4 refused (no Bambu Studio 02.09 preset mixes sizes; see I-5) with "use 0.2 mm on every nozzle" / "use 0.4 mm…"; unknown sizes, flows and nozzle materials refused |
+| P5-FIL-1 | Filament slots: catalog product + colour, or custom (vendor, type, temperatures, density, flow); per-part assignment | Unit + e2e | done: Filaments tab, inspector "Prints with"; viewport shows the filament colour; incompatible, too hot, abrasive-on-soft-nozzle, AMS and plate-type warnings |
+| P5-PLT-1 | Multiple plates, named; parts belong to the plate under their centre | Unit + e2e | done: plate bar, rename, add, remove (refused while a plate holds parts), excluded zones and nozzle reach drawn |
+| P5-ARR-1 | Automatic arrangement with spacing and edge margin, adding plates as needed; locked parts stay | Unit (200 random parts, no overlap) + e2e | done: MaxRects on exact bounding boxes; 200 parts in 2.1 ms; one undo step |
+| P5-CHK-1 | Placement checks: off plate, outside reach, excluded zone, too tall, below plate | Unit + e2e | done; changing printer keeps parts on their plates and reports what no longer fits |
+| P5-FILE-1 | Schema 5 with migration | Unit tests | done: 4 → 5 adds `printing` with no printer chosen; hostile printing data and missing filament references refused |
+
 ## Later phases (summary; detailed when each phase starts)
 
 | Phase | Scope (spec section) |
@@ -109,6 +123,8 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | I-14 | Minimum stroke for text | Thin strokes are warned about and a larger capital height is offered; automatic thickening is opt-in for text, because on script faces such as Bút Lụa it reaches 1 mm only by filling the letters in (rule 7: never destroy artwork). |
 | I-15 | Text in projects | Projects store the text settings and the generated outlines, so they open and build without the font; editing the text needs the font (a missing user font is reported). |
 | I-16 | Resizing text and shaped stamps | Text is sized by its capital height (the resize gizmo explains this). On a shaped backing the gizmo sets the backing's manual size; the design keeps its size. |
+| I-17 | Printer of a new project | New projects start with the priority setup (Bambu Lab A1, 0.2 mm stainless nozzle, Textured PEI). Projects from before schema 5 have no printer until one is chosen, so nothing about them changes on opening. |
+| I-18 | Extruders a part may use | Single-nozzle printers: the one nozzle. A filament fixed to a nozzle: that nozzle's reach. "Any nozzle" with several filaments on the plate: the area both nozzles reach; with one filament, the nozzle that reaches the most. Arrangement keeps parts inside that area. |
 
 ## Out of scope until explicitly scheduled
 Direct printer communication (spec §16.3, "later"), cloud sync, collaboration.

@@ -1,2 +1,2 @@
 export * from './viewport';
-export { createBuildPlate, createWorkplaneGrid } from './plate';
+export { createBuildPlate, createPlates, createWorkplaneGrid, type PlateLayout } from './plate';

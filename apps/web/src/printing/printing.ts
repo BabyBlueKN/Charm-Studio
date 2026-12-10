@@ -1,0 +1,302 @@
+/**
+ * Printer, filament and plate state for the app: loads the Bambu catalog on demand, keeps the
+ * user's saved printers and custom filaments, and turns catalog checks and plate geometry into
+ * actions on the document.
+ */
+import { create } from 'zustand';
+import { newId } from '@webcad/core';
+import {
+  arrange,
+  checkFilament,
+  checkPlacement,
+  checkSetup,
+  plateGeometry,
+  plateIndexOf,
+  printerById,
+  type BambuCatalog,
+  type CatalogIssue,
+  type PartFootprint,
+  type PlacementIssue,
+  type PlateGeometry,
+} from '@webcad/catalog';
+import { modelingDefaults, printingDefaults } from '@webcad/defaults';
+import { commands, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@webcad/document';
+import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@webcad/persistence';
+import type { NodeResult } from '@webcad/kernel/browser';
+import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
+
+export interface PrintingUiState {
+  catalog: BambuCatalog | null;
+  catalogError: string | null;
+  savedPrinters: SavedPrinter[];
+  savedFilaments: SavedFilament[];
+  /** Printing dialog: which tab is open (null = closed). */
+  dialog: 'printer' | 'filaments' | 'plates' | null;
+  activePlate: number;
+}
+
+export const usePrinting = create<PrintingUiState>(() => ({
+  catalog: null,
+  catalogError: null,
+  savedPrinters: [],
+  savedFilaments: [],
+  dialog: null,
+  activePlate: 0,
+}));
+
+export const library = new PrintingLibrary();
+
+let loading: Promise<BambuCatalog | null> | null = null;
+/** Load the bundled catalog (once). */
+export function loadCatalog(): Promise<BambuCatalog | null> {
+  loading ??= import('@webcad/catalog/bambu')
+    .then((m) => {
+      usePrinting.setState({ catalog: m.bambuCatalog, catalogError: null });
+      return m.bambuCatalog;
+    })
+    .catch((e: unknown) => {
+      loading = null;
+      usePrinting.setState({ catalogError: e instanceof Error ? e.message : String(e) });
+      return null;
+    });
+  return loading;
+}
+
+export async function refreshLibrary(): Promise<void> {
+  try {
+    const [savedPrinters, savedFilaments] = await Promise.all([library.listPrinters(), library.listFilaments()]);
+    usePrinting.setState({ savedPrinters, savedFilaments });
+  } catch (e) {
+    toast(`Saved printers are unavailable: ${e instanceof Error ? e.message : String(e)}`, 'warning');
+  }
+}
+
+// ---------------------------------------------------------------- derived geometry
+
+const fallbackPlate = () => ({ width: modelingDefaults.buildPlate.width, depth: modelingDefaults.buildPlate.depth, height: modelingDefaults.buildPlate.width });
+
+export function geometryFor(p: Project, cat: BambuCatalog | null): PlateGeometry {
+  const model = p.printing.printer && cat ? printerById(cat, p.printing.printer.modelId) ?? null : null;
+  return plateGeometry(model, fallbackPlate(), printingDefaults.plateGapRatio);
+}
+
+/** Filament slot a top-level part prints with (its own, else the first one). */
+export function slotOf(p: Project, id: NodeId): FilamentSlot | null {
+  const f = p.nodes[id]?.filamentId;
+  return (f ? p.printing.filaments.find((s) => s.id === f) : undefined) ?? p.printing.filaments[0] ?? null;
+}
+
+/** Visible solid top-level parts with exact bounds. */
+function printedParts(p: Project, results: Map<NodeId, NodeResult>): { id: NodeId; bounds: NonNullable<NodeResult['bounds']> }[] {
+  const out: { id: NodeId; bounds: NonNullable<NodeResult['bounds']> }[] = [];
+  for (const id of p.rootIds) {
+    const n = p.nodes[id];
+    const b = results.get(id)?.bounds;
+    if (n && n.visible && n.role === 'solid' && b) out.push({ id, bounds: b });
+  }
+  return out;
+}
+
+const footprintRect = (b: { min: readonly number[]; max: readonly number[] }) => ({ x0: b.min[0]!, y0: b.min[1]!, x1: b.max[0]!, y1: b.max[1]! });
+
+/**
+ * Extruders the parts on one plate may use. One extruder printers: 0. Slots fixed to an extruder
+ * use it; with several filaments on the plate, 'auto' slots may use any extruder; a single
+ * 'auto' filament prints from the extruder that reaches the largest area (interpretation I-18).
+ */
+function extrudersFor(_p: Project, g: PlateGeometry, slots: (FilamentSlot | null)[]): number[] {
+  if (g.extruders.length <= 1) return [0];
+  const distinct = new Set(slots.map((s) => s?.id ?? null));
+  const used = new Set<number>();
+  for (const s of slots) if (s && s.extruder !== 'auto') used.add(s.extruder);
+  if (slots.some((s) => !s || s.extruder === 'auto')) {
+    if (distinct.size > 1) g.extruders.forEach((_, i) => used.add(i));
+    else {
+      const area = (i: number) => {
+        const a = g.extruders[i]!.area;
+        return (a.x1 - a.x0) * (a.y1 - a.y0);
+      };
+      used.add(g.extruders.map((_, i) => i).sort((a, b) => area(b) - area(a))[0]!);
+    }
+  }
+  return [...used].sort((a, b) => a - b);
+}
+
+export interface PrintCheck {
+  geometry: PlateGeometry;
+  setup: CatalogIssue[];
+  alternatives: { label: string; setup: PrinterSetup }[];
+  filaments: Map<string, CatalogIssue[]>;
+  placement: PlacementIssue[];
+  /** Plate of each printed part (-1 = off the plates). */
+  plateOf: Map<NodeId, number>;
+  /** Extruders in use per plate. */
+  extruders: number[][];
+}
+
+/** Every printer, filament and placement check for the current project. */
+export function checkProject(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): PrintCheck {
+  const geometry = geometryFor(p, cat);
+  const printer = p.printing.printer;
+  const sc = printer && cat ? checkSetup(cat, printer) : null;
+  const filaments = new Map<string, CatalogIssue[]>();
+  if (printer && cat) for (const s of p.printing.filaments) filaments.set(s.id, checkFilament(cat, printer, s).issues);
+  const parts = printedParts(p, results);
+  const plateOf = new Map<NodeId, number>();
+  for (const q of parts) plateOf.set(q.id, plateIndexOf(geometry, footprintRect(q.bounds), p.printing.plates.length));
+  const extruders = p.printing.plates.map((_, k) => extrudersFor(p, geometry, parts.filter((q) => plateOf.get(q.id) === k).map((q) => slotOf(p, q.id))));
+  const footprints: PartFootprint[] = parts.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: [] }));
+  const placement = checkPlacement(geometry, p.printing.plates.length, footprints, (k) => extruders[k] ?? [0], (id) => `"${p.nodes[id]?.name ?? id}"`);
+  const setup: CatalogIssue[] = !printer
+    ? [{ severity: 'warning', code: 'no-printer', message: 'No printer chosen for this project.' }]
+    : !cat
+      ? []
+      : sc!.issues;
+  return { geometry, setup, alternatives: sc?.alternatives ?? [], filaments, placement, plateOf, extruders };
+}
+
+// ---------------------------------------------------------------- actions
+
+function run(label: string, fn: () => void): boolean {
+  try {
+    fn();
+    return true;
+  } catch (e) {
+    toast(`${label}: ${e instanceof Error ? e.message : String(e)}`, 'error', 6000);
+    return false;
+  }
+}
+
+async function currentResults(label: string): Promise<Map<NodeId, NodeResult> | null> {
+  const ok = await kernel.whenIdle();
+  if (!ok || !resultsAreCurrent()) {
+    toast(`${label}: the exact geometry is not up to date. Fix the objects marked with errors and try again.`, 'error', 7000);
+    return null;
+  }
+  return useApp.getState().results;
+}
+
+const shifted = (t: Transform, dx: number, dy: number): Transform => ({ ...t, position: [t.position[0] + dx, t.position[1] + dy, t.position[2]] });
+
+/** Choose the project printer; parts stay at the same place on their plates if the plate size changes. */
+export async function setPrinter(setup: PrinterSetup | null): Promise<void> {
+  const cat = usePrinting.getState().catalog;
+  const p = docStore.project;
+  const results = await currentResults('Printer');
+  if (!results) return;
+  const before = geometryFor(p, cat);
+  const after = geometryFor({ ...p, printing: { ...p.printing, printer: setup } }, cat);
+  const moves: { id: NodeId; transform: Transform }[] = [];
+  if (before.pitchMm !== after.pitchMm) {
+    for (const q of printedParts(p, results)) {
+      const k = plateIndexOf(before, footprintRect(q.bounds), p.printing.plates.length);
+      if (k > 0) moves.push({ id: q.id, transform: shifted(p.nodes[q.id]!.transform, k * (after.pitchMm - before.pitchMm), 0) });
+    }
+  }
+  if (run('Printer', () => commands.setPrinter(docStore, setup, moves))) toast(setup ? `Printer: ${setup.modelName}` : 'No printer', 'success');
+}
+
+export function addPlate(): void {
+  run('Add plate', () => commands.addPlate(docStore));
+}
+
+/** Remove a plate; refused while parts are on it. Later plates move up one place. */
+export async function removePlate(k: number): Promise<void> {
+  const p = docStore.project;
+  if (p.printing.plates.length <= 1) return;
+  const results = await currentResults('Remove plate');
+  if (!results) return;
+  const g = geometryFor(p, usePrinting.getState().catalog);
+  const parts = printedParts(p, results);
+  const on = parts.filter((q) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length) === k);
+  if (on.length) {
+    toast(`Plate ${k + 1} still holds ${on.length} part${on.length > 1 ? 's' : ''}. Move or delete ${on.length > 1 ? 'them' : 'it'} first, or use Arrange.`, 'warning', 6000);
+    return;
+  }
+  const moves = parts
+    .filter((q) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length) > k)
+    .map((q) => ({ id: q.id, transform: shifted(p.nodes[q.id]!.transform, -g.pitchMm, 0) }));
+  const locked = moves.find((m) => p.nodes[m.id]?.locked);
+  if (locked) {
+    toast(`"${p.nodes[locked.id]!.name}" on a later plate is locked. Unlock it to remove plate ${k + 1}.`, 'warning', 6000);
+    return;
+  }
+  const plates = p.printing.plates.filter((_, i) => i !== k);
+  if (run('Remove plate', () => commands.setPlates(docStore, plates, moves, 'Remove plate'))) {
+    usePrinting.setState((s) => ({ activePlate: Math.min(s.activePlate, plates.length - 1) }));
+  }
+}
+
+/** Arrange every unlocked printed part on the plates (adding plates as needed), in one undo step. */
+export async function arrangeAll(): Promise<void> {
+  const results = await currentResults('Arrange');
+  if (!results) return;
+  const p = docStore.project;
+  const g = geometryFor(p, usePrinting.getState().catalog);
+  const parts = printedParts(p, results);
+  // Every plate may receive any part, so pack inside the area of all extruders the parts use.
+  const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
+  const fp = (q: (typeof parts)[number]): PartFootprint => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex });
+  const movable = parts.filter((q) => !p.nodes[q.id]!.locked);
+  if (movable.length === 0) {
+    toast('Nothing to arrange: there are no unlocked visible parts.', 'info');
+    return;
+  }
+  const r = arrange(g, movable.map(fp), parts.filter((q) => p.nodes[q.id]!.locked).map(fp), {
+    spacingMm: printingDefaults.arrangeSpacingMm,
+    edgeMarginMm: printingDefaults.arrangeEdgeMarginMm,
+    maxPlates: printingDefaults.maxPlates,
+    plateCount: p.printing.plates.length,
+  });
+  const plates = [...p.printing.plates];
+  for (let k = plates.length; k < r.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
+  const moves = r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
+  if (!run('Arrange', () => commands.setPlates(docStore, plates, moves, 'Arrange'))) return;
+  const used = new Set(r.moves.map((m) => m.plate)).size;
+  toast(`Arranged ${r.moves.length} part${r.moves.length === 1 ? '' : 's'} on ${used} plate${used === 1 ? '' : 's'}.`, 'success');
+  if (r.noRoom.length) toast(`No room left within ${printingDefaults.maxPlates} plates, left in place: ${r.noRoom.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
+  if (r.tooLarge.length) toast(`Too large for this printer's plate, left in place: ${r.tooLarge.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
+  await kernel.whenIdle();
+  viewportRef.current?.fit(null);
+}
+
+/** Frame one plate in the viewport. */
+export function showPlate(k: number): void {
+  usePrinting.setState({ activePlate: k });
+  const g = geometryFor(docStore.project, usePrinting.getState().catalog);
+  const cx = k * g.pitchMm;
+  viewportRef.current?.fit({ min: [cx - g.widthMm / 2, -g.depthMm / 2, 0], max: [cx + g.widthMm / 2, g.depthMm / 2, 30] });
+}
+
+// Saved printers and custom filaments -------------------------------------------------
+
+export async function savePrinter(name: string, setup: PrinterSetup, id?: string): Promise<void> {
+  try {
+    await library.putPrinter({ id: id ?? `pr_${crypto.randomUUID()}`, name: name.trim().slice(0, 120) || setup.modelName, setup });
+    await refreshLibrary();
+    toast(`Saved printer "${name}".`, 'success');
+  } catch (e) {
+    toast(`Save printer: ${e instanceof Error ? e.message : String(e)}`, 'error');
+  }
+}
+
+export async function deleteSavedPrinter(id: string): Promise<void> {
+  await library.removePrinter(id);
+  await refreshLibrary();
+}
+
+export async function saveCustomFilament(slot: Omit<FilamentSlot, 'id' | 'extruder'>): Promise<void> {
+  try {
+    await library.putFilament({ id: `cf_${crypto.randomUUID()}`, slot });
+    await refreshLibrary();
+  } catch (e) {
+    toast(`Save filament: ${e instanceof Error ? e.message : String(e)}`, 'error');
+  }
+}
+
+export async function deleteCustomFilament(id: string): Promise<void> {
+  await library.removeFilament(id);
+  await refreshLibrary();
+}
+
+export { run as runPrinting };

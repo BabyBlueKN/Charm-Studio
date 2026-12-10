@@ -50,6 +50,73 @@ export function createBuildPlate(width: number, depth: number): THREE.Group {
   return group;
 }
 
+/** Plates to draw: all the same size, in a row along +X. Rectangles are in plate-centred mm. */
+export interface PlateLayout {
+  width: number;
+  depth: number;
+  /** Distance between plate centres along X. */
+  pitch: number;
+  names: string[];
+  /** Zones the printer keeps clear, per plate (same on every plate). */
+  excluded: { x0: number; y0: number; x1: number; y1: number }[];
+  /** Area every nozzle in use can reach, when smaller than the plate (outlined). */
+  reach: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** Plate drawn highlighted. */
+  active: number;
+}
+
+function rectOutline(r: { x0: number; y0: number; x1: number; y1: number }, z: number): Float32Array {
+  return new Float32Array([r.x0, r.y0, z, r.x1, r.y0, z, r.x1, r.y0, z, r.x1, r.y1, z, r.x1, r.y1, z, r.x0, r.y1, z, r.x0, r.y1, z, r.x0, r.y0, z]);
+}
+
+function label(text: string, active: boolean, width: number): THREE.Mesh {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  g.font = `${active ? 'bold ' : ''}40px system-ui, sans-serif`;
+  g.fillStyle = active ? '#2f6fed' : '#56657d';
+  g.textBaseline = 'middle';
+  g.fillText(text, 4, 32, 504);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const w = Math.min(width, 120);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 8), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.renderOrder = -1;
+  return m;
+}
+
+/** All plates of a project, with names, excluded zones and the reachable area. */
+export function createPlates(layout: PlateLayout): THREE.Group {
+  const all = new THREE.Group();
+  all.name = 'build-plates';
+  layout.names.forEach((name, k) => {
+    const plate = createBuildPlate(layout.width, layout.depth);
+    plate.position.x = k * layout.pitch;
+    const active = k === layout.active;
+    if (active && layout.names.length > 1) {
+      const ring = lines(rectOutline({ x0: -layout.width / 2 - 1.5, y0: -layout.depth / 2 - 1.5, x1: layout.width / 2 + 1.5, y1: layout.depth / 2 + 1.5 }, 0.02), '#2f6fed', 1);
+      plate.add(ring);
+    }
+    for (const e of layout.excluded) {
+      const zone = new THREE.Mesh(
+        new THREE.PlaneGeometry(e.x1 - e.x0, e.y1 - e.y0),
+        new THREE.MeshBasicMaterial({ color: '#e5484d', transparent: true, opacity: 0.18, depthWrite: false }),
+      );
+      zone.position.set((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2, 0.015);
+      zone.renderOrder = -1;
+      plate.add(zone, lines(rectOutline(e, 0.02), '#e5484d', 0.8));
+    }
+    if (layout.reach) plate.add(lines(rectOutline(layout.reach, 0.025), '#f2994a', 0.9));
+    const l = label(`${k + 1}  ${name}`, active, layout.width);
+    const lw = (l.geometry as THREE.PlaneGeometry).parameters.width;
+    l.position.set(-layout.width / 2 + lw / 2, -layout.depth / 2 - lw / 16 - 3, 0.01);
+    plate.add(l);
+    all.add(plate);
+  });
+  return all;
+}
+
 /** Translucent grid showing an active user workplane. */
 export function createWorkplaneGrid(wp: { origin: Vec3; normal: Vec3; xDir: Vec3 }): THREE.Group {
   const g = new THREE.Group();
