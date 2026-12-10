@@ -17,6 +17,11 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 - Thickening could seal hairline channels and counter corners into new holes (found by the independent shapely check): new narrow pockets inside one detail are filled, narrowing between details is cut back, and extra holes are filled and reported.
 - The import dialog's worker was terminated by React StrictMode's double effect run in development.
 
+### Fixed after the Phase 2 code review (self-review by Claude, at the owner's request)
+- An island's counter inside another counter could be taken for a sealed pocket and filled, which made the safety check throw away all thickening; holes now belong to the smallest original counter that holds them.
+- Thickening at the outer edge made the design larger than the requested size (teddy: 65.1 mm instead of 65) without saying so: the import screen now shows the size that will be added, and an info message gives both sizes.
+- With "Outer silhouette only", the import screen still showed line-width warnings and thickening options that do not apply to the silhouette.
+
 ## [0.1.0] Phase 1: CAD foundation (2026-12-09)
 
 ### Added

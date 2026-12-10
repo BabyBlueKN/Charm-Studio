@@ -120,4 +120,27 @@ describe('intelligent thickening', () => {
     const r = thicken(a, opts);
     expect(validateRegions(r.regions).crossings).toBe(0);
   });
+
+  it('keeps the counter of an island that sits inside another counter (review finding)', () => {
+    // Outer frame with a counter; inside it, an island frame with its own counter; a thin stroke
+    // on the outside makes thickening run. Both counters must survive.
+    const frame = (lo: number, hi: number, t: number) => difference([rect(lo, lo, hi, hi)], [rect(lo + t, lo + t, hi - t, hi - t)]);
+    const outer = normalize([...frame(0, 40, 5), rect(40, 19.8, 46, 20.2)]);
+    const island = frame(10, 30, 2);
+    // Both region orders: the hole-ownership bug depended on which counter was listed first.
+    for (const a of [[...outer, ...island], [...island, ...outer]]) {
+      expect(a.reduce((k, g) => k + g.holes.length, 0)).toBe(2);
+      const r = thicken(a, opts);
+      expect(r.issues.filter((i) => i.severity === 'error')).toEqual([]);
+      expect(r.regions.reduce((k, g) => k + g.holes.length, 0)).toBe(2);
+      expect(r.addedAreaMm2).toBeGreaterThan(0.5); // the stroke was thickened, not reverted
+    }
+  });
+
+  it('reports when growth at the outer edge makes the design larger than drawn (review finding)', () => {
+    const a = [rect(0, 0, 10, 0.4)]; // a 0.4 mm strip: its width is the design's outer dimension
+    const r = thicken(a, opts);
+    const size = r.issues.find((i) => i.code === 'thicken-size');
+    expect(size?.message).toMatch(/drawn at 10 × 0\.4 mm/);
+  });
 });

@@ -35,13 +35,21 @@ async function measured(page: Page) {
 async function open(page: Page, file: string) {
   await page.getByTestId('import-artwork').click();
   await page.getByTestId('import-file').setInputFiles(fixture(file));
-  await expect(page.getByTestId('import-summary')).toContainText(' 65 mm', { timeout: 60_000 });
+  await expect(page.getByTestId('import-summary')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
 }
 
 test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes an exact solid', async ({ page }) => {
   await open(page, 'teddy-bear.svg');
   await expect(page.getByTestId('import-issues')).toBeVisible();
+  // The summary shows what will be added: thickening grew the outer edge past 65 mm, and says so.
+  await expect(page.getByTestId('import-summary')).toContainText('65.1 mm');
+  await expect(page.getByTestId('import-issues')).toContainText('drawn at 45.41 × 65 mm');
+  // The silhouette is not thickened: exactly 65 mm, and no line-width warnings.
+  await page.getByTestId('import-use').selectOption('silhouette');
+  await expect(page.getByTestId('import-summary')).toContainText('× 65 mm');
+  await expect(page.getByTestId('import-issues')).not.toContainText('thinner');
+  await page.getByTestId('import-use').selectOption('detail');
   await page.screenshot({ path: 'test-results/import-svg.png' });
   await page.getByTestId('import-add').click();
   const m = await measured(page);
@@ -66,7 +74,7 @@ test('PNG artwork with non-default size and extrusion', async ({ page }) => {
     await f.fill(v);
     await f.press('Enter');
   }
-  await expect(page.getByTestId('import-summary')).toContainText('48.5', { timeout: 60_000 });
+  await expect(page.getByTestId('import-summary')).toContainText(' 48.', { timeout: 60_000 });
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
   await page.screenshot({ path: 'test-results/import-png.png' });
   await page.getByTestId('import-add').click();

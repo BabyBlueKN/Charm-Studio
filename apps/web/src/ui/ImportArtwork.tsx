@@ -209,7 +209,22 @@ function ImportArtworkBody() {
   }, [client, loaded, s]);
 
   const regions = result ? (s.use === 'detail' ? result.detail : result.artwork.silhouette) : [];
-  const blocking = result?.issues.some((i) => i.severity === 'error') ?? false;
+  // Width analysis and thickening concern the artwork's lines; the silhouette is not thickened.
+  const WIDTH_CODES = /^(thin|narrow-gap|nozzle|thicken-)/;
+  const issues = result ? (s.use === 'detail' ? result.issues : result.issues.filter((i) => !WIDTH_CODES.test(i.code) && !i.message.startsWith('Detail:'))) : [];
+  const blocking = issues.some((i) => i.severity === 'error');
+  // The size of what will be added (thickening at the outer edge can make it larger than drawn).
+  const finalSize = (() => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const g of regions)
+      for (const [x, y] of g.outer) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    return minX <= maxX ? [maxX - minX, maxY - minY] : [0, 0];
+  })();
 
   const add = async () => {
     if (!result || !file || !regions.length) return;
@@ -299,8 +314,8 @@ function ImportArtworkBody() {
               {result && (
                 <>
                   <p className="readout" data-testid="import-summary">
-                    {fmt(result.artwork.widthMm)} × {fmt(result.artwork.heightMm)} mm · {regions.length} region{regions.length === 1 ? '' : 's'}
-                    {' · '}narrowest {result.minWidthMm != null ? `${fmt(result.minWidthMm)} mm` : '—'}
+                    {fmt(finalSize[0]!)} × {fmt(finalSize[1]!)} mm · {regions.length} region{regions.length === 1 ? '' : 's'}
+                    {s.use === 'detail' && ` · narrowest ${result.minWidthMm != null ? `${fmt(result.minWidthMm)} mm` : '—'}`}
                     {busy ? ' · updating…' : ''}
                   </p>
                   {s.use === 'detail' && (
@@ -310,11 +325,11 @@ function ImportArtworkBody() {
                     </p>
                   )}
                   <ul className="import-issues" data-testid="import-issues">
-                    {result.issues.map((i, k) => (
+                    {issues.map((i, k) => (
                       <li key={k} className={`issue issue-${i.severity}`}>{i.message}</li>
                     ))}
                   </ul>
-                  {result.alternatives.length > 0 && (
+                  {s.use === 'detail' && result.alternatives.length > 0 && (
                     <div className="import-alternatives">
                       <p className="hint">Options:</p>
                       {result.alternatives.map((a, k) => (

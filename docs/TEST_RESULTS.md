@@ -42,7 +42,16 @@ The first run of these checks failed and found two real thickening defects: grow
 - Outline height edits rebuild the whole extrusion (0.8 s for the teddy); no incremental rebuild.
 - Background, threshold, smoothing, invert, noise, minimum gap and extra-outline controls are covered by unit tests of the underlying functions, not by end-to-end tests.
 - SVG text, embedded images, clip paths and gradients are reported as unsupported (gradients are treated as solid), not converted.
-- Independent review of Phase 2 not yet run at the time of writing this section.
+- Thickening can enlarge the outer size (teddy 65.00 → 65.10 mm); this is reported, not prevented. Shrinking to compensate would change the user's requested size another way, so it is left to the user.
+- Self-intersecting outlines in a hand-edited project file pass document validation; the kernel then reports that object as an error instead of building it.
+
+### Code review (self-review by Claude, not independent; Codex was at its usage limit and the owner asked Claude to review instead, 2026-12-09)
+Read thicken.ts, the SVG parser's limits, the worker and client, the import screen, the profile node, migration and kernel build. Findings, all fixed with regression tests:
+1. Major: `extraHoles` assigned a hole to the first original counter holding most of it, so an island's counter inside another counter could be filled; the safety check then reverted all thickening. Regression: `thicken.test.ts` "keeps the counter of an island…" (fails before the fix in one of its two region orders).
+2. Major: thickening enlarged the outer size silently. Now reported (`thicken-size`) and shown in the import summary. Regression: unit test plus e2e (summary shows 65.1 mm and the message).
+3. Minor: silhouette mode showed width warnings and alternatives for the ink. Regression: e2e selects the silhouette (exactly 65 mm, no width warnings).
+Checked with no change needed: SVG nesting depth (256), `<use>` depth (16) and expansion limits, entity refusal; stale-result handling in the client; profile hostile-file limits and migration.
+After the fixes: `npm test` 169 passed; `npm run test:e2e` 16 passed; `npm run validate` 33/33.
 
 ## Phase 1 (2026-12-09)
 

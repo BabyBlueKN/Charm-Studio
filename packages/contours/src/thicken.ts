@@ -156,11 +156,18 @@ function extraHoles(r: Region[], a: Region[]): Region[] {
       const hr = asRegion(h);
       const area = Math.abs(ringArea(h));
       const hb = regionBounds(hr);
+      // The owner is the smallest original hole that holds most of it: an island inside a counter
+      // has holes of its own, which also lie inside the surrounding counter.
       let owner = -1;
-      for (let i = 0; i < orig.length && owner < 0; i++) {
+      let ownerArea = Infinity;
+      for (let i = 0; i < orig.length; i++) {
         const b = ob[i]!;
         if (b.min[0] > hb.max[0] || b.max[0] < hb.min[0] || b.min[1] > hb.max[1] || b.max[1] < hb.min[1]) continue;
-        if (totalArea(intersection([hr], [orig[i]!])) > 0.5 * area) owner = i;
+        const oa = Math.abs(ringArea(orig[i]!.outer));
+        if (oa < ownerArea && totalArea(intersection([hr], [orig[i]!])) > 0.5 * area) {
+          owner = i;
+          ownerArea = oa;
+        }
       }
       if (owner < 0) {
         extra.push(hr);
@@ -243,6 +250,14 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
   if (totalArea(lost) > 1e-4) issues.push({ severity: 'error', code: 'thicken-lost', message: 'Thickening removed part of the artwork. This is a bug; the original artwork is kept.' });
   if (countHoles(r) < holesBefore) issues.push({ severity: 'error', code: 'thicken-holes', message: 'Thickening closed a hole or counter. This is a bug; the original artwork is kept.' });
   if (issues.some((i) => i.severity === 'error')) r = a;
+
+  // Growth at the outermost edge makes the design larger than the size that was asked for: say so.
+  const b0 = bounds(a), b1 = bounds(r);
+  if (b0 && b1) {
+    const w0 = b0.max[0] - b0.min[0], h0 = b0.max[1] - b0.min[1], w1 = b1.max[0] - b1.min[0], h1 = b1.max[1] - b1.min[1];
+    if (w1 - w0 > 0.01 || h1 - h0 > 0.01)
+      issues.push({ severity: 'info', code: 'thicken-size', message: `Thickening made the design ${fmt(w1)} × ${fmt(h1)} mm (drawn at ${fmt(w0)} × ${fmt(h0)} mm), because thin parts at its outer edge grew. Reduce the size slightly if the outer dimension must be exact.` });
+  }
 
   const added = difference(r, a);
   const after = analyzeWidths(r, { minFeatureWidthMm: w, minGapMm: o.minGapMm });
