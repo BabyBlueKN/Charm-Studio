@@ -2,6 +2,21 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [0.2.0] Phase 2: image, SVG and contour engine (2026-12-10)
+
+### Added
+- `contours` package: PNG tracing (background removal by transparency or border colour, automatic Otsu/Ridler–Calvard threshold, inversion, marching squares, corner-preserving Taubin smoothing, simplification), a strict SVG importer that keeps vector geometry (paths, shapes, strokes, `use`, transforms, CSS), noise removal, repair and validation.
+- Feature-width and gap analysis; intelligent thickening that grows only thin parts, never merges details, closes counters or erodes artwork, and offers alternatives when the minimum cannot be met.
+- Import artwork screen (toolbar "Import"): before/after preview, highlighted thin parts and narrow gaps, all import settings, alternatives as one-click buttons. Processing runs in its own Web Worker.
+- `profile` node (imported outline extruded to an exact solid): resize (proportional width/depth, or per-axis with the gizmo), height edit, works as a hole in groups, saved in project files.
+- Project schema 2 with a migration from schema 1.
+- Permanent teddy-bear test fixture (SVG and PNG) and independent shapely contour checks in `npm run validate`.
+
+### Fixed during Phase 2
+- Thickening the teddy took 10.7 s and its point count grew sixfold: added material is simplified to 0.002 mm each step (1.4 s now).
+- Thickening could seal hairline channels and counter corners into new holes (found by the independent shapely check): new narrow pockets inside one detail are filled, narrowing between details is cut back, and extra holes are filled and reported.
+- The import dialog's worker was terminated by React StrictMode's double effect run in development.
+
 ## [0.1.0] Phase 1: CAD foundation (2026-12-09)
 
 ### Added

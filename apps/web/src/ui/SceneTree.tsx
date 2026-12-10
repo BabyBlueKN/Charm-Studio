@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen } from 'lucide-react';
+import { ChevronDown, ChevronRight, Eye, EyeOff, Lock, LockOpen, Shapes } from 'lucide-react';
 import { commands, type NodeId, type SceneNode } from '@webcad/document';
 import { docStore, toast, useApp } from '../state/app';
 import { setSelection, toggleSelection } from '../state/actions';
@@ -75,7 +75,7 @@ function TreeRow({ id, depth, nodes, errors }: { id: NodeId; depth: number; node
           </button>
         ) : (
           <span className="tree-icon" style={{ color: n.role === 'hole' ? '#8a94a6' : n.color }}>
-            <PrimitiveIcon kind={n.primitive} size={16} />
+            {n.kind === 'profile' ? <Shapes size={16} /> : <PrimitiveIcon kind={n.primitive} size={16} />}
           </span>
         )}
         {editing ? (

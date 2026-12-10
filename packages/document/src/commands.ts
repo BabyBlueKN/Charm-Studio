@@ -12,6 +12,7 @@ import {
 import { modelingDefaults } from '@webcad/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
+import { scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
@@ -21,6 +22,7 @@ import type {
   NodeId,
   PrimitiveKind,
   PrimitiveParams,
+  ProfileNode,
   Project,
   ProjectSettings,
   Role,
@@ -139,6 +141,50 @@ export const commands = {
     return node.id;
   },
 
+  /**
+   * Add an imported outline as an extruded profile, in one undo step. Regions are in millimetres in
+   * the profile's own XY plane (validated; nothing is changed silently).
+   */
+  addProfile(store: DocumentStore, opts: { name: string; regions: ProfileRegion[]; height: number; source?: ProfileSource | null; offset?: Vec3; transform?: Transform; color?: string }): NodeId {
+    const err = validateProfile(opts.regions, opts.height);
+    if (err) throw new Error(err);
+    const p = store.project;
+    const node: ProfileNode = {
+      id: newId(),
+      kind: 'profile',
+      name: uniqueName(p, opts.name.trim().slice(0, 120) || 'Outline'),
+      parentId: null,
+      transform: opts.transform
+        ? { position: fixVec(opts.transform.position), rotation: fixVec(opts.transform.rotation), mirror: [...opts.transform.mirror] }
+        : workplaneTransform(p.settings.workplane, opts.offset),
+      visible: true,
+      locked: false,
+      role: 'solid',
+      color: opts.color ?? nextColor(p),
+      regions: opts.regions.map((g) => ({ outer: g.outer.map((q) => [q[0], q[1]]), holes: g.holes.map((h) => h.map((q) => [q[0], q[1]])) })),
+      height: opts.height,
+      source: opts.source ?? null,
+    };
+    store.transact(`Add ${node.name}`, (d) => {
+      d.nodes[node.id] = node;
+      d.rootIds.push(node.id);
+    });
+    return node.id;
+  },
+
+  /** Change a profile's extrusion height. */
+  setProfileHeight(store: DocumentStore, id: NodeId, height: number, coalesceKey?: string): void {
+    const n = store.project.nodes[id];
+    if (!n || n.kind !== 'profile') throw new Error('Not an outline');
+    assertEditable(store.project, [id]);
+    const err = validateProfile(n.regions, height);
+    if (err) throw new Error(err);
+    store.transact(`Edit ${n.name}`, (d) => {
+      const dn = d.nodes[id];
+      if (dn && dn.kind === 'profile') dn.height = height;
+    }, coalesceKey ? { coalesceKey } : {});
+  },
+
   /** Update primitive parameters. Throws with a readable message if invalid (state unchanged). */
   setParams(store: DocumentStore, id: NodeId, patch: PrimitiveParams, coalesceKey?: string): void {
     const n = store.project.nodes[id];
@@ -156,7 +202,23 @@ export const commands = {
   /** Resize a primitive by per-axis factors (gizmo scale or size fields). */
   resize(store: DocumentStore, id: NodeId, factors: Vec3): void {
     const n = store.project.nodes[id];
-    if (!n || n.kind !== 'primitive') throw new Error('Only primitives can be resized in this version');
+    if (n && n.kind === 'profile') {
+      assertEditable(store.project, [id]);
+      const f = factors.map((x) => Math.abs(x)) as Vec3;
+      const regions = f[0] === 1 && f[1] === 1 ? n.regions : scaleProfile(n.regions, f);
+      const height = f[2] === 1 ? n.height : cleanNumber(n.height * f[2], 9);
+      const err = validateProfile(regions, height);
+      if (err) throw new Error(err);
+      store.transact(`Resize ${n.name}`, (d) => {
+        const dn = d.nodes[id];
+        if (dn && dn.kind === 'profile') {
+          if (regions !== n.regions) dn.regions = regions;
+          dn.height = height;
+        }
+      });
+      return;
+    }
+    if (!n || n.kind !== 'primitive') throw new Error('Only primitives and outlines can be resized in this version');
     const next = primitiveDefs[n.primitive].resize(n.params, factors);
     // Only recomputed values lose float noise; untouched parameters are kept bit for bit.
     const patch: PrimitiveParams = {};

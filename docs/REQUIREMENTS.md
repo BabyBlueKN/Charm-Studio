@@ -28,6 +28,22 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | P1-PLATE-1 | Drop to build plate | min Z = 0 exactly after action | done: unit test (min Z = 0 exactly) |
 | P1-MEAS-1 | Selection dimensions in status bar from exact bbox | Matches kernel bbox | done: readout comes from exact B-rep bounds; e2e checks the measured size |
 
+## Phase 2 — Image, SVG and contour engine
+
+| ID | Requirement | Acceptance criteria | Status |
+|---|---|---|---|
+| P2-IMP-1 | Import PNG (and other browser-decodable bitmaps) and SVG | Decoded off the UI thread; hostile/oversized input refused with a readable message | done: worker decode (createImageBitmap + OffscreenCanvas), 16 MP limit, strict SVG parser (no entities, size/element limits); e2e PNG, SVG and broken-file tests |
+| P2-BG-1 | Background removal (transparent pixels, border colour, none, automatic) | Unit tests per mode | done: raster unit tests |
+| P2-VEC-1 | Vectorisation; SVG keeps its vector geometry | Traced PNG agrees with the exact SVG | done: independent shapely IoU 0.995 (footprint) and 0.97 (ink) |
+| P2-SM-1 | Smoothing and noise removal that keep corners and size | Corners pinned; longest side exact | done: unit tests; 65.000 mm footprint checked independently |
+| P2-SIZE-1 | 65 mm longest side by default, transparent margins ignored, aspect kept; box size option | ±0.01 mm | done: SVG detail/silhouette and PNG silhouette 65.000 mm (shapely); PNG ink within half a pixel (64.98 mm) |
+| P2-HOLE-1 | Holes and counters detected and kept | Hole counts preserved through thickening | done: 14 holes in, 14 out (shapely check) |
+| P2-WID-1 | Feature-width and gap analysis with highlighted problem areas | Thin parts and narrow gaps drawn in the preview | done: analysis unit tests; preview marks thin (red, ringed), gaps (orange), added (green) |
+| P2-THK-1 | Intelligent thickening to the minimum width (1 mm default, overridable) without merging, closing counters or eroding artwork | Independent checks: contains original, no merges, spacing kept, holes unchanged | done: shapely checks pass on the teddy; unthickenable parts reported with alternatives (enlarge, lower minimum, adjust spacing) |
+| P2-REP-1 | Geometry repair (touching boundaries, specks, pinholes) | Valid polygons only | done: repair + validation; shapely `is_valid` on every output |
+| P2-UI-1 | Import screen: threshold, background, invert, smoothing, noise, minimum width/gap, outline thickness, size and aspect, before/after | Every control works; no placeholder | done: e2e covers file, size, extrusion; other controls checked manually (self-review) |
+| P2-SOLID-1 | Imported outline becomes an exact solid that can be resized, used as a hole, saved and exported | Volume = area × height; STL/STEP validated | done: kernel tests; independent STL (trimesh) and STEP (FreeCAD) volume equals shapely area × 3 mm to 1e-5 |
+
 ## Later phases (summary; detailed when each phase starts)
 
 | Phase | Scope (spec section) |

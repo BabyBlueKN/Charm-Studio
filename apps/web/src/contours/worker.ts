@@ -1,0 +1,128 @@
+/// <reference lib="webworker" />
+/**
+ * Artwork processing worker: decodes PNG/JPEG with the browser's image decoder (no DOM), parses
+ * SVG with our own parser, traces, analyses and thickens. Nothing heavy runs on the UI thread.
+ */
+import * as Comlink from 'comlink';
+import {
+  analyzeWidths,
+  importSvgArtwork,
+  thicken,
+  traceRaster,
+  type Alternative,
+  type Artwork,
+  type ContourOptions,
+  type Issue,
+  type Raster,
+  type Region,
+} from '@webcad/contours';
+
+export interface LoadedFile {
+  kind: 'png' | 'svg';
+  /** Pixels for bitmaps; null for SVG. */
+  pixelWidth: number | null;
+  pixelHeight: number | null;
+}
+
+export interface WidthOptions {
+  minFeatureWidthMm: number;
+  minGapMm: number;
+  autoThicken: boolean;
+  extraOutlineMm: number;
+  stepMm: number;
+  nozzleMm?: number;
+}
+
+export interface ProcessResult {
+  artwork: Artwork;
+  /** Regions after thickening (equal to artwork.detail when nothing was changed). */
+  detail: Region[];
+  /** Material added by thickening. */
+  added: Region[];
+  /** Problem areas in the final detail. */
+  thin: Region[];
+  narrowGaps: Region[];
+  minWidthMm: number | null;
+  minGapMm: number | null;
+  alternatives: Alternative[];
+  issues: Issue[];
+  timings: { importMs: number; thickenMs: number; analysisMs: number };
+}
+
+let file: { kind: 'png' | 'svg'; raster?: Raster; text?: string } | null = null;
+
+const api = {
+  async load(name: string, type: string, bytes: ArrayBuffer): Promise<LoadedFile> {
+    file = null;
+    const isSvg = type === 'image/svg+xml' || /\.svg$/i.test(name);
+    if (isSvg) {
+      const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+      file = { kind: 'svg', text };
+      return { kind: 'svg', pixelWidth: null, pixelHeight: null };
+    }
+    let bmp: ImageBitmap;
+    try {
+      bmp = await createImageBitmap(new Blob([bytes], { type: type || 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    } catch {
+      throw new Error('This file could not be read as an image. Use a PNG or SVG file.');
+    }
+    const max = 16_000_000;
+    if (bmp.width * bmp.height > max) {
+      bmp.close();
+      throw new Error(`The image is ${(bmp.width * bmp.height / 1e6).toFixed(1)} megapixels; the limit is 16. Reduce its resolution first.`);
+    }
+    const canvas = new OffscreenCanvas(bmp.width, bmp.height);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(bmp, 0, 0);
+    const img = ctx.getImageData(0, 0, bmp.width, bmp.height);
+    bmp.close();
+    file = { kind: 'png', raster: { width: img.width, height: img.height, data: img.data } };
+    return { kind: 'png', pixelWidth: img.width, pixelHeight: img.height };
+  },
+
+  async process(options: ContourOptions, w: WidthOptions): Promise<ProcessResult> {
+    if (!file) throw new Error('No artwork loaded.');
+    const t0 = performance.now();
+    const artwork = file.kind === 'svg' ? importSvgArtwork(file.text!, options) : traceRaster(file.raster!, options);
+    const t1 = performance.now();
+    let detail = artwork.detail;
+    let added: Region[] = [];
+    let alternatives: Alternative[] = [];
+    const issues: Issue[] = [...artwork.issues];
+    if (detail.length && (w.autoThicken || w.extraOutlineMm > 0)) {
+      const r = thicken(detail, {
+        minFeatureWidthMm: w.autoThicken ? w.minFeatureWidthMm : 0,
+        minGapMm: w.minGapMm,
+        stepMm: w.stepMm,
+        extraOutlineMm: w.extraOutlineMm,
+        longestMm: Math.max(artwork.widthMm, artwork.heightMm),
+      });
+      detail = r.regions;
+      added = r.added;
+      alternatives = r.alternatives;
+      issues.push(...r.issues);
+    }
+    const t2 = performance.now();
+    const a = detail.length ? analyzeWidths(detail, { minFeatureWidthMm: w.minFeatureWidthMm, minGapMm: w.minGapMm, ...(w.nozzleMm ? { nozzleMm: w.nozzleMm } : {}) }) : null;
+    const t3 = performance.now();
+    if (a) {
+      // When thickening ran, its own conflict message already covers the remaining thin parts.
+      for (const i of a.issues) if (!(i.code === 'thin' && issues.some((x) => x.code === 'thicken-conflict'))) issues.push(i);
+    }
+    return {
+      artwork,
+      detail,
+      added,
+      thin: a?.thin ?? [],
+      narrowGaps: a?.narrowGaps ?? [],
+      minWidthMm: a?.minWidthMm ?? null,
+      minGapMm: a?.minGapMm ?? null,
+      alternatives,
+      issues,
+      timings: { importMs: Math.round(t1 - t0), thickenMs: Math.round(t2 - t1), analysisMs: Math.round(t3 - t2) },
+    };
+  },
+};
+
+export type ContourWorkerApi = typeof api;
+Comlink.expose(api);

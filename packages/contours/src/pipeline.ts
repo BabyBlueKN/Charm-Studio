@@ -1,0 +1,238 @@
+/**
+ * Artwork import pipeline: PNG pixels or SVG text → validated, millimetre-scaled regions.
+ *
+ * Output coordinates are millimetres, y up, centred on the origin. `detail` is the artwork's ink
+ * (with its holes and counters); `silhouette` is the outer footprint (outer boundaries only), the
+ * basis for cutters and contoured backings.
+ */
+import { contourDefaults } from '@webcad/defaults';
+import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, union } from './clip';
+import { computeFields, type BackgroundMode } from './raster';
+import { cornerAnalysis, simplifyRing, taubin } from './smooth';
+import { importSvg } from './svg';
+import { marchingSquares } from './trace';
+import type { Bounds2, Issue, Raster, Region, Ring, Vec2 } from './types';
+import { validateRegions, type ValidationReport } from './validate';
+
+export type SizeSpec = { mode: 'fit'; longestMm: number } | { mode: 'box'; widthMm: number; heightMm: number } | { mode: 'native' };
+
+export interface ContourOptions {
+  background: BackgroundMode;
+  backgroundTolerance: number;
+  alphaThreshold: number;
+  threshold: number | null;
+  invert: boolean;
+  /** 0..1; raster only (SVG geometry is kept as drawn). */
+  smoothing: number;
+  cornerAngleDeg: number;
+  simplifyMm: number;
+  noiseAreaMm2: number;
+  size: SizeSpec;
+}
+
+export function defaultContourOptions(): ContourOptions {
+  const d = contourDefaults;
+  return {
+    background: 'auto',
+    backgroundTolerance: d.backgroundTolerance,
+    alphaThreshold: d.alphaThreshold,
+    threshold: d.threshold,
+    invert: false,
+    smoothing: d.smoothing,
+    cornerAngleDeg: d.cornerAngleDeg,
+    simplifyMm: d.simplifyMm,
+    noiseAreaMm2: d.noiseAreaMm2,
+    size: { mode: 'fit', longestMm: d.targetLongestMm },
+  };
+}
+
+export interface Artwork {
+  source: 'png' | 'svg';
+  detail: Region[];
+  silhouette: Region[];
+  widthMm: number;
+  heightMm: number;
+  /** Millimetres per source pixel (PNG) or per SVG millimetre, along x and y. */
+  scale: [number, number];
+  /** Raster only: background mode and ink threshold actually used. */
+  background?: Exclude<BackgroundMode, 'auto'>;
+  threshold?: number;
+  stats: { regions: number; holes: number; points: number; silhouetteRegions: number };
+  validation: ValidationReport;
+  issues: Issue[];
+}
+
+/** Drop specks and pinholes smaller than `minArea` (mm²). */
+export function removeNoise(rs: Region[], minArea: number): { regions: Region[]; specks: number; pinholes: number } {
+  if (minArea <= 0) return { regions: rs, specks: 0, pinholes: 0 };
+  let specks = 0, pinholes = 0;
+  const out: Region[] = [];
+  for (const g of rs) {
+    if (Math.abs(ringArea(g.outer)) - 0 < minArea && regionArea(g) < minArea) {
+      specks++;
+      continue;
+    }
+    const holes = g.holes.filter((h) => {
+      const keep = Math.abs(ringArea(h)) >= minArea;
+      if (!keep) pinholes++;
+      return keep;
+    });
+    out.push({ outer: g.outer, holes });
+  }
+  return { regions: out, specks, pinholes };
+}
+
+/** Separate boundaries that touch at single points (they make invalid solid faces). Moves geometry by at most 0.0005 mm. */
+function repair(rs: Region[]): { regions: Region[]; report: ValidationReport; repaired: boolean } {
+  let report = validateRegions(rs);
+  if (report.touchings === 0 && report.valid) return { regions: rs, report, repaired: false };
+  const fixed = opening(normalize(rs), 0.0005);
+  const r2 = validateRegions(fixed);
+  if (r2.issues.length <= report.issues.length) return { regions: fixed, report: r2, repaired: true };
+  return { regions: rs, report, repaired: false };
+}
+
+function sizeTransform(b: Bounds2, size: SizeSpec, unitMm: [number, number]): { sx: number; sy: number; cx: number; cy: number } {
+  const w = (b.max[0] - b.min[0]) * unitMm[0];
+  const h = (b.max[1] - b.min[1]) * unitMm[1];
+  const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2;
+  if (size.mode === 'box' && w > 0 && h > 0) return { sx: (size.widthMm / w) * unitMm[0], sy: (size.heightMm / h) * unitMm[1], cx, cy };
+  if (size.mode === 'fit' && Math.max(w, h) > 0) {
+    const k = size.longestMm / Math.max(w, h);
+    return { sx: k * unitMm[0], sy: k * unitMm[1], cx, cy };
+  }
+  return { sx: unitMm[0], sy: unitMm[1], cx, cy };
+}
+
+function finish(source: 'png' | 'svg', detail: Region[], silhouette: Region[], scale: [number, number], issues: Issue[], o: ContourOptions, extra: Partial<Artwork> = {}): Artwork {
+  const nd = removeNoise(detail, o.noiseAreaMm2);
+  const ns = removeNoise(silhouette, o.noiseAreaMm2);
+  if (nd.specks + nd.pinholes > 0) {
+    issues.push({ severity: 'info', code: 'noise', message: `Removed ${nd.specks} speck${nd.specks === 1 ? '' : 's'} and filled ${nd.pinholes} pinhole${nd.pinholes === 1 ? '' : 's'} smaller than ${o.noiseAreaMm2} mm².` });
+  }
+  const d = repair(nd.regions);
+  const s = repair(ns.regions.map((g) => ({ outer: g.outer, holes: [] })));
+  if (d.repaired || s.repaired) issues.push({ severity: 'info', code: 'repaired', message: 'Boundaries that touched at single points were separated (by less than 0.001 mm).' });
+  for (const i of d.report.issues) issues.push({ ...i, message: `Detail: ${i.message}` });
+  for (const i of s.report.issues) issues.push({ ...i, message: `Outline: ${i.message}` });
+  // Smoothing and simplification move extreme points by a few hundredths of a pixel: restore the
+  // requested size exactly (a uniform correction, well under 1 %).
+  const ex = exactSize(d.regions, s.regions, o.size);
+  d.regions = ex.detail;
+  s.regions = ex.silhouette;
+  scale = [scale[0] * ex.kx, scale[1] * ex.ky];
+  const b = bounds(s.regions) ?? bounds(d.regions);
+  if (d.regions.length === 0 && !issues.some((i) => i.code === 'empty')) issues.push({ severity: 'error', code: 'empty', message: 'No artwork remained after background and noise removal.' });
+  return {
+    source,
+    detail: d.regions,
+    silhouette: s.regions,
+    widthMm: b ? b.max[0] - b.min[0] : 0,
+    heightMm: b ? b.max[1] - b.min[1] : 0,
+    scale,
+    stats: { regions: d.regions.length, holes: countHoles(d.regions), points: countPoints(d.regions), silhouetteRegions: s.regions.length },
+    validation: d.report,
+    issues,
+    ...extra,
+  };
+}
+
+/** Remove outer rings (specks) and hole rings (pinholes) smaller than `minArea`, before rings become regions. */
+function dropSpecks(rings: Ring[], minArea: number): Ring[] {
+  // Every ring smaller than the noise area goes: a speck if it is an outer boundary, a pinhole if
+  // it is a hole (removing a hole ring under the even-odd rule fills it).
+  return rings.filter((r) => Math.abs(ringArea(r)) >= minArea);
+}
+
+/** Scale (about the footprint centre) so the footprint is exactly the requested size. */
+function exactSize(detail: Region[], silhouette: Region[], size: SizeSpec): { detail: Region[]; silhouette: Region[]; kx: number; ky: number } {
+  const b = bounds(silhouette) ?? bounds(detail);
+  if (!b || size.mode === 'native') return { detail, silhouette, kx: 1, ky: 1 };
+  const w = b.max[0] - b.min[0], h = b.max[1] - b.min[1];
+  let kx = 1, ky = 1;
+  if (size.mode === 'fit' && Math.max(w, h) > 0) kx = ky = size.longestMm / Math.max(w, h);
+  if (size.mode === 'box' && w > 0 && h > 0) {
+    kx = size.widthMm / w;
+    ky = size.heightMm / h;
+  }
+  const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2;
+  const f = (p: Vec2): Vec2 => [(p[0] - cx) * kx, (p[1] - cy) * ky];
+  return { detail: mapRegions(detail, f), silhouette: mapRegions(silhouette, f), kx, ky };
+}
+
+function ringBounds(rings: Ring[]): Bounds2 | null {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const r of rings)
+    for (const [x, y] of r) {
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+  return minX <= maxX ? { min: [minX, minY], max: [maxX, maxY] } : null;
+}
+
+/** Trace a decoded raster image (RGBA). */
+export function traceRaster(img: Raster, o: ContourOptions): Artwork {
+  const limit = contourDefaults.limits.maxPixels;
+  if (img.width * img.height > limit) throw new Error(`The image has ${(img.width * img.height / 1e6).toFixed(1)} megapixels; the limit is ${limit / 1e6}. Reduce its resolution first.`);
+  const f = computeFields(img, o);
+  const issues = [...f.issues];
+  const iterations = Math.round(Math.max(0, Math.min(1, o.smoothing)) * 8);
+
+  const prep = (rings: Ring[]) =>
+    rings.map((r) => {
+      const c = r.length >= 8 ? cornerAnalysis(r, o.cornerAngleDeg, 2) : { anchors: [], zone: [] };
+      const sm = iterations > 0 && r.length >= 8 ? taubin(r, iterations, new Set(c.zone)) : r;
+      return { ring: sm, corners: c.anchors };
+    });
+  let rawDet = marchingSquares(f.detail, f.width, f.height, f.detailIso);
+  let rawSil = f.singleColour ? rawDet : marchingSquares(f.silhouette, f.width, f.height, f.silhouetteIso);
+  // Specks outside the artwork would enlarge the footprint used for sizing: drop them first, at
+  // the provisional scale, then size from what remains.
+  const b0 = ringBounds(rawSil) ?? ringBounds(rawDet);
+  if (b0 && o.noiseAreaMm2 > 0) {
+    const t0 = sizeTransform(b0, o.size, [1, 1]);
+    const minPx = o.noiseAreaMm2 / (t0.sx * t0.sy);
+    const before = rawDet.length;
+    rawDet = dropSpecks(rawDet, minPx);
+    rawSil = f.singleColour ? rawDet : dropSpecks(rawSil, minPx);
+    const dropped = before - rawDet.length;
+    if (dropped > 0) issues.push({ severity: 'info', code: 'noise', message: `Removed ${dropped} speck${dropped === 1 ? '' : 's'} or pinhole${dropped === 1 ? '' : 's'} smaller than ${o.noiseAreaMm2} mm².` });
+  }
+  const det = prep(rawDet);
+  const sil = f.singleColour ? det : prep(rawSil);
+  const b = ringBounds(rawSil) ?? ringBounds(rawDet);
+  if (!b) return finish('png', [], [], [1, 1], [...issues.filter((i) => i.code !== 'empty'), { severity: 'error', code: 'empty', message: 'No artwork was found in the image.' }], o);
+  // Pixels are square: 1 px = 1 unit before sizing.
+  const t = sizeTransform(b, o.size, [1, 1]);
+  const toMm = (p: Vec2): Vec2 => [(p[0] - t.cx) * t.sx, -(p[1] - t.cy) * t.sy];
+  const finalize = (items: { ring: Ring; corners: number[] }[]) => {
+    const rings = items.map(({ ring, corners }) => simplifyRing(ring.map(toMm), o.simplifyMm, corners));
+    return ringsToRegions(rings);
+  };
+  const detail = finalize(det);
+  const silAll = f.singleColour ? detail : finalize(sil);
+  const silhouette = union(silAll.map((g) => ({ outer: g.outer, holes: [] })), []);
+  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { background: f.background, threshold: f.threshold });
+}
+
+/** Import SVG text. */
+export function importSvgArtwork(text: string, o: ContourOptions): Artwork {
+  const d = contourDefaults;
+  const res = importSvg(text, {
+    flatteningMm: d.svgFlatteningMm,
+    targetLongestMm: o.size.mode === 'fit' ? o.size.longestMm : o.size.mode === 'box' ? Math.max(o.size.widthMm, o.size.heightMm) : null,
+    threshold: o.threshold,
+    invert: o.invert,
+    removeBackground: o.background !== 'none',
+    limits: d.limits,
+  });
+  const issues = [...res.issues];
+  if (o.size.mode === 'native' && !res.physicalSize) issues.push({ severity: 'warning', code: 'svg-native-size', message: 'The SVG does not state a physical size, so its native size is a guess (96 units per inch).' });
+  const b = bounds(res.silhouette) ?? bounds(res.detail);
+  if (!b) return finish('svg', [], [], [1, 1], issues, o);
+  const t = sizeTransform(b, o.size, [1, 1]);
+  const f = (p: Vec2): Vec2 => [(p[0] - t.cx) * t.sx, (p[1] - t.cy) * t.sy];
+  return finish('svg', mapRegions(res.detail, f), mapRegions(res.silhouette, f), [t.sx, t.sy], issues, o);
+}

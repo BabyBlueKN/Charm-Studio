@@ -1,5 +1,5 @@
 import { aabb, type Vec3 } from '@webcad/core';
-import { commands, isEffectivelyLocked, primitiveDefs, PALETTE, type NodeId, type SceneNode } from '@webcad/document';
+import { commands, isEffectivelyLocked, primitiveDefs, profileSize, PALETTE, type NodeId, type SceneNode } from '@webcad/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField } from './NumberField';
@@ -75,7 +75,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
   return (
     <section className="panel inspector" aria-label="Properties">
       <h2 className="panel-title">
-        {n.kind === 'primitive' ? primitiveDefs[n.primitive].label : n.op === 'intersect' ? 'Intersection group' : 'Group'}
+        {n.kind === 'primitive' ? primitiveDefs[n.primitive].label : n.kind === 'profile' ? 'Imported outline' : n.op === 'intersect' ? 'Intersection group' : 'Group'}
         {locked && <span className="tag">{n.locked ? 'locked' : 'locked by group'}</span>}
       </h2>
       <label className="field">
@@ -118,6 +118,42 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
               onCommit={(v) => tryCommit(() => commands.setParams(docStore, n.id, { [d.key]: v }))}
             />
           ))}
+        </fieldset>
+      )}
+
+      {n.kind === 'profile' && (
+        <fieldset className="section">
+          <legend>Outline</legend>
+          {(() => {
+            const fs = profileSize(n.regions, n.height);
+            // Footprint fields scale both axes together so the artwork keeps its proportions.
+            const setFoot = (axis: 0 | 1) => (v: number) =>
+              tryCommit(() => {
+                const f = v / fs[axis];
+                commands.resize(docStore, n.id, [f, f, 1]);
+              });
+            return (
+              <div className="xyz">
+                <NumberField label="Width" value={fs[0]} unit="mm" min={0.1} disabled={locked} testId="profile-width" step={1} onCommit={setFoot(0)} />
+                <NumberField label="Depth" value={fs[1]} unit="mm" min={0.1} disabled={locked} testId="profile-depth" step={1} onCommit={setFoot(1)} />
+              </div>
+            );
+          })()}
+          <NumberField
+            label="Height"
+            value={n.height}
+            unit="mm"
+            min={0.01}
+            max={1000}
+            step={0.5}
+            disabled={locked}
+            testId="profile-height"
+            onCommit={(v) => tryCommit(() => commands.setProfileHeight(docStore, n.id, v))}
+          />
+          <p className="hint">
+            {n.regions.length} region{n.regions.length === 1 ? '' : 's'}, {n.regions.reduce((k, g) => k + g.holes.length, 0)} hole(s)
+            {n.source ? ` · from ${n.source.fileName}` : ''}. Width and depth keep the proportions; the resize gizmo can stretch one axis.
+          </p>
         </fieldset>
       )}
 

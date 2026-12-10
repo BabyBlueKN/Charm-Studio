@@ -18,7 +18,7 @@ Status: Phase 0 decision record, 2026-12-09. Revisit at each phase gate.
 | State | Zustand + Immer patches | MIT | Small store; Immer patches give exact, cheap undo/redo transactions. | Redux: more boilerplate, same model. |
 | B-rep kernel | OpenCascade (OCCT 7.x/8.x) WASM via `replicad` + `replicad-opencascadejs` | OCCT: LGPL-2.1 + exception; replicad: MIT | Only mature open B-rep kernel that runs in the browser: exact primitives, booleans, fillets, chamfers, drafts, lofts, sweeps, shells, STEP I/O. | JSCAD/Manifold-only: mesh kernels cannot export real STEP or do exact fillets/drafts. `occt-wasm`: promising, younger; kept as fallback behind our interface. |
 | Mesh booleans + validation | Manifold (`manifold-3d`) | Apache-2.0 | Guaranteed-manifold mesh booleans; fast; used for watertightness checks and preview-speed booleans when needed. | CGAL (GPL). |
-| 2D contours | Clipper2 (`clipper2-js` or WASM build) | BSL-1.0 | Robust polygon offset/boolean with holes, needed from Phase 2. | polygon-clipping: no offsets. |
+| 2D contours | Clipper2 via `clipper2-ts` 3.0.0 (pure TypeScript port), integer coordinates at 1e-4 mm | BSL-1.0 | Robust polygon offset/boolean with holes, used from Phase 2. | polygon-clipping: no offsets; clipper2-js: older port. |
 | Rendering | Three.js (WebGL2) + `three-mesh-bvh` | MIT | Widest browser support, mature tooling, BVH picking. WebGPU renderer can be adopted later behind the same `render` package. Path tracing via `three-gpu-pathtracer` in Phase 9. | Babylon.js: fine but heavier; raw WebGPU: browser coverage. |
 | Worker RPC | Comlink | Apache-2.0 | Typed async RPC with transferables. | Hand-written postMessage. |
 | Storage | IndexedDB via `idb` | ISC | Autosave, recovery, local project library. | localStorage: size limits. |
@@ -42,7 +42,7 @@ OCCT is LGPL-2.1 with the Open CASCADE exception. We load it as a separate, unmo
     packages/io              file formats (STL writer/reader now; 3MF, OBJ, DXF, SVG later)
     tools/validate           independent Python validation scripts (not shipped)
 
-Planned packages (created when their phase starts, never as empty stubs): `geometry2d` (Clipper2, Phase 2), `imaging` (Phase 2), `stamp` (Phase 3), `typography` (Phase 4), `catalog` (printers/filaments, Phase 5), `printopt` (Phase 6), `bambu3mf` (Phase 7).
+Phase 2 added `contours` (PNG/SVG import, tracing, smoothing, width analysis, thickening, validation; Clipper2) instead of the planned `geometry2d` + `imaging` split, because the two share every data type. It runs in its own Web Worker (`apps/web/src/contours/worker.ts`); the document stores the result as a `profile` node (closed regions in mm plus a height), and the kernel extrudes it to an exact B-rep. Planned packages (created when their phase starts, never as empty stubs): `stamp` (Phase 3), `typography` (Phase 4), `catalog` (printers/filaments, Phase 5), `printopt` (Phase 6), `bambu3mf` (Phase 7).
 
 Dependency direction (enforced by package.json deps + lint rule):
 

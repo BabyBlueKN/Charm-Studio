@@ -4,12 +4,17 @@ import {
   drawEllipse,
   drawRectangle,
   drawRoundedRectangle,
+  basicFaceExtrusion,
+  makeCompound,
   makeEllipsoid,
+  makeFace,
+  makePolygon,
   makeSphere,
+  Vector,
   type Shape3D,
   type Sketch,
 } from 'replicad';
-import { primitiveDefs, validatePrimitiveParams, type PrimitiveKind, type PrimitiveParams } from '@webcad/document';
+import { primitiveDefs, validatePrimitiveParams, validateProfile, type PrimitiveKind, type PrimitiveParams, type ProfileRegion } from '@webcad/document';
 
 const p = (params: PrimitiveParams, k: string): number => params[k]!;
 
@@ -103,3 +108,50 @@ function centreY(solid: Shape3D, depth: number): Shape3D {
 }
 
 export { primitiveDefs };
+
+/**
+ * Exact B-rep for an extruded outline: each region becomes a planar face (outer wire plus hole
+ * wires), extruded along +Z by `height`. Disjoint regions are returned as one compound.
+ */
+export function buildProfile(regions: readonly ProfileRegion[], height: number): Shape3D {
+  const err = validateProfile(regions, height);
+  if (err) throw new Error(err);
+  const temps: { delete(): void }[] = [];
+  const solids: Shape3D[] = [];
+  try {
+    for (const g of regions) {
+      const outerFace = makePolygon(g.outer.map(([x, y]) => [x, y, 0] as [number, number, number]));
+      temps.push(outerFace);
+      const holeFaces = g.holes.map((h) => {
+        const f = makePolygon(h.map(([x, y]) => [x, y, 0] as [number, number, number]));
+        temps.push(f);
+        return f;
+      });
+      const outerWire = outerFace.outerWire();
+      temps.push(outerWire);
+      const holeWires = holeFaces.map((f) => {
+        const w = f.outerWire();
+        temps.push(w);
+        return w;
+      });
+      const face = makeFace(outerWire, holeWires);
+      temps.push(face);
+      solids.push(basicFaceExtrusion(face, new Vector([0, 0, height])) as unknown as Shape3D);
+    }
+    if (solids.length === 1) return solids[0]!;
+    const c = makeCompound(solids) as unknown as Shape3D;
+    for (const s of solids) s.delete();
+    return c;
+  } catch (e) {
+    for (const s of solids) s.delete();
+    throw e;
+  } finally {
+    for (const t of temps) {
+      try {
+        t.delete();
+      } catch {
+        /* already freed */
+      }
+    }
+  }
+}

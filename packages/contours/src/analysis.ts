@@ -1,0 +1,120 @@
+/**
+ * Local feature-width analysis (spec §8.3) by mathematical morphology on exact polygons.
+ *
+ * - A part of shape A is thinner than w where a disk of diameter w does not fit inside A:
+ *   thin(A, w) = A − opening(A, w/2).
+ * - A gap is narrower than g where a disk of diameter g does not fit in the empty space:
+ *   narrow(A, g) = closing(A, g/2) − A. This covers gaps between separate features and letter
+ *   counters alike.
+ *
+ * Opening also trims the tips of convex corners (and closing fills concave corners), which are not
+ * thin strokes. A fragment only counts when part of it lies farther than a quarter of w (or g) from
+ * the material a disk can reach, which keeps right-angle corners out and keeps genuinely thin
+ * spurs, strokes and sharp spikes in.
+ */
+import { bounds, closing, countHoles, difference, offset, opening, rect, regionArea, totalArea, touching } from './clip';
+import type { Issue, Region } from './types';
+
+/** Numerical slack so a stroke exactly w wide is not reported as thinner than w. */
+const EPS = 0.002;
+
+export function thinParts(rs: Region[], w: number): Region[] {
+  if (rs.length === 0 || w <= 0) return [];
+  const open = opening(rs, Math.max(0, w / 2 - EPS));
+  const t = difference(rs, open);
+  if (t.length === 0) return [];
+  const sig = difference(t, offset(open, 0.25 * w));
+  return touching(t, sig, 1e-5);
+}
+
+export function narrowGaps(rs: Region[], g: number): Region[] {
+  if (rs.length === 0 || g <= 0) return [];
+  const r = Math.max(0, g / 2 - EPS);
+  const n = difference(closing(rs, r), rs);
+  if (n.length === 0) return [];
+  const b = bounds(rs)!;
+  const pad = g * 2 + 1;
+  const empty = difference([rect(b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad)], rs);
+  const openEmpty = opening(empty, r);
+  const sig = difference(n, offset(openEmpty, 0.25 * g));
+  return touching(n, sig, 1e-5);
+}
+
+/** Perimeter of a region, holes included. */
+function perimeter(g: Region): number {
+  let p = 0;
+  for (const r of [g.outer, ...g.holes]) for (let i = 0; i < r.length; i++) {
+    const a = r[i]!, b = r[(i + 1) % r.length]!;
+    p += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  return p;
+}
+
+/**
+ * Typical width of a thin part or gap: 2 × area ÷ perimeter, which is exactly the width of a long
+ * strip. (The narrowest point is not used: every pointed tip narrows to zero, which says nothing
+ * about how thin the strokes of the design are.)
+ */
+export const typicalWidth = (g: Region) => (2 * Math.abs(regionArea(g))) / Math.max(1e-12, perimeter(g));
+
+export interface WidthAnalysisOptions {
+  minFeatureWidthMm: number;
+  minGapMm: number;
+  /** Nozzle of the selected printer, to flag features that print as a single line. */
+  nozzleMm?: number;
+}
+
+export interface WidthAnalysis {
+  /** Parts thinner than the minimum feature width. */
+  thin: Region[];
+  /** Gaps and counters narrower than the minimum gap. */
+  narrowGaps: Region[];
+  /** Typical width of each thin part (same order as `thin`). */
+  thinWidthsMm: number[];
+  /** Typical width of each narrow gap (same order as `narrowGaps`). */
+  gapWidthsMm: number[];
+  /** Thinnest typical stroke width among the thin parts; null when nothing is thin. */
+  minWidthMm: number | null;
+  /** Narrowest typical gap width; null when no gap is narrow. */
+  minGapMm: number | null;
+  holes: number;
+  issues: Issue[];
+}
+
+export function analyzeWidths(rs: Region[], o: WidthAnalysisOptions): WidthAnalysis {
+  const issues: Issue[] = [];
+  const thin = thinParts(rs, o.minFeatureWidthMm);
+  const gaps = narrowGaps(rs, o.minGapMm);
+  const thinWidths = thin.map(typicalWidth);
+  const gapWidths = gaps.map(typicalWidth);
+  const minWidth = thinWidths.length ? Math.min(...thinWidths) : null;
+  const minGap = gapWidths.length ? Math.min(...gapWidths) : null;
+  if (thin.length && minWidth !== null) {
+    issues.push({
+      severity: 'warning',
+      code: 'thin',
+      message: `${thin.length} part${thin.length === 1 ? ' is' : 's are'} thinner than the ${fmt(o.minFeatureWidthMm)} mm minimum (thinnest strokes about ${fmt(minWidth)} mm wide).`,
+    });
+  }
+  if (gaps.length && minGap !== null) {
+    issues.push({
+      severity: 'warning',
+      code: 'narrow-gap',
+      message: `${gaps.length} gap${gaps.length === 1 ? ' is' : 's are'} narrower than ${fmt(o.minGapMm)} mm (narrowest about ${fmt(minGap)} mm); neighbouring details may merge when printed or pressed.`,
+    });
+  }
+  if (o.nozzleMm && o.nozzleMm > 0) {
+    const narrowest = minWidth ?? o.minFeatureWidthMm;
+    if (narrowest < 2 * o.nozzleMm) {
+      issues.push({
+        severity: 'warning',
+        code: 'nozzle',
+        message: `Features narrower than ${fmt(2 * o.nozzleMm)} mm (two ${fmt(o.nozzleMm)} mm nozzle lines) may print as a single line or be skipped by the slicer.`,
+      });
+    }
+  }
+  return { thin, narrowGaps: gaps, thinWidthsMm: thinWidths, gapWidthsMm: gapWidths, minWidthMm: minWidth, minGapMm: minGap, holes: countHoles(rs), issues };
+}
+
+export const fmt = (x: number) => (Math.round(x * 100) / 100).toString();
+export { totalArea };

@@ -1,5 +1,6 @@
 import { CadError } from '@webcad/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
+import { validateProfile } from './profile';
 import { CURRENT_SCHEMA_VERSION } from './project';
 import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
 
@@ -98,6 +99,8 @@ export const migrations: Record<number, Migration> = {
       settings: raw.settings ?? { snapMm: 1, rotationSnapDeg: 15, snapEnabled: true, workplane: null },
     };
   },
+  // Schema 2 only adds a node kind; existing schema-1 content is unchanged.
+  1: (raw) => ({ ...raw, schemaVersion: 2 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -140,6 +143,11 @@ export function validateProject(raw: unknown): Project {
       for (const v of Object.values(params)) if (!isNum(v)) fail(`node ${id} has a non-numeric parameter`);
       const err = validatePrimitiveParams(n.primitive as PrimitiveKind, params as Record<string, number>);
       if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'profile') {
+      const err = validateProfile(n.regions, n.height);
+      if (err) fail(`node ${id}: ${err}`);
+      const src = n.source;
+      if (src !== null && !(isObj(src) && (src.kind === 'png' || src.kind === 'svg') && isStr(src.fileName, 260))) fail(`node ${id} source invalid`);
     } else if (n.kind === 'group') {
       if (n.op !== 'union' && n.op !== 'intersect') fail(`group ${id} op invalid`);
       if (!Array.isArray(n.childIds) || !n.childIds.every((c) => isStr(c, 100) && c in nodes)) fail(`group ${id} children invalid`);

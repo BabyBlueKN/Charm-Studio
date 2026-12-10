@@ -1,4 +1,4 @@
-"""Independently check STL and STEP exports against a JSON manifest."""
+"""Independently check STL and STEP exports and imported-artwork contours against a JSON manifest."""
 
 import argparse
 import json
@@ -13,6 +13,11 @@ from typing import Any
 import networkx as nx
 import numpy as np
 import trimesh
+
+# Run with python -I (isolated), which leaves this folder off sys.path: add it explicitly.
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from contours import contour_area, contour_bounds, validate_contour
 
 
 def number(value: Any, label: str) -> float:
@@ -202,11 +207,28 @@ def validate_case(case: Any, index: int, directory: Path) -> dict[str, Any]:
         result["name"] = name
         if not isinstance(filename, str) or not filename or Path(filename).anchor:
             raise ValueError("file must be a path relative to the manifest")
-        if kind not in ("stl", "step"):
-            raise ValueError("kind must be stl or step")
+        if kind not in ("stl", "step", "contour"):
+            raise ValueError("kind must be stl, step or contour")
         result.update(file=filename, kind=kind)
-        expected = expectations(case.get("expect"))
         path = (directory / filename).resolve()
+        raw = case.get("expect")
+        if kind == "contour":
+            if not isinstance(raw, dict):
+                raise ValueError("expect must be an object")
+            actual, checks = validate_contour(path, raw, directory)
+            result.update(actual=actual, checks=checks)
+            if all(check["passed"] for check in checks.values()):
+                result["status"] = "passed"
+            return result
+        if isinstance(raw, dict) and isinstance(raw.get("fromContour"), dict):
+            # Volume and bounds of an extruded outline, from shapely's own area of the contour file.
+            src = raw["fromContour"]
+            h = number(src.get("height"), "height")
+            contour = (directory / str(src.get("file"))).resolve()
+            minx, miny, maxx, maxy = contour_bounds(contour)
+            raw = {**raw, "volume": contour_area(contour) * h, "bounds": [[minx, miny, 0.0], [maxx, maxy, h]]}
+            raw.pop("fromContour")
+        expected = expectations(raw)
         if kind == "stl":
             actual = inspect_stl(path)
         else:

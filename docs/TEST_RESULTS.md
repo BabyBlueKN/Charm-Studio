@@ -3,6 +3,47 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## Phase 2 (2026-12-10)
+
+### Automated tests
+- `npm test`: 13 files, 167 tests passed (contours 49, document 54, kernel incl. 3 outline tests, persistence, io, core).
+- `npm run test:e2e` (Edge): 16 passed, including 3 new import tests: SVG at 65 mm to an exact solid; PNG at a non-default 48.5 mm and 2.25 mm extrusion, then height edit and undo; a broken file refused with a readable message.
+- `npm run typecheck`: clean.
+
+### Independent validation (`npm run validate`: shapely 2.2.0, trimesh, FreeCAD 26.3)
+33/33 passed. New cases:
+
+| Case | Result |
+|---|---|
+| teddy SVG detail | valid, disjoint, oriented; 45.4051 × 65.0000 mm; 11 regions, 14 holes |
+| teddy SVG silhouette | 1 region, 0 holes, 65.0000 mm |
+| teddy PNG silhouette | 65.0000 mm; IoU with the SVG silhouette ≥ 0.995 |
+| teddy PNG detail | 64.9775 mm (ink traced at a luminance threshold; within half a source pixel of the footprint); IoU with the SVG ink ≥ 0.97 |
+| teddy thickened (1 mm min, 0.6 mm gap) | contains the original (1 µm tolerance), 11 regions (no merges), one owner per detail, 14 holes (unchanged), every counter open, spacing between details never reduced; thin area 385.6 → 2.8 mm² |
+| teddy outline h3 STL / STEP | 11 bodies, watertight/valid; volume equals shapely area × 3 mm within 1e-5; bounds ±0.01 mm |
+
+The first run of these checks failed and found two real thickening defects: growth sealed six narrow open spaces and three counter corners into new holes. Both are fixed (see CHANGELOG) and have regression tests in `packages/contours/test/teddy.test.ts`. The checker's original-containment test was also changed to a 1 µm tolerance: GEOS and Clipper2 round coincident edges differently (91 slivers about 0.00002 mm wide).
+
+### Performance (Edge, dev build, teddy fixture, 3 runs each)
+| Measure | Result |
+|---|---|
+| SVG: import + thicken + analysis in the worker | 1652 / 2141 / 2787 ms (thicken 1.4–2.3 s) |
+| PNG 800 × 880: trace + thicken + analysis | 1848 / 1895 / 2035 ms |
+| Longest UI-thread stall while the worker runs | 11–12 ms (one 51 ms outlier) |
+| Kernel: add the 11-solid outline, evaluate | 1245 ms |
+| Kernel: change outline height | 833 ms |
+| Node (vitest): SVG import 120 ms, PNG trace 206 ms, width analysis 201 ms, thicken 1433 ms | |
+
+### Manual checks (self-review, not independent)
+- Import screen opened in the browser pane; side-by-side preview, legend, issues and alternatives render (screenshot `apps/web/test-results/import-svg.png`).
+
+### Known limitations
+- The teddy keeps 6 thin parts after thickening (pointed tips and short strokes boxed in by neighbours); they are shown in red with alternatives, not forced.
+- Outline height edits rebuild the whole extrusion (0.8 s for the teddy); no incremental rebuild.
+- Background, threshold, smoothing, invert, noise, minimum gap and extra-outline controls are covered by unit tests of the underlying functions, not by end-to-end tests.
+- SVG text, embedded images, clip paths and gradients are reported as unsupported (gradients are treated as solid), not converted.
+- Independent review of Phase 2 not yet run at the time of writing this section.
+
 ## Phase 1 (2026-12-09)
 
 ### Automated tests

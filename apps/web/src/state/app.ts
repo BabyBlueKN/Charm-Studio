@@ -36,6 +36,7 @@ export interface AppState {
   fileName: string | null;
   toasts: Toast[];
   helpOpen: boolean;
+  importOpen: boolean;
   recovery: RecoveryInfo | null;
   hoverId: NodeId | null;
 }
@@ -69,6 +70,7 @@ export const useApp = create<AppState>(() => ({
   fileName: null,
   toasts: [],
   helpOpen: false,
+  importOpen: false,
   recovery: null,
   hoverId: null,
 }));

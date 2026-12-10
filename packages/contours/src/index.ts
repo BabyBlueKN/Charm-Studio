@@ -1,0 +1,10 @@
+export * from './types';
+export * from './clip';
+export { computeFields, otsu, type BackgroundMode, type RasterOptions, type Fields } from './raster';
+export { marchingSquares } from './trace';
+export { findCorners, cornerAnalysis, taubin, simplifyRing } from './smooth';
+export { importSvg, SvgError, type SvgOptions, type SvgResult } from './svg';
+export { analyzeWidths, thinParts, narrowGaps, typicalWidth, type WidthAnalysis, type WidthAnalysisOptions } from './analysis';
+export { thicken, type ThickenOptions, type ThickenResult, type Alternative } from './thicken';
+export { validateRegions, type ValidationReport } from './validate';
+export { traceRaster, importSvgArtwork, defaultContourOptions, removeNoise, type Artwork, type ContourOptions, type SizeSpec } from './pipeline';

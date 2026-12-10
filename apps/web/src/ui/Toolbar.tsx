@@ -7,6 +7,7 @@ import {
   FilePlus,
   FolderOpen,
   Gauge,
+  ImagePlus,
   Group,
   Keyboard,
   Maximize,
@@ -229,6 +230,7 @@ export function Toolbar() {
             </>
           )}
         </Menu>
+        <Btn title="Import artwork (PNG or SVG) as an outline" onClick={() => useApp.setState({ importOpen: true })} testId="import-artwork" label="Import"><ImagePlus size={18} /></Btn>
         <Btn title="Help and keyboard shortcuts (?)" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard size={18} /></Btn>
       </div>
     </header>

@@ -1,0 +1,264 @@
+/**
+ * Intelligent outline thickening (spec §8.3).
+ *
+ * Not a uniform offset: only the parts thinner than the minimum width grow, a small step at a time.
+ * Before each step the empty space that must stay open is protected: every gap or counter that is
+ * already narrower than (minimum gap + two steps) is excluded from growth, so separate details
+ * never merge, counters never close, and no gap ends up narrower than the minimum (gaps that were
+ * already narrower are left exactly as drawn).
+ *
+ * The result always contains the original artwork (growth is only ever added), so the design is
+ * never eroded or destroyed to satisfy the constraint. Parts that cannot reach the minimum width
+ * without breaking the spacing rule are reported with alternatives instead of being forced.
+ */
+import { bounds, closing, regionBounds, countHoles, simplify, difference, intersection, offset, rect, ringArea, totalArea, touching, union } from './clip';
+import { analyzeWidths, fmt, narrowGaps, thinParts } from './analysis';
+import type { Issue, Region } from './types';
+
+export interface ThickenOptions {
+  minFeatureWidthMm: number;
+  minGapMm: number;
+  /** Growth per side per step (mm). */
+  stepMm: number;
+  /** Extra outline thickness added everywhere (mm per side), still subject to the gap rule. 0 = none. */
+  extraOutlineMm?: number;
+  /** Current longest side of the design (mm), to suggest an enlargement. */
+  longestMm?: number;
+}
+
+export interface Alternative {
+  code: 'enlarge' | 'reduce-minimum' | 'adjust-spacing';
+  message: string;
+  /** For 'enlarge': the longest side that would make the narrowest part reach the minimum. */
+  longestMm?: number;
+  /** For 'reduce-minimum': the minimum width the design already meets. */
+  minFeatureWidthMm?: number;
+}
+
+export interface ThickenResult {
+  regions: Region[];
+  /** Material that was added (result − original), for highlighting. */
+  added: Region[];
+  /** Parts still thinner than the minimum (they could not grow without breaking the gap rule). */
+  remainingThin: Region[];
+  addedAreaMm2: number;
+  iterations: number;
+  issues: Issue[];
+  alternatives: Alternative[];
+}
+
+/** Margin by which protected space retreats from a detail's own edge, so growth and edge overlap (no hairline slivers). */
+const SEAM = 0.001;
+
+
+type B = { min: [number, number]; max: [number, number] };
+const bb = (g: Region): B => {
+  const b = bounds([g])!;
+  return { min: [b.min[0], b.min[1]], max: [b.max[0], b.max[1]] };
+};
+const pad = (b: B, d: number): B => ({ min: [b.min[0] - d, b.min[1] - d], max: [b.max[0] + d, b.max[1] + d] });
+const hit = (a: B, b: B) => a.min[0] <= b.max[0] && b.min[0] <= a.max[0] && a.min[1] <= b.max[1] && b.min[1] <= a.max[1];
+const box = (b: B) => rect(b.min[0], b.min[1], b.max[0], b.max[1]);
+
+/**
+ * One growth step from every seed (a thin part, or a whole detail for uniform growth). Work is
+ * done in a small window around each seed. A detail may not grow:
+ * - within (gap + step) of any other detail, so even if both grow this step they stay `gap` apart;
+ * - into its own narrow spaces (counters, notches) narrower than gap + 2·step.
+ */
+function growStep(r: Region[], seeds: Region[], step: number, gap: number): Region[] {
+  const rb = r.map(bb);
+  const growth: Region[] = [];
+  for (const seed of seeds) {
+    const sb = bb(seed);
+    let own = -1;
+    for (let i = 0; i < r.length && own < 0; i++) if (hit(rb[i]!, sb) && totalArea(intersection([seed], [r[i]!])) > 1e-9) own = i;
+    if (own < 0) continue;
+    // Coarser arcs on added material (0.005 mm, the SVG flattening tolerance) keep the vertex count from growing every step.
+    let g = offset([seed], step, 0.005);
+    if (g.length === 0) continue;
+    const zb = pad(bb(g[0]!), gap + 2 * step + 0.01);
+    for (const x of g.slice(1)) {
+      const b = bb(x);
+      zb.min[0] = Math.min(zb.min[0], b.min[0] - gap - 2 * step - 0.01);
+      zb.min[1] = Math.min(zb.min[1], b.min[1] - gap - 2 * step - 0.01);
+      zb.max[0] = Math.max(zb.max[0], b.max[0] + gap + 2 * step + 0.01);
+      zb.max[1] = Math.max(zb.max[1], b.max[1] + gap + 2 * step + 0.01);
+    }
+    const zone = [box(zb)];
+    const others = r.filter((_, j) => j !== own && hit(rb[j]!, zb));
+    const near = others.length ? intersection(others, zone) : [];
+    // The detail's own geometry around the window (a margin wider than the gap, so the cut edges
+    // of this local copy cannot create false narrow spaces inside the window).
+    const ownLocal = intersection([r[own]!], [box(pad(zb, gap + 1))]);
+    const selfNarrow = intersection(difference(closing(ownLocal, gap / 2 + step), offset(ownLocal, SEAM)), zone);
+    const keepOut = union(near.length ? offset(near, gap + step) : [], selfNarrow);
+    if (keepOut.length) g = difference(g, keepOut);
+    // Only growth still attached to its own detail counts; a piece cut off by the protected
+    // space would be a new, separate island.
+    growth.push(...touching(g, [r[own]!], 1e-9));
+  }
+  return growth;
+}
+
+/** Thin parts, searched only in windows around the previous thin parts (growth cannot create thin parts elsewhere). */
+function thinNear(r: Region[], w: number, prev: Region[], step: number, gap: number): Region[] {
+  const margin = w + 4 * step + gap;
+  const windows = union(prev.map((g) => box(pad(bb(g), margin + w))), []);
+  const local = intersection(r, windows);
+  const t = thinParts(local, w);
+  // Ignore fragments created by the window's own cut edges: keep those reaching the inner window.
+  const inner = offset(windows, -w);
+  return touching(t, inner, 1e-6);
+}
+
+/** Grow repeatedly by `step` from `seedsOf(R)`, never merging details, until there is nothing left to grow or no progress. */
+function growLoop(a: Region[], step: number, gap: number, maxIter: number, seedsOf: (r: Region[], prev: Region[] | null) => Region[]): { r: Region[]; iterations: number; blocked: boolean } {
+  let r = a;
+  let k = 0;
+  let blocked = false;
+  let prev: Region[] | null = null;
+  for (; k < maxIter; k++) {
+    const seeds = seedsOf(r, prev);
+    if (seeds.length === 0) break;
+    prev = seeds;
+    const growth = growStep(r, seeds, step, gap);
+    if (growth.length === 0) {
+      blocked = true;
+      break;
+    }
+    // Added material is simplified to 0.002 mm (the artwork itself is never simplified here, so
+    // nothing of it can be lost); otherwise every rounded step adds vertices and slows the next.
+    const next = dropSlivers(union(r, simplify(growth, 0.002)), r);
+    if (next.length < r.length) {
+      // Two details touched despite the margins (numerical corner case): keep the previous state.
+      blocked = true;
+      break;
+    }
+    if (totalArea(next) - totalArea(r) < 1e-6) {
+      blocked = true;
+      break;
+    }
+    r = next;
+  }
+  return { r, iterations: k, blocked };
+}
+
+/** Holes of `r` that are not the (largest) remainder of one of `a`'s holes. */
+function extraHoles(r: Region[], a: Region[]): Region[] {
+  const asRegion = (h: Region['outer']): Region => ({ outer: [...h].reverse(), holes: [] });
+  const orig = a.flatMap((g) => g.holes.map(asRegion));
+  const ob = orig.map(regionBounds);
+  const best = new Map<number, { area: number; hole: Region }>();
+  const extra: Region[] = [];
+  for (const g of r)
+    for (const h of g.holes) {
+      const hr = asRegion(h);
+      const area = Math.abs(ringArea(h));
+      const hb = regionBounds(hr);
+      let owner = -1;
+      for (let i = 0; i < orig.length && owner < 0; i++) {
+        const b = ob[i]!;
+        if (b.min[0] > hb.max[0] || b.max[0] < hb.min[0] || b.min[1] > hb.max[1] || b.max[1] < hb.min[1]) continue;
+        if (totalArea(intersection([hr], [orig[i]!])) > 0.5 * area) owner = i;
+      }
+      if (owner < 0) {
+        extra.push(hr);
+        continue;
+      }
+      const cur = best.get(owner);
+      if (!cur) best.set(owner, { area, hole: hr });
+      else if (area > cur.area) {
+        extra.push(cur.hole);
+        best.set(owner, { area, hole: hr });
+      } else extra.push(hr);
+    }
+  return extra;
+}
+
+/** Remove hairline holes created by growth (holes that are new and tiny); real holes are never touched. */
+function dropSlivers(next: Region[], prev: Region[]): Region[] {
+  const prevHoles = prev.flatMap((g) => g.holes.map((h) => Math.abs(ringArea(h))));
+  const minReal = prevHoles.length ? Math.min(...prevHoles) : Infinity;
+  const limit = Math.min(0.01, minReal / 2);
+  return next.map((g) => ({ outer: g.outer, holes: g.holes.filter((h) => Math.abs(ringArea(h)) >= limit) }));
+}
+
+export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
+  const issues: Issue[] = [];
+  const w = o.minFeatureWidthMm;
+  const step = Math.max(0.005, o.stepMm);
+  const holesBefore = countHoles(a);
+  let r = a;
+  let iterations = 0;
+
+  // Manual extra thickness: grow everything, with the same spacing protection.
+  const extra = Math.max(0, o.extraOutlineMm ?? 0);
+  if (extra > 0) {
+    const steps = Math.ceil(extra / step);
+    const s = extra / steps;
+    const res = growLoop(r, s, o.minGapMm, steps, (x) => x);
+    r = res.r;
+    iterations += res.iterations;
+  }
+
+  // Automatic thickening of thin parts only.
+  if (w > 0) {
+    const maxIter = Math.ceil(w / (2 * step)) + 4;
+    const res = growLoop(r, step, o.minGapMm, maxIter, (x, prev) => (prev ? thinNear(x, w, prev, step, o.minGapMm) : thinParts(x, w)));
+    r = res.r;
+    iterations += res.iterations;
+  }
+
+  // Spacing safety pass. Growth from several seeds can leave a space narrower than the minimum that
+  // the drawing did not have: a pocket or sealed channel inside one detail (filled: it is not part
+  // of the design, and filling it merges nothing), or a narrowing between two details (the added
+  // material around it is removed, and growth left detached from the artwork is dropped).
+  if (r !== a && o.minGapMm > 0) {
+    const before = offset(narrowGaps(a, o.minGapMm), 0.005);
+    for (let round = 0; round < 4; round++) {
+      const fresh = difference(narrowGaps(r, o.minGapMm), before).filter((g) => Math.abs(ringArea(g.outer)) > 1e-6);
+      if (!fresh.length) break;
+      const fill: Region[] = [], cut: Region[] = [];
+      for (const g of fresh) (touching(r, offset([g], 0.01), 1e-9).length === 1 ? fill : cut).push(g);
+      if (fill.length) r = union(r, offset(fill, 0.001));
+      if (cut.length) r = touching(union(difference(r, offset(cut, o.minGapMm / 2 + step)), a), a, 1e-9);
+      r = dropSlivers(r, a);
+    }
+  }
+
+  // Every hole of the result must be one of the drawing's holes (possibly narrower). Growth that
+  // seals off a hairline pocket (a corner of a counter, or a narrow notch) creates an extra hole
+  // narrower than the minimum gap; those pockets are filled and reported.
+  if (r !== a) {
+    const extra = extraHoles(r, a);
+    if (extra.length) {
+      r = union(r, offset(extra, 0.001));
+      issues.push({ severity: 'info', code: 'thicken-pockets', message: `${extra.length} hairline pocket${extra.length === 1 ? '' : 's'} sealed off by thickening ${extra.length === 1 ? 'was' : 'were'} filled (each narrower than the ${fmt(o.minGapMm)} mm minimum gap).` });
+    }
+  }
+
+  // Never lose artwork, never close a counter (both are guaranteed by construction; checked anyway).
+  const lost = difference(a, r);
+  if (totalArea(lost) > 1e-4) issues.push({ severity: 'error', code: 'thicken-lost', message: 'Thickening removed part of the artwork. This is a bug; the original artwork is kept.' });
+  if (countHoles(r) < holesBefore) issues.push({ severity: 'error', code: 'thicken-holes', message: 'Thickening closed a hole or counter. This is a bug; the original artwork is kept.' });
+  if (issues.some((i) => i.severity === 'error')) r = a;
+
+  const added = difference(r, a);
+  const after = analyzeWidths(r, { minFeatureWidthMm: w, minGapMm: o.minGapMm });
+  const alternatives: Alternative[] = [];
+  if (after.thin.length && after.minWidthMm !== null) {
+    issues.push({
+      severity: 'warning',
+      code: 'thicken-conflict',
+      message: `${after.thin.length} part${after.thin.length === 1 ? '' : 's'} could not be thickened to ${fmt(w)} mm without merging with neighbouring details or closing a gap (thinnest strokes now about ${fmt(after.minWidthMm)} mm wide). The artwork was not altered there.`,
+    });
+    if (o.longestMm && after.minWidthMm > 0) {
+      const target = (o.longestMm * w) / after.minWidthMm;
+      alternatives.push({ code: 'enlarge', longestMm: Math.ceil(target), message: `Enlarge the design to about ${Math.ceil(target)} mm on its longest side, so the narrowest part reaches ${fmt(w)} mm.` });
+    }
+    alternatives.push({ code: 'reduce-minimum', minFeatureWidthMm: Math.max(0.01, Math.floor(after.minWidthMm * 100) / 100), message: `Accept a smaller minimum width of ${fmt(Math.floor(after.minWidthMm * 100) / 100)} mm for this design.` });
+    alternatives.push({ code: 'adjust-spacing', message: `Reduce the minimum gap (now ${fmt(o.minGapMm)} mm) or move the highlighted details apart in your drawing.` });
+  }
+  return { regions: r, added, remainingThin: after.thin, addedAreaMm2: totalArea(added), iterations, issues, alternatives };
+}

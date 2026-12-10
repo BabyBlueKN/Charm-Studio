@@ -222,7 +222,7 @@ describe('project files', () => {
       },
     };
     const p = parseProject(JSON.stringify(v0));
-    expect(p.schemaVersion).toBe(1);
+    expect(p.schemaVersion).toBe(2); // migrated through every schema to the current one
     expect(p.nodes.n_a!.transform.mirror).toEqual([true, false, false]);
     expect(p.settings.snapMm).toBe(1);
   });

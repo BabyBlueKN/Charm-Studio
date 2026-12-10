@@ -1,4 +1,5 @@
 import type { Vec3 } from '@webcad/core';
+import type { ProfileRegion, ProfileSource } from './profile';
 
 export type NodeId = string;
 
@@ -54,7 +55,15 @@ export interface GroupNode extends NodeBase {
   childIds: NodeId[];
 }
 
-export type SceneNode = PrimitiveNode | GroupNode;
+/** Imported outline (closed regions with holes) extruded along local Z from 0 to height. */
+export interface ProfileNode extends NodeBase {
+  kind: 'profile';
+  regions: ProfileRegion[];
+  height: number;
+  source: ProfileSource | null;
+}
+
+export type SceneNode = PrimitiveNode | GroupNode | ProfileNode;
 
 /** A user workplane: origin + orthonormal frame. null means the build plate (XY at Z=0). */
 export interface Workplane {

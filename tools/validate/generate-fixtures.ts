@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { commands, createProject, DocumentStore, type NodeId } from '@webcad/document';
 import { Evaluator, initOCCT } from '@webcad/kernel';
 import { writeBinaryStl } from '@webcad/io';
+import { defaultContourOptions, importSvgArtwork, thicken, traceRaster, type Region } from '@webcad/contours';
+import { readFileSync } from 'node:fs';
+import { decodePng } from '../../packages/contours/test/png';
 
 const require = createRequire(import.meta.url);
 const outDir = join(dirname(fileURLToPath(import.meta.url)), 'out');
@@ -21,8 +24,8 @@ const ev = new Evaluator();
 interface Case {
   name: string;
   file: string;
-  kind: 'stl' | 'step';
-  expect: { bounds?: number[][]; boundsTol?: number; volume?: number; volumeRelTol?: number; watertight?: boolean; bodies?: number };
+  kind: 'stl' | 'step' | 'contour';
+  expect: Record<string, unknown>;
 }
 const cases: Case[] = [];
 const PI = Math.PI;
@@ -138,6 +141,43 @@ await fixture(
   30 * 20 * 10 - PI * 16 * 10,
   true,
 );
+
+// ---------------------------------------------------------------- Phase 2: imported artwork
+// Expectations here are the spec's requirements (65 mm longest side, nothing eroded, no merges, no
+// narrowed gaps) and shapely's own measurements of the contour files; nothing comes from the app.
+{
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const o = defaultContourOptions();
+  const svgArt = importSvgArtwork(readFileSync(join(root, 'fixtures/artwork/teddy-bear.svg'), 'utf8'), o);
+  const pngArt = traceRaster(decodePng(readFileSync(join(root, 'fixtures/artwork/teddy-bear.png'))), o);
+  const thick = thicken(svgArt.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
+  const save = (name: string, regions: Region[]) => writeFileSync(join(outDir, name), JSON.stringify({ units: 'mm', regions }));
+  save('teddy_svg_detail.json', svgArt.detail);
+  save('teddy_svg_silhouette.json', svgArt.silhouette);
+  save('teddy_png_detail.json', pngArt.detail);
+  save('teddy_png_silhouette.json', pngArt.silhouette);
+  save('teddy_svg_thickened.json', thick.regions);
+  const c = (name: string, file: string, expect: Record<string, unknown>) => cases.push({ name, file, kind: 'contour', expect });
+  c('teddy SVG detail', 'teddy_svg_detail.json', { longestMm: 65, sizeTol: 0.01 });
+  c('teddy SVG silhouette', 'teddy_svg_silhouette.json', { longestMm: 65, sizeTol: 0.01, holes: 0, regions: 1 });
+  // The PNG is sized on its footprint (the silhouette, checked to 0.01 mm). Its ink is traced at a
+  // luminance threshold, so its outer edge may sit up to half a source pixel (0.04 mm here) inside.
+  c('teddy PNG detail', 'teddy_png_detail.json', { longestMm: 65, sizeTol: 0.04, compareTo: 'teddy_svg_detail.json', minIoU: 0.97 });
+  c('teddy PNG silhouette', 'teddy_png_silhouette.json', { longestMm: 65, sizeTol: 0.01, compareTo: 'teddy_svg_silhouette.json', minIoU: 0.995 });
+  c('teddy thickened', 'teddy_svg_thickened.json', { original: 'teddy_svg_detail.json', minGapMm: 0.6, minWidthMm: 1 });
+
+  // The extruded outline through the real export path; volume and bounds from shapely's area.
+  const s = new DocumentStore(createProject('teddy'));
+  const id = commands.addProfile(s, { name: 'Teddy', regions: thick.regions, height: 3 });
+  const p = s.project;
+  await ev.evaluate({ generation: Date.now(), nodes: p.nodes, rootIds: p.rootIds, quality: 'quality', knownMeshKeys: [] });
+  const meshes = await ev.exportMeshes({ nodes: p.nodes, rootIds: p.rootIds, only: [id] });
+  writeFileSync(join(outDir, 'teddy_outline_h3.stl'), writeBinaryStl(meshes));
+  writeFileSync(join(outDir, 'teddy_outline_h3.step'), await ev.exportStep({ nodes: p.nodes, rootIds: p.rootIds, only: [id] }));
+  const fromContour = { file: 'teddy_svg_thickened.json', height: 3 };
+  cases.push({ name: 'teddy outline h3 (STL)', file: 'teddy_outline_h3.stl', kind: 'stl', expect: { fromContour, boundsTol: 0.01, volumeRelTol: 1e-5, watertight: true, bodies: thick.regions.length } });
+  cases.push({ name: 'teddy outline h3 (STEP)', file: 'teddy_outline_h3.step', kind: 'step', expect: { fromContour, boundsTol: 0.01, volumeRelTol: 1e-5, bodies: thick.regions.length } });
+}
 
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ cases }, null, 2));
 console.log(`Wrote ${cases.length} fixture cases to ${outDir}`);

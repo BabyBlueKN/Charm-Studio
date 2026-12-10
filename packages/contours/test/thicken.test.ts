@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { analyzeWidths, countHoles, difference, narrowGaps, normalize, rect, thicken, thinParts, totalArea, validateRegions, type Region } from '../src/index';
+
+const W = 1.0; // default minimum feature width
+const G = 0.6; // default minimum gap
+const opts = { minFeatureWidthMm: W, minGapMm: G, stepMm: 0.05 };
+
+/** A ring (annulus) as one region, approximated by a 256-gon. */
+function annulus(cx: number, cy: number, r0: number, r1: number): Region {
+  const n = 256;
+  const c = (r: number, dir: 1 | -1) => Array.from({ length: n }, (_, i) => [cx + r * Math.cos((dir * 2 * Math.PI * i) / n), cy + r * Math.sin((dir * 2 * Math.PI * i) / n)] as [number, number]);
+  return { outer: c(r1, 1), holes: [c(r0, -1)] };
+}
+const area = totalArea;
+
+describe('feature-width analysis', () => {
+  it('a 10 mm square has no thin parts: its corners are not mistaken for thin strokes', () => {
+    expect(thinParts([rect(0, 0, 10, 10)], W)).toHaveLength(0);
+  });
+
+  it('a 1.0 mm bar meets a 1.0 mm minimum exactly; a 0.99 mm bar does not', () => {
+    expect(thinParts([rect(0, 0, 20, 1.0)], W)).toHaveLength(0);
+    expect(thinParts([rect(0, 0, 20, 0.99)], W)).toHaveLength(1);
+  });
+
+  it('finds only the thin spur on a thick block and measures it to 0.01 mm', () => {
+    const shape = normalize([rect(0, 0, 10, 10), rect(10, 4.8, 18, 5.2)]); // 0.4 mm spur, 8 mm long
+    const a = analyzeWidths(shape, { minFeatureWidthMm: W, minGapMm: G });
+    expect(a.thin).toHaveLength(1);
+    expect(a.minWidthMm!).toBeGreaterThan(0.37); // 2·area/perimeter of an 8 × 0.4 strip is 0.38
+    expect(a.minWidthMm!).toBeLessThan(0.41);
+    // The reported thin part is the spur, not the block.
+    expect(area(a.thin)).toBeGreaterThan(0.4 * 7);
+    expect(area(a.thin)).toBeLessThan(0.4 * 8 + 0.2);
+  });
+
+  it('finds a 0.3 mm gap between two bars, and a too-small counter, and measures them', () => {
+    const bars = [rect(0, 0, 10, 3), rect(0, 3.3, 10, 6)];
+    const g = analyzeWidths(bars, { minFeatureWidthMm: W, minGapMm: G });
+    expect(g.narrowGaps).toHaveLength(1);
+    expect(g.minGapMm!).toBeGreaterThan(0.27);
+    expect(g.minGapMm!).toBeLessThan(0.31);
+    // A ring whose hole is only 0.5 mm across: the counter is a narrow gap.
+    expect(narrowGaps([annulus(0, 0, 0.25, 3)], G)).toHaveLength(1);
+    expect(narrowGaps([annulus(0, 0, 1, 3)], G)).toHaveLength(0);
+  });
+
+  it('a right-angle inner corner is not a narrow gap', () => {
+    const L = normalize([rect(0, 0, 10, 2), rect(0, 0, 2, 10)]);
+    expect(narrowGaps(L, G)).toHaveLength(0);
+  });
+
+  it('flags features narrower than two nozzle lines', () => {
+    const a = analyzeWidths([rect(0, 0, 20, 0.35)], { minFeatureWidthMm: W, minGapMm: G, nozzleMm: 0.2 });
+    expect(a.issues.map((i) => i.code)).toContain('nozzle');
+  });
+});
+
+describe('intelligent thickening', () => {
+  it('thickens a lone 0.4 mm stroke to at least the 1 mm minimum and keeps the original inside', () => {
+    const a = [rect(0, 0, 20, 0.4)];
+    const r = thicken(a, opts);
+    expect(thinParts(r.regions, W)).toHaveLength(0);
+    expect(area(difference(a, r.regions))).toBeLessThan(1e-6); // nothing of the original was removed
+    expect(r.remainingThin).toHaveLength(0);
+    expect(r.alternatives).toHaveLength(0);
+    // Local, not uniform: grown by about 0.3 mm per side, not more.
+    expect(area(r.regions)).toBeLessThan(21.2 * 1.2);
+  });
+
+  it('leaves parts that are already wide enough exactly as drawn', () => {
+    const shape = normalize([rect(0, 0, 10, 10), rect(10, 4.8, 18, 5.2)]);
+    const r = thicken(shape, opts);
+    // The block's far edges did not move.
+    const far = difference([rect(-1, -1, 4, 11)], r.regions);
+    expect(area(far)).toBeCloseTo(5 * 12 - 4 * 10, 6); // the window holds 4 × 10 mm of the block
+    expect(thinParts(r.regions, W)).toHaveLength(0);
+  });
+
+  it('never merges two details: a thin stroke 0.8 mm from a block keeps at least the minimum gap', () => {
+    const a = [rect(0, 0, 10, 10), rect(-5, 10.8, 15, 11.2)]; // 0.4 mm stroke, 0.8 mm above the block
+    const r = thicken(a, opts);
+    expect(r.regions).toHaveLength(2); // still two separate details
+    expect(narrowGaps(r.regions, G - 0.01)).toHaveLength(0); // no gap below 0.6 mm
+    expect(area(difference(a, r.regions))).toBeLessThan(1e-6);
+    // It grew away from the block instead: the stroke now meets the minimum.
+    expect(thinParts(r.regions, W)).toHaveLength(0);
+  });
+
+  it('preserves letter counters: a thin "O" keeps its hole open', () => {
+    const o = [annulus(0, 0, 2.0, 2.4)]; // 0.4 mm stroke, 4 mm counter
+    const r = thicken(o, opts);
+    expect(countHoles(r.regions)).toBe(1);
+    expect(thinParts(r.regions, W)).toHaveLength(0);
+    expect(narrowGaps(r.regions, G - 0.01)).toHaveLength(0);
+  });
+
+  it('reports a conflict with alternatives instead of forcing it: two thin strokes 0.3 mm apart', () => {
+    const a = [rect(0, 0, 20, 0.4), rect(0, 0.7, 20, 1.1)];
+    const r = thicken(a, { ...opts, longestMm: 65 });
+    // The gap that was already narrow is not reduced further and the strokes do not merge.
+    expect(r.regions).toHaveLength(2);
+    expect(area(difference(a, r.regions))).toBeLessThan(1e-6);
+    expect(r.issues.map((i) => i.code)).toContain('thicken-conflict');
+    expect(r.alternatives.map((x) => x.code)).toEqual(['enlarge', 'reduce-minimum', 'adjust-spacing']);
+    const enlarge = r.alternatives[0]!;
+    expect(enlarge.longestMm!).toBeGreaterThan(65);
+  });
+
+  it('manual extra thickness grows every outline but still never closes a gap', () => {
+    const a = [rect(0, 0, 10, 3), rect(0, 4, 10, 7)]; // 1 mm gap
+    const r = thicken(a, { ...opts, minFeatureWidthMm: 0, extraOutlineMm: 0.5 });
+    expect(r.regions).toHaveLength(2);
+    expect(narrowGaps(r.regions, G - 0.01)).toHaveLength(0);
+    expect(area(r.regions)).toBeGreaterThan(area(a) + 10); // grew on the outside
+  });
+
+  it('results are valid geometry for the solid modeller', () => {
+    const a = [annulus(0, 0, 2.0, 2.4), rect(3, -0.2, 12, 0.2)];
+    const r = thicken(a, opts);
+    expect(validateRegions(r.regions).crossings).toBe(0);
+  });
+});

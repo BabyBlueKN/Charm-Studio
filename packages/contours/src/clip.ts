@@ -10,6 +10,7 @@ import {
   PolyTree64,
   booleanOpWithPolyTree,
   inflatePaths,
+  simplifyPaths,
   type Path64,
   type Paths64,
   type PolyPath64,
@@ -107,6 +108,12 @@ export function strokePolylines(lines: Ring[], width: number, closed: boolean[],
   return run(ClipType.Union, all, null, FillRule.NonZero);
 }
 
+/** Remove vertices that deviate less than `eps` mm from a straight line (shape changes by at most `eps`), then repair. */
+export function simplify(rs: Region[], eps: number): Region[] {
+  if (rs.length === 0) return rs;
+  return run(ClipType.Union, simplifyPaths(regionsToPaths(rs), eps * SCALE, true), null, FillRule.NonZero);
+}
+
 /** Morphological opening: removes every part narrower than 2r. */
 export const opening = (rs: Region[], r: number) => offset(offset(rs, -r), r);
 /** Morphological closing: fills every gap narrower than 2r. */
@@ -124,8 +131,38 @@ export function bounds(rs: Region[]): Bounds2 | null {
   return minX <= maxX ? { min: [minX, minY], max: [maxX, maxY] } : null;
 }
 
-export function mapRegions(rs: Region[], f: (p: Vec2) => Vec2): Region[] {
-  return rs.map((g) => ({ outer: g.outer.map(f), holes: g.holes.map((h) => h.map(f)) }));
+/** Map every point. Pass `mirrors` for a reflecting map: rings are reversed to keep outer CCW, holes CW. */
+export function mapRegions(rs: Region[], f: (p: Vec2) => Vec2, mirrors = false): Region[] {
+  const m = (r: Ring) => (mirrors ? r.map(f).reverse() : r.map(f));
+  return rs.map((g) => ({ outer: m(g.outer), holes: g.holes.map(m) }));
+}
+
+/** Axis-aligned rectangle region. */
+export const rect = (minX: number, minY: number, maxX: number, maxY: number): Region => ({
+  outer: [
+    [minX, minY],
+    [maxX, minY],
+    [maxX, maxY],
+    [minX, maxY],
+  ],
+  holes: [],
+});
+
+/** Connected regions whose bounds overlap `b`. */
+export function regionBounds(g: Region): Bounds2 {
+  return bounds([g])!;
+}
+const overlaps = (a: Bounds2, b: Bounds2) => a.min[0] <= b.max[0] && b.min[0] <= a.max[0] && a.min[1] <= b.max[1] && b.min[1] <= a.max[1];
+
+/** Regions of `parts` that overlap `mask` with at least `minArea` of area. */
+export function touching(parts: Region[], mask: Region[], minArea = 1e-6): Region[] {
+  if (mask.length === 0) return [];
+  const mb = mask.map(regionBounds);
+  return parts.filter((p) => {
+    const pb = regionBounds(p);
+    const near = mask.filter((_, i) => overlaps(pb, mb[i]!));
+    return near.length > 0 && totalArea(intersection([p], near)) >= minArea;
+  });
 }
 
 export const countPoints = (rs: Region[]) => rs.reduce((s, g) => s + g.outer.length + g.holes.reduce((t, h) => t + h.length, 0), 0);

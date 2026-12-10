@@ -10,6 +10,7 @@ import { ViewportPanel } from './ui/ViewportPanel';
 import { StatusBar } from './ui/StatusBar';
 import { HelpDialog, RecoveryDialog, Toasts } from './ui/Overlays';
 import { useShortcuts } from './ui/shortcuts';
+import { ImportArtworkDialog } from './ui/ImportArtwork';
 
 export function App() {
   useShortcuts();
@@ -75,6 +76,7 @@ export function App() {
       <StatusBar />
       <Toasts />
       <HelpDialog />
+      <ImportArtworkDialog />
       <RecoveryDialog />
     </div>
   );

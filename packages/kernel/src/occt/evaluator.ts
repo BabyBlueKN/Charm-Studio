@@ -1,7 +1,7 @@
 import { exportSTEP, getOC, measureVolume, type Shape3D } from 'replicad';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@webcad/core';
 import { modelingDefaults } from '@webcad/defaults';
-import { transformToMatrix, type NodeId, type SceneNode, type Transform } from '@webcad/document';
+import { transformToMatrix, type NodeId, type ProfileRegion, type SceneNode, type Transform } from '@webcad/document';
 import { writeBinaryStl } from '@webcad/io';
 import {
   CancelledError,
@@ -14,7 +14,7 @@ import {
   type MeshData,
   type NodeResult,
 } from '../types';
-import { buildPrimitive } from './primitives';
+import { buildProfile, buildPrimitive } from './primitives';
 import { weldMesh } from '../meshClean';
 
 interface CacheEntry {
@@ -174,6 +174,17 @@ const YIELD_SLICE_MS = 8;
  * Evaluates the document's scene tree into exact OCCT solids.
  * Shapes are cached by geometry key (content hash), so pure transform edits never rebuild geometry.
  */
+/** Content hash of outline regions, computed once per (immutable) regions array. */
+const regionHashes = new WeakMap<object, string>();
+function regionsHash(regions: readonly ProfileRegion[]): string {
+  let h = regionHashes.get(regions);
+  if (!h) {
+    h = hashString(JSON.stringify(regions));
+    regionHashes.set(regions, h);
+  }
+  return h;
+}
+
 export class Evaluator {
   private shapes = new ShapeCache(400);
   private meshes = new Map<string, MeshData>();
@@ -189,6 +200,8 @@ export class Evaluator {
     if (n) {
       if (n.kind === 'primitive') {
         key = 'p' + hashString(stableStringify({ k: n.primitive, p: n.params }));
+      } else if (n.kind === 'profile') {
+        key = 'o' + regionsHash(n.regions) + ':' + n.height;
       } else {
         const parts = n.childIds
           .map((c) => {
@@ -222,6 +235,8 @@ export class Evaluator {
       let shape: Shape3D;
       if (n.kind === 'primitive') {
         shape = buildPrimitive(n.primitive, n.params);
+      } else if (n.kind === 'profile') {
+        shape = buildProfile(n.regions, n.height);
       } else {
         // Every OCCT shape this group owns is in `owned` from the moment it exists until it is
         // handed on; `finally` frees whatever is left after a failure or cancellation.

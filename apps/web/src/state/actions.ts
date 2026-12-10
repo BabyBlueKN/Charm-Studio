@@ -6,6 +6,7 @@ import {
   matrixToTransform,
   parseProject,
   primitiveDefs,
+  profileSize,
   rootOf,
   serializeProject,
   topLevelSelection,
@@ -309,10 +310,22 @@ export function commitGizmo(r: GizmoResult): void {
     if (ids.length !== 1) return;
     const id = ids[0]!;
     const n = project().nodes[id]!;
-    if (n.kind !== 'primitive') return toast('Resizing groups is not available yet; resize the parts inside the group', 'warning');
+    if (n.kind === 'group') return toast('Resizing groups is not available yet; resize the parts inside the group', 'warning');
+    const { snapEnabled, snapMm } = project().settings;
+    if (n.kind === 'profile') {
+      const size = profileSize(n.regions, n.height);
+      const factors = r.scale.map((f, i) => {
+        if (Math.abs(Math.abs(f) - 1) < 1e-9) return 1;
+        const target = Math.abs(size[i]! * f);
+        const snapped = snapEnabled ? Math.max(snapMm, Math.round(target / snapMm) * snapMm) : target;
+        return snapped / size[i]!;
+      }) as Vec3;
+      if (factors.every((f) => f === 1)) return;
+      run('Resize', () => commands.resize(docStore, id, factors));
+      return;
+    }
     const def = primitiveDefs[n.primitive];
     const size = def.size(n.params);
-    const { snapEnabled, snapMm } = project().settings;
     // Only the axes the user dragged are snapped; untouched dimensions are kept exactly.
     const factors = r.scale.map((f, i) => {
       if (Math.abs(Math.abs(f) - 1) < 1e-9) return 1;
