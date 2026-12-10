@@ -8,3 +8,6 @@ export { analyzeWidths, thinParts, narrowGaps, typicalWidth, type WidthAnalysis,
 export { thicken, type ThickenOptions, type ThickenResult, type Alternative } from './thicken';
 export { validateRegions, type ValidationReport } from './validate';
 export { traceRaster, importSvgArtwork, defaultContourOptions, removeNoise, type Artwork, type ContourOptions, type SizeSpec } from './pipeline';
+export { draftProfile, pocketProfile, draftRegion, boundaryGrid, crossingPoints, type DraftLevel, type DraftResult, type Facet } from './draft';
+export { debossStamp, placeRecess, recessRing, centroid, pointInRing, type DebossParams, type StampParams, type DebossResult, type PolyFace, type P3, type RecessSpec, type RecessPose, type StampSolidFaces } from './stamp';
+export { silhouetteCutter, cutterValidate, type CutterParams, type CutterResult } from './cutter';

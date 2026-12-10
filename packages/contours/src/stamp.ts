@@ -1,0 +1,349 @@
+/**
+ * Debossing stamp as one closed shell of exact planar faces (GEOMETRY_SPECIFICATIONS §3, §6).
+ *
+ * In print orientation: the backing sits on the plate (z = 0 … backing), the raised detail points
+ * up (backing … backing + detail). The detail is the artwork mirrored about the Y axis, so the
+ * imprint in the dough reads like the artwork. The backing outline follows the silhouette at a
+ * clearance; its top face is the backing outline with every detail base cut out, so detail walls
+ * and backing share edges exactly and no boolean operation is needed. A handle recess is cut into
+ * the bottom face where the stamp is pressed hardest.
+ *
+ * Every face is returned counter-clockwise seen from outside the solid (holes the other way).
+ */
+import { bounds, difference, intersection, mapRegions, offset, regionArea, union } from './clip';
+import { boundaryGrid, crossingPoints, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
+import type { Bounds2, Issue, Region, Ring, Vec2 } from './types';
+
+export type P3 = [number, number, number];
+export interface PolyFace {
+  outer: P3[];
+  holes: P3[][];
+}
+
+export interface RecessSpec {
+  widthMm: number;
+  lengthMm: number;
+  depthMm: number;
+  /** Minimum backing material around the recess (mm). */
+  marginMm: number;
+}
+
+export interface StampParams {
+  /** Debossing: raised detail. Embossing: detail engraved into the stamp face. */
+  mode?: 'deboss' | 'emboss';
+  backingMm: number;
+  /** Raised detail height (deboss) or engraving depth (emboss). */
+  detailMm: number;
+  draftDeg: number;
+  /** Root fillet (deboss) or engraving floor fillet (emboss) radius; 0 = none. Clamped locally where neighbours leave no room. */
+  filletMm: number;
+  /** Backing edge distance beyond the widest detail base (mm). */
+  backingClearanceMm: number;
+  /** Mirror the artwork so the imprint reads correctly (stamp-facing orientation). */
+  mirror: boolean;
+  recess: RecessSpec | null;
+  /** Fillet and corner arc tolerances (mm), and the least gap kept between neighbouring flares. */
+  arcTolMm?: number;
+  fanTolMm?: number;
+  gapMarginMm?: number;
+  /** Embossing: least stamp material kept between neighbouring engravings at the face (mm). */
+  minFaceWallMm?: number;
+  /** Embossing: least material between an engraving and the rear face or recess (mm). */
+  minRemainingMm?: number;
+}
+
+/** @deprecated name kept for the debossing-only callers. */
+export type DebossParams = StampParams;
+
+export interface RecessPose {
+  center: Vec2;
+  angleDeg: number;
+}
+
+export interface StampSolidFaces {
+  faces: PolyFace[];
+}
+
+export interface DebossResult {
+  /** One closed shell per backing piece (usually one). */
+  solids: StampSolidFaces[];
+  /** Backing outline(s) in print coordinates. */
+  backing: Region[];
+  /** The artwork as placed on the stamp (raised tops or engraving floors), mirrored when `mirror` is set. */
+  detailTop: Region[];
+  recess: RecessPose | null;
+  sizeMm: { width: number; depth: number; height: number };
+  /** Embossing: least material between an engraving and the rear face or recess (mm), measured on the geometry. */
+  minRemainingMm?: number;
+  /** Fraction of detail corners whose draft or fillet was reduced to keep features apart. */
+  clampedFraction: number;
+  /** Details whose whole draft had to be reduced (index → scale 0..1). */
+  reducedDraft: { index: number; scale: number }[];
+  issues: Issue[];
+}
+
+const at = (r: Ring, z: number): P3[] => r.map(([x, y]) => [x, y, z]);
+const rev = <T>(r: T[]): T[] => [...r].reverse();
+
+/** Even-odd point in ring. */
+export function pointInRing(p: Vec2, r: Ring): boolean {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const [xi, yi] = r[i]!, [xj, yj] = r[j]!;
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+const absArea = (r: Ring) => Math.abs(regionArea({ outer: r, holes: [] }));
+
+/** Area-weighted centroid of regions (holes subtracted). */
+export function centroid(rs: Region[]): Vec2 | null {
+  let a = 0, cx = 0, cy = 0;
+  for (const g of rs)
+    for (const r of [g.outer, ...g.holes])
+      for (let i = 0; i < r.length; i++) {
+        const [x0, y0] = r[i]!, [x1, y1] = r[(i + 1) % r.length]!;
+        const c = x0 * y1 - x1 * y0;
+        a += c;
+        cx += (x0 + x1) * c;
+        cy += (y0 + y1) * c;
+      }
+  if (Math.abs(a) < 1e-12) return null;
+  return [cx / (3 * a), cy / (3 * a)];
+}
+
+/** Square (or rectangle) ring centred at c, rotated by angleDeg, counter-clockwise. */
+export function recessRing(pose: RecessPose, w: number, l: number): Ring {
+  const a = (pose.angleDeg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return [[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l / 2], [-w / 2, l / 2]].map(([x, y]) => [pose.center[0] + x! * c - y! * s, pose.center[1] + x! * s + y! * c] as Vec2);
+}
+
+/**
+ * Handle recess pose (§6): start from the blend of the contact centroid and the backing centroid
+ * and search outward (and over rotations 0–75°) for the nearest pose where the recess plus margin
+ * lies inside the backing. Null when it fits nowhere.
+ */
+export function placeRecess(backing: Region[], contact: Region[], spec: RecessSpec): RecessPose | null {
+  const cb = centroid(backing);
+  if (!cb) return null;
+  const cc = centroid(contact) ?? cb;
+  const start: Vec2 = [(cb[0] + cc[0]) / 2, (cb[1] + cc[1]) / 2];
+  const fits = (pose: RecessPose) => {
+    const sq = recessRing(pose, spec.widthMm + 2 * spec.marginMm, spec.lengthMm + 2 * spec.marginMm);
+    // Inside means nothing of the square is left after removing the backing (1e-6 mm² slack for rounding).
+    return difference([{ outer: sq, holes: [] }], backing).reduce((a, g) => a + Math.abs(regionArea(g)), 0) < 1e-6;
+  };
+  const b = bounds(backing)!;
+  const maxR = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]);
+  const step = 0.5;
+  for (let r = 0; r <= maxR; r += step) {
+    const n = r === 0 ? 1 : Math.max(8, Math.ceil((2 * Math.PI * r) / step));
+    for (let k = 0; k < n; k++) {
+      const t = (2 * Math.PI * k) / n;
+      const center: Vec2 = [start[0] + r * Math.cos(t), start[1] + r * Math.sin(t)];
+      for (const angleDeg of [0, 15, 30, 45, 60, 75]) {
+        const pose = { center, angleDeg };
+        if (fits(pose)) return pose;
+      }
+    }
+  }
+  return null;
+}
+
+/** Index of the smallest ring (among `rings`) containing p, or -1. */
+function innermost(p: Vec2, rings: { ring: Ring; area: number }[]): number {
+  let best = -1;
+  rings.forEach((r, i) => {
+    if (pointInRing(p, r.ring) && (best < 0 || r.area < rings[best]!.area)) best = i;
+  });
+  return best;
+}
+
+export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: StampParams): DebossResult {
+  const emboss = p.mode === 'emboss';
+  const issues: Issue[] = [];
+  const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
+  const detail = mirror(detailIn);
+  const silhouette = mirror(silhouetteIn);
+  const B = p.backingMm, H = p.detailMm;
+  if (emboss && H >= B) throw new Error(`The engraving depth (${H} mm) must be less than the backing thickness (${B} mm).`);
+  const levels = emboss ? pocketProfile(H, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(H, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);
+  /** Wall heights are relative to the backing top: up for raised detail, down for engravings. */
+  const zAbs = (z: number) => (emboss ? B - z : B + z);
+  const zArt = zAbs(H);
+  const sFull = levels[levels.length - 1]!.s;
+  // Backing: the silhouette (and the detail, in case it pokes out) grown by the full flare plus clearance.
+  const backing = offset(union(silhouette, detail), sFull + p.backingClearanceMm, 0.005);
+  if (!backing.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
+
+  // Detail walls.
+  const grid = boundaryGrid(detail);
+  // Each flare point stays nearer its own detail than any other by the margin, which keeps
+  // neighbouring flares about one margin apart. Embossing keeps a real wall of stamp material
+  // between engravings, so its margin is that wall.
+  const opts = { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: p.gapMarginMm ?? (emboss ? (p.minFaceWallMm ?? 0.6) : 0.05) };
+  const margin = detail.map(() => opts.gapMarginMm);
+  const draftOne = (i: number) => draftRegion(detail[i]!, levels, { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
+  const drafted: DraftResult[] = detail.map((_, i) => draftOne(i));
+
+  // Nesting: each detail sits on the backing or inside the smallest detail hole that contains it.
+  const holeRings: { ring: Ring; area: number; owner: number; hole: number }[] = [];
+  detail.forEach((g, i) => g.holes.forEach((h, k) => holeRings.push({ ring: h, area: absArea(h), owner: i, hole: k })));
+  const parentHole = detail.map((g) => innermost(g.outer[0]!, holeRings));
+  const backingOf = detail.map((g) => backing.findIndex((b) => pointInRing(g.outer[0]!, b.outer) && !b.holes.some((h) => pointInRing(g.outer[0]!, h))));
+
+  // The flare clamp keeps flare points apart, but base edges of neighbouring details sharing one
+  // planar face (the backing top, or the backing inside a detail's hole) can still meet between
+  // those points. Where they do, redraft the details involved with a wider margin.
+  const groups: number[][] = [detail.map((_, i) => i).filter((i) => parentHole[i]! < 0)];
+  holeRings.forEach((h, hr) => groups.push([h.owner, ...detail.map((_, j) => j).filter((j) => parentHole[j] === hr)]));
+  for (let round = 0; round < 8; round++) {
+    const redo = new Set<number>();
+    for (const grp of groups) {
+      if (grp.length < 2) continue;
+      const rings: Ring[] = [], owner: number[] = [];
+      for (const i of grp)
+        for (const r of [drafted[i]!.base.outer, ...drafted[i]!.base.holes]) {
+          rings.push(r);
+          owner.push(i);
+        }
+      for (const k of crossingPoints(rings)) redo.add(owner[Number(k.split(':')[0])]!);
+    }
+    if (!redo.size) break;
+    for (const i of redo) {
+      margin[i] = round >= 6 ? 1e6 : Math.max(margin[i]! * 2, 0.1);
+      drafted[i] = draftOne(i);
+    }
+  }
+  let clampedSum = 0;
+  const reducedDraft: { index: number; scale: number }[] = [];
+  drafted.forEach((d, i) => {
+    clampedSum += d.clampedFraction;
+    if (d.draftScale < 1 - 1e-9) reducedDraft.push({ index: i, scale: d.draftScale });
+  });
+
+  // Recess on the plate side, under the pressing centre.
+  let recess: RecessPose | null = null;
+  if (p.recess) {
+    if (p.recess.depthMm >= B) {
+      issues.push({ severity: 'error', code: 'recess-too-deep', message: `The handle recess (${p.recess.depthMm} mm) is as deep as the backing (${B} mm). It was left out.` });
+    } else {
+      // Pressing centre: the raised tops (deboss) or the flat face around the engravings (emboss).
+      const contact = emboss ? difference(backing, drafted.map((d) => ({ outer: d.base.outer, holes: [] }))) : detail;
+      recess = placeRecess(backing, contact.length ? contact : backing, p.recess);
+      if (!recess)
+        issues.push({
+          severity: 'warning',
+          code: 'recess-no-room',
+          message: `The ${p.recess.widthMm} × ${p.recess.lengthMm} mm handle recess does not fit inside the backing with a ${p.recess.marginMm} mm margin. It was left out.`,
+        });
+    }
+  }
+
+  const solids: StampSolidFaces[] = backing.map((bk, bi) => {
+    const faces: PolyFace[] = [];
+    // Bottom (faces down), with the recess opening.
+    const recessHere = recess && pointInRing(recess.center, bk.outer) ? recessRing(recess, p.recess!.widthMm, p.recess!.lengthMm) : null;
+    faces.push({ outer: rev(at(bk.outer, 0)), holes: [...bk.holes.map((h) => rev(at(h, 0))), ...(recessHere ? [at(recessHere, 0)] : [])] });
+    if (recessHere) {
+      const D = p.recess!.depthMm;
+      faces.push({ outer: rev(at(recessHere, D)), holes: [] }); // ceiling, faces down
+      for (let i = 0; i < 4; i++) {
+        const a = recessHere[i]!, b = recessHere[(i + 1) % 4]!;
+        faces.push({ outer: [[b[0], b[1], 0], [a[0], a[1], 0], [a[0], a[1], D], [b[0], b[1], D]], holes: [] });
+      }
+    }
+    // Side walls of the backing.
+    for (const ring of [bk.outer, ...bk.holes])
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+        faces.push({ outer: [[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], B], [a[0], a[1], B]], holes: [] });
+      }
+    // Backing top (faces up): minus the bases of the details standing directly on it.
+    const onTop = detail.map((_, i) => i).filter((i) => backingOf[i] === bi && parentHole[i]! < 0);
+    faces.push({ outer: at(bk.outer, B), holes: [...bk.holes.map((h) => at(h, B)), ...onTop.map((i) => rev(at(drafted[i]!.base.outer, B)))] });
+    // Details.
+    detail.forEach((g, i) => {
+      if (backingOf[i] !== bi) return;
+      const d = drafted[i]!;
+      // Mirroring z for engravings keeps each facet's vertex order valid: its normal then points into the pocket.
+      for (const f of d.walls) faces.push({ outer: f.map(([x, y, z]) => [x, y, zAbs(z)] as P3), holes: [] });
+      faces.push({ outer: at(g.outer, zArt), holes: g.holes.map((h) => at(h, zArt)) });
+      // Backing visible inside each hole of this detail (faces up), minus the details standing in it.
+      g.holes.forEach((_, k) => {
+        const hr = holeRings.findIndex((h) => h.owner === i && h.hole === k);
+        const inside = detail.map((_, j) => j).filter((j) => parentHole[j] === hr);
+        faces.push({ outer: rev(at(d.base.holes[k] ?? [], B)), holes: inside.map((j) => rev(at(drafted[j]!.base.outer, B))) });
+      });
+    });
+    return { faces };
+  });
+
+  const bb: Bounds2 = bounds(backing)!;
+  const width = bb.max[0] - bb.min[0], depth = bb.max[1] - bb.min[1];
+  if (backingOf.some((b) => b < 0)) issues.push({ severity: 'error', code: 'detail-off-backing', message: 'Part of the detail lies outside the backing.' });
+  // Embossing: material left under the engravings, measured from the engraving floors (their lowest
+  // points; walls and fillets only rise from there) to the rear face and the recess.
+  let minRemaining: number | undefined;
+  if (emboss) {
+    minRemaining = B - H;
+    if (recess && p.recess) {
+      const sq: Region = { outer: recessRing(recess, p.recess.widthMm, p.recess.lengthMm), holes: [] };
+      const vertical = B - H - p.recess.depthMm;
+      const floors = detail;
+      const over = intersection([sq], floors).reduce((a, g) => a + Math.abs(regionArea(g)), 0) > 1e-9;
+      if (over) minRemaining = vertical;
+      else {
+        const dxy = planDistance(sq.outer, floors.flatMap((g) => [g.outer, ...g.holes]));
+        minRemaining = Math.min(minRemaining, Math.hypot(vertical, dxy));
+      }
+    }
+    const limit = p.minRemainingMm ?? 1.2;
+    if (minRemaining <= 1e-9)
+      issues.push({ severity: 'error', code: 'recess-hits-engraving', message: 'The handle recess cuts into the engravings on the front. Make the backing thicker, the engraving shallower or the recess shallower.' });
+    else if (minRemaining < limit - 1e-9)
+      issues.push({
+        severity: 'error',
+        code: 'remaining-too-thin',
+        message: `Only ${minRemaining.toFixed(2)} mm of material would remain between the engravings and the back of the stamp (minimum ${limit} mm). Make the backing thicker, the engraving shallower or the recess shallower.`,
+      });
+  }
+  if (reducedDraft.length)
+    issues.push({
+      severity: 'info',
+      code: 'draft-reduced',
+      message: emboss
+        ? `${reducedDraft.length} engraving${reducedDraft.length > 1 ? 's' : ''} had too little room around them for the full ${p.draftDeg}° draft${p.filletMm > 0 ? ' and floor fillet' : ''} while keeping a ${p.minFaceWallMm ?? 0.6} mm wall between engravings, so their walls are steeper there. The engraving floors are unchanged.`
+        : `${reducedDraft.length} detail${reducedDraft.length > 1 ? 's' : ''} had too little room around them for the full ${p.draftDeg}° draft${p.filletMm > 0 ? ' and root fillet' : ''}, so their walls are steeper there. The top faces are unchanged.`,
+    });
+  return {
+    solids,
+    backing,
+    detailTop: detail,
+    recess,
+    sizeMm: { width, depth, height: emboss ? B : B + H },
+    ...(minRemaining !== undefined ? { minRemainingMm: minRemaining } : {}),
+    clampedFraction: detail.length ? clampedSum / detail.length : 0,
+    reducedDraft,
+    issues,
+  };
+}
+
+/** Least distance between a ring and other rings (none of them crossing it). */
+function planDistance(r: Ring, rs: Ring[]): number {
+  const segDist = (p: Vec2, a: Vec2, b: Vec2) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  const ringDist = (x: Ring, y: Ring) => {
+    let best = Infinity;
+    for (const p of x) for (let i = 0; i < y.length; i++) best = Math.min(best, segDist(p, y[i]!, y[(i + 1) % y.length]!));
+    return best;
+  };
+  let best = Infinity;
+  for (const g of rs) best = Math.min(best, ringDist(r, g), ringDist(g, r));
+  return best;
+}

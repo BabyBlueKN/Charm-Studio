@@ -1,0 +1,439 @@
+/**
+ * Tapered walls with an optional root fillet, as exact planar facets (spec §8.2, GEOMETRY_SPECIFICATIONS §3.1–3.2).
+ *
+ * The top face is the artwork, unchanged. Going down, every boundary edge moves outward (away
+ * from the material) by s(z), a profile made of a straight draft line (s = (H − z)·tan θ) and,
+ * near the base, a circular root fillet tangent to both the wall and the base plane. Because each
+ * edge moves parallel to itself, every wall facet is a planar trapezoid at exactly the draft angle.
+ * Convex corners get round fans (arc tolerance from the caller); concave corners use the mitre
+ * point, and boundary edges that a concave corner would swallow are collapsed (a pocket smaller
+ * than the flare fills in below the top face, as it physically must).
+ *
+ * The outward flare is clamped locally to just under half the free space in front of each corner
+ * (to other details and to the same detail across a slot), so the bases and fillets of separate
+ * features never touch or bridge a gap. Where the clamp acts the wall becomes vertical; the result
+ * reports where and by how much the draft was reduced.
+ */
+import type { Region, Ring, Vec2 } from './types';
+
+export interface DraftLevel {
+  /** Height above the base plane (mm). */
+  z: number;
+  /** Outward offset at this height (mm). */
+  s: number;
+}
+
+/** Profile from the top (z = H, s = 0) down to the base (z = 0). */
+export function draftProfile(heightMm: number, draftDeg: number, filletMm: number, arcTolMm = 0.01): DraftLevel[] {
+  const H = heightMm;
+  const th = (draftDeg * Math.PI) / 180;
+  const tan = Math.tan(th), sin = Math.sin(th), cos = Math.cos(th);
+  const r = Math.max(0, Math.min(filletMm, H / (1 - sin) - 1e-6));
+  const levels: DraftLevel[] = [{ z: H, s: 0 }];
+  if (r <= 1e-6) {
+    levels.push({ z: 0, s: H * tan });
+    return levels;
+  }
+  // Fillet circle centre (sc, r): tangent to the plane z = 0 and to the wall line.
+  const sc = (r + (H - r) * sin) / cos;
+  const zt = r * (1 - sin);
+  levels.push({ z: zt, s: (H - zt) * tan });
+  // Arc from the wall tangent point (angle θ from horizontal-left... measured at the centre) down to the base.
+  const a0 = Math.PI + th; // direction from centre to the wall tangent point: (−cos θ, −sin θ)
+  const a1 = 1.5 * Math.PI; // straight down to the base tangent point
+  const step = 2 * Math.acos(Math.max(-1, 1 - arcTolMm / r));
+  const n = Math.max(1, Math.ceil((a1 - a0) / step));
+  for (let k = 1; k <= n; k++) {
+    const a = a0 + ((a1 - a0) * k) / n;
+    levels.push({ z: k === n ? 0 : r + r * Math.sin(a), s: sc + r * Math.cos(a) });
+  }
+  return levels;
+}
+
+/**
+ * Engraving (embossing pocket) profile, in the same form as `draftProfile`: z runs from the floor
+ * (z = depth, s = 0: the floor is the artwork, exactly) to the stamp face (z = 0). The floor
+ * fillet is tangent to the floor at the artwork line and curves up into the draft wall, so the
+ * engraving narrows toward the bottom and the narrowest width is the artwork's own (spec §11).
+ * Map z to the stamp as z_stamp = face − z.
+ */
+export function pocketProfile(depthMm: number, draftDeg: number, filletMm: number, arcTolMm = 0.01): DraftLevel[] {
+  const D = depthMm;
+  const th = (draftDeg * Math.PI) / 180;
+  const tan = Math.tan(th), sin = Math.sin(th), cos = Math.cos(th);
+  const r = Math.max(0, Math.min(filletMm, D / Math.max(1e-9, 1 - sin) - 1e-6));
+  const levels: DraftLevel[] = [{ z: D, s: 0 }];
+  if (r > 1e-6) {
+    // Fillet centre on the artwork line, r above the floor; arc from the floor up to the wall.
+    const end = Math.PI / 2 - th;
+    const step = 2 * Math.acos(Math.max(-1, 1 - arcTolMm / r));
+    const n = Math.max(1, Math.ceil(end / step));
+    for (let k = 1; k <= n; k++) {
+      const f = (end * k) / n;
+      levels.push({ z: D - r * (1 - Math.cos(f)), s: r * Math.sin(f) });
+    }
+  }
+  const zt = r * (1 - sin); // height of the wall tangent point above the floor
+  const st = r * cos;
+  if (D - zt > 1e-9) levels.push({ z: 0, s: st + (D - zt) * tan });
+  else levels[levels.length - 1]!.z = 0;
+  return levels;
+}
+
+/** A 3D planar polygon (counter-clockwise seen from outside the solid). */
+export type Facet = [number, number, number][];
+
+export interface DraftResult {
+  /** Wall facets (top and bottom faces excluded). */
+  walls: Facet[];
+  /** The top face (the artwork), at z = H. */
+  top: Region;
+  /** The base outline at z = 0. */
+  base: Region;
+  /** Largest outward flare actually used, and the fraction of corners whose flare was clamped. */
+  maxFlareMm: number;
+  clampedFraction: number;
+  /** Mean share of the full flare actually used: 1 = full draft and fillet all round. */
+  draftScale: number;
+}
+
+interface RingPoint {
+  /** Point at offset s: o + s·w, with s capped at sMax. `o` is always a vertex of the artwork. */
+  o: Vec2;
+  w: Vec2;
+  sMax: number;
+}
+
+const sub = (a: Vec2, b: Vec2): Vec2 => [a[0] - b[0], a[1] - b[1]];
+const add = (a: Vec2, b: Vec2): Vec2 => [a[0] + b[0], a[1] + b[1]];
+const mul = (a: Vec2, k: number): Vec2 => [a[0] * k, a[1] * k];
+const dot = (a: Vec2, b: Vec2) => a[0] * b[0] + a[1] * b[1];
+const cross = (a: Vec2, b: Vec2) => a[0] * b[1] - a[1] * b[0];
+const len = (a: Vec2) => Math.hypot(a[0], a[1]);
+/** Outward normal of edge a→b: material is on the left (outer CCW, holes CW). */
+const normal = (a: Vec2, b: Vec2): Vec2 => {
+  const d = sub(b, a);
+  const l = len(d) || 1;
+  return [d[1] / l, -d[0] / l];
+};
+
+/** Segment index for ray casting and nearest-distance queries. */
+class SegmentGrid {
+  private cells = new Map<string, number[]>();
+  constructor(private segs: [Vec2, Vec2][], private cell: number, private owner: number[]) {
+    segs.forEach(([p, q], i) => {
+      const x0 = Math.floor(Math.min(p[0], q[0]) / cell), x1 = Math.floor(Math.max(p[0], q[0]) / cell);
+      const y0 = Math.floor(Math.min(p[1], q[1]) / cell), y1 = Math.floor(Math.max(p[1], q[1]) / cell);
+      for (let x = x0; x <= x1; x++)
+        for (let y = y0; y <= y1; y++) {
+          const k = `${x},${y}`;
+          let c = this.cells.get(k);
+          if (!c) this.cells.set(k, (c = []));
+          c.push(i);
+        }
+    });
+  }
+  private around(x0: number, y0: number, x1: number, y1: number, f: (i: number) => void): void {
+    const seen = new Set<number>();
+    for (let x = Math.floor(x0 / this.cell); x <= Math.floor(x1 / this.cell); x++)
+      for (let y = Math.floor(y0 / this.cell); y <= Math.floor(y1 / this.cell); y++)
+        for (const i of this.cells.get(`${x},${y}`) ?? []) {
+          if (seen.has(i)) continue;
+          seen.add(i);
+          f(i);
+        }
+  }
+  /** Distance along unit direction d from o to the first segment of `self` hit, up to maxT. */
+  castOwn(o: Vec2, d: Vec2, maxT: number, self: number): number {
+    const e = add(o, mul(d, maxT));
+    let best = maxT;
+    this.around(Math.min(o[0], e[0]), Math.min(o[1], e[1]), Math.max(o[0], e[0]), Math.max(o[1], e[1]), (i) => {
+      if (this.owner[i] !== self) return;
+      const [p, q] = this.segs[i]!;
+      const r = sub(q, p);
+      const den = cross(d, r);
+      if (Math.abs(den) < 1e-15) return;
+      const op = sub(p, o);
+      const t = cross(op, r) / den;
+      const u = cross(op, d) / den;
+      if (t > 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 && t < best) best = t;
+    });
+    return best;
+  }
+  /** Distance from q to the nearest segment not owned by `self`, searched up to maxR. */
+  nearestOther(q: Vec2, self: number, maxR: number): number {
+    let best = maxR;
+    this.around(q[0] - maxR, q[1] - maxR, q[0] + maxR, q[1] + maxR, (i) => {
+      if (this.owner[i] === self) return;
+      const [p, r] = this.segs[i]!;
+      const d = sub(r, p);
+      const l2 = dot(d, d);
+      const t = l2 > 0 ? Math.max(0, Math.min(1, dot(sub(q, p), d) / l2)) : 0;
+      const dist = len(sub(q, add(p, mul(d, t))));
+      if (dist < best) best = dist;
+    });
+    return best;
+  }
+}
+
+export type BoundaryIndex = SegmentGrid;
+
+/** Ring points of one boundary loop; `first[i]` is the index of vertex i's first ring point. */
+function loopPoints(loop: Ring, sMax: number, fanTol: number): { pts: RingPoint[]; first: number[] } {
+  const n = loop.length;
+  const nrm = loop.map((p, i) => normal(p, loop[(i + 1) % n]!)); // normal of edge i (i → i+1)
+  const pts: RingPoint[] = [];
+  const first: number[] = [];
+  for (let i = 0; i < n; i++) {
+    first.push(pts.length);
+    const v = loop[i]!;
+    const n0 = nrm[(i - 1 + n) % n]!, n1 = nrm[i]!;
+    const turn = cross(sub(v, loop[(i - 1 + n) % n]!), sub(loop[(i + 1) % n]!, v));
+    const phi = Math.acos(Math.max(-1, Math.min(1, dot(n0, n1))));
+    if (turn > 0 && phi > 1e-3) {
+      // Convex corner: round fan from n0 to n1 (normals turn counter-clockwise at a left turn).
+      const step = 2 * Math.acos(Math.max(-1, 1 - fanTol / Math.max(sMax, 1e-9)));
+      const k = Math.max(1, Math.ceil(phi / step));
+      const a0 = Math.atan2(n0[1], n0[0]);
+      for (let j = 0; j <= k; j++) {
+        const a = a0 + (phi * j) / k;
+        pts.push({ o: v, w: [Math.cos(a), Math.sin(a)], sMax });
+      }
+    } else {
+      // Concave or straight corner: mitre point (both neighbouring edges stay parallel offsets).
+      const b = add(n0, n1);
+      const bl = len(b);
+      if (bl < 1e-9) pts.push({ o: v, w: n1, sMax });
+      else pts.push({ o: v, w: mul(b, 1 / bl / Math.max(1e-3, bl / 2)), sMax });
+    }
+  }
+  // An edge that a concave corner would swallow stops at zero length: cap its endpoints' offset.
+  for (let i = 0; i < n; i++) {
+    const a = pts[i + 1 < n ? first[i + 1]! - 1 : pts.length - 1]!; // last ring point of vertex i
+    const b = pts[first[(i + 1) % n]!]!;
+    const e = sub(loop[(i + 1) % n]!, loop[i]!);
+    const L0 = dot(e, e);
+    const shrink = dot(sub(a.w, b.w), e); // edge length along e changes by −shrink per unit s
+    if (shrink > 0) {
+      const sStar = (L0 / shrink) * (1 - 1e-6);
+      a.sMax = Math.min(a.sMax, sStar);
+      b.sMax = Math.min(b.sMax, sStar);
+    }
+  }
+  return { pts, first };
+}
+
+/** Points (`ring:index`) whose outgoing segments cross or touch another segment of the rings. */
+export function crossingPoints(rings: Vec2[][]): Set<string> {
+  const segs: { r: number; i: number; p: Vec2; q: Vec2 }[] = [];
+  rings.forEach((ring, r) => ring.forEach((p, i) => segs.push({ r, i, p, q: ring[(i + 1) % ring.length]! })));
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const s of segs) {
+    minX = Math.min(minX, s.p[0]); maxX = Math.max(maxX, s.p[0]); minY = Math.min(minY, s.p[1]); maxY = Math.max(maxY, s.p[1]);
+  }
+  const cell = Math.max((maxX - minX + maxY - minY) / Math.max(8, Math.sqrt(segs.length) * 2), 1e-6);
+  const grid = new Map<string, number[]>();
+  segs.forEach((s, k) => {
+    for (let x = Math.floor(Math.min(s.p[0], s.q[0]) / cell); x <= Math.floor(Math.max(s.p[0], s.q[0]) / cell); x++)
+      for (let y = Math.floor(Math.min(s.p[1], s.q[1]) / cell); y <= Math.floor(Math.max(s.p[1], s.q[1]) / cell); y++) {
+        const key = `${x},${y}`;
+        let c = grid.get(key);
+        if (!c) grid.set(key, (c = []));
+        c.push(k);
+      }
+  });
+  const bad = new Set<string>();
+  const adjacent = (a: (typeof segs)[0], b: (typeof segs)[0]) => {
+    if (a.r !== b.r) return false;
+    const n = rings[a.r]!.length;
+    return a.i === b.i || (a.i + 1) % n === b.i || (b.i + 1) % n === a.i;
+  };
+  for (const c of grid.values())
+    for (let x = 0; x < c.length; x++)
+      for (let y = x + 1; y < c.length; y++) {
+        const a = segs[c[x]!]!, b = segs[c[y]!]!;
+        if (adjacent(a, b)) continue;
+        const d1 = sub(a.q, a.p), d2 = sub(b.q, b.p);
+        const den = cross(d1, d2);
+        const w = sub(b.p, a.p);
+        let hit = false;
+        if (Math.abs(den) > 1e-18) {
+          const t = cross(w, d2) / den, u = cross(w, d1) / den;
+          hit = t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9;
+        } else if (Math.abs(cross(w, d1)) < 1e-12) {
+          hit = true; // collinear overlap or touch: treat as a crossing
+        }
+        if (hit) {
+          for (const s of [a, b]) {
+            const n = rings[s.r]!.length;
+            bad.add(`${s.r}:${s.i}`);
+            bad.add(`${s.r}:${(s.i + 1) % n}`);
+          }
+        }
+      }
+  return bad;
+}
+
+/**
+ * Tapered, filleted walls for one region. `ctx` gives every detail's boundary (this region is
+ * `index`), used to keep flares inside the local free space.
+ */
+export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number }): DraftResult {
+  const H = levels[0]!.z;
+  const sMax = levels[levels.length - 1]!.s;
+  const loops = [region.outer, ...region.holes];
+  const built = loops.map((loop) => loopPoints(loop, sMax, opts.fanTolMm));
+  let clamped = 0, total = 0;
+  // Local clamp. Against other details: every flare point stays nearer its own detail than any
+  // other, by a margin (so two flares can never meet). Within the detail (a slot or notch, or
+  // across a hole): at most half the free distance straight ahead.
+  if (ctx && sMax > 0)
+    for (const { pts } of built)
+      for (const p of pts) {
+        const wl = len(p.w);
+        if (wl < 1e-12) continue;
+        total++;
+        const d = mul(p.w, 1 / wl);
+        const reach = p.sMax * wl;
+        const m = opts.gapMarginMm;
+        const hit = ctx.grid.castOwn(p.o, d, 2 * reach + 2 * m + 1e-6, ctx.index);
+        let allowed = Math.max(0, Math.min(reach, hit / 2 - m));
+        const ok = (t: number) => ctx.grid.nearestOther(add(p.o, mul(d, t)), ctx.index, t + m + 1e-6) >= t + m;
+        if (allowed > 0 && !ok(allowed)) {
+          let lo = 0, hi = allowed;
+          for (let it = 0; it < 24; it++) {
+            const mid = (lo + hi) / 2;
+            if (ok(mid)) lo = mid;
+            else hi = mid;
+          }
+          allowed = lo;
+        }
+        if (allowed < reach - 1e-12) {
+          p.sMax = allowed / wl;
+          clamped++;
+        }
+      }
+  const pos = (p: RingPoint, s: number): Vec2 => add(p.o, mul(p.w, Math.min(s, p.sMax)));
+  // Repair: wherever any ring crosses itself or another loop, halve the flare of the points
+  // involved and try again. At zero flare every ring is the artwork itself, which is valid.
+  for (let round = 0; round < 40; round++) {
+    const bad = new Set<string>();
+    for (const l of levels.slice(1)) for (const k of crossingPoints(built.map(({ pts }) => pts.map((p) => pos(p, l.s))))) bad.add(k);
+    if (bad.size === 0) break;
+    for (const k of bad) {
+      const [r, i] = k.split(':').map(Number) as [number, number];
+      const p = built[r]!.pts[i]!;
+      p.sMax = round >= 30 ? 0 : Math.min(p.sMax, sMax) / 2;
+    }
+  }
+  const walls: Facet[] = [];
+  const baseRings: Ring[] = [];
+  let maxFlare = 0;
+  built.forEach(({ pts, first }, li) => {
+    const loop = loops[li]!;
+    const n = loop.length;
+    const m = pts.length;
+    // Points closer than 1e-6 mm (below OCCT's precision) become the same point, in the ring itself,
+    // so every facet that shares them stays consistent.
+    const rings = levels.map((l) => {
+      const ring = pts.map((p) => [...pos(p, l.s), l.z] as [number, number, number]);
+      for (let j = 1; j < ring.length; j++) {
+        const a = ring[j - 1]!, b = ring[j]!;
+        if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) ring[j] = a;
+      }
+      const a = ring[ring.length - 1]!, b = ring[0]!;
+      if (ring.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) ring[ring.length - 1] = b;
+      return ring;
+    });
+    const top3 = (i: number): [number, number, number] => [loop[i % n]![0], loop[i % n]![1], H];
+    const r1 = rings[1]!;
+    for (let i = 0; i < n; i++) {
+      const f = first[i]!, last = i + 1 < n ? first[i + 1]! - 1 : m - 1;
+      // Convex fan: triangles from the top vertex.
+      for (let j = f; j < last; j++) walls.push([top3(i), r1[j + 1]!, r1[j]!]);
+      // The edge from vertex i to vertex i + 1: top edge forward, then down.
+      walls.push([top3(i), top3(i + 1), r1[(last + 1) % m]!, r1[last]!]);
+    }
+    for (let l = 1; l + 1 < rings.length; l++) {
+      const A = rings[l]!, B = rings[l + 1]!;
+      for (let j = 0; j < m; j++) walls.push([A[j]!, A[(j + 1) % m]!, B[(j + 1) % m]!, B[j]!]);
+    }
+    const base: Vec2[] = [];
+    for (const p of rings[rings.length - 1]!) {
+      const q = base[base.length - 1];
+      if (!q || q[0] !== p[0] || q[1] !== p[1]) base.push([p[0], p[1]]);
+    }
+    while (base.length > 1 && base[0]![0] === base[base.length - 1]![0] && base[0]![1] === base[base.length - 1]![1]) base.pop();
+    baseRings.push(base);
+    for (const p of pts) maxFlare = Math.max(maxFlare, Math.min(sMax, p.sMax) * len(p.w));
+  });
+  // Facets may be degenerate (repeated points where the flare is 0): drop repeated points / slivers.
+  // They were built "edge forward, then down", which faces into the material: reverse to face out.
+  // Where the clamp acts, a quad's corners are no longer coplanar: split it into two triangles.
+  const clean = walls
+    .map((f) => dedupe(f).reverse())
+    .flatMap((f) => (f.length === 4 && !planar(f) ? [[f[0]!, f[1]!, f[2]!], [f[0]!, f[2]!, f[3]!]] : [f]))
+    .filter((f) => f.length >= 3 && facetArea(f) > 1e-12);
+  // Mean share of the full flare actually used (1 = full draft and fillet everywhere).
+  let used = 0, possible = 0;
+  for (const { pts } of built)
+    for (const p of pts) {
+      const wl = len(p.w);
+      used += Math.min(sMax, p.sMax) * wl;
+      possible += sMax * wl;
+    }
+  return {
+    walls: clean,
+    top: region,
+    base: { outer: baseRings[0]!, holes: baseRings.slice(1) },
+    maxFlareMm: maxFlare,
+    clampedFraction: total ? clamped / total : 0,
+    draftScale: possible > 0 ? used / possible : 1,
+  };
+}
+
+function dedupe(f: Facet): Facet {
+  const out: Facet = [];
+  for (const p of f) {
+    const q = out[out.length - 1];
+    if (!q || Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 1e-9) out.push(p);
+  }
+  while (out.length > 1 && Math.hypot(out[0]![0] - out[out.length - 1]![0], out[0]![1] - out[out.length - 1]![1], out[0]![2] - out[out.length - 1]![2]) <= 1e-9) out.pop();
+  return out;
+}
+
+/** True when the 4th point of a quad lies on the plane of the first three (1e-9 mm). */
+function planar(f: Facet): boolean {
+  const [a, b, c, d] = f as [Facet[0], Facet[0], Facet[0], Facet[0]];
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+  const nl = Math.hypot(n[0]!, n[1]!, n[2]!);
+  if (nl < 1e-15) return false;
+  return Math.abs((n[0]! * (d[0] - a[0]) + n[1]! * (d[1] - a[1]) + n[2]! * (d[2] - a[2])) / nl) < 1e-9;
+}
+
+function facetArea(f: Facet): number {
+  let x = 0, y = 0, z = 0;
+  for (let i = 0; i < f.length; i++) {
+    const a = f[i]!, b = f[(i + 1) % f.length]!;
+    x += (a[1] - b[1]) * (a[2] + b[2]);
+    y += (a[2] - b[2]) * (a[0] + b[0]);
+    z += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  return Math.hypot(x, y, z) / 2;
+}
+
+/** Ray-cast index over every boundary of a design (all regions, outer and holes). */
+export function boundaryGrid(regions: Region[], cellMm = 1): SegmentGrid {
+  const segs: [Vec2, Vec2][] = [];
+  const owner: number[] = [];
+  regions.forEach((g, k) => {
+    for (const r of [g.outer, ...g.holes])
+      for (let i = 0; i < r.length; i++) {
+        segs.push([r[i]!, r[(i + 1) % r.length]!]);
+        owner.push(k);
+      }
+  });
+  return new SegmentGrid(segs, cellMm, owner);
+}
+

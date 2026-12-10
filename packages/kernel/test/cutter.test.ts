@@ -1,0 +1,125 @@
+/** Silhouette cutter (Phase 3): exact solid, every default dimension checked on the geometry. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { getOC, measureVolume } from 'replicad';
+import { rect, silhouetteCutter, type CutterParams } from '@webcad/contours';
+import { cutterDefaults } from '@webcad/defaults';
+import { buildPolySolid } from '../src/occt/faceted';
+import { setupOCCT } from './helpers';
+
+beforeAll(setupOCCT);
+
+const valid = (s: { wrapped: unknown }) => {
+  const c = new (getOC().BRepCheck_Analyzer)(s.wrapped as never, true, false, false);
+  const ok = c.IsValid();
+  c.delete();
+  return ok;
+};
+const params = (over: Partial<CutterParams> = {}): CutterParams => ({
+  clearanceMm: cutterDefaults.clearancePerSideMm,
+  heightMm: cutterDefaults.heightMm,
+  baseWallMm: cutterDefaults.baseWallMm,
+  cuttingEdgeMm: cutterDefaults.cuttingEdgeMm,
+  lipExtensionMm: cutterDefaults.lipExtensionMm,
+  lipHeightMm: cutterDefaults.lipHeightMm,
+  lipFlangeMm: cutterDefaults.lipFlangeMm,
+  lipFilletMm: cutterDefaults.lipFilletMm,
+  ...over,
+});
+
+/** Outermost x of the solid's section through the plane z, along the line y = 0 (from the faces). */
+function xAt(faces: { outer: [number, number, number][] }[], z: number): number {
+  let best = -Infinity;
+  for (const f of faces) {
+    const cut: [number, number][] = [];
+    for (let i = 0; i < f.outer.length; i++) {
+      const a = f.outer[i]!, b = f.outer[(i + 1) % f.outer.length]!;
+      if ((a[2] - z) * (b[2] - z) > 0 || a[2] === b[2]) continue;
+      const t = (z - a[2]) / (b[2] - a[2]);
+      cut.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+    }
+    for (let i = 0; i + 1 < cut.length; i += 2) {
+      const [p, q] = [cut[i]!, cut[i + 1]!];
+      if (p[1] * q[1] > 0 || p[1] === q[1]) continue;
+      best = Math.max(best, p[0] + ((0 - p[1]) / (q[1] - p[1])) * (q[0] - p[0]));
+    }
+  }
+  return best;
+}
+
+describe('silhouette cutter', () => {
+  const stamp = [rect(-20, -20, 20, 20)];
+
+  it('defaults: valid solid; 1.0 mm clearance, 20 mm tall, 1.0 mm edge, 3.0 mm wall at 3 mm, 7.0 mm lip', () => {
+    const r = silhouetteCutter(stamp, params());
+    expect(r.issues.filter((i) => i.severity !== 'info')).toEqual([]);
+    const s = buildPolySolid(r.solids[0]!.faces);
+    expect(valid(s)).toBe(true);
+    const bb = s.boundingBox.bounds;
+    expect(bb[0][2]).toBeCloseTo(0, 9);
+    expect(bb[1][2]).toBeCloseTo(20, 9);
+    expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(1.0);
+    expect(r.clearanceMeasuredMm).toBeLessThan(1.0 + 0.0045);
+    // Inner wall at x = 21 everywhere (vertical); the outside steps in from the lip to the edge.
+    const inner = 21.004;
+    const f = r.solids[0]!.faces;
+    expect(xAt(f, 19.999) - inner).toBeCloseTo(1.0, 3);
+    expect(xAt(f, 3) - inner).toBeCloseTo(3.0, 6);
+    expect(xAt(f, 0.5) - inner).toBeCloseTo(7.0, 6);
+    expect(bb[1][0]).toBeCloseTo(inner + 7, 6);
+    // Inner wall vertical: the cavity at the top equals the cavity at the bottom.
+    const cav = r.inner[0]!.outer;
+    expect(Math.max(...cav.map(([x]) => x))).toBeCloseTo(inner, 6);
+    expect(measureVolume(s)).toBeGreaterThan(0);
+  });
+
+  it('the taper is outside only and never reduces the clearance', () => {
+    const r = silhouetteCutter(stamp, params());
+    const f = r.solids[0]!.faces;
+    // Every vertex of the cutter is at least the clearance away from the stamp square.
+    const dist = ([x, y]: [number, number, number]) => Math.hypot(Math.max(0, Math.abs(x) - 20), Math.max(0, Math.abs(y) - 20));
+    expect(Math.min(...f.flatMap((x) => x.outer).map(dist))).toBeGreaterThanOrEqual(1.0);
+  });
+
+  it('non-default: clearance 0.5, height 15, wall 2.5, edge 0.8, lip 3 + 2.5 high', () => {
+    const r = silhouetteCutter(stamp, params({ clearanceMm: 0.5, heightMm: 15, baseWallMm: 2.5, cuttingEdgeMm: 0.8, lipExtensionMm: 3, lipHeightMm: 2.5, lipFlangeMm: 1.2, lipFilletMm: 1.2 }));
+    const s = buildPolySolid(r.solids[0]!.faces);
+    expect(valid(s)).toBe(true);
+    const f = r.solids[0]!.faces;
+    expect(xAt(f, 14.999) - 20.504).toBeCloseTo(0.8, 3);
+    expect(xAt(f, 2.5) - 20.504).toBeCloseTo(2.5, 6);
+    expect(xAt(f, 0.5) - 20.504).toBeCloseTo(5.5, 6);
+    expect(s.boundingBox.bounds[1][2]).toBeCloseTo(15, 9);
+  });
+
+  it('a notched outline: valid, the inner wall stays exact, thick corners reported', () => {
+    // A "U": two 10 mm prongs with a 4 mm notch between them.
+    const u = { outer: [[0, 0], [24, 0], [24, 30], [14, 30], [14, 10], [10, 10], [10, 30], [0, 30]] as [number, number][], holes: [] };
+    const r = silhouetteCutter([u], params());
+    expect(valid(buildPolySolid(r.solids[0]!.faces))).toBe(true);
+    expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(1.0);
+    expect(r.issues.map((i) => i.code)).toContain('cutter-edge-corners');
+  });
+
+  it('refuses a lip too narrow for the blade', () => {
+    expect(() => silhouetteCutter(stamp, params({ lipExtensionMm: 0 }))).toThrow(/lip/);
+  });
+});
+
+describe('silhouette cutter from real artwork', () => {
+  it('fits the teddy debossing stamp: valid solid, clearance ≥ 1.0 mm all round', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { debossStamp, defaultContourOptions, importSvgArtwork, thicken } = await import('@webcad/contours');
+    const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
+    const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
+    const st = debossStamp(t.regions, art.silhouette, { backingMm: 4, detailMm: 3, draftDeg: 3, filletMm: 0.6, backingClearanceMm: 2, mirror: true, recess: null });
+    const r = silhouetteCutter(st.backing, params());
+    expect(r.solids).toHaveLength(1);
+    expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(1.0);
+    expect(r.clearanceMeasuredMm).toBeLessThan(1.005);
+    const s = buildPolySolid(r.solids[0]!.faces);
+    expect(valid(s)).toBe(true);
+    expect(s.boundingBox.bounds[1][2]).toBeCloseTo(20, 9);
+    // Lip: 7 mm beyond the inner wall all round.
+    expect(r.sizeMm.width).toBeCloseTo(st.sizeMm.width + 2 * (1.004 + 7), 2);
+  }, 300000);
+});

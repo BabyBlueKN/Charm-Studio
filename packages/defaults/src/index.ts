@@ -63,6 +63,10 @@ export const stampDefaults = {
     minDetailWidthMm: 1.0,
     bottomFillet: { enabled: true },
     minRemainingThicknessMm: 1.2,
+    /** Least stamp material kept between neighbouring engravings at the stamp face (Interp; matches the 0.6 mm minimum gap). */
+    minFaceWallMm: 0.6,
+    /** Engraving floor fillet radius cap (Interp), clamped locally like the root fillet. */
+    maxBottomFilletMm: 0.6,
   },
   handleRecess: { enabled: true, widthMm: 15.5, lengthMm: 15.5, depthMm: 1.6, minWallMarginMm: 2.0 },
   backingEdgeClearanceMm: 2.0,
@@ -70,6 +74,11 @@ export const stampDefaults = {
 
 export const handleDefaults = {
   base: { widthMm: 15.0, lengthMm: 15.0, thicknessMm: 1.5 },
+  /**
+   * Interp: the spec leaves the body open, so it is a parametric knob, every size editable: a
+   * stem, a 45° flare (printable without support) and a grip with a rounded top.
+   */
+  body: { stemDiameterMm: 10, stemHeightMm: 10, gripDiameterMm: 24, gripHeightMm: 8, topRoundMm: 3 },
 } as const;
 
 export const cutterDefaults = {
@@ -79,6 +88,9 @@ export const cutterDefaults = {
   cuttingEdgeMm: 1.0,
   lipExtensionMm: 4.0,
   lipHeightMm: 3.0,
+  /** Interp: the lip is a flat flange this thick, joined to the main wall by a fillet within the lip height. */
+  lipFlangeMm: 1.5,
+  lipFilletMm: 1.5,
 } as const;
 
 export const textDefaults = {
