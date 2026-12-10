@@ -99,13 +99,13 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   await expect(page.getByTestId('recess-info')).toBeVisible();
   await page.screenshot({ path: 'test-results/cookie-stamp.png' });
 
-  // Embossing: 6.5 mm slab, engravings leave 1.9 mm above the recess.
+  // Embossing: 6.5 mm slab, engravings leave 1.5 mm above the 2.0 mm V3 socket (1.9 with the 1.0 recess).
   await mark(page);
   await page.getByTestId('stamp-mode-emboss').click();
   let after = await parts(page);
   expect(after[0]!.error).toBeUndefined();
   expect(height(after[0]!)).toBeCloseTo(6.5, 6);
-  expect(after[0]!.info!.minRemainingMm).toBeGreaterThanOrEqual(1.9 - 1e-6);
+  expect(after[0]!.info!.minRemainingMm).toBeGreaterThanOrEqual(1.5 - 1e-6);
   await expect(page.getByTestId('stamp-info')).toContainText('left under the engravings');
   // A configuration that leaves too little material is refused, with the reason shown.
   await mark(page);
@@ -127,4 +127,42 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   await setField(page, 'cutter-heightMm', '15');
   after = await parts(page);
   expect(height(after[1]!)).toBeCloseTo(15, 6);
+});
+
+test('a stamp given a larger backing shape no longer overlaps its neighbours (moved or re-packed); one undo restores everything', async ({ page }) => {
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
+  await mark(page);
+  await page.getByTestId('import-add').click();
+  const before = await parts(page);
+  const [stamp] = before as [Part, Part, Part];
+  await page.getByText(stamp.name, { exact: true }).click();
+  await mark(page);
+  await page.getByTestId('backing-shape').selectOption('circle');
+  let after = await parts(page);
+  // Wait for the follow-up move (a second evaluation) to land.
+  for (let k = 0; k < 50; k++) {
+    const b = after.map((p) => p.bounds!);
+    const overlap = b.some((x, i) => b.some((y, j) => i < j && x.min[0] < y.max[0] && y.min[0] < x.max[0] && x.min[1] < y.max[1] && y.min[1] < x.max[1]));
+    if (!overlap) break;
+    await page.waitForTimeout(200);
+    after = await parts(page);
+  }
+  const b = after.map((p) => p.bounds!);
+  expect(b[0]!.max[0] - b[0]!.min[0]).toBeGreaterThan(before[0]!.bounds!.max[0] - before[0]!.bounds!.min[0] + 1);
+  for (let i = 0; i < b.length; i++)
+    for (let j = i + 1; j < b.length; j++) {
+      const gx = Math.max(b[i]!.min[0], b[j]!.min[0]) - Math.min(b[i]!.max[0], b[j]!.max[0]);
+      const gy = Math.max(b[i]!.min[1], b[j]!.min[1]) - Math.min(b[i]!.max[1], b[j]!.max[1]);
+      expect(Math.max(gx, gy), `${after[i]!.name} / ${after[j]!.name}`).toBeGreaterThanOrEqual(5 - 1e-6);
+    }
+  // One undo puts the backing and every part back.
+  await mark(page);
+  await page.getByTestId('undo').click();
+  const undone = await parts(page);
+  undone.forEach((p, i) => {
+    expect(p.bounds!.min[0]).toBeCloseTo(before[i]!.bounds!.min[0], 6);
+    expect(p.bounds!.min[1]).toBeCloseTo(before[i]!.bounds!.min[1], 6);
+  });
 });

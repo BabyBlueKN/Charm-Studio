@@ -1,12 +1,26 @@
 /** Debossing stamp (Phase 3): one exact solid of backing + tapered detail + handle recess. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { getOC, measureVolume } from 'replicad';
-import { debossStamp, intersection, offset, pocketProfile, rect, recessRing, type DebossParams, type Region } from '@webcad/contours';
+import { getOC, makeBox, measureVolume } from 'replicad';
+import { debossStamp, intersection, placeRecess, regionArea, offset, pocketProfile, rect, recessRing, type DebossParams, type Region } from '@webcad/contours';
 import { stampDefaults } from '@webcad/defaults';
 import { buildPolySolid } from '../src/occt/faceted';
 import { setupOCCT } from './helpers';
 
 beforeAll(setupOCCT);
+
+const areaOf = (g: Region) => Math.abs(regionArea(g));
+
+/** Volume of the default socket cavity: straight walls, a 40° chamfer to the ceiling, minus the pin. */
+const R = stampDefaults.handleRecess;
+const frustumCone = (a: number, b: number, l: number) => (Math.PI * l * (a * a + a * b + b * b)) / 3;
+function socketVolume(): number {
+  const inset = (R.depthMm - R.straightMm) / Math.tan((R.chamferDeg * Math.PI) / 180);
+  const a1 = R.widthMm * R.lengthMm, a2 = (R.widthMm - 2 * inset) * (R.lengthMm - 2 * inset);
+  const h = R.depthMm - R.straightMm;
+  // The pin is a 64-sided prismatoid: its volume is the cone frustum's times the polygon/circle area ratio.
+  const k = (64 / (2 * Math.PI)) * Math.sin((2 * Math.PI) / 64);
+  return a1 * R.straightMm + (h / 3) * (a1 + a2 + Math.sqrt(a1 * a2)) - k * frustumCone(R.pin.rootDiameterMm / 2, R.pin.tipDiameterMm / 2, R.depthMm);
+}
 
 const valid = (s: { wrapped: unknown }) => {
   const c = new (getOC().BRepCheck_Analyzer)(s.wrapped as never, true, false, false);
@@ -34,7 +48,7 @@ const island = rect(17, 12, 23, 18);
 const art: Region[] = [frame, island];
 
 describe('debossing stamp', () => {
-  it('defaults: one valid solid 7.0 mm tall, recess 15.5 × 15.5 × 1.6 mm, artwork mirrored', () => {
+  it('defaults: one valid solid 7.0 mm tall, V3 socket 15 × 15 × 2 mm with a 40° chamfer and a pin, artwork mirrored', () => {
     const r = debossStamp(art, [{ outer: frame.outer, holes: [] }], params());
     expect(r.issues.filter((i) => i.severity === 'error')).toEqual([]);
     expect(r.solids).toHaveLength(1);
@@ -53,20 +67,51 @@ describe('debossing stamp', () => {
     expect(r.sizeMm.depth - 30).toBeCloseTo(r.sizeMm.width - 40, 3);
     // Recess present and fully inside the backing with the 2 mm margin.
     expect(r.recess).not.toBeNull();
-    const sq = recessRing(r.recess!, 15.5, 15.5);
-    expect(Math.hypot(sq[1]![0] - sq[0]![0], sq[1]![1] - sq[0]![1])).toBeCloseTo(15.5, 9);
+    const sq = recessRing(r.recess!, 15, 15);
+    expect(Math.hypot(sq[1]![0] - sq[0]![0], sq[1]![1] - sq[0]![1])).toBeCloseTo(15, 9);
     // Volume: backing prism minus recess, plus tapered details ≥ their straight extrusion.
     const backingArea = Math.abs(r.backing.reduce((a, g) => a + g.outer.reduce((t, p, k) => t + p[0] * g.outer[(k + 1) % g.outer.length]![1] - g.outer[(k + 1) % g.outer.length]![0] * p[1], 0) / 2, 0));
     const detailTopArea = 40 * 30 - 32 * 22 + 36;
     const v = measureVolume(s);
-    expect(v).toBeGreaterThan(backingArea * 4 - 15.5 * 15.5 * 1.6 + detailTopArea * 3);
-    expect(v).toBeLessThan(backingArea * 4 - 15.5 * 15.5 * 1.6 + detailTopArea * 3 * 1.25);
+    expect(v).toBeGreaterThan(backingArea * 4 - socketVolume() + detailTopArea * 3);
+    expect(v).toBeLessThan(backingArea * 4 - socketVolume() + detailTopArea * 3 * 1.25);
   });
 
-  it('without the recess the volume grows by exactly 15.5 × 15.5 × 1.6 mm³', () => {
+  it('without the socket the volume grows by exactly the socket cavity (straight part + 40° chamfer − pin)', () => {
     const a = buildPolySolid(debossStamp(art, [{ outer: frame.outer, holes: [] }], params()).solids[0]!.faces);
     const b = buildPolySolid(debossStamp(art, [{ outer: frame.outer, holes: [] }], params({ recess: null })).solids[0]!.faces);
+    expect(valid(a)).toBe(true);
     expect(valid(b)).toBe(true);
+    expect(measureVolume(b) - measureVolume(a)).toBeCloseTo(socketVolume(), 6);
+  });
+
+  it('socket sections: 15.0 square up to 0.7 mm, 11.90 at the 2.0 mm ceiling; the pin is Ø2.24 at the root and Ø2.0 at the rear face', () => {
+    const s = buildPolySolid(debossStamp(art, [{ outer: frame.outer, holes: [] }], params({ recess: { ...R, marginMm: 2, pin: null } })).solids[0]!.faces);
+    const r = debossStamp(art, [{ outer: frame.outer, holes: [] }], params({ recess: { ...R, marginMm: 2, pin: null } }));
+    const c = r.recess!.center;
+    // The cavity is the box around the socket minus the solid.
+    const cavity = (z0: number, z1: number) => makeBox([c[0] - 10, c[1] - 10, z0], [c[0] + 10, c[1] + 10, z1]).cut(s.clone());
+    const w = (z0: number, z1: number) => {
+      const bb = cavity(z0, z1).boundingBox.bounds;
+      return bb[1][0] - bb[0][0];
+    };
+    expect(w(0.1, 0.6)).toBeCloseTo(15, 6);
+    const inset = 1.3 / Math.tan((40 * Math.PI) / 180);
+    expect(w(1.995, 2.0)).toBeCloseTo(15 - 2 * inset * (1.995 - 0.7) / 1.3, 3);
+    expect(15 - 2 * inset).toBeCloseTo(11.90, 2);
+    // Pin: the stamp with the pin minus the one without is the pin.
+    const withPin = buildPolySolid(debossStamp(art, [{ outer: frame.outer, holes: [] }], params()).solids[0]!.faces);
+    const pin = withPin.cut(s.clone()).boundingBox.bounds;
+    expect(pin[0][2]).toBeCloseTo(0, 9);
+    expect(pin[1][2]).toBeCloseTo(2, 9);
+    expect(pin[1][0] - pin[0][0]).toBeCloseTo(2.24, 3);
+  });
+
+  it('a 1.0 project socket (vertical walls, no pin) still builds the 15.5 × 15.5 × 1.6 mm recess exactly', () => {
+    const old = { widthMm: 15.5, lengthMm: 15.5, depthMm: 1.6, marginMm: 2, straightMm: 1.6, chamferDeg: 0, pin: null };
+    const a = buildPolySolid(debossStamp(art, [{ outer: frame.outer, holes: [] }], params({ recess: old })).solids[0]!.faces);
+    const b = buildPolySolid(debossStamp(art, [{ outer: frame.outer, holes: [] }], params({ recess: null })).solids[0]!.faces);
+    expect(valid(a)).toBe(true);
     expect(measureVolume(b) - measureVolume(a)).toBeCloseTo(15.5 * 15.5 * 1.6, 6);
   });
 
@@ -80,12 +125,64 @@ describe('debossing stamp', () => {
     expect(r.sizeMm.width).toBeCloseTo(40 + 2 * (2 * Math.tan((5 * Math.PI) / 180) + 2), 2);
   });
 
-  it('a recess that cannot fit is left out with a warning, never shrunk', () => {
+  it('a design-following backing too small for the recess is widened under it, never the recess shrunk (regression)', () => {
     const small = rect(0, 0, 10, 10);
     const r = debossStamp([small], [small], params());
-    expect(r.recess).toBeNull();
-    expect(r.issues.map((i) => i.code)).toContain('recess-no-room');
+    expect(r.recess).not.toBeNull();
+    expect(r.issues.map((i) => i.code)).toContain('backing-grown-for-recess');
+    expect(r.issues.map((i) => i.code)).not.toContain('recess-no-room');
+    const sq: Region = { outer: recessRing(r.recess!, R.widthMm + 4, R.lengthMm + 4), holes: [] };
+    // The whole recess plus margin lies on the backing.
+    expect(Math.abs(intersection([sq], r.backing).reduce((a, g) => a + areaOf(g), 0) - (R.widthMm + 4) * (R.lengthMm + 4))).toBeLessThan(1e-3);
+    expect(r.solids).toHaveLength(1);
     expect(valid(buildPolySolid(r.solids[0]!.faces))).toBe(true);
+  });
+
+  it('non-default recess (12 × 20 mm, 3 mm margin) inside a C-shaped design: pad joined, enclosed pocket filled, one solid', () => {
+    // A C (open to +x) whose mouth holds the pressing centre; its silhouette is its outline (no holes), as in the app.
+    const c: Region = { outer: [[-20, -20], [20, -20], [20, -17], [-17, -17], [-17, 17], [20, 17], [20, 20], [-20, 20]], holes: [] };
+    const recess = { widthMm: 12, lengthMm: 20, depthMm: 1.2, marginMm: 3 };
+    const r = debossStamp([c], [c], params({ recess }));
+    expect(r.recess).not.toBeNull();
+    expect(r.issues.map((i) => i.code)).toContain('backing-grown-for-recess');
+    expect(r.backing).toHaveLength(1);
+    expect(r.backing[0]!.holes).toHaveLength(0);
+    const sq: Region = { outer: recessRing(r.recess!, 12 + 6, 20 + 6), holes: [] };
+    expect(Math.abs(intersection([sq], r.backing).reduce((a, g) => a + areaOf(g), 0) - 18 * 26)).toBeLessThan(1e-3);
+    expect(r.solids).toHaveLength(1);
+    expect(valid(buildPolySolid(r.solids[0]!.faces))).toBe(true);
+  });
+
+  it('a fixed backing shape that cannot hold the recess still reports it (unchanged)', () => {
+    const small = rect(0, 0, 10, 10);
+    const backingShape = { shape: 'circle' as const, sizing: 'manual' as const, widthMm: 16, heightMm: 16, cornerRadiusMm: 4, starPoints: 5, starInnerRatio: 0.55, custom: null };
+    const r = debossStamp([small], [small], params({ backingShape }));
+    expect(r.recess).toBeNull();
+    expect(r.issues.map((i) => i.code)).not.toContain('backing-grown-for-recess');
+  });
+
+  it('no room anywhere (a long thin script-like stroke): the recess search gives up fast (regression: 60 s timeouts)', () => {
+    // A 70 mm zigzag stroke 1.5 mm wide: its backing is ~6.5 mm wide, far too narrow for 19.5 mm.
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 14; i++) pts.push([-35 + i * 5, i % 2 ? 6 : -6]);
+    const stroke = offset([{ outer: [...pts, ...[...pts].reverse().map(([x, y]) => [x, y + 0.001] as [number, number])], holes: [] }], 0.75, 0.005);
+    const backing = offset(stroke, 2.5, 0.005);
+    const t = performance.now();
+    expect(placeRecess(backing, stroke, { widthMm: 15.5, lengthMm: 15.5, depthMm: 1.6, marginMm: 2 })).toBeNull();
+    expect(performance.now() - t).toBeLessThan(1000);
+    // The stamp gets its recess pad instead, quickly.
+    const t2 = performance.now();
+    const r = debossStamp(stroke, stroke, params());
+    expect(r.recess).not.toBeNull();
+    expect(performance.now() - t2).toBeLessThan(15000);
+  }, 60000);
+
+  it('a recess deeper than the backing is still refused, and the backing is not grown for it', () => {
+    const small = rect(0, 0, 10, 10);
+    const r = debossStamp([small], [small], params({ recess: { widthMm: 15.5, lengthMm: 15.5, depthMm: 5, marginMm: 2 } }));
+    expect(r.recess).toBeNull();
+    expect(r.issues.map((i) => i.code)).toContain('recess-too-deep');
+    expect(r.issues.map((i) => i.code)).not.toContain('backing-grown-for-recess');
   });
 
   it('overlapping artwork shapes (a cross of two bars) are merged and build quickly (regression: hung)', () => {
@@ -136,7 +233,7 @@ describe('embossing stamp', () => {
       ...over,
     });
 
-  it('defaults: 6.5 mm slab, engravings 3.0 mm deep, floors are the artwork, recess leaves 1.9 mm', () => {
+  it('defaults: 6.5 mm slab, engravings 3.0 mm deep, floors are the artwork, the 2.0 mm socket leaves 1.5 mm', () => {
     // A bar right over the middle, where the recess goes.
     const bar = rect(-20, -1, 20, 1);
     const sil = rect(-25, -25, 25, 25);
@@ -149,11 +246,11 @@ describe('embossing stamp', () => {
     expect(bb[1][2]).toBeCloseTo(6.5, 9);
     expect(r.sizeMm.height).toBe(6.5);
     expect(r.recess).not.toBeNull();
-    expect(r.minRemainingMm).toBeCloseTo(6.5 - 3.0 - 1.6, 9);
+    expect(r.minRemainingMm).toBeCloseTo(6.5 - 3.0 - R.depthMm, 9);
     // Volume: slab − recess − pocket, the pocket being at least the floor prism and at most the rim prism.
     const slab = (r.sizeMm.width * r.sizeMm.depth); // backing is a rounded square: bound from above
     const v = measureVolume(s);
-    expect(v).toBeLessThan(slab * 6.5 - 15.5 * 15.5 * 1.6 - 40 * 2 * 3);
+    expect(v).toBeLessThan(slab * 6.5 - socketVolume() - 40 * 2 * 3);
     expect(v).toBeGreaterThan(0);
   });
 
@@ -172,15 +269,15 @@ describe('embossing stamp', () => {
 
   it('a shallow backing that would leave less than 1.2 mm under the recess is refused with an error', () => {
     const bar = rect(-20, -1, 20, 1);
-    const r = debossStamp([bar], [rect(-25, -25, 25, 25)], eparams({ backingMm: 5.5 }));
-    expect(r.minRemainingMm).toBeCloseTo(5.5 - 3 - 1.6, 9);
+    const r = debossStamp([bar], [rect(-25, -25, 25, 25)], eparams({ backingMm: 6.1 }));
+    expect(r.minRemainingMm).toBeCloseTo(6.1 - 3 - R.depthMm, 9);
     expect(r.issues.map((i) => i.code)).toContain('remaining-too-thin');
   });
 
   it('the recess away from the engravings counts the diagonal distance, not the vertical one', () => {
     const ring: Region = { outer: rect(-24, -24, 24, 24).outer, holes: [rect(-21, -21, 21, 21).outer.reverse()] };
     const r = debossStamp([ring], [rect(-24, -24, 24, 24)], eparams({ backingMm: 5.5 }));
-    expect(r.minRemainingMm!).toBeGreaterThan(5.5 - 3 - 1.6);
+    expect(r.minRemainingMm!).toBeGreaterThan(5.5 - 3 - R.depthMm);
     expect(r.issues.map((i) => i.code)).not.toContain('remaining-too-thin');
     expect(valid(buildPolySolid(r.solids[0]!.faces))).toBe(true);
   });
@@ -198,7 +295,7 @@ describe('embossing stamp', () => {
 });
 
 describe('embossing stamp from real artwork', () => {
-  it('teddy (thickened, defaults): one valid 6.5 mm solid, ≥ 1.9 mm left under the engravings', async () => {
+  it('teddy (thickened, defaults): one valid 6.5 mm solid, ≥ 1.5 mm left under the engravings (2.0 mm socket)', async () => {
     const { readFileSync } = await import('node:fs');
     const { defaultContourOptions, importSvgArtwork, thicken } = await import('@webcad/contours');
     const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
@@ -206,7 +303,7 @@ describe('embossing stamp from real artwork', () => {
     const e = stampDefaults.embossing;
     const r = debossStamp(t.regions, art.silhouette, params({ mode: 'emboss', backingMm: e.backingThicknessMm, detailMm: e.engravingDepthMm, filletMm: e.maxBottomFilletMm, minFaceWallMm: e.minFaceWallMm, minRemainingMm: e.minRemainingThicknessMm }));
     expect(r.issues.filter((i) => i.severity !== 'info')).toEqual([]);
-    expect(r.minRemainingMm!).toBeGreaterThanOrEqual(1.9 - 1e-9);
+    expect(r.minRemainingMm!).toBeGreaterThanOrEqual(6.5 - 3 - R.depthMm - 1e-9);
     const s = buildPolySolid(r.solids[0]!.faces);
     expect(valid(s)).toBe(true);
     const bb = s.boundingBox.bounds;

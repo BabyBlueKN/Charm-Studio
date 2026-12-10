@@ -3,6 +3,24 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1: reliability fixes and V3 socket and handle (2026-12-10)
+
+### Automated tests
+| Check | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | clean |
+| `npm test` | 37 files, 350 tests pass |
+| `npm run test:e2e`, Edge 158 | first run 35 passed, 1 failed, 2 skipped. The failure was the teddy test, which still expected 1.9 mm under embossed engravings; with the 2.0 mm V3 socket the measured value is 1.5 mm (as designed). Assertion updated; `cookie.spec.ts` rerun: 2 / 2 passed |
+| `npm run validate` | exit 0: FreeCAD 77 / 77 (new: the V3 socket's straight part, 40° wall and pin at three heights in debossing, embossing and text stamps; fin handle profile and chamfered mounting face; the 1.0 knob), catalog 45 / 45, Bambu export 84 / 84 with real Bambu Studio 02.09.02.65 slicing. First run: 1 failure, the checker's hard-coded 1.6 mm recess boundary; it now reads the default |
+| Chrome, WebKit, production build | not rerun for 1.1 |
+
+### Measured
+- Bút Lụa "Hello / World" (40 mm), follow-the-design backing: stamp 2D step 84 s → 2.4 s; whole set 223 s (timed out) → about 9 s. Teddy set: about 7 s in the e2e run.
+- V3 design: dimensions measured from the owner's `Hello_World_V3_40deg_Corrected.3mf` by sectioning its meshes. **Not** checked by a physical print.
+
+### Self-review only
+These changes were reviewed by the same agent that wrote them, not independently.
+
 ## Phase 10 (2026-12-10)
 
 ### Automated tests

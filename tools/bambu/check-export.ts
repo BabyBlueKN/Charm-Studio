@@ -17,7 +17,7 @@ import { createRequire } from 'node:module';
 import { colourByCode, filamentById, makeSetup, plateGeometry, plateIndexOf, plateRect, printerById, resolvePreset, slotFor } from '@webcad/catalog';
 import { bambuPresets } from '@webcad/catalog/presets';
 import { bambuCatalog as cat } from '@webcad/catalog/bambu';
-import { printingDefaults } from '@webcad/defaults';
+import { printingDefaults, stampDefaults } from '@webcad/defaults';
 import { commands, createProject, DocumentStore, type Transform } from '@webcad/document';
 import { Evaluator, initOCCT } from '@webcad/kernel';
 import { defaultContourOptions, importSvgArtwork, thicken } from '@webcad/contours';
@@ -219,7 +219,7 @@ if (existsSync(browserFile)) {
   const ok = st.result?.return_code === 0 && plates.length >= 1 && !!st.files['Metadata/project_settings.config'];
   if (!ok) failed++;
   report.push(`${ok ? 'pass' : 'FAIL'} export from the browser (A1 0.2, intelligent): Bambu Studio: ${String(st.result?.error_string)}, ${plates.length} plate(s) sliced`);
-  summary.push({ label: 'Browser A1 0.2', strategy: 'intelligent', web: browserFile, studio: join(dir, 'studio.3mf'), dir, plates: plates.map((p) => ({ index: p.plate_index, seconds: p.main_predication, filaments: p.filaments })), stamp: { name: 'Cross stamp', recess: 1.6, backing: 4, top: 7 } });
+  summary.push({ label: 'Browser A1 0.2', strategy: 'intelligent', web: browserFile, studio: join(dir, 'studio.3mf'), dir, plates: plates.map((p) => ({ index: p.plate_index, seconds: p.main_predication, filaments: p.filaments })), stamp: { name: 'Cross stamp', recess: stampDefaults.handleRecess.depthMm, backing: 4, top: 7 } }); // the e2e export uses the defaults
 } else report.push('not_run export from the browser: run apps/web/e2e/export.spec.ts first');
 writeFileSync(join(out, 'export.json'), JSON.stringify({ studioVersion: STUDIO_VERSION, cases: summary }, null, 1));
 

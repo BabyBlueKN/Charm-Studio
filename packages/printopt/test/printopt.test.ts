@@ -28,8 +28,8 @@ describe('feature regions', () => {
     const { s, ids } = cookieSet();
     const [stamp, cutter, handle] = feats(s.project);
     expect(zones(stamp!)).toEqual([
-      ['handle-recess', 'dimensional', 0, 1.6],
-      ['stamp-backing', 'structural', 1.6, 3.8],
+      ['handle-recess', 'dimensional', 0, 2],
+      ['stamp-backing', 'structural', 2, 3.8],
       ['backing-transition', 'precision', 3.8, 4],
       ['raised-detail', 'precision', 4, 7],
     ]);
@@ -39,15 +39,20 @@ describe('feature regions', () => {
       ['cutter-wall', 'structural', 3, 15.75],
       ['cutter-blade', 'precision', 15.75, 20],
     ]);
-    expect(zones(handle!)).toEqual([
-      ['handle-base', 'dimensional', 0, 1.5],
-      ['handle', 'structural', 1.5, 30],
+    // The V3 fin handle prints on its side: one dimensional region (its height is the base length).
+    expect(zones(handle!)).toEqual([['handle', 'dimensional', 0, 30]]);
+    // A 1.0 knob stands on its base.
+    commands.setHandleSettings(s, ids.handleId!, { style: 'knob' });
+    expect(zones(feats(s.project)[2]!)).toEqual([
+      ['handle-base', 'dimensional', 0, 1.9],
+      ['handle', 'structural', 1.9, 30],
     ]);
+    commands.setHandleSettings(s, ids.handleId!, { style: 'fin' });
     // Non-default sizes move every boundary.
     commands.setStampSettings(s, ids.stampId, { backingMm: 5, detailMm: 2.5 });
     expect(zones(feats(s.project)[0]!)).toEqual([
-      ['handle-recess', 'dimensional', 0, 1.6],
-      ['stamp-backing', 'structural', 1.6, 4.8],
+      ['handle-recess', 'dimensional', 0, 2],
+      ['stamp-backing', 'structural', 2, 4.8],
       ['backing-transition', 'precision', 4.8, 5],
       ['raised-detail', 'precision', 5, 7.5],
     ]);
@@ -56,8 +61,8 @@ describe('feature regions', () => {
   it('splits an embossing stamp at the engraving floor', () => {
     const { s } = cookieSet('emboss');
     expect(zones(feats(s.project)[0]!)).toEqual([
-      ['handle-recess', 'dimensional', 0, 1.6],
-      ['stamp-backing', 'structural', 1.6, 3.3],
+      ['handle-recess', 'dimensional', 0, 2],
+      ['stamp-backing', 'structural', 2, 3.3],
       ['backing-transition', 'precision', 3.3, 3.5],
       ['engraved-detail', 'precision', 3.5, 6.5],
     ]);
@@ -84,8 +89,8 @@ describe('strategies', () => {
     expect(p.precision.name).toBe('0.06mm High Quality @BBL A1 0.2 nozzle');
     const stamp = p.objects[0]!;
     expect(stamp.ranges.map((x) => [x.kind, x.minZ, x.maxZ])).toEqual([
-      ['handle-recess', 0, 1.6],
-      ['stamp-backing', 1.6, 3.8],
+      ['handle-recess', 0, 2],
+      ['stamp-backing', 2, 3.8],
       ['backing-transition', 3.8, 4],
       ['raised-detail', 4, 7],
     ]);
@@ -99,7 +104,7 @@ describe('strategies', () => {
     }
     const detail = stamp.ranges.find((x) => x.kind === 'raised-detail')!;
     expect(detail.settings).toMatchObject({ layer_height: '0.06', outer_wall_speed: ['60'] });
-    expect(stamp.ranges.find((x) => x.kind === 'stamp-backing')!.settings).toEqual({ layer_height: String(Math.round((2.2 / 19) * 1e9) / 1e9) });
+    expect(stamp.ranges.find((x) => x.kind === 'stamp-backing')!.settings).toEqual({ layer_height: '0.12' }); // 1.8 mm of backing above the 2.0 mm socket: 15 layers
     expect(stamp.settings.slice_closing_radius).toBe('0.01');
     // Handle: no detail, so no slice-closing change.
     expect(p.objects[2]!.settings.slice_closing_radius).toBeUndefined();

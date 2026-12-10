@@ -149,6 +149,9 @@ export function featuresOf(project: Project, node: SceneNode, heightMm: number):
     }
     case 'handle': {
       if (!upright(node)) return notUpright('handle', 'handle');
+      if (node.settings.style === 'fin')
+        // Printed on its side: the base's length is the print height, and it must fit the socket.
+        return { ...base, role: 'handle', note: 'Prints on its side: its height is the base length, which has to fit the socket.', regions: stack([{ kind: 'handle', cls: 'dimensional', top: heightMm }]) };
       return {
         ...base,
         role: 'handle',

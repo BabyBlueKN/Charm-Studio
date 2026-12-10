@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commands, createProject, defaultStampSettings, defaultTextSpec, DocumentStore, workplaneTransform, type NodeId, type StampMode } from '@webcad/document';
+import { commands, createProject, defaultHandleSettings, defaultStampSettings, defaultTextSpec, DocumentStore, workplaneTransform, type NodeId, type StampMode } from '@webcad/document';
 import { addEntity, addPoint, addRectangle, emptySketch } from '@webcad/sketch';
 import { loadFont, textArtwork } from '@webcad/typography';
 import { Evaluator, initOCCT } from '@webcad/kernel';
@@ -202,7 +202,21 @@ await fixture(
     commands.setStampSettings(s, ids.stampId, { filletMm: 0, recess: { ...defaultStampSettings(mode).recess, manual: { x: 0, y: 0, angleDeg: 0 } } });
     return { s, ids };
   }
-  const recessVol = 15.5 * 15.5 * 1.6;
+  // V3 socket (owner's design): 15 × 15, 2.0 deep, straight 0.7 mm, then 40° to an 11.90 ceiling;
+  // a 64-sided pin from Ø2.24 at the ceiling to Ø2.0 at the rear face. Closed-form, from the spec numbers.
+  const t40 = Math.tan((40 * PI) / 180);
+  const inset = 1.3 / t40;
+  const socketW = (z: number) => (z <= 0.7 ? 15 : 15 - (2 * inset * (z - 0.7)) / 1.3);
+  const pinD = (z: number) => 2.0 + (0.24 * z) / 2.0;
+  const k64 = (64 / (2 * PI)) * Math.sin((2 * PI) / 64);
+  const pinVol = k64 * ((PI * 2.0) / 3) * (1.12 * 1.12 + 1.12 * 1.0 + 1.0 * 1.0);
+  const a1 = 15 * 15, a2 = (15 - 2 * inset) ** 2;
+  const recessVol = a1 * 0.7 + (1.3 / 3) * (a1 + a2 + Math.sqrt(a1 * a2)) - pinVol;
+  const socket = (outer: number[]) => [
+    { z: 0.35, wires: [outer, [15, 15], [pinD(0.35), pinD(0.35)]], label: 'socket 15 × 15 straight to 0.7, pin Ø2.04' },
+    { z: 1.35, wires: [outer, [socketW(1.35), socketW(1.35)], [pinD(1.35), pinD(1.35)]], label: 'socket wall at 40°' },
+    { z: 1.995, wires: [outer, [socketW(1.995), socketW(1.995)], [pinD(1.995), pinD(1.995)]], label: 'ceiling 11.90 at 2.0, pin root Ø2.24' },
+  ];
 
   // Debossing: a 1 mm × 30 mm strip on a 30 × 40 silhouette. Raised top 1.0 mm, base 1 + 2·3·tan 3°.
   {
@@ -220,8 +234,8 @@ await fixture(
         { z: 6.995, wires: [strip(6.995)], label: 'raised top 1.0 mm wide' },
         { z: 4.005, wires: [strip(4.005)], label: 'raised base 1.31445 mm' },
         { z: 3.995, wires: [[W, L]], label: 'backing top at 4.0' },
-        { z: 1.605, wires: [[W, L]], label: 'recess ceiling below 1.6' },
-        { z: 1.595, wires: [[W, L], [15.5, 15.5]], label: 'recess 15.5 × 15.5 × 1.6' },
+        { z: 2.005, wires: [[W, L]], label: 'socket 2.0 deep' },
+        ...socket([W, L]),
       ],
     }, { size: [W, L, 7], volume, volumeRelTol: 0.002 });
     // Cutter around this stamp: 1.0 mm clearance, 20 mm, 1.0 mm edge, 3.0 mm wall at 3 mm, 7.0 mm lip.
@@ -239,8 +253,21 @@ await fixture(
         { z: 0.5, wires: [[I[0]! + 14, I[1]! + 14], I], tol: 0.02, label: 'lip 4.0 beyond the 3.0 wall' },
       ],
     }, { size: [I[0]! + 14, I[1]! + 14, 20], sizeTol: 0.02 });
-    // Handle: 15 × 15 × 1.5 base, knob from the handle body defaults.
+    // Handle (V3 fin, default), lying on its side: base 14.8 × 14.8 × 1.9, fin 15 high, so the
+    // profile is 14.8 × 16.9 and the print height is the 14.8 base length. Near either end the
+    // mounting face is chamfered at 40° over 1.2 mm: at z = 0.6 the base starts (1.43 − 0.6)·tan 40° later.
+    const hInset = 1.2 / t40;
     await exportPart('handle_default', s, ids.handleId!, {
+      size: [14.8, 16.9, 14.8],
+      sections: [
+        { z: 7.4, wires: [[14.8, 16.9]], label: 'fin profile 14.8 × 16.9 mid-depth' },
+        { z: 1.5, wires: [[14.8, 16.9]], label: 'full base beyond the 1.43 chamfer' },
+        { z: 0.6, wires: [[14.8, 16.9 - (hInset - 0.6) * t40]], label: 'mounting face chamfered at 40°' },
+      ],
+    }, { size: [14.8, 16.9, 14.8], sizeTol: 0.02 });
+    // The 1.0 knob (still available): 15 × 15 × 1.5 square base, knob from the body defaults.
+    commands.setHandleSettings(s, ids.handleId!, { style: 'knob', baseWidthMm: 15, baseLengthMm: 15, baseThicknessMm: 1.5, baseStraightMm: 1.5, baseChamferDeg: 0, pinHole: { ...defaultHandleSettings().pinHole, enabled: false } });
+    await exportPart('handle_knob', s, ids.handleId!, {
       size: [24, 24, 1.5 + 10 + 7 + 8],
       sections: [
         { z: 1.505, wires: [[10, 10]], label: 'base 1.5 thick, stem 10' },
@@ -251,7 +278,7 @@ await fixture(
   }
 
   // Embossing: a 20 mm square engraved 3.0 mm into a 6.5 mm backing on a 40 × 40 silhouette; the
-  // recess sits under the engraving, so 6.5 − 3.0 − 1.6 = 1.9 mm remains.
+  // socket sits under the engraving, so 6.5 − 3.0 − 2.0 = 1.5 mm remains.
   {
     const { s, ids } = cookieSet('emboss', [rect(-10, -10, 10, 10)], [rect(-20, -20, 20, 20)]);
     const r = 3 * t3 + 2;
@@ -266,8 +293,8 @@ await fixture(
         { z: 6.495, wires: [[W, W], pocket(6.495)], label: 'engraving opening, 3° draft' },
         { z: 3.505, wires: [[W, W], pocket(3.505)], label: 'engraving floor = artwork' },
         { z: 3.495, wires: [[W, W]], label: 'engraving depth 3.0' },
-        { z: 1.605, wires: [[W, W]], label: '1.9 mm remains above the recess' },
-        { z: 1.595, wires: [[W, W], [15.5, 15.5]], label: 'recess 1.6 deep' },
+        { z: 2.005, wires: [[W, W]], label: '1.5 mm remains above the socket' },
+        ...socket([W, W]),
       ],
     }, { size: [W, W, 6.5], volume, volumeRelTol: 0.002 });
   }
@@ -320,7 +347,7 @@ await fixture(
       sections: [
         { z: 7.005, wires: [], label: 'nothing above 7.0 total' },
         { z: 3.995, wires: [[70, 30]], label: 'manual pill backing 70 × 30' },
-        { z: 1.595, wires: [[70, 30], [15.5, 15.5]], label: 'handle recess 15.5 × 15.5' },
+        { z: 0.35, wires: [[70, 30], [15, 15], [2.042, 2.042]], label: 'handle socket 15 × 15 with its pin' },
       ],
     });
     await exportNode('text_cutter_pill_70x30', s, ids.cutterId!, { size: [70 + 2 + 14, 30 + 2 + 14, 20], sizeTol: 0.02, bodies: 1 });

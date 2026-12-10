@@ -1,7 +1,8 @@
 import { CadError } from '@webcad/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
-import { validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
+import { stampDefaults } from '@webcad/defaults';
+import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION } from './project';
 import { defaultBackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
@@ -131,6 +132,32 @@ export const migrations: Record<number, Migration> = {
   // Schema 7: sketch, loft and sweep nodes and per-object feature lists (new, optional). Existing
   // content is unchanged.
   6: (raw) => ({ ...raw, schemaVersion: 7 }),
+  // Schema 8: chamfered handle socket with a locating pin, and the fin handle (owner's V3 design).
+  // Existing parts keep exactly the geometry they had: vertical recess walls, no pin, knob handle,
+  // square base edges, no pin hole. Only new cookie sets get the V3 defaults.
+  7: (raw) => {
+    const nodes = (raw.nodes ?? {}) as Record<string, Record<string, unknown>>;
+    const h = defaultHandleSettings();
+    for (const n of Object.values(nodes)) {
+      const s = n.settings as Record<string, unknown> | undefined;
+      if (!s) continue;
+      if (n.kind === 'stamp') {
+        const r = s.recess as Record<string, unknown> | undefined;
+        if (r && r.chamferDeg === undefined) {
+          r.straightMm = r.depthMm;
+          r.chamferDeg = 0;
+          r.pin = { ...stampDefaults.handleRecess.pin, enabled: false };
+        }
+      } else if (n.kind === 'handle' && s.style === undefined) {
+        s.style = 'knob';
+        s.baseStraightMm = s.baseThicknessMm;
+        s.baseChamferDeg = 0;
+        s.pinHole = { ...h.pinHole, enabled: false };
+        s.fin = { ...h.fin };
+      }
+    }
+    return { ...raw, schemaVersion: 8 };
+  },
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

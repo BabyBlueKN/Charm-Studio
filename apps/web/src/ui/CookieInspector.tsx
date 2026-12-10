@@ -87,6 +87,17 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
               <NumberField label="Depth" value={s.recess.depthMm} min={0.1} step={0.1} disabled={locked} testId="recess-depth" onCommit={(v) => setRecess({ depthMm: v })} />
             </div>
             <NumberField label="Margin to edge" value={s.recess.marginMm} min={0} step={0.5} disabled={locked} onCommit={(v) => setRecess({ marginMm: v })} />
+            <NumberField label="Wall chamfer" value={s.recess.chamferDeg} unit="deg" min={0} step={1} disabled={locked} testId="recess-chamfer" onCommit={(v) => setRecess({ chamferDeg: v })} />
+            {s.recess.chamferDeg > 0 && <NumberField label="Straight part" value={s.recess.straightMm} min={0} step={0.1} disabled={locked} testId="recess-straight" onCommit={(v) => setRecess({ straightMm: v })} />}
+            <label className="check">
+              <input type="checkbox" checked={s.recess.pin.enabled} disabled={locked} data-testid="recess-pin" onChange={(e) => void setRecess({ pin: { ...s.recess.pin, enabled: e.target.checked } })} /> Locating pin in the centre
+            </label>
+            {s.recess.pin.enabled && (
+              <>
+                <NumberField label="Pin Ø at the ceiling" value={s.recess.pin.rootDiameterMm} min={0.4} step={0.01} disabled={locked} onCommit={(v) => setRecess({ pin: { ...s.recess.pin, rootDiameterMm: v } })} />
+                <NumberField label="Pin Ø at the back" value={s.recess.pin.tipDiameterMm} min={0.4} step={0.01} disabled={locked} onCommit={(v) => setRecess({ pin: { ...s.recess.pin, tipDiameterMm: v } })} />
+              </>
+            )}
             <label className="check">
               <input
                 type="checkbox"
@@ -202,32 +213,68 @@ export function CutterSectionView({ s }: { s: CutterSettings }) {
 
 export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean }) {
   const s = n.settings;
-  const f = (label: string, key: keyof HandleSettings, step = 0.5) => (
-    <NumberField label={label} value={s[key]} min={0} step={step} disabled={locked} testId={`handle-${key}`} onCommit={(v) => tryCommit(() => commands.setHandleSettings(docStore, n.id, { [key]: v }))} />
+  const commit = (patch: Partial<HandleSettings>) => tryCommit(() => commands.setHandleSettings(docStore, n.id, patch));
+  type NumKey = { [K in keyof HandleSettings]: HandleSettings[K] extends number ? K : never }[keyof HandleSettings];
+  const f = (label: string, key: NumKey, step = 0.5, unit = 'mm') => (
+    <NumberField label={label} value={s[key]} unit={unit} min={0} step={step} disabled={locked} testId={`handle-${key}`} onCommit={(v) => commit({ [key]: v })} />
+  );
+  const fin = (label: string, key: keyof HandleSettings['fin'], step = 0.1) => (
+    <NumberField label={label} value={s.fin[key]} min={0} step={step} disabled={locked} testId={`handle-fin-${key}`} onCommit={(v) => commit({ fin: { ...s.fin, [key]: v } })} />
+  );
+  const hole = (label: string, key: Exclude<keyof HandleSettings['pinHole'], 'enabled'>) => (
+    <NumberField label={label} value={s.pinHole[key]} min={0} step={0.01} disabled={locked} testId={`handle-hole-${key}`} onCommit={(v) => commit({ pinHole: { ...s.pinHole, [key]: v } })} />
   );
   return (
     <>
       <fieldset className="section">
-        <legend>Mounting base</legend>
-        <div className="xyz">
-          {f('Width', 'baseWidthMm', 0.1)}
-          {f('Length', 'baseLengthMm', 0.1)}
-          {f('Thickness', 'baseThicknessMm', 0.1)}
+        <legend>Style</legend>
+        <div className="segmented" role="radiogroup" aria-label="Handle style">
+          {(['fin', 'knob'] as const).map((st) => (
+            <button key={st} type="button" role="radio" aria-checked={s.style === st} className={s.style === st ? 'on' : ''} disabled={locked} data-testid={`handle-style-${st}`} onClick={() => void commit({ style: st })}>
+              {st === 'fin' ? 'Fin' : 'Round knob'}
+            </button>
+          ))}
         </div>
+        <p className="hint">{s.style === 'fin' ? 'A flat grip as deep as the base. It prints lying on its side, so it needs no supports.' : 'A round stem that widens to the grip at 45°, so it prints standing on its base without supports.'}</p>
       </fieldset>
       <fieldset className="section">
-        <legend>Body</legend>
-        <div className="xyz">
+        <legend>Mounting base</legend>
+        {f('Width', 'baseWidthMm', 0.1)}
+        {f('Length', 'baseLengthMm', 0.1)}
+        {f('Thickness', 'baseThicknessMm', 0.1)}
+        {f('Chamfer angle', 'baseChamferDeg', 1, 'deg')}
+        {s.baseChamferDeg > 0 && f('Straight part', 'baseStraightMm', 0.1)}
+        <label className="check">
+          <input type="checkbox" checked={s.pinHole.enabled} disabled={locked} data-testid="handle-hole-enabled" onChange={(e) => void commit({ pinHole: { ...s.pinHole, enabled: e.target.checked } })} /> Hole for the socket's locating pin
+        </label>
+        {s.pinHole.enabled && (
+          <>
+            {hole('Hole Ø', 'diameterMm')}
+            {hole('Hole Ø at the bottom', 'bottomDiameterMm')}
+            {hole('Hole depth', 'depthMm')}
+            {hole('Entrance chamfer', 'entranceChamferMm')}
+          </>
+        )}
+      </fieldset>
+      {s.style === 'fin' ? (
+        <fieldset className="section">
+          <legend>Fin</legend>
+          {fin('Thickness at the root', 'rootThicknessMm')}
+          {fin('Thickness at the top', 'topThicknessMm')}
+          {fin('Height', 'heightMm', 0.5)}
+          {fin('Root fillet', 'rootFilletMm')}
+          {fin('Top rounding', 'topRoundMm')}
+        </fieldset>
+      ) : (
+        <fieldset className="section">
+          <legend>Knob</legend>
           {f('Stem Ø', 'stemDiameterMm')}
           {f('Stem height', 'stemHeightMm')}
-        </div>
-        <div className="xyz">
           {f('Grip Ø', 'gripDiameterMm')}
           {f('Grip height', 'gripHeightMm')}
-        </div>
-        {f('Top rounding', 'topRoundMm')}
-        <p className="hint">The stem widens to the grip at 45°, so the handle prints standing on its base without supports.</p>
-      </fieldset>
+          {f('Top rounding', 'topRoundMm')}
+        </fieldset>
+      )}
     </>
   );
 }

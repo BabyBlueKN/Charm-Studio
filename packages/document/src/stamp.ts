@@ -26,6 +26,11 @@ export interface RecessSettings {
   depthMm: number;
   /** Least backing material around the recess. */
   marginMm: number;
+  /** Walls rise straight this far from the rear face, then lean in at chamferDeg (0 = vertical walls). */
+  straightMm: number;
+  chamferDeg: number;
+  /** Tapered locating pin in the centre, from the ceiling to flush with the rear face. */
+  pin: { enabled: boolean; rootDiameterMm: number; tipDiameterMm: number };
   /** null = automatic placement near the pressing centre; otherwise the user's pose (stamp XY, mm). */
   manual: { x: number; y: number; angleDeg: number } | null;
 }
@@ -60,10 +65,22 @@ export interface CutterSettings {
   lipFilletMm: number;
 }
 
+export type HandleStyle = 'fin' | 'knob';
+
 export interface HandleSettings {
+  /** 'fin': flat grip printed on its side (V3, default). 'knob': round stem and grip (1.0). */
+  style: HandleStyle;
   baseWidthMm: number;
   baseLengthMm: number;
   baseThicknessMm: number;
+  /** Base: straight part next to the body; the rest, toward the mounting face, is chamfered at baseChamferDeg (0 = square edges). */
+  baseStraightMm: number;
+  baseChamferDeg: number;
+  /** Tapered hole for the socket's locating pin, in the centre of the mounting face. */
+  pinHole: { enabled: boolean; diameterMm: number; bottomDiameterMm: number; depthMm: number; entranceChamferMm: number };
+  /** Fin body (style 'fin'). */
+  fin: { rootThicknessMm: number; topThicknessMm: number; heightMm: number; rootFilletMm: number; topRoundMm: number };
+  /** Knob body (style 'knob'). */
   stemDiameterMm: number;
   stemHeightMm: number;
   gripDiameterMm: number;
@@ -84,7 +101,7 @@ export function defaultStampSettings(mode: StampMode = 'deboss'): StampSettings 
     mirror: true,
     minFaceWallMm: e.minFaceWallMm,
     minRemainingMm: e.minRemainingThicknessMm,
-    recess: { enabled: r.enabled, widthMm: r.widthMm, lengthMm: r.lengthMm, depthMm: r.depthMm, marginMm: r.minWallMarginMm, manual: null },
+    recess: { enabled: r.enabled, widthMm: r.widthMm, lengthMm: r.lengthMm, depthMm: r.depthMm, marginMm: r.minWallMarginMm, straightMm: r.straightMm, chamferDeg: r.chamferDeg, pin: { ...r.pin }, manual: null },
     backing: defaultBackingSettings(),
   };
 }
@@ -105,7 +122,17 @@ export function defaultCutterSettings(): CutterSettings {
 
 export function defaultHandleSettings(): HandleSettings {
   const h = handleDefaults;
-  return { baseWidthMm: h.base.widthMm, baseLengthMm: h.base.lengthMm, baseThicknessMm: h.base.thicknessMm, ...h.body };
+  return {
+    style: h.style,
+    baseWidthMm: h.base.widthMm,
+    baseLengthMm: h.base.lengthMm,
+    baseThicknessMm: h.base.thicknessMm,
+    baseStraightMm: h.base.straightMm,
+    baseChamferDeg: h.base.chamferDeg,
+    pinHole: { ...h.pinHole },
+    fin: { ...h.fin },
+    ...h.body,
+  };
 }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -138,6 +165,16 @@ export function validateStampSettings(s: unknown): string | null {
   const re = first(range('Recess width', r.widthMm, 1, 200), range('Recess length', r.lengthMm, 1, 200), range('Recess depth', r.depthMm, 0.1, 50, false), range('Recess margin', r.marginMm, 0, 50));
   if (re) return re;
   if ((r.depthMm as number) >= (v.backingMm as number)) return 'The handle recess must be shallower than the backing';
+  const rc = first(range('Recess straight wall', r.straightMm, 0, 50), range('Recess chamfer angle', r.chamferDeg, 0, 89));
+  if (rc) return rc;
+  if ((r.straightMm as number) > (r.depthMm as number)) return 'The straight part of the recess wall cannot be deeper than the recess';
+  const inset = recessInsetMm(r as unknown as RecessSettings);
+  if (2 * inset >= Math.min(r.widthMm as number, r.lengthMm as number) - 0.2) return 'The recess chamfer is too wide for the recess: make it steeper (a larger angle) or the straight part deeper';
+  const pin = r.pin as Record<string, unknown> | null;
+  if (typeof pin !== 'object' || pin === null || typeof pin.enabled !== 'boolean') return 'Recess pin settings are invalid';
+  const pe = first(range('Pin root diameter', pin.rootDiameterMm, 0.4, 50), range('Pin tip diameter', pin.tipDiameterMm, 0.4, 50));
+  if (pe) return pe;
+  if (pin.enabled && (pin.rootDiameterMm as number) > Math.min(r.widthMm as number, r.lengthMm as number) - 2 * inset - 1) return 'The recess pin is too wide for the recess ceiling';
   const m = r.manual as Record<string, unknown> | null;
   if (m !== null && !(typeof m === 'object' && num(m.x) && num(m.y) && num(m.angleDeg) && Math.abs(m.x) < 10_000 && Math.abs(m.y) < 10_000)) return 'The recess position is invalid';
   return validateBackingSettings(v.backing, (rs) => validateProfile(rs, 1));
@@ -163,9 +200,52 @@ export function validateCutterSettings(s: unknown): string | null {
   return null;
 }
 
+/** How far each recess wall leans in from the rear face to the ceiling (mm). */
+export function recessInsetMm(r: Pick<RecessSettings, 'depthMm' | 'straightMm' | 'chamferDeg'>): number {
+  return r.chamferDeg > 0 ? Math.max(0, r.depthMm - r.straightMm) / Math.tan((r.chamferDeg * Math.PI) / 180) : 0;
+}
+
+/** How far each handle base edge is chamfered in at the mounting face (mm). */
+export function handleBaseInsetMm(h: Pick<HandleSettings, 'baseThicknessMm' | 'baseStraightMm' | 'baseChamferDeg'>): number {
+  return h.baseChamferDeg > 0 ? Math.max(0, h.baseThicknessMm - h.baseStraightMm) / Math.tan((h.baseChamferDeg * Math.PI) / 180) : 0;
+}
+
 export function validateHandleSettings(s: unknown): string | null {
   if (typeof s !== 'object' || s === null) return 'Handle settings are missing';
+  const o = s as Record<string, unknown>;
+  if (o.style !== 'fin' && o.style !== 'knob') return 'Handle style must be fin or knob';
+  const ph = o.pinHole as Record<string, unknown> | null, fin = o.fin as Record<string, unknown> | null;
+  if (typeof ph !== 'object' || ph === null || typeof ph.enabled !== 'boolean') return 'Handle pin hole settings are invalid';
+  if (typeof fin !== 'object' || fin === null) return 'Handle fin settings are invalid';
   const v = s as Record<string, number>;
+  const e0 = first(
+    range('Base straight part', v.baseStraightMm, 0, 50),
+    range('Base chamfer angle', v.baseChamferDeg, 0, 89),
+    range('Pin hole diameter', ph.diameterMm, 0.4, 50),
+    range('Pin hole bottom diameter', ph.bottomDiameterMm, 0.4, 50),
+    range('Pin hole depth', ph.depthMm, 0.1, 100),
+    range('Pin hole entrance chamfer', ph.entranceChamferMm, 0, 5),
+  );
+  if (e0) return e0;
+  if (v.baseStraightMm! > v.baseThicknessMm!) return 'The straight part of the base cannot be thicker than the base';
+  const inset = handleBaseInsetMm(s as HandleSettings);
+  if (2 * inset >= Math.min(v.baseWidthMm!, v.baseLengthMm!) - 0.2) return 'The base chamfer is too wide for the base: make it steeper or the straight part thicker';
+  if (o.style === 'fin') {
+    const f = fin as Record<string, number>;
+    const ef = first(
+      range('Fin root thickness', f.rootThicknessMm, 0.8, 100),
+      range('Fin top thickness', f.topThicknessMm, 0.8, 100),
+      range('Fin height', f.heightMm, 1, 300),
+      range('Fin root fillet', f.rootFilletMm, 0, 50),
+      range('Fin top rounding', f.topRoundMm, 0, 50),
+    );
+    if (ef) return ef;
+    if (Math.max(f.rootThicknessMm!, f.topThicknessMm!) + 2 * f.rootFilletMm! > v.baseWidthMm!) return 'The fin and its root fillet must fit on the base';
+    if (f.topRoundMm! >= Math.min(f.topThicknessMm!, f.heightMm!) / 2) return 'The fin top rounding must be smaller than half the fin top thickness';
+    if (f.rootFilletMm! >= f.heightMm! / 2) return 'The fin root fillet must be smaller than half the fin height';
+    if (ph.enabled && (ph.diameterMm as number) + 2 * (ph.entranceChamferMm as number) >= Math.min(f.rootThicknessMm!, f.topThicknessMm!) + 2 * f.rootFilletMm! && (ph.depthMm as number) > v.baseThicknessMm!)
+      return 'The pin hole is wider than the fin it goes into: make it shallower than the base or the fin thicker';
+  }
   const err = first(
     range('Base width', v.baseWidthMm, 1, 200),
     range('Base length', v.baseLengthMm, 1, 200),

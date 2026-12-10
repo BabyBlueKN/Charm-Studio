@@ -203,7 +203,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
 
       <fieldset className="section">
         <legend>Position {n.parentId ? '(in group)' : ''}</legend>
-        <div className="xyz">
+        <div className="xyz axes">
           {[0, 1, 2].map((a) => (
             <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
           ))}
@@ -211,7 +211,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       </fieldset>
       <fieldset className="section">
         <legend>Rotation</legend>
-        <div className="xyz">
+        <div className="xyz axes">
           {[0, 1, 2].map((a) => (
             <NumberField key={a} label={'XYZ'[a]!} value={t.rotation[a]!} unit="deg" disabled={locked} step={15} testId={`rot-${'xyz'[a]}`} onCommit={setRot(a)} />
           ))}

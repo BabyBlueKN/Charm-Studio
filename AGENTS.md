@@ -32,9 +32,9 @@ A professional, local-first, web-based CAD application for FDM 3D printing, with
 | Min raised top width | 1.0 mm (overridable); base ≈ 1.314 mm for 1 mm top, 3 mm, 3° |
 | Root fillet | on, auto radius, configurable |
 | Embossing: backing / engraving depth / draft | 6.5 / 3.0 mm / 3° per side |
-| Embossing remaining thickness under recess | nominal 1.9 mm; validate actual |
-| Handle recess | on, 15.5 × 15.5 × 1.6 mm, intelligent placement (not bbox centre) |
-| Handle base | 15.0 × 15.0 × 1.5 mm; body parametric |
+| Embossing remaining thickness under recess | nominal 1.5 mm with the 2.0 mm V3 socket (1.9 with the 1.0 recess); validate actual |
+| Handle socket (V3, owner's design 2026-12-10) | on, 15.0 × 15.0 × 2.0 mm, straight 0.7 then 40° chamfer, Ø2.24→2.0 locating pin, intelligent placement (not bbox centre) |
+| Handle (V3 fin) | base 14.8 × 14.8 × 1.9, 40° chamfered mounting face, pin hole; fin 3.0→4.5 × 15 high; printed on its side. 1.0 knob still available |
 | Cutter clearance | 1.0 mm per side |
 | Cutter height / base wall / edge | 20.0 / 3.0 / 1.0 mm |
 | Cutter lip | 4.0 mm outward, 3.0 mm axial; taper outside only; inner wall vertical |

@@ -135,7 +135,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .section { border: none; border-top: 1px solid var(--border); margin: 10px 0 0; padding: 0; min-width: 0; min-inline-size: 0; }
 .section legend { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-2); padding: 10px 0 6px; display: block; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr) 118px; align-items: center; gap: 6px; margin: 4px 0; position: relative; min-width: 0; }
-.xyz .field { grid-template-columns: 16px 1fr; }
+/* Single-letter axis labels (X, Y, Z) only; groups with words use the normal label column (1.0 cut them off). */
+.axes .field { grid-template-columns: 16px 1fr; }
 .field-label { color: var(--text-2); font-size: 12px; }
 .field-input { display: flex; align-items: center; border: 1px solid var(--border-strong); border-radius: 6px; background: #fff; overflow: hidden; }
 .field-input:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-2); }

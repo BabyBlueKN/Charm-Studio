@@ -76,17 +76,50 @@ export const stampDefaults = {
     /** Engraving floor fillet radius cap (Interp), clamped locally like the root fillet. */
     maxBottomFilletMm: 0.6,
   },
-  handleRecess: { enabled: true, widthMm: 15.5, lengthMm: 15.5, depthMm: 1.6, minWallMarginMm: 2.0 },
+  /**
+   * Handle socket in the stamp's rear face (owner's V3 design, 2026-12-10): 15.0 mm square, 2.0 mm
+   * deep. Its walls rise straight for `straightMm` from the rear face, then lean in at `chamferDeg`
+   * (from the rear face) to the ceiling, so the ceiling bridge is shorter (11.9 mm) and the
+   * handle's chamfered base seats itself. A tapered locating pin stands in the centre, flush with
+   * the rear face. chamferDeg 0 = vertical walls (the 1.0 recess).
+   */
+  handleRecess: {
+    enabled: true,
+    widthMm: 15.0,
+    lengthMm: 15.0,
+    depthMm: 2.0,
+    minWallMarginMm: 2.0,
+    straightMm: 0.7,
+    chamferDeg: 40,
+    pin: { enabled: true, rootDiameterMm: 2.24, tipDiameterMm: 2.0 },
+  },
+  /** The 1.0 recess (vertical walls, no pin); projects saved before schema 8 keep it. */
+  legacyHandleRecess: { widthMm: 15.5, lengthMm: 15.5, depthMm: 1.6 },
   backingEdgeClearanceMm: 2.0,
 } as const;
 
 export const handleDefaults = {
-  base: { widthMm: 15.0, lengthMm: 15.0, thicknessMm: 1.5 },
+  /** 'fin' (V3, default) or 'knob' (1.0). */
+  style: 'fin' as 'fin' | 'knob',
   /**
-   * Interp: the spec leaves the body open, so it is a parametric knob, every size editable: a
-   * stem, a 45° flare (printable without support) and a grip with a rounded top.
+   * Base: 0.1 mm smaller than the socket on every side and 0.1 mm thinner. The mounting face is
+   * chamfered to match the socket: the chamfer is (thickness − straight) high at the socket angle.
+   */
+  base: { widthMm: 14.8, lengthMm: 14.8, thicknessMm: 1.9, straightMm: 0.7, chamferDeg: 40 },
+  /** Hole for the socket's pin: tapered, with a 45° entrance chamfer. */
+  pinHole: { enabled: true, diameterMm: 2.28, bottomDiameterMm: 2.08, depthMm: 2.15, entranceChamferMm: 0.25 },
+  /**
+   * V3 fin: a flat grip as deep as the base, widening from root to top, printed lying on its side
+   * (profile on the plate) so it needs no support.
+   */
+  fin: { rootThicknessMm: 3.0, topThicknessMm: 4.5, heightMm: 15.0, rootFilletMm: 1.2, topRoundMm: 0.5 },
+  /**
+   * 1.0 knob. Interp: the spec leaves the body open, so it is a parametric knob, every size
+   * editable: a stem, a 45° flare (printable without support) and a grip with a rounded top.
    */
   body: { stemDiameterMm: 10, stemHeightMm: 10, gripDiameterMm: 24, gripHeightMm: 8, topRoundMm: 3 },
+  /** The 1.0 knob base; projects saved before schema 8 keep it. */
+  legacyBase: { widthMm: 15.0, lengthMm: 15.0, thicknessMm: 1.5 },
 } as const;
 
 export const cutterDefaults = {
@@ -140,6 +173,8 @@ export const backingDefaults = {
   minCornerRadiusMm: 1,
   /** Auto fit stops growing the backing for the recess at this many times the fitted size. */
   maxRecessGrowth: 2,
+  /** Design-following backing: the pad added under the handle recess is grown by this much with round corners (mm). */
+  recessPadRoundMm: 0.5,
 } as const;
 
 /**

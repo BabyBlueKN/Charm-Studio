@@ -11,6 +11,7 @@
  * Every face is returned counter-clockwise seen from outside the solid (holes the other way).
  */
 import { bounds, difference, intersection, mapRegions, offset, regionArea, simplify, union } from './clip';
+import { backingDefaults } from '@webcad/defaults';
 import { connectBacking, fitBacking, type BackingSpec } from './backing';
 import { boundaryGrid, crossingPoints, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
 import type { Bounds2, Issue, Region, Ring, Vec2 } from './types';
@@ -27,7 +28,31 @@ export interface RecessSpec {
   depthMm: number;
   /** Minimum backing material around the recess (mm). */
   marginMm: number;
+  /** Walls rise straight this far from the rear face, then lean in at chamferDeg to the ceiling (absent/0 = vertical). */
+  straightMm?: number;
+  chamferDeg?: number;
+  /** Tapered locating pin in the centre, from the ceiling (root) to flush with the rear face (tip). */
+  pin?: { rootDiameterMm: number; tipDiameterMm: number } | null;
 }
+
+/** How far each recess wall leans in between the rear face and the ceiling (mm). */
+export function recessInset(r: RecessSpec): number {
+  const deg = r.chamferDeg ?? 0;
+  return deg > 0 ? Math.max(0, r.depthMm - (r.straightMm ?? r.depthMm)) / Math.tan((deg * Math.PI) / 180) : 0;
+}
+
+/** Circle ring (counter-clockwise) with n segments. */
+function circleRing(c: Vec2, r: number, n: number): Ring {
+  const out: Ring = [];
+  for (let i = 0; i < n; i++) {
+    const t = (2 * Math.PI * i) / n;
+    out.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]);
+  }
+  return out;
+}
+
+/** Facets of the locating pin (a full circle within 0.005 mm). */
+const PIN_SEGMENTS = 64;
 
 export interface StampParams {
   /** Debossing: raised detail. Embossing: detail engraved into the stamp face. */
@@ -135,14 +160,29 @@ export function placeRecess(backing: Region[], contact: Region[], spec: RecessSp
   const cc = centroid(contact) ?? cb;
   const start: Vec2 = [(cb[0] + cc[0]) / 2, (cb[1] + cc[1]) / 2];
   const fits = (pose: RecessPose) => recessFits(backing, pose, spec);
-  const b = bounds(backing)!;
-  const maxR = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]);
+  // Every centre that works lies in the backing shrunk by the square's inner radius (the square
+  // holds that disc); every centre in the backing shrunk by its outer radius works at any angle.
+  // The exact (clipping) test only runs in between. Without this, a design with no room at all
+  // (thin script text) tested ~190,000 poses before giving up (regression: 60 s timeouts).
+  const W = spec.widthMm + 2 * spec.marginMm, L = spec.lengthMm + 2 * spec.marginMm;
+  // Coarse arcs are fine here: the slack covers their deviation, and the exact test decides.
+  const arc = 0.05, slack = arc + 0.01;
+  const possible = offset(backing, -(Math.min(W, L) / 2 - slack), arc);
+  if (!possible.length) return null;
+  const certain = offset(backing, -(Math.hypot(W, L) / 2 + slack), arc);
+  const inside = (rs: Region[], c: Vec2) => rs.some((g) => pointInRing(c, g.outer) && !g.holes.some((h) => pointInRing(c, h)));
+  // Only rings that can reach the possible area are searched.
+  const pb = bounds(possible)!;
+  const far = Math.max(...[pb.min, pb.max, [pb.min[0], pb.max[1]], [pb.max[0], pb.min[1]]].map((q) => Math.hypot(q[0]! - start[0], q[1]! - start[1])));
+  const near = start[0] >= pb.min[0] && start[0] <= pb.max[0] && start[1] >= pb.min[1] && start[1] <= pb.max[1] ? 0 : Math.hypot(Math.max(pb.min[0] - start[0], 0, start[0] - pb.max[0]), Math.max(pb.min[1] - start[1], 0, start[1] - pb.max[1]));
   const step = 0.5;
-  for (let r = 0; r <= maxR; r += step) {
+  for (let r = Math.floor(near / step) * step; r <= far + step; r += step) {
     const n = r === 0 ? 1 : Math.max(8, Math.ceil((2 * Math.PI * r) / step));
     for (let k = 0; k < n; k++) {
       const t = (2 * Math.PI * k) / n;
       const center: Vec2 = [start[0] + r * Math.cos(t), start[1] + r * Math.sin(t)];
+      if (!inside(possible, center)) continue;
+      if (inside(certain, center)) return { center, angleDeg: 0 };
       for (const angleDeg of [0, 15, 30, 45, 60, 75]) {
         const pose = { center, angleDeg };
         if (fits(pose)) return pose;
@@ -187,8 +227,28 @@ export interface StampBackingResult {
   issues: Issue[];
 }
 
+/**
+ * Results by input identity: a stamp and the cutter that follows it ask for the same backing in
+ * one evaluation (the cutter took as long as the stamp's own 2D work). Inputs are never mutated.
+ */
+const backingCache = new WeakMap<Region[], WeakMap<Region[], Map<string, StampBackingResult>>>();
+
 /** The backing outline and how it was sized (auto contour, or a fitted / manual shape). */
 export function stampBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampParams): StampBackingResult {
+  let bySil = backingCache.get(detailIn);
+  if (!bySil) backingCache.set(detailIn, (bySil = new WeakMap()));
+  let byParams = bySil.get(silhouetteIn);
+  if (!byParams) bySil.set(silhouetteIn, (byParams = new Map()));
+  const key = JSON.stringify(p);
+  const hit = byParams.get(key);
+  if (hit) return { ...hit, issues: [...hit.issues] };
+  const r = computeBackingFit(detailIn, silhouetteIn, p);
+  if (byParams.size > 8) byParams.clear();
+  byParams.set(key, r);
+  return { ...r, issues: [...r.issues] };
+}
+
+function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampParams): StampBackingResult {
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   const levels = p.mode === 'emboss' ? pocketProfile(p.detailMm, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(p.detailMm, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);
   const sFull = levels[levels.length - 1]!.s;
@@ -208,6 +268,30 @@ export function stampBackingFit(detailIn: Region[], silhouetteIn: Region[], p: S
     if (c.bridgedMm > 0)
       issues.push({ severity: 'info', code: 'backing-bridged', message: `Separate parts of the design were joined into one backing (gaps bridged with a ${c.bridgedMm.toFixed(1)} mm closing).` });
     backing = c.backing;
+    // Spec §9.3: an irregular (design-following) backing is expanded where needed so the handle
+    // recess fits. A pad of recess + margin is added at the pressing centre the placement search
+    // starts from; the design itself is never moved or scaled.
+    if (p.recess && !p.recessPose && p.recess.depthMm < p.backingMm) {
+      const contact = detail.length ? detail : backing;
+      if (!placeRecess(backing, contact, p.recess)) {
+        const cb = centroid(backing)!;
+        const cc = centroid(contact) ?? cb;
+        const center: Vec2 = [(cb[0] + cc[0]) / 2, (cb[1] + cc[1]) / 2];
+        const sq = recessRing({ center, angleDeg: 0 }, p.recess.widthMm + 2 * p.recess.marginMm, p.recess.lengthMm + 2 * p.recess.marginMm);
+        // Grown slightly with round corners: the pad holds the whole square and prints without sharp corners.
+        const pad = offset([{ outer: sq, holes: [] }], backingDefaults.recessPadRoundMm, 0.005);
+        const before = backing;
+        // Pockets enclosed between the pad and the design (a C-shaped design around the pad) are
+        // filled: holes the backing did not have before would leave thin, useless rims.
+        const isOld = (h: Ring) => before.some((g) => g.holes.some((o) => pointInRing(o[0]!, h) || pointInRing(h[0]!, o)));
+        backing = connectBacking(union(backing, pad)).backing.map((g) => ({ outer: g.outer, holes: g.holes.filter(isOld) }));
+        issues.push({
+          severity: 'info',
+          code: 'backing-grown-for-recess',
+          message: `The backing was widened under the handle recess so the ${p.recess.widthMm} × ${p.recess.lengthMm} mm recess fits with a ${p.recess.marginMm} mm margin.`,
+        });
+      }
+    }
   } else {
     const recessAccept = p.recess && !p.recessPose ? (bk: Region[]) => placeRecess(bk, detail.length ? detail : bk, p.recess!) !== null : undefined;
     const fit = fitBacking(need, shape, recessAccept);
@@ -314,6 +398,14 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
             message: `The handle recess does not fit at the chosen position with a ${p.recess.marginMm} mm margin. It was left out. Move it, use automatic placement, or turn the recess off.`,
           });
       } else recess = placeRecess(backing, contact.length ? contact : backing, p.recess);
+      const inset = recessInset(p.recess);
+      if (2 * inset >= Math.min(p.recess.widthMm, p.recess.lengthMm) - 0.2) {
+        issues.push({ severity: 'error', code: 'recess-chamfer-too-wide', message: 'The recess chamfer closes the recess before its ceiling. Make the chamfer steeper or the straight part deeper.' });
+        recess = null;
+      } else if (p.recess.pin && p.recess.pin.rootDiameterMm >= Math.min(p.recess.widthMm, p.recess.lengthMm) - 2 * inset) {
+        issues.push({ severity: 'error', code: 'recess-pin-too-wide', message: 'The locating pin is wider than the recess ceiling.' });
+        recess = null;
+      }
       if (!recess && !p.recessPose)
         issues.push({
           severity: 'warning',
@@ -329,11 +421,30 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
     const recessHere = recess && pointInRing(recess.center, bk.outer) ? recessRing(recess, p.recess!.widthMm, p.recess!.lengthMm) : null;
     faces.push({ outer: rev(at(bk.outer, 0)), holes: [...bk.holes.map((h) => rev(at(h, 0))), ...(recessHere ? [at(recessHere, 0)] : [])] });
     if (recessHere) {
-      const D = p.recess!.depthMm;
-      faces.push({ outer: rev(at(recessHere, D)), holes: [] }); // ceiling, faces down
+      const rs = p.recess!;
+      const D = rs.depthMm;
+      const inset = recessInset(rs);
+      const s0 = inset > 0 ? Math.min(rs.straightMm ?? D, D) : D;
+      const ceil = inset > 0 ? recessRing(recess!, rs.widthMm - 2 * inset, rs.lengthMm - 2 * inset) : recessHere;
+      const pin = rs.pin ? { root: circleRing(recess!.center, rs.pin.rootDiameterMm / 2, PIN_SEGMENTS), tip: circleRing(recess!.center, rs.pin.tipDiameterMm / 2, PIN_SEGMENTS) } : null;
+      // Ceiling (faces down), with the pin's root as a hole.
+      faces.push({ outer: rev(at(ceil, D)), holes: pin ? [at(pin.root, D)] : [] });
       for (let i = 0; i < 4; i++) {
         const a = recessHere[i]!, b = recessHere[(i + 1) % 4]!;
-        faces.push({ outer: [[b[0], b[1], 0], [a[0], a[1], 0], [a[0], a[1], D], [b[0], b[1], D]], holes: [] });
+        // Straight walls from the rear face, then the chamfer up to the ceiling (normals point into the socket).
+        if (s0 > 0) faces.push({ outer: [[b[0], b[1], 0], [a[0], a[1], 0], [a[0], a[1], s0], [b[0], b[1], s0]], holes: [] });
+        if (s0 < D) {
+          const ca = ceil[i]!, cb = ceil[(i + 1) % 4]!;
+          faces.push({ outer: [[b[0], b[1], s0], [a[0], a[1], s0], [ca[0], ca[1], D], [cb[0], cb[1], D]], holes: [] });
+        }
+      }
+      if (pin) {
+        // Pin sides (normals point away from its axis) and its tip, flush with the rear face.
+        for (let i = 0; i < PIN_SEGMENTS; i++) {
+          const j = (i + 1) % PIN_SEGMENTS;
+          faces.push({ outer: [[pin.tip[i]![0], pin.tip[i]![1], 0], [pin.tip[j]![0], pin.tip[j]![1], 0], [pin.root[j]![0], pin.root[j]![1], D], [pin.root[i]![0], pin.root[i]![1], D]], holes: [] });
+        }
+        faces.push({ outer: rev(at(pin.tip, 0)), holes: [] });
       }
     }
     // Side walls of the backing.

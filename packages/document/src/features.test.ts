@@ -7,12 +7,12 @@ const rect = () => addRectangle(emptySketch(), 0, 0, 20, 10);
 
 describe('advanced modelling in the document (schema 7)', () => {
   it('migrates schema 6 unchanged apart from the version', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(7);
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(7);
     const raw = JSON.parse(serializeProject(createProject())) as { project: Record<string, unknown> };
     const v6 = { ...structuredClone(raw.project), schemaVersion: 6 };
     const m = migrations[6]!(v6);
     expect(m).toEqual({ ...v6, schemaVersion: 7 });
-    expect(parseProject(JSON.stringify({ ...raw, schemaVersion: 6, project: v6 })).schemaVersion).toBe(7);
+    expect(parseProject(JSON.stringify({ ...raw, schemaVersion: 6, project: v6 })).schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
   });
 
   it('adds sketch, loft and sweep objects and round-trips them through the file', () => {

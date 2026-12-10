@@ -11,10 +11,10 @@ describe('cookie set nodes', () => {
     const ids = commands.addCookieSet(s, { name: 'Frame', artwork: art() });
     const st = s.project.nodes[ids.stampId]!, cu = s.project.nodes[ids.cutterId!]!, ha = s.project.nodes[ids.handleId!]!;
     expect(st.kind === 'stamp' && st.settings).toMatchObject({ mode: 'deboss', backingMm: 4, detailMm: 3, draftDeg: 3, filletMm: 0.6, backingClearanceMm: 2, mirror: true });
-    expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 15.5, lengthMm: 15.5, depthMm: 1.6, marginMm: 2, manual: null });
+    expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 15, lengthMm: 15, depthMm: 2, marginMm: 2, manual: null });
     expect(cu.kind === 'cutter' && cu.stampId).toBe(ids.stampId);
     expect(cu.kind === 'cutter' && cu.settings).toMatchObject({ clearanceMm: cutterDefaults.clearancePerSideMm, heightMm: 20, baseWallMm: 3, cuttingEdgeMm: 1, lipExtensionMm: 4, lipHeightMm: 3 });
-    expect(ha.kind === 'handle' && ha.settings).toMatchObject({ baseWidthMm: 15, baseLengthMm: 15, baseThicknessMm: handleDefaults.base.thicknessMm });
+    expect(ha.kind === 'handle' && ha.settings).toMatchObject({ style: 'fin', baseWidthMm: handleDefaults.base.widthMm, baseLengthMm: handleDefaults.base.lengthMm, baseThicknessMm: handleDefaults.base.thicknessMm });
     expect(new Set([st.name, cu.name, ha.name]).size).toBe(3);
     // Side by side, not overlapping: cutter to the right, handle to the left.
     expect(cu.transform.position[0]).toBeGreaterThan(20 + 2 + 3 + 1 + 3 + 4);
@@ -66,6 +66,38 @@ describe('cookie set nodes', () => {
     expect(back.nodes).toEqual(s.project.nodes);
     const v2 = { schemaVersion: 2, nodes: {}, rootIds: [] };
     expect(migrations[2]!(v2 as never)).toEqual({ ...v2, schemaVersion: 3 });
+  });
+
+  it('schema 7 (1.0) cookie sets open with exactly their old socket and knob handle (regression for the V3 defaults)', () => {
+    const s = new DocumentStore(createProject());
+    const { stampId, handleId } = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    const raw = JSON.parse(serializeProject(s.project));
+    // Write the file as 1.0 did: no socket chamfer, pin, handle style, base chamfer, pin hole or fin.
+    raw.schemaVersion = 7;
+    raw.project.schemaVersion = 7;
+    const st = raw.project.nodes[stampId].settings;
+    Object.assign(st.recess, { widthMm: 15.5, lengthMm: 15.5, depthMm: 1.6 });
+    delete st.recess.straightMm;
+    delete st.recess.chamferDeg;
+    delete st.recess.pin;
+    const h = raw.project.nodes[handleId!].settings;
+    Object.assign(h, { baseWidthMm: 15, baseLengthMm: 15, baseThicknessMm: 1.5 });
+    for (const k of ['style', 'baseStraightMm', 'baseChamferDeg', 'pinHole', 'fin']) delete h[k];
+    const p = parseProject(JSON.stringify(raw));
+    const ps = p.nodes[stampId]!, ph = p.nodes[handleId!]!;
+    if (ps.kind !== 'stamp' || ph.kind !== 'handle') throw new Error('kinds');
+    expect(ps.settings.recess).toMatchObject({ widthMm: 15.5, lengthMm: 15.5, depthMm: 1.6, straightMm: 1.6, chamferDeg: 0, pin: { enabled: false } });
+    expect(ph.settings).toMatchObject({ style: 'knob', baseWidthMm: 15, baseLengthMm: 15, baseThicknessMm: 1.5, baseStraightMm: 1.5, baseChamferDeg: 0, pinHole: { enabled: false } });
+    expect(ph.settings.stemDiameterMm).toBe(10);
+  });
+
+  it('new cookie sets get the V3 socket and fin handle', () => {
+    const s = new DocumentStore(createProject());
+    const { stampId, handleId } = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    const st = s.project.nodes[stampId]!, h = s.project.nodes[handleId!]!;
+    if (st.kind !== 'stamp' || h.kind !== 'handle') throw new Error('kinds');
+    expect(st.settings.recess).toMatchObject({ widthMm: 15, lengthMm: 15, depthMm: 2, straightMm: 0.7, chamferDeg: 40, pin: { enabled: true, rootDiameterMm: 2.24, tipDiameterMm: 2 } });
+    expect(h.settings).toMatchObject({ style: 'fin', baseWidthMm: 14.8, baseLengthMm: 14.8, baseThicknessMm: 1.9, baseChamferDeg: 40, pinHole: { enabled: true } });
   });
 
   it('a project file with a broken stamp is rejected', () => {

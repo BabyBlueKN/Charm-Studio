@@ -2,6 +2,20 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [Unreleased] 1.1
+
+### Changed
+- New stamp socket and handle from the owner's V3 design. The socket is 15 × 15 × 2.0 mm: its walls rise straight 0.7 mm, then lean in at 40° (the ceiling bridge drops from 15 to 11.9 mm), and a tapered locating pin stands in the middle. The new default handle is a flat fin (base 14.8 × 14.8 × 1.9 with a matching 40° chamfer and a pin hole; fin 3.0 → 4.5 mm thick, 15 mm high) that prints lying on its side. The round knob is still available as a handle style. Every size is editable in the inspector.
+- Project files move to schema 8. Older projects keep their 15.5 × 15.5 × 1.6 recess and knob handle unchanged.
+- Embossing stamps keep their 6.5 mm backing, so 1.5 mm (was 1.9) remains between engravings and the deeper socket. This is still above the 1.2 mm minimum.
+- Inspector fields in two-column groups (handle base, recess size and others) no longer cut their labels to a few letters.
+
+### Fixed
+- Stamps with a "follows the design" backing left out the handle recess when the design had no room for it (thin text, small artwork). The backing is now widened under the recess, as the spec asks; fixed backing shapes are unchanged.
+- Detailed designs (script text in particular) could take minutes and end in "geometry evaluation keeps timing out". The handle recess search tested ~190,000 positions when the recess fit nowhere; it now rules out impossible areas first (a two-line Bút Lụa stamp set went from 223 s to about 9 s). The cutter also reuses its stamp's backing outline instead of computing it again.
+- After a geometry timeout the app needed a page reload. Undo (or any other edit) now restarts the kernel and carries on.
+- Changing a part's size or shape in place (for example a stamp's backing shape) could leave it overlapping its neighbours. Unlocked parts it now overlaps move the shortest way to a free spot, or, when there is none, the unlocked parts are re-packed (adding plates if needed). The move belongs to the same undo step as the change.
+
 ## [1.0.0] First release (2026-12-10)
 
 All ten phases of `docs/ROADMAP.md`: CAD foundation, image and SVG contours, Cookie Cutter Studio (stamps, cutters, handles), Text & Stamp Studio, printers, filaments and plates, print optimisation, Bambu Studio 3MF project export, sketches and advanced features, rendering, and production hardening. No code changes since 0.10.0; every package is now versioned 1.0.0.

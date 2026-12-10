@@ -36,7 +36,17 @@ export function stampParams(s: StampSettings): StampParams {
     mirror: s.mirror,
     minFaceWallMm: s.minFaceWallMm,
     minRemainingMm: s.minRemainingMm,
-    recess: s.recess.enabled ? { widthMm: s.recess.widthMm, lengthMm: s.recess.lengthMm, depthMm: s.recess.depthMm, marginMm: s.recess.marginMm } : null,
+    recess: s.recess.enabled
+      ? {
+          widthMm: s.recess.widthMm,
+          lengthMm: s.recess.lengthMm,
+          depthMm: s.recess.depthMm,
+          marginMm: s.recess.marginMm,
+          straightMm: s.recess.straightMm,
+          chamferDeg: s.recess.chamferDeg,
+          pin: s.recess.pin.enabled ? { rootDiameterMm: s.recess.pin.rootDiameterMm, tipDiameterMm: s.recess.pin.tipDiameterMm } : null,
+        }
+      : null,
     recessPose: s.recess.manual ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
     backingShape: s.backing.shape === 'auto' ? null : { ...s.backing, custom: s.backing.custom },
   };

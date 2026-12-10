@@ -31,7 +31,7 @@ Status legend: **Spec** = required by REQUIREMENTS.md, **Interp** = our document
 | Raised detail draft | 3° per side, inward toward top |
 | Minimum raised detail width at top | 1.0 mm (overridable) |
 | Root fillet | enabled, radius auto (user-overridable) |
-| Handle recess | enabled, 15.5 × 15.5 × 1.6 mm, on the rear (plate-side) face |
+| Handle socket | enabled, V3: 15.0 × 15.0 × 2.0 mm on the rear (plate-side) face, straight 0.7 mm then 40° chamfer to an 11.90 mm ceiling, Ø2.24 → Ø2.0 locating pin (§5.1) |
 
 ### 3.1 Taper math
 For a draft angle θ per side and detail height h, each side of a feature moves inward by `h·tan θ` from base to top.
@@ -59,24 +59,39 @@ Construction: the **top** contour is the authored (and thickened) artwork. The b
 | Engraving draft | 3° per side, narrowing toward the bottom of the engraving |
 | Minimum detail width | 1.0 mm at the narrowest point |
 | Bottom fillet | enabled |
-| Handle recess | 15.5 × 15.5 × 1.6 mm, rear face |
+| Handle socket | the V3 socket of §3 (2.0 mm deep), rear face |
 
-Remaining material where front engraving overlaps rear recess: `6.5 − 3.0 − 1.6 = 1.9 mm` nominal. Validation measures the **actual** minimum thickness (including fillets) on the solid, not the nominal formula. Configurations below a configurable minimum (default 1.2 mm, **Interp**) are blocked with an explanation.
+Remaining material where front engraving overlaps rear recess: `6.5 − 3.0 − 2.0 = 1.5 mm` nominal with the V3 socket (1.0: `6.5 − 3.0 − 1.6 = 1.9 mm`; the spec's 1.9 mm assumed the 1.6 mm recess. The 6.5 mm backing was kept; open question to the owner, 2026-12-10). Validation measures the **actual** minimum thickness (including fillets) on the solid, not the nominal formula. Configurations below a configurable minimum (default 1.2 mm, **Interp**) are blocked with an explanation.
 
 Orientation: **Interp:** embossing stamps print with the engraved face **up** (rear face with recess on the plate) so engravings need no support. The recess is then on the plate side; it is a 1.6 mm pocket, i.e. a bridged pocket opening downward — flagged for review in Phase 3 (alternative: print face down, recess up, engravings bridged). Final choice made with slicer evidence in Phase 3. **As built:** engraved face up, recess on the plate. The slicer comparison moves to Phase 7, when Bambu Studio loading and slicing are validated.
 
 ## 5. Handle (Spec 9.1)
 
-| Parameter | Default |
-|---|---|
-| Mounting base | 15.0 × 15.0 × 1.5 mm square |
-| Body | parametric, independently editable (no hard-coded body) |
+Source of the 1.1 defaults: the owner's V3 design `Hello_World_V3_40deg_Corrected.3mf` (2026-12-10), measured by sectioning its meshes (mesh readings, ±0.01 mm).
 
-Fit: recess 15.5 vs base 15.0 → 0.25 mm clearance per side; recess depth 1.6 vs base 1.5 → 0.1 mm proud of nothing (base sits 0.1 mm below the rear face). Both clearances derived and shown in the UI.
+| Parameter | Default (V3 fin) |
+|---|---|
+| Style | fin (flat grip); the 1.0 round knob stays available |
+| Mounting base | 14.8 × 14.8 × 1.9 mm; straight 0.7 mm next to the fin, the remaining 1.2 mm chamfered at 40° to an 11.94 mm square mounting face |
+| Pin hole | in the centre of the mounting face: Ø2.28 after a 0.25 mm 45° entrance chamfer, tapering to Ø2.08 at 2.15 mm deep |
+| Fin | as deep as the base (14.8), 3.0 mm thick at the root and 4.5 at the top, 15.0 mm high, 1.2 mm root fillet, 0.5 mm top rounding |
+| Print orientation | lying on its side (the fin profile on the plate); print height = base length 14.8 |
+| Knob (1.0) | base 15.0 × 15.0 × 1.5, stem Ø10 × 10, 45° flare, grip Ø24 × 8, top rounding 3 |
+
+### 5.1 Socket and fit (V3)
+Socket: 15.0 × 15.0, depth 2.0; the walls rise straight 0.7 mm from the rear face, then lean in at 40° (measured from the rear face) by `1.3 / tan 40° = 1.549 mm` per side to an 11.90 mm ceiling. The pin is a 64-sided frustum from Ø2.24 at the ceiling to Ø2.0 flush with the rear face (64 sides: 0.0006 mm from the true circle).
+
+Fit: the base is 0.1 mm smaller than the socket on every side on the straight part (14.8 vs 15.0) and the chamfers are parallel, so the horizontal gap stays ≥ 0.1 mm at every height (unit test); the base is 0.1 mm thinner than the socket (1.9 vs 2.0). The pin (Ø2.24 → 2.0) in the hole (Ø2.28 → 2.08) is a near-zero-clearance locating fit, as in the owner's design. The chamfer shortens the ceiling bridge from 15.0 to 11.9 mm and centres the handle.
+
+Projects saved before 1.1 (schema ≤ 7) keep their vertical 15.5 × 15.5 × 1.6 recess and 15 × 15 × 1.5 knob handle exactly (migration to schema 8; regression test).
 
 ## 6. Handle recess placement (Spec 9.3)
 
 Force-application estimate = area-weighted centroid of the **contact** region (raised detail top faces for debossing, flat face minus engravings for embossing), blended with the backing centroid. Search outward from that point (with rotation 0–90°) for the nearest pose where the recess square plus a minimum wall margin (default 2.0 mm, **Interp**) lies inside the backing and, for embossing, keeps the measured remaining thickness ≥ minimum. Treated as a geometric approximation, not a structural simulation.
+
+The search first shrinks the backing by the square's inner radius (half its shorter side, plus margin): centres outside that region can never work, and an empty region ends the search at once. Centres inside the backing shrunk by the square's outer radius (half its diagonal) work at any angle without the exact test. Only the band between them runs the exact clipping test. (1.1: before this, a design with no room anywhere, such as thin script text, tested about 190,000 poses and could hit the 60 s kernel deadline.)
+
+**Design-following backing (Spec 9.3, "expand or reinforce the backing"):** when the automatic backing has no room for the recess, a pad of recess + margin (grown by `backingDefaults.recessPadRoundMm` with round corners) is added at the search's start point and joined to the backing. Pockets closed off between the pad and the design are filled. The design is never moved or scaled. The stamp reports `backing-grown-for-recess`. Fixed backing shapes keep their own growth rule (§8.1).
 
 ## 7. Silhouette cutter (Spec 10)
 
