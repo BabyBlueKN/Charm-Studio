@@ -236,3 +236,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .key-ink { background: #1f2937; } .key-added { background: #27ae60; } .key-thin { background: #eb5757; } .key-gap { background: #f2994a; }
 .import-controls select { width: 100%; }
 @media (max-width: 800px) { .import-body { grid-template-columns: 1fr; } }
+
+/* Cookie-set parts */
+.link-btn { background: none; border: none; padding: 0; color: var(--accent, #2f6fde); cursor: pointer; font: inherit; text-decoration: underline; }
+.cutter-section { display: block; margin: 6px 0 10px; color: var(--text-2); background: var(--surface-2, #f6f7f9); border-radius: 6px; }

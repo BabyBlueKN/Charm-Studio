@@ -58,17 +58,18 @@ describe('silhouette cutter', () => {
     expect(bb[0][2]).toBeCloseTo(0, 9);
     expect(bb[1][2]).toBeCloseTo(20, 9);
     expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(1.0);
-    expect(r.clearanceMeasuredMm).toBeLessThan(1.0 + 0.0045);
+    expect(r.clearanceMeasuredMm).toBeLessThan(1.0 + 0.0065);
     // Inner wall at x = 21 everywhere (vertical); the outside steps in from the lip to the edge.
-    const inner = 21.004;
+    const inner = 21.005;
     const f = r.solids[0]!.faces;
-    expect(xAt(f, 19.999) - inner).toBeCloseTo(1.0, 3);
-    expect(xAt(f, 3) - inner).toBeCloseTo(3.0, 6);
-    expect(xAt(f, 0.5) - inner).toBeCloseTo(7.0, 6);
-    expect(bb[1][0]).toBeCloseTo(inner + 7, 6);
+    // Critical dimensions within the ±0.01 mm tolerance (contours are simplified within 0.001 mm).
+    expect(Math.abs(xAt(f, 19.999) - inner - 1.0)).toBeLessThan(0.01);
+    expect(Math.abs(xAt(f, 3) - inner - 3.0)).toBeLessThan(0.01);
+    expect(Math.abs(xAt(f, 0.5) - inner - 7.0)).toBeLessThan(0.01);
+    expect(Math.abs(bb[1][0] - inner - 7)).toBeLessThan(0.01);
     // Inner wall vertical: the cavity at the top equals the cavity at the bottom.
     const cav = r.inner[0]!.outer;
-    expect(Math.max(...cav.map(([x]) => x))).toBeCloseTo(inner, 6);
+    expect(Math.abs(Math.max(...cav.map(([x]) => x)) - inner)).toBeLessThan(0.01);
     expect(measureVolume(s)).toBeGreaterThan(0);
   });
 
@@ -85,9 +86,9 @@ describe('silhouette cutter', () => {
     const s = buildPolySolid(r.solids[0]!.faces);
     expect(valid(s)).toBe(true);
     const f = r.solids[0]!.faces;
-    expect(xAt(f, 14.999) - 20.504).toBeCloseTo(0.8, 3);
-    expect(xAt(f, 2.5) - 20.504).toBeCloseTo(2.5, 6);
-    expect(xAt(f, 0.5) - 20.504).toBeCloseTo(5.5, 6);
+    expect(Math.abs(xAt(f, 14.999) - 20.505 - 0.8)).toBeLessThan(0.01);
+    expect(Math.abs(xAt(f, 2.5) - 20.505 - 2.5)).toBeLessThan(0.01);
+    expect(Math.abs(xAt(f, 0.5) - 20.505 - 5.5)).toBeLessThan(0.01);
     expect(s.boundingBox.bounds[1][2]).toBeCloseTo(15, 9);
   });
 
@@ -120,6 +121,6 @@ describe('silhouette cutter from real artwork', () => {
     expect(valid(s)).toBe(true);
     expect(s.boundingBox.bounds[1][2]).toBeCloseTo(20, 9);
     // Lip: 7 mm beyond the inner wall all round.
-    expect(r.sizeMm.width).toBeCloseTo(st.sizeMm.width + 2 * (1.004 + 7), 2);
+    expect(r.sizeMm.width).toBeCloseTo(st.sizeMm.width + 2 * (1.005 + 7), 2);
   }, 300000);
 });

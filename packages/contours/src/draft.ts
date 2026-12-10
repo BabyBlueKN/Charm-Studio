@@ -333,16 +333,16 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     const loop = loops[li]!;
     const n = loop.length;
     const m = pts.length;
-    // Points closer than 1e-6 mm (below OCCT's precision) become the same point, in the ring itself,
+    // Points closer than 1e-4 mm become the same point (OCCT meshes edges that short badly), in the ring itself,
     // so every facet that shares them stays consistent.
     const rings = levels.map((l) => {
       const ring = pts.map((p) => [...pos(p, l.s), l.z] as [number, number, number]);
       for (let j = 1; j < ring.length; j++) {
         const a = ring[j - 1]!, b = ring[j]!;
-        if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) ring[j] = a;
+        if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4) ring[j] = a;
       }
       const a = ring[ring.length - 1]!, b = ring[0]!;
-      if (ring.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) ring[ring.length - 1] = b;
+      if (ring.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4) ring[ring.length - 1] = b;
       return ring;
     });
     const top3 = (i: number): [number, number, number] => [loop[i % n]![0], loop[i % n]![1], H];

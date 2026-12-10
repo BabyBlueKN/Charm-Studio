@@ -51,6 +51,7 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
   await expect(page.getByTestId('import-issues')).not.toContainText('thinner');
   await page.getByTestId('import-use').selectOption('detail');
   await page.screenshot({ path: 'test-results/import-svg.png' });
+  await page.getByTestId('import-create').selectOption('outline');
   await page.getByTestId('import-add').click();
   const m = await measured(page);
   expect(m.kind).toBe('profile');
@@ -68,6 +69,7 @@ test('PNG artwork with non-default size and extrusion', async ({ page }) => {
   await page.getByTestId('import-artwork').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.png'));
   await expect(page.getByTestId('import-summary')).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId('import-create').selectOption('outline');
   for (const [id, v] of [['import-longest', '48.5'], ['import-extrude', '2.25']] as const) {
     const f = page.getByTestId(id);
     await f.click();

@@ -10,7 +10,7 @@
  *
  * Every face is returned counter-clockwise seen from outside the solid (holes the other way).
  */
-import { bounds, difference, intersection, mapRegions, offset, regionArea, union } from './clip';
+import { bounds, difference, intersection, mapRegions, offset, regionArea, simplify, union } from './clip';
 import { boundaryGrid, crossingPoints, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
 import type { Bounds2, Issue, Region, Ring, Vec2 } from './types';
 
@@ -50,6 +50,8 @@ export interface StampParams {
   minFaceWallMm?: number;
   /** Embossing: least material between an engraving and the rear face or recess (mm). */
   minRemainingMm?: number;
+  /** User-placed recess (stamp coordinates, after mirroring); automatic placement when absent. */
+  recessPose?: RecessPose | null;
 }
 
 /** @deprecated name kept for the debossing-only callers. */
@@ -129,11 +131,7 @@ export function placeRecess(backing: Region[], contact: Region[], spec: RecessSp
   if (!cb) return null;
   const cc = centroid(contact) ?? cb;
   const start: Vec2 = [(cb[0] + cc[0]) / 2, (cb[1] + cc[1]) / 2];
-  const fits = (pose: RecessPose) => {
-    const sq = recessRing(pose, spec.widthMm + 2 * spec.marginMm, spec.lengthMm + 2 * spec.marginMm);
-    // Inside means nothing of the square is left after removing the backing (1e-6 mm² slack for rounding).
-    return difference([{ outer: sq, holes: [] }], backing).reduce((a, g) => a + Math.abs(regionArea(g)), 0) < 1e-6;
-  };
+  const fits = (pose: RecessPose) => recessFits(backing, pose, spec);
   const b = bounds(backing)!;
   const maxR = Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1]);
   const step = 0.5;
@@ -151,6 +149,28 @@ export function placeRecess(backing: Region[], contact: Region[], spec: RecessSp
   return null;
 }
 
+/** True when the recess plus its margin lies inside the backing. */
+export function recessFits(backing: Region[], pose: RecessPose, spec: RecessSpec): boolean {
+  const sq = recessRing(pose, spec.widthMm + 2 * spec.marginMm, spec.lengthMm + 2 * spec.marginMm);
+  // Inside means nothing of the square is left after removing the backing (1e-6 mm² slack for rounding).
+  return difference([{ outer: sq, holes: [] }], backing).reduce((a, g) => a + Math.abs(regionArea(g)), 0) < 1e-6;
+}
+
+/**
+ * The stamp's backing outline in stamp coordinates (mirrored like the detail): the silhouette
+ * and the detail grown by the detail's full outward flare plus the edge clearance. Cheap (2D
+ * only); the cutter is fitted around it.
+ */
+export function stampBacking(detailIn: Region[], silhouetteIn: Region[], p: StampParams): Region[] {
+  const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
+  const levels = p.mode === 'emboss' ? pocketProfile(p.detailMm, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(p.detailMm, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);
+  const sFull = levels[levels.length - 1]!.s;
+  // Simplified within 1 µm: the backing edge is not a critical dimension, and fewer points keep the face count practical.
+  const backing = simplify(offset(union(mirror(silhouetteIn), mirror(detailIn)), sFull + p.backingClearanceMm, 0.005), 0.001);
+  if (!backing.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
+  return backing;
+}
+
 /** Index of the smallest ring (among `rings`) containing p, or -1. */
 function innermost(p: Vec2, rings: { ring: Ring; area: number }[]): number {
   let best = -1;
@@ -165,17 +185,13 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   const issues: Issue[] = [];
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   const detail = mirror(detailIn);
-  const silhouette = mirror(silhouetteIn);
   const B = p.backingMm, H = p.detailMm;
   if (emboss && H >= B) throw new Error(`The engraving depth (${H} mm) must be less than the backing thickness (${B} mm).`);
   const levels = emboss ? pocketProfile(H, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(H, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);
   /** Wall heights are relative to the backing top: up for raised detail, down for engravings. */
   const zAbs = (z: number) => (emboss ? B - z : B + z);
   const zArt = zAbs(H);
-  const sFull = levels[levels.length - 1]!.s;
-  // Backing: the silhouette (and the detail, in case it pokes out) grown by the full flare plus clearance.
-  const backing = offset(union(silhouette, detail), sFull + p.backingClearanceMm, 0.005);
-  if (!backing.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
+  const backing = stampBacking(detailIn, silhouetteIn, p);
 
   // Detail walls.
   const grid = boundaryGrid(detail);
@@ -231,8 +247,16 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
     } else {
       // Pressing centre: the raised tops (deboss) or the flat face around the engravings (emboss).
       const contact = emboss ? difference(backing, drafted.map((d) => ({ outer: d.base.outer, holes: [] }))) : detail;
-      recess = placeRecess(backing, contact.length ? contact : backing, p.recess);
-      if (!recess)
+      if (p.recessPose) {
+        recess = recessFits(backing, p.recessPose, p.recess) ? p.recessPose : null;
+        if (!recess)
+          issues.push({
+            severity: 'warning',
+            code: 'recess-manual-no-fit',
+            message: `The handle recess does not fit at the chosen position with a ${p.recess.marginMm} mm margin. It was left out. Move it, use automatic placement, or turn the recess off.`,
+          });
+      } else recess = placeRecess(backing, contact.length ? contact : backing, p.recess);
+      if (!recess && !p.recessPose)
         issues.push({
           severity: 'warning',
           code: 'recess-no-room',

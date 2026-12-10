@@ -51,6 +51,22 @@ def expectations(value: Any) -> dict[str, Any]:
         result["bounds"] = bounds(value["bounds"])
     if "volume" in value:
         result["volume"] = number(value["volume"], "volume")
+    if "size" in value:
+        size = value["size"]
+        if not isinstance(size, list) or len(size) != 3:
+            raise ValueError("size must be [dx, dy, dz] (null for an unchecked axis)")
+        result["size"] = [None if v is None else number(v, "size") for v in size]
+        result["sizeTol"] = number(value.get("sizeTol", 0.01), "sizeTol")
+    if "sections" in value:
+        sections = value["sections"]
+        if not isinstance(sections, list):
+            raise ValueError("sections must be a list")
+        result["sections"] = []
+        for sec in sections:
+            if not isinstance(sec, dict) or not isinstance(sec.get("wires"), list):
+                raise ValueError("each section needs z and wires")
+            wires = [[number(w[0], "wire dx"), number(w[1], "wire dy")] for w in sec["wires"]]
+            result["sections"].append({"z": number(sec.get("z"), "z"), "wires": wires, "tol": number(sec.get("tol", 0.01), "tol"), "label": str(sec.get("label", ""))})
     if "bodies" in value:
         count = value["bodies"]
         if type(count) is not int or count < 0:
@@ -124,16 +140,24 @@ result = {
     "is_valid": shape.isValid(),
     "is_watertight": bool(solids and shells and all(shell.isClosed() for shell in shells)),
 }
+# Horizontal sections of the exact solid: the bounding-box size of every closed contour.
+import FreeCAD
+sections = []
+for z in SECTIONS:
+    wires = shape.slice(FreeCAD.Vector(0, 0, 1), z)
+    sizes = sorted(([w.BoundBox.XLength, w.BoundBox.YLength] for w in wires), key=lambda s: (-s[0], -s[1]))
+    sections.append({"z": z, "wires": sizes, "closed": all(w.isClosed() for w in wires)})
+result["sections"] = sections
 Path(OUTPUT).write_text(json.dumps(result, allow_nan=False), encoding="utf-8")
 """
 
 
-def inspect_step(path: Path, executable: Path) -> dict[str, Any]:
+def inspect_step(path: Path, executable: Path, sections: list[float] | None = None) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="cad-step-", dir=Path(__file__).resolve().parent) as temp:
         script = Path(temp) / "inspect_export.py"
         output = Path(temp) / "measurements.json"
         script.write_text(
-            f"INPUT = {ascii(str(path))}\nOUTPUT = {ascii(str(output))}\n" + STEP_SCRIPT,
+            f"INPUT = {ascii(str(path))}\nOUTPUT = {ascii(str(output))}\nSECTIONS = {sections or []!r}\n" + STEP_SCRIPT,
             encoding="utf-8",
         )
         process = subprocess.run(
@@ -143,7 +167,7 @@ def inspect_step(path: Path, executable: Path) -> dict[str, Any]:
             capture_output=True,
             encoding="utf-8",
             errors="replace",
-            timeout=120,
+            timeout=600,
         )
         if process.returncode or not output.is_file():
             details = (process.stderr.strip() or process.stdout.strip())[-2000:]
@@ -193,6 +217,20 @@ def check_measurements(
         )
     if "bodies" in expected:
         check("bodies", expected["bodies"], actual["bodies"], actual["bodies"] == expected["bodies"])
+    if "size" in expected:
+        (x0, y0, z0), (x1, y1, z1) = actual["bounds"]
+        observed = [x1 - x0, y1 - y0, z1 - z0]
+        limit = expected["sizeTol"]
+        ok = all(t is None or abs(o - t) <= limit for o, t in zip(observed, expected["size"]))
+        check("size", expected["size"], [round(v, 5) for v in observed], ok, tolerance=limit)
+    for sec in expected.get("sections", []):
+        got = next((s for s in actual.get("sections", []) if abs(s["z"] - sec["z"]) < 1e-9), None)
+        observed = [[round(a, 5), round(b, 5)] for a, b in got["wires"]] if got else None
+        ok = bool(got) and got["closed"] and len(got["wires"]) == len(sec["wires"]) and all(
+            abs(a - c) <= sec["tol"] and abs(b - d) <= sec["tol"] for (a, b), (c, d) in zip(got["wires"], sec["wires"])
+        )
+        key = f"section z={sec['z']:g}" + (f" ({sec['label']})" if sec["label"] else "")
+        check(key, sec["wires"], observed, ok, tolerance=sec["tol"])
     return checks
 
 
@@ -237,7 +275,7 @@ def validate_case(case: Any, index: int, directory: Path) -> dict[str, Any]:
                 return dict(result, status="not_run", reason="FreeCAD not installed")
             if not path.is_file():
                 raise ValueError(f"export file does not exist: {filename}")
-            actual = inspect_step(path, executable)
+            actual = inspect_step(path, executable, [s["z"] for s in expected.get("sections", [])])
         checks = check_measurements(kind, actual, expected)
         result.update(actual=actual, checks=checks)
         if all(check["passed"] for check in checks.values()):
@@ -251,7 +289,7 @@ def print_report(cases: list[dict[str, Any]]) -> None:
     print(f"{'Status':<9}  {'Case':<28}  Details")
     print(f"{'-' * 9}  {'-' * 28}  {'-' * 40}")
     for case in cases:
-        metrics = [f"{key}={value}" for key, value in case.get("actual", {}).items()]
+        metrics = [f"{key}={value}" for key, value in case.get("actual", {}).items() if key != "sections"]
         failures = [
             f"{key}: expected {check['expected']}, got {check['actual']}"
             for key, check in case.get("checks", {}).items() if not check["passed"]

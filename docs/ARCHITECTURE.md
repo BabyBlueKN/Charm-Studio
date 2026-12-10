@@ -42,11 +42,12 @@ OCCT is LGPL-2.1 with the Open CASCADE exception. We load it as a separate, unmo
     packages/io              file formats (STL writer/reader now; 3MF, OBJ, DXF, SVG later)
     tools/validate           independent Python validation scripts (not shipped)
 
-Phase 2 added `contours` (PNG/SVG import, tracing, smoothing, width analysis, thickening, validation; Clipper2) instead of the planned `geometry2d` + `imaging` split, because the two share every data type. It runs in its own Web Worker (`apps/web/src/contours/worker.ts`); the document stores the result as a `profile` node (closed regions in mm plus a height), and the kernel extrudes it to an exact B-rep. Planned packages (created when their phase starts, never as empty stubs): `stamp` (Phase 3), `typography` (Phase 4), `catalog` (printers/filaments, Phase 5), `printopt` (Phase 6), `bambu3mf` (Phase 7).
+Phase 2 added `contours` (PNG/SVG import, tracing, smoothing, width analysis, thickening, validation; Clipper2) instead of the planned `geometry2d` + `imaging` split, because the two share every data type. It runs in its own Web Worker (`apps/web/src/contours/worker.ts`); the document stores the result as a `profile` node (closed regions in mm plus a height), and the kernel extrudes it to an exact B-rep. Phase 3 put the stamp, cutter and handle geometry in `contours` too (`draft.ts`, `stamp.ts`, `cutter.ts`: pure 2D/2.5D maths producing planar polygon faces), not in a separate `stamp` package, because it works on the same regions. The kernel depends on `contours` and turns those faces into exact OCCT solids (`occt/faceted.ts`: one shell with shared vertices and edges, built with `TopoDS_Builder`, no sewing); the handle is built with OCCT directly (`occt/handle.ts`). The document stores `stamp`, `cutter` (refers to its stamp) and `handle` nodes (schema 3). For these faceted parts the display mesh and volume come straight from the planar faces (`occt/meshFaces.ts`; exact, since every face is flat), which is several times faster than OCCT meshing; exports still tessellate the B-rep. Planned packages (created when their phase starts, never as empty stubs): `typography` (Phase 4), `catalog` (printers/filaments, Phase 5), `printopt` (Phase 6), `bambu3mf` (Phase 7).
 
 Dependency direction (enforced by package.json deps + lint rule):
 
     core <- defaults <- document <- kernel
+                 contours ---------------^
                           ^           ^
                           |           |
                  render ---+     io --+
@@ -64,7 +65,11 @@ A **Project** holds a scene tree of **Nodes**, project settings, and (later) pri
     Node (common) { id, name, parentId, transform, visible, locked, role:'solid'|'hole', color }
       PrimitiveNode { kind:'primitive', primitive: 'box'|'roundedBox'|'cylinder'|'tube'|'sphere'|'cone'|'pyramid'|'torus'|'wedge'|'polygon', params }
       GroupNode     { kind:'group', op:'union'|'intersect', childIds }   // holes subtract, Tinkercad-style
-      (later) SketchNode, FeatureNode (extrude/revolve/fillet...), StampNode, TextNode, ImportNode
+      ProfileNode   { kind:'profile', regions, height }                  // Phase 2
+      StampNode     { kind:'stamp', artwork:{detail, silhouette, source}, settings }   // Phase 3
+      CutterNode    { kind:'cutter', stampId, settings }                 // outline follows the stamp
+      HandleNode    { kind:'handle', settings }
+      (later) SketchNode, FeatureNode (extrude/revolve/fillet...), TextNode
 
     Transform { position: Vec3 (mm), rotation: Vec3 (deg, XYZ intrinsic), scale: Vec3 }
 

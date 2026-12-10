@@ -48,6 +48,7 @@ Construction: the **top** contour is the authored (and thickened) artwork. The b
 - Concave fillet between detail side walls and the backing top face.
 - Auto radius `r = min(0.6 mm, 0.4·local_gap, 0.5·local_feature_width)`, floored at 0 (fillet suppressed with a warning where no room). **Interp:** 0.6 mm cap is an initial engineering value for 0.2–0.4 mm nozzles; exposed.
 - Fillets must not bridge the gap between two separate features.
+- **As built (Phase 3):** the profile uses one radius (0.6 mm default). Where a detail lacks room for the full flare (draft travel plus fillet), its whole flare is scaled down so it stays at least the margin away from its neighbours (Voronoi bisection) and from itself (ray cast); the top face never changes. This is reported as "walls are steeper there". Base rings of different details that would still cross are redrafted with a larger margin.
 
 ## 4. Embossing stamp (Spec 11)
 
@@ -62,7 +63,7 @@ Construction: the **top** contour is the authored (and thickened) artwork. The b
 
 Remaining material where front engraving overlaps rear recess: `6.5 − 3.0 − 1.6 = 1.9 mm` nominal. Validation measures the **actual** minimum thickness (including fillets) on the solid, not the nominal formula. Configurations below a configurable minimum (default 1.2 mm, **Interp**) are blocked with an explanation.
 
-Orientation: **Interp:** embossing stamps print with the engraved face **up** (rear face with recess on the plate) so engravings need no support. The recess is then on the plate side; it is a 1.6 mm pocket, i.e. a bridged pocket opening downward — flagged for review in Phase 3 (alternative: print face down, recess up, engravings bridged). Final choice made with slicer evidence in Phase 3.
+Orientation: **Interp:** embossing stamps print with the engraved face **up** (rear face with recess on the plate) so engravings need no support. The recess is then on the plate side; it is a 1.6 mm pocket, i.e. a bridged pocket opening downward — flagged for review in Phase 3 (alternative: print face down, recess up, engravings bridged). Final choice made with slicer evidence in Phase 3. **As built:** engraved face up, recess on the plate. The slicer comparison moves to Phase 7, when Bambu Studio loading and slicing are validated.
 
 ## 5. Handle (Spec 9.1)
 
@@ -98,6 +99,8 @@ Let `C` = stamp backing outline. Inner wall contour `I = offset(C, +clearance)`.
     z ∈ [0, lip_h]          : solid from I to offset(I, wall_base + lip_ext)  (lip, 7.0 mm wide by default)
     transition              : smooth (fillet/chamfer) from lip top to main wall outer face, within lip_h  (Interp: 45° chamfer + fillet, exposed)
     z ∈ [lip_h, height]     : solid from I to offset(I, t(z)), t linear from wall_base (3.0) at z = lip_h to edge (1.0) at z = height
+
+**As built:** `I = offset(C, clearance + 0.005)`: polygonal arcs sit inside the true arc by up to the arc tolerance, so the extra 0.005 mm keeps the clearance never below 1.0 (measured 1.005 per side in FreeCAD). The transition is a 1.5 mm flange plus a 1.5 mm fillet. In inside corners tighter than the taper travel the outer contour is a closing of the edge contour, so the blade top is locally thicker (reported, see REQUIREMENTS I-9).
 
 The inner face is exactly `I` extruded vertically for the whole height. The taper never touches `I`. Offsets use Clipper2 (round joins, arc tolerance ≤ 0.005 mm) to handle concave regions and topology changes; tapered outer wall is built as a ruled surface between offset levels in OCCT.
 

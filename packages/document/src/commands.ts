@@ -12,12 +12,29 @@ import {
 import { modelingDefaults } from '@webcad/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
-import { scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
+import { profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
+import {
+  defaultCutterSettings,
+  defaultHandleSettings,
+  defaultStampSettings,
+  validateCutterSettings,
+  validateHandleSettings,
+  validateStampArtwork,
+  validateStampSettings,
+  type CutterSettings,
+  type HandleSettings,
+  type StampArtwork,
+  type StampMode,
+  type StampSettings,
+} from './stamp';
 import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
 import type {
+  CutterNode,
   GroupNode,
+  HandleNode,
+  StampNode,
   GroupOp,
   NodeId,
   PrimitiveKind,
@@ -172,6 +189,105 @@ export const commands = {
     return node.id;
   },
 
+  /**
+   * Add a cookie set from artwork in one undo step: the stamp, and (by default) its silhouette
+   * cutter and a handle, placed side by side on the active workplane. Returns the new ids.
+   */
+  addCookieSet(
+    store: DocumentStore,
+    opts: { name: string; artwork: StampArtwork; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3 },
+  ): { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null } {
+    const artwork: StampArtwork = {
+      detail: copyRegions(opts.artwork.detail),
+      silhouette: copyRegions(opts.artwork.silhouette),
+      source: opts.artwork.source ? { ...opts.artwork.source } : null,
+    };
+    const err = validateStampArtwork(artwork);
+    if (err) throw new Error(err);
+    const p = store.project;
+    const base = opts.name.trim().slice(0, 100) || 'Cookie';
+    const settings = defaultStampSettings(opts.mode ?? 'deboss');
+    const cutter = defaultCutterSettings();
+    const handle = defaultHandleSettings();
+    // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
+    const b = profileBounds(artwork.silhouette, 1);
+    const w = b.max[0] - b.min[0];
+    const stampHalf = w / 2 + settings.backingClearanceMm + settings.detailMm;
+    const cutterHalf = stampHalf + cutter.clearanceMm + cutter.baseWallMm + cutter.lipExtensionMm;
+    const gap = 10;
+    const at = (dx: number) => {
+      const o = opts.offset ?? [0, 0, 0];
+      return workplaneTransform(p.settings.workplane, [o[0] + dx, o[1], o[2]]);
+    };
+    const common = (name: string, color: string, t: Transform) => ({ id: newId(), name, parentId: null, transform: t, visible: true, locked: false, role: 'solid' as const, color });
+    const used = new Set<string>();
+    const name = (n: string) => {
+      let u = uniqueName(p, n);
+      for (let k = 2; used.has(u); k++) u = uniqueName(p, `${n} ${k}`);
+      used.add(u);
+      return u;
+    };
+    const stamp: StampNode = { ...common(name(`${base} stamp`), nextColor(p), at(0)), kind: 'stamp', artwork, settings };
+    const cutterNode: CutterNode | null = opts.cutter === false ? null : { ...common(name(`${base} cutter`), '#f2994a', at(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId: stamp.id, settings: cutter };
+    const handleNode: HandleNode | null = opts.handle === false ? null : { ...common(name(`${base} handle`), '#27ae60', at(-(stampHalf + gap + handle.gripDiameterMm / 2))), kind: 'handle', settings: handle };
+    store.transact(`Add ${base} cookie set`, (d) => {
+      for (const n of [stamp, cutterNode, handleNode]) {
+        if (!n) continue;
+        d.nodes[n.id] = n;
+        d.rootIds.push(n.id);
+      }
+    });
+    return { stampId: stamp.id, cutterId: cutterNode?.id ?? null, handleId: handleNode?.id ?? null };
+  },
+
+  /**
+   * Change stamp settings (validated; state unchanged on error). Switching between debossing and
+   * embossing updates the backing, depth and fillet that still hold the other mode's defaults;
+   * values the user changed are kept.
+   */
+  setStampSettings(store: DocumentStore, id: NodeId, patch: Partial<StampSettings>, coalesceKey?: string): void {
+    const n = store.project.nodes[id];
+    if (!n || n.kind !== 'stamp') throw new Error('Not a stamp');
+    assertEditable(store.project, [id]);
+    let next: StampSettings = { ...n.settings, ...patch, recess: { ...n.settings.recess, ...(patch.recess ?? {}) } };
+    if (patch.mode && patch.mode !== n.settings.mode) {
+      const from = defaultStampSettings(n.settings.mode), to = defaultStampSettings(patch.mode);
+      for (const k of ['backingMm', 'detailMm', 'draftDeg', 'filletMm'] as const) if (n.settings[k] === from[k] && !(k in patch)) next = { ...next, [k]: to[k] };
+    }
+    const err = validateStampSettings(next);
+    if (err) throw new Error(err);
+    store.transact(`Edit ${n.name}`, (d) => {
+      const dn = d.nodes[id];
+      if (dn && dn.kind === 'stamp') dn.settings = next;
+    }, coalesceKey ? { coalesceKey } : {});
+  },
+
+  setCutterSettings(store: DocumentStore, id: NodeId, patch: Partial<CutterSettings>, coalesceKey?: string): void {
+    const n = store.project.nodes[id];
+    if (!n || n.kind !== 'cutter') throw new Error('Not a cutter');
+    assertEditable(store.project, [id]);
+    const next = { ...n.settings, ...patch };
+    const err = validateCutterSettings(next);
+    if (err) throw new Error(err);
+    store.transact(`Edit ${n.name}`, (d) => {
+      const dn = d.nodes[id];
+      if (dn && dn.kind === 'cutter') dn.settings = next;
+    }, coalesceKey ? { coalesceKey } : {});
+  },
+
+  setHandleSettings(store: DocumentStore, id: NodeId, patch: Partial<HandleSettings>, coalesceKey?: string): void {
+    const n = store.project.nodes[id];
+    if (!n || n.kind !== 'handle') throw new Error('Not a handle');
+    assertEditable(store.project, [id]);
+    const next = { ...n.settings, ...patch };
+    const err = validateHandleSettings(next);
+    if (err) throw new Error(err);
+    store.transact(`Edit ${n.name}`, (d) => {
+      const dn = d.nodes[id];
+      if (dn && dn.kind === 'handle') dn.settings = next;
+    }, coalesceKey ? { coalesceKey } : {});
+  },
+
   /** Change a profile's extrusion height. */
   setProfileHeight(store: DocumentStore, id: NodeId, height: number, coalesceKey?: string): void {
     const n = store.project.nodes[id];
@@ -218,6 +334,27 @@ export const commands = {
       });
       return;
     }
+    if (n && n.kind === 'stamp') {
+      assertEditable(store.project, [id]);
+      const f = factors.map((x) => Math.abs(x)) as Vec3;
+      if (f[2] !== 1 && f[0] === 1 && f[1] === 1) throw new Error('A stamp\'s height comes from its backing and detail settings. Change them in the inspector.');
+      if (f[0] === 1 && f[1] === 1) return;
+      // Scale detail and silhouette about the same centre (the silhouette's), so they stay aligned.
+      const b = profileBounds(n.artwork.silhouette, 1);
+      const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2;
+      const m = (q: [number, number]): [number, number] => [cx + (q[0] - cx) * f[0], cy + (q[1] - cy) * f[1]];
+      const sc = (rs: ProfileRegion[]) => rs.map((g) => ({ outer: g.outer.map(m), holes: g.holes.map((h) => h.map(m)) }));
+      const artwork: StampArtwork = { ...n.artwork, detail: sc(n.artwork.detail), silhouette: sc(n.artwork.silhouette) };
+      const err = validateStampArtwork(artwork);
+      if (err) throw new Error(err);
+      store.transact(`Resize ${n.name}`, (d) => {
+        const dn = d.nodes[id];
+        if (dn && dn.kind === 'stamp') dn.artwork = artwork;
+      });
+      return;
+    }
+    if (n && (n.kind === 'cutter' || n.kind === 'handle'))
+      throw new Error(n.kind === 'cutter' ? 'A cutter follows its stamp: resize the stamp instead.' : 'Change the handle\'s sizes in the inspector.');
     if (!n || n.kind !== 'primitive') throw new Error('Only primitives and outlines can be resized in this version');
     const next = primitiveDefs[n.primitive].resize(n.params, factors);
     // Only recomputed values lose float noise; untouched parameters are kept bit for bit.
@@ -613,3 +750,7 @@ export function topLevelSelection(project: Project, ids: readonly NodeId[]): Nod
 }
 
 export { childrenOf };
+
+function copyRegions(rs: readonly ProfileRegion[]): ProfileRegion[] {
+  return rs.map((g) => ({ outer: g.outer.map((q) => [q[0], q[1]]), holes: g.holes.map((h) => h.map((q) => [q[0], q[1]])) }));
+}

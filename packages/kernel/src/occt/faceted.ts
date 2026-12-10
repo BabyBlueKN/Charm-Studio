@@ -35,7 +35,7 @@ export function buildPolySolid(faces: PolyFace[]): Shape3D {
       const pnt = new oc.gp_Pnt(p[0], p[1], p[2]);
       const mk = new oc.BRepBuilderAPI_MakeVertex(pnt);
       v = mk.Vertex();
-      owned.push(pnt, mk);
+      owned.push(pnt, mk, v as { delete(): void });
       vertices.set(k, v);
     }
     return v;
@@ -49,17 +49,23 @@ export function buildPolySolid(faces: PolyFace[]): Shape3D {
     if (!e) {
       const mk = forward ? new oc.BRepBuilderAPI_MakeEdge(vertex(a) as never, vertex(b) as never) : new oc.BRepBuilderAPI_MakeEdge(vertex(b) as never, vertex(a) as never);
       e = mk.Edge() as never;
-      owned.push(mk);
+      owned.push(mk, e as unknown as { delete(): void });
       edges.set(k, e);
     }
-    return forward ? e : oc.TopoDS.Edge(e!.Reversed() as never);
+    if (forward) return e;
+    const r = e!.Reversed() as { delete(): void };
+    const re = oc.TopoDS.Edge(r as never);
+    owned.push(r, re);
+    return re;
   };
   const wire = (pts: P3[]) => {
     const mk = new oc.BRepBuilderAPI_MakeWire();
     owned.push(mk);
     for (let i = 0; i < pts.length; i++) mk.Add(edge(pts[i]!, pts[(i + 1) % pts.length]!) as never);
     if (!mk.IsDone()) throw new Error('A face boundary does not form a closed loop.');
-    return mk.Wire();
+    const w = mk.Wire();
+    owned.push(w);
+    return w;
   };
   /** Plane through the polygon with its normal along the polygon's counter-clockwise side (Newell). */
   const plane = (pts: P3[]) => {
@@ -86,7 +92,9 @@ export function buildPolySolid(faces: PolyFace[]): Shape3D {
       owned.push(mk);
       for (const h of holes) mk.Add(wire(h));
       if (!mk.IsDone()) throw new Error('A planar face could not be built.');
-      builder.Add(shell, mk.Face());
+      const f = mk.Face();
+      owned.push(f);
+      builder.Add(shell, f);
     };
     for (const f of faces) planar(f.outer, f.holes);
     shell.Closed(true);
@@ -96,6 +104,7 @@ export function buildPolySolid(faces: PolyFace[]): Shape3D {
     builder.Add(solid, shell);
     return cast(solid) as Shape3D;
   } finally {
+    // Every wrapper made here is freed; the solid holds its own references to the shared topology.
     for (const o of owned) {
       try {
         o.delete();

@@ -71,7 +71,44 @@ def main() -> None:
         manifest.write_text(json.dumps({"cases": cases[:1]}), encoding="utf-8")
         passing = subprocess.run(command)
         require(passing.returncode == 0, f"Closed-only manifest should exit 0, got {passing.returncode}")
-    print("Self-test passed: closed cube accepted, open cube rejected, exit codes verified.")
+
+        # Size check: the right bounding-box size passes, a wrong one fails; null skips an axis.
+        sized = [
+            {"name": "Size right", "file": "closed.stl", "kind": "stl", "expect": {"size": [20, None, 20]}},
+            {"name": "Size wrong", "file": "closed.stl", "kind": "stl", "expect": {"size": [20, 20, 20.05]}},
+        ]
+        manifest.write_text(json.dumps({"cases": sized}), encoding="utf-8")
+        subprocess.run(command)
+        right, wrong = json.loads(report.read_text(encoding="utf-8"))["cases"]
+        require(right["status"] == "passed", str(right))
+        require(wrong["status"] == "failed" and not wrong["checks"]["size"]["passed"], str(wrong))
+
+        # Sections (STEP, FreeCAD): a box FreeCAD makes itself, 20 x 10 x 5 mm.
+        sys.path.insert(0, str(VALIDATOR.parent))
+        from validate import find_freecad  # noqa: E402
+
+        freecad = find_freecad()
+        if freecad is None:
+            print("FreeCAD not installed: section checks not exercised.")
+        else:
+            box = directory / "box.step"
+            maker = directory / "make_box.py"
+            maker.write_text(f"import Part\nPart.makeBox(20, 10, 5).exportStep({ascii(str(box))})\n", encoding="utf-8")
+            subprocess.run([str(freecad), str(maker)], cwd=directory, capture_output=True, timeout=300)
+            require(box.is_file(), "FreeCAD did not write the self-test STEP box")
+            sections = [
+                {"name": "Sections right", "file": "box.step", "kind": "step", "expect": {"size": [20, 10, 5], "sections": [
+                    {"z": 2.5, "wires": [[20, 10]]}, {"z": 5.01, "wires": []}]}},
+                {"name": "Sections wrong size", "file": "box.step", "kind": "step", "expect": {"sections": [{"z": 2.5, "wires": [[20, 10.05]]}]}},
+                {"name": "Sections wrong count", "file": "box.step", "kind": "step", "expect": {"sections": [{"z": 2.5, "wires": [[20, 10], [5, 5]]}]}},
+            ]
+            manifest.write_text(json.dumps({"cases": sections}), encoding="utf-8")
+            subprocess.run(command)
+            ok, bad_size, bad_count = json.loads(report.read_text(encoding="utf-8"))["cases"]
+            require(ok["status"] == "passed", str(ok))
+            require(bad_size["status"] == "failed", str(bad_size))
+            require(bad_count["status"] == "failed", str(bad_count))
+    print("Self-test passed: closed cube accepted, open cube rejected, size and section checks verified, exit codes verified.")
 
 
 if __name__ == "__main__":

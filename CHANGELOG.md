@@ -2,6 +2,26 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [0.3.0] Phase 3: stamps, cutter and handle (2026-12-10)
+
+### Added
+- Debossing stamp (4.0 mm backing + 3.0 mm raised detail = 7.0 mm): the raised tops are the artwork exactly; walls drafted 3° per side outward toward the base (1 mm top → 1.31445 mm base) with an automatic root fillet. Where a detail lacks room for the full flare, its walls are made steeper (never touching neighbours) and this is reported.
+- Embossing stamp (6.5 mm backing, 3.0 mm engravings, 3° draft, floor fillet): the remaining thickness above the handle recess is measured (1.9 mm by default) and settings that leave less than the minimum (1.2 mm) are refused with the reason.
+- Handle recess 15.5 × 15.5 × 1.6 mm, placed automatically near the pressing centre (not the bounding-box centre), with a manual position that warns when it does not fit.
+- Detachable handle: 15 × 15 × 1.5 mm base and an editable knob (stem, 45° flare, grip, rounded top) that prints without supports.
+- Silhouette cookie cutter around the stamp: 1.0 mm clearance per side (never less), 20 mm tall, 1.0 mm cutting edge, 3.0 mm wall at the 3 mm lip height, 7.0 mm lip with flange and fillet; outside taper only, vertical inner wall. Thick blade tops in tight inside corners are reported.
+- "Add cookie set" in the import screen (debossing, embossing, or a plain outline as before), inspector sections for stamp, cutter and handle, issues shown on each part, and a cutter cross-section view.
+- Project schema 3 (stamp, cutter and handle nodes) with a migration from schema 2.
+- `npm run validate`: FreeCAD cross-section and size checks; 12 new STEP/STL cases measure every Phase 3 default on exported files.
+- earcut 3.2.4 (ISC) for display meshes of planar faces.
+
+### Fixed during Phase 3
+- The browser's OCCT build crashed ("memory access out of bounds") when meshing the teddy cutter: wrappers for every vertex, edge, wire and face were never freed, and offset contours had sub-micron edges. All wrappers are freed, points closer than 0.1 µm are merged, and contours are simplified within 1 µm (cutter 57,909 → 13,585 faces). Regression test: `cookie-eval.test.ts`.
+- Rebuilding a teddy cookie set took 12.9 s in the browser: display meshes and volumes of faceted parts now come straight from their planar faces (exact), 6.1 s now.
+- Sewing thousands of faces took 20 s: solids are built as one shell with shared edges (1.4 s).
+- The cutter clearance measured 0.99997 mm (arc chords and grid rounding): the inner wall is offset by a further 0.005 mm, so it is never below 1.0.
+- The cookie end-to-end test could read results from before an edit reached the document.
+
 ## [0.2.0] Phase 2: image, SVG and contour engine (2026-12-10)
 
 ### Added

@@ -10,15 +10,14 @@
         "./browser": "./src/browser.ts"
     },
     "dependencies": {
+        "@webcad/contours": "*",
         "@webcad/core": "*",
         "@webcad/defaults": "*",
         "@webcad/document": "*",
         "@webcad/io": "*",
         "comlink": "^4.4.2",
+        "earcut": "^3.2.4",
         "replicad": "^1.2.2",
         "replicad-opencascadejs": "^1.2.1"
-    },
-    "devDependencies": {
-        "@webcad/contours": "*"
     }
 }

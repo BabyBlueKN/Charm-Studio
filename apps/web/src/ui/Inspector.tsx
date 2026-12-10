@@ -4,6 +4,7 @@ import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
+import { CutterSection, HandleSection, Issues, StampSection } from './CookieInspector';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -75,7 +76,17 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
   return (
     <section className="panel inspector" aria-label="Properties">
       <h2 className="panel-title">
-        {n.kind === 'primitive' ? primitiveDefs[n.primitive].label : n.kind === 'profile' ? 'Imported outline' : n.op === 'intersect' ? 'Intersection group' : 'Group'}
+        {n.kind === 'primitive'
+          ? primitiveDefs[n.primitive].label
+          : n.kind === 'profile'
+            ? 'Imported outline'
+            : n.kind === 'stamp'
+              ? n.settings.mode === 'emboss' ? 'Embossing stamp' : 'Debossing stamp'
+              : n.kind === 'cutter'
+                ? 'Cookie cutter'
+                : n.kind === 'handle'
+                  ? 'Stamp handle'
+                  : n.op === 'intersect' ? 'Intersection group' : 'Group'}
         {locked && <span className="tag">{n.locked ? 'locked' : 'locked by group'}</span>}
       </h2>
       <label className="field">
@@ -98,7 +109,11 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         <button type="button" role="radio" aria-checked={n.role === 'hole'} className={n.role === 'hole' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'hole'))}>Hole</button>
       </div>
 
-      {result?.error && <div className="alert alert-error">{result.error}</div>}
+      {result?.error && !result.issues?.length && <div className="alert alert-error">{result.error}</div>}
+      <Issues result={result} />
+      {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} />}
+      {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} />}
+      {n.kind === 'handle' && <HandleSection n={n} locked={locked} />}
 
       {n.kind === 'primitive' && (
         <fieldset className="section">

@@ -3,6 +3,50 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## Phase 3 (2026-12-10)
+
+### Automated tests
+- `npm test`: 19 files, 201 tests passed. New: draft (4: includes the 1 mm → 1.31445 mm regression), stamp (12: deboss and emboss defaults, non-default sizes, recess placement and "no room", 1.9 mm remaining, too-thin refusal, teddy deboss and emboss valid, display mesh area and volume equal to the B-rep), cutter (6: every default measured on sections), handle (3), cookie set through the evaluator rebuilt three times with meshing (1), document schema 3 and cookie commands (6).
+- `npm run test:e2e` (Edge): 17 passed. New `cookie.spec.ts`: teddy SVG → stamp 7 mm, cutter 20 mm (clearance 1.0–1.01), handle, no overlaps; emboss 6.5 mm with ≥ 1.9 mm remaining; 5.5 mm backing refused with "1.2 mm" shown; undo; cutter section view and height edit to 15 mm. 10 consecutive passes after the race fix (one failure in 12 runs before it, message not captured).
+- `npm run typecheck`: clean. (There is no lint script.)
+
+### Independent validation (`npm run validate`: FreeCAD 26.3 sections and solids, trimesh STL)
+45/45 passed (12 new). Expected values are closed-form formulas in the generator, not kernel output. Sizes are bounding boxes of the contours in a horizontal section of the exported STEP solid.
+
+| Case | Measured in FreeCAD |
+|---|---|
+| Debossing stamp, 1 × 30 mm strip | total height 7.0; top 1.00052 at z = 6.995 (formula 1.00052); base 1.31392 at z = 4.005 (formula 1.31392, i.e. 1.31445 at z = 4); backing top at 4.0; recess 15.5 × 15.5 from 0 to 1.6; volume within 3.3e-5 of the formula; valid, 1 solid |
+| Cutter around that stamp | inner wall the same size at z = 0.5, 3, 10, 19.995 (vertical); clearance 1.005 per side; edge 1.0 at the top; wall 3.0 at 3 mm; taper 2.176 at 10 mm (formula 2.176); lip 7.0; height 20.0 |
+| Handle | base 15 × 15, 1.5 thick; stem 10; grip 24; height 26.5 |
+| Embossing stamp, 20 mm square | height 6.5; engraving opening 20.3139 (3° draft), floor 20.0005 = artwork at 3.5; depth 3.0; recess 1.6 deep; 1.9 mm between them; volume within 2.8e-5 |
+| Teddy stamp / cutter (defaults) | valid closed single solids, 7.0 and 20.0 mm tall; STL watertight, consistent winding, no degenerate triangles |
+
+Validator self-test extended: a wrong size, a wrong section size and a wrong contour count are each rejected (FreeCAD-made box).
+
+### Performance
+| Measure | Result |
+|---|---|
+| Edge, add the teddy cookie set (stamp 25.7k faces, cutter 13.6k, handle) until all results are shown | 6061, 9269, 6800, 6519, 6060, 6238, 6096, 5856, 5723, 8160 ms (median 6.2 s); 12.9 s before the face-mesh change |
+| Node, evaluator: whole set 5.6 s; cutter-only edit 1.4 s | |
+| Node, stamp: compose 1.2 s, OCCT build 2.7 s; cutter: compose 0.25 s, build 1.6 s | |
+| UI thread | geometry runs in the kernel worker; no new UI-thread work |
+
+### Manual checks (self-review, not independent)
+- Screenshots `apps/web/test-results/cookie-stamp.png` and `cookie-cutter.png`: the three parts side by side, the stamp's reduced-draft note, the cutter's tight-corner note and cross-section.
+
+### Known limitations
+- Rebuilding a teddy set takes about 6 s and any stamp edit rebuilds its cutter; no incremental rebuild.
+- The cutter follows the outer outline only; inner cutters for holes in the design are not made yet (reported on the cutter).
+- In tight inside corners the cutting edge is thicker than 1.0 mm (reported); the inner wall is never changed.
+- The root fillet uses one radius; where room is short the whole flare is scaled (walls steeper, reported), not just the fillet.
+- The backing is not enlarged to make room for the recess; when the recess cannot fit it is left out with a warning.
+- Embossing stamps print engraved face up with the recess bridged on the plate side; slicer evidence for this choice comes with the Bambu Studio work in Phase 7.
+- Contour simplification (1 µm) moves the blade's outer faces by up to 0.001 mm (measured edge 0.9992 mm in a kernel test), inside the ±0.01 mm tolerance.
+- Exports of faceted parts still go through OCCT tessellation; the earlier OCCT crash was traced to leaked wrappers and sub-micron edges, both fixed, but very large designs have not been tested.
+
+### Code review (self-review by Claude, not independent)
+Checked: face-id use of the new display mesh (nothing depends on OCCT face order; comment corrected), volume of multi-solid parts (sum over all faces), memory release in the faceted builder, leftover debug code. Found and fixed: the end-to-end test could read results from before an edit reached the document (intermittent failure), and its clearance bound did not match the new 0.005 mm offset.
+
 ## Phase 2 (2026-12-10)
 
 ### Automated tests

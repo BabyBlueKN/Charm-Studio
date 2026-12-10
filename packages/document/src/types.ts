@@ -1,5 +1,6 @@
 import type { Vec3 } from '@webcad/core';
 import type { ProfileRegion, ProfileSource } from './profile';
+import type { CutterSettings, HandleSettings, StampArtwork, StampSettings } from './stamp';
 
 export type NodeId = string;
 
@@ -63,7 +64,28 @@ export interface ProfileNode extends NodeBase {
   source: ProfileSource | null;
 }
 
-export type SceneNode = PrimitiveNode | GroupNode | ProfileNode;
+/** A cookie stamp made from artwork (debossing or embossing), in print orientation. */
+export interface StampNode extends NodeBase {
+  kind: 'stamp';
+  artwork: StampArtwork;
+  settings: StampSettings;
+}
+
+/** Silhouette cutter fitted around a stamp; its geometry follows that stamp's outline. */
+export interface CutterNode extends NodeBase {
+  kind: 'cutter';
+  /** The stamp it fits. null (or a deleted stamp) leaves the cutter without geometry. */
+  stampId: NodeId | null;
+  settings: CutterSettings;
+}
+
+/** Detachable stamp handle: square mounting base and an editable knob body. */
+export interface HandleNode extends NodeBase {
+  kind: 'handle';
+  settings: HandleSettings;
+}
+
+export type SceneNode = PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode;
 
 /** A user workplane: origin + orthonormal frame. null means the build plate (XY at Z=0). */
 export interface Workplane {

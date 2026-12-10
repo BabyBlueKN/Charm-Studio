@@ -38,6 +38,10 @@ export interface NodeResult {
   /** Exact volume, mm^3. */
   volume: number | null;
   error?: string;
+  /** Warnings and notes from building (cookie-set parts). */
+  issues?: { severity: 'info' | 'warning' | 'error'; code: string; message: string }[];
+  /** Measured values for display: sizes, clearance, remaining thickness, recess pose. */
+  info?: Record<string, number>;
 }
 
 export interface EvalResponse {

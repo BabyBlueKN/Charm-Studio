@@ -324,6 +324,21 @@ export function commitGizmo(r: GizmoResult): void {
       run('Resize', () => commands.resize(docStore, id, factors));
       return;
     }
+    if (n.kind === 'cutter') return toast('A cutter follows its stamp: resize the stamp instead', 'warning');
+    if (n.kind === 'handle') return toast('Change the handle sizes in the properties panel', 'warning');
+    if (n.kind === 'stamp') {
+      // The artwork scales in XY with its proportions; heights come from the stamp settings.
+      const fs = profileSize(n.artwork.silhouette, 1);
+      const dragged = [0, 1].filter((i) => Math.abs(Math.abs(r.scale[i]!) - 1) > 1e-9);
+      if (dragged.length === 0) return toast("A stamp's height comes from its backing and detail settings", 'warning');
+      const i = dragged[0]!;
+      const target = Math.abs(fs[i]! * r.scale[i]!);
+      const snapped = snapEnabled ? Math.max(snapMm, Math.round(target / snapMm) * snapMm) : target;
+      const f = snapped / fs[i]!;
+      if (f === 1) return;
+      run('Resize', () => commands.resize(docStore, id, [f, f, 1]));
+      return;
+    }
     const def = primitiveDefs[n.primitive];
     const size = def.size(n.params);
     // Only the axes the user dragged are snapped; untouched dimensions are kept exactly.

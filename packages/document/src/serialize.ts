@@ -1,6 +1,7 @@
 import { CadError } from '@webcad/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
+import { validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION } from './project';
 import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
 
@@ -101,6 +102,8 @@ export const migrations: Record<number, Migration> = {
   },
   // Schema 2 only adds a node kind; existing schema-1 content is unchanged.
   1: (raw) => ({ ...raw, schemaVersion: 2 }),
+  // New node kinds only; existing nodes are unchanged.
+  2: (raw) => ({ ...raw, schemaVersion: 3 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -148,6 +151,16 @@ export function validateProject(raw: unknown): Project {
       if (err) fail(`node ${id}: ${err}`);
       const src = n.source;
       if (src !== null && !(isObj(src) && (src.kind === 'png' || src.kind === 'svg') && isStr(src.fileName, 260))) fail(`node ${id} source invalid`);
+    } else if (n.kind === 'stamp') {
+      const err = validateStampArtwork(n.artwork) ?? validateStampSettings(n.settings);
+      if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'cutter') {
+      if (n.stampId !== null && !isStr(n.stampId, 100)) fail(`node ${id} stamp reference invalid`);
+      const err = validateCutterSettings(n.settings);
+      if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'handle') {
+      const err = validateHandleSettings(n.settings);
+      if (err) fail(`node ${id}: ${err}`);
     } else if (n.kind === 'group') {
       if (n.op !== 'union' && n.op !== 'intersect') fail(`group ${id} op invalid`);
       if (!Array.isArray(n.childIds) || !n.childIds.every((c) => isStr(c, 100) && c in nodes)) fail(`group ${id} children invalid`);

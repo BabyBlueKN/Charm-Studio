@@ -202,3 +202,32 @@ describe('embossing stamp from real artwork', () => {
     expect(bb[1][2] - bb[0][2]).toBeCloseTo(6.5, 9);
   }, 300000);
 });
+
+describe('display mesh and volume from the faces', () => {
+  it('polygon volume equals the OCCT volume; the mesh covers every face', async () => {
+    const { polyMesh, polyVolume } = await import('../src/occt/meshFaces');
+    const r = debossStamp(art, [{ outer: frame.outer, holes: [] }], params());
+    const faces = r.solids[0]!.faces;
+    const s = buildPolySolid(faces);
+    expect(polyVolume(faces)).toBeCloseTo(measureVolume(s), 6);
+    const m = polyMesh(faces);
+    expect(m.faceGroups.length / 3).toBe(faces.length);
+    expect(m.faceGroups.length / 3).toBe(s.faces.length);
+    // Mesh area equals the B-rep surface area (planar faces: no deflection).
+    let area = 0;
+    for (let t = 0; t < m.indices.length; t += 3) {
+      const [a, b, c] = [m.indices[t]!, m.indices[t + 1]!, m.indices[t + 2]!].map((i) => [m.positions[i * 3]!, m.positions[i * 3 + 1]!, m.positions[i * 3 + 2]!]);
+      const u = [b![0]! - a![0]!, b![1]! - a![1]!, b![2]! - a![2]!], v = [c![0]! - a![0]!, c![1]! - a![1]!, c![2]! - a![2]!];
+      area += Math.hypot(u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!) / 2;
+    }
+    const { measureArea } = await import('replicad');
+    expect(area).toBeCloseTo(measureArea(s), 2);
+    // Outward triangles: the signed volume from the mesh matches too.
+    let sv = 0;
+    for (let t = 0; t < m.indices.length; t += 3) {
+      const [a, b, c] = [m.indices[t]!, m.indices[t + 1]!, m.indices[t + 2]!].map((i) => [m.positions[i * 3]!, m.positions[i * 3 + 1]!, m.positions[i * 3 + 2]!]);
+      sv += (a![0]! * (b![1]! * c![2]! - b![2]! * c![1]!) - a![1]! * (b![0]! * c![2]! - b![2]! * c![0]!) + a![2]! * (b![0]! * c![1]! - b![1]! * c![0]!)) / 6;
+    }
+    expect(sv).toBeCloseTo(measureVolume(s), 1);
+  });
+});

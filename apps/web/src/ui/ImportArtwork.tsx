@@ -16,6 +16,8 @@ import { fmt } from './expr';
 
 type View = 'before' | 'after' | 'both';
 type Use = 'detail' | 'silhouette';
+/** What the artwork becomes: a cookie set (stamp + cutter + handle) or a plain extruded outline. */
+type Create = 'deboss' | 'emboss' | 'outline';
 
 interface Settings {
   background: ContourOptions['background'];
@@ -34,6 +36,7 @@ interface Settings {
   extraOutlineMm: number;
   extrudeMm: number;
   use: Use;
+  create: Create;
 }
 
 function initialSettings(): Settings {
@@ -55,6 +58,7 @@ function initialSettings(): Settings {
     extraOutlineMm: 0,
     extrudeMm: stampDefaults.debossing.detailHeightMm,
     use: 'detail',
+    create: 'deboss',
   };
 }
 
@@ -230,18 +234,27 @@ function ImportArtworkBody() {
     if (!result || !file || !regions.length) return;
     try {
       const name = file.name.replace(/\.[^.]+$/, '') || 'Artwork';
+      const source = { kind: loaded!.kind, fileName: file.name.slice(0, 260) };
+      if (s.create !== 'outline') {
+        const ids = commands.addCookieSet(docStore, { name, mode: s.create, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
+        close();
+        A.setSelection([ids.stampId]);
+        await kernel.whenIdle();
+        A.fitAll();
+        return;
+      }
       const id = commands.addProfile(docStore, {
         name: s.use === 'silhouette' ? `${name} outline` : name,
         regions,
         height: s.extrudeMm,
-        source: { kind: loaded!.kind, fileName: file.name.slice(0, 260) },
+        source,
       });
       close();
       A.setSelection([id]);
       await kernel.whenIdle();
       A.fitAll();
     } catch (e) {
-      toast(`Add outline: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      toast(`Add ${s.create === 'outline' ? 'outline' : 'cookie set'}: ${e instanceof Error ? e.message : String(e)}`, 'error');
     }
   };
 
@@ -409,7 +422,27 @@ function ImportArtworkBody() {
                     <NumberField label="Height" value={s.heightMm} unit="mm" min={1} max={2000} step={1} onCommit={(v) => set('heightMm', v)} />
                   </div>
                 )}
-                <NumberField label="Extrude" value={s.extrudeMm} unit="mm" min={0.1} max={1000} step={0.5} testId="import-extrude" onCommit={(v) => set('extrudeMm', v)} />
+              </fieldset>
+              <fieldset className="section">
+                <legend>Create</legend>
+                <label className="field">
+                  <span className="field-label">Make</span>
+                  <select value={s.create} onChange={(e) => set('create', e.target.value as Create)} data-testid="import-create">
+                    <option value="deboss">Cookie set: debossing stamp</option>
+                    <option value="emboss">Cookie set: embossing stamp</option>
+                    <option value="outline">Flat outline (extrusion)</option>
+                  </select>
+                </label>
+                {s.create === 'outline' ? (
+                  <NumberField label="Extrude" value={s.extrudeMm} unit="mm" min={0.1} max={1000} step={0.5} testId="import-extrude" onCommit={(v) => set('extrudeMm', v)} />
+                ) : (
+                  <p className="hint">
+                    {s.create === 'deboss'
+                      ? `A stamp with the artwork raised ${stampDefaults.debossing.detailHeightMm} mm on a ${stampDefaults.debossing.backingThicknessMm} mm backing`
+                      : `A ${stampDefaults.embossing.backingThicknessMm} mm stamp with the artwork engraved ${stampDefaults.embossing.engravingDepthMm} mm deep`}
+                    , a cutter that fits around it, and a handle. Every size can be changed after adding.
+                  </p>
+                )}
               </fieldset>
               <fieldset className="section">
                 <legend>Printability</legend>
@@ -428,7 +461,7 @@ function ImportArtworkBody() {
         <div className="modal-actions">
           <button type="button" className="btn" onClick={close}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={!result || busy || blocking || regions.length === 0} onClick={() => void add()} data-testid="import-add">
-            Add to scene
+            {s.create === 'outline' ? 'Add to scene' : 'Add cookie set'}
           </button>
         </div>
       </div>

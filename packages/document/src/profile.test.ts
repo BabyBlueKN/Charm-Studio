@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commands, createProject, DocumentStore, parseProject, serializeProject, profileSize, type ProfileRegion } from './index';
+import { CURRENT_SCHEMA_VERSION, commands, createProject, DocumentStore, parseProject, serializeProject, profileSize, type ProfileRegion } from './index';
 
 const square = (h = 10): ProfileRegion[] => [{ outer: [[-h, -h], [h, -h], [h, h], [-h, h]], holes: [[[-2, -2], [-2, 2], [2, 2], [2, -2]]] }];
 
@@ -59,14 +59,14 @@ describe('outline (profile) nodes', () => {
     expect(p).toEqual(s.project);
   });
 
-  it('migrates a schema-1 file to schema 2 unchanged', () => {
+  it('migrates a schema-1 file to the current schema unchanged', () => {
     const s = new DocumentStore(createProject());
     commands.addPrimitive(s, 'box', { params: { width: 12.5, depth: 3, height: 4 } });
     const v1 = JSON.parse(serializeProject(s.project));
     v1.schemaVersion = 1;
     v1.project.schemaVersion = 1;
     const p = parseProject(JSON.stringify(v1));
-    expect(p.schemaVersion).toBe(2);
+    expect(p.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect({ ...p, schemaVersion: 1 }).toEqual({ ...s.project, schemaVersion: 1 });
   });
 

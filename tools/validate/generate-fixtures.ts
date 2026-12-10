@@ -7,10 +7,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commands, createProject, DocumentStore, type NodeId } from '@webcad/document';
+import { commands, createProject, defaultStampSettings, DocumentStore, type NodeId, type StampMode } from '@webcad/document';
 import { Evaluator, initOCCT } from '@webcad/kernel';
 import { writeBinaryStl } from '@webcad/io';
-import { defaultContourOptions, importSvgArtwork, thicken, traceRaster, type Region } from '@webcad/contours';
+import { defaultContourOptions, importSvgArtwork, rect, thicken, traceRaster, type Region } from '@webcad/contours';
 import { readFileSync } from 'node:fs';
 import { decodePng } from '../../packages/contours/test/png';
 
@@ -177,6 +177,109 @@ await fixture(
   const fromContour = { file: 'teddy_svg_thickened.json', height: 3 };
   cases.push({ name: 'teddy outline h3 (STL)', file: 'teddy_outline_h3.stl', kind: 'stl', expect: { fromContour, boundsTol: 0.01, volumeRelTol: 1e-5, watertight: true, bodies: thick.regions.length } });
   cases.push({ name: 'teddy outline h3 (STEP)', file: 'teddy_outline_h3.step', kind: 'step', expect: { fromContour, boundsTol: 0.01, volumeRelTol: 1e-5, bodies: thick.regions.length } });
+}
+
+// ---- Phase 3: cookie sets. Simple artwork (a strip, a square) so every default has a closed-form
+// expected value; FreeCAD measures horizontal sections of the exported exact solids.
+{
+  const t3 = Math.tan((3 * PI) / 180);
+  async function exportPart(file: string, s: DocumentStore, id: NodeId, step: Record<string, unknown>, stl: Record<string, unknown>) {
+    const p = s.project;
+    const r = await ev.evaluate({ generation: Date.now(), nodes: p.nodes, rootIds: p.rootIds, quality: 'quality', knownMeshKeys: [] });
+    const res = r.results.find((x) => x.id === id);
+    if (!res || res.error) throw new Error(`${file}: ${res?.error ?? 'no result'}`);
+    writeFileSync(join(outDir, `${file}.stl`), writeBinaryStl(await ev.exportMeshes({ nodes: p.nodes, rootIds: p.rootIds, only: [id] })));
+    writeFileSync(join(outDir, `${file}.step`), await ev.exportStep({ nodes: p.nodes, rootIds: p.rootIds, only: [id] }));
+    cases.push({ name: `${file} (STL)`, file: `${file}.stl`, kind: 'stl', expect: { watertight: true, bodies: 1, ...stl } });
+    cases.push({ name: `${file} (STEP)`, file: `${file}.step`, kind: 'step', expect: { bodies: 1, ...step } });
+  }
+  function cookieSet(mode: StampMode, detail: Region[], silhouette: Region[]) {
+    const s = new DocumentStore(createProject(mode));
+    const ids = commands.addCookieSet(s, { name: mode, mode, artwork: { detail, silhouette, source: null } });
+    // No root fillet, so the wall is a pure 3° draft; recess centred so its position is known.
+    commands.setStampSettings(s, ids.stampId, { filletMm: 0, recess: { ...defaultStampSettings(mode).recess, manual: { x: 0, y: 0, angleDeg: 0 } } });
+    return { s, ids };
+  }
+  const recessVol = 15.5 * 15.5 * 1.6;
+
+  // Debossing: a 1 mm × 30 mm strip on a 30 × 40 silhouette. Raised top 1.0 mm, base 1 + 2·3·tan 3°.
+  {
+    const { s, ids } = cookieSet('deboss', [rect(-0.5, -15, 0.5, 15)], [rect(-15, -20, 15, 20)]);
+    const r = 3 * t3 + 2; // backing edge: full draft travel + 2 mm backing clearance
+    const W = 30 + 2 * r, L = 40 + 2 * r;
+    const backingArea = 30 * 40 + 2 * 70 * r + PI * r * r;
+    const detailVol = 90 + 62 * t3 * 4.5 + PI * t3 * t3 * 9; // ∫ (A + P s + π s²) dz, s = (3 − z) tan 3°
+    const volume = 4 * backingArea - recessVol + detailVol;
+    const strip = (z: number) => [1 + 2 * (7 - z) * t3, 30 + 2 * (7 - z) * t3];
+    await exportPart('stamp_deboss_strip', s, ids.stampId, {
+      size: [W, L, 7], volume, volumeRelTol: 0.002,
+      sections: [
+        { z: 7.005, wires: [], label: 'nothing above 7.0 total' },
+        { z: 6.995, wires: [strip(6.995)], label: 'raised top 1.0 mm wide' },
+        { z: 4.005, wires: [strip(4.005)], label: 'raised base 1.31445 mm' },
+        { z: 3.995, wires: [[W, L]], label: 'backing top at 4.0' },
+        { z: 1.605, wires: [[W, L]], label: 'recess ceiling below 1.6' },
+        { z: 1.595, wires: [[W, L], [15.5, 15.5]], label: 'recess 15.5 × 15.5 × 1.6' },
+      ],
+    }, { size: [W, L, 7], volume, volumeRelTol: 0.002 });
+    // Cutter around this stamp: 1.0 mm clearance, 20 mm, 1.0 mm edge, 3.0 mm wall at 3 mm, 7.0 mm lip.
+    // Widths carry two sides, so the ±0.01 mm per-side tolerance is 0.02 on a width.
+    const I = [W + 2, L + 2];
+    const out = (z: number) => 1 + (20 - z) * (2 / 17);
+    const ring = (z: number) => [[I[0]! + 2 * out(z), I[1]! + 2 * out(z)], I];
+    await exportPart('cutter_deboss_strip', s, ids.cutterId!, {
+      size: [I[0]! + 14, I[1]! + 14, 20], sizeTol: 0.02,
+      sections: [
+        { z: 20.005, wires: [], label: 'height 20.0' },
+        { z: 19.995, wires: ring(19.995), tol: 0.02, label: 'cutting edge 1.0, clearance 1.0' },
+        { z: 10, wires: ring(10), tol: 0.02, label: 'outside taper only, inner wall vertical' },
+        { z: 3, wires: ring(3), tol: 0.02, label: 'wall 3.0 at 3 mm' },
+        { z: 0.5, wires: [[I[0]! + 14, I[1]! + 14], I], tol: 0.02, label: 'lip 4.0 beyond the 3.0 wall' },
+      ],
+    }, { size: [I[0]! + 14, I[1]! + 14, 20], sizeTol: 0.02 });
+    // Handle: 15 × 15 × 1.5 base, knob from the handle body defaults.
+    await exportPart('handle_default', s, ids.handleId!, {
+      size: [24, 24, 1.5 + 10 + 7 + 8],
+      sections: [
+        { z: 1.505, wires: [[10, 10]], label: 'base 1.5 thick, stem 10' },
+        { z: 0.75, wires: [[15, 15]], label: 'base 15 × 15' },
+        { z: 21, wires: [[24, 24]], label: 'grip 24' },
+      ],
+    }, { size: [24, 24, 26.5], sizeTol: 0.02 });
+  }
+
+  // Embossing: a 20 mm square engraved 3.0 mm into a 6.5 mm backing on a 40 × 40 silhouette; the
+  // recess sits under the engraving, so 6.5 − 3.0 − 1.6 = 1.9 mm remains.
+  {
+    const { s, ids } = cookieSet('emboss', [rect(-10, -10, 10, 10)], [rect(-20, -20, 20, 20)]);
+    const r = 3 * t3 + 2;
+    const W = 40 + 2 * r;
+    const backingArea = 40 * 40 + 2 * 80 * r + PI * r * r;
+    const pocketVol = 1200 + 80 * t3 * 4.5 + PI * t3 * t3 * 9; // floor exact, walls flare 3° going up
+    const volume = 6.5 * backingArea - recessVol - pocketVol;
+    const pocket = (z: number) => [20 + 2 * (z - 3.5) * t3, 20 + 2 * (z - 3.5) * t3];
+    await exportPart('stamp_emboss_square', s, ids.stampId, {
+      size: [W, W, 6.5], volume, volumeRelTol: 0.002,
+      sections: [
+        { z: 6.495, wires: [[W, W], pocket(6.495)], label: 'engraving opening, 3° draft' },
+        { z: 3.505, wires: [[W, W], pocket(3.505)], label: 'engraving floor = artwork' },
+        { z: 3.495, wires: [[W, W]], label: 'engraving depth 3.0' },
+        { z: 1.605, wires: [[W, W]], label: '1.9 mm remains above the recess' },
+        { z: 1.595, wires: [[W, W], [15.5, 15.5]], label: 'recess 1.6 deep' },
+      ],
+    }, { size: [W, W, 6.5], volume, volumeRelTol: 0.002 });
+  }
+
+  // The teddy cookie set (real artwork, defaults): valid closed solids at the default heights.
+  {
+    const o = defaultContourOptions();
+    const art = importSvgArtwork(readFileSync(join(fileURLToPath(new URL('../../', import.meta.url)), 'fixtures/artwork/teddy-bear.svg'), 'utf8'), o);
+    const thick = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
+    const s = new DocumentStore(createProject('teddy set'));
+    const ids = commands.addCookieSet(s, { name: 'Teddy', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
+    await exportPart('teddy_stamp', s, ids.stampId, { size: [null, null, 7] }, { size: [null, null, 7] });
+    await exportPart('teddy_cutter', s, ids.cutterId!, { size: [null, null, 20] }, { size: [null, null, 20] });
+  }
 }
 
 writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({ cases }, null, 2));

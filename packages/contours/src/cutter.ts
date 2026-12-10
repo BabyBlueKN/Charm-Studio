@@ -13,7 +13,7 @@
  * therefore the edge contour closed (rounded) by that travel: in tight inside corners the blade
  * top is thicker than the cutting edge. The inner cutting wall is never changed.
  */
-import { bounds, difference, offset, regionArea } from './clip';
+import { bounds, difference, offset, regionArea, simplify } from './clip';
 import { draftProfile, draftRegion } from './draft';
 import type { P3, PolyFace } from './stamp';
 import type { Issue, Region, Ring } from './types';
@@ -75,16 +75,17 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
 
   const holesDropped = stamp.some((g) => g.holes.length > 0);
   const outline = stamp.map((g) => ({ outer: g.outer, holes: [] }));
-  // Round corners are polygons whose chords sit up to the arc tolerance inside the true arc: offset
-  // by twice that (arc sag plus Clipper grid rounding), so the clearance is never less than asked
-  // and at most 0.004 mm more, inside the ±0.01 mm tolerance.
-  const sag = 0.002;
-  const inner = offset(outline, p.clearanceMm + 2 * sag, sag);
-  const edge = offset(inner, p.cuttingEdgeMm, 0.005);
+  // Round corners are polygons whose chords sit up to the arc tolerance inside the true arc, and
+  // simplifying (which keeps the face count practical) moves the outline by up to `eps`: offset by
+  // twice the sag plus eps, so the clearance is never less than asked and at most 0.007 mm more,
+  // inside the ±0.01 mm tolerance.
+  const sag = 0.002, eps = 0.001;
+  const inner = simplify(offset(outline, p.clearanceMm + 2 * sag + eps, sag), eps);
+  const edge = simplify(offset(inner, p.cuttingEdgeMm, 0.005), eps);
   // Closing by the outward travel: offsets up to that travel then never self-intersect.
   const R = sBase + 1e-3;
-  const outer = offset(offset(edge, R, 0.005), -R, 0.005);
-  const lip = offset(inner, lipWidth, 0.005);
+  const outer = simplify(offset(offset(edge, R, 0.005), -R, 0.005), eps);
+  const lip = simplify(offset(inner, lipWidth, 0.005), eps);
   const thickened = area(difference(outer, edge));
 
   const solids = inner.map((I) => {

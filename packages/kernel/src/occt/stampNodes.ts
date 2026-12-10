@@ -1,0 +1,85 @@
+/**
+ * Exact solids for cookie-set nodes (stamp, cutter, handle), with the issues and measurements
+ * the UI shows. Geometry comes from @webcad/contours (2D/3D face construction) and is turned into
+ * OCCT solids here.
+ */
+import { makeCompound, type Shape3D } from 'replicad';
+import { debossStamp, recessRing, silhouetteCutter, stampBacking, type Issue, type PolyFace, type StampParams } from '@webcad/contours';
+import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@webcad/document';
+import { buildPolySolid } from './faceted';
+import { buildHandle } from './handle';
+
+export interface NodeBuild {
+  shape: Shape3D;
+  /** The planar faces the solid was built from (all solids, in shell order): display mesh and exact volume come from these. */
+  faces?: PolyFace[];
+  issues: Issue[];
+  /** Measured values for display (mm, degrees, ratios). */
+  info: Record<string, number>;
+}
+
+/** Errors that make a part unsafe or unbuildable stop the build; the message lists them all. */
+export class BuildIssuesError extends Error {
+  constructor(public readonly issues: Issue[]) {
+    super(issues.filter((i) => i.severity === 'error').map((i) => i.message).join(' '));
+  }
+}
+
+export function stampParams(s: StampSettings): StampParams {
+  return {
+    mode: s.mode,
+    backingMm: s.backingMm,
+    detailMm: s.detailMm,
+    draftDeg: s.draftDeg,
+    filletMm: s.filletMm,
+    backingClearanceMm: s.backingClearanceMm,
+    mirror: s.mirror,
+    minFaceWallMm: s.minFaceWallMm,
+    minRemainingMm: s.minRemainingMm,
+    recess: s.recess.enabled ? { widthMm: s.recess.widthMm, lengthMm: s.recess.lengthMm, depthMm: s.recess.depthMm, marginMm: s.recess.marginMm } : null,
+    recessPose: s.recess.manual ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
+  };
+}
+
+const solidOf = (faceSets: { faces: Parameters<typeof buildPolySolid>[0] }[]): Shape3D => {
+  const solids = faceSets.map((f) => buildPolySolid(f.faces));
+  return solids.length === 1 ? solids[0]! : (makeCompound(solids) as unknown as Shape3D);
+};
+
+export function buildStampNode(n: StampNode): NodeBuild {
+  const r = debossStamp(n.artwork.detail, n.artwork.silhouette, stampParams(n.settings));
+  if (r.issues.some((i) => i.severity === 'error')) throw new BuildIssuesError(r.issues);
+  const info: Record<string, number> = {
+    widthMm: r.sizeMm.width,
+    depthMm: r.sizeMm.depth,
+    heightMm: r.sizeMm.height,
+    draftReduced: r.reducedDraft.length,
+  };
+  if (r.minRemainingMm !== undefined) info.minRemainingMm = r.minRemainingMm;
+  if (r.recess) {
+    info.recessX = r.recess.center[0];
+    info.recessY = r.recess.center[1];
+    info.recessAngleDeg = r.recess.angleDeg;
+    // Distance from the recess to the backing edge is at least the margin by construction.
+    const ring = recessRing(r.recess, n.settings.recess.widthMm, n.settings.recess.lengthMm);
+    info.recessWidthMm = Math.hypot(ring[1]![0] - ring[0]![0], ring[1]![1] - ring[0]![1]);
+  }
+  return { shape: solidOf(r.solids), faces: r.solids.flatMap((x) => x.faces), issues: r.issues, info };
+}
+
+export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>): NodeBuild {
+  const st = n.stampId ? nodes[n.stampId] : undefined;
+  if (!st || st.kind !== 'stamp') throw new Error('This cutter has no stamp to fit: its stamp was deleted.');
+  const backing = stampBacking(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings));
+  const r = silhouetteCutter(backing, n.settings);
+  return {
+    shape: solidOf(r.solids),
+    faces: r.solids.flatMap((x) => x.faces),
+    issues: r.issues,
+    info: { widthMm: r.sizeMm.width, depthMm: r.sizeMm.depth, heightMm: r.sizeMm.height, clearanceMm: r.clearanceMeasuredMm },
+  };
+}
+
+export function buildHandleNode(s: HandleSettings): NodeBuild {
+  return { shape: buildHandle(s), issues: [], info: {} };
+}

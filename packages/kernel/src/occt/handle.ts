@@ -5,25 +5,12 @@
  */
 import { draw, drawRectangle, type Shape3D } from 'replicad';
 
-export interface HandleParams {
-  baseWidthMm: number;
-  baseLengthMm: number;
-  baseThicknessMm: number;
-  stemDiameterMm: number;
-  stemHeightMm: number;
-  gripDiameterMm: number;
-  gripHeightMm: number;
-  topRoundMm: number;
-}
+import { validateHandleSettings, type HandleSettings } from '@webcad/document';
 
-export function validateHandle(p: HandleParams): string | null {
-  const pos = Object.entries(p).find(([k, v]) => !(Number.isFinite(v) && (v > 0 || (k === 'topRoundMm' && v === 0))));
-  if (pos) return `Handle ${pos[0]} must be a positive number.`;
-  if (p.stemDiameterMm > Math.min(p.baseWidthMm, p.baseLengthMm)) return 'The handle stem must not be wider than its base.';
-  if (p.gripDiameterMm < p.stemDiameterMm) return 'The handle grip must be at least as wide as the stem.';
-  if (p.topRoundMm >= Math.min(p.gripHeightMm, p.gripDiameterMm / 2)) return 'The grip top rounding must be smaller than the grip height and radius.';
-  return null;
-}
+/** Same fields as the document's handle settings. */
+export type HandleParams = HandleSettings;
+
+export const validateHandle = (p: HandleParams): string | null => validateHandleSettings(p);
 
 /** Total height of the handle (mm). */
 export const handleHeight = (p: HandleParams) => p.baseThicknessMm + p.stemHeightMm + (p.gripDiameterMm - p.stemDiameterMm) / 2 + p.gripHeightMm;

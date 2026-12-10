@@ -15,11 +15,19 @@ import {
   type NodeResult,
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
+import { BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode } from './stampNodes';
+import type { Issue, PolyFace } from '@webcad/contours';
+import { polyMesh, polyVolume } from './meshFaces';
 import { weldMesh } from '../meshClean';
 
 interface CacheEntry {
   shape: Shape3D | null;
   error?: string;
+  /** Warnings and notes from building (cookie-set parts), and measured values for display. */
+  issues?: Issue[];
+  info?: Record<string, number>;
+  /** Faceted parts: the planar faces of the solid, used for the display mesh. */
+  faces?: PolyFace[];
   volume: number | null;
   /** Local bounds (exact) used to short-cut translations. */
   localBounds: Aabb | null;
@@ -202,6 +210,14 @@ export class Evaluator {
         key = 'p' + hashString(stableStringify({ k: n.primitive, p: n.params }));
       } else if (n.kind === 'profile') {
         key = 'o' + regionsHash(n.regions) + ':' + n.height;
+      } else if (n.kind === 'stamp') {
+        key = 's' + regionsHash(n.artwork.detail) + regionsHash(n.artwork.silhouette) + hashString(stableStringify(n.settings));
+      } else if (n.kind === 'cutter') {
+        // Follows its stamp's outline: the stamp's artwork and settings are part of the key.
+        const st = n.stampId ? nodes[n.stampId] : undefined;
+        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? regionsHash(st.artwork.detail) + regionsHash(st.artwork.silhouette) + hashString(stableStringify(st.settings)) : ':none');
+      } else if (n.kind === 'handle') {
+        key = 'h' + hashString(stableStringify(n.settings));
       } else {
         const parts = n.childIds
           .map((c) => {
@@ -231,12 +247,21 @@ export class Evaluator {
     }
     const n = nodes[id]!;
     let entry: CacheEntry;
+    let extra: Pick<CacheEntry, 'issues' | 'info' | 'faces'> = {};
+    let knownVolume: number | null = null;
     try {
       let shape: Shape3D;
       if (n.kind === 'primitive') {
         shape = buildPrimitive(n.primitive, n.params);
       } else if (n.kind === 'profile') {
         shape = buildProfile(n.regions, n.height);
+      } else if (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') {
+        await cp();
+        const b = n.kind === 'stamp' ? buildStampNode(n) : n.kind === 'cutter' ? buildCutterNode(n, nodes) : buildHandleNode(n.settings);
+        shape = b.shape;
+        extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces } : {}) };
+        // Exact: the solid is exactly these planar faces.
+        if (b.faces) knownVolume = polyVolume(b.faces);
       } else {
         // Every OCCT shape this group owns is in `owned` from the moment it exists until it is
         // handed on; `finally` frees whatever is left after a failure or cancellation.
@@ -282,8 +307,8 @@ export class Evaluator {
         }
       }
       try {
-        const volume = measureVolume(shape);
-        entry = volume > 1e-9 ? { shape, volume, localBounds: boundsOf(shape) } : { shape, volume, localBounds: null, error: 'Result is empty (zero volume)' };
+        const volume = knownVolume ?? measureVolume(shape);
+        entry = volume > 1e-9 ? { shape, volume, localBounds: boundsOf(shape), ...extra } : { shape, volume, localBounds: null, error: 'Result is empty (zero volume)', ...extra };
       } catch (e) {
         safeDelete(shape);
         throw e;
@@ -291,7 +316,7 @@ export class Evaluator {
       stats.built++;
     } catch (e) {
       if (e instanceof CancelledError) throw e;
-      entry = { shape: null, volume: null, localBounds: null, error: e instanceof Error ? e.message : String(e) };
+      entry = { shape: null, volume: null, localBounds: null, error: e instanceof Error ? e.message : String(e), ...(e instanceof BuildIssuesError ? { issues: e.issues } : {}) };
     }
     this.shapes.set(key, entry);
     return entry;
@@ -368,10 +393,12 @@ export class Evaluator {
         volume: entry.volume,
       };
       if (entry.error) result.error = entry.error;
+      if (entry.issues?.length) result.issues = entry.issues;
+      if (entry.info) result.info = entry.info;
       if (isRoot && entry.shape && result.meshKey) {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
-          mesh = toMeshData(entry.shape, tess.tolerance, tess.angularTolerance);
+          mesh = entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape, tess.tolerance, tess.angularTolerance);
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
         }

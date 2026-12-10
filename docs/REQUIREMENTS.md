@@ -44,6 +44,21 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | P2-UI-1 | Import screen: threshold, background, invert, smoothing, noise, minimum width/gap, outline thickness, size and aspect, before/after | Every control works; no placeholder | done: e2e covers file, size, extrusion; other controls checked manually (self-review) |
 | P2-SOLID-1 | Imported outline becomes an exact solid that can be resized, used as a hole, saved and exported | Volume = area × height; STL/STEP validated | done: kernel tests; independent STL (trimesh) and STEP (FreeCAD) volume equals shapely area × 3 mm to 1e-5 |
 
+## Phase 3 — Stamps, cutter and handle
+
+| ID | Requirement | Acceptance criteria | Status |
+|---|---|---|---|
+| P3-DEB-1 | Debossing stamp: 4.0 backing + 3.0 raised = 7.0 mm; raised tops are the artwork exactly | Exact solid; heights and top width measured independently | done: kernel tests; FreeCAD sections of the exported STEP (7.0 total, top 1.0005 mm at 0.005 below the top) |
+| P3-DRAFT-1 | 3° per side draft, outward toward the base; 1 mm top → 1.31445 mm base | Regression test; independent measurement | done: `draft.test.ts` regression; FreeCAD 1.31392 mm at 0.005 mm above the base (1.31445 at the base) |
+| P3-FIL-1 | Root fillet, on by default, configurable radius | Fillet never bridges separate details | done: auto fillet up to 0.6 mm in the profile; the flare is limited by a Voronoi room check and crossings are repaired; the teddy stamp is a valid solid. Per-detail radius is not reduced separately (the whole flare is scaled, reported) |
+| P3-EMB-1 | Embossing: 6.5 backing, 3.0 engraving, 3° draft; remaining thickness measured, error below the minimum (1.2 mm) | 1.9 mm nominal measured | done: FreeCAD sections (floor at 3.5, recess ceiling at 1.6 → 1.9 mm); too-thin settings refused (unit + e2e) |
+| P3-REC-1 | Handle recess 15.5 × 15.5 × 1.6, intelligent placement (contact-weighted, not bbox centre), manual override | Sections; placement test | done: FreeCAD section 15.5 × 15.5 at 1.595 mm, none at 1.605; auto placement + manual pose with "does not fit" warning (unit tests) |
+| P3-HND-1 | Handle: 15 × 15 × 1.5 base, editable body | Sections | done: FreeCAD base 15 × 15, 1.5 thick; stem, flare and grip editable |
+| P3-CUT-1 | Silhouette cutter: 1.0 mm clearance per side (never less), 20 mm, 1.0 edge, 3.0 wall, 7.0 lip, outside taper only, vertical inner wall | Sections ±0.01 mm per side | done: FreeCAD clearance 1.005 per side, edge 1.0, wall 3.0 at 3 mm, lip 7.0, inner wall the same at every height |
+| P3-UI-1 | "Add cookie set" from imported artwork; inspector for stamp, cutter and handle; cutter cross-section | e2e | done: e2e teddy → three parts, emboss switch, too-thin error, undo, cutter height edit, section view |
+| P3-FILE-1 | Schema 3 with migration | Migration test | done: unit tests (schema 2 → 3, validation of hostile values) |
+| P3-VAL-1 | FreeCAD validation of exported parts | Independent checks | done: 12 new STEP/STL cases in `npm run validate`, 45/45 pass |
+
 ## Later phases (summary; detailed when each phase starts)
 
 | Phase | Scope (spec section) |
@@ -69,6 +84,12 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | I-5 | Mixed nozzle on X2D | Not supported by Bambu Studio 02.09 per Bambu forum (staff say "coming"). Fallback: per-object nozzle/filament assignment or separate plates; re-verify at Phase 6/7 against the installed Studio. |
 | I-6 | Placeholder workspaces | Workspaces are hidden until functional (spec §5 "all visible controls must be functional"). |
 | I-7 | Rotation storage | Euler XYZ degrees (exact numeric entry); quaternions used internally for composition. |
+| I-8 | Embossing floor fillet | The engraving floor is the exact artwork; the floor fillet (up to 0.6 mm) is centred on the artwork line and the wall then rises at the draft angle. |
+| I-9 | Cutter outer contour in tight inside corners | The outer taper is the closing of the edge contour by the taper travel, so in inside corners tighter than that the blade top is thicker than 1.0 mm. The inner wall and clearance are never changed. Reported to the user. |
+| I-10 | Cutter lip transition | 1.5 mm flange plus a 1.5 mm fillet up to the 3.0 mm lip height (both configurable). |
+| I-11 | Handle body | Stem Ø10 × 10, 45° flare, grip Ø24 × 8, 3 mm top round; all editable. Prints base down, no supports. |
+| I-12 | Mirroring | Stamps are mirrored by default so the imprint reads the right way round; can be turned off. |
+| I-13 | Cutter for designs with holes | The silhouette cutter follows the outer outline only; inner cutters for holes are not made yet (reported). |
 
 ## Out of scope until explicitly scheduled
 Direct printer communication (spec §16.3, "later"), cloud sync, collaboration.
