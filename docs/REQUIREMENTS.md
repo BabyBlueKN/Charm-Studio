@@ -162,6 +162,18 @@ Limitations (Phase 9): no true path tracing (no glass refraction through several
 | P10-DEP-1 | Deployment automation | GitHub Actions CI; production smoke test | done: CI on every push; deploying to a host stays a manual, owner-approved step |
 | P10-LINT-1 | Lint with module boundaries (ARCHITECTURE §3 says they are enforced) | `npm run lint` | done |
 
+## 1.1 (owner feedback on 1.0, 2026-12-10)
+| ID | Requirement | Verification | Status |
+|---|---|---|---|
+| R11-UI-1 | Polished, modern UI; no icons over text | Screenshots at 1440 and 800 px wide; e2e suite | done: new header, tool rail, create panel and styles (self-reviewed in the browser; no independent design review) |
+| R11-PNG-1 | A custom PNG converts to a cookie cutter, easy to find | e2e (import, studio dough stamp) | done: Create panel, header "From picture", Studio; picture import can also make a stamp alone |
+| R11-PERF-1 | No 60 s timeouts on text stamps with follow-the-design backings; recover without a reload | Unit test (thin zigzag), e2e (stalled worker) | done |
+| R11-ARR-1 | Parts that grow do not overlap their neighbours on the plate | Unit tests (makeRoom), e2e (backing shape change) | done for edits; new sets are still placed beside the scene, not arranged |
+| R11-COOKIE-1 | Cookie preview, excluded from export | e2e: shown, not a node, export unchanged | done (display only) |
+| R11-REC-1 | Follow-the-design backings make room for the handle socket | Unit tests (pad, C-shaped design) | done |
+| R11-V3-1 | Stamp socket and handle from the owner's V3 3MF | Unit tests, FreeCAD sections, Bambu slice | done; no physical print |
+| R11-STUDIO-1 | Cookie Cutter Studio features like the owner's reference tool (shapes, sliders with hints, preview, size summary), own design | e2e (heart with non-default sizes; cutter only; dough stamp) | done |
+
 ## Later phases (summary; detailed when each phase starts)
 
 | Phase | Scope (spec section) |

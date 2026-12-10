@@ -131,10 +131,12 @@ test('viewport click, shift-click, Escape and box selection', async ({ page }) =
     await page.mouse.up();
   };
   const mid = (pts[0]!.x + pts[1]!.x) / 2;
-  await drag(r.x + 15, r.y + 15, mid, r.y + r.height - 15);
+  // Start right of the floating tool rail (it covers the viewport's left edge since 1.1).
+  const x0 = Math.min(r.x + 72, Math.min(pts[0]!.x, pts[1]!.x) - 20);
+  await drag(x0, r.y + 15, mid, r.y + r.height - 15);
   await expect.poll(() => selectionCount(page)).toBe(1);
   await page.keyboard.press('Escape');
-  await drag(r.x + 15, r.y + 15, r.x + r.width - 15, r.y + r.height - 15);
+  await drag(x0, r.y + 15, r.x + r.width - 15, r.y + r.height - 15);
   await expect.poll(() => selectionCount(page)).toBe(2);
 });
 

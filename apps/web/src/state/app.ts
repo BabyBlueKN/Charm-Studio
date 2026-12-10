@@ -32,6 +32,8 @@ export interface AppState {
   tool: Tool;
   gizmoMode: GizmoMode;
   renderMode: RenderMode;
+  /** Show a display-only cookie next to each cutter (never exported). */
+  cookiePreview: boolean;
   kernelStatus: KernelStatus;
   kernelError: string | null;
   results: Map<NodeId, NodeResult>;
@@ -45,6 +47,8 @@ export interface AppState {
   fileName: string | null;
   toasts: Toast[];
   helpOpen: boolean;
+  /** Cookie Cutter Studio dialog open. */
+  studioOpen: boolean;
   importOpen: boolean;
   /** Text editor: adding (id null) or editing a text object / text stamp. */
   textEditor: { id: NodeId | null } | null;
@@ -77,6 +81,7 @@ export const useApp = create<AppState>(() => ({
   tool: 'select',
   gizmoMode: 'translate',
   renderMode: 'quality',
+  cookiePreview: false,
   kernelStatus: kernel.status,
   kernelError: null,
   results: new Map(),
@@ -88,6 +93,7 @@ export const useApp = create<AppState>(() => ({
   fileName: null,
   toasts: [],
   helpOpen: false,
+  studioOpen: false,
   importOpen: false,
   textEditor: null,
   recovery: null,

@@ -1,6 +1,6 @@
 /** Strip over the viewport: the project's printer, its plates, arrangement and placement status. */
 import { useEffect, useMemo } from 'react';
-import { Gauge, LayoutGrid, Plus, Printer } from 'lucide-react';
+import { Cookie, Gauge, LayoutGrid, Plus, Printer } from 'lucide-react';
 import { STRATEGIES } from '@webcad/printopt';
 import { useApp } from '../state/app';
 import { addPlate, arrangeAll, checkProject, loadCatalog, showPlate, usePrinting } from '../printing/printing';
@@ -10,6 +10,8 @@ export function PlateBar() {
   const results = useApp((s) => s.results);
   const cat = usePrinting((s) => s.catalog);
   const active = usePrinting((s) => s.activePlate);
+  const cookie = useApp((s) => s.cookiePreview);
+  const hasCutter = useApp((s) => Object.values(s.project.nodes).some((n) => n.kind === 'cutter'));
   useEffect(() => {
     void loadCatalog();
   }, []);
@@ -42,6 +44,11 @@ export function PlateBar() {
         <Gauge size={14} /> {strategy.name}
       </button>
       <button type="button" className="plate-chip" onClick={() => void arrangeAll()} title="Arrange all parts on the plates" data-testid="arrange"><LayoutGrid size={14} /> Arrange</button>
+      {hasCutter && (
+        <button type="button" className={`plate-chip ${cookie ? 'on' : ''}`} aria-pressed={cookie} onClick={() => useApp.setState({ cookiePreview: !cookie })} title="Show how the cookie will look (display only, never exported)" data-testid="cookie-preview-toggle">
+          <Cookie size={14} /> Cookie preview
+        </button>
+      )}
       {problems > 0 && (
         <button type="button" className="plate-chip plate-warn" onClick={() => open(check.placement.length ? 'plates' : check.setup.length ? 'printer' : 'filaments')} data-testid="print-problems">
           {problems} printing problem{problems === 1 ? '' : 's'}

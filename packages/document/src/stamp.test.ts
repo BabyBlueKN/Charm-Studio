@@ -100,6 +100,19 @@ describe('cookie set nodes', () => {
     expect(h.settings).toMatchObject({ style: 'fin', baseWidthMm: 14.8, baseLengthMm: 14.8, baseThicknessMm: 1.9, baseChamferDeg: 40, pinHole: { enabled: true } });
   });
 
+  it('a cookie set can start from non-default stamp and cutter settings, with the stamp hidden, in one undo step', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'Star', artwork: art(), stampSettings: { backingClearanceMm: 0 }, cutterSettings: { heightMm: 15, cuttingEdgeMm: 0.8 }, hideStamp: true, handle: false });
+    const st = s.project.nodes[ids.stampId]!, cu = s.project.nodes[ids.cutterId!]!;
+    expect(st.visible).toBe(false);
+    expect(st.kind === 'stamp' && st.settings.backingClearanceMm).toBe(0);
+    expect(cu.kind === 'cutter' && cu.settings).toMatchObject({ heightMm: 15, cuttingEdgeMm: 0.8 });
+    expect(ids.handleId).toBeNull();
+    s.undo();
+    expect(s.project.rootIds).toHaveLength(0);
+    expect(() => commands.addCookieSet(s, { name: 'Bad', artwork: art(), cutterSettings: { heightMm: -1 } })).toThrow();
+  });
+
   it('a project file with a broken stamp is rejected', () => {
     const s = new DocumentStore(createProject());
     const { stampId } = commands.addCookieSet(s, { name: 'A', artwork: art() });

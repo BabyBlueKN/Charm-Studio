@@ -6,6 +6,7 @@ import { PhotorealPanel } from './PhotorealPanel';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { PlateBar } from './PlateBar';
+import { useCookiePreview } from './cookiePreview';
 import {
   addPrimitive,
   addPrimitiveAtPlatePoint,
@@ -33,6 +34,7 @@ export function ViewportPanel() {
   const renderMode = useApp((s) => s.renderMode);
   const catalog = usePrinting((s) => s.catalog);
   const activePlate = usePrinting((s) => s.activePlate);
+  useCookiePreview();
 
   useEffect(() => {
     const vp = new Viewport(host.current!);

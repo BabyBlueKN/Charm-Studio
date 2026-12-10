@@ -1,5 +1,6 @@
 import * as Comlink from 'comlink';
-import type { Project } from '@webcad/document';
+import type { Project, StampNode } from '@webcad/document';
+import type { CookiePreviewRegions } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
 import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, PropertiesResult, RenderQuality } from './types';
 
@@ -285,6 +286,11 @@ export class KernelClient {
 
   exportStep(project: Project, only?: string[]): Promise<Uint8Array> {
     return this.call('STEP export', (api) => api.exportStep({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2);
+  }
+
+  /** Display-only cookie outlines (what the cutter cuts and the stamp presses); never exported. */
+  cookiePreview(stamp: StampNode, clearanceMm: number): Promise<CookiePreviewRegions> {
+    return this.call('Cookie preview', (api) => api.cookiePreview(stamp, clearanceMm), this.hangTimeoutMs);
   }
 
   /** Snap a display pick to the exact B-rep face (point and outward normal, world space). */

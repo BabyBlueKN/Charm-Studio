@@ -49,7 +49,9 @@ async function parts(page: Page): Promise<Part[]> {
     for (let k = 0; k < 600; k++) {
       await w.__webcad.kernel.whenIdle();
       const st = w.__webcad.useApp.getState() as unknown as { resultsProject: unknown; project: unknown; results: Map<string, unknown> };
-      if (st.resultsProject === st.project && w.__webcad.docStore.project.rootIds.every((id) => st.results.has(id))) break;
+      // Hidden parts are not evaluated.
+      const pj = w.__webcad.docStore.project as unknown as { rootIds: string[]; nodes: Record<string, { visible: boolean }> };
+      if (st.resultsProject === st.project && pj.rootIds.every((id) => !pj.nodes[id]!.visible || st.results.has(id))) break;
       await new Promise((r) => setTimeout(r, 100));
     }
     const p = w.__webcad.docStore.project;
@@ -165,4 +167,66 @@ test('a stamp given a larger backing shape no longer overlaps its neighbours (mo
     expect(p.bounds!.min[0]).toBeCloseTo(before[i]!.bounds!.min[0], 6);
     expect(p.bounds!.min[1]).toBeCloseTo(before[i]!.bounds!.min[1], 6);
   });
+});
+
+test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact size, and a cookie preview that is never exported', async ({ page }) => {
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-shape').click();
+  await page.getByTestId('studio-shape-heart').click();
+  // Non-default size, height and cutting edge.
+  await page.getByTestId('studio-size').fill('90');
+  await page.getByTestId('studio-height').fill('15');
+  await page.getByTestId('studio-edge').fill('0.8');
+  await expect(page.getByTestId('studio-summary')).toContainText('× 15 mm');
+  await page.getByTestId('studio-create').click();
+  const after = await parts(page);
+  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  for (const p of after) expect(p.error, p.name).toBeUndefined();
+  const cutter = after[1]!;
+  expect(height(cutter)).toBeCloseTo(15, 6);
+  // Heart box 90 × 83.33 (aspect 1.08); inside = shape + 1.0 clearance per side; lip 3 + 4 beyond it.
+  const w = cutter.bounds!.max[0] - cutter.bounds!.min[0];
+  expect(w).toBeCloseTo(90 + 2 * (1 + 3 + 4), 1);
+  // The stamp's backing is the heart at exactly the chosen size.
+  const stampW = after[0]!.bounds!.max[0] - after[0]!.bounds!.min[0];
+  expect(Math.abs(stampW - 90)).toBeLessThan(0.05); // the heart's sides are smooth: no flare rounding there
+
+  // Cookie preview: shown on demand, not a document node, not in the exported meshes.
+  await page.getByTestId('cookie-preview-toggle').click();
+  await expect(page.getByTestId('cookie-preview-toggle')).toHaveAttribute('aria-pressed', 'true');
+  const cookies = await page.evaluate(async () => {
+    const w = window as unknown as { __webcad: { viewport?: { cookieCount: () => number }; docStore: { project: { nodes: Record<string, unknown> } }; kernel: { exportMeshes: (p: unknown) => Promise<unknown[]> } } };
+    for (let k = 0; k < 50 && (w.__webcad.viewport?.cookieCount() ?? 0) === 0; k++) await new Promise((r) => setTimeout(r, 100));
+    const exported = await w.__webcad.kernel.exportMeshes(w.__webcad.docStore.project);
+    return { shown: w.__webcad.viewport?.cookieCount() ?? 0, nodes: Object.keys(w.__webcad.docStore.project.nodes).length, exported: exported.length };
+  });
+  expect(cookies).toEqual({ shown: 1, nodes: 3, exported: 3 });
+  await page.screenshot({ path: 'test-results/studio-heart-cookie.png' });
+  await page.getByTestId('cookie-preview-toggle').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __webcad: { viewport?: { cookieCount: () => number } } }).__webcad.viewport?.cookieCount())).toBe(0);
+});
+
+test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a dough stamp from a picture has no cutter', async ({ page }) => {
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-shape').click();
+  await page.getByTestId('studio-shape-star').click();
+  await page.getByTestId('studio-make-cutter').click();
+  await page.getByTestId('studio-create').click();
+  let after = await parts(page);
+  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
+  const hidden = await page.evaluate(() => Object.values((window as unknown as { __webcad: { docStore: { project: { nodes: Record<string, { kind: string; visible: boolean }> } } } }).__webcad.docStore.project.nodes).map((n) => [n.kind, n.visible]));
+  expect(hidden).toEqual([['stamp', false], ['cutter', true]]);
+  expect(after[1]!.error).toBeUndefined();
+
+  // Dough stamp: the picture flow with the cutter and handle unticked.
+  await mark(page);
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-dough-stamp').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await page.getByTestId('import-with-cutter').uncheck();
+  await page.getByTestId('import-with-handle').uncheck();
+  await page.getByTestId('import-add').click();
+  after = await parts(page);
+  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'stamp']);
+  expect(after[2]!.error).toBeUndefined();
 });

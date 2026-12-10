@@ -38,6 +38,8 @@ interface Settings {
   extrudeMm: number;
   use: Use;
   create: Create;
+  withCutter: boolean;
+  withHandle: boolean;
 }
 
 function initialSettings(): Settings {
@@ -60,6 +62,8 @@ function initialSettings(): Settings {
     extrudeMm: stampDefaults.debossing.detailHeightMm,
     use: 'detail',
     create: 'deboss',
+    withCutter: true,
+    withHandle: true,
   };
 }
 
@@ -237,7 +241,7 @@ function ImportArtworkBody() {
       const name = file.name.replace(/\.[^.]+$/, '') || 'Artwork';
       const source = { kind: loaded!.kind, fileName: file.name.slice(0, 260) };
       if (s.create !== 'outline') {
-        const ids = commands.addCookieSet(docStore, { name, mode: s.create, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
+        const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, handle: s.withHandle, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
         A.setSelection([ids.stampId]);
         await kernel.whenIdle();
@@ -441,8 +445,14 @@ function ImportArtworkBody() {
                     {s.create === 'deboss'
                       ? `A stamp with the artwork raised ${stampDefaults.debossing.detailHeightMm} mm on a ${stampDefaults.debossing.backingThicknessMm} mm backing`
                       : `A ${stampDefaults.embossing.backingThicknessMm} mm stamp with the artwork engraved ${stampDefaults.embossing.engravingDepthMm} mm deep`}
-                    , a cutter that fits around it, and a handle. Every size can be changed after adding.
+                    {s.withCutter ? ', a cutter that fits around it' : ''}{s.withHandle ? ', and a handle' : ''}. Every size can be changed after adding.
                   </p>
+                )}
+                {s.create !== 'outline' && (
+                  <>
+                    <label className="check"><input type="checkbox" checked={s.withCutter} onChange={(e) => set('withCutter', e.target.checked)} data-testid="import-with-cutter" /> Include cutter</label>
+                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle</label>
+                  </>
                 )}
               </fieldset>
               <fieldset className="section">

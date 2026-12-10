@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { commands } from '@webcad/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
-import { Toolbar } from './ui/Toolbar';
+import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
 import { SceneTree } from './ui/SceneTree';
 import { Inspector } from './ui/Inspector';
@@ -16,6 +16,7 @@ import { PrintingDialog } from './ui/PrintingDialog';
 import { ExportDialog } from './ui/ExportDialog';
 import { SketchDialog } from './sketch/SketchDialog';
 import { MeasurePanel } from './ui/MeasurePanel';
+import { CookieStudio } from './ui/CookieStudio';
 import * as P from './printing/printing';
 
 export function App() {
@@ -84,6 +85,7 @@ export function App() {
       </aside>
       <main className="center">
         <ViewportPanel />
+        <ToolRail />
       </main>
       <aside className="sidebar sidebar-right">
         <Inspector />
@@ -91,6 +93,7 @@ export function App() {
       <StatusBar />
       <Toasts />
       <HelpDialog />
+      <CookieStudio />
       <ImportArtworkDialog />
       <TextEditorDialog />
       <PrintingDialog />

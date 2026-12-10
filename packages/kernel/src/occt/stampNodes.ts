@@ -4,7 +4,7 @@
  * OCCT solids here.
  */
 import { makeCompound, type Shape3D } from 'replicad';
-import { debossStamp, recessRing, silhouetteCutter, stampBacking, stampBackingFit, type Issue, type PolyFace, type StampParams } from '@webcad/contours';
+import { debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@webcad/contours';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@webcad/document';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
@@ -100,4 +100,22 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
 
 export function buildHandleNode(s: HandleSettings): NodeBuild {
   return { shape: buildHandle(s), issues: [], info: {} };
+}
+
+/** Cookie preview outlines (reading orientation): the dough cut by the cutter, and the part of it the stamp leaves at full height. */
+export interface CookiePreviewRegions {
+  /** The cookie's outline: the cutter's inside edge. */
+  outline: Region[];
+  /** Areas left at full dough height (debossing: outside the pressed artwork; embossing: the artwork). */
+  top: Region[];
+}
+
+export function cookiePreviewRegions(stamp: StampNode, clearanceMm: number): CookiePreviewRegions {
+  const p = stampParams(stamp.settings);
+  const unmirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
+  // The backing is in stamp coordinates (mirrored like the detail); the cookie reads like the artwork.
+  const outline = offset(unmirror(stampBacking(stamp.artwork.detail, stamp.artwork.silhouette, p)), clearanceMm, 0.02);
+  const art = union(stamp.artwork.detail, []);
+  const top = stamp.settings.mode === 'emboss' ? intersection(outline, art) : difference(outline, art);
+  return { outline, top };
 }

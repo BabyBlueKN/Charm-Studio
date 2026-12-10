@@ -3,6 +3,21 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1: interface redesign, Cookie Cutter Studio, cookie preview (2026-12-10)
+
+| Check | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | clean |
+| `npm test` | 38 files, 365 tests pass (new: 14 shape-library tests, a cookie-set options test) |
+| `npm run test:e2e`, Edge 158 | first full run: 34 passed, 4 failed, 2 skipped. Causes: I had replaced the `__webcad.viewport` test hook (3 tests); buttons with visible labels had a different `aria-label` (axe `label-content-name-mismatch`; fixed, and labels hidden at narrow widths stay accessible); the box-selection test started its drag where the new tool rail sits (test start point moved). Second full run: **38 passed**, 2 skipped (headed-only benchmarks) |
+| Studio heart, 90 mm, cutter 15 mm / edge 0.8 (e2e) | no errors; stamp 90 mm wide (±0.05); cutter 106 mm wide (90 + 2 × (1 + 3 + 4)), 15 mm high |
+| Cookie preview (e2e) | shown on demand; 3 document nodes and 3 exported meshes with it on (not exported); removed when off |
+| Studio gingerbread person, 70 mm (manual, browser) | set built in 3.7 s; cutter 76.2 × 86.0 × 20 mm, as the studio summary estimated |
+| `npm run validate` | not rerun for this step (no change to exported geometry or export code) |
+| Chrome, WebKit, production build | not run for 1.1 |
+
+Self-review only (same agent); the visual design was checked in screenshots at 1440 × 900 and 800 × 600, not reviewed independently.
+
 ## 1.1: reliability fixes and V3 socket and handle (2026-12-10)
 
 ### Automated tests

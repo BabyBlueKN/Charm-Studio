@@ -55,6 +55,30 @@ export const primitiveDefaults = {
   polygon: { sides: 6, diameter: 20, height: 20 },
 } as const;
 
+/**
+ * Cookie preview (display only, never exported): the dough cut by the cutter and pressed by the
+ * stamp. Visual values, not manufacturing dimensions.
+ */
+export const cookiePreviewDefaults = {
+  doughThicknessMm: 6.0,
+  imprintDepthMm: 1.5,
+  colour: '#d9a15b',
+  /** Gap between the cutter and its preview cookie on screen. */
+  gapMm: 12,
+} as const;
+
+/** Cookie Cutter Studio shape cutters. Starting values only; every one is editable. */
+export const studioDefaults = {
+  /** Longest side of a new shape cutter's cookie outline. */
+  shapeLongestMm: 70,
+  shapeLongestRangeMm: [30, 150] as const,
+  /** The stamp's outline imprint: a raised rim this far inside the edge, this wide. */
+  borderInsetMm: 4.0,
+  borderWidthMm: 1.2,
+  cutterHeightRangeMm: [12, 30] as const,
+  cuttingEdgeRangeMm: [0.6, 1.6] as const,
+} as const;
+
 export const stampDefaults = {
   nominalLongestMm: 65,
   debossing: {

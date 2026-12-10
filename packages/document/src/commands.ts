@@ -276,7 +276,7 @@ export const commands = {
    */
   addCookieSet(
     store: DocumentStore,
-    opts: { name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3; backing?: Partial<BackingSettings> },
+    opts: { name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
   ): { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null } {
     const artwork: StampArtwork = {
       detail: copyRegions(opts.artwork.detail),
@@ -289,10 +289,13 @@ export const commands = {
     const p = store.project;
     const base = opts.name.trim().slice(0, 100) || 'Cookie';
     const settings = defaultStampSettings(opts.mode ?? 'deboss');
+    if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
     if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
     const serr = validateStampSettings(settings);
     if (serr) throw new Error(serr);
-    const cutter = defaultCutterSettings();
+    const cutter = { ...defaultCutterSettings(), ...opts.cutterSettings };
+    const cerr = validateCutterSettings(cutter);
+    if (cerr) throw new Error(cerr);
     const handle = defaultHandleSettings();
     // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
     const b = profileBounds(artwork.silhouette, 1);
@@ -312,7 +315,7 @@ export const commands = {
       used.add(u);
       return u;
     };
-    const stamp: StampNode = { ...common(name(`${base} stamp`), nextColor(p), at(0)), kind: 'stamp', artwork, settings };
+    const stamp: StampNode = { ...common(name(`${base} stamp`), nextColor(p), at(0)), kind: 'stamp', artwork, settings, ...(opts.hideStamp ? { visible: false } : {}) };
     const cutterNode: CutterNode | null = opts.cutter === false ? null : { ...common(name(`${base} cutter`), '#f2994a', at(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId: stamp.id, settings: cutter };
     const handleNode: HandleNode | null = opts.handle === false ? null : { ...common(name(`${base} handle`), '#27ae60', at(-(stampHalf + gap + (handle.style === 'fin' ? handle.baseWidthMm : handle.gripDiameterMm) / 2))), kind: 'handle', settings: handle };
     store.transact(`Add ${base} cookie set`, (d) => {

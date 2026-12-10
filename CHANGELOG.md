@@ -4,7 +4,20 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 ## [Unreleased] 1.1
 
+### Added
+- **Cookie Cutter Studio** (header and Create panel). It has four starting points: a shape cutter, a picture, a name or text, and a dough stamp.
+  - Shape cutters come from a library of 12 outlines: circle, fluted circle, square, rounded square, heart, star, egg, oval, hexagon, plaque, cloud and gingerbread person.
+  - Sliders with hints set the size, cutter height and cutting edge. A live outline preview shows the cookie, the blade and the lip, with an approximate size summary.
+  - "Cutter + stamp" makes a stamp that presses a rim inside the edge. "Cutter only" keeps the outline as a hidden stamp, which is never exported.
+- **Cookie preview**: a display-only cookie next to each cutter, cut to the cutter's inside and pressed by its stamp. Toggle it with the "Cookie preview" chip on the plate bar. It is not a project object, so it is never saved, arranged or exported.
+- Picture import: "Include cutter" and "Include handle" options, so a picture can become a dough stamp alone.
+
 ### Changed
+- **New interface**:
+  - Header: project name, file and undo actions, the creation actions (Cookie Studio, From picture, Text), view and render menus, Printer, and an Export button.
+  - Modelling tools moved to a floating rail on the left of the viewport. Menus open beside it and never get clipped.
+  - New Create panel; refreshed inputs, segmented controls, cards and dialogs.
+  - Header items can no longer shrink under each other (in 1.0 the logo overlapped the project name and the file icons). Long names in the object list are shortened with an ellipsis instead of pushing the buttons aside.
 - New stamp socket and handle from the owner's V3 design. The socket is 15 × 15 × 2.0 mm: its walls rise straight 0.7 mm, then lean in at 40° (the ceiling bridge drops from 15 to 11.9 mm), and a tapered locating pin stands in the middle. The new default handle is a flat fin (base 14.8 × 14.8 × 1.9 with a matching 40° chamfer and a pin hole; fin 3.0 → 4.5 mm thick, 15 mm high) that prints lying on its side. The round knob is still available as a handle style. Every size is editable in the inspector.
 - Project files move to schema 8. Older projects keep their 15.5 × 15.5 × 1.6 recess and knob handle unchanged.
 - Embossing stamps keep their 6.5 mm backing, so 1.5 mm (was 1.9) remains between engravings and the deeper socket. This is still above the 1.2 mm minimum.

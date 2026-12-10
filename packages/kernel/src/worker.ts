@@ -4,6 +4,8 @@ import { getOC } from 'replicad';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
 import { initOCCT } from './occt/init';
 import { Evaluator } from './occt/evaluator';
+import { cookiePreviewRegions, type CookiePreviewRegions } from './occt/stampNodes';
+import type { StampNode } from '@webcad/document';
 import type { EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
 
 const evaluator = new Evaluator();
@@ -48,6 +50,10 @@ const api = {
   async exportStep(req: ExportRequest): Promise<Uint8Array> {
     const bytes = await evaluator.exportStep(req);
     return Comlink.transfer(bytes, [bytes.buffer]);
+  },
+  /** Display-only cookie outlines for a stamp (2D; never part of an export). */
+  cookiePreview(stamp: StampNode, clearanceMm: number): CookiePreviewRegions {
+    return cookiePreviewRegions(stamp, clearanceMm);
   },
   reset(): void {
     evaluator.reset();

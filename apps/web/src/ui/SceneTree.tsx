@@ -97,7 +97,7 @@ function TreeRow({ id, depth, nodes, errors }: { id: NodeId; depth: number; node
           />
         ) : (
           <span className="tree-name" title={err ? `Error: ${err}` : n.name}>
-            {n.name}
+            <span className="tree-label">{n.name}</span>
             {n.kind === 'group' && <span className="tag">{n.op === 'intersect' ? 'intersect' : 'group'}</span>}
             {n.role === 'hole' && <span className="tag tag-hole">hole</span>}
             {err && <span className="tag tag-error">error</span>}

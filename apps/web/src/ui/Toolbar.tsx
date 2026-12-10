@@ -27,6 +27,8 @@ import {
   Ruler,
   Wrench,
   Sun,
+  AlignCenter,
+  Cookie,
 } from 'lucide-react';
 import type { RenderMode } from '@webcad/render';
 
@@ -50,7 +52,7 @@ function Btn(props: { title: string; onClick: () => void; disabled?: boolean; ac
       type="button"
       className={`tb-btn ${props.active ? 'active' : ''}`}
       title={props.title}
-      aria-label={props.title}
+      aria-label={props.label ? undefined : props.title}
       aria-pressed={props.active}
       disabled={props.disabled}
       onClick={props.onClick}
@@ -62,20 +64,37 @@ function Btn(props: { title: string; onClick: () => void; disabled?: boolean; ac
   );
 }
 
-function Menu({ label, title, children, testId }: { label: React.ReactNode; title: string; children: (close: () => void) => React.ReactNode; testId?: string }) {
-  const [open, setOpen] = useState(false);
+function Menu({ label, title, children, testId, side = 'below', className = 'tb-btn' }: { label: React.ReactNode; title: string; children: (close: () => void) => React.ReactNode; testId?: string; side?: 'below' | 'right'; className?: string }) {
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const toggle = () => {
+    if (pos) return setPos(null);
+    const r = trigger.current!.getBoundingClientRect();
+    // Fixed position from the trigger, so a scrolling rail or the window edge never clips the menu.
+    if (side === 'right') setPos({ left: r.right + 8, top: Math.max(8, Math.min(r.top, window.innerHeight - 360)) });
+    else if (r.left + 260 > window.innerWidth) setPos({ right: Math.max(8, window.innerWidth - r.right), top: r.bottom + 6 });
+    else setPos({ left: r.left, top: r.bottom + 6 });
+  };
   return (
-    <div className="tb-menu" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOpen(false)}>
-      <button type="button" className="tb-btn" title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid={testId}>
+    <div className="tb-menu" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setPos(null)} onKeyDown={(e) => e.key === 'Escape' && setPos(null)}>
+      <button ref={trigger} type="button" className={`${className}${pos ? ' active' : ''}`} title={title} aria-label={typeof label === 'string' || hasText(label) ? undefined : title} aria-haspopup="menu" aria-expanded={!!pos} onClick={toggle} data-testid={testId}>
         {label}
       </button>
-      {open && (
-        <div className="tb-dropdown" role="menu" ref={menuItems}>
-          {children(() => setOpen(false))}
+      {pos && (
+        <div className="tb-dropdown" role="menu" ref={menuItems} style={pos}>
+          {children(() => setPos(null))}
         </div>
       )}
     </div>
   );
+}
+
+/** Whether a menu trigger shows words (then its visible text is its accessible name). */
+function hasText(n: React.ReactNode): boolean {
+  if (typeof n === 'string') return n.trim().length > 0;
+  if (Array.isArray(n)) return n.some(hasText);
+  if (n && typeof n === 'object' && 'props' in n) return hasText((n as { props: { children?: React.ReactNode } }).props.children);
+  return false;
 }
 
 /** Menu entries are plain buttons; give them menu item roles (radio items keep theirs). */
@@ -91,36 +110,20 @@ export function Toolbar() {
   const canRedo = useApp((s) => s.canRedo);
   const undoLabel = useApp((s) => s.undoLabel);
   const redoLabel = useApp((s) => s.redoLabel);
-  const selection = useApp((s) => s.selection);
-  const gizmoMode = useApp((s) => s.gizmoMode);
-  const tool = useApp((s) => s.tool);
+  const has = useApp((s) => s.selection.length > 0);
   const renderMode = useApp((s) => s.renderMode);
   const projectName = useApp((s) => s.project.name);
   const dirty = useApp((s) => s.dirty);
   const fileInput = useRef<HTMLInputElement>(null);
-  const has = selection.length > 0;
-  // Editing controls follow the same rule as the commands: locked objects (or children of locked
-  // groups) cannot be changed.
-  const editable = useApp((s) => s.selection.filter((id) => s.project.nodes[id] && !isEffectivelyLocked(s.project, id)).length);
-  const canEdit = editable > 0;
-  const resizable = useApp((s) => {
-    const roots = topLevelSelection(s.project, s.selection);
-    return roots.length === 1 && s.project.nodes[roots[0]!]?.kind === 'primitive' && !isEffectivelyLocked(s.project, roots[0]!);
-  });
-  const featureTarget = useApp((s) => {
-    const roots = topLevelSelection(s.project, s.selection);
-    return roots.length === 1 && !isEffectivelyLocked(s.project, roots[0]!);
-  });
-  // The viewport shows the Move gizmo when Resize does not apply; the buttons say so too.
-  const effectiveMode = gizmoMode === 'scale' && has && !resizable ? 'translate' : gizmoMode;
 
   return (
     <header className="toolbar" role="toolbar" aria-label="Main toolbar">
-      <div className="brand" title="Web CAD">
-        <span className="brand-mark" />
+      <div className="brand">
+        <span className="brand-mark" aria-hidden="true" />
         <input
           className="project-name"
           aria-label="Project name"
+          title="Project name"
           defaultValue={projectName}
           key={projectName}
           onBlur={(e) => A.renameProject(e.target.value)}
@@ -133,9 +136,9 @@ export function Toolbar() {
       </div>
 
       <div className="tb-group">
-        <Btn title="New project" onClick={A.newProject}><FilePlus size={18} /></Btn>
-        <Btn title="Open project… (Ctrl+O)" onClick={() => fileInput.current?.click()} testId="open"><FolderOpen size={18} /></Btn>
-        <Btn title="Save project (Ctrl+S)" onClick={() => void A.saveProject()} testId="save"><Save size={18} /></Btn>
+        <Btn title="New project" onClick={A.newProject}><FilePlus size={17} /></Btn>
+        <Btn title="Open project… (Ctrl+O)" onClick={() => fileInput.current?.click()} testId="open"><FolderOpen size={17} /></Btn>
+        <Btn title="Save project (Ctrl+S)" onClick={() => void A.saveProject()} testId="save"><Save size={17} /></Btn>
         <input
           ref={fileInput}
           type="file"
@@ -151,101 +154,22 @@ export function Toolbar() {
       </div>
 
       <div className="tb-group">
-        <Btn title={`Undo ${undoLabel ?? ''} (Ctrl+Z)`} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 size={18} /></Btn>
-        <Btn title={`Redo ${redoLabel ?? ''} (Ctrl+Y)`} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 size={18} /></Btn>
+        <Btn title={`Undo ${undoLabel ?? ''} (Ctrl+Z)`} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 size={17} /></Btn>
+        <Btn title={`Redo ${redoLabel ?? ''} (Ctrl+Y)`} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 size={17} /></Btn>
       </div>
 
-      <div className="tb-group">
-        <Btn title="Move (M)" onClick={() => useApp.setState({ gizmoMode: 'translate', tool: 'select' })} active={effectiveMode === 'translate'}><Move size={18} /></Btn>
-        <Btn title="Rotate (R)" onClick={() => useApp.setState({ gizmoMode: 'rotate', tool: 'select' })} active={effectiveMode === 'rotate'}><Rotate3d size={18} /></Btn>
-        <Btn
-          title={resizable ? "Resize (E) — changes the object's dimensions" : 'Resize (E) — select a single unlocked shape; groups cannot be resized yet'}
-          onClick={() => useApp.setState({ gizmoMode: 'scale', tool: 'select' })}
-          active={effectiveMode === 'scale'}
-          disabled={has && !resizable}
-        >
-          <Scaling size={18} />
-        </Btn>
-      </div>
+      <div className="tb-spacer" />
 
-      <div className="tb-group">
-        <Btn title="Group (Ctrl+G) — holes are subtracted" onClick={() => void A.groupSelection()} disabled={editable < 2} testId="group" label="Group"><Group size={18} /></Btn>
-        <Btn title="Ungroup (Ctrl+Shift+G)" onClick={A.ungroupSelection} disabled={!canEdit}><Ungroup size={18} /></Btn>
-        <Btn title="Make solid (S)" onClick={() => A.setRole('solid')} disabled={!canEdit} testId="solid" label="Solid"><span className="swatch swatch-solid" /></Btn>
-        <Btn title="Make hole (H)" onClick={() => A.setRole('hole')} disabled={!canEdit} testId="hole" label="Hole"><span className="swatch swatch-hole" /></Btn>
-      </div>
-
-      <div className="tb-group">
-        <Menu title="Align" label={<span className="tb-text">Align ▾</span>} testId="align-menu">
-          {(close) => (
-            <div className="align-grid">
-              {AXES.map((ax) => (
-                <div key={ax} className="align-row">
-                  <span className="align-axis">{'XYZ'[ax]}</span>
-                  {MODES.map((m) => (
-                    <button key={m} type="button" className="menu-btn" disabled={editable < 2} onClick={() => { void A.alignSelection(ax, m); close(); }}>
-                      {m === 'min' ? 'Min' : m === 'center' ? 'Centre' : 'Max'}
-                    </button>
-                  ))}
-                  <button type="button" className="menu-btn" disabled={editable < 3} onClick={() => { void A.distributeSelection(ax); close(); }}>Distribute</button>
-                </div>
-              ))}
-              <div className="menu-sep" />
-              <div className="menu-note">To a reference object (select it last):</div>
-              {AXES.map((ax) => (
-                <div key={`k${ax}`} className="align-row">
-                  <span className="align-axis">{'XYZ'[ax]}</span>
-                  {MODES.map((m) => (
-                    <button key={m} type="button" className="menu-btn" disabled={editable < 2} onClick={() => { void A.alignToKey(ax, m); close(); }}>
-                      {m === 'min' ? 'Min' : m === 'center' ? 'Centre' : 'Max'}
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </div>
-          )}
-        </Menu>
-        <Btn title="Mirror across X" onClick={() => void A.mirrorSelection(0)} disabled={!canEdit}><MirrorIcon axis="X" /></Btn>
-        <Btn title="Mirror across Y" onClick={() => void A.mirrorSelection(1)} disabled={!canEdit}><MirrorIcon axis="Y" /></Btn>
-        <Btn title="Mirror across Z" onClick={() => void A.mirrorSelection(2)} disabled={!canEdit}><MirrorIcon axis="Z" /></Btn>
-        <Btn title="Drop to build plate (D)" onClick={() => void A.dropSelection()} disabled={!canEdit} testId="drop"><ArrowDownToLine size={18} /></Btn>
-        <Btn title="Duplicate (Ctrl+D)" onClick={A.duplicateSelection} disabled={!canEdit}><Copy size={18} /></Btn>
-        <Btn title="Delete (Del)" onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash size={18} /></Btn>
-      </div>
-
-      <div className="tb-group">
-        <Menu title="Sketch, loft and sweep" label={<span className="tb-text"><PenTool size={16} /> Sketch ▾</span>} testId="sketch-menu">
-          {(close) => (
-            <>
-              <button type="button" className="menu-btn" data-testid="new-sketch" onClick={() => { openSketchDialog('sketch'); close(); }}>New sketch (extrude or revolve)…</button>
-              <button type="button" className="menu-btn" data-testid="new-loft" onClick={() => { openSketchDialog('loft'); close(); }}>Loft through sections…</button>
-              <button type="button" className="menu-btn" data-testid="new-sweep" onClick={() => { openSketchDialog('sweep'); close(); }}>Sweep along a path…</button>
-              <div className="menu-note">Sketches sit on the current workplane.</div>
-            </>
-          )}
-        </Menu>
-        <Menu title="Modify the selected object" label={<span className="tb-text"><Wrench size={16} /> Modify ▾</span>} testId="modify-menu">
-          {(close) => (
-            <>
-              {(['fillet', 'chamfer', 'shell', 'linearPattern', 'circularPattern'] as FeatureKind[]).map((k) => (
-                <button key={k} type="button" className="menu-btn" disabled={!featureTarget} data-testid={`add-${k}`} onClick={() => { A.addFeature(k); close(); }}>{FEATURE_LABELS[k]}</button>
-              ))}
-              <div className="menu-note">{featureTarget ? 'Adds a step to the object’s feature history; edit it in the properties panel.' : 'Select one unlocked object first.'}</div>
-            </>
-          )}
-        </Menu>
-        <Btn title="Measure — click two faces for the exact distance and angle" onClick={() => { A.setTool(tool === 'measure' ? 'select' : 'measure'); useApp.setState({ measure: { a: null, b: null } }); }} active={tool === 'measure'} testId="measure-tool"><Ruler size={18} /></Btn>
-      </div>
-
-      <div className="tb-group">
-        <Btn title="Workplane (W) — click a face to model on it" onClick={() => A.setTool(tool === 'workplane' ? 'select' : 'workplane')} active={tool === 'workplane'}><Crosshair size={18} /></Btn>
-        <Btn title="Place on face — move the selected object onto a face" onClick={() => A.setTool(tool === 'placeOnFace' ? 'select' : 'placeOnFace')} active={tool === 'placeOnFace'} disabled={!canEdit}><Focus size={18} /></Btn>
+      <div className="tb-group tb-create">
+        <Btn title="Cookie Cutter Studio: shape, picture, name or dough stamp" onClick={() => useApp.setState({ studioOpen: true })} testId="open-studio" label="Cookie Studio"><Cookie size={17} /></Btn>
+        <Btn title="Make a cookie cutter and stamp from a picture (PNG or SVG)" onClick={() => useApp.setState({ importOpen: true })} testId="import-artwork" label="From picture"><ImagePlus size={17} /></Btn>
+        <Btn title="Add text: 3D letters or a text stamp" onClick={() => useApp.setState({ textEditor: { id: null } })} testId="add-text" label="Text"><Type size={17} /></Btn>
       </div>
 
       <div className="tb-spacer" />
 
       <div className="tb-group">
-        <Menu title="View" label={<span className="tb-text"><Maximize size={16} /> View ▾</span>}>
+        <Menu title="View" label={<Maximize size={17} />}>
           {(close) => (
             <>
               <button type="button" className="menu-btn" onClick={() => { A.fitAll(); close(); }}>Fit all (Home)</button>
@@ -258,7 +182,7 @@ export function Toolbar() {
             </>
           )}
         </Menu>
-        <Menu title={`Rendering: ${RENDER_MODES.find((m) => m.mode === renderMode)!.label}`} label={<span className="tb-text">{RENDER_ICON[renderMode]} ▾</span>} testId="render-mode">
+        <Menu title={`Rendering: ${RENDER_MODES.find((m) => m.mode === renderMode)!.label}`} label={RENDER_ICON[renderMode]} testId="render-mode">
           {(close) => (
             <>
               {RENDER_MODES.map((m) => (
@@ -278,26 +202,127 @@ export function Toolbar() {
             </>
           )}
         </Menu>
-      </div>
-
-      <div className="tb-group">
-        <Menu title="Export" label={<span className="tb-text tb-primary"><Download size={16} /> Export ▾</span>} testId="export-menu">
+        <Btn title="Printer, filaments and plates" onClick={() => usePrinting.setState({ dialog: 'printer' })} testId="open-printing" label="Printer"><Printer size={17} /></Btn>
+        <Btn title="Help and keyboard shortcuts (?)" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard size={17} /></Btn>
+        <Menu title="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu">
           {(close) => (
             <>
+              <button type="button" className="menu-btn" data-testid="export-bambu" onClick={() => { usePrinting.setState({ exportOpen: true }); close(); }}>Bambu Studio project (.3mf)…</button>
+              <div className="menu-sep" />
               <button type="button" className="menu-btn" data-testid="export-stl" onClick={() => { void A.exportStl(false); close(); }}>STL — all visible solids</button>
               <button type="button" className="menu-btn" disabled={!has} onClick={() => { void A.exportStl(true); close(); }}>STL — selection</button>
               <button type="button" className="menu-btn" data-testid="export-step" onClick={() => { void A.exportStep(false); close(); }}>STEP — all visible solids</button>
               <button type="button" className="menu-btn" disabled={!has} onClick={() => { void A.exportStep(true); close(); }}>STEP — selection</button>
-              <button type="button" className="menu-btn" data-testid="export-bambu" onClick={() => { usePrinting.setState({ exportOpen: true }); close(); }}>Bambu Studio project (.3mf)…</button>
               <div className="menu-note">STL uses a manufacturing tessellation (≤ 0.005 mm chordal deviation). STEP is exact.</div>
             </>
           )}
         </Menu>
-        <Btn title="Add text: 3D letters or a text stamp" onClick={() => useApp.setState({ textEditor: { id: null } })} testId="add-text" label="Text"><Type size={18} /></Btn>
-        <Btn title="Printer, filaments and plates" onClick={() => usePrinting.setState({ dialog: 'printer' })} testId="open-printing" label="Printer"><Printer size={18} /></Btn>
-        <Btn title="Import artwork (PNG or SVG) as an outline" onClick={() => useApp.setState({ importOpen: true })} testId="import-artwork" label="Import"><ImagePlus size={18} /></Btn>
-        <Btn title="Help and keyboard shortcuts (?)" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard size={18} /></Btn>
       </div>
     </header>
+  );
+}
+
+/** Modelling tools: a floating rail on the left edge of the viewport. */
+export function ToolRail() {
+  const selection = useApp((s) => s.selection);
+  const gizmoMode = useApp((s) => s.gizmoMode);
+  const tool = useApp((s) => s.tool);
+  const has = selection.length > 0;
+  const editable = useApp((s) => s.selection.filter((id) => s.project.nodes[id] && !isEffectivelyLocked(s.project, id)).length);
+  const canEdit = editable > 0;
+  const resizable = useApp((s) => {
+    const roots = topLevelSelection(s.project, s.selection);
+    return roots.length === 1 && s.project.nodes[roots[0]!]?.kind === 'primitive' && !isEffectivelyLocked(s.project, roots[0]!);
+  });
+  const featureTarget = useApp((s) => {
+    const roots = topLevelSelection(s.project, s.selection);
+    return roots.length === 1 && !isEffectivelyLocked(s.project, roots[0]!);
+  });
+  // The viewport shows the Move gizmo when Resize does not apply; the buttons say so too.
+  const effectiveMode = gizmoMode === 'scale' && has && !resizable ? 'translate' : gizmoMode;
+  return (
+    <nav className="tool-rail" role="toolbar" aria-orientation="vertical" aria-label="Modelling tools" data-testid="tool-rail">
+      <Btn title="Move (M)" onClick={() => useApp.setState({ gizmoMode: 'translate', tool: 'select' })} active={effectiveMode === 'translate'}><Move size={18} /></Btn>
+      <Btn title="Rotate (R)" onClick={() => useApp.setState({ gizmoMode: 'rotate', tool: 'select' })} active={effectiveMode === 'rotate'}><Rotate3d size={18} /></Btn>
+      <Btn
+        title={resizable ? "Resize (E) — changes the object's dimensions" : 'Resize (E) — select a single unlocked shape; groups cannot be resized yet'}
+        onClick={() => useApp.setState({ gizmoMode: 'scale', tool: 'select' })}
+        active={effectiveMode === 'scale'}
+        disabled={has && !resizable}
+      >
+        <Scaling size={18} />
+      </Btn>
+      <span className="rail-sep" />
+      <Btn title="Group (Ctrl+G) — holes are subtracted" onClick={() => void A.groupSelection()} disabled={editable < 2} testId="group"><Group size={18} /></Btn>
+      <Btn title="Ungroup (Ctrl+Shift+G)" onClick={A.ungroupSelection} disabled={!canEdit}><Ungroup size={18} /></Btn>
+      <Btn title="Make solid (S)" onClick={() => A.setRole('solid')} disabled={!canEdit} testId="solid"><span className="swatch swatch-solid" /></Btn>
+      <Btn title="Make hole (H)" onClick={() => A.setRole('hole')} disabled={!canEdit} testId="hole"><span className="swatch swatch-hole" /></Btn>
+      <span className="rail-sep" />
+      <Menu title="Align and mirror" side="right" label={<AlignCenter size={18} />} testId="align-menu">
+        {(close) => (
+          <div className="align-grid">
+            {AXES.map((ax) => (
+              <div key={ax} className="align-row">
+                <span className="align-axis">{'XYZ'[ax]}</span>
+                {MODES.map((m) => (
+                  <button key={m} type="button" className="menu-btn" disabled={editable < 2} onClick={() => { void A.alignSelection(ax, m); close(); }}>
+                    {m === 'min' ? 'Min' : m === 'center' ? 'Centre' : 'Max'}
+                  </button>
+                ))}
+                <button type="button" className="menu-btn" disabled={editable < 3} onClick={() => { void A.distributeSelection(ax); close(); }}>Distribute</button>
+              </div>
+            ))}
+            <div className="menu-sep" />
+            <div className="menu-note">To a reference object (select it last):</div>
+            {AXES.map((ax) => (
+              <div key={`k${ax}`} className="align-row">
+                <span className="align-axis">{'XYZ'[ax]}</span>
+                {MODES.map((m) => (
+                  <button key={m} type="button" className="menu-btn" disabled={editable < 2} onClick={() => { void A.alignToKey(ax, m); close(); }}>
+                    {m === 'min' ? 'Min' : m === 'center' ? 'Centre' : 'Max'}
+                  </button>
+                ))}
+              </div>
+            ))}
+            <div className="menu-sep" />
+            <div className="align-row">
+              <span className="menu-note">Mirror</span>
+              {AXES.map((ax) => (
+                <button key={`m${ax}`} type="button" className="menu-btn" title={`Mirror across ${'XYZ'[ax]}`} disabled={!canEdit} onClick={() => { void A.mirrorSelection(ax); close(); }}>
+                  <MirrorIcon axis={'XYZ'[ax] as 'X' | 'Y' | 'Z'} /> {'XYZ'[ax]}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </Menu>
+      <Btn title="Drop to build plate (D)" onClick={() => void A.dropSelection()} disabled={!canEdit} testId="drop"><ArrowDownToLine size={18} /></Btn>
+      <Btn title="Duplicate (Ctrl+D)" onClick={A.duplicateSelection} disabled={!canEdit}><Copy size={18} /></Btn>
+      <Btn title="Delete (Del)" onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash size={18} /></Btn>
+      <span className="rail-sep" />
+      <Menu title="Sketch, loft and sweep" side="right" label={<PenTool size={18} />} testId="sketch-menu">
+        {(close) => (
+          <>
+            <button type="button" className="menu-btn" data-testid="new-sketch" onClick={() => { openSketchDialog('sketch'); close(); }}>New sketch (extrude or revolve)…</button>
+            <button type="button" className="menu-btn" data-testid="new-loft" onClick={() => { openSketchDialog('loft'); close(); }}>Loft through sections…</button>
+            <button type="button" className="menu-btn" data-testid="new-sweep" onClick={() => { openSketchDialog('sweep'); close(); }}>Sweep along a path…</button>
+            <div className="menu-note">Sketches sit on the current workplane.</div>
+          </>
+        )}
+      </Menu>
+      <Menu title="Modify the selected object" side="right" label={<Wrench size={18} />} testId="modify-menu">
+        {(close) => (
+          <>
+            {(['fillet', 'chamfer', 'shell', 'linearPattern', 'circularPattern'] as FeatureKind[]).map((k) => (
+              <button key={k} type="button" className="menu-btn" disabled={!featureTarget} data-testid={`add-${k}`} onClick={() => { A.addFeature(k); close(); }}>{FEATURE_LABELS[k]}</button>
+            ))}
+            <div className="menu-note">{featureTarget ? 'Adds a step to the object’s feature history; edit it in the properties panel.' : 'Select one unlocked object first.'}</div>
+          </>
+        )}
+      </Menu>
+      <Btn title="Measure — click two faces for the exact distance and angle" onClick={() => { A.setTool(tool === 'measure' ? 'select' : 'measure'); useApp.setState({ measure: { a: null, b: null } }); }} active={tool === 'measure'} testId="measure-tool"><Ruler size={18} /></Btn>
+      <Btn title="Workplane (W) — click a face to model on it" onClick={() => A.setTool(tool === 'workplane' ? 'select' : 'workplane')} active={tool === 'workplane'}><Crosshair size={18} /></Btn>
+      <Btn title="Place on face — move the selected object onto a face" onClick={() => A.setTool(tool === 'placeOnFace' ? 'select' : 'placeOnFace')} active={tool === 'placeOnFace'} disabled={!canEdit}><Focus size={18} /></Btn>
+    </nav>
   );
 }

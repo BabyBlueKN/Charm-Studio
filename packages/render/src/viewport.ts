@@ -37,6 +37,28 @@ export interface ViewItem {
   finish?: MaterialFinish;
 }
 
+/** A plain 2D region (outer ring plus holes), in mm. */
+export interface Poly2 {
+  outer: readonly (readonly [number, number])[];
+  holes: readonly (readonly (readonly [number, number])[])[];
+}
+
+/**
+ * A display-only cookie: dough cut to `outline`, `thicknessMm` thick, pressed down by
+ * `imprintDepthMm` everywhere except `top`. Never picked, never exported.
+ */
+export interface CookieView {
+  id: string;
+  key: string;
+  outline: readonly Poly2[];
+  top: readonly Poly2[];
+  thicknessMm: number;
+  imprintDepthMm: number;
+  colour: string;
+  /** World position of the outline's origin. */
+  position: Vec3;
+}
+
 export interface PickHit {
   id: string;
   point: Vec3;
@@ -107,6 +129,8 @@ export class Viewport {
   private reducedRatio = false;
   private lastRequest = 0;
   private bounds = new THREE.Box3();
+  private readonly cookies = new THREE.Group();
+  private cookieKeys = new Map<string, THREE.Group>();
 
   onPick: (hit: PickHit | null, ev: PointerEvent) => void = () => {};
   onBoxSelect: (ids: string[], additive: boolean) => void = () => {};
@@ -141,7 +165,7 @@ export class Viewport {
     fill.position.set(-200, 150, 100);
     this.camera.add(new THREE.DirectionalLight('#ffffff', 0.35));
     this.cadLights.add(hemi, key, fill);
-    this.scene.add(this.cadLights, this.camera, this.objects);
+    this.scene.add(this.cadLights, this.camera, this.objects, this.cookies);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
     this.envMap = pmrem.fromScene(room, 0.04).texture;
@@ -429,6 +453,35 @@ export class Viewport {
     for (const id of [...this.entries.keys()]) if (!seen.has(id)) this.removeEntry(id);
     this.updateBounds();
     this.syncGizmo();
+    this.requestRender();
+  }
+
+  /** Number of cookie previews shown (tests). */
+  cookieCount(): number {
+    return this.cookieKeys.size;
+  }
+
+  /** Replace the display-only cookie previews. Unchanged keys keep their meshes. */
+  setCookies(list: readonly CookieView[]): void {
+    const keep = new Map<string, THREE.Group>();
+    for (const c of list) {
+      let g = this.cookieKeys.get(c.key);
+      if (!g) {
+        g = buildCookie(c);
+        this.cookies.add(g);
+      }
+      g.position.set(c.position[0], c.position[1], c.position[2]);
+      keep.set(c.key, g);
+    }
+    for (const [k, g] of this.cookieKeys) if (!keep.has(k)) {
+      this.cookies.remove(g);
+      g.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (m.material as THREE.Material | undefined)?.dispose();
+      });
+    }
+    this.cookieKeys = keep;
     this.requestRender();
   }
 
@@ -768,4 +821,38 @@ function disposeObject(o: THREE.Object3D): void {
     if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
     else mat?.dispose();
   });
+}
+
+function toShapes(polys: readonly Poly2[]): THREE.Shape[] {
+  return polys.map((p) => {
+    const shape = new THREE.Shape(p.outer.map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const h of p.holes) shape.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
+    return shape;
+  });
+}
+
+/** Dough: a slab rounded at its upper edge, with the stamp's raised areas on top. */
+function buildCookie(c: CookieView): THREE.Group {
+  const g = new THREE.Group();
+  g.userData.cookie = c.id;
+  const mat = new THREE.MeshStandardMaterial({ color: c.colour, roughness: 0.85, metalness: 0 });
+  const base = Math.max(0.5, c.thicknessMm - c.imprintDepthMm);
+  const bevel = Math.min(1.2, base / 3);
+  const slab = new THREE.ExtrudeGeometry(toShapes(c.outline), { depth: base - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelOffset: -bevel * 0.8, bevelSegments: 3, curveSegments: 4 });
+  slab.translate(0, 0, bevel);
+  const slabMesh = new THREE.Mesh(slab, mat);
+  g.add(slabMesh);
+  if (c.top.length) {
+    const r = Math.min(0.4, c.imprintDepthMm / 3);
+    // Starts r below the slab top so its lower rounding is hidden inside the slab.
+    const top = new THREE.ExtrudeGeometry(toShapes(c.top), { depth: c.imprintDepthMm - r, bevelEnabled: true, bevelThickness: r, bevelSize: r * 0.7, bevelOffset: -r * 0.7, bevelSegments: 2, curveSegments: 4 });
+    top.translate(0, 0, base);
+    g.add(new THREE.Mesh(top, mat));
+  }
+  for (const m of g.children as THREE.Mesh[]) {
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.raycast = () => {}; // display only: never picked
+  }
+  return g;
 }
