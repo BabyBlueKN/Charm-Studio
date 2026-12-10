@@ -11,7 +11,7 @@ export, and a photorealistic render mode.
 state of the 1.0 release.
 
 ## Requirements
-- Node.js 22 or newer (developed on 26.15)
+- Node.js 22 or newer to build and run; the unit tests need a Node with the Web Locks API (current LTS; developed on 26.15)
 - A WebGL 2 browser: tested in Microsoft Edge, Google Chrome and WebKit (see `docs/TEST_RESULTS.md`, Phase 10)
 - Python 3.11+, FreeCAD and Bambu Studio only for `npm run validate`
 
