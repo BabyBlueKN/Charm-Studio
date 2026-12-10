@@ -1,6 +1,7 @@
 /** Strip over the viewport: the project's printer, its plates, arrangement and placement status. */
 import { useEffect, useMemo } from 'react';
-import { LayoutGrid, Plus, Printer } from 'lucide-react';
+import { Gauge, LayoutGrid, Plus, Printer } from 'lucide-react';
+import { STRATEGIES } from '@webcad/printopt';
 import { useApp } from '../state/app';
 import { addPlate, arrangeAll, checkProject, loadCatalog, showPlate, usePrinting } from '../printing/printing';
 
@@ -18,7 +19,8 @@ export function PlateBar() {
     check.placement.length +
     check.setup.filter((i) => i.severity === 'error').length +
     [...check.filaments.values()].flat().filter((i) => i.severity === 'error').length;
-  const open = (dialog: 'printer' | 'filaments' | 'plates') => usePrinting.setState({ dialog });
+  const open = (dialog: 'printer' | 'filaments' | 'plates' | 'optimise') => usePrinting.setState({ dialog });
+  const strategy = STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
   return (
     <div className="plate-bar" data-testid="plate-bar">
       <button type="button" className="plate-chip printer-chip" onClick={() => open('printer')} title="Printer and nozzles" data-testid="printer-chip">
@@ -36,6 +38,9 @@ export function PlateBar() {
         </button>
       ))}
       <button type="button" className="plate-chip" onClick={addPlate} title="Add a plate" aria-label="Add a plate" data-testid="plate-bar-add"><Plus size={14} /></button>
+      <button type="button" className="plate-chip" onClick={() => open('optimise')} title={`Print strategy: ${strategy.name}`} data-testid="strategy-chip">
+        <Gauge size={14} /> {strategy.name}
+      </button>
       <button type="button" className="plate-chip" onClick={() => void arrangeAll()} title="Arrange all parts on the plates" data-testid="arrange"><LayoutGrid size={14} /> Arrange</button>
       {problems > 0 && (
         <button type="button" className="plate-chip plate-warn" onClick={() => open(check.placement.length ? 'plates' : check.setup.length ? 'printer' : 'filaments')} data-testid="print-problems">

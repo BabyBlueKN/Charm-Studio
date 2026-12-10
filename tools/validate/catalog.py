@@ -156,6 +156,32 @@ def main() -> int:
                 problems.append(f"colour {c['fila_color_code']}")
         check(f"filament {f['name']}", not problems, "; ".join(problems[:5]) or f"{len(f['presets'])} presets, {len(cs)} colours")
 
+    # ---- process presets
+    processes = Profiles(bbl / "process")
+    machine_names = {q["name"] for p in cat["printers"] for q in p["presets"]}
+    want_proc = {}
+    for n, d in processes.raw.items():
+        if d.get("instantiation") != "true":
+            continue
+        r = processes.get(n)
+        compat = [m for m in r.get("compatible_printers", []) if m in machine_names]
+        if compat:
+            want_proc[n] = (r, compat)
+    check("process presets", sorted(q["name"] for q in cat["processes"]) == sorted(want_proc), f"{len(cat['processes'])} presets")
+    bad = []
+    for q in cat["processes"]:
+        r, compat = want_proc.get(q["name"], (None, None))
+        if r is None:
+            continue
+        if q["printerPresets"] != compat or float(r["layer_height"]) != q["layerHeightMm"]:
+            bad.append(q["name"])
+            continue
+        for k, v in q["settings"].items():
+            if r.get(k) != v:
+                bad.append(f"{q['name']}: {k}")
+                break
+    check("process preset values", not bad, "; ".join(bad[:5]) or f"{sum(len(q['settings']) for q in cat['processes'])} values")
+
     for status, name, detail in results:
         print(f"{status:<10} {name:<40} {detail}")
     failed = sum(1 for r in results if r[0] == "failed")

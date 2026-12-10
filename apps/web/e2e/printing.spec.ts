@@ -154,3 +154,40 @@ test('filaments from the catalog and custom; plates, arrangement, printer change
   await page.keyboard.press('Control+z');
   expect((await printing(page)).plates).toHaveLength(2);
 });
+
+test('print optimisation: Intelligent by default, height ranges follow the stamp, strategies and custom layers are saved', async ({ page }) => {
+  await page.evaluate(async () => {
+    type W = { __webcad: { docStore: unknown; commands: { addCookieSet: (s: unknown, o: unknown) => unknown }; kernel: { whenIdle: () => Promise<boolean> } } };
+    const w = (window as unknown as W).__webcad;
+    const r = (a: number, b: number, c: number, d: number) => ({ outer: [[a, b], [c, b], [c, d], [a, d]], holes: [] });
+    // A cross drawn as two overlapping bars (regression: overlapping artwork hung the stamp builder).
+    w.commands.addCookieSet(w.docStore, { name: 'Cross', artwork: { detail: [r(-1, -15, 1, 15), r(-12, -1, 12, 1)], silhouette: [r(-20, -25, 20, 25)], source: null } });
+    await w.kernel.whenIdle();
+  });
+  await expect(page.getByTestId('strategy-chip')).toContainText('Intelligent Cookie Cutter');
+  await page.getByTestId('strategy-chip').click();
+  const plan = page.getByTestId('plan');
+  await expect(plan).toContainText('0.12mm Draft @BBL A1 0.2 nozzle');
+  const stamp = page.getByTestId('plan-object').filter({ hasText: 'Cross stamp' });
+  await expect(stamp).toContainText('4–7 mm');
+  await expect(stamp).toContainText('Raised detail');
+  await expect(stamp).toContainText('0–1.6 mm');
+  await expect(stamp).toContainText('outer wall 60 mm/s');
+  await expect(page.getByTestId('plan-object').filter({ hasText: 'Cross cutter' })).toContainText('Cutter blade');
+  await expect(page.getByTestId('nozzle-plan')).toHaveCount(0); // one nozzle
+
+  await page.getByTestId('strategy-max-detail').click();
+  await expect(plan).toContainText('0.06mm High Quality @BBL A1 0.2 nozzle');
+  await expect(plan).toContainText('resolution 0.004');
+  await expect(page.getByTestId('strategy-chip')).toContainText('Maximum Detail');
+
+  await page.getByTestId('strategy-custom').click();
+  await page.getByTestId('custom-precision').fill('0.05');
+  await page.getByTestId('custom-precision').press('Enter');
+  await expect(stamp).toContainText('× 0.05 mm');
+  await page.getByTestId('custom-structural').fill('0.3');
+  await page.getByTestId('custom-structural').press('Enter');
+  await expect(page.locator('label.field-error')).toHaveAttribute('title', 'Maximum is 0.14');
+  const o = await page.evaluate(() => (window as unknown as { __webcad: { docStore: { project: { printing: { optimisation: unknown } } } } }).__webcad.docStore.project.printing.optimisation);
+  expect(o).toMatchObject({ strategy: 'custom', custom: { precisionLayerMm: 0.05 } });
+});

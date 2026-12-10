@@ -1,6 +1,6 @@
 import { cleanNumber, newId } from '@webcad/core';
 import { printingDefaults } from '@webcad/defaults';
-import { validateFilamentSlot, validatePrinterSetup, type FilamentSlot, type Plate, type PrinterSetup } from './printing';
+import { validateFilamentSlot, validateOptimisation, validatePrinterSetup, type FilamentSlot, type OptimisationSettings, type Plate, type PrinterSetup } from './printing';
 import type { DocumentStore } from './store';
 import type { NodeId, Transform } from './types';
 
@@ -35,6 +35,15 @@ export const printingCommands = {
     store.transact('Printer', (d) => {
       d.printing.printer = printer ? { ...printer, nozzles: printer.nozzles.map((n) => ({ ...n })) } : null;
       applyMoves(d, moves);
+    });
+  },
+
+  /** Choose the optimisation strategy (and custom layer heights). */
+  setOptimisation(store: DocumentStore, o: OptimisationSettings): void {
+    const err = validateOptimisation(o);
+    if (err) throw new Error(err);
+    store.transact('Print strategy', (d) => {
+      d.printing.optimisation = { strategy: o.strategy, custom: o.custom ? { ...o.custom } : null };
     });
   },
 

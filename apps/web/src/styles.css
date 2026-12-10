@@ -284,3 +284,15 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .btn:disabled { opacity: 0.5; cursor: default; }
 .printing-grid .field { grid-template-columns: minmax(0, 1fr) minmax(0, 210px); }
 .list-row .swatch, .plate-chip .swatch { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25); }
+.strategy { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; margin: 4px 0; cursor: pointer; font-size: 12.5px; }
+.strategy.on { border-color: var(--accent); background: var(--accent-2); }
+.strategy input { margin-top: 2px; }
+.hint.block { display: block; margin-top: 2px; }
+.section-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-2); margin: 4px 0 6px; }
+.plan-object { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+.plan-object-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.plan-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 4px; }
+.plan-table th { text-align: left; font-weight: 500; color: var(--text-2); border-bottom: 1px solid var(--border); padding: 2px 4px; }
+.plan-table td { padding: 2px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.plan-precision td:nth-child(3) { color: var(--accent); font-weight: 500; }
+.plan-dimensional td:nth-child(3) { color: #b7791f; }

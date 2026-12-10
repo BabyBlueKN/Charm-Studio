@@ -15,3 +15,4 @@ tools/validate/out/
 __pycache__/
 fonts-incoming/
 fixtures-incoming/
+tools/printopt/out/

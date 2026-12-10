@@ -22,9 +22,11 @@ Status: Phase 0 research. Nothing here is validated by slicing yet; Phase 7 adds
 3. When Studio adds mixed diameters for X2D, enable the native workflow behind a version check.
 The UI will state which one is used and why.
 
-## 3MF project format (to research in Phase 7)
-- Bambu project 3MF = 3MF core + `Metadata/model_settings.config`, `Metadata/project_settings.config`, `Metadata/slice_info.config`, plate files, and per-object/part settings. Must be verified against files saved by the installed Studio and the Bambu Studio source (AGPL-3.0; we read it as a reference only, no code copied).
-- Validation: open and slice exported projects with the Studio CLI, and reopen to confirm settings were kept, not silently reset.
+## 3MF project format (partly verified in Phase 6; full export is Phase 7)
+- Bambu project 3MF = 3MF core (main model with components pointing to `3D/Objects/object_N.model`) + `Metadata/model_settings.config` (object names, extruder, per-object settings, parts, plates), `Metadata/layer_config_ranges.xml` (height ranges per object, 1-based object index), `Metadata/project_settings.config` (full JSON configuration) and `Metadata/slice_info.config`. Read from the Bambu Studio source (`bbs_3mf.cpp`, AGPL-3.0; reference only, no code copied).
+- `packages/bambu3mf` writes this minimal form. Bambu Studio 02.09.02.62's CLI (`bambu-studio.exe --slice 0 --outputdir <dir> <file.3mf>`) loads and slices it for the A1 0.2, X2D 0.2 and X2D 0.4 configurations (Phase 6 comparisons). The CLI reports through `result.json` and prints nothing.
+- Required: `filament_colour` in `project_settings.config` (without it: "The input model file to the slicer can not be parsed"); without `project_settings.config` the CLI crashes.
+- Still to do in Phase 7: building the full configuration in the browser, thumbnails, reopening in the GUI to confirm settings were kept, not silently reset.
 
 ## Version tracking
 | Studio version | Status |

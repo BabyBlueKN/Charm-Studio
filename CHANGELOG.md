@@ -2,6 +2,19 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [0.6.0] Phase 6: print optimisation (2026-12-10)
+
+### Added
+- `printopt` package: feature regions for every part from its own parameters (stamp recess, backing, transition and raised or engraved detail; cutter lip, wall and blade; handle base and body; text; imported profiles), each marked fast, fine (precision) or fit (dimensional).
+- Five print strategies: Intelligent Cookie Cutter (default), Balanced, Maximum Speed, Maximum Detail and Custom. Presets come from Bambu Studio's own process profiles for the printer and nozzle (the catalog now holds 265 of them). Intelligent prints backings, walls, lips and handles with a fast preset and puts fine layers and slow walls only on the detail, the backing transition and the cutter blade, as height ranges whose boundaries land exactly on the feature heights.
+- Optimise tab (Printer dialog, or the strategy chip on the plate bar): strategy picker, custom layer heights limited to the machine's range, the plan per part and height range with the settings that change, and for two-nozzle printers which nozzle each feature wants, which it gets and why.
+- Recommendations from the supplied video (Factorian Designs, CC BY) applied with their source: slice gap closing radius 0.01 mm on parts with fine detail, slicing resolution 0.004 mm under Maximum Detail, arc fitting left to Bambu's presets.
+- `bambu3mf` package: a minimal Bambu Studio 3MF project writer (objects, plates, per-object settings, height ranges, project configuration) that Bambu Studio 02.09's command line loads and slices. Used by `tools/printopt/compare.ts`, which slices every strategy with the real Bambu Studio and reports time, filament, layer heights and wall speeds.
+- Project schema 6 (print strategy) with a migration from schema 5; older projects get Intelligent Cookie Cutter.
+
+### Fixed during Phase 6
+- A stamp whose artwork shapes overlap (for example a cross drawn as two bars) made the stamp builder run forever, leaving the app on "Computing geometry…". Overlapping shapes are now merged first; the same stamp builds in about 0.5 s (regression test added).
+
 ## [0.5.0] Phase 5: printers, filaments and plates (2026-12-10)
 
 ### Added

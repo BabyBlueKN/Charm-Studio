@@ -1,5 +1,5 @@
 import { newId } from '@webcad/core';
-import { printingDefaults } from '@webcad/defaults';
+import { printingDefaults, printOptDefaults } from '@webcad/defaults';
 
 /** One installed nozzle (one per extruder). */
 export interface NozzleSetup {
@@ -59,15 +59,47 @@ export interface Plate {
 }
 
 /** Printing setup of a project: kept apart from geometry settings (AGENTS rule 6). */
+/** Print optimisation strategy (spec §15, §16.2). */
+export type StrategyKind = 'max-speed' | 'balanced' | 'max-detail' | 'intelligent' | 'custom';
+export const STRATEGY_KINDS: readonly StrategyKind[] = ['intelligent', 'balanced', 'max-speed', 'max-detail', 'custom'];
+
+export interface CustomStrategy {
+  structuralLayerMm: number;
+  precisionLayerMm: number;
+}
+
+export interface OptimisationSettings {
+  strategy: StrategyKind;
+  /** Layer heights for the Custom strategy; kept when another strategy is chosen. */
+  custom: CustomStrategy | null;
+}
+
 export interface PrintingSettings {
   printer: PrinterSetup | null;
   filaments: FilamentSlot[];
   /** Plates in order; at least one. Parts belong to the plate their footprint centre lies on. */
   plates: Plate[];
+  optimisation: OptimisationSettings;
+}
+
+export function defaultOptimisation(): OptimisationSettings {
+  return { strategy: printOptDefaults.strategy, custom: null };
 }
 
 export function defaultPrintingSettings(): PrintingSettings {
-  return { printer: null, filaments: [], plates: [{ id: newId('pl'), name: 'Plate 1' }] };
+  return { printer: null, filaments: [], plates: [{ id: newId('pl'), name: 'Plate 1' }], optimisation: defaultOptimisation() };
+}
+
+export function validateOptimisation(o: unknown): string | null {
+  if (!o || typeof o !== 'object') return 'Optimisation: invalid';
+  const v = o as OptimisationSettings;
+  if (!STRATEGY_KINDS.includes(v.strategy)) return 'Optimisation: unknown strategy';
+  if (v.custom !== null) {
+    if (!v.custom || typeof v.custom !== 'object') return 'Optimisation: invalid custom strategy';
+    for (const h of [v.custom.structuralLayerMm, v.custom.precisionLayerMm]) if (!finite(h) || h <= 0 || h > 2) return 'Optimisation: invalid layer height';
+  }
+  if (v.strategy === 'custom' && v.custom === null) return 'Optimisation: the custom strategy needs layer heights';
+  return null;
 }
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -131,5 +163,5 @@ export function validatePrintingSettings(s: unknown): string | null {
   }
   if (!Array.isArray(p.plates) || p.plates.length < 1 || p.plates.length > printingDefaults.maxPlates) return 'Printing settings: invalid plate list';
   for (const pl of p.plates) if (!pl || !text(pl.id, 64) || !pl.id || !text(pl.name, 120)) return 'Plate: invalid';
-  return null;
+  return validateOptimisation(p.optimisation);
 }

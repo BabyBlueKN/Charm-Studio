@@ -10,7 +10,7 @@ Each phase ships a working build, automated tests, measured results, and updated
 | 3 | Cookie cutter engine | Debossing/embossing stamps, taper, root fillet, backings, cutter, handle, recess + placement, cross-section view | FreeCAD (or independent) measurement of every default in GEOMETRY_SPECIFICATIONS | |
 | 4 | Typography | Font manager, Bút Lụa (licence permitting), shaping, Vietnamese, physical sizing, curved text, backing shapes, auto/manual fit | Typography fixture suite (§18.3) | |
 | 5 | Printers & filaments | Versioned Bambu printer + PLA/PETG catalogs, printer manager, plates, arrangement | Catalog checked against installed Bambu Studio profiles | done (2026-12-10) |
-| 6 | Print optimisation | Semantic regions, strategies, height-range/part settings, mixed nozzle where supported | Slicer time/quality comparisons | |
+| 6 | Print optimisation | Semantic regions, strategies, height-range/part settings, mixed nozzle where supported | Slicer time/quality comparisons | done (2026-12-10); a minimal Bambu 3MF writer was built for the slicer comparisons, Phase 7 completes the export |
 | 7 | Bambu 3MF export | Native project packaging, settings, modifiers, plates, compatibility report | Real Bambu Studio load + slice (CLI) for A1 0.2 and X2D configs | |
 | 8 | Advanced CAD | Sketches, constraints, fillet/chamfer, shell, sweep, loft, patterns, feature history | Geometry tests | |
 | 9 | Rendering | Adaptive tessellation, photoreal path tracing, progressive render | Benchmarks | |

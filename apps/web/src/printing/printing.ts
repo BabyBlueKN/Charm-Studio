@@ -22,6 +22,7 @@ import {
 import { modelingDefaults, printingDefaults } from '@webcad/defaults';
 import { commands, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@webcad/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@webcad/persistence';
+import { planPrint, projectFeatures, type PlanResult } from '@webcad/printopt';
 import type { NodeResult } from '@webcad/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
 
@@ -31,7 +32,7 @@ export interface PrintingUiState {
   savedPrinters: SavedPrinter[];
   savedFilaments: SavedFilament[];
   /** Printing dialog: which tab is open (null = closed). */
-  dialog: 'printer' | 'filaments' | 'plates' | null;
+  dialog: 'printer' | 'filaments' | 'plates' | 'optimise' | null;
   activePlate: number;
 }
 
@@ -153,6 +154,16 @@ export function checkProject(p: Project, results: Map<NodeId, NodeResult>, cat: 
       ? []
       : sc!.issues;
   return { geometry, setup, alternatives: sc?.alternatives ?? [], filaments, placement, plateOf, extruders };
+}
+
+/** The print plan for the project's strategy (spec §15): recomputed from the document, so it follows every geometry, printer and strategy change. */
+export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): PlanResult | null {
+  if (!cat || !p.printing.printer) return null;
+  const parts = printedParts(p, results);
+  const bounds = new Map(parts.map((q) => [q.id, q.bounds]));
+  const features = projectFeatures(p, (id) => bounds.get(id) ?? null);
+  const o = p.printing.optimisation;
+  return planPrint(cat, p.printing.printer, features, o.strategy, o.custom);
 }
 
 // ---------------------------------------------------------------- actions

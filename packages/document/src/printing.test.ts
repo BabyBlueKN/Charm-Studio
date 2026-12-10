@@ -16,7 +16,7 @@ const pla: Omit<FilamentSlot, 'id'> = {
 
 describe('printer, filaments and plates (schema 5)', () => {
   it('new projects start on the default printer with one plate and no filaments', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(5);
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(5);
     const p = createProject();
     expect(p.printing.printer).toEqual({
       modelId: printingDefaults.printer.modelId,
@@ -104,5 +104,35 @@ describe('printer, filaments and plates (schema 5)', () => {
     const bad3 = structuredClone(raw);
     bad3.project.printing.filaments = [{ ...pla, id: 'a', hex: '#12' }];
     expect(() => parseProject(JSON.stringify(bad3))).toThrow(/#RRGGBB/);
+  });
+});
+
+describe('print optimisation strategy (schema 6)', () => {
+  it('defaults to Intelligent Cookie Cutter and migrates schema 5 projects to it', () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(6);
+    expect(createProject().printing.optimisation).toEqual({ strategy: 'intelligent', custom: null });
+    const raw = JSON.parse(serializeProject(createProject())) as { project: Record<string, unknown> };
+    const v5 = structuredClone(raw.project);
+    v5.schemaVersion = 5;
+    delete (v5.printing as Record<string, unknown>).optimisation;
+    const m = migrations[5]!(v5);
+    expect(m.schemaVersion).toBe(6);
+    expect((m.printing as { optimisation: unknown }).optimisation).toEqual({ strategy: 'intelligent', custom: null });
+    expect(parseProject(JSON.stringify({ ...raw, schemaVersion: 5, project: v5 })).printing.optimisation.strategy).toBe('intelligent');
+  });
+
+  it('sets a custom strategy in one undo step, round-trips, and refuses invalid values', () => {
+    const s = new DocumentStore(createProject());
+    commands.setOptimisation(s, { strategy: 'custom', custom: { structuralLayerMm: 0.12, precisionLayerMm: 0.05 } });
+    expect(s.project.printing.optimisation).toEqual({ strategy: 'custom', custom: { structuralLayerMm: 0.12, precisionLayerMm: 0.05 } });
+    expect(parseProject(serializeProject(s.project)).printing.optimisation.custom).toEqual({ structuralLayerMm: 0.12, precisionLayerMm: 0.05 });
+    s.undo();
+    expect(s.project.printing.optimisation.strategy).toBe('intelligent');
+    expect(() => commands.setOptimisation(s, { strategy: 'custom', custom: null })).toThrow(/needs layer heights/);
+    expect(() => commands.setOptimisation(s, { strategy: 'fastest' as never, custom: null })).toThrow(/unknown strategy/);
+    expect(() => commands.setOptimisation(s, { strategy: 'custom', custom: { structuralLayerMm: -1, precisionLayerMm: 0.05 } })).toThrow(/layer height/);
+    const raw = JSON.parse(serializeProject(s.project)) as { project: { printing: { optimisation: unknown } } };
+    raw.project.printing.optimisation = { strategy: 'intelligent', custom: { structuralLayerMm: 'x', precisionLayerMm: 1 } };
+    expect(() => parseProject(JSON.stringify(raw))).toThrow(/layer height/);
   });
 });

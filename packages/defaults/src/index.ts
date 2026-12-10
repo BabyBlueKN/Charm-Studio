@@ -191,3 +191,27 @@ export const printingDefaults = {
   /** Most filaments one project may list (a limit against hostile files). */
   maxFilaments: 32,
 } as const;
+
+/** Print optimisation (spec §15). Ratios scale with the nozzle; settings themselves come from Bambu Studio presets. */
+export const printOptDefaults = {
+  /** Strategy of new projects. */
+  strategy: 'intelligent',
+  /** Fine layers below a raised detail or an engraving floor, so the surface the detail stands on is precise (mm). */
+  backingTransitionMm: 0.2,
+  /** The top of a cutter counts as blade where its wall is at most this much thicker than the cutting edge (mm). */
+  bladeMarginMm: 0.5,
+  /** Structural layers: the coarsest preset with layer height ≤ this × nozzle (Intelligent strategy). */
+  structuralLayerMaxRatio: 0.6,
+  /** Precision layers: the finest "High Quality" preset with layer height ≥ this × nozzle (Intelligent strategy). */
+  precisionLayerMinRatio: 0.3,
+  /**
+   * Slice gap closing radius for objects with fine detail (mm). Bambu Studio's default is 0.049.
+   * Source: Factorian Designs, "Almost Nobody Uses This Slicer Setting…" (YouTube, 2026-09-16): 0.01 mm for good meshes.
+   */
+  detailSliceClosingRadiusMm: 0.01,
+  /**
+   * G-code resolution for the Maximum Detail strategy only (mm; Bambu Studio's default is 0.012). Same source: 0.003–0.004
+   * on current printers; lower values made the printer skip moves at speed, so faster strategies keep the default.
+   */
+  maxDetailResolutionMm: 0.004,
+} as const;

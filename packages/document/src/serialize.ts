@@ -4,7 +4,7 @@ import { validateProfile } from './profile';
 import { validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION } from './project';
 import { defaultBackingSettings, validateTextNotes, validateTextSpec } from './text';
-import { defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
+import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
 import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
 
 export const FILE_FORMAT = 'web-cad-project';
@@ -122,6 +122,11 @@ export const migrations: Record<number, Migration> = {
   // Schema 5: printer, filaments and plates. Older projects had none: no printer chosen, no
   // filament list, one plate.
   4: (raw) => ({ ...raw, printing: raw.printing ?? defaultPrintingSettings(), schemaVersion: 5 }),
+  // Schema 6: print optimisation strategy. Older projects get the default (Intelligent Cookie Cutter).
+  5: (raw) => {
+    const printing = raw.printing as Record<string, unknown> | undefined;
+    return { ...raw, printing: printing ? { ...printing, optimisation: printing.optimisation ?? defaultOptimisation() } : printing, schemaVersion: 6 };
+  },
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

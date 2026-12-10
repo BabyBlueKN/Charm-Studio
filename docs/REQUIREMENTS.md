@@ -89,6 +89,19 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | P5-CHK-1 | Placement checks: off plate, outside reach, excluded zone, too tall, below plate | Unit + e2e | done; changing printer keeps parts on their plates and reports what no longer fits |
 | P5-FILE-1 | Schema 5 with migration | Unit tests | done: 4 → 5 adds `printing` with no printer chosen; hostile printing data and missing filament references refused |
 
+## Phase 6 — Print optimisation
+
+| ID | Requirement | Acceptance | Status |
+|---|---|---|---|
+| P6-REG-1 | Feature regions from the geometry's own parameters (backing, transition, raised/engraved detail, recess, lip, wall, blade, handle base, text) | Unit tests incl. non-default sizes | done: `printopt/features.ts`; deboss, emboss, cutter, handle zones; non-upright parts get one region and a note |
+| P6-STR-1 | Strategies: Maximum Speed, Balanced, Maximum Detail, Intelligent Cookie Cutter (default), Custom | Unit + e2e | done: presets chosen from Bambu Studio's own process profiles; custom layers limited to the machine's range |
+| P6-STR-2 | Fast structural regions, fine precision regions, exact boundaries | Real slicer | done: Bambu Studio 02.09 CLI; layers land on 1.6 / 4.0 / 7.0 mm; detail outer walls 60 mm/s, backing faster |
+| P6-STR-3 | Measured comparison of strategies | Slicer times | done: teddy set on A1 0.2, X2D 0.2, X2D 0.4 (TEST_RESULTS Phase 6) |
+| P6-NOZ-1 | Mixed nozzle where supported; otherwise explain and offer alternatives | Unit + UI | done: X2D plan shows wanted vs used nozzle, why, and alternatives (I-5) |
+| P6-VID-1 | Apply the supplied video's recommendations where they fit | Source recorded | done: gap closing radius 0.01 mm on detailed parts; resolution 0.004 mm in Maximum Detail; arc fitting from the preset (I-20) |
+| P6-UI-1 | Optimise tab showing the plan per part and height range, recomputed on every change | e2e | done; parts with geometry errors are listed as not in the plan |
+| P6-FILE-1 | Strategy stored in the project; schema 6 with migration | Unit tests | done: 5 → 6 adds Intelligent; invalid strategies and layer heights refused |
+
 ## Later phases (summary; detailed when each phase starts)
 
 | Phase | Scope (spec section) |
@@ -125,6 +138,9 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 | I-16 | Resizing text and shaped stamps | Text is sized by its capital height (the resize gizmo explains this). On a shaped backing the gizmo sets the backing's manual size; the design keeps its size. |
 | I-17 | Printer of a new project | New projects start with the priority setup (Bambu Lab A1, 0.2 mm stainless nozzle, Textured PEI). Projects from before schema 5 have no printer until one is chosen, so nothing about them changes on opening. |
 | I-18 | Extruders a part may use | Single-nozzle printers: the one nozzle. A filament fixed to a nozzle: that nozzle's reach. "Any nozzle" with several filaments on the plate: the area both nozzles reach; with one filament, the nozzle that reaches the most. Arrangement keeps parts inside that area. |
+| I-19 | Precision presets | Precision regions use Bambu's own "High Quality" preset for the nozzle (its layer height, speeds and line widths) rather than invented values; the structural preset is the coarsest non-HQ preset with layers up to 0.6 × nozzle. |
+| I-20 | Video recommendations | Gap closing radius 0.01 mm only on parts with fine detail; resolution 0.004 mm only in Maximum Detail because it enlarges G-code; arc fitting left to Bambu's printer presets. |
+| I-21 | Strategy scope | One strategy per project (not per plate) in Phase 6; the plan is advice until the Phase 7 export writes it into the Bambu project. |
 
 ## Out of scope until explicitly scheduled
 Direct printer communication (spec §16.3, "later"), cloud sync, collaboration.

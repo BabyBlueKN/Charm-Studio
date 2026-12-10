@@ -1,0 +1,230 @@
+/**
+ * Bambu Studio project 3MF writer. The layout follows Bambu Studio's own exporter
+ * (src/libslic3r/Format/bbs_3mf.cpp, v02.09) and a project saved by Bambu Studio 02.09.02.65:
+ * one model file per object under 3D/Objects, a main model that places them, model_settings.config
+ * for names, filaments, per-object and per-part settings and plates, layer_config_ranges.xml for
+ * height-range settings, and project_settings.config for the project's full print configuration.
+ */
+import { strToU8, zipSync } from 'fflate';
+
+export type ConfigValue = string | string[];
+export type Config = Record<string, ConfigValue>;
+
+export interface Mesh {
+  /** x, y, z per vertex, mm, in the object's frame (Z = 0 at the bottom of the object). */
+  positions: ArrayLike<number>;
+  /** Three vertex indices per triangle, counter-clockwise seen from outside. */
+  indices: ArrayLike<number>;
+}
+
+export interface HeightRange {
+  minZ: number;
+  maxZ: number;
+  settings: Config;
+}
+
+export interface ObjectInput {
+  name: string;
+  mesh: Mesh;
+  /** Position of the object's origin on the plate, in printer coordinates (mm, front-left corner = 0, 0). */
+  position: [number, number, number];
+  /** Filament number, 1-based. */
+  filament: number;
+  /** Per-object settings. */
+  settings: Config;
+  ranges: HeightRange[];
+}
+
+export interface PlateInput {
+  name: string;
+  /** Indices into objects. */
+  objects: number[];
+}
+
+export interface ProjectInput {
+  objects: ObjectInput[];
+  plates: PlateInput[];
+  /** Complete print configuration (machine, process and filaments), Bambu Studio keys and string values. */
+  projectSettings: Config;
+  /** Bambu Studio version the file claims compatibility with, e.g. "02.09.02.62". */
+  bambuVersion: string;
+  title?: string;
+}
+
+const NS =
+  'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p"';
+
+export const xmlEscape = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+/** Bambu Studio's opt_serialize: vectors are comma-separated. */
+export const serialize = (v: ConfigValue): string => (Array.isArray(v) ? v.join(',') : v);
+
+/** Shortest decimal that reads back as the same float32-precision value (Bambu stores meshes as floats). */
+const num = (x: number): string => {
+  const r = Math.round(x * 1e6) / 1e6;
+  return Object.is(r, -0) ? '0' : String(r);
+};
+
+const uuid = (prefix: number, n: number) => `${prefix.toString(16).padStart(8, '0')}-${n.toString(16).padStart(4, '0')}-4c03-9d28-80fed5dfa1dc`;
+
+function objectModel(id: number, mesh: Mesh): string {
+  const out: string[] = [];
+  out.push(`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ${NS}>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n`);
+  out.push(`  <object id="${id}" p:UUID="${uuid(id << 16, id)}" type="model">\n   <mesh>\n    <vertices>\n`);
+  const p = mesh.positions;
+  for (let i = 0; i < p.length; i += 3) out.push(`     <vertex x="${num(p[i]!)}" y="${num(p[i + 1]!)}" z="${num(p[i + 2]!)}"/>\n`);
+  out.push('    </vertices>\n    <triangles>\n');
+  const t = mesh.indices;
+  for (let i = 0; i < t.length; i += 3) out.push(`     <triangle v1="${t[i]}" v2="${t[i + 1]}" v3="${t[i + 2]}"/>\n`);
+  out.push('    </triangles>\n   </mesh>\n  </object>\n </resources>\n <build/>\n</model>\n');
+  return out.join('');
+}
+
+function validate(p: ProjectInput): void {
+  if (p.objects.length === 0) throw new Error('Nothing to export: the project has no printable objects.');
+  p.objects.forEach((o, i) => {
+    if (o.mesh.positions.length % 3 || o.mesh.indices.length % 3 || o.mesh.indices.length === 0) throw new Error(`Object ${i + 1} ("${o.name}") has no valid mesh.`);
+    const nv = o.mesh.positions.length / 3;
+    for (let k = 0; k < o.mesh.indices.length; k++) if (!(o.mesh.indices[k]! >= 0 && o.mesh.indices[k]! < nv)) throw new Error(`Object ${i + 1} ("${o.name}") refers to a missing vertex.`);
+    if (!(o.filament >= 1)) throw new Error(`Object ${i + 1} ("${o.name}") has no filament.`);
+    for (const r of o.ranges) if (!(r.maxZ > r.minZ)) throw new Error(`Object ${i + 1} ("${o.name}") has an empty height range.`);
+  });
+  const placed = p.plates.flatMap((pl) => pl.objects);
+  if (new Set(placed).size !== placed.length) throw new Error('An object is on more than one plate.');
+  for (const i of placed) if (!(i >= 0 && i < p.objects.length)) throw new Error('A plate refers to a missing object.');
+}
+
+/** Build the 3MF archive. Object ids follow Bambu Studio: mesh object 2k-1, its wrapper 2k. */
+export function writeBambu3mf(p: ProjectInput): Uint8Array {
+  validate(p);
+  const files: Record<string, Uint8Array> = {};
+  const app = `BambuStudio-${p.bambuVersion}`;
+  const today = new Date().toISOString().slice(0, 10);
+
+  files['[Content_Types].xml'] = strToU8(
+    '<?xml version="1.0" encoding="UTF-8"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n' +
+      ' <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n' +
+      ' <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>\n' +
+      ' <Default Extension="png" ContentType="image/png"/>\n' +
+      ' <Default Extension="gcode" ContentType="text/x.gcode"/>\n</Types>\n',
+  );
+  files['_rels/.rels'] = strToU8(
+    '<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n' +
+      ' <Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n</Relationships>\n',
+  );
+
+  const rels: string[] = [];
+  const resources: string[] = [];
+  const items: string[] = [];
+  p.objects.forEach((o, i) => {
+    const meshId = 2 * i + 1;
+    const objId = 2 * i + 2;
+    const path = `/3D/Objects/object_${meshId}.model`;
+    files[path.slice(1)] = strToU8(objectModel(meshId, o.mesh));
+    rels.push(` <Relationship Target="${path}" Id="rel-${i + 1}" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>\n`);
+    resources.push(
+      `  <object id="${objId}" p:UUID="${uuid(objId, 0)}" type="model">\n   <components>\n    <component p:path="${path}" objectid="${meshId}" p:UUID="${uuid(meshId << 16, 1)}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>\n   </components>\n  </object>\n`,
+    );
+    const [x, y, z] = o.position;
+    items.push(`  <item objectid="${objId}" p:UUID="${uuid(objId, 2)}" transform="1 0 0 0 1 0 0 0 1 ${num(x)} ${num(y)} ${num(z)}" printable="1"/>\n`);
+  });
+  files['3D/_rels/3dmodel.model.rels'] = strToU8(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n${rels.join('')}</Relationships>\n`,
+  );
+  const meta = (name: string, value: string) => ` <metadata name="${name}">${xmlEscape(value)}</metadata>\n`;
+  files['3D/3dmodel.model'] = strToU8(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ${NS}>\n` +
+      meta('Application', app) +
+      meta('BambuStudio:3mfVersion', '1') +
+      meta('CreationDate', today) +
+      meta('Designer', 'Web CAD') +
+      meta('ModificationDate', today) +
+      meta('Title', p.title ?? '') +
+      ` <resources>\n${resources.join('')} </resources>\n <build p:UUID="${uuid(0x2c7c17d8, 3)}">\n${items.join('')} </build>\n</model>\n`,
+  );
+
+  // model_settings.config: names, filaments, settings, plates.
+  const ms: string[] = ['<?xml version="1.0" encoding="UTF-8"?>\n<config>\n'];
+  const kv = (indent: string, key: string, value: string) => `${indent}<metadata key="${xmlEscape(key)}" value="${xmlEscape(value)}"/>\n`;
+  p.objects.forEach((o, i) => {
+    const meshId = 2 * i + 1;
+    const objId = 2 * i + 2;
+    ms.push(`  <object id="${objId}">\n`);
+    ms.push(kv('    ', 'name', o.name));
+    ms.push(kv('    ', 'extruder', String(o.filament)));
+    for (const [k, v] of Object.entries(o.settings)) ms.push(kv('    ', k, serialize(v)));
+    ms.push(`    <metadata face_count="${o.mesh.indices.length / 3}"/>\n`);
+    ms.push(`    <part id="${meshId}" subtype="normal_part">\n`);
+    ms.push(kv('      ', 'name', o.name));
+    ms.push(kv('      ', 'matrix', '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1'));
+    ms.push(`    </part>\n  </object>\n`);
+  });
+  p.plates.forEach((pl, k) => {
+    ms.push('  <plate>\n');
+    ms.push(kv('    ', 'plater_id', String(k + 1)));
+    ms.push(kv('    ', 'plater_name', pl.name));
+    ms.push(kv('    ', 'locked', 'false'));
+    for (const i of pl.objects) {
+      ms.push('    <model_instance>\n');
+      ms.push(kv('      ', 'object_id', String(2 * i + 2)));
+      ms.push(kv('      ', 'instance_id', '0'));
+      ms.push('    </model_instance>\n');
+    }
+    ms.push('  </plate>\n');
+  });
+  ms.push('</config>\n');
+  files['Metadata/model_settings.config'] = strToU8(ms.join(''));
+
+  // Height-range settings (1-based object index in file order).
+  const withRanges = p.objects.map((o, i) => ({ o, i })).filter(({ o }) => o.ranges.length > 0);
+  if (withRanges.length) {
+    const lr: string[] = ['<?xml version="1.0" encoding="utf-8"?>\n<objects>\n'];
+    for (const { o, i } of withRanges) {
+      lr.push(` <object id="${i + 1}">\n`);
+      for (const r of o.ranges) {
+        lr.push(`  <range min_z="${num(r.minZ)}" max_z="${num(r.maxZ)}">\n`);
+        for (const [k, v] of Object.entries(r.settings)) lr.push(`   <option opt_key="${xmlEscape(k)}">${xmlEscape(serialize(v))}</option>\n`);
+        lr.push('  </range>\n');
+      }
+      lr.push(' </object>\n');
+    }
+    lr.push('</objects>\n');
+    files['Metadata/layer_config_ranges.xml'] = strToU8(lr.join(''));
+  }
+
+  files['Metadata/project_settings.config'] = strToU8(JSON.stringify(p.projectSettings, null, 4) + '\n');
+  files['Metadata/slice_info.config'] = strToU8(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n  <header>\n    <header_item key="X-BBL-Client-Type" value="slicer"/>\n    <header_item key="X-BBL-Client-Version" value="${xmlEscape(p.bambuVersion)}"/>\n  </header>\n</config>\n`,
+  );
+  return zipSync(files, { level: 6 });
+}
+
+/**
+ * Merge vertices with identical coordinates (exported tessellations repeat a vertex for each face
+ * it belongs to), so Bambu Studio receives a connected, closed mesh.
+ */
+export function weld(positions: ArrayLike<number>, indices: ArrayLike<number>): Mesh {
+  const map = new Map<string, number>();
+  const out: number[] = [];
+  const remap = new Uint32Array(positions.length / 3);
+  const f = new Float32Array(3);
+  for (let i = 0; i < positions.length / 3; i++) {
+    f[0] = positions[3 * i]!;
+    f[1] = positions[3 * i + 1]!;
+    f[2] = positions[3 * i + 2]!;
+    const key = `${f[0]},${f[1]},${f[2]}`;
+    let k = map.get(key);
+    if (k === undefined) {
+      k = out.length / 3;
+      map.set(key, k);
+      out.push(f[0], f[1], f[2]);
+    }
+    remap[i] = k;
+  }
+  const tri: number[] = [];
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = remap[indices[i]!]!, b = remap[indices[i + 1]!]!, c = remap[indices[i + 2]!]!;
+    if (a !== b && b !== c && a !== c) tri.push(a, b, c); // drop triangles that collapsed
+  }
+  return { positions: out, indices: tri };
+}

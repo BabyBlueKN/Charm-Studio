@@ -12,6 +12,7 @@ import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type {
   BambuCatalog,
+  ProcessPreset,
   FilamentColour,
   FilamentPreset,
   FilamentProduct,
@@ -230,6 +231,37 @@ for (const p of products.values()) {
 const amsBlocked = blacklist.blacklist.filter((b) => b.action === 'prohibition' && b.slot === 'ams' && typeof b.type === 'string').map((b) => ({ type: String(b.type), vendor: b.vendor ? String(b.vendor) : null }));
 for (const p of products.values()) p.amsCompatible = !amsBlocked.some((b) => b.type === p.type && (!b.vendor || b.vendor === p.vendor));
 
+// ---------- Process presets (print settings): the values the optimiser starts from.
+const PROCESS_KEYS = [
+  'layer_height', 'initial_layer_print_height', 'line_width', 'outer_wall_line_width', 'inner_wall_line_width', 'top_surface_line_width',
+  'sparse_infill_line_width', 'internal_solid_infill_line_width', 'initial_layer_line_width',
+  'outer_wall_speed', 'inner_wall_speed', 'small_perimeter_speed', 'small_perimeter_threshold', 'sparse_infill_speed',
+  'internal_solid_infill_speed', 'top_surface_speed', 'gap_infill_speed', 'travel_speed', 'initial_layer_speed',
+  'default_acceleration', 'outer_wall_acceleration', 'inner_wall_acceleration', 'top_surface_acceleration',
+  'wall_loops', 'top_shell_layers', 'bottom_shell_layers', 'top_shell_thickness', 'bottom_shell_thickness',
+  'sparse_infill_density', 'sparse_infill_pattern', 'wall_generator', 'wall_sequence', 'seam_position', 'resolution',
+  'elefant_foot_compensation', 'xy_contour_compensation', 'xy_hole_compensation', 'precise_outer_wall', 'enable_arc_fitting',
+  'detect_thin_wall', 'only_one_wall_top', 'ironing_type',
+] as const;
+const processes = resolver(join(bbl, 'process'));
+const machineNames = new Set(printers.flatMap((p) => p.presets.map((q) => q.name)));
+const processList: ProcessPreset[] = processes.names
+  .filter((n) => processes.raw.get(n)!.instantiation === 'true')
+  .map((n) => {
+    const d = processes.resolve(n);
+    const settings: Record<string, string | string[]> = {};
+    for (const k of PROCESS_KEYS) if (d[k] !== undefined) settings[k] = d[k] as string | string[];
+    return {
+      name: n,
+      settingId: String(d.setting_id ?? ''),
+      layerHeightMm: num(d.layer_height)!,
+      printerPresets: ((d.compatible_printers as string[] | undefined) ?? []).filter((m) => machineNames.has(m)),
+      settings,
+    };
+  })
+  .filter((p) => p.printerPresets.length > 0)
+  .sort((a, b) => a.name.localeCompare(b.name));
+
 const catalog: BambuCatalog = {
   format: 1,
   source: {
@@ -241,7 +273,8 @@ const catalog: BambuCatalog = {
   nozzleHrc: Object.fromEntries(Object.entries((readJson(join(res, 'info', 'nozzle_info.json')) as { nozzle_hrc: Record<string, number> }).nozzle_hrc).filter(([k]) => k !== 'undefine')),
   printers: printers.sort((a, b) => a.name.localeCompare(b.name)),
   filaments: [...products.values()].sort((a, b) => a.name.localeCompare(b.name)),
+  processes: processList,
 };
 const out = resolve('packages/catalog/data/bambu.json');
 writeFileSync(out, JSON.stringify(catalog, null, 1) + '\n');
-console.log(`${catalog.printers.length} printers, ${catalog.filaments.length} filaments, ${catalog.filaments.reduce((n, f) => n + f.colours.length, 0)} colours → ${out}`);
+console.log(`${catalog.processes.length} process presets, ${catalog.printers.length} printers, ${catalog.filaments.length} filaments, ${catalog.filaments.reduce((n, f) => n + f.colours.length, 0)} colours → ${out}`);

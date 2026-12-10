@@ -3,6 +3,49 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## Phase 6 (2026-12-10)
+
+### Automated tests
+- `npm test`: 29 files, 273 tests passed. New: printopt (8: deboss, emboss, cutter and handle regions with defaults and non-default sizes; rotated stamp; Intelligent on A1 0.2 picks "0.12mm Draft" with "0.06mm High Quality" detail and boundaries exact to 1e-7; X2D 0.4 with its nozzle plan; X2D 0.2 + 0.4 refused; the uniform strategies; Custom and its machine-range error), bambu3mf (5: weld closes a cube and drops collapsed triangles; file layout, per-object settings, plates, height ranges, project config, escaping; no range file without ranges; six invalid-input errors), document schema 6 (2: default and migration 5 → 6; custom strategy, undo, round-trip, invalid values and files refused), stamp regression (overlapping artwork builds, deboss and emboss).
+- `npx playwright test` (Edge): 22 passed, 1 skipped (perf test runs only with PERF=1). New: Optimise tab with a cross stamp (two overlapping bars): Intelligent default, stamp ranges 0–1.6 / 4–7 mm with 60 mm/s detail walls, cutter blade range, Maximum Detail with resolution 0.004, Custom with 0.05 mm precision layers and a refused 0.3 mm structural layer, strategy saved in the document.
+- Typecheck clean. Production build OK (catalog chunk 563 kB, 28 kB gzip, now with process presets). The repo has no lint script, so lint was not run.
+- Checked by hand in the browser: the Optimise tab with the Bánh quy and cross sets on the X2D 0.2 (plan per part, nozzle table and message), strategy chip on the plate bar.
+
+### Independent validation
+- Real Bambu Studio 02.09.02.62 command line (`tools/printopt/compare.ts`): the teddy cookie set (thickened, defaults) exported per strategy with `bambu3mf` and sliced; every file loaded and sliced without error. Times and filament are Bambu Studio's own estimates; layer heights, Z values and outer-wall feed rates read from the G-code.
+
+| Printer | Strategy | Base preset | Time (min) | Filament (g) | Stamp detail layer | Detail outer wall (mm/s) | Stamp backing layer / wall (mm/s) | Layers on 1.6 / 4.0 / 7.0 mm |
+|---|---|---|---|---|---|---|---|---|
+| A1 0.2 | Max Speed | 0.14mm Extra Draft | 241.2 | 26.39 | 0.14 | 75 | 0.14 / 75 | no |
+| A1 0.2 | Balanced | 0.10mm Standard | 263.9 | 25.56 | 0.10 | 101 | 0.10 / 101 | yes |
+| A1 0.2 | **Intelligent** | 0.12mm Draft | 306.2 | 25.87 | 0.06 | 60 | 0.116 / 89 | yes |
+| A1 0.2 | Max Detail | 0.06mm High Quality | 423.7 | 25.51 | 0.06 | 60 | 0.06 / 60 | yes |
+| X2D 0.2 | Max Speed | 0.12mm Balanced Quality | 262.5 | 25.81 | 0.12 | 86 | 0.12 / 86 | no |
+| X2D 0.2 | Balanced | 0.10mm Standard | 285.3 | 25.76 | 0.10 | 100 | 0.10 / 100 | yes |
+| X2D 0.2 | **Intelligent** | 0.12mm Balanced Quality | 298.8 | 25.84 | 0.079 | 60 | 0.116 / 77 | yes |
+| X2D 0.2 | Max Detail | 0.08mm High Quality | 353.6 | 25.59 | 0.08 | 60 | 0.08 / 60 | no |
+| X2D 0.4 | Max Speed | 0.24mm Standard | 55.0 | 27.83 | 0.24 | 200 | 0.24 / 200 | no |
+| X2D 0.4 | Balanced | 0.20mm Standard | 63.4 | 27.64 | 0.20 | 200 | 0.20 / 200 | yes |
+| X2D 0.4 | **Intelligent** | 0.24mm Standard | 78.5 | 27.67 | 0.12 | 60 | 0.22 / 69 | yes |
+| X2D 0.4 | Max Detail | 0.08mm High Quality | 199.6 | 28.32 | 0.08 | 60 | 0.08 / 60 | no |
+
+  Intelligent prints the detail with the same layers and wall speed as Maximum Detail (A1: 0.06 mm, 60 mm/s) in 28% less time on the A1 0.2, 15% less on the X2D 0.2 and 61% less on the X2D 0.4. It is slower than Balanced, which prints the detail with coarser layers and faster walls. G-code size: A1 Max Detail 51.9 MB vs Intelligent 18.8 MB. Print quality was not compared: no physical prints were made.
+- `tools/validate/catalog.py` with the 265 process presets: 45/45 passed (new: preset list, 10 600 preset values).
+- `npm run validate`: FreeCAD and trimesh fixtures 53/53 passed (no geometry regressions), catalog 45/45 passed.
+
+### Performance (Node 26, this machine)
+| Measurement | Result |
+|---|---|
+| Plan for 1 / 10 / 50 cookie sets (3 / 30 / 150 parts), Intelligent | 0.07 / 0.25 / 0.70 ms (median of 7) |
+| Cross stamp with overlapping artwork (was: never finished, stopped at 300 s) | 0.55 s for stamp, cutter and handle |
+
+### Limitations
+- The plan is shown in the app but is written into a Bambu project only by the comparison tool; the in-app export is Phase 7.
+- Mixed 0.2 + 0.4 mm nozzles on the X2D: not possible in Bambu Studio 02.09; the plan uses the fitted size and offers alternatives.
+- One strategy per project. Parts that are not upright get one fast region. Regions come from parameters, not from analysing arbitrary meshes, so imported solids are treated as all-structural and profiles as all-detail.
+- Times are slicer estimates; no physical print has been made, so quality claims rest on the slicer settings only.
+- Self-review only for this phase; no independent code review.
+
 ## Phase 5 (2026-12-10)
 
 ### Automated tests

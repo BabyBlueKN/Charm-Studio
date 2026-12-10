@@ -164,6 +164,15 @@ export function recessFits(backing: Region[], pose: RecessPose, spec: RecessSpec
  * and the detail grown by the detail's full outward flare plus the edge clearance. Cheap (2D
  * only); the cutter is fitted around it.
  */
+/** Merge regions that overlap; non-overlapping artwork is returned unchanged. */
+export function mergeOverlaps(rs: Region[]): Region[] {
+  if (rs.length < 2) return rs;
+  const total = rs.reduce((a, r) => a + regionArea(r), 0);
+  const merged = union(rs, []);
+  const area = merged.reduce((a, r) => a + regionArea(r), 0);
+  return Math.abs(area - total) > 1e-6 * Math.max(1, total) ? merged : rs;
+}
+
 export function stampBacking(detailIn: Region[], silhouetteIn: Region[], p: StampParams): Region[] {
   return stampBackingFit(detailIn, silhouetteIn, p).backing;
 }
@@ -183,7 +192,9 @@ export function stampBackingFit(detailIn: Region[], silhouetteIn: Region[], p: S
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   const levels = p.mode === 'emboss' ? pocketProfile(p.detailMm, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(p.detailMm, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);
   const sFull = levels[levels.length - 1]!.s;
-  const detail = mirror(detailIn);
+  // Overlapping artwork shapes (a cross drawn as two bars) are merged first: drafting each one
+  // separately against an overlapping neighbour never finished.
+  const detail = mergeOverlaps(mirror(detailIn));
   // The area the backing must cover: the design grown by the detail's full flare and the edge clearance.
   const need = offset(union(mirror(silhouetteIn), detail), sFull + p.backingClearanceMm, 0.005);
   if (!need.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
@@ -224,7 +235,9 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   const emboss = p.mode === 'emboss';
   const issues: Issue[] = [];
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
-  const detail = mirror(detailIn);
+  // Overlapping artwork shapes (a cross drawn as two bars) are merged first: drafting each one
+  // separately against an overlapping neighbour never finished.
+  const detail = mergeOverlaps(mirror(detailIn));
   const B = p.backingMm, H = p.detailMm;
   if (emboss && H >= B) throw new Error(`The engraving depth (${H} mm) must be less than the backing thickness (${B} mm).`);
   const levels = emboss ? pocketProfile(H, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(H, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);

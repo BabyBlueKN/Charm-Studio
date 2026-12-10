@@ -87,6 +87,17 @@ describe('debossing stamp', () => {
     expect(r.issues.map((i) => i.code)).toContain('recess-no-room');
     expect(valid(buildPolySolid(r.solids[0]!.faces))).toBe(true);
   });
+
+  it('overlapping artwork shapes (a cross of two bars) are merged and build quickly (regression: hung)', () => {
+    const cross = [rect(-1, -15, 1, 15), rect(-12, -1, 12, 1)];
+    const t = performance.now();
+    for (const mode of ['deboss', 'emboss'] as const) {
+      const r = debossStamp(cross, [rect(-20, -25, 20, 25)], params(mode === 'emboss' ? { mode, backingMm: 6.5 } : {}));
+      expect(r.solids).toHaveLength(1);
+      expect(valid(buildPolySolid(r.solids[0]!.faces))).toBe(true);
+    }
+    expect(performance.now() - t).toBeLessThan(20000);
+  }, 60000);
 });
 
 describe('debossing stamp from real artwork', () => {

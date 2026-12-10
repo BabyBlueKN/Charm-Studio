@@ -89,6 +89,17 @@ export interface FilamentProduct {
   presets: FilamentPreset[];
 }
 
+/** A Bambu Studio process (print settings) preset, with the settings the optimiser uses. */
+export interface ProcessPreset {
+  name: string;
+  settingId: string;
+  layerHeightMm: number;
+  /** Machine presets it is for. */
+  printerPresets: string[];
+  /** Values exactly as Bambu Studio stores them (arrays hold one value per extruder variant). */
+  settings: Record<string, string | string[]>;
+}
+
 export interface BambuCatalog {
   format: 1;
   source: { app: string; profilesVersion: string; extractedAt: string; licence: string };
@@ -96,4 +107,5 @@ export interface BambuCatalog {
   nozzleHrc: Record<string, number>;
   printers: PrinterModel[];
   filaments: FilamentProduct[];
+  processes: ProcessPreset[];
 }

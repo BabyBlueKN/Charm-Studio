@@ -42,6 +42,7 @@ import {
   usePrinting,
 } from '../printing/printing';
 import { NumberField } from './NumberField';
+import { OptimiseTab } from './OptimiseTab';
 
 export function Issues({ list, testId }: { list: readonly CatalogIssue[]; testId?: string }) {
   if (!list.length) return null;
@@ -471,6 +472,7 @@ export function PrintingDialog() {
     ['printer', 'Printer'],
     ['filaments', 'Filaments'],
     ['plates', 'Plates'],
+    ['optimise', 'Optimise'],
   ] as const;
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -488,6 +490,7 @@ export function PrintingDialog() {
         {cat && tab === 'printer' && <PrinterTab cat={cat} />}
         {cat && tab === 'filaments' && <FilamentsTab cat={cat} />}
         {tab === 'plates' && <PlatesTab cat={cat} />}
+        {cat && tab === 'optimise' && <OptimiseTab cat={cat} />}
       </div>
     </div>
   );

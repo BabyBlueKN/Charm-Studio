@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import { bambuCatalog as cat } from '@webcad/catalog/bambu';
+import { makeSetup, printerById } from '@webcad/catalog';
+import { commands, createProject, DocumentStore, type Project } from '@webcad/document';
+import { rect } from '@webcad/contours';
+import { featuresOf, planPrint, type ObjectFeatures, type PlanObject } from '../src';
+
+const a1 = printerById(cat, 'N2S')!;
+const x2d = printerById(cat, 'N6')!;
+
+function cookieSet(mode: 'deboss' | 'emboss' = 'deboss') {
+  const s = new DocumentStore(createProject('t'));
+  const ids = commands.addCookieSet(s, { name: 'Set', mode, artwork: { detail: [rect(-5, -5, 5, 5)], silhouette: [rect(-20, -20, 20, 20)], source: null } });
+  return { s, ids };
+}
+const heightOf = (p: Project, id: string): number => {
+  const n = p.nodes[id]!;
+  if (n.kind === 'stamp') return n.settings.mode === 'deboss' ? n.settings.backingMm + n.settings.detailMm : n.settings.backingMm;
+  if (n.kind === 'cutter') return n.settings.heightMm;
+  if (n.kind === 'handle') return 30;
+  return 10;
+};
+const feats = (p: Project): ObjectFeatures[] => p.rootIds.map((id) => featuresOf(p, p.nodes[id]!, heightOf(p, id)));
+const zones = (f: ObjectFeatures) => f.regions.map((r) => [r.kind, r.cls, +r.minZ.toFixed(4), +r.maxZ.toFixed(4)]);
+
+describe('feature regions', () => {
+  it('splits a debossing stamp at the recess, the transition and the detail, from its own settings', () => {
+    const { s, ids } = cookieSet();
+    const [stamp, cutter, handle] = feats(s.project);
+    expect(zones(stamp!)).toEqual([
+      ['handle-recess', 'dimensional', 0, 1.6],
+      ['stamp-backing', 'structural', 1.6, 3.8],
+      ['backing-transition', 'precision', 3.8, 4],
+      ['raised-detail', 'precision', 4, 7],
+    ]);
+    // Blade: the wall thins from 3.0 mm at the lip (3 mm) to 1.0 mm at the top (20 mm); the top 0.5 mm of thickness is blade.
+    expect(zones(cutter!)).toEqual([
+      ['cutter-lip', 'structural', 0, 3],
+      ['cutter-wall', 'structural', 3, 15.75],
+      ['cutter-blade', 'precision', 15.75, 20],
+    ]);
+    expect(zones(handle!)).toEqual([
+      ['handle-base', 'dimensional', 0, 1.5],
+      ['handle', 'structural', 1.5, 30],
+    ]);
+    // Non-default sizes move every boundary.
+    commands.setStampSettings(s, ids.stampId, { backingMm: 5, detailMm: 2.5 });
+    expect(zones(feats(s.project)[0]!)).toEqual([
+      ['handle-recess', 'dimensional', 0, 1.6],
+      ['stamp-backing', 'structural', 1.6, 4.8],
+      ['backing-transition', 'precision', 4.8, 5],
+      ['raised-detail', 'precision', 5, 7.5],
+    ]);
+  });
+
+  it('splits an embossing stamp at the engraving floor', () => {
+    const { s } = cookieSet('emboss');
+    expect(zones(feats(s.project)[0]!)).toEqual([
+      ['handle-recess', 'dimensional', 0, 1.6],
+      ['stamp-backing', 'structural', 1.6, 3.3],
+      ['backing-transition', 'precision', 3.3, 3.5],
+      ['engraved-detail', 'precision', 3.5, 6.5],
+    ]);
+  });
+
+  it('gives a stamp turned on its side no ranges, and says why', () => {
+    const { s, ids } = cookieSet();
+    commands.setTransform(s, ids.stampId, { ...s.project.nodes[ids.stampId]!.transform, rotation: [90, 0, 0] });
+    const f = feats(s.project)[0]!;
+    expect(f.regions).toHaveLength(1);
+    expect(f.note).toMatch(/printing orientation/);
+  });
+});
+
+describe('strategies', () => {
+  const A1 = makeSetup(a1, 0.2);
+
+  it('Intelligent on the A1 0.2: fast structural layers, fine detail layers, boundaries exactly on the geometry', () => {
+    const { s } = cookieSet();
+    const r = planPrint(cat, A1, feats(s.project), 'intelligent');
+    if (!r.ok) throw new Error(r.error);
+    const p = r.plan;
+    expect(p.process.name).toBe('0.12mm Draft @BBL A1 0.2 nozzle');
+    expect(p.precision.name).toBe('0.06mm High Quality @BBL A1 0.2 nozzle');
+    const stamp = p.objects[0]!;
+    expect(stamp.ranges.map((x) => [x.kind, x.minZ, x.maxZ])).toEqual([
+      ['handle-recess', 0, 1.6],
+      ['stamp-backing', 1.6, 3.8],
+      ['backing-transition', 3.8, 4],
+      ['raised-detail', 4, 7],
+    ]);
+    for (const x of stamp.ranges) expect(x.layerHeightMm).toBeLessThanOrEqual(x.cls === 'precision' ? 0.06 : 0.12);
+    // First layer 0.1 mm, then whole layers to each boundary.
+    const first = 0.1;
+    let z = first;
+    for (const x of stamp.ranges) {
+      z = (x.minZ === 0 ? first : z) + x.layers * x.layerHeightMm;
+      expect(Math.abs(z - x.maxZ)).toBeLessThan(1e-7);
+    }
+    const detail = stamp.ranges.find((x) => x.kind === 'raised-detail')!;
+    expect(detail.settings).toMatchObject({ layer_height: '0.06', outer_wall_speed: ['60'] });
+    expect(stamp.ranges.find((x) => x.kind === 'stamp-backing')!.settings).toEqual({ layer_height: String(Math.round((2.2 / 19) * 1e9) / 1e9) });
+    expect(stamp.settings.slice_closing_radius).toBe('0.01');
+    // Handle: no detail, so no slice-closing change.
+    expect(p.objects[2]!.settings.slice_closing_radius).toBeUndefined();
+    expect(p.nozzle).toBeNull();
+  });
+
+  it('follows changed geometry and printer (X2D 0.4: 0.24 / 0.12 mm) and explains the nozzle limitation', () => {
+    const { s, ids } = cookieSet();
+    commands.setStampSettings(s, ids.stampId, { backingMm: 5 });
+    const r = planPrint(cat, makeSetup(x2d, 0.4), feats(s.project), 'intelligent');
+    if (!r.ok) throw new Error(r.error);
+    expect(r.plan.process.name).toBe('0.24mm Standard @BBL X2D');
+    expect(r.plan.precision.name).toBe('0.12mm High Quality @BBL X2D');
+    expect(r.plan.objects[0]!.ranges.find((x) => x.kind === 'raised-detail')).toMatchObject({ minZ: 5, maxZ: 8 });
+    expect(r.plan.nozzle!.supported).toBe(false);
+    expect(r.plan.nozzle!.message).toMatch(/cannot use 0\.4 mm for the cutter, handle and backing and 0\.2 mm for the detail/);
+    expect(r.plan.nozzle!.desired.map((d) => d.nozzleMm)).toEqual([0.4, 0.4, 0.4, 0.2, 0.2]);
+  });
+
+  it('refuses mixed X2D nozzles instead of planning them', () => {
+    const setup = makeSetup(x2d, 0.2);
+    setup.nozzles[1] = { ...setup.nozzles[1]!, diameterMm: 0.4 };
+    const r = planPrint(cat, setup, feats(cookieSet().s.project), 'intelligent');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/different nozzle sizes/);
+  });
+
+  it('uniform strategies use one preset without ranges; Maximum Detail also slices finer', () => {
+    const f = feats(cookieSet().s.project);
+    const speed = planPrint(cat, A1, f, 'max-speed');
+    const bal = planPrint(cat, A1, f, 'balanced');
+    const det = planPrint(cat, A1, f, 'max-detail');
+    if (!speed.ok || !bal.ok || !det.ok) throw new Error('plan failed');
+    expect(speed.plan.process.name).toBe('0.14mm Extra Draft @BBL A1 0.2 nozzle');
+    expect(bal.plan.process.name).toBe('0.10mm Standard @BBL A1 0.2 nozzle');
+    expect(det.plan.process.name).toBe('0.06mm High Quality @BBL A1 0.2 nozzle');
+    for (const p of [speed.plan, bal.plan, det.plan]) expect(p.objects.every((o) => o.ranges.length === 0)).toBe(true);
+    expect(det.plan.globalSettings).toEqual({ resolution: '0.004' });
+    expect(speed.plan.globalSettings).toEqual({});
+    expect(speed.plan.objects[0]!.settings.slice_closing_radius).toBeUndefined();
+  });
+
+  it('custom layer heights are used and checked against the printer', () => {
+    const f = feats(cookieSet().s.project);
+    const ok = planPrint(cat, A1, f, 'custom', { structuralLayerMm: 0.1, precisionLayerMm: 0.04 });
+    if (!ok.ok) throw new Error(ok.error);
+    expect(ok.plan.objects[0]!.ranges.find((x) => x.kind === 'raised-detail')!.layerHeightMm).toBe(0.04);
+    expect(ok.plan.objects[0]!.ranges.find((x) => x.kind === 'stamp-backing')!.layerHeightMm).toBeLessThanOrEqual(0.1);
+    const bad = planPrint(cat, A1, f, 'custom', { structuralLayerMm: 0.2, precisionLayerMm: 0.06 });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toMatch(/0\.04–0\.14 mm/);
+  });
+});
