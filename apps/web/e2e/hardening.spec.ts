@@ -17,7 +17,7 @@ type W = {
   __webcad: {
     docStore: { project: { rootIds: string[] } };
     commands: Record<string, (...a: unknown[]) => unknown>;
-    kernel: { whenIdle: () => Promise<boolean>; stats: () => Promise<{ shapes: number; meshes: number; wasmHeapBytes: number }>; crashForTest: () => Promise<void> };
+    kernel: { whenIdle: () => Promise<boolean>; stats: () => Promise<{ shapes: number; meshes: number; wasmHeapBytes: number }>; crashForTest: () => Promise<void>; stallForTest: (stallMs: number, hangMs: number) => Promise<void> };
     actions: { setRenderMode: (m: string) => void; fitAll: () => void };
     useApp: { getState: () => { results: Map<string, { volume?: number | null; error?: string }> } };
     viewport: { renderer: { info: { memory: { geometries: number; textures: number }; programs: unknown[] | null } } };
@@ -147,4 +147,25 @@ test('a corrupt autosave never blocks startup', async ({ page }) => {
   await page.getByTestId('add-box').click();
   expect(await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle())).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test('a design that keeps timing out shows how to continue, and undo recovers without a reload (regression)', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle());
+  // Every evaluation now takes 4 s against a 1.5 s deadline: the next edit times out twice.
+  await page.evaluate(() => (window as unknown as W).__webcad.kernel.stallForTest(4000, 1500));
+  await page.getByTestId('add-cylinder').click();
+  await expect(page.getByTestId('kernel-status')).toContainText('Undo the last change to continue', { timeout: 60_000 });
+  // The slow design is undone: the kernel restarts on its own and the box is computed again.
+  await page.evaluate(() => (window as unknown as W).__webcad.kernel.stallForTest(0, 60000));
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  const r = await page.evaluate(async () => {
+    const w = (window as unknown as W).__webcad;
+    const ok = await w.kernel.whenIdle();
+    return { ok, n: w.docStore.project.rootIds.length, vol: w.useApp.getState().results.get(w.docStore.project.rootIds[0]!)?.volume ?? null };
+  });
+  expect(r).toEqual({ ok: true, n: 1, vol: expect.closeTo(8000, 6) });
+  // Errors logged while timing out are expected here.
+  errors.length = 0;
 });

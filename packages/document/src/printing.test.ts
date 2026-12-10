@@ -136,3 +136,31 @@ describe('print optimisation strategy (schema 6)', () => {
     expect(() => parseProject(JSON.stringify(raw))).toThrow(/layer height/);
   });
 });
+
+describe('make room (moves folded into the change that caused them)', () => {
+  it('one undo restores both the size change and the neighbour move; redo reapplies both', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addPrimitive(s, 'box');
+    const b = commands.addPrimitive(s, 'box', { offset: [30, 0, 0] });
+    const posB = s.project.nodes[b]!.transform.position;
+    commands.setParams(s, a, { width: 70 });
+    const label = s.undoLabel();
+    const t = s.project.nodes[b]!.transform;
+    commands.makeRoom(s, [{ id: b, transform: { ...t, position: [t.position[0] + 25, t.position[1], t.position[2]] } }]);
+    expect(s.undoLabel()).toBe(label);
+    expect(s.project.nodes[b]!.transform.position[0]).toBeCloseTo(posB[0] + 25, 9);
+    s.undo();
+    expect(s.project.nodes[b]!.transform.position).toEqual(posB);
+    expect((s.project.nodes[a] as unknown as { params: { width: number } }).params.width).not.toBe(70);
+    s.redo();
+    expect(s.project.nodes[b]!.transform.position[0]).toBeCloseTo(posB[0] + 25, 9);
+    expect((s.project.nodes[a] as unknown as { params: { width: number } }).params.width).toBe(70);
+  });
+
+  it('refuses to move a locked part', () => {
+    const s = new DocumentStore(createProject());
+    const b = commands.addPrimitive(s, 'box');
+    commands.setLocked(s, [b], true);
+    expect(() => commands.makeRoom(s, [{ id: b, transform: s.project.nodes[b]!.transform }])).toThrow(/locked/);
+  });
+});

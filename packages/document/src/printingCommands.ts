@@ -113,6 +113,26 @@ export const printingCommands = {
    * Replace the plate list and move parts in one undo step (remove a plate, automatic arrangement).
    * The caller computes the moves so that every part ends up on the plate it should be on.
    */
+  /**
+   * Move parts out of the way of a part that grew in place, folded into the undo step that made
+   * it grow (one undo restores both). Locked parts are refused.
+   */
+  makeRoom(store: DocumentStore, moves: PlacementUpdates, plates?: readonly Plate[]): void {
+    if (plates) checkPlates(plates);
+    for (const m of moves) {
+      const n = store.project.nodes[m.id];
+      if (n && n.locked) throw new Error(`"${n.name}" is locked. Unlock it to move it.`);
+    }
+    store.transact(
+      'Make room',
+      (d) => {
+        if (plates) d.printing.plates = plates.map((p) => ({ ...p }));
+        applyMoves(d, moves);
+      },
+      { amendLast: true },
+    );
+  },
+
   setPlates(store: DocumentStore, plates: readonly Plate[], moves: PlacementUpdates, label: string): void {
     checkPlates(plates);
     const ids = new Set<string>();

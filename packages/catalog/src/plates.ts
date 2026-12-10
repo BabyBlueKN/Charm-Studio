@@ -255,3 +255,93 @@ export function arrange(g: PlateGeometry, parts: readonly PartFootprint[], fixed
   const used = Math.max(0, ...moves.map((m) => m.plate + 1), ...fixed.map((f) => plateIndexOf(g, { x0: f.min[0], y0: f.min[1], x1: f.max[0], y1: f.max[1] }, o.maxPlates) + 1));
   return { moves, plateCount: Math.max(o.plateCount, used, 1), tooLarge, noRoom };
 }
+
+// ---------------------------------------------------------------- Make room (local, minimal moves)
+
+export interface MakeRoomOptions {
+  spacingMm: number;
+  edgeMarginMm: number;
+  plateCount: number;
+  /** Search step for new positions (mm). */
+  stepMm?: number;
+}
+
+export interface MakeRoomResult {
+  moves: { id: string; dx: number; dy: number; plate: number }[];
+  /** Parts that overlap an anchor but found no free spot on their plate; left in place. */
+  noRoom: string[];
+}
+
+/**
+ * Parts whose outline changed in place (`anchors`, e.g. a stamp given a new backing shape) keep
+ * their position; any unlocked part they now overlap moves the shortest distance, on its own
+ * plate, to a spot that keeps `spacingMm` from every other part and stays inside the area its
+ * extruders reach. Parts that do not overlap an anchor are never moved, even when they sit
+ * closer than the spacing (the user may have put them there).
+ */
+export function makeRoom(g: PlateGeometry, parts: readonly PartFootprint[], anchors: ReadonlySet<string>, locked: ReadonlySet<string>, o: MakeRoomOptions): MakeRoomResult {
+  const step = o.stepMm ?? 1;
+  const rectOf = (p: PartFootprint): Rect => ({ x0: p.min[0], y0: p.min[1], x1: p.max[0], y1: p.max[1] });
+  const anchorRects = parts.filter((p) => anchors.has(p.id)).map(rectOf);
+  const movers = parts
+    .filter((p) => !anchors.has(p.id) && !locked.has(p.id) && anchorRects.some((a) => overlaps(a, rectOf(p), 1e-6)))
+    // Largest first: small parts find gaps more easily.
+    .sort((a, b) => w(rectOf(b)) * h(rectOf(b)) - w(rectOf(a)) * h(rectOf(a)));
+  const placed = new Map<string, Rect>(parts.filter((p) => !movers.includes(p)).map((p) => [p.id, rectOf(p)]));
+  const moves: MakeRoomResult['moves'] = [];
+  const noRoom: string[] = [];
+  const s = o.spacingMm;
+  for (const p of movers) {
+    const r = rectOf(p);
+    const k = plateIndexOf(g, r, o.plateCount);
+    if (k < 0) {
+      noRoom.push(p.id);
+      continue;
+    }
+    const { area } = usableArea(g, p.extruders);
+    const [ax0, ay0] = toWorld(g, k, area.x0 + o.edgeMarginMm, area.y0 + o.edgeMarginMm);
+    const [ax1, ay1] = toWorld(g, k, area.x1 - o.edgeMarginMm, area.y1 - o.edgeMarginMm);
+    const blocked = [
+      ...[...placed.values()].map((q) => ({ x0: q.x0 - s, y0: q.y0 - s, x1: q.x1 + s, y1: q.y1 + s })),
+      ...g.excluded.map((e) => {
+        const [x0, y0] = toWorld(g, k, e.x0, e.y0);
+        const [x1, y1] = toWorld(g, k, e.x1, e.y1);
+        return { x0, y0, x1, y1 };
+      }),
+    ];
+    const pw = w(r), ph = h(r);
+    let best: { x: number; y: number; d: number } | null = null;
+    // Candidates on a grid through the current position, plus positions flush with each obstacle.
+    const xs = new Set<number>(), ys = new Set<number>();
+    for (let x = r.x0; x >= ax0 - 1e-9; x -= step) xs.add(x);
+    for (let x = r.x0 + step; x + pw <= ax1 + 1e-9; x += step) xs.add(x);
+    for (let y = r.y0; y >= ay0 - 1e-9; y -= step) ys.add(y);
+    for (let y = r.y0 + step; y + ph <= ay1 + 1e-9; y += step) ys.add(y);
+    for (const b of blocked) {
+      xs.add(b.x1);
+      xs.add(b.x0 - pw);
+      ys.add(b.y1);
+      ys.add(b.y0 - ph);
+    }
+    for (const x of xs) {
+      if (x < ax0 - 1e-9 || x + pw > ax1 + 1e-9) continue;
+      for (const y of ys) {
+        if (y < ay0 - 1e-9 || y + ph > ay1 + 1e-9) continue;
+        const d = Math.hypot(x - r.x0, y - r.y0);
+        if (best && d >= best.d) continue;
+        const c: Rect = { x0: x, y0: y, x1: x + pw, y1: y + ph };
+        if (blocked.some((b) => overlaps(b, c, 1e-6))) continue;
+        best = { x, y, d };
+      }
+    }
+    if (!best) {
+      noRoom.push(p.id);
+      placed.set(p.id, r);
+      continue;
+    }
+    const nr: Rect = { x0: best.x, y0: best.y, x1: best.x + pw, y1: best.y + ph };
+    placed.set(p.id, nr);
+    moves.push({ id: p.id, dx: best.x - r.x0, dy: best.y - r.y0, plate: k });
+  }
+  return { moves, noRoom };
+}

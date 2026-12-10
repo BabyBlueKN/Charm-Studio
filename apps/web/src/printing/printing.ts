@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { newId } from '@webcad/core';
 import {
   arrange,
+  makeRoom,
   checkFilament,
   checkPlacement,
   checkSetup,
@@ -20,7 +21,7 @@ import {
   type PlateGeometry,
 } from '@webcad/catalog';
 import { modelingDefaults, printingDefaults } from '@webcad/defaults';
-import { commands, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@webcad/document';
+import { commands, type ChangeKind, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@webcad/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@webcad/persistence';
 import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@webcad/printopt';
 import type { BambuExportSummary, ExportIssue, PartMesh } from '@webcad/bambu3mf';
@@ -351,6 +352,99 @@ export async function arrangeAll(): Promise<void> {
   if (r.tooLarge.length) toast(`Too large for this printer's plate, left in place: ${r.tooLarge.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
   await kernel.whenIdle();
   viewportRef.current?.fit(null);
+}
+
+// ---------------------------------------------------------------- make room when a part grows
+
+let lastChange: ChangeKind = 'load';
+docStore.subscribe((_p, kind) => {
+  lastChange = kind;
+});
+
+const sameFootprint = (a: { min: readonly number[]; max: readonly number[] }, b: { min: readonly number[]; max: readonly number[] }) =>
+  [0, 1].every((i) => Math.abs(a.min[i]! - b.min[i]!) < 1e-6 && Math.abs(a.max[i]! - b.max[i]!) < 1e-6);
+
+/**
+ * When an edit changes a part's outline in place (a stamp given another backing shape, a bigger
+ * cutter), unlocked parts it now overlaps move the shortest way to a free spot on their plate.
+ * The move is folded into that edit's undo step. Moves, undo, redo and loads never trigger it.
+ */
+/** The last fully evaluated document state, the baseline that later edits are compared with. */
+let settled: { project: Project; results: Map<NodeId, NodeResult> } | null = null;
+let checking = false;
+let recheck = false;
+
+useApp.subscribe((s, prev) => {
+  if (s.results !== prev.results) void settleAndMakeRoom();
+});
+
+/** Wait for the evaluation to finish (results arrive part by part), then compare with the baseline. */
+async function settleAndMakeRoom(): Promise<void> {
+  if (checking) {
+    recheck = true;
+    return;
+  }
+  checking = true;
+  try {
+    do {
+      recheck = false;
+      const ok = await kernel.whenIdle();
+      if (!ok || !resultsAreCurrent()) continue;
+      const p = docStore.project;
+      const results = useApp.getState().results;
+      if (!p.rootIds.every((id) => !p.nodes[id]?.visible || results.has(id))) continue;
+      const base = settled;
+      settled = { project: p, results };
+      if (base && base.project !== p && lastChange === 'edit') makeRoomAfterEdit(base, p, results);
+    } while (recheck);
+  } finally {
+    checking = false;
+  }
+}
+
+function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, NodeResult> }, p: Project, results: Map<NodeId, NodeResult>): void {
+  // Anchors: parts the edit itself changed whose outline changed while they stayed in place.
+  // Parts that changed only because they follow another (a cutter around its stamp) may move.
+  const anchors = new Set<NodeId>();
+  for (const id of p.rootIds) {
+    const n = p.nodes[id], o = before.project.nodes[id];
+    if (!n || !o || n === o) continue;
+    if (n.transform !== o.transform && JSON.stringify(n.transform) !== JSON.stringify(o.transform)) continue;
+    const nb = results.get(id)?.bounds, ob = before.results.get(id)?.bounds;
+    if (nb && ob && !sameFootprint(nb, ob)) anchors.add(id);
+  }
+  if (!anchors.size) return;
+  const g = geometryFor(p, usePrinting.getState().catalog);
+  const parts = printedParts(p, results);
+  const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
+  const fps: PartFootprint[] = parts.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex }));
+  const locked = new Set(parts.filter((q) => p.nodes[q.id]!.locked).map((q) => q.id));
+  const r = makeRoom(g, fps, anchors, locked, { spacingMm: printingDefaults.arrangeSpacingMm, edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: p.printing.plates.length });
+  const name = (id: NodeId) => `"${p.nodes[id]!.name}"`;
+  if (!r.noRoom.length) {
+    if (!r.moves.length) return;
+    const moves = r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
+    if (run('Make room', () => commands.makeRoom(docStore, moves))) toast(`Moved ${r.moves.map((m) => name(m.id)).join(', ')} to make room.`, 'info', 4000);
+    return;
+  }
+  // No free spot nearby for some part: re-pack every unlocked part (the grown one included),
+  // adding plates if needed, still folded into the same undo step.
+  const movable = fps.filter((f) => !locked.has(f.id));
+  const a = arrange(g, movable, fps.filter((f) => locked.has(f.id)), {
+    spacingMm: printingDefaults.arrangeSpacingMm,
+    edgeMarginMm: printingDefaults.arrangeEdgeMarginMm,
+    maxPlates: printingDefaults.maxPlates,
+    plateCount: p.printing.plates.length,
+  });
+  if (a.noRoom.length || a.tooLarge.length) {
+    toast(`${[...a.noRoom, ...a.tooLarge].map(name).join(', ')} now overlap${a.noRoom.length + a.tooLarge.length === 1 ? 's' : ''} another part and cannot be placed automatically. Move it by hand or choose a smaller size.`, 'warning', 8000);
+    return;
+  }
+  const plates = [...p.printing.plates];
+  for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
+  const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
+  if (run('Make room', () => commands.makeRoom(docStore, moves, plates)))
+    toast(plates.length > p.printing.plates.length ? `The parts no longer fit on one plate; rearranged them over ${a.plateCount} plates.` : 'Rearranged the parts to make room.', 'info', 5000);
 }
 
 /** Frame one plate in the viewport. */

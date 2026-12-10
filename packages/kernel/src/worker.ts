@@ -8,6 +8,8 @@ import type { EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest
 
 const evaluator = new Evaluator();
 
+let stallMs = 0;
+
 const api = {
   async init(): Promise<{ ms: number }> {
     const t0 = performance.now();
@@ -15,6 +17,13 @@ const api = {
     return { ms: performance.now() - t0 };
   },
   async evaluate(req: EvalRequest): Promise<EvalResponse> {
+    if (stallMs > 0) {
+      // Tests only: behave like a design that takes too long (blocks the worker like OCCT does).
+      const until = Date.now() + stallMs;
+      while (Date.now() < until) {
+        /* busy */
+      }
+    }
     // Meshes stay cached in the worker, so they are structured-cloned rather than transferred.
     return evaluator.evaluate(req);
   },
@@ -54,6 +63,10 @@ const api = {
     return { ...evaluator.stats(), wasmHeapBytes };
   },
   /** Error-recovery tests: make the worker fail the way an uncaught error or a WASM abort does. */
+  /** Tests only: make every evaluation block the worker for this long (0 = off). */
+  stallForTest(ms: number): void {
+    stallMs = ms;
+  },
   crashForTest(): void {
     setTimeout(() => {
       throw new Error('Simulated kernel crash');

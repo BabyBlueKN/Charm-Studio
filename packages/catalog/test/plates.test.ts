@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bambuCatalog as cat } from '../src/bambu';
 import { printerById } from '../src/catalog';
-import { arrange, checkPlacement, plateGeometry, plateIndexOf, plateRect, toPrinter, toWorld, usableArea, type PartFootprint, type Rect } from '../src/plates';
+import { arrange, checkPlacement, makeRoom, plateGeometry, plateIndexOf, plateRect, toPrinter, toWorld, usableArea, type PartFootprint, type Rect } from '../src/plates';
 
 const fallback = { width: 256, depth: 256, height: 256 };
 const a1 = plateGeometry(printerById(cat, 'N2S')!, fallback, 0.2);
@@ -146,5 +146,54 @@ describe('automatic arrangement', () => {
       for (let j = i + 1; j < out.length; j++) if (out[i]!.plate === out[j]!.plate) expect(gapBetween(out[i]!.r, out[j]!.r)).toBeGreaterThanOrEqual(5 - 1e-6);
     for (const o of out) expect(o.r.x0 >= 2 - 1e-6 && o.r.y0 >= 2 - 1e-6 && o.r.x1 <= 254 + 1e-6 && o.r.y1 <= 254 + 1e-6).toBe(true);
     expect(ms).toBeLessThan(2000);
+  });
+});
+
+describe('make room after a part grows in place', () => {
+  const ro = { spacingMm: 5, edgeMarginMm: 2, plateCount: 2 };
+  const moved = (parts: PartFootprint[], m: ReturnType<typeof makeRoom>['moves']) =>
+    parts.map((p) => {
+      const mv = m.find((q) => q.id === p.id);
+      return { x0: p.min[0] + (mv?.dx ?? 0), y0: p.min[1] + (mv?.dy ?? 0), x1: p.max[0] + (mv?.dx ?? 0), y1: p.max[1] + (mv?.dy ?? 0) };
+    });
+
+  it('moves only the overlapped neighbour, the shortest way, keeping the spacing; the grown part stays', () => {
+    // Stamp grew to 70 mm wide at the origin; the cutter (60 mm) sits 40 mm to the right, now overlapping.
+    const parts = [part('stamp', 70, 50), part('cutter', 60, 55, 15, [40, 0]), part('handle', 15, 15, 17, [-80, 60])];
+    const r = makeRoom(a1, parts, new Set(['stamp']), new Set(), ro);
+    expect(r.noRoom).toEqual([]);
+    expect(r.moves.map((m) => m.id)).toEqual(['cutter']);
+    const [s, c, hd] = moved(parts, r.moves);
+    expect(gapBetween(s!, c!)).toBeGreaterThanOrEqual(5 - 1e-9);
+    expect(gapBetween(c!, hd!)).toBeGreaterThanOrEqual(5 - 1e-9);
+    // Shortest move: straight right, to exactly 5 mm from the stamp.
+    expect(r.moves[0]!.dy).toBeCloseTo(0, 9);
+    expect(c!.x0).toBeCloseTo(35 + 5, 9);
+  });
+
+  it('never moves locked parts or parts that do not overlap the grown one', () => {
+    const parts = [part('stamp', 70, 50), part('cutter', 60, 55, 15, [40, 0]), part('near', 10, 10, 5, [0, 30])];
+    const locked = makeRoom(a1, parts, new Set(['stamp']), new Set(['cutter']), ro);
+    expect(locked.moves).toEqual([]);
+    // 'near' is 0 mm from the stamp (touching edges, no overlap): left alone.
+    const r = makeRoom(a1, parts, new Set(['stamp']), new Set(), ro);
+    expect(r.moves.map((m) => m.id)).toEqual(['cutter']);
+  });
+
+  it('stays inside the printable area: a neighbour pushed toward the edge goes another way', () => {
+    // Stamp at the right edge of the A1 plate (x up to 126); the cutter overlaps it and cannot move further right.
+    const parts = [part('stamp', 60, 60, 7, [96, 0]), part('cutter', 40, 40, 15, [110, 10])];
+    const r = makeRoom(a1, parts, new Set(['stamp']), new Set(), ro);
+    expect(r.moves).toHaveLength(1);
+    const c = moved(parts, r.moves)[1]!;
+    expect(c.x1).toBeLessThanOrEqual(128 - 2 + 1e-9);
+    expect(gapBetween(moved(parts, r.moves)[0]!, c)).toBeGreaterThanOrEqual(5 - 1e-9);
+  });
+
+  it('reports parts with no free spot on their plate and leaves them in place', () => {
+    const parts = [part('stamp', 240, 240), part('cutter', 60, 60, 15, [10, 10])];
+    const r = makeRoom(a1, parts, new Set(['stamp']), new Set(), ro);
+    expect(r.moves).toEqual([]);
+    expect(r.noRoom).toEqual(['cutter']);
   });
 });

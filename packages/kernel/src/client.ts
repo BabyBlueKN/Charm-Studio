@@ -52,7 +52,7 @@ export class KernelClient {
   private crashedGeneration = -1;
 
   constructor(
-    private readonly hangTimeoutMs = 60000,
+    private hangTimeoutMs = 60000,
     /** During a continuous burst of edits, still publish at least this often (ms). */
     private readonly maxStaleMs = 250,
   ) {
@@ -85,8 +85,10 @@ export class KernelClient {
     this.meshes.clear();
     this.setStatus('loading');
     this.initPromise = this.api.init().then(
-      () => {
-        if (epoch === this.epoch) this.setStatus('ready');
+      async () => {
+        if (this.stallMs) await this.api.stallForTest(this.stallMs);
+        // A recoverable error (a design that timed out) stays shown until the next edit.
+        if (epoch === this.epoch && this.status !== 'error') this.setStatus('ready');
       },
       (e: unknown) => {
         if (epoch === this.epoch) this.fail(`Could not load the geometry kernel: ${String(e)}`);
@@ -148,6 +150,12 @@ export class KernelClient {
 
   /** Request evaluation of a document state. Returns immediately; results arrive via onResult. */
   update(project: Project, quality: RenderQuality): void {
+    if (this.status === 'error' && this.recoverable) {
+      // The design that timed out was replaced (undo, or any other edit): carry on with a fresh worker.
+      this.recoverable = false;
+      this.lastError = null;
+      this.restart();
+    }
     const generation = ++this.generation;
     this.pending = { project, quality, generation };
     this.lastRequest = this.pending;
@@ -192,8 +200,11 @@ export class KernelClient {
           if (String(e).includes('timed out')) {
             // One restart per hanging document state; a state that hangs again is reported, not retried forever.
             if (this.timedOutGeneration === generation) {
-              this.worker.terminate(); // stop the hung computation; the error stays until reload
-              this.fail(`Geometry evaluation keeps timing out for this design (over ${Math.round(this.hangTimeoutMs / 1000)} s). Reload the page, then undo the last change.`);
+              // Stop the hung computation with a fresh worker; the error stays until the design
+              // changes (undo, or any edit), which recovers without reloading the page.
+              this.worker.terminate();
+              this.recoverable = true;
+              this.fail(`Geometry evaluation keeps timing out for this design (over ${Math.round(this.hangTimeoutMs / 1000)} s). Undo the last change to continue.`);
               break;
             }
             this.timedOutGeneration = generation;
@@ -244,6 +255,17 @@ export class KernelClient {
   }
 
   private timedOutGeneration = -1;
+  /** The current error clears on the next document change (a design that took too long). */
+  private recoverable = false;
+  private stallMs = 0;
+
+  /** Tests only: shorten the hang deadline and make every evaluation block the worker (0 = off). */
+  async stallForTest(stallMs: number, hangTimeoutMs: number): Promise<void> {
+    this.stallMs = stallMs;
+    this.hangTimeoutMs = hangTimeoutMs;
+    if (this.status === 'error') return; // applied by the next worker
+    await this.call('Stall test', (api) => api.stallForTest(stallMs), 10000);
+  }
 
   /** Replace the worker. Calls still waiting on the old worker are rejected. */
   restart(): void {

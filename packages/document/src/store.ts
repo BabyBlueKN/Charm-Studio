@@ -22,6 +22,12 @@ export interface TransactOptions {
   coalesceKey?: string;
   /** Skip recording to history (for view-only settings). */
   untracked?: boolean;
+  /**
+   * Fold this change into the latest undo step (its label is kept), for follow-up changes the
+   * app makes on its own as a consequence of that step, such as moving a neighbour out of the way
+   * of a part that grew. Recorded as a new step when the history is empty.
+   */
+  amendLast?: boolean;
 }
 
 /**
@@ -86,7 +92,10 @@ export class DocumentStore {
       const allPatches = [...patches, ...stamped[1]];
       const allInverse = [...stamped[2], ...inverse];
       const top = this.undoStack[this.undoStack.length - 1];
-      if (opts.coalesceKey && top && top.coalesceKey === opts.coalesceKey && this.coalesceOpen === opts.coalesceKey) {
+      if (opts.amendLast && top) {
+        top.patches.push(...allPatches);
+        top.inverse.unshift(...allInverse);
+      } else if (opts.coalesceKey && top && top.coalesceKey === opts.coalesceKey && this.coalesceOpen === opts.coalesceKey) {
         top.patches.push(...allPatches);
         top.inverse.unshift(...allInverse);
         top.time = Date.now();
@@ -96,7 +105,7 @@ export class DocumentStore {
         this.undoStack.push(entry);
         if (this.undoStack.length > this.maxDepth) this.undoStack.shift();
       }
-      this.coalesceOpen = opts.coalesceKey;
+      if (!opts.amendLast) this.coalesceOpen = opts.coalesceKey;
       this.redoStack = [];
     }
     this.emit('edit');
