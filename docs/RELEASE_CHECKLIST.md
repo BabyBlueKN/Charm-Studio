@@ -17,4 +17,5 @@ State on 2026-12-10, after Phase 10. "Done" items were checked in that run (docs
 | CI workflow | green on GitHub (run 48593316762: lint, types, unit, build, Chromium e2e, production smoke) after moving CI to the current Node LTS |
 | Physical print of the sample designs | **not done** (no print evidence recorded) |
 | Licence question: bundled Bambu Studio preset files (AGPL-3.0 data) | **open, owner decision** before any public distribution |
-| Version tag `v1.0.0`, GitHub release, public deployment | **waiting for the owner's approval** |
+| Version tag `v1.0.0` and GitHub release | done (approved by the owner 2026-12-10) |
+| Public deployment | **not done**; needs the owner's approval and the licence decision |

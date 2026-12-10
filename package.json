@@ -1,7 +1,7 @@
 {
   "name": "web-cad",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Professional local-first web CAD for FDM 3D printing, cookie cutters, stamps and Bambu Studio export",
   "type": "module",
   "workspaces": [

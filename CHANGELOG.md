@@ -2,6 +2,12 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [1.0.0] First release (2026-12-10)
+
+All ten phases of `docs/ROADMAP.md`: CAD foundation, image and SVG contours, Cookie Cutter Studio (stamps, cutters, handles), Text & Stamp Studio, printers, filaments and plates, print optimisation, Bambu Studio 3MF project export, sketches and advanced features, rendering, and production hardening. No code changes since 0.10.0; every package is now versioned 1.0.0.
+
+Known limitations at release (`docs/RELEASE_CHECKLIST.md`): Firefox untested; no physical print evidence recorded; the licence question about the bundled Bambu Studio preset files (AGPL-3.0 data) is open.
+
 ## [0.10.0] Phase 10: production hardening (2026-12-10)
 
 ### Added
