@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [0.9.0] Phase 9: rendering (2026-12-10)
+
+### Added
+- Rendering menu in the toolbar: Performance, High-quality CAD (default) and Photorealistic.
+- Photorealistic mode: soft shadows, ambient occlusion, environment reflections and physically based materials. The image refines over 64, 256 or 1024 samples while the view is still, then stops. The background can be a light, dark or white studio (with a shadow on the ground) or the build plate. Save image downloads a PNG.
+- Parts show their filament's finish: matte, silk, glossy PETG, translucent, metallic, sparkle, carbon fibre or wood, from the Bambu product name.
+- Display meshes adapt to the part's size: small parts are meshed more finely, large ones with fewer triangles; a 65 mm part is unchanged. Exports are not affected.
+- High-quality mode lowers the resolution while frames are slow on high-DPI screens and restores it when the view stops.
+- Benchmarks for 50, 200 and 500 objects and for photorealistic sampling (`e2e/perf.spec.ts`, PERF=1).
+
 ## [0.8.0] Phase 8: advanced CAD tools (2026-12-10)
 
 ### Added

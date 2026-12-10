@@ -3,6 +3,27 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## Phase 9 (2026-12-10)
+
+### Automated tests
+- `npm test`: 37 files, 330 tests passed. New: adaptive tessellation (2: tolerance scales with size within its limits and is stable for tiny size changes; spheres of 4 and 200 mm meshed and their chordal error measured against the exact radius: 4 mm sphere 0.006 mm at tolerance 0.005, 200 mm sphere 0.038 mm at 0.05, both within 2× the tolerance, since OCCT bounds the sag along edges and triangle centres sag up to ~1.7× that), render (4: Bambu product names to finishes, finish values in range, Halton points stratified, sky directions unit length and cosine-weighted with mean z = 0.667).
+- `npx playwright test` (Edge): 27 passed, 2 skipped (benchmarks, PERF=1 only). New: render modes: Performance and back to High quality, then Photorealistic with 64 samples: completes, stays at 64 (stops drawing), saves a PNG at the canvas size whose corner is the light studio colour (#e8ebf0 ±2) with more than 60 grey levels; a camera change restarts it; the dark studio background gives #2b2f37 ±2 in the corner; no console errors.
+- Typecheck clean. Production build OK (main bundle 1.24 MB, 344 kB gzip; +7 kB gzip for the photorealistic renderer and room environment).
+- Checked by hand: a photorealistic render of five primitives (`docs/images/phase9-photoreal.png`).
+
+### Independent validation
+- `npm run validate` in full (exports unchanged by this phase, re-run as a regression check): FreeCAD/trimesh fixtures 75/75, catalog 45/45, Bambu Studio round trip 6/6 files load and slice, independent comparison 84/84.
+- The rendering checks are automated pixel checks on the saved image (above); the code was written and reviewed by the same agent (self-review).
+
+### Benchmarks (headed Edge, Intel UHD Graphics, 1600 × 900 at pixel ratio 1, `e2e/perf.spec.ts`)
+| Objects | Orbit FPS, Performance (triangles) | Orbit FPS, High quality (triangles) | p95 frame, High quality | 256-sample photorealistic image |
+|---|---|---|---|---|
+| 50 | 60.1 (49 k) | 60.1 (298 k) | 16.9 ms | 4.6 s |
+| 200 | 60.0 (196 k) | 60.1 (1.19 M) | 16.9 ms | 4.7 s |
+| 500 | 60.1 (490 k) | 55.8 (2.98 M) | 33.3 ms | 5.1 s |
+
+The display refreshes at 60 Hz, so 60 FPS is the ceiling. Spec targets (60 FPS navigation, at least 30 FPS for moderately complex projects) are met on this machine up to 500 objects. Small primitives now get finer meshes than in Phase 8 (20 mm parts: tolerance 0.006 instead of 0.02 mm), which is why High quality has about 6× the triangles of Performance. The adaptive resolution did not trigger (pixel ratio 1 on this machine).
+
 ## Phase 8 (2026-12-10)
 
 ### Automated tests

@@ -57,6 +57,8 @@ export function HelpDialog() {
           Sketch → New sketch draws a constrained profile to extrude (with draft) or revolve; Loft and Sweep build from
           several sketches. Modify adds fillets, chamfers, shells and patterns to the selected object’s feature history,
           which you can edit, suppress and reorder in the properties panel. The ruler tool measures between two exact faces.
+          The rendering menu switches between Performance, High-quality CAD and Photorealistic; the photorealistic
+          image refines while the view is still and can be saved as a PNG.
         </p>
         <table className="shortcuts">
           <tbody>

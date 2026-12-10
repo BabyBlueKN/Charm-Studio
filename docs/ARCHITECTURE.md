@@ -121,7 +121,11 @@ Every edit is a command that runs inside `document.transact(label, draft => ...)
 ## 6. Rendering
 
 - Render on demand (only when camera, scene or selection changes); idle viewport costs ~0 GPU.
-- Modes: Performance (coarse tessellation, no shadows), High-quality CAD (default: finer tessellation, MSAA, hemisphere + key light, feature edges), Photorealistic (Phase 9, path traced, opt-in).
+- Modes (`render/viewport.ts`):
+  - Performance: Lambert shading, coarse tessellation, pixel ratio 1, edges.
+  - High-quality CAD (default): physically based materials with the filament's finish (`render/materials.ts`: matte, silk, glossy, translucent, metallic, sparkle, carbon, wood, from the Bambu product name), a pre-filtered room environment plus direct lights, fine adaptive tessellation, MSAA, edges. While frames take over 25 ms it draws at pixel ratio 1 and restores full resolution 300 ms after motion stops.
+  - Photorealistic (opt-in, `render/photoreal.ts`): progressive accumulation rather than path tracing. Every frame renders one sample with a sub-pixel camera jitter (anti-aliasing), a key light jittered over a small disc (soft shadows) and one shadowed sky direction drawn cosine-weighted from the hemisphere (the average is sky light with ambient occlusion), with clearcoat, sheen and transmission materials and environment reflections, into a float buffer. The image is tone-mapped and composited over the chosen background (light, dark, white studio with a shadow-catching ground, or the build plate). It stops after the chosen number of samples (64 / 256 / 1024) and restarts when the view or scene changes. The gizmo is drawn on top; edges and the selection tint are left out.
+- Display tessellation adapts to the part (`displayTessellationFor`: chordal tolerance = 0.018 % of the bounding box diagonal in quality mode, 0.005–0.05 mm; 0.1 % in performance mode, 0.02–0.25 mm; angular tolerance fixed), so small parts are finer and large ones are not over-meshed. Geometry with the same key shares one GPU buffer.
 - Picking: raycast against BVH-accelerated meshes; face and edge ids map back to kernel topology for snap-to-face and workplanes.
 - Gizmos: translate/rotate/scale with grid snapping and numeric overlay; drags update a GPU-only transform preview and commit one transaction on release.
 

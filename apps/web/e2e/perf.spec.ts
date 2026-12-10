@@ -76,3 +76,47 @@ test('50-object scene: evaluation, orbit FPS, edit latency', async ({ page }) =>
   });
   console.log('PERF ' + JSON.stringify(result));
 });
+
+test('large scene and photorealistic sampling', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  const result = await page.evaluate(async () => {
+    type W = {
+      docStore: unknown;
+      kernel: { whenIdle: () => Promise<void> };
+      actions: { viewFrom: (d: number[]) => void; setRenderMode: (m: string) => void };
+      commands: Record<string, (...a: unknown[]) => unknown>;
+      viewport: { benchmarkOrbit: (ms: number) => Promise<{ fps: number; avgMs: number; p95Ms: number; triangles: number }>; photoreal: { samples: number; done: boolean }; setPhotoreal: (s: unknown) => void };
+    };
+    const w = (window as unknown as { __webcad: W }).__webcad;
+    const kinds = ['box', 'roundedBox', 'cylinder', 'tube', 'sphere', 'cone', 'pyramid', 'torus', 'wedge', 'polygon'];
+    const out: Record<string, unknown> = {};
+    let n = 0;
+    for (const target of [50, 200, 500]) {
+      const t0 = performance.now();
+      for (; n < target; n++) w.commands.addPrimitive!(w.docStore, kinds[n % 10], { offset: [(n % 25) * 30 - 360, Math.floor(n / 25) * 30 - 300, 0] });
+      await w.kernel.whenIdle();
+      const evalMs = Math.round(performance.now() - t0);
+      w.actions.viewFrom([1, -1.4, 1]);
+      await new Promise((r) => setTimeout(r, 500));
+      const r: Record<string, unknown> = { evalMs };
+      for (const mode of ['performance', 'quality']) {
+        w.actions.setRenderMode(mode);
+        await w.kernel.whenIdle();
+        await new Promise((res) => setTimeout(res, 500));
+        const o = await w.viewport.benchmarkOrbit(4000);
+        r[mode] = { fps: +o.fps.toFixed(1), p95Ms: +o.p95Ms.toFixed(1), triangles: o.triangles };
+      }
+      w.actions.setRenderMode('photoreal');
+      w.viewport.setPhotoreal({ samples: 256 });
+      const s0 = performance.now();
+      while (!w.viewport.photoreal.done && performance.now() - s0 < 120_000) await new Promise((res) => setTimeout(res, 50));
+      r.photoreal256 = { seconds: +((performance.now() - s0) / 1000).toFixed(1), samples: w.viewport.photoreal.samples };
+      w.actions.setRenderMode('quality');
+      out[target] = r;
+    }
+    return { ...out, viewport: [innerWidth, innerHeight, devicePixelRatio] };
+  });
+  console.log('PERF9 ' + JSON.stringify(result));
+});

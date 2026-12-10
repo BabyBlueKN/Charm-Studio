@@ -26,7 +26,16 @@ import {
   PenTool,
   Ruler,
   Wrench,
+  Sun,
 } from 'lucide-react';
+import type { RenderMode } from '@webcad/render';
+
+const RENDER_MODES: { mode: RenderMode; label: string; hint: string }[] = [
+  { mode: 'performance', label: 'Performance', hint: 'Fast: simple lighting, coarser curves' },
+  { mode: 'quality', label: 'High-quality CAD', hint: 'Default: smooth curves, filament finishes' },
+  { mode: 'photoreal', label: 'Photorealistic', hint: 'Soft shadows, ambient occlusion, refines while still' },
+];
+const RENDER_ICON: Record<RenderMode, React.ReactNode> = { performance: <Gauge size={18} />, quality: <Sparkles size={18} />, photoreal: <Sun size={18} /> };
 import { FEATURE_LABELS, type FeatureKind } from '@webcad/document';
 import { openSketchDialog } from '../sketch/SketchDialog';
 import { isEffectivelyLocked, topLevelSelection, type Axis, type AlignMode } from '@webcad/document';
@@ -244,14 +253,26 @@ export function Toolbar() {
             </>
           )}
         </Menu>
-        <Btn
-          title={renderMode === 'quality' ? 'High-quality CAD rendering (click for performance mode)' : 'Performance rendering (click for high-quality mode)'}
-          onClick={() => A.setRenderMode(renderMode === 'quality' ? 'performance' : 'quality')}
-          active={renderMode === 'quality'}
-          testId="render-mode"
-        >
-          {renderMode === 'quality' ? <Sparkles size={18} /> : <Gauge size={18} />}
-        </Btn>
+        <Menu title={`Rendering: ${RENDER_MODES.find((m) => m.mode === renderMode)!.label}`} label={<span className="tb-text">{RENDER_ICON[renderMode]} ▾</span>} testId="render-mode">
+          {(close) => (
+            <>
+              {RENDER_MODES.map((m) => (
+                <button
+                  key={m.mode}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={renderMode === m.mode}
+                  className={`menu-btn${renderMode === m.mode ? ' active' : ''}`}
+                  title={m.hint}
+                  data-testid={`render-${m.mode}`}
+                  onClick={() => { A.setRenderMode(m.mode); close(); }}
+                >
+                  {RENDER_ICON[m.mode]} {m.label}
+                </button>
+              ))}
+            </>
+          )}
+        </Menu>
       </div>
 
       <div className="tb-group">

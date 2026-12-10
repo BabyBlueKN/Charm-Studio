@@ -140,6 +140,15 @@ function boundsOf(shape: Shape3D): Aabb {
   return { min: [r(min[0]), r(min[1]), r(min[2])], max: [r(max[0]), r(max[1]), r(max[2])] };
 }
 
+/** Display tessellation for a part of the given size (adaptive; see modelingDefaults). */
+export function displayTessellationFor(quality: 'performance' | 'quality', bounds: Aabb | null): { tolerance: number; angularTolerance: number } {
+  const d = modelingDefaults.displayTessellation[quality];
+  const diag = bounds ? Math.hypot(bounds.max[0] - bounds.min[0], bounds.max[1] - bounds.min[1], bounds.max[2] - bounds.min[2]) : 0;
+  const t = Math.min(d.maxTolerance, Math.max(d.minTolerance, diag * d.relative));
+  // Round to 0.0005 mm so tiny size changes keep the same tessellation settings.
+  return { tolerance: Math.round(t * 2000) / 2000, angularTolerance: d.angularTolerance };
+}
+
 function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number): MeshData {
   const m = shape.mesh({ tolerance, angularTolerance });
   const e = shape.meshEdges({ tolerance, angularTolerance });
@@ -385,7 +394,6 @@ export class Evaluator {
     const stats = { built: 0, hits: 0 };
     const results: NodeResult[] = [];
     const known = new Set(req.knownMeshKeys);
-    const tess = modelingDefaults.displayTessellation[req.quality];
     // Yield once up front so a burst of requests collapses to the newest before any work.
     await yieldToEventLoop();
     if (req.generation < this.latestGeneration) {
@@ -428,6 +436,7 @@ export class Evaluator {
       if (isRoot && entry.shape && result.meshKey) {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
+          const tess = displayTessellationFor(req.quality, entry.localBounds);
           mesh = entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape, tess.tolerance, tess.angularTolerance);
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
@@ -547,7 +556,7 @@ export class Evaluator {
     const inv = mat4.invertRigid(world);
     const p = mat4.transformPoint(inv, q.point);
     const dn = vec3.normalize(mat4.transformDirection(inv, q.normal));
-    const slack = 0.25 + modelingDefaults.displayTessellation.performance.tolerance;
+    const slack = 0.25 + modelingDefaults.displayTessellation.performance.maxTolerance;
     let best: { d: number; point: Vec3; normal: Vec3 } | null = null;
     for (const face of entry.shape.faces) {
       try {

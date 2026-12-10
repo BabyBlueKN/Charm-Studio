@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { quatFromEulerDeg, mat4 } from '@webcad/core';
 import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@webcad/document';
-import { Viewport, type ViewItem } from '@webcad/render';
+import { Viewport, finishFromFilament, type ViewItem } from '@webcad/render';
+import { PhotorealPanel } from './PhotorealPanel';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { PlateBar } from './PlateBar';
@@ -72,6 +73,10 @@ export function ViewportPanel() {
       setSelection(additive ? [...useApp.getState().selection, ...unlocked] : unlocked);
     };
     vp.onGizmoEnd = (r) => commitGizmo(r);
+    vp.onProgress = (samples, total) => {
+      // Throttled: the panel shows progress in steps, and always the final count.
+      if (samples === total || samples % 4 === 1) useApp.setState({ photoreal: { samples, total } });
+    };
     vp.onHover = (hit) => {
       const id = hit ? rootOf(docStore.project, hit.id) : null;
       if (useApp.getState().hoverId !== id) useApp.setState({ hoverId: id });
@@ -102,13 +107,15 @@ export function ViewportPanel() {
       const mesh = key ? meshes.get(key) : undefined;
       if (!key || !mesh) continue;
       shownMeshKey.set(id, key);
+      const slot = slotOf(project, id);
       items.push({
         id,
         meshKey: key,
         mesh,
         matrix: transformToMatrix(n.transform),
         // Parts show their filament's colour once the project lists filaments (spec §14.2).
-        color: slotOf(project, id)?.hex ?? n.color,
+        color: slot?.hex ?? n.color,
+        finish: slot ? finishFromFilament(slot.type, slot.name) : 'basic',
         role: n.role,
         selected: selRoots.has(id),
         locked: n.locked,
@@ -194,6 +201,7 @@ export function ViewportPanel() {
       onContextMenu={(e) => e.preventDefault()}
     >
       <PlateBar />
+      {renderMode === 'photoreal' && <PhotorealPanel />}
       {tool !== 'select' && (
         <div className="viewport-hint">
           {tool === 'workplane' ? 'Click a face to set the workplane · click empty space to reset · Esc to cancel' : 'Click a face to place the selected object on it · Esc to cancel'}

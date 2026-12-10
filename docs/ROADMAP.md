@@ -13,7 +13,7 @@ Each phase ships a working build, automated tests, measured results, and updated
 | 6 | Print optimisation | Semantic regions, strategies, height-range/part settings, mixed nozzle where supported | Slicer time/quality comparisons | done (2026-12-10); a minimal Bambu 3MF writer was built for the slicer comparisons, Phase 7 completes the export |
 | 7 | Bambu 3MF export | Native project packaging, settings, modifiers, plates, compatibility report | Real Bambu Studio load + slice (CLI) for A1 0.2 and X2D configs | done (2026-12-10) |
 | 8 | Advanced CAD | Sketches, constraints, fillet/chamfer, shell, sweep, loft, patterns, feature history | Geometry tests | done (2026-12-10); user variables and edge picking are later (REQUIREMENTS P8 limitations) |
-| 9 | Rendering | Adaptive tessellation, photoreal path tracing, progressive render | Benchmarks | |
+| 9 | Rendering | Adaptive tessellation, photoreal path tracing, progressive render | Benchmarks | done (2026-12-10); progressive accumulation with shadows and ambient occlusion instead of full path tracing (I-31) |
 | 10 | Hardening | Regression, browsers, memory, recovery, security, a11y, deployment | Release checklist | |
 
 ## Risk register

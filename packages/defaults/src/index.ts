@@ -20,9 +20,17 @@ export const modelingDefaults = {
   historyDepth: 200,
   autosaveDebounceMs: 1000,
   /** Display tessellation (chordal deviation mm, angular rad) per render mode. */
+  /**
+   * Display tessellation, adaptive to the part's size: chordal tolerance = relative × bounding
+   * box diagonal, clamped to [minTolerance, maxTolerance] mm. Small parts get finer meshes and
+   * large ones are not over-tessellated; the angular tolerance (radians) keeps small fillets
+   * and holes round at any part size. OCCT bounds the deflection along edges; inside triangles
+   * the measured deviation is up to ~1.7× the tolerance. Quality matches the previous fixed
+   * 0.02 mm for a 65 mm cookie part. Display only, never used for export or measurement.
+   */
   displayTessellation: {
-    performance: { tolerance: 0.1, angularTolerance: 0.35 },
-    quality: { tolerance: 0.02, angularTolerance: 0.12 },
+    performance: { relative: 0.001, minTolerance: 0.02, maxTolerance: 0.25, angularTolerance: 0.35 },
+    quality: { relative: 0.00018, minTolerance: 0.005, maxTolerance: 0.05, angularTolerance: 0.12 },
   },
   /** Manufacturing export tessellation. Never used for display. */
   exportTessellation: { tolerance: 0.005, angularTolerance: 0.1 },

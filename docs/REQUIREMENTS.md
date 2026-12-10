@@ -133,6 +133,19 @@ Status: `planned` · `in-progress` · `done` (implemented **and** tested) · `bl
 
 Limitations (Phase 8): edges for fillets and chamfers are chosen by rule, not picked one by one (avoids the topological naming problem; I-27); no user variables or formulas between objects yet (dimensions accept arithmetic); no offset or projection of existing geometry into sketches; cross-section views exist for stamps only; sketches solve on the page (measured 13 ms at 250 constraints, 258 ms at the 750-constraint limit); resizing sketch, loft and sweep objects is done in their sketches, not with the resize gizmo.
 
+## Phase 9 — Rendering
+
+| ID | Requirement (spec §6) | Verification | Status |
+|---|---|---|---|
+| P9-MODE-1 | Performance, High-quality CAD (default) and Photorealistic modes, chosen from the toolbar | e2e | done |
+| P9-TESS-1 | Adaptive display tessellation that keeps small features accurate and does not over-mesh large parts; display never used for export | Kernel test: chordal error measured on spheres of 4 and 200 mm | done |
+| P9-MAT-1 | Material-specific appearance from the filament (matte, silk, glossy PETG, translucent, metallic, sparkle, carbon, wood) | Unit test on Bambu product names | done |
+| P9-PR-1 | Photorealistic: physically based materials, soft shadows, ambient occlusion, environment lighting, configurable background, progressive rendering, image export | e2e: refines to the chosen samples, stops, restarts on camera change, PNG saved at canvas size with the chosen background | done |
+| P9-PR-2 | Photorealistic mode does not slow down modelling | Only drawn when chosen; stops when converged | done |
+| P9-PERF-1 | 60 FPS navigation; ≥ 30 FPS for moderately complex projects; measured, not assumed | Headed benchmark (TEST_RESULTS Phase 9) | done: 60 FPS up to 200 objects, 55.8 FPS at 500 objects (3.0 M triangles) in quality mode on Intel UHD |
+
+Limitations (Phase 9): no true path tracing (no glass refraction through several surfaces, no colour bleeding between parts); the adaptive resolution only helps on high-DPI screens (the test machine is at 100 %, so it did not trigger there); no level-of-detail switching while orbiting, because 500 objects stayed above 50 FPS; WebGPU not used.
+
 ## Later phases (summary; detailed when each phase starts)
 
 | Phase | Scope (spec section) |
@@ -180,6 +193,8 @@ Limitations (Phase 8): edges for fillets and chamfers are chosen by rule, not pi
 | I-27 | Edge selection for fillets and chamfers | Chosen by rule (all, vertical, top, bottom, both) in the object's own frame, so a feature keeps applying when earlier steps change. Picking individual edges is not offered because edge identities change when the model is rebuilt. |
 | I-28 | Draft reference | The sketch plane is the neutral plane: positive draft narrows the solid above it (and widens it below for a symmetric extrusion). Holes widen as the outline narrows. |
 | I-29 | Sweep placement | The path is drawn seen from the front (local XZ). The profile's origin is put on the path's first point, square to the path, with the profile's y along +Y. |
+| I-31 | Photorealistic rendering | Progressive accumulation of rasterised samples (jittered camera, soft key light, shadowed sky directions for ambient occlusion, environment reflections) rather than path tracing: it runs on the same WebGL 2 path as the CAD view, needs no extra dependency and converges in seconds on integrated graphics. |
+| I-32 | Filament appearance | The finish comes from the filament's product name (for example "Silk", "Matte", "Translucent"); custom filaments are standard unless their name says otherwise. Visual only, never used for printing. |
 | I-30 | Features on cookie-set parts | Allowed. A shell or a vertical pattern on a stamp, cutter or handle makes its print plan use structural settings with a note, because its height profile no longer matches the part's settings. |
 
 ## Out of scope until explicitly scheduled

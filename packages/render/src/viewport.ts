@@ -3,7 +3,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import type { Vec3 } from '@webcad/core';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createPlates, createWorkplaneGrid, type PlateLayout } from './plate';
+import { FINISHES, type MaterialFinish } from './materials';
+import { ProgressiveRenderer, type PhotorealSettings } from './photoreal';
 
 // BVH-accelerated picking for large meshes.
 (THREE.BufferGeometry.prototype as unknown as { computeBoundsTree: typeof computeBoundsTree }).computeBoundsTree = computeBoundsTree;
@@ -30,6 +33,8 @@ export interface ViewItem {
   locked: boolean;
   /** Draw an error tint. */
   error: boolean;
+  /** Surface finish (from the filament); standard when absent. */
+  finish?: MaterialFinish;
 }
 
 export interface PickHit {
@@ -49,7 +54,12 @@ export interface GizmoResult {
   mode: GizmoMode;
 }
 
-export type RenderMode = 'performance' | 'quality';
+/**
+ * performance: flat lighting, coarse tessellation, pixel ratio 1.
+ * quality (default): environment + direct lighting, filament finishes, fine adaptive tessellation.
+ * photoreal: progressive render with soft shadows, ambient occlusion and physical materials.
+ */
+export type RenderMode = 'performance' | 'quality' | 'photoreal';
 
 interface Entry {
   group: THREE.Group;
@@ -57,6 +67,8 @@ interface Entry {
   edges: THREE.LineSegments;
   meshKey: string;
   item: ViewItem;
+  /** Render mode + finish the material was made for. */
+  materialKey: string;
 }
 
 const EDGE_COLOR = new THREE.Color('#1d2330');
@@ -88,12 +100,21 @@ export class Viewport {
   private frameTimes: number[] = [];
   private lastFrame = 0;
   private renderMode: RenderMode = 'quality';
+  private readonly cadLights = new THREE.Group();
+  private readonly envMap: THREE.Texture;
+  private readonly photo: ProgressiveRenderer;
+  /** Quality mode lowers the pixel ratio while frames are slow, and restores it when idle. */
+  private reducedRatio = false;
+  private lastRequest = 0;
+  private bounds = new THREE.Box3();
 
   onPick: (hit: PickHit | null, ev: PointerEvent) => void = () => {};
   onBoxSelect: (ids: string[], additive: boolean) => void = () => {};
   onGizmoStart: () => void = () => {};
   onGizmoEnd: (r: GizmoResult) => void = () => {};
   onHover: (hit: PickHit | null) => void = () => {};
+  /** Photorealistic progress: samples accumulated of the total. */
+  onProgress: (samples: number, total: number) => void = () => {};
 
   constructor(private readonly container: HTMLElement) {
     // No preserveDrawingBuffer: it forces a full framebuffer copy per frame. screenshot()
@@ -119,10 +140,19 @@ export class Viewport {
     const fill = new THREE.DirectionalLight('#dfe8ff', 0.5);
     fill.position.set(-200, 150, 100);
     this.camera.add(new THREE.DirectionalLight('#ffffff', 0.35));
-    this.scene.add(hemi, key, fill, this.camera, this.objects);
+    this.cadLights.add(hemi, key, fill);
+    this.scene.add(this.cadLights, this.camera, this.objects);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    this.envMap = pmrem.fromScene(room, 0.04).texture;
+    room.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    pmrem.dispose();
+    this.photo = new ProgressiveRenderer(this.renderer);
+    this.scene.add(this.photo.lights);
 
     this.plate = createPlates({ width: 256, depth: 256, pitch: 256, names: ['Plate 1'], excluded: [], reach: null, active: 0 });
     this.scene.add(this.plate);
+    this.applyLighting();
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, 0, 0);
@@ -152,14 +182,35 @@ export class Viewport {
     this.resize();
     const loop = (t: number) => {
       if (this.disposed) return;
-      if (this.needsRender) {
-        this.needsRender = false;
-        this.renderer.render(this.scene, this.camera);
+      const record = () => {
         if (this.lastFrame) this.frameTimes.push(t - this.lastFrame);
         if (this.frameTimes.length > 240) this.frameTimes.shift();
         this.lastFrame = t;
+      };
+      if (this.renderMode === 'photoreal') {
+        if (this.needsRender) {
+          this.needsRender = false;
+          this.photo.reset();
+        }
+        if (!this.photo.done) {
+          this.renderPhotoreal();
+          record();
+          this.onProgress(this.photo.count, this.photo.settings.samples);
+        } else {
+          this.lastFrame = 0;
+        }
+      } else if (this.needsRender) {
+        this.needsRender = false;
+        this.renderer.render(this.scene, this.camera);
+        record();
+        this.adaptPixelRatio();
       } else {
         this.lastFrame = 0;
+        // Idle: render once more at full resolution if motion lowered it.
+        if (this.reducedRatio && performance.now() - this.lastRequest > 300) {
+          this.reducedRatio = false;
+          this.applyPixelRatio();
+        }
       }
       requestAnimationFrame(loop);
     };
@@ -168,21 +219,110 @@ export class Viewport {
 
   requestRender(): void {
     this.needsRender = true;
+    this.lastRequest = performance.now();
   }
 
   private resize(): void {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h, false);
+    const buf = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.photo.setSize(buf.x, buf.y);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.requestRender();
   }
 
-  setRenderMode(mode: RenderMode): void {
-    this.renderMode = mode;
-    this.renderer.setPixelRatio(mode === 'performance' ? 1 : Math.min(window.devicePixelRatio, 2));
+  private applyPixelRatio(): void {
+    const full = Math.min(window.devicePixelRatio, 2);
+    this.renderer.setPixelRatio(this.renderMode === 'performance' || this.reducedRatio ? 1 : full);
     this.resize();
+  }
+
+  /** Quality mode: while frames take longer than 25 ms (under 40 FPS), draw at pixel ratio 1. */
+  private adaptPixelRatio(): void {
+    if (this.renderMode !== 'quality' || this.reducedRatio || this.renderer.getPixelRatio() <= 1) return;
+    const recent = this.frameTimes.slice(-8);
+    if (recent.length < 8) return;
+    if (recent.reduce((s, x) => s + x, 0) / recent.length > 25) {
+      this.reducedRatio = true;
+      this.applyPixelRatio();
+    }
+  }
+
+  setRenderMode(mode: RenderMode): void {
+    if (mode === this.renderMode) return;
+    this.renderMode = mode;
+    this.reducedRatio = false;
+    this.applyLighting();
+    for (const e of this.entries.values()) this.styleEntry(e);
+    this.applyPixelRatio();
+  }
+
+  /** Lights, environment and shadows for the current mode. */
+  private applyLighting(): void {
+    const mode = this.renderMode;
+    const photo = mode === 'photoreal';
+    if (this.renderer.shadowMap.enabled !== photo) {
+      this.renderer.shadowMap.enabled = photo;
+      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      // Materials compiled without shadow support must be rebuilt.
+      this.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(m)) m.forEach((x) => (x.needsUpdate = true));
+        else if (m) m.needsUpdate = true;
+      });
+    }
+    this.scene.environment = mode === 'performance' ? null : this.envMap;
+    this.scene.environmentIntensity = photo ? 0.4 : 0.5;
+    this.cadLights.visible = !photo;
+    const hemi = this.cadLights.children[0] as THREE.HemisphereLight;
+    hemi.intensity = mode === 'performance' ? 1.6 : 1.1;
+    this.photo.lights.visible = false;
+    this.plate.traverse((o) => (o.receiveShadow = true));
+  }
+
+  /** Photorealistic settings (background, samples); restarts the render. */
+  setPhotoreal(s: Partial<PhotorealSettings>): void {
+    this.photo.settings = { ...this.photo.settings, ...s };
+    this.requestRender();
+  }
+
+  get photoreal(): { settings: PhotorealSettings; samples: number; done: boolean } {
+    return { settings: { ...this.photo.settings }, samples: this.photo.count, done: this.photo.done };
+  }
+
+  private renderPhotoreal(): void {
+    const ground = this.photo.showGround;
+    const plateVisible = this.plate.visible;
+    const grid = this.workplaneGrid?.visible ?? false;
+    const helper = this.gizmo.getHelper();
+    const helperVisible = helper.visible;
+    this.plate.visible = !ground && plateVisible;
+    if (this.workplaneGrid) this.workplaneGrid.visible = false;
+    helper.visible = false;
+    this.photo.lights.visible = true;
+    (this.photo.lights.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh).visible = ground;
+    this.photo.step(this.scene, this.camera);
+    this.photo.present();
+    // Gizmo on top of the image, if something is selected.
+    this.photo.lights.visible = false;
+    this.plate.visible = false;
+    if (this.gizmo.object && helperVisible) {
+      this.objects.visible = false;
+      helper.visible = true;
+      const bg = this.scene.background;
+      this.scene.background = null;
+      this.renderer.autoClear = false;
+      this.renderer.clearDepth();
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.autoClear = true;
+      this.scene.background = bg;
+      this.objects.visible = true;
+    }
+    helper.visible = helperVisible;
+    this.plate.visible = plateVisible;
+    if (this.workplaneGrid) this.workplaneGrid.visible = grid;
   }
 
   get mode(): RenderMode {
@@ -204,6 +344,7 @@ export class Viewport {
     disposeObject(this.plate);
     this.plate = createPlates(layout);
     this.plate.visible = visible;
+    this.plate.traverse((o) => (o.receiveShadow = true));
     this.scene.add(this.plate);
     this.requestRender();
   }
@@ -267,8 +408,9 @@ export class Viewport {
       }
       if (!e) {
         const g = this.acquireGeometry(item.meshKey, item.mesh);
-        const material = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-        const mesh = new THREE.Mesh(g.tri, material);
+        const mesh = new THREE.Mesh(g.tri, this.makeMaterial(item));
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
         const edges = new THREE.LineSegments(g.edges, new THREE.LineBasicMaterial({ color: EDGE_COLOR }));
         const group = new THREE.Group();
         group.matrixAutoUpdate = false;
@@ -276,7 +418,7 @@ export class Viewport {
         group.userData.id = item.id;
         mesh.userData.id = item.id;
         this.objects.add(group);
-        e = { group, mesh, edges, meshKey: item.meshKey, item };
+        e = { group, mesh, edges, meshKey: item.meshKey, item, materialKey: this.materialKey(item) };
         this.entries.set(item.id, e);
       }
       e.item = item;
@@ -285,14 +427,58 @@ export class Viewport {
       this.styleEntry(e);
     }
     for (const id of [...this.entries.keys()]) if (!seen.has(id)) this.removeEntry(id);
+    this.updateBounds();
     this.syncGizmo();
     this.requestRender();
   }
 
+  /** World box of the solid objects (for photorealistic shadows). */
+  private updateBounds(): void {
+    const box = new THREE.Box3();
+    for (const e of this.entries.values()) {
+      const bb = e.mesh.geometry.boundingBox;
+      if (bb && e.item.role !== 'hole') box.union(bb.clone().applyMatrix4(e.group.matrix));
+    }
+    if (box.equals(this.bounds)) return;
+    this.bounds = box;
+    this.photo.setBounds(box.clone());
+  }
+
+  private materialKey(item: ViewItem): string {
+    return `${this.renderMode}:${item.finish ?? 'basic'}`;
+  }
+
+  private makeMaterial(item: ViewItem): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial {
+    const f = FINISHES[item.finish ?? 'basic'];
+    const common = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+    if (this.renderMode === 'performance') return new THREE.MeshLambertMaterial(common);
+    if (this.renderMode === 'quality') return new THREE.MeshStandardMaterial({ ...common, roughness: f.roughness, metalness: f.metalness });
+    return new THREE.MeshPhysicalMaterial({
+      ...common,
+      roughness: f.roughness,
+      metalness: f.metalness,
+      clearcoat: f.clearcoat,
+      clearcoatRoughness: f.clearcoatRoughness,
+      sheen: f.sheen,
+      sheenRoughness: 0.5,
+      transmission: f.transmission,
+      thickness: f.transmission > 0 ? 2 : 0,
+      ior: 1.5,
+    });
+  }
+
   private styleEntry(e: Entry): void {
+    const key = this.materialKey(e.item);
+    if (key !== e.materialKey) {
+      (e.mesh.material as THREE.Material).dispose();
+      e.mesh.material = this.makeMaterial(e.item);
+      e.materialKey = key;
+    }
     const m = e.mesh.material as THREE.MeshStandardMaterial;
     const lm = e.edges.material as THREE.LineBasicMaterial;
     const { item } = e;
+    const f = FINISHES[item.finish ?? 'basic'];
+    const photo = this.renderMode === 'photoreal';
     if (item.role === 'hole') {
       m.color.set('#9aa3b2');
       m.transparent = true;
@@ -300,11 +486,16 @@ export class Viewport {
       m.depthWrite = false;
     } else {
       m.color.set(item.color);
-      m.transparent = false;
-      m.opacity = 1;
+      const seeThrough = !photo && f.opacity < 1;
+      m.transparent = seeThrough;
+      m.opacity = seeThrough ? f.opacity : 1;
       m.depthWrite = true;
+      if (photo) (m as unknown as THREE.MeshPhysicalMaterial).sheenColor?.set(item.color);
     }
-    m.emissive.set(item.error ? '#7a0000' : item.selected ? '#4a3200' : '#000000');
+    e.mesh.castShadow = item.role !== 'hole';
+    e.edges.visible = !photo;
+    // A clean image in photorealistic mode: only errors are tinted (the gizmo shows the selection).
+    m.emissive.set(item.error ? '#7a0000' : item.selected && !photo ? '#4a3200' : '#000000');
     lm.color.copy(item.selected ? SELECT_COLOR : EDGE_COLOR);
     lm.linewidth = 1;
     m.needsUpdate = true;
@@ -544,8 +735,14 @@ export class Viewport {
     return { ...this.frameStats(), triangles: this.renderer.info.render.triangles };
   }
 
+  /** PNG of the view. In photorealistic mode, the image accumulated so far (without the gizmo). */
   screenshot(): string {
-    this.renderer.render(this.scene, this.camera);
+    if (this.renderMode === 'photoreal') {
+      if (this.photo.count === 0) this.renderPhotoreal();
+      this.photo.present();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     return this.renderer.domElement.toDataURL('image/png');
   }
 
@@ -556,6 +753,8 @@ export class Viewport {
     this.gizmo.dispose();
     this.controls.dispose();
     disposeObject(this.plate);
+    this.photo.dispose();
+    this.envMap.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

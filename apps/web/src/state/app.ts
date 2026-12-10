@@ -52,7 +52,12 @@ export interface AppState {
   hoverId: NodeId | null;
   sketchDialog: SketchDialogState | null;
   measure: MeasureState;
+  /** Photorealistic render progress (samples so far of the total). */
+  photoreal: { samples: number; total: number };
 }
+
+/** Tessellation the kernel uses for a render mode (photorealistic uses the fine one). */
+export const tessellationFor = (mode: RenderMode): 'performance' | 'quality' => (mode === 'performance' ? 'performance' : 'quality');
 
 /** Singletons that live outside React. */
 export const docStore = new DocumentStore(createProject());
@@ -89,6 +94,7 @@ export const useApp = create<AppState>(() => ({
   hoverId: null,
   sketchDialog: null,
   measure: { a: null, b: null },
+  photoreal: { samples: 0, total: 0 },
 }));
 
 let toastSeq = 0;
@@ -125,7 +131,7 @@ docStore.subscribe((project, kind) => {
     shownWorkplane = project.settings.workplane;
     viewportRef.current?.setWorkplane(shownWorkplane);
   }
-  kernel.update(project, useApp.getState().renderMode);
+  kernel.update(project, tessellationFor(useApp.getState().renderMode));
   if (kind !== 'load' || project.rootIds.length > 0) {
     storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => useApp.setState({ autosavedAt: at }));
   }

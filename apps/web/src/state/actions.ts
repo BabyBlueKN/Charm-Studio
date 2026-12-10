@@ -26,8 +26,8 @@ import {
 import type { PropertiesResult } from '@webcad/kernel/browser';
 import { faceXDir, primitiveLocalBounds, restOnFace, type Transform } from '@webcad/document';
 import { downloadBytes, safeFileName } from '@webcad/io';
-import type { GizmoResult } from '@webcad/render';
-import { boundsOf, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, toast, useApp, viewportRef, type Tool } from './app';
+import type { GizmoResult, RenderMode } from '@webcad/render';
+import { boundsOf, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -531,9 +531,21 @@ export function renameProject(name: string): void {
   if (name.trim() && name.trim() !== project().name) run('Rename', () => commands.setProjectName(docStore, name));
 }
 
-export function setRenderMode(mode: 'performance' | 'quality'): void {
+export function setRenderMode(mode: RenderMode): void {
   useApp.setState({ renderMode: mode });
-  kernel.update(project(), mode);
+  kernel.update(project(), tessellationFor(mode));
+}
+
+/** Download the current view as a PNG (the photorealistic image when that mode is on). */
+export function saveViewImage(): void {
+  const vp = viewportRef.current;
+  if (!vp) return;
+  const a = document.createElement('a');
+  a.href = vp.screenshot();
+  a.download = `${(project().name || 'render').replace(/[\\/:*?"<>|]+/g, '_')}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 export function undo(): void {
