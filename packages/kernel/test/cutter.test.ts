@@ -101,6 +101,49 @@ describe('silhouette cutter', () => {
     expect(r.issues.map((i) => i.code)).toContain('cutter-edge-corners');
   });
 
+  // Regression (review 2026-12-11): two outline pieces whose lips merge each built their own shell
+  // with the whole shared flange, so the shells overlapped.
+  it('two pieces 12 mm apart: one solid with a shared flange and two cutting openings', () => {
+    const r = silhouetteCutter([rect(-30, -10, -6, 10), rect(6, -10, 30, 10)], params());
+    expect(r.solids).toHaveLength(1);
+    const s = buildPolySolid(r.solids[0]!.faces);
+    expect(valid(s)).toBe(true);
+    // One flange: the volume equals the separate cutters' volumes minus the lip overlap, so it is
+    // less than twice one cutter (each shell used to carry the whole shared flange).
+    const one = buildPolySolid(silhouetteCutter([rect(-30, -10, -6, 10)], params()).solids[0]!.faces);
+    expect(measureVolume(s)).toBeLessThan(2 * measureVolume(one));
+    expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(1.0);
+  });
+
+  it('two pieces 6 mm apart: their blades fuse into one wall, one valid solid', () => {
+    const r = silhouetteCutter([rect(-30, -10, -3, 10), rect(3, -10, 30, 10)], params());
+    expect(r.solids).toHaveLength(1);
+    expect(valid(buildPolySolid(r.solids[0]!.faces))).toBe(true);
+    expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(1.0);
+  });
+
+  it('any gap between two pieces gives valid, non-overlapping solids or a clear refusal', () => {
+    let refused = 0;
+    for (let gap = 2; gap <= 16; gap += 0.25) {
+      let r;
+      try {
+        r = silhouetteCutter([rect(-30, -10, -gap / 2, 10), rect(gap / 2, -10, 30, 10)], params());
+      } catch (e) {
+        expect(String(e)).toMatch(/too close/);
+        refused++;
+        continue;
+      }
+      for (const x of r.solids) expect(valid(buildPolySolid(x.faces)), `gap ${gap}`).toBe(true);
+    }
+    expect(refused).toBeLessThanOrEqual(3); // only a narrow band of gaps
+  }, 120000);
+
+  it('two pieces far apart: two separate solids', () => {
+    const r = silhouetteCutter([rect(-60, -10, -30, 10), rect(30, -10, 60, 10)], params());
+    expect(r.solids).toHaveLength(2);
+    for (const x of r.solids) expect(valid(buildPolySolid(x.faces))).toBe(true);
+  });
+
   it('refuses a lip too narrow for the blade', () => {
     expect(() => silhouetteCutter(stamp, params({ lipExtensionMm: 0 }))).toThrow(/lip/);
   });

@@ -1,4 +1,4 @@
-import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, measureVolume, type Shape3D } from 'replicad';
+import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Shape3D } from 'replicad';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@webcad/core';
 import { modelingDefaults } from '@webcad/defaults';
 import { transformToMatrix, type NodeId, type ProfileRegion, type SceneNode, type Transform } from '@webcad/document';
@@ -121,6 +121,16 @@ function safeDelete(s: { delete(): void } | null | undefined): void {
   }
 }
 
+/** Exact volume; frees OCCT's mass-properties object at once (replicad's measureVolume leaves it to the GC). */
+function volumeOf(shape: Shape3D): number {
+  const vp = measureShapeVolumeProperties(shape);
+  try {
+    return vp.volume;
+  } finally {
+    vp.delete();
+  }
+}
+
 /** Clone a cached shape and place it; the result is owned by the caller. */
 function placedClone(shape: Shape3D, t: Transform): Shape3D {
   const c = shape.clone() as Shape3D;
@@ -144,6 +154,8 @@ function distanceToFace(p: Vec3, face: { wrapped: unknown }): number {
     pnt.delete();
   }
 }
+
+const BOUNDS_MEMO_MAX = 2000;
 
 /** Between steps of a long build: yield if the slice is used up, stop if superseded. */
 type Checkpoint = () => Promise<void>;
@@ -254,7 +266,8 @@ export class Evaluator {
         key = 'h' + hashString(stableStringify(n.settings));
       } else if (n.kind === 'text') {
         // The generated outlines define the geometry (the text settings only produced them).
-        key = 't' + regionsHash(n.regions) + ':' + n.heightMm;
+        // With no outlines the cached error names the cause, which depends on the text and font.
+        key = 't' + regionsHash(n.regions) + ':' + n.heightMm + (n.regions.length ? '' : ':' + hashString(stableStringify({ e: !n.text.content.trim(), f: n.text.fontName })));
       } else if (n.kind === 'sketch') {
         key = 'k' + hashString(stableStringify({ s: n.sketch, o: n.operation }));
       } else if (n.kind === 'loft') {
@@ -273,8 +286,10 @@ export class Evaluator {
         key = 'g' + hashString(stableStringify({ op: n.op, c: parts }));
       }
     }
-    // The feature history is part of the geometry (suppressed features are not).
-    if (key && n && hasActiveFeatures(n.features)) key += '|f' + hashString(stableStringify(n.features!.filter((f) => !f.suppressed).map(({ id: _id, ...f }) => f)));
+    // The feature history is part of the geometry (suppressed features are not). Each active
+    // feature keeps its list position, which a cached "Feature N: ..." error refers to.
+    if (key && n && hasActiveFeatures(n.features))
+      key += '|f' + hashString(stableStringify(n.features!.map(({ id: _id, ...f }, i) => ({ ...f, i })).filter((f) => !f.suppressed)));
     memo.set(id, key);
     return key;
   }
@@ -381,14 +396,19 @@ export class Evaluator {
         return entry;
       }
       if (hasActiveFeatures(n.features)) {
-        await cp();
+        try {
+          await cp();
+        } catch (e) {
+          safeDelete(shape); // superseded: this shape is not cached anywhere yet
+          throw e;
+        }
         // Features change the solid: the planar-face shortcut and its exact volume no longer apply.
         shape = applyFeatures(shape, n.features);
         knownVolume = null;
         delete extra.faces;
       }
       try {
-        const volume = knownVolume ?? measureVolume(shape);
+        const volume = knownVolume ?? volumeOf(shape);
         entry = volume > 1e-9 ? { shape, volume, localBounds: boundsOf(shape), ...extra } : { shape, volume, localBounds: null, error: 'Result is empty (zero volume)', ...extra };
       } catch (e) {
         safeDelete(shape);
@@ -420,9 +440,7 @@ export class Evaluator {
       // Faceted parts: transform the vertices (exact) instead of building the solid.
       let m = mat4.identity();
       for (const t of chain) m = mat4.multiply(m, transformToMatrix(t));
-      const b = facesBounds(entry.faces, m);
-      this.boundsMemo.set(memoKey, b);
-      return b;
+      return this.rememberBounds(memoKey, facesBounds(entry.faces, m));
     }
     let s = entry.shape!.clone() as Shape3D;
     for (let i = chain.length - 1; i >= 0; i--) s = applyTransform(s, chain[i]!); // frees s on failure
@@ -432,9 +450,19 @@ export class Evaluator {
     } finally {
       safeDelete(s);
     }
+    return this.rememberBounds(memoKey, b);
+  }
+
+  /** Bounded memo: the oldest entry goes once there are more than BOUNDS_MEMO_MAX. */
+  private rememberBounds(memoKey: string, b: Aabb): Aabb {
     this.boundsMemo.set(memoKey, b);
-    if (this.boundsMemo.size > 2000) this.boundsMemo.delete(this.boundsMemo.keys().next().value as string);
+    if (this.boundsMemo.size > BOUNDS_MEMO_MAX) this.boundsMemo.delete(this.boundsMemo.keys().next().value as string);
     return b;
+  }
+
+  /** Test hook: number of remembered transformed bounds. */
+  boundsMemoSize(): number {
+    return this.boundsMemo.size;
   }
 
   async evaluate(req: EvalRequest): Promise<EvalResponse> {
@@ -671,17 +699,21 @@ export class Evaluator {
           d.LoadS2(shapes[1]!.shape.wrapped as never);
           if (!d.Perform() || !d.IsDone() || d.NbSolution() < 1) throw new Error('The distance could not be measured.');
           const p1 = d.PointOnShape1(1), p2 = d.PointOnShape2(1);
-          // Overlapping solids: BRepExtrema measures between boundaries; report 0 when they intersect.
-          const inter = shapes[0]!.shape.clone().intersect(shapes[1]!.shape.clone()) as Shape3D;
-          let overlap = 0;
           try {
-            overlap = measureVolume(inter);
+            // Overlapping solids: BRepExtrema measures between boundaries; report 0 when they intersect.
+            // intersect() leaves its operands to the caller: the placed shapes are freed below.
+            const inter = shapes[0]!.shape.intersect(shapes[1]!.shape) as Shape3D;
+            let overlap = 0;
+            try {
+              overlap = volumeOf(inter);
+            } finally {
+              safeDelete(inter);
+            }
+            out.distance = { mm: overlap > 1e-9 ? 0 : r(d.Value()), a: [r(p1.X()), r(p1.Y()), r(p1.Z())], b: [r(p2.X()), r(p2.Y()), r(p2.Z())] };
           } finally {
-            safeDelete(inter);
+            p1.delete();
+            p2.delete();
           }
-          out.distance = { mm: overlap > 1e-9 ? 0 : r(d.Value()), a: [r(p1.X()), r(p1.Y()), r(p1.Z())], b: [r(p2.X()), r(p2.Y()), r(p2.Z())] };
-          p1.delete();
-          p2.delete();
         } finally {
           d.delete();
         }

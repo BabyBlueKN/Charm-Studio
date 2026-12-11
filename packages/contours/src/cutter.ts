@@ -13,7 +13,7 @@
  * therefore the edge contour closed (rounded) by that travel: in tight inside corners the blade
  * top is thicker than the cutting edge. The inner cutting wall is never changed.
  */
-import { bounds, difference, offset, regionArea, simplify } from './clip';
+import { bounds, difference, intersection, offset, regionArea, simplify } from './clip';
 import { draftProfile, draftRegion } from './draft';
 import type { P3, PolyFace } from './stamp';
 import type { Issue, Region, Ring } from './types';
@@ -46,6 +46,8 @@ export interface CutterResult {
 const at = (r: Ring, z: number): P3[] => r.map(([x, y]) => [x, y, z]);
 const rev = <T>(r: T[]): T[] => [...r].reverse();
 const area = (rs: Region[]) => rs.reduce((a, g) => a + Math.abs(regionArea(g)), 0);
+/** Least flat flange left between the feet of two blades on one lip (mm). */
+const BLADE_GAP_MM = 0.5;
 
 export function cutterValidate(p: CutterParams): Issue[] {
   const issues: Issue[] = [];
@@ -88,29 +90,48 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
   const lip = simplify(offset(inner, lipWidth, 0.005), eps);
   const thickened = area(difference(outer, edge));
 
-  const solids = inner.map((I) => {
-    const O = outer.find((o) => o.outer.some(() => true) && contains(o.outer, I.outer[0]!))!;
-    const L = lip.find((l) => contains(l.outer, I.outer[0]!))!;
+  // Each piece of the outline gets its own blade; pieces whose lips merge share one flange and
+  // become one solid (review 2026-12-11: each piece used to build the whole shared flange, so the
+  // shells overlapped). Blades of one solid must stand apart on the flange.
+  const pieces = inner.map((I) => ({
+    I,
+    O: outer.find((o) => contains(o.outer, I.outer[0]!))!,
+    L: lip.find((l) => contains(l.outer, I.outer[0]!))!,
+  }));
+  const tooClose = () =>
+    new Error(
+      `Two parts of the outline are too close for separate cutting blades and too far apart for one shared blade. Move them about ${BLADE_GAP_MM} mm closer together or further apart, or join them in the design.`,
+    );
+  const solids = lip.map((L) => {
+    const group = pieces.filter((x) => x.L === L);
+    // Pieces close enough for their blade tops to merge share one blade (a thicker wall between them).
+    const blades = [...new Set(group.map((x) => x.O))].map((O) => ({ O, openings: group.filter((x) => x.O === O).map((x) => x.I) }));
+    const drafted = blades.map(({ O }) => draftRegion({ outer: O.outer, holes: [] }, levels, null, { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: 0.05 }));
+    const bases = drafted.map((d) => [{ outer: d.base.outer, holes: [] }]);
+    for (let a = 0; a < bases.length; a++)
+      for (let b = a + 1; b < bases.length; b++) if (area(intersection(offset(bases[a]!, BLADE_GAP_MM, 0.01), bases[b]!)) > 1e-9) throw tooClose();
     const faces: PolyFace[] = [];
-    const d = draftRegion({ outer: O.outer, holes: [] }, levels, null, { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: 0.05 });
-    const iCW = rev(I.outer);
-    // Top (cutting edge) face.
-    faces.push({ outer: at(O.outer, H), holes: [at(iCW, H)] });
-    // Blade outer walls and fillet.
-    for (const f of d.walls) faces.push({ outer: f.map(([x, y, z]) => [x, y, z + zf] as P3), holes: [] });
-    // Lip top, lip outer wall(s), bottom.
-    faces.push({ outer: at(L.outer, zf), holes: [rev(at(d.base.outer, zf)), ...L.holes.map((h) => at(h, zf))] });
+    blades.forEach(({ O, openings }, k) => {
+      const cw = openings.map((I) => rev(I.outer));
+      // Top (cutting edge) face.
+      faces.push({ outer: at(O.outer, H), holes: cw.map((r) => at(r, H)) });
+      // Blade outer walls and fillet.
+      for (const f of drafted[k]!.walls) faces.push({ outer: f.map(([x, y, z]) => [x, y, z + zf] as P3), holes: [] });
+      // Inner (cutting) walls: vertical, facing the cavity.
+      for (const iCW of cw)
+        for (let i = 0; i < iCW.length; i++) {
+          const a = iCW[i]!, b = iCW[(i + 1) % iCW.length]!;
+          faces.push({ outer: [[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], H], [a[0], a[1], H]], holes: [] });
+        }
+    });
+    // Lip top (around every blade), lip outer wall(s) and bottom (around every opening), once.
+    faces.push({ outer: at(L.outer, zf), holes: [...drafted.map((d) => rev(at(d.base.outer, zf))), ...L.holes.map((h) => at(h, zf))] });
     for (const ring of [L.outer, ...L.holes])
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
         faces.push({ outer: [[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], zf], [a[0], a[1], zf]], holes: [] });
       }
-    faces.push({ outer: rev(at(L.outer, 0)), holes: [at(I.outer, 0), ...L.holes.map((h) => rev(at(h, 0)))] });
-    // Inner (cutting) wall: vertical, facing the cavity.
-    for (let i = 0; i < iCW.length; i++) {
-      const a = iCW[i]!, b = iCW[(i + 1) % iCW.length]!;
-      faces.push({ outer: [[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], H], [a[0], a[1], H]], holes: [] });
-    }
+    faces.push({ outer: rev(at(L.outer, 0)), holes: [...group.map(({ I }) => at(I.outer, 0)), ...L.holes.map((h) => rev(at(h, 0)))] });
     return { faces };
   });
 
