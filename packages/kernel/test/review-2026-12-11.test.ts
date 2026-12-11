@@ -103,6 +103,26 @@ describe('cached results belong to their own node (review 2026-12-11)', () => {
     expect(r.results.find((x) => x.id === b)!.error).toMatch(/^Feature 2:/);
   });
 
+  it('a stamp edit that cannot change its backing keeps the cutter cached; one that can rebuilds it', async () => {
+    const ev = new Evaluator();
+    const s = new DocumentStore(createProject());
+    const sq: ProfileRegion[] = [{ outer: [[0, 0], [30, 0], [30, 20], [0, 20]], holes: [] }];
+    const ids = commands.addCookieSet(s, { name: 'Box', artwork: { detail: sq, silhouette: sq, source: null }, handle: false });
+    const key = (r: Awaited<ReturnType<typeof evaluate>>, id: string) => r.results.find((x) => x.id === id)!.geomKey;
+    const r0 = await evaluate(ev, s);
+    commands.setStampSettings(s, ids.stampId, { minRemainingMm: 1.3, minFaceWallMm: 0.9 });
+    const r1 = await evaluate(ev, s);
+    expect(key(r1, ids.stampId)).not.toBe(key(r0, ids.stampId));
+    expect(key(r1, ids.cutterId!)).toBe(key(r0, ids.cutterId!));
+    expect(r1.timings.built).toBe(1); // the stamp only
+    commands.setStampSettings(s, ids.stampId, { backingClearanceMm: 3 });
+    const r2 = await evaluate(ev, s);
+    expect(key(r2, ids.cutterId!)).not.toBe(key(r1, ids.cutterId!));
+    expect(r2.results.find((x) => x.id === ids.cutterId)!.bounds!.max[0] - r2.results.find((x) => x.id === ids.cutterId)!.bounds!.min[0]).toBeGreaterThan(
+      r1.results.find((x) => x.id === ids.cutterId)!.bounds!.max[0] - r1.results.find((x) => x.id === ids.cutterId)!.bounds!.min[0] + 1.9,
+    );
+  }, 120000);
+
   it('the transformed-bounds memo of faceted parts stays bounded', () => {
     const ev = new Evaluator();
     const faces = [{ outer: [[0, 0, 0], [10, 0, 0], [10, 10, 0]] as [number, number, number][], holes: [] }];

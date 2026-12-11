@@ -25,6 +25,7 @@ import {
   type SolveResult,
 } from '@webcad/sketch';
 import { useApp } from '../state/app';
+import type { SolveReply, SolveRequest } from './solve.worker';
 import { NumberField } from '../ui/NumberField';
 import { fmt } from '../ui/expr';
 
@@ -46,6 +47,69 @@ export interface SketchCanvasProps {
   /** Revolve sketches show the axis (x = 0). */
   axis?: 'revolve' | 'path' | null;
   testId?: string;
+}
+
+type DragTarget = { point: string; x: number; y: number };
+
+/**
+ * Live drag previews from a worker: at most one solve in flight, and only the newest pointer
+ * position is sent next, so the UI thread never waits on the solver while dragging.
+ */
+function useDragSolver(drag: { point: string; base: SketchData } | null, setLive: (s: SketchData) => void) {
+  const st = useRef({
+    worker: null as Worker | null,
+    busy: false,
+    seq: 0,
+    session: 0,
+    want: null as { base: SketchData; target: DragTarget } | null,
+    sent: null as { base: SketchData; target: DragTarget; session: number } | null,
+    applied: null as DragTarget | null,
+  }).current;
+  const setLiveRef = useRef(setLive);
+  setLiveRef.current = setLive;
+  // A new drag starts a new session: replies for an earlier one are ignored.
+  useEffect(() => {
+    st.session++;
+    st.want = null;
+    st.applied = null;
+  }, [drag, st]);
+  useEffect(() => () => st.worker?.terminate(), [st]);
+  const send = () => {
+    const want = st.want;
+    if (!want || !st.worker) return;
+    st.want = null;
+    st.busy = true;
+    st.sent = { ...want, session: st.session };
+    const req: SolveRequest = { id: ++st.seq, sketch: want.base, drag: want.target };
+    st.worker.postMessage(req);
+  };
+  return {
+    request(base: SketchData, target: DragTarget) {
+      if (!st.worker) {
+        st.worker = new Worker(new URL('./solve.worker.ts', import.meta.url), { type: 'module', name: 'sketch-solver' });
+        st.worker.onmessage = (e: MessageEvent<SolveReply>) => {
+          st.busy = false;
+          const sent = st.sent;
+          if (sent && e.data.id === st.seq && sent.session === st.session && e.data.sketch) {
+            st.applied = sent.target;
+            setLiveRef.current(e.data.sketch);
+          }
+          send();
+        };
+      }
+      st.want = { base, target };
+      if (!st.busy) send();
+    },
+    /** The sketch for the last requested position (solved here if the worker has not answered it yet). */
+    finish(base: SketchData): SketchData | null {
+      const last = st.want?.target ?? (st.busy ? st.sent?.target : null) ?? null;
+      st.want = null;
+      st.session++;
+      if (!last || last === st.applied) return null;
+      const r = solveSketch(base, { drag: last, skipAnalysis: true });
+      return r.status === 'ok' ? r.sketch : null;
+    },
+  };
 }
 
 /** Solve and describe a sketch for the status line. */
@@ -72,8 +136,11 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   // A drag shows the solver's live result without committing every step.
   const [live, setLive] = useState<SketchData | null>(null);
   const s = live ?? value;
-  const solved = useMemo(() => solveSketch(s), [s]);
-  const status = describeSketch(s, solved);
+  // Full analysis (status, failing and redundant constraints) for the committed sketch only: a
+  // drag's live preview is already solved, in the worker (review 2026-12-11).
+  const solved = useMemo(() => solveSketch(value), [value]);
+  const status = describeSketch(value, solved);
+  const preview = useDragSolver(drag, setLive);
   const P = useMemo(() => new Map(s.points.map((p) => [p.id, p])), [s]);
 
   useEffect(() => setPending([]), [tool]);
@@ -225,12 +292,13 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
     setHover(snapped(m));
     if (!drag) return;
     const g = snapped(m);
-    const r = solveSketch(drag.base, { drag: { point: drag.point, x: g[0], y: g[1] } });
-    if (r.status === 'ok') setLive(r.sketch);
+    preview.request(drag.base, { point: drag.point, x: g[0], y: g[1] });
   };
   const onPointerUp = () => {
     if (!drag) return;
-    if (live) onChange(live);
+    // The last position may still be on its way through the worker: settle it here, once.
+    const final = preview.finish(drag.base) ?? live;
+    if (final) onChange(final);
     setLive(null);
     setDrag(null);
   };
@@ -354,7 +422,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
         <g>
           {gridLines}
           {axis === 'revolve' && <line x1={0} x2={0} y1={-(view.cy + h)} y2={-(view.cy - h)} className="sk-revolve-axis" />}
-          {sketchProfile(solved.status === 'ok' ? solved.sketch : s).regions.map((r, i) => (
+          {sketchProfile(live ?? (solved.status === 'ok' ? solved.sketch : s)).regions.map((r, i) => (
             <path key={i} className="sk-fill" fillRule="evenodd" d={[r.outer, ...r.holes].map((l) => l.polygon.map(([x, y], j) => `${j ? 'L' : 'M'}${x},${-y}`).join('') + 'Z').join('')} />
           ))}
           {s.entities.map((e) => {

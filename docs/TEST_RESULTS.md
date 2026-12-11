@@ -3,6 +3,47 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1.6: review fixes (2026-12-11)
+
+Findings from a read-only Codex review of the whole repository; fixes and tests by Claude. Each regression test was run against the previous code and failed there, except where noted.
+
+| Finding | Test | On old code | On new code |
+|---|---|---|---|
+| Cutter flanges overlap for multi-piece outlines | `kernel/test/cutter.test.ts`: 12 mm gap (1 solid), 6 mm gap (fused blade), 60 mm gap (2 solids), gap scan 2–16 mm in 0.25 mm steps (every solid valid by BRepCheck, at most 3 gaps refused) | 12 mm case: 2 overlapping shells | pass |
+| Distance measurement leaks clones | `review-2026-12-11.test.ts`: 2 clones per measurement | 4 | pass |
+| Cancelled build leaks its solid | same file: 1 solid freed at the checkpoint before features | 0 | pass |
+| Cached text and feature errors shared | same file (2 tests) | wrong messages | pass |
+| Bounds memo unbounded | same file: ≤ 2000 after 2100 rotations | 2100 | pass |
+| Undo lost while a timeout is retried | e2e `hardening.spec.ts` (Edge) | "keeps timing out" error | pass |
+| Placement folded into a later rename | `document/src/printing.test.ts` (store and command) | n/a (new API) | pass |
+| New Project autosave | `persistence/test/storage.test.ts` (2 × 2 modes) | old design recovered | pass |
+| Touching sketch loops | `sketch/test/sketch.test.ts` (shared edge, corner, tangent circle; 0.5 mm gap still a hole) | accepted | pass |
+| Sketch solve on the UI thread | `sketch.test.ts` speed test; e2e drag test in `advanced.spec.ts` | 4.3 s per drag step | pass |
+| Cutter rebuilt on backing-neutral edits | `review-2026-12-11.test.ts`: cutter key unchanged, 1 build | rebuilt | pass |
+| Export race (plan vs solids) | none: a timing race, fixed by reading project and results together | – | – |
+
+### Sketch solver: old dense vs new sparse (Node, this machine, same sketches)
+| Sketch | Status, dof, redundant, failing | Largest point difference | Solve ms old → new | Drag ms old → new |
+|---|---|---|---|---|
+| 12 rectangles (48 constraints) | identical | 0 | 3.2 → 2.0 | 3.9 → 1.2 |
+| 60 rectangles (240) | identical | 0 | 4.5 → 4.7 | 37.4 → 3.0 |
+| chain 20 (39) | identical | 9.5e-8 mm | 9.8 → 3.0 | 9.3 → 2.6 |
+| chain 40 (79) | identical | 2.7e-7 mm | 81 → 17 | 44 → 13 |
+| chain 120 (239) | identical | 2.2e-6 mm | 956 → 56 | 1181 → 68 |
+| chain 150 / 300 / 370, conflicting (299 / 599 / 739) | – | – | – | 4319 / 26675 / 46601 → 138 / 324 / 318 |
+
+The chains are under-constrained (3 degrees of freedom), so points may settle at slightly different places along their free motion; the differences are far below the 0.01 mm tolerance.
+
+| Check | Result |
+|---|---|
+| typecheck, lint | clean |
+| `npm test` | 41 files, 406 tests pass |
+| `npm run build` | builds (sketch solver worker 10.4 kB) |
+| Playwright, all specs (Edge) | 39 passed, 2 skipped (as configured), 1 failed: in the full run the teddy cookie test timed out waiting for the import dialog's summary to appear (the import dialog is not touched by these changes). Re-run alone with `--repeat-each=2`: all 8 cookie tests passed. Recorded as a one-off failure, not explained |
+| `npm run validate` | Not run. Cutters for one-piece outlines have the same faces as before (the inner walls are now listed before the lip faces); the shared-flange solids were checked with OCCT's BRepCheck in the unit tests, not in FreeCAD or Bambu Studio |
+
+Self-review only; no print.
+
 ## 1.1.5: faster stamp building, same geometry (2026-12-11)
 
 | Check | Result |

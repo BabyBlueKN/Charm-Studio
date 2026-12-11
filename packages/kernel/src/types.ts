@@ -60,6 +60,8 @@ export interface ExportRequest {
 }
 
 export interface ExportMesh {
+  /** The exported object's node. */
+  id: string;
   name: string;
   color: string;
   /** World-space positions, xyz interleaved. */

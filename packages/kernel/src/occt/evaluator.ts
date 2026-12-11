@@ -17,8 +17,8 @@ import {
   type PropertiesResult,
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
-import { BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode } from './stampNodes';
-import type { Issue, PolyFace } from '@webcad/contours';
+import { BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
+import { backingInputs, type Issue, type PolyFace } from '@webcad/contours';
 import { polyMesh, polyVolume } from './meshFaces';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';
@@ -259,9 +259,11 @@ export class Evaluator {
       } else if (n.kind === 'stamp') {
         key = 's' + regionsHash(n.artwork.detail) + regionsHash(n.artwork.silhouette) + hashString(stableStringify(n.settings));
       } else if (n.kind === 'cutter') {
-        // Follows its stamp's outline: the stamp's artwork and settings are part of the key.
+        // Follows its stamp's outline: the stamp's artwork and backing settings are part of the key.
         const st = n.stampId ? nodes[n.stampId] : undefined;
-        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? regionsHash(st.artwork.detail) + regionsHash(st.artwork.silhouette) + hashString(stableStringify(st.settings)) : ':none');
+        // Only the stamp settings its backing reads (review 2026-12-11): a check-only or recess-wall edit
+        // of the stamp leaves the cutter cached.
+        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? regionsHash(st.artwork.detail) + regionsHash(st.artwork.silhouette) + hashString(stableStringify(backingInputs(stampParams(st.settings)))) : ':none');
       } else if (n.kind === 'handle') {
         key = 'h' + hashString(stableStringify(n.settings));
       } else if (n.kind === 'text') {
@@ -598,11 +600,11 @@ export class Evaluator {
           );
         }
       }
-      return shapes.map(({ name, color, shape }) => {
+      return shapes.map(({ id, name, color, shape }) => {
         const m = shape.mesh({ tolerance, angularTolerance });
         const welded = weldMesh(new Float32Array(m.vertices), new Uint32Array(m.triangles));
         if (welded.indices.length === 0) throw new Error(`Cannot export "${name}": tessellation produced no triangles`);
-        return { name, color, positions: welded.positions, indices: welded.indices };
+        return { id, name, color, positions: welded.positions, indices: welded.indices };
       });
     } finally {
       for (const s of shapes) safeDelete(s.shape);

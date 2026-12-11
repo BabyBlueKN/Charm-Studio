@@ -198,6 +198,25 @@ describe('sketch profiles', () => {
     expect(p.regions[0]!.holes).toHaveLength(1);
   });
 
+  // Regression (review 2026-12-11): the dense solve took 4 s per drag step on this sketch (46 s at
+  // the constraint limit), on the UI thread. The sparse solve gives the same answer in a fraction.
+  it('a long coupled chain with conflicting constraints is solved quickly, with the same diagnosis', () => {
+    let s = emptySketch();
+    const P: string[] = [];
+    for (let i = 0; i <= 150; i++) { const r = addPoint(s, i * 5, (i % 2) * 3); s = r.sketch; P.push(r.id); }
+    const L: string[] = [];
+    for (let i = 0; i < 150; i++) { const r = addEntity(s, { kind: 'line', a: P[i]!, b: P[i + 1]! }); s = r.sketch; L.push(r.id); }
+    for (let i = 0; i < 150; i++) s = addConstraint(s, { kind: 'distance', a: P[i]!, b: P[i + 1]!, value: 5.5 }).sketch ?? s;
+    for (let i = 0; i + 1 < 150; i++) s = addConstraint(s, { kind: 'angle', l1: L[i]!, l2: L[i + 1]!, value: 160 }).sketch ?? s;
+    const t0 = performance.now();
+    const r = solveSketch(s, { drag: { point: P[150]!, x: 760, y: 2 } });
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(['ok', 'conflict']).toContain(r.status);
+    const quick = solveSketch(s, { drag: { point: P[150]!, x: 760, y: 2 }, skipAnalysis: true });
+    expect(quick.sketch.points).toEqual(r.sketch.points); // the analysis never moves geometry
+    expect(quick.dof).toBe(-1);
+  }, 30000);
+
   it('joins separate points with a coincident constraint', () => {
     let s = emptySketch();
     const ids: string[] = [];

@@ -4,7 +4,7 @@ import { validateProfile } from './profile';
 import { stampDefaults } from '@webcad/defaults';
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION } from './project';
-import { defaultBackingSettings, validateTextNotes, validateTextSpec } from './text';
+import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
 import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
 import { validateFeatures, validateLoftSections, validateSketchData, validateSketchOperation } from './features';
@@ -116,7 +116,7 @@ export const migrations: Record<number, Migration> = {
       if (n.kind !== 'stamp') continue;
       const s = n.settings as Record<string, unknown> | undefined;
       const a = n.artwork as Record<string, unknown> | undefined;
-      if (s && s.backing === undefined) s.backing = defaultBackingSettings();
+      if (s && s.backing === undefined) s.backing = schema4BackingSettings();
       if (a && a.text === undefined) a.text = null;
     }
     return { ...raw, schemaVersion: 4 };

@@ -29,6 +29,8 @@ export interface SolveOptions {
   drag?: { point: SketchId; x: number; y: number };
   maxIterations?: number;
   tolerance?: number;
+  /** Live drag previews: skip the degrees-of-freedom and redundancy analysis (dof is -1, redundant empty). */
+  skipAnalysis?: boolean;
 }
 
 interface Eq {
@@ -284,54 +286,154 @@ function jacobian(eqs: Eq[], x: Float64Array): Map<number, number>[] {
   });
 }
 
-/** Solve the symmetric positive definite system A·y = b in place (Cholesky); false if not SPD. */
-function cholSolve(A: Float64Array, b: Float64Array, m: number): boolean {
-  for (let j = 0; j < m; j++) {
-    let s = A[j * m + j]!;
-    for (let k = 0; k < j; k++) s -= A[j * m + k]! ** 2;
-    if (!(s > 0)) return false;
-    const d = Math.sqrt(s);
-    A[j * m + j] = d;
-    for (let i = j + 1; i < m; i++) {
-      let t = A[i * m + j]!;
-      for (let k = 0; k < j; k++) t -= A[i * m + k]! * A[j * m + k]!;
-      A[i * m + j] = t / d;
+/**
+ * Sparsity of A = J·W·Jᵀ: rows i and j are coupled when their equations share an unknown. Rows
+ * are renumbered by reverse Cuthill–McKee so A's entries sit near the diagonal, and A is kept in
+ * envelope (skyline) storage, row p from column first[p] to p. Cholesky fill stays inside the
+ * envelope, so a factorization costs about m·b² instead of m³/6 for a sketch of bandwidth b
+ * (review 2026-12-11: the dense solve took seconds at the constraint limit, on the UI thread).
+ * Built once per solve: the structure does not change between iterations.
+ */
+interface Envelope {
+  /** New row number → equation index, and back. */
+  perm: Int32Array;
+  inv: Int32Array;
+  first: Int32Array;
+  off: Int32Array;
+  size: number;
+  /** For each unknown, the (new) rows that use it, ascending. */
+  rowsOf: number[][];
+}
+
+function envelope(eqs: Eq[], n: number): Envelope {
+  const m = eqs.length;
+  const byVar: number[][] = Array.from({ length: n }, () => []);
+  eqs.forEach((q, i) => {
+    for (const v of q.vars) byVar[v]!.push(i);
+  });
+  const adj: Set<number>[] = Array.from({ length: m }, () => new Set());
+  for (const rows of byVar) for (const a of rows) for (const b of rows) if (a !== b) adj[a]!.add(b);
+  const deg = adj.map((s) => s.size);
+  const order: number[] = [];
+  const seen = new Uint8Array(m);
+  for (const s of [...Array(m).keys()].sort((a, b) => deg[a]! - deg[b]! || a - b)) {
+    if (seen[s]) continue;
+    seen[s] = 1;
+    const queue = [s];
+    for (let h = 0; h < queue.length; h++) {
+      const u = queue[h]!;
+      order.push(u);
+      for (const v of [...adj[u]!].filter((v) => !seen[v]).sort((a, b) => deg[a]! - deg[b]! || a - b)) {
+        seen[v] = 1;
+        queue.push(v);
+      }
+    }
+  }
+  order.reverse();
+  const perm = Int32Array.from(order);
+  const inv = new Int32Array(m);
+  perm.forEach((o, p) => (inv[o] = p));
+  const first = new Int32Array(m);
+  for (let p = 0; p < m; p++) {
+    let f = p;
+    for (const o of adj[perm[p]!]!) f = Math.min(f, inv[o]!);
+    first[p] = f;
+  }
+  const off = new Int32Array(m + 1);
+  for (let p = 0; p < m; p++) off[p + 1] = off[p]! + (p - first[p]! + 1);
+  return { perm, inv, first, off, size: off[m]!, rowsOf: byVar.map((rows) => rows.map((o) => inv[o]!).sort((a, b) => a - b)) };
+}
+
+/** A = J·W·Jᵀ in envelope storage (rows in the envelope's order). */
+function normalMatrix(env: Envelope, J: Map<number, number>[], w: Float64Array): Float64Array {
+  const A = new Float64Array(env.size);
+  const { perm, first, off } = env;
+  env.rowsOf.forEach((rows, k) => {
+    const wk = w[k]!;
+    for (let a = 0; a < rows.length; a++) {
+      const p = rows[a]!;
+      const vp = J[perm[p]!]!.get(k);
+      if (vp === undefined) continue;
+      for (let b = 0; b <= a; b++) {
+        const q = rows[b]!;
+        const vq = J[perm[q]!]!.get(k);
+        if (vq !== undefined) A[off[p]! + q - first[p]!] = A[off[p]! + q - first[p]!]! + vp * vq * wk;
+      }
+    }
+  });
+  return A;
+}
+
+/** Solve A·y = b in place (A in envelope storage, overwritten by its Cholesky factor); false if not SPD. */
+function envelopeCholSolve(env: Envelope, L: Float64Array, b: Float64Array): boolean {
+  const { first, off } = env;
+  const m = first.length;
+  for (let i = 0; i < m; i++) {
+    const fi = first[i]!, oi = off[i]!;
+    for (let j = fi; j <= i; j++) {
+      const fj = first[j]!, oj = off[j]!;
+      let s = L[oi + j - fi]!;
+      for (let k = Math.max(fi, fj); k < j; k++) s -= L[oi + k - fi]! * L[oj + k - fj]!;
+      if (j < i) L[oi + j - fi] = s / L[oj + j - fj]!;
+      else {
+        if (!(s > 0)) return false;
+        L[oi + i - fi] = Math.sqrt(s);
+      }
     }
   }
   for (let i = 0; i < m; i++) {
+    const fi = first[i]!, oi = off[i]!;
     let t = b[i]!;
-    for (let k = 0; k < i; k++) t -= A[i * m + k]! * b[k]!;
-    b[i] = t / A[i * m + i]!;
+    for (let k = fi; k < i; k++) t -= L[oi + k - fi]! * b[k]!;
+    b[i] = t / L[oi + i - fi]!;
   }
   for (let i = m - 1; i >= 0; i--) {
-    let t = b[i]!;
-    for (let k = i + 1; k < m; k++) t -= A[k * m + i]! * b[k]!;
-    b[i] = t / A[i * m + i]!;
+    const fi = first[i]!, oi = off[i]!;
+    b[i] = b[i]! / L[oi + i - fi]!;
+    for (let k = fi; k < i; k++) b[k] = b[k]! - L[oi + k - fi]! * b[i]!;
   }
   return true;
 }
 
-/** Numerical rank of the sparse rows (Gaussian elimination, partial pivoting). */
+/**
+ * Numerical rank of the sparse rows (Gaussian elimination, partial pivoting), on sparse rows: the
+ * same pivots and arithmetic as the dense elimination, without touching the zeros.
+ */
 function rankOf(rows: Map<number, number>[], n: number): { rank: number; dependent: number[] } {
-  const R = rows.map((r) => {
-    const a = new Float64Array(n);
-    for (const [k, v] of r) a[k] = v;
-    return a;
+  const R = rows.map((r) => new Map(r));
+  const colRows: Set<number>[] = Array.from({ length: n }, () => new Set());
+  R.forEach((r, i) => {
+    for (const k of r.keys()) colRows[k]!.add(i);
   });
   let rank = 0;
   const pivots: boolean[] = new Array(R.length).fill(false);
-  const scale = Math.max(1e-12, ...R.map((r) => r.reduce((m, v) => Math.max(m, Math.abs(v)), 0)));
+  let scale = 1e-12;
+  for (const r of R) for (const v of r.values()) scale = Math.max(scale, Math.abs(v));
   for (let col = 0; col < n && rank < R.length; col++) {
+    const cands = [...colRows[col]!].filter((i) => !pivots[i]).sort((a, b) => a - b);
     let best = -1, bv = 1e-9 * scale;
-    for (let i = 0; i < R.length; i++) if (!pivots[i] && Math.abs(R[i]![col]!) > bv) { bv = Math.abs(R[i]![col]!); best = i; }
+    for (const i of cands) {
+      const v = Math.abs(R[i]!.get(col) ?? 0);
+      if (v > bv) {
+        bv = v;
+        best = i;
+      }
+    }
     if (best < 0) continue;
     pivots[best] = true;
     rank++;
     const pr = R[best]!;
-    for (let i = 0; i < R.length; i++) {
-      if (pivots[i]) continue;
-      const f = R[i]![col]! / pr[col]!;
-      if (f !== 0) for (let k = col; k < n; k++) R[i]![k] = R[i]![k]! - f * pr[k]!;
+    const pc = pr.get(col)!;
+    for (const i of cands) {
+      if (i === best) continue;
+      const ri = R[i]!;
+      const f = (ri.get(col) ?? 0) / pc;
+      if (f === 0) continue;
+      for (const [k, v] of pr) {
+        if (k < col) continue;
+        ri.set(k, (ri.get(k) ?? 0) - f * v);
+        colRows[k]!.add(i);
+      }
     }
   }
   return { rank, dependent: pivots.flatMap((p, i) => (p ? [] : [i])) };
@@ -379,33 +481,25 @@ function solveInner(input: SketchData, opts: SolveOptions): SolveResult {
   let it = 0;
   const maxIt = opts.maxIterations ?? 100;
   const m = eqs.length;
+  const env = envelope(eqs, n);
+  const diagAt = (p: number) => env.off[p + 1]! - 1;
   while (m > 0 && it < maxIt && Math.max(...r.map(Math.abs)) > tol) {
     it++;
     const J = jacobian(eqs, x);
-    // A = J·W·Jᵀ (m × m), from the sparse rows.
-    const A0 = new Float64Array(m * m);
-    for (let i = 0; i < m; i++) {
-      for (let j = 0; j <= i; j++) {
-        let s2 = 0;
-        const [small, big] = J[i]!.size < J[j]!.size ? [J[i]!, J[j]!] : [J[j]!, J[i]!];
-        for (const [k, v] of small) {
-          const u = big.get(k);
-          if (u !== undefined) s2 += v * u * w[k]!;
-        }
-        A0[i * m + j] = A0[j * m + i] = s2;
-      }
-    }
+    // A = J·W·Jᵀ (m × m, sparse), in the envelope's row order.
+    const A0 = normalMatrix(env, J, w);
     let improved = false;
     for (let tries = 0; tries < 12; tries++) {
       const A = A0.slice();
       let diag = 0;
-      for (let i = 0; i < m; i++) diag = Math.max(diag, A[i * m + i]!);
-      for (let i = 0; i < m; i++) A[i * m + i] = A[i * m + i]! + lambda * Math.max(diag, 1e-12) + 1e-14;
-      const y = Float64Array.from(r, (v) => -v);
-      if (!cholSolve(A, y, m)) {
+      for (let p = 0; p < m; p++) diag = Math.max(diag, A[diagAt(p)]!);
+      for (let p = 0; p < m; p++) A[diagAt(p)] = A[diagAt(p)]! + lambda * Math.max(diag, 1e-12) + 1e-14;
+      const yp = Float64Array.from(env.perm, (o) => -r[o]!);
+      if (!envelopeCholSolve(env, A, yp)) {
         lambda *= 10;
         continue;
       }
+      const y = Float64Array.from(env.inv, (p) => yp[p]!);
       const dx = new Float64Array(n);
       for (let i = 0; i < m; i++) for (const [k, v] of J[i]!) dx[k] = dx[k]! + w[k]! * v * y[i]!;
       const old = x.slice();
@@ -434,8 +528,7 @@ function solveInner(input: SketchData, opts: SolveOptions): SolveResult {
     p.y = x[i + 1]!;
   }
   for (const e of s.entities) if (e.kind === 'circle') e.r = x[rIndex.get(e.id)!]!;
-  const J = jacobian(eqs, x);
-  const { rank, dependent } = rankOf(J, n);
+  const { rank, dependent } = opts.skipAnalysis ? { rank: n + 1, dependent: [] } : rankOf(jacobian(eqs, x), n);
   const ok = maxResidual <= Math.max(tol * 1000, 1e-7);
   const failing = ok ? [] : [...new Set(eqs.flatMap((q, i) => (Math.abs(r[i]!) > 1e-7 && q.cid ? [q.cid] : [])))];
   const redundant = ok ? [...new Set(dependent.map((i) => eqs[i]!.cid).filter((c): c is string => !!c))] : [];

@@ -70,7 +70,9 @@ describe('text objects and text stamps (schema 4)', () => {
     delete v3.nodes[ids.stampId]!.artwork!.text;
     const m = migrations[3]!(v3 as unknown as Record<string, unknown>) as typeof v3;
     expect(m.schemaVersion).toBe(4);
-    expect(m.nodes[ids.stampId]!.settings!.backing).toEqual(defaultBackingSettings());
+    // Fixed schema-4 values (review 2026-12-11), equal to today's defaults but independent of them.
+    expect(m.nodes[ids.stampId]!.settings!.backing).toEqual({ shape: 'auto', sizing: 'auto', widthMm: 60, heightMm: 40, cornerRadiusMm: 4, starPoints: 5, starInnerRatio: 0.55, custom: null });
+    expect(defaultBackingSettings()).toEqual(m.nodes[ids.stampId]!.settings!.backing);
     expect(m.nodes[ids.stampId]!.artwork!.text).toBeNull();
     const file = JSON.stringify({ ...raw, schemaVersion: 3, project: v3 });
     const p = parseProject(file);

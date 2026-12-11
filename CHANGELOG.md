@@ -2,6 +2,27 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [Unreleased] 1.1.6
+
+Fixes from a whole-repository review (Codex, 2026-12-11). Each bug was confirmed by a test that fails on the previous code, except the export race, which was confirmed by reading the code.
+
+### Fixed
+- Cutters for outlines in several pieces: pieces whose lips merge now share one flange in one solid. Each piece used to carry the whole shared flange, so the shells overlapped. Pieces close enough for their blade tops to merge get one blade with a thicker wall between them. In the narrow band of gaps where neither works (about 0.5 mm wide), the cutter is refused with a message that says to move the pieces or join them.
+- Sketch dragging could freeze the page: near the constraint limit one drag step took seconds on the UI thread (46 s on a 739-constraint chain whose constraints conflict). The solver now factors a sparse matrix instead of a dense one. The results are the same, and that chain takes about 0.3 s. Drag previews run in a worker, one position at a time, and skip the redundancy analysis, which runs once when the drag ends.
+- An undo made while a design that timed out was being retried was dropped, and the kernel showed "keeps timing out" until the next edit. The newer state is now evaluated on a fresh worker.
+- Automatic placement after an add, and moves that make room, were folded into whichever undo step was on top. When something else happened before the evaluation settled (a rename), undoing that also moved the parts. They now join the edit's step only when it is the one step since; otherwise they are a step of their own.
+- New Project could still autosave the previous design after the switch, so recovery could reopen it. Loading any document now cancels a pending autosave, and New Project clears the old snapshot.
+- Bambu export, printer change, plate removal and Arrange now read the project and its exact results together, so a plan can no longer mix two revisions when an edit lands during the export.
+- Sketch profiles accepted a hole that touches its outline (shared edge, corner or tangent circle) and sent it to the kernel as an invalid face. Loops closer than 0.011 mm are now refused with a message.
+- OCCT memory: each distance measurement leaked two copies of the parts; a build cancelled just before its features leaked its solid; volumes left their mass-properties object to the garbage collector.
+- An empty text object could show another text object's error, and a feature error could name the wrong feature number, because both shared cached results.
+- The transformed-bounds memo of stamps and cutters had no size limit.
+
+### Changed
+- Stamp edits that cannot change the backing (minimum face wall, minimum remaining thickness, the recess walls and pin) no longer rebuild the backing outline or the cutter.
+- Bambu export asks the kernel for every part's mesh in one request instead of one request per part, each carrying the whole scene.
+- The manual backing size (60 × 40 mm) now lives in `packages/defaults`. The schema-4 migration keeps these values fixed, so a later change to the defaults cannot change what old files mean.
+
 ## [Unreleased] 1.1.5
 
 ### Changed

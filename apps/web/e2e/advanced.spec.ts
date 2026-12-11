@@ -69,6 +69,43 @@ async function clickMm(page: Page, x: number, y: number, opts: { shift?: boolean
   if (opts.shift) await page.keyboard.up('Shift');
 }
 
+/** Sketch coordinates (mm) → page pixels. */
+async function pxOf(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  return page.getByTestId('sketch-canvas').evaluate((svg: SVGSVGElement, [x, y]) => {
+    const p = svg.createSVGPoint();
+    p.x = x;
+    p.y = -y;
+    const q = p.matrixTransform(svg.getScreenCTM()!);
+    return { x: q.x, y: q.y };
+  }, [x, y] as const);
+}
+
+test('dragging a rectangle corner moves it with its constraints kept (solved in a worker; review 2026-12-11)', async ({ page }) => {
+  await page.getByTestId('sketch-menu').click();
+  await page.getByTestId('new-sketch').click();
+  await page.getByTestId('sk-tool-rect').click();
+  await clickMm(page, 0, 0);
+  await clickMm(page, 30, 20);
+  await page.getByTestId('sk-tool-select').click();
+  await clickMm(page, 0, 0);
+  await page.getByTestId('sk-c-fixed').click();
+  await expect(page.getByTestId('sk-status')).toContainText('2 degrees of freedom left');
+  const from = await pxOf(page, 30, 20), to = await pxOf(page, 40, 26);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12);
+  await page.mouse.up();
+  await expect(page.getByTestId('sk-status')).toContainText('1 closed shape');
+  await expect(page.getByTestId('sk-status')).toContainText('2 degrees of freedom left');
+  await page.getByTestId('sketch-save').click();
+  await expect(page.getByTestId('sketch-dialog')).toBeHidden();
+  const [r] = await results(page);
+  const b = r!.bounds!;
+  // Snapped to the 1 mm grid: the corner lands exactly on (40, 26); the fixed corner stays.
+  expect(b.max[0] - b.min[0]).toBeCloseTo(40, 6);
+  expect(b.max[1] - b.min[1]).toBeCloseTo(26, 6);
+});
+
 test('draws a rectangle, dimensions it, and extrudes it with exact size', async ({ page }) => {
   await page.getByTestId('sketch-menu').click();
   await page.getByTestId('new-sketch').click();

@@ -191,6 +191,9 @@ export const textDefaults = {
 export const backingDefaults = {
   shape: 'auto' as const,
   sizing: 'auto' as const,
+  /** Manual-size starting width and height (mm), used until auto fit or the user sets a size. */
+  widthMm: 60,
+  heightMm: 40,
   /** Rounded rectangle corner radius (mm). */
   cornerRadiusMm: 4,
   /** Star: number of points and inner/outer radius ratio. */

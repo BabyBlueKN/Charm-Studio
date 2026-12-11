@@ -88,7 +88,15 @@ export function defaultTextSpec(content = 'Text', fontId: string = textDefaults.
 
 export function defaultBackingSettings(): BackingSettings {
   const b = backingDefaults;
-  return { shape: b.shape, sizing: b.sizing, widthMm: 60, heightMm: 40, cornerRadiusMm: b.cornerRadiusMm, starPoints: b.starPoints, starInnerRatio: b.starInnerRatio, custom: null };
+  return { shape: b.shape, sizing: b.sizing, widthMm: b.widthMm, heightMm: b.heightMm, cornerRadiusMm: b.cornerRadiusMm, starPoints: b.starPoints, starInnerRatio: b.starInnerRatio, custom: null };
+}
+
+/**
+ * The backing settings that schema 4 gave stamps saved before backings existed. Fixed values, not
+ * the current defaults: changing a default later must not change what an old file means.
+ */
+export function schema4BackingSettings(): BackingSettings {
+  return { shape: 'auto', sizing: 'auto', widthMm: 60, heightMm: 40, cornerRadiusMm: 4, starPoints: 5, starInnerRatio: 0.55, custom: null };
 }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

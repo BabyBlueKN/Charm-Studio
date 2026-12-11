@@ -239,6 +239,17 @@ export interface StampBackingResult {
 }
 
 /**
+ * The stamp settings the backing outline depends on: everything except the face-wall and
+ * remaining-thickness checks and the recess's wall profile and pin (review 2026-12-11). Keys the
+ * backing cache here and the cache of cutters that follow a stamp, so edits that cannot change the
+ * backing do not rebuild it or the cutter. Keep in step with computeBackingFit and placeRecess.
+ */
+export function backingInputs(p: StampParams): Omit<StampParams, 'minFaceWallMm' | 'minRemainingMm' | 'recess'> & { recess: Pick<RecessSpec, 'widthMm' | 'lengthMm' | 'depthMm' | 'marginMm'> | null } {
+  const { minFaceWallMm: _w, minRemainingMm: _r, recess, ...rest } = p;
+  return { ...rest, recess: recess ? { widthMm: recess.widthMm, lengthMm: recess.lengthMm, depthMm: recess.depthMm, marginMm: recess.marginMm } : null };
+}
+
+/**
  * Results by input identity: a stamp and the cutter that follows it ask for the same backing in
  * one evaluation (the cutter took as long as the stamp's own 2D work). Inputs are never mutated.
  */
@@ -250,7 +261,7 @@ export function stampBackingFit(detailIn: Region[], silhouetteIn: Region[], p: S
   if (!bySil) backingCache.set(detailIn, (bySil = new WeakMap()));
   let byParams = bySil.get(silhouetteIn);
   if (!byParams) bySil.set(silhouetteIn, (byParams = new Map()));
-  const key = JSON.stringify(p);
+  const key = JSON.stringify(backingInputs(p));
   const hit = byParams.get(key);
   if (hit) return { ...hit, issues: [...hit.issues] };
   const r = computeBackingFit(detailIn, silhouetteIn, p);

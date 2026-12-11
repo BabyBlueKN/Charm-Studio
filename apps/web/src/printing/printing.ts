@@ -229,9 +229,11 @@ export async function exportBambu(): Promise<void> {
   try {
     const check = checkProject(p, results, cat);
     const parts = printedParts(p, results);
+    // One request for every part (review 2026-12-11: one per part sent the whole scene each time).
+    const byId = new Map((await kernel.exportMeshes(p, parts.map((q) => q.id))).map((m) => [m.id, m] as const));
     const meshes: [string, PartMesh][] = [];
     for (const q of parts) {
-      const [m] = await kernel.exportMeshes(p, [q.id]);
+      const m = byId.get(q.id);
       if (m) meshes.push([q.id, m]);
     }
     const r = await buildInWorker({ project: p, catalog: cat, plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes });
