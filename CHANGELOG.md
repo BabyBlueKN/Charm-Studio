@@ -2,6 +2,16 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [Unreleased] 1.1.3
+
+### Fixed
+- Stamps from pictures had ragged edges after thickening, worst on the goat's horns, and the smoothing slider could not help, because it only smooths the traced outline. Thin parts grew a 0.1 mm step at a time, leaving a ledge wherever a grown piece met an ungrown one, lumps where neighbouring pieces grew different amounts, and slivers and hairline cracks around them. Thin strokes are now widened in one go along their centre line: every centre-line point gets a disk of the minimum width, so a stroke comes out evenly wide with round ends and runs smoothly into the thicker parts around it. The spacing rules are unchanged. Growth stays the minimum gap away from other details. A wedge that growth narrows inside one detail (a tapering line running into the outline) is filled, so the lines join smoothly. Counters are never filled. Step growth only finishes what is still thin. On the owner's goat, thickening takes about as long as before (2.4–3.7 s, was 3.3 s) and leaves no thin parts (4 before) and no new narrow gaps. Thickening the script name "Happy Birthday Emma" went from 20.1 s to 6.3 s.
+- The sloped walls of raised details had notches at their foot (jagged dark edges in the 3D view). Where walls had too little room, single points lost all their draft while their neighbours kept it. Draft now changes gradually along the outline, at most 0.5 mm per mm, so a pinch becomes a smooth dip. Where details are crowded, slightly less draft is kept near the pinch.
+- Thickening could leave points where an outline touches itself, which make invalid solid faces. They are now separated by at most 0.002 mm, and nothing of the drawing is lost.
+
+### Changed
+- Thickened text uses the same centre-line widening (thickening stays opt-in for text).
+
 ## [Unreleased] 1.1.2
 
 ### Fixed

@@ -3,6 +3,22 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1.3: smooth thickening and wall feet (2026-12-10)
+
+| Check | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | clean |
+| `npm test` | 39 files, 378 tests pass. New: a tapered stroke thickens to within 0.04 mm of the ideal even, round-ended 1.05 mm stroke (0.004 mm² outside that band; step growth alone 0.41 mm²); a tapering line joining a frame keeps every counter and makes no new narrow gap; the wall foot's flare changes by at most the 0.5 slope between neighbours (0.36 mm jump with the smoothing turned off, so the test catches notches). The draft test's kept-draft threshold went from 0.6 to 0.45 (measured 0.475: draft returns gradually around pinched points) |
+| Failures found and fixed on the way | the teddy fixture: a new narrow gap at a stroke end, then single-point touches that made the teddy stamp solid invalid (deboss and emboss), then 0.0001 mm² of the drawing lost to grid rounding when separating them; "Happy Birthday Emma" (Bút Lụa): disks closed a letter counter, so thickening was reverted |
+| `npm run test:e2e` (import.spec, cookie.spec), Edge 158 | 7 passed after updating one expectation: the thickened teddy now reads 65.07 mm (was 65.2) |
+| `npm run validate` | FreeCAD 77/77, catalog 45/45, Bambu Studio export 84/84 (real slicing) |
+| Owner's goat PNG, thickening (Node, same session) | 1.1.2: 3.3 s, 4 thin parts left, ledges and lumps; 1.1.3: 2.4–3.7 s, 0 thin parts left, no new narrow gaps, smooth even strokes (2D renders compared by eye) |
+| Goat PNG, drafted wall feet (Node, 2D render of base rings) | 1.1.2: V-shaped notches along most outlines; 1.1.3: no notches, smooth dips where details are crowded |
+| "Happy Birthday Emma" (Bút Lụa), thickening (Node) | step growth 20.1 s → 6.3 s; same 2 thin parts left, 12 counters kept |
+| Goat PNG in the browser (dev server) | import preview shows even widened lines, "narrowest —" (no thin parts); set added, geometry valid. Screenshot detail limited by the narrow pane; the 3D look was judged from the 2D renders |
+
+Self-review only (same agent). The owner's reference 3MF (`Goat_Boy_Plate.3mf`) was rendered for comparison: its smoothness comes from even-width strokes with round ends, which this change now produces; its simplified line work is a different drawing, not reproduced.
+
 ## 1.1.2: picture stamp speed (2026-12-10)
 
 | Check | Result |

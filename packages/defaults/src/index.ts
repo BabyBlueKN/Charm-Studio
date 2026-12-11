@@ -253,6 +253,15 @@ export const contourDefaults = {
    * 0.2 mm wider than the minimum instead of 0.1, well within one 0.2 mm nozzle line. Same as text.
    */
   thickenStepMm: 0.1,
+  /**
+   * Centre-line thickening (1.1.3): thin strokes are widened to the minimum width plus this margin
+   * (mm), so the result clears the minimum despite raster and arc tolerances.
+   */
+  thickenCentreLineMarginMm: 0.05,
+  /** Raster cell for finding thin strokes' centre lines (mm). Shapes added material only; artwork edges stay exact. */
+  thickenRasterMm: 0.025,
+  /** Most raster cells for the centre-line search; the cell grows to stay under it. */
+  thickenMaxPixels: 8_000_000,
   /** Curve flattening tolerance for SVG paths (mm). */
   svgFlatteningMm: 0.005,
   /** Hard limits for hostile input. */

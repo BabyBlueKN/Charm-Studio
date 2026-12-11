@@ -11,9 +11,12 @@
  * never eroded or destroyed to satisfy the constraint. Parts that cannot reach the minimum width
  * without breaking the spacing rule are reported with alternatives instead of being forced.
  */
-import { bounds, closing, regionBounds, countHoles, simplify, difference, intersection, offset, rect, ringArea, totalArea, touching, union } from './clip';
+import { bounds, closing, opening, regionBounds, countHoles, simplify, difference, intersection, offset, rect, ringArea, totalArea, touching, union } from './clip';
 import { analyzeWidths, fmt, narrowGaps, thinParts } from './analysis';
+import { medialEnvelope } from './medial';
+import { contourDefaults } from '@webcad/defaults';
 import type { Issue, Region } from './types';
+import { validateRegions } from './validate';
 
 export interface ThickenOptions {
   minFeatureWidthMm: number;
@@ -24,6 +27,11 @@ export interface ThickenOptions {
   extraOutlineMm?: number;
   /** Current longest side of the design (mm), to suggest an enlargement. */
   longestMm?: number;
+  /**
+   * Widen thin strokes evenly along their centre line first (smooth, round-ended strokes), then
+   * grow what is left step by step. Default true; false = step growth only (before 1.1.3).
+   */
+  centreLine?: boolean;
 }
 
 export interface Alternative {
@@ -169,6 +177,139 @@ function growLoop(a: Region[], step: number, gap: number, maxIter: number, seeds
   return { r, iterations: k, blocked, pockets };
 }
 
+/**
+ * Even widening of the thin parts of `r` along their medial axis (see medial.ts), within the
+ * spacing rules: growth of one detail stays `gap` away from every other detail, and growth that
+ * would leave a space narrower than `gap` that the drawing did not have is cut back there.
+ */
+function centreLineGrowth(r: Region[], w: number, gap: number, orig: Region[], before: Region[]): { r: Region[]; grew: boolean; pockets: number } {
+  const thin = thinParts(r, w, FIND_TOL);
+  if (!thin.length) return { r, grew: false, pockets: 0 };
+  const d = contourDefaults;
+  const env = medialEnvelope(r, thin, { widthMm: w + d.thickenCentreLineMarginMm, pixelMm: d.thickenRasterMm, maxPixels: d.thickenMaxPixels });
+  // Growth is kept as envelope pieces overlapping the artwork (not envelope − artwork), so every
+  // piece still overlaps the detail it grows from and ownership is a plain overlap test.
+  let g = simplify(env, FIND_TOL);
+  if (!g.length) return { r, grew: false, pockets: 0 };
+  const rb = r.map(bb);
+  // Between details: each detail's growth keeps `gap` from every other detail and from the others'
+  // growth (both sides give way, so two details growing towards each other never meet). Worked in
+  // a window around each detail's growth.
+  if (r.length > 1 && gap > 0) {
+    const reach = w / 2 + d.thickenCentreLineMarginMm + 0.01;
+    const gb = g.map(bb);
+    const own: Region[][] = r.map(() => []);
+    g.forEach((piece, k) => {
+      const near = r.map((_, i) => i).filter((i) => hit(rb[i]!, gb[k]!));
+      if (near.length === 1) own[near[0]!]!.push(piece);
+      else for (const i of near) if (touching([piece], [r[i]!], 1e-9).length) own[i]!.push(piece);
+    });
+    const pieces: Region[] = [];
+    for (let i = 0; i < r.length; i++) {
+      if (!own[i]!.length) continue;
+      const ub = own[i]!.map(bb).reduce((u, b) => ({ min: [Math.min(u.min[0], b.min[0]), Math.min(u.min[1], b.min[1])], max: [Math.max(u.max[0], b.max[0]), Math.max(u.max[1], b.max[1])] }));
+      const zb = pad(ub, gap + reach);
+      const others: Region[] = [];
+      for (let j = 0; j < r.length; j++) if (j !== i && hit(rb[j]!, zb)) others.push(r[j]!, ...own[j]!);
+      if (!others.length) {
+        pieces.push(...own[i]!);
+        continue;
+      }
+      const win = [box(pad(zb, gap + 0.1))];
+      const gi = difference(own[i]!, offset(intersection(others, win), gap, FIND_TOL));
+      pieces.push(...touching(gi, [r[i]!], 1e-9));
+    }
+    g = pieces;
+  }
+  // Counters: a hole of the drawing that the disks would close or split (a small letter counter
+  // narrower than the stroke width) gets no growth at all; the step growth after this handles the
+  // strokes around it with its own counter protection.
+  for (let i = 0; i < r.length; i++)
+    for (const h of r[i]!.holes) {
+      const hr: Region = { outer: [...h].reverse(), holes: [] };
+      const hb = bb(hr);
+      const near = g.filter((x) => hit(bb(x), hb));
+      if (!near.length) continue;
+      const left = difference([hr], near).filter((x) => Math.abs(ringArea(x.outer)) > 1e-6);
+      if (left.length !== 1) g = difference(g, offset([hr], 2 * FIND_TOL));
+    }
+  // Spaces the growth made narrower than the minimum (the drawing's own narrow spaces, in
+  // `before`, stay as drawn). A wedge or notch inside one detail (where a tapering line runs into
+  // another) is filled, which joins the lines smoothly; a space between two details, or one that
+  // is most of a hole of the drawing (a counter), loses the growth beside it instead. After the
+  // first search, only the surroundings of the last changes are searched again.
+  let next = union(r, g);
+  let filled: Region[] = [];
+  if (gap > 0) {
+    let changed: Region[] | null = null;
+    for (let round = 0; round < 4; round++) {
+      let found: Region[];
+      const search = gap + 2 * FIND_TOL;
+      if (!changed) found = narrowGaps(next, search, FIND_TOL);
+      else {
+        const reach = 2 * gap + 0.5;
+        const inner = union(changed.map((x) => box(pad(bb(x), reach))), []);
+        const win = union(changed.map((x) => box(pad(bb(x), reach + 2 * gap + 1))), []);
+        found = touching(narrowGaps(intersection(next, win), search, FIND_TOL), inner, 1e-9);
+      }
+      const fresh = difference(found, before).filter((x) => Math.abs(ringArea(x.outer)) > 1e-6);
+      if (!fresh.length) break;
+      const fill: Region[] = [], cut: Region[] = [];
+      const nb = next.map(bb);
+      for (const f of fresh) {
+        const fb = pad(bb(f), 0.02);
+        const cand = next.filter((_, i) => hit(nb[i]!, fb));
+        const owners = cand.length <= 1 ? cand : touching(cand, offset([f], 0.01), 1e-9);
+        (owners.length === 1 && !closesHole(next, f) ? fill : cut).push(f);
+      }
+      if (cut.length) g = touching(difference(g, offset(cut, gap / 2 + 0.01, FIND_TOL)), r, 1e-9);
+      // The fill reaches past the search tolerance into the walls, so it closes the space fully
+      // (a fill only as wide as the space found leaves hairline cracks along the walls).
+      if (fill.length) filled = union(filled, offset(fill, 2 * FIND_TOL));
+      next = union(union(r, g), filled);
+      changed = fresh;
+    }
+  }
+  next = dropSlivers(next, r);
+  if (next.length < r.length) return { r, grew: false, pockets: 0 }; // two details met (numerical corner case): keep the drawing
+  const sealed = extraHoles(next, orig);
+  if (sealed.length) next = union(next, offset(sealed, 0.001));
+  return { r: next, grew: totalArea(next) - totalArea(r) > 1e-6, pockets: sealed.length };
+}
+
+/**
+ * Growth and fills can meet at single points, which make invalid solid faces: separate them with
+ * the smallest opening that does (at most 0.002 mm, far inside the 0.01 mm tolerance; 0.0005 mm,
+ * as import uses, can leave touches where the arcs are coarser than the offset). Only regions that
+ * touch themselves are opened, and the drawing is added back so none of it is lost; a separation
+ * that still loses a measurable part of the drawing (grid rounding) or merges regions is not used.
+ */
+function separateTouches(r: Region[], orig: Region[]): Region[] {
+  if (!validateRegions(r).touchings) return r;
+  const ob = orig.map(bb);
+  return r.map((g) => {
+    if (!validateRegions([g]).touchings) return g;
+    const gb = bb(g);
+    const own = orig.filter((_, i) => hit(ob[i]!, gb));
+    for (const d of [0.0005, 0.001, 0.002]) {
+      const sep = union(opening([g], d, d), intersection(own, [g]));
+      if (sep.length === 1 && validateRegions(sep).touchings === 0 && totalArea(difference(intersection(own, [g]), sep)) < 1e-6) return sep[0]!;
+    }
+    return g;
+  });
+}
+
+/** Would filling `f` close one of the holes of `r` (most of the hole's area lies in `f`)? */
+function closesHole(r: Region[], f: Region): boolean {
+  const fb = pad(bb(f), 0.02);
+  return r.some((o) =>
+    o.holes.some((h) => {
+      const hr: Region = { outer: [...h].reverse(), holes: [] };
+      return hit(bb(hr), fb) && totalArea(intersection([hr], [f])) > 0.5 * Math.abs(ringArea(h));
+    }),
+  );
+}
+
 /** Holes of `r` that are not the (largest) remainder of one of `a`'s holes. */
 function extraHoles(r: Region[], a: Region[]): Region[] {
   const asRegion = (h: Region['outer']): Region => ({ outer: [...h].reverse(), holes: [] });
@@ -236,7 +377,17 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     pockets += res.pockets;
   }
 
-  // Automatic thickening of thin parts only.
+  // Automatic thickening of thin parts only. First every thin stroke is widened evenly along its
+  // centre line (smooth edges, round ends); the spacing rules then cut back what comes too close.
+  // Step growth finishes whatever is still thin (usually only where a cut was needed).
+  if (w > 0 && (o.centreLine ?? true)) {
+    // Spaces are searched 2·FIND_TOL wider than the minimum, so one just under it is not missed by
+    // the coarser search arcs; the drawing's own spaces are taken at the same width.
+    const res = centreLineGrowth(r, w, o.minGapMm, a, o.minGapMm > 0 ? offset(narrowGaps(a, o.minGapMm + 2 * FIND_TOL, FIND_TOL), 0.005 + FIND_TOL) : []);
+    r = res.r;
+    if (res.grew) iterations++;
+    pockets += res.pockets;
+  }
   if (w > 0) {
     const maxIter = Math.ceil(w / (2 * step)) + 4;
     const res = growLoop(r, step, o.minGapMm, maxIter, (x, prev) => (prev ? thinNear(x, w, prev, step, o.minGapMm) : thinParts(x, w, FIND_TOL)), a);
@@ -283,7 +434,6 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
       r = dropSlivers(r, a);
     }
   }
-
   // Every hole of the result must be one of the drawing's holes (possibly narrower). Growth that
   // seals off a hairline pocket (a corner of a counter, or a narrow notch) creates an extra hole
   // narrower than the minimum gap; those pockets are filled and reported.
@@ -293,6 +443,7 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     const n = extra.length + pockets;
     if (n) issues.push({ severity: 'info', code: 'thicken-pockets', message: `${n} hairline pocket${n === 1 ? '' : 's'} sealed off by thickening ${n === 1 ? 'was' : 'were'} filled (each narrower than the ${fmt(o.minGapMm)} mm minimum gap).` });
   }
+  if (r !== a) r = separateTouches(r, a);
 
   // Never lose artwork, never close a counter (both are guaranteed by construction; checked anyway).
   const lost = difference(a, r);

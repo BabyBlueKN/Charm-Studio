@@ -21,6 +21,11 @@ Status legend: **Spec** = required by REQUIREMENTS.md, **Interp** = our document
 
 **Interp:** "nominal stamp footprint" = the 2D bounding box of the backing outline when backing = Automatic contoured. If clearance, recess accommodation or minimum widths force the backing larger, the final size is reported (never silently changed) and the user can choose to shrink the artwork to keep 65 mm.
 
+### 2.1 Thickening thin parts (Spec 8.3, as built 1.1.3)
+1. **Centre line.** The thin parts (narrower than `minFeatureWidthMm`) are rasterised with a `thickenRasterMm` (0.025 mm) cell. An exact Euclidean distance and feature transform finds their medial axis: pixels where the nearest boundary point jumps across the stroke (by more than max(3 px, 1.6 × the distance to the edge), so boundary wiggles and blunt corners add no spurs). Every medial point gets a disk of diameter `minFeatureWidthMm + thickenCentreLineMarginMm` (1.05 mm). The union of the disks, traced from its distance field, is an even stroke with round ends. The raster only shapes added material: the drawing is kept exactly, because the result is always the drawing ∪ growth.
+2. **Spacing.** Each detail's growth stays `minGapMm` from every other detail and from their growth. Spaces that growth makes narrower than `minGapMm` (searched 0.02 mm wider, so the coarser search arcs miss none) are filled when they lie inside one detail and are not most of a hole (wedges where lines meet), and otherwise lose the growth beside them. The drawing's own narrow spaces stay as drawn.
+3. **Step growth** (`thickenStepMm` per step, as before 1.1.3) finishes whatever is still thin, then the spacing safety pass and the hole checks run as before. Single-point touches are separated by the smallest opening (≤ 0.002 mm) that removes them; the drawing is added back.
+
 ## 3. Debossing stamp (default mode, Spec 8)
 
 | Parameter | Default |
@@ -48,7 +53,7 @@ Construction: the **top** contour is the authored (and thickened) artwork. The b
 - Concave fillet between detail side walls and the backing top face.
 - Auto radius `r = min(0.6 mm, 0.4·local_gap, 0.5·local_feature_width)`, floored at 0 (fillet suppressed with a warning where no room). **Interp:** 0.6 mm cap is an initial engineering value for 0.2–0.4 mm nozzles; exposed.
 - Fillets must not bridge the gap between two separate features.
-- **As built (Phase 3):** the profile uses one radius (0.6 mm default). Where a detail lacks room for the full flare (draft travel plus fillet), its whole flare is scaled down so it stays at least the margin away from its neighbours (Voronoi bisection) and from itself (ray cast); the top face never changes. This is reported as "walls are steeper there". Base rings of different details that would still cross are redrafted with a larger margin.
+- **As built (Phase 3):** the profile uses one radius (0.6 mm default). Where a detail lacks room for the full flare (draft travel plus fillet), its whole flare is scaled down so it stays at least the margin away from its neighbours (Voronoi bisection) and from itself (ray cast); the top face never changes. This is reported as "walls are steeper there". Base rings of different details that would still cross are redrafted with a larger margin. Since 1.1.3 the flare along each loop changes by at most 0.5 per mm of outline (`FLARE_SLOPE` in `draft.ts`), after the clamp and after every repair round, so a point that must lose its flare takes its neighbours down gradually instead of leaving a notch in the wall's foot.
 
 ## 4. Embossing stamp (Spec 11)
 

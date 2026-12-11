@@ -61,7 +61,42 @@ describe('drafting artwork whose outline touches itself', () => {
     const d = draftRegion(region, draftProfile(3, 3, 0.6, 0.02), { grid: boundaryGrid([region]), index: 0 }, { fanTolMm: 0.005, gapMarginMm: 0.05 });
     expect(d.repairRounds).toBeLessThanOrEqual(20);
     expect(d.walls.length).toBeGreaterThan(0);
-    // The draft kept is the same as before the change (measured 0.616 with the old repair loop).
-    expect(d.draftScale).toBeGreaterThan(0.6);
+    // 0.616 with the old repair loop; 0.475 since 1.1.3, because flare now returns gradually
+    // around the points held at zero instead of jumping back (no notches in the wall's foot).
+    expect(d.draftScale).toBeGreaterThan(0.45);
+  });
+
+  it('the wall foot has no notches: flare changes gradually along the outline (1.1.3)', () => {
+    // A ring whose two halves pass close together: the clamp and repair must cut flare there.
+    // Every base point's distance to the artwork may change by at most the flare slope (0.5) times
+    // the distance to its neighbour, plus the facet tolerance: a notch would jump by ~0.7 mm.
+    const lobe = (sx: number, n: number): [number, number][] =>
+      Array.from({ length: n }, (_, i) => {
+        const a = (i / n) * 2 * Math.PI + Math.PI;
+        const r = 10 + 0.2 * Math.sin(a * 40);
+        return [sx * (r + r * Math.cos(a)), sx * -r * Math.sin(a)] as [number, number];
+      });
+    const region: Region = { outer: [...lobe(1, 3000), ...lobe(-1, 3000)], holes: [] };
+    const d = draftRegion(region, draftProfile(3, 3, 0.6, 0.02), { grid: boundaryGrid([region]), index: 0 }, { fanTolMm: 0.005, gapMarginMm: 0.05 });
+    const ring = region.outer;
+    const toArt = (p: [number, number]) => {
+      let best = Infinity;
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+        best = Math.min(best, Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy));
+      }
+      return best;
+    };
+    const base = d.base.outer;
+    const flare = base.map((p) => toArt(p as [number, number]));
+    let worst = 0;
+    for (let i = 0; i < base.length; i++) {
+      const j = (i + 1) % base.length;
+      const step = Math.hypot(base[j]![0] - base[i]![0], base[j]![1] - base[i]![1]);
+      worst = Math.max(worst, Math.abs(flare[j]! - flare[i]!) - 0.5 * step);
+    }
+    expect(worst).toBeLessThan(0.05);
   });
 });

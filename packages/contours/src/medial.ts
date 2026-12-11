@@ -1,0 +1,205 @@
+/**
+ * Smooth widening of thin strokes along their centre line (1.1.3).
+ *
+ * The thin parts' medial axis is found on a fine raster (exact Euclidean distance and feature
+ * transforms), and every medial point is given a disk of the minimum width. The union of those
+ * disks is an even-width stroke with round ends that runs smoothly into the thick parts around it
+ * (a disk of the minimum width already fits inside any part at least that wide). It replaces
+ * growing thin parts a step at a time, which left a ledge wherever a grown piece met an ungrown
+ * one, and lumps where neighbouring pieces grew different amounts.
+ *
+ * Only the envelope is computed here; the caller keeps the original artwork (exact) and the
+ * spacing rules. The raster only shapes added material: its accuracy (half a pixel) never moves an
+ * edge of the drawing.
+ */
+import { bounds, ringsToRegions } from './clip';
+import { marchingSquares } from './trace';
+import type { Region, Ring } from './types';
+
+const INF = 1e20;
+
+/** Fill `mask` (nx × ny, pixel centres at x0 + (i + ½)·px, y0 + (j + ½)·px) with the even-odd interior of the rings. */
+export function rasterize(rs: Region[], x0: number, y0: number, px: number, nx: number, ny: number, mask: Uint8Array): void {
+  const edges: number[] = [];
+  for (const g of rs)
+    for (const r of [g.outer, ...g.holes])
+      for (let i = 0; i < r.length; i++) {
+        const a = r[i]!, b = r[(i + 1) % r.length]!;
+        if (a[1] === b[1]) continue;
+        edges.push(a[0], a[1], b[0], b[1]);
+      }
+  // Bucket edges by the rows they span.
+  const rows: number[][] = Array.from({ length: ny }, () => []);
+  for (let k = 0; k < edges.length; k += 4) {
+    const ya = edges[k + 1]!, yb = edges[k + 3]!;
+    const j0 = Math.max(0, Math.ceil((Math.min(ya, yb) - y0) / px - 0.5));
+    const j1 = Math.min(ny - 1, Math.floor((Math.max(ya, yb) - y0) / px - 0.5));
+    for (let j = j0; j <= j1; j++) rows[j]!.push(k);
+  }
+  const xs: number[] = [];
+  for (let j = 0; j < ny; j++) {
+    const yc = y0 + (j + 0.5) * px;
+    xs.length = 0;
+    for (const k of rows[j]!) {
+      const ax = edges[k]!, ay = edges[k + 1]!, bx = edges[k + 2]!, by = edges[k + 3]!;
+      if ((ay <= yc) === (by <= yc)) continue;
+      xs.push(ax + ((yc - ay) / (by - ay)) * (bx - ax));
+    }
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const i0 = Math.max(0, Math.ceil((xs[k]! - x0) / px - 0.5));
+      const i1 = Math.min(nx - 1, Math.ceil((xs[k + 1]! - x0) / px - 0.5) - 1);
+      for (let i = i0; i <= i1; i++) mask[j * nx + i] = 1;
+    }
+  }
+}
+
+/**
+ * Exact squared Euclidean distance transform (Felzenszwalb–Huttenlocher) to the pixels where
+ * `site` is 1, with the index of the nearest site (feature transform). Distances are in pixels².
+ */
+export function edt(site: Uint8Array, nx: number, ny: number): { d2: Float64Array; near: Int32Array } {
+  const n = nx * ny;
+  const d2 = new Float64Array(n);
+  const near = new Int32Array(n).fill(-1);
+  // Pass 1, columns: distance to the nearest site in the same column, and its row.
+  const colRow = new Int32Array(n).fill(-1);
+  const colD = new Float64Array(n);
+  for (let i = 0; i < nx; i++) {
+    let last = -1;
+    for (let j = 0; j < ny; j++) {
+      if (site[j * nx + i]) last = j;
+      colRow[j * nx + i] = last;
+    }
+    let nextS = -1;
+    for (let j = ny - 1; j >= 0; j--) {
+      const k = j * nx + i;
+      if (site[k]) nextS = j;
+      const up = colRow[k]!;
+      let best = -1, bd = INF;
+      if (up >= 0) { best = up; bd = (j - up) * (j - up); }
+      if (nextS >= 0 && (nextS - j) * (nextS - j) < bd) { best = nextS; bd = (nextS - j) * (nextS - j); }
+      colRow[k] = best;
+      colD[k] = bd;
+    }
+  }
+  // Pass 2, rows: lower envelope of parabolas f(q) + (x − q)².
+  const v = new Int32Array(nx);
+  const z = new Float64Array(nx + 1);
+  const f = new Float64Array(nx);
+  for (let j = 0; j < ny; j++) {
+    const row = j * nx;
+    for (let i = 0; i < nx; i++) f[i] = colD[row + i]!;
+    let k = -1;
+    for (let q = 0; q < nx; q++) {
+      if (f[q]! >= INF) continue;
+      if (k < 0) {
+        k = 0;
+        v[0] = q;
+        z[0] = -INF;
+        z[1] = INF;
+        continue;
+      }
+      let s: number;
+      for (;;) {
+        const p = v[k]!;
+        s = (f[q]! + q * q - (f[p]! + p * p)) / (2 * q - 2 * p);
+        if (s <= z[k]! && k > 0) k--;
+        else break;
+      }
+      if (s <= z[k]!) {
+        // k === 0 and the new parabola dominates everywhere.
+        v[0] = q;
+        z[0] = -INF;
+        z[1] = INF;
+        continue;
+      }
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = INF;
+    }
+    if (k < 0) {
+      for (let i = 0; i < nx; i++) d2[row + i] = INF;
+      continue;
+    }
+    let m = 0;
+    for (let x = 0; x < nx; x++) {
+      while (z[m + 1]! < x) m++;
+      const p = v[m]!;
+      d2[row + x] = (x - p) * (x - p) + f[p]!;
+      near[row + x] = colRow[row + p]! * nx + p;
+    }
+  }
+  return { d2, near };
+}
+
+export interface MedialOptions {
+  /** Width every thin stroke is widened to (mm). */
+  widthMm: number;
+  /** Raster cell (mm). */
+  pixelMm: number;
+  /** Most raster cells; the cell grows to stay under it. */
+  maxPixels: number;
+}
+
+/**
+ * Envelope of disks of diameter `widthMm` on the medial axis of `artwork` inside `thin` (the thin
+ * parts to widen). Returns regions that contain the thin parts, widened; it does not include the
+ * rest of the artwork.
+ */
+export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptions): Region[] {
+  const tb = bounds(thin);
+  if (!tb) return [];
+  const R = o.widthMm / 2;
+  const pad = 2 * o.widthMm + 1;
+  const x0r = tb.min[0] - pad, y0r = tb.min[1] - pad;
+  const wMm = tb.max[0] - tb.min[0] + 2 * pad, hMm = tb.max[1] - tb.min[1] + 2 * pad;
+  const px = Math.max(o.pixelMm, Math.sqrt((wMm * hMm) / o.maxPixels));
+  const nx = Math.ceil(wMm / px), ny = Math.ceil(hMm / px);
+  const x0 = x0r, y0 = y0r;
+  const n = nx * ny;
+  const inside = new Uint8Array(n);
+  rasterize(artwork, x0, y0, px, nx, ny, inside);
+  const thinMask = new Uint8Array(n);
+  rasterize(thin, x0, y0, px, nx, ny, thinMask);
+  // Distance from inside pixels to the nearest outside pixel, with that pixel (the boundary point).
+  const outside = new Uint8Array(n);
+  for (let k = 0; k < n; k++) outside[k] = inside[k] ? 0 : 1;
+  const { d2, near } = edt(outside, nx, ny);
+  // Medial pixels: where the nearest boundary point jumps across the stroke between neighbours.
+  // A real centre line separates the two sides of a stroke (about 2·D apart); a boundary wiggle
+  // makes only a small jump, so it adds no spur.
+  const seed = new Uint8Array(n);
+  const rPx = R / px;
+  let seeds = 0;
+  const jump = (a: number, b: number) => {
+    const fa = near[a]!, fb = near[b]!;
+    if (fa < 0 || fb < 0) return 0;
+    const dx = (fa % nx) - (fb % nx), dy = Math.floor(fa / nx) - Math.floor(fb / nx);
+    return dx * dx + dy * dy;
+  };
+  for (let j = 1; j < ny - 1; j++)
+    for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i;
+      if (!inside[k] || !thinMask[k]) continue;
+      const D = Math.sqrt(d2[k]!) - 0.5; // to the boundary, half a pixel nearer than the outside pixel centre
+      if (D >= rPx) continue; // a disk here would lie inside the artwork anyway
+      const lim = Math.max(3, 1.6 * D);
+      const lim2 = lim * lim;
+      if (jump(k, k + 1) > lim2 || jump(k, k - 1) > lim2 || jump(k, k + nx) > lim2 || jump(k, k - nx) > lim2) {
+        seed[k] = 1;
+        seeds++;
+      }
+    }
+  if (!seeds) return [];
+  // Distance to the nearest medial pixel; the envelope is where it is under the radius. The centre
+  // line is marked about two pixels wide (both pixels beside it), so the radius is measured from
+  // half a pixel inside the marked band.
+  const e = edt(seed, nx, ny).d2;
+  const field = new Float32Array(n);
+  for (let k = 0; k < n; k++) field[k] = rPx - 0.5 - Math.sqrt(e[k]!);
+  const rings = marchingSquares(field, nx, ny, 0);
+  const mm: Ring[] = rings.map((r) => r.map(([x, y]) => [x0 + x * px, y0 + y * px] as [number, number]));
+  return ringsToRegions(mm);
+}

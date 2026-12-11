@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeWidths, countHoles, difference, narrowGaps, normalize, rect, thicken, thinParts, totalArea, validateRegions, type Region } from '../src/index';
+import { analyzeWidths, countHoles, difference, narrowGaps, normalize, rect, offset, strokePolylines, thicken, thinParts, totalArea, union, validateRegions, type Region } from '../src/index';
+import { contourDefaults } from '@webcad/defaults';
 
 const W = 1.0; // default minimum feature width
 const G = 0.6; // default minimum gap
@@ -142,5 +143,51 @@ describe('intelligent thickening', () => {
     const r = thicken(a, opts);
     const size = r.issues.find((i) => i.code === 'thicken-size');
     expect(size?.message).toMatch(/drawn at 10 × 0\.4 mm/);
+  });
+});
+
+describe('centre-line thickening (1.1.3: thickened pictures had stepped, lumpy edges)', () => {
+  // A tapered smile: a crescent 0.8 mm wide in the middle, narrowing to 0.15 mm at the ends.
+  const arc = (r: number, t: number) => [r * Math.cos(t), -r * Math.sin(t)] as [number, number];
+  const n = 200, a0 = 0.35, a1 = Math.PI - 0.35;
+  const half = (i: number) => 0.075 + 0.325 * Math.sin((Math.PI * i) / n);
+  const outer = Array.from({ length: n + 1 }, (_, i) => arc(8 + half(i), a0 + ((a1 - a0) * i) / n));
+  const inner = Array.from({ length: n + 1 }, (_, i) => arc(8 - half(n - i), a1 - ((a1 - a0) * i) / n));
+  const smile: Region[] = normalize([{ outer: [...outer, ...inner], holes: [] }]);
+  // The ideal result: the drawing plus an even 1 mm stroke along its centre line with round ends.
+  const centre = Array.from({ length: n + 1 }, (_, i) => arc(8, a0 + ((a1 - a0) * i) / n));
+  const ideal = union(smile, strokePolylines([centre], W + contourDefaults.thickenCentreLineMarginMm, [false], 'round', 'round'));
+
+  it('widens a tapered stroke evenly, close to the ideal round-ended stroke', () => {
+    const r = thicken(smile, opts);
+    expect(r.issues.filter((i) => i.severity !== 'info')).toEqual([]);
+    expect(r.remainingThin).toEqual([]);
+    expect(area(difference(smile, r.regions))).toBeLessThan(1e-4); // the drawing is kept
+    // Within 0.04 mm of the ideal everywhere (both ways): no ledges, no lumps.
+    const within = (x: Region[], y: Region[], d: number) => area(difference(x, offset(y, d)));
+    const dev = within(r.regions, ideal, 0.04) + within(ideal, r.regions, 0.04);
+    // Measured 0.004 mm² (the round ends of the taper's tips); step growth alone: 0.41 mm².
+    expect(dev).toBeLessThan(0.01);
+    // Step growth alone (before 1.1.3) leaves ledges that this check finds.
+    const stepOnly = thicken(smile, { ...opts, stepMm: 0.1, centreLine: false });
+    const devStep = within(stepOnly.regions, ideal, 0.04) + within(ideal, stepOnly.regions, 0.04);
+    expect(devStep).toBeGreaterThan(5 * dev);
+  });
+
+  it('joins a tapering line to the frame it runs into, and keeps every counter', () => {
+    // A 0.6 mm frame with a counter, and a 0.4 mm line that tapers into it at an angle.
+    const frame = difference([rect(0, 0, 20, 12)], [rect(0.6, 0.6, 19.4, 11.4)]);
+    const line: Region = { outer: [[3, 0.6], [9, 7], [9, 7.4], [3, 0.601]], holes: [] };
+    const a = normalize([...frame, line]);
+    const holes = countHoles(a);
+    const r = thicken(a, opts);
+    expect(r.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    expect(countHoles(r.regions)).toBe(holes);
+    expect(area(difference(a, r.regions))).toBeLessThan(1e-4);
+    // Only the line's tip inside the drawing's own narrow wedge may stay thin.
+    expect(area(r.remainingThin)).toBeLessThan(0.2);
+    // No space narrower than the minimum that the drawing did not have.
+    const fresh = difference(narrowGaps(r.regions, G), offset(narrowGaps(a, G), 0.02)).filter((g) => area([g]) > 1e-3);
+    expect(fresh).toEqual([]);
   });
 });

@@ -225,6 +225,32 @@ function loopPoints(loop: Ring, sMax: number, fanTol: number): { pts: RingPoint[
   return { pts, first };
 }
 
+/**
+ * Largest change of a loop's flare per millimetre along the artwork outline (1.1.3). 0.5: a point
+ * held at no flare (where the outline touches itself) takes the full 3° + 0.6 mm fillet flare back
+ * within about 1.5 mm each side, as a smooth dip instead of a notch.
+ */
+const FLARE_SLOPE = 0.5;
+
+/** Limit how fast flare changes between neighbouring points of a closed loop (two passes each way). */
+function smoothFlare(pts: RingPoint[], slope: number): void {
+  const n = pts.length;
+  if (n < 3) return;
+  const gap = pts.map((p, i) => len(sub(pts[(i + 1) % n]!.o, p.o)) * slope); // allowed change from i to i + 1
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < n; i++) {
+      const prev = (i - 1 + n) % n;
+      const lim = pts[prev]!.sMax + gap[prev]!;
+      if (pts[i]!.sMax > lim) pts[i]!.sMax = lim;
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const next = (i + 1) % n;
+      const lim = pts[next]!.sMax + gap[i]!;
+      if (pts[i]!.sMax > lim) pts[i]!.sMax = lim;
+    }
+  }
+}
+
 /** Points (`ring:index`) whose outgoing segments cross or touch another segment of the rings. */
 export function crossingPoints(rings: Vec2[][]): Set<string> {
   // Flat arrays and a numeric uniform grid sized from the mean segment length; each pair is tested
@@ -345,6 +371,10 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
           clamped++;
         }
       }
+  // Flare changes gradually along each loop (1.1.3): every clamp or repair is a local cut, and a
+  // point whose flare drops alone leaves a notch in the wall's foot (jagged edges on thickened
+  // pictures). Lowering flare never needs the clamp again, so this only ever narrows the foot.
+  for (const { pts } of built) smoothFlare(pts, FLARE_SLOPE);
   const pos = (p: RingPoint, s: number): Vec2 => add(p.o, mul(p.w, Math.min(s, p.sMax)));
   // Repair: wherever any ring crosses itself or another loop, halve the flare of the points
   // involved and try again. At zero flare every ring is the artwork itself.
@@ -366,6 +396,7 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
       changed = true;
     }
     if (!changed) break;
+    for (const { pts } of built) smoothFlare(pts, FLARE_SLOPE);
   }
   const walls: Facet[] = [];
   const baseRings: Ring[] = [];

@@ -43,8 +43,8 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
   await open(page, 'teddy-bear.svg');
   await expect(page.getByTestId('import-issues')).toBeVisible();
   // The summary shows what will be added: thickening grew the outer edge past 65 mm, and says so.
-  // (65.1 with the 0.05 mm growth step, 65.2 with 0.1 since 1.1.1.)
-  await expect(page.getByTestId('import-summary')).toContainText(/× 65\.[1-9]\d* mm/);
+  // (65.1 with the 0.05 mm growth step, 65.2 with 0.1 since 1.1.1, 65.07 with centre-line widening since 1.1.3.)
+  await expect(page.getByTestId('import-summary')).toContainText(/× 65\.\d*[1-9]\d* mm/);
   await expect(page.getByTestId('import-issues')).toContainText('drawn at 45.41 × 65 mm');
   // The silhouette is not thickened: exactly 65 mm, and no line-width warnings.
   await page.getByText('More options').click(); // "Use" is under More options since 1.1.1
