@@ -247,6 +247,11 @@ export const contourDefaults = {
   /** Islands and holes smaller than this are noise (mm²). */
   noiseAreaMm2: 0.25,
   /**
+   * Area edits after detection: clicking a piece to remove it, or a hole to fill it, covers its
+   * traced outline grown by this many source pixels, so the anti-aliased fringe goes with it.
+   */
+  areaEditMarginPx: 1.5,
+  /**
    * Minimum printable feature width (mm); matches the default minimum raised top width. 0.5 since
    * 1.1.4 (owner's decision, 2026-12-10; was 1.0): thin details keep their drawn look, and the 5°
    * taper and root fillet widen them below the top (0.5 mm top → 1.02 mm at the foot of a 3 mm

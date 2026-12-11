@@ -117,3 +117,58 @@ test('a file that is not an image is refused with a readable message', async ({ 
   await expect(page.getByRole('alert')).toContainText('could not be read as an image');
   await expect(page.getByTestId('import-add')).toBeDisabled();
 });
+
+// Area edits after detection (owner request, 2026-12-11): remove or add areas of a traced PNG.
+test('PNG area edits: drag to remove an area, undo, click to fill a hole, then add the result', async ({ page }) => {
+  await open(page, 'teddy-bear.png');
+  const summary = page.getByTestId('import-summary');
+  const regionsOf = async () => Number((await summary.textContent())!.match(/(\d+) regions?/)![1]);
+  const before = await regionsOf();
+  await expect(page.getByTestId('import-edit')).toBeVisible();
+  await expect(page.getByTestId('import-edit-undo')).toBeDisabled();
+  // Remove: drag a box over the left half of the outline.
+  await page.getByTestId('import-tool-remove').click();
+  await expect(page.getByTestId('import-tool-remove')).toHaveAttribute('aria-pressed', 'true');
+  const canvas = page.getByTestId('import-after');
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + 2, box.y + 2);
+  await page.mouse.down();
+  for (const [fx, fy] of [[0.5, 0.02], [0.5, 0.98], [0.02, 0.98], [0.02, 0.03]]) await page.mouse.move(box.x + box.width * fx!, box.y + box.height * fy!, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByTestId('import-edit-count')).toHaveText('1 removed · 0 added');
+  await expect.poll(regionsOf, { timeout: 60_000 }).toBeLessThan(before);
+  await expect(summary).not.toContainText('updating', { timeout: 60_000 });
+  const cut = await summary.textContent();
+  // Undo (Ctrl+Z works too) brings it back.
+  await page.keyboard.press('Control+z');
+  await expect(page.getByTestId('import-edit-undo')).toBeDisabled();
+  await expect(summary).not.toContainText('updating', { timeout: 60_000 });
+  await expect.poll(regionsOf).toBe(before);
+  expect(await summary.textContent()).not.toBe(cut);
+  // A click where nothing can be picked gives a hint and adds no edit.
+  await page.getByTestId('import-tool-add').click();
+  await page.mouse.click(box.x + 4, box.y + 4);
+  await expect(page.getByTestId('import-edit-hint')).toContainText('Click inside a hole');
+  await expect(page.getByTestId('import-edit-undo')).toBeDisabled();
+  // Escape puts the tool down first, without closing the dialog.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('import-tool-add')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('import-edit')).toBeVisible();
+  // Remove the left half again and add the cookie set: the stamp uses the edited outline.
+  await page.getByTestId('import-tool-remove').click();
+  await page.mouse.move(box.x + 2, box.y + 2);
+  await page.mouse.down();
+  for (const [fx, fy] of [[0.5, 0.02], [0.5, 0.98], [0.02, 0.98]]) await page.mouse.move(box.x + box.width * fx!, box.y + box.height * fy!, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByTestId('import-edit-count')).toHaveText('1 removed · 0 added');
+  await expect.poll(regionsOf, { timeout: 60_000 }).toBeLessThan(before);
+  await expect(summary).not.toContainText('updating', { timeout: 60_000 });
+  const edited = await regionsOf();
+  await page.getByTestId('import-add').click();
+  const stampRegions = await page.evaluate(async () => {
+    const w = window as unknown as { __webcad: { docStore: { project: { nodes: Record<string, { kind: string; artwork?: { detail: unknown[] } }> } }; kernel: { whenIdle: () => Promise<void> } } };
+    await w.__webcad.kernel.whenIdle();
+    return Object.values(w.__webcad.docStore.project.nodes).find((n) => n.kind === 'stamp')!.artwork!.detail.length;
+  });
+  expect(stampRegions).toBe(edited);
+});

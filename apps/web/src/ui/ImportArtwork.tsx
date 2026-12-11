@@ -7,15 +7,16 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { contourDefaults, stampDefaults } from '@webcad/defaults';
 import { commands } from '@webcad/document';
-import type { ContourOptions, Region } from '@webcad/contours';
+import type { AreaEdit, ContourOptions, Region, Vec2 } from '@webcad/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
+import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
 
-type View = 'before' | 'after' | 'both';
+type PreviewView = 'before' | 'after' | 'both';
 type Use = 'detail' | 'silhouette';
 /** What the artwork becomes: a cookie set (stamp + cutter + handle) or a plain extruded outline. */
 type Create = 'deboss' | 'emboss' | 'outline';
@@ -93,8 +94,32 @@ function pathOf(rs: readonly Region[], tx: (x: number) => number, ty: (y: number
   return p;
 }
 
-function OutlineCanvas({ result, use }: { result: ProcessResult; use: Use }) {
+interface CanvasProps {
+  result: ProcessResult;
+  use: Use;
+  /** The original picture, drawn faintly behind the outline while an edit tool is on (PNG only). */
+  image: HTMLImageElement | null;
+  edits: readonly AreaEdit[];
+  tool: EditTool | null;
+  onEdit: (e: AreaEdit) => void;
+  onHint: (hint: string | null) => void;
+}
+
+interface View {
+  W: number;
+  H: number;
+  k: number;
+  vx: number;
+  vy: number;
+}
+
+function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: CanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const view = useRef<View | null>(null);
+  const [lasso, setLasso] = useState<Vec2[] | null>(null); // canvas pixels
+  const art = result.artwork;
+  const raster = art.pixelOrigin != null;
+  const showImage = !!(tool && raster && image);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
@@ -105,14 +130,29 @@ function OutlineCanvas({ result, use }: { result: ProcessResult; use: Use }) {
     const ctx = c.getContext('2d')!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const shown = use === 'detail' ? result.detail : result.artwork.silhouette;
-    const w = result.artwork.widthMm, h = result.artwork.heightMm;
-    if (!shown.length || !(w > 0 && h > 0)) return;
+    view.current = null;
+    const shown = use === 'detail' ? result.detail : art.silhouette;
+    // While editing, the whole picture is in view (something the detection missed can be outside the outline).
+    let minX = -art.widthMm / 2, maxX = art.widthMm / 2, minY = -art.heightMm / 2, maxY = art.heightMm / 2;
+    if (showImage) {
+      const p0 = pxToMm(art, [0, 0]), p1 = pxToMm(art, [image!.naturalWidth, image!.naturalHeight]);
+      minX = Math.min(minX, p0[0]); maxX = Math.max(maxX, p1[0]); minY = Math.min(minY, p1[1]); maxY = Math.max(maxY, p0[1]);
+    }
+    const bw = maxX - minX, bh = maxY - minY;
+    if (!(bw > 0 && bh > 0) || (!shown.length && !showImage)) return;
     const pad = 10;
-    const k = Math.min((W - 2 * pad) / w, (H - 2 * pad) / h);
-    const tx = (x: number) => W / 2 + x * k;
-    const ty = (y: number) => H / 2 - y * k;
-    ctx.fillStyle = '#1f2937';
+    const k = Math.min((W - 2 * pad) / bw, (H - 2 * pad) / bh);
+    const vx = (minX + maxX) / 2, vy = (minY + maxY) / 2;
+    view.current = { W, H, k, vx, vy };
+    const tx = (x: number) => W / 2 + (x - vx) * k;
+    const ty = (y: number) => H / 2 - (y - vy) * k;
+    if (showImage) {
+      const p0 = pxToMm(art, [0, 0]);
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(image!, tx(p0[0]), ty(p0[1]), image!.naturalWidth * art.scale[0] * k, image!.naturalHeight * art.scale[1] * k);
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = showImage ? 'rgba(31, 41, 55, 0.8)' : '#1f2937';
     ctx.fill(pathOf(shown, tx, ty), 'evenodd');
     if (use === 'detail') {
       if (result.added.length) {
@@ -141,8 +181,81 @@ function OutlineCanvas({ result, use }: { result: ProcessResult; use: Use }) {
         }
       }
     }
-  }, [result, use]);
-  return <canvas ref={ref} className="import-canvas" data-testid="import-after" aria-label="Traced outline" />;
+    // Area edits: dashed outlines, red where removed and green where added.
+    if (raster && edits.length) {
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.5;
+      for (const e of edits) {
+        const rings = [e.points, ...(e.holes ?? [])].map((r) => r.map((p) => pxToMm(art, p)));
+        const path = pathOf([{ outer: rings[0]!, holes: rings.slice(1) }], tx, ty);
+        ctx.fillStyle = e.mode === 'remove' ? 'rgba(220, 38, 38, 0.12)' : 'rgba(22, 163, 74, 0.15)';
+        ctx.fill(path, 'evenodd');
+        ctx.strokeStyle = e.mode === 'remove' ? 'rgba(220, 38, 38, 0.9)' : 'rgba(22, 163, 74, 0.95)';
+        ctx.stroke(path);
+      }
+      ctx.setLineDash([]);
+    }
+  }, [result, use, image, edits, showImage, art, raster]);
+
+  const at = (e: React.PointerEvent): Vec2 => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+  const toMm = ([x, y]: Vec2): Vec2 | null => {
+    const v = view.current;
+    return v ? [(x - v.W / 2) / v.k + v.vx, (v.H / 2 - y) / v.k + v.vy] : null;
+  };
+  const finish = (pts: Vec2[]) => {
+    if (!tool || !raster) return;
+    const first = pts[0]!;
+    const spread = Math.max(...pts.map((p) => Math.hypot(p[0] - first[0], p[1] - first[1])));
+    if (spread < 4) {
+      const p = toMm(first);
+      if (!p) return;
+      const r = clickEdit(art, use === 'detail' ? [art.detail, result.detail] : [art.silhouette], p, tool);
+      if ('edit' in r) {
+        onHint(null);
+        onEdit(r.edit);
+      } else onHint(r.hint);
+      return;
+    }
+    const mm = pts.map(toMm);
+    if (pts.length < 3 || mm.some((p) => !p)) return;
+    onHint(null);
+    onEdit({ mode: tool, points: (mm as Vec2[]).map((p) => mmToPx(art, p)) });
+  };
+  const editing = !!(tool && raster);
+  return (
+    <div className="import-stage">
+      <canvas
+        ref={ref}
+        className={`import-canvas${editing ? ' editing' : ''}`}
+        data-testid="import-after"
+        aria-label={editing ? (tool === 'remove' ? 'Traced outline: drag around an area or click a piece to remove it' : 'Traced outline: drag around an area or click a hole to add it') : 'Traced outline'}
+        onPointerDown={(e) => {
+          if (!editing || e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setLasso([at(e)]);
+        }}
+        onPointerMove={(e) => {
+          if (!lasso) return;
+          const p = at(e), q = lasso[lasso.length - 1]!;
+          if (Math.hypot(p[0] - q[0], p[1] - q[1]) >= 2) setLasso([...lasso, p]);
+        }}
+        onPointerUp={(e) => {
+          if (!lasso) return;
+          finish([...lasso, at(e)]);
+          setLasso(null);
+        }}
+        onPointerCancel={() => setLasso(null)}
+      />
+      {lasso && lasso.length > 1 && (
+        <svg className="import-lasso" aria-hidden="true">
+          <polygon points={lasso.map((p) => p.join(',')).join(' ')} className={tool === 'remove' ? 'remove' : 'add'} />
+        </svg>
+      )}
+    </div>
+  );
 }
 
 export function ImportArtworkDialog() {
@@ -166,7 +279,12 @@ function ImportArtworkBody() {
   const [result, setResult] = useState<ProcessResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<View>('both');
+  const [view, setView] = useState<PreviewView>('both');
+  // Area edits after detection (PNG): in source pixels, so they survive size and threshold changes.
+  const [edits, setEdits] = useState<AreaEdit[]>([]);
+  const [tool, setTool] = useState<EditTool | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const close = () => useApp.setState({ importOpen: false });
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
@@ -180,6 +298,10 @@ function ImportArtworkBody() {
     setResult(null);
     setLoaded(null);
     setFile(f);
+    setEdits([]);
+    setTool(null);
+    setHint(null);
+    setImage(null);
     setPreviewUrl(URL.createObjectURL(f));
     if (!client) return;
     try {
@@ -195,7 +317,7 @@ function ImportArtworkBody() {
     setBusy(true);
     const timer = setTimeout(() => {
       client
-        .process(toOptions(s), {
+        .process({ ...toOptions(s), edits }, {
           minFeatureWidthMm: s.minFeatureWidthMm,
           minGapMm: s.minGapMm,
           autoThicken: s.autoThicken,
@@ -215,7 +337,24 @@ function ImportArtworkBody() {
         });
     }, 200);
     return () => clearTimeout(timer);
-  }, [client, loaded, s]);
+  }, [client, loaded, s, edits]);
+
+  // The original picture, for drawing faintly behind the outline while editing areas.
+  const isPng = loaded?.kind === 'png';
+  useEffect(() => {
+    if (!isPng || !previewUrl) return;
+    let live = true;
+    const img = new Image();
+    img.onload = () => live && setImage(img);
+    img.src = previewUrl;
+    return () => {
+      live = false;
+    };
+  }, [isPng, previewUrl]);
+  const undoEdit = () => {
+    setEdits((e) => e.slice(0, -1));
+    setHint(null);
+  };
 
   const regions = result ? (s.use === 'detail' ? result.detail : result.artwork.silhouette) : [];
   // Width analysis and thickening concern the artwork's lines; the silhouette is not thickened.
@@ -263,7 +402,6 @@ function ImportArtworkBody() {
     }
   };
 
-  const isPng = loaded?.kind === 'png';
   return (
     <div className="modal-backdrop" onClick={close}>
       <div ref={dialogFocus} tabIndex={-1}
@@ -274,7 +412,15 @@ function ImportArtworkBody() {
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === 'Escape') close();
+          const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
+          if (e.key === 'Escape') {
+            // The first Escape puts the edit tool down; the next closes the dialog.
+            if (tool) setTool(null);
+            else close();
+          } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !typing && edits.length) {
+            e.preventDefault();
+            undoEdit();
+          }
         }}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -311,7 +457,7 @@ function ImportArtworkBody() {
           <div className="import-body">
             <div className="import-preview">
               <div className="segmented" role="radiogroup" aria-label="Preview">
-                {(['before', 'both', 'after'] as View[]).map((v) => (
+                {(['before', 'both', 'after'] as PreviewView[]).map((v) => (
                   <button key={v} type="button" role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
                     {v === 'before' ? 'Before' : v === 'after' ? 'After' : 'Side by side'}
                   </button>
@@ -325,10 +471,42 @@ function ImportArtworkBody() {
                 )}
                 {view !== 'before' && (
                   <div className="import-pane">
-                    {result ? <OutlineCanvas result={result} use={s.use} /> : <p className="hint">{busy ? 'Processing…' : ''}</p>}
+                    {result ? (
+                      <OutlineCanvas result={result} use={s.use} image={image} edits={edits} tool={isPng ? tool : null} onEdit={(e) => setEdits((o) => [...o, e])} onHint={setHint} />
+                    ) : (
+                      <p className="hint">{busy ? 'Processing…' : ''}</p>
+                    )}
                   </div>
                 )}
               </div>
+              {isPng && result && view !== 'before' && (
+                <div className="import-edit" data-testid="import-edit">
+                  <div className="import-edit-bar" role="group" aria-label="Edit areas">
+                    <span className="field-label">Edit areas</span>
+                    {(['remove', 'add'] as EditTool[]).map((t) => (
+                      <button key={t} type="button" className="btn" aria-pressed={tool === t} data-testid={`import-tool-${t}`}
+                        onClick={() => {
+                          setTool(tool === t ? null : t);
+                          setHint(null);
+                        }}>
+                        {t === 'remove' ? 'Remove area' : 'Add area'}
+                      </button>
+                    ))}
+                    <button type="button" className="btn" disabled={!edits.length} onClick={undoEdit} data-testid="import-edit-undo" title="Undo the last area edit (Ctrl+Z)">Undo</button>
+                    <button type="button" className="btn" disabled={!edits.length} onClick={() => { setEdits([]); setHint(null); }} data-testid="import-edit-clear">Clear all</button>
+                    {edits.length > 0 && (
+                      <span className="hint" data-testid="import-edit-count">
+                        {edits.filter((e) => e.mode === 'remove').length} removed · {edits.filter((e) => e.mode === 'add').length} added
+                      </span>
+                    )}
+                  </div>
+                  {tool && (
+                    <p className="hint" role="status" data-testid="import-edit-hint">
+                      {hint ?? (tool === 'remove' ? 'Drag around an area to remove it, or click a piece. The original picture shows faintly behind the outline.' : 'Drag around an area to add it, or click inside a hole to fill it. The original picture shows faintly behind the outline.')}
+                    </p>
+                  )}
+                </div>
+              )}
               {result && (
                 <>
                   <p className="readout" data-testid="import-summary">

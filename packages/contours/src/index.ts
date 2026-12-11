@@ -7,6 +7,7 @@ export { importSvg, SvgError, type SvgOptions, type SvgResult } from './svg';
 export { analyzeWidths, thinParts, narrowGaps, typicalWidth, type WidthAnalysis, type WidthAnalysisOptions } from './analysis';
 export { thicken, type ThickenOptions, type ThickenResult, type Alternative } from './thicken';
 export { validateRegions, type ValidationReport } from './validate';
+export { applyAreaEdits, polygonCoverage, type AreaEdit } from './edits';
 export { traceRaster, importSvgArtwork, defaultContourOptions, removeNoise, type Artwork, type ContourOptions, type SizeSpec } from './pipeline';
 export { draftProfile, pocketProfile, draftRegion, boundaryGrid, crossingPoints, type DraftLevel, type DraftResult, type Facet } from './draft';
 export { backingInputs, debossStamp, stampBacking, stampBackingFit, type StampBackingResult, recessFits, placeRecess, recessRing, recessInset, centroid, pointInRing, type DebossParams, type StampParams, type DebossResult, type PolyFace, type P3, type RecessSpec, type RecessPose, type StampSolidFaces } from './stamp';

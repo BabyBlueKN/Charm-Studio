@@ -7,6 +7,7 @@
  */
 import { contourDefaults } from '@webcad/defaults';
 import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, union } from './clip';
+import { applyAreaEdits, type AreaEdit } from './edits';
 import { computeFields, type BackgroundMode } from './raster';
 import { cornerAnalysis, simplifyRing, taubin } from './smooth';
 import { importSvg } from './svg';
@@ -28,6 +29,8 @@ export interface ContourOptions {
   simplifyMm: number;
   noiseAreaMm2: number;
   size: SizeSpec;
+  /** Raster only: areas removed or added after detection, in source pixels, applied in order. */
+  edits?: readonly AreaEdit[];
 }
 
 export function defaultContourOptions(): ContourOptions {
@@ -54,6 +57,11 @@ export interface Artwork {
   heightMm: number;
   /** Millimetres per source pixel (PNG) or per SVG millimetre, along x and y. */
   scale: [number, number];
+  /**
+   * Raster only: the source pixel position (x right, y down) that lands on the origin, so
+   * mm = [(px - x0) · scale[0], -(py - y0) · scale[1]].
+   */
+  pixelOrigin?: Vec2;
   /** Raster only: background mode and ink threshold actually used. */
   background?: Exclude<BackgroundMode, 'auto'>;
   threshold?: number;
@@ -120,6 +128,9 @@ function finish(source: 'png' | 'svg', detail: Region[], silhouette: Region[], s
   const ex = exactSize(d.regions, s.regions, o.size);
   d.regions = ex.detail;
   s.regions = ex.silhouette;
+  // The centring shift happened in millimetres at the first scale: carry it back to pixels.
+  const po = extra.pixelOrigin;
+  if (po) extra = { ...extra, pixelOrigin: [po[0] + ex.cx / scale[0], po[1] - ex.cy / scale[1]] };
   scale = [scale[0] * ex.kx, scale[1] * ex.ky];
   const b = bounds(s.regions) ?? bounds(d.regions);
   if (d.regions.length === 0 && !issues.some((i) => i.code === 'empty')) issues.push({ severity: 'error', code: 'empty', message: 'No artwork remained after background and noise removal.' });
@@ -145,9 +156,9 @@ function dropSpecks(rings: Ring[], minArea: number): Ring[] {
 }
 
 /** Scale (about the footprint centre) so the footprint is exactly the requested size. */
-function exactSize(detail: Region[], silhouette: Region[], size: SizeSpec): { detail: Region[]; silhouette: Region[]; kx: number; ky: number } {
+function exactSize(detail: Region[], silhouette: Region[], size: SizeSpec): { detail: Region[]; silhouette: Region[]; kx: number; ky: number; cx: number; cy: number } {
   const b = bounds(silhouette) ?? bounds(detail);
-  if (!b || size.mode === 'native') return { detail, silhouette, kx: 1, ky: 1 };
+  if (!b || size.mode === 'native') return { detail, silhouette, kx: 1, ky: 1, cx: 0, cy: 0 };
   const w = b.max[0] - b.min[0], h = b.max[1] - b.min[1];
   let kx = 1, ky = 1;
   if (size.mode === 'fit' && Math.max(w, h) > 0) kx = ky = size.longestMm / Math.max(w, h);
@@ -157,7 +168,7 @@ function exactSize(detail: Region[], silhouette: Region[], size: SizeSpec): { de
   }
   const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2;
   const f = (p: Vec2): Vec2 => [(p[0] - cx) * kx, (p[1] - cy) * ky];
-  return { detail: mapRegions(detail, f), silhouette: mapRegions(silhouette, f), kx, ky };
+  return { detail: mapRegions(detail, f), silhouette: mapRegions(silhouette, f), kx, ky, cx, cy };
 }
 
 function ringBounds(rings: Ring[]): Bounds2 | null {
@@ -177,6 +188,7 @@ export function traceRaster(img: Raster, o: ContourOptions): Artwork {
   const limit = contourDefaults.limits.maxPixels;
   if (img.width * img.height > limit) throw new Error(`The image has ${(img.width * img.height / 1e6).toFixed(1)} megapixels; the limit is ${limit / 1e6}. Reduce its resolution first.`);
   const f = computeFields(img, o);
+  if (o.edits?.length) applyAreaEdits(f, o.edits);
   const issues = [...f.issues];
   const iterations = Math.round(Math.max(0, Math.min(1, o.smoothing)) * 8);
 
@@ -214,7 +226,7 @@ export function traceRaster(img: Raster, o: ContourOptions): Artwork {
   const detail = finalize(det);
   const silAll = f.singleColour ? detail : finalize(sil);
   const silhouette = union(silAll.map((g) => ({ outer: g.outer, holes: [] })), []);
-  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { background: f.background, threshold: f.threshold });
+  return finish('png', detail, silhouette, [t.sx, t.sy], issues, o, { background: f.background, threshold: f.threshold, pixelOrigin: [t.cx, t.cy] });
 }
 
 /** Import SVG text. */

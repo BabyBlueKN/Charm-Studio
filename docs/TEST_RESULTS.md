@@ -3,6 +3,22 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1.8: area edits after outline detection (2026-12-11)
+
+Owner request: exclude or include areas of a PNG after outline detection. Self-review only; no independent review yet.
+
+| Check | Evidence | Result |
+|---|---|---|
+| Coverage of drawn areas | `contours/test/edits.test.ts`: pixel-aligned square covers exactly 16 px; a half-pixel edge goes through the pixel centre; a concave lasso fills by even-odd and is clipped to the image | pass |
+| Remove / add in tracing | Same file: removing a stray mark leaves one region and resizes the rest to 65 mm; edits stay put at a 30 mm size; an added bar ends within 0.05 px of where it was drawn; a later edit wins; removing an eye keeps the silhouette area; removing at the edge trims it; a frame removed with its hole keeps the logo inside | pass (10 tests) |
+| Click picking and pixel mapping | `apps/web/src/ui/importEdits.test.ts`: mm ↔ px round trip; click removes only the speck; click on a frame keeps the dot inside it; click in a counter fills it; nothing to pick gives a hint | pass (5 tests) |
+| In the dialog (Edge) | `e2e/import.spec.ts` "PNG area edits": drag-remove reduces regions, Ctrl+Z restores them, a click on empty space gives a hint, Escape puts the tool down, the added stamp has the edited region count; run 3 times | pass |
+| Manual check in the app | Teddy PNG: the faint picture shows behind the outline; clicking the bow tie removed the connected body outline (eyes, nose and other pieces stayed); Undo restored it; clicking inside the left ear filled it | as described |
+| `npm test` | 44 files, 435 tests | pass |
+| typecheck, lint, build | clean | pass |
+| Playwright: import, cookie, smoke specs | 9 passed | pass |
+| Full Playwright suite, `npm run validate` | not run for this change (no export or solid code changed) | not run |
+
 ## 1.1.7: second review fixes (2026-12-11)
 
 Findings from a second read-only Codex review, mostly of the 1.1.6 fixes; fixes and tests by Claude. Codex also checked, and found correct, the sparse solver's indexing and pivoting, the cutter cache inputs (`backingInputs`), the cached text and feature keys, the OCCT cleanup, and the batched export.
