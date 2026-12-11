@@ -29,7 +29,7 @@ A professional, local-first, web-based CAD application for FDM 3D printing, with
 | Imported design longest dimension | 65 mm (transparent margins ignored, aspect preserved) |
 | Debossing: backing / raised height / total | 4.0 / 3.0 / 7.0 mm |
 | Raised detail draft | 3° per side, inward toward top |
-| Min raised top width | 1.0 mm (overridable); base ≈ 1.314 mm for 1 mm top, 3 mm, 3° |
+| Min raised top width | 0.5 mm since 1.1.4 (owner, 2026-12-10; was 1.0), overridable; wall foot ≈ 0.814 mm for 0.5 mm top, 3 mm, 3° (1.314 for a 1 mm top) |
 | Root fillet | on, auto radius, configurable |
 | Embossing: backing / engraving depth / draft | 6.5 / 3.0 mm / 3° per side |
 | Embossing remaining thickness under recess | nominal 1.5 mm with the 2.0 mm V3 socket (1.9 with the 1.0 recess); validate actual |

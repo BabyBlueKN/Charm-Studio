@@ -3,6 +3,18 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1.4: 0.5 mm minimum raised top width (2026-12-10)
+
+| Check | Result |
+|---|---|
+| typecheck, lint | clean |
+| `npm test` | 39 files, 379 tests pass (new: defaults 0.5 mm in stampDefaults, contourDefaults and new text; another value accepted) |
+| Playwright import, cookie, text (Edge) | 9 passed. Updated: teddy SVG is no longer thickened at 0.5 mm (asserted), the test sets 1 mm to exercise thickening; teddy PNG at 48.5 mm measures 48.483 (ink traced up to half a pixel, 0.028 mm, inside the footprint; before, thickening grew it past 48.5); Bút Lụa warning reads "thinner than 0.5 mm" |
+| `npm run validate` | FreeCAD, catalog and Bambu Studio export (84/84, real slicing) pass |
+| Taper arithmetic | 0.5 + 6·tan 3° = 0.81445 mm; 1.0 mm foot needs 4.76° |
+
+Self-review only; no print.
+
 ## 1.1.3: smooth thickening and wall feet (2026-12-10)
 
 | Check | Result |

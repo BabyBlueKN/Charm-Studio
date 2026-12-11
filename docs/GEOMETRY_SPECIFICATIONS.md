@@ -34,7 +34,7 @@ Status legend: **Spec** = required by REQUIREMENTS.md, **Interp** = our document
 | Raised detail height | 3.0 mm |
 | Overall height (no handle) | 7.0 mm (derived = backing + detail) |
 | Raised detail draft | 3° per side, inward toward top |
-| Minimum raised detail width at top | 1.0 mm (overridable) |
+| Minimum raised detail width at top | 0.5 mm (overridable; 1.0 before 1.1.4, owner's decision 2026-12-10) |
 | Root fillet | enabled, radius auto (user-overridable) |
 | Handle socket | enabled, V3: 15.0 × 15.0 × 2.0 mm on the rear (plate-side) face, straight 0.7 mm then 40° chamfer to an 11.90 mm ceiling, Ø2.24 → Ø2.0 locating pin (§5.1) |
 
@@ -45,9 +45,11 @@ For a draft angle θ per side and detail height h, each side of a feature moves 
 
 Reference: top 1.0, h 3.0, θ 3° → `1 + 6·tan 3° = 1 + 6·0.0524078 = 1.31445 mm` (Spec says ≈ 1.314). This is a **regression test**.
 
+With the 1.1.4 default 0.5 mm top: `0.5 + 6·tan 3° = 0.81445 mm` at the wall foot; with the 0.6 mm root fillet the foot reaches the backing about 1.95 mm wide where neighbours leave room. A 1.0 mm wall foot from a 0.5 mm top over 3 mm needs `atan(0.5/6) = 4.76°` per side.
+
 Construction: the **top** contour is the authored (and thickened) artwork. The base contour is its outward offset by `h·tan θ` (round joins). The tapered solid is a ruled loft between offset levels (OCCT draft / loft, not visual scaling). This keeps the user's design at the top face — the face that touches the dough — dimensionally exact.
 
-**Interp:** Spec 8.2 says the *top* keeps the 1 mm minimum, so taper is added outward at the base. Where outward base offsets of neighbouring features would collide, the base offset is locally limited and a validation warning is raised (never merge unrelated features silently).
+**Interp:** Spec 8.2 says the *top* keeps the minimum (1 mm in the spec, 0.5 mm default since 1.1.4), so taper is added outward at the base. Where outward base offsets of neighbouring features would collide, the base offset is locally limited and a validation warning is raised (never merge unrelated features silently).
 
 ### 3.2 Root fillet
 - Concave fillet between detail side walls and the backing top face.
@@ -138,7 +140,7 @@ As built (Phase 4, `packages/typography`):
 - Line height = (ascender − descender + line gap) × line spacing. Letter spacing (mm) is added between grapheme clusters, never inside one (marks stay on their letters). Alignment left/centre/right per line; vertically the block is placed by the first line's cap top and the last line's baseline (`middle` = centred on those).
 - Bold = outward offset of the outlines (mm, round joins); a warning when it closes a counter. Slant = shear about the baseline, applied before any curve.
 - Curves: the shaped line is bent continuously (not letter by letter, so cursive joins stay connected). The neutral line runs at half the cap height above the baseline, so letters keep their area within about 1 %. `radiusMm` is the baseline radius; an arc can instead be set by the angle the text spans (radius = width / angle). Circle = arc whose length wraps; ellipse = the baseline follows an ellipse with radii rx, ry. Text bent down sits under the curve. Overlap of the first and last letter on a full circle is reported.
-- Minimum strokes: after layout the strokes are measured against `minStrokeMm` (default 1.0 mm = `contourDefaults.minFeatureWidthMm`) and `minGapMm` (0.6). Thin strokes are warned about with the capital height that would bring the thinnest stroke to the minimum (rounded up to 0.5 mm). Thickening (the Phase 2 algorithm, 0.1 mm steps for text) is opt-in, because on script faces it reaches the minimum only by filling letters in.
+- Minimum strokes: after layout the strokes are measured against `minStrokeMm` (default 0.5 mm since 1.1.4, was 1.0 = `contourDefaults.minFeatureWidthMm`) and `minGapMm` (0.6). Thin strokes are warned about with the capital height that would bring the thinnest stroke to the minimum (rounded up to 0.5 mm). Thickening (the Phase 2 algorithm, 0.1 mm steps for text) is opt-in, because on script faces it reaches the minimum only by filling letters in.
 - The document stores both the text settings and the generated outlines; the kernel builds from the outlines, so a project builds identically without the font.
 
 ## 8.1 Stamp backing shapes (Spec 13)

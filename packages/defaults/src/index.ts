@@ -87,7 +87,8 @@ export const stampDefaults = {
     backingThicknessMm: 4.0,
     detailHeightMm: 3.0,
     draftDeg: 3,
-    minTopWidthMm: 1.0,
+    /** Minimum raised top width (mm); the import and text checks use contourDefaults.minFeatureWidthMm, kept equal. */
+    minTopWidthMm: 0.5,
     rootFillet: { enabled: true, autoRadius: true, maxAutoRadiusMm: 0.6 },
   },
   embossing: {
@@ -240,8 +241,13 @@ export const contourDefaults = {
   simplifyMm: 0.02,
   /** Islands and holes smaller than this are noise (mm²). */
   noiseAreaMm2: 0.25,
-  /** Minimum printable feature width (mm); matches the default minimum raised top width. */
-  minFeatureWidthMm: 1.0,
+  /**
+   * Minimum printable feature width (mm); matches the default minimum raised top width. 0.5 since
+   * 1.1.4 (owner's decision, 2026-12-10; was 1.0): thin details keep their drawn look, and the 3°
+   * taper and root fillet widen them below the top (0.5 mm top → 0.81 mm at the foot of a 3 mm
+   * wall, ≈ 1.95 mm with the 0.6 mm fillet). Adjustable per import and per text.
+   */
+  minFeatureWidthMm: 0.5,
   /**
    * Minimum gap kept between separate features and inside counters while thickening (mm).
    * Interp: two 0.2 mm nozzle lines plus margin; exposed and overridable.

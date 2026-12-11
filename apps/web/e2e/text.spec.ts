@@ -71,8 +71,9 @@ test('a Bút Lụa text stamp: preview, thin-stroke options, heart backing, too-
   expect(summary).toContain('capitals 10 mm');
   expect(summary).toContain('Bút Lụa');
   await expect(page.getByTestId('text-preview')).toBeVisible();
-  // Bút Lụa's hairlines are thinner than the 1 mm minimum: warned, with a larger letter height offered.
-  await expect(page.getByTestId('text-issues')).toContainText('thinner than 1 mm');
+  // Bút Lụa's hairlines (about 0.3 mm) are thinner than the 0.5 mm minimum (1 mm before 1.1.4):
+  // warned, with a larger letter height offered.
+  await expect(page.getByTestId('text-issues')).toContainText('thinner than 0.5 mm');
   await expect(page.getByTestId('text-use-cap')).toBeVisible();
   await mark(page);
   await page.getByTestId('text-apply').click();

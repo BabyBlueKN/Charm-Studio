@@ -121,3 +121,16 @@ describe('cookie set nodes', () => {
     expect(() => parseProject(JSON.stringify(raw))).toThrow(/Backing thickness/);
   });
 });
+
+describe('minimum raised top width (1.1.4: 0.5 mm, owner decision)', () => {
+  it('defaults to 0.5 mm everywhere it is checked, and stays adjustable', async () => {
+    const { contourDefaults } = await import('@webcad/defaults');
+    expect(stampDefaults.debossing.minTopWidthMm).toBe(0.5);
+    expect(contourDefaults.minFeatureWidthMm).toBe(stampDefaults.debossing.minTopWidthMm);
+    // New text starts from the same minimum stroke, and another value is accepted.
+    const { defaultTextSpec, validateTextSpec } = await import('./text');
+    const t = defaultTextSpec();
+    expect(t.thicken.minStrokeMm).toBe(0.5);
+    expect(validateTextSpec({ ...t, thicken: { ...t.thicken, minStrokeMm: 0.8 } })).toBeNull();
+  });
+});
