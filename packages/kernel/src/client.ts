@@ -200,6 +200,14 @@ export class KernelClient {
           lastOk = false;
           if (String(e).includes('timed out')) {
             // One restart per hanging document state; a state that hangs again is reported, not retried forever.
+            const newer = this.pending as Pending | null; // set by update() while this call was waiting
+            if (this.timedOutGeneration === generation && newer && newer.generation > generation) {
+              // The design changed while it hung (an undo during the retry): drop the hung state and
+              // evaluate the newer one on a fresh worker instead of reporting an error for it.
+              this.restart();
+              await this.initPromise;
+              continue;
+            }
             if (this.timedOutGeneration === generation) {
               // Stop the hung computation with a fresh worker; the error stays until the design
               // changes (undo, or any edit), which recovers without reloading the page.

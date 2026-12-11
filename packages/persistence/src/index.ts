@@ -349,8 +349,15 @@ export class ProjectStorage {
     this.releaseOwn = null;
   }
 
-  /** Remove this tab's snapshot. */
+  /** Drop a scheduled autosave that has not run yet (the document it would save was replaced). */
+  cancelAutosave(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  /** Remove this tab's snapshot, and any autosave still scheduled for it. */
   async clearAutosave(): Promise<void> {
+    this.cancelAutosave();
     await this.discard(this.sid);
   }
 

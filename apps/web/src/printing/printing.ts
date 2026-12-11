@@ -216,10 +216,10 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
 
 /** Build the Bambu Studio project from the exact geometry (in workers) and download it. */
 export async function exportBambu(): Promise<void> {
-  const results = await currentResults('Bambu export');
-  if (!results) return;
   const cat = await loadCatalog();
-  const p = docStore.project;
+  const snap = await currentSnapshot('Bambu export');
+  if (!snap) return;
+  const { project: p, results } = snap;
   const rep = exportReport(p, results, true, cat);
   if (!cat || !rep.ready || !rep.plan?.ok) {
     toast(`Bambu export: ${rep.issues.find((i) => i.severity === 'error')?.message ?? 'not ready'}`, 'error', 8000);
@@ -262,23 +262,28 @@ function run(label: string, fn: () => void): boolean {
   }
 }
 
-async function currentResults(label: string): Promise<Map<NodeId, NodeResult> | null> {
+/**
+ * The open project and the exact results computed for exactly that project, read together after
+ * the kernel is idle. Callers must use this project (not docStore.project read later), so a plan
+ * or move list never mixes one revision's bounds with another revision's parts (review 2026-12-11).
+ */
+async function currentSnapshot(label: string): Promise<{ project: Project; results: Map<NodeId, NodeResult> } | null> {
   const ok = await kernel.whenIdle();
   if (!ok || !resultsAreCurrent()) {
     toast(`${label}: the exact geometry is not up to date. Fix the objects marked with errors and try again.`, 'error', 7000);
     return null;
   }
-  return useApp.getState().results;
+  return { project: docStore.project, results: useApp.getState().results };
 }
 
 const shifted = (t: Transform, dx: number, dy: number): Transform => ({ ...t, position: [t.position[0] + dx, t.position[1] + dy, t.position[2]] });
 
 /** Choose the project printer; parts stay at the same place on their plates if the plate size changes. */
 export async function setPrinter(setup: PrinterSetup | null): Promise<void> {
+  const snap = await currentSnapshot('Printer');
+  if (!snap) return;
+  const { project: p, results } = snap;
   const cat = usePrinting.getState().catalog;
-  const p = docStore.project;
-  const results = await currentResults('Printer');
-  if (!results) return;
   const before = geometryFor(p, cat);
   const after = geometryFor({ ...p, printing: { ...p.printing, printer: setup } }, cat);
   const moves: { id: NodeId; transform: Transform }[] = [];
@@ -297,10 +302,11 @@ export function addPlate(): void {
 
 /** Remove a plate; refused while parts are on it. Later plates move up one place. */
 export async function removePlate(k: number): Promise<void> {
-  const p = docStore.project;
-  if (p.printing.plates.length <= 1) return;
-  const results = await currentResults('Remove plate');
-  if (!results) return;
+  if (docStore.project.printing.plates.length <= 1) return;
+  const snap = await currentSnapshot('Remove plate');
+  if (!snap) return;
+  const { project: p, results } = snap;
+  if (p.printing.plates.length <= 1 || k >= p.printing.plates.length) return;
   const g = geometryFor(p, usePrinting.getState().catalog);
   const parts = printedParts(p, results);
   const on = parts.filter((q) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length) === k);
@@ -324,9 +330,9 @@ export async function removePlate(k: number): Promise<void> {
 
 /** Arrange every unlocked printed part on the plates (adding plates as needed), in one undo step. */
 export async function arrangeAll(): Promise<void> {
-  const results = await currentResults('Arrange');
-  if (!results) return;
-  const p = docStore.project;
+  const snap = await currentSnapshot('Arrange');
+  if (!snap) return;
+  const { project: p, results } = snap;
   const g = geometryFor(p, usePrinting.getState().catalog);
   const parts = printedParts(p, results);
   // Every plate may receive any part, so pack inside the area of all extruders the parts use.
@@ -371,7 +377,7 @@ const sameFootprint = (a: { min: readonly number[]; max: readonly number[] }, b:
  * The move is folded into that edit's undo step. Moves, undo, redo and loads never trigger it.
  */
 /** The last fully evaluated document state, the baseline that later edits are compared with. */
-let settled: { project: Project; results: Map<NodeId, NodeResult> } | null = null;
+let settled: { project: Project; results: Map<NodeId, NodeResult>; mark: object | undefined } | null = null;
 let checking = false;
 let recheck = false;
 
@@ -395,12 +401,16 @@ async function settleAndMakeRoom(): Promise<void> {
       const results = useApp.getState().results;
       if (!p.rootIds.every((id) => !p.nodes[id]?.visible || results.has(id))) continue;
       const base = settled;
-      settled = { project: p, results };
+      settled = { project: p, results, mark: docStore.historyMark() };
       if (base?.project !== p && lastChange === 'edit') {
         // No baseline yet (the first evaluation of a new, empty project): everything is new.
         const added = p.rootIds.filter((id) => !base?.project.nodes[id]);
-        if (added.length) placeAdded(p, results, new Set(added));
-        else if (base) makeRoomAfterEdit(base, p, results);
+        // The moves join the edit's undo step only if it is the one step since the baseline; when more
+        // happened (a rename before the first evaluation settled) they become a step of their own, so
+        // undoing the later change never moves the parts back (review 2026-12-11).
+        const own = docStore.stepsSince(base?.mark) === 1 ? undefined : true;
+        if (added.length) placeAdded(p, results, new Set(added), own);
+        else if (base) makeRoomAfterEdit(base, p, results, own);
       }
     } while (recheck);
   } finally {
@@ -408,7 +418,7 @@ async function settleAndMakeRoom(): Promise<void> {
   }
 }
 
-function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, NodeResult> }, p: Project, results: Map<NodeId, NodeResult>): void {
+function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, NodeResult> }, p: Project, results: Map<NodeId, NodeResult>, own?: true): void {
   // Anchors: parts the edit itself changed whose outline changed while they stayed in place.
   // Parts that changed only because they follow another (a cutter around its stamp) may move.
   const anchors = new Set<NodeId>();
@@ -430,7 +440,7 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   if (!r.noRoom.length) {
     if (!r.moves.length) return;
     const moves = r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
-    if (run('Make room', () => commands.makeRoom(docStore, moves))) toast(`Moved ${r.moves.map((m) => name(m.id)).join(', ')} to make room.`, 'info', 4000);
+    if (run('Make room', () => commands.makeRoom(docStore, moves, undefined, own && { label: 'Make room' }))) toast(`Moved ${r.moves.map((m) => name(m.id)).join(', ')} to make room.`, 'info', 4000);
     return;
   }
   // No free spot nearby for some part: re-pack every unlocked part (the grown one included),
@@ -449,7 +459,7 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   const plates = [...p.printing.plates];
   for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
   const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
-  if (run('Make room', () => commands.makeRoom(docStore, moves, plates)))
+  if (run('Make room', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Make room' })))
     toast(plates.length > p.printing.plates.length ? `The parts no longer fit on one plate; rearranged them over ${a.plateCount} plates.` : 'Rearranged the parts to make room.', 'info', 5000);
 }
 
@@ -458,7 +468,7 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
  * other parts move to the nearest free spot on a plate, folded into the add's undo step. If no
  * plate has room, every unlocked part is re-packed (adding plates as needed).
  */
-function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: ReadonlySet<NodeId>): void {
+function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: ReadonlySet<NodeId>, own?: true): void {
   const g = geometryFor(p, usePrinting.getState().catalog);
   const parts = printedParts(p, results);
   if (!parts.some((q) => added.has(q.id))) return;
@@ -470,7 +480,7 @@ function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: Readonl
   if (!r.noRoom.length) {
     if (!r.moves.length) return;
     const moves = r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
-    run('Place on the plate', () => commands.makeRoom(docStore, moves));
+    run('Place on the plate', () => commands.makeRoom(docStore, moves, undefined, own && { label: 'Place on the plate' }));
     return;
   }
   const movable = fps.filter((f) => !locked.has(f.id));
@@ -479,7 +489,7 @@ function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: Readonl
   const plates = [...p.printing.plates];
   for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
   const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
-  if (moves.length && run('Place on the plate', () => commands.makeRoom(docStore, moves, plates)) && plates.length > p.printing.plates.length)
+  if (moves.length && run('Place on the plate', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Place on the plate' })) && plates.length > p.printing.plates.length)
     toast(`The parts no longer fit on one plate; arranged them over ${a.plateCount} plates.`, 'info', 5000);
 }
 

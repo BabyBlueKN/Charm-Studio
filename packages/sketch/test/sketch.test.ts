@@ -172,6 +172,32 @@ describe('sketch profiles', () => {
     expect(sketchProfile(k).regions).toHaveLength(0);
   });
 
+  // Regression (review 2026-12-11): touching loops passed the crossing check and became a face
+  // whose hole touched its outline.
+  it('a hole sharing part of the outline edge, or touching it at a corner, is refused', () => {
+    let s = addRectangle(emptySketch(), 0, 0, 10, 10);
+    s = addRectangle(s, 2, 2, 10, 5); // right side on x = 10, shared with the outline
+    const shared = sketchProfile(s);
+    expect(shared.regions).toHaveLength(0);
+    expect(shared.issues.join(' ')).toMatch(/touch or overlap/);
+    let c = addRectangle(emptySketch(), 0, 0, 10, 10);
+    c = addRectangle(c, 5, 5, 10, 10); // corner at (10, 10), sides along the outline
+    expect(sketchProfile(c).regions).toHaveLength(0);
+    let t = addRectangle(emptySketch(), 0, 0, 10, 10);
+    const ctr = addPoint(t, 5, 7); t = ctr.sketch;
+    t = addEntity(t, { kind: 'circle', c: ctr.id, r: 3 }).sketch; // tangent to the top edge
+    expect(sketchProfile(t).regions).toHaveLength(0);
+  });
+
+  it('a hole 0.5 mm from the outline is still a hole', () => {
+    let s = addRectangle(emptySketch(), 0, 0, 10, 10);
+    s = addRectangle(s, 2, 2, 9.5, 5);
+    const p = sketchProfile(s);
+    expect(p.issues).toEqual([]);
+    expect(p.regions).toHaveLength(1);
+    expect(p.regions[0]!.holes).toHaveLength(1);
+  });
+
   it('joins separate points with a coincident constraint', () => {
     let s = emptySketch();
     const ids: string[] = [];

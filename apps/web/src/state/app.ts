@@ -138,6 +138,9 @@ docStore.subscribe((project, kind) => {
     viewportRef.current?.setWorkplane(shownWorkplane);
   }
   kernel.update(project, tessellationFor(useApp.getState().renderMode));
+  // A load replaces the document: an autosave still scheduled for the previous one must not run
+  // (review 2026-12-11: New Project could otherwise save the old design after the switch).
+  if (kind === 'load') storage.cancelAutosave();
   if (kind !== 'load' || project.rootIds.length > 0) {
     storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => useApp.setState({ autosavedAt: at }));
   }

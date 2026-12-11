@@ -420,6 +420,8 @@ export function newProject(): void {
   if (useApp.getState().dirty && project().rootIds.length > 0 && !confirm('Discard unsaved changes and start a new project?')) return;
   releaseFileHandle();
   docStore.load(createProject());
+  // The previous design's snapshot is not this tab's design any more: recovery must not reopen it.
+  void storage.clearAutosave();
   useApp.setState({ selection: [], fileName: null });
 }
 

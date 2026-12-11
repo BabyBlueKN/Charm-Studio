@@ -115,21 +115,22 @@ export const printingCommands = {
    */
   /**
    * Move parts out of the way of a part that grew in place, folded into the undo step that made
-   * it grow (one undo restores both). Locked parts are refused.
+   * it grow (one undo restores both). Locked parts are refused. With `ownStep` (another change was
+   * made since that step) the moves become their own undo step labelled `label` instead.
    */
-  makeRoom(store: DocumentStore, moves: PlacementUpdates, plates?: readonly Plate[]): void {
+  makeRoom(store: DocumentStore, moves: PlacementUpdates, plates?: readonly Plate[], ownStep?: { label: string }): void {
     if (plates) checkPlates(plates);
     for (const m of moves) {
       const n = store.project.nodes[m.id];
       if (n && n.locked) throw new Error(`"${n.name}" is locked. Unlock it to move it.`);
     }
     store.transact(
-      'Make room',
+      ownStep?.label ?? 'Make room',
       (d) => {
         if (plates) d.printing.plates = plates.map((p) => ({ ...p }));
         applyMoves(d, moves);
       },
-      { amendLast: true },
+      ownStep ? {} : { amendLast: true },
     );
   },
 

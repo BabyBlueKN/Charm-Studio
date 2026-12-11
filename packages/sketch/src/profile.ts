@@ -110,14 +110,37 @@ function segmentsCross(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   return ((d1 > s && d2 < -s) || (d1 < -s && d2 > s)) && ((d3 > s && d4 < -s) || (d3 < -s && d4 > s));
 }
 
-/** True if the closed polygons touch or cross each other, or one crosses itself. */
+function pointSegmentDistance(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  const u = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy);
+}
+
+/** Least distance between two segments (0 when they cross). */
+function segmentDistance(a: Vec2, b: Vec2, c: Vec2, d: Vec2): number {
+  if (segmentsCross(a, b, c, d)) return 0;
+  return Math.min(pointSegmentDistance(a, c, d), pointSegmentDistance(b, c, d), pointSegmentDistance(c, a, b), pointSegmentDistance(d, a, b));
+}
+
+/**
+ * Two different loops closer than this count as touching (mm): the sampled outlines sit up to the
+ * 0.01 mm sampling tolerance inside true arcs, so a hole tangent to its outline is caught too.
+ */
+const TOUCH_MM = 0.011;
+
+/**
+ * True if one closed polygon crosses itself (`same`), or two different ones cross, touch at a
+ * point or share part of an edge (review 2026-12-11: touching loops used to pass and reach the
+ * kernel as one face with touching boundaries).
+ */
 function polygonsCross(p: Vec2[], q: Vec2[], same: boolean): boolean {
   for (let i = 0; i < p.length; i++) {
     const a = p[i]!, b = p[(i + 1) % p.length]!;
     for (let j = same ? i + 2 : 0; j < q.length; j++) {
       if (same && i === 0 && j === q.length - 1) continue;
       const c = q[j]!, d = q[(j + 1) % q.length]!;
-      if (segmentsCross(a, b, c, d)) return true;
+      if (same ? segmentsCross(a, b, c, d) : segmentDistance(a, b, c, d) <= TOUCH_MM) return true;
     }
   }
   return false;
@@ -197,7 +220,7 @@ export function sketchProfile(s: SketchData): SketchProfile {
   for (let i = 0; i < loops.length; i++) {
     for (let j = i + 1; j < loops.length; j++) {
       if (ok[i] && ok[j] && polygonsCross(loops[i]!.polygon, loops[j]!.polygon, false)) {
-        issues.push(`Closed shapes ${i + 1} and ${j + 1} overlap; both are left out.`);
+        issues.push(`Closed shapes ${i + 1} and ${j + 1} touch or overlap; both are left out. Keep a gap between them, or join them into one shape.`);
         ok[i] = ok[j] = false;
       }
     }

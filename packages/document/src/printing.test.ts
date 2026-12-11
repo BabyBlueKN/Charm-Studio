@@ -157,6 +157,26 @@ describe('make room (moves folded into the change that caused them)', () => {
     expect((s.project.nodes[a] as unknown as { params: { width: number } }).params.width).toBe(70);
   });
 
+  // Regression (review 2026-12-11): a placement computed for an add that was followed by a rename
+  // before evaluation settled was folded into the rename, so undoing the rename moved the part back.
+  it('stepsSince tells whether another step came after the baseline; ownStep keeps the moves apart', () => {
+    const s = new DocumentStore(createProject());
+    const base = s.historyMark();
+    const b = commands.addPrimitive(s, 'box', { offset: [500, 0, 0] });
+    expect(s.stepsSince(base)).toBe(1);
+    commands.setProjectName(s, 'Renamed');
+    expect(s.stepsSince(base)).toBe(2);
+    const t = s.project.nodes[b]!.transform;
+    commands.makeRoom(s, [{ id: b, transform: { ...t, position: [0, 0, 0] } }], undefined, { label: 'Place on the plate' });
+    expect(s.undoLabel()).toBe('Place on the plate');
+    s.undo(); // the placement only
+    expect(s.project.nodes[b]!.transform.position[0]).toBe(500);
+    expect(s.project.name).toBe('Renamed');
+    s.undo(); // the rename only: the part stays where it was added
+    expect(s.project.name).not.toBe('Renamed');
+    expect(s.project.nodes[b]).toBeDefined();
+  });
+
   it('refuses to move a locked part', () => {
     const s = new DocumentStore(createProject());
     const b = commands.addPrimitive(s, 'box');

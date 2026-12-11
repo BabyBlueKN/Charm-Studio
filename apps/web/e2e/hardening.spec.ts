@@ -169,3 +169,30 @@ test('a design that keeps timing out shows how to continue, and undo recovers wi
   // Errors logged while timing out are expected here.
   errors.length = 0;
 });
+
+test('an undo made while a timed-out design is being retried is evaluated, not lost (review 2026-12-11)', async ({ page }) => {
+  type K = { timedOutGeneration: number; running: boolean; pending: unknown; status: string; stallMs: number };
+  await page.getByTestId('add-box').click();
+  await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle());
+  await page.evaluate(() => (window as unknown as W).__webcad.kernel.stallForTest(4000, 1500));
+  await page.getByTestId('add-cylinder').click();
+  // Wait until the first deadline has passed and the retry of the slow design is running.
+  await page.waitForFunction(() => {
+    const k = (window as unknown as W).__webcad.kernel as unknown as K;
+    return k.timedOutGeneration >= 0 && k.running && k.pending === null && k.status === 'busy';
+  }, undefined, { timeout: 30_000 });
+  // The next worker is not slowed down; the undo arrives while the retry is still blocked.
+  await page.evaluate(() => {
+    ((window as unknown as W).__webcad.kernel as unknown as K).stallMs = 0;
+  });
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  const r = await page.evaluate(async () => {
+    const w = (window as unknown as W).__webcad;
+    const ok = await w.kernel.whenIdle();
+    return { ok, n: w.docStore.project.rootIds.length, vol: w.useApp.getState().results.get(w.docStore.project.rootIds[0]!)?.volume ?? null };
+  });
+  expect(r).toEqual({ ok: true, n: 1, vol: expect.closeTo(8000, 6) });
+  await expect(page.getByTestId('kernel-status')).not.toContainText('Undo the last change');
+  errors.length = 0;
+});

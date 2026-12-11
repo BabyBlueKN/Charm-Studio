@@ -67,6 +67,29 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
       expect(width((await b.loadAutosave())!.project)).toBe(22);
     });
 
+    // Regression (review 2026-12-11): New Project left the previous design's autosave scheduled.
+    it('clearAutosave drops a scheduled autosave and the snapshot: the old design is not recovered', async () => {
+      const name = dbName();
+      const a = open('A', name);
+      await a.beginSession();
+      await a.saveNow(projectWithBox(33));
+      a.scheduleAutosave(projectWithBox(34), 20);
+      await a.clearAutosave();
+      await new Promise((r) => setTimeout(r, 60)); // past the debounce
+      expect(await a.loadAutosave()).toBeNull();
+    });
+
+    it('cancelAutosave keeps the last snapshot but drops the scheduled one', async () => {
+      const name = dbName();
+      const a = open('A', name);
+      await a.beginSession();
+      await a.saveNow(projectWithBox(35));
+      a.scheduleAutosave(projectWithBox(36), 20);
+      a.cancelAutosave();
+      await new Promise((r) => setTimeout(r, 60));
+      expect(width((await a.loadAutosave())!.project)).toBe(35);
+    });
+
     it('a session is offered for recovery only after its tab is gone', async () => {
       const name = dbName();
       const c = open('C', name);

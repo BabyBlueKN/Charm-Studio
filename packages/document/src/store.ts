@@ -112,6 +112,18 @@ export class DocumentStore {
     return true;
   }
 
+  /** Opaque marker of the latest undo step (undefined while the history is empty). */
+  historyMark(): object | undefined {
+    return this.undoStack[this.undoStack.length - 1];
+  }
+
+  /** Undo steps recorded after `mark` (from historyMark); -1 if that step is no longer in the history. */
+  stepsSince(mark: object | undefined): number {
+    if (!mark) return this.undoStack.length;
+    const i = this.undoStack.indexOf(mark as HistoryEntry);
+    return i < 0 ? -1 : this.undoStack.length - 1 - i;
+  }
+
   /** End any open coalescing run (e.g. on pointer-up after a drag). */
   endCoalesce(): void {
     this.coalesceOpen = undefined;
