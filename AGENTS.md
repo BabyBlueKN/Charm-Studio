@@ -19,7 +19,7 @@ A professional, local-first, web-based CAD application for FDM 3D printing, with
 10. Respect module boundaries (see `docs/ARCHITECTURE.md` §3). `render` never imports kernel internals; `kernel` never imports React/Three.
 11. Every bug fix gets a regression test where practical. Test non-default parameters, not just defaults.
 12. Native project files are versioned; any schema change needs a migration + test.
-13. Commit each completed milestone separately. Update `CHANGELOG.md`. Do not push, merge, or open PRs without the owner's approval.
+13. Commit each completed milestone separately. Update `CHANGELOG.md`. Pushing, merging and opening PRs need no further approval from the owner (owner, 2026-12-11), once typecheck, lint and tests pass. Never force-push or rewrite history that is already pushed.
 14. Check licences before adding dependencies or bundling fonts; record them in `docs/FONT_LICENSES.md` / `THIRD_PARTY_LICENSES`.
 
 ## Geometry defaults (authoritative copy is packages/defaults; details in docs/GEOMETRY_SPECIFICATIONS.md)
