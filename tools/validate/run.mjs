@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -31,11 +32,11 @@ if (!existsSync(python)) {
 run(python, ['-I', '-m', 'pip', 'install', '-r', local('requirements.txt')]);
 run(process.execPath, [generator]);
 run(python, ['-I', local('validate.py'), local('out/manifest.json'), '--report', local('out/report.json')]);
-// Phase 5: the printer/filament catalog against the installed Bambu Studio's own profiles.
-run(python, ['-I', local('catalog.py'), fileURLToPath(new URL('../../packages/catalog/data/bambu.json', import.meta.url))]);
+const studio = process.env.BAMBU_STUDIO_DIR ?? 'C:/Program Files/Bambu Studio';
+// Use the same installed Studio for catalog and export validation.
+run(python, ['-I', local('catalog.py'), fileURLToPath(new URL('../../packages/catalog/data/bambu.json', import.meta.url)), '--studio', join(studio, 'resources')]);
 // Phase 7: Bambu Studio project export, loaded and sliced by the installed Bambu Studio, then the
 // files it saves compared with ours. Needs Bambu Studio; skipped (and reported) without it.
-const studio = process.env.BAMBU_STUDIO_DIR ?? 'C:/Program Files/Bambu Studio';
 if (existsSync(`${studio}/bambu-studio.exe`)) {
   run(process.execPath, ['--import', 'tsx', fileURLToPath(new URL('../bambu/check-export.ts', import.meta.url)), '--studio', studio]);
   run(python, ['-I', local('bambu_export.py'), fileURLToPath(new URL('../bambu/out/export.json', import.meta.url))]);

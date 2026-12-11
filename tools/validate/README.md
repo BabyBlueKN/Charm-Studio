@@ -13,6 +13,8 @@ On POSIX, replace `tools/validate/.venv/Scripts/python.exe` with `tools/validate
 
 Run `node tools/validate/run.mjs` to install the pinned dependencies, run the separate fixture generator, and validate `tools/validate/out/manifest.json`. The wrapper writes `tools/validate/out/report.json` and exits 1 if the generator is missing.
 
+Set `BAMBU_STUDIO_DIR` to the installation folder containing `bambu-studio.exe` to use that Studio installation for both catalog and slicer checks. The catalog check requires the profile version recorded in `packages/catalog/data/bambu.json` and reports the selected path and version if they differ.
+
 ## Manifest and results
 
 ```json

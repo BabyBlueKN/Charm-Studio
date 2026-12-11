@@ -68,16 +68,25 @@ def main() -> int:
     ap.add_argument("--studio", default="C:/Program Files/Bambu Studio/resources")
     a = ap.parse_args()
     studio = Path(a.studio)
-    if not (studio / "profiles" / "BBL.json").exists():
+    vendor_path = studio / "profiles" / "BBL.json"
+    if not vendor_path.exists():
         print(f"not_run    catalog check: Bambu Studio not found at {studio}")
         return 0
     cat = json.loads(Path(a.catalog).read_text(encoding="utf-8"))
+    vendor = json.loads(vendor_path.read_text(encoding="utf-8"))
+    expected_version = cat["source"]["profilesVersion"]
+    if vendor.get("version") != expected_version:
+        print(f"failed     catalog profile version: expected {expected_version}, found {vendor.get('version')} at {vendor_path}")
+        return 1
+    rules_path = studio / "info" / "multi_nozzle_rules.json"
+    if not rules_path.is_file():
+        print(f"failed     catalog nozzle rules: missing {rules_path}")
+        return 1
     bbl = studio / "profiles" / "BBL"
-    vendor = json.loads((studio / "profiles" / "BBL.json").read_text(encoding="utf-8"))
     machines = Profiles(bbl / "machine")
     filaments = Profiles(bbl / "filament")
 
-    check("profile version", cat["source"]["profilesVersion"] == vendor["version"], f"{cat['source']['profilesVersion']} vs {vendor['version']}")
+    check("profile version", True, expected_version)
 
     # ---- printers
     presets_by_model: dict[str, list[str]] = {}
@@ -86,7 +95,7 @@ def main() -> int:
             presets_by_model.setdefault(machines.get(n).get("printer_model", ""), []).append(n)
     listed = [m["name"] for m in vendor["machine_model_list"] if presets_by_model.get(m["name"])]
     check("printer list", sorted(p["name"] for p in cat["printers"]) == sorted(listed), f"{len(cat['printers'])} printers")
-    multi = json.loads((studio / "info" / "multi_nozzle_rules.json").read_text(encoding="utf-8"))["printer_models"]
+    multi = json.loads(rules_path.read_text(encoding="utf-8"))["printer_models"]
     for p in cat["printers"]:
         names = sorted(presets_by_model.get(p["name"], []))
         ok = sorted(q["name"] for q in p["presets"]) == names

@@ -9,6 +9,9 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 - Edits are kept in the picture's own pixels (`ContourOptions.edits`, `packages/contours/src/edits.ts`) and applied to the traced fields before tracing, so they stay in place when the size, threshold or smoothing change, and the artwork is resized from what remains (removing a stray mark makes the rest fill the longest side). Drawn edges are traced exactly where they were drawn (sub-pixel, not a pixel staircase). Removing a feature inside the footprint leaves the cutter outline alone; removing at the edge trims it. Traced artwork now reports `pixelOrigin`, so millimetres map back to pixels.
 - `contourDefaults.areaEditMarginPx` (1.5 px): a clicked piece or hole is grown by this much so its anti-aliased fringe goes with it.
 
+### Validation
+- The manufacturing validator uses the selected Bambu Studio installation for both catalog and slicer checks. It reports an incompatible profile version or missing nozzle rules directly.
+
 ### Known limitations
 - SVG imports have no area edits (their geometry is kept as drawn); edit the SVG itself.
 - A click picks a connected piece: where lines join (the teddy's bow tie touches its body outline), a click removes all of it. Use Undo and drag around the part instead.

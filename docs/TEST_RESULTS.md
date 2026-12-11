@@ -19,6 +19,12 @@ Owner request: exclude or include areas of a PNG after outline detection. Self-r
 | Playwright: import, cookie, smoke specs | 9 passed | pass |
 | Full Playwright suite, `npm run validate` | not run for this change (no export or solid code changed) | not run |
 
+## Bambu validation installation selection (2026-12-11, Codex)
+
+- Ran the validator self-test, including an alternate resource path, an incompatible profile version and matching profiles with a missing nozzle-rules file. The checks passed. The real installed profiles (02.09.00.74) were rejected with a diagnostic giving the expected version (02.09.00.89), installed version and resource path.
+- Baseline geometry validation passed 77 cases before the catalog stage. Running export validation separately on Bambu Studio 02.09.01.70 sliced all six fixtures. Archive comparison gave 78 passed and 6 failed. All six failures came from `filament_prime_volume` changing on Bambu Studio round-trip. Repeat catalog and slicer validation against the matching profile set before drawing conclusions about compatibility.
+- Codex started at `dbf7077` and worked on `codex/bambu-validation-path`. This entry’s containing commit adds installation selection and diagnostics only. Track compatible-installation verification through the issue. [Issue #3](https://github.com/BabyBlueKN/Claude-Web-CAD/issues/3)
+
 ## 1.1.7: second review fixes (2026-12-11)
 
 Findings from a second read-only Codex review, mostly of the 1.1.6 fixes; fixes and tests by Claude. Codex also checked, and found correct, the sparse solver's indexing and pivoting, the cutter cache inputs (`backingInputs`), the cached text and feature keys, the OCCT cleanup, and the batched export.

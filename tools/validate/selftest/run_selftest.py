@@ -38,9 +38,31 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+def check_catalog_installation(directory: Path) -> None:
+    resources = directory / "Studio resources"
+    profile = resources / "profiles" / "BBL.json"
+    profile.parent.mkdir(parents=True)
+    catalog = directory / "catalog.json"
+    catalog.write_text(json.dumps({"source": {"profilesVersion": "02.09.00.89"}}), encoding="utf-8")
+    command = [sys.executable, "-I", str(VALIDATOR.with_name("catalog.py")), str(catalog), "--studio", str(resources)]
+
+    profile.write_text(json.dumps({"version": "02.09.00.74"}), encoding="utf-8")
+    mismatch = subprocess.run(command, capture_output=True, encoding="utf-8")
+    require(mismatch.returncode == 1, mismatch.stderr)
+    require("expected 02.09.00.89, found 02.09.00.74" in mismatch.stdout, mismatch.stdout)
+    require(str(profile) in mismatch.stdout, mismatch.stdout)
+
+    profile.write_text(json.dumps({"version": "02.09.00.89"}), encoding="utf-8")
+    missing_rules = subprocess.run(command, capture_output=True, encoding="utf-8")
+    require(missing_rules.returncode == 1, missing_rules.stderr)
+    require("multi_nozzle_rules.json" in missing_rules.stdout, missing_rules.stdout)
+    require(not missing_rules.stderr, missing_rules.stderr)
+
+
 def main() -> None:
     with TemporaryDirectory(prefix="cad-validation-selftest-", dir=VALIDATOR.parent) as temp:
         directory = Path(temp)
+        check_catalog_installation(directory)
         write_cube(directory / "closed.stl")
         write_cube(directory / "open.stl", open_top=True)
         manifest = directory / "manifest.json"
