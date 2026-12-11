@@ -3,6 +3,13 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## Codex onboarding and artwork import stability (2026-12-11)
+
+- At intake (`dbf7077`), lint, typecheck, build and all 435 Vitest tests passed. GitHub CI recorded 43 browser passes, 2 skips and a timeout in the cutter-only / dough-stamp flow. The isolated scenario passed locally in Chrome 159 (7.8 s). The exact trigger of the Linux timeout remains unverified. [CI run 48861959938](https://github.com/BabyBlueKN/Claude-Web-CAD/actions/runs/48861959938)
+- Patched branch: lint, typecheck, all 435 Vitest tests and Vite build passed. Chrome 159 on Windows passed all 24 targeted cookie, import, project persistence and export tests, including rapid replacement of the PNG with the SVG and adding a picture stamp after disabling cutter and handle. The ordinary teddy cookie set took 1,645 ms from Add to publishing the parts in that run. The production CSP smoke test also passed in Chrome.
+- Independent validation with Python, trimesh and FreeCAD passed all 77 geometry and contour fixture cases. The combined manufacturing validator stopped in the catalog stage. Installed Bambu Studio 02.09.01.70 has profile data 02.09.00.74 and lacks `resources/info/multi_nozzle_rules.json`. The bundled catalog identifies profile data 02.09.00.89, so this installation cannot verify a catalog match.
+- The approved R21 references and physical print evidence remain outstanding.
+
 ## 1.1.8: area edits after outline detection (2026-12-11)
 
 Owner request: exclude or include areas of a PNG after outline detection. Self-review only; no independent review yet.

@@ -46,6 +46,7 @@ A professional, local-first, web-based CAD application for FDM 3D printing, with
 Bambu Lab A1 with 0.2 mm nozzle; Bambu Lab X2D with 0.2 mm main + 0.4 mm auxiliary. Mixed nozzle diameters in one print are **not** supported by Bambu Studio 02.09 (verify again before relying on it). Bambu Studio 02.09.02.65 is installed on the dev machine at `C:\Program Files\Bambu Studio` for real load/slice validation.
 
 ## Workflow
+- Use the [shared task workflow](docs/TASKS.md) to claim work and the [handoff log](docs/HANDOFF.md) to record outcomes. Check both alongside open PRs before choosing a task. Use one branch per task and separate worktrees when another agent is active on the same machine. Leave integration to the maintainer or reviewer unless the owner explicitly authorizes merging that PR.
 - Install: `npm install`. Dev: `npm run dev`. Tests: `npm test` (unit + geometry), `npm run test:e2e` (Playwright), `npm run validate` (independent Python checks on exported files). Typecheck: `npm run typecheck`. Lint: `npm run lint`.
 - Phase gate (docs/ROADMAP.md): implement → automated tests → independent validation → measured performance → docs updated → limitations documented → commit.
 - Separate implementation from review. Self-review is not independent verification; say which it was.

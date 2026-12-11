@@ -40,7 +40,12 @@ async function open(page: Page, file: string) {
 }
 
 test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes an exact solid', async ({ page }) => {
-  await open(page, 'teddy-bear.svg');
+  await page.getByTestId('import-artwork').click();
+  const picker = page.getByTestId('import-file');
+  await picker.setInputFiles(fixture('teddy-bear.png'));
+  await picker.setInputFiles(fixture('teddy-bear.svg'));
+  // A replaced PNG must never overwrite the SVG preview or the geometry added below.
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   // The default minimum width is 0.5 mm since 1.1.4: the teddy's 0.53 mm strokes pass, nothing grows.
   await page.getByText('More options').click(); // "Use" and the printability fields are under More options since 1.1.1
   await expect(page.getByTestId('import-min-width')).toHaveValue('0.5');

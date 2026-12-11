@@ -31,6 +31,8 @@ Each phase ships a working build, automated tests, measured results, and updated
 
 ## Planned after 1.0
 
+Restore a green browser CI baseline and establish the shared handoff first. Track ownership through [GitHub Issues](TASKS.md) and consult the [repository audit](REPOSITORY_AUDIT.md) for release evidence and blocked manufacturing work.
+
 | Feature | Notes |
 |---|---|
 | Import of existing CAD files | Requested by the owner for a future release (2026-12-10). STEP as exact B-rep solids (editable with booleans and features); STL and 3MF as meshes (place and print, no exact editing). |

@@ -223,8 +223,11 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-dough-stamp').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('import-with-cutter').uncheck();
   await page.getByTestId('import-with-handle').uncheck();
+  // These choices only change which parts are added. The traced artwork remains ready to use.
+  expect(await page.getByTestId('import-add').isEnabled()).toBe(true);
   await page.getByTestId('import-add').click();
   after = await parts(page);
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'stamp']);

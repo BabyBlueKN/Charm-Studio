@@ -21,7 +21,7 @@ type Use = 'detail' | 'silhouette';
 /** What the artwork becomes: a cookie set (stamp + cutter + handle) or a plain extruded outline. */
 type Create = 'deboss' | 'emboss' | 'outline';
 
-interface Settings {
+interface TraceSettings {
   background: ContourOptions['background'];
   autoThreshold: boolean;
   threshold: number;
@@ -36,6 +36,9 @@ interface Settings {
   minGapMm: number;
   autoThicken: boolean;
   extraOutlineMm: number;
+}
+
+interface OutputSettings {
   extrudeMm: number;
   use: Use;
   create: Create;
@@ -43,7 +46,7 @@ interface Settings {
   withHandle: boolean;
 }
 
-function initialSettings(): Settings {
+function initialTraceSettings(): TraceSettings {
   const d = contourDefaults;
   return {
     background: 'auto',
@@ -60,15 +63,18 @@ function initialSettings(): Settings {
     minGapMm: d.minGapMm,
     autoThicken: true,
     extraOutlineMm: 0,
-    extrudeMm: stampDefaults.debossing.detailHeightMm,
-    use: 'detail',
-    create: 'deboss',
-    withCutter: true,
-    withHandle: true,
   };
 }
 
-function toOptions(s: Settings): ContourOptions {
+const defaultOutput: OutputSettings = {
+  extrudeMm: stampDefaults.debossing.detailHeightMm,
+  use: 'detail',
+  create: 'deboss',
+  withCutter: true,
+  withHandle: true,
+};
+
+function toOptions(s: TraceSettings): ContourOptions {
   const d = contourDefaults;
   return {
     background: s.background,
@@ -265,17 +271,13 @@ export function ImportArtworkDialog() {
 }
 
 function ImportArtworkBody() {
-  // The worker lives exactly as long as the dialog's effect (StrictMode mounts effects twice).
-  const [client, setClient] = useState<ContourClient | null>(null);
-  useEffect(() => {
-    const c = new ContourClient();
-    setClient(c);
-    return () => c.dispose();
-  }, []);
   const [file, setFile] = useState<File | null>(null);
-  const [loaded, setLoaded] = useState<LoadedFile | null>(null);
+  const [source, setSource] = useState<{ client: ContourClient; loaded: LoadedFile } | null>(null);
+  const loaded = source?.loaded;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [s, setS] = useState<Settings>(initialSettings);
+  const [trace, setTrace] = useState(initialTraceSettings);
+  const [output, setOutput] = useState(defaultOutput);
+  const s = { ...trace, ...output };
   const [result, setResult] = useState<ProcessResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -287,57 +289,73 @@ function ImportArtworkBody() {
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const close = () => useApp.setState({ importOpen: false });
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
+  const set = <K extends keyof TraceSettings>(k: K, v: TraceSettings[K]) => setTrace((o) => ({ ...o, [k]: v }));
+  const setPart = <K extends keyof OutputSettings>(k: K, v: OutputSettings[K]) => setOutput((o) => ({ ...o, [k]: v }));
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
-  const choose = async (f: File) => {
+  const choose = (f: File) => {
     setError(null);
     setResult(null);
-    setLoaded(null);
+    setSource(null);
+    setBusy(false);
     setFile(f);
     setEdits([]);
     setTool(null);
     setHint(null);
     setImage(null);
     setPreviewUrl(URL.createObjectURL(f));
-    if (!client) return;
-    try {
-      setLoaded(await client.load(f));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
   };
+
+  useEffect(() => {
+    if (!file) return;
+    const client = new ContourClient();
+    let active = true;
+    client.load(file).then((loaded) => {
+      if (active) setSource({ client, loaded });
+    }).catch((e: unknown) => {
+      if (active) setError(e instanceof Error ? e.message : String(e));
+    });
+    return () => {
+      active = false;
+      client.dispose();
+    };
+  }, [file]);
 
   // Re-process (debounced) whenever the file or a setting changes; stale results are dropped.
   useEffect(() => {
-    if (!loaded || !client) return;
+    if (!source) return;
+    let active = true;
     setBusy(true);
     const timer = setTimeout(() => {
-      client
-        .process({ ...toOptions(s), edits }, {
-          minFeatureWidthMm: s.minFeatureWidthMm,
-          minGapMm: s.minGapMm,
-          autoThicken: s.autoThicken,
-          extraOutlineMm: s.extraOutlineMm,
+      source.client
+        .process({ ...toOptions(trace), edits }, {
+          minFeatureWidthMm: trace.minFeatureWidthMm,
+          minGapMm: trace.minGapMm,
+          autoThicken: trace.autoThicken,
+          extraOutlineMm: trace.extraOutlineMm,
           stepMm: contourDefaults.thickenStepMm,
         })
         .then((r) => {
-          if (!r) return;
+          if (!active || !r) return;
           setResult(r);
           setError(null);
           setBusy(false);
         })
         .catch((e: unknown) => {
+          if (!active) return;
           setResult(null);
           setError(e instanceof Error ? e.message : String(e));
           setBusy(false);
         });
     }, 200);
-    return () => clearTimeout(timer);
-  }, [client, loaded, s, edits]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [source, trace, edits]);
 
   // The original picture, for drawing faintly behind the outline while editing areas.
   const isPng = loaded?.kind === 'png';
@@ -375,10 +393,10 @@ function ImportArtworkBody() {
   })();
 
   const add = async () => {
-    if (!result || !file || !regions.length) return;
+    if (!result || !file || !loaded || busy || blocking || !regions.length) return;
     try {
       const name = file.name.replace(/\.[^.]+$/, '') || 'Artwork';
-      const source = { kind: loaded!.kind, fileName: file.name.slice(0, 260) };
+      const source = { kind: loaded.kind, fileName: file.name.slice(0, 260) };
       if (s.create !== 'outline') {
         const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, handle: s.withHandle, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
@@ -426,7 +444,7 @@ function ImportArtworkBody() {
         onDrop={(e) => {
           e.preventDefault();
           const f = e.dataTransfer.files[0];
-          if (f) void choose(f);
+          if (f) choose(f);
         }}
       >
         <div className="modal-head">
@@ -444,7 +462,7 @@ function ImportArtworkBody() {
             data-testid="import-file"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) void choose(f);
+              if (f) choose(f);
               e.target.value = '';
             }}
           />
@@ -532,7 +550,7 @@ function ImportArtworkBody() {
                         <div key={k} className="alt">
                           <span>{a.message}</span>
                           {a.code === 'enlarge' && a.longestMm != null && (
-                            <button type="button" className="btn" onClick={() => setS((o) => ({ ...o, keepAspect: true, longestMm: Math.ceil(a.longestMm! * 10) / 10 }))}>
+                            <button type="button" className="btn" onClick={() => setTrace((o) => ({ ...o, keepAspect: true, longestMm: Math.ceil(a.longestMm! * 10) / 10 }))}>
                               Use {fmt(Math.ceil(a.longestMm * 10) / 10)} mm
                             </button>
                           )}
@@ -554,14 +572,14 @@ function ImportArtworkBody() {
                 <legend>Create</legend>
                 <label className="field">
                   <span className="field-label">Make</span>
-                  <select value={s.create} onChange={(e) => set('create', e.target.value as Create)} data-testid="import-create">
+                  <select value={s.create} onChange={(e) => setPart('create', e.target.value as Create)} data-testid="import-create">
                     <option value="deboss">Cookie set: debossing stamp</option>
                     <option value="emboss">Cookie set: embossing stamp</option>
                     <option value="outline">Flat outline (extrusion)</option>
                   </select>
                 </label>
                 {s.create === 'outline' ? (
-                  <NumberField label="Extrude" value={s.extrudeMm} unit="mm" min={0.1} max={1000} step={0.5} testId="import-extrude" onCommit={(v) => set('extrudeMm', v)} />
+                  <NumberField label="Extrude" value={s.extrudeMm} unit="mm" min={0.1} max={1000} step={0.5} testId="import-extrude" onCommit={(v) => setPart('extrudeMm', v)} />
                 ) : (
                   <p className="hint">
                     {s.create === 'deboss'
@@ -572,8 +590,8 @@ function ImportArtworkBody() {
                 )}
                 {s.create !== 'outline' && (
                   <>
-                    <label className="check"><input type="checkbox" checked={s.withCutter} onChange={(e) => set('withCutter', e.target.checked)} data-testid="import-with-cutter" /> Include cutter</label>
-                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle</label>
+                    <label className="check"><input type="checkbox" checked={s.withCutter} onChange={(e) => setPart('withCutter', e.target.checked)} data-testid="import-with-cutter" /> Include cutter</label>
+                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => setPart('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle</label>
                   </>
                 )}
               </fieldset>
@@ -596,7 +614,7 @@ function ImportArtworkBody() {
                   <legend>Image</legend>
                   <label className="field">
                     <span className="field-label">Background</span>
-                    <select value={s.background} onChange={(e) => set('background', e.target.value as Settings['background'])} data-testid="import-background">
+                    <select value={s.background} onChange={(e) => set('background', e.target.value as TraceSettings['background'])} data-testid="import-background">
                       <option value="auto">Automatic</option>
                       <option value="alpha">Transparent pixels</option>
                       <option value="colour">Border colour</option>
@@ -629,7 +647,7 @@ function ImportArtworkBody() {
                 <NumberField label="Ignore specks under" value={s.noiseAreaMm2} unit="mm²" min={0} max={100} step={0.05} onCommit={(v) => set('noiseAreaMm2', v)} />
                 <label className="field">
                   <span className="field-label">Use</span>
-                  <select value={s.use} onChange={(e) => set('use', e.target.value as Use)} data-testid="import-use">
+                  <select value={s.use} onChange={(e) => setPart('use', e.target.value as Use)} data-testid="import-use">
                     <option value="detail">Artwork lines and shapes</option>
                     <option value="silhouette">Outer silhouette only</option>
                   </select>
