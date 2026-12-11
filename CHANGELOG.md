@@ -2,7 +2,12 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
-## [Unreleased] 1.1.4
+## [Unreleased] 1.1.5
+
+### Changed
+- Stamps build about a third faster, with exactly the same geometry. A teddy cookie set (stamp, cutter, handle) evaluates in 0.82–0.90 s instead of 1.23–1.37 s, and a "Happy Birthday Emma" set in Bút Lụa in 1.36–1.61 s instead of 1.92–2.08 s (Node, best of 5, nothing cached).
+  - Drafting: the check for wall feet that cross each other, run on every fillet level of every repair round, keeps its points in flat number arrays and a sorted grid. Before, it built text keys such as `0:153` for every crossing and a map of arrays for every grid. The flare clamp's grid uses number keys too. The same pairs are tested with the same arithmetic, so the same points are repaired.
+  - Handle recess placement: the two search filters (where the recess could go, where it surely fits) are shrunk from a simplified copy of the backing instead of the backing itself, which has thousands of points for script text. The copy is joined with the backing for the first filter and intersected with it for the second, so the first can only grow and the second only shrink. The search still walks the same positions in the same order and picks the same pose; it may run the exact fit test at a few more positions on the way.
 
 ### Changed
 - The minimum raised top width is 0.5 mm by default (was 1.0), by the owner's decision. Thin lines in pictures and text keep their drawn width down to 0.5 mm instead of being thickened to 1 mm; the 3° taper and the root fillet widen them below the top (a 0.5 mm top is 0.81 mm wide at the foot of a 3 mm wall, about 1.95 mm with the 0.6 mm fillet where there is room). It stays adjustable: Minimum width in the import dialog, Minimum stroke for text. Text projects saved earlier keep their own minimum. Embossing engraving floors keep their 1.0 mm minimum.

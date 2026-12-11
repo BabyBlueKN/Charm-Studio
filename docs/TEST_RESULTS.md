@@ -3,6 +3,32 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1.5: faster stamp building, same geometry (2026-12-11)
+
+| Check | Result |
+|---|---|
+| typecheck, lint | clean |
+| `npm test` | 40 files, 387 tests pass; new `contours/test/recess.test.ts` (6 tests): recess placement equals the pre-1.1.5 full-outline search on the heart, gingerbread, star and three outlines with a 0.15 mm wobble (thousands of points), with the V3 socket and a 22 × 12 mm recess with 1.5 mm margin; poses found at 0°, 45° and 75°, and no pose on a star too small for the recess |
+| Identical output | Stamp (`debossStamp`) and cutter (`silhouetteCutter`) results hashed (SHA-256 of every face, issue, size, recess pose and measurement) before and after, 24 cases: teddy SVG thickened (defaults, emboss, 3° draft, no fillet, no recess, mirror off), teddy SVG raw and teddy PNG (defaults, emboss), "Happy Birthday Emma" in Bút Lụa (all six variants), "Bánh quy", heart, gingerbread, star (defaults, emboss). 24 of 24 identical |
+| `npm run build` | builds |
+| Playwright import, cookie, text (Edge) | 9 passed. `cookie.spec` logged "cookie set build 1610 ms" for the teddy set until all results are shown (dev build; the old code was not measured in the browser this session) |
+| `npm run validate` | Not run: the exported geometry is bit-identical to 1.1.4 in the 24 cases above |
+
+### Performance (Node 26, this machine, nothing cached, best of 5; old and new run alternately three times)
+| Measure | 1.1.4 | 1.1.5 |
+|---|---|---|
+| Evaluate a teddy cookie set (stamp, cutter, handle) | 1234–1370 ms | 823–900 ms |
+| Evaluate a "Happy Birthday Emma" set (Bút Lụa) | 1920–2077 ms | 1356–1606 ms |
+| `debossStamp` alone, backing cached: teddy / name (best of 7) | 471–688 / 505–723 ms | 312–395 / 334–340 ms |
+
+The machine was noisy (the same code varied by up to 50 % between runs), so only ranges over alternating runs are given. Profile before the change (teddy stamp): the crossing check in drafting took about half the time; for the name, shrinking the backing for the recess search took about two thirds.
+
+Self-review only; no print.
+
+### Known limitations
+- The earlier note "rebuilding a teddy set takes about 6 s" (Cookie Cutter Studio phase) predates 1.1.1, which builds exact solids only when needed; the numbers above are the current ones.
+- Still no incremental rebuild: any stamp edit rebuilds its cutter.
+
 ## 1.1.4b: 5° debossing draft (2026-12-10)
 
 | Check | Result |

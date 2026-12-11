@@ -149,6 +149,9 @@ export function recessRing(pose: RecessPose, w: number, l: number): Ring {
   return [[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l / 2], [-w / 2, l / 2]].map(([x, y]) => [pose.center[0] + x! * c - y! * s, pose.center[1] + x! * s + y! * c] as Vec2);
 }
 
+/** How far the recess search's stand-in outline may stray from the backing (mm); only affects speed. */
+const RECESS_FILTER_SIMPLIFY_MM = 0.05;
+
 /**
  * Handle recess pose (§6): start from the blend of the contact centroid and the backing centroid
  * and search outward (and over rotations 0–75°) for the nearest pose where the recess plus margin
@@ -167,9 +170,17 @@ export function placeRecess(backing: Region[], contact: Region[], spec: RecessSp
   const W = spec.widthMm + 2 * spec.marginMm, L = spec.lengthMm + 2 * spec.marginMm;
   // Coarse arcs are fine here: the slack covers their deviation, and the exact test decides.
   const arc = 0.05, slack = arc + 0.01;
-  const possible = offset(backing, -(Math.min(W, L) / 2 - slack), arc);
+  // The two filters shrink a few-point stand-in for the backing instead of the backing itself (1.1.5:
+  // a script name's backing has thousands of points, and shrinking it twice took two thirds of the
+  // stamp's time). `outer` always contains the backing and `inner` always lies inside it, whatever
+  // the simplification did, so `possible` can only grow and `certain` only shrink: no pose that fits
+  // is skipped, no pose that does not fit is accepted, and the search returns the same pose.
+  const coarse = simplify(backing, RECESS_FILTER_SIMPLIFY_MM);
+  const outer = union(offset(coarse, 2 * RECESS_FILTER_SIMPLIFY_MM, arc), backing);
+  const inner = intersection(offset(coarse, -2 * RECESS_FILTER_SIMPLIFY_MM, arc), backing);
+  const possible = offset(outer, -(Math.min(W, L) / 2 - slack), arc);
   if (!possible.length) return null;
-  const certain = offset(backing, -(Math.hypot(W, L) / 2 + slack), arc);
+  const certain = offset(inner, -(Math.hypot(W, L) / 2 + slack), arc);
   const inside = (rs: Region[], c: Vec2) => rs.some((g) => pointInRing(c, g.outer) && !g.holes.some((h) => pointInRing(c, h)));
   // Only rings that can reach the possible area are searched.
   const pb = bounds(possible)!;

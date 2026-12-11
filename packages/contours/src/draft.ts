@@ -121,14 +121,20 @@ const normal = (a: Vec2, b: Vec2): Vec2 => {
 
 /** Segment index for ray casting and nearest-distance queries. */
 class SegmentGrid {
-  private cells = new Map<string, number[]>();
+  /** Cell (x, y) is keyed (x + 2^20) · 2^21 + (y + 2^20): exact in a double for |x|, |y| < 2^20 cells. */
+  private cells = new Map<number, number[]>();
+  /** Per-segment query stamp: a segment in several cells is visited once per query. */
+  private seen: Uint32Array;
+  private query = 0;
+  private static key = (x: number, y: number) => (x + 1048576) * 2097152 + (y + 1048576);
   constructor(private segs: [Vec2, Vec2][], private cell: number, private owner: number[]) {
+    this.seen = new Uint32Array(segs.length);
     segs.forEach(([p, q], i) => {
       const x0 = Math.floor(Math.min(p[0], q[0]) / cell), x1 = Math.floor(Math.max(p[0], q[0]) / cell);
       const y0 = Math.floor(Math.min(p[1], q[1]) / cell), y1 = Math.floor(Math.max(p[1], q[1]) / cell);
       for (let x = x0; x <= x1; x++)
         for (let y = y0; y <= y1; y++) {
-          const k = `${x},${y}`;
+          const k = SegmentGrid.key(x, y);
           let c = this.cells.get(k);
           if (!c) this.cells.set(k, (c = []));
           c.push(i);
@@ -136,14 +142,21 @@ class SegmentGrid {
     });
   }
   private around(x0: number, y0: number, x1: number, y1: number, f: (i: number) => void): void {
-    const seen = new Set<number>();
+    if (++this.query === 0xffffffff) {
+      this.seen.fill(0);
+      this.query = 1;
+    }
+    const q = this.query;
     for (let x = Math.floor(x0 / this.cell); x <= Math.floor(x1 / this.cell); x++)
-      for (let y = Math.floor(y0 / this.cell); y <= Math.floor(y1 / this.cell); y++)
-        for (const i of this.cells.get(`${x},${y}`) ?? []) {
-          if (seen.has(i)) continue;
-          seen.add(i);
+      for (let y = Math.floor(y0 / this.cell); y <= Math.floor(y1 / this.cell); y++) {
+        const c = this.cells.get(SegmentGrid.key(x, y));
+        if (!c) continue;
+        for (const i of c) {
+          if (this.seen[i] === q) continue;
+          this.seen[i] = q;
           f(i);
         }
+      }
   }
   /** Distance along unit direction d from o to the first segment of `self` hit, up to maxT. */
   castOwn(o: Vec2, d: Vec2, maxT: number, self: number): number {
@@ -253,64 +266,102 @@ function smoothFlare(pts: RingPoint[], slope: number): void {
 
 /** Points (`ring:index`) whose outgoing segments cross or touch another segment of the rings. */
 export function crossingPoints(rings: Vec2[][]): Set<string> {
-  // Flat arrays and a numeric uniform grid sized from the mean segment length; each pair is tested
-  // once (in the cell holding the lower-left corner of the two boxes' overlap), after a box test.
-  let n = 0;
-  for (const r of rings) n += r.length;
-  const px = new Float64Array(n), py = new Float64Array(n), qx = new Float64Array(n), qy = new Float64Array(n);
-  const ringOf = new Int32Array(n), idxOf = new Int32Array(n);
-  let k = 0, sumLen = 0;
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  rings.forEach((ring, r) => {
-    for (let i = 0; i < ring.length; i++, k++) {
-      const p = ring[i]!, q = ring[(i + 1) % ring.length]!;
-      px[k] = p[0]; py[k] = p[1]; qx[k] = q[0]; qy[k] = q[1];
-      ringOf[k] = r; idxOf[k] = i;
-      sumLen += Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]);
-      if (p[0] < minX) minX = p[0];
-      if (p[0] > maxX) maxX = p[0];
-      if (p[1] < minY) minY = p[1];
-      if (p[1] > maxY) maxY = p[1];
+  const flat = flatRings(rings.map((r) => r.length));
+  let k = 0;
+  for (const ring of rings)
+    for (const p of ring) {
+      flat.xs[k] = p[0];
+      flat.ys[k++] = p[1];
     }
-  });
+  const flags = new Uint8Array(k);
+  markCrossings(flat, flags);
   const bad = new Set<string>();
-  if (n < 2) return bad;
+  for (let r = 0; r < rings.length; r++)
+    for (let i = flat.ringStart[r]!; i < flat.ringStart[r + 1]!; i++) if (flags[i]) bad.add(`${r}:${i - flat.ringStart[r]!}`);
+  return bad;
+}
+
+/** Closed rings stored end to end: point k belongs to the ring r with ringStart[r] <= k < ringStart[r + 1]. */
+interface FlatRings {
+  xs: Float64Array;
+  ys: Float64Array;
+  ringStart: Int32Array;
+  /** Ring of each point. */
+  ringOf: Int32Array;
+}
+
+function flatRings(lengths: number[]): FlatRings {
+  const ringStart = new Int32Array(lengths.length + 1);
+  for (let r = 0; r < lengths.length; r++) ringStart[r + 1] = ringStart[r]! + lengths[r]!;
+  const n = ringStart[lengths.length]!;
+  const ringOf = new Int32Array(n);
+  for (let r = 0; r < lengths.length; r++) ringOf.fill(r, ringStart[r]!, ringStart[r + 1]!);
+  return { xs: new Float64Array(n), ys: new Float64Array(n), ringStart, ringOf };
+}
+
+/**
+ * Sets `flags[k]` for every point k whose outgoing segment (k to the next point of its ring) crosses
+ * or touches another segment, and for that segment's end point. Flags already set stay set, so
+ * several calls accumulate. Same tests as before 1.1.5; only the bookkeeping is numeric: flat
+ * arrays, and a uniform grid sized from the mean segment length whose (cell, segment) entries are
+ * sorted instead of kept in a map of arrays. Each pair is tested once (in the cell holding the
+ * lower-left corner of the two boxes' overlap), after a box test.
+ */
+function markCrossings(f: FlatRings, flags: Uint8Array): void {
+  const { xs, ys, ringStart, ringOf } = f;
+  const n = xs.length;
+  if (n < 2) return;
+  const next = (s: number) => (s + 1 < ringStart[ringOf[s]! + 1]! ? s + 1 : ringStart[ringOf[s]!]!);
+  const px = xs, py = ys, qx = new Float64Array(n), qy = new Float64Array(n);
+  let sumLen = 0;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let s = 0; s < n; s++) {
+    const q = next(s);
+    qx[s] = xs[q]!;
+    qy[s] = ys[q]!;
+    sumLen += Math.abs(qx[s]! - px[s]!) + Math.abs(qy[s]! - py[s]!);
+    if (px[s]! < minX) minX = px[s]!;
+    if (px[s]! > maxX) maxX = px[s]!;
+    if (py[s]! < minY) minY = py[s]!;
+    if (py[s]! > maxY) maxY = py[s]!;
+  }
   const extent = Math.max(maxX - minX, maxY - minY, 1e-9);
   // About two mean segments per cell, but no finer than extent / 4096 (bounded cell count per segment).
   const cell = Math.max((2 * sumLen) / n, extent / 4096, 1e-9);
   const cols = Math.floor((maxX - minX) / cell) + 1;
-  const grid = new Map<number, number[]>();
   const cx = (x: number) => Math.floor((x - minX) / cell), cy = (y: number) => Math.floor((y - minY) / cell);
+  // (cell key, segment) pairs as key · n + segment, sorted: runs of one key are that cell's segments.
+  let entries = 0;
+  for (let s = 0; s < n; s++) entries += (cx(Math.max(px[s]!, qx[s]!)) - cx(Math.min(px[s]!, qx[s]!)) + 1) * (cy(Math.max(py[s]!, qy[s]!)) - cy(Math.min(py[s]!, qy[s]!)) + 1);
+  const cellSeg = new Float64Array(entries);
+  let e = 0;
   for (let s = 0; s < n; s++) {
     const x0 = cx(Math.min(px[s]!, qx[s]!)), x1 = cx(Math.max(px[s]!, qx[s]!));
     const y0 = cy(Math.min(py[s]!, qy[s]!)), y1 = cy(Math.max(py[s]!, qy[s]!));
-    for (let x = x0; x <= x1; x++)
-      for (let y = y0; y <= y1; y++) {
-        const key = y * cols + x;
-        let c = grid.get(key);
-        if (!c) grid.set(key, (c = []));
-        c.push(s);
-      }
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cellSeg[e++] = (y * cols + x) * n + s;
   }
+  cellSeg.sort();
   const mark = (s: number) => {
-    const r = ringOf[s]!, len = rings[r]!.length;
-    bad.add(`${r}:${idxOf[s]}`);
-    bad.add(`${r}:${(idxOf[s]! + 1) % len}`);
+    flags[s] = 1;
+    flags[next(s)] = 1;
   };
-  for (const [key, c] of grid) {
+  for (let start = 0; start < entries; ) {
+    const key = Math.floor(cellSeg[start]! / n);
+    let end = start + 1;
+    while (end < entries && Math.floor(cellSeg[end]! / n) === key) end++;
     const kx = key % cols, ky = (key - kx) / cols;
-    for (let x = 0; x < c.length; x++) {
-      const a = c[x]!;
+    for (let x = start; x < end; x++) {
+      const a = cellSeg[x]! - key * n;
       const ax0 = Math.min(px[a]!, qx[a]!), ax1 = Math.max(px[a]!, qx[a]!), ay0 = Math.min(py[a]!, qy[a]!), ay1 = Math.max(py[a]!, qy[a]!);
-      for (let y = x + 1; y < c.length; y++) {
-        const b = c[y]!;
+      for (let y = x + 1; y < end; y++) {
+        const b = cellSeg[y]! - key * n;
         const bx0 = Math.min(px[b]!, qx[b]!), bx1 = Math.max(px[b]!, qx[b]!), by0 = Math.min(py[b]!, qy[b]!), by1 = Math.max(py[b]!, qy[b]!);
         if (ax0 > bx1 + 1e-12 || bx0 > ax1 + 1e-12 || ay0 > by1 + 1e-12 || by0 > ay1 + 1e-12) continue;
         // Test the pair only in the cell holding the lower-left corner of the boxes' overlap.
         if (cx(Math.max(ax0, bx0)) !== kx || cy(Math.max(ay0, by0)) !== ky) continue;
         if (ringOf[a] === ringOf[b]) {
-          const len = rings[ringOf[a]!]!.length, ia = idxOf[a]!, ib = idxOf[b]!;
-          if (ia === ib || (ia + 1) % len === ib || (ib + 1) % len === ia) continue;
+          // Neighbouring segments of one ring share a point: not a crossing.
+          if (next(a) === b || next(b) === a) continue;
         }
         const d1x = qx[a]! - px[a]!, d1y = qy[a]! - py[a]!, d2x = qx[b]! - px[b]!, d2y = qy[b]! - py[b]!;
         const den = d1x * d2y - d1y * d2x;
@@ -328,8 +379,8 @@ export function crossingPoints(rings: Vec2[][]): Set<string> {
         }
       }
     }
+    start = end;
   }
-  return bad;
 }
 
 /**
@@ -383,14 +434,27 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
   // thickened picture spent all 40 rounds here, 6 s per region). After 8 halvings (1/256 of the
   // flare) a point that still crosses gets no flare at all.
   let repairRounds = 0;
+  // Every ring point of every loop, end to end (the same order as `built`), reused by every round.
+  const all = built.flatMap(({ pts }) => pts);
+  const flat = flatRings(built.map(({ pts }) => pts.length));
+  const bad = new Uint8Array(all.length);
   for (let round = 0; round < 40; round++) {
     repairRounds = round + 1;
-    const bad = new Set<string>();
-    for (const l of levels.slice(1)) for (const k of crossingPoints(built.map(({ pts }) => pts.map((p) => pos(p, l.s))))) bad.add(k);
+    bad.fill(0);
+    for (let li = 1; li < levels.length; li++) {
+      const s = levels[li]!.s;
+      for (let k = 0; k < all.length; k++) {
+        const p = all[k]!, m = Math.min(s, p.sMax);
+        // The same arithmetic as pos(p, s).
+        flat.xs[k] = p.o[0] + p.w[0] * m;
+        flat.ys[k] = p.o[1] + p.w[1] * m;
+      }
+      markCrossings(flat, bad);
+    }
     let changed = false;
-    for (const k of bad) {
-      const [r, i] = k.split(':').map(Number) as [number, number];
-      const p = built[r]!.pts[i]!;
+    for (let k = 0; k < all.length; k++) {
+      if (!bad[k]) continue;
+      const p = all[k]!;
       if (p.sMax <= 0) continue;
       p.sMax = round >= 8 ? 0 : Math.min(p.sMax, sMax) / 2;
       changed = true;
