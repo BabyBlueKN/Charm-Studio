@@ -6,6 +6,7 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 ### Changed
 - The minimum raised top width is 0.5 mm by default (was 1.0), by the owner's decision. Thin lines in pictures and text keep their drawn width down to 0.5 mm instead of being thickened to 1 mm; the 3° taper and the root fillet widen them below the top (a 0.5 mm top is 0.81 mm wide at the foot of a 3 mm wall, about 1.95 mm with the 0.6 mm fillet where there is room). It stays adjustable: Minimum width in the import dialog, Minimum stroke for text. Text projects saved earlier keep their own minimum. Embossing engraving floors keep their 1.0 mm minimum.
+- Raised details are tapered 5° per side by default (was 3°), by the owner's decision, so a 0.5 mm top is at least 1.0 mm wide at the foot of a 3 mm wall (1.02 mm), for stronger thin details and easier release and cleaning. The root fillet still adapts to each spot: up to 0.6 mm, less where neighbours leave less room. Switching a stamp to embossing takes 3° (engraving walls) when the draft was untouched, and back to 5°. Stamps saved earlier keep their own draft. The validation strip is now checked at 5° (foot 1.52496 mm for its 1 mm top).
 
 ## [Unreleased] 1.1.3
 

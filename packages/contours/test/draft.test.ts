@@ -100,3 +100,17 @@ describe('drafting artwork whose outline touches itself', () => {
     expect(worst).toBeLessThan(0.05);
   });
 });
+
+describe('1.1.4 default draft (5°, owner decision)', () => {
+  it('a 0.5 mm top over 3 mm reaches at least 1.0 mm at the wall foot; embossing keeps 3°', async () => {
+    const { stampDefaults } = await import('@webcad/defaults');
+    const d = stampDefaults.debossing;
+    expect(d.draftDeg).toBe(5);
+    expect(stampDefaults.embossing.draftDeg).toBe(3);
+    // No fillet: the last level is the wall foot, one side's outward offset.
+    const p = draftProfile(d.detailHeightMm, d.draftDeg, 0);
+    const foot = d.minTopWidthMm + 2 * p.at(-1)!.s;
+    expect(foot).toBeCloseTo(0.5 + 6 * Math.tan((5 * Math.PI) / 180), 9); // 1.02496 mm
+    expect(foot).toBeGreaterThanOrEqual(1.0);
+  });
+});

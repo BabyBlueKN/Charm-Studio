@@ -3,6 +3,19 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1.4b: 5° debossing draft (2026-12-10)
+
+| Check | Result |
+|---|---|
+| typecheck, lint | clean |
+| `npm test` | 39 files, 381 tests pass (new: 0.5 mm top + 5° over 3 mm = 1.02493 mm ≥ 1.0 at the wall foot; embossing stays 3°; mode switch swaps 5° ↔ 3° when untouched) |
+| Playwright, full suite (Edge) | 38 passed |
+| `npm run validate` | FreeCAD 77/77, catalog 45/45, Bambu export 84/84 (real slicing). The first run failed 4 cases because the validator's strip fixture still expected 3°; it now expects 5° from the spec numbers, and FreeCAD measured the strip's foot 1.52406 mm at 0.005 mm above the backing (expected 1 + 2·2.995·tan 5° = 1.52406) |
+| Goat (0.5 mm minimum, 5°), Node | debossing keeps 68 % of the full taper + fillet (area-weighted; 3° with the 1.0 mm minimum: 54 %); embossing 53 % |
+| Foot with 0.6 mm fillet, 0.5 mm top, 3 mm | 2.125 mm at 5° (1.953 at 3°) |
+
+Self-review only; no print.
+
 ## 1.1.4: 0.5 mm minimum raised top width (2026-12-10)
 
 | Check | Result |

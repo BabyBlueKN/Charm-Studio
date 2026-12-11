@@ -10,7 +10,7 @@ describe('cookie set nodes', () => {
     const s = new DocumentStore(createProject());
     const ids = commands.addCookieSet(s, { name: 'Frame', artwork: art() });
     const st = s.project.nodes[ids.stampId]!, cu = s.project.nodes[ids.cutterId!]!, ha = s.project.nodes[ids.handleId!]!;
-    expect(st.kind === 'stamp' && st.settings).toMatchObject({ mode: 'deboss', backingMm: 4, detailMm: 3, draftDeg: 3, filletMm: 0.6, backingClearanceMm: 2, mirror: true });
+    expect(st.kind === 'stamp' && st.settings).toMatchObject({ mode: 'deboss', backingMm: 4, detailMm: 3, draftDeg: 5, filletMm: 0.6, backingClearanceMm: 2, mirror: true });
     expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 15, lengthMm: 15, depthMm: 2, marginMm: 2, manual: null });
     expect(cu.kind === 'cutter' && cu.stampId).toBe(ids.stampId);
     expect(cu.kind === 'cutter' && cu.settings).toMatchObject({ clearanceMm: cutterDefaults.clearancePerSideMm, heightMm: 20, baseWallMm: 3, cuttingEdgeMm: 1, lipExtensionMm: 4, lipHeightMm: 3 });
@@ -132,5 +132,18 @@ describe('minimum raised top width (1.1.4: 0.5 mm, owner decision)', () => {
     const t = defaultTextSpec();
     expect(t.thicken.minStrokeMm).toBe(0.5);
     expect(validateTextSpec({ ...t, thicken: { ...t.thicken, minStrokeMm: 0.8 } })).toBeNull();
+  });
+});
+
+describe('default draft per mode (1.1.4)', () => {
+  it('switching to embossing takes 3° from an untouched 5°, and back', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'Frame', artwork: art() });
+    commands.setStampSettings(s, ids.stampId, { mode: 'emboss' });
+    let st = s.project.nodes[ids.stampId]!;
+    expect(st.kind === 'stamp' && st.settings.draftDeg).toBe(3);
+    commands.setStampSettings(s, ids.stampId, { mode: 'deboss' });
+    st = s.project.nodes[ids.stampId]!;
+    expect(st.kind === 'stamp' && st.settings.draftDeg).toBe(5);
   });
 });

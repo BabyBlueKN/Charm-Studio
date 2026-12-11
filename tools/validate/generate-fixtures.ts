@@ -198,7 +198,7 @@ await fixture(
   function cookieSet(mode: StampMode, detail: Region[], silhouette: Region[]) {
     const s = new DocumentStore(createProject(mode));
     const ids = commands.addCookieSet(s, { name: mode, mode, artwork: { detail, silhouette, source: null } });
-    // No root fillet, so the wall is a pure 3° draft; recess centred so its position is known.
+    // No root fillet, so the wall is a pure draft (5° debossing, 3° embossing); recess centred so its position is known.
     commands.setStampSettings(s, ids.stampId, { filletMm: 0, recess: { ...defaultStampSettings(mode).recess, manual: { x: 0, y: 0, angleDeg: 0 } } });
     return { s, ids };
   }
@@ -218,21 +218,23 @@ await fixture(
     { z: 1.995, wires: [outer, [socketW(1.995), socketW(1.995)], [pinD(1.995), pinD(1.995)]], label: 'ceiling 11.90 at 2.0, pin root Ø2.24' },
   ];
 
-  // Debossing: a 1 mm × 30 mm strip on a 30 × 40 silhouette. Raised top 1.0 mm, base 1 + 2·3·tan 3°.
+  // Debossing: a 1 mm × 30 mm strip on a 30 × 40 silhouette. Raised top 1.0 mm, base 1 + 2·3·tan 5°
+  // (debossing draft 5° per side since 1.1.4, owner's decision; was 3°: base 1.31445).
   {
+    const t5 = Math.tan((5 * PI) / 180);
     const { s, ids } = cookieSet('deboss', [rect(-0.5, -15, 0.5, 15)], [rect(-15, -20, 15, 20)]);
-    const r = 3 * t3 + 2; // backing edge: full draft travel + 2 mm backing clearance
+    const r = 3 * t5 + 2; // backing edge: full draft travel + 2 mm backing clearance
     const W = 30 + 2 * r, L = 40 + 2 * r;
     const backingArea = 30 * 40 + 2 * 70 * r + PI * r * r;
-    const detailVol = 90 + 62 * t3 * 4.5 + PI * t3 * t3 * 9; // ∫ (A + P s + π s²) dz, s = (3 − z) tan 3°
+    const detailVol = 90 + 62 * t5 * 4.5 + PI * t5 * t5 * 9; // ∫ (A + P s + π s²) dz, s = (3 − z) tan 5°
     const volume = 4 * backingArea - recessVol + detailVol;
-    const strip = (z: number) => [1 + 2 * (7 - z) * t3, 30 + 2 * (7 - z) * t3];
+    const strip = (z: number) => [1 + 2 * (7 - z) * t5, 30 + 2 * (7 - z) * t5];
     await exportPart('stamp_deboss_strip', s, ids.stampId, {
       size: [W, L, 7], volume, volumeRelTol: 0.002,
       sections: [
         { z: 7.005, wires: [], label: 'nothing above 7.0 total' },
         { z: 6.995, wires: [strip(6.995)], label: 'raised top 1.0 mm wide' },
-        { z: 4.005, wires: [strip(4.005)], label: 'raised base 1.31445 mm' },
+        { z: 4.005, wires: [strip(4.005)], label: 'raised base 1.52496 mm (5°)' },
         { z: 3.995, wires: [[W, L]], label: 'backing top at 4.0' },
         { z: 2.005, wires: [[W, L]], label: 'socket 2.0 deep' },
         ...socket([W, L]),

@@ -86,7 +86,7 @@ export const stampDefaults = {
   debossing: {
     backingThicknessMm: 4.0,
     detailHeightMm: 3.0,
-    draftDeg: 3,
+    draftDeg: 5, // 5° since 1.1.4 (owner, 2026-12-10; was 3): a 0.5 mm top is 1.02 mm at the foot of a 3 mm wall
     /** Minimum raised top width (mm); the import and text checks use contourDefaults.minFeatureWidthMm, kept equal. */
     minTopWidthMm: 0.5,
     rootFillet: { enabled: true, autoRadius: true, maxAutoRadiusMm: 0.6 },
@@ -243,9 +243,9 @@ export const contourDefaults = {
   noiseAreaMm2: 0.25,
   /**
    * Minimum printable feature width (mm); matches the default minimum raised top width. 0.5 since
-   * 1.1.4 (owner's decision, 2026-12-10; was 1.0): thin details keep their drawn look, and the 3°
-   * taper and root fillet widen them below the top (0.5 mm top → 0.81 mm at the foot of a 3 mm
-   * wall, ≈ 1.95 mm with the 0.6 mm fillet). Adjustable per import and per text.
+   * 1.1.4 (owner's decision, 2026-12-10; was 1.0): thin details keep their drawn look, and the 5°
+   * taper and root fillet widen them below the top (0.5 mm top → 1.02 mm at the foot of a 3 mm
+   * wall, ≈ 2.12 mm with the 0.6 mm fillet). Adjustable per import and per text.
    */
   minFeatureWidthMm: 0.5,
   /**

@@ -33,7 +33,7 @@ Status legend: **Spec** = required by REQUIREMENTS.md, **Interp** = our document
 | Backing thickness | 4.0 mm |
 | Raised detail height | 3.0 mm |
 | Overall height (no handle) | 7.0 mm (derived = backing + detail) |
-| Raised detail draft | 3° per side, inward toward top |
+| Raised detail draft | 5° per side since 1.1.4 (owner's decision 2026-12-10, so a 0.5 mm top is at least 1.0 mm at the wall foot; spec and 1.0–1.1.3: 3°), inward toward top. Embossing engraving walls stay 3° |
 | Minimum raised detail width at top | 0.5 mm (overridable; 1.0 before 1.1.4, owner's decision 2026-12-10) |
 | Root fillet | enabled, radius auto (user-overridable) |
 | Handle socket | enabled, V3: 15.0 × 15.0 × 2.0 mm on the rear (plate-side) face, straight 0.7 mm then 40° chamfer to an 11.90 mm ceiling, Ø2.24 → Ø2.0 locating pin (§5.1) |
@@ -45,7 +45,7 @@ For a draft angle θ per side and detail height h, each side of a feature moves 
 
 Reference: top 1.0, h 3.0, θ 3° → `1 + 6·tan 3° = 1 + 6·0.0524078 = 1.31445 mm` (Spec says ≈ 1.314). This is a **regression test**.
 
-With the 1.1.4 default 0.5 mm top: `0.5 + 6·tan 3° = 0.81445 mm` at the wall foot; with the 0.6 mm root fillet the foot reaches the backing about 1.95 mm wide where neighbours leave room. A 1.0 mm wall foot from a 0.5 mm top over 3 mm needs `atan(0.5/6) = 4.76°` per side.
+With the 1.1.4 default 0.5 mm top: `0.5 + 6·tan 3° = 0.81445 mm` at the wall foot; with the 0.6 mm root fillet the foot reaches the backing about 1.95 mm wide where neighbours leave room. A 1.0 mm wall foot from a 0.5 mm top over 3 mm needs `atan(0.5/6) = 4.76°` per side; the 1.1.4 default 5° gives `0.5 + 6·tan 5° = 1.02496 mm` (regression test in `packages/contours/test/draft.test.ts`; FreeCAD measures the 1 mm validation strip's foot at 1 + 6·tan 5° = 1.52496).
 
 Construction: the **top** contour is the authored (and thickened) artwork. The base contour is its outward offset by `h·tan θ` (round joins). The tapered solid is a ruled loft between offset levels (OCCT draft / loft, not visual scaling). This keeps the user's design at the top face — the face that touches the dough — dimensionally exact.
 
