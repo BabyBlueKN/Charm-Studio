@@ -105,6 +105,7 @@ const api = {
     let added: Region[] = [];
     let alternatives: Alternative[] = [];
     const issues: Issue[] = [...artwork.issues];
+    let analysis: ReturnType<typeof analyzeWidths> | null = null;
     if (detail.length && (w.autoThicken || w.extraOutlineMm > 0)) {
       const r = thicken(detail, {
         minFeatureWidthMm: w.autoThicken ? w.minFeatureWidthMm : 0,
@@ -117,9 +118,11 @@ const api = {
       added = r.added;
       alternatives = r.alternatives;
       issues.push(...r.issues);
+      // Thickening ends with the same width analysis: reuse it (it costs as much as a few growth steps).
+      if (w.autoThicken && !w.nozzleMm) analysis = r.analysis;
     }
     const t2 = performance.now();
-    const a = detail.length ? analyzeWidths(detail, { minFeatureWidthMm: w.minFeatureWidthMm, minGapMm: w.minGapMm, ...(w.nozzleMm ? { nozzleMm: w.nozzleMm } : {}) }) : null;
+    const a = analysis ?? (detail.length ? analyzeWidths(detail, { minFeatureWidthMm: w.minFeatureWidthMm, minGapMm: w.minGapMm, ...(w.nozzleMm ? { nozzleMm: w.nozzleMm } : {}) }) : null);
     const t3 = performance.now();
     if (a) {
       // When thickening ran, its own conflict message already covers the remaining thin parts.

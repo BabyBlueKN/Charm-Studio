@@ -95,6 +95,8 @@ export interface DraftResult {
   clampedFraction: number;
   /** Mean share of the full flare actually used: 1 = full draft and fillet all round. */
   draftScale: number;
+  /** Crossing-repair rounds used (diagnostic; at most 40). */
+  repairRounds: number;
 }
 
 interface RingPoint {
@@ -225,52 +227,82 @@ function loopPoints(loop: Ring, sMax: number, fanTol: number): { pts: RingPoint[
 
 /** Points (`ring:index`) whose outgoing segments cross or touch another segment of the rings. */
 export function crossingPoints(rings: Vec2[][]): Set<string> {
-  const segs: { r: number; i: number; p: Vec2; q: Vec2 }[] = [];
-  rings.forEach((ring, r) => ring.forEach((p, i) => segs.push({ r, i, p, q: ring[(i + 1) % ring.length]! })));
+  // Flat arrays and a numeric uniform grid sized from the mean segment length; each pair is tested
+  // once (in the cell holding the lower-left corner of the two boxes' overlap), after a box test.
+  let n = 0;
+  for (const r of rings) n += r.length;
+  const px = new Float64Array(n), py = new Float64Array(n), qx = new Float64Array(n), qy = new Float64Array(n);
+  const ringOf = new Int32Array(n), idxOf = new Int32Array(n);
+  let k = 0, sumLen = 0;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const s of segs) {
-    minX = Math.min(minX, s.p[0]); maxX = Math.max(maxX, s.p[0]); minY = Math.min(minY, s.p[1]); maxY = Math.max(maxY, s.p[1]);
-  }
-  const cell = Math.max((maxX - minX + maxY - minY) / Math.max(8, Math.sqrt(segs.length) * 2), 1e-6);
-  const grid = new Map<string, number[]>();
-  segs.forEach((s, k) => {
-    for (let x = Math.floor(Math.min(s.p[0], s.q[0]) / cell); x <= Math.floor(Math.max(s.p[0], s.q[0]) / cell); x++)
-      for (let y = Math.floor(Math.min(s.p[1], s.q[1]) / cell); y <= Math.floor(Math.max(s.p[1], s.q[1]) / cell); y++) {
-        const key = `${x},${y}`;
-        let c = grid.get(key);
-        if (!c) grid.set(key, (c = []));
-        c.push(k);
-      }
+  rings.forEach((ring, r) => {
+    for (let i = 0; i < ring.length; i++, k++) {
+      const p = ring[i]!, q = ring[(i + 1) % ring.length]!;
+      px[k] = p[0]; py[k] = p[1]; qx[k] = q[0]; qy[k] = q[1];
+      ringOf[k] = r; idxOf[k] = i;
+      sumLen += Math.abs(q[0] - p[0]) + Math.abs(q[1] - p[1]);
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
   });
   const bad = new Set<string>();
-  const adjacent = (a: (typeof segs)[0], b: (typeof segs)[0]) => {
-    if (a.r !== b.r) return false;
-    const n = rings[a.r]!.length;
-    return a.i === b.i || (a.i + 1) % n === b.i || (b.i + 1) % n === a.i;
+  if (n < 2) return bad;
+  const extent = Math.max(maxX - minX, maxY - minY, 1e-9);
+  // About two mean segments per cell, but no finer than extent / 4096 (bounded cell count per segment).
+  const cell = Math.max((2 * sumLen) / n, extent / 4096, 1e-9);
+  const cols = Math.floor((maxX - minX) / cell) + 1;
+  const grid = new Map<number, number[]>();
+  const cx = (x: number) => Math.floor((x - minX) / cell), cy = (y: number) => Math.floor((y - minY) / cell);
+  for (let s = 0; s < n; s++) {
+    const x0 = cx(Math.min(px[s]!, qx[s]!)), x1 = cx(Math.max(px[s]!, qx[s]!));
+    const y0 = cy(Math.min(py[s]!, qy[s]!)), y1 = cy(Math.max(py[s]!, qy[s]!));
+    for (let x = x0; x <= x1; x++)
+      for (let y = y0; y <= y1; y++) {
+        const key = y * cols + x;
+        let c = grid.get(key);
+        if (!c) grid.set(key, (c = []));
+        c.push(s);
+      }
+  }
+  const mark = (s: number) => {
+    const r = ringOf[s]!, len = rings[r]!.length;
+    bad.add(`${r}:${idxOf[s]}`);
+    bad.add(`${r}:${(idxOf[s]! + 1) % len}`);
   };
-  for (const c of grid.values())
-    for (let x = 0; x < c.length; x++)
+  for (const [key, c] of grid) {
+    const kx = key % cols, ky = (key - kx) / cols;
+    for (let x = 0; x < c.length; x++) {
+      const a = c[x]!;
+      const ax0 = Math.min(px[a]!, qx[a]!), ax1 = Math.max(px[a]!, qx[a]!), ay0 = Math.min(py[a]!, qy[a]!), ay1 = Math.max(py[a]!, qy[a]!);
       for (let y = x + 1; y < c.length; y++) {
-        const a = segs[c[x]!]!, b = segs[c[y]!]!;
-        if (adjacent(a, b)) continue;
-        const d1 = sub(a.q, a.p), d2 = sub(b.q, b.p);
-        const den = cross(d1, d2);
-        const w = sub(b.p, a.p);
+        const b = c[y]!;
+        const bx0 = Math.min(px[b]!, qx[b]!), bx1 = Math.max(px[b]!, qx[b]!), by0 = Math.min(py[b]!, qy[b]!), by1 = Math.max(py[b]!, qy[b]!);
+        if (ax0 > bx1 + 1e-12 || bx0 > ax1 + 1e-12 || ay0 > by1 + 1e-12 || by0 > ay1 + 1e-12) continue;
+        // Test the pair only in the cell holding the lower-left corner of the boxes' overlap.
+        if (cx(Math.max(ax0, bx0)) !== kx || cy(Math.max(ay0, by0)) !== ky) continue;
+        if (ringOf[a] === ringOf[b]) {
+          const len = rings[ringOf[a]!]!.length, ia = idxOf[a]!, ib = idxOf[b]!;
+          if (ia === ib || (ia + 1) % len === ib || (ib + 1) % len === ia) continue;
+        }
+        const d1x = qx[a]! - px[a]!, d1y = qy[a]! - py[a]!, d2x = qx[b]! - px[b]!, d2y = qy[b]! - py[b]!;
+        const den = d1x * d2y - d1y * d2x;
+        const wx = px[b]! - px[a]!, wy = py[b]! - py[a]!;
         let hit = false;
         if (Math.abs(den) > 1e-18) {
-          const t = cross(w, d2) / den, u = cross(w, d1) / den;
+          const t = (wx * d2y - wy * d2x) / den, u = (wx * d1y - wy * d1x) / den;
           hit = t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9;
-        } else if (Math.abs(cross(w, d1)) < 1e-12) {
+        } else if (Math.abs(wx * d1y - wy * d1x) < 1e-12) {
           hit = true; // collinear overlap or touch: treat as a crossing
         }
         if (hit) {
-          for (const s of [a, b]) {
-            const n = rings[s.r]!.length;
-            bad.add(`${s.r}:${s.i}`);
-            bad.add(`${s.r}:${(s.i + 1) % n}`);
-          }
+          mark(a);
+          mark(b);
         }
       }
+    }
+  }
   return bad;
 }
 
@@ -315,16 +347,25 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
       }
   const pos = (p: RingPoint, s: number): Vec2 => add(p.o, mul(p.w, Math.min(s, p.sMax)));
   // Repair: wherever any ring crosses itself or another loop, halve the flare of the points
-  // involved and try again. At zero flare every ring is the artwork itself, which is valid.
+  // involved and try again. At zero flare every ring is the artwork itself.
+  // Artwork whose outline touches itself (common after thickening) "crosses" even at zero flare:
+  // once every point left in a crossing has no flare, nothing more can change, so stop (1.1.1: a
+  // thickened picture spent all 40 rounds here, 6 s per region). After 8 halvings (1/256 of the
+  // flare) a point that still crosses gets no flare at all.
+  let repairRounds = 0;
   for (let round = 0; round < 40; round++) {
+    repairRounds = round + 1;
     const bad = new Set<string>();
     for (const l of levels.slice(1)) for (const k of crossingPoints(built.map(({ pts }) => pts.map((p) => pos(p, l.s))))) bad.add(k);
-    if (bad.size === 0) break;
+    let changed = false;
     for (const k of bad) {
       const [r, i] = k.split(':').map(Number) as [number, number];
       const p = built[r]!.pts[i]!;
-      p.sMax = round >= 30 ? 0 : Math.min(p.sMax, sMax) / 2;
+      if (p.sMax <= 0) continue;
+      p.sMax = round >= 8 ? 0 : Math.min(p.sMax, sMax) / 2;
+      changed = true;
     }
+    if (!changed) break;
   }
   const walls: Facet[] = [];
   const baseRings: Ring[] = [];
@@ -389,6 +430,7 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     maxFlareMm: maxFlare,
     clampedFraction: total ? clamped / total : 0,
     draftScale: possible > 0 ? used / possible : 1,
+    repairRounds,
   };
 }
 

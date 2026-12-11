@@ -41,6 +41,8 @@ export interface ThickenResult {
   added: Region[];
   /** Parts still thinner than the minimum (they could not grow without breaking the gap rule). */
   remainingThin: Region[];
+  /** The full-precision width analysis of the result (minimum width and gap as given), so callers need not repeat it. */
+  analysis: ReturnType<typeof analyzeWidths>;
   addedAreaMm2: number;
   iterations: number;
   issues: Issue[];
@@ -52,7 +54,8 @@ const SEAM = 0.001;
 /**
  * Arc tolerance for the morphology that only *finds* thin parts and protected space (0.01 mm, far
  * below the 1 mm feature scale). Added material itself is drawn at 0.005 mm, and the final width
- * check runs at full precision, so nothing reported depends on this coarser value.
+ * check runs at full precision, so nothing reported depends on this coarser value. (0.02 was tried
+ * in 1.1.1 for speed: the safety pass then missed a new narrow gap in the teddy fixture.)
  */
 const FIND_TOL = 0.01;
 
@@ -107,8 +110,8 @@ function growStep(r: Region[], seeds: Region[], step: number, gap: number): Regi
     g = intersection(g, zone);
     if (keepOut.length) g = difference(g, keepOut);
     // Only growth still attached to its own detail counts; a piece cut off by the protected
-    // space would be a new, separate island.
-    growth.push(...touching(g, [r[own]!], 1e-9));
+    // space would be a new, separate island. The local copy holds all of the detail inside the windows (where g lies), in small pieces that are quick to test.
+    growth.push(...touching(g, ownLocal, 1e-9));
   }
   return growth;
 }
@@ -321,5 +324,5 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     alternatives.push({ code: 'reduce-minimum', minFeatureWidthMm: Math.max(0.01, Math.floor(after.minWidthMm * 100) / 100), message: `Accept a smaller minimum width of ${fmt(Math.floor(after.minWidthMm * 100) / 100)} mm for this design.` });
     alternatives.push({ code: 'adjust-spacing', message: `Reduce the minimum gap (now ${fmt(o.minGapMm)} mm) or move the highlighted details apart in your drawing.` });
   }
-  return { regions: r, added, remainingThin: after.thin, addedAreaMm2: totalArea(added), iterations, issues, alternatives };
+  return { regions: r, added, remainingThin: after.thin, analysis: after, addedAreaMm2: totalArea(added), iterations, issues, alternatives };
 }

@@ -247,8 +247,12 @@ export const contourDefaults = {
    * Interp: two 0.2 mm nozzle lines plus margin; exposed and overridable.
    */
   minGapMm: 0.6,
-  /** Growth step of intelligent thickening (mm per side per iteration). */
-  thickenStepMm: 0.05,
+  /**
+   * Growth step of intelligent thickening (mm per side per iteration). 0.1 (was 0.05 until 1.1.1):
+   * half the steps, so a detailed picture thickens in about half the time; a thinned part ends up to
+   * 0.2 mm wider than the minimum instead of 0.1, well within one 0.2 mm nozzle line. Same as text.
+   */
+  thickenStepMm: 0.1,
   /** Curve flattening tolerance for SVG paths (mm). */
   svgFlatteningMm: 0.005,
   /** Hard limits for hostile input. */

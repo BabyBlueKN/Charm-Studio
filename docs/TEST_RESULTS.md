@@ -3,6 +3,22 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1.2: picture stamp speed (2026-12-10)
+
+| Check | Result |
+|---|---|
+| `npm run typecheck`, `npm run lint` | clean |
+| `npm test` | 39 files, 375 tests pass. New: crossing check matches a brute-force check on random segments; drafting an outline that touches itself stops after ≤ 20 repair rounds (was 40). A first run failed the teddy fixture's "no new narrow gap" check when the search tolerance was raised to 0.02 mm; that change was reverted |
+| `npm run test:e2e` (import.spec, cookie.spec), Edge 158 | 7 passed after updating one expectation: the thickened teddy now reads 65.2 mm, not 65.1 mm (bigger growth step) |
+| `npm run validate` | FreeCAD 77/77, catalog 45/45, Bambu Studio export 84/84 (real slicing) |
+| Goat PNG stamp, 2D stamp build (Node, plugged in) | over 70 s → 5.0 s (repair stop) → 1.95 s (faster crossing check) |
+| Goat PNG set, full geometry evaluation (Node) | 3.7 s |
+| Goat PNG, browser, before the thickening change | dialog 10 s, "Computing geometry" 3.4 s (was 12 s) |
+| Goat PNG thickening (Node, same session, on battery) | 0.05 mm step: 14.7 s; 0.1 mm step: 6.9 s (14 → 9 steps) |
+| Goat PNG, browser, on battery (laptop throttled 2–3×) | dialog 16.3 s, "Computing geometry" 7.6 s. The 5 s target was not verified: the final timing has to be repeated on mains power |
+
+Self-review only (same agent).
+
 ## 1.1.1: text-stamp speed, layered picture tracing, plate placement, cookie preview, UI (2026-12-10)
 
 | Check | Result |

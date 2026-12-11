@@ -361,12 +361,24 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
     for (const grp of groups) {
       if (grp.length < 2) continue;
       const rings: Ring[] = [], owner: number[] = [];
-      for (const i of grp)
-        for (const r of [drafted[i]!.base.outer, ...drafted[i]!.base.holes]) {
+      // A detail's own rings may touch each other (artwork that touches itself, common after
+      // thickening); draftRegion already handles those, and redrafting cannot change them
+      // (1.1.1: a thickened picture was redrafted 8 times here, 6 s each). Only crossings
+      // between different details count.
+      const self = new Set<string>();
+      for (const i of grp) {
+        const own = [drafted[i]!.base.outer, ...drafted[i]!.base.holes];
+        const offset = rings.length;
+        for (const k of crossingPoints(own)) {
+          const [r, j] = k.split(':');
+          self.add(`${Number(r) + offset}:${j}`);
+        }
+        for (const r of own) {
           rings.push(r);
           owner.push(i);
         }
-      for (const k of crossingPoints(rings)) redo.add(owner[Number(k.split(':')[0])]!);
+      }
+      for (const k of crossingPoints(rings)) if (!self.has(k)) redo.add(owner[Number(k.split(':')[0])]!);
     }
     if (!redo.size) break;
     for (const i of redo) {

@@ -2,6 +2,15 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [Unreleased] 1.1.2
+
+### Fixed
+- Stamps from detailed pictures sat on "Computing geometry" for a long time. Drafting a thickened picture outline kept retrying spots where the outline touches itself, which no draft change can fix: 40 repair rounds per region, then up to 8 redrafts of the whole region. It now stops once nothing can change, and the crossing check itself is about 3× faster. The owner's goat picture builds its stamp in 1.95 s instead of over 70 s (Node, plugged in), and the whole set in 3.7 s.
+- The import dialog no longer runs the width analysis twice after thickening.
+
+### Changed
+- Thickening grows thin parts by 0.1 mm per step (was 0.05), as text already did. It takes half as many steps on a detailed picture, and a thinned part can end up to 0.2 mm wider than the minimum instead of 0.1 mm.
+
 ## [Unreleased] 1.1.1
 
 ### Fixed
