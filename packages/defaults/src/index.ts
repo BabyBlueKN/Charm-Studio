@@ -159,6 +159,8 @@ export const cutterDefaults = {
   /** Interp: the lip is a flat flange this thick, joined to the main wall by a fillet within the lip height. */
   lipFlangeMm: 1.5,
   lipFilletMm: 1.5,
+  /** Least flat flange between the feet of two blades on one lip (mm); closer pieces are refused. */
+  minBladeGapMm: 0.5,
 } as const;
 
 export const textDefaults = {

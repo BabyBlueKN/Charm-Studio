@@ -2,6 +2,33 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [Unreleased] 1.1.7
+
+Fixes from a second Codex review (2026-12-11), mostly of the 1.1.6 fixes, and from the owner's reports on name stamps. Each fix has a test that fails on the previous code.
+
+### Fixed
+- Cutters for outlines with a narrow inlet: when the clearance or the lip closes the mouth of a pocket, the cutter had a flange face with a hole inside its cutting opening (an invalid solid, even at the default 1 mm clearance). Such pockets are now filled with solid material and reported (`cutter-pocket-filled`). A piece inside another piece's filled pocket is covered by it.
+- The least gap between two blades on one lip is now a default (`cutterDefaults.minBladeGapMm`, 0.5 mm), and the check never accepts less, whatever the arc tolerance does.
+- Sketch drags: a click right after a drag could commit a position from the drag before. Each drag is now one gesture: the release position is solved in full in the worker and committed when it answers (the canvas reuses that analysis instead of solving again on the UI thread). A new drag cannot start while one is finishing; a cancelled pointer discards the drag.
+- Sketch profiles: whether two shapes touch is decided on the exact lines, arcs and circles instead of their sampled outlines. Tangent circles that met between sample points passed, and real gaps under 0.011 mm were refused. A shape touching one that was already left out is now left out too. The check is also faster (40 circles: 1.07 s → under 0.2 s).
+- Two print actions started together (removing two plates) could both build on the same project, so the second undid the first. Printer change, plate removal and Arrange now read the project and write their change in one step, and plate removal identifies the plate when you click.
+- An edit right after opening a project (a rename before the first evaluation finished) treated every loaded part as newly added and could move them.
+- Opening an empty project left the previous design as the tab's autosave, so a reload could bring it back.
+- The kernel could stop evaluating for good if its worker crashed while restarting after a timeout.
+- A group's error could name the failing part of another group with the same geometry, or an old name after a rename.
+
+- Text stamps of some names ("Kayden", "Jayden" in Bút Lụa) never finished building and timed out, while "Bánh quy" took about a second. Script letters standing close together made the stamp redraft them, and the last rounds asked for a 1,000,000 mm margin, which made drafting scan millions of grid cells. Those rounds now give the letters straight walls directly; both names build in about 1.5 s with the exact solids (owner report).
+- The cookie preview of script names showed only part of the first letter; the dough covered the rest. Three.js rounded the raised dough's edges by moving its outline inward, and hairline strokes (down to 0.02 mm) folded over. The raised dough now has square edges and matches the imprint exactly; the slab keeps its rounded rim. The preview mesh moved to `packages/render/src/cookieMesh.ts` (owner report).
+- Deleting a stamp left its cutter behind with the error "This cutter has no stamp to fit: its stamp was deleted." The cutter is now deleted with it, in the same undo step, and a message says so. A locked cutter blocks the delete (owner report).
+
+### Changed
+- A fitted backing that is too small for the handle recess grows only the side that needs it, where the shape allows (pill, rectangle, rounded rectangle, ellipse, cloud): a pill around "Emma" becomes 53.7 × 19.2 mm instead of 64.1 × 19.2. Square, circle, star, heart and custom shapes still grow evenly (owner request).
+- A manual backing size is never changed for the recess; when the recess does not fit, the warning now gives a size that holds it.
+
+### Known limitations
+- Shapes left out of a sketch profile (crossing or touching) are reported in the sketch editor; the 3D part is built from the shapes that remain.
+- The kernel worker's first load has no time limit.
+
 ## [Unreleased] 1.1.6
 
 Fixes from a whole-repository review (Codex, 2026-12-11). Each bug was confirmed by a test that fails on the previous code, except the export race, which was confirmed by reading the code.

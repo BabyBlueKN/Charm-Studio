@@ -147,3 +147,33 @@ describe('default draft per mode (1.1.4)', () => {
     expect(st.kind === 'stamp' && st.settings.draftDeg).toBe(5);
   });
 });
+
+// Regression (2026-12-11, owner report): deleting a stamp left its cutter behind with the error
+// "This cutter has no stamp to fit: its stamp was deleted."
+describe('deleting a stamp', () => {
+  it('also deletes the cutter that follows it, in one undo step; the handle stays', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    const other = commands.addCookieSet(s, { name: 'B', artwork: art() });
+    const followers = commands.delete(s, [ids.stampId]);
+    expect(followers).toEqual([ids.cutterId]);
+    expect(s.project.nodes[ids.cutterId!]).toBeUndefined();
+    expect(s.project.nodes[ids.handleId!]).toBeDefined();
+    expect(s.project.nodes[other.cutterId!]).toBeDefined();
+    s.undo();
+    expect(s.project.nodes[ids.stampId]).toBeDefined();
+    expect(s.project.nodes[ids.cutterId!]).toBeDefined();
+    expect(s.project.rootIds).toHaveLength(6);
+  });
+
+  it('is refused while its cutter is locked; deleting only the cutter keeps the stamp', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    commands.setLocked(s, [ids.cutterId!], true);
+    expect(() => commands.delete(s, [ids.stampId])).toThrow(/follows this stamp and is locked/);
+    expect(s.project.nodes[ids.stampId]).toBeDefined();
+    commands.setLocked(s, [ids.cutterId!], false);
+    expect(commands.delete(s, [ids.cutterId!])).toEqual([]);
+    expect(s.project.nodes[ids.stampId]).toBeDefined();
+  });
+});

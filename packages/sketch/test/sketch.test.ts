@@ -189,6 +189,49 @@ describe('sketch profiles', () => {
     expect(sketchProfile(t).regions).toHaveLength(0);
   });
 
+  // Regression (review round 2, 2026-12-11): the check used the sampled outlines, so two circles
+  // touching between their samples passed, and real gaps under 0.011 mm were refused.
+  const circleAt = (s: ReturnType<typeof emptySketch>, x: number, y: number, r: number) => {
+    const c = addPoint(s, x, y);
+    return addEntity(c.sketch, { kind: 'circle', c: c.id, r }).sketch;
+  };
+  it('two circles touching between their sample points are refused; tiny real gaps are kept', () => {
+    const a = Math.PI / 74;
+    const touching = circleAt(circleAt(emptySketch(), 0, 0, 11), 22 * Math.cos(a), 22 * Math.sin(a), 11);
+    expect(sketchProfile(touching).regions).toHaveLength(0);
+    const apart = circleAt(circleAt(emptySketch(), 0, 0, 11), 22.01 * Math.cos(a), 22.01 * Math.sin(a), 11);
+    expect(sketchProfile(apart).regions).toHaveLength(2);
+    let g = addRectangle(emptySketch(), 0, 0, 10, 10);
+    g = addRectangle(g, 10.01, 0, 20, 10); // a real 0.010 mm gap
+    expect(sketchProfile(g).regions).toHaveLength(2);
+    // An arc of a slot touching a circle at its middle, and missing it beyond its end.
+    let arc = emptySketch();
+    const ctr = addPoint(arc, 0, 0); arc = ctr.sketch;
+    const p1 = addPoint(arc, 5, 0); arc = p1.sketch;
+    const p2 = addPoint(arc, -5, 0); arc = p2.sketch;
+    arc = addEntity(arc, { kind: 'arc', c: ctr.id, a: p1.id, b: p2.id }).sketch;
+    arc = addEntity(arc, { kind: 'line', a: p2.id, b: p1.id }).sketch;
+    expect(sketchProfile(circleAt(arc, 0, 8, 3)).regions).toHaveLength(0); // touches the top of the arc
+    expect(sketchProfile(circleAt(arc, 0, -8, 2.9)).regions).toHaveLength(2); // below, clear of the flat side
+  });
+
+  it('a shape touching one that is already left out is left out too', () => {
+    let s = addRectangle(emptySketch(), 0, 0, 10, 10);
+    s = addRectangle(s, 10, 0, 20, 10); // touches the first
+    s = addRectangle(s, 20, 0, 30, 10); // touches the second only
+    const p = sketchProfile(s);
+    expect(p.regions).toHaveLength(0);
+    expect(p.issues.join(' ')).toMatch(/2 and 3 touch/);
+  });
+
+  it('the touch check stays fast on many detailed shapes', () => {
+    let s = emptySketch();
+    for (let i = 0; i < 40; i++) s = circleAt(s, (i % 8) * 30, Math.floor(i / 8) * 30, 12);
+    const t0 = performance.now();
+    expect(sketchProfile(s).regions).toHaveLength(40);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
+
   it('a hole 0.5 mm from the outline is still a hole', () => {
     let s = addRectangle(emptySketch(), 0, 0, 10, 10);
     s = addRectangle(s, 2, 2, 9.5, 5);

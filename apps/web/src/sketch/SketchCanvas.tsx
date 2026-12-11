@@ -51,67 +51,106 @@ export interface SketchCanvasProps {
 
 type DragTarget = { point: string; x: number; y: number };
 
+/** Full solve results by sketch object, so a drag's final result (solved in the worker) is not solved again here. */
+const solvedSketches = new WeakMap<SketchData, SolveResult>();
+
 /**
- * Live drag previews from a worker: at most one solve in flight, and only the newest pointer
- * position is sent next, so the UI thread never waits on the solver while dragging.
+ * Point drags solved in a worker (review 2026-12-11, rounds 1 and 2). Each drag is one gesture:
+ * previews go out one at a time, newest position only; on release the pointer-up position is solved
+ * in full (with the degrees-of-freedom analysis) and committed when that answer arrives. Replies of
+ * an earlier gesture are ignored, and no new drag starts while one is finishing. If the final
+ * position cannot be solved, the gesture's last good preview is committed.
  */
-function useDragSolver(drag: { point: string; base: SketchData } | null, setLive: (s: SketchData) => void) {
+function useDragSolver(onPreview: (s: SketchData) => void, onFinal: (s: SketchData | null) => void) {
   const st = useRef({
     worker: null as Worker | null,
     busy: false,
     seq: 0,
-    session: 0,
-    want: null as { base: SketchData; target: DragTarget } | null,
-    sent: null as { base: SketchData; target: DragTarget; session: number } | null,
-    applied: null as DragTarget | null,
+    gesture: 0,
+    base: null as SketchData | null,
+    want: null as DragTarget | null,
+    final: null as DragTarget | null,
+    lastGood: null as SketchData | null,
+    finishing: false,
   }).current;
-  const setLiveRef = useRef(setLive);
-  setLiveRef.current = setLive;
-  // A new drag starts a new session: replies for an earlier one are ignored.
-  useEffect(() => {
-    st.session++;
-    st.want = null;
-    st.applied = null;
-  }, [drag, st]);
+  const cb = useRef({ onPreview, onFinal });
+  cb.current = { onPreview, onFinal };
   useEffect(() => () => st.worker?.terminate(), [st]);
-  const send = () => {
-    const want = st.want;
-    if (!want || !st.worker) return;
-    st.want = null;
+  const settle = (sk: SketchData | null) => {
+    st.finishing = false;
+    st.final = null;
+    cb.current.onFinal(sk ?? st.lastGood);
+  };
+  const pump = () => {
+    const w = st.worker;
+    if (!w || st.busy || !st.base) return;
+    const target = st.want ?? st.final;
+    if (!target) return;
+    const final = !st.want;
+    if (final) st.final = null;
+    else st.want = null;
     st.busy = true;
-    st.sent = { ...want, session: st.session };
-    const req: SolveRequest = { id: ++st.seq, sketch: want.base, drag: want.target };
-    st.worker.postMessage(req);
+    const req: SolveRequest = { id: ++st.seq, gesture: st.gesture, final, sketch: st.base, drag: target };
+    w.postMessage(req);
+  };
+  const ensureWorker = () => {
+    if (st.worker) return;
+    const w = new Worker(new URL('./solve.worker.ts', import.meta.url), { type: 'module', name: 'sketch-solver' });
+    w.onmessage = (e: MessageEvent<SolveReply>) => {
+      st.busy = false;
+      const r = e.data;
+      if (r.gesture === st.gesture) {
+        if (r.final) {
+          if (r.sketch && r.result) solvedSketches.set(r.sketch, { ...r.result, sketch: r.sketch });
+          settle(r.sketch);
+        } else if (r.sketch) {
+          st.lastGood = r.sketch;
+          cb.current.onPreview(r.sketch);
+        }
+      }
+      pump();
+    };
+    w.onerror = (e) => {
+      e.preventDefault();
+      st.busy = false;
+      st.worker?.terminate();
+      st.worker = null;
+      if (st.finishing) settle(null);
+    };
+    st.worker = w;
   };
   return {
-    request(base: SketchData, target: DragTarget) {
-      if (!st.worker) {
-        st.worker = new Worker(new URL('./solve.worker.ts', import.meta.url), { type: 'module', name: 'sketch-solver' });
-        st.worker.onmessage = (e: MessageEvent<SolveReply>) => {
-          st.busy = false;
-          const sent = st.sent;
-          if (sent && e.data.id === st.seq && sent.session === st.session && e.data.sketch) {
-            st.applied = sent.target;
-            setLiveRef.current(e.data.sketch);
-          }
-          send();
-        };
-      }
-      st.want = { base, target };
-      if (!st.busy) send();
+    get finishing() {
+      return st.finishing;
     },
-    /** The sketch for the last requested position (solved here if the worker has not answered it yet). */
-    finish(base: SketchData): SketchData | null {
-      const last = st.want?.target ?? (st.busy ? st.sent?.target : null) ?? null;
+    begin(base: SketchData) {
+      ensureWorker();
+      st.gesture++;
+      st.base = base;
+      st.want = st.final = st.lastGood = null;
+      st.finishing = false;
+    },
+    move(target: DragTarget) {
+      if (st.finishing || !st.base) return;
+      st.want = target;
+      pump();
+    },
+    end(target: DragTarget) {
+      if (!st.base || st.finishing) return;
+      st.finishing = true;
       st.want = null;
-      st.session++;
-      if (!last || last === st.applied) return null;
-      const r = solveSketch(base, { drag: last, skipAnalysis: true });
-      return r.status === 'ok' ? r.sketch : null;
+      st.final = target;
+      if (!st.worker) return settle(null);
+      pump();
+    },
+    cancel() {
+      st.gesture++;
+      st.want = st.final = st.lastGood = null;
+      st.base = null;
+      st.finishing = false;
     },
   };
 }
-
 /** Solve and describe a sketch for the status line. */
 export function describeSketch(s: SketchData, r: SolveResult = solveSketch(s)): { text: string; tone: 'ok' | 'warn' | 'error' } {
   if (r.status === 'invalid') return { text: r.message ?? 'Invalid sketch', tone: 'error' };
@@ -138,9 +177,13 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   const s = live ?? value;
   // Full analysis (status, failing and redundant constraints) for the committed sketch only: a
   // drag's live preview is already solved, in the worker (review 2026-12-11).
-  const solved = useMemo(() => solveSketch(value), [value]);
+  const solved = useMemo(() => solvedSketches.get(value) ?? solveSketch(value), [value]);
   const status = describeSketch(value, solved);
-  const preview = useDragSolver(drag, setLive);
+  const preview = useDragSolver(setLive, (final) => {
+    if (final) onChange(final);
+    setLive(null);
+    setDrag(null);
+  });
   const P = useMemo(() => new Map(s.points.map((p) => [p.id, p])), [s]);
 
   useEffect(() => setPending([]), [tool]);
@@ -279,10 +322,11 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (tool !== 'select' || e.button !== 0) return;
+    if (tool !== 'select' || e.button !== 0 || drag || preview.finishing) return;
     const hit = hitTest(toMm(e));
     if (hit && P.has(hit)) {
       (e.target as Element).setPointerCapture?.(e.pointerId);
+      preview.begin(value);
       setDrag({ point: hit, base: value });
       setSelected([hit]);
     }
@@ -292,13 +336,17 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
     setHover(snapped(m));
     if (!drag) return;
     const g = snapped(m);
-    preview.request(drag.base, { point: drag.point, x: g[0], y: g[1] });
+    preview.move({ point: drag.point, x: g[0], y: g[1] });
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
+    if (!drag || preview.finishing) return;
+    // The release position is solved in full in the worker and committed when it answers.
+    const g = snapped(toMm(e));
+    preview.end({ point: drag.point, x: g[0], y: g[1] });
+  };
+  const onPointerCancel = () => {
     if (!drag) return;
-    // The last position may still be on its way through the worker: settle it here, once.
-    const final = preview.finish(drag.base) ?? live;
-    if (final) onChange(final);
+    preview.cancel();
     setLive(null);
     setDrag(null);
   };
@@ -415,6 +463,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
         onPointerLeave={() => setHover(null)}
         onWheel={onWheel}
         onDoubleClick={() => setPending([])}

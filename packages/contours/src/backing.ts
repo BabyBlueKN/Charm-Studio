@@ -151,6 +151,9 @@ export function shapeOutline(spec: BackingSpec, w: number, h: number): Region[] 
   }
 }
 
+/** Shapes whose width and height can change independently (others keep their proportions). */
+const INDEPENDENT_SIZES = new Set<BackingShape>(['rectangle', 'roundedRect', 'pill', 'ellipse', 'cloud']);
+
 const translate = (rs: Region[], d: Vec2) => mapRegions(rs, ([x, y]) => [x + d[0], y + d[1]]);
 const outside = (design: Region[], shape: Region[]) => difference(design, shape).reduce((a, g) => a + Math.abs(regionArea(g)), 0);
 /** Contained within 0.001 mm² (Clipper rounding). */
@@ -226,6 +229,22 @@ export function fitBacking(design: Region[], spec: BackingSpec, accept?: (backin
   }
   const minW = best.w, minH = best.h;
   const issues: Issue[] = [];
+  /**
+   * The smallest larger size, from w × h, that still holds the design and lets the recess fit.
+   * Shapes whose width and height are independent grow only the side that needs it when that is
+   * enough (a pill around a short name gets taller, not also wider); the smallest area wins.
+   */
+  const growForRecess = (w0: number, h0: number): typeof best | null => {
+    const free = INDEPENDENT_SIZES.has(spec.shape);
+    for (let g = 1.02; g <= backingDefaults.maxRecessGrowth + 1e-9; g *= 1.02) {
+      const sizes: [number, number][] = free ? [[w0, h0 * g], [w0 * g, h0], [w0 * g, h0 * g]] : [[w0 * g, h0 * g]];
+      for (const [w, h] of sizes.sort((a, b) => a[0] * a[1] - b[0] * b[1])) {
+        const shape = translate(shapeOutline(spec, w, h), c);
+        if (contains(shape, design) && accept!(shape)) return { w, h, shape };
+      }
+    }
+    return null;
+  };
   if (spec.sizing === 'manual') {
     const shape = translate(shapeOutline(spec, spec.widthMm, spec.heightMm), c);
     if (!contains(shape, design)) {
@@ -234,24 +253,29 @@ export function fitBacking(design: Region[], spec: BackingSpec, accept?: (backin
         code: 'backing-too-small',
         message: `The ${spec.widthMm} × ${spec.heightMm} mm backing is too small for the design and its edge clearance. It needs at least ${minW.toFixed(1)} × ${minH.toFixed(1)} mm. Use Auto fit, enlarge the backing, make the text smaller, or reduce the edge clearance.`,
       });
+    } else if (accept && !accept(shape)) {
+      // A size the user chose is never changed: say which size would hold the recess.
+      const need = growForRecess(spec.widthMm, spec.heightMm);
+      issues.push({
+        severity: 'warning',
+        code: 'backing-recess-size',
+        message: need
+          ? `The handle recess does not fit the ${spec.widthMm} × ${spec.heightMm} mm backing. A ${Math.ceil(need.w * 10) / 10} × ${Math.ceil(need.h * 10) / 10} mm backing holds it, or use Fit the design, which sizes the backing for the recess.`
+          : `The handle recess does not fit the ${spec.widthMm} × ${spec.heightMm} mm backing. Use Fit the design, a larger backing, or a smaller recess.`,
+      });
     }
     return { backing: shape, widthMm: spec.widthMm, heightMm: spec.heightMm, minWidthMm: minW, minHeightMm: minH, issues };
   }
   if (accept && !accept(best.shape)) {
-    // Grow (keeping the proportions) until the recess fits, up to the configured limit.
+    // Grow until the recess fits, up to the configured limit.
     const base = best;
-    let ok = false;
-    for (let g = 1.03; g <= backingDefaults.maxRecessGrowth + 1e-9; g *= 1.03) {
-      const w = base.w * g, h = base.h * g;
-      const shape = translate(shapeOutline(spec, w, h), c);
-      if (accept(shape)) {
-        best = { w, h, shape };
-        ok = true;
-        break;
-      }
+    const found = growForRecess(base.w, base.h);
+    if (!found) issues.push({ severity: 'warning', code: 'backing-recess-growth', message: `The handle recess does not fit even with a backing ${backingDefaults.maxRecessGrowth}× the fitted size; the recess is left out.` });
+    else {
+      best = found;
+      const how = Math.abs(found.w - base.w) < 1e-9 ? 'made taller' : Math.abs(found.h - base.h) < 1e-9 ? 'made wider' : 'enlarged';
+      issues.push({ severity: 'info', code: 'backing-grown-for-recess', message: `The backing was ${how} to ${best.w.toFixed(1)} × ${best.h.toFixed(1)} mm so the handle recess fits.` });
     }
-    if (!ok) issues.push({ severity: 'warning', code: 'backing-recess-growth', message: `The handle recess does not fit even with a backing ${backingDefaults.maxRecessGrowth}× the fitted size; the recess is left out.` });
-    else issues.push({ severity: 'info', code: 'backing-grown-for-recess', message: `The backing was enlarged to ${best.w.toFixed(1)} × ${best.h.toFixed(1)} mm so the handle recess fits.` });
   }
   return { backing: best.shape, widthMm: best.w, heightMm: best.h, minWidthMm: minW, minHeightMm: minH, issues };
 }

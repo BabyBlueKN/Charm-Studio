@@ -455,3 +455,26 @@ async function dismissClosedTabOffer(page: Page): Promise<void> {
   await expect(page.getByTestId('recover')).toBeVisible();
   await page.getByRole('button', { name: 'Discard' }).click();
 }
+
+// Regression (review round 2, 2026-12-11): opening an empty project left the previous design as
+// this tab's autosave, so a reload without a clean shutdown brought it back.
+test('after opening an empty project, a reload does not bring back the previous design', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  await page.waitForTimeout(1500);
+  const empty = await page.evaluate(() => {
+    const w = window as unknown as { __webcad: { docStore: { project: Record<string, unknown> } } };
+    return JSON.stringify({ format: 'web-cad-project', schemaVersion: 1, project: { ...w.__webcad.docStore.project, name: 'Empty', nodes: {}, rootIds: [] } });
+  });
+  await page.getByTestId('open-input').setInputFiles({ name: 'empty.wcad', mimeType: 'application/json', buffer: Buffer.from(empty) });
+  await expect.poll(() => rootCount(page)).toBe(0);
+  await page.waitForTimeout(300);
+  // No clean shutdown: whatever autosave this tab holds is what the reload reopens.
+  await page.evaluate(() => {
+    (window as unknown as { __webcad: { storage: { endSession: () => void } } }).__webcad.storage.endSession = () => {};
+  });
+  await page.reload();
+  await kernelReady(page);
+  await page.waitForTimeout(500);
+  expect(await rootCount(page)).toBe(0);
+});

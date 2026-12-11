@@ -13,7 +13,8 @@
  * therefore the edge contour closed (rounded) by that travel: in tight inside corners the blade
  * top is thicker than the cutting edge. The inner cutting wall is never changed.
  */
-import { bounds, difference, intersection, offset, regionArea, simplify } from './clip';
+import { cutterDefaults } from '@webcad/defaults';
+import { bounds, difference, intersection, offset, regionArea, simplify, union } from './clip';
 import { draftProfile, draftRegion } from './draft';
 import type { P3, PolyFace } from './stamp';
 import type { Issue, Region, Ring } from './types';
@@ -47,7 +48,7 @@ const at = (r: Ring, z: number): P3[] => r.map(([x, y]) => [x, y, z]);
 const rev = <T>(r: T[]): T[] => [...r].reverse();
 const area = (rs: Region[]) => rs.reduce((a, g) => a + Math.abs(regionArea(g)), 0);
 /** Least flat flange left between the feet of two blades on one lip (mm). */
-const BLADE_GAP_MM = 0.5;
+const BLADE_GAP_MM = cutterDefaults.minBladeGapMm;
 
 export function cutterValidate(p: CutterParams): Issue[] {
   const issues: Issue[] = [];
@@ -82,12 +83,22 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
   // twice the sag plus eps, so the clearance is never less than asked and at most 0.007 mm more,
   // inside the ±0.01 mm tolerance.
   const sag = 0.002, eps = 0.001;
-  const inner = simplify(offset(outline, p.clearanceMm + 2 * sag + eps, sag), eps);
-  const edge = simplify(offset(inner, p.cuttingEdgeMm, 0.005), eps);
+  // Every contour is used without holes: an outward offset that closes the mouth of a pocket
+  // leaves a hole the cutter cannot reach, and a lip hole inside a cutting opening would make an
+  // invalid face (review round 2, 2026-12-11). Such pockets are filled with solid material, and a
+  // piece lying inside another's filled pocket is covered by it.
+  let pocketsFilled = false;
+  const solid = (rs: Region[]): Region[] => {
+    if (!rs.some((g) => g.holes.length)) return rs;
+    pocketsFilled = true;
+    return union(rs.map((g) => ({ outer: g.outer, holes: [] })), []);
+  };
+  const inner = solid(simplify(offset(outline, p.clearanceMm + 2 * sag + eps, sag), eps));
+  const edge = solid(simplify(offset(inner, p.cuttingEdgeMm, 0.005), eps));
   // Closing by the outward travel: offsets up to that travel then never self-intersect.
   const R = sBase + 1e-3;
-  const outer = simplify(offset(offset(edge, R, 0.005), -R, 0.005), eps);
-  const lip = simplify(offset(inner, lipWidth, 0.005), eps);
+  const outer = solid(simplify(offset(offset(edge, R, 0.005), -R, 0.005), eps));
+  const lip = solid(simplify(offset(inner, lipWidth, 0.005), eps));
   const thickened = area(difference(outer, edge));
 
   // Each piece of the outline gets its own blade; pieces whose lips merge share one flange and
@@ -109,7 +120,7 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
     const drafted = blades.map(({ O }) => draftRegion({ outer: O.outer, holes: [] }, levels, null, { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: 0.05 }));
     const bases = drafted.map((d) => [{ outer: d.base.outer, holes: [] }]);
     for (let a = 0; a < bases.length; a++)
-      for (let b = a + 1; b < bases.length; b++) if (area(intersection(offset(bases[a]!, BLADE_GAP_MM, 0.01), bases[b]!)) > 1e-9) throw tooClose();
+      for (let b = a + 1; b < bases.length; b++) if (area(intersection(offset(bases[a]!, BLADE_GAP_MM + 0.01, 0.01), bases[b]!)) > 1e-9) throw tooClose(); // + the arc tolerance: never less than the gap
     const faces: PolyFace[] = [];
     blades.forEach(({ O, openings }, k) => {
       const cw = openings.map((I) => rev(I.outer));
@@ -138,6 +149,8 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
   const b = bounds(lip)!;
   if (holesDropped)
     issues.push({ severity: 'info', code: 'cutter-outer-only', message: 'The cutter follows the outside of the stamp only. Openings inside the stamp outline get no inner cutter.' });
+  if (pocketsFilled)
+    issues.push({ severity: 'info', code: 'cutter-pocket-filled', message: 'A pocket of the outline is closed off by the clearance or the lip, so the cutter cannot reach it. It is filled with solid material.' });
   if (thickened > 1e-3)
     issues.push({
       severity: 'info',

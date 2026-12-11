@@ -396,7 +396,16 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
   // Local clamp. Against other details: every flare point stays nearer its own detail than any
   // other, by a margin (so two flares can never meet). Within the detail (a slot or notch, or
   // across a hole): at most half the free distance straight ahead.
-  if (ctx && sMax > 0)
+  // An infinite margin means no flare at all: every wall foot stays on the artwork.
+  if (ctx && sMax > 0 && !Number.isFinite(opts.gapMarginMm))
+    for (const { pts } of built)
+      for (const p of pts) {
+        if (len(p.w) < 1e-12) continue;
+        total++;
+        if (p.sMax > 0) clamped++;
+        p.sMax = 0;
+      }
+  else if (ctx && sMax > 0)
     for (const { pts } of built)
       for (const p of pts) {
         const wl = len(p.w);

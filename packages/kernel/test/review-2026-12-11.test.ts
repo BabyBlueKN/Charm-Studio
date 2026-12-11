@@ -88,6 +88,31 @@ describe('cached results belong to their own node (review 2026-12-11)', () => {
     expect(r.results.find((x) => x.id === noGlyphs)!.error).toMatch(/No letters could be drawn with Missing Font/);
   });
 
+  // Round 2: a group's cached error embedded its failing child's name, so another group with the same
+  // geometry, or the same group after a rename, showed the wrong name.
+  it('a group error names its own failing child, also after a rename and when nested', async () => {
+    const ev = new Evaluator();
+    const s = new DocumentStore(createProject());
+    const groupWithEmptyText = (name: string, x: number) => {
+      const box = commands.addPrimitive(s, 'box', { params: { width: 4, depth: 4, height: 4 }, offset: [x, 0, 0] });
+      const t = commands.addText(s, { text: defaultTextSpec('   '), regions: [] as ProfileRegion[], offset: [x, 0, 0] });
+      commands.rename(s, t, name);
+      return { g: commands.group(s, [box, t]), t };
+    };
+    const a = groupWithEmptyText('Alpha label', 0);
+    const b = groupWithEmptyText('Beta label', 0);
+    let r = await evaluate(ev, s);
+    expect(r.results.find((x) => x.id === a.g)!.error).toBe('"Alpha label": The text is empty.');
+    expect(r.results.find((x) => x.id === b.g)!.error).toBe('"Beta label": The text is empty.');
+    commands.rename(s, b.t, 'Gamma label');
+    r = await evaluate(ev, s);
+    expect(r.results.find((x) => x.id === b.g)!.error).toBe('"Gamma label": The text is empty.');
+    const outer = commands.group(s, [a.g]);
+    commands.rename(s, a.g, 'Inner group');
+    r = await evaluate(ev, s);
+    expect(r.results.find((x) => x.id === outer)!.error).toBe('"Inner group": "Alpha label": The text is empty.');
+  });
+
   it('a feature error names the failing feature by its own position, whatever is suppressed', async () => {
     const ev = new Evaluator();
     const s = new DocumentStore(createProject());

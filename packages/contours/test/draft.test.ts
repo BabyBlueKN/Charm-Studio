@@ -114,3 +114,19 @@ describe('1.1.4 default draft (5°, owner decision)', () => {
     expect(foot).toBeGreaterThanOrEqual(1.0);
   });
 });
+
+// Regression (2026-12-11, owner report: "Kayden" in Bút Lụa never finished): the last redraft rounds
+// asked for a 1e6 mm margin, and every flare point then scanned millions of grid cells.
+describe('drafting with no room at all', () => {
+  it('an infinite margin gives straight walls at once', () => {
+    const region: Region = { outer: [[0, 0], [10, 0], [10, 4], [0, 4]], holes: [] };
+    const other: Region = { outer: [[10.2, 0], [20, 0], [20, 4], [10.2, 4]], holes: [] };
+    const levels = draftProfile(3, 5, 0.6, 0.02);
+    const grid = boundaryGrid([region, other]);
+    const t0 = performance.now();
+    const d = draftRegion(region, levels, { grid, index: 0 }, { fanTolMm: 0.005, gapMarginMm: Infinity });
+    expect(performance.now() - t0).toBeLessThan(200);
+    expect(d.maxFlareMm).toBe(0);
+    expect(d.draftScale).toBe(0);
+  });
+});

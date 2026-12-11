@@ -95,6 +95,12 @@ test('dragging a rectangle corner moves it with its constraints kept (solved in 
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + ((to.x - from.x) * i) / 12, from.y + ((to.y - from.y) * i) / 12);
   await page.mouse.up();
+  // Round 2: a click on another point right after the release must not commit a target of the
+  // first drag (its replies may still be arriving).
+  const other = await pxOf(page, 0, 0);
+  await page.mouse.move(other.x, other.y);
+  await page.mouse.down();
+  await page.mouse.up();
   await expect(page.getByTestId('sk-status')).toContainText('1 closed shape');
   await expect(page.getByTestId('sk-status')).toContainText('2 degrees of freedom left');
   await page.getByTestId('sketch-save').click();

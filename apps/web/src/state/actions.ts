@@ -167,7 +167,12 @@ function snapVec(v: Vec3): Vec3 {
 export function deleteSelection(): void {
   const ids = editableSelection();
   if (ids.length === 0) return;
-  run('Delete', () => commands.delete(docStore, ids));
+  const before = project();
+  let followers: NodeId[] = [];
+  run('Delete', () => {
+    followers = commands.delete(docStore, ids);
+  });
+  if (followers.length) toast(`Also deleted ${followers.map((id) => `"${before.nodes[id]?.name ?? 'cutter'}"`).join(', ')}, which follow${followers.length === 1 ? 's' : ''} the deleted stamp. Undo brings both back.`, 'info', 6000);
   setSelection([]);
 }
 
@@ -478,6 +483,9 @@ export async function openProjectFile(file: File): Promise<void> {
     const p = parseProject(await file.text());
     releaseFileHandle();
     docStore.load(p);
+    // An empty project schedules no autosave, so the previous design's snapshot would stay this
+    // tab's recovery record (review round 2, 2026-12-11). A non-empty one replaces it.
+    if (p.rootIds.length === 0) void storage.clearAutosave();
     useApp.setState({ selection: [], fileName: file.name });
     await kernel.whenIdle();
     fitAll();

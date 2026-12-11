@@ -32,6 +32,25 @@ describe('text stamps', () => {
     expect(handle!.error).toBeUndefined();
   }, 300_000);
 
+  // Regression (2026-12-11, owner report): "Kayden" and "Jayden" never finished (over a minute, then
+  // a timeout) while "Bánh quy" took a second; neighbouring script letters sent drafting into a
+  // pathological case. Each now builds in about 1.5 s in Node.
+  it('"Kayden" and "Jayden" build quickly on the pill and the automatic backing, with the recess', async () => {
+    for (const name of ['Kayden', 'Jayden']) {
+      for (const shape of ['pill', 'auto'] as const) {
+        const { s, ids } = textStamp(name, { shape });
+        const t0 = performance.now();
+        const r = await evaluate(s);
+        const ms = performance.now() - t0;
+        const st = r.results.find((x) => x.id === ids.stampId)!;
+        expect(st.error, `${name} ${shape}`).toBeUndefined();
+        expect(st.info!.recessX, `${name} ${shape}`).toBeDefined();
+        expect(r.results.find((x) => x.id === ids.cutterId)!.error).toBeUndefined();
+        expect(ms, `${name} ${shape}`).toBeLessThan(15_000);
+      }
+    }
+  }, 120_000);
+
   it('every backing shape builds a valid stamp around Vietnamese text, holding the recess', async () => {
     const sizes: Record<string, number[]> = {};
     for (const shape of ['pill', 'rectangle', 'square', 'roundedRect', 'circle', 'ellipse', 'star', 'cloud', 'heart'] as const) {

@@ -3,6 +3,41 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## 1.1.7: second review fixes (2026-12-11)
+
+Findings from a second read-only Codex review, mostly of the 1.1.6 fixes; fixes and tests by Claude. Codex also checked, and found correct, the sparse solver's indexing and pivoting, the cutter cache inputs (`backingInputs`), the cached text and feature keys, the OCCT cleanup, and the batched export.
+
+| Finding | Test | On old code | On new code |
+|---|---|---|---|
+| Cutter pocket closed by the clearance or lip: invalid flange face | `kernel/test/cutter.test.ts`: C shape with a 4 mm mouth at 1 and 3 mm clearance (BRepCheck valid, clearance kept, reported); island inside the filled pocket | invalid solid at both clearances | pass |
+| Blade gap hard-coded and approximate | moved to `cutterDefaults.minBladeGapMm`; check widened by the arc tolerance; existing gap scan still passes | – | pass |
+| Click after a drag commits the old drag's target | e2e `advanced.spec.ts`: drag, then click another point at once (3 repeats) | – | pass |
+| Final drag solve on the UI thread | worker solves the release position in full; canvas reuses the analysis | – | pass |
+| Touch check on sampled outlines | `sketch.test.ts`: circles touching between samples refused, 0.010 mm gaps kept, arc vs circle | both wrong | pass |
+| Partial profile after a touching pair | `sketch.test.ts`: three shapes in a row | third shape kept | pass |
+| Touch check speed | `sketch.test.ts`: 40 circles under 200 ms | 1068 ms | pass |
+| Two plate removals overwrite each other | e2e `printing.spec.ts` | one removal lost | pass |
+| Edit right after Open places the loaded parts | same test, two overlapping loaded parts | moved | pass |
+| Empty project open keeps the old autosave | e2e `app.spec.ts` | old design back after reload | pass |
+| Crash during a timeout restart stalls the kernel | e2e `hardening.spec.ts` (new test hook `crashNextInitForTest`) | never idle | pass |
+| Cached group error names another child | `review-2026-12-11.test.ts`: two groups, a rename, a nested group | wrong name | pass |
+| Owner: "Kayden" / "Jayden" text stamps never finish | `kernel/test/text.test.ts`: both names on pill and auto backings, exact solids, recess placed, under 15 s; `contours/test/draft.test.ts`: infinite margin gives straight walls in under 200 ms | not finished after 150 s | 4.7 s for all four sets |
+| Owner: cutter error after deleting its stamp | `document/src/stamp.test.ts`: the cutter goes with its stamp in one undo step; a locked cutter blocks it; checked in the app (message shown) | cutter left with an error | pass |
+| Owner: cookie preview hides most of a name | `render/test/cookieMesh.test.ts`: raised dough area equals the top regions with a 0.03 mm hairline hole; checked in the app ("Jayden" reads in full) | 1059 mm² drawn for 1129 (Jayden: 1648 for 1432) | pass |
+| Owner: grow the backing only as the recess needs | `contours/test/backing.test.ts`: pill, rectangle, ellipse, rounded rectangle grow in height only; heart evenly; manual size kept, message gives the size | grew evenly | pass |
+
+Measured in Node (full stamp, cutter and handle with OCCT, Bút Lụa, default settings): Kayden 1.5–1.6 s, Jayden 1.2–1.3 s, Bánh quy 1.5–2.0 s, Happy Birthday 2.4–2.6 s, on pill and automatic backings. In the app (Edge, this machine): Kayden on the default pill evaluated in 0.7 s.
+
+| Check | Result |
+|---|---|
+| typecheck, lint | clean |
+| `npm test` | 42 files, 420 tests pass |
+| `npm run build` | builds |
+| Playwright, all specs (Edge) | 43 passed, 2 skipped (as configured), before the cookie preview change; after it, cookie, render and smoke specs: 6 passed |
+| `npm run validate` | Not run. Only outlines whose pocket closes get different cutters; checked with OCCT's BRepCheck in the unit tests, not in FreeCAD or Bambu Studio |
+
+Self-review only; no print.
+
 ## 1.1.6: review fixes (2026-12-11)
 
 Findings from a read-only Codex review of the whole repository; fixes and tests by Claude. Each regression test was run against the previous code and failed there, except where noted.

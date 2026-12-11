@@ -97,3 +97,32 @@ describe('backing shapes', () => {
     expect(outsideArea(two, c.backing)).toBeLessThan(1e-6);
   });
 });
+
+// 2026-12-11, owner request: the backing should grow only as much as the handle recess needs.
+describe('room for the handle recess', () => {
+  // Stands in for the recess check: the backing must be at least 19 mm tall at its centre.
+  const tallEnough = (bk: Region[]) => size(bk)[1]! >= 19 - 1e-9;
+  it('a pill, rectangle or ellipse grows only in height when that is enough, and still holds the design', () => {
+    for (const shape of ['pill', 'rectangle', 'ellipse', 'roundedRect'] as const) {
+      const plain = fitBacking(design, spec({ shape }));
+      const grown = fitBacking(design, spec({ shape }), tallEnough);
+      expect(grown.heightMm, shape).toBeGreaterThanOrEqual(19);
+      expect(grown.widthMm, shape).toBeCloseTo(plain.widthMm, 6);
+      expect(outsideArea(design, grown.backing), shape).toBeLessThan(1e-3);
+      expect(grown.issues.find((i) => i.code === 'backing-grown-for-recess')!.message, shape).toMatch(/made taller/);
+    }
+  });
+
+  it('shapes with fixed proportions grow evenly', () => {
+    const grown = fitBacking(design, spec({ shape: 'heart' }), (bk) => size(bk)[0]! >= 80);
+    expect(grown.widthMm).toBeCloseTo(grown.heightMm, 6);
+    expect(grown.widthMm).toBeGreaterThanOrEqual(80);
+  });
+
+  it('a manual size is kept and the message gives a size that holds the recess', () => {
+    const r = fitBacking(design, spec({ shape: 'pill', sizing: 'manual', widthMm: 80, heightMm: 16 }), tallEnough);
+    expect([r.widthMm, r.heightMm]).toEqual([80, 16]);
+    const msg = r.issues.find((i) => i.code === 'backing-recess-size')!.message;
+    expect(msg).toMatch(/A 80 × 19(\.\d)? mm backing holds it/);
+  });
+});

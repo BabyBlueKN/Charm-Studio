@@ -404,7 +404,9 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
     }
     if (!redo.size) break;
     for (const i of redo) {
-      margin[i] = round >= 6 ? 1e6 : Math.max(margin[i]! * 2, 0.1);
+      // The last rounds give the detail no flare at all (straight walls). Infinity says so: a huge
+      // finite margin made each flare point scan millions of grid cells (Kayden in Bút Lụa never finished).
+      margin[i] = round >= 6 ? Infinity : Math.max(margin[i]! * 2, 0.1);
       drafted[i] = draftOne(i);
     }
   }

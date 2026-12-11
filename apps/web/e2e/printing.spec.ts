@@ -191,3 +191,52 @@ test('print optimisation: Intelligent by default, height ranges follow the stamp
   const o = await page.evaluate(() => (window as unknown as { __webcad: { docStore: { project: { printing: { optimisation: unknown } } } } }).__webcad.docStore.project.printing.optimisation);
   expect(o).toMatchObject({ strategy: 'custom', custom: { precisionLayerMm: 0.05 } });
 });
+
+// Regressions (review round 2, 2026-12-11).
+test('two plate removals started together both apply; an edit right after Open does not move the loaded parts', async ({ page }) => {
+  type W = {
+    __webcad: {
+      docStore: { project: { name: string; rootIds: string[]; nodes: Record<string, { transform: { position: number[] } }>; printing: { plates: { id: string }[] } }; load: (p: unknown) => void };
+      commands: { addPlate: (s: unknown) => void; setProjectName: (s: unknown, n: string) => void; addPrimitive: (s: unknown, k: string, o: unknown) => string };
+      kernel: { whenIdle: () => Promise<boolean> };
+      printing: { removePlate: (k: number) => Promise<void> };
+    };
+  };
+  const ids = await page.evaluate(async () => {
+    const w = (window as unknown as W).__webcad;
+    w.commands.addPlate(w.docStore);
+    w.commands.addPlate(w.docStore);
+    w.commands.addPlate(w.docStore);
+    await w.kernel.whenIdle();
+    const before = w.docStore.project.printing.plates.map((p) => p.id);
+    // Both start before the evaluation they wait for has finished.
+    w.commands.addPrimitive(w.docStore, 'box', { params: { width: 10, depth: 10, height: 10 } });
+    await Promise.all([w.printing.removePlate(1), w.printing.removePlate(2)]);
+    return { before, after: w.docStore.project.printing.plates.map((p) => p.id) };
+  });
+  expect(ids.after).toEqual([ids.before[0], ids.before[3]]);
+
+  // Open a copy whose parts overlap where automatic placement would never leave them, then rename it at
+  // once, before its first evaluation settles.
+  const moved = await page.evaluate(async () => {
+    const w = (window as unknown as W).__webcad;
+    await w.kernel.whenIdle();
+    const p = JSON.parse(JSON.stringify(w.docStore.project)) as W['__webcad']['docStore']['project'];
+    const fresh: typeof p.nodes = {};
+    // Two copies of the first part on the same spot: placement would pull them apart.
+    const roots = [p.rootIds[0]!, p.rootIds[0]!].map((id, i) => {
+      const nid = `opened-${i}`;
+      fresh[nid] = { ...p.nodes[id]!, transform: { ...p.nodes[id]!.transform, position: [80, 80, 0] } };
+      (fresh[nid] as unknown as { id: string }).id = nid;
+      return nid;
+    });
+    w.docStore.load({ ...p, nodes: fresh, rootIds: roots });
+    w.commands.setProjectName(w.docStore, 'Renamed at once');
+    for (let k = 0; k < 20; k++) {
+      await w.kernel.whenIdle();
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return w.docStore.project.rootIds.map((id) => w.docStore.project.nodes[id]!.transform.position.slice(0, 2));
+  });
+  expect(moved).toEqual(moved.map(() => [80, 80]));
+});

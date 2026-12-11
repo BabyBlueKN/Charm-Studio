@@ -85,7 +85,16 @@ export class KernelClient {
     this.api = Comlink.wrap<KernelWorkerApi>(this.worker);
     this.meshes.clear();
     this.setStatus('loading');
-    this.initPromise = this.api.init().then(
+    // The previous worker's initialisation will never answer now: release whoever waits on it, so
+    // they move on to this one (review round 2, 2026-12-11: a crash during a restart's
+    // initialisation left the evaluation loop waiting forever).
+    this.endInit?.();
+    const replaced = new Promise<void>((resolve) => (this.endInit = resolve));
+    if (this.crashNextInit) {
+      this.crashNextInit = false;
+      void this.api.crashForTest().catch(() => {});
+    }
+    const init = this.api.init().then(
       async () => {
         if (this.stallMs) await this.api.stallForTest(this.stallMs);
         // A recoverable error (a design that timed out) stays shown until the next edit.
@@ -95,6 +104,19 @@ export class KernelClient {
         if (epoch === this.epoch) this.fail(`Could not load the geometry kernel: ${String(e)}`);
       },
     );
+    this.initPromise = Promise.race([init, replaced]);
+  }
+
+  private endInit: (() => void) | null = null;
+  private crashNextInit = false;
+
+  /** Wait for the current worker's initialisation, following restarts that happen meanwhile. */
+  private async initialised(): Promise<void> {
+    for (;;) {
+      const epoch = this.epoch;
+      await this.initPromise;
+      if (epoch === this.epoch) return;
+    }
   }
 
   private setStatus(s: KernelStatus): void {
@@ -125,7 +147,7 @@ export class KernelClient {
    * does not answer in time; a reply from a previous worker instance is never returned.
    */
   private async call<T>(label: string, fn: (api: Comlink.Remote<KernelWorkerApi>) => Promise<T>, timeoutMs: number): Promise<T> {
-    await this.initPromise;
+    await this.initialised();
     if (this.status === 'error') throw new Error(this.lastError ?? 'The geometry kernel is unavailable');
     const epoch = this.epoch;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -146,7 +168,7 @@ export class KernelClient {
   }
 
   ready(): Promise<void> {
-    return this.initPromise;
+    return this.initialised();
   }
 
   /** Request evaluation of a document state. Returns immediately; results arrive via onResult. */
@@ -169,7 +191,7 @@ export class KernelClient {
     this.running = true;
     let lastOk = true;
     try {
-      await this.initPromise;
+      await this.initialised();
       while (this.pending && this.status !== 'error') {
         const { project, quality, generation } = this.pending;
         this.pending = null;
@@ -205,7 +227,7 @@ export class KernelClient {
               // The design changed while it hung (an undo during the retry): drop the hung state and
               // evaluate the newer one on a fresh worker instead of reporting an error for it.
               this.restart();
-              await this.initPromise;
+              await this.initialised();
               continue;
             }
             if (this.timedOutGeneration === generation) {
@@ -219,7 +241,7 @@ export class KernelClient {
             this.timedOutGeneration = generation;
             this.restart();
             this.pending = this.pending ?? { project, quality, generation };
-            await this.initPromise;
+            await this.initialised();
           } else {
             this.lastError = e instanceof Error ? e.message : String(e);
           }
@@ -314,6 +336,11 @@ export class KernelClient {
   /** Worker cache sizes and WebAssembly heap size (memory checks). */
   stats(): Promise<{ shapes: number; meshes: number; wasmHeapBytes: number }> {
     return this.call('Kernel statistics', (api) => api.stats(), 10000);
+  }
+
+  /** Tests only: the next worker that starts crashes while it initialises. */
+  crashNextInitForTest(): void {
+    this.crashNextInit = true;
   }
 
   /** Tests only: crash the worker as an uncaught error would. */

@@ -124,28 +124,126 @@ function segmentDistance(a: Vec2, b: Vec2, c: Vec2, d: Vec2): number {
 }
 
 /**
- * Two different loops closer than this count as touching (mm): the sampled outlines sit up to the
- * 0.01 mm sampling tolerance inside true arcs, so a hole tangent to its outline is caught too.
+ * Two different loops closer than this count as touching (mm). The distance is exact (lines, arcs
+ * and circles, not their sampled outlines), so this only absorbs solver round-off (review round 2,
+ * 2026-12-11: sampled outlines let tangent circles through and refused real 0.010 mm gaps).
  */
-const TOUCH_MM = 0.011;
+const TOUCH_MM = 1e-3;
 
-/**
- * True if one closed polygon crosses itself (`same`), or two different ones cross, touch at a
- * point or share part of an edge (review 2026-12-11: touching loops used to pass and reach the
- * kernel as one face with touching boundaries).
- */
-function polygonsCross(p: Vec2[], q: Vec2[], same: boolean): boolean {
+/** True if one closed polygon crosses itself. */
+function polygonCrossesItself(p: Vec2[]): boolean {
   for (let i = 0; i < p.length; i++) {
     const a = p[i]!, b = p[(i + 1) % p.length]!;
-    for (let j = same ? i + 2 : 0; j < q.length; j++) {
-      if (same && i === 0 && j === q.length - 1) continue;
-      const c = q[j]!, d = q[(j + 1) % q.length]!;
-      if (same ? segmentsCross(a, b, c, d) : segmentDistance(a, b, c, d) <= TOUCH_MM) return true;
+    for (let j = i + 2; j < p.length; j++) {
+      if (i === 0 && j === p.length - 1) continue;
+      if (segmentsCross(a, b, p[j]!, p[(j + 1) % p.length]!)) return true;
     }
   }
   return false;
 }
 
+const TAU = 2 * Math.PI;
+interface ArcG { c: Vec2; r: number; a0: number; sweep: number; ends: Vec2[] }
+function arcOf(s: Exclude<Segment, { kind: 'line' }>): ArcG {
+  if (s.kind === 'circle') return { c: s.centre, r: s.r, a0: 0, sweep: TAU, ends: [] };
+  const c = s.centre;
+  const a0 = Math.atan2(s.from[1] - c[1], s.from[0] - c[0]);
+  const a1 = Math.atan2(s.to[1] - c[1], s.to[0] - c[0]);
+  let sweep = s.ccw ? a1 - a0 : a0 - a1;
+  while (sweep <= EPS) sweep += TAU;
+  return { c, r: Math.hypot(s.from[0] - c[0], s.from[1] - c[1]), a0, sweep: s.ccw ? sweep : -sweep, ends: [s.from, s.to] };
+}
+const mod = (x: number) => ((x % TAU) + TAU) % TAU;
+function inSpan(g: ArcG, ang: number): boolean {
+  if (Math.abs(g.sweep) >= TAU - 1e-12) return true;
+  const t = g.sweep > 0 ? mod(ang - g.a0) : mod(g.a0 - ang);
+  return t <= Math.abs(g.sweep) + 1e-12 || t >= TAU - 1e-12;
+}
+const dist = (p: Vec2, q: Vec2) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+function pointArcDistance(p: Vec2, g: ArcG): number {
+  const d = dist(p, g.c);
+  if (d < 1e-12 || inSpan(g, Math.atan2(p[1] - g.c[1], p[0] - g.c[0]))) return Math.abs(d - g.r);
+  return Math.min(...g.ends.map((e) => dist(p, e)));
+}
+function lineArcDistance(a: Vec2, b: Vec2, g: ArcG): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const fx = a[0] - g.c[0], fy = a[1] - g.c[1];
+  const A = dx * dx + dy * dy, B = 2 * (fx * dx + fy * dy), C = fx * fx + fy * fy - g.r * g.r;
+  const disc = B * B - 4 * A * C;
+  if (A > 0 && disc >= 0) {
+    for (const t of [(-B - Math.sqrt(disc)) / (2 * A), (-B + Math.sqrt(disc)) / (2 * A)]) {
+      if (t >= 0 && t <= 1 && inSpan(g, Math.atan2(fy + t * dy, fx + t * dx))) return 0;
+    }
+  }
+  let best = Math.min(pointArcDistance(a, g), pointArcDistance(b, g), ...g.ends.map((e) => pointSegmentDistance(e, a, b)));
+  // Interior to interior: the connecting line is normal to the segment and passes through the centre.
+  if (A > 0) {
+    const t = -(fx * dx + fy * dy) / A;
+    if (t > 0 && t < 1) {
+      const qx = fx + t * dx, qy = fy + t * dy;
+      if (inSpan(g, Math.atan2(qy, qx))) best = Math.min(best, Math.abs(Math.hypot(qx, qy) - g.r));
+    }
+  }
+  return best;
+}
+function arcArcDistance(g: ArcG, h: ArcG): number {
+  const dx = h.c[0] - g.c[0], dy = h.c[1] - g.c[1];
+  const d = Math.hypot(dx, dy);
+  if (d < 1e-12) {
+    // Concentric: the radial gap where the spans overlap, otherwise between ends.
+    const overlap = Math.abs(g.sweep) >= TAU - 1e-12 || Math.abs(h.sweep) >= TAU - 1e-12 || g.ends.some((e) => inSpan(h, Math.atan2(e[1] - h.c[1], e[0] - h.c[0]))) || h.ends.some((e) => inSpan(g, Math.atan2(e[1] - g.c[1], e[0] - g.c[0])));
+    if (overlap) return Math.abs(g.r - h.r);
+  } else {
+    if (d <= g.r + h.r && d >= Math.abs(g.r - h.r)) {
+      const x = (d * d + g.r * g.r - h.r * h.r) / (2 * d);
+      const y = Math.sqrt(Math.max(0, g.r * g.r - x * x));
+      const ux = dx / d, uy = dy / d;
+      for (const sgn of [1, -1]) {
+        const px = g.c[0] + x * ux - sgn * y * uy, py = g.c[1] + x * uy + sgn * y * ux;
+        if (inSpan(g, Math.atan2(py - g.c[1], px - g.c[0])) && inSpan(h, Math.atan2(py - h.c[1], px - h.c[0]))) return 0;
+      }
+    }
+  }
+  let best = Math.min(Infinity, ...g.ends.map((e) => pointArcDistance(e, h)), ...h.ends.map((e) => pointArcDistance(e, g)));
+  if (d >= 1e-12) {
+    // Interior to interior: both points lie on the line through the centres.
+    const th = Math.atan2(dy, dx);
+    for (const ag of [th, th + Math.PI]) {
+      if (!inSpan(g, ag)) continue;
+      const p: Vec2 = [g.c[0] + g.r * Math.cos(ag), g.c[1] + g.r * Math.sin(ag)];
+      for (const ah of [th, th + Math.PI]) {
+        if (!inSpan(h, ah)) continue;
+        best = Math.min(best, dist(p, [h.c[0] + h.r * Math.cos(ah), h.c[1] + h.r * Math.sin(ah)]));
+      }
+    }
+  }
+  return best;
+}
+/** Exact least distance between two sketch segments. */
+function segmentGap(s: Segment, t: Segment): number {
+  if (s.kind === 'line' && t.kind === 'line') return segmentDistance(s.from, s.to, t.from, t.to);
+  if (s.kind === 'line') return lineArcDistance(s.from, s.to, arcOf(t as Exclude<Segment, { kind: 'line' }>));
+  if (t.kind === 'line') return lineArcDistance(t.from, t.to, arcOf(s));
+  return arcArcDistance(arcOf(s), arcOf(t));
+}
+type Box = [number, number, number, number];
+function segmentBox(s: Segment): Box {
+  if (s.kind === 'line') return [Math.min(s.from[0], s.to[0]), Math.min(s.from[1], s.to[1]), Math.max(s.from[0], s.to[0]), Math.max(s.from[1], s.to[1])];
+  const g = arcOf(s); // the whole circle: a safe bound
+  return [g.c[0] - g.r, g.c[1] - g.r, g.c[0] + g.r, g.c[1] + g.r];
+}
+const boxesNear = (p: Box, q: Box, m: number) => p[0] <= q[2] + m && q[0] <= p[2] + m && p[1] <= q[3] + m && q[1] <= p[3] + m;
+const unionBox = (bs: Box[]): Box => bs.reduce((u, b) => [Math.min(u[0], b[0]), Math.min(u[1], b[1]), Math.max(u[2], b[2]), Math.max(u[3], b[3])], [Infinity, Infinity, -Infinity, -Infinity] as Box);
+
+/**
+ * True if two different loops cross, touch at a point or share part of an edge (review
+ * 2026-12-11: touching loops used to pass and reach the kernel as one face with touching boundaries).
+ */
+function loopsTouch(p: Segment[], pb: Box[], q: Segment[], qb: Box[]): boolean {
+  for (let i = 0; i < p.length; i++)
+    for (let j = 0; j < q.length; j++) if (boxesNear(pb[i]!, qb[j]!, TOUCH_MM) && segmentGap(p[i]!, q[j]!) <= TOUCH_MM) return true;
+  return false;
+}
 /** Extract the profile of a (solved) sketch. */
 export function sketchProfile(s: SketchData): SketchProfile {
   const issues: string[] = [];
@@ -215,11 +313,18 @@ export function sketchProfile(s: SketchData): SketchProfile {
   }
   if (chains.length && loops.length === 0 && !edges.every((e) => e.used)) issues.push('Some lines do not close.');
   // Self-intersecting and crossing loops cannot be faces.
-  const ok = loops.map((l) => !polygonsCross(l.polygon, l.polygon, true));
-  ok.forEach((v, i) => !v && issues.push(`Closed shape ${i + 1} crosses itself and is left out.`));
+  const simple = loops.map((l) => !polygonCrossesItself(l.polygon));
+  simple.forEach((v, i) => !v && issues.push(`Closed shape ${i + 1} crosses itself and is left out.`));
+  // Every pair is checked among the loops that do not cross themselves, so a loop touching one that
+  // is left out is left out too (review round 2: A–B touching skipped B–C).
+  const ok = simple.slice();
+  const boxes = loops.map((l) => l.segments.map(segmentBox));
+  const loopBox = boxes.map(unionBox);
   for (let i = 0; i < loops.length; i++) {
+    if (!simple[i]) continue;
     for (let j = i + 1; j < loops.length; j++) {
-      if (ok[i] && ok[j] && polygonsCross(loops[i]!.polygon, loops[j]!.polygon, false)) {
+      if (!simple[j] || !boxesNear(loopBox[i]!, loopBox[j]!, TOUCH_MM)) continue;
+      if (loopsTouch(loops[i]!.segments, boxes[i]!, loops[j]!.segments, boxes[j]!)) {
         issues.push(`Closed shapes ${i + 1} and ${j + 1} touch or overlap; both are left out. Keep a gap between them, or join them into one shape.`);
         ok[i] = ok[j] = false;
       }

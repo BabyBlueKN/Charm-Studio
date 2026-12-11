@@ -537,13 +537,28 @@ export const commands = {
     });
   },
 
-  delete(store: DocumentStore, ids: readonly NodeId[]): void {
+  /**
+   * Delete objects and everything inside them. A cutter cannot exist without the stamp whose
+   * backing it follows, so deleting a stamp also deletes its cutters, in the same undo step
+   * (they used to stay behind with the error "its stamp was deleted"). Returns those cutters.
+   */
+  delete(store: DocumentStore, ids: readonly NodeId[]): NodeId[] {
     const p = store.project;
-    const roots = outermost(p, ids);
+    let roots = outermost(p, ids);
     assertEditable(p, roots);
     const all = new Set<NodeId>();
     for (const id of roots) for (const s of subtreeIds(p, id)) all.add(s);
-    if (all.size === 0) return;
+    if (all.size === 0) return [];
+    const followers = Object.values(p.nodes)
+      .filter((n) => n.kind === 'cutter' && !all.has(n.id) && n.stampId && all.has(n.stampId))
+      .map((n) => n.id);
+    const lockedFollower = followers.find((id) => p.nodes[id]!.locked);
+    if (lockedFollower) throw new Error(`"${p.nodes[lockedFollower]!.name}" follows this stamp and is locked. Unlock it, or delete it first.`);
+    if (followers.length) {
+      roots = outermost(p, [...roots, ...followers]);
+      assertEditable(p, roots);
+      for (const id of followers) all.add(id);
+    }
     // Deleting a group would also delete anything locked inside it.
     const lockedInside = [...all].find((id) => p.nodes[id]?.locked);
     if (lockedInside) throw new Error(`"${p.nodes[lockedInside]!.name}" is locked. Unlock it before deleting the group that contains it.`);
@@ -551,6 +566,7 @@ export const commands = {
       for (const id of roots) removeFromParent(d, id);
       for (const id of all) delete d.nodes[id];
     });
+    return followers;
   },
 
   /** Duplicate subtrees; returns new root ids. Copies are offset unless offset is [0,0,0]. */

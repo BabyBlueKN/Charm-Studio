@@ -239,6 +239,10 @@ function regionsHash(regions: readonly ProfileRegion[]): string {
   return h;
 }
 
+/** A reference to a child of a group in a cached error: its place among the group's built children. */
+const CHILD_REF = /\uE000([\d/]+)\uE000/g; // a private-use character, never in names or messages
+const childRef = (path: string) => `\uE000${path}\uE000`;
+
 export class Evaluator {
   private shapes = new ShapeCache(400);
   private meshes = new Map<string, MeshData>();
@@ -296,6 +300,18 @@ export class Evaluator {
     return key;
   }
 
+  /** Replace the child references of a cached group error with the current names of those children. */
+  private childNames(nodes: Record<NodeId, SceneNode>, id: NodeId, memo: Map<NodeId, string | null>, msg: string): string {
+    return msg.replace(CHILD_REF, (_m, path: string) => {
+      let cur: NodeId | undefined = id;
+      for (const k of path.split('/')) {
+        const n: SceneNode | undefined = cur ? nodes[cur] : undefined;
+        cur = n && n.kind === 'group' ? n.childIds.filter((c) => nodes[c]?.visible && this.geomKey(nodes, c, memo))[Number(k)] : undefined;
+      }
+      return (cur && nodes[cur]?.name) || 'a part of the group';
+    });
+  }
+
   /**
    * Build (or fetch) the exact shape for a node. Groups pass `cp` between child builds and
    * boolean steps, so a superseded evaluation stops there (one OCCT call is the smallest
@@ -342,13 +358,17 @@ export class Evaluator {
         try {
           const solids: Shape3D[] = [];
           const holes: Shape3D[] = [];
+          let ki = -1;
           for (const c of n.childIds) {
             const cn = nodes[c];
             if (!cn || !cn.visible) continue;
             const ck = this.geomKey(nodes, c, memo);
             if (!ck) continue;
+            ki++;
             const ce = await this.build(nodes, c, ck, memo, stats, cp);
-            if (!ce.shape) throw new Error(`"${cn.name}": ${ce.error ?? 'no geometry'}`);
+            // The child is named by its place in the group, not its name: the cached error may be
+            // shown for another group with the same geometry (review round 2, 2026-12-11).
+            if (!ce.shape) throw new Error(`"${childRef(String(ki))}": ${(ce.error ?? 'no geometry').replace(CHILD_REF, (_m, p: string) => childRef(`${ki}/${p}`))}`);
             const placed = placedClone(ce.shape, cn.transform);
             owned.add(placed);
             (cn.role === 'hole' ? holes : solids).push(placed);
@@ -510,7 +530,7 @@ export class Evaluator {
         localBounds: entry.localBounds,
         volume: entry.volume,
       };
-      if (entry.error) result.error = entry.error;
+      if (entry.error) result.error = this.childNames(req.nodes, id, memo, entry.error);
       if (entry.issues?.length) result.issues = entry.issues;
       if (entry.info) result.info = entry.info;
       if (isRoot && hasShape(entry) && result.meshKey) {
@@ -570,7 +590,7 @@ export class Evaluator {
         if (!key) continue;
         const entry = await this.build(req.nodes, id, key, memo, stats);
         if (!entry.shape || entry.error || !(entry.volume !== null && entry.volume > 1e-9)) {
-          throw new Error(`Cannot export "${n.name}": ${entry.error ?? 'it has no solid volume'}`);
+          throw new Error(`Cannot export "${n.name}": ${entry.error ? this.childNames(req.nodes, id, memo, entry.error) : 'it has no solid volume'}`);
         }
         out.push({ id, name: n.name, color: n.color, shape: placedClone(entry.shape, n.transform) });
       }

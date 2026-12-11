@@ -196,3 +196,27 @@ test('an undo made while a timed-out design is being retried is evaluated, not l
   await expect(page.getByTestId('kernel-status')).not.toContainText('Undo the last change');
   errors.length = 0;
 });
+
+// Regression (review round 2, 2026-12-11): a worker that crashed while a timeout restart was
+// initialising left the evaluation loop waiting for it forever; nothing was evaluated again.
+test('a crash while the kernel restarts after a timeout does not stall evaluation', async ({ page }) => {
+  type K = { stallMs: number; crashNextInitForTest: () => void };
+  await page.getByTestId('add-box').click();
+  await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle());
+  await page.evaluate(async () => {
+    const k = (window as unknown as W).__webcad.kernel;
+    await k.stallForTest(4000, 1500);
+    // Only the current worker is slow; the worker started at the timeout crashes while it loads.
+    (k as unknown as K).stallMs = 0;
+    (k as unknown as K).crashNextInitForTest();
+  });
+  await page.getByTestId('add-cylinder').click();
+  const r = await page.evaluate(async () => {
+    const w = (window as unknown as W).__webcad;
+    const ok = await Promise.race([w.kernel.whenIdle(), new Promise<string>((res) => setTimeout(() => res('stalled'), 30_000))]);
+    return { ok, n: w.docStore.project.rootIds.length, results: w.useApp.getState().results.size };
+  });
+  expect(r).toEqual({ ok: true, n: 2, results: 2 });
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  errors.length = 0;
+});

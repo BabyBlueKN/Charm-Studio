@@ -278,24 +278,40 @@ async function currentSnapshot(label: string): Promise<{ project: Project; resul
   return { project: docStore.project, results: useApp.getState().results };
 }
 
+type Snapshot = { project: Project; results: Map<NodeId, NodeResult> };
+/**
+ * Run a document change on the current project and its exact results. The snapshot is read and the
+ * change applied in one synchronous step, so two actions started together (two plate removals) never
+ * both build on the same project and overwrite each other (review round 2, 2026-12-11). When another
+ * change lands while waiting, it waits for that one's evaluation too.
+ */
+async function withSnapshot<T>(label: string, change: (snap: Snapshot) => T): Promise<T | undefined> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const ok = await kernel.whenIdle();
+    if (!ok) break;
+    if (resultsAreCurrent()) return change({ project: docStore.project, results: useApp.getState().results });
+  }
+  toast(`${label}: the exact geometry is not up to date. Fix the objects marked with errors and try again.`, 'error', 7000);
+  return undefined;
+}
+
 const shifted = (t: Transform, dx: number, dy: number): Transform => ({ ...t, position: [t.position[0] + dx, t.position[1] + dy, t.position[2]] });
 
 /** Choose the project printer; parts stay at the same place on their plates if the plate size changes. */
 export async function setPrinter(setup: PrinterSetup | null): Promise<void> {
-  const snap = await currentSnapshot('Printer');
-  if (!snap) return;
-  const { project: p, results } = snap;
-  const cat = usePrinting.getState().catalog;
-  const before = geometryFor(p, cat);
-  const after = geometryFor({ ...p, printing: { ...p.printing, printer: setup } }, cat);
-  const moves: { id: NodeId; transform: Transform }[] = [];
-  if (before.pitchMm !== after.pitchMm) {
-    for (const q of printedParts(p, results)) {
-      const k = plateIndexOf(before, footprintRect(q.bounds), p.printing.plates.length);
-      if (k > 0) moves.push({ id: q.id, transform: shifted(p.nodes[q.id]!.transform, k * (after.pitchMm - before.pitchMm), 0) });
+  await withSnapshot('Printer', ({ project: p, results }) => {
+    const cat = usePrinting.getState().catalog;
+    const before = geometryFor(p, cat);
+    const after = geometryFor({ ...p, printing: { ...p.printing, printer: setup } }, cat);
+    const moves: { id: NodeId; transform: Transform }[] = [];
+    if (before.pitchMm !== after.pitchMm) {
+      for (const q of printedParts(p, results)) {
+        const k = plateIndexOf(before, footprintRect(q.bounds), p.printing.plates.length);
+        if (k > 0) moves.push({ id: q.id, transform: shifted(p.nodes[q.id]!.transform, k * (after.pitchMm - before.pitchMm), 0) });
+      }
     }
-  }
-  if (run('Printer', () => commands.setPrinter(docStore, setup, moves))) toast(setup ? `Printer: ${setup.modelName}` : 'No printer', 'success');
+    if (run('Printer', () => commands.setPrinter(docStore, setup, moves))) toast(setup ? `Printer: ${setup.modelName}` : 'No printer', 'success');
+  });
 }
 
 export function addPlate(): void {
@@ -303,62 +319,66 @@ export function addPlate(): void {
 }
 
 /** Remove a plate; refused while parts are on it. Later plates move up one place. */
-export async function removePlate(k: number): Promise<void> {
-  if (docStore.project.printing.plates.length <= 1) return;
-  const snap = await currentSnapshot('Remove plate');
-  if (!snap) return;
-  const { project: p, results } = snap;
-  if (p.printing.plates.length <= 1 || k >= p.printing.plates.length) return;
-  const g = geometryFor(p, usePrinting.getState().catalog);
-  const parts = printedParts(p, results);
-  const on = parts.filter((q) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length) === k);
-  if (on.length) {
-    toast(`Plate ${k + 1} still holds ${on.length} part${on.length > 1 ? 's' : ''}. Move or delete ${on.length > 1 ? 'them' : 'it'} first, or use Arrange.`, 'warning', 6000);
-    return;
-  }
-  const moves = parts
-    .filter((q) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length) > k)
-    .map((q) => ({ id: q.id, transform: shifted(p.nodes[q.id]!.transform, -g.pitchMm, 0) }));
-  const locked = moves.find((m) => p.nodes[m.id]?.locked);
-  if (locked) {
-    toast(`"${p.nodes[locked.id]!.name}" on a later plate is locked. Unlock it to remove plate ${k + 1}.`, 'warning', 6000);
-    return;
-  }
-  const plates = p.printing.plates.filter((_, i) => i !== k);
-  if (run('Remove plate', () => commands.setPlates(docStore, plates, moves, 'Remove plate'))) {
-    usePrinting.setState((s) => ({ activePlate: Math.min(s.activePlate, plates.length - 1) }));
-  }
+export async function removePlate(index: number): Promise<void> {
+  // The plate is identified when the user clicks: by the time this runs another removal may have
+  // moved it to another place in the list.
+  const plateId = docStore.project.printing.plates[index]?.id;
+  if (!plateId || docStore.project.printing.plates.length <= 1) return;
+  await withSnapshot('Remove plate', ({ project: p, results }) => {
+    const k = p.printing.plates.findIndex((pl) => pl.id === plateId);
+    if (p.printing.plates.length <= 1 || k < 0) return;
+    const g = geometryFor(p, usePrinting.getState().catalog);
+    const parts = printedParts(p, results);
+    const on = parts.filter((q) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length) === k);
+    if (on.length) {
+      toast(`Plate ${k + 1} still holds ${on.length} part${on.length > 1 ? 's' : ''}. Move or delete ${on.length > 1 ? 'them' : 'it'} first, or use Arrange.`, 'warning', 6000);
+      return;
+    }
+    const moves = parts
+      .filter((q) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length) > k)
+      .map((q) => ({ id: q.id, transform: shifted(p.nodes[q.id]!.transform, -g.pitchMm, 0) }));
+    const locked = moves.find((m) => p.nodes[m.id]?.locked);
+    if (locked) {
+      toast(`"${p.nodes[locked.id]!.name}" on a later plate is locked. Unlock it to remove plate ${k + 1}.`, 'warning', 6000);
+      return;
+    }
+    const plates = p.printing.plates.filter((_, i) => i !== k);
+    if (run('Remove plate', () => commands.setPlates(docStore, plates, moves, 'Remove plate'))) {
+      usePrinting.setState((s) => ({ activePlate: Math.min(s.activePlate, plates.length - 1) }));
+    }
+  });
 }
 
 /** Arrange every unlocked printed part on the plates (adding plates as needed), in one undo step. */
 export async function arrangeAll(): Promise<void> {
-  const snap = await currentSnapshot('Arrange');
-  if (!snap) return;
-  const { project: p, results } = snap;
-  const g = geometryFor(p, usePrinting.getState().catalog);
-  const parts = printedParts(p, results);
-  // Every plate may receive any part, so pack inside the area of all extruders the parts use.
-  const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
-  const fp = (q: (typeof parts)[number]): PartFootprint => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex });
-  const movable = parts.filter((q) => !p.nodes[q.id]!.locked);
-  if (movable.length === 0) {
-    toast('Nothing to arrange: there are no unlocked visible parts.', 'info');
-    return;
-  }
-  const r = arrange(g, movable.map(fp), parts.filter((q) => p.nodes[q.id]!.locked).map(fp), {
-    spacingMm: printingDefaults.arrangeSpacingMm,
-    edgeMarginMm: printingDefaults.arrangeEdgeMarginMm,
-    maxPlates: printingDefaults.maxPlates,
-    plateCount: p.printing.plates.length,
+  const done = await withSnapshot('Arrange', ({ project: p, results }) => {
+    const g = geometryFor(p, usePrinting.getState().catalog);
+    const parts = printedParts(p, results);
+    // Every plate may receive any part, so pack inside the area of all extruders the parts use.
+    const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
+    const fp = (q: (typeof parts)[number]): PartFootprint => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex });
+    const movable = parts.filter((q) => !p.nodes[q.id]!.locked);
+    if (movable.length === 0) {
+      toast('Nothing to arrange: there are no unlocked visible parts.', 'info');
+      return false;
+    }
+    const r = arrange(g, movable.map(fp), parts.filter((q) => p.nodes[q.id]!.locked).map(fp), {
+      spacingMm: printingDefaults.arrangeSpacingMm,
+      edgeMarginMm: printingDefaults.arrangeEdgeMarginMm,
+      maxPlates: printingDefaults.maxPlates,
+      plateCount: p.printing.plates.length,
   });
   const plates = [...p.printing.plates];
   for (let k = plates.length; k < r.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
   const moves = r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
-  if (!run('Arrange', () => commands.setPlates(docStore, plates, moves, 'Arrange'))) return;
+  if (!run('Arrange', () => commands.setPlates(docStore, plates, moves, 'Arrange'))) return false;
   const used = new Set(r.moves.map((m) => m.plate)).size;
   toast(`Arranged ${r.moves.length} part${r.moves.length === 1 ? '' : 's'} on ${used} plate${used === 1 ? '' : 's'}.`, 'success');
   if (r.noRoom.length) toast(`No room left within ${printingDefaults.maxPlates} plates, left in place: ${r.noRoom.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
   if (r.tooLarge.length) toast(`Too large for this printer's plate, left in place: ${r.tooLarge.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
+  return true;
+  });
+  if (!done) return;
   await kernel.whenIdle();
   viewportRef.current?.fit(null);
 }
@@ -366,8 +386,17 @@ export async function arrangeAll(): Promise<void> {
 // ---------------------------------------------------------------- make room when a part grows
 
 let lastChange: ChangeKind = 'load';
-docStore.subscribe((_p, kind) => {
+/**
+ * Root parts of the document as loaded. Until a load's first evaluation settles there is no baseline,
+ * and an edit made meanwhile must not treat the loaded parts as just added (review round 2, 2026-12-11).
+ */
+let loadedRoots = new Set<NodeId>(docStore.project.rootIds);
+docStore.subscribe((p, kind) => {
   lastChange = kind;
+  if (kind === 'load') {
+    settled = null;
+    loadedRoots = new Set(p.rootIds);
+  }
 });
 
 const sameFootprint = (a: { min: readonly number[]; max: readonly number[] }, b: { min: readonly number[]; max: readonly number[] }) =>
@@ -405,8 +434,8 @@ async function settleAndMakeRoom(): Promise<void> {
       const base = settled;
       settled = { project: p, results, mark: docStore.historyMark() };
       if (base?.project !== p && lastChange === 'edit') {
-        // No baseline yet (the first evaluation of a new, empty project): everything is new.
-        const added = p.rootIds.filter((id) => !base?.project.nodes[id]);
+        // No baseline yet (the first evaluation after a load): parts the load brought are not new.
+        const added = p.rootIds.filter((id) => (base ? !base.project.nodes[id] : !loadedRoots.has(id)));
         // The moves join the edit's undo step only if it is the one step since the baseline; when more
         // happened (a rename before the first evaluation settled) they become a step of their own, so
         // undoing the later change never moves the parts back (review 2026-12-11).

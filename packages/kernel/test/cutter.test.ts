@@ -138,6 +138,28 @@ describe('silhouette cutter', () => {
     expect(refused).toBeLessThanOrEqual(3); // only a narrow band of gaps
   }, 120000);
 
+  // Regression (review round 2, 2026-12-11): a pocket whose mouth the clearance closes left lip
+  // holes inside the cutting opening, an invalid face.
+  it('a C shape whose narrow mouth the clearance closes: valid solid, pocket filled, reported', async () => {
+    const { difference: diff, union: uni } = await import('@webcad/contours');
+    const c = diff([rect(-30, -30, 30, 30)], uni([rect(-20, -20, 20, 20)], [rect(18, -2, 31, 2)]));
+    expect(c).toHaveLength(1);
+    for (const clearanceMm of [1, 3]) {
+      const r = silhouetteCutter(c, params({ clearanceMm }));
+      expect(r.solids).toHaveLength(1);
+      expect(valid(buildPolySolid(r.solids[0]!.faces)), `clearance ${clearanceMm}`).toBe(true);
+      expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(clearanceMm);
+    }
+    expect(silhouetteCutter(c, params({ clearanceMm: 3 })).issues.map((i) => i.code)).toContain('cutter-pocket-filled');
+  });
+
+  it('an island inside the pocket of another piece is covered, not given a nested opening', async () => {
+    const { difference: diff, union: uni } = await import('@webcad/contours');
+    const c = diff([rect(-30, -30, 30, 30)], uni([rect(-20, -20, 20, 20)], [rect(18, -2, 31, 2)]));
+    const r = silhouetteCutter([...c, rect(-5, -5, 5, 5)], params({ clearanceMm: 3 }));
+    for (const x of r.solids) expect(valid(buildPolySolid(x.faces))).toBe(true);
+  });
+
   it('two pieces far apart: two separate solids', () => {
     const r = silhouetteCutter([rect(-60, -10, -30, 10), rect(30, -10, 60, 10)], params());
     expect(r.solids).toHaveLength(2);
