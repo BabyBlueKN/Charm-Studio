@@ -739,3 +739,7 @@ Installed Bambu Studio 02.09.01.70, x2d_mixed_slice.py SHA256 76bcc46122fd1418b1
 Both local runs exited 0 with validator pass. First layer 0.16, AUX 0.41 average width and 0.24 typical layer, MAIN 0.22 and 0.12 mm. Original estimated 3h23m55s (MD5 74509ff6cd1a7c8accb6d276cf120748). A separate input copy replaced only filament_multi_colour with filament_colour (white/yellow), all non-config entries byte-identical. Second estimate 3h23m54s (9429c5ed26f857f53a2f389866ec8e6a). Both checksums matched. Colour mismatch resolved in second slice. Historical R3 sliced archive header 6h55m30s. No comparison of equivalent speed strategies implied.
 
 These are benchmark slices, not exports of the new geometry. Full profile provenance, native round trip, active temperatures, bridge/crown coverage, physical fit and print quality remain unverified. No printer dispatch.
+
+## Assistant tests
+
+Seven Vitest checks passed for mock provider envelopes, interrupted replies, unauthorized fields, stale revisions, invalid dimensions and undo. No live provider credentials were available. Production Edge with intercepted companion responses tested a real teddy import and exact rebuild from 7 to 6 to 6.5 mm, followed by undo and redo. Both preview tests passed in 17.9 s. This verifies the UI and worker separately from provider transport.

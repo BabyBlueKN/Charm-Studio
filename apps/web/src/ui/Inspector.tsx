@@ -5,6 +5,7 @@ import * as A from '../state/actions';
 import { usePrinting } from '../printing/printing';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
+import { Assistant } from '../ai/Assistant';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 import { Section } from './Section';
@@ -124,6 +125,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
 
       {result?.error && !result.issues?.length && <div className="alert alert-error">{result.error}</div>}
       <Issues result={result} />
+      {!locked && (n.kind === 'stamp' || n.kind === 'cutter') && location.hostname === '127.0.0.1' && location.port === '4173' &&
+        new URLSearchParams(location.search).has('assistant') && <Assistant key={n.id} id={n.id} />}
       {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} />}
       {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} />}
       {n.kind === 'handle' && <HandleSection n={n} locked={locked} />}

@@ -16,6 +16,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 - Opt-in local preview companion for OpenAI Responses and Claude Messages. Both use the same bounded dimension transaction and schema.
 
+- Added assistant preview and opt-in live dimension editing with a separate worker and undo.
+
 ## [Unreleased] 1.1.8
 
 ### Added
