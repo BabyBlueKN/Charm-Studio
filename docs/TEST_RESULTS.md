@@ -718,3 +718,7 @@ box had been added (adding waits for exact bounds). The test now waits for both 
 5 / 5 repeats and both full runs. The fix in the app was not needed.
 
 The second-round fixes are self-reviewed only; no third independent review has been run.
+
+## 2026-12-12 • R23.5 Handle V5.1 and flat lip reference review
+
+Local mesh review using the V5 blank and the reference DuoLock lever. The revised handle was one closed volume with a 4.00 × 4.00 mm projected opening. Five cutter variants showed two isolated seats per cutter. The difference in material area between sections at Z0.001 and Z0.501 was 27.034 mm² per cutter, consistent with two Ø4.15 mm polygonal recesses. Both seats had a floor. Dimple center paths sampled every 0.25° crossed the full-height face on all ten sites. Nominal tip lift was 0.35 mm. This review used project-specific geometry outside the application. The application generator, physical force, wear, printer validation and slicing were not qualified by this review.

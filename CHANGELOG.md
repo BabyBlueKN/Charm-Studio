@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-12 — R23.5 Handle V5.1 and flat DuoLock lip
+
+Added a centered 4 mm grip through-hole to the manufacturing standard. The V5 mounting interface stays unchanged. Replaced the shallow travel channel with a flat lip and individual parking seats. Physical qualification is pending.
+
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
 ## [Unreleased] 1.1.8

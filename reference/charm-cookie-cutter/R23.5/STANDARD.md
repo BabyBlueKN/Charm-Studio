@@ -1,6 +1,6 @@
 # Charm Cookie Cutter Standard R23.5
 **Master instructions for CAD, review and three-plate slicing**
-12 December 2026 · Handle V5 · DuoLock 3 mm ear · P1 printer checks
+12 December 2026 · Handle V5.1 · DuoLock flat lip and 3 mm ear · P1 printer checks
 
 Use the latest explicit job instructions first, then this standard. Keep the P1 profile and validation requirements wherever compatible. The older R23.3 reference kit supplies source geometry and historical tests. Its mounting ears, pin, clip, lever bore, plate allocation and automatic export workflow are superseded. Do not reuse the old hardware STLs without the changes below. The current hardware is an engineering candidate pending physical qualification.
 
@@ -38,9 +38,13 @@ Use a 4.00 mm solid backing and 3.00 mm relief by default. Target 0.50 mm outlin
 - Construct a straight cutter bore by offsetting the finished backing outward 0.35 mm per side. Never scale the contour or add the same gap again in the slicer. Check the full axial passage and concave offsets. Hardware dimensions stay fixed.
 - Cutter Z0 is the pressing face. Wall thickness is 2.00 mm through Z4. Taper the outside linearly from Z4 to a 0.75 mm edge at Z15. Keep the bore vertical. The pressing lip extends 4.00 mm beyond the wall, with 2.50 mm outer thickness rising to 4.00 mm at the wall. Preserve wall and lip away from local ear machining.
 
-### Handle V5 • permanent bonded mount, smooth shoulders
+### Handle V5.1 • permanent bonded mount, smooth shoulders
 
-Use this geometry for new stamps. The grip prints sideways on its flat edge with the teardrop point up. The stamp prints rear face down. Choose the square recess angle in CAD for each design. Dry-fit before permanent bonding. The square interface allows quarter turns at assembly. Check clearance from the receiver, lever sweep and backing perimeter at the chosen angle.
+Use this geometry for new stamps. The owner adopted the V5.1 center hole on 12 December 2026. Preserve saved revisions. The recess, plate, socket, boss, grip envelope and print orientation remain compatible with V5.
+
+**Centered through-hole.** Subtract one straight circular Ø4.00 mm bore through both broad grip faces, normal to them. Center it across the width and halfway up the 15.00 mm exposed grip, 7.50 mm above the shoulder plane or 9.40 mm from the mating face. Leave the edges square. Keep this bore separate from the blind mounting socket. Never scale it with the artwork. See the [face comparison](Handle_V5_1.png).
+
+For the sideways Handle_V5.stl fixture, the bore axis is parallel to X. Center Y at the minimum Y plus 9.40 mm and Z halfway between the two Z bounds. The historical mesh and audit describe the blank only. Use an exact cylinder in CAD. Verify a clear Ø4.00 opening through the full grip thickness, an unchanged mount and a single closed body. Inspect the upper circular span in the sideways slice. Check sag, measured opening and strength on a printed sample before qualification. Do not silently substitute a teardrop or relocate the hole. The grip prints sideways on its flat edge with the teardrop point up. The stamp prints rear face down. Choose the square recess angle in CAD for each design. Dry-fit before permanent bonding. The square interface allows quarter turns at assembly. Check clearance from the receiver, lever sweep and backing perimeter at the chosen angle.
 
 | Feature | Approved geometry in mm |
 |---|---|
@@ -73,7 +77,11 @@ Use two strong, widely separated mounting points per cutter. Each needs a lever,
 
 The groove moves 1.00 mm toward the head from R23.3. From the head outer face its axial extent is 7.85–9.25 mm. Pin-to-bore diametral clearance is 0.20 mm at both holes. Clip-to-groove diametral clearance is 0.20 mm. The clip has 0.15 mm total axial space inside the groove. Verify actual clearance to the ear separately. Preserve 1.95 mm backing under each isolated rail groove.
 
-Retain the Ø4.15 rim cam cut, 0.25 track depth and 0.50 terminal seat. Use 0° locked and 90° parked. Check insertion of the assembled shaft, removal path, ring access, jaw capture and handle clearance at both sites. Test full rotation at intervals no larger than 0.25°. Separate intended cam deflection from unintended collisions.
+**Flat lip and isolated parking seats, owner revision of 12 December 2026.** Use one circular Ø4.15 mm blind recess, 0.50 mm deep from the Z0 pressing face, per lever at its 90° parked position. Locate it on the Ø7 mm pad at radius 9.80 mm from the pivot. Two levers give two isolated lip seats. Leave the entire intervening lip surface at full height. Remove the former 0.25 mm swept channel and any surrounding relief, ramp or counterbore. Do not change the pivot bore, clip clearance on the opposite face or stamp receiver. At 0° the lever locks at the receiver. See the [lip comparison](DuoLock_flat_lip.png).
+
+The dimple must ride up over the flat lip. With the reference lever in its seated axial position the tip projects 0.35 mm past Z0, giving nominal 0.35 mm lift while crossing and 0.15 mm depth clearance when parked. Measure this separately from the receiver cam interference. Verify the whole pressing face at shallow and below-seat sections to rule out residual channels. Check lever flex, pin play, wear, effort and positive parking on a physical coupon before production. A rigid overlap calculation does not predict operating force.
+
+Use 0° locked and 90° parked. Check insertion of the assembled shaft, removal path, ring access, jaw capture and handle clearance at both sites. Test full rotation at intervals no larger than 0.25°. Separate intended cam deflection from unintended collisions.
 
 **Qualification hold.** The Ø3.20 clip cannot pass rigidly over the Ø4.85 shoulder. A seated CAD fit does not prove assembly. Do not force the clip. Evaluate an assembly sequence with the split halves on a coupon. The Ø3 groove has 43.75% less cross-sectional area than Ø4. Check bending, pin migration, clip cracking, whitening, pull-off, free swing, receiver friction, backlash and repeated cycling. Use 100 cycles and 10 N each way only as proposed screening tests, never as a load rating. Remove unqualified hardware before dough contact. Mechanical checks do not certify food-contact suitability or cleaning.
 
@@ -112,7 +120,7 @@ Use top-surface ironing in the backing transition only, 10% flow, 0.16 mm spacin
 
 ## 7. Historical R23.4 reference run • 70 mm pair
 
-The archived Plate 2 and handle meshes use the earlier 14.80 mm plate. For V5, rebuild both the stamp recesses and handles. Re-slice Plates 1 and 2 after checking the assembly. The separate DuoLock hardware is unchanged.
+The archived Plate 2 and handle meshes use the earlier 14.80 mm plate. For V5.1, rebuild both the stamp recesses and handles. Re-slice Plates 1 and 2 after checking the assembly. The separate DuoLock hardware is unchanged.
 
 **Withdrawn for the onesie.** The historical onesie working face had readable lettering. Do not print the old stamp plate or reuse its preview or mirroring code. The corrected design requires new approval and slicing.
 

@@ -1,6 +1,6 @@
 # Current Charm cookie-cutter manufacturing standard
 
-**R23.5 with Handle V5** is the current manufacturing target. Read both documents before design and export.
+**R23.5 with Handle V5.1 and the flat DuoLock lip** is the current manufacturing target. Read both documents before design and export.
 
 - [R23.5 manufacturing instructions](R23.5/STANDARD.md)
 - [P1 printer-profile and 3MF release gates](R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md)
@@ -9,9 +9,15 @@ Explicit owner job instructions take priority. Apply R23.5 for geometry, approva
 
 Maintain future standard and specification revisions in the private [Claude-Web-CAD repository](https://github.com/BabyBlueKN/Claude-Web-CAD) and update this index when the active revision changes. Follow repository checks before pushing.
 
-## Handle V5 reference
+## DuoLock lip revision
 
-Inspect the [drawing](R23.5/Handle_V5_Smooth.png), [sideways handle](R23.5/Handle_V5.stl), [6 mm boss coupon](R23.5/Boss_6mm_coupon.stl) and [mesh audit](R23.5/mesh_audit.json). The meshes are comparison fixtures in millimeters. Use the dimensional standard for exact CAD. Earlier handles and stamp recesses are incompatible. Verify fit and retention on printed parts before production.
+Use the [isolated parking seats](R23.5/DuoLock_flat_lip.png) in section 3. The swept channel in older cutters is superseded.
+
+## Handle V5.1 reference
+
+Use the [V5.1 through-hole detail](R23.5/Handle_V5_1.png) and section 2 of the current standard. The V5 mesh below supplies the uncut body only. Apply the new bore before review. V5 and V5.1 share the same stamp mount.
+
+Inspect the [drawing](R23.5/Handle_V5_Smooth.png), [sideways handle](R23.5/Handle_V5.stl), [6 mm boss coupon](R23.5/Boss_6mm_coupon.stl) and [mesh audit](R23.5/mesh_audit.json). The meshes are comparison fixtures in millimeters. Use the dimensional standard for exact CAD. Pre-V5 handles and stamp recesses are incompatible. Verify fit and retention on printed parts before production.
 
 ## Historical R23.3-P1 import
 **Imported and verified on 2026-12-12.** The importer retained the [original nested archive](R23.3-P1/Charm_Cookie_Cutter_Standard_R23_3_Reference_Kit.zip) and verified all 157 extracted files under [R23.3-P1](R23.3-P1/), including the original [Reference hierarchy](R23.3-P1/Reference/).
