@@ -1,0 +1,326 @@
+[
+  {
+    "file": "R23_3_All_Variants_Fast.3mf",
+    "objects": 19,
+    "solid_model_volume_mm3": 4541.578550453393,
+    "ideal_extrusion_minutes_at_2_mm3_s": 37.84648792044494,
+    "archive_valid": true,
+    "mesh_entries_unchanged_from_source": true,
+    "watertight": true,
+    "live_slicing_verified": false,
+    "changed_settings": {
+      "layer_height": "0.12",
+      "initial_layer_print_height": "0.1",
+      "wall_loops": "3",
+      "sparse_infill_density": "100%",
+      "line_width": "0.24",
+      "outer_wall_line_width": "0.22",
+      "inner_wall_line_width": "0.26",
+      "internal_solid_infill_line_width": "0.26",
+      "sparse_infill_line_width": "0.26",
+      "top_surface_line_width": "0.24",
+      "outer_wall_speed": [
+        "45",
+        "45",
+        "45",
+        "45",
+        "45",
+        "45"
+      ],
+      "inner_wall_speed": [
+        "75",
+        "75",
+        "75",
+        "75",
+        "75",
+        "75"
+      ],
+      "internal_solid_infill_speed": [
+        "80",
+        "80",
+        "80",
+        "80",
+        "80",
+        "80"
+      ],
+      "sparse_infill_speed": [
+        "80",
+        "80",
+        "80",
+        "80",
+        "80",
+        "80"
+      ],
+      "top_surface_speed": [
+        "45",
+        "45",
+        "45",
+        "45",
+        "45",
+        "45"
+      ],
+      "gap_infill_speed": [
+        "35",
+        "35",
+        "35",
+        "35",
+        "35",
+        "35"
+      ],
+      "initial_layer_speed": [
+        "25",
+        "25",
+        "25",
+        "25",
+        "25",
+        "25"
+      ],
+      "initial_layer_infill_speed": [
+        "35",
+        "35",
+        "35",
+        "35",
+        "35",
+        "35"
+      ],
+      "default_acceleration": [
+        "2500",
+        "2500",
+        "2500",
+        "2500",
+        "2500",
+        "2500"
+      ],
+      "inner_wall_acceleration": [
+        "2500",
+        "2500",
+        "2500",
+        "2500",
+        "2500",
+        "2500"
+      ],
+      "outer_wall_acceleration": [
+        "1400",
+        "1400",
+        "1400",
+        "1400",
+        "1400",
+        "1400"
+      ],
+      "top_surface_acceleration": [
+        "1200",
+        "1200",
+        "1200",
+        "1200",
+        "1200",
+        "1200"
+      ],
+      "initial_layer_acceleration": [
+        "500",
+        "500",
+        "500",
+        "500",
+        "500",
+        "500"
+      ],
+      "travel_speed": [
+        "350",
+        "350",
+        "350",
+        "350",
+        "350",
+        "350"
+      ],
+      "travel_acceleration": [
+        "5000",
+        "5000",
+        "5000",
+        "5000",
+        "5000",
+        "5000"
+      ],
+      "small_perimeter_speed": [
+        "75%",
+        "75%",
+        "75%",
+        "75%",
+        "75%",
+        "75%"
+      ],
+      "small_perimeter_threshold": [
+        "10",
+        "10",
+        "10",
+        "10",
+        "10",
+        "10"
+      ],
+      "bottom_shell_layers": "4",
+      "top_shell_layers": "4",
+      "bottom_shell_thickness": "0.48",
+      "top_shell_thickness": "0.48"
+    }
+  },
+  {
+    "file": "R23_3_Quick_Comparison_1h_Target.3mf",
+    "objects": 9,
+    "solid_model_volume_mm3": 1989.9874286808406,
+    "ideal_extrusion_minutes_at_2_mm3_s": 16.58322857234034,
+    "archive_valid": true,
+    "mesh_entries_unchanged_from_source": true,
+    "watertight": true,
+    "live_slicing_verified": false,
+    "changed_settings": {
+      "layer_height": "0.12",
+      "initial_layer_print_height": "0.1",
+      "wall_loops": "3",
+      "sparse_infill_density": "100%",
+      "line_width": "0.24",
+      "outer_wall_line_width": "0.22",
+      "inner_wall_line_width": "0.26",
+      "internal_solid_infill_line_width": "0.26",
+      "sparse_infill_line_width": "0.26",
+      "top_surface_line_width": "0.24",
+      "outer_wall_speed": [
+        "45",
+        "45",
+        "45",
+        "45",
+        "45",
+        "45"
+      ],
+      "inner_wall_speed": [
+        "75",
+        "75",
+        "75",
+        "75",
+        "75",
+        "75"
+      ],
+      "internal_solid_infill_speed": [
+        "80",
+        "80",
+        "80",
+        "80",
+        "80",
+        "80"
+      ],
+      "sparse_infill_speed": [
+        "80",
+        "80",
+        "80",
+        "80",
+        "80",
+        "80"
+      ],
+      "top_surface_speed": [
+        "45",
+        "45",
+        "45",
+        "45",
+        "45",
+        "45"
+      ],
+      "gap_infill_speed": [
+        "35",
+        "35",
+        "35",
+        "35",
+        "35",
+        "35"
+      ],
+      "initial_layer_speed": [
+        "25",
+        "25",
+        "25",
+        "25",
+        "25",
+        "25"
+      ],
+      "initial_layer_infill_speed": [
+        "35",
+        "35",
+        "35",
+        "35",
+        "35",
+        "35"
+      ],
+      "default_acceleration": [
+        "2500",
+        "2500",
+        "2500",
+        "2500",
+        "2500",
+        "2500"
+      ],
+      "inner_wall_acceleration": [
+        "2500",
+        "2500",
+        "2500",
+        "2500",
+        "2500",
+        "2500"
+      ],
+      "outer_wall_acceleration": [
+        "1400",
+        "1400",
+        "1400",
+        "1400",
+        "1400",
+        "1400"
+      ],
+      "top_surface_acceleration": [
+        "1200",
+        "1200",
+        "1200",
+        "1200",
+        "1200",
+        "1200"
+      ],
+      "initial_layer_acceleration": [
+        "500",
+        "500",
+        "500",
+        "500",
+        "500",
+        "500"
+      ],
+      "travel_speed": [
+        "350",
+        "350",
+        "350",
+        "350",
+        "350",
+        "350"
+      ],
+      "travel_acceleration": [
+        "5000",
+        "5000",
+        "5000",
+        "5000",
+        "5000",
+        "5000"
+      ],
+      "small_perimeter_speed": [
+        "75%",
+        "75%",
+        "75%",
+        "75%",
+        "75%",
+        "75%"
+      ],
+      "small_perimeter_threshold": [
+        "10",
+        "10",
+        "10",
+        "10",
+        "10",
+        "10"
+      ],
+      "bottom_shell_layers": "4",
+      "top_shell_layers": "4",
+      "bottom_shell_thickness": "0.48",
+      "top_shell_thickness": "0.48"
+    }
+  }
+]

@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<objects><object id="1"><range min_z="4.12" max_z="13.92"><option opt_key="layer_height">0.28</option><option opt_key="wall_loops">2</option><option opt_key="sparse_infill_density">45%</option></range></object></objects>

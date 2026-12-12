@@ -1,0 +1,339 @@
+{
+  "status": "prototype coupons; sampled geometry only; no live slicing or physical verification",
+  "mesh_checks": {
+    "Jaw_firm_0.00": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 439.331,
+      "steep_downward_face_area_above_bed_mm2": 8.6932
+    },
+    "Jaw_firm_0.05": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 436.514,
+      "steep_downward_face_area_above_bed_mm2": 8.6932
+    },
+    "Jaw_firm_0.10": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 433.762,
+      "steep_downward_face_area_above_bed_mm2": 8.6932
+    },
+    "Jaw_standard_0.00": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 439.513,
+      "steep_downward_face_area_above_bed_mm2": 8.9946
+    },
+    "Jaw_standard_0.05": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 436.697,
+      "steep_downward_face_area_above_bed_mm2": 8.9946
+    },
+    "Jaw_standard_0.10": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 433.945,
+      "steep_downward_face_area_above_bed_mm2": 8.9946
+    },
+    "Lever_L5_B5.05": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 251.829,
+      "steep_downward_face_area_above_bed_mm2": 0.0
+    },
+    "Lever_L5_B5.10": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 250.463,
+      "steep_downward_face_area_above_bed_mm2": 0.0
+    },
+    "Lever_L5_B5.15": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 249.083,
+      "steep_downward_face_area_above_bed_mm2": 0.0
+    },
+    "Lever_L7_B5.10": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 274.463,
+      "steep_downward_face_area_above_bed_mm2": 0.0
+    },
+    "Lever_L9_B5.10": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 298.463,
+      "steep_downward_face_area_above_bed_mm2": 0.0
+    },
+    "Rim_B5.00": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 1523.482,
+      "steep_downward_face_area_above_bed_mm2": 35.706
+    },
+    "Rim_B5.05": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 1521.904,
+      "steep_downward_face_area_above_bed_mm2": 35.706
+    },
+    "Rim_B5.10": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 1520.311,
+      "steep_downward_face_area_above_bed_mm2": 35.706
+    },
+    "Ring_315_7.1": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 28.851,
+      "steep_downward_face_area_above_bed_mm2": 0.0
+    },
+    "Ring_330_7.1": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 30.225,
+      "steep_downward_face_area_above_bed_mm2": 0.0
+    },
+    "Ring_330_7.7": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 38.216,
+      "steep_downward_face_area_above_bed_mm2": 0.0
+    },
+    "Ring_345_7.1": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 31.6,
+      "steep_downward_face_area_above_bed_mm2": 0.0
+    },
+    "halfrod": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 117.156,
+      "steep_downward_face_area_above_bed_mm2": 0.0
+    },
+    "stamp": {
+      "watertight": true,
+      "single_body": true,
+      "volume_mm3": 901.453,
+      "steep_downward_face_area_above_bed_mm2": 29.0698
+    }
+  },
+  "sampled_overlap_mm2": {
+    "Jaw_firm_0.00 vs stamp": 0.0,
+    "Jaw_firm_0.00 vs Rim_B5.05": 0.0,
+    "Jaw_firm_0.05 vs stamp": 0.0,
+    "Jaw_firm_0.05 vs Rim_B5.05": 0.0,
+    "Jaw_firm_0.10 vs stamp": 0.0,
+    "Jaw_firm_0.10 vs Rim_B5.05": 0.0,
+    "Jaw_standard_0.00 vs stamp": 0.0,
+    "Jaw_standard_0.00 vs Rim_B5.05": 0.0,
+    "Jaw_standard_0.05 vs stamp": 0.0,
+    "Jaw_standard_0.05 vs Rim_B5.05": 0.0,
+    "Jaw_standard_0.10 vs stamp": 0.0,
+    "Jaw_standard_0.10 vs Rim_B5.05": 0.0,
+    "Lever_L5_B5.05 vs halfrod": 0.0,
+    "Lever_L5_B5.05 vs rod_other_half": 0.0,
+    "Lever_L5_B5.10 vs halfrod": 0.0,
+    "Lever_L5_B5.10 vs rod_other_half": 0.0,
+    "Lever_L5_B5.15 vs halfrod": 0.0,
+    "Lever_L5_B5.15 vs rod_other_half": 0.0,
+    "Lever_L7_B5.10 vs halfrod": 0.0,
+    "Lever_L7_B5.10 vs rod_other_half": 0.0,
+    "Lever_L9_B5.10 vs halfrod": 0.0,
+    "Lever_L9_B5.10 vs rod_other_half": 0.0,
+    "Rim_B5.00 vs halfrod": 0.0,
+    "Rim_B5.00 vs rod_other_half": 5e-06,
+    "Rim_B5.05 vs halfrod": 0.0,
+    "Rim_B5.05 vs rod_other_half": 0.0,
+    "Rim_B5.10 vs halfrod": 0.0,
+    "Rim_B5.10 vs rod_other_half": 0.0,
+    "Ring_315_7.1 vs Rim_B5.05": 0.0,
+    "Ring_315_7.1 vs halfrod": 0.0,
+    "Ring_315_7.1 vs rod_other_half": 0.0,
+    "Ring_330_7.1 vs Rim_B5.05": 0.0,
+    "Ring_330_7.1 vs halfrod": 0.0,
+    "Ring_330_7.1 vs rod_other_half": 0.0,
+    "Ring_330_7.7 vs Rim_B5.05": 0.0,
+    "Ring_330_7.7 vs halfrod": 0.0,
+    "Ring_330_7.7 vs rod_other_half": 0.0,
+    "Ring_345_7.1 vs Rim_B5.05": 0.0,
+    "Ring_345_7.1 vs halfrod": 0.0,
+    "Ring_345_7.1 vs rod_other_half": 0.0
+  },
+  "rotation": {
+    "Lever_L5_B5.05 vs Rim_B5.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.671046,
+      "max_at_deg": 60
+    },
+    "Lever_L5_B5.05 vs stamp": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 0.0,
+      "max_at_deg": 0
+    },
+    "Lever_L5_B5.05 vs Jaw_standard_0.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.185936,
+      "max_at_deg": 21
+    },
+    "Lever_L5_B5.05 vs Jaw_firm_0.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.312772,
+      "max_at_deg": 21
+    },
+    "Lever_L5_B5.10 vs Rim_B5.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.671046,
+      "max_at_deg": 60
+    },
+    "Lever_L5_B5.10 vs stamp": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 0.0,
+      "max_at_deg": 0
+    },
+    "Lever_L5_B5.10 vs Jaw_standard_0.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.185936,
+      "max_at_deg": 21
+    },
+    "Lever_L5_B5.10 vs Jaw_firm_0.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.312772,
+      "max_at_deg": 21
+    },
+    "Lever_L5_B5.15 vs Rim_B5.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.671046,
+      "max_at_deg": 60
+    },
+    "Lever_L5_B5.15 vs stamp": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 0.0,
+      "max_at_deg": 0
+    },
+    "Lever_L5_B5.15 vs Jaw_standard_0.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.185936,
+      "max_at_deg": 21
+    },
+    "Lever_L5_B5.15 vs Jaw_firm_0.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.312772,
+      "max_at_deg": 21
+    },
+    "Lever_L7_B5.10 vs Rim_B5.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.671046,
+      "max_at_deg": 60
+    },
+    "Lever_L7_B5.10 vs stamp": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 0.0,
+      "max_at_deg": 0
+    },
+    "Lever_L7_B5.10 vs Jaw_standard_0.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.185936,
+      "max_at_deg": 21
+    },
+    "Lever_L7_B5.10 vs Jaw_firm_0.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.312772,
+      "max_at_deg": 21
+    },
+    "Lever_L9_B5.10 vs Rim_B5.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.671046,
+      "max_at_deg": 60
+    },
+    "Lever_L9_B5.10 vs stamp": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 0.0,
+      "max_at_deg": 0
+    },
+    "Lever_L9_B5.10 vs Jaw_standard_0.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.185936,
+      "max_at_deg": 21
+    },
+    "Lever_L9_B5.10 vs Jaw_firm_0.05": {
+      "locked": 0.0,
+      "parked": 0.0,
+      "max_sampled_sweep": 5.312772,
+      "max_at_deg": 21
+    }
+  },
+  "rotation_excluding_dimple": {
+    "Lever_L5_B5.10 vs Rim_B5.05": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L5_B5.10 vs Jaw_standard_0.05": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L5_B5.10 vs Jaw_firm_0.05": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L5_B5.10 vs stamp": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L7_B5.10 vs Rim_B5.05": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L7_B5.10 vs Jaw_standard_0.05": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L7_B5.10 vs Jaw_firm_0.05": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L7_B5.10 vs stamp": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L9_B5.10 vs Rim_B5.05": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L9_B5.10 vs Jaw_standard_0.05": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L9_B5.10 vs Jaw_firm_0.05": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    },
+    "Lever_L9_B5.10 vs stamp": {
+      "maximum_non_dimple_overlap_mm2": 0,
+      "location_angle_z": null
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "status": "archive and triangle attribute/index validation only; no new CAD integration or slicing",
+  "projects": {
+    "R23_3_Locks_PLA_ToughPlus_X2D.3mf": {
+      "archive_ok": true,
+      "triangle_indices_checked": 28664,
+      "sha256": "1e3ed07422180189c1a0cdcfa737fe51f6551ac101580e3863efc889782ed311"
+    },
+    "R23_3_Stamp_Groove_PLA_Basic_X2D.3mf": {
+      "archive_ok": true,
+      "triangle_indices_checked": 88,
+      "sha256": "9e5acfc4e939d7598b1c8a26ca24f5cae6c74c87b226792443a058da48c9769f"
+    },
+    "R23_3_Rim_Coupons_A1_geometry.3mf": {
+      "archive_ok": true,
+      "triangle_indices_checked": 3432,
+      "sha256": "e0c8b26071d0ef9bc8badc7cf6af3a3d3aaeb99aa486a7bc486470e3050b45e2"
+    },
+    "R23_3_Quick_Comparison_1h_Target.3mf": {
+      "archive_ok": true,
+      "triangle_indices_checked": 14652,
+      "sha256": "ed578363c217bffc02352ac12f851b0e8c205406fa2688ee009280772edb7e8a"
+    },
+    "R23_3_All_Variants_Fast.3mf": {
+      "archive_ok": true,
+      "triangle_indices_checked": 28664,
+      "sha256": "b6da8b4619ceff0a3f1667b10ef89f1933b0a29f1e4ccf3f4c1addb78d4671d6"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "watertight": true,
+  "single_body": true,
+  "artwork_vertex_deviation_mm": 0.0,
+  "recess_mm": [
+    15,
+    15,
+    2
+  ],
+  "remaining_backing_under_handle_mm": 2,
+  "remaining_backing_at_original_latch_mm": 1.6,
+  "floor_width_mm": 11.901440659255053,
+  "fit_samples": 38,
+  "max_overlap_mm2": 0.0,
+  "min_sampled_clearance_mm": 0.054108947644818,
+  "presets_and_height_ranges_byte_identical": true,
+  "mixed_slicer_preflight_passed": true,
+  "limitations": "Pin starts as separate bed island until joined at cavity ceiling; actual bridge sag, pin adhesion, and support-free slicing require inspection."
+}

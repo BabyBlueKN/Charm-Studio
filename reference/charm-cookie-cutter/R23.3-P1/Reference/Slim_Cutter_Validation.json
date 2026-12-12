@@ -1,0 +1,66 @@
+{
+  "status": "geometry candidate, not fit or slice approved",
+  "bore_source": "R22.9 cutter_base.stl at Z=-10",
+  "profile_mm": [
+    [
+      0,
+      6
+    ],
+    [
+      2.5,
+      6
+    ],
+    [
+      4,
+      2
+    ],
+    [
+      15,
+      0.75
+    ]
+  ],
+  "edge_mm": 0.75,
+  "watertight": true,
+  "single_body": true,
+  "winding_consistent": true,
+  "bounds_mm": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      88.3502,
+      88.9984,
+      15.0
+    ]
+  ],
+  "volume_mm3": 11084.259538327038,
+  "legacy_volume_mm3": 19732.2264,
+  "volume_reduction_pct": 43.82661482980431,
+  "notes": [
+    "Original mount pad geometry retained; pivot hole extended through new lip; nominal seated keeper sampled with zero overlap, full assembly motion and axial capture not validated.",
+    "No Bambu A1 slice or physical test performed.",
+    "Bore simplified at 0.0001 mm; offsets computed from bore; tapered outer annuli triangulated."
+  ],
+  "keeper_nominal_intersection_check": {
+    "samples_per_site": 25,
+    "sites": 2,
+    "maximum_overlap_mm2": 0.0,
+    "z_range_assembly_mm": [
+      -4.225,
+      -2.985
+    ],
+    "limitation": "final seated keeper only; insertion path, lever rotation, pivot and latch fit not revalidated"
+  },
+  "bore_section_symmetric_difference_area_mm2": 0.005385,
+  "bore_section_test_z_mm": [
+    -0.1,
+    -2.49,
+    -2.71,
+    -3.99,
+    -4.01,
+    -7.5,
+    -14.99
+  ]
+}
