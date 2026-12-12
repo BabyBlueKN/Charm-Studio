@@ -4,6 +4,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 ## [Unreleased] Charm P1
 
+- Report catalog differences after missing nozzle rules or presets while keeping the verification gate closed.
+
 - Preserve the slim pressing lip and blade dimensions around concavities using independent offsets and adaptive planar faces. Added a 12-section STL check for the 75 mm crown cutter.
 
 - Select imported stamp regions, move a detail with its holes in impression coordinates, and review scoped assistant or MCP moves before applying.

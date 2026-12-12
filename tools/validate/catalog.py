@@ -86,12 +86,23 @@ def main() -> int:
             presets_by_model.setdefault(machines.get(n).get("printer_model", ""), []).append(n)
     listed = [m["name"] for m in vendor["machine_model_list"] if presets_by_model.get(m["name"])]
     check("printer list", sorted(p["name"] for p in cat["printers"]) == sorted(listed), f"{len(cat['printers'])} printers")
-    multi = json.loads((studio / "info" / "multi_nozzle_rules.json").read_text(encoding="utf-8"))["printer_models"]
+    rules = studio / "info" / "multi_nozzle_rules.json"
+    multi = None
+    try:
+        models = json.loads(rules.read_text(encoding="utf-8"))["printer_models"]
+        if not isinstance(models, dict):
+            raise ValueError("Invalid printer_models")
+        multi = models
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        check("mixed nozzle rules", False, f"{rules.name} unavailable ({exc}). Mixed nozzle compatibility unverified.")
     for p in cat["printers"]:
         names = sorted(presets_by_model.get(p["name"], []))
         ok = sorted(q["name"] for q in p["presets"]) == names
         problems = []
         for q in p["presets"]:
+            if q["name"] not in machines.raw:
+                problems.append(f"{q['name']} missing")
+                continue
             d = machines.get(q["name"])
             if fnum(d["min_layer_height"]) != q["layerHeightMm"]["min"] or fnum(d["max_layer_height"]) != q["layerHeightMm"]["max"]:
                 problems.append(f"{q['name']}: layer heights")
@@ -102,7 +113,11 @@ def main() -> int:
                 problems.append(f"{q['name']}: nozzle diameters {diam}")
             if len(set(diam)) > 1:
                 problems.append(f"{q['name']}: mixed sizes in one preset")
-        ref = machines.get(next((q["name"] for q in p["presets"] if q["nozzleMm"] == 0.4), p["presets"][0]["name"]))
+        reference = next((q["name"] for q in p["presets"] if q["nozzleMm"] == 0.4), p["presets"][0]["name"])
+        if reference not in machines.raw:
+            check(f"printer {p['name']}", False, f"Reference preset missing ({reference})")
+            continue
+        ref = machines.get(reference)
         bed = bbox(ref["printable_area"])
         cbed = bbox([f"{x}x{y}" for x, y in p["bed"]["area"]])
         if bed != cbed or fnum(ref["printable_height"]) != p["bed"]["heightMm"]:
@@ -110,9 +125,9 @@ def main() -> int:
         if len(ref.get("extruder_type", ["x"])) != len(p["extruders"]):
             problems.append("extruder count")
         for i, area in enumerate(ref.get("extruder_printable_area", []) or []):
-            if bbox(area) != bbox([f"{x}x{y}" for x, y in p["extruders"][i]["printableArea"]]):
+            if i >= len(p["extruders"]) or bbox(area) != bbox([f"{x}x{y}" for x, y in p["extruders"][i]["printableArea"]]):
                 problems.append(f"extruder {i} area")
-        if (p["name"] in multi) != p["mixedNozzleDiameters"]:
+        if multi is not None and (p["name"] in multi) != p["mixedNozzleDiameters"]:
             problems.append("mixed nozzle flag")
         check(f"printer {p['name']}", ok and not problems, "; ".join(problems) or f"{len(names)} presets, bed {cbed[2] - cbed[0]:g}x{cbed[3] - cbed[1]:g}x{p['bed']['heightMm']:g}")
 
@@ -136,6 +151,9 @@ def main() -> int:
         if sorted(q["name"] for q in f["presets"]) != want:
             problems.append("preset list")
         for q in f["presets"]:
+            if q["name"] not in filaments.raw:
+                problems.append(f"{q['name']} missing")
+                continue
             r = filaments.get(q["name"])
             if r["compatible_printers"] != q["printerPresets"]:
                 problems.append(f"{q['name']}: printers")
