@@ -32,26 +32,26 @@ export function Assistant({ id }: { id: string }) {
     } catch (e) { setStatus(String(e)); }
     setDraft(undefined);
   }
-  async function request() {
+  async function request(external = false) {
     const abort = new AbortController();
     active.current = abort;
     const rev = docStore.revision;
     setBusy(true);
-    setStatus('Requesting a proposal…');
+    setStatus(external ? 'Sharing dimensions for 45 seconds. Waiting for one proposal…' : 'Requesting a proposal…');
     setDraft(undefined);
     setUsage('');
     let worker: KernelClient | undefined;
     try {
-      const r = await fetch('/__charm', {
+      const r = await fetch(external ? '/__charm_mcp' : '/__charm', {
         method: 'POST', signal: abort.signal, redirect: 'error',
         headers: { Authorization: 'Bearer ' + pairing.current!.value, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, model, provider, kind: selected.kind, summary: JSON.stringify(selected) }),
+        body: JSON.stringify({ ...(external ? {} : { prompt, model, provider }), kind: selected.kind, summary: JSON.stringify(selected) }),
       });
-      if (!r.ok) throw new Error(({ 400: 'Check model allowlist and input.', 403: 'Check pairing code and local origin.',
+      if (!r.ok) throw new Error(({ 400: 'Check model allowlist and input.', 403: 'Check pairing code and local origin.', 408: 'Session expired.', 409: 'Another selection is being shared.',
         429: 'Rate or session limit reached.' } as Record<number, string>)[r.status] ?? 'Provider or companion unavailable.');
       const result = await r.json();
       abort.signal.throwIfAborted();
-      setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
+      if (!external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       const proposal = draftEdit(docStore, rev, id, result.args);
       setStatus('Checking the draft in OpenCASCADE…');
@@ -69,7 +69,7 @@ export function Assistant({ id }: { id: string }) {
       if (failed || !results.get(id)?.bounds) throw new Error(failed?.error || 'Draft has no measured bounds');
       const warnings = nodes.flatMap((n) => n.issues ?? []).filter((x) => x.severity !== 'info');
       active.current = null;
-      if (live && !warnings.length) apply(proposal);
+      if (!external && live && !warnings.length) apply(proposal);
       else {
         setDraft(proposal);
         setStatus(['Draft rebuilt. Review dimensions before applying.', ...warnings.map((w) => w.message)].join(' '));
@@ -90,6 +90,8 @@ export function Assistant({ id }: { id: string }) {
       <textarea aria-label="Request" placeholder="Describe a dimension change" maxLength={2000} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       <label><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Live edit · automatically apply if no warnings</label>
       <button className="btn" disabled={!model || !prompt.trim()} onClick={() => void request()}>Send to {provider}</button>
+      {new URLSearchParams(location.search).has('mcp') &&
+        <button className="btn" onClick={() => void request(true)}>Share dimensions with local MCP · 45 s</button>}
     </fieldset>
     {busy && <button className="btn" onClick={() => active.current?.abort()}>Cancel</button>}
     <p role="status">{status}</p><small>{usage}</small>

@@ -743,3 +743,5 @@ These are benchmark slices, not exports of the new geometry. Full profile proven
 ## Assistant tests
 
 Seven Vitest checks passed for mock provider envelopes, interrupted replies, unauthorized fields, stale revisions, invalid dimensions and undo. No live provider credentials were available. Production Edge with intercepted companion responses tested a real teddy import and exact rebuild from 7 to 6 to 6.5 mm, followed by undo and redo. Both preview tests passed in 17.9 s. This verifies the UI and worker separately from provider transport.
+
+Node 26 `node tools/test-charm-mcp.mjs` passed with a real preview listener and stdio child. Checked modern discovery, legacy initialization, invalid origin, wrong credential, absent selection, stale ticket, unauthorized field, proposal delivery and replay refusal.

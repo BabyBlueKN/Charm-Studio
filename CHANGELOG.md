@@ -18,6 +18,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 - Added assistant preview and opt-in live dimension editing with a separate worker and undo.
 
+- Add opt-in stdio MCP selection sharing and one-use, review-only dimension proposals.
+
 ## [Unreleased] 1.1.8
 
 ### Added

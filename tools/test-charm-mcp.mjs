@@ -1,0 +1,48 @@
+// Run with Node 26 from the repository root after npm run build.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { createInterface } from 'node:readline';
+import { preview } from 'vite';
+const token = randomBytes(32).toString('hex');
+const pair = randomBytes(32).toString('hex');
+Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair });
+const server = await preview({ root: 'apps/web', preview: { host: '127.0.0.1', port: 4173, strictPort: true } });
+const child = spawn(process.execPath, ['tools/charm-mcp.mjs'], { env: { CHARM_MCP_TOKEN: token, SystemRoot: process.env.SystemRoot }, stdio: ['pipe', 'pipe', 'inherit'] });
+const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+let id = 0;
+async function rpc(method, params) {
+  child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params, id: ++id }) + '\n');
+  return JSON.parse((await lines.next()).value);
+}
+const post = (credential, body, origin = 'http://127.0.0.1:4173') => fetch('http://127.0.0.1:4173/__charm_mcp', {
+  method: 'POST', headers: { origin, Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' },
+  body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
+});
+try {
+  assert.equal((await post(token, {})).status, 403);
+  assert.equal((await post(pair, {}, 'https://example.com')).status, 403);
+  const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
+  assert.equal((await rpc('server/discover', { _meta: meta })).result.resultType, 'complete');
+  assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 2);
+  await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  const inspect = () => rpc('tools/call', { name: 'inspect_selection', arguments: {} });
+  assert.equal((await inspect()).result.isError, true);
+  const waiting = post(pair, { kind: 'stamp', summary: '{"detailMm":3}' });
+  let selection;
+  for (let i = 0; i < 10 && !selection; i++) {
+    const { result } = await inspect();
+    if (!result.isError) selection = JSON.parse(result.content[0].text);
+  }
+  assert.equal(selection.selection.detailMm, 3);
+  const edit = (ticket, field) => rpc('tools/call', { name: 'set_dimensions', arguments: { ticket, changes: [{ field, value: 2 }] } });
+  assert.equal((await edit('wrong', 'detailMm')).result.isError, true);
+  assert.equal((await edit(selection.ticket, 'password')).result.isError, true);
+  assert.equal((await edit(selection.ticket, 'detailMm')).result.isError, false);
+  assert.equal((await (await waiting).json()).args.changes[0].value, 2);
+  assert.equal((await edit(selection.ticket, 'detailMm')).result.isError, true);
+  console.log('MCP transport and one-shot permission checks passed');
+} finally {
+  child.stdin.end();
+  await server.close();
+}

@@ -1,3 +1,4 @@
+import { mcpBridge } from './mcpBridge.ts';
 import type { Plugin } from 'vite';
 import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
 
@@ -49,6 +50,11 @@ export function assistantServer(): Plugin {
       };
       const secret = process.env.CHARM_PAIRING_CODE;
       if (!secret || !/^[a-zA-Z0-9_-]{32,128}$/.test(secret)) throw new Error('Set a random CHARM_PAIRING_CODE of at least 32 characters');
+      const client = process.env.CHARM_MCP_TOKEN;
+      if (client) {
+        if (client === secret || !/^[a-zA-Z0-9_-]{32,128}$/.test(client)) throw new Error('Use a separate random MCP token');
+        server.middlewares.use('/__charm_mcp', mcpBridge(secret, client));
+      }
       let remaining = Number(process.env.CHARM_REQUEST_LIMIT ?? 10);
       if (!Number.isSafeInteger(remaining) || remaining < 1 || remaining > 100) throw new Error('Invalid request limit');
       let next = 0;
