@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@webcad/core';
-import { modelingDefaults, stampDefaults } from '@webcad/defaults';
+import { modelingDefaults, stampDefaults, type ManufacturingStandard } from '@webcad/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -276,7 +276,7 @@ export const commands = {
    */
   addCookieSet(
     store: DocumentStore,
-    opts: { name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
+    opts: { standard?: ManufacturingStandard; name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
   ): { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null } {
     const artwork: StampArtwork = {
       detail: copyRegions(opts.artwork.detail),
@@ -288,15 +288,15 @@ export const commands = {
     if (err) throw new Error(err);
     const p = store.project;
     const base = opts.name.trim().slice(0, 100) || 'Cookie';
-    const settings = defaultStampSettings(opts.mode ?? 'deboss');
+    const settings = defaultStampSettings(opts.mode ?? 'deboss', opts.standard);
     if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
     if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
     const serr = validateStampSettings(settings);
     if (serr) throw new Error(serr);
-    const cutter = { ...defaultCutterSettings(), ...opts.cutterSettings };
+    const cutter = { ...defaultCutterSettings(opts.standard), ...opts.cutterSettings };
     const cerr = validateCutterSettings(cutter);
     if (cerr) throw new Error(cerr);
-    const handle = defaultHandleSettings();
+    const handle = defaultHandleSettings(opts.standard);
     // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
     const b = profileBounds(artwork.silhouette, 1);
     const w = b.max[0] - b.min[0];

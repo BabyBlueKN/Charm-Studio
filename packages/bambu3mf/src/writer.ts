@@ -75,13 +75,17 @@ function objectModel(id: number, mesh: Mesh): string {
   const out: string[] = [];
   out.push(`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ${NS}>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n`);
   out.push(`  <object id="${id}" p:UUID="${uuid(id << 16, id)}" type="model">\n   <mesh>\n    <vertices>\n`);
+  appendTriangles(out, mesh);
+  out.push('    </triangles>\n   </mesh>\n  </object>\n </resources>\n <build/>\n</model>\n');
+  return out.join('');
+}
+
+export function appendTriangles(out: string[], mesh: Mesh) {
   const p = mesh.positions;
   for (let i = 0; i < p.length; i += 3) out.push(`     <vertex x="${num(p[i]!)}" y="${num(p[i + 1]!)}" z="${num(p[i + 2]!)}"/>\n`);
   out.push('    </vertices>\n    <triangles>\n');
   const t = mesh.indices;
   for (let i = 0; i < t.length; i += 3) out.push(`     <triangle v1="${t[i]}" v2="${t[i + 1]}" v3="${t[i + 2]}"/>\n`);
-  out.push('    </triangles>\n   </mesh>\n  </object>\n </resources>\n <build/>\n</model>\n');
-  return out.join('');
 }
 
 function validate(p: ProjectInput): void {

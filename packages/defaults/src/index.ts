@@ -168,6 +168,13 @@ export const cutterDefaults = {
   lipExtensionMm: 4, lipHeightMm: 4, lipFlangeMm: 2.5, lipFilletMm: 0, minBladeGapMm: 0.5,
 } as const;
 
+export const charmProcessTargets = {
+  common: { infillPercent: 100, supports: false, wallGenerator: 'Arachne', xyCompensationMm: 0 },
+  X2D: { backing: 'White PLA Basic GFA00 AUX 0.4', artwork: 'Yellow PLA Tough+ GFA10 MAIN 0.2',
+    bulkLayerMm: 0.24, transitionLayerMm: [0.1, 0.16], reliefLayerMm: 0.12, crownLayerMaxMm: 0.08 },
+  A1: { material: 'White Generic PETG GFG99 0.4', layerMm: 0.16, firstLayerMm: 0.2, hardwareLayerMm: 0.12 },
+} as const;
+
 export const charm = {
   revision: 'R23.3-P1',
   minimumBackingMm: 1.5,

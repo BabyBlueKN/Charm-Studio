@@ -72,3 +72,7 @@ this app is food-safe by virtue of its geometry.
 ## R23.3 coupons
 
 Run `tools/validate/.venv/Scripts/python.exe tools/charm_coupons.py trial.zip` after installing tools/validate/requirements.txt. Use --help for variant choices. Each ZIP contains one joint with two half pins and a verification manifest. Inspect bed placement, bridges and clearances before trial use. No integrated mount or physical approval.
+
+## Charm P1 workflow
+
+Use From picture for PNG, JPEG or SVG, or create a text stamp. Expand Part standard in the inspector to compare and switch one part at a time. Check each mating part separately. In Export for Bambu Studio, projects containing P1 parts download a ZIP of geometry-only 3MF files grouped by role. Import into native presets, arrange on the bed and inspect the process targets. Single-solid stamps do not encode the backing and artwork as distinct materials.

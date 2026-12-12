@@ -9,7 +9,7 @@ import { presetFor, printerById } from '@webcad/catalog';
 import { BAMBU_STUDIO_VERSION } from '@webcad/bambu3mf/version';
 import { STRATEGIES } from '@webcad/printopt';
 import { useApp } from '../state/app';
-import { checkProject, exportBambu, exportReport, loadCatalog, usePrinting } from '../printing/printing';
+import { requiresGeometryOnly, checkProject, exportBambu, exportReport, loadCatalog, usePrinting } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
 
 export function ExportDialog() {
@@ -31,6 +31,27 @@ export function ExportDialog() {
   const check = useMemo(() => (open && cat ? checkProject(project, results, cat) : null), [open, project, results, cat]);
   if (!open || !rep) return null;
   const close = () => usePrinting.setState({ exportOpen: false });
+  if (requiresGeometryOnly(project)) {
+    const solids = project.rootIds.filter((id) => project.nodes[id]!.visible && project.nodes[id]!.role === 'solid');
+    const failed = solids.some((id) => results.get(id)?.error);
+    const ready = current && !failed && solids.length > 0 && solids.length === rep.parts;
+    return <div className="modal-backdrop">
+      <div ref={dialogFocus} tabIndex={-1} aria-modal="true" className="modal" role="dialog" aria-label="Geometry only" data-testid="export-dialog">
+        <h2>Geometry only · Native preset required</h2>
+        <p>Download a ZIP with separate 3MF files for X2D stamps and A1 cutters and handles. Other solids are grouped separately.</p>
+        <p>Choose native presets and arrange parts in Bambu Studio. Targets.json describes process targets. Stamps are single solids without material assignments.</p>
+        <table className="plan-table"><tbody>
+          {['Geometry qualification', 'Configuration audit', 'Native reimport', 'Slicing', 'Physical qualification'].map((gate, i) =>
+            <tr key={gate}><th>{gate}</th><td>{i === 0 && current && failed ? 'FAIL' : 'NOT RUN'}</td></tr>)}
+        </tbody></table>
+        {!ready && <p role="status">{!current ? 'Updating geometry…' : 'Resolve geometry errors and show at least one solid.'}</p>}
+        <div className="modal-actions">
+          <button className="btn" onClick={close}>Close</button>
+          <button className="btn btn-primary" data-testid="export-3mf" disabled={!ready || exporting} onClick={() => void exportBambu()}>{exporting ? 'Exporting…' : 'Download geometry ZIP'}</button>
+        </div>
+      </div>
+    </div>;
+  }
   const printer = project.printing.printer;
   const model = printer && cat ? printerById(cat, printer.modelId) : undefined;
   const plan = rep.plan && rep.plan.ok ? rep.plan.plan : null;
@@ -84,7 +105,7 @@ export function ExportDialog() {
           <div>
             <h3 className="section-title">Compatibility</h3>
             <div data-testid="export-report">
-              {rep.issues.length === 0 && <div className="issue issue-info" data-testid="export-ok">Ready: Bambu Studio can open and slice this project as it is.</div>}
+              {rep.issues.length === 0 && <div className="issue issue-info" data-testid="export-ok">Local checks passed. Reopen and verify this job in Bambu Studio.</div>}
               {rep.issues.map((i, k) => (
                 <div key={k} className={`issue issue-${i.severity}`}>{i.message}</div>
               ))}

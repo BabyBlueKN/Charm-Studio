@@ -725,3 +725,7 @@ Self-review on Windows, Node 26.15. npm test 441/441 in 102.40 s after updating 
 ## R23.3 coupons
 
 The default and --jaw standard --fit 0.10 --ear 5.10 --ring 330_7.7 --lever 5_B5.15 trial archives each passed ZIP integrity and had seven original STL files plus one manifest. Checked the source SHA-256, Trimesh volume and face connectivity. No assembly sweep or physical test.
+
+## Charm P1 workflow
+
+Edge passed both the legacy 3MF export test and a real P1 ZIP download with one X2D and two A1 objects, no project settings and NOT RUN slice status. Build 3.32 s. The stamp, cutter and handle build took 1294 ms in the rerun. Memory fixture across six rounds reported a constant 100 MiB worker WASM heap.

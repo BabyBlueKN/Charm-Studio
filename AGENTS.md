@@ -55,3 +55,7 @@ Bambu Lab A1 with 0.2 mm nozzle; Bambu Lab X2D with 0.2 mm main + 0.4 mm auxilia
 
 ## Definition of done (every phase)
 Mandatory functionality implemented · automated tests pass · geometry validation passes where applicable · performance measured · no known critical defects · app builds and runs · no regressions · docs updated · limitations documented.
+
+## Charm P1 workflow
+
+Consult docs/CHARM_TRACE.md for implemented scope. Schema 9 tags each part. Keep legacy saved geometry stable and preserve geometry-only export until native gates pass.
