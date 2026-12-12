@@ -181,6 +181,11 @@ export function validateStampSettings(s: unknown): string | null {
   const pe = first(range('Pin root diameter', pin.rootDiameterMm, 0.4, 50), range('Pin tip diameter', pin.tipDiameterMm, 0.4, 50));
   if (pe) return pe;
   if (pin.enabled && (pin.rootDiameterMm as number) > Math.min(r.widthMm as number, r.lengthMm as number) - 2 * inset - 1) return 'The recess pin is too wide for the recess ceiling';
+  if (v.standard === charm.revision) {
+    if ((v.minRemainingMm as number) < charm.minimumBackingMm || (v.backingMm as number) - (r.enabled ? r.depthMm as number : 0) < (v.minRemainingMm as number))
+      return 'Insufficient continuous backing under the recess';
+    if (r.enabled && pin.enabled && (r.depthMm as number) <= charm.pinChamferMm) return 'Pin is too short for its chamfer';
+  }
   const m = r.manual as Record<string, unknown> | null;
   if (m !== null && !(typeof m === 'object' && num(m.x) && num(m.y) && num(m.angleDeg) && Math.abs(m.x) < 10_000 && Math.abs(m.y) < 10_000)) return 'The recess position is invalid';
   return validateBackingSettings(v.backing, (rs) => validateProfile(rs, 1));
@@ -248,6 +253,13 @@ export function validateHandleSettings(s: unknown): string | null {
       range('Fin top rounding', f.topRoundMm, 0, 50),
     );
     if (ef) return ef;
+    if (o.standard === charm.revision) {
+      const bottom = v.baseThicknessMm! + (f.heightMm! - charm.gripHoleMm) / 2;
+      if (bottom <= v.baseThicknessMm! + Math.max(f.rootFilletMm!, f.topRoundMm!) || (ph.enabled && bottom <= (ph.depthMm as number)))
+        return 'Fin is too short for the grip hole to clear the socket and fillets';
+      if (ph.enabled && (ph.depthMm as number) > v.baseThicknessMm! && Math.max(ph.diameterMm as number, ph.bottomDiameterMm as number) >= Math.min(f.rootThicknessMm!, f.topThicknessMm!))
+        return 'The pin socket must leave material on both sides of the fin';
+    }
     if (Math.max(f.rootThicknessMm!, f.topThicknessMm!) + 2 * f.rootFilletMm! > v.baseWidthMm!) return 'The fin and its root fillet must fit on the base';
     if (f.topRoundMm! >= Math.min(f.topThicknessMm!, f.heightMm!) / 2) return 'The fin top rounding must be smaller than half the fin top thickness';
     if (f.rootFilletMm! >= f.heightMm! / 2) return 'The fin root fillet must be smaller than half the fin height';

@@ -6,6 +6,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 - Added centralized R23.3-P1 candidate settings and per-part standard identifiers. Schema 9 preserves earlier parts as legacy.
 
+- The P1 profile now drives the sloped rim, straight V3 interface and sideways fin. Inspectors show per-part changes before switching. JPEG is available in the artwork picker.
+
 ## [Unreleased] 1.1.8
 
 ### Added

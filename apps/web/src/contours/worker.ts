@@ -64,7 +64,7 @@ const api = {
   loadRaster(width: number, height: number, data: Uint8ClampedArray): LoadedFile {
     file = null;
     if (width * height > MAX_PIXELS) throw tooLarge(width, height);
-    if (data.length !== width * height * 4) throw new Error('This file could not be read as an image. Use a PNG or SVG file.');
+    if (data.length !== width * height * 4) throw new Error('This file could not be read as an image. Use a PNG, JPEG or SVG file.');
     file = { kind: 'png', raster: { width, height, data } };
     return { kind: 'png', pixelWidth: width, pixelHeight: height };
   },
@@ -81,7 +81,7 @@ const api = {
     try {
       bmp = await createImageBitmap(new Blob([bytes], { type: type || 'image/png' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     } catch {
-      throw new Error('This file could not be read as an image. Use a PNG or SVG file.');
+      throw new Error('This file could not be read as an image. Use a PNG, JPEG or SVG file.');
     }
     if (bmp.width * bmp.height > MAX_PIXELS) {
       bmp.close();

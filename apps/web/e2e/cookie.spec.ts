@@ -85,10 +85,10 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   for (const p of ps) expect(p.error, p.name).toBeUndefined();
   const [stamp, cutter, handle] = ps as [Part, Part, Part];
   expect(height(stamp)).toBeCloseTo(7, 6);
-  expect(height(cutter)).toBeCloseTo(20, 6);
+  expect(height(cutter)).toBeCloseTo(15, 6);
   expect(height(handle)).toBeGreaterThan(1.5);
-  expect(cutter.info!.clearanceMm).toBeGreaterThanOrEqual(1.0);
-  expect(cutter.info!.clearanceMm).toBeLessThanOrEqual(1.01); // ±0.01 mm tolerance, never below 1.0
+  expect(cutter.info!.clearanceMm).toBeGreaterThanOrEqual(0.35);
+  expect(cutter.info!.clearanceMm).toBeLessThanOrEqual(0.36); // ±0.01 mm tolerance, never below 0.35
   expect(stamp.info!.recessX).toBeDefined();
   // Nothing overlaps on the plate.
   const sorted = [handle, stamp, cutter].map((p) => p.bounds!);
@@ -123,12 +123,12 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   // Cutter: cross-section shown, height edit rebuilds, the cutter follows its stamp.
   await page.getByText(cutter.name, { exact: true }).click();
   await expect(page.getByTestId('cutter-section')).toBeVisible();
-  await expect(page.getByTestId('cutter-clearance-measured')).toContainText('1.00');
+  await expect(page.getByTestId('cutter-clearance-measured')).toContainText('0.35');
   await page.screenshot({ path: 'test-results/cookie-cutter.png' });
   await mark(page);
-  await setField(page, 'cutter-heightMm', '15');
+  await setField(page, 'cutter-heightMm', '17');
   after = await parts(page);
-  expect(height(after[1]!)).toBeCloseTo(15, 6);
+  expect(height(after[1]!)).toBeCloseTo(17, 6);
 });
 
 test('a stamp given a larger backing shape no longer overlaps its neighbours (moved or re-packed); one undo restores everything', async ({ page }) => {
@@ -184,9 +184,9 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   for (const p of after) expect(p.error, p.name).toBeUndefined();
   const cutter = after[1]!;
   expect(height(cutter)).toBeCloseTo(15, 6);
-  // Heart box 90 × 83.33 (aspect 1.08); inside = shape + 1.0 clearance per side; lip 3 + 4 beyond it.
+  // Heart box 90 × 83.33 (aspect 1.08); inside = shape + 0.35 clearance per side; lip 2 + 4 beyond it.
   const w = cutter.bounds!.max[0] - cutter.bounds!.min[0];
-  expect(w).toBeCloseTo(90 + 2 * (1 + 3 + 4), 1);
+  expect(w).toBeCloseTo(90 + 2 * (0.35 + 2 + 4), 1);
   // The stamp's backing is the heart at exactly the chosen size.
   const stampW = after[0]!.bounds!.max[0] - after[0]!.bounds!.min[0];
   expect(Math.abs(stampW - 90)).toBeLessThan(0.05); // the heart's sides are smooth: no flare rounding there

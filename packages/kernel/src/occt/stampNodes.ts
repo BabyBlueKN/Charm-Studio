@@ -4,6 +4,7 @@
  * OCCT solids here.
  */
 import { makeCompound, type Shape3D } from 'replicad';
+import { charm } from '@webcad/defaults';
 import { debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@webcad/contours';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@webcad/document';
 import { buildPolySolid } from './faceted';
@@ -47,7 +48,7 @@ export function stampParams(s: StampSettings): StampParams {
           marginMm: s.recess.marginMm,
           straightMm: s.recess.straightMm,
           chamferDeg: s.recess.chamferDeg,
-          pin: s.recess.pin.enabled ? { rootDiameterMm: s.recess.pin.rootDiameterMm, tipDiameterMm: s.recess.pin.tipDiameterMm } : null,
+          pin: s.recess.pin.enabled ? { chamferMm: s.standard === charm.revision ? charm.pinChamferMm : 0, rootDiameterMm: s.recess.pin.rootDiameterMm, tipDiameterMm: s.recess.pin.tipDiameterMm } : null,
         }
       : null,
     recessPose: s.recess.manual ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,

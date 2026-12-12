@@ -119,7 +119,7 @@ export function CookieStudio() {
             <button type="button" className="studio-start" data-testid="studio-picture" onClick={() => go({ importOpen: true })}>
               <span className="cc-icon warm"><ImagePlus size={22} /></span>
               <strong>From a picture</strong>
-              <small>A PNG or SVG becomes a stamp, a fitting cutter and a handle.</small>
+              <small>A PNG, JPEG or SVG becomes a stamp, a fitting cutter and a handle.</small>
             </button>
             <button type="button" className="studio-start" data-testid="studio-name" onClick={() => go({ textEditor: { id: null } })}>
               <span className="cc-icon"><Type size={22} /></span>
@@ -164,7 +164,7 @@ export function CookieStudio() {
                 </label>
                 <label className="slider">
                   <span>Cutting edge <b>{fmt(edge)} mm</b></span>
-                  <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.1} value={edge} onChange={(e) => setEdge(Number(e.target.value))} data-testid="studio-edge" />
+                  <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.05} value={edge} onChange={(e) => setEdge(Number(e.target.value))} data-testid="studio-edge" />
                   <small>Thinner cuts more cleanly but is weaker. With a 0.4 mm nozzle, 0.8 mm is two lines; the 0.2 mm nozzle prints 0.6 mm.</small>
                 </label>
               </fieldset>

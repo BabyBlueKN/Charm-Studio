@@ -33,11 +33,11 @@ describe('feature regions', () => {
       ['backing-transition', 'precision', 3.8, 4],
       ['raised-detail', 'precision', 4, 7],
     ]);
-    // Blade: the wall thins from 3.0 mm at the lip (3 mm) to 1.0 mm at the top (20 mm); the top 0.5 mm of thickness is blade.
+    // Blade: the wall thins from 2.0 mm at the lip (4 mm) to 0.75 mm at the top (15 mm); the top 0.5 mm of thickness is blade.
     expect(zones(cutter!)).toEqual([
-      ['cutter-lip', 'structural', 0, 3],
-      ['cutter-wall', 'structural', 3, 15.75],
-      ['cutter-blade', 'precision', 15.75, 20],
+      ['cutter-lip', 'structural', 0, 4],
+      ['cutter-wall', 'structural', 4, 10.6],
+      ['cutter-blade', 'precision', 10.6, 15],
     ]);
     // The V3 fin handle prints on its side: one dimensional region (its height is the base length).
     expect(zones(handle!)).toEqual([['handle', 'dimensional', 0, 30]]);

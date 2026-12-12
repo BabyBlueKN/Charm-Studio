@@ -188,3 +188,7 @@ All primitives are exact OCCT B-rep solids, created with their minimum-Z face on
 | Polygon prism | sides 6, circumradius 10, height 20 |
 
 Every primitive has an analytic volume and bounding box used as a geometry accuracy test.
+
+## Charm P1 geometry update (2026-12-12)
+
+Schema 9 overrides the historical defaults below for new parts. Cutter offset uses the existing chord allowance and vertical bore. Outside draft interpolates radial thickness from 6 to 2 to 0.75 mm at Z 2.5, 4 and 15. Concave draft reductions raise a warning. Separate overlapping sloped rims are refused. The V3 pin uses 64-sided rings at the rear face, chamfer shoulder and recess floor. No R0.20 root fillet is used because the nominal socket leaves only 0.025 mm radial clearance. The grip hole is centered halfway up the fin along its print axis. Embossing depth is still manual and defaults to the legacy 3 mm. Check delicate motifs individually.

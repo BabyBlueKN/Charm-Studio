@@ -31,6 +31,18 @@ const knob = (): HandleParams => ({
   pinHole: { ...handleDefaults.pinHole, enabled: false },
 });
 
+it.each([2.2, 2.25, 2.3])('straight V3 socket %f and grip bore', (d) => {
+  const p = defaultHandleSettings();
+  p.pinHole.diameterMm = p.pinHole.bottomDiameterMm = d;
+  const s = buildStandingHandle(p);
+  expect(valid(s)).toBe(true);
+  expect(width(slab(s, 0, 0.01))).toBeCloseTo(14.8, 5);
+  const filled = buildStandingHandle({ ...p, pinHole: { ...p.pinHole, enabled: false } });
+  expect(measureVolume(filled) - measureVolume(s)).toBeCloseTo(Math.PI * d * d * 2.15 / 4, 3);
+  const plain = buildStandingHandle({ ...p, standard: 'legacy' });
+  expect(measureVolume(plain) - measureVolume(s)).toBeCloseTo(Math.PI * 1.5 ** 2 * 14.8, 3);
+});
+
 describe('legacy chamfered fin handle', () => {
   it('lies on its side on the plate: 14.8 wide, 16.9 long, 14.8 tall, one valid solid', () => {
     const s = buildHandle(fin());

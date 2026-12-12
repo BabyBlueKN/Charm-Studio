@@ -1,5 +1,8 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
-import { draftProfile } from '@webcad/contours';
+import { useState } from 'react';
+import { charm, type ManufacturingStandard } from '@webcad/defaults';
+import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } from '@webcad/document';
+import { cutterProfile } from '@webcad/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@webcad/document';
 import type { NodeResult } from '@webcad/kernel';
 import { docStore, useApp } from '../state/app';
@@ -27,6 +30,47 @@ export function Issues({ result }: { result: NodeResult | undefined }) {
   );
 }
 
+function StandardSelector({ n, locked }: { n: StampNode | CutterNode | HandleNode; locked: boolean }) {
+  const [message, setMessage] = useState('');
+  const current = n.settings.standard;
+  const target: ManufacturingStandard = current === 'legacy' ? charm.revision : 'legacy';
+  const cutter = defaultCutterSettings(target);
+  const handle = defaultHandleSettings(target);
+  const stamp = defaultStampSettings('deboss', target);
+  const changes = n.kind === 'stamp' ? {
+    standard: target, minRemainingMm: Math.max(stamp.minRemainingMm, n.settings.minRemainingMm),
+    recess: { ...stamp.recess, manual: n.settings.recess.manual, enabled: n.settings.recess.enabled },
+  } : n.kind === 'handle' ? handle : cutter;
+  const apply = () => {
+    const error = tryCommit(() => {
+      if (n.kind === 'stamp' && 'recess' in changes) commands.setStampSettings(docStore, n.id, changes);
+      else if (n.kind === 'handle') commands.setHandleSettings(docStore, n.id, handle);
+      else commands.setCutterSettings(docStore, n.id, cutter);
+    });
+    setMessage(error || '');
+  };
+  return <details>
+    <summary>Part standard · {current}</summary>
+    <p className="hint">Replace this {n.kind === 'stamp' ? 'recess and minimum backing limit' : n.kind} only. Check mating parts separately. Dimensions in mm, angles in degrees.</p>
+    <table className="plan-table"><thead><tr><th>Setting</th><th>Now</th><th>{target}</th></tr></thead>
+      <tbody>{diffRows(n.settings, changes)}</tbody>
+    </table>
+    {n.kind !== 'cutter' && <p className="hint">R23.3-P1 adds a pin tip chamfer and a grip through-hole to the fin. Fit trials required.</p>}
+    <button type="button" className="btn" disabled={locked} onClick={apply}>Apply {target} to this part</button>
+    {message && <p role="alert">{message}</p>}
+  </details>;
+}
+
+function diffRows(before: object, after: object, prefix = ''): React.ReactNode {
+  return Object.entries(after).map(([k, v]) => {
+    const old = Reflect.get(before, k);
+    if (Object.is(old, v)) return null;
+    const label = prefix + k.replace(/([A-Z])/g, ' $1').toLowerCase();
+    if (v && typeof v === 'object' && old) return diffRows(old, v, label + ' ');
+    return <tr key={label}><th>{label}</th><td>{String(old)}</td><td>{String(v)}</td></tr>;
+  });
+}
+
 export function StampSection({ n, result, locked }: { n: StampNode; result: NodeResult | undefined; locked: boolean }) {
   const s = n.settings;
   const set = (patch: Partial<StampSettings>) => tryCommit(() => commands.setStampSettings(docStore, n.id, patch));
@@ -40,6 +84,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
     <>
       <BackingSection n={n} result={result} locked={locked} />
       <Section title="Stamp">
+        <StandardSelector key={n.id} n={n} locked={locked} />
         <div className="segmented" role="radiogroup" aria-label="Stamp type">
           <button type="button" role="radio" aria-checked={!emboss} className={!emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-deboss" onClick={() => void set({ mode: 'deboss' })}>Debossing</button>
           <button type="button" role="radio" aria-checked={emboss} className={emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-emboss" onClick={() => void set({ mode: 'emboss' })}>Embossing</button>
@@ -139,6 +184,7 @@ export function CutterSection({ n, result, locked }: { n: CutterNode; result: No
   );
   return (
     <Section title="Cutter">
+        <StandardSelector key={n.id} n={n} locked={locked} />
       <p className="hint">
         Fits around{' '}
         {stamp ? (
@@ -161,7 +207,7 @@ export function CutterSection({ n, result, locked }: { n: CutterNode; result: No
       </div>
       <div className="xyz">
         {f('Lip flange', 'lipFlangeMm', 0.1)}
-        {f('Lip fillet', 'lipFilletMm', 0.1)}
+        {s.standard === 'legacy' && f('Lip fillet', 'lipFilletMm', 0.1)}
       </div>
       {result?.info?.clearanceMm !== undefined && (
         <p className="readout" data-testid="cutter-clearance-measured">Measured clearance to the stamp: {fmt(result.info.clearanceMm, 3)} mm</p>
@@ -177,10 +223,10 @@ export function CutterSection({ n, result, locked }: { n: CutterNode; result: No
 export function CutterSectionView({ s }: { s: CutterSettings }) {
   const H = s.heightMm, zf = s.lipFlangeMm;
   const lipW = s.baseWallMm + s.lipExtensionMm;
-  const draftDeg = (Math.atan2(s.baseWallMm - s.cuttingEdgeMm, H - s.lipHeightMm) * 180) / Math.PI;
+
   let levels: { z: number; s: number }[];
   try {
-    levels = draftProfile(H - zf, draftDeg, s.lipFilletMm, 0.02);
+    levels = cutterProfile(s);
   } catch {
     return null;
   }
@@ -225,6 +271,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
   return (
     <>
       <Section title="Style">
+        <StandardSelector key={n.id} n={n} locked={locked} />
         <div className="segmented" role="radiogroup" aria-label="Handle style">
           {(['fin', 'knob'] as const).map((st) => (
             <button key={st} type="button" role="radio" aria-checked={s.style === st} className={s.style === st ? 'on' : ''} disabled={locked} data-testid={`handle-style-${st}`} onClick={() => void commit({ style: st })}>
@@ -232,7 +279,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
             </button>
           ))}
         </div>
-        <p className="hint">{s.style === 'fin' ? 'A flat grip as deep as the base. It prints lying on its side, so it needs no supports.' : 'A round stem that widens to the grip at 45°, so it prints standing on its base without supports.'}</p>
+        <p className="hint">{s.style === 'fin' ? 'A flat grip as deep as the base. Print on its side and inspect bridges before use.' : 'A round stem that widens to the grip at 45°, so it prints standing on its base without supports.'}</p>
       </Section>
       <Section title="Mounting base">
         {f('Width', 'baseWidthMm', 0.1)}
@@ -245,6 +292,8 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
         </label>
         {s.pinHole.enabled && (
           <>
+            {s.standard === charm.revision && <div className="segmented">{charm.socketTrialsMm.map((d) =>
+              <button type="button" key={d} disabled={locked} onClick={() => void commit({ pinHole: { ...s.pinHole, diameterMm: d, bottomDiameterMm: d, entranceChamferMm: 0 } })}>Ø{d.toFixed(2)}</button>)}</div>}
             {hole('Hole Ø', 'diameterMm')}
             {hole('Hole Ø at the bottom', 'bottomDiameterMm')}
             {hole('Hole depth', 'depthMm')}

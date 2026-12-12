@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, measureVolume } from 'replicad';
 import { rect, silhouetteCutter, type CutterParams } from '@webcad/contours';
+import { defaultCutterSettings } from '@webcad/document';
 import { legacyCutterDefaults as cutterDefaults } from '@webcad/defaults';
 import { buildPolySolid } from '../src/occt/faceted';
 import { setupOCCT } from './helpers';
@@ -49,7 +50,17 @@ function xAt(faces: { outer: [number, number, number][] }[], z: number): number 
 describe('silhouette cutter', () => {
   const stamp = [rect(-20, -20, 20, 20)];
 
-  it('defaults: valid solid; 1.0 mm clearance, 20 mm tall, 1.0 mm edge, 3.0 mm wall at 3 mm, 7.0 mm lip', () => {
+  it.each([0.5, 0.75])('slim profile, edge %f, measured on the shell', (edge) => {
+    const r = silhouetteCutter(stamp, { ...defaultCutterSettings(), cuttingEdgeMm: edge });
+    const faces = r.solids[0]!.faces;
+    expect(valid(buildPolySolid(faces))).toBe(true);
+    expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(0.35);
+    expect(r.clearanceMeasuredMm).toBeLessThan(0.36);
+    for (const [z, run] of [[1, 6], [3.25, 4], [4.001, 2], [9.5, (2 + edge) / 2], [14.999, edge]] as const)
+      expect(Math.abs(xAt(faces, z) - 20.355 - run)).toBeLessThan(0.01);
+  });
+
+  it('legacy defaults: valid solid; 1.0 mm clearance, 20 mm tall, 1.0 mm edge, 3.0 mm wall at 3 mm, 7.0 mm lip', () => {
     const r = silhouetteCutter(stamp, params());
     expect(r.issues.filter((i) => i.severity !== 'info')).toEqual([]);
     const s = buildPolySolid(r.solids[0]!.faces);

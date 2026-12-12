@@ -151,3 +151,7 @@ Workspaces (General CAD, Cookie Cutter Studio, Text & Stamp Studio, Print Prepar
 | Parameter edit → visual | immediate preview; geometry when ready; stale jobs cancelled |
 
 Benchmarks live in `apps/web/e2e/perf` and results go into TEST_RESULTS.md with hardware details.
+
+## Charm P1 geometry update (2026-12-12)
+
+Part settings store the geometry revision. Schema 8 and earlier migrate to legacy. The inspector previews replacements per part and dispatches the existing undoable setting command. The cutter section is shared between the inspector and contour worker. The kernel exports the resulting shell. See CHARM_TRACE.md.

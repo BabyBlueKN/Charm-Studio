@@ -11,7 +11,8 @@
  * the socket's locating pin. Built standing (mounting face on z = 0, body up +Z), then laid down
  * for the fin.
  */
-import { draw, drawRectangle, makeBox, type Shape3D, type Sketch } from 'replicad';
+import { charm } from '@webcad/defaults';
+import { makeCylinder, draw, drawRectangle, makeBox, type Shape3D, type Sketch } from 'replicad';
 
 import { handleBaseInsetMm, validateHandleSettings, type HandleSettings } from '@webcad/document';
 
@@ -87,6 +88,10 @@ export function buildStandingHandle(p: HandleParams): Shape3D {
   if (err) throw new Error(err);
   const t = p.baseThicknessMm;
   let s = buildBase(p, t).fuse(p.style === 'fin' ? buildFin(p, t) : buildKnob(p, t)) as Shape3D;
+  if (p.style === 'fin' && p.standard === charm.revision) {
+    const drill = makeCylinder(charm.gripHoleMm / 2, 2 * p.baseLengthMm, [0, -p.baseLengthMm, t + p.fin.heightMm / 2], [0, 1, 0]);
+    s = s.cut(drill) as Shape3D;
+  }
   if (p.pinHole.enabled) s = s.cut(pinHole(p)) as Shape3D;
   return s;
 }

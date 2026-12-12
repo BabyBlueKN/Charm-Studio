@@ -32,7 +32,7 @@ export interface RecessSpec {
   straightMm?: number;
   chamferDeg?: number;
   /** Tapered locating pin in the centre, from the ceiling (root) to flush with the rear face (tip). */
-  pin?: { rootDiameterMm: number; tipDiameterMm: number } | null;
+  pin?: { chamferMm?: number; rootDiameterMm: number; tipDiameterMm: number } | null;
 }
 
 /** How far each recess wall leans in between the rear face and the ceiling (mm). */
@@ -475,12 +475,15 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
         }
       }
       if (pin) {
+        const ch = rs.pin?.chamferMm ?? 0;
+        const end = ch ? circleRing(recess!.center, rs.pin!.tipDiameterMm / 2 - ch, PIN_SEGMENTS) : pin.tip;
         // Pin sides (normals point away from its axis) and its tip, flush with the rear face.
         for (let i = 0; i < PIN_SEGMENTS; i++) {
           const j = (i + 1) % PIN_SEGMENTS;
-          faces.push({ outer: [[pin.tip[i]![0], pin.tip[i]![1], 0], [pin.tip[j]![0], pin.tip[j]![1], 0], [pin.root[j]![0], pin.root[j]![1], D], [pin.root[i]![0], pin.root[i]![1], D]], holes: [] });
+          faces.push({ outer: [[pin.tip[i]![0], pin.tip[i]![1], ch], [pin.tip[j]![0], pin.tip[j]![1], ch], [pin.root[j]![0], pin.root[j]![1], D], [pin.root[i]![0], pin.root[i]![1], D]], holes: [] });
+          if (ch) faces.push({ outer: [[...end[i]!, 0], [...end[j]!, 0], [...pin.tip[j]!, ch], [...pin.tip[i]!, ch]], holes: [] });
         }
-        faces.push({ outer: rev(at(pin.tip, 0)), holes: [] });
+        faces.push({ outer: rev(at(end, 0)), holes: [] });
       }
     }
     // Side walls of the backing.

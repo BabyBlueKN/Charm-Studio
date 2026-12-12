@@ -717,3 +717,7 @@ The second-round fixes are self-reviewed only; no third independent review has b
 
 ## Charm foundation (2026-12-12)
 Baseline npm test 435/435 in 102.37 s. Schema 9 document stamp suite 14/14 in 563 ms. Self-review only. See CHARM_TRACE.md.
+
+## Charm P1 geometry update (2026-12-12)
+
+Self-review on Windows, Node 26.15. npm test 441/441 in 102.40 s after updating legacy expectations. OCCT cutter and handle suites 26/26 including two edges and three socket volumes. Typecheck and lint clean, build 2.44 s. npm run validate first reported five obsolete dimension expectations. Updated independent formulas and reran with 41 passed, zero failed, 36 STEP checks not run (FreeCAD absent). The subsequent catalog stage failed because installed Bambu Studio 02.09.01.70 lacks resources/info/multi_nozzle_rules.json. No native release evidence.
