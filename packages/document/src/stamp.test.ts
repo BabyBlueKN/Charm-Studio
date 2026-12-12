@@ -192,3 +192,34 @@ describe('deleting a stamp', () => {
     expect(s.project.nodes[ids.stampId]).toBeDefined();
   });
 });
+
+describe('readable region edits', () => {
+  it('preserves nested contours, identity and the source silhouette across save and undo', () => {
+    const store = new DocumentStore(createProject());
+    const artwork = art();
+    artwork.detail.push(sq(2));
+    const { stampId } = commands.addCookieSet(store, { name: 'Frame', artwork });
+    commands.moveStampRegion(store, stampId, 0, 1.25, -3);
+    const moved = parseProject(serializeProject(store.project)).nodes[stampId]!;
+    if (moved.kind !== 'stamp') throw new Error('Missing stamp');
+    expect(moved.artwork.detail[0]!.outer[0]).toEqual([-18.75, -23]);
+    expect(moved.artwork.detail[0]!.holes[0]![0]).toEqual([-13.75, 12]);
+    expect(moved.artwork.detail[1]).toEqual(sq(2));
+    expect(moved.artwork.silhouette).toEqual(artwork.silhouette);
+    store.undo();
+    expect(store.project.nodes[stampId]).toMatchObject({ artwork });
+    store.redo();
+    expect(store.project.nodes[stampId]).toEqual(moved);
+  });
+
+  it('rejects out-of-bounds and locked edits without adding undo steps', () => {
+    const store = new DocumentStore(createProject());
+    const { stampId } = commands.addCookieSet(store, { name: 'Frame', artwork: art() });
+    const revision = store.revision;
+    for (const x of [NaN, Infinity, 9999]) expect(() => commands.moveStampRegion(store, stampId, 0, x, 0)).toThrow();
+    expect(() => commands.moveStampRegion(store, stampId, 1, 0, 0)).toThrow();
+    expect(store.revision).toBe(revision);
+    commands.setLocked(store, [stampId], true);
+    expect(() => commands.moveStampRegion(store, stampId, 0, 1, 1)).toThrow(/locked/i);
+  });
+});

@@ -4,6 +4,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 ## [Unreleased] Charm P1
 
+- Select imported stamp regions, move a detail with its holes in impression coordinates, and review scoped assistant or MCP moves before applying.
+
 - Added centralized R23.3-P1 candidate settings and per-part standard identifiers. Schema 9 preserves earlier parts as legacy.
 
 - The P1 profile now drives the sloped rim, straight V3 interface and sideways fin. Inspectors show per-part changes before switching. JPEG is available in the artwork picker.

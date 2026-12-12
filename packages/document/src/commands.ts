@@ -12,7 +12,7 @@ import {
 import { modelingDefaults, stampDefaults, type ManufacturingStandard } from '@webcad/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
-import { profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
+import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import {
   defaultCutterSettings,
   defaultHandleSettings,
@@ -256,6 +256,27 @@ export const commands = {
         dn.artwork = { ...dn.artwork, text, detail: regions, silhouette: copyRegions(regions) };
       }
     }, coalesceKey ? { coalesceKey } : {});
+  },
+
+  /** Translate in readable artwork space. The manufacturing mirror is applied later by the kernel. */
+  moveStampRegion(store: DocumentStore, id: NodeId, index: number, x: number, y: number): void {
+    const n = store.project.nodes[id];
+    if (n?.kind !== 'stamp' || n.artwork.text) throw new Error('Select an imported stamp');
+    assertEditable(store.project, [id]);
+    const region = n.artwork.detail[index];
+    if (!Number.isSafeInteger(index) || !region) throw new Error('Unknown artwork region');
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('Invalid region coordinates');
+    const [cx, cy] = regionCenter(region);
+    const dx = x - cx, dy = y - cy;
+    if (!dx && !dy) return;
+    const shift = (ring: Point2[]): Point2[] => ring.map(([a, b]) => [a + dx, b + dy]);
+    const moved = { outer: shift(region.outer), holes: region.holes.map(shift) };
+    const error = validateProfile([moved], 1);
+    if (error) throw new Error(error);
+    store.transact(`Move artwork region ${index + 1}`, (draft) => {
+      const stamp = draft.nodes[id];
+      if (stamp?.kind === 'stamp') stamp.artwork.detail[index] = moved;
+    });
   },
 
   /** Change a text object's extrusion height. */

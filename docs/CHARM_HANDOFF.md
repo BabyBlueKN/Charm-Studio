@@ -4,9 +4,7 @@ Branch `codex/charm-r23-p1` starts at synchronized main `5066966`. Local work on
 
 ## Resume here
 
-The checkout contains the working implementation. A separate local Git stash `0b97959b6bc06c12430df7848261e86b5ae8192c` holds two unconnected region editor drafts and a temporary Playwright config. Inspect with `git stash show -u --stat 0b97959b`. Restore selectively from its third parent. The drafts need a moveStampRegion command, stable region identity, inspector integration, selection-aware assistant context and regression tests. They are deliberately outside the build.
-
-Check .charm-finaledge.log for the final Edge run on port 5219. The initial sandboxed Playwright job failed to launch Edge and stalled during cleanup. Use the isolated config or restart Vite before rerunning. No test requires a physical printer. No keys or API calls were used.
+The region drafts from stash 0b97959b are integrated. Leave the stash intact. The temporary Playwright config is unnecessary for production preview tests. See CHARM_ASSISTANT.md for the workflow. The previous Edge run finished with 47 passes and one skip. Resume with the concave rim benchmark in tools/validate/charm-benchmark.ts.
 
 ## Remaining work
 

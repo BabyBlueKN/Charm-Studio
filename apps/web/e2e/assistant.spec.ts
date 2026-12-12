@@ -43,3 +43,41 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
   await page.getByTestId('redo').click();
   await expect(info).toContainText('× 6.5 mm');
 });
+
+test('region selection drives manual and reviewed CAD changes in readable coordinates', async ({ page, baseURL }) => {
+  test.skip(baseURL !== 'http://127.0.0.1:4173', 'Local preview only');
+  await page.route('**/__charm', async (route) => {
+    const body = route.request().postDataJSON();
+    expect(JSON.parse(body.summary)).toMatchObject({ kind: 'region', ordinal: 1, dimensions: { centerXMm: 0.25 } });
+    await route.fulfill({ json: { args: { changes: [{ field: 'centerXMm', value: 0.5 }] }, usage: { input: 11, output: 9 }, remaining: 2 } });
+  });
+  await page.goto('/?assistant');
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles({ name: 'frame.svg', mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><path fill-rule="evenodd" d="M0 0H60V60H0Z M6 6H54V54H6Z M25 25H35V35H25Z"/></svg>') });
+  await page.getByTestId('import-add').click();
+  await expect(page.getByTestId('stamp-info')).toContainText('× 7 mm');
+  await page.getByText(/Artwork regions/).click();
+  await expect(page.getByLabel('Readable artwork').locator('path[fill-rule]')).toHaveCount(2);
+  await page.getByLabel('Artwork region', { exact: true }).selectOption('0');
+  const x = page.getByTestId('region-x');
+  await x.click();
+  await x.fill('0.25');
+  await expect(x).toHaveValue('0.25');
+  await x.press('Tab');
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  await expect(x).toHaveValue('0.25');
+  await page.getByText('Charm design assistant').click();
+  await page.getByLabel('Model', { exact: true }).fill('mock');
+  await page.getByLabel('Request', { exact: true }).fill('Move right another quarter millimetre');
+  await page.getByText('Send to OpenAI').click();
+  await expect(page.getByText(/Draft rebuilt/)).toBeVisible({ timeout: 45000 });
+  await expect(x).toHaveValue('0.25');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(x).toHaveValue('0.5');
+  await page.getByTestId('undo').click();
+  await expect(x).toHaveValue('0.25');
+  await page.getByTestId('redo').click();
+  await expect(x).toHaveValue('0.5');
+});

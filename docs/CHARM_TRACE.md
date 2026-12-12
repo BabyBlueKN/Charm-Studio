@@ -16,3 +16,5 @@ Historical phase evidence is in TEST_RESULTS.md. It does not qualify P1.
 | 22 | No external server | Authenticated session with shared validated registry | Local stdio one-shot proposal harness passed. Third-party client tests open |
 | 23â€“27 | Existing manual edits and print strategies | Conversion, inspection, review, preferences and slice comparisons after validated tools | Read-only second opinion tested with mocks. Other advanced workflows open |
 | 32â€“40 | web, render, tools/validate and Playwright | Measure performance, security and benchmarks Aâ€“E across completed operations | Open. R21 BOY 75 crown available. Wattson projects located separately in Downloads |
+
+Imported connected regions now support a readable preview and scoped XY movement through the inspector, assistant and MCP. Semantic recognition, mask splitting and photographic rectification remain open.

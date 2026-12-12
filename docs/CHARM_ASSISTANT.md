@@ -23,3 +23,9 @@ Open http://127.0.0.1:4173/?assistant&mcp and select the part. Enter the local p
 ## Second opinion
 
 Before applying a provider proposal, specify a model for the other provider and choose Review. This sends the original dimensions, proposed changes, measured draft bounds, volume, kernel measurements and up to five warning codes. The reviewer has no tools and cannot apply a change. Review is limited to dimensional evidence. It does not inspect rendered artwork.
+
+## Imported detail movement
+
+Select an unlocked imported stamp, open Artwork regions and pick a filled shape or its number. Move its bounding-box centre in millimetres, right and up in the readable impression. The dashed source silhouette stays fixed. A region includes its holes. Separate islands stay separate in the document even if the manufactured relief merges. The editor uses the part ID and original region order. Generated text and regions above 10,000 points are excluded.
+
+Wait for geometry to settle. The selected region scopes set_dimensions to centerXMm and centerYMm and adds a one-based ordinal to the summary. The application owns the selection. Both local MCP and provider changes require review for region moves. Changing selection or revising the document invalidates the draft. Choose Whole stamp to return to stamp dimensions.

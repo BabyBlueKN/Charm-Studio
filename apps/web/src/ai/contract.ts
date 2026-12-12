@@ -1,10 +1,11 @@
 export const fields = {
+  region: ['centerXMm', 'centerYMm'],
   stamp: ['backingMm', 'detailMm', 'draftDeg', 'backingClearanceMm'],
   cutter: ['heightMm', 'cuttingEdgeMm', 'clearanceMm'],
 } as const;
 export type Kind = keyof typeof fields;
 export const toolName = 'set_dimensions';
-export const units = 'Lengths in mm, draftDeg in degrees per side. detailMm is relief height for deboss, engraving depth for emboss.';
+export const units = 'Region center is the bounding box midpoint on the readable impression, X right and Y up. Lengths in mm, draftDeg in degrees per side. detailMm is relief height for deboss, engraving depth for emboss.';
 
 export function schema(kind: Kind) {
   return { type: 'object', additionalProperties: false, required: ['changes'], properties: {

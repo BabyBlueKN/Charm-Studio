@@ -46,3 +46,14 @@ it('a second opinion never advertises or accepts edits', async () => {
       return Response.json({ usage: {}, stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'set_dimensions', input: args }] });
     })).rejects.toThrow(/Unexpected tool/);
 });
+
+it('scopes a region proposal to one readable component and rejects stamp-level fields', () => {
+  const store = new DocumentStore(createProject());
+  const detail = [rect(-10, -4, -5, 4), rect(5, -2, 11, 2)];
+  const { stampId } = commands.addCookieSet(store, { name: 'Pair', artwork: { detail, silhouette: [rect(-20, -20, 20, 20)], source: null } });
+  expect(() => draftEdit(store, store.revision, stampId, args, 1)).toThrow();
+  const draft = draftEdit(store, store.revision, stampId, { changes: [{ field: 'centerYMm', value: -0.25 }] }, 1);
+  expect(draft.before).toMatchObject({ kind: 'region', ordinal: 2, dimensions: { centerXMm: 8, centerYMm: 0 } });
+  draft.commit();
+  expect(store.project.nodes[stampId]).toMatchObject({ artwork: { detail: [detail[0], rect(5, -2.25, 11, 1.75)] } });
+});

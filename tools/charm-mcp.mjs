@@ -8,7 +8,7 @@ const version = '2026-07-28';
 const legacy = '2025-11-25';
 const info = { name: 'charm-dimensions', version: '1.0.0' };
 const spec = schema('stamp');
-spec.properties.changes.items.properties.field.enum = [...fields.stamp, ...fields.cutter];
+spec.properties.changes.items.properties.field.enum = [...fields.stamp, ...fields.cutter, ...fields.region];
 spec.properties.ticket = { type: 'string' };
 spec.required.push('ticket');
 const tools = [

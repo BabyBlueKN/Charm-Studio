@@ -41,6 +41,16 @@ try {
   assert.equal((await edit(selection.ticket, 'detailMm')).result.isError, false);
   assert.equal((await (await waiting).json()).args.changes[0].value, 2);
   assert.equal((await edit(selection.ticket, 'detailMm')).result.isError, true);
+  const region = post(pair, { kind: 'region', summary: JSON.stringify({ ordinal: 2, dimensions: { centerXMm: 1 } }) });
+  let current;
+  for (let i = 0; i < 10 && !current; i++) {
+    const { result } = await inspect();
+    if (!result.isError) current = JSON.parse(result.content[0].text);
+  }
+  assert.equal(current.selection.ordinal, 2);
+  assert.equal((await edit(current.ticket, 'detailMm')).result.isError, true);
+  assert.equal((await edit(current.ticket, 'centerXMm')).result.isError, false);
+  assert.equal((await (await region).json()).args.changes[0].field, 'centerXMm');
   console.log('MCP transport and one-shot permission checks passed');
 } finally {
   child.stdin.end();
