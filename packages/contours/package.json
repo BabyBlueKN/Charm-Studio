@@ -11,6 +11,7 @@
   "dependencies": {
     "@webcad/core": "*",
     "@webcad/defaults": "*",
-    "clipper2-ts": "^3.0.0"
+    "clipper2-ts": "^3.0.0",
+    "earcut": "^3.2.4"
   }
 }

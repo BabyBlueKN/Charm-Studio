@@ -60,6 +60,20 @@ describe('silhouette cutter', () => {
       expect(Math.abs(xAt(faces, z) - 20.355 - run)).toBeLessThan(0.01);
   });
 
+  it.each([4, 16])('keeps the slim rim at the specified offset around a %f mm notch', (w) => {
+    const outline = { outer: [[-20, -20], [20, -20], [20, 20], [w/2, 20], [w/2, 5], [-w/2, 5], [-w/2, 20], [-20, 20]] as [number, number][], holes: [] };
+    const r = silhouetteCutter([outline], { ...defaultCutterSettings(), lipExtensionMm: 3.5, clearanceMm: 0.45 });
+    const faces = r.solids[0]!.faces;
+    const solid = buildPolySolid(faces);
+    try {
+      expect(valid(solid)).toBe(true);
+      expect(Math.abs(r.sizeMm.width - 51.9)).toBeLessThanOrEqual(0.01);
+      for (const [z, run] of [[1, 5.5], [3.25, 3.75], [4.001, 2], [9.5, 1.375], [14.999, 0.75]] as const)
+        expect(Math.abs(xAt(faces, z) - 20.455 - run)).toBeLessThan(0.01);
+      expect(faces.some(({ outer }) => outer.length === 3 && outer.every((p) => p[2] === outer[0]![2]))).toBe(false);
+    } finally { solid.delete(); }
+  });
+
   it('legacy defaults: valid solid; 1.0 mm clearance, 20 mm tall, 1.0 mm edge, 3.0 mm wall at 3 mm, 7.0 mm lip', () => {
     const r = silhouetteCutter(stamp, params());
     expect(r.issues.filter((i) => i.severity !== 'info')).toEqual([]);

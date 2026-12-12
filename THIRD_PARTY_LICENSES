@@ -17,7 +17,7 @@ Versions and licence identifiers are taken from each package's package.json in n
 | comlink                 | 4.4.2   | Apache-2.0       | |
 | lucide-react            | 1.89.0  | ISC              | Icons |
 | clipper2-ts             | 3.0.0   | BSL-1.0          | TypeScript port of Angus Johnson's Clipper2 (2D booleans and offsets). Source: https://github.com/countertype/clipper2-ts |
-| earcut                  | 3.2.4   | ISC              | Polygon triangulation for display meshes of planar faces (kernel worker). Source: https://github.com/mapbox/earcut |
+| earcut                  | 3.2.4   | ISC              | Planar display meshes and sloped B-rep facets from independent contour offsets. Source: https://github.com/mapbox/earcut |
 | fflate                  | 0.8.4   | MIT              | ZIP compression for Bambu 3MF projects. Source: https://github.com/101arrowz/fflate |
 | harfbuzzjs              | 1.6.4   | MIT              | HarfBuzz text shaping compiled to WebAssembly (text worker); HarfBuzz itself is under the MIT-style "Old MIT" licence. Source: https://github.com/harfbuzz/harfbuzzjs |
 

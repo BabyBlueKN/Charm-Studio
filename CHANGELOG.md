@@ -4,6 +4,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 ## [Unreleased] Charm P1
 
+- Preserve the slim pressing lip and blade dimensions around concavities using independent offsets and adaptive planar faces. Added a 12-section STL check for the 75 mm crown cutter.
+
 - Select imported stamp regions, move a detail with its holes in impression coordinates, and review scoped assistant or MCP moves before applying.
 
 - Added centralized R23.3-P1 candidate settings and per-part standard identifiers. Schema 9 preserves earlier parts as legacy.
