@@ -1,3 +1,4 @@
+import { assistantServer } from './assistantServer.ts';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -18,7 +19,7 @@ function productionCsp(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), productionCsp()],
+  plugins: [react(), productionCsp(), assistantServer()],
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   worker: { format: 'es' },

@@ -14,6 +14,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 - Add read-only Charm target diagnostics and measure two Wattson R4 slices.
 
+- Opt-in local preview companion for OpenAI Responses and Claude Messages. Both use the same bounded dimension transaction and schema.
+
 ## [Unreleased] 1.1.8
 
 ### Added

@@ -1,0 +1,88 @@
+import type { Plugin } from 'vite';
+import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
+
+type Provider = 'OpenAI' | 'Claude';
+type RequestData = { provider: Provider; model: string; prompt: string; kind: Kind; summary: string };
+const instructions = units + ' Propose only explicitly requested changes to this selected part. Use absolute values. If ambiguous or unsupported, ask for clarification. Never claim that changes have been applied.';
+
+export async function propose(data: RequestData, key: string, signal: AbortSignal, send = fetch) {
+  const open = data.provider === 'OpenAI';
+  const input = JSON.stringify({ selection: data.summary, request: data.prompt });
+  const spec = { name: toolName, description: 'Propose new dimensions for the selected part' };
+  const parameters = schema(data.kind);
+  const headers: Record<string, string> = open ? { Authorization: 'Bearer ' + key } : { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
+  const body = open ? {
+    model: data.model, store: false, instructions, input, max_output_tokens: 900, parallel_tool_calls: false,
+    tools: [{ type: 'function', ...spec, parameters, strict: true }],
+  } : {
+    model: data.model, system: instructions, messages: [{ role: 'user', content: input }], max_tokens: 900,
+    tools: [{ ...spec, input_schema: parameters }],
+  };
+  const response = await send(open ? 'https://api.openai.com/v1/responses' : 'https://api.anthropic.com/v1/messages', {
+    method: 'POST', redirect: 'error', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+  });
+  if (!response.ok) throw new Error('Provider rejected the request');
+  const result = await response.json();
+  if (open ? result.status !== 'completed' : !['tool_use', 'end_turn'].includes(result.stop_reason)) throw new Error('Incomplete response');
+  const blocks = open ? result.output : result.content;
+  const calls = blocks.filter((item: { type: string }) => item.type === (open ? 'function_call' : 'tool_use'));
+  const usage = { input: result.usage.input_tokens, output: result.usage.output_tokens };
+  if (!calls.length) {
+    const texts = open ? blocks.find((b: { type: string }) => b.type === 'message')?.content : blocks;
+    return { usage, reply: texts?.find((b: { text?: string }) => typeof b.text === 'string')?.text || 'No proposal.' };
+  }
+  if (calls.length !== 1 || calls[0].name !== toolName) throw new Error('Unexpected tool');
+  const args = open ? JSON.parse(calls[0].arguments) : calls[0].input;
+  parseChanges(data.kind, args);
+  return { usage, args };
+}
+
+// Preview server only. Keys are read at runtime and never passed into the web build.
+export function assistantServer(): Plugin {
+  return {
+    name: 'charm-local-assistant',
+    configurePreviewServer(server) {
+      if (process.env.CHARM_ASSISTANT !== '1') return;
+      const models = {
+        OpenAI: process.env.OPENAI_API_KEY && process.env.CHARM_OPENAI_MODELS,
+        Claude: process.env.ANTHROPIC_API_KEY && process.env.CHARM_CLAUDE_MODELS,
+      };
+      const secret = process.env.CHARM_PAIRING_CODE;
+      if (!secret || !/^[a-zA-Z0-9_-]{32,128}$/.test(secret)) throw new Error('Set a random CHARM_PAIRING_CODE of at least 32 characters');
+      let remaining = Number(process.env.CHARM_REQUEST_LIMIT ?? 10);
+      if (!Number.isSafeInteger(remaining) || remaining < 1 || remaining > 100) throw new Error('Invalid request limit');
+      let next = 0;
+      const host = '127.0.0.1:4173';
+      console.info('Open http://' + host + '/?assistant and enter the local pairing code.');
+      server.middlewares.use('/__charm', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Content-Type', 'application/json');
+        const fail = (code: number) => { res.statusCode = code; res.end('{}'); };
+        if (req.method !== 'POST' || req.socket.remoteAddress !== '127.0.0.1' || req.headers.host !== host ||
+            req.headers.origin !== 'http://' + host || req.headers.authorization !== 'Bearer ' + secret ||
+            req.headers['content-type'] !== 'application/json') return fail(403);
+        try {
+          let text = '';
+          req.setEncoding('utf8');
+          for await (const chunk of req) {
+            text += chunk;
+            if (text.length > 6000) return fail(413);
+          }
+          const data: RequestData = JSON.parse(text);
+          if (!['OpenAI', 'Claude'].includes(data.provider) || !['stamp', 'cutter'].includes(data.kind) ||
+              typeof data.model !== 'string' || !data.model || !models[data.provider]?.split(',').includes(data.model) ||
+              typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 2000 ||
+              typeof data.summary !== 'string' || data.summary.length > 1000) return fail(400);
+          if (remaining <= 0 || Date.now() < next) return fail(429);
+          remaining--;
+          next = Date.now() + 2000;
+          const abort = new AbortController();
+          res.on('close', () => abort.abort());
+          const key = data.provider === 'OpenAI' ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY;
+          const answer = await propose(data, key!, AbortSignal.any([abort.signal, AbortSignal.timeout(45000)]));
+          res.end(JSON.stringify({ ...answer, remaining }));
+        } catch { fail(502); }
+      });
+    },
+  };
+}
