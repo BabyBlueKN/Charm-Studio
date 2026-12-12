@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, measureVolume } from 'replicad';
 import { rect, silhouetteCutter, type CutterParams } from '@webcad/contours';
-import { cutterDefaults } from '@webcad/defaults';
+import { legacyCutterDefaults as cutterDefaults } from '@webcad/defaults';
 import { buildPolySolid } from '../src/occt/faceted';
 import { setupOCCT } from './helpers';
 

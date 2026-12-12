@@ -137,7 +137,7 @@ export const migrations: Record<number, Migration> = {
   // square base edges, no pin hole. Only new cookie sets get the V3 defaults.
   7: (raw) => {
     const nodes = (raw.nodes ?? {}) as Record<string, Record<string, unknown>>;
-    const h = defaultHandleSettings();
+    const h = defaultHandleSettings('legacy');
     for (const n of Object.values(nodes)) {
       const s = n.settings as Record<string, unknown> | undefined;
       if (!s) continue;
@@ -157,6 +157,14 @@ export const migrations: Record<number, Migration> = {
       }
     }
     return { ...raw, schemaVersion: 8 };
+  },
+  8: (raw) => {
+    const nodes = (raw.nodes ?? {}) as Record<string, Record<string, unknown>>;
+    for (const node of Object.values(nodes)) {
+      if (node && ['stamp', 'cutter', 'handle'].includes(String(node.kind)) && node.settings && typeof node.settings === 'object')
+        Object.assign(node.settings, { standard: 'legacy' });
+    }
+    return { ...raw, schemaVersion: 9 };
   },
 };
 

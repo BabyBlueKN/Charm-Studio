@@ -19,7 +19,7 @@ const slab = (s: Shape3D, lo: number, hi: number) => s.intersect(makeBox([-100, 
 const width = (b: number[][]) => b[1]![0]! - b[0]![0]!;
 const length = (b: number[][]) => b[1]![1]! - b[0]![1]!;
 
-const fin = (): HandleParams => defaultHandleSettings();
+const fin = (): HandleParams => defaultHandleSettings('legacy');
 const knob = (): HandleParams => ({
   ...defaultHandleSettings(),
   style: 'knob',
@@ -31,7 +31,7 @@ const knob = (): HandleParams => ({
   pinHole: { ...handleDefaults.pinHole, enabled: false },
 });
 
-describe('fin handle (V3 default)', () => {
+describe('legacy chamfered fin handle', () => {
   it('lies on its side on the plate: 14.8 wide, 16.9 long, 14.8 tall, one valid solid', () => {
     const s = buildHandle(fin());
     expect(valid(s)).toBe(true);

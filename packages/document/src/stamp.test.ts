@@ -13,7 +13,7 @@ describe('cookie set nodes', () => {
     expect(st.kind === 'stamp' && st.settings).toMatchObject({ mode: 'deboss', backingMm: 4, detailMm: 3, draftDeg: 5, filletMm: 0.6, backingClearanceMm: 2, mirror: true });
     expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 15, lengthMm: 15, depthMm: 2, marginMm: 2, manual: null });
     expect(cu.kind === 'cutter' && cu.stampId).toBe(ids.stampId);
-    expect(cu.kind === 'cutter' && cu.settings).toMatchObject({ clearanceMm: cutterDefaults.clearancePerSideMm, heightMm: 20, baseWallMm: 3, cuttingEdgeMm: 1, lipExtensionMm: 4, lipHeightMm: 3 });
+    expect(cu.kind === 'cutter' && cu.settings).toMatchObject({ clearanceMm: cutterDefaults.clearancePerSideMm, standard: 'R23.3-P1', heightMm: 15, baseWallMm: 2, cuttingEdgeMm: 0.75, lipExtensionMm: 4, lipHeightMm: 4 });
     expect(ha.kind === 'handle' && ha.settings).toMatchObject({ style: 'fin', baseWidthMm: handleDefaults.base.widthMm, baseLengthMm: handleDefaults.base.lengthMm, baseThicknessMm: handleDefaults.base.thicknessMm });
     expect(new Set([st.name, cu.name, ha.name]).size).toBe(3);
     // Side by side, not overlapping: cutter to the right, handle to the left.
@@ -91,13 +91,28 @@ describe('cookie set nodes', () => {
     expect(ph.settings.stemDiameterMm).toBe(10);
   });
 
+  it('retains schema 8 custom settings without opting into new geometry', () => {
+    const store = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(store, { name: 'Legacy', artwork: art(), cutterSettings: { clearanceMm: 1.37 } });
+    const raw = JSON.parse(serializeProject(store.project));
+    raw.schemaVersion = raw.project.schemaVersion = 8;
+    const settings = raw.project.nodes[ids.cutterId!].settings;
+    delete settings.standard;
+    const loaded = parseProject(JSON.stringify(raw));
+    expect(loaded.nodes[ids.cutterId!]).toMatchObject({ settings: { ...settings, standard: 'legacy' } });
+    expect(loaded.nodes[ids.stampId]).toMatchObject({ artwork: art() });
+    raw.schemaVersion = raw.project.schemaVersion = 9;
+    settings.standard = 'future';
+    expect(() => parseProject(JSON.stringify(raw))).toThrow(/standard/);
+  });
+
   it('new cookie sets get the V3 socket and fin handle', () => {
     const s = new DocumentStore(createProject());
     const { stampId, handleId } = commands.addCookieSet(s, { name: 'A', artwork: art() });
     const st = s.project.nodes[stampId]!, h = s.project.nodes[handleId!]!;
     if (st.kind !== 'stamp' || h.kind !== 'handle') throw new Error('kinds');
-    expect(st.settings.recess).toMatchObject({ widthMm: 15, lengthMm: 15, depthMm: 2, straightMm: 0.7, chamferDeg: 40, pin: { enabled: true, rootDiameterMm: 2.24, tipDiameterMm: 2 } });
-    expect(h.settings).toMatchObject({ style: 'fin', baseWidthMm: 14.8, baseLengthMm: 14.8, baseThicknessMm: 1.9, baseChamferDeg: 40, pinHole: { enabled: true } });
+    expect(st.settings.recess).toMatchObject({ widthMm: 15, lengthMm: 15, depthMm: 2, straightMm: 2, chamferDeg: 0, pin: { enabled: true, rootDiameterMm: 2.2, tipDiameterMm: 2.2 } });
+    expect(h.settings).toMatchObject({ style: 'fin', baseWidthMm: 14.8, baseLengthMm: 14.8, baseThicknessMm: 1.9, baseChamferDeg: 0, pinHole: { enabled: true, diameterMm: 2.25, bottomDiameterMm: 2.25 } });
   });
 
   it('a cookie set can start from non-default stamp and cutter settings, with the stamp hidden, in one undo step', () => {

@@ -339,7 +339,7 @@ export const commands = {
     assertEditable(store.project, [id]);
     let next: StampSettings = { ...n.settings, ...patch, recess: { ...n.settings.recess, ...(patch.recess ?? {}) }, backing: { ...n.settings.backing, ...(patch.backing ?? {}) } };
     if (patch.mode && patch.mode !== n.settings.mode) {
-      const from = defaultStampSettings(n.settings.mode), to = defaultStampSettings(patch.mode);
+      const from = defaultStampSettings(n.settings.mode, n.settings.standard), to = defaultStampSettings(patch.mode, n.settings.standard);
       for (const k of ['backingMm', 'detailMm', 'draftDeg', 'filletMm'] as const) if (n.settings[k] === from[k] && !(k in patch)) next = { ...next, [k]: to[k] };
     }
     const err = validateStampSettings(next);

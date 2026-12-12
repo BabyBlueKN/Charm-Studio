@@ -149,7 +149,7 @@ export const handleDefaults = {
   legacyBase: { widthMm: 15.0, lengthMm: 15.0, thicknessMm: 1.5 },
 } as const;
 
-export const cutterDefaults = {
+export const legacyCutterDefaults = {
   clearancePerSideMm: 1.0,
   heightMm: 20.0,
   baseWallMm: 3.0,
@@ -162,6 +162,30 @@ export const cutterDefaults = {
   /** Least flat flange between the feet of two blades on one lip (mm); closer pieces are refused. */
   minBladeGapMm: 0.5,
 } as const;
+
+export const cutterDefaults = {
+  clearancePerSideMm: 0.35, heightMm: 15, baseWallMm: 2, cuttingEdgeMm: 0.75,
+  lipExtensionMm: 4, lipHeightMm: 4, lipFlangeMm: 2.5, lipFilletMm: 0, minBladeGapMm: 0.5,
+} as const;
+
+export const charm = {
+  revision: 'R23.3-P1',
+  minimumBackingMm: 1.5,
+  recess: {
+    ...stampDefaults.handleRecess, straightMm: 2, chamferDeg: 0,
+    pin: { enabled: true, rootDiameterMm: 2.2, tipDiameterMm: 2.2 },
+  },
+  pinChamferMm: 0.15,
+  handle: {
+    ...handleDefaults,
+    base: { ...handleDefaults.base, straightMm: 1.9, chamferDeg: 0 },
+    pinHole: { enabled: true, diameterMm: 2.25, bottomDiameterMm: 2.25, depthMm: 2.15, entranceChamferMm: 0 },
+  },
+  gripHoleMm: 3,
+  socketTrialsMm: [2.2, 2.25, 2.3],
+  cutter: cutterDefaults,
+} as const;
+export type ManufacturingStandard = typeof charm.revision | 'legacy';
 
 export const textDefaults = {
   fontFamily: 'Bút Lụa',

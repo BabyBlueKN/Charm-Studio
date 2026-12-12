@@ -132,9 +132,9 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
 export function CutterSection({ n, result, locked }: { n: CutterNode; result: NodeResult | undefined; locked: boolean }) {
   const project = useApp((s) => s.project);
   const s = n.settings;
-  const set = (key: keyof CutterSettings) => (v: number) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { [key]: v }));
+  const set = (key: Exclude<keyof CutterSettings, 'standard'>) => (v: number) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { [key]: v }));
   const stamp = n.stampId ? project.nodes[n.stampId] : undefined;
-  const f = (label: string, key: keyof CutterSettings, step = 0.5) => (
+  const f = (label: string, key: Exclude<keyof CutterSettings, 'standard'>, step = 0.5) => (
     <NumberField label={label} value={s[key]} min={0} step={step} disabled={locked} testId={`cutter-${key}`} onCommit={set(key)} />
   );
   return (

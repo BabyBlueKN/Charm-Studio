@@ -2,6 +2,10 @@
 
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [Unreleased] Charm P1
+
+- Added centralized R23.3-P1 candidate settings and per-part standard identifiers. Schema 9 preserves earlier parts as legacy.
+
 ## [Unreleased] 1.1.8
 
 ### Added

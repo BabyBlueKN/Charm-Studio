@@ -3,7 +3,7 @@
  * it, and a detachable handle. Every default comes from @webcad/defaults; every value here is
  * user-editable and validated (nothing is changed silently).
  */
-import { cutterDefaults, handleDefaults, stampDefaults } from '@webcad/defaults';
+import { charm, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@webcad/defaults';
 import { validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import { defaultBackingSettings, validateBackingSettings, validateTextSpec, type BackingSettings, type TextSpec } from './text';
 
@@ -36,6 +36,7 @@ export interface RecessSettings {
 }
 
 export interface StampSettings {
+  standard: ManufacturingStandard;
   mode: StampMode;
   backingMm: number;
   /** Raised detail height (deboss) or engraving depth (emboss). */
@@ -55,6 +56,7 @@ export interface StampSettings {
 }
 
 export interface CutterSettings {
+  standard: ManufacturingStandard;
   clearanceMm: number;
   heightMm: number;
   baseWallMm: number;
@@ -68,6 +70,7 @@ export interface CutterSettings {
 export type HandleStyle = 'fin' | 'knob';
 
 export interface HandleSettings {
+  standard: ManufacturingStandard;
   /** 'fin': flat grip printed on its side (V3, default). 'knob': round stem and grip (1.0). */
   style: HandleStyle;
   baseWidthMm: number;
@@ -88,10 +91,10 @@ export interface HandleSettings {
   topRoundMm: number;
 }
 
-export function defaultStampSettings(mode: StampMode = 'deboss'): StampSettings {
-  const d = stampDefaults.debossing, e = stampDefaults.embossing, r = stampDefaults.handleRecess;
+export function defaultStampSettings(mode: StampMode = 'deboss', standard: ManufacturingStandard = charm.revision): StampSettings {
+  const d = stampDefaults.debossing, e = stampDefaults.embossing, r = standard === 'legacy' ? stampDefaults.handleRecess : charm.recess;
   return {
-    mode,
+    standard, mode,
     backingMm: mode === 'deboss' ? d.backingThicknessMm : e.backingThicknessMm,
     detailMm: mode === 'deboss' ? d.detailHeightMm : e.engravingDepthMm,
     draftDeg: mode === 'deboss' ? d.draftDeg : e.draftDeg,
@@ -100,15 +103,16 @@ export function defaultStampSettings(mode: StampMode = 'deboss'): StampSettings 
     backingClearanceMm: stampDefaults.backingEdgeClearanceMm,
     mirror: true,
     minFaceWallMm: e.minFaceWallMm,
-    minRemainingMm: e.minRemainingThicknessMm,
+    minRemainingMm: standard === 'legacy' ? e.minRemainingThicknessMm : charm.minimumBackingMm,
     recess: { enabled: r.enabled, widthMm: r.widthMm, lengthMm: r.lengthMm, depthMm: r.depthMm, marginMm: r.minWallMarginMm, straightMm: r.straightMm, chamferDeg: r.chamferDeg, pin: { ...r.pin }, manual: null },
     backing: defaultBackingSettings(),
   };
 }
 
-export function defaultCutterSettings(): CutterSettings {
-  const c = cutterDefaults;
+export function defaultCutterSettings(standard: ManufacturingStandard = charm.revision): CutterSettings {
+  const c = standard === 'legacy' ? legacyCutterDefaults : charm.cutter;
   return {
+    standard,
     clearanceMm: c.clearancePerSideMm,
     heightMm: c.heightMm,
     baseWallMm: c.baseWallMm,
@@ -120,9 +124,10 @@ export function defaultCutterSettings(): CutterSettings {
   };
 }
 
-export function defaultHandleSettings(): HandleSettings {
-  const h = handleDefaults;
+export function defaultHandleSettings(standard: ManufacturingStandard = charm.revision): HandleSettings {
+  const h = standard === 'legacy' ? handleDefaults : charm.handle;
   return {
+    standard,
     style: h.style,
     baseWidthMm: h.base.widthMm,
     baseLengthMm: h.base.lengthMm,
@@ -146,6 +151,7 @@ const first = (...e: (string | null)[]) => e.find((x) => x) ?? null;
 
 export function validateStampSettings(s: unknown): string | null {
   if (typeof s !== 'object' || s === null) return 'Stamp settings are missing';
+  if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision)) return 'Unknown manufacturing standard';
   const v = s as Record<string, unknown>;
   if (v.mode !== 'deboss' && v.mode !== 'emboss') return 'Stamp mode must be debossing or embossing';
   if (typeof v.filletAuto !== 'boolean' || typeof v.mirror !== 'boolean') return 'Stamp settings are invalid';
@@ -182,6 +188,7 @@ export function validateStampSettings(s: unknown): string | null {
 
 export function validateCutterSettings(s: unknown): string | null {
   if (typeof s !== 'object' || s === null) return 'Cutter settings are missing';
+  if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision)) return 'Unknown manufacturing standard';
   const v = s as Record<string, number>;
   const err = first(
     range('Clearance', v.clearanceMm, 0, 20),
@@ -212,6 +219,7 @@ export function handleBaseInsetMm(h: Pick<HandleSettings, 'baseThicknessMm' | 'b
 
 export function validateHandleSettings(s: unknown): string | null {
   if (typeof s !== 'object' || s === null) return 'Handle settings are missing';
+  if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision)) return 'Unknown manufacturing standard';
   const o = s as Record<string, unknown>;
   if (o.style !== 'fin' && o.style !== 'knob') return 'Handle style must be fin or knob';
   const ph = o.pinHole as Record<string, unknown> | null, fin = o.fin as Record<string, unknown> | null;

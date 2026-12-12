@@ -714,3 +714,6 @@ box had been added (adding waits for exact bounds). The test now waits for both 
 5 / 5 repeats and both full runs. The fix in the app was not needed.
 
 The second-round fixes are self-reviewed only; no third independent review has been run.
+
+## Charm foundation (2026-12-12)
+Baseline npm test 435/435 in 102.37 s. Schema 9 document stamp suite 14/14 in 563 ms. Self-review only. See CHARM_TRACE.md.
