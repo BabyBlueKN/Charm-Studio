@@ -12,6 +12,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 - New Charm jobs download a geometry-only package split by printer role, with process targets and five unverified gates. Legacy exports remain available.
 
+- Add read-only Charm target diagnostics and measure two Wattson R4 slices.
+
 ## [Unreleased] 1.1.8
 
 ### Added

@@ -729,3 +729,13 @@ The default and --jaw standard --fit 0.10 --ear 5.10 --ring 330_7.7 --lever 5_B5
 ## Charm P1 workflow
 
 Edge passed both the legacy 3MF export test and a real P1 ZIP download with one X2D and two A1 objects, no project settings and NOT RUN slice status. Build 3.32 s. The stamp, cutter and handle build took 1294 ms in the rerun. Memory fixture across six rounds reported a constant 100 MiB worker WASM heap.
+
+## Local Wattson regression (2026-12-12)
+
+Run `python tools/charm_audit.py A1 file.3mf` or use X2D. This partial check cannot verify complete native inheritance, toolpaths or physical fit. The local R3 A1 project failed with 40 fields, GFG00, rectilinear, missing temperatures and machine settings. Do not print.
+
+Installed Bambu Studio 02.09.01.70, x2d_mixed_slice.py SHA256 76bcc46122fd1418b1890d108f2e2ed98b6fd6ac861668ce5b9d6df8cb32fc19. Input Wattson_R4_X2D_MixedNozzle_Fixed.3mf SHA256 554232ed74354fc4ba1144f65989ef00c4345fb399bc99f29c0740dc208619bb. Used fresh directories with `python -I x2d_mixed_slice.py INPUT --filaments 0.4,0.2 --main 0.2 --aux 0.4 --layer-height 0.16 --first-layer 0.16 --prime-tower off --plate 1 --cli "C:/Program Files/Bambu Studio/bambu-studio.exe" --out audit.gcode.3mf --work work`. The helper flattens system filament presets, calculates first-layer correction from a trial slice and checks mapped widths. No manual scaling.
+
+Both local runs exited 0 with validator pass. First layer 0.16, AUX 0.41 average width and 0.24 typical layer, MAIN 0.22 and 0.12 mm. Original estimated 3h23m55s (MD5 74509ff6cd1a7c8accb6d276cf120748). A separate input copy replaced only filament_multi_colour with filament_colour (white/yellow), all non-config entries byte-identical. Second estimate 3h23m54s (9429c5ed26f857f53a2f389866ec8e6a). Both checksums matched. Colour mismatch resolved in second slice. Historical R3 sliced archive header 6h55m30s. No comparison of equivalent speed strategies implied.
+
+These are benchmark slices, not exports of the new geometry. Full profile provenance, native round trip, active temperatures, bridge/crown coverage, physical fit and print quality remain unverified. No printer dispatch.
