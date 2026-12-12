@@ -9,6 +9,10 @@ Explicit owner job instructions take priority. Apply R23.5 for geometry, approva
 
 Maintain future standard and specification revisions in the private [Claude-Web-CAD repository](https://github.com/BabyBlueKN/Claude-Web-CAD) and update this index when the active revision changes. Follow repository checks before pushing.
 
+## Cutter profile • 12 December 2026
+
+Use the 17.00 mm overall cutter height and 0.50 mm cutting edge from section 2 of R23.5 on all new jobs. Retain the straight bore, 2.00 mm lower wall and existing lip geometry. Older cutter dimensions and plate examples are superseded.
+
 ## DuoLock lip revision
 
 Use the [isolated parking seats](R23.5/DuoLock_flat_lip.png) in section 3. The swept channel in older cutters is superseded.

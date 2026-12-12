@@ -722,3 +722,7 @@ The second-round fixes are self-reviewed only; no third independent review has b
 ## 2026-12-12 • R23.5 Handle V5.1 and flat lip reference review
 
 Local mesh review using the V5 blank and the reference DuoLock lever. The revised handle was one closed volume with a 4.00 × 4.00 mm projected opening. Five cutter variants showed two isolated seats per cutter. The difference in material area between sections at Z0.001 and Z0.501 was 27.034 mm² per cutter, consistent with two Ø4.15 mm polygonal recesses. Both seats had a floor. Dimple center paths sampled every 0.25° crossed the full-height face on all ten sites. Nominal tip lift was 0.35 mm. This review used project-specific geometry outside the application. The application generator, physical force, wear, printer validation and slicing were not qualified by this review.
+
+## 2026-12-12 • 17 mm cutter profile
+
+Five local review meshes outside the application had Z bounds 0 to 17 mm, one closed volume per cutter, unchanged top bore and no stamp passage overlap. A two-section taper initially produced extra coplanar triangles at concave transitions. Intermediate normal offsets and trimming the extended taper at Z17 removed these patches. Sampling the outer cutting perimeter at intervals up to 0.025 mm gave distances of 0.4993–0.5000 mm to the bore. Mid-height wall checks at Z10.50 measured 1.2498–1.2500 mm at the Y extents. Slicing, print tests and application generator migration were outside this review.

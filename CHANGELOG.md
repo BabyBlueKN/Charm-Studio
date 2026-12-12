@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-12 — R23.5 cutter profile
+
+Set overall height to 17.00 mm and edge thickness to 0.50 mm. The outside taper starts at Z4. Retain existing stamp clearance, mounting hardware and flat lip.
+
 ## 2026-12-12 — R23.5 Handle V5.1 and flat DuoLock lip
 
 Added a centered 4 mm grip through-hole to the manufacturing standard. The V5 mounting interface stays unchanged. Replaced the shallow travel channel with a flat lip and individual parking seats. Physical qualification is pending.

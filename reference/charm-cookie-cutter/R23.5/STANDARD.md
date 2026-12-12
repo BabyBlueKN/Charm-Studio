@@ -36,7 +36,7 @@ Use a 4.00 mm solid backing and 3.00 mm relief by default. Target 0.50 mm outlin
 
 - Derive the backing from a **constant outward normal offset of the outermost relief root**. Follow straps, sleeves, cuffs and interior curves. Fill internal voids in the backing. Choose a uniform margin compatible with size and strength, then sample spacing around the whole boundary. Avoid arbitrary straightening for lock mounts. Reposition hardware instead. Report unavoidable exceptions at review.
 - Construct a straight cutter bore by offsetting the finished backing outward 0.35 mm per side. Never scale the contour or add the same gap again in the slicer. Check the full axial passage and concave offsets. Hardware dimensions stay fixed.
-- Cutter Z0 is the pressing face. Wall thickness is 2.00 mm through Z4. Taper the outside linearly from Z4 to a 0.75 mm edge at Z15. Keep the bore vertical. The pressing lip extends 4.00 mm beyond the wall, with 2.50 mm outer thickness rising to 4.00 mm at the wall. Preserve wall and lip away from local ear machining.
+- Cutter Z0 is the pressing face. Wall thickness is 2.00 mm through Z4. Overall cutter height is **17.00 mm** from the pressing face to the cutting plane. Taper the outside linearly over 13.00 mm from Z4 to a **0.50 mm cutting edge at Z17**. Keep the bore vertical. For 4 ≤ Z ≤ 17 mm the outward normal offset from the bore in mm is 2.00 − 1.50 × (Z − 4.00) / 13.00. Verify the complete top perimeter including concave transitions, plus the 1.25 mm wall at Z10.50 away from hardware. Confirm a continuous cutting path and final printed height during slicing. Qualify edge strength on a physical sample. The pressing lip extends 4.00 mm beyond the wall, with 2.50 mm outer thickness rising to 4.00 mm at the wall. Preserve wall and lip away from local ear machining.
 
 ### Handle V5.1 • permanent bonded mount, smooth shoulders
 
@@ -134,4 +134,4 @@ The teddy jumpsuit follows the relief with a measured 1.564–1.566 mm border an
 | 2 • Cutters and handles | 2 h 01 m 49 s | 25.65 g PETG |
 | 3 • Four lock sets | 2 h 14 m 35 s | 4.58 g Tough+ |
 
-Bambu Studio 02.09.01.70. Archive integrity, embedded G-code MD5, plate counts, material IDs, nozzle mapping and slicing passed. Plate 1 used one nozzle change with final Z7.00. Plate 2's last layer is Z14.92 for a nominal 15 mm cutter. The nominal lock fit is computational only. Live printer mapping, a full GUI round-trip comparison, physical print quality and fit qualification remain unverified.
+Bambu Studio 02.09.01.70. Archive integrity, embedded G-code MD5, plate counts, material IDs, nozzle mapping and slicing passed. Plate 1 used one nozzle change with final Z7.00. Historical Plate 2 ended at Z14.92 for its superseded 15 mm cutter. Do not use that layer height as the current endpoint. The nominal lock fit is computational only. Live printer mapping, a full GUI round-trip comparison, physical print quality and fit qualification remain unverified.
