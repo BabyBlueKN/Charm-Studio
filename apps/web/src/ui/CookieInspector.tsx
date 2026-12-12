@@ -91,6 +91,11 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
         </div>
         {field('Backing', 'backingMm')}
         {field(emboss ? 'Engraving depth' : 'Raised height', 'detailMm')}
+        {emboss && info?.delicateDepthMm !== undefined && (
+          <button className="btn" disabled={locked} onClick={() => void set({ detailMm: info.delicateDepthMm })}>
+            Use {fmt(info.delicateDepthMm)} mm depth for delicate strokes
+          </button>
+        )}
         {field('Draft per side', 'draftDeg', 'deg', 0.5)}
         <label className="check">
           <input type="checkbox" checked={s.filletAuto} disabled={locked} onChange={(e) => void set({ filletAuto: e.target.checked })} /> {emboss ? 'Floor fillet' : 'Root fillet'}: automatic

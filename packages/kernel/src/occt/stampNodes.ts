@@ -5,7 +5,7 @@
  */
 import { makeCompound, type Shape3D } from 'replicad';
 import { charm } from '@webcad/defaults';
-import { debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@webcad/contours';
+import { thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@webcad/contours';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@webcad/document';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
@@ -70,6 +70,16 @@ export function buildStampNode(n: StampNode): NodeBuild {
     heightMm: r.sizeMm.height,
     draftReduced: r.reducedDraft.length,
   };
+  if (n.settings.standard === charm.revision && p.mode === 'emboss') {
+    const { depthMm, widthThresholdMm } = charm.delicateEngraving;
+    const available = p.backingMm - (p.recess?.depthMm ?? 0) - n.settings.minRemainingMm;
+    const trial = Math.floor(100 * Math.min(depthMm, available) + 1e-8) / 100;
+    if (trial >= 0.1 && trial < p.detailMm && thinParts(n.artwork.detail, widthThresholdMm).length) {
+      info.delicateDepthMm = trial;
+      r.issues.push({ severity: 'warning', code: 'delicate-engraving',
+        message: `Artwork has features below ${widthThresholdMm} mm. Try a ${trial} mm engraving and check release on a sample. The current depth has been kept.` });
+    }
+  }
   if (p.backingShape) {
     // The smallest backing of this shape that holds the design (for "too small" options and the inspector).
     const fit = stampBackingFit(n.artwork.detail, n.artwork.silhouette, { ...p, backingShape: { ...p.backingShape, sizing: 'auto' }, recess: null });

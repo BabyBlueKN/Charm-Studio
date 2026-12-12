@@ -22,6 +22,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 - Added read-only second opinions on worker-evaluated proposals with measured draft evidence.
 
+- Offer shallower engraving for thin artwork and add a native-size PRECIOUS BOY cutter benchmark.
+
 ## [Unreleased] 1.1.8
 
 ### Added

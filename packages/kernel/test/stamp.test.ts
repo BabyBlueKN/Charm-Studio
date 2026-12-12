@@ -4,6 +4,8 @@ import { getOC, makeBox, measureVolume } from 'replicad';
 import { debossStamp, intersection, placeRecess, regionArea, offset, pocketProfile, rect, recessRing, type DebossParams, type Region } from '@webcad/contours';
 import { stampDefaults } from '@webcad/defaults';
 import { buildPolySolid } from '../src/occt/faceted';
+import { commands, createProject, DocumentStore } from '@webcad/document';
+import { buildStampNode } from '../src/occt/stampNodes';
 import { setupOCCT } from './helpers';
 
 beforeAll(setupOCCT);
@@ -338,4 +340,16 @@ describe('display mesh and volume from the faces', () => {
     }
     expect(sv).toBeCloseTo(measureVolume(s), 1);
   });
+});
+
+it('offers a bounded shallow engraving for thin details without changing dimensions', () => {
+  const store = new DocumentStore(createProject());
+  const { stampId } = commands.addCookieSet(store, { name: 'Thin', mode: 'emboss',
+    artwork: { detail: [rect(-0.2, -8, 0.2, 8)], silhouette: [rect(-20, -20, 20, 20)], source: null } });
+  const n = store.project.nodes[stampId]!;
+  if (n.kind !== 'stamp') throw new Error('Expected stamp');
+  const built = buildStampNode(n);
+  expect(built.info.delicateDepthMm).toBe(1);
+  expect(n.settings.detailMm).toBe(3);
+  expect(built.issues.some((i) => i.code === 'delicate-engraving')).toBe(true);
 });

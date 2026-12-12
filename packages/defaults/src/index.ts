@@ -178,6 +178,7 @@ export const charmProcessTargets = {
 export const charm = {
   revision: 'R23.3-P1',
   minimumBackingMm: 1.5,
+  delicateEngraving: { widthThresholdMm: 1, depthMm: 1 },
   recess: {
     ...stampDefaults.handleRecess, straightMm: 2, chamferDeg: 0,
     pin: { enabled: true, rootDiameterMm: 2.2, tipDiameterMm: 2.2 },

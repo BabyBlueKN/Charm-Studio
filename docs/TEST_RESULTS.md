@@ -747,3 +747,9 @@ Seven Vitest checks passed for mock provider envelopes, interrupted replies, una
 Node 26 `node tools/test-charm-mcp.mjs` passed with a real preview listener and stdio child. Checked modern discovery, legacy initialization, invalid origin, wrong credential, absent selection, stale ticket, unauthorized field, proposal delivery and replay refusal.
 
 Assistant suite 8/8 including rejection of reviewer tool calls. Production Edge verified a read-only second opinion received nonzero draft volume and the original height remained unchanged until Apply. Mocked responses only.
+
+## Pause checkpoint 2026-12-12
+
+Typecheck and lint exited 0. npm test 450/450 in 105.13 s including the new engraving suggestion. Production Edge smoke and assistant tests passed in 18.3 s before the engraving change. The isolated Edge rerun passed 17/17 after correcting the old minimum thickness assertion and rerunning two cases interrupted by hot reload. Final complete Edge rerun still in progress at checkpoint. Headless 50-object benchmark measured 709 ms cold evaluation, 60.05 FPS orbit, median 33 ms move and 490 ms parameter edit to frame. Initial sandbox browser launches failed.
+
+`node --import tsx tools/validate/charm-benchmark.ts` parsed the native mirrored R21 BOY crown in 149 ms, 18 regions, 71.1354 × 75 mm. OCCT validity passed on the cutter, 15 mm height, measured minimum clearance 0.352967 mm, 9017.06 mm³ volume, 4.34 s total. Concave lip limitation and blade thickening reported. Full profile and integrated assembly NOT VERIFIED.
