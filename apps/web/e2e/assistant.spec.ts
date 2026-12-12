@@ -6,6 +6,11 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
   await page.route('**/__charm', async (route) => {
     const body = route.request().postDataJSON();
     expect(body.summary).not.toContain('teddy');
+    if (body.review) {
+      expect(JSON.parse(body.summary).volumeMm3).toBeGreaterThan(0);
+      await route.fulfill({ json: { reply: 'Read-only review completed', usage: { input: 40, output: 10 }, remaining: 3 } });
+      return;
+    }
     const value = body.provider === 'OpenAI' ? 2 : 2.5;
     await route.fulfill({ json: { args: { changes: [{ field: 'detailMm', value }] }, usage: { input: 40, output: 30 }, remaining: 4 } });
   });
@@ -24,6 +29,12 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
     await page.getByText('Send to ' + provider).click();
     await expect(page.getByText(/Draft rebuilt/)).toBeVisible({ timeout: 60000 });
     await expect(info).toContainText(provider === 'OpenAI' ? '× 7 mm' : '× 6 mm');
+    if (provider === 'OpenAI') {
+      await page.getByLabel('Reviewer model').fill('second-model');
+      await page.getByText('Review with Claude').click();
+      await expect(page.getByText('Read-only review completed')).toBeVisible();
+      await expect(info).toContainText('× 7 mm');
+    }
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await expect(info).toContainText(provider === 'OpenAI' ? '× 6 mm' : '× 6.5 mm');
   }

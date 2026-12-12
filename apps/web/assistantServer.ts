@@ -3,21 +3,22 @@ import type { Plugin } from 'vite';
 import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
 
 type Provider = 'OpenAI' | 'Claude';
-type RequestData = { provider: Provider; model: string; prompt: string; kind: Kind; summary: string };
+type RequestData = { provider: Provider; model: string; prompt: string; kind: Kind; summary: string; review?: boolean };
 const instructions = units + ' Propose only explicitly requested changes to this selected part. Use absolute values. If ambiguous or unsupported, ask for clarification. Never claim that changes have been applied.';
 
 export async function propose(data: RequestData, key: string, signal: AbortSignal, send = fetch) {
   const open = data.provider === 'OpenAI';
   const input = JSON.stringify({ selection: data.summary, request: data.prompt });
+  const system = data.review ? units + ' Read-only second opinion. Review the original dimensions, proposed changes and measured draft data. Report defects, constraints, tradeoffs and missing evidence. Do not claim manufacturing approval.' : instructions;
   const spec = { name: toolName, description: 'Propose new dimensions for the selected part' };
   const parameters = schema(data.kind);
   const headers: Record<string, string> = open ? { Authorization: 'Bearer ' + key } : { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
   const body = open ? {
-    model: data.model, store: false, instructions, input, max_output_tokens: 900, parallel_tool_calls: false,
-    tools: [{ type: 'function', ...spec, parameters, strict: true }],
+    model: data.model, store: false, instructions: system, input, max_output_tokens: 900,
+    ...(data.review ? {} : { parallel_tool_calls: false, tools: [{ type: 'function', ...spec, parameters, strict: true }] }),
   } : {
-    model: data.model, system: instructions, messages: [{ role: 'user', content: input }], max_tokens: 900,
-    tools: [{ ...spec, input_schema: parameters }],
+    model: data.model, system, messages: [{ role: 'user', content: input }], max_tokens: 900,
+    ...(data.review ? {} : { tools: [{ ...spec, input_schema: parameters }] }),
   };
   const response = await send(open ? 'https://api.openai.com/v1/responses' : 'https://api.anthropic.com/v1/messages', {
     method: 'POST', redirect: 'error', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
@@ -32,7 +33,7 @@ export async function propose(data: RequestData, key: string, signal: AbortSigna
     const texts = open ? blocks.find((b: { type: string }) => b.type === 'message')?.content : blocks;
     return { usage, reply: texts?.find((b: { text?: string }) => typeof b.text === 'string')?.text || 'No proposal.' };
   }
-  if (calls.length !== 1 || calls[0].name !== toolName) throw new Error('Unexpected tool');
+  if (data.review || calls.length !== 1 || calls[0].name !== toolName) throw new Error('Unexpected tool');
   const args = open ? JSON.parse(calls[0].arguments) : calls[0].input;
   parseChanges(data.kind, args);
   return { usage, args };

@@ -38,3 +38,11 @@ it.each(['OpenAI', 'Claude'] as const)('accepts only completed %s tool calls', a
   expect(result.args).toEqual(args);
   await expect(propose(input, 'mock-key', signal, async () => Response.json({ status: 'incomplete', stop_reason: 'max_tokens' }))).rejects.toThrow(/Incomplete/);
 });
+
+it('a second opinion never advertises or accepts edits', async () => {
+  await expect(propose({ provider: 'Claude', model: 'test', prompt: 'review', kind: 'stamp', summary: '{}', review: true },
+    'test', new AbortController().signal, async (_, opts) => {
+      expect(JSON.parse(String(opts?.body)).tools).toBeUndefined();
+      return Response.json({ usage: {}, stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'set_dimensions', input: args }] });
+    })).rejects.toThrow(/Unexpected tool/);
+});

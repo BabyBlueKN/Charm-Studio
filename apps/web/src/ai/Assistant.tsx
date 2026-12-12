@@ -11,6 +11,9 @@ export function Assistant({ id }: { id: string }) {
   const [status, setStatus] = useState('');
   const [usage, setUsage] = useState('');
   const [draft, setDraft] = useState<Draft>();
+  const [evidence, setEvidence] = useState('');
+  const [reviewModel, setReviewModel] = useState('');
+  const reviewer = provider === 'Claude' ? 'OpenAI' : 'Claude';
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState(false);
   const pairing = useRef<HTMLInputElement>(null);
@@ -32,20 +35,23 @@ export function Assistant({ id }: { id: string }) {
     } catch (e) { setStatus(String(e)); }
     setDraft(undefined);
   }
-  async function request(external = false) {
+  async function request(external = false, review = false) {
     const abort = new AbortController();
     active.current = abort;
     const rev = docStore.revision;
     setBusy(true);
-    setStatus(external ? 'Sharing dimensions for 45 seconds. Waiting for one proposal…' : 'Requesting a proposal…');
-    setDraft(undefined);
+    setStatus(review ? 'Requesting a read-only review…' : external ? 'Sharing dimensions for 45 seconds. Waiting for one proposal…' : 'Requesting a proposal…');
+    if (!review) {
+      setDraft(undefined);
+      setEvidence('');
+    }
     setUsage('');
     let worker: KernelClient | undefined;
     try {
       const r = await fetch(external ? '/__charm_mcp' : '/__charm', {
         method: 'POST', signal: abort.signal, redirect: 'error',
         headers: { Authorization: 'Bearer ' + pairing.current!.value, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...(external ? {} : { prompt, model, provider }), kind: selected.kind, summary: JSON.stringify(selected) }),
+        body: JSON.stringify(review ? { review, provider: reviewer, model: reviewModel, prompt: 'Review this draft', kind: selected.kind, summary: evidence } : { ...(external ? {} : { prompt, model, provider }), kind: selected.kind, summary: JSON.stringify(selected) }),
       });
       if (!r.ok) throw new Error(({ 400: 'Check model allowlist and input.', 403: 'Check pairing code and local origin.', 408: 'Session expired.', 409: 'Another selection is being shared.',
         429: 'Rate or session limit reached.' } as Record<number, string>)[r.status] ?? 'Provider or companion unavailable.');
@@ -53,6 +59,7 @@ export function Assistant({ id }: { id: string }) {
       abort.signal.throwIfAborted();
       if (!external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
+      if (review) throw new Error('Reviewer cannot edit');
       const proposal = draftEdit(docStore, rev, id, result.args);
       setStatus('Checking the draft in OpenCASCADE…');
       worker = new KernelClient();
@@ -71,6 +78,9 @@ export function Assistant({ id }: { id: string }) {
       active.current = null;
       if (!external && live && !warnings.length) apply(proposal);
       else {
+        const measured = results.get(id)!;
+        if (!external) setEvidence(JSON.stringify({ selected, changes: proposal.patch, draftBounds: measured.bounds,
+          volumeMm3: measured.volume, measurements: measured.info, warnings: warnings.slice(0, 5).map((w) => w.code) }));
         setDraft(proposal);
         setStatus(['Draft rebuilt. Review dimensions before applying.', ...warnings.map((w) => w.message)].join(' '));
       }
@@ -95,8 +105,13 @@ export function Assistant({ id }: { id: string }) {
     </fieldset>
     {busy && <button className="btn" onClick={() => active.current?.abort()}>Cancel</button>}
     <p role="status">{status}</p><small>{usage}</small>
-    {draft && <>
+    {draft && !busy && <>
       {Object.entries(draft.patch).map(([field, value]) => <p key={field}>{field} {draft.before.dimensions[field]} → {value}</p>)}
+      {evidence && <>
+        <p className="hint">Send the dimensions, proposed changes, measured draft bounds, volume and issue codes to {reviewer} for a read-only second opinion. API charges may apply.</p>
+        <input aria-label="Reviewer model" value={reviewModel} onChange={(e) => setReviewModel(e.target.value)} placeholder={reviewer + ' model ID'} />
+        <button className="btn" disabled={!reviewModel} onClick={() => void request(false, true)}>Review with {reviewer}</button>
+      </>}
       <button className="btn" onClick={() => apply(draft)}>Apply</button>
       <button className="btn" onClick={() => { setDraft(undefined); setStatus('Rejected.'); }}>Reject</button>
     </>}
