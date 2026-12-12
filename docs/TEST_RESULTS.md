@@ -3,6 +3,10 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## R23.5 reference checks (2026-12-12)
+
+Self-review of the [V5 reference meshes](../reference/charm-cookie-cutter/R23.5/mesh_audit.json) found one closed body per file, consistent winding and zero self-intersecting faces. The local A1 Generic PETG coupon slice used a 0.4 mm nozzle with supports off. Estimated time was 30 min 58 s. Bridge paths remain at the socket peak and recess ceiling. Independent review, hardware fit, bond strength and physical printing remain open. This reference update does not change the application generator.
+
 ## 1.1.8: area edits after outline detection (2026-12-11)
 
 Owner request: exclude or include areas of a PNG after outline detection. Self-review only; no independent review yet.

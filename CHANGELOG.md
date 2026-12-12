@@ -4,6 +4,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 ## [Unreleased] 1.1.8
 
+- Adopt [R23.5](reference/charm-cookie-cutter/CURRENT_STANDARD.md) as the shared manufacturing target, including the bonded V5 handle, mirror checks, contour clearance, local draft rules and three-plate workflow. Application defaults are unchanged.
+
 ### Added
 - Area edits after outline detection, for PNG pictures (owner request, 2026-12-11). Under the import preview, **Remove area** and **Add area** let you drag around any area, or click: with Remove, a click removes the piece under it (its counters, and whatever sits in them, stay); with Add, a click inside a hole fills it. While a tool is on, the whole original picture shows faintly behind the outline, so parts the detection missed can be added. Removed areas are outlined in red, added ones in green; **Undo** (or Ctrl+Z) and **Clear all** take edits back, and Escape puts the tool down before it closes the dialog.
 - Edits are kept in the picture's own pixels (`ContourOptions.edits`, `packages/contours/src/edits.ts`) and applied to the traced fields before tracing, so they stay in place when the size, threshold or smoothing change, and the artwork is resized from what remains (removing a stray mark makes the rest fill the longest side). Drawn edges are traced exactly where they were drawn (sub-pixel, not a pixel staircase). Removing a feature inside the footprint leaves the cutter outline alone; removing at the edge trims it. Traced artwork now reports `pixelOrigin`, so millimetres map back to pixels.
