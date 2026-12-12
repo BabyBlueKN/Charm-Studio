@@ -36,7 +36,7 @@ export function App() {
         if (cancelled) return;
         const own = last && last.sessionId === storage.sessionId && last.project.rootIds.length > 0 ? last : null;
         if (own && docStore.revision === initialRevision) {
-          docStore.load(own.project);
+          A.restoreSnapshot(own.project);
           void kernel.whenIdle().then(() => A.fitAll());
         }
         if (recovery && recovery.project.rootIds.length > 0) {
@@ -50,7 +50,7 @@ export function App() {
             toast('Reopened your last design; its original snapshot was kept because it could not be moved into this tab.', 'warning', 7000);
           }
           if (docStore.revision !== initialRevision) return;
-          docStore.load(last.project);
+          A.restoreSnapshot(last.project);
           await kernel.whenIdle();
           A.fitAll();
         }

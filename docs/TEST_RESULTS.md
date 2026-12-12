@@ -19,6 +19,14 @@ Owner request: exclude or include areas of a PNG after outline detection. Self-r
 | Playwright: import, cookie, smoke specs | 9 passed | pass |
 | Full Playwright suite, `npm run validate` | not run for this change (no export or solid code changed) | not run |
 
+## Project recovery #5 (2026-12-12)
+
+On dbf7077, Edge silently replaced a box and unsaved sphere with a saved box and disabled Undo. After adding another sphere and reloading, both objects returned with no unsaved indicator. New then cleared them without confirmation and retained the previous autosave time.
+
+After the patch, all 28 Edge tests across app, advanced and hardening passed in 2.6 minutes. The new Open test verified cancellation, Undo, Redo and confirmed replacement (2.0 s). The new reload test verified the unsaved indicator, cancellation of New and timestamp reset after confirmation (4.9 s). Opening an empty file also cleared the old timestamp.
+
+Typecheck, lint and production build passed (Vite build 3.27 s). All 435 Vitest tests passed in 110.36 s. Self-review only. No independent slicer validation or full browser matrix run for this change. Restored snapshots are conservatively treated as unsaved because the file state is unknown.
+
 ## 1.1.7: second review fixes (2026-12-11)
 
 Findings from a second read-only Codex review, mostly of the 1.1.6 fixes; fixes and tests by Claude. Codex also checked, and found correct, the sparse solver's indexing and pivoting, the cutter cache inputs (`backingInputs`), the cached text and feature keys, the OCCT cleanup, and the batched export.

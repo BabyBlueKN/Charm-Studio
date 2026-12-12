@@ -122,9 +122,11 @@ export function markSaved(revision: number): void {
 // ---- Wire document → React state, kernel and autosave.
 docStore.subscribe((project, kind) => {
   if (kind === 'load') savedRevision = docStore.revision;
+  const epoch = docStore.loadEpoch;
   const sel = useApp.getState().selection.filter((id) => project.nodes[id]);
   useApp.setState({
     project,
+    ...(kind === 'load' ? { autosavedAt: null } : {}),
     selection: sel,
     canUndo: docStore.canUndo(),
     canRedo: docStore.canRedo(),
@@ -142,7 +144,9 @@ docStore.subscribe((project, kind) => {
   // (review 2026-12-11: New Project could otherwise save the old design after the switch).
   if (kind === 'load') storage.cancelAutosave();
   if (kind !== 'load' || project.rootIds.length > 0) {
-    storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => useApp.setState({ autosavedAt: at }));
+    storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => {
+      if (docStore.loadEpoch === epoch) useApp.setState({ autosavedAt: at });
+    });
   }
 });
 
