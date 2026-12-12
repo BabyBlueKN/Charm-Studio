@@ -8,6 +8,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 - The P1 profile now drives the sloped rim, straight V3 interface and sideways fin. Inspectors show per-part changes before switching. JPEG is available in the artwork picker.
 
+- Select verified R23.3 reference pieces for a single-joint trial with tools/charm_coupons.py.
+
 ## [Unreleased] 1.1.8
 
 ### Added

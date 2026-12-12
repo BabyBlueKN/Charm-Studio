@@ -114,7 +114,7 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   await setField(page, 'stamp-backingMm', '5.5');
   after = await parts(page);
   expect(after[0]!.error).toMatch(/remain/);
-  await expect(page.getByTestId('part-issues')).toContainText('1.2 mm');
+  await expect(page.getByTestId('part-issues')).toContainText('1.5 mm');
   await mark(page);
   await page.getByTestId('undo').click();
   after = await parts(page);

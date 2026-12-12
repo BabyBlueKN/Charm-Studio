@@ -721,3 +721,7 @@ Baseline npm test 435/435 in 102.37 s. Schema 9 document stamp suite 14/14 in 56
 ## Charm P1 geometry update (2026-12-12)
 
 Self-review on Windows, Node 26.15. npm test 441/441 in 102.40 s after updating legacy expectations. OCCT cutter and handle suites 26/26 including two edges and three socket volumes. Typecheck and lint clean, build 2.44 s. npm run validate first reported five obsolete dimension expectations. Updated independent formulas and reran with 41 passed, zero failed, 36 STEP checks not run (FreeCAD absent). The subsequent catalog stage failed because installed Bambu Studio 02.09.01.70 lacks resources/info/multi_nozzle_rules.json. No native release evidence.
+
+## R23.3 coupons
+
+The default and --jaw standard --fit 0.10 --ear 5.10 --ring 330_7.7 --lever 5_B5.15 trial archives each passed ZIP integrity and had seven original STL files plus one manifest. Checked the source SHA-256, Trimesh volume and face connectivity. No assembly sweep or physical test.

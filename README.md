@@ -68,3 +68,7 @@ OpenCASCADE (via replicad-opencascadejs) is LGPL-2.1 with exception; see `THIRD_
 `docs/FONT_LICENSES.md`. The bundled Bambu Studio preset files are AGPL-3.0 data; whether distributing
 them needs AGPL treatment is an open question for the owner (`THIRD_PARTY_LICENSES`). No part made with
 this app is food-safe by virtue of its geometry.
+
+## R23.3 coupons
+
+Run `tools/validate/.venv/Scripts/python.exe tools/charm_coupons.py trial.zip` after installing tools/validate/requirements.txt. Use --help for variant choices. Each ZIP contains one joint with two half pins and a verification manifest. Inspect bed placement, bridges and clearances before trial use. No integrated mount or physical approval.
