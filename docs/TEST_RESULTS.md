@@ -769,3 +769,10 @@ The original clamped draft reduced overall width on the native R21 BOY crown to 
 ## 2026-12-12 · Installed Bambu catalog diagnostics
 
 python -I tools/validate/test_catalog.py passed with synthetic absent, malformed, valid and missing-preset cases. Running python -I tools/validate/catalog.py packages/catalog/data/bambu.json returned 1 as expected for this mismatch. 18 checks passed and 28 failed. Bundled profiles 02.09.00.89 differ from installed 02.09.00.74. A1 and X2D machine fields checked here match. Missing mixed-nozzle rules, missing P3C presets and differing filament and process data prevent catalog verification. No compatibility was inferred from missing files. Keep geometry-only output.
+
+## 2026-12-12 · Straight DuoLock reference joint
+
+- Inverse print transforms from the supplied R23_3/DuoLock.scad, with two unscaled pin halves and ring. Checked 41 fixed Z levels and 361 positions from 0° to 90°. Intersected closed planar sections of verified coupon STLs. Shared mesh edges are intersected once. Dimple contact below the bearing face with the jaw or rim is reported separately as candidate cam interference. Peak values are areas in mm². They do not measure force.
+- Default firm 0.05 jaw, 7 mm extension, B5.10 lever, 5.05 ear and 315° 7.1 ring. Also tested standard 0.10 jaw, 9 mm extension, B5.10 lever, 5.10 ear and 330° 7.7 ring. Both had no sampled unexpected area over 0.000001 mm². Default peak dimple areas 5.357 mm² at 20.5° on the jaw and 5.830 mm² at 63.5° on the rim. Default locked and parked sections had zero sampled overlap.
+- tools/test_charm_sweep.py passed 2/2, including an obstruction missed by both endpoints and detected during rotation. tools/test-charm-joint.mjs passed with local Edge, seven visibility controls, full playback, park, explode and reset, without HTTP requests. ESLint --no-ignore passed on the browser harness.
+- Scope limited to straight coupons. No curved assembly, access or insertion validation, no continuous solid intersection proof, no print or physical fit qualification.

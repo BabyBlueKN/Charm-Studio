@@ -4,6 +4,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 ## [Unreleased] Charm P1
 
+- Added a 0.25° DuoLock coupon sweep and an offline 3D viewer for the supplied straight joint variants.
+
 - Report catalog differences after missing nozzle rules or presets while keeping the verification gate closed.
 
 - Preserve the slim pressing lip and blade dimensions around concavities using independent offsets and adaptive planar faces. Added a 12-section STL check for the 75 mm crown cutter.

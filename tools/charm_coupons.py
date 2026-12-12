@@ -22,11 +22,14 @@ def package():
     parser.add_argument("--ear", choices=["5.00", "5.05", "5.10"], default="5.05")
     parser.add_argument("--lever", choices=["5_B5.05", "5_B5.10", "5_B5.15", "7_B5.10", "9_B5.10"], default="7_B5.10")
     parser.add_argument("--ring", choices=["315_7.1", "330_7.1", "345_7.1", "330_7.7"], default="315_7.1")
+    parser.add_argument("--sweep", action="store_true", help="Include sampled straight-joint sweep.json")
+    parser.add_argument("--viewer", action="store_true", help="Include offline joint.html and sweep.json")
     args = parser.parse_args()
     source = KIT.read_bytes()
     if hashlib.sha256(source).hexdigest() != DIGEST:
         raise ValueError("Reference kit digest mismatch")
     parts = {}
+    meshes = {}
     manifest = {"source_sha256": DIGEST, "status": "Geometry only. Single joint trial. Physical qualification NOT RUN.",
                 "instructions": "Use native A1 0.4 PETG, solid infill. Keep supplied orientation. Place each part on bed and inspect all bridges before testing."}
     names = [f"Jaw_{args.jaw}_{args.fit}", f"Lever_L{args.lever}", f"Rim_B{args.ear}",
@@ -37,11 +40,21 @@ def package():
             mesh = trimesh.load_mesh(io.BytesIO(data), file_type="stl")
             if not mesh.is_volume or not nx.is_connected(nx.Graph(mesh.face_adjacency.tolist())):
                 raise ValueError(f"Invalid coupon {name}")
+            meshes[name] = mesh
             copies = 2 if name == "halfrod" else 1
             manifest[name] = {"copies": copies, "sha256": hashlib.sha256(data).hexdigest(),
                               "bounds_mm": mesh.bounds.tolist(), "volume_mm3": mesh.volume}
             for i in range(copies):
                 parts[f"{name}-{i+1}.stl"] = data
+    if args.sweep or args.viewer:
+        from charm_sweep import sweep
+        report = sweep(meshes)
+        parts["sweep.json"] = json.dumps(report, indent=2).encode()
+        manifest["unexpected_sampled_overlap"] = report["unexpected_overlap"]
+        if args.viewer:
+            from charm_sweep import viewer
+            parts["joint.html"] = viewer(meshes, report)
+        print("Unexpected sampled overlap:", report["unexpected_overlap"])
     with ZipFile(args.output, "x", compression=ZIP_DEFLATED) as out:
         for name, data in parts.items():
             out.writestr(name, data)
