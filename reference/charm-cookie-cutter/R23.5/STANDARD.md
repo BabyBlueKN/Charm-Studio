@@ -92,10 +92,29 @@ Use complete native Bambu Studio projects or resolve the installed version’s m
 | Plate | Contents and orientation | Printer, material and layers |
 |---|---|---|
 | 1 | Both stamps backing down. Group each base with its aligned raised details. | X2D mixed diameters. White Bambu PLA Basic GFA00 on AUX Bowden 0.4, yellow Bambu PLA Tough+ GFA10 on MAIN direct 0.2. Three walls, one change, prime tower off if validated. |
-| 2 | Two cutters pressing rim down and blade up, two separate sideways handles. | A1 Combo 0.4, white Generic PETG GFG99. Three walls, 0.20 first, 0.16 subsequent. Outer 35 and inner 80 mm/s. No ironing. |
+| 2 | Two cutters pressing rim down and blade up, two separate sideways handles. | A1 Combo 0.4, white Generic PETG GFG99. Three walls. Apply the section 4.1 cutter ranges. Sideways handles retain 0.20 first, then 0.16 mm with outer 35 and inner 80 mm/s. No ironing. |
 | 3 | Four levers top face down, four receivers sideways, eight pin halves split face down and four flat clips. | X2D MAIN 0.2 only, yellow PLA Tough+ GFA10. Five walls, 0.10 first, 0.08 subsequent. Outer 22 and inner 35 mm/s. No mixed-nozzle conversion. |
 
 Scale counts to the actual order. Do not auto-orient. Current job values are 220°C Basic, 245°C Tough+, 55°C PLA bed, 255°C Generic PETG and 80°C PETG bed. Confirm against the actual native presets. Standard flow limits for this job are 21, 2 and 8 mm³/s respectively. Do not increase them to meet a time goal.
+
+### 4.1 A1 cutter printing • 17 mm profile
+
+Use the [cutter height ranges](Cutter_A1_ranges.xml) for new 17 mm cutters on Plate 2. This single-object example is a process override only. Start with the verified native A1 0.4 mm, 0.16mm Optimal and white Generic PETG profiles. Copy the ranges to each cutter using its actual one-based object order. Exclude handles. Do not apply the stamp mixed-nozzle conversion. Keep the native initial layer, bridge, small perimeter, cooling and flow restrictions. Preserve Arachne, three requested walls, 100% fill, zero extra clearance, no ironing and no supports.
+
+| Physical Z span (mm) | Layer height (mm) | Layers | Outer wall and top surface (mm/s) | Inner wall and internal solid fill (mm/s) | Outer acceleration (mm/s²) |
+|---|---:|---:|---:|---:|---:|
+| 0–0.20 | 0.20 | 1 | 35 | 80 | 2500 |
+| 0.20–0.50 | 0.15 | 2 | 35 | 60 | 2500 |
+| 0.50–3.00 | 0.25 | 10 | 60 | 70 | 2500 |
+| 3.00–12.00 | 0.25 | 36 | 65 | 72 | 2500 |
+| 12.00–16.80 | 0.12 | 40 | 30 | 45 | 1000 |
+| 16.80–17.00 | 0.10 | 2 | 22 | 30 | 1000 |
+
+These are requested settings. Let flow and cooling slow actual motion. Keep the PETG ceiling at 8 mm³/s. The first three layers locate the 0.50 mm parking seat roof. Check the first bridge at Z0.75, the 2.50 mm lip, 3.00 mm ear, 4.00 mm taper start and clip access. Keep the last 5 mm fine and slow even when more cutters increase layer time. Inspect the seam, wall-count transitions, single-line edge continuity, actual widths, gap fill, tool speeds and the last layer at Z17.00. Never force three paths into a 0.50 mm edge.
+
+The cutter-only target is 91 layers. Recheck the effective schedule on the actual shared plate, including the sideways handle socket and grip hole. If the slicer synchronizes incompatible heights, separate cutters and handles into A1 subplates and compare combined times including startup. Preserve the handle recipe. For other heights recompute the final 5 mm and verify the transitions.
+
+This recipe was sliced on coupons. Validate each approved job under P1 against the former 0.20 first then 0.16 mm baseline at 35/80 mm/s using identical placement. Check surface finish, edge strength, lip fit and lever motion on a physical sample. Record changes before release. No guaranteed time saving or physical qualification.
 
 ## 5. Ironed two-stamp recipe
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-12 — R23.5 A1 cutter printing
+
+Added cutter-specific height ranges with a faster body and a fine final 5 mm. The handle recipe is unchanged. See the coupon comparison in the test results.
+
 ## 2026-12-12 — R23.5 cutter profile
 
 Set overall height to 17.00 mm and edge thickness to 0.50 mm. The outside taper starts at Z4. Retain existing stamp clearance, mounting hardware and flat lip.

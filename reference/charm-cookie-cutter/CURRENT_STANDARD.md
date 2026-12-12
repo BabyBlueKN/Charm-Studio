@@ -13,6 +13,10 @@ Maintain future standard and specification revisions in the private [Claude-Web-
 
 Use the 17.00 mm overall cutter height and 0.50 mm cutting edge from section 2 of R23.5 on all new jobs. Retain the straight bore, 2.00 mm lower wall and existing lip geometry. Older cutter dimensions and plate examples are superseded.
 
+## A1 cutter printing
+
+Apply the [section 4.1 cutter recipe](R23.5/STANDARD.md#41-a1-cutter-printing--17-mm-profile) to 17 mm cutters only. The final 5 mm uses finer layers and slower walls. Preserve the sideways handle process and P1 checks.
+
 ## DuoLock lip revision
 
 Use the [isolated parking seats](R23.5/DuoLock_flat_lip.png) in section 3. The swept channel in older cutters is superseded.

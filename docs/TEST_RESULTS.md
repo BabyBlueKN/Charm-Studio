@@ -726,3 +726,14 @@ Local mesh review using the V5 blank and the reference DuoLock lever. The revise
 ## 2026-12-12 • 17 mm cutter profile
 
 Five local review meshes outside the application had Z bounds 0 to 17 mm, one closed volume per cutter, unchanged top bore and no stamp passage overlap. A two-section taper initially produced extra coplanar triangles at concave transitions. Intermediate normal offsets and trimming the extended taper at Z17 removed these patches. Sampling the outer cutting perimeter at intervals up to 0.025 mm gave distances of 0.4993–0.5000 mm to the bore. Mid-height wall checks at Z10.50 measured 1.2498–1.2500 mm at the Y extents. Slicing, print tests and application generator migration were outside this review.
+
+## 2026-12-12 • A1 PETG cutter height ranges
+
+Bambu Studio 02.09.01.70, A1 0.4 mm, 0.16mm Optimal, Generic PETG at 255°C and Textured PEI at 80°C, 8 mm³/s, Arachne, three walls, solid fill. Separate single-coupon slices with the same placement, 60 mm circular bore, 17 mm tall and 0.50 mm edge. Times below are slicer estimates including startup.
+
+| Coupon | Former | Section 4.1 |
+|---|---:|---:|
+| Plain ring | 47m 19s | 39m 14s |
+| Ring with two representative ears and seats | 50m 09s | 41m 16s |
+
+The second coupon changed from 106 to 91 layers and 9.56 to 9.43 g. Estimated model-only time changed from 43m 18s to 34m 25s. Both embedded G-code MD5 values matched. Candidate G-code had the specified layer sequence, bridge at Z0.75 and a final wall at Z17 with 0.50572 mm reported width. Sampled exterior feeds were 65 mm/s at Z6, 30 at Z12.12 and 20 at Z17. Peak calculated extrusion demand on the candidate coupon was 7.986 mm³/s. These coupons did not include handles or production artwork. Full plate timing, native round trip, physical finish, wear and fit remain unverified.
