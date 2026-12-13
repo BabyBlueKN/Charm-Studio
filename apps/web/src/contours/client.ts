@@ -39,7 +39,7 @@ export class ContourClient {
     try {
       bmp = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     } catch {
-      throw new Error('This file could not be read as an image. Use a PNG, JPEG or SVG file.');
+      throw new Error('This file could not be read as an image. Use a PNG, JPEG, WebP or SVG file.');
     }
     const { width, height } = bmp;
     if (width * height > 16_000_000) {

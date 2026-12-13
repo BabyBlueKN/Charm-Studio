@@ -1,5 +1,5 @@
 /**
- * Import artwork (PNG, JPEG or SVG) as an outline: background removal, tracing, smoothing, width
+ * Import artwork (PNG, JPEG, WebP or SVG) as an outline: background removal, tracing, smoothing, width
  * analysis and intelligent thickening run in a worker; this dialog shows the before/after, marks
  * problem areas, and adds the result to the scene as an exact extruded outline.
  */
@@ -483,11 +483,11 @@ function ImportArtworkBody() {
         </div>
 
         <div className="import-file">
-          <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose PNG, JPEG or SVG…</button>
+          <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose PNG, JPEG, WebP or SVG…</button>
           <input
             ref={fileInput}
             type="file"
-            accept=".png,.jpg,.jpeg,.svg,image/jpeg,image/png,image/svg+xml"
+            accept=".png,.jpg,.jpeg,.webp,.svg,image/webp,image/jpeg,image/png,image/svg+xml"
             hidden
             data-testid="import-file"
             onChange={(e) => {

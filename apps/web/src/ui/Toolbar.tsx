@@ -162,7 +162,7 @@ export function Toolbar() {
 
       <div className="tb-group tb-create">
         <Btn title="Cookie Cutter Studio: shape, picture, name or dough stamp" onClick={() => useApp.setState({ studioOpen: true })} testId="open-studio" label="Cookie Studio"><Cookie size={17} /></Btn>
-        <Btn title="Make a cookie cutter and stamp from a picture (PNG, JPEG or SVG)" onClick={() => useApp.setState({ importOpen: true })} testId="import-artwork" label="From picture"><ImagePlus size={17} /></Btn>
+        <Btn title="Make a cookie cutter and stamp from a picture (PNG, JPEG, WebP or SVG)" onClick={() => useApp.setState({ importOpen: true })} testId="import-artwork" label="From picture"><ImagePlus size={17} /></Btn>
         <Btn title="Add text: 3D letters or a text stamp" onClick={() => useApp.setState({ textEditor: { id: null } })} testId="add-text" label="Text"><Type size={17} /></Btn>
       </div>
 

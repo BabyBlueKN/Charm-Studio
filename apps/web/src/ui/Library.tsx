@@ -16,7 +16,7 @@ export function Library() {
         </button>
         <button type="button" className="create-card" data-testid="create-cookie-picture" onClick={() => useApp.setState({ importOpen: true })}>
           <span className="cc-icon warm"><ImagePlus size={19} /></span>
-          <span><strong>Cookie cutter from a picture</strong><small>PNG, JPEG or SVG → cutter, stamp and handle</small></span>
+          <span><strong>Cookie cutter from a picture</strong><small>PNG, JPEG, WebP or SVG → cutter, stamp and handle</small></span>
         </button>
         <button type="button" className="create-card" data-testid="create-text" onClick={() => useApp.setState({ textEditor: { id: null } })}>
           <span className="cc-icon"><Type size={19} /></span>

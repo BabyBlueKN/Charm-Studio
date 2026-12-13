@@ -311,7 +311,7 @@ function closesHole(r: Region[], f: Region): boolean {
 }
 
 /** Holes of `r` that are not the (largest) remainder of one of `a`'s holes. */
-function extraHoles(r: Region[], a: Region[]): Region[] {
+function extraHoles(r: Region[], a: Region[], missing?: Region[]): Region[] {
   const asRegion = (h: Region['outer']): Region => ({ outer: [...h].reverse(), holes: [] });
   const orig = a.flatMap((g) => g.holes.map(asRegion));
   const ob = orig.map(regionBounds);
@@ -346,6 +346,7 @@ function extraHoles(r: Region[], a: Region[]): Region[] {
         best.set(owner, { area, hole: hr });
       } else extra.push(hr);
     }
+  if (missing) orig.forEach((hole, i) => { if (!best.has(i)) missing.push(hole); });
   return extra;
 }
 
@@ -444,6 +445,17 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     if (n) issues.push({ severity: 'info', code: 'thicken-pockets', message: `${n} hairline pocket${n === 1 ? '' : 's'} sealed off by thickening ${n === 1 ? 'was' : 'were'} filled (each narrower than the ${fmt(o.minGapMm)} mm minimum gap).` });
   }
   if (r !== a) r = separateTouches(r, a);
+
+  // A late spacing repair can seal a real counter. Undo added material only in
+  // that original opening, preserving any islands inside it. Recheck below.
+  if (countHoles(r) < holesBefore) {
+    const missing: Region[] = [];
+    extraHoles(r, a, missing);
+    if (missing.length) {
+      r = union(difference(r, missing), a);
+      issues.push({ severity: 'warning', code: 'thicken-restored', message: `Restored original openings after thickening. Review nearby thin walls and gaps.` });
+    }
+  }
 
   // Never lose artwork, never close a counter (both are guaranteed by construction; checked anyway).
   const lost = difference(a, r);
