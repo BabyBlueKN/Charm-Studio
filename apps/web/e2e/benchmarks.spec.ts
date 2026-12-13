@@ -121,7 +121,7 @@ const pick = (page: Page, id: string) => page.getByTestId('relief-panel').getByR
 const press = (page: Page, name: string) => page.getByTestId('relief-panel').getByRole('button', { name, exact: true }).click();
 async function reviewChanges(page: Page) {
   const before = await relief(page);
-  await press(page, 'Review trace cleanup');
+  await press(page, 'Review size and clearance');
   const panel = page.getByTestId('trace-proposal');
   await expect(panel).toBeVisible({timeout:30000});
   await expect(panel.getByTestId('proposed-solid').or(panel.getByRole('alert'))).toBeVisible({timeout:120000});

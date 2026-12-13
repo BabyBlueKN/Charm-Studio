@@ -23,8 +23,8 @@ for (const name of ['teddy-jumpsuit','baby-goat']) test(name, () => {
   expect(result.volumeMm3).toBeGreaterThan(0);
   expect(result.contacts.length).toBe(artwork.entities.filter(e=>!e.excluded).length);
   expect(result.otherRootGapMm).toBeGreaterThanOrEqual(reliefTargets.rootGapMm);
-  const angles = result.draftReview!.map(r=>r.actualDeg);
-  expect(Math.min(...angles)).toBeGreaterThan(0);
+  const angles = (result.draftReview ?? []).map(r=>r.actualDeg);
+  for (const angle of angles) expect(angle).toBeGreaterThan(0);
   for (const {transfer} of result.contacts) if (transfer) {
     expect(transfer.capacityMm3).toBeGreaterThan(0);
     expect(difference([{outer:transfer.floor,holes:[]}],[{outer:transfer.opening,holes:[]}])).toEqual([]);
@@ -42,7 +42,7 @@ for (const name of ['teddy-jumpsuit','baby-goat']) test(name, () => {
     return Math.max(b.max[0]-b.min[0],b.max[1]-b.min[1]);
   };
   console.log(name,{backingMm:span(backing),boreMm:span([{outer:cutter.bore,holes:[]}]),
-    seat:pose?.center, minAngle:Math.min(...angles),gapMm:result.otherRootGapMm,
+    seat:pose?.center, minAngle:angles.length ? Math.min(...angles) : "nominal",gapMm:result.otherRootGapMm,
     volume:result.volumeMm3,ms:performance.now()-start});
   expect(Math.abs(span(backing)-stampDefaults.nominalLongestMm)).toBeLessThanOrEqual(toleranceDefaults.criticalLinearMm);
   expect(pose && recessFits(backing,pose,seat)).toBe(true);

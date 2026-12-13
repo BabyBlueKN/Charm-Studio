@@ -9,7 +9,7 @@ import type { Raster } from '@charm-studio/contours';
 import { contourDefaults } from '@charm-studio/defaults';
 import type { ReliefArtwork } from '@charm-studio/document';
 import { prepareTrace } from '../editor/prepareTrace';
-import { reinforceEntities, type ReinforceOptions, type ReinforceResult } from '../editor/artworkTree';
+import { prepareOutlines, reinforceEntities, type ReinforceOptions, type ReinforceResult } from '../editor/artworkTree';
 import { naturalSize, orient, rectify } from './geometry';
 import { convertLayers, type ConversionOptions, type ConversionResult, type LayerPlan } from './layers';
 import { mergeLabels, segmentColours, type PaletteEntry, type Segmentation, type SegmentOptions } from './segment';
@@ -90,6 +90,7 @@ const api = {
   },
 
   prepareTrace,
+  prepareOutlines,
 
   /** Thin-only reinforcement of draft features; seconds on detailed line art, so off the UI thread. */
   reinforce(artwork: ReliefArtwork, keys: string[], o: ReinforceOptions): ReinforceResult & { ms: number } {

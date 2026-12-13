@@ -59,7 +59,12 @@ export function prepareTrace(source: ReliefArtwork, targetMm?: number, explicit 
   }
   // Keep both full-height root envelopes plus the required gap. Allow for
   // simplification on each boundary. The kernel still checks actual roots.
-  const obstacles = active.filter(o => !treatment(o).transfer);
+  const obstacles = active.filter(o => !treatment(o).transfer).map(o => {
+    const t = treatment(o);
+    const {base} = draftRegion(region(o), draftProfile(t.heightMm,t.draftDeg,0), null,
+      {fanTolMm:reliefTargets.fanToleranceMm,gapMarginMm:reliefTargets.rootGapMm});
+    return base;
+  });
   for (const e of editable) {
     const original = before.get(e.id)!;
     let inset = false;
@@ -67,8 +72,10 @@ export function prepareTrace(source: ReliefArtwork, targetMm?: number, explicit 
       if (e.holes.length) throw new Error('Review holes in transfer regions before insetting.');
       let result = [region(e)];
       for (const other of obstacles) {
-        const distance = run(other) + run(e) + reliefTargets.rootGapMm + 2*tol;
-        const avoid = offset([region(other)],distance);
+        // Reserve diagonal reach at a right-angle corner. Sharper projections
+        // still require the kernel's measured root check before Apply.
+        const distance = Math.SQRT2 * run(e) + reliefTargets.rootGapMm + 2*tol;
+        const avoid = offset([other],distance);
         if (intersection(result,avoid).length) result = difference(result,avoid);
       }
       if (result.length !== 1 || result[0]!.holes.length) throw new Error('Clearance would split or remove a transfer region. Review its outline.');

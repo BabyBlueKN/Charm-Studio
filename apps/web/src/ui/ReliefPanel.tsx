@@ -15,7 +15,7 @@ import { SELECTED, useReliefView } from '../editor/reliefView';
 import { fondantGuideHtml, fondantSummary, paintFeatures, type MapMode } from '../editor/reliefMaps';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
-  assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, prepareOutlines, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
+  assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
   selectSameColour, selectSameLabel, selectTooThin, assignTransferFill, reliefClearanceMm, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
 } from '../editor/artworkTree';
 import { ImagingClient, type SegmentSummary } from '../imaging/client';
@@ -170,7 +170,7 @@ function DraftReview({ result, tree }: { result: ReliefPreview; tree: ArtworkTre
   const rows = result.draftReview ?? [];
   const [page,setPage] = useState(0);
   const start = page*25;
-  if (!rows.length) return null;
+  if (!rows.length) return result.otherRootGapMm === undefined ? null : <p data-testid="draft-review">Nominal draft · Closest gap between separate roots {result.otherRootGapMm.toFixed(4)} mm.</p>;
   const labels = new Map(tree.children.map(f => [f.key,f.label]));
   const min = rows.reduce((m,r) => Math.min(m,r.actualDeg), Infinity);
   const max = rows.reduce((m,r) => Math.max(m,r.actualDeg), 0);
@@ -201,7 +201,7 @@ function TraceReview({ proposal, original, pressMm, cancel, accept }: {
   const matches = measured && proposal.artwork.sizing && Math.abs(measured-proposal.artwork.sizing.longestMm) <= toleranceDefaults.criticalLinearMm;
   const marks = checked?.draftReview?.map(r => r.at) ?? [];
   return <div data-testid="trace-proposal">
-    <h3>Review trace cleanup</h3>
+    <h3>Review size and clearance</h3>
     <p>Resize the trace to a finished stamp of {proposal.artwork.sizing?.longestMm} mm. Trace tolerance {contourDefaults.simplifyMm} mm. Transfer outlines are inset where their drafted walls need clearance. Only the proposal has been recalculated.</p>
     <label><input type="checkbox" checked={before} onChange={e=>setBefore(e.target.checked)} /> Show original</label>
     <ReliefView tree={tree} draft={shown} mode="treatment" selected={[]} corners={before ? [] : marks} onPick={()=>setBefore(!before)} />
@@ -365,13 +365,16 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
         <label title="Merge closes gaps up to this width between the selected features">bridging <input type="number" aria-label="Merge bridges gaps up to (mm)" min={0} max={5} step={0.1} value={bridge}
           onChange={(e) => setBridge(Math.max(0, Math.min(5, Number(e.target.value) || 0)))} style={{ width: 48 }} /> mm</label>
         {btn('reinforce', reinforcing ? 'Reinforcing…' : 'Reinforce', () => void reinforce())}
-        {btn('prepare', 'Clean outlines', () => {
+        {btn('prepare', 'Clean outlines', async () => {
+          const base = { projectId: docStore.project.id, revision: docStore.revision };
           const gap = reliefClearanceMm(draft, contourDefaults.minGapMm);
           try {
-            const r = prepareOutlines(draft, live.keys, { cleanMm: 0.05, gapMm: gap, simplifyMm: 0.02 });
-            const reply = commitRelief(docStore, { projectId: docStore.project.id, revision: docStore.revision }, r.artwork);
+            worker.current ??= new ImagingClient();
+            const r = await worker.current.prepareOutlines(draft, [...live.keys], { cleanMm: reliefTargets.traceCleanMm, gapMm: gap, simplifyMm: contourDefaults.simplifyMm });
+            if (!r) return;
+            const reply = commitRelief(docStore, base, r.artwork);
             if (reply.issues.length) toast(reply.issues.map((i) => i.message).join(' '), 'error');
-            else toast(`Outlines cleaned: tracing specks under 0.1 mm removed and slits under ${gap.toFixed(2)} mm closed; ${r.changedMm2.toFixed(2)} mm² changed, ${r.points[0]} → ${r.points[1]} points.`
+            else toast(`Outlines cleaned: tracing specks under ${2 * reliefTargets.traceCleanMm} mm removed and slits under ${gap.toFixed(2)} mm closed; ${r.changedMm2.toFixed(2)} mm² changed, ${r.points[0]} → ${r.points[1]} points.`
               + (r.split.length ? ` ${r.split.length} feature${r.split.length > 1 ? 's' : ''} came apart into separate pieces.` : '') + ' Undo restores the traced outlines.', 'success', 9000);
           } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
         })}
@@ -380,7 +383,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
       </div>}
       {!isolated && <label>Finished stamp target (mm) <input type="number" min={5} max={300} step={0.1} value={targetMm}
         onChange={e=>setRequestedSize({draft,mm:Number(e.target.value)})} /></label>}
-      {!isolated && <button type="button" disabled={preparing || reinforcing} onClick={()=>void prepare()}>Review trace cleanup</button>}
+      {!isolated && <button type="button" disabled={preparing || reinforcing} onClick={()=>void prepare()}>Review size and clearance</button>}
       <label><input type="checkbox" checked={review} onChange={e=>setReview(e.target.checked)} /> Inspect local draft changes</label>
       <TreeList tree={tree} selected={live.keys} onPick={click} />
       <h3 className="panel-subtitle">Pressing check (geometric)</h3>

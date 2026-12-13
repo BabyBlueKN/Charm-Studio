@@ -8,7 +8,7 @@ import { ringArea, type P3, type Ring } from '@charm-studio/contours';
  */
 export function sweepRing(ring: Ring, height: number, run: number) {
   const eps = 1e-8;
-  if (!(run > 0 && height > 0) || ring.length < 3 || ring.length > 1500) return null;
+  if (!(run > 0 && height > 0) || ring.length < 3 || ring.length > 8192) return null;
   const faces = ring.map(([x,y],i) => {
     const [u,v] = ring[(i+1)%ring.length]!;
     const len = Math.hypot(u-x,v-y);
@@ -20,7 +20,7 @@ export function sweepRing(ring: Ring, height: number, run: number) {
   let budget = 16_000_000;
   while (offset < run) {
     const n = active.length;
-    budget -= n*n;
+    budget -= n * Math.ceil(Math.log2(n + 1));
     if (n < 3 || budget < 0) return null;
     const speed = active.map((e,i) => {
       const prev = active[(i+n-1)%n]!;
@@ -57,9 +57,24 @@ export function sweepRing(ring: Ring, height: number, run: number) {
       const i = (start+k)%n;
       if (gone[i]) end[(i+1)%n] = end[i]!;
     }
+    // Every point and both edge endpoints move linearly over this step.
+    // Expand both sides by their maximum travel, including time tolerance.
+    const reach = 2 * ((step + eps) * Math.max(...speed.map(v => Math.abs(v.x))) + eps);
+    const order = points.map((_, i) => i).sort((i,j) => points[i]![0] - points[j]![0]);
     for (let i=0;i<n;i++) {
       const e = active[i]!, a = points[i]!, j = (i+1)%n;
-      for (let k=0;k<n;k++) {
+      const low = Math.min(a[0], points[j]![0]) - reach;
+      const high = Math.max(a[0], points[j]![0]) + reach;
+      let l = 0, r = n;
+      while (l < r) {
+        const mid = (l+r) >>> 1;
+        if (points[order[mid]!]![0] < low) l = mid+1;
+        else r = mid;
+      }
+      for (;l<n;l++) {
+        const k = order[l]!;
+        if (points[k]![0] > high) break;
+        if (--budget < 0) return null;
         if (k === i || k === j) continue;
         const p = points[k]!, v = speed[k]!;
         const dx = p[0]-a[0], dy = p[1]-a[1];
