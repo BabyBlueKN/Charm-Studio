@@ -2,7 +2,9 @@
 
 ## Pending V6 study · 13 December 2026
 
-[Concealed seat](research/v6/FLUSH.md) is the latest V6 study. Both surfaces meet at Ø23.00. This eliminates the exposed flange step. Print tolerance, bridges, preload and reverse retention remain open. No production revision.
+[Reversible dimple candidate](research/v6/CLICK.md) replaces the rigid conical seat in the latest experiment. A flat step returns inside the seam. The Ø29.92 envelope, spring loads, unsupported spans and physical release need review. No production changes.
+
+[Concealed seat](research/v6/FLUSH.md) is the preceding rigid study. Both surfaces meet at Ø23.00. This eliminates the exposed flange step. Print tolerance, bridges, preload and reverse retention remain open. No production revision.
 
 [Upright print candidate](research/v6/UPRIGHT.md) retains the reverse cone and reduces the flange step and closing span. The thinner bearing ring and reduced mouth clearance require validation. No approval for manufacturing or promotion.
 

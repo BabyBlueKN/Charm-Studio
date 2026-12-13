@@ -2,6 +2,8 @@
 
 ## 2026-12-13 · Pending V6 research branch
 
+[Dimple audit](research/v6/click-audit.json) ran in 26.92 s. Free handle, loaded proxy and stamp passed solid checks. Nine centered fit cases seated in CAD. Corrected pocket transform and reran contact bracket checks and motion estimates. The assumed material and friction range includes insufficient retention, excessive release torque and high bending stress. See [limitations](research/v6/CLICK.md). Self-review only. No slicing, physical validation or application suite run for this offline revision.
+
 [Concealed seat](research/v6/flush-audit.json) passed nominal OCCT checks in 7.98 s and passed a separate 0.80 mm seat-depth trial. Common surface 97.74 mm², nine angular positions, seven additional insertion heights and four captured lift checks. Both solids passed topology and tessellation checks. A 0.05 or 0.10 mm radial undersize blocked rotation and oversize left clearance at the seam. The previous upright study reran with unchanged geometry results. CAD self-review only. No slicer, physical or application tests for this change.
 
 [Upright audit](research/v6/upright-audit.json) ran in 9.29 s. Solid, mesh, sampled insertion, rotation, lift interference, bore and section checks passed. A 3.60 bridge and 0.15 lead variant passed basic validity. A 10 mm bridge was rejected. The previous conical model passed its checks again. Self-review only. Actual perimeter overlap at the 0.35 step, printing, retention and strength remain unverified. No application changes or application suite run for this iteration.

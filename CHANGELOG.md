@@ -2,6 +2,8 @@
 
 ## 2026-12-13 — Pending V6 engineering study
 
+Modeled a reversible four-pocket boss with two integral springs, a flat seating lip and spring travel limits. Recorded the geometry envelope and unresolved torque and printing risks.
+
 Replaced the exposed flange bevel with a recessed 45° seat on the V6 research pair. Added CAD sections and mouth tolerance checks.
 
 Added three dimensioned views of the upright V6 seat and checked the nominal bearing footprint.
