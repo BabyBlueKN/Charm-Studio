@@ -110,9 +110,14 @@ export function buildStampNode(n: StampNode): NodeBuild {
     const spec = twistLockMount(n.settings);
     const pose = p.recessPose ?? placeRecess(backing, backing, spec);
     const remaining = p.backingMm - t.depth - (p.mode === 'emboss' ? p.detailMm : 0);
-    if (!pose || !recessFits(backing, pose, spec) || remaining < n.settings.minRemainingMm) {
+    if (!pose || !recessFits(backing, pose, spec)) {
       throw new BuildIssuesError([{ severity: 'error', code: 'v6-fit',
-        message: 'V6 needs clear backing for both orientations and sufficient thickness. Move or disable the recess, or increase backing.' }], info);
+        message: `V6 needs a clear Ø${(spec.widthMm + 2 * spec.marginMm).toFixed(2)} mm area on the backing for the handle in both orientations. Move or disable the recess, or enlarge the backing.` }], info);
+    }
+    if (remaining < n.settings.minRemainingMm) {
+      const what = p.mode === 'emboss' ? 'under the engravings above the handle recess' : 'under the handle recess';
+      throw new BuildIssuesError([{ severity: 'error', code: 'v6-remaining',
+        message: `Only ${Math.max(0, remaining).toFixed(2)} mm would remain ${what}; at least ${n.settings.minRemainingMm} mm must remain. Increase the backing${p.mode === 'emboss' ? ' or reduce the engraving depth' : ''}.` }], info);
     }
     const [x,y] = pose.center;
     Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: t.opening, minRemainingMm: remaining });

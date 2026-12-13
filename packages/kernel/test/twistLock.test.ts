@@ -76,3 +76,12 @@ it('grows a thin V6.1 backing for the Ø30 mount and keeps the cutter on it; V6.
   if (old.kind !== 'stamp') throw Error('missing stamp');
   expect(() => buildStampNode(old)).toThrow(/V6 needs/);
 });
+
+it('refuses a V6 backing that leaves too little web under the engravings, saying how much remains', () => {
+  const store = new DocumentStore(createProject());
+  const ids = commands.addCookieSet(store, { name: 'Thin', mode: 'emboss', stampSettings: { backingMm: 5.5 },
+    artwork: { source: null, detail: [square(8)], silhouette: [square(22)] } });
+  const stamp = store.project.nodes[ids.stampId]!;
+  if (stamp.kind !== 'stamp') throw Error('missing stamp');
+  expect(() => buildStampNode(stamp)).toThrow(/Only 0\.00 mm would remain under the engravings.*at least 1\.5 mm/);
+});
