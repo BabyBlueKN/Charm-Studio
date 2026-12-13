@@ -2,6 +2,8 @@
 
 ## 2026-12-13 — Pending V6 engineering study
 
+Corrected the current preview to show the continuous reverse cone and matching socket. Earlier stepped models remain separate research variants.
+
 Added installed and exploded CAD previews of the 2.50 mm mount.
 
 Set the V6 research recess and flush boss to 2.50 mm on 4.00 mm backing. Preserve 0.41 mm floor clearance and reject cuts below the minimum web.

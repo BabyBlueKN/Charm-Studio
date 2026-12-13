@@ -2,6 +2,8 @@
 
 ## 2026-12-13 · Pending V6 research branch
 
+[Cone audit](research/v6/cone-audit.json) from conical.py passed both solid checks, wide-axis sections at root, middle and top (5.6, 7.0, 8.4 mm), seven insertion heights and nine angular positions. A 0.05 mm axial lift caused interference at all four intended indices. No angular lock, physical or slicing verification. Self-review only.
+
 At 2.50 mm depth, OCCT planar sections confirmed 4.00 backing, 2.50 flush boss and 1.50 web. A 2.51 depth trial was rejected. Both solids and sampled path checks passed. Nominal predicted bridge stress 25.46 MPa exceeds the 25 MPa screening target. See the updated [audit](research/v6/soft-audit.json). Slicing and physical testing remain open.
 
 [Rounded spring study](research/v6/SOFT.md) passed free solid and sampled contact checks. Nine analytical load cases include excessive lift with low stiffness and insufficient reverse torque in all cases. Self-review only. Application unchanged. No slicing or physical qualification.

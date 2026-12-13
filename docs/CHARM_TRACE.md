@@ -2,6 +2,8 @@
 
 ## Pending V6 study · 13 December 2026
 
+[Current reverse-cone preview](research/v6/cone.png) supersedes the stepped boss preview. Two flats allow diagonal entry. This geometry-only study removes the spring bridges and stops. Nominally coincident conical lands require tolerance development. Preload, indexing and reverse retention remain open.
+
 The current research coupon uses 4.00 backing and 2.50 recess depth. The 1.50 remaining floor meets the nominal minimum with no tolerance reserve. Production geometry remains unchanged.
 
 [Rounded spring study](research/v6/SOFT.md) revises the [double-flat study](research/v6/ROUND.md). Reverse retention, tolerance and support-free printing remain open. No design approval or change to the active standard.
