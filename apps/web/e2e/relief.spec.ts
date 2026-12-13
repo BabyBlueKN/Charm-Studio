@@ -1,0 +1,91 @@
+/** Experimental relief editor (?relief): offline conversion, selection, edits and the kernel's geometric check. */
+import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const errors: string[] = [];
+type Relief = { entities: { id: string; excluded?: boolean; locked?: boolean; treatmentId: string; source?: { colour?: string; label?: string } }[]; treatments: { id: string; mode: string }[] };
+type W = { __charmStudio: { docStore: { project: { relief?: Relief }; undo: () => boolean } } };
+const relief = (page: Page) => page.evaluate(() => (window as unknown as W).__charmStudio.docStore.project.relief ?? null);
+
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?relief');
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+});
+test.afterEach(() => expect(errors, 'console errors').toEqual([]));
+
+type Scene = 'separate' | 'overlap' | 'frame';
+
+/** Paint a flat-colour picture in the page and hand it to the file input, as a user upload would. */
+async function upload(page: Page, scene: Scene) {
+  await page.evaluate(async (scene) => {
+    const c = new OffscreenCanvas(320, 200), g = c.getContext('2d')!;
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 320, 200);
+    g.fillStyle = '#c83232'; g.fillRect(20, 30, 160, 140);
+    if (scene === 'frame') { g.fillStyle = '#ffffff'; g.fillRect(40, 50, 120, 100); } // a counter with square corners
+    g.fillStyle = '#2846c8';
+    for (const [x, y] of scene === 'overlap' ? [[100, 100], [240, 100]] : [[200, 70], [200, 130]]) { g.beginPath(); g.arc(x, y, 14, 0, 2 * Math.PI); g.fill(); }
+    const blob = await c.convertToBlob({ type: 'image/png' });
+    const input = document.querySelector<HTMLInputElement>('[data-testid="relief-file"]')!;
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], `${scene}.png`, { type: 'image/png' }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, scene);
+  await expect(page.getByLabel(/^Role of #/)).toHaveCount(2); // anti-aliased disc edges fold into the two real colours
+}
+
+test('converts a picture offline, selects by colour, excludes and checks geometry', async ({ page }) => {
+  const panel = page.getByTestId('relief-panel');
+  await expect(panel).toContainText('experimental');
+  await upload(page, 'separate');
+  const roles = page.getByLabel(/^Role of #/);
+  // Largest colour first: red frame, then the blue buttons.
+  await roles.nth(1).selectOption('transfer');
+  await page.getByLabel(/^Name of #/).nth(1).fill('button');
+  await page.getByTestId('relief-convert').click();
+  await expect.poll(async () => (await relief(page))?.entities.length).toBe(3);
+  const draft = (await relief(page))!;
+  expect(draft.treatments.map((t) => t.mode)).toEqual(['raised', 'hollow']);
+  expect(draft.entities.filter((e) => e.source?.label === 'button')).toHaveLength(2);
+
+  // The kernel builds the mixed relief solid and reports nominal contact per feature.
+  await expect(panel).toContainText(/Relief solid valid · volume \d+ mm³/, { timeout: 60_000 });
+  await expect(panel.locator('.relief-contacts tbody tr')).toHaveCount(3);
+  await expect(panel.locator('.relief-contacts')).toContainText('2.00 mm'); // hollow rim 2 mm below the 4 mm crown at full travel
+
+  // Select one button in the tree, extend to every feature of its colour, exclude both.
+  await panel.getByRole('tree').getByRole('button', { name: /button/ }).first().click();
+  await panel.getByRole('button', { name: 'Same colour' }).click();
+  await expect(panel).toContainText('2 selected');
+  await panel.getByRole('button', { name: 'Exclude', exact: true }).click();
+  await expect.poll(async () => (await relief(page))!.entities.filter((e) => e.excluded).length).toBe(2);
+  await expect(panel.locator('.relief-contacts tbody tr')).toHaveCount(1, { timeout: 60_000 });
+
+  // Locked artwork cannot be re-treated; history undoes the lock.
+  await panel.getByRole('button', { name: 'Lock', exact: true }).click();
+  await expect.poll(async () => (await relief(page))!.entities.filter((e) => e.locked).length).toBe(2);
+  await expect(panel.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  await page.evaluate(() => (window as unknown as W).__charmStudio.docStore.undo());
+  await expect.poll(async () => (await relief(page))!.entities.some((e) => e.locked)).toBe(false);
+  await expect(panel.getByRole('button', { name: 'Apply', exact: true })).toBeEnabled();
+
+  // The panel with a draft, selection and contact table meets WCAG 2.1 A/AA (axe rules).
+  const a11y = await new AxeBuilder({ page }).include('[data-testid="relief-panel"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+});
+
+// Current engine limits (docs/claude/REVIEW_RELIEF_ENGINE.md R1, R2b): the editor must surface them as
+// geometry issues on the right feature instead of a solid. Update these when the engine resolves them.
+for (const [scene, message] of [['overlap', /Overlapping or nested/], ['frame', /Draft conflicts/]] as const) {
+  test(`surfaces the engine's ${scene} limitation as a geometry issue`, async ({ page }) => {
+    await upload(page, scene);
+    await page.getByTestId('relief-convert').click();
+    await expect.poll(async () => (await relief(page))?.entities.length).toBe(scene === 'frame' ? 3 : 3);
+    const panel = page.getByTestId('relief-panel');
+    await expect(panel.getByRole('alert')).toContainText(message, { timeout: 60_000 });
+    await expect(panel.locator('.relief-contacts')).toHaveCount(0);
+  });
+}
