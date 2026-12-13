@@ -2,6 +2,8 @@
 
 ## 2026-12-13 · Pending V6 research branch
 
+[Print orientation comparison](research/v6/cone-print.png) from cone_print.py measured 214.84 mm² nominal socket-down contact and no planar contact sideways. Section checks confirm 18.95 mm upright height, 9 mm maximum roof width and 1.55 mm flange step. No slicing or physical validation.
+
 [Cone audit](research/v6/cone-audit.json) from conical.py passed both solid checks, wide-axis sections at root, middle and top (5.6, 7.0, 8.4 mm), seven insertion heights and nine angular positions. A 0.05 mm axial lift caused interference at all four intended indices. No angular lock, physical or slicing verification. Self-review only.
 
 At 2.50 mm depth, OCCT planar sections confirmed 4.00 backing, 2.50 flush boss and 1.50 web. A 2.51 depth trial was rejected. Both solids and sampled path checks passed. Nominal predicted bridge stress 25.46 MPa exceeds the 25 MPa screening target. See the updated [audit](research/v6/soft-audit.json). Slicing and physical testing remain open.
