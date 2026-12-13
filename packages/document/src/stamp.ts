@@ -3,7 +3,7 @@
  * it, and a detachable handle. Every default comes from @charm-studio/defaults; every value here is
  * user-editable and validated (nothing is changed silently).
  */
-import { charm, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
+import { charm, cutterDefaults, cutterRevision, type CutterStandard, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
 import { validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import { defaultBackingSettings, validateBackingSettings, validateTextSpec, type BackingSettings, type TextSpec } from './text';
 
@@ -56,7 +56,7 @@ export interface StampSettings {
 }
 
 export interface CutterSettings {
-  standard: ManufacturingStandard;
+  standard: CutterStandard;
   clearanceMm: number;
   heightMm: number;
   baseWallMm: number;
@@ -109,8 +109,8 @@ export function defaultStampSettings(mode: StampMode = 'deboss', standard: Manuf
   };
 }
 
-export function defaultCutterSettings(standard: ManufacturingStandard = charm.revision): CutterSettings {
-  const c = standard === 'legacy' ? legacyCutterDefaults : charm.cutter;
+export function defaultCutterSettings(standard: CutterStandard = cutterRevision): CutterSettings {
+  const c = standard === 'legacy' ? legacyCutterDefaults : standard === charm.revision ? charm.cutter : cutterDefaults;
   return {
     standard,
     clearanceMm: c.clearancePerSideMm,
@@ -193,7 +193,7 @@ export function validateStampSettings(s: unknown): string | null {
 
 export function validateCutterSettings(s: unknown): string | null {
   if (typeof s !== 'object' || s === null) return 'Cutter settings are missing';
-  if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision)) return 'Unknown manufacturing standard';
+  if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision && s.standard !== cutterRevision)) return 'Unknown manufacturing standard';
   const v = s as Record<string, number>;
   const err = first(
     range('Clearance', v.clearanceMm, 0, 20),

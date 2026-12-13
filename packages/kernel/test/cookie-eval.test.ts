@@ -22,7 +22,7 @@ it('eval cookie set', async () => {
       expect(r.mesh!.indices.length).toBeGreaterThan(0);
     }
     expect(stamp!.bounds!.max[2] - stamp!.bounds!.min[2]).toBeCloseTo(g > 1 ? 4 + g / 10 + 3 : 7, 6);
-    expect(cutter!.bounds!.max[2] - cutter!.bounds!.min[2]).toBeCloseTo(g > 1 ? 20 + g : 15, 6);
+    expect(cutter!.bounds!.max[2] - cutter!.bounds!.min[2]).toBeCloseTo(g > 1 ? 20 + g : 17, 6);
     expect(cutter!.info!.clearanceMm).toBeGreaterThanOrEqual(0.35);
     expect(handle!.bounds!.min[2]).toBeCloseTo(0, 6);
   }

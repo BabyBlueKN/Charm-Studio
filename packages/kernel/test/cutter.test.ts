@@ -56,7 +56,7 @@ describe('silhouette cutter', () => {
     expect(valid(buildPolySolid(faces))).toBe(true);
     expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(0.35);
     expect(r.clearanceMeasuredMm).toBeLessThan(0.36);
-    for (const [z, run] of [[1, 6], [3.25, 4], [4.001, 2], [9.5, (2 + edge) / 2], [14.999, edge]] as const)
+    for (const [z, run] of [[1, 6], [3.25, 4], [4.001, 2], [10.5, (2 + edge) / 2], [16.999, edge]] as const)
       expect(Math.abs(xAt(faces, z) - 20.355 - run)).toBeLessThan(0.01);
   });
 
@@ -68,7 +68,7 @@ describe('silhouette cutter', () => {
     try {
       expect(valid(solid)).toBe(true);
       expect(Math.abs(r.sizeMm.width - 51.9)).toBeLessThanOrEqual(0.01);
-      for (const [z, run] of [[1, 5.5], [3.25, 3.75], [4.001, 2], [9.5, 1.375], [14.999, 0.75]] as const)
+      for (const [z, run] of [[1, 5.5], [3.25, 3.75], [4.001, 2], [10.5, 1.25], [16.999, 0.5]] as const)
         expect(Math.abs(xAt(faces, z) - 20.455 - run)).toBeLessThan(0.01);
       expect(faces.some(({ outer }) => outer.length === 3 && outer.every((p) => p[2] === outer[0]![2]))).toBe(false);
     } finally { solid.delete(); }

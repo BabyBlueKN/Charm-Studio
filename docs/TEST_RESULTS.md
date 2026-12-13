@@ -3,6 +3,10 @@
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
+## R23.5 reference checks (2026-12-12)
+
+Self-review of the [V5 reference meshes](../reference/charm-cookie-cutter/R23.5/mesh_audit.json) found one closed body per file, consistent winding and zero self-intersecting faces. The local A1 Generic PETG coupon slice used a 0.4 mm nozzle with supports off. Estimated time was 30 min 58 s. Bridge paths remain at the socket peak and recess ceiling. Independent review, hardware fit, bond strength and physical printing remain open. This reference update does not change the application generator.
+
 ## 1.1.8: area edits after outline detection (2026-12-11)
 
 Owner request: exclude or include areas of a PNG after outline detection. Self-review only; no independent review yet.
@@ -780,3 +784,44 @@ python -I tools/validate/test_catalog.py passed with synthetic absent, malformed
 
 Production build, typecheck, lint and 456 Vitest checks passed. Edge and the local stdio harness passed selection sharing, draft review, Apply and Undo in 10.35 s with `node tools/test-charm-mcp.mjs --browser`. Live Claude and Codex sessions were not exercised.
 
+## 2026-12-12 • R23.5 Handle V5.1 and flat lip reference review
+
+Local mesh review using the V5 blank and the reference DuoLock lever. The revised handle was one closed volume with a 4.00 × 4.00 mm projected opening. Five cutter variants showed two isolated seats per cutter. The difference in material area between sections at Z0.001 and Z0.501 was 27.034 mm² per cutter, consistent with two Ø4.15 mm polygonal recesses. Both seats had a floor. Dimple center paths sampled every 0.25° crossed the full-height face on all ten sites. Nominal tip lift was 0.35 mm. This review used project-specific geometry outside the application. The application generator, physical force, wear, printer validation and slicing were not qualified by this review.
+
+## 2026-12-12 • 17 mm cutter profile
+
+Five local review meshes outside the application had Z bounds 0 to 17 mm, one closed volume per cutter, unchanged top bore and no stamp passage overlap. A two-section taper initially produced extra coplanar triangles at concave transitions. Intermediate normal offsets and trimming the extended taper at Z17 removed these patches. Sampling the outer cutting perimeter at intervals up to 0.025 mm gave distances of 0.4993–0.5000 mm to the bore. Mid-height wall checks at Z10.50 measured 1.2498–1.2500 mm at the Y extents. Slicing, print tests and application generator migration were outside this review.
+
+## 2026-12-12 • A1 PETG cutter height ranges
+
+Bambu Studio 02.09.01.70, A1 0.4 mm, 0.16mm Optimal, Generic PETG at 255°C and Textured PEI at 80°C, 8 mm³/s, Arachne, three walls, solid fill. Separate single-coupon slices with the same placement, 60 mm circular bore, 17 mm tall and 0.50 mm edge. Times below are slicer estimates including startup.
+
+| Coupon | Former | Section 4.1 |
+|---|---:|---:|
+| Plain ring | 47m 19s | 39m 14s |
+| Ring with two representative ears and seats | 50m 09s | 41m 16s |
+
+The second coupon changed from 106 to 91 layers and 9.56 to 9.43 g. Estimated model-only time changed from 43m 18s to 34m 25s. Both embedded G-code MD5 values matched. Candidate G-code had the specified layer sequence, bridge at Z0.75 and a final wall at Z17 with 0.50572 mm reported width. Sampled exterior feeds were 65 mm/s at Z6, 30 at Z12.12 and 20 at Z17. Peak calculated extrusion demand on the candidate coupon was 7.986 mm³/s. These coupons did not include handles or production artwork. Full plate timing, native round trip, physical finish, wear and fit remain unverified.
+
+## 2026-12-12 • Regional infill trials and through-hole coupons (sparse settings superseded)
+
+Bambu Studio 02.09.01.70 slicer estimates include startup. These are comparison fixtures. No physical print, full order, native GUI round trip or application migration was tested.
+
+- Five local review meshes had ten clear parking holes. Minimum face ligament 1.423 mm. No parked or locked body overlap above 0.000001 mm³. Each cutter measured 17 mm with edge 0.4993–0.5000 mm.
+- A1 PETG 60 mm circular cutter coupon with two through-hole pads. Existing solid process 9.33 g and 41m12s. Three bottom and top shells plus 40% cubic below Z10 with two solid ear modifiers 8.52 g and 39m39s. At 30% the result was 8.38 g and 39m12s. The trial model retained 91 layers and its full edge loop. Clip and ear strength are unqualified.
+- Sideways V5.1 fixture at 100% took 26m54s and 1.52 g. At 40% it took 26m49s and 1.44 g. Retain solid.
+- Two synthetic 60 mm X2D stamps with tapered recess, Ø6 boss, simplified rail pockets, thin rings and dots. Solid control and candidate both had three bottom layers. Solid 26.45 g Basic plus 1.48 g Tough+ in 81m01s. Trial 40% rectilinear core with six local modifiers, solid cap and 55 mm/s first infill and cap bridge targets used 20.73 g plus 1.48 g in 84m55s. Bridging adds time. The mixed-nozzle validator and G-code MD5 passed. Ironing was confined to Z4. Each used 28 physical relief layers, 71498 extrusion moves and the same relief mass. Eight XY endpoints differed at Z5, so this is not an exact toolpath match. Test full artwork, printed texture and fit before release.
+
+## 2026-12-12 • Time-priority decision at 100% infill
+
+Bambu Studio 02.09.01.70 coupon estimates including startup. No physical print. Use the current ranges in sections 4.1 and 5. Historical sparse trials are comparisons only.
+
+- A1, one circular through-hole coupon and one solid V5.1 handle inside the ring. Former solid recipe 59m45s. Aligned handle layers with original solid cutter 48m17s. With aligned layers, 20% cutter core and reinforced ears 45m40s. Selected solid 0.56 mm interior fill 47m08s. A 0.60 mm trial saved only four additional seconds. The 0.56 mm choice preserves a narrower width and matches the AUX fill target. The nominal last edge loop was about 190 mm long. Actual designs require sufficient separation for travel.
+- X2D, two synthetic ring and dot stamps. Original solid 81m01s. Solid with faster initial fill 79m08s. Sparse 20% variant 81m57s. Solid 0.56 mm internal paths with Z2.00 boundary took 75m06s but exceeded 2 mm³/s calculated MAIN demand. Selected 58 mm/s middle relief limit took 77m08s. Peak commanded volume averaged over continuous paths of at least 1 mm measured 1.893 mm³/s or less on MAIN, 20.605 on AUX and 7.616 on A1. A 74m33s trial missed the exact Z2 boundary. The chosen mixed job passed the utility validator and checksum. One change, 18 AUX and 28 MAIN physical layers, Z4 ironing only. The same 71498 XY extrusion moves by count as the original, with eight different endpoints at Z5. Check full design transfer independently.
+- No full order estimate or strength claim. Confirm effective flow, seams, all interface dimensions and top coverage in each approved job. Instantaneous flow inferred from rounded sub-0.1 mm moves can exceed nominal values. Verify using path lengths, speeds, extrusion precision and machine limits before release.
+
+## 2026-12-13 · R23.5 cutter wall and MCP review
+
+Typecheck, lint, build and 457 Vitest checks passed in the shared checkout (Vitest 106.40 s). Edge passed four cookie workflows in 41.5 s, including the 17 mm height and 0.50 mm slider, a custom cutter, import and height editing. Two production assistant tests passed with intercepted provider replies in 23.8 s. The stdio harness and Edge passed review, Apply and Undo in 10.84 s. Verified the preview launcher status and client configuration output. Live third-party clients were not tested.
+
+The crown benchmark built a valid OCCT solid in 4.80 s with volume 10906.955 mm³. An independent GEOS check initially found 0.016728 mm section error at Z13.75. Refining the new profile reduced that error to 0.002161 mm. All 12 STL sections passed at 0.01 mm tolerance, with 0.352967 mm minimum clearance and maximum section error 0.006716 mm. Self-review only. Native profile audit, round trip, slicing and physical qualification for this cutter were not run.

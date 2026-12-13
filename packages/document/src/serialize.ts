@@ -168,6 +168,8 @@ export const migrations: Record<number, Migration> = {
     }
     return { ...raw, schemaVersion: 9 };
   },
+  // R23.5 adds a cutter profile. Existing parts already carry explicit settings.
+  9: (raw) => ({ ...raw, schemaVersion: 10 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

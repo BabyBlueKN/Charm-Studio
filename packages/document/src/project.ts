@@ -9,7 +9,7 @@ import type { NodeId, PrimitiveKind, PrimitiveNode, Project, SceneNode } from '.
  * 2: adds the 'profile' node kind (imported outlines). 3: adds 'stamp', 'cutter' and 'handle'.
  * 4: text nodes and stamp backing shapes. 5: printer, filaments and plates (`printing`).
  */
-export const CURRENT_SCHEMA_VERSION = 9;
+export const CURRENT_SCHEMA_VERSION = 10;
 
 export const PALETTE = ['#4f8cff', '#f2994a', '#27ae60', '#eb5757', '#9b51e0', '#2d9cdb', '#f2c94c', '#6fcf97'];
 export const HOLE_COLOR = '#8a94a6';

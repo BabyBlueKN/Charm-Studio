@@ -3,7 +3,7 @@
  * object's own frame (Z = 0 on the build plate). Derived from the document's settings, never from
  * fixed heights, so they follow every change of backing, detail, engraving, cutter or handle size.
  */
-import { printOptDefaults } from '@charm-studio/defaults';
+import { cutterRevision, printOptDefaults } from '@charm-studio/defaults';
 import type { Project, SceneNode } from '@charm-studio/document';
 
 export type FeatureKind =
@@ -135,7 +135,8 @@ export function featuresOf(project: Project, node: SceneNode, heightMm: number):
       const run = Math.max(0, c.heightMm - c.lipHeightMm);
       const taper = c.baseWallMm - c.cuttingEdgeMm;
       // Wall thickness falls linearly from the main wall at the lip height to the cutting edge at the top.
-      const blade = taper > EPS ? Math.min(run, (run * printOptDefaults.bladeMarginMm) / taper) : run;
+      const thicknessZone = taper > EPS ? (run * printOptDefaults.bladeMarginMm) / taper : run;
+      const blade = Math.min(run, c.standard === cutterRevision ? printOptDefaults.cutterPrecisionHeightMm : thicknessZone);
       return {
         ...base,
         role: 'cutter',

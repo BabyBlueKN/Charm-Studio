@@ -1,6 +1,6 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
 import { useState } from 'react';
-import { charm, type ManufacturingStandard } from '@charm-studio/defaults';
+import { charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
 import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } from '@charm-studio/document';
 import { cutterProfile } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
@@ -34,7 +34,8 @@ function StandardSelector({ n, locked }: { n: StampNode | CutterNode | HandleNod
   const [message, setMessage] = useState('');
   const current = n.settings.standard;
   const target: ManufacturingStandard = current === 'legacy' ? charm.revision : 'legacy';
-  const cutter = defaultCutterSettings(target);
+  const cutter = defaultCutterSettings(current === cutterRevision ? 'legacy' : cutterRevision);
+  const targetLabel = n.kind === 'cutter' ? cutter.standard : target;
   const handle = defaultHandleSettings(target);
   const stamp = defaultStampSettings('deboss', target);
   const changes = n.kind === 'stamp' ? {
@@ -52,11 +53,11 @@ function StandardSelector({ n, locked }: { n: StampNode | CutterNode | HandleNod
   return <details>
     <summary>Part standard · {current}</summary>
     <p className="hint">Replace this {n.kind === 'stamp' ? 'recess and minimum backing limit' : n.kind} only. Check mating parts separately. Dimensions in mm, angles in degrees.</p>
-    <table className="plan-table"><thead><tr><th>Setting</th><th>Now</th><th>{target}</th></tr></thead>
+    <table className="plan-table"><thead><tr><th>Setting</th><th>Now</th><th>{targetLabel}</th></tr></thead>
       <tbody>{diffRows(n.settings, changes)}</tbody>
     </table>
     {n.kind !== 'cutter' && <p className="hint">R23.3-P1 adds a pin tip chamfer and a grip through-hole to the fin. Fit trials required.</p>}
-    <button type="button" className="btn" disabled={locked} onClick={apply}>Apply {target} to this part</button>
+    <button type="button" className="btn" disabled={locked} onClick={apply}>Apply {targetLabel} to this part</button>
     {message && <p role="alert">{message}</p>}
   </details>;
 }

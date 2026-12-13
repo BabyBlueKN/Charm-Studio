@@ -4,7 +4,11 @@ Read this file fully before changing anything. It preserves the non-negotiable r
 Full spec: `docs/SPEC_ORIGINAL.md` (verbatim, never edit). Numbered requirements: `docs/REQUIREMENTS.md`.
 
 ## Shared Charm manufacturing standard (effective 2026-12-12)
-For any cookie-cutter, stamp, handle, DuoLock, printer-profile or 3MF task, first read [reference/charm-cookie-cutter/CURRENT_STANDARD.md](reference/charm-cookie-cutter/CURRENT_STANDARD.md) and both linked R23.3-P1 + Handle V3 standards in full. This is the current owner-approved manufacturing authority for Claude and Codex. The legacy geometry and priority printer rows below and older docs/code may conflict; use the new standard as the target and migrate defaults/tests explicitly rather than silently changing saved projects. P1 requires complete native printer-specific profiles and actual slicing validation; unverified exports must be geometry-only with documented settings. Read the reference package status before assuming binary CAD/3MF files exist. Do not claim physical qualification or print readiness without evidence.
+For any cookie-cutter, stamp, handle, DuoLock, printer-profile or 3MF task, first read [reference/charm-cookie-cutter/CURRENT_STANDARD.md](reference/charm-cookie-cutter/CURRENT_STANDARD.md) and the linked R23.5 + Handle V5.1 standard and P1 release gates in full. This is the current owner-approved manufacturing authority for Claude and Codex. The legacy geometry and priority printer rows below and older docs/code may conflict; use the new standard as the target and migrate defaults/tests explicitly rather than silently changing saved projects. P1 requires complete native printer-specific profiles and actual slicing validation; unverified exports must be geometry-only with documented settings. Read the reference package status before assuming binary CAD/3MF files exist. Do not claim physical qualification or print readiness without evidence.
+
+## Standard changes must ship in the program
+
+Everyone changing a manufacturing standard, including Claude and Codex, must implement the affected behavior in the same pull request. Update the active reference, packages/defaults, creation workflows, inspector, kernel and export logic as applicable. Preserve saved dimensions through versioned migrations. Test the normal new-project workflow against the revised values, verify generated geometry and record evidence and open gates in docs/TEST_RESULTS.md and docs/CHARM_TRACE.md. Keep unimplemented proposals marked pending until the program and tests agree. Check the merged default branch before declaring the update delivered.
 
 ## What this is
 A professional, local-first, web-based CAD application for FDM 3D printing, with first-class Cookie Cutter Studio, Text & Stamp Studio, and Bambu Studio-compatible 3MF export. Production-quality, long-term. Not a prototype, not an STL toy.
@@ -58,4 +62,4 @@ Mandatory functionality implemented · automated tests pass · geometry validati
 
 ## Charm P1 workflow
 
-Consult docs/CHARM_TRACE.md for implemented scope. Schema 9 tags each part. Keep legacy saved geometry stable and preserve geometry-only export until native gates pass.
+Consult docs/CHARM_TRACE.md for implemented scope. Schema 10 tags each part. Keep legacy saved geometry stable and preserve geometry-only export until native gates pass.

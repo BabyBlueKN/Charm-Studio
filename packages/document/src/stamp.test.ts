@@ -13,7 +13,7 @@ describe('cookie set nodes', () => {
     expect(st.kind === 'stamp' && st.settings).toMatchObject({ mode: 'deboss', backingMm: 4, detailMm: 3, draftDeg: 5, filletMm: 0.6, backingClearanceMm: 2, mirror: true });
     expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 15, lengthMm: 15, depthMm: 2, marginMm: 2, manual: null });
     expect(cu.kind === 'cutter' && cu.stampId).toBe(ids.stampId);
-    expect(cu.kind === 'cutter' && cu.settings).toMatchObject({ clearanceMm: cutterDefaults.clearancePerSideMm, standard: 'R23.3-P1', heightMm: 15, baseWallMm: 2, cuttingEdgeMm: 0.75, lipExtensionMm: 4, lipHeightMm: 4 });
+    expect(cu.kind === 'cutter' && cu.settings).toMatchObject({ clearanceMm: cutterDefaults.clearancePerSideMm, standard: 'R23.5', heightMm: 17, baseWallMm: 2, cuttingEdgeMm: 0.5, lipExtensionMm: 4, lipHeightMm: 4 });
     expect(ha.kind === 'handle' && ha.settings).toMatchObject({ style: 'fin', baseWidthMm: handleDefaults.base.widthMm, baseLengthMm: handleDefaults.base.lengthMm, baseThicknessMm: handleDefaults.base.thicknessMm });
     expect(new Set([st.name, cu.name, ha.name]).size).toBe(3);
     // Side by side, not overlapping: cutter to the right, handle to the left.
@@ -89,6 +89,17 @@ describe('cookie set nodes', () => {
     expect(ps.settings.recess).toMatchObject({ widthMm: 15.5, lengthMm: 15.5, depthMm: 1.6, straightMm: 1.6, chamferDeg: 0, pin: { enabled: false } });
     expect(ph.settings).toMatchObject({ style: 'knob', baseWidthMm: 15, baseLengthMm: 15, baseThicknessMm: 1.5, baseStraightMm: 1.5, baseChamferDeg: 0, pinHole: { enabled: false } });
     expect(ph.settings.stemDiameterMm).toBe(10);
+  });
+
+  it('keeps schema 9 P1 cutter dimensions when opened alongside a new cutter', () => {
+    const store = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(store, { name: 'P1', artwork: art(), standard: 'R23.3-P1' });
+    const raw = JSON.parse(serializeProject(store.project));
+    raw.schemaVersion = raw.project.schemaVersion = 9;
+    const loaded = new DocumentStore(parseProject(JSON.stringify(raw)));
+    const next = commands.addCookieSet(loaded, { name: 'New', artwork: art() });
+    expect(loaded.project.nodes[ids.cutterId!]).toMatchObject({ settings: { standard: 'R23.3-P1', heightMm: 15, cuttingEdgeMm: 0.75 } });
+    expect(loaded.project.nodes[next.cutterId!]).toMatchObject({ settings: { standard: 'R23.5', heightMm: 17, cuttingEdgeMm: 0.5 } });
   });
 
   it('retains schema 8 custom settings without opting into new geometry', () => {

@@ -1,15 +1,38 @@
 # Current Charm cookie-cutter manufacturing standard
 
-**R23.3-P1 + Handle V3 (straight recess / friction fit)** — owner approved 2026-12-12.
+**R23.5 with Handle V5.1 and the flat DuoLock lip** is the current manufacturing target. Read both documents before design and export.
 
-Read these two files in full before designing, modeling, changing manufacturing defaults or exporting a cookie cutter/stamp:
-- [Master image-to-print execution prompt](R23.3-P1/Charm_R23_3_P1_Handle_V3_Codex_Master_Prompt.md)
-- [Mandatory verified printer-profile and 3MF release gate](R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md)
+- [R23.5 manufacturing instructions](R23.5/STANDARD.md)
+- [P1 printer-profile and 3MF release gates](R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md)
 
-Precedence: explicit current job requirements > these current standards (P1 for printer profiles, V3 for handle, R23.3 for DuoLock, R23.1 slim cutter as inherited) > archived reference files. Older geometry rows in AGENTS.md, docs/GEOMETRY_SPECIFICATIONS.md and existing code defaults describe legacy implementation state when they conflict; do not treat them as current manufacturing requirements. Migrate packages/defaults, schema and regression tests explicitly when implementing changes, never silently mutate existing saved projects. Preserve application architecture, security, licenses, and testing requirements.
+Explicit owner job instructions take priority. Apply R23.5 for geometry, approval, plate assignment and slicing, and retain P1 verification requirements. The historical V3 master prompt and older archived targets are superseded. Migrate application defaults, schema and regression tests explicitly. Preserve saved projects.
 
-## Reference package status
-**Imported and verified on 2026-12-12.** The two linked standards remain unchanged and take precedence over the archived README, prompts, models and presets. The importer retained the [original nested archive](R23.3-P1/Charm_Cookie_Cutter_Standard_R23_3_Reference_Kit.zip) and verified all 157 extracted files under [R23.3-P1](R23.3-P1/), including the original [Reference hierarchy](R23.3-P1/Reference/).
+Maintain future standard and specification revisions in the private [Charm-Studio repository](https://github.com/BabyBlueKN/Charm-Studio) and update this index when the active revision changes. Apply every revision to the program and its regression tests in the same pull request as required by AGENTS.md. See [implementation status](../../docs/CHARM_TRACE.md).
+
+## Cutter profile • 12 December 2026
+
+Use the 17.00 mm overall cutter height and 0.50 mm cutting edge from section 2 of R23.5 on all new jobs. Retain the straight bore, 2.00 mm lower wall and existing lip geometry. Older cutter dimensions and plate examples are superseded.
+
+## Print time and infill
+
+Use **100% infill on every part**. Optimize total plate time with the section 4.1 cutter and handle schedules and section 5 stamp backing ranges. Preserve surface finish, fit and precision. Sparse trial settings in test records are historical comparisons.
+
+## A1 cutter printing
+
+Apply the [section 4.1 cutter recipe](R23.5/STANDARD.md#41-a1-cutter-printing--17-mm-profile) to 17 mm cutters only. The final 5 mm uses finer layers and slower walls. Use the separate sideways handle schedule and retain P1 checks.
+
+## DuoLock lip revision
+
+Use the [Ø4.15 parking through-holes](R23.5/DuoLock_through.png) in section 3. Blind seats and swept channels are superseded.
+
+## Handle V5.1 reference
+
+Use the [V5.1 through-hole detail](R23.5/Handle_V5_1.png) and section 2 of the current standard. The V5 mesh below supplies the uncut body only. Apply the new bore before review. V5 and V5.1 share the same stamp mount.
+
+Inspect the [drawing](R23.5/Handle_V5_Smooth.png), [sideways handle](R23.5/Handle_V5.stl), [6 mm boss coupon](R23.5/Boss_6mm_coupon.stl) and [mesh audit](R23.5/mesh_audit.json). The meshes are comparison fixtures in millimeters. Use the dimensional standard for exact CAD. Pre-V5 handles and stamp recesses are incompatible. Verify fit and retention on printed parts before production.
+
+## Historical R23.3-P1 import
+**Imported and verified on 2026-12-12.** The importer retained the [original nested archive](R23.3-P1/Charm_Cookie_Cutter_Standard_R23_3_Reference_Kit.zip) and verified all 157 extracted files under [R23.3-P1](R23.3-P1/), including the original [Reference hierarchy](R23.3-P1/Reference/).
 
 | Source | Verified SHA-256 |
 |---|---|
@@ -18,7 +41,7 @@ Precedence: explicit current job requirements > these current standards (P1 for 
 
 Import checks passed for all 37 STL meshes (Trimesh volume checks), 15 3MF packages (ZIP integrity, model XML and triangle indices across 105 meshes), and both embedded G-code MD5 checksums. All 51 extracted preset files matched the corresponding project metadata byte for byte. JSON and XML parsed, including 10 JSON validation reports. All eight Python sources compiled without execution. All nine OpenSCAD sources passed delimiter checks only. They were not rendered.
 
-**Release gates remain open.** The archive contains historical examples and R23.3 coupons. A fully integrated R23.3 cutter and stamp with Handle V3 and a verified native A1 profile remain outstanding. P1 profile audit, native round trip, slicing and physical qualification were **NOT RUN** for this import. Use installed native profiles and the linked release gates. Never send archived jobs to a printer without authorization.
+**Release gates remain open.** The archive contains historical examples and R23.3 coupons. P1 profile audit, native round trip, slicing and physical qualification were **NOT RUN** for this import. Use installed native profiles and the linked release gates. Never send archived jobs to a printer without authorization.
 
 Both Claude and Codex must read this page and the linked standards on every relevant job. Keep the same source of truth; do not duplicate conflicting specifications into separate agent files.
 
@@ -29,4 +52,4 @@ From the repository root, run:
 python tools/import_charm_reference_kit.py "$env:USERPROFILE\Downloads\Charm_R23_3_P1_Codex_Starter_Kit.zip"
 ```
 
-The importer checks both SHA-256 hashes, restores missing files and refuses to overwrite differing existing files. It leaves the two linked engineering standards unchanged.
+The importer checks both SHA-256 hashes, restores missing files and refuses to overwrite differing existing files. It only restores the historical reference package.

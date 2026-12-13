@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from 'react';
 import { Cookie, ImagePlus, Shapes, Stamp, Type, X } from 'lucide-react';
-import { cutterDefaults, studioDefaults } from '@charm-studio/defaults';
+import { cutterDefaults, cutterRevision, studioDefaults } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, difference, draftProfile, offset, type CookieShape, type Region } from '@charm-studio/contours';
 import { commands, defaultStampSettings } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
@@ -156,16 +156,16 @@ export function CookieStudio() {
                 </label>
               </fieldset>
               <fieldset className="section">
-                <legend>Cutter</legend>
+                <legend>Cutter · {cutterRevision} profile</legend>
                 <label className="slider">
                   <span>Height <b>{fmt(height)} mm</b></span>
                   <input type="range" min={studioDefaults.cutterHeightRangeMm[0]} max={studioDefaults.cutterHeightRangeMm[1]} step={1} value={height} onChange={(e) => setHeight(Number(e.target.value))} data-testid="studio-height" />
-                  <small>The cutter has to be taller than the rolled dough. 15 mm suits dough up to about 8 mm; {fmt(cutterDefaults.heightMm)} mm leaves room to press.</small>
+                  <small>Choose a height above the rolled dough thickness.</small>
                 </label>
                 <label className="slider">
                   <span>Cutting edge <b>{fmt(edge)} mm</b></span>
                   <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.05} value={edge} onChange={(e) => setEdge(Number(e.target.value))} data-testid="studio-edge" />
-                  <small>Thinner cuts more cleanly but is weaker. With a 0.4 mm nozzle, 0.8 mm is two lines; the 0.2 mm nozzle prints 0.6 mm.</small>
+                  <small>Check edge continuity in the slicer and test strength on a sample.</small>
                 </label>
               </fieldset>
               <fieldset className="section">

@@ -14,7 +14,7 @@
  * therefore the edge contour closed (rounded) by that travel: in tight inside corners the blade
  * top is thicker than the cutting edge. The inner cutting wall is never changed.
  */
-import { cutterDefaults } from '@charm-studio/defaults';
+import { cutterDefaults, cutterRevision, cutterTaperToleranceMm } from '@charm-studio/defaults';
 import { bounds, difference, intersection, offset, regionArea, simplify, union } from './clip';
 import { slopingRim } from './rim';
 import { boundaryGrid, draftProfile, draftRegion } from './draft';
@@ -22,7 +22,7 @@ import type { P3, PolyFace } from './stamp';
 import type { Issue, Region, Ring } from './types';
 
 export interface CutterParams {
-  standard?: import('@charm-studio/defaults').ManufacturingStandard;
+  standard?: import('@charm-studio/defaults').CutterStandard;
   clearanceMm: number;
   heightMm: number;
   baseWallMm: number;
@@ -70,7 +70,7 @@ export function cutterProfile(p: CutterParams) {
   const rise = p.heightMm - p.lipHeightMm;
   const run = p.baseWallMm - p.cuttingEdgeMm;
   const h = p.heightMm - p.lipFlangeMm;
-  if (p.standard === 'R23.3-P1') return [
+  if (p.standard === 'R23.3-P1' || p.standard === cutterRevision) return [
     { z: h, s: 0 }, { z: h - rise, s: run }, { z: 0, s: run + p.lipExtensionMm },
   ];
   return draftProfile(h, Math.atan2(run, rise) * 180 / Math.PI, p.lipFilletMm, p.arcTolMm ?? 0.01);
@@ -81,7 +81,8 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
   const issues = cutterValidate(p);
   if (issues.length) throw new Error(issues.map((i) => i.message).join(' '));
   const H = p.heightMm, zf = p.lipFlangeMm;
-  const slim = p.standard === 'R23.3-P1';
+  const slim = p.standard === 'R23.3-P1' || p.standard === cutterRevision;
+  const taperTolerance = p.standard === cutterRevision ? cutterTaperToleranceMm : undefined;
   const levels = cutterProfile(p);
   const sBase = levels[slim ? 1 : levels.length - 1]!.s;
   const lipWidth = p.baseWallMm + p.lipExtensionMm;
@@ -106,7 +107,7 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
     return union(rs.map((g) => ({ outer: g.outer, holes: [] })), []);
   };
   const inner = solid(simplify(offset(outline, p.clearanceMm + 2 * sag + eps, sag), eps));
-  const edge = solid(simplify(offset(inner, p.cuttingEdgeMm, 0.005), eps));
+  const edge = solid(simplify(offset(inner, p.cuttingEdgeMm, taperTolerance ?? 0.005), eps));
   // Closing by the outward travel: offsets up to that travel then never self-intersect.
   const R = sBase + 1e-3;
   const outer = slim ? edge : solid(simplify(offset(offset(edge, R, 0.005), -R, 0.005), eps));
@@ -126,7 +127,7 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
       `Two parts of the outline are too close for separate cutting blades and too far apart for one shared blade. Move them about ${BLADE_GAP_MM} mm closer together or further apart, or join them in the design.`,
     );
   const bore = slim ? boundaryGrid(inner, p.baseWallMm) : undefined;
-  const walls = slim && sBase > 0 ? solid(simplify(offset(inner, p.baseWallMm, 0.005), eps)) : [];
+  const walls = slim && sBase > 0 ? solid(simplify(offset(inner, p.baseWallMm, taperTolerance ?? 0.005), eps)) : [];
   const bladeZ = slim ? p.lipHeightMm : zf;
   const solids = lip.map((L) => {
     const group = pieces.filter((x) => x.L === L);
@@ -138,7 +139,7 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
         null, { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: 0.05 });
       const base = walls.find((w) => contains(w.outer, O.outer[0]!));
       if (!base || blades.some((other) => other.O !== O && contains(base.outer, other.O.outer[0]!))) throw tooClose();
-      return { base, walls: slopingRim(base.outer, [O.outer], 0, H - bladeZ, bore!, p.baseWallMm, p.cuttingEdgeMm).map((f) => f.outer) };
+      return { base, walls: slopingRim(base.outer, [O.outer], 0, H - bladeZ, bore!, p.baseWallMm, p.cuttingEdgeMm, taperTolerance).map((f) => f.outer) };
     });
     const bases = drafted.map((d) => [{ outer: d.base.outer, holes: [] }]);
     for (let a = 0; a < bases.length; a++)

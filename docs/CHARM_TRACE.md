@@ -1,5 +1,11 @@
 # Charm assignment delivery order and traceability
 
+## R23.5 implementation status
+
+New cutters use the R23.5 wall profile, 17 mm height, 0.50 mm edge and 0.35 mm bore clearance per side. Schema 10 preserves earlier cutter profiles and explicit dimensions. The inspector previews changes before adopting the current cutter profile.
+
+Handle V5.1, integrated DuoLock mounts and parking holes, and native three-plate process schedules remain pending. Stamps and handles retain their R23.3-P1 implementation. The cutter profile label refers to the wall section only. Geometry-only export remains in effect.
+
 Each row depends on the preceding validated operations. Independent diagnostics can run earlier.
 The baseline is main 5066966 including 1.1.8 area editing and the imported kit.
 Historical phase evidence is in TEST_RESULTS.md. It does not qualify P1.

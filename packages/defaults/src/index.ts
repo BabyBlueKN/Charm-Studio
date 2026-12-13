@@ -78,7 +78,7 @@ export const studioDefaults = {
   borderInsetMm: 4.0,
   borderWidthMm: 1.2,
   cutterHeightRangeMm: [12, 30] as const,
-  cuttingEdgeRangeMm: [0.6, 1.6] as const,
+  cuttingEdgeRangeMm: [0.5, 1.6] as const,
 } as const;
 
 export const stampDefaults = {
@@ -163,10 +163,14 @@ export const legacyCutterDefaults = {
   minBladeGapMm: 0.5,
 } as const;
 
-export const cutterDefaults = {
+export const p1CutterDefaults = {
   clearancePerSideMm: 0.35, heightMm: 15, baseWallMm: 2, cuttingEdgeMm: 0.75,
   lipExtensionMm: 4, lipHeightMm: 4, lipFlangeMm: 2.5, lipFilletMm: 0, minBladeGapMm: 0.5,
 } as const;
+
+export const cutterRevision = 'R23.5';
+export const cutterTaperToleranceMm = 0.002;
+export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm: 0.5 } as const;
 
 export const charmProcessTargets = {
   common: { infillPercent: 100, supports: false, wallGenerator: 'Arachne', xyCompensationMm: 0 },
@@ -191,9 +195,10 @@ export const charm = {
   },
   gripHoleMm: 3,
   socketTrialsMm: [2.2, 2.25, 2.3],
-  cutter: cutterDefaults,
+  cutter: p1CutterDefaults,
 } as const;
 export type ManufacturingStandard = typeof charm.revision | 'legacy';
+export type CutterStandard = ManufacturingStandard | typeof cutterRevision;
 
 export const textDefaults = {
   fontFamily: 'Bút Lụa',
@@ -347,6 +352,7 @@ export const printOptDefaults = {
   backingTransitionMm: 0.2,
   /** The top of a cutter counts as blade where its wall is at most this much thicker than the cutting edge (mm). */
   bladeMarginMm: 0.5,
+  cutterPrecisionHeightMm: 5,
   /** Structural layers: the coarsest preset with layer height ≤ this × nozzle (Intelligent strategy). */
   structuralLayerMaxRatio: 0.6,
   /** Precision layers: the finest "High Quality" preset with layer height ≥ this × nozzle (Intelligent strategy). */

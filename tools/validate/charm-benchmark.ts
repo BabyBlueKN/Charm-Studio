@@ -31,14 +31,14 @@ assert.ok(Math.abs(result.sizeMm.depth - (height + 12.7)) <= 0.01);
 // Only the cutting face and back can be horizontal.
 for (const { outer } of result.solids[0]!.faces) {
   if (outer.every((p) => p[2] === outer[0]![2])) {
-    assert.ok(outer[0]![2] === 0 || outer[0]![2] === 15);
+    assert.ok(outer[0]![2] === 0 || outer[0]![2] === 17);
     assert.ok(outer.length > 3);
   }
 }
 // Compare intermediate face sections with the perpendicular distance to the bore.
 const bore = result.inner[0]!.outer;
-for (const z of [2.51, 2.875, 3.25, 3.625, 3.99, 4.01, 6.75, 9.5, 12.25, 14.99]) {
-  const nominal = z < 4 ? 2 + 4*(4-z)/1.5 : 2 - 1.25*(z-4)/11;
+for (const z of [2.51, 2.875, 3.25, 3.625, 3.99, 4.01, 7.25, 10.5, 13.75, 16.99]) {
+  const nominal = z < 4 ? 2 + 4*(4-z)/1.5 : 2 - 1.5*(z-4)/13;
   const samples = [];
   for (const { outer } of result.solids[0]!.faces) {
     if (outer.length !== 3) continue;

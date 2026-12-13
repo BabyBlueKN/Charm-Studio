@@ -28,7 +28,7 @@ describe('text stamps', () => {
     const [stamp, cutter, handle] = r.results;
     for (const x of r.results) expect(x.error, x.id).toBeUndefined();
     expect(stamp!.bounds!.max[2] - stamp!.bounds!.min[2]).toBeCloseTo(7, 6);
-    expect(cutter!.bounds!.max[2] - cutter!.bounds!.min[2]).toBeCloseTo(15, 6);
+    expect(cutter!.bounds!.max[2] - cutter!.bounds!.min[2]).toBeCloseTo(17, 6);
     expect(handle!.error).toBeUndefined();
   }, 300_000);
 

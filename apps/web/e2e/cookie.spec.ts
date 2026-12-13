@@ -85,7 +85,7 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   for (const p of ps) expect(p.error, p.name).toBeUndefined();
   const [stamp, cutter, handle] = ps as [Part, Part, Part];
   expect(height(stamp)).toBeCloseTo(7, 6);
-  expect(height(cutter)).toBeCloseTo(15, 6);
+  expect(height(cutter)).toBeCloseTo(17, 6);
   expect(height(handle)).toBeGreaterThan(1.5);
   expect(cutter.info!.clearanceMm).toBeGreaterThanOrEqual(0.35);
   expect(cutter.info!.clearanceMm).toBeLessThanOrEqual(0.36); // ±0.01 mm tolerance, never below 0.35
@@ -126,9 +126,9 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   await expect(page.getByTestId('cutter-clearance-measured')).toContainText('0.35');
   await page.screenshot({ path: 'test-results/cookie-cutter.png' });
   await mark(page);
-  await setField(page, 'cutter-heightMm', '17');
+  await setField(page, 'cutter-heightMm', '19');
   after = await parts(page);
-  expect(height(after[1]!)).toBeCloseTo(17, 6);
+  expect(height(after[1]!)).toBeCloseTo(19, 6);
 });
 
 test('a stamp given a larger backing shape no longer overlaps its neighbours (moved or re-packed); one undo restores everything', async ({ page }) => {
@@ -174,6 +174,8 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   await page.getByTestId('studio-shape').click();
   await page.getByTestId('studio-shape-heart').click();
   // Non-default size, height and cutting edge.
+  await expect(page.getByTestId('studio-height')).toHaveValue('17');
+  await expect(page.getByTestId('studio-edge')).toHaveValue('0.5');
   await page.getByTestId('studio-size').fill('90');
   await page.getByTestId('studio-height').fill('15');
   await page.getByTestId('studio-edge').fill('0.8');

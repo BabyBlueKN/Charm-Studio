@@ -1,8 +1,26 @@
 # Changelog
 
+## 2026-12-12 — R23.5 parking through-holes and solid printing
+
+Replaced blind parking seats with through-holes. Retained 100% infill everywhere. Aligned cutter and handle layers and tuned backing widths and heights while retaining the final cutter and stamp precision schedules.
+
+## 2026-12-12 — R23.5 A1 cutter printing
+
+Added cutter-specific height ranges with a faster body and a fine final 5 mm. The handle recipe is unchanged. See the coupon comparison in the test results.
+
+## 2026-12-12 — R23.5 cutter profile
+
+Set overall height to 17.00 mm and edge thickness to 0.50 mm. The outside taper starts at Z4. Retain existing stamp clearance, mounting hardware and flat lip.
+
+## 2026-12-12 — R23.5 Handle V5.1 and flat DuoLock lip
+
+Added a centered 4 mm grip through-hole to the manufacturing standard. The V5 mounting interface stays unchanged. Replaced the shallow travel channel with a flat lip and individual parking seats. Physical qualification is pending.
+
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
 ## [Unreleased] Charm P1
+
+- Apply the R23.5 cutter wall profile to new cutters and preserve earlier parts in schema 10. Require standards changes to include implementation and regression tests.
 
 - Show the design assistant in the part inspector and launch a paired Claude or Codex MCP session with `npm run mcp`.
 
@@ -37,6 +55,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 - Offer shallower engraving for thin artwork and add a native-size PRECIOUS BOY cutter benchmark.
 
 ## [Unreleased] 1.1.8
+
+- Adopt [R23.5](reference/charm-cookie-cutter/CURRENT_STANDARD.md) as the shared manufacturing target, including the bonded V5 handle, mirror checks, contour clearance, local draft rules and three-plate workflow. Application defaults are unchanged.
 
 ### Added
 - Area edits after outline detection, for PNG pictures (owner request, 2026-12-11). Under the import preview, **Remove area** and **Add area** let you drag around any area, or click: with Remove, a click removes the piece under it (its counters, and whatever sits in them, stay); with Add, a click inside a hole fills it. While a tool is on, the whole original picture shows faintly behind the outline, so parts the detection missed can be added. Removed areas are outlined in red, added ones in green; **Undo** (or Ctrl+Z) and **Clear all** take edits back, and Escape puts the tool down before it closes the dialog.

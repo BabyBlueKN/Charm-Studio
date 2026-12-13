@@ -10,7 +10,7 @@ import type { Ring } from './types';
  * contours over fans spanning the rim along its length.
  */
 export function slopingRim(outside: Ring, roots: Ring[], low: number, high: number,
-  bore: BoundaryIndex, wide: number, narrow: number): PolyFace[] {
+  bore: BoundaryIndex, wide: number, narrow: number, tolerance = 0.006): PolyFace[] {
   const points: P3[] = outside.map(([x, y]) => [x, y, low]);
   const holes: number[] = [];
   for (const ring of roots) {
@@ -72,7 +72,7 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
       if (a > b || checked.has(key(i)) || !edges.has(b * stride + a)) continue;
       checked.add(key(i));
       const A = points[a]!, B = points[b]!;
-      let error = 0.006, point: P3 | undefined;
+      let error = tolerance, point: P3 | undefined;
       for (const t of [0.5, 0.25, 0.75]) {
         const x = A[0] + (B[0]-A[0])*t, y = A[1] + (B[1]-A[1])*t;
         const r = Math.max(narrow, bore.nearestOther([x,y], -1, wide));
