@@ -195,9 +195,18 @@ await fixture(
     cases.push({ name: `${file} (STL)`, file: `${file}.stl`, kind: 'stl', expect: { watertight: true, bodies: 1, ...stl } });
     cases.push({ name: `${file} (STEP)`, file: `${file}.step`, kind: 'step', expect: { bodies: 1, ...step } });
   }
+  {
+    const s = new DocumentStore(createProject('TwistLock'));
+    const ids = commands.addCookieSet(s, { name: 'V6', cutter: false, stampSettings: { filletMm: 0 },
+      artwork: { detail: [rect(-6,-6,6,6)], silhouette: [rect(-20,-20,20,20)], source: null } });
+    const size = [29.92, 29.92, 20.98];
+    await exportPart('v6_handle', s, ids.handleId!, { size }, { size, sizeTol: 0.02 });
+    const side = 40 + 2 * (2 + 3 * Math.tan(5 * PI / 180));
+    await exportPart('v6_stamp', s, ids.stampId, { size: [side,side,7] }, { size: [side,side,7] });
+  }
   function cookieSet(mode: StampMode, detail: Region[], silhouette: Region[]) {
     const s = new DocumentStore(createProject(mode));
-    const ids = commands.addCookieSet(s, { name: mode, mode, artwork: { detail, silhouette, source: null } });
+    const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: mode, mode, artwork: { detail, silhouette, source: null } });
     // No root fillet, so the wall is a pure draft (5° debossing, 3° embossing); recess centred so its position is known.
     commands.setStampSettings(s, ids.stampId, { filletMm: 0, recess: { ...defaultStampSettings(mode).recess, manual: { x: 0, y: 0, angleDeg: 0 } } });
     return { s, ids };
@@ -292,7 +301,7 @@ await fixture(
     const art = importSvgArtwork(readFileSync(join(fileURLToPath(new URL('../../', import.meta.url)), 'fixtures/artwork/teddy-bear.svg'), 'utf8'), o);
     const thick = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const s = new DocumentStore(createProject('teddy set'));
-    const ids = commands.addCookieSet(s, { name: 'Teddy', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
+    const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: 'Teddy', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
     await exportPart('teddy_stamp', s, ids.stampId, { size: [null, null, 7] }, { size: [null, null, 7] });
     await exportPart('teddy_cutter', s, ids.cutterId!, { size: [null, null, 17] }, { size: [null, null, 17] });
   }
@@ -328,7 +337,7 @@ await fixture(
     const text = defaultTextSpec('Bánh quy');
     const art = textArtwork(butLua, text);
     const s = new DocumentStore(createProject('text stamp'));
-    const ids = commands.addCookieSet(s, { name: 'Bánh quy', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'pill', sizing: 'manual', widthMm: 70, heightMm: 30 } });
+    const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: 'Bánh quy', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'pill', sizing: 'manual', widthMm: 70, heightMm: 30 } });
     await exportNode('text_stamp_pill_70x30', s, ids.stampId, {
       size: [70, 30, 7], bodies: 1,
       sections: [
@@ -344,7 +353,7 @@ await fixture(
     const text = { ...defaultTextSpec('Chúc mừng'), curve: { ...defaultTextSpec().curve, mode: 'arc' as const, radiusMm: 30 } };
     const art = textArtwork(butLua, text);
     const s = new DocumentStore(createProject('arc stamp'));
-    const ids = commands.addCookieSet(s, { name: 'Chúc mừng', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'circle' } });
+    const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: 'Chúc mừng', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'circle' } });
     await exportNode('text_stamp_arc_circle', s, ids.stampId, { size: [null, null, 7], bodies: 1 });
   }
 }

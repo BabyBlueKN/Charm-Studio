@@ -1,7 +1,7 @@
 {
   "revision": "R23.5",
-  "sourceCommit": "b5ad53c4aba6183cbddc5fd51bcfc454dbcf5c41",
-  "profileVersion": 1,
+  "sourceCommit": "eabb3f250c3b50b35477ad36df5f5523f69c172f",
+  "profileVersion": 2,
   "geometry": {
     "stampLongestMm": 65,
     "backingMm": 4,
@@ -26,8 +26,8 @@
     "xyCompensationMm": 0
   },
   "capabilities": {
-    "handleTarget": "V5.1",
-    "handleImplemented": false,
+    "handleTarget": "V6.0",
+    "handleImplemented": true,
     "duoLockImplemented": false,
     "transferPreviewOnly": true
   },
@@ -40,7 +40,7 @@
     },
     "A1": {
       "material": "White Generic PETG GFG99 0.4",
-      "orientation": "cutters rim down, handles sideways",
+      "orientation": "cutters rim down, V6 handles upright on insertion end",
       "schedule": "R23.5/STANDARD.md#41-a1-cutter-printing--17-mm-profile"
     },
     "hardware": {
@@ -50,5 +50,12 @@
       "layerMm": 0.08,
       "walls": 5
     }
-  }
+  },
+  "previousPins": [
+    {
+      "revision": "R23.5",
+      "sourceCommit": "b5ad53c4aba6183cbddc5fd51bcfc454dbcf5c41",
+      "profileVersion": 1
+    }
+  ]
 }

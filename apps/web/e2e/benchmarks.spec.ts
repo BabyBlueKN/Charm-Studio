@@ -74,12 +74,12 @@ async function shot(page: Page, name: string) {
 async function recordPreview(page: Page) {
   const panel = page.getByTestId('relief-panel');
   await expect(panel.getByText('Checking geometry…')).toHaveCount(0, { timeout: 120_000 });
-  await expect(panel.locator('.relief-issues, .relief-contacts').or(panel.getByText(/Relief solid valid/)).first()).toBeVisible({ timeout: 120_000 });
+  await expect(panel.locator('.relief-issues, .relief-contacts').or(panel.getByText(/Relief solid valid|Solid for review only/)).first()).toBeVisible({ timeout: 120_000 });
   const issues = await panel.locator('.relief-issues li').allInnerTexts();
   if (issues.some(message => message.includes('Draft conflicts'))) {
     await expect(panel.getByTestId('draft-conflicts')).toHaveAttribute('d', /^M[-.0-9]+ [-.0-9]+a/);
   }
-  const verdict = issues.length ? `rejected: ${[...new Set(issues.map((t) => t.replace(/^.*?(?=[A-Z][a-z]+ [a-z])/, '')))].join(' | ')}` : (await panel.getByText(/Relief solid valid/).innerText());
+  const verdict = issues.length ? `rejected: ${[...new Set(issues.map((t) => t.replace(/^.*?(?=[A-Z][a-z]+ [a-z])/, '')))].join(' | ')}` : (await panel.getByText(/Relief solid valid|Solid for review only/).first().innerText());
   const marks = panel.getByTestId('draft-conflicts');
   const corners = (await marks.count()) ? ((await marks.getAttribute('d')) ?? '').split('M').length - 1 : 0;
   test.info().annotations.push({ type: 'kernel preview', description: `${verdict}${corners ? ` (${corners} marked corners)` : ''}` });
@@ -119,10 +119,35 @@ async function excludeTooThin(page: Page) {
 
 const pick = (page: Page, id: string) => page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${id}"]`).click();
 const press = (page: Page, name: string) => page.getByTestId('relief-panel').getByRole('button', { name, exact: true }).click();
-const select = async (page: Page, es: E[]) => {
-  await pick(page, es[0]!.id);
-  for (const e of es.slice(1)) await page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${e.id}"]`).click({ modifiers: ['Control'] });
-};
+/** Undo relief edits one revision at a time until the draft equals `target` again. */
+async function undoTo(page: Page, target: unknown) {
+  const goal = JSON.stringify(target);
+  for (let i = 0; i < 12 && JSON.stringify(await relief(page)) !== goal; i++) {
+    const before = JSON.stringify(await relief(page));
+    await page.getByTestId('relief-panel').getByRole('tree').getByRole('button').first().focus();
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => JSON.stringify(await relief(page)) !== before).toBe(true);
+  }
+  expect(JSON.stringify(await relief(page))).toBe(goal);
+}
+
+async function reviewChanges(page: Page) {
+  const before = await relief(page);
+  await press(page, 'Review trace cleanup');
+  const panel = page.getByTestId('trace-proposal');
+  await expect(panel).toBeVisible({timeout:30000});
+  await expect(panel.getByTestId('proposed-solid').or(panel.getByRole('alert'))).toBeVisible({timeout:120000});
+  expect(await panel.getByRole('alert').allTextContents()).toEqual([]);
+  await expect(panel.getByTestId('proposed-solid')).toContainText(before.entities.filter(e => !e.excluded).length + ' features', {timeout:120000});
+  await expect(panel.getByTestId('draft-review')).toContainText('Closest gap');
+  console.log(await panel.getByTestId('proposed-solid').innerText(), (await panel.getByTestId('draft-review').innerText()).slice(0,175));
+  expect(await relief(page)).toEqual(before);
+  await press(page,'Apply to draft');
+  await expect(panel).toHaveCount(0);
+  const after = await relief(page);
+  expect(after.entities.map(e=>e.id)).toEqual(before.entities.map(e=>e.id));
+  expect(after).not.toEqual(before);
+}
 async function inspectFeature(page: Page, id: string, transfer: boolean) {
   const panel = page.getByTestId('relief-panel');
   const before = await relief(page);
@@ -136,6 +161,10 @@ async function inspectFeature(page: Page, id: string, transfer: boolean) {
   expect(await relief(page)).toEqual(before);
 }
 
+const select = async (page: Page, es: E[]) => {
+  await pick(page, es[0]!.id);
+  for (const e of es.slice(1)) await page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${e.id}"]`).click({ modifiers: ['Control'] });
+};
 
 /**
  * Universal composition on an approved draft: lock the existing artwork, add Vietnamese text and a
@@ -268,15 +297,21 @@ test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses 
   const q = await relief(page);
   expect(q.entities.filter((e) => !e.excluded && isHollow(q, e) && e.holes.length).map((e) => e.id), 'transfer cavities with holes').toEqual([]);
   // Traced outlines carry sub-0.1 mm specks and slits narrower than two drafted walls; clean them, then the engine builds the solid.
+  const raw = await relief(page);
   const changed = await cleanOutlines(page);
   test.info().annotations.push({ type: 'outline clean-up', description: `${changed} mm² changed` });
   expect(await recordPreview(page)).toMatch(/Relief solid valid/);
   await shot(page, 'benchmark-teddy-jumpsuit-draft');
   const pocket = r.entities.filter(e => near(e, OUTLINE) && !e.excluded && e.holes.length === 1).sort((a,b) => area(b)-area(a))[0]!;
   await inspectFeature(page, pocket.id, false);
-  await inspectFeature(page, buttons[0]!.id, true);  const composed = await composeDemo(page, { text: 'Bé', textAt: [0, -6], heartAt: [-11, -21], heartMm: 5, clear: true });
+  await inspectFeature(page, buttons[0]!.id, true);
+  const composed = await composeDemo(page, { text: 'Bé', textAt: [0, -6], heartAt: [-11, -21], heartMm: 5, clear: true });
   test.info().annotations.push({ type: 'composed preview', description: composed });
   expect(composed).toMatch(/Relief solid valid/);
+  // Codex's reviewed trace clean-up is an alternative path from the raw trace: undo back to it first.
+  await undoTo(page, raw);
+  await reviewChanges(page);
+  test.info().annotations.push({ type: 'reviewed trace path', description: await recordPreview(page) });
 });
 
 test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks and inner ears excluded', async ({ page }) => {
@@ -284,14 +319,10 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   const OUTLINE = [63, 28, 2], HORN = [170, 92, 42], HOOF = [122, 71, 37], PINK = [252, 156, 145];
   await convert(page, 'benchmark-baby-goat.webp', 'alpha', [[OUTLINE, 'primary'], [HORN, 'transfer'], [HOOF, 'transfer'], [PINK, 'excluded']]);
   let r = await relief(page);
-  const fills = r.treatments.filter(t => t.mode === 'hollow' && t.transfer);
-  const closest = (e: E) => {
-    const distance = (t: Relief['treatments'][number]) => dist(rgb(e.source!.colour!), rgb(t.transfer!.colour));
-    return [...fills].sort((a,b) => distance(a) - distance(b))[0]!.id;
-  };
-  expect(fills.length).toBeGreaterThanOrEqual(2);
-  expect(r.entities.filter((e) => near(e, HORN) && e.treatmentId === closest(e)).length).toBeGreaterThanOrEqual(2);
-  expect(r.entities.filter((e) => near(e, HOOF) && e.treatmentId === closest(e)).length).toBeGreaterThanOrEqual(4);
+  expect(r.entities.filter((e) => near(e, HORN) && isHollow(r, e)).length).toBeGreaterThanOrEqual(2);
+  expect(r.entities.filter((e) => near(e, HOOF) && isHollow(r, e)).length).toBeGreaterThanOrEqual(4);
+  // Each transfer colour carries its own fill colour.
+  expect(r.treatments.filter((t) => t.transfer).length).toBe(2);
   expect(r.entities.filter((e) => near(e, PINK)).every((e) => e.excluded)).toBe(true); // cheeks, inner ears (and nose, for now)
   // Eyes: dark features with a highlight hole, the largest after the outline. Make both one solid transfer cavity.
   const dark = r.entities.filter((e) => near(e, OUTLINE)).sort((a, b) => area(b) - area(a));
@@ -350,8 +381,13 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   const q = await relief(page);
   expect(q.entities.filter((e) => !e.excluded && isHollow(q, e) && e.holes.length).map((e) => e.id), 'transfer cavities with holes').toEqual([]);
   // Same outline clean-up; the verdict is recorded, not asserted: hooves and horns touching the outline need the shared-wall decision.
+  const raw = await relief(page);
   test.info().annotations.push({ type: 'outline clean-up', description: `${await cleanOutlines(page)} mm² changed` });
   await recordPreview(page);
   await shot(page, 'benchmark-baby-goat-draft');
-  for (const id of horns) await inspectFeature(page, id, true);  test.info().annotations.push({ type: 'composed preview', description: await composeDemo(page, { text: 'Dê', textAt: [0, -12], heartAt: [0, -20], heartMm: 5, clear: false }) });
+  for (const id of horns) await inspectFeature(page, id, true);
+  test.info().annotations.push({ type: 'composed preview', description: await composeDemo(page, { text: 'Dê', textAt: [0, -12], heartAt: [0, -20], heartMm: 5, clear: false }) });
+  await undoTo(page, raw);
+  await reviewChanges(page);
+  test.info().annotations.push({ type: 'reviewed trace path', description: await recordPreview(page) });
 });

@@ -35,6 +35,35 @@ Integrate Claude's colour layers and selection model. Support artwork in open co
 Bundle the R23.5 target, use the shared stamp size for shapes, retain component revisions and command overrides in schema 13 and geometry-only reports, and measure explicit trial transfer cavities in the worker. R24.0 remains pending.
 
 Added a worker sizing proposal for new artwork against the finished footprint or requested bore. Import dialog integration remains pending.
+## 2026-12-13 — V6.0 TwistLock
+
+New matched sets use the upright handle, flush circular seat and reversible detent. Schema 11 preserves older attachments. Inspectors show fixed dimensions and the print hold.
+
+## 2026-12-13 — Pending V6 engineering study
+
+Modeled a reversible four-pocket boss with two integral springs, a flat seating lip and spring travel limits. Recorded the geometry envelope and unresolved torque and printing risks.
+
+Replaced the exposed flange bevel with a recessed 45° seat on the V6 research pair. Added CAD sections and mouth tolerance checks.
+
+Added three dimensioned views of the upright V6 seat and checked the nominal bearing footprint.
+
+Added an upright conical handle variant with a sloped socket roof, beveled flange, inlet lead and thicker neck. Seat overlap and retention remain open.
+
+Compared bed contact for the conical handle upright and sideways.
+
+Corrected the current preview to show the continuous reverse cone and matching socket. Earlier stepped models remain separate research variants.
+
+Added installed and exploded CAD previews of the 2.50 mm mount.
+
+Set the V6 research recess and flush boss to 2.50 mm on 4.00 mm backing. Preserve 0.41 mm floor clearance and reject cuts below the minimum web.
+
+Evaluated a larger rounded boss and two compliant bridges. Reverse torque falls short in the analytical screen.
+
+Added a circular tapered double-flat boss study with one diagonal entry and two opposed turns. Axial capture and hard stops modeled. Reverse retention and preload remain open.
+
+Added offline OCCT handle, slide alternative and coupon models with motion, tolerance and clearance checks. No manufacturing standard, application or saved project changes.
+
+Recorded the V6 coupon decision, dimensioned CAD views, mechanical limits, manufacturing risks and qualification sequence.
 
 ## 2026-12-12 — R23.5 parking through-holes and solid printing
 

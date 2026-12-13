@@ -1,0 +1,36 @@
+{
+  "round_stamp": {
+    "volume_mm3": 1345.0884,
+    "faces": 23,
+    "triangles": 2374,
+    "minimum_triangle_mm2": 0.00027606465821681354
+  },
+  "round_handle": {
+    "volume_mm3": 1458.0444,
+    "faces": 31,
+    "triangles": 5758,
+    "minimum_triangle_mm2": 7.566973786499586e-06
+  },
+  "samples": 1448,
+  "bearing_mm2": {
+    "0.1": {
+      "captured": 3.1611970282063058,
+      "flat": 1.962625157056834
+    },
+    "0.15": {
+      "captured": 2.879100759952455,
+      "flat": 1.8072824445822055
+    },
+    "0.2": {
+      "captured": 2.607144016641287,
+      "flat": 1.6569397321075765
+    },
+    "0.25": {
+      "captured": 2.3455822220063696,
+      "flat": 1.5115970196329487
+    }
+  },
+  "stop_half_length": 2.3112698372208094,
+  "socket_min_lip": 1.0799999999999996,
+  "floor": 1.6
+}

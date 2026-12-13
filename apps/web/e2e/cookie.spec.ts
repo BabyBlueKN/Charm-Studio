@@ -294,13 +294,22 @@ for (const file of ['benchmark-teddy-jumpsuit.png', 'benchmark-baby-goat.webp'])
     const result = await parts(page);
     expect(result.map(p => p.error).filter(Boolean)).toEqual([]);
     expect(result).toHaveLength(3);
+    const revisions = await page.evaluate(() => {
+      const p = (window as unknown as { __charmStudio: { docStore: { project: import('@charm-studio/document').Project } } }).__charmStudio.docStore.project;
+      return p.rootIds.map(id => p.nodes[id]!).map(n => 'settings' in n && 'standard' in n.settings ? n.settings.standard : null);
+    });
+    expect(revisions).toEqual(['V6.0','R23.5','V6.0']);
+    console.log(file, 'CAD ready', result[0]!.info?.minRemainingMm);
+    expect(result[0]!.info?.minRemainingMm).toBeGreaterThanOrEqual(1.5);
     await page.getByTestId('export-menu').click();
     await page.getByTestId('export-stl').click();
     const approve = page.getByTestId('approve-design');
     await expect(approve).toBeEnabled({ timeout: 60_000 });
     const download = page.waitForEvent('download');
     await approve.click();
-    const stl = await download;
+    const stl = await Promise.race([download, page.getByText(/^STL export failed/).waitFor({timeout:125000}).then(async () => {
+      throw new Error(await page.getByText(/^STL export failed/).innerText());
+    })]);
     expect(await stl.failure()).toBeNull();
     await stl.saveAs(test.info().outputPath(file + '.stl'));
   });

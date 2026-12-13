@@ -1,7 +1,7 @@
 import { bounds, difference, mapRegions, silhouetteCutter, stampBacking, union,
   type Region, type Ring } from '@charm-studio/contours';
 import type { CutterNode, StampNode } from '@charm-studio/document';
-import { buildStampNode, stampParams } from './stampNodes';
+import { stampContactFaces, stampParams } from './stampNodes';
 
 function path(regions: Region[]) {
   return regions.flatMap(r => [r.outer,...r.holes]).map(ring =>
@@ -19,11 +19,11 @@ function span(regions: Region[]) {
 /** Read the terminal polygons of the same exact CAD face set used to construct the solid.
  * This local-coordinate proof does not verify downstream mesh or machine transforms. */
 export function contactProof(stamp: StampNode, cutters: CutterNode[]) {
-  const built = buildStampNode(stamp);
+  const built = stampContactFaces(stamp);
   const p = stampParams(stamp.settings);
   const z = p.backingMm + (p.mode === 'deboss' ? p.detailMm : -p.detailMm);
   const xy = (ring: [number,number,number][]): Ring => ring.map(([x,y]) => [x,y]);
-  const face = built.faces!.filter(f => f.outer.every(v => v[2] === z))
+  const face = built.faces.filter(f => f.outer.every(v => v[2] === z))
     .map(f => ({ outer: xy(f.outer), holes: f.holes.map(xy) }));
   if (!face.length) throw new Error('No contact polygons at the requested height.');
   const master = union(stamp.artwork.detail, []);

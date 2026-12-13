@@ -1,5 +1,27 @@
 # Charm assignment delivery order and traceability
 
+## V6.0 geometry integration · 13 December 2026
+
+[Active supplement](../reference/charm-cookie-cutter/V6.0/STANDARD.md). Cookie Studio, artwork and text use addCookieSet. New matched sets select V6.0 and the R23.5 cutter. Explicit older revisions and workflows without a handle retain their previous defaults. Schema 10 to 11 preserves existing nodes. The inspector shows fixed geometry. The OCCT worker places and cuts the circular recess and exports the upright handle from compiled B-reps. Print planning distinguishes the upright base. Geometry-only release remains in effect. Independent review, P1 slicing and physical tests remain open.
+
+The following study notes describe earlier milestones.
+
+## Pending V6 study · 13 December 2026
+
+[Reversible dimple candidate](research/v6/CLICK.md) replaces the rigid conical seat in the latest experiment. A flat step returns inside the seam. The Ø29.92 envelope, spring loads, unsupported spans and physical release need review. No production changes.
+
+[Concealed seat](research/v6/FLUSH.md) is the preceding rigid study. Both surfaces meet at Ø23.00. This eliminates the exposed flange step. Print tolerance, bridges, preload and reverse retention remain open. No production revision.
+
+[Upright print candidate](research/v6/UPRIGHT.md) retains the reverse cone and reduces the flange step and closing span. The thinner bearing ring and reduced mouth clearance require validation. No approval for manufacturing or promotion.
+
+[Current reverse-cone preview](research/v6/cone.png) supersedes the stepped boss preview. Two flats allow diagonal entry. This geometry-only study removes the spring bridges and stops. Nominally coincident conical lands require tolerance development. Preload, indexing and reverse retention remain open.
+
+The current research coupon uses 4.00 backing and 2.50 recess depth. The 1.50 remaining floor meets the nominal minimum with no tolerance reserve. Production geometry remains unchanged.
+
+[Rounded spring study](research/v6/SOFT.md) revises the [double-flat study](research/v6/ROUND.md). Reverse retention, tolerance and support-free printing remain open. No design approval or change to the active standard.
+
+[Four-track handle and coupon review](research/v6/README.md) on codex/handle-v6-twistlock is isolated research. Coupon approval pending. Zero play, retention, print orientation and fatigue remain unqualified. No production default, saved-project migration, application integration, manufacturing release or amendment to R23.5.
+
 ## R23.5 implementation status
 
 New cutters use the R23.5 wall profile, 17 mm height, 0.50 mm edge and 0.35 mm bore clearance per side. Schema 10 preserves earlier cutter profiles and explicit dimensions. The inspector previews changes before adopting the current cutter profile.
@@ -77,3 +99,9 @@ Use fixtures/artwork/BENCHMARKS.md for image regressions. The jumpsuit exposed a
 The experimental worker tries a straight wall sweep when conventional drafting would reduce the angle. Each line moves along its outward normal, with its vertices at intersections of adjacent lines. If a short edge disappears, the neighbouring faces share its last vertex and continue toward the backing. Reject a collision with a remote edge, an unstable reversal, a ring disappearing entirely or work beyond the bounded solver. The root, cavity, inter-feature and OCCT checks still apply. The fallback does not implement arbitrary loop splitting or shared tall and short walls.
 
 In the relief editor, select an included feature and choose **Check feature alone**. This uses a temporary single-feature backing and its own press reference height. Use **Check whole design** for actual neighbours. Changing the selection or draft ends inspection. The document, excluded features and export scene are unchanged. A single-feature check cannot approve an assembly.
+
+### PR 9 V6 integration
+
+R23.5 plus the V6.0 seat, handle and upright orientation are the active target. Schema 15 preserves the earlier profile pin and per-part settings. Profile 2 selects V6 for new matched sets. Geometry-only approval reads the terminal face polygons after the fit and web checks. Manufacturing construction still cuts the rear using the exact V6 tool. Saved old mounts are not resized. The relief editor remains experimental.
+
+Capture both relief traces with BENCH_DUMP during apps/web/e2e/benchmarks.spec.ts. From the repository root, run node_modules/.bin/vitest.cmd run --config tools/validate/owner-relief.config.ts with the same directory for matched cutter and V6 seat placement assertions. The default capture location for replay is tools/validate/out.

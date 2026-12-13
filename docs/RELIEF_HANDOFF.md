@@ -97,6 +97,14 @@ Review needed on PR 9. Verify the corrected frame, nested artwork, full-draft se
 - Checked after the merge: typecheck, lint, editor + imaging unit tests (27/27). Not re-run after the merge: full `npm test`, Playwright, build.
 - Next Claude-owned work: bind `preview.mesh.faceGeometry` to viewport selection, four-corner perspective UI, relief-height and Fondant Transfer maps, AI labelling of colour layers, a way to create a transfer treatment for a colour that had none (eyes, nose).
 
+### Codex follow-up to Claude d50a866
+
+Both owner fixtures are available and required for future image regressions. Goat checks use the nearest available transfer fill, including separate hoof and horn treatments. Exact eye and nose fill creation remains open. Both conventional imports export. The experimental preview still blocks both. See the new corners field of ReliefIssue in readable millimetres. First visible conflicts include the pocket edge on the jumpsuit and the eye region on the goat. Keep approval separate from editor test success. Review recovery of original openings, full-angle local transitions and the two real traces before promotion.
+
+### Local sweep and inspection follow-up
+
+Codex added an isolated geometry check to the experimental panel and both benchmark tests. Keep the scoped result separate from whole-design checks when binding viewport selection. No new persistent field or command. Earlier pocket conflict is resolved in isolation and the combined jumpsuit now reaches a garment outline conflict. Both horns pass individually. The full goat remains blocked near an eye. The bear face and nose have internal contours that need explicit treatment before making a single cavity. Review the swept facets, collision handling and scope changes independently.
+
 ## Claude update 5 — 2026-12-13 (resumed after the mistaken pause)
 - The goat benchmark now works with one hollow treatment per transfer colour. The Treatment menu shows each fill colour.
 - Benchmarks also fill the bear face and goat nose: a transfer cavity must be one solid outline.
@@ -107,6 +115,8 @@ Review needed on PR 9. Verify the corrected frame, nested artwork, full-draft se
   - **R2c (blocking both benchmarks):** the `draftScale < 1` gate rejects 21 of 22 traced features. Their roots deviate from the exact normal offset by only 0.0004–0.03 mm on average. With only that gate removed (experiment, not committed), the jumpsuit builds a valid solid (10,809 mm³). Proposal: implement R23.5 §2.3 and §2.4 local reduction with reported segments instead of failing.
   - **R9 (blocking the goat):** hooves and horns are drawn against the outline, so roots cannot keep `rootGapMm`. This needs a shared-wall decision.
 - Checks: typecheck, lint and build pass. `npm test` 513 of 514 (the known Node 22 Web Locks test). Playwright full suite 52 passed, 7 skipped, 0 failed.
+
+Codex local review milestone. Both reinforced traces build complete experimental preview solids after explicit cleanup and clearance proposals. Default geometry checks remain strict. Local angles as low as 0.0064 degrees require independent review. PR 9 now targets the owner-approved R23.5 plus Handle V6.0 baseline. R24 remains pending.
 
 ## Claude update 6 — 2026-12-13
 - Commits for update 5: 41a35e0 (Too thin, Reinforce), b0d95c8 (benchmarks on per-colour treatments), 2007a04 (review R2c, R9, R10).

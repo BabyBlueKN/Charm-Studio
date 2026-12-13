@@ -3,9 +3,10 @@
  * the UI shows. Geometry comes from @charm-studio/contours (2D/3D face construction) and is turned into
  * OCCT solids here.
  */
-import { makeCompound, type Shape3D } from 'replicad';
-import { charm } from '@charm-studio/defaults';
-import { thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import parts from './v6Parts.json';
+import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
+import { twistLock, charm } from '@charm-studio/defaults';
+import { placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
@@ -40,7 +41,7 @@ export function stampParams(s: StampSettings): StampParams {
     mirror: s.mirror,
     minFaceWallMm: s.minFaceWallMm,
     minRemainingMm: s.minRemainingMm,
-    recess: s.recess.enabled
+    recess: s.recess.enabled && s.standard !== twistLock.revision
       ? {
           widthMm: s.recess.widthMm,
           lengthMm: s.recess.lengthMm,
@@ -62,6 +63,17 @@ const solidOf = (faceSets: { faces: Parameters<typeof buildPolySolid>[0] }[]): S
 };
 
 export function buildStampNode(n: StampNode): NodeBuild {
+  return constructStamp(n, false);
+}
+
+// Only terminal contact faces are read from this construction. The V6 rear
+// cut stays below the contact plane by the validated continuous web.
+export function stampContactFaces(n: StampNode) {
+  const { faces, issues } = constructStamp(n, true);
+  return { faces: faces!, issues };
+}
+
+function constructStamp(n: StampNode, contactOnly: boolean): NodeBuild {
   const p = stampParams(n.settings);
   const r = debossStamp(n.artwork.detail, n.artwork.silhouette, p);
   const info: Record<string, number> = {
@@ -70,9 +82,9 @@ export function buildStampNode(n: StampNode): NodeBuild {
     heightMm: r.sizeMm.height,
     draftReduced: r.reducedDraft.length,
   };
-  if (n.settings.standard === charm.revision && p.mode === 'emboss') {
+  if (n.settings.standard !== 'legacy' && p.mode === 'emboss') {
     const { depthMm, widthThresholdMm } = charm.delicateEngraving;
-    const available = p.backingMm - (p.recess?.depthMm ?? 0) - n.settings.minRemainingMm;
+    const available = p.backingMm - (n.settings.recess.enabled ? n.settings.recess.depthMm : 0) - n.settings.minRemainingMm;
     const trial = Math.floor(100 * Math.min(depthMm, available) + 1e-8) / 100;
     if (trial >= 0.1 && trial < p.detailMm && thinParts(n.artwork.detail, widthThresholdMm).length) {
       info.delicateDepthMm = trial;
@@ -95,6 +107,22 @@ export function buildStampNode(n: StampNode): NodeBuild {
     // Distance from the recess to the backing edge is at least the margin by construction.
     const ring = recessRing(r.recess, n.settings.recess.widthMm, n.settings.recess.lengthMm);
     info.recessWidthMm = Math.hypot(ring[1]![0] - ring[0]![0], ring[1]![1] - ring[0]![1]);
+  }
+  if (n.settings.standard === twistLock.revision && n.settings.recess.enabled) {
+    const backing = stampBacking(n.artwork.detail, n.artwork.silhouette, p);
+    const spec = { circular: true, widthMm: twistLock.diameter, lengthMm: twistLock.diameter,
+      depthMm: twistLock.depth, marginMm: n.settings.recess.marginMm };
+    const pose = p.recessPose ?? placeRecess(backing, backing, spec);
+    const remaining = p.backingMm - twistLock.depth - (p.mode === 'emboss' ? p.detailMm : 0);
+    if (!pose || !recessFits(backing, pose, spec) || remaining < n.settings.minRemainingMm) {
+      throw new BuildIssuesError([{ severity: 'error', code: 'v6-fit',
+        message: 'V6 needs clear backing for both orientations and sufficient thickness. Move or disable the recess, or increase backing.' }], info);
+    }
+    const [x,y] = pose.center;
+    Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: twistLock.opening, minRemainingMm: remaining });
+    if (contactOnly) return { faces: r.solids.flatMap(s => s.faces), issues: r.issues, info };
+    const tool = (deserializeShape(parts.tool) as Shape3D).rotate(pose.angleDeg).translate([x,y,0]);
+    return { shape: solidOf(r.solids).cut(tool), issues: r.issues, info };
   }
   return { makeShape: () => solidOf(r.solids), faces: r.solids.flatMap((x) => x.faces), issues: r.issues, info };
 }

@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { contourDefaults, stampDefaults, toleranceDefaults } from '@charm-studio/defaults';
+import { twistLock, contourDefaults, stampDefaults, toleranceDefaults } from '@charm-studio/defaults';
 import { commands, defaultStampSettings } from '@charm-studio/document';
 import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
@@ -347,7 +347,7 @@ function ImportArtworkBody() {
           measured = await kernel.sizeArtwork({
             projectId, revision, measureOnly: true, stampOnly: !s.withCutter,
             ...(basis === 'bore' ? { boreMm: s.longestMm } : { stampMm: s.longestMm }),
-            stamp: defaultStampSettings(s.create),
+            stamp: defaultStampSettings(s.create,s.withHandle ? twistLock.revision : undefined),
             artwork: { detail, silhouette: r.artwork.silhouette, source: null, text: null },
           });
           if (!current) return;
@@ -626,7 +626,7 @@ function ImportArtworkBody() {
                 {s.create !== 'outline' && (
                   <>
                     <label className="check"><input type="checkbox" checked={s.withCutter} onChange={(e) => set('withCutter', e.target.checked)} data-testid="import-with-cutter" /> Include cutter</label>
-                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle</label>
+                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle · V6 TwistLock (geometry only, print on hold)</label>
                   </>
                 )}
               </fieldset>

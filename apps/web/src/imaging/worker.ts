@@ -8,6 +8,7 @@ import * as Comlink from 'comlink';
 import type { Raster } from '@charm-studio/contours';
 import { contourDefaults } from '@charm-studio/defaults';
 import type { ReliefArtwork } from '@charm-studio/document';
+import { prepareTrace } from '../editor/prepareTrace';
 import { reinforceEntities, type ReinforceOptions, type ReinforceResult } from '../editor/artworkTree';
 import { naturalSize, orient, rectify } from './geometry';
 import { convertLayers, type ConversionOptions, type ConversionResult, type LayerPlan } from './layers';
@@ -87,6 +88,8 @@ const api = {
     const t0 = performance.now();
     return { ...convertLayers(seg, plan, o), ms: performance.now() - t0 };
   },
+
+  prepareTrace,
 
   /** Thin-only reinforcement of draft features; seconds on detailed line art, so off the UI thread. */
   reinforce(artwork: ReliefArtwork, keys: string[], o: ReinforceOptions): ReinforceResult & { ms: number } {

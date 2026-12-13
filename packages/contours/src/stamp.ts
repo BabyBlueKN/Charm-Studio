@@ -23,6 +23,7 @@ export interface PolyFace {
 }
 
 export interface RecessSpec {
+  circular?: boolean;
   widthMm: number;
   lengthMm: number;
   depthMm: number;
@@ -194,7 +195,7 @@ export function placeRecess(backing: Region[], contact: Region[], spec: RecessSp
       const center: Vec2 = [start[0] + r * Math.cos(t), start[1] + r * Math.sin(t)];
       if (!inside(possible, center)) continue;
       if (inside(certain, center)) return { center, angleDeg: 0 };
-      for (const angleDeg of [0, 15, 30, 45, 60, 75]) {
+      for (const angleDeg of spec.circular ? [0] : [0, 15, 30, 45, 60, 75]) {
         const pose = { center, angleDeg };
         if (fits(pose)) return pose;
       }
@@ -205,7 +206,9 @@ export function placeRecess(backing: Region[], contact: Region[], spec: RecessSp
 
 /** True when the recess plus its margin lies inside the backing. */
 export function recessFits(backing: Region[], pose: RecessPose, spec: RecessSpec): boolean {
-  const sq = recessRing(pose, spec.widthMm + 2 * spec.marginMm, spec.lengthMm + 2 * spec.marginMm);
+  const sq = spec.circular
+    ? circleRing(pose.center, (spec.widthMm / 2 + spec.marginMm) / Math.cos(Math.PI / 128), 128)
+    : recessRing(pose, spec.widthMm + 2 * spec.marginMm, spec.lengthMm + 2 * spec.marginMm);
   // Inside means nothing of the square is left after removing the backing (1e-6 mm² slack for rounding).
   return difference([{ outer: sq, holes: [] }], backing).reduce((a, g) => a + Math.abs(regionArea(g)), 0) < 1e-6;
 }

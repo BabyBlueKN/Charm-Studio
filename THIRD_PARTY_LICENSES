@@ -35,3 +35,9 @@ rather than summarised. The Bambu project format and the prime tower rules were 
 
 Fonts: Bút Lụa (SIL OFL 1.1) and DejaVu Sans (Bitstream Vera licence), each shipped with its licence file. Details in docs/FONT_LICENSES.md.
 Development-only: dejavu-fonts-ttf 2.37.3 (source of the bundled DejaVu Sans file).
+
+V6 offline engineering study, optional local tools, no binaries redistributed.
+CadQuery 2.8.0 and cadquery-ocp 7.9.3.1.1 bindings (Apache-2.0), OCCT
+(LGPL-2.1 with Open CASCADE exception), Trimesh 5.2.5 (MIT), NumPy
+(BSD-3-Clause with bundled notices), SciPy (BSD-3-Clause), Pillow 13 (MIT-CMU).
+Review drawings use system Arial on Windows. No font files are included.
