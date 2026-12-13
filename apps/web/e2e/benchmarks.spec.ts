@@ -77,6 +77,19 @@ async function recordPreview(page: Page) {
 
 const pick = (page: Page, id: string) => page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${id}"]`).click();
 const press = (page: Page, name: string) => page.getByTestId('relief-panel').getByRole('button', { name, exact: true }).click();
+async function inspectFeature(page: Page, id: string, transfer: boolean) {
+  const panel = page.getByTestId('relief-panel');
+  const before = await relief(page);
+  await pick(page, id);
+  await press(page, 'Check feature alone');
+  await expect(panel).toContainText('Individual feature valid', { timeout: 30000 });
+  await expect(panel.locator('.relief-contacts tbody tr')).toHaveCount(1);
+  if (transfer) await expect(panel).toContainText('Capacity');
+  await press(page, 'Check whole design');
+  await expect(panel).not.toContainText('Individual feature valid');
+  expect(await relief(page)).toEqual(before);
+}
+
 const near = (e: E, ref: number[]) => !!e.source?.colour && dist(rgb(e.source.colour), ref) < 40;
 
 test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses removed, tiny snaps excluded', async ({ page }) => {
@@ -115,6 +128,9 @@ test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses 
   expect(garment.treatmentId).not.toBe(hollow);
   await recordPreview(page);
   await shot(page, 'benchmark-teddy-jumpsuit-draft');
+  const pocket = r.entities.filter(e => near(e, OUTLINE) && !e.excluded && e.holes.length === 1).sort((a,b) => area(b)-area(a))[0]!;
+  await inspectFeature(page, pocket.id, false);
+  await inspectFeature(page, buttons[0]!.id, true);
 });
 
 test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks and inner ears excluded', async ({ page }) => {
@@ -188,4 +204,5 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   expect((await relief(page)).entities.filter((e) => near(e, PINK) && e.id !== nose.id).every((e) => e.excluded)).toBe(true);
   await recordPreview(page);
   await shot(page, 'benchmark-baby-goat-draft');
+  for (const id of horns) await inspectFeature(page, id, true);
 });

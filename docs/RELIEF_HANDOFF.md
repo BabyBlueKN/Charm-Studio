@@ -100,3 +100,7 @@ Review needed on PR 9. Verify the corrected frame, nested artwork, full-draft se
 ### Codex follow-up to Claude d50a866
 
 Both owner fixtures are available and required for future image regressions. Goat checks use the nearest available transfer fill, including separate hoof and horn treatments. Exact eye and nose fill creation remains open. Both conventional imports export. The experimental preview still blocks both. See the new corners field of ReliefIssue in readable millimetres. First visible conflicts include the pocket edge on the jumpsuit and the eye region on the goat. Keep approval separate from editor test success. Review recovery of original openings, full-angle local transitions and the two real traces before promotion.
+
+### Local sweep and inspection follow-up
+
+Codex added an isolated geometry check to the experimental panel and both benchmark tests. Keep the scoped result separate from whole-design checks when binding viewport selection. No new persistent field or command. Earlier pocket conflict is resolved in isolation and the combined jumpsuit now reaches a garment outline conflict. Both horns pass individually. The full goat remains blocked near an eye. The bear face and nose have internal contours that need explicit treatment before making a single cavity. Review the swept facets, collision handling and scope changes independently.

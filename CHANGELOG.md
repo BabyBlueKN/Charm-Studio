@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased - local relief checks
+
+Handle disappearing short edges in simple concave outlines at full draft. Check one included feature against its own backing without changing the saved draft. Whole-design clearance and approval remain separate.
+
+
 ## Unreleased - owner reference images
 
 Accept WebP in regular cookie import. Preserve original counters lost during spacing repair. Test the jumpsuit and goat through import, review and STL download. Highlight draft conflicts in readable artwork coordinates without reducing draft.

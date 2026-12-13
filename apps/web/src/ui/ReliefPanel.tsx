@@ -148,13 +148,18 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   const live = prune(tree, sel);
   const [treatment, setTreatment] = useState(draft.treatments[0]?.id ?? '');
   const [bridge, setBridge] = useState(0.6);
-  const active = new Set(draft.entities.filter(e => !e.excluded).map(e => e.treatmentId));
+  const [inspection, setInspection] = useState<{ draft: ReliefArtwork; id: string }>();
+  const single = live.keys.length === 1 ? draft.entities.find(e => !e.excluded && e.id === live.keys[0]) : undefined;
+  const isolated = inspection?.draft === draft && inspection.id === single?.id ? single : undefined;
+  useEffect(() => { if (!isolated && inspection) setInspection(undefined); }, [isolated, inspection]);
+  const checked = useMemo(() => isolated ? { ...draft, entities: [isolated] } : draft, [draft, isolated]);
+  const active = new Set(checked.entities.filter(e => !e.excluded).map(e => e.treatmentId));
   const tallest = Math.max(0, ...draft.treatments.map(t => !active.has(t.id) || t.mode === 'recessed' ? 0 : t.heightMm));
   const [requested, setPress] = useState<number>();
   const press = requested === undefined
     ? (tallest > reliefTargets.travelMm ? reliefTargets.travelMm : tallest / 2)
     : Math.min(requested,tallest);
-  const preview = useReliefPreview(draft, press);
+  const preview = useReliefPreview(checked, press);
   const commands = selectionCommands(tree, live, false);
   const byId = useMemo(() => new Map(flatten(tree).map((n) => [n.key, n])), [tree]);
 
@@ -201,6 +206,10 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
       </div>}
       <TreeList tree={tree} selected={live.keys} onPick={click} />
       <h3 className="panel-subtitle">Pressing check (geometric)</h3>
+      {isolated ? <>
+        <p role="status">Checking {byId.get(isolated.id)?.label ?? isolated.id} alone. Neighbour clearance and whole-design contact are unchecked.</p>
+        <button type="button" onClick={() => setInspection(undefined)}>Check whole design</button>
+      </> : single && <button type="button" onClick={() => setInspection({draft, id: single.id})}>Check feature alone</button>}
       <label className="field">Press travel {Math.min(press, tallest).toFixed(2)} mm of {tallest.toFixed(2)}
         <input type="range" min={0} max={tallest} step={0.05} value={Math.min(press, tallest)} onChange={(e) => setPress(Number(e.target.value))} aria-label="Press travel" />
       </label>
@@ -208,7 +217,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
       {preview === 'pending' ? <p className="hint" role="status">Checking geometry…</p> : preview && <>
         {preview.issues.length ? <ul className="relief-issues" role="alert">{preview.issues.map((i, n) => <li key={n}>
           {i.entityId && byId.get(i.entityId) ? <button type="button" className="link" onClick={() => setSel(selectOnly(i.entityId!))}>{byId.get(i.entityId)!.label}</button> : null} {i.message}
-        </li>)}</ul> : <p className="hint">Relief solid valid · volume {preview.volumeMm3?.toFixed(0)} mm³.</p>}
+        </li>)}</ul> : <p className="hint">{isolated ? 'Individual feature valid' : 'Relief solid valid'} · volume {preview.volumeMm3?.toFixed(0)} mm³.</p>}
         {preview.contacts.length > 0 && <table className="relief-contacts"><thead><tr><th>Feature</th><th>Penetration</th></tr></thead><tbody>
           {preview.contacts.map((c) => <tr key={c.entityId} className={live.keys.includes(c.entityId) ? 'selected' : ''} onClick={(e) => click(c.entityId, e)}>
             <td>{byId.get(c.entityId)?.label ?? c.entityId}</td><td>{c.penetrationMm.toFixed(2)} mm</td></tr>)}
@@ -230,10 +239,10 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
 /** Latest-wins relief preview from the kernel, rejected unless project and revision still match. */
 function useReliefPreview(draft: ReliefArtwork, pressMm: number): ReliefPreview | 'pending' | null {
   const project = useApp(s => s.project);
-  const [result, setResult] = useState<ReliefPreview | 'pending' | null>(null);
+  const [response, publish] = useState<{ draft: ReliefArtwork; pressMm: number; value: ReliefPreview }>();
   useEffect(() => {
     let live = true;
-    setResult('pending');
+    const setResult = (value: ReliefPreview) => publish({ draft, pressMm, value });
     const projectId = docStore.project.id, revision = docStore.revision;
     const t = setTimeout(() => {
       kernel.reliefPreview({ projectId, revision, artwork: draft, pressMm }).then((r) => {
@@ -243,7 +252,8 @@ function useReliefPreview(draft: ReliefArtwork, pressMm: number): ReliefPreview 
     }, 250);
     return () => { live = false; clearTimeout(t); };
   }, [draft, pressMm, project]);
-  return result;
+  return response?.draft === draft && response.pressMm === pressMm && response.value.revision === docStore.revision
+    && response.value.projectId === docStore.project.id ? response.value : 'pending';
 }
 
 /** Readable 2D view (Y up). Features are filled by treatment mode; excluded ones are dashed outlines. */

@@ -71,3 +71,9 @@ The experimental relief panel is a separate preview. Edits there do not change t
 ### Owner benchmarks on PR 9
 
 Use fixtures/artwork/BENCHMARKS.md for image regressions. The jumpsuit exposed a spacing repair that sealed a source opening. Identify missing original counters by overlap and smallest enclosing owner. Undo growth in those counters, union back the original islands, then retain the existing area and hole guards and rerun width analysis. Review thin walls and gaps before manufacture. The conventional stamp and cutter stay separate from relief drafts. The worker reports limited draft corners in readable coordinates. The editor draws them without altering the trace.
+
+### Short edges in relief outlines
+
+The experimental worker tries a straight wall sweep when conventional drafting would reduce the angle. Each line moves along its outward normal, with its vertices at intersections of adjacent lines. If a short edge disappears, the neighbouring faces share its last vertex and continue toward the backing. Reject a collision with a remote edge, an unstable reversal, a ring disappearing entirely or work beyond the bounded solver. The root, cavity, inter-feature and OCCT checks still apply. The fallback does not implement arbitrary loop splitting or shared tall and short walls.
+
+In the relief editor, select an included feature and choose **Check feature alone**. This uses a temporary single-feature backing and its own press reference height. Use **Check whole design** for actual neighbours. Changing the selection or draft ends inspection. The document, excluded features and export scene are unchanged. A single-feature check cannot approve an assembly.
