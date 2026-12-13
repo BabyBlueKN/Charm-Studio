@@ -2,7 +2,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
-const fixture = (n: string) => fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
+const fixture = (n: string) => n === 'benchmark-baby-goat.webp' && process.env.OWNER_GOAT_PNG
+  ? process.env.OWNER_GOAT_PNG : fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
 const errors: string[] = [];
 
 test.beforeEach(async ({ page }) => {
@@ -280,3 +281,27 @@ test('image cookie export requires current approval and cancels review on edits'
   await page.getByTestId('approve-design').click();
   expect((await download).suggestedFilename()).toMatch(/\.stl$/);
 });
+
+for (const file of ['benchmark-teddy-jumpsuit.png', 'benchmark-baby-goat.webp']) {
+  test('owner benchmark cookie export ' + file, async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.getByTestId('import-artwork').click();
+    await page.getByTestId('import-file').setInputFiles(fixture(file));
+    await expect(page.getByTestId('import-size-proof')).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 3000 });
+    await mark(page);
+    await page.getByTestId('import-add').click();
+    const result = await parts(page);
+    expect(result.map(p => p.error).filter(Boolean)).toEqual([]);
+    expect(result).toHaveLength(3);
+    await page.getByTestId('export-menu').click();
+    await page.getByTestId('export-stl').click();
+    const approve = page.getByTestId('approve-design');
+    await expect(approve).toBeEnabled({ timeout: 60_000 });
+    const download = page.waitForEvent('download');
+    await approve.click();
+    const stl = await download;
+    expect(await stl.failure()).toBeNull();
+    await stl.saveAs(test.info().outputPath(file + '.stl'));
+  });
+}

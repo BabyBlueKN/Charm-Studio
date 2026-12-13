@@ -95,6 +95,8 @@ export interface DraftResult {
   /** Largest outward flare actually used, and the fraction of corners whose flare was clamped. */
   maxFlareMm: number;
   clampedFraction: number;
+  /** Optional locations in input coordinates, for preview diagnostics. */
+  limitedCorners?: Vec2[];
   /** Mean share of the full flare actually used: 1 = full draft and fillet all round. */
   draftScale: number;
   /** Crossing-repair rounds used (diagnostic; at most 40). */
@@ -527,10 +529,12 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
   const outerWallCount = clean.length;
   for (const wall of cleanWalls(walls.slice(outerEnd))) clean.push(wall);
   // Mean share of the full flare actually used (1 = full draft and fillet everywhere).
+  const limitedCorners: Vec2[] = [];
   let used = 0, possible = 0;
   for (const { pts } of built)
     for (const p of pts) {
       const wl = len(p.w);
+      if (wl && p.sMax < sMax) limitedCorners.push(p.o);
       used += Math.min(sMax, p.sMax) * wl;
       possible += sMax * wl;
     }
@@ -539,6 +543,7 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     top: region,
     base: { outer: baseRings[0]!, holes: baseRings.slice(1) },
     maxFlareMm: maxFlare,
+    limitedCorners,
     clampedFraction: total ? clamped / total : 0,
     draftScale: possible > 0 ? used / possible : 1,
     repairRounds,

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased - local relief checks
+
+Handle disappearing short edges in simple concave outlines at full draft. Check one included feature against its own backing without changing the saved draft. Whole-design clearance and approval remain separate.
+
+
+## Unreleased - owner reference images
+
+Accept WebP in regular cookie import. Preserve original counters lost during spacing repair. Test the jumpsuit and goat through import, review and STL download. Highlight draft conflicts in readable artwork coordinates without reducing draft.
+
+
 ## Unreleased - full draft through short counter edges
 
 Integrated the experimental offline colour editor and imaging worker. Use intersecting draft planes for short convex counter edges, display transfer capacity and contact, and map preview triangles to stable feature identities. Remains draft-only behind ?relief.

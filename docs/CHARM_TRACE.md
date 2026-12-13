@@ -58,3 +58,22 @@ PR 9 sizing follow-up supersedes the earlier ImportArtwork limitation. The dialo
 PR 9 export review. The local worker reads actual terminal CAD face polygons and compares their once-reflected region with the readable master. The dialog shows the working face and registered impression, cutter lip and inside spans, clearance and component revisions. The geometry ZIP records the reviewed spans. The review covers the source part in local coordinates. Final scene transforms, downstream modifications, full rear assembly, reimported toolpaths and physical behavior require separate verification. Acknowledgement expires on edit. Native release remains held.
 
 PR 9 R2b. A convex clockwise counter of up to 512 edges can lose short chamfers without losing draft. Construct each side by clipping its swept edge against all other draft planes. Validate the resulting root and OCCT solid. Fail closed on collapse or unsupported reductions. New triangle ownership is display-only. Trial travel, capacity and transfer contact remain planar predictions. The experimental draft stays separate from the production scene.
+
+## Trying the standard cookie workflow on PR 9
+
+1. Import a PNG, JPEG or SVG locally. Select a debossing or embossing cookie set and keep the cutter enabled. Check the background and trace before sizing.
+2. Leave the finished stamp size unchanged for the bundled default. If the cookie itself must fit a specific span, select **Inside cutter bore** and enter that span in millimetres. Do not add clearance yourself. **Source artwork** controls a different measurement. Check the stamp, inside bore and outside spans together.
+3. If using the paired local companion, review any proposed changes and check the new trace before adding it. The sizing operation works offline without an assistant. Save the native project to retain sizing intent and part revisions.
+4. Request an export. In **Review cookie design**, compare the impression to the intended readable artwork, check the working face and cutter, and verify dimensions. Use **Back to design** to correct problems. Review again after edits. Geometry-only files require separate slicer setup and verification.
+
+The experimental relief panel is a separate preview. Edits there do not change the parts exported from the scene.
+
+### Owner benchmarks on PR 9
+
+Use fixtures/artwork/BENCHMARKS.md for image regressions. The jumpsuit exposed a spacing repair that sealed a source opening. Identify missing original counters by overlap and smallest enclosing owner. Undo growth in those counters, union back the original islands, then retain the existing area and hole guards and rerun width analysis. Review thin walls and gaps before manufacture. The conventional stamp and cutter stay separate from relief drafts. The worker reports limited draft corners in readable coordinates. The editor draws them without altering the trace.
+
+### Short edges in relief outlines
+
+The experimental worker tries a straight wall sweep when conventional drafting would reduce the angle. Each line moves along its outward normal, with its vertices at intersections of adjacent lines. If a short edge disappears, the neighbouring faces share its last vertex and continue toward the backing. Reject a collision with a remote edge, an unstable reversal, a ring disappearing entirely or work beyond the bounded solver. The root, cavity, inter-feature and OCCT checks still apply. The fallback does not implement arbitrary loop splitting or shared tall and short walls.
+
+In the relief editor, select an included feature and choose **Check feature alone**. This uses a temporary single-feature backing and its own press reference height. Use **Check whole design** for actual neighbours. Changing the selection or draft ends inspection. The document, excluded features and export scene are unchanged. A single-feature check cannot approve an assembly.

@@ -12,7 +12,7 @@ import { MODE_FILL, SELECTED, useReliefView } from '../editor/reliefView';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
   assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
-  selectSameColour, selectSameLabel, selectTooThin, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
+  selectSameColour, selectSameLabel, selectTooThin, assignTransferFill, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
 } from '../editor/artworkTree';
 import { ImagingClient, type SegmentSummary } from '../imaging/client';
 import { defaultConversionOptions, type LayerPlan, type LayerRole } from '../imaging/layers';
@@ -159,6 +159,8 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   const live = prune(tree, sel);
   const [treatment, setTreatment] = useState(draft.treatments[0]?.id ?? '');
   const [bridge, setBridge] = useState(0.6);
+  // Transfer fill colour: the chosen colour, or else the anchor feature's traced colour.
+  const [fillChoice, setFillChoice] = useState<{ anchor: string | null; colour: string }>();
   // Reinforcement runs the shared thickening engine in a worker; the edit is committed against the
   // revision captured when it started, so a document changed meanwhile refuses it as stale.
   const worker = useRef<ImagingClient | null>(null);
@@ -178,15 +180,21 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
     } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
     finally { setReinforcing(false); }
   };
-  const active = new Set(draft.entities.filter(e => !e.excluded).map(e => e.treatmentId));
+  const [inspection, setInspection] = useState<{ draft: ReliefArtwork; id: string }>();
+  const single = live.keys.length === 1 ? draft.entities.find(e => !e.excluded && e.id === live.keys[0]) : undefined;
+  const isolated = inspection?.draft === draft && inspection.id === single?.id ? single : undefined;
+  useEffect(() => { if (!isolated && inspection) setInspection(undefined); }, [isolated, inspection]);
+  const checked = useMemo(() => isolated ? { ...draft, entities: [isolated] } : draft, [draft, isolated]);
+  const active = new Set(checked.entities.filter(e => !e.excluded).map(e => e.treatmentId));
   const tallest = Math.max(0, ...draft.treatments.map(t => !active.has(t.id) || t.mode === 'recessed' ? 0 : t.heightMm));
   const [requested, setPress] = useState<number>();
   const press = requested === undefined
     ? (tallest > reliefTargets.travelMm ? reliefTargets.travelMm : tallest / 2)
     : Math.min(requested,tallest);
-  const preview = useReliefPreview(draft, press);
+  const preview = useReliefPreview(checked, press);
   // The viewport keeps the last mesh while a newer preview is computed; it is cleared with the draft.
-  useEffect(() => { if (preview && preview !== 'pending') useReliefView.setState({ preview }); }, [preview]);
+  // Only whole-design results reach the viewport; a single-feature check stays in the panel.
+  useEffect(() => { if (preview && preview !== 'pending' && !isolated) useReliefView.setState({ preview }); }, [preview, isolated]);
   useEffect(() => () => useReliefView.setState({ preview: null, selection: emptySelection }), []);
   const commands = selectionCommands(tree, live, false);
   const byId = useMemo(() => new Map(flatten(tree).map((n) => [n.key, n])), [tree]);
@@ -209,7 +217,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
 
   return (
     <div className="relief-editor" onKeyDown={(e) => { if (e.key === 'Escape') setSel(emptySelection); }}>
-      <ReliefView tree={tree} draft={draft} selected={live.keys} onPick={click} />
+      <ReliefView corners={preview && preview !== 'pending' ? preview.issues.flatMap(i => i.corners ?? []) : []} tree={tree} draft={draft} selected={live.keys} onPick={click} />
       <p className="hint">{draft.entities.length} features · {live.keys.length} selected. Click, Shift-click for a range, Ctrl/⌘-click to add. Esc clears.</p>
       {ref && <div className="row wrap" aria-label="Select similar">
         <button type="button" onClick={() => setSel(selectSameColour(tree, ref))}>Same colour</button>
@@ -229,6 +237,15 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
         {btn('assignTreatment', 'Apply', () => edit(() => assignTreatment(draft, live.keys, treatment), 'Treatment applied'))}
         {btn('exclude', 'Exclude', () => edit(() => setExcluded(draft, live.keys, true), 'Excluded'))}
         {btn('restore', 'Restore', () => edit(() => setExcluded(draft, live.keys, false), 'Restored'))}
+        {(() => {
+          const anchor = live.anchor ?? live.keys[0] ?? null;
+          const traced = (anchor && byId.get(anchor)?.source?.colour) || '#f2994a';
+          const fill = fillChoice?.anchor === anchor ? fillChoice.colour : traced;
+          return <>
+            <input type="color" aria-label="Transfer fill colour" value={fill} onChange={(e) => setFillChoice({ anchor, colour: e.target.value })} />
+            {btn('transferFill', 'Make transfer', () => edit(() => assignTransferFill(draft, live.keys, fill).artwork, `Transfer cavity, fill ${fill}`))}
+          </>;
+        })()}
         {btn('fillHoles', 'Fill holes', () => edit(() => fillHoles(draft, live.keys), 'Holes filled'))}
         {btn('merge', 'Merge', () => edit(() => mergeEntities(draft, live.keys, bridge), 'Merged'))}
         <label title="Merge closes gaps up to this width between the selected features">bridging <input type="number" aria-label="Merge bridges gaps up to (mm)" min={0} max={5} step={0.1} value={bridge}
@@ -241,6 +258,10 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
       <h3 className="panel-subtitle">Pressing check (geometric)</h3>
       <label className="field row"><input type="checkbox" checked={show3d} onChange={(e) => useReliefView.setState({ show3d: e.target.checked })} />
         Show the preview solid in the 3D viewport (beside the scene; click a feature to select it)</label>
+      {isolated ? <>
+        <p role="status">Checking {byId.get(isolated.id)?.label ?? isolated.id} alone. Neighbour clearance and whole-design contact are unchecked.</p>
+        <button type="button" onClick={() => setInspection(undefined)}>Check whole design</button>
+      </> : single && <button type="button" onClick={() => setInspection({draft, id: single.id})}>Check feature alone</button>}
       <label className="field">Press travel {Math.min(press, tallest).toFixed(2)} mm of {tallest.toFixed(2)}
         <input type="range" min={0} max={tallest} step={0.05} value={Math.min(press, tallest)} onChange={(e) => setPress(Number(e.target.value))} aria-label="Press travel" />
       </label>
@@ -248,7 +269,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
       {preview === 'pending' ? <p className="hint" role="status">Checking geometry…</p> : preview && <>
         {preview.issues.length ? <ul className="relief-issues" role="alert">{preview.issues.map((i, n) => <li key={n}>
           {i.entityId && byId.get(i.entityId) ? <button type="button" className="link" onClick={() => setSel(selectOnly(i.entityId!))}>{byId.get(i.entityId)!.label}</button> : null} {i.message}
-        </li>)}</ul> : <p className="hint">Relief solid valid · volume {preview.volumeMm3?.toFixed(0)} mm³.</p>}
+        </li>)}</ul> : <p className="hint">{isolated ? 'Individual feature valid' : 'Relief solid valid'} · volume {preview.volumeMm3?.toFixed(0)} mm³.</p>}
         {preview.contacts.length > 0 && <table className="relief-contacts"><thead><tr><th>Feature</th><th>Penetration</th></tr></thead><tbody>
           {preview.contacts.map((c) => <tr key={c.entityId} className={live.keys.includes(c.entityId) ? 'selected' : ''} onClick={(e) => click(c.entityId, e)}>
             <td>{byId.get(c.entityId)?.label ?? c.entityId}</td><td>{c.penetrationMm.toFixed(2)} mm</td></tr>)}
@@ -270,10 +291,10 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
 /** Latest-wins relief preview from the kernel, rejected unless project and revision still match. */
 function useReliefPreview(draft: ReliefArtwork, pressMm: number): ReliefPreview | 'pending' | null {
   const project = useApp(s => s.project);
-  const [result, setResult] = useState<ReliefPreview | 'pending' | null>(null);
+  const [response, publish] = useState<{ draft: ReliefArtwork; pressMm: number; value: ReliefPreview }>();
   useEffect(() => {
     let live = true;
-    setResult('pending');
+    const setResult = (value: ReliefPreview) => publish({ draft, pressMm, value });
     const projectId = docStore.project.id, revision = docStore.revision;
     const t = setTimeout(() => {
       kernel.reliefPreview({ projectId, revision, artwork: draft, pressMm }).then((r) => {
@@ -283,11 +304,12 @@ function useReliefPreview(draft: ReliefArtwork, pressMm: number): ReliefPreview 
     }, 250);
     return () => { live = false; clearTimeout(t); };
   }, [draft, pressMm, project]);
-  return result;
+  return response?.draft === draft && response.pressMm === pressMm && response.value.revision === docStore.revision
+    && response.value.projectId === docStore.project.id ? response.value : 'pending';
 }
 
 /** Readable 2D view (Y up). Features are filled by treatment mode; excluded ones are dashed outlines. */
-function ReliefView({ tree, draft, selected, onPick }: { tree: ArtworkTreeNode; draft: ReliefArtwork; selected: readonly string[]; onPick: (k: string, e: MouseEvent) => void }) {
+function ReliefView({ corners, tree, draft, selected, onPick }: { corners: [number, number][]; tree: ArtworkTreeNode; draft: ReliefArtwork; selected: readonly string[]; onPick: (k: string, e: MouseEvent) => void }) {
   const modes = new Map(draft.treatments.map((t) => [t.id, t.mode]));
   const { min, max } = tree.bounds, pad = Math.max(1, (max[0] - min[0]) * 0.03);
   const path = (id: string) => {
@@ -304,6 +326,11 @@ function ReliefView({ tree, draft, selected, onPick }: { tree: ArtworkTreeNode; 
             stroke={on ? SELECTED : f.excluded ? '#8a94a6' : 'none'} strokeWidth={on ? 2.5 : 1} strokeDasharray={f.excluded ? '3 2' : undefined}
             style={{ cursor: 'pointer' }} onClick={(e) => onPick(f.key, e)}><title>{f.label}</title></path>;
         })}
+        {corners.length > 0 && <path data-testid="draft-conflicts" pointerEvents="none" stroke="#c42121" strokeWidth={2}
+          vectorEffect="non-scaling-stroke" fill="none" d={corners.map(([x,y]) => {
+            const r = pad / 3;
+            return `M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`;
+          }).join(' ')} />}
       </g>
     </svg>
     <ul className="relief-legend" aria-label="Legend">

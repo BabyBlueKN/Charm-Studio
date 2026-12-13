@@ -86,9 +86,10 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await expect(x).toHaveValue('0.5');
 });
 
-for (const provider of ['OpenAI','Claude','MCP']) {
-  test('review the same image sizing proposal via ' + provider, async ({ page, baseURL }) => {
+for (const file of ['benchmark-teddy-jumpsuit.png', 'benchmark-baby-goat.webp']) for (const provider of ['OpenAI','Claude','MCP']) {
+  test('review ' + file + ' sizing proposal via ' + provider, async ({ page, baseURL }) => {
     test.skip(baseURL !== 'http://127.0.0.1:4173', 'Paired preview only');
+    test.setTimeout(150_000);
     const changes = [{ field: 'boreMm', value: 81 }];
     if (provider !== 'MCP') {
       await page.route('**/__charm_status', r => r.fulfill({ json: { providers: [provider], mcp: false } }));
@@ -96,7 +97,7 @@ for (const provider of ['OpenAI','Claude','MCP']) {
         const data = r.request().postDataJSON();
         expect(data.kind).toBe('artwork');
         expect(data.provider).toBe(provider);
-        expect(data.summary).not.toContain('teddy');
+        expect(data.summary).not.toMatch(/teddy|goat|base64/i);
         expect(JSON.parse(data.summary)).toMatchObject({ revision: 'R23.5', mode: 'deboss' });
         await r.fulfill({ json: { args: { changes } } });
       });
@@ -105,7 +106,8 @@ for (const provider of ['OpenAI','Claude','MCP']) {
     const ui = (id: string) => page.getByTestId(id);
     await expect(ui('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
     await ui('import-artwork').click();
-    await ui('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.svg',import.meta.url)));
+    await ui('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/' + file,import.meta.url)));
+    await expect(ui('import-size-proof')).toBeVisible({ timeout: 45000 });
     await page.getByText('Propose size or outline with AI / MCP').click();
     if (provider === 'MCP') {
       await page.getByLabel('Import pairing code').fill(process.env.CHARM_TEST_PAIRING!);

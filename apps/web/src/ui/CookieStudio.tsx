@@ -119,7 +119,7 @@ export function CookieStudio() {
             <button type="button" className="studio-start" data-testid="studio-picture" onClick={() => go({ importOpen: true })}>
               <span className="cc-icon warm"><ImagePlus size={22} /></span>
               <strong>From a picture</strong>
-              <small>A PNG, JPEG or SVG becomes a stamp, a fitting cutter and a handle.</small>
+              <small>A PNG, JPEG, WebP or SVG becomes a stamp, a fitting cutter and a handle.</small>
             </button>
             <button type="button" className="studio-start" data-testid="studio-name" onClick={() => go({ textEditor: { id: null } })}>
               <span className="cc-icon"><Type size={22} /></span>

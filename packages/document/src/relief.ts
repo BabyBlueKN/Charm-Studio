@@ -48,6 +48,8 @@ export type ReliefCommand = ReliefRevision & { version: 1 } & (
   | { op: 'clear' | 'undo' | 'redo' }
 );
 export interface ReliefIssue {
+  /** Readable artwork coordinates, in mm. Preview only. */
+  corners?: [number, number][];
   code: 'invalid' | 'locked' | 'stale' | 'history' | 'geometry' | 'unsupported';
   message: string;
   entityId?: string;

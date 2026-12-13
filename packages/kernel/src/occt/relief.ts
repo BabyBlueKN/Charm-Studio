@@ -3,6 +3,7 @@ import { charm, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
 import { pointInRing, ringArea, type Region, difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
 import { polyMesh } from './meshFaces';
+import { sweepRing } from './sweepRing';
 import { convexCounter } from './convexCounter';
 import { buildFacetSolid, buildPolySolid } from './faceted';
 
@@ -62,8 +63,26 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
             walls: outside.walls.concat(counters.flatMap(c => c.walls)) };
         }
       }
-      if (d.clampedFraction || d.draftScale < 1 || !validateRegions([d.base]).valid)
-        return fail('Draft conflicts with the approved outline.', e.id);
+      if (d.draftScale < 1) {
+        const run = levels[levels.length-1]!.s;
+        const outer = sweepRing(region.outer,t.heightMm,run);
+        const holes = region.holes.map(h => sweepRing(h,t.heightMm,run));
+        if (outer && holes.every(h => h !== null)) {
+          d = { ...d, draftScale: 1, clampedFraction: 0, limitedCorners: [],
+            base: { outer: outer.base, holes: holes.map(h => h.base) },
+            outerWallCount: outer.walls.length, walls: outer.walls.concat(holes.flatMap(h => h.walls)) };
+        }
+      }
+      if (d.clampedFraction || d.draftScale < 1 || !validateRegions([d.base]).valid) {
+        const issue = fail('Draft conflicts with the approved outline.', e.id);
+        const unique = new Map<string, [number,number]>();
+        for (const [x,y] of d.limitedCorners ?? []) unique.set([x,y].join(','), [-x,y]);
+        if (unique.size) {
+          issue.issues[0]!.corners = [...unique.values()];
+          issue.issues[0]!.message += ' Check the marked corners or increase artwork size.';
+        }
+        return issue;
+      }
       // Reserve the full transfer volume until interior decoration and release can be verified.
       const reserved = t.transfer ? { outer: d.base.outer, holes: [] } : d.base;
       if (intersection(offset([reserved], reliefTargets.rootGapMm), roots).length)
