@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { contourDefaults, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { applyRelief, type ReliefArtwork, type ReliefPreview } from '@charm-studio/document';
+import { MODE_FILL, SELECTED, useReliefView } from '../editor/reliefView';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
   assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
@@ -30,9 +31,6 @@ function draftLongest(a: ReliefArtwork): number {
 
 export const reliefEditorEnabled = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('relief');
 
-const MODE_FILL: Record<string, string> = { raised: '#4f8cff', hollow: '#f2994a', recessed: '#9b51e0' };
-/** Selection outline: distinct from every treatment fill and from the excluded grey. */
-const SELECTED = '#d6336c';
 
 export function ReliefPanel() {
   const project = useApp((s) => s.project);
@@ -154,7 +152,9 @@ function ConvertPicture() {
 
 function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   const tree = useMemo(() => buildReliefTree(draft), [draft]);
-  const [sel, setSel] = useState<ArtworkSelection>(emptySelection);
+  const sel = useReliefView((s) => s.selection);
+  const setSel = (selection: ArtworkSelection) => useReliefView.setState({ selection });
+  const show3d = useReliefView((s) => s.show3d);
   // Selections follow the document: keys that no longer exist (undo, removal) drop out.
   const live = prune(tree, sel);
   const [treatment, setTreatment] = useState(draft.treatments[0]?.id ?? '');
@@ -185,6 +185,9 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
     ? (tallest > reliefTargets.travelMm ? reliefTargets.travelMm : tallest / 2)
     : Math.min(requested,tallest);
   const preview = useReliefPreview(draft, press);
+  // The viewport keeps the last mesh while a newer preview is computed; it is cleared with the draft.
+  useEffect(() => { if (preview && preview !== 'pending') useReliefView.setState({ preview }); }, [preview]);
+  useEffect(() => () => useReliefView.setState({ preview: null, selection: emptySelection }), []);
   const commands = selectionCommands(tree, live, false);
   const byId = useMemo(() => new Map(flatten(tree).map((n) => [n.key, n])), [tree]);
 
@@ -236,6 +239,8 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
       </div>}
       <TreeList tree={tree} selected={live.keys} onPick={click} />
       <h3 className="panel-subtitle">Pressing check (geometric)</h3>
+      <label className="field row"><input type="checkbox" checked={show3d} onChange={(e) => useReliefView.setState({ show3d: e.target.checked })} />
+        Show the preview solid in the 3D viewport (beside the scene; click a feature to select it)</label>
       <label className="field">Press travel {Math.min(press, tallest).toFixed(2)} mm of {tallest.toFixed(2)}
         <input type="range" min={0} max={tallest} step={0.05} value={Math.min(press, tallest)} onChange={(e) => setPress(Number(e.target.value))} aria-label="Press travel" />
       </label>

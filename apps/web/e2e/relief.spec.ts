@@ -93,3 +93,35 @@ test('holds overlapping root material for review', async ({ page }) => {
   await expect(panel.getByRole('alert')).toContainText(/clearance|Draft conflicts/);
   await expect(panel.locator('.relief-contacts')).toHaveCount(0);
 });
+
+test('shows the preview solid in 3D and selects a feature from it', async ({ page }) => {
+  await upload(page, 'separate');
+  await page.getByTestId('relief-convert').click();
+  const panel = page.getByTestId('relief-panel');
+  await expect(panel).toContainText('Relief solid valid', { timeout: 60_000 });
+  await panel.getByLabel(/Show the preview solid in the 3D viewport/).check();
+  type V = { relief: unknown; reliefFeaturePoint: (f: number) => { clientX: number; clientY: number } | null };
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as { __charmStudio: { viewport: V } }).__charmStudio.viewport.relief)).toBe(true);
+  // Click each feature of the preview in 3D: the matching row of the contacts table (same order as
+  // the preview's features) and the 2D view follow.
+  const rows = panel.locator('.relief-contacts tbody tr');
+  const n = await rows.count();
+  expect(n).toBe(3);
+  for (let f = 0; f < n; f++) {
+    const p = await page.evaluate((f) => (window as unknown as { __charmStudio: { viewport: V } }).__charmStudio.viewport.reliefFeaturePoint(f), f);
+    expect(p, `feature ${f} on screen`).not.toBeNull();
+    await page.mouse.click(p!.clientX, p!.clientY);
+    await expect(panel).toContainText('1 selected');
+    await expect(rows.nth(f)).toHaveClass(/selected/);
+    await expect(panel.locator(`svg [data-entity][stroke="#d6336c"]`)).toHaveCount(1);
+  }
+  // A click outside the relief goes to the scene and leaves the relief selection alone; Esc clears it.
+  const box = (await page.locator('canvas.viewport-canvas').boundingBox())!;
+  await page.mouse.click(box.x + 8, box.y + box.height - 8);
+  await expect(panel).toContainText('1 selected');
+  await panel.getByRole('tree').getByRole('button').first().focus();
+  await page.keyboard.press('Escape');
+  await expect(panel).toContainText('0 selected');
+  await panel.getByLabel(/Show the preview solid in the 3D viewport/).uncheck();
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as { __charmStudio: { viewport: V } }).__charmStudio.viewport.relief)).toBe(false);
+});

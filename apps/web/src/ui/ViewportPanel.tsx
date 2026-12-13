@@ -7,6 +7,8 @@ import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { PlateBar } from './PlateBar';
 import { useCookiePreview } from './cookiePreview';
+import { emptySelection, selectOnly, toggle } from '../editor/artworkTree';
+import { reliefMeshView, useReliefView } from '../editor/reliefView';
 import {
   addPrimitive,
   addPrimitiveAtPlatePoint,
@@ -70,6 +72,14 @@ export function ViewportPanel() {
       if (additive) toggleSelection(id);
       else setSelection([id]);
     };
+    // Relief preview (experimental): a click selects the feature in the shared relief selection.
+    vp.onReliefPick = (feature, ev) => {
+      const { preview, selection } = useReliefView.getState();
+      const id = feature === null ? null : preview?.contacts[feature]?.entityId ?? null;
+      const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+      if (!id) { if (!additive) useReliefView.setState({ selection: emptySelection }); return; }
+      useReliefView.setState({ selection: additive ? toggle(selection, id) : selectOnly(id) });
+    };
     vp.onBoxSelect = (ids, additive) => {
       const unlocked = ids.filter((id) => !docStore.project.nodes[id]?.locked);
       setSelection(additive ? [...useApp.getState().selection, ...unlocked] : unlocked);
@@ -93,6 +103,23 @@ export function ViewportPanel() {
   useEffect(() => {
     viewportRef.current?.setRenderMode(renderMode);
   }, [renderMode]);
+  // Relief preview solid, beside the scene's solids, coloured by treatment and selection.
+  const relief = useReliefView();
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const draft = project.relief;
+    const ok = relief.show3d && draft && relief.preview && relief.preview.projectId === project.id;
+    vp.setRelief(ok ? reliefMeshView(draft, relief.preview!, relief.selection.keys, vp.solidBounds()) : null);
+  }, [project.relief, project.id, relief.show3d, relief.preview, relief.selection, results, meshes]);
+  // Frame the relief once when it is first shown.
+  const framed = useRef(false);
+  useEffect(() => {
+    if (!relief.show3d) { framed.current = false; return; }
+    if (framed.current || !relief.preview?.mesh) return;
+    viewportRef.current?.fitRelief();
+    framed.current = true;
+  }, [relief.show3d, relief.preview]);
 
   // Sync display items: root objects only (groups display their boolean result).
   useEffect(() => {

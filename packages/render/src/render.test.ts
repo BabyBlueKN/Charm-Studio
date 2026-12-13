@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { FINISHES, finishFromFilament } from './materials';
 import { cosineHemisphere, halton } from './photoreal';
+import * as THREE from 'three';
+import { acceleratedRaycast } from 'three-mesh-bvh';
+import './viewport';
+import { RELIEF_BACKING, buildReliefMesh, colourRelief, reliefFeatureAt, type ReliefMeshView } from './reliefMesh';
 
 describe('filament finishes', () => {
   it('maps Bambu product names to surface finishes', () => {
@@ -50,5 +54,56 @@ describe('progressive sampling', () => {
       zSum += d.z;
     }
     expect(zSum / n).toBeCloseTo(2 / 3, 2);
+  });
+});
+
+describe('relief preview mesh', () => {
+  // Two triangles of feature 0, one of feature 1, one of the backing.
+  const view = (colours: string[]): ReliefMeshView => ({
+    key: 'k', backingColour: '#000000', position: [0, 0, 0], colours,
+    positions: new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 2, 0, 0, 2, 1, 0]),
+    indices: new Uint32Array([0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2]),
+    faceGeometry: new Uint32Array([0, 0, 1, RELIEF_BACKING]),
+  });
+  const triColour = (m: ReturnType<typeof buildReliefMesh>, t: number) => {
+    const c = m.geometry.getAttribute('color');
+    return [c.getX(t * 3), c.getY(t * 3), c.getZ(t * 3)];
+  };
+
+  it('maps triangles to features and the backing', () => {
+    const m = buildReliefMesh(view(['#ff0000', '#0000ff']));
+    expect(m.geometry.getAttribute('position').count).toBe(12);
+    expect([0, 1, 2, 3].map((t) => reliefFeatureAt(m, t))).toEqual([0, 0, 1, null]);
+    expect(reliefFeatureAt(m, 99)).toBeNull();
+  });
+
+  it('paints each feature on its own and repaints without rebuilding', () => {
+    const m = buildReliefMesh(view(['#ff0000', '#0000ff']));
+    expect(triColour(m, 0)).toEqual([1, 0, 0]);
+    expect(triColour(m, 2)).toEqual([0, 0, 1]);
+    expect(triColour(m, 3)).toEqual([0, 0, 0]);
+    colourRelief(m, ['#00ff00'], '#ffffff'); // feature 1 has no colour: backing colour
+    expect(triColour(m, 1)).toEqual([0, 1, 0]);
+    expect(triColour(m, 2)).toEqual([1, 1, 1]);
+  });
+
+  it('maps picks correctly after a BVH reorders the triangles', () => {
+    const m = buildReliefMesh(view(['#ff0000', '#0000ff']));
+    m.geometry.computeBoundsTree();
+    const index = m.geometry.index!;
+    // Whatever order the BVH chose, each picked triangle resolves to its original feature.
+    for (let f = 0; f < index.count / 3; f++) {
+      const original = Math.floor(index.getX(f * 3) / 3);
+      expect(reliefFeatureAt(m, f)).toEqual([0, 0, 1, null][original]);
+    }
+    // And a real ray hits the right feature: straight down onto the middle of feature 1's triangle.
+    m.raycast = acceleratedRaycast;
+    const ray = new THREE.Raycaster(new THREE.Vector3(1.75, 0.5, 5), new THREE.Vector3(0, 0, -1));
+    const hit = ray.intersectObject(m)[0]!;
+    expect(reliefFeatureAt(m, hit.faceIndex!)).toBe(1);
+  });
+
+  it('refuses a feature map that does not match the mesh', () => {
+    expect(() => buildReliefMesh({ ...view([]), faceGeometry: new Uint32Array([0]) })).toThrow(/do not match/);
   });
 });
