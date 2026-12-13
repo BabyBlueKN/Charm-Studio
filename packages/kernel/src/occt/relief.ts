@@ -1,33 +1,35 @@
 import { getOC, measureShapeVolumeProperties } from 'replicad';
 import { charm, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
-import { difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
+import { pointInRing, ringArea, type Region, difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
 import { buildFacetSolid, buildPolySolid } from './faceted';
 
 const at = (ring: Ring, z: number): P3[] => ring.map(([x,y]) => [x,y,z]);
 const ringOf = (c: ReliefContour) => c.segments.map(s => s.start);
 
-/** Worker-only proof for disjoint, unnested artwork. The readable master is mirrored once. */
+/** Worker-only proof for disjoint root material, including artwork inside counters. The readable master is mirrored once. */
 export function reliefPreview(req: ReliefRequest): ReliefPreview {
   const { projectId, revision, artwork, pressMm } = req;
   const reply: ReliefPreview = { projectId, revision, contacts: [], issues: validateRelief(artwork) };
   const fail = (message: string, entityId?: string, code: 'unsupported' | 'geometry' = 'geometry'): ReliefPreview =>
     ({ ...reply, issues: [{ code, message, ...(entityId ? { entityId } : {}) }] });
   if (reply.issues.length) return reply;
-  const B = stampDefaults.debossing.backingThicknessMm;
+  const B = req.backingMm === undefined ? stampDefaults.debossing.backingThicknessMm : req.backingMm;
+  if (!Number.isFinite(B) || B < charm.minimumBackingMm || B > 50) return fail('Invalid backing thickness.');
   const treatments = new Map(artwork.treatments.map(t => [t.id,t]));
   const active = artwork.entities.filter(e => !e.excluded);
   if (!active.length) return fail('No included artwork.');
   const features = active.map(entity => ({ entity, t: treatments.get(entity.treatmentId)! }));
   const tallest = Math.max(...features.map(({t}) => t.mode === 'recessed' ? 0 : t.heightMm));
   if (!Number.isFinite(pressMm) || pressMm < 0 || pressMm > tallest)
-    return fail('Press travel must stay between first crown contact and backing contact.');
+    return fail(tallest === 0 ? 'Recessed-only preview requires zero travel.' : 'Press travel must stay between first crown contact and backing contact.');
   if (req.sheetThicknessMm !== undefined && (!Number.isFinite(req.sheetThicknessMm) ||
       req.sheetThicknessMm <= 0 || pressMm >= req.sheetThicknessMm))
     return fail('Invalid sheet thickness or nominal penetration through the sheet.');
   if (tallest > 0 && pressMm === tallest) return fail('Travel reaches backing contact.');
   try {
-    const roots: Ring[] = [];
+    const roots: Region[] = [];
+    const floors: { ring: Ring; area: number; children: Ring[] }[] = [];
     const faces: PolyFace[] = [];
     const contacts: ReliefPreview['contacts'] = [];
     for (const {entity: e, t} of features) {
@@ -50,14 +52,15 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         { fanTolMm: reliefTargets.fanToleranceMm, gapMarginMm: reliefTargets.rootGapMm });
       if (d.clampedFraction || d.draftScale < 1 || !validateRegions([d.base]).valid)
         return fail('Draft conflicts with the approved outline.', e.id);
-      const envelope = { outer: d.base.outer, holes: [] };
-      if (intersection(offset([envelope], reliefTargets.rootGapMm), roots.map(outer => ({ outer, holes: [] }))).length)
-        return fail('Overlapping or nested roots require review.', e.id);
-      roots.push(envelope.outer);
+      // Reserve the full transfer volume until interior decoration and release can be verified.
+      const reserved = t.transfer ? { outer: d.base.outer, holes: [] } : d.base;
+      if (intersection(offset([reserved], reliefTargets.rootGapMm), roots).length)
+        return fail('Root clearance or transfer volume conflict.', e.id);
+      roots.push(reserved);
       const Z = (z: number) => B + (pocket ? -z : z);
       for (const wall of d.walls) faces.push({ outer: wall.map(([x,y,z]) => [x,y,Z(z)] as P3), holes: [] });
       faces.push({ outer: at(d.top.outer,Z(t.heightMm)), holes: d.top.holes.map(h => at(h,Z(t.heightMm))) });
-      for (const hole of d.base.holes) faces.push({ outer: at(hole,B).reverse(), holes: [] });
+      for (const ring of d.base.holes) floors.push({ ring, area: Math.abs(ringArea(ring)), children: [] });
       let transfer: ReliefPreview['contacts'][number]['transfer'];
       if (t.transfer) {
         const contactTravelMm = tallest - (t.transfer.floorMm + t.transfer.fillThicknessMm);
@@ -85,11 +88,22 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       contacts.push({ ...(transfer ? { transfer } : {}), entityId: e.id, geometryId: 'relief/' + e.id,
         penetrationMm: pocket ? 0 : Math.max(0, pressMm - tallest + t.heightMm) });
     }
-    const pads = offset(roots.map(outer => ({ outer, holes: [] })), stampDefaults.backingEdgeClearanceMm);
+    // Nest only in the immediate counter. Keep original CAD edges for exact shared vertices.
+    floors.sort((a,b) => a.area - b.area);
+    const exterior: Ring[] = [];
+    for (const {outer} of roots) {
+      const parent = floors.find(f => pointInRing(outer[0]!, f.ring));
+      (parent?.children ?? exterior).push(outer);
+    }
+    const top = (outer: Ring, children: Ring[]): PolyFace => ({
+      outer: at(outer,B), holes: children.map(child => at(child,B).reverse()),
+    });
+    for (const f of floors) faces.push(top(f.ring.slice().reverse(), f.children));
+    const pads = offset(exterior.map(outer => ({ outer, holes: [] })), stampDefaults.backingEdgeClearanceMm);
     if (pads.length !== 1) return fail('Disconnected backing. Review spacing or add a silhouette.');
     const rim = pads[0]!.outer;
     faces.push({ outer: at(rim,0).reverse(), holes: [] },
-      { outer: at(rim,B), holes: roots.map(r => at(r,B).reverse()) });
+      top(rim,exterior));
     rim.forEach(([x,y],i) => {
       const [u,v] = rim[(i+1)%rim.length]!;
       faces.push({ outer: [[x,y,0],[u,v,0],[u,v,B],[x,y,B]], holes: [] });

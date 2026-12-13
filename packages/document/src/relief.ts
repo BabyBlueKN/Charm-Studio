@@ -56,6 +56,7 @@ export type ReliefReply = ReliefRevision & { issues: ReliefIssue[] };
 export interface ReliefRequest extends ReliefRevision {
   artwork: ReliefArtwork;
   pressMm: number;
+  backingMm?: number;
   sheetThicknessMm?: number;
   cutter?: { mode: 'regenerate' } | { mode: 'locked'; bore: [number,number][] };
 }

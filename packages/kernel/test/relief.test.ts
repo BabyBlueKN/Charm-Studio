@@ -109,3 +109,28 @@ test('source provenance cannot alter mirrored CAD, transfer measurements or cutt
     expect(proof.contacts[1]!.transfer!.opening.every(([x]) => x < 0)).toBe(true);
   }
 });
+
+test('nested features share the immediate counter floor independent of order, with clearance and fill holds', () => {
+  const r = coupon();
+  r.backingMm = 5;
+  const [frame, button, centre] = r.artwork.entities;
+  const resize = (e: ReliefEntity, min: number, size: number) => {
+    e.outer.segments.forEach((s,i) => { s.start = [min + (i === 1 || i === 2 ? size : 0), min + (i >= 2 ? size : 0)]; });
+  };
+  resize(frame!,0,32);
+  resize(button!,5,22);
+  resize(centre!,10,12);
+  r.artwork.treatments[0]!.mode = 'hollow';
+  const first = reliefPreview(r);
+  expect(first.issues).toEqual([]);
+  expect(first.volumeMm3).toBeGreaterThan(32*32*5);
+  r.artwork.entities.reverse();
+  expect(reliefPreview(r).volumeMm3).toBeCloseTo(first.volumeMm3!, 6);
+  const t = r.artwork.treatments[1]!;
+  t.transfer = { floorMm: 0, fillThicknessMm: 2, colour: 'pink' };
+  expect(reliefPreview(r).issues[0]?.message).toMatch(/transfer volume/);
+  centre!.excluded = true;
+  expect(reliefPreview(r).contacts[0]?.transfer?.capacityMm3).toBeGreaterThan(0);
+  resize(button!,0.7,22);
+  expect(reliefPreview(r).issues[0]?.message).toMatch(/clearance/);
+});

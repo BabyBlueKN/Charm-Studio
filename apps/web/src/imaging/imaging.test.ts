@@ -110,6 +110,9 @@ describe('layer conversion to a relief draft', () => {
     const a = r.artwork!;
     expect(validateRelief(a)).toEqual([]);
     expect(a.treatments.map((t) => [t.mode, t.heightMm])).toEqual([['raised', reliefTargets.primaryMm], ['hollow', reliefTargets.transferMm]]);
+    expect(a.treatments[1]!.transfer).toEqual({ floorMm: 0, fillThicknessMm: reliefTargets.transferMm,
+      colour: s.palette.find(c => c.label === blue)!.hex });
+    expect(a.treatments[0]!.transfer).toBeUndefined();
     expect(r.entitiesByLabel.get(red)).toHaveLength(2); // frame + near-red patch
     expect(r.entitiesByLabel.get(blue)).toHaveLength(2);
     const frame = a.entities.find((e) => e.holes.length === 1)!;

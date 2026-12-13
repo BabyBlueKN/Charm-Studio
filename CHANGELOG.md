@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased - nested relief review
+
+Integrate Claude's colour layers and selection model. Support artwork in open counters and explicit per-colour transfer fills. Keep transfer interiors reserved and pass backing thickness to the trial worker and height planner.
+
 ## Unreleased - shared manufacturing profile and transfer preview
 
 Bundle the R23.5 target, use the shared stamp size for shapes, retain component revisions and command overrides in schema 13 and geometry-only reports, and measure explicit trial transfer cavities in the worker. R24.0 remains pending.
