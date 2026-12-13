@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-13 — V6.0 TwistLock
+
+New matched sets use the upright handle, flush circular seat and reversible detent. Schema 11 preserves older attachments. Inspectors show fixed dimensions and the print hold.
+
 ## 2026-12-13 — Pending V6 engineering study
 
 Modeled a reversible four-pocket boss with two integral springs, a flat seating lip and spring travel limits. Recorded the geometry envelope and unresolved torque and printing risks.

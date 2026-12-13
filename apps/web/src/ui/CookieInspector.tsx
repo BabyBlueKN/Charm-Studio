@@ -1,6 +1,6 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
 import { useState } from 'react';
-import { charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
+import { twistLock, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
 import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } from '@charm-studio/document';
 import { cutterProfile } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
@@ -131,12 +131,15 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
         </label>
         {s.recess.enabled && (
           <>
+            <NumberField label="Margin to edge" value={s.recess.marginMm} min={0} step={0.5} disabled={locked} onCommit={(v) => setRecess({ marginMm: v })} />
+            {s.standard === twistLock.revision ? (
+              <p className="hint">V6 TwistLock · Ø{twistLock.opening} × {twistLock.depth} mm recess · Ø{twistLock.boss} mm tapered boss. Geometry only. Hold printing for verification.</p>
+            ) : <>
             <div className="xyz">
               <NumberField label="Width" value={s.recess.widthMm} min={1} step={0.1} disabled={locked} onCommit={(v) => setRecess({ widthMm: v })} />
               <NumberField label="Length" value={s.recess.lengthMm} min={1} step={0.1} disabled={locked} onCommit={(v) => setRecess({ lengthMm: v })} />
               <NumberField label="Depth" value={s.recess.depthMm} min={0.1} step={0.1} disabled={locked} testId="recess-depth" onCommit={(v) => setRecess({ depthMm: v })} />
             </div>
-            <NumberField label="Margin to edge" value={s.recess.marginMm} min={0} step={0.5} disabled={locked} onCommit={(v) => setRecess({ marginMm: v })} />
             <NumberField label="Wall chamfer" value={s.recess.chamferDeg} unit="deg" min={0} step={1} disabled={locked} testId="recess-chamfer" onCommit={(v) => setRecess({ chamferDeg: v })} />
             {s.recess.chamferDeg > 0 && <NumberField label="Straight part" value={s.recess.straightMm} min={0} step={0.1} disabled={locked} testId="recess-straight" onCommit={(v) => setRecess({ straightMm: v })} />}
             <label className="check">
@@ -148,6 +151,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
                 <NumberField label="Pin Ø at the back" value={s.recess.pin.tipDiameterMm} min={0.4} step={0.01} disabled={locked} onCommit={(v) => setRecess({ pin: { ...s.recess.pin, tipDiameterMm: v } })} />
               </>
             )}
+            </>}
             <label className="check">
               <input
                 type="checkbox"
@@ -263,6 +267,12 @@ export function CutterSectionView({ s }: { s: CutterSettings }) {
 
 export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean }) {
   const s = n.settings;
+  if (s.standard === twistLock.revision) return (
+    <Section title="V6 TwistLock">
+      <p>Fixed Ø{twistLock.diameter.toFixed(2)} mm base · {twistLock.height} mm grip · Ø{twistLock.hole} mm hole</p>
+      <p className="hint">Upright PETG. Insert diagonally and turn 45° to engage. Reverse to release. Geometry only. Hold printing for verification.</p>
+    </Section>
+  );
   const commit = (patch: Partial<HandleSettings>) => tryCommit(() => commands.setHandleSettings(docStore, n.id, patch));
   type NumKey = { [K in keyof HandleSettings]: HandleSettings[K] extends number ? K : never }[keyof HandleSettings];
   const f = (label: string, key: NumKey, step = 0.5, unit = 'mm') => (

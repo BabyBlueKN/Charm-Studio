@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-13 · V6.0 matched sets
+
+Typecheck, lint and production build passed. Vitest passed 460 tests in 46 files in 91.42 s. Coverage includes the new-set evaluator, serialization, fixed seat, misplaced receiver, deboss and engraved web, upright planning, and preservation of earlier settings. Narrow text fixtures still exercise the earlier socket explicitly. A V6 set with insufficient footprint requires a backing change or omission of the mount.
+
+The first validation fixture assumed a 44 mm square and omitted draft and fillet travel. Set the fixture fillet to zero and calculated the drafted dimension analytically. Reran the generator and Python geometry validator. 43 passed, 0 failed and 38 STEP checks skipped because FreeCAD was unavailable. Both V6 STL files are watertight single bodies. CadQuery separately reopened both STEP exports as valid single solids. Handle 29.92 × 29.92 × 20.98 mm, stamp 44.525 × 44.525 × 7 mm. This is a same-kernel cross-check. No browser suite, full printer validation, V6 slicing, independent engineering approval or physical tests in this milestone. Keep printing on hold.
+
 ## 2026-12-13 · Pending V6 research branch
 
 [Dimple audit](research/v6/click-audit.json) ran in 26.92 s. Free handle, loaded proxy and stamp passed solid checks. Nine centered fit cases seated in CAD. Corrected pocket transform and reran contact bracket checks and motion estimates. The assumed material and friction range includes insufficient retention, excessive release torque and high bending stress. See [limitations](research/v6/CLICK.md). Self-review only. No slicing, physical validation or application suite run for this offline revision.

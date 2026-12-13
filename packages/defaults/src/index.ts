@@ -197,8 +197,16 @@ export const charm = {
   socketTrialsMm: [2.2, 2.25, 2.3],
   cutter: p1CutterDefaults,
 } as const;
-export type ManufacturingStandard = typeof charm.revision | 'legacy';
-export type CutterStandard = ManufacturingStandard | typeof cutterRevision;
+import cone from '../research/v6-cone.json';
+import click from '../research/v6-click.json';
+import grip from '../research/v6.json';
+export const twistLock = {
+  revision: 'V6.0', diameter: click.opening + 2 * click.land, opening: click.opening,
+  depth: cone.depth, base: click.plate + cone.depth - click.endGap,
+  height: grip.height, hole: grip.hole, boss: click.bossD,
+} as const;
+export type ManufacturingStandard = typeof charm.revision | 'legacy' | typeof twistLock.revision;
+export type CutterStandard = Exclude<ManufacturingStandard, typeof twistLock.revision> | typeof cutterRevision;
 
 export const textDefaults = {
   fontFamily: 'Bút Lụa',

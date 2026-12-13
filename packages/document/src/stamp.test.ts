@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutterDefaults, handleDefaults, stampDefaults } from '@charm-studio/defaults';
+import { cutterDefaults, twistLock, stampDefaults } from '@charm-studio/defaults';
 import { commands, createProject, DocumentStore, migrations, parseProject, serializeProject, type ProfileRegion, type StampArtwork } from './index';
 
 const sq = (h: number): ProfileRegion => ({ outer: [[-h, -h], [h, -h], [h, h], [-h, h]], holes: [] });
@@ -11,10 +11,10 @@ describe('cookie set nodes', () => {
     const ids = commands.addCookieSet(s, { name: 'Frame', artwork: art() });
     const st = s.project.nodes[ids.stampId]!, cu = s.project.nodes[ids.cutterId!]!, ha = s.project.nodes[ids.handleId!]!;
     expect(st.kind === 'stamp' && st.settings).toMatchObject({ mode: 'deboss', backingMm: 4, detailMm: 3, draftDeg: 5, filletMm: 0.6, backingClearanceMm: 2, mirror: true });
-    expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 15, lengthMm: 15, depthMm: 2, marginMm: 2, manual: null });
+    expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 29.6, lengthMm: 29.6, depthMm: 2.5, marginMm: 2, manual: null });
     expect(cu.kind === 'cutter' && cu.stampId).toBe(ids.stampId);
     expect(cu.kind === 'cutter' && cu.settings).toMatchObject({ clearanceMm: cutterDefaults.clearancePerSideMm, standard: 'R23.5', heightMm: 17, baseWallMm: 2, cuttingEdgeMm: 0.5, lipExtensionMm: 4, lipHeightMm: 4 });
-    expect(ha.kind === 'handle' && ha.settings).toMatchObject({ style: 'fin', baseWidthMm: handleDefaults.base.widthMm, baseLengthMm: handleDefaults.base.lengthMm, baseThicknessMm: handleDefaults.base.thicknessMm });
+    expect(ha.kind === 'handle' && ha.settings).toMatchObject({ style: 'fin', baseWidthMm: twistLock.diameter, baseLengthMm: twistLock.diameter, baseThicknessMm: twistLock.base });
     expect(new Set([st.name, cu.name, ha.name]).size).toBe(3);
     // Side by side, not overlapping: cutter to the right, handle to the left.
     expect(cu.transform.position[0]).toBeGreaterThan(20 + 2 + 3 + 1 + 3 + 4);
@@ -117,9 +117,12 @@ describe('cookie set nodes', () => {
     expect(() => parseProject(JSON.stringify(raw))).toThrow(/standard/);
   });
 
-  it('new cookie sets get the V3 socket and fin handle', () => {
+  it('schema 10 retains the P1 socket and fin handle', () => {
     const s = new DocumentStore(createProject());
-    const { stampId, handleId } = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    const { stampId, handleId } = commands.addCookieSet(s, { name: 'A', artwork: art(), standard: 'R23.3-P1', stampSettings: { backingMm: 4.3 } });
+    const raw = JSON.parse(serializeProject(s.project));
+    raw.schemaVersion = raw.project.schemaVersion = 10;
+    expect(parseProject(JSON.stringify(raw)).nodes).toEqual(s.project.nodes);
     const st = s.project.nodes[stampId]!, h = s.project.nodes[handleId!]!;
     if (st.kind !== 'stamp' || h.kind !== 'handle') throw new Error('kinds');
     expect(st.settings.recess).toMatchObject({ widthMm: 15, lengthMm: 15, depthMm: 2, straightMm: 2, chamferDeg: 0, pin: { enabled: true, rootDiameterMm: 2.2, tipDiameterMm: 2.2 } });

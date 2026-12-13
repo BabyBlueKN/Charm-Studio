@@ -3,7 +3,7 @@
  * object's own frame (Z = 0 on the build plate). Derived from the document's settings, never from
  * fixed heights, so they follow every change of backing, detail, engraving, cutter or handle size.
  */
-import { cutterRevision, printOptDefaults } from '@charm-studio/defaults';
+import { twistLock, cutterRevision, printOptDefaults } from '@charm-studio/defaults';
 import type { Project, SceneNode } from '@charm-studio/document';
 
 export type FeatureKind =
@@ -150,6 +150,10 @@ export function featuresOf(project: Project, node: SceneNode, heightMm: number):
     }
     case 'handle': {
       if (!upright(node)) return notUpright('handle', 'handle');
+      if (node.settings.standard === twistLock.revision)
+        return { ...base, role: 'handle', note: 'V6 upright PETG. Geometry only. Independent verification pending.',
+          regions: stack([{ kind: 'handle-base', cls: 'dimensional', top: node.settings.baseThicknessMm },
+            { kind: 'handle', cls: 'structural', top: heightMm }]) };
       if (node.settings.style === 'fin')
         // Printed on its side: the base's length is the print height, and it must fit the socket.
         return { ...base, role: 'handle', note: 'Prints on its side: its height is the base length, which has to fit the socket.', regions: stack([{ kind: 'handle', cls: 'dimensional', top: heightMm }]) };
