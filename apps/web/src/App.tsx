@@ -5,6 +5,7 @@ import * as A from './state/actions';
 import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
 import { SceneTree } from './ui/SceneTree';
+import { ReliefPanel, reliefEditorEnabled } from './ui/ReliefPanel';
 import { Inspector } from './ui/Inspector';
 import { ViewportPanel } from './ui/ViewportPanel';
 import { StatusBar } from './ui/StatusBar';
@@ -83,6 +84,7 @@ export function App() {
       <aside className="sidebar sidebar-left">
         <Library />
         <SceneTree />
+        {reliefEditorEnabled() && <ReliefPanel />}
       </aside>
       <main className="center">
         <ViewportPanel />
