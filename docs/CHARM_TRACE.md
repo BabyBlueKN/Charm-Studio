@@ -34,3 +34,5 @@ Relief preview cutter uses defaultCutterSettings and silhouetteCutter. Compatibi
 printopt reliefRegions describes physical boundaries only. Native slicing schedules and verification remain pending.
 
 R23.5 cutter fixture correction covers height, mid-taper and near-edge sections. Existing export validation 77/77. Native catalog mismatch blocks release.
+
+P1 hold. Diagnostic CLI runs confirm the installed slicer version differs from the exporter target. Native round trips changed filament_prime_volume in all six generic projects. See TEST_RESULTS.

@@ -10,7 +10,7 @@
  *   node --import tsx tools/bambu/check-export.ts [--studio "C:/Program Files/Bambu Studio"]
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import { createRequire } from 'node:module';
@@ -221,7 +221,27 @@ if (existsSync(browserFile)) {
   report.push(`${ok ? 'pass' : 'FAIL'} export from the browser (A1 0.2, intelligent): Bambu Studio: ${String(st.result?.error_string)}, ${plates.length} plate(s) sliced`);
   summary.push({ label: 'Browser A1 0.2', strategy: 'intelligent', web: browserFile, studio: join(dir, 'studio.3mf'), dir, plates: plates.map((p) => ({ index: p.plate_index, seconds: p.main_predication, filaments: p.filaments })), stamp: { name: 'Cross stamp', recess: stampDefaults.handleRecess.depthMm, backing: 4, top: 7 } }); // the e2e export uses the defaults
 } else report.push('not_run export from the browser: run apps/web/e2e/export.spec.ts first');
-writeFileSync(join(out, 'export.json'), JSON.stringify({ studioVersion: STUDIO_VERSION, cases: summary }, null, 1));
+// Report the actual slicer independently of the version targeted by the exporter.
+const versions = new Set<string>();
+let missingHeader = false;
+for (const entry of summary) {
+  const { dir, plates } = entry as { dir: string; plates: unknown[] };
+  const paths = readdirSync(dir).filter(name => /^plate_\d+\.gcode$/.test(name));
+  if (!paths.length || paths.length !== plates.length) missingHeader = true;
+  for (const path of paths) {
+    const header = readFileSync(join(dir,path)).subarray(0,1024).toString('utf8');
+    const version = /^; BambuStudio (\d+\.\d+\.\d+\.\d+)\s*$/m.exec(header)?.[1];
+    if (version) versions.add(version);
+    else missingHeader = true;
+  }
+}
+const studioVersion = !missingHeader && versions.size === 1 ? [...versions][0] : null;
+report.push('G-code slicer ' + (studioVersion ?? 'unknown or inconsistent') + ', export target ' + STUDIO_VERSION);
+if (studioVersion !== STUDIO_VERSION) {
+  report.push('FAIL matching native slicer version. Diagnostic output only.');
+  failed++;
+}
+writeFileSync(join(out, 'export.json'), JSON.stringify({ studioVersion, targetStudioVersion: STUDIO_VERSION, cases: summary }, null, 1));
 
 console.log(report.join('\n'));
 writeFileSync(join(out, 'report.txt'), report.join('\n') + '\n');
