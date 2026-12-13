@@ -6,16 +6,27 @@
  * of the scene and is never exported, so nothing here changes a manufactured part.
  */
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { reliefTargets } from '@charm-studio/defaults';
+import { contourDefaults, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { applyRelief, type ReliefArtwork, type ReliefPreview } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
   assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
-  selectSameColour, selectSameLabel, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
+  selectSameColour, selectSameLabel, selectTooThin, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
 } from '../editor/artworkTree';
 import { ImagingClient, type SegmentSummary } from '../imaging/client';
 import { defaultConversionOptions, type LayerPlan, type LayerRole } from '../imaging/layers';
 import { defaultSegmentOptions } from '../imaging/segment';
+
+/** Shared minimum crown width (R23.5 debossing); used by the Too thin warning. */
+const minCrownMm = stampDefaults.debossing.minTopWidthMm;
+
+/** Longest side of the included artwork (mm), for enlargement suggestions. */
+function draftLongest(a: ReliefArtwork): number {
+  const pts = a.entities.filter((e) => !e.excluded).flatMap((e) => e.outer.segments.map((s) => s.start));
+  if (!pts.length) return 0;
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+}
 
 export const reliefEditorEnabled = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('relief');
 
@@ -154,6 +165,25 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   useEffect(() => { if (!isolated && inspection) setInspection(undefined); }, [isolated, inspection]);
   const checked = useMemo(() => isolated ? { ...draft, entities: [isolated] } : draft, [draft, isolated]);
   const active = new Set(checked.entities.filter(e => !e.excluded).map(e => e.treatmentId));
+  // Reinforcement runs the shared thickening engine in a worker; the edit is committed against the
+  // revision captured when it started, so a document changed meanwhile refuses it as stale.
+  const worker = useRef<ImagingClient | null>(null);
+  useEffect(() => () => worker.current?.dispose(), []);
+  const [reinforcing, setReinforcing] = useState(false);
+  const reinforce = async () => {
+    const base = { projectId: docStore.project.id, revision: docStore.revision };
+    setReinforcing(true);
+    try {
+      worker.current ??= new ImagingClient();
+      const r = await worker.current.reinforce(draft, [...live.keys], { minWidthMm: minCrownMm, minGapMm: contourDefaults.minGapMm, stepMm: contourDefaults.thickenStepMm, longestMm: draftLongest(draft) });
+      if (!r) return;
+      const reply = commitRelief(docStore, base, r.artwork);
+      if (reply.issues.length) toast(reply.issues.map((i) => i.message).join(' '), 'error');
+      else toast(`Reinforced to ${minCrownMm} mm crowns: ${r.addedAreaMm2.toFixed(2)} mm² added in ${(r.ms / 1000).toFixed(1)} s.`
+        + (r.remainingThinMm2 > 0.005 ? ` ${r.remainingThinMm2.toFixed(2)} mm² stays thinner where a gap or counter is kept open.` : ''), 'success', 8000);
+    } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
+    finally { setReinforcing(false); }
+  };
   const tallest = Math.max(0, ...draft.treatments.map(t => !active.has(t.id) || t.mode === 'recessed' ? 0 : t.heightMm));
   const [requested, setPress] = useState<number>();
   const press = requested === undefined
@@ -176,7 +206,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   const enabled = (id: string) => commands.find((c) => c.id === id);
   const btn = (id: string, label: string, run: () => void) => {
     const c = enabled(id);
-    return <button type="button" disabled={!c?.enabled} title={c?.reason} onClick={run}>{label}</button>;
+    return <button type="button" disabled={!c?.enabled || (id === 'reinforce' && reinforcing)} title={c?.reason} onClick={run}>{label}</button>;
   };
 
   return (
@@ -190,6 +220,10 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
         <button type="button" onClick={() => setSel(selectSameLabel(tree, ref))}>Same name</button>
         <button type="button" onClick={() => setSel(selectGlyph(tree, ref))}>Whole glyph</button>
       </div>}
+      <div className="row wrap" aria-label="Find problems">
+        <button type="button" title={`Select included features narrower than the ${minCrownMm} mm minimum crown everywhere`}
+          onClick={() => { const s = selectTooThin(draft, minCrownMm); setSel(s); toast(s.keys.length ? `${s.keys.length} features are thinner than ${minCrownMm} mm everywhere.` : `No feature is thinner than ${minCrownMm} mm everywhere.`, 'info'); }}>Too thin</button>
+      </div>
       {live.keys.length > 0 && <div className="row wrap" aria-label="Edit selection">
         <select aria-label="Treatment" value={treatment} onChange={(e) => setTreatment(e.target.value)}>
           {draft.treatments.map((t) => <option key={t.id} value={t.id}>{t.mode} {t.heightMm} mm, {t.draftDeg}°{t.mode === 'hollow' ? `, rim ${t.crownMm} mm` : ''}{t.transfer ? `, fill ${t.transfer.colour}` : ''}</option>)}
@@ -201,6 +235,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
         {btn('merge', 'Merge', () => edit(() => mergeEntities(draft, live.keys, bridge), 'Merged'))}
         <label title="Merge closes gaps up to this width between the selected features">bridging <input type="number" aria-label="Merge bridges gaps up to (mm)" min={0} max={5} step={0.1} value={bridge}
           onChange={(e) => setBridge(Math.max(0, Math.min(5, Number(e.target.value) || 0)))} style={{ width: 48 }} /> mm</label>
+        {btn('reinforce', reinforcing ? 'Reinforcing…' : 'Reinforce', () => void reinforce())}
         {btn('lock', 'Lock', () => edit(() => setLocked(draft, live.keys, true), 'Locked'))}
         {btn('unlock', 'Unlock', () => edit(() => setLocked(draft, live.keys, false), 'Unlocked'))}
       </div>}

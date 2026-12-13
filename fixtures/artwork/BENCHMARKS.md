@@ -32,3 +32,9 @@ pictures. Run with `BENCH_SHOTS=<dir>` to save the resulting drafts; the current
 Use both references for every image workflow change. Run the development Edge suite for the editor and cookie export plus the production suite for provider and MCP sizing. Keep the other synthetic and legacy regressions. The owner also supplied a PNG encoding of the goat. Set OWNER_GOAT_PNG to its absolute path for an alternate run of the development benchmarks. The two goat encodings have identical alpha in Edge and slightly different RGB values.
 
 Both conventional cookie sets reach approved-by-test STL download. Test acknowledgement does not constitute owner approval. Independent sections and volumes are recorded in docs/TEST_RESULTS.md. The relief editor tests separately verify treatment assignments and display the worker verdict. Both drafts still have local draft conflicts. Red circles mark the affected corners of the first failing entity. No transfer solid or physical qualification follows from an editor pass.
+Current status (2026-12-13, schema 14, recorded by the test as a `kernel preview` annotation): both drafts carry
+the required treatments.
+- **Jumpsuit:** the outlines are reinforced to the 0.5 mm minimum crown, the bear face and buttons are filled
+  transfer cavities, and the snaps and short stitch fragments are excluded.
+- **Goat:** each horn is merged into one cavity, and the eyes and nose are filled cavities. The cheeks, inner
+  ears and shading fragments are excluded.

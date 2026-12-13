@@ -7,6 +7,8 @@
 import * as Comlink from 'comlink';
 import type { Raster } from '@charm-studio/contours';
 import { contourDefaults } from '@charm-studio/defaults';
+import type { ReliefArtwork } from '@charm-studio/document';
+import { reinforceEntities, type ReinforceOptions, type ReinforceResult } from '../editor/artworkTree';
 import { orient } from './geometry';
 import { convertLayers, type ConversionOptions, type ConversionResult, type LayerPlan } from './layers';
 import { mergeLabels, segmentColours, type PaletteEntry, type Segmentation, type SegmentOptions } from './segment';
@@ -71,6 +73,12 @@ const api = {
     if (!seg) throw new Error('Segment the picture first.');
     const t0 = performance.now();
     return { ...convertLayers(seg, plan, o), ms: performance.now() - t0 };
+  },
+
+  /** Thin-only reinforcement of draft features; seconds on detailed line art, so off the UI thread. */
+  reinforce(artwork: ReliefArtwork, keys: string[], o: ReinforceOptions): ReinforceResult & { ms: number } {
+    const t0 = performance.now();
+    return { ...reinforceEntities(artwork, keys, o), ms: performance.now() - t0 };
   },
 };
 

@@ -1,7 +1,8 @@
 /** Artwork tree and selection model: legacy ordinal stamps and the schema 12 relief draft. */
 import { describe, expect, it } from 'vitest';
+import { intersection, offset, type Region } from '@charm-studio/contours';
 import { createProject, defaultStampSettings, DocumentStore, validateRelief, type ProfileRegion, type ReliefArtwork as Art, type StampNode } from '@charm-studio/document';
-import { assignTreatment, fillHoles, mergeEntities, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, toggle } from './artworkTree';
+import { assignTreatment, fillHoles, mergeEntities, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, selectTooThin, reinforceEntities, toggle } from './artworkTree';
 
 const square = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const hole = (x: number, y: number, s: number) => square(x, y, s).reverse();
@@ -220,5 +221,55 @@ describe('relief tree (schema 12 contract)', () => {
     expect(store.project.relief).toEqual(art);
     expect(commitRelief(store, base, assignTreatment(art, ['cross'], 'hollow')).issues[0]?.code).toBe('stale');
     expect(store.project.relief).toEqual(art);
+  });
+});
+
+describe('manufacturing warnings', () => {
+  it('selects included features that are thinner than the minimum crown everywhere', () => {
+    const sq = (x: number, y: number, w: number, h: number): [number, number][] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+    const entity = (id: string, ring: [number, number][], excluded = false) => ({ id, treatmentId: 't1', ...(excluded ? { excluded } : {}),
+      outer: { id: `${id}c`, segments: ring.map((start, i) => ({ id: `${id}s${i}`, start })) }, holes: [] });
+    const artwork = { version: 1 as const, treatments: [{ id: 't1', mode: 'raised' as const, heightMm: 3, draftDeg: 5, crownMm: 0.5 }],
+      entities: [entity('wide', sq(0, 0, 4, 1)), entity('hair', sq(0, 3, 6, 0.1)), entity('gone', sq(0, 5, 6, 0.1), true), entity('edge', sq(0, 7, 3, 0.52))] };
+    expect(selectTooThin(artwork, 0.5).keys).toEqual(['hair']);
+    expect(selectTooThin(artwork, 0.6).keys).toEqual(['hair', 'edge']);
+    expect(() => selectTooThin(artwork, 0)).toThrow(/positive/);
+  });
+});
+
+describe('thin-only reinforcement', () => {
+  const sq = (x: number, y: number, w: number, h: number): [number, number][] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const entity = (id: string, ring: [number, number][], locked = false) => ({ id, treatmentId: 't1', ...(locked ? { locked } : {}),
+    source: { origin: 'trace' as const, colour: '#123456' },
+    outer: { id: `${id}c`, segments: ring.map((start, i) => ({ id: `${id}s${i}`, start })) }, holes: [] });
+  const art = (...entities: ReturnType<typeof entity>[]) => ({ version: 1 as const, treatments: [{ id: 't1', mode: 'raised' as const, heightMm: 3, draftDeg: 5, crownMm: 0.5 }], entities });
+  const region = (e: { outer: { segments: { start: [number, number] }[] } }): Region => ({ outer: e.outer.segments.map((s) => s.start), holes: [] });
+  const o = { minWidthMm: 0.5, minGapMm: 0.6, stepMm: 0.1 };
+
+  it('widens a hairline to the minimum crown, keeps the original and the identity', () => {
+    const a = art(entity('hair', sq(0, 0, 6, 0.2)), entity('block', sq(0, 3, 4, 2)));
+    const r = reinforceEntities(a, ['hair'], o);
+    const hair = r.artwork.entities.find((e) => e.id === 'hair')!;
+    expect(validateRelief(r.artwork)).toEqual([]);
+    expect(offset([region(hair)], -0.249).length).toBe(1); // now at least 0.5 mm wide somewhere along its length
+    expect(intersection([region(a.entities[0]!)], [region(hair)]).length).toBe(1); // original kept
+    expect(hair).toMatchObject({ id: 'hair', treatmentId: 't1', source: { colour: '#123456' } });
+    expect(hair.outer.id).not.toBe('hairc');
+    expect(r.artwork.entities.find((e) => e.id === 'block')).toEqual(a.entities[1]); // unselected untouched
+    expect(r.addedAreaMm2).toBeGreaterThan(1);
+  });
+
+  it('keeps the spacing to unselected features', () => {
+    const a = art(entity('hair', sq(0, 0, 6, 0.2)), entity('near', sq(0, 0.95, 6, 2)));
+    const r = reinforceEntities(a, ['hair'], o);
+    const hair = region(r.artwork.entities.find((e) => e.id === 'hair')!);
+    expect(intersection(offset([hair], 0.29), offset([region(a.entities[1]!)], 0.29)).length).toBe(0);
+  });
+
+  it('refuses locked features and partial selections', () => {
+    const a = art(entity('hair', sq(0, 0, 6, 0.2), true));
+    expect(() => reinforceEntities(a, ['hair'], o)).toThrow(/locked/);
+    const b = art(entity('hair', sq(0, 0, 6, 0.2)));
+    expect(() => reinforceEntities(b, ['hairc'], o)).toThrow(/whole features/);
   });
 });

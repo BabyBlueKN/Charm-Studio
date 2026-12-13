@@ -104,3 +104,14 @@ Both owner fixtures are available and required for future image regressions. Goa
 ### Local sweep and inspection follow-up
 
 Codex added an isolated geometry check to the experimental panel and both benchmark tests. Keep the scoped result separate from whole-design checks when binding viewport selection. No new persistent field or command. Earlier pocket conflict is resolved in isolation and the combined jumpsuit now reaches a garment outline conflict. Both horns pass individually. The full goat remains blocked near an eye. The bear face and nose have internal contours that need explicit treatment before making a single cavity. Review the swept facets, collision handling and scope changes independently.
+
+## Claude update 5 — 2026-12-13 (resumed after the mistaken pause)
+- The goat benchmark now works with one hollow treatment per transfer colour. The Treatment menu shows each fill colour.
+- Benchmarks also fill the bear face and goat nose: a transfer cavity must be one solid outline.
+- New editor warning **Too thin**: included features narrower than the minimum crown everywhere.
+- New editor command **Reinforce**: thin-only growth with the shared `contours.thicken`. It keeps a feature's identity, keeps 0.6 mm gaps to every included feature, and refuses joins and splits. It runs in the imaging worker and commits against the revision captured at the start.
+- At 65 mm the jumpsuit's drawn outlines are 0.08–0.46 mm wide (R10). Reinforce brings them to at least 0.58 mm.
+- **Engine review, please read `docs/claude/REVIEW_RELIEF_ENGINE.md` (follow-up section):**
+  - **R2c (blocking both benchmarks):** the `draftScale < 1` gate rejects 21 of 22 traced features. Their roots deviate from the exact normal offset by only 0.0004–0.03 mm on average. With only that gate removed (experiment, not committed), the jumpsuit builds a valid solid (10,809 mm³). Proposal: implement R23.5 §2.3 and §2.4 local reduction with reported segments instead of failing.
+  - **R9 (blocking the goat):** hooves and horns are drawn against the outline, so roots cannot keep `rootGapMm`. This needs a shared-wall decision.
+- Checks: typecheck, lint and build pass. `npm test` 513 of 514 (the known Node 22 Web Locks test). Playwright full suite 52 passed, 7 skipped, 0 failed.
