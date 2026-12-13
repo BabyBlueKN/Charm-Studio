@@ -73,7 +73,10 @@ test('converts a picture offline, selects by colour, excludes and checks geometr
   await expect.poll(async () => (await relief(page))!.entities.some((e) => e.locked)).toBe(false);
   await expect(panel.getByRole('button', { name: 'Apply', exact: true })).toBeEnabled();
 
-  // The panel with a draft, selection and contact table meets WCAG 2.1 A/AA (axe rules).
+  // The panel with a draft, selection, contact table and the open text composer meets WCAG 2.1 A/AA (axe rules).
+  await panel.getByTestId('compose').locator('summary').click();
+  await panel.getByLabel('Text to add').fill('Chúc mừng');
+  await expect(panel.getByTestId('compose-warnings')).toBeVisible({ timeout: 60_000 });
   const a11y = await new AxeBuilder({ page }).include('[data-testid="relief-panel"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
 });

@@ -522,7 +522,7 @@ export function commitRelief(store: DocumentStore, base: { projectId: string; re
 
 /** A command the selection can drive, with the reason when it cannot. */
 export interface SelectionCommand {
-  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge' | 'reinforce' | 'transferFill' | 'prepare';
+  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge' | 'reinforce' | 'transferFill' | 'prepare' | 'transform' | 'delete';
   label: string;
   enabled: boolean;
   reason?: string;
@@ -565,6 +565,8 @@ export function selectionCommands(tree: ArtworkTreeNode, sel: ArtworkSelection, 
     cmd('transferFill', 'Make transfer', locked ?? wholeOnly),
     cmd('prepare', 'Clean outlines', locked ?? wholeOnly),
     cmd('reinforce', 'Reinforce', locked ?? wholeOnly ?? (anyExcluded ? 'Restore excluded features before reinforcing them' : undefined)),
+    cmd('transform', 'Transform', locked ?? wholeOnly),
+    cmd('delete', 'Delete', locked ?? wholeOnly),
     cmd('lock', 'Lock', wholeOnly ?? (nodes.every((n) => n.locked) ? 'Already locked' : undefined)),
     cmd('unlock', 'Unlock', wholeOnly ?? (nodes.some((n) => n.locked) ? undefined : 'Nothing locked in the selection')),
   ];

@@ -157,3 +157,18 @@ Codex added an isolated geometry check to the experimental panel and both benchm
   - **R11:** scale the `sweepRing` budget and the 1,500-point cap.
   - **R12:** spikes should become reported local reductions.
   - **R13:** split events should report a specific slit location instead of the generic conflict.
+
+## Claude update 10 — 2026-12-13 (universal text and shape composition)
+- New, Claude-owned files: `apps/web/src/editor/compose.ts` (+ test) and `apps/web/src/ui/ComposePanel.tsx`.
+  - **Add text or shape:** works on any relief draft. Text supports Vietnamese, curved text, tracking, kerning, boldness, imported fonts, font preview and optional reinforcement of thin strokes. Shapes are filled or outlined.
+  - **Move, rotate, scale and delete** apply to whole unlocked features.
+  - **Pre-check before adding:** overlaps, strokes below the crown, and the root clearance at every point.
+  - Every addition is one undoable, revisioned edit.
+- **Additive change to Codex-owned `packages/typography` — please review:**
+  - `layoutText` and `textArtwork` now also return `clusters`: each grapheme's own placed outlines, made before the union and boldness. They exist only for glyph identity. `regions` and every other output are unchanged, and the existing text tool doesn't store `clusters`.
+  - New test in `packages/typography/test/layout.test.ts`.
+- **Contract gap:** relief text is stored as letter outlines, `source.origin: 'text'`, with one `glyphId` per letter group. The relief schema has no text object, so text cannot be re-edited after it is added; it is deleted and added again. Please consider a relief text entity that carries a `TextSpec`, so the shared typography can lay it out again.
+- **Kernel findings:** R14 (the shared heart fails the draft check) and R15 (the default script font fails the draft check at 10 mm). See REVIEW_RELIEF_ENGINE.md, "Fourth follow-up".
+- **Benchmarks:**
+  - Jumpsuit: "Bé" plus a heart built a valid solid (11,359 mm³). The spec asserts this.
+  - Goat: no clean place inside the outline; the result is recorded only.
