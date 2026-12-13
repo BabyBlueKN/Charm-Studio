@@ -103,12 +103,12 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   await expect(page.getByTestId('recess-info')).toBeVisible();
   await page.screenshot({ path: 'test-results/cookie-stamp.png' });
 
-  // Embossing: 6.5 mm slab, engravings leave 1.5 mm above the 2.0 mm V3 socket (1.9 with the 1.0 recess).
+  // Embossing: V6 uses a 7 mm slab, leaving 1.5 mm between the engraving and the seat.
   await mark(page);
   await page.getByTestId('stamp-mode-emboss').click();
   let after = await parts(page);
   expect(after[0]!.error).toBeUndefined();
-  expect(height(after[0]!)).toBeCloseTo(6.5, 6);
+  expect(height(after[0]!)).toBeCloseTo(7, 6);
   expect(after[0]!.info!.minRemainingMm).toBeGreaterThanOrEqual(1.5 - 1e-6);
   await expect(page.getByTestId('stamp-info')).toContainText('left under the engravings');
   // A configuration that leaves too little material is refused, with the reason shown.

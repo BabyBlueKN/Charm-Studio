@@ -116,7 +116,9 @@ function constructStamp(n: StampNode, contactOnly: boolean): NodeBuild {
     const remaining = p.backingMm - twistLock.depth - (p.mode === 'emboss' ? p.detailMm : 0);
     if (!pose || !recessFits(backing, pose, spec) || remaining < n.settings.minRemainingMm) {
       throw new BuildIssuesError([{ severity: 'error', code: 'v6-fit',
-        message: 'V6 needs clear backing for both orientations and sufficient thickness. Move or disable the recess, or increase backing.' }], info);
+        message: remaining < n.settings.minRemainingMm
+          ? `V6 needs at least ${n.settings.minRemainingMm} mm of remaining backing. Increase backing thickness or reduce engraving depth.`
+          : 'V6 needs clear backing for both orientations. Move or disable the recess, or increase backing.' }], info);
     }
     const [x,y] = pose.center;
     Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: twistLock.opening, minRemainingMm: remaining });
