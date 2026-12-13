@@ -1,5 +1,5 @@
 import * as Comlink from 'comlink';
-import type { Project, StampNode, ReliefRequest, ReliefPreview } from '@charm-studio/document';
+import type { Project, CutterNode, StampNode, ReliefRequest, ReliefPreview } from '@charm-studio/document';
 import type { SizeArtworkRequest, sizeArtwork } from './occt/sizeArtwork';
 import type { CookiePreviewRegions } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
@@ -317,6 +317,10 @@ export class KernelClient {
 
   exportStep(project: Project, only?: string[]): Promise<Uint8Array> {
     return this.call('STEP export', (api) => api.exportStep({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2);
+  }
+
+  contactProof(stamp: StampNode, cutters: CutterNode[]) {
+    return this.call('Contact proof', api => api.contactProof(stamp,cutters), this.hangTimeoutMs);
   }
 
   private sizingGeneration = 0;

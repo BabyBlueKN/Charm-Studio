@@ -12,10 +12,11 @@ const evaluator = new Evaluator();
 
 let stallMs = 0;
 
+import { contactProof } from './occt/contactProof';
 import { sizeArtwork } from './occt/sizeArtwork';
 import { reliefPreview } from './occt/relief';
 const api = {
-  reliefPreview, sizeArtwork,
+  reliefPreview, sizeArtwork, contactProof,
   async init(): Promise<{ ms: number }> {
     const t0 = performance.now();
     await initOCCT(wasmUrl);

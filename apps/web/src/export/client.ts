@@ -1,6 +1,6 @@
 /** UI-side client for the export worker (created on first use). */
 import * as Comlink from 'comlink';
-import type { BambuExportResult } from '@charm-studio/bambu3mf';
+import type { BambuExportResult, ReviewedContact } from '@charm-studio/bambu3mf';
 import type { ExportJob, ExportWorkerApi } from './worker';
 
 let api: Comlink.Remote<ExportWorkerApi> | null = null;
@@ -10,8 +10,8 @@ function exportWorker() {
   return api;
 }
 
-export function geometryInWorker(project: ExportJob['project'], meshes: ExportJob['meshes']) {
-  return exportWorker().geometry(project, meshes);
+export function geometryInWorker(project: ExportJob['project'], meshes: ExportJob['meshes'], reviewed: ReviewedContact[]) {
+  return exportWorker().geometry(project, meshes, reviewed);
 }
 
 export function buildInWorker(job: ExportJob): Promise<BambuExportResult> {

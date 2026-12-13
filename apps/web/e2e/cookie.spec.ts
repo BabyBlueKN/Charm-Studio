@@ -253,3 +253,30 @@ test('explicit bore sizing uses the measured cutter once and records the request
   });
   expect(size).toEqual({ basis: 'bore', longestMm: 81, explicit: true });
 });
+
+test('image cookie export requires current approval and cancels review on edits', async ({ page }) => {
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await page.getByTestId('import-add').click();
+  await parts(page);
+  const review = page.getByRole('dialog', { name: 'Review cookie design' });
+  async function request() {
+    await page.getByTestId('export-menu').click();
+    await page.getByTestId('export-stl').click();
+    await expect(review).toBeVisible();
+    await expect(page.getByTestId('approve-design')).toBeEnabled({ timeout: 30000 });
+  }
+  await request();
+  await page.getByText('Back to design').click();
+  await expect(review).toHaveCount(0);
+  await request();
+  await page.evaluate(() => {
+    const w = (window as unknown as { __charmStudio: { docStore: import('@charm-studio/document').DocumentStore } }).__charmStudio;
+    w.docStore.transact('Change after proof', p => { p.name += ' edited'; });
+  });
+  await expect(review).toHaveCount(0);
+  await request();
+  const download = page.waitForEvent('download');
+  await page.getByTestId('approve-design').click();
+  expect((await download).suggestedFilename()).toMatch(/\.stl$/);
+});

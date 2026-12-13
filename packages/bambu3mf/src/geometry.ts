@@ -31,7 +31,14 @@ function coreModel(parts: { name: string; mesh: Mesh }[]) {
 }
 
 /** Preserve exact export coordinates. No plate placement, tool assignment or native settings implied. */
-export function geometryPackage(project: Project, meshes: [string, Mesh][]) {
+export interface ReviewedContact {
+  id: string;
+  longestMm: number;
+  registered: boolean;
+  cutters: { id: string; boreMm: number; longestMm: number; clearanceMm: number; heightMm: number }[];
+}
+
+export function geometryPackage(project: Project, meshes: [string, Mesh][], reviewed: ReviewedContact[] = []) {
   const groups = new Map<string, { name: string; mesh: Mesh }[]>();
   const remaining = new Set(project.rootIds.filter((id) => {
     const n = project.nodes[id]!;
@@ -49,6 +56,11 @@ export function geometryPackage(project: Project, meshes: [string, Mesh][]) {
   const files: Record<string, Uint8Array> = {};
   for (const [name, parts] of groups) files[name + '-GeometryOnly.3mf'] = coreModel(parts);
   files['Targets.json'] = strToU8(JSON.stringify({
+    reviewedContacts: reviewed.map(({ id, longestMm, registered, cutters }) => ({
+      stampId: id, stampLongestMm: longestMm, localMirrorVerified: registered,
+      cutters: cutters.map(({ id, boreMm, longestMm, clearanceMm, heightMm }) =>
+        ({ id, boreMm, outerLongestMm: longestMm, clearanceMm, heightMm })),
+    })),
     status: label, manufacturing: project.manufacturing, targets: charmProcessTargets,
     parts: meshes.map(([id]) => {
       const node = project.nodes[id]!;

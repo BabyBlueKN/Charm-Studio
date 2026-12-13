@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased - design approval for cookie exports
+
+Review working-face and impression sections plus cutter dimensions before STL, STEP and 3MF export. Reject stale approvals and failed local mirror checks. Report reviewed spans alongside the geometry-only process targets.
+
 ## Unreleased - paired import proposals
 
 Allow a paired local MCP client or configured assistant to propose size and extra outline for an imported image. Only a reviewed proposal updates the preview. The source artwork remains local.

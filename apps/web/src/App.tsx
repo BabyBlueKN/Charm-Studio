@@ -13,6 +13,7 @@ import { useShortcuts } from './ui/shortcuts';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
 import { PrintingDialog } from './ui/PrintingDialog';
+import { DesignReview } from './ui/DesignReview';
 import { ExportDialog } from './ui/ExportDialog';
 import { SketchDialog } from './sketch/SketchDialog';
 import { MeasurePanel } from './ui/MeasurePanel';
@@ -98,6 +99,7 @@ export function App() {
       <TextEditorDialog />
       <PrintingDialog />
       <ExportDialog />
+      <DesignReview />
       <SketchDialog />
       <MeasurePanel />
       <RecoveryDialog />
