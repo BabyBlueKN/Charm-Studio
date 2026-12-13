@@ -27,3 +27,29 @@ test('v10 migration preserves the document and relief edits use revisioned proje
   expect(store.revision).toBe(3);
   expect(() => parseProject(serializeProject({ ...p, relief: bad }))).toThrow(/relief/);
 });
+test('schema 11 draft migrates verbatim and glyph islands can share a protected treatment', () => {
+  const p = createProject();
+  expect(parseProject(serializeProject({ ...p, schemaVersion: 11, relief: artwork })).relief).toEqual(artwork);
+  const store = new DocumentStore(p);
+  const draft = structuredClone(artwork);
+  const glyph = draft.entities[0]!;
+  glyph.locked = true;
+  glyph.source = { origin: 'text', label: 'ế', confidence: 1 };
+  draft.entities.push({ ...glyph, id: 'accent', locked: false, outer: {
+    id: 'accentContour', segments: glyph.outer.segments.map(s => ({ id: 'accent'+s.id, start: [s.start[0],s.start[1]+6] })),
+  } });
+  const base = () => ({ version: 1 as const, revision: store.revision, projectId: p.id });
+  const replace = () => applyRelief(store, { ...base(), op: 'replace', artwork: draft }).issues;
+  expect(replace()).toEqual([]);
+  expect(applyRelief(store, { ...base(), op: 'clear' }).issues[0]?.code).toBe('locked');
+  draft.treatments[0]!.heightMm = 2;
+  glyph.locked = false;
+  expect(replace()[0]?.code).toBe('locked');
+  draft.treatments[0]!.heightMm = 4;
+  expect(replace()).toEqual([]);
+  glyph.excluded = true;
+  expect(replace()).toEqual([]);
+  glyph.source.confidence = 1.1;
+  expect(replace()[0]?.code).toBe('invalid');
+  expect(store.revision).toBe(3);
+});

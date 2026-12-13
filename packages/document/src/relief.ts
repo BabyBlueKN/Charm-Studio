@@ -1,3 +1,4 @@
+import { stableStringify } from '@charm-studio/core';
 import type { DocumentStore } from './store';
 
 export interface Treatment {
@@ -16,6 +17,14 @@ export interface ReliefContour {
 export interface ReliefEntity {
   id: string;
   glyphId?: string;
+  excluded?: boolean;
+  locked?: boolean;
+  source?: {
+    origin: 'trace' | 'svg' | 'text' | 'shape' | 'ai';
+    label?: string;
+    colour?: string;
+    confidence?: number;
+  };
   treatmentId: string;
   outer: ReliefContour;
   holes: ReliefContour[];
@@ -31,7 +40,7 @@ export type ReliefCommand = ReliefRevision & { version: 1 } & (
   | { op: 'clear' | 'undo' | 'redo' }
 );
 export interface ReliefIssue {
-  code: 'invalid' | 'stale' | 'history' | 'geometry' | 'unsupported';
+  code: 'invalid' | 'locked' | 'stale' | 'history' | 'geometry' | 'unsupported';
   message: string;
   entityId?: string;
 }
@@ -71,12 +80,43 @@ export function validateRelief(raw: unknown): ReliefIssue[] {
       && Array.isArray(s.start) && s.start.length === 2 && finite(s.start[0]) && finite(s.start[1])
       && (s.treatmentId === undefined || treatments.has(s.treatmentId)));
   }
+  const glyphs = new Set<string>();
   for (const e of a.entities) {
-    if (!claim(e?.id) || (e.glyphId !== undefined && !claim(e.glyphId))
+    if (e?.glyphId !== undefined && !glyphs.has(e.glyphId)) {
+      if (!claim(e.glyphId)) return invalid;
+      glyphs.add(e.glyphId);
+    }
+    if (e?.locked !== undefined && typeof e.locked !== 'boolean') return invalid;
+    if (e?.excluded !== undefined && typeof e.excluded !== 'boolean') return invalid;
+    const source = e?.source;
+    if (source !== undefined && (!source || !['trace','svg','text','shape','ai'].includes(source.origin)
+      || (source.label !== undefined && (typeof source.label !== 'string' || source.label.length > 256))
+      || (source.colour !== undefined && (typeof source.colour !== 'string' || source.colour.length > 64))
+      || (source.confidence !== undefined && (!finite(source.confidence) || source.confidence < 0 || source.confidence > 1)))) return invalid;
+    if (!claim(e?.id)
       || !treatments.has(e.treatmentId) || !valid(e.outer) || !Array.isArray(e.holes)
       || !e.holes.every(valid)) return invalid;
   }
   return [];
+}
+
+/** A lock also protects the effective content of referenced treatments. */
+function violatesLocks(previous?: ReliefArtwork, next?: ReliefArtwork): boolean {
+  if (!previous?.entities.some(e => e.locked)) return false;
+  if (!next) return true;
+  const entities = new Map(next.entities.map(e => [e.id,e]));
+  const protectedIds = new Set<string>();
+  for (const e of previous.entities) {
+    if (!e.locked) continue;
+    const replacement = entities.get(e.id);
+    if (!replacement || stableStringify(e) !== stableStringify({ ...replacement, locked: true })) return true;
+    protectedIds.add(e.treatmentId);
+    for (const c of [e.outer,...e.holes]) {
+      for (const s of c.segments) if (s.treatmentId) protectedIds.add(s.treatmentId);
+    }
+  }
+  const treatments = new Map(next.treatments.map(t => [t.id,t]));
+  return previous.treatments.some(t => protectedIds.has(t.id) && stableStringify(t) !== stableStringify(treatments.get(t.id)));
 }
 
 export function applyRelief(store: DocumentStore, command: ReliefCommand): ReliefReply {
@@ -85,15 +125,18 @@ export function applyRelief(store: DocumentStore, command: ReliefCommand): Relie
   if (command?.version !== 1) return reply([{ code: 'invalid', message: 'Expected command v1.' }]);
   if (command.projectId !== projectId || command.revision !== store.revision)
     return reply([{ code: 'stale', message: 'Refresh the project before editing.' }]);
+  const locked: ReliefIssue = { code: 'locked', message: 'Unlock protected artwork in a separate edit first.' };
   switch (command.op) {
     case 'replace': {
       const issues = validateRelief(command.artwork);
       if (issues.length) return reply(issues);
+      if (violatesLocks(store.project.relief, command.artwork)) return reply([locked]);
       const artwork = structuredClone(command.artwork);
       store.transact('Replace relief artwork', p => { p.relief = artwork; });
       break;
     }
     case 'clear':
+      if (violatesLocks(store.project.relief)) return reply([locked]);
       store.transact('Clear relief artwork', p => { delete p.relief; });
       break;
     case 'undo':

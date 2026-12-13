@@ -57,3 +57,13 @@ test('a regenerated bore accepts the original backing and rejects a shifted feat
   expect(reliefPreview(req).issues[0]?.message).toMatch(/locked cutter clearance/);
   expect(bore).toEqual(original);
 });
+
+test('excluded entities remain editable but never enter the solid or contact list', () => {
+  const req = coupon();
+  req.artwork.entities[2]!.excluded = true;
+  const result = reliefPreview(req);
+  expect(result.issues).toEqual([]);
+  expect(result.contacts.map(c => c.entityId)).toEqual(['a','b']);
+  req.artwork.entities.forEach(e => { e.excluded = true; });
+  expect(reliefPreview(req).mesh).toBeUndefined();
+});

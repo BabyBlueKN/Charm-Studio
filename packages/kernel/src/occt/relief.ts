@@ -16,7 +16,9 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
   if (reply.issues.length) return reply;
   const B = stampDefaults.debossing.backingThicknessMm;
   const treatments = new Map(artwork.treatments.map(t => [t.id,t]));
-  const features = artwork.entities.map(entity => ({ entity, t: treatments.get(entity.treatmentId)! }));
+  const active = artwork.entities.filter(e => !e.excluded);
+  if (!active.length) return fail('No included artwork.');
+  const features = active.map(entity => ({ entity, t: treatments.get(entity.treatmentId)! }));
   const tallest = Math.max(...features.map(({t}) => t.mode === 'recessed' ? 0 : t.heightMm));
   if (!Number.isFinite(pressMm) || pressMm < 0 || pressMm > tallest)
     return fail('Press travel must stay between first crown contact and backing contact.');

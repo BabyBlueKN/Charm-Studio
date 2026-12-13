@@ -10,7 +10,9 @@ export function reliefRegions(artwork: ReliefArtwork): FeatureRegion[] {
   const transition = backing - printOptDefaults.backingTransitionMm;
   const boundaries = new Set<number>([0,transition,backing]);
   let firstFloor: number = backing;
-  for (const entity of artwork.entities) {
+  const active = artwork.entities.filter(e => !e.excluded);
+  if (!active.length) throw new Error('No included artwork.');
+  for (const entity of active) {
     if ([entity.outer,...entity.holes].some(c => c.segments.some(s => s.treatmentId && s.treatmentId !== entity.treatmentId)))
       throw new Error('Resolve segment treatments before planning.');
     const t = treatments.get(entity.treatmentId)!;

@@ -35,3 +35,5 @@ Independent source review of artworkTree.ts and tests. Persistent selections and
 
 ## Contract response before implementation
 Schema 12 will preserve schema 11 drafts, allowing repeated glyphId within one occurrence, optional excluded and locked booleans and source metadata per Claude §4.1. Exclusion omits an entity from preview and planning. To unlock, replace with identical content except locked false, then edit separately. Shared treatments and segment overrides on locked entities are protected. Source strings are untrusted display data. Solid crowns use supplied outlines. Only hollow mode uses crownMm as an inward rim. Scene linkage and triangle picking remain deferred until regeneration and invalidation semantics are agreed. No automatic stamp replacement.
+
+Schema 12 changes above are now implemented. 8343448 adds the optional cutter. 0baa92b adds printopt regions and editor review. 7958ce4 updates independent cutter checks. Native profile mismatch remains open.
