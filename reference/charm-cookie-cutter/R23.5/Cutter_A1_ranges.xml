@@ -24,14 +24,28 @@
       <option opt_key="top_surface_speed">60</option>
       <option opt_key="internal_solid_infill_speed">70</option>
       <option opt_key="outer_wall_acceleration">2500</option>
+      <option opt_key="sparse_infill_line_width">.56</option>
+      <option opt_key="internal_solid_infill_line_width">.56</option>
     </range>
-    <range min_z="3" max_z="12">
+    <range min_z="3" max_z="10">
       <option opt_key="layer_height">0.25</option>
       <option opt_key="outer_wall_speed">65</option>
       <option opt_key="inner_wall_speed">72</option>
       <option opt_key="top_surface_speed">65</option>
       <option opt_key="internal_solid_infill_speed">72</option>
       <option opt_key="outer_wall_acceleration">2500</option>
+      <option opt_key="sparse_infill_line_width">.56</option>
+      <option opt_key="internal_solid_infill_line_width">.56</option>
+    </range>
+    <range min_z="10" max_z="12">
+      <option opt_key="layer_height">0.25</option>
+      <option opt_key="outer_wall_speed">65</option>
+      <option opt_key="inner_wall_speed">72</option>
+      <option opt_key="top_surface_speed">65</option>
+      <option opt_key="internal_solid_infill_speed">72</option>
+      <option opt_key="outer_wall_acceleration">2500</option>
+      <option opt_key="sparse_infill_density">100%</option>
+      <option opt_key="sparse_infill_pattern">zig-zag</option>
     </range>
     <range min_z="12" max_z="16.8">
       <option opt_key="layer_height">0.12</option>
@@ -40,6 +54,8 @@
       <option opt_key="top_surface_speed">30</option>
       <option opt_key="internal_solid_infill_speed">45</option>
       <option opt_key="outer_wall_acceleration">1000</option>
+      <option opt_key="sparse_infill_density">100%</option>
+      <option opt_key="sparse_infill_pattern">zig-zag</option>
     </range>
     <range min_z="16.8" max_z="17">
       <option opt_key="layer_height">0.1</option>
@@ -48,6 +64,8 @@
       <option opt_key="top_surface_speed">22</option>
       <option opt_key="internal_solid_infill_speed">30</option>
       <option opt_key="outer_wall_acceleration">1000</option>
+      <option opt_key="sparse_infill_density">100%</option>
+      <option opt_key="sparse_infill_pattern">zig-zag</option>
     </range>
   </object>
 </objects>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-12 — R23.5 parking through-holes and solid printing
+
+Replaced blind parking seats with through-holes. Retained 100% infill everywhere. Aligned cutter and handle layers and tuned backing widths and heights while retaining the final cutter and stamp precision schedules.
+
 ## 2026-12-12 — R23.5 A1 cutter printing
 
 Added cutter-specific height ranges with a faster body and a fine final 5 mm. The handle recipe is unchanged. See the coupon comparison in the test results.

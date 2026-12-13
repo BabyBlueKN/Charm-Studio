@@ -737,3 +737,20 @@ Bambu Studio 02.09.01.70, A1 0.4 mm, 0.16mm Optimal, Generic PETG at 255°C and 
 | Ring with two representative ears and seats | 50m 09s | 41m 16s |
 
 The second coupon changed from 106 to 91 layers and 9.56 to 9.43 g. Estimated model-only time changed from 43m 18s to 34m 25s. Both embedded G-code MD5 values matched. Candidate G-code had the specified layer sequence, bridge at Z0.75 and a final wall at Z17 with 0.50572 mm reported width. Sampled exterior feeds were 65 mm/s at Z6, 30 at Z12.12 and 20 at Z17. Peak calculated extrusion demand on the candidate coupon was 7.986 mm³/s. These coupons did not include handles or production artwork. Full plate timing, native round trip, physical finish, wear and fit remain unverified.
+
+## 2026-12-12 • Regional infill trials and through-hole coupons (sparse settings superseded)
+
+Bambu Studio 02.09.01.70 slicer estimates include startup. These are comparison fixtures. No physical print, full order, native GUI round trip or application migration was tested.
+
+- Five local review meshes had ten clear parking holes. Minimum face ligament 1.423 mm. No parked or locked body overlap above 0.000001 mm³. Each cutter measured 17 mm with edge 0.4993–0.5000 mm.
+- A1 PETG 60 mm circular cutter coupon with two through-hole pads. Existing solid process 9.33 g and 41m12s. Three bottom and top shells plus 40% cubic below Z10 with two solid ear modifiers 8.52 g and 39m39s. At 30% the result was 8.38 g and 39m12s. The trial model retained 91 layers and its full edge loop. Clip and ear strength are unqualified.
+- Sideways V5.1 fixture at 100% took 26m54s and 1.52 g. At 40% it took 26m49s and 1.44 g. Retain solid.
+- Two synthetic 60 mm X2D stamps with tapered recess, Ø6 boss, simplified rail pockets, thin rings and dots. Solid control and candidate both had three bottom layers. Solid 26.45 g Basic plus 1.48 g Tough+ in 81m01s. Trial 40% rectilinear core with six local modifiers, solid cap and 55 mm/s first infill and cap bridge targets used 20.73 g plus 1.48 g in 84m55s. Bridging adds time. The mixed-nozzle validator and G-code MD5 passed. Ironing was confined to Z4. Each used 28 physical relief layers, 71498 extrusion moves and the same relief mass. Eight XY endpoints differed at Z5, so this is not an exact toolpath match. Test full artwork, printed texture and fit before release.
+
+## 2026-12-12 • Time-priority decision at 100% infill
+
+Bambu Studio 02.09.01.70 coupon estimates including startup. No physical print. Use the current ranges in sections 4.1 and 5. Historical sparse trials are comparisons only.
+
+- A1, one circular through-hole coupon and one solid V5.1 handle inside the ring. Former solid recipe 59m45s. Aligned handle layers with original solid cutter 48m17s. With aligned layers, 20% cutter core and reinforced ears 45m40s. Selected solid 0.56 mm interior fill 47m08s. A 0.60 mm trial saved only four additional seconds. The 0.56 mm choice preserves a narrower width and matches the AUX fill target. The nominal last edge loop was about 190 mm long. Actual designs require sufficient separation for travel.
+- X2D, two synthetic ring and dot stamps. Original solid 81m01s. Solid with faster initial fill 79m08s. Sparse 20% variant 81m57s. Solid 0.56 mm internal paths with Z2.00 boundary took 75m06s but exceeded 2 mm³/s calculated MAIN demand. Selected 58 mm/s middle relief limit took 77m08s. Peak commanded volume averaged over continuous paths of at least 1 mm measured 1.893 mm³/s or less on MAIN, 20.605 on AUX and 7.616 on A1. A 74m33s trial missed the exact Z2 boundary. The chosen mixed job passed the utility validator and checksum. One change, 18 AUX and 28 MAIN physical layers, Z4 ironing only. The same 71498 XY extrusion moves by count as the original, with eight different endpoints at Z5. Check full design transfer independently.
+- No full order estimate or strength claim. Confirm effective flow, seams, all interface dimensions and top coverage in each approved job. Instantaneous flow inferred from rounded sub-0.1 mm moves can exceed nominal values. Verify using path lengths, speeds, extrusion precision and machine limits before release.

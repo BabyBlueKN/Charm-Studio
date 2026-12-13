@@ -24,7 +24,7 @@ Use the latest explicit job instructions first, then this standard. Keep the P1 
 
 ### Raised artwork • mandatory 5° draft
 
-Use a 4.00 mm solid backing and 3.00 mm relief by default. Target 0.50 mm outline crowns and 0.35–0.50 mm for fine lettering. Preserve approved crown geometry and intentional stroke variation.
+Use a 4.00 mm closed CAD backing with section 5 infill and 3.00 mm relief by default. Target 0.50 mm outline crowns and 0.35–0.50 mm for fine lettering. Preserve approved crown geometry and intentional stroke variation.
 
 1. **Start every raised stamp feature at 5° per side from vertical.** Apply this to exterior and interior walls of outlines, letters, symbols, dots, stitching, filled motifs and isolated details. The solid widens toward the backing. This rule applies only to raised artwork. The straight cutter bore and mechanical interfaces retain their own specifications.
 2. Construct the root from the crown by a normal offset of h × tan(5°) per side, where h is the actual relief height. At 3.00 mm the offset is 0.26247 mm. A straight 0.50 mm stroke yields a 1.025 mm root and a 0.52 mm stroke yields a 1.045 mm root, rounded to 0.001 mm.
@@ -77,9 +77,9 @@ Use two strong, widely separated mounting points per cutter. Each needs a lever,
 
 The groove moves 1.00 mm toward the head from R23.3. From the head outer face its axial extent is 7.85–9.25 mm. Pin-to-bore diametral clearance is 0.20 mm at both holes. Clip-to-groove diametral clearance is 0.20 mm. The clip has 0.15 mm total axial space inside the groove. Verify actual clearance to the ear separately. Preserve 1.95 mm backing under each isolated rail groove.
 
-**Flat lip and isolated parking seats, owner revision of 12 December 2026.** Use one circular Ø4.15 mm blind recess, 0.50 mm deep from the Z0 pressing face, per lever at its 90° parked position. Locate it on the Ø7 mm pad at radius 9.80 mm from the pivot. Two levers give two isolated lip seats. Leave the entire intervening lip surface at full height. Remove the former 0.25 mm swept channel and any surrounding relief, ramp or counterbore. Do not change the pivot bore, clip clearance on the opposite face or stamp receiver. At 0° the lever locks at the receiver. See the [lip comparison](DuoLock_flat_lip.png).
+**Flat lip and parking through-holes, 12 December 2026.** Subtract a straight Ø4.15 mm cylinder normal to the pressing face through the complete local thickness of each Ø7 mm parking pad. Center it at the parked dimple location, 9.80 mm from its pivot at 90°. Keep the Ø5.20 pivot hole separate. Each cutter has two parking holes and two pivots. Preserve a flat lip with no track, floor, ramp or counterbore. The [face and section](DuoLock_through.png) supersede all blind-seat illustrations.
 
-The dimple must ride up over the flat lip. With the reference lever in its seated axial position the tip projects 0.35 mm past Z0, giving nominal 0.35 mm lift while crossing and 0.15 mm depth clearance when parked. Measure this separately from the receiver cam interference. Verify the whole pressing face at shallow and below-seat sections to rule out residual channels. Check lever flex, pin play, wear, effort and positive parking on a physical coupon before production. A rigid overlap calculation does not predict operating force.
+The Ø3.80 dimple retains 0.175 mm nominal radial clearance at full diameter. The nominal pad rim is 1.425 mm. Verify the as-modeled minimum within the 0.01 mm dimensional tolerance, open axial passage, continuous printed annulus, full pivot bearing, clip access and receiver engagement. The lever tip still rides up by a nominal 0.35 mm over the flat lip at fixed pivot position. Do not infer retention force from geometric overlap. Test wear, snagging, cracking and free release on a coupon.
 
 Use 0° locked and 90° parked. Check insertion of the assembled shaft, removal path, ring access, jaw capture and handle clearance at both sites. Test full rotation at intervals no larger than 0.25°. Separate intended cam deflection from unintended collisions.
 
@@ -87,19 +87,25 @@ Use 0° locked and 90° parked. Check insertion of the assembled shaft, removal 
 
 ## 4. Three separate native jobs
 
-Use complete native Bambu Studio projects or resolve the installed version’s machine, process and filament inheritance and include chains. Retain calibrated limits, thermal settings, cooling, pressure advance, retraction, startup, tool-change and end commands. Validate all variants, maps and overrides. Use Textured PEI, Arachne, 100% infill, 0.004 mm resolution, 0.010 mm gap closing, zero additional XY clearance and supports off. Use the native zig-zag token where appropriate. Verify spool, plate, nozzles and physical slots before printing.
+Use complete native Bambu Studio projects or resolve the installed version’s machine, process and filament inheritance and include chains. Retain calibrated limits, thermal settings, cooling, pressure advance, retraction, startup, tool-change and end commands. Validate all variants, maps and overrides. Use Textured PEI, Arachne, 100% infill on all objects, parts and height ranges, 0.004 mm resolution, 0.010 mm gap closing, zero additional XY clearance and supports off. Use the native zig-zag token where appropriate. Verify spool, plate, nozzles and physical slots before printing.
 
 | Plate | Contents and orientation | Printer, material and layers |
 |---|---|---|
 | 1 | Both stamps backing down. Group each base with its aligned raised details. | X2D mixed diameters. White Bambu PLA Basic GFA00 on AUX Bowden 0.4, yellow Bambu PLA Tough+ GFA10 on MAIN direct 0.2. Three walls, one change, prime tower off if validated. |
-| 2 | Two cutters pressing rim down and blade up, two separate sideways handles. | A1 Combo 0.4, white Generic PETG GFG99. Three walls. Apply the section 4.1 cutter ranges. Sideways handles retain 0.20 first, then 0.16 mm with outer 35 and inner 80 mm/s. No ironing. |
-| 3 | Four levers top face down, four receivers sideways, eight pin halves split face down and four flat clips. | X2D MAIN 0.2 only, yellow PLA Tough+ GFA10. Five walls, 0.10 first, 0.08 subsequent. Outer 22 and inner 35 mm/s. No mixed-nozzle conversion. |
+| 2 | Two cutters pressing rim down and blade up, two separate sideways handles. | A1 Combo 0.4, white Generic PETG GFG99. Three walls. Apply the section 4.1 cutter ranges. Use the separate section 4.1 sideways handle schedule. No ironing. |
+| 3 | Four levers top face down, four receivers sideways, eight pin halves split face down and four flat clips. | X2D MAIN 0.2 only, yellow PLA Tough+ GFA10. 100% infill, five walls, 0.10 first, 0.08 subsequent. Outer 22 and inner 35 mm/s. No mixed-nozzle conversion. |
 
 Scale counts to the actual order. Do not auto-orient. Current job values are 220°C Basic, 245°C Tough+, 55°C PLA bed, 255°C Generic PETG and 80°C PETG bed. Confirm against the actual native presets. Standard flow limits for this job are 21, 2 and 8 mm³/s respectively. Do not increase them to meet a time goal.
 
 ### 4.1 A1 cutter printing • 17 mm profile
 
-Use the [cutter height ranges](Cutter_A1_ranges.xml) for new 17 mm cutters on Plate 2. This single-object example is a process override only. Start with the verified native A1 0.4 mm, 0.16mm Optimal and white Generic PETG profiles. Copy the ranges to each cutter using its actual one-based object order. Exclude handles. Do not apply the stamp mixed-nozzle conversion. Keep the native initial layer, bridge, small perimeter, cooling and flow restrictions. Preserve Arachne, three requested walls, 100% fill, zero extra clearance, no ironing and no supports.
+Use the [cutter height ranges](Cutter_A1_ranges.xml) for new 17 mm cutters on Plate 2. This single-object example is a process override only. Start with the verified native A1 0.4 mm, 0.16mm Optimal and white Generic PETG profiles. Copy the ranges to each cutter using its actual one-based object order. Exclude handles. Do not apply the stamp mixed-nozzle conversion. Keep the native initial layer, bridge, small perimeter, cooling and flow restrictions. Preserve Arachne, three requested walls, zero extra clearance, no ironing and no supports.
+
+**Print-time priority.** Compare total elapsed estimates for the same complete plate, including startup and cooling. Keep 100% rectilinear fill (native zig-zag) on cutters, handles, hardware, stamp backing and artwork. Remove sparse overrides and obsolete reinforcement modifiers. Never fill geometric holes. Preserve all mounting paths and cooling limits. Do not trade integrity, fit or detail for a shorter estimate.
+
+On cutters, use 0.56 mm internal solid and sparse-infill line-width settings from Z0.50 to Z10.00 only. The latter setting controls fill paths even at 100%. Keep native perimeter widths and all final 5 mm precision settings. Use four bottom and six top layers with 1 mm minimum top thickness on the A1.
+
+**Handle V5.1** • Use the [handle height ranges](Handle_A1_ranges.xml) on each sideways handle with three walls, outer 35 and inner 80 mm/s. Map the example ID to the actual one-based object order. Use Z0–0.20 at 0.20, Z0.20–0.50 at 0.15, Z0.50–14.50 at 0.25 and Z14.50–14.70 at 0.20 mm. This aligns the first 12 mm with the cutter. Keep native bridge settings. Inspect the teardrop socket and Ø4 bore roofs, plate taper and grip. Check dry fit and retention. If print quality fails, revalidate the fine 0.16 mm handle process on a separate plate with the correct final height.
 
 | Physical Z span (mm) | Layer height (mm) | Layers | Outer wall and top surface (mm/s) | Inner wall and internal solid fill (mm/s) | Outer acceleration (mm/s²) |
 |---|---:|---:|---:|---:|---:|
@@ -110,7 +116,7 @@ Use the [cutter height ranges](Cutter_A1_ranges.xml) for new 17 mm cutters on Pl
 | 12.00–16.80 | 0.12 | 40 | 30 | 45 | 1000 |
 | 16.80–17.00 | 0.10 | 2 | 22 | 30 | 1000 |
 
-These are requested settings. Let flow and cooling slow actual motion. Keep the PETG ceiling at 8 mm³/s. The first three layers locate the 0.50 mm parking seat roof. Check the first bridge at Z0.75, the 2.50 mm lip, 3.00 mm ear, 4.00 mm taper start and clip access. Keep the last 5 mm fine and slow even when more cutters increase layer time. Inspect the seam, wall-count transitions, single-line edge continuity, actual widths, gap fill, tool speeds and the last layer at Z17.00. Never force three paths into a 0.50 mm edge.
+These are requested settings. Let flow and cooling slow actual motion. Keep the PETG ceiling at 8 mm³/s. The first three layers stabilize the pressing face. Confirm there is no roof across either parking hole. Check the 2.50 mm lip, 3.00 mm ear, 4.00 mm taper start and clip access. Keep the last 5 mm fine and slow even when more cutters increase layer time. Inspect the seam, wall-count transitions, single-line edge continuity, actual widths, gap fill, tool speeds and the last layer at Z17.00. Never force three paths into a 0.50 mm edge.
 
 The cutter-only target is 91 layers. Recheck the effective schedule on the actual shared plate, including the sideways handle socket and grip hole. If the slicer synchronizes incompatible heights, separate cutters and handles into A1 subplates and compare combined times including startup. Preserve the handle recipe. For other heights recompute the final 5 mm and verify the transitions.
 
@@ -118,11 +124,17 @@ This recipe was sliced on coupons. Validate each approved job under P1 against t
 
 ## 5. Ironed two-stamp recipe
 
-Target about two hours for this pair. Keep exposed backing ironing enabled when optimizing. The measured slicer estimate is specific to this artwork. Preserve solid fill, top detail and nozzle assignment. Inspect the actual G-code after each change.
+Keep the entire 4 mm backing and all raised artwork at 100%. Three walls, three bottom layers, five top layers, minimum top thickness 0.80 mm. Request 55 mm/s first-layer fill and retain 25 mm/s first-layer walls. Keep bridges at 18 mm/s. Limit MAIN middle relief walls and fill to 58 mm/s for the physical Z4.16–6.44 span. Preserve finer attachment and final crown settings. Check actual volumetric demand against the 2 mm³/s limit and reduce speeds further when necessary. Use 0.56 mm widths for AUX inner walls, internal solid fill and sparse-infill paths through Z3.60. Preserve the outer wall, exposed transition and artwork widths from the source ranges. Do not carry the backing overrides onto MAIN.
+
+Maintain the Z2.00 recess plane. Inspect rail shoulders, groove floor, bridge sag, adhesive fit and remaining backing. The final millimeter is solid, with four fine finishing layers and exposed-face ironing at Z4. Inspect physical extrusion-bearing heights separately from nonprinting layer-change events. Verify each artwork path and contact transfer after slicing.
 
 | Physical Z span | Extrusion height | Tool and purpose |
 |---|---|---|
-| 0–3.60 | 0.24 including first layer | AUX fast backing |
+| 0–1.20 | 0.24 including first layer | AUX rear face and groove shoulders |
+| 1.20–1.46 | 0.26 | AUX backing |
+| 1.46–2.00 | 0.27 | AUX recess floor boundary |
+| 2.00–2.20 | 0.20 | AUX pocket closure |
+| 2.20–3.60 | 0.28 | AUX solid backing |
 | 3.60–4.00 | 0.10 | AUX transition. Iron exposed backing at Z4 only. |
 | 4.00–4.16 | 0.08 | MAIN relief attachment |
 | 4.16–6.44 | 0.12 | MAIN main relief |

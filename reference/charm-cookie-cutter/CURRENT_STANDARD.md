@@ -13,13 +13,17 @@ Maintain future standard and specification revisions in the private [Claude-Web-
 
 Use the 17.00 mm overall cutter height and 0.50 mm cutting edge from section 2 of R23.5 on all new jobs. Retain the straight bore, 2.00 mm lower wall and existing lip geometry. Older cutter dimensions and plate examples are superseded.
 
+## Print time and infill
+
+Use **100% infill on every part**. Optimize total plate time with the section 4.1 cutter and handle schedules and section 5 stamp backing ranges. Preserve surface finish, fit and precision. Sparse trial settings in test records are historical comparisons.
+
 ## A1 cutter printing
 
-Apply the [section 4.1 cutter recipe](R23.5/STANDARD.md#41-a1-cutter-printing--17-mm-profile) to 17 mm cutters only. The final 5 mm uses finer layers and slower walls. Preserve the sideways handle process and P1 checks.
+Apply the [section 4.1 cutter recipe](R23.5/STANDARD.md#41-a1-cutter-printing--17-mm-profile) to 17 mm cutters only. The final 5 mm uses finer layers and slower walls. Use the separate sideways handle schedule and retain P1 checks.
 
 ## DuoLock lip revision
 
-Use the [isolated parking seats](R23.5/DuoLock_flat_lip.png) in section 3. The swept channel in older cutters is superseded.
+Use the [Ø4.15 parking through-holes](R23.5/DuoLock_through.png) in section 3. Blind seats and swept channels are superseded.
 
 ## Handle V5.1 reference
 
