@@ -2,7 +2,7 @@ import { getOC, measureShapeVolumeProperties } from 'replicad';
 import { charm, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
 import { difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
-import { buildPolySolid } from './faceted';
+import { buildFacetSolid, buildPolySolid } from './faceted';
 
 const at = (ring: Ring, z: number): P3[] => ring.map(([x,y]) => [x,y,z]);
 const ringOf = (c: ReliefContour) => c.segments.map(s => s.start);
@@ -22,6 +22,10 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
   const tallest = Math.max(...features.map(({t}) => t.mode === 'recessed' ? 0 : t.heightMm));
   if (!Number.isFinite(pressMm) || pressMm < 0 || pressMm > tallest)
     return fail('Press travel must stay between first crown contact and backing contact.');
+  if (req.sheetThicknessMm !== undefined && (!Number.isFinite(req.sheetThicknessMm) ||
+      req.sheetThicknessMm <= 0 || pressMm >= req.sheetThicknessMm))
+    return fail('Invalid sheet thickness or nominal penetration through the sheet.');
+  if (tallest > 0 && pressMm === tallest) return fail('Travel reaches backing contact.');
   try {
     const roots: Ring[] = [];
     const faces: PolyFace[] = [];
@@ -54,7 +58,31 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       for (const wall of d.walls) faces.push({ outer: wall.map(([x,y,z]) => [x,y,Z(z)] as P3), holes: [] });
       faces.push({ outer: at(d.top.outer,Z(t.heightMm)), holes: d.top.holes.map(h => at(h,Z(t.heightMm))) });
       for (const hole of d.base.holes) faces.push({ outer: at(hole,B).reverse(), holes: [] });
-      contacts.push({ entityId: e.id, geometryId: 'relief/' + e.id,
+      let transfer: ReliefPreview['contacts'][number]['transfer'];
+      if (t.transfer) {
+        const contactTravelMm = tallest - (t.transfer.floorMm + t.transfer.fillThicknessMm);
+        if (contactTravelMm < 0) return fail('Prefill contacts before the tallest crown.',e.id);
+        const opening = d.top.holes[0]!.slice().reverse();
+        const floor = d.base.holes[0]!.slice().reverse();
+        if (difference([{outer: floor,holes: []}], [{outer: opening,holes: []}]).length)
+          return fail('Cavity floor extends outside the opening.',e.id);
+        // Close the negative space using the same exact inner facets in reverse winding.
+        const cavity = buildFacetSolid(d.walls.slice(d.outerWallCount).map(w => w.slice().reverse()),
+          { outer: opening, holes: [] }, t.heightMm, { outer: floor, holes: [] }, 0);
+        try {
+          const check = new (getOC().BRepCheck_Analyzer)(cavity.wrapped as never,true,false,false);
+          try {
+            if (!check.IsValid()) return fail('Invalid cavity geometry.', e.id);
+          } finally { check.delete(); }
+          const props = measureShapeVolumeProperties(cavity);
+          try {
+            const capacityMm3 = props.volume;
+            if (!Number.isFinite(capacityMm3) || capacityMm3 <= 0) return fail('Invalid cavity capacity.',e.id);
+            transfer = { opening, floor, capacityMm3, contactTravelMm, signedOverlapMm: pressMm - contactTravelMm };
+          } finally { props.delete(); }
+        } finally { cavity.delete(); }
+      }
+      contacts.push({ ...(transfer ? { transfer } : {}), entityId: e.id, geometryId: 'relief/' + e.id,
         penetrationMm: pocket ? 0 : Math.max(0, pressMm - tallest + t.heightMm) });
     }
     const pads = offset(roots.map(outer => ({ outer, holes: [] })), stampDefaults.backingEdgeClearanceMm);

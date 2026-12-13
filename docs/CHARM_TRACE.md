@@ -36,3 +36,15 @@ printopt reliefRegions describes physical boundaries only. Native slicing schedu
 R23.5 cutter fixture correction covers height, mid-taper and near-edge sections. Existing export validation 77/77. Native catalog mismatch blocks release.
 
 P1 hold. Diagnostic CLI runs confirm the installed slicer version differs from the exporter target. Native round trips changed filament_prime_volume in all six generic projects. See TEST_RESULTS.
+
+## PR 8 review and R24.0 trial boundary, 2026-12-13
+
+Reviewed cd099ef against the active index, R23.5 and P1. Keep PR 8 in draft. The universal procedure correctly defers activation. Three risks prevent promotion.
+
+1. A profile pin identifies the requested baseline. It cannot certify the whole assembly. Cutter walls use R23.5, while the implemented stamp recess and handle remain R23.3-P1. The geometry-only report now lists actual settings and per-part revisions. V5.1, flat-lip DuoLock, collision and shared-wall checks remain open.
+2. A hollow outline alone conveys no transfer intent. Schema 13 accepts explicit backing-plane transfer data only. Independent floor elevations, local transitions, exact extraction-path checks, scene linkage, repeatable approval and manufacturing export are pending. The separate trial worker cannot authorize manufacture.
+3. Source tags cannot certify interaction paths. Require the same approved master through real offline image, text, shape, AI and MCP adapters, including locks, custom bore sizing, approval, actual working-face and transfer proof at every relevant height, and round trips. The procedure's numbers are explanatory. At promotion replace repeating size and trial literals with references to normative fields.
+
+[Current authority](../reference/charm-cookie-cutter/CURRENT_STANDARD.md) governs engineering requirements. [Bundled profile](../packages/defaults/src/manufacturing.json) is the single runtime input for its listed dimensions, common process targets and plate identities. Its sourceCommit identifies the approved reference snapshot. Other implementation parameters and historical component profiles remain in packages/defaults. Keep historical values independent from future changes. Update sourceCommit and profileVersion with reviewed changes, retain a resolver for earlier pins before changing versions and run packages/document/src/manufacturing.test.ts. The test checks selected normative clauses, not every parameter or manufacturing rule. Unsupported pins fail closed. Saved dimensions are stored on parts. Schema 12 and earlier receive null provenance. Explicit top-level settings keys describe command inputs, not human attribution. Artistic edits, source sizing intent and printer overrides need separate adapter capture.
+
+Approval, P1, native slicing and physical qualification are independent gates. Do not change CURRENT_STANDARD.md, AGENTS.md or CLAUDE.md to promote the trial before the coordinated release. Keep the [procedure](../reference/charm-cookie-cutter/GENERATE_COOKIE_CUTTER.md) and [proposal](../reference/charm-cookie-cutter/R24.0/PROPOSED_STANDARD.md) pending.

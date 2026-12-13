@@ -4,6 +4,10 @@
  * Source of truth for meanings: docs/GEOMETRY_SPECIFICATIONS.md.
  */
 
+import profile from './manufacturing.json' with { type: 'json' };
+export const manufacturingProfile = profile;
+const geometry = profile.geometry;
+
 export const DEFAULTS_VERSION = 1;
 
 export const modelingDefaults = {
@@ -72,7 +76,7 @@ export const cookiePreviewDefaults = {
 /** Cookie Cutter Studio shape cutters. Starting values only; every one is editable. */
 export const studioDefaults = {
   /** Longest side of a new shape cutter's cookie outline. */
-  shapeLongestMm: 70,
+  shapeLongestMm: geometry.stampLongestMm,
   shapeLongestRangeMm: [30, 150] as const,
   /** The stamp's outline imprint: a raised rim this far inside the edge, this wide. */
   borderInsetMm: 4.0,
@@ -82,13 +86,13 @@ export const studioDefaults = {
 } as const;
 
 export const stampDefaults = {
-  nominalLongestMm: 65,
+  nominalLongestMm: geometry.stampLongestMm,
   debossing: {
-    backingThicknessMm: 4.0,
-    detailHeightMm: 3.0,
-    draftDeg: 5, // 5° since 1.1.4 (owner, 2026-12-10; was 3): a 0.5 mm top is 1.02 mm at the foot of a 3 mm wall
+    backingThicknessMm: geometry.backingMm,
+    detailHeightMm: geometry.raisedMm,
+    draftDeg: geometry.draftDeg, // 5° since 1.1.4 (owner, 2026-12-10; was 3): a 0.5 mm top is 1.02 mm at the foot of a 3 mm wall
     /** Minimum raised top width (mm); the import and text checks use contourDefaults.minFeatureWidthMm, kept equal. */
-    minTopWidthMm: 0.5,
+    minTopWidthMm: geometry.crownMm,
     rootFillet: { enabled: true, autoRadius: true, maxAutoRadiusMm: 0.6 },
   },
   embossing: {
@@ -168,20 +172,18 @@ export const p1CutterDefaults = {
   lipExtensionMm: 4, lipHeightMm: 4, lipFlangeMm: 2.5, lipFilletMm: 0, minBladeGapMm: 0.5,
 } as const;
 
-export const cutterRevision = 'R23.5';
+export const cutterRevision = profile.revision as 'R23.5';
 export const cutterTaperToleranceMm = 0.002;
-export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm: 0.5 } as const;
+export const cutterDefaults = { ...p1CutterDefaults, ...geometry.cutter } as const;
 
 export const charmProcessTargets = {
-  common: { infillPercent: 100, supports: false, wallGenerator: 'Arachne', xyCompensationMm: 0 },
-  X2D: { backing: 'White PLA Basic GFA00 AUX 0.4', artwork: 'Yellow PLA Tough+ GFA10 MAIN 0.2',
-    bulkLayerMm: 0.24, transitionLayerMm: [0.1, 0.16], reliefLayerMm: 0.12, crownLayerMaxMm: 0.08 },
-  A1: { material: 'White Generic PETG GFG99 0.4', layerMm: 0.16, firstLayerMm: 0.2, hardwareLayerMm: 0.12 },
+  common: profile.process,
+  ...profile.plates,
 } as const;
 
 export const charm = {
   revision: 'R23.3-P1',
-  minimumBackingMm: 1.5,
+  minimumBackingMm: geometry.minimumBackingMm,
   delicateEngraving: { widthThresholdMm: 1, depthMm: 1 },
   recess: {
     ...stampDefaults.handleRecess, straightMm: 2, chamferDeg: 0,
@@ -269,7 +271,7 @@ export const rasterDefaults = {
 
 export const contourDefaults = {
   /** Longest side of the imported artwork's footprint (transparent margins ignored). */
-  targetLongestMm: 65,
+  targetLongestMm: stampDefaults.nominalLongestMm,
   /** Pixels with colour distance (0..441) below this from the border colour count as background. */
   backgroundTolerance: 48,
   /** Luminance threshold 0..255 for dark detail; null = automatic (Otsu). */
@@ -294,7 +296,7 @@ export const contourDefaults = {
    * taper and root fillet widen them below the top (0.5 mm top → 1.02 mm at the foot of a 3 mm
    * wall, ≈ 2.12 mm with the 0.6 mm fillet). Adjustable per import and per text.
    */
-  minFeatureWidthMm: 0.5,
+  minFeatureWidthMm: stampDefaults.debossing.minTopWidthMm,
   /**
    * Minimum gap kept between separate features and inside counters while thickening (mm).
    * Interp: two 0.2 mm nozzle lines plus margin; exposed and overridable.
