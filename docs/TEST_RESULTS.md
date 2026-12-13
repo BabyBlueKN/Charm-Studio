@@ -835,3 +835,5 @@ Self-review on codex/multilevel-engine. Typecheck, lint, build and 460 Vitest te
 Local edge shift: two focused tests passed for oblique normals, closing segments, counters and invalid offsets. Multi-region collision checks remain the caller's responsibility.
 
 Three worker tests passed, including the regenerated cutter B-rep, unchanged locked bore and refusal after a 0.75 mm shift. Typecheck, lint and build passed.
+
+Physical Z band test passed with a 1.25 mm cavity, 2, 2.35 and 4 mm crowns. Development browser rerun passed 45, skipped 4 in 4.0 minutes.
