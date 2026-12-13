@@ -89,19 +89,30 @@ async function recordPreview(page: Page) {
   return verdict;
 }
 
-/** Clean the outlines of every included feature (tracing specks and slits that cannot keep the drafted root gap), as one undoable edit. */
-async function cleanOutlines(page: Page) {
+/**
+ * Clean the outlines of the given features (default: every included feature) through the reviewed
+ * proposal: nothing changes until Apply, the summary and the engine check of the proposal are read
+ * first, and Apply is one undoable edit. Returns the changed area and the proposal's verdict.
+ */
+async function cleanOutlines(page: Page, only?: E[]) {
+  const panel = page.getByTestId('relief-panel');
   const r = await relief(page);
-  const included = r.entities.filter((e) => !e.excluded);
-  await select(page, included);
-  await press(page, 'Clean outlines');
-  const toast = page.getByText(/Outlines cleaned:/);
-  await expect(toast).toBeVisible({ timeout: 60_000 });
-  const changed = Number((await toast.innerText()).match(/([\d.]+) mm² changed/)![1]);
+  await select(page, only ?? r.entities.filter((e) => !e.excluded));
+  await press(page, 'Clean outlines…');
+  const review = panel.getByTestId('clean-proposal');
+  await expect(review).toBeVisible({ timeout: 60_000 });
+  expect(await relief(page)).toEqual(r); // a proposal only
+  const summary = await review.getByTestId('clean-summary').innerText();
+  const changed = Number(summary.match(/([\d.]+) mm² changed/)![1]);
+  await expect(review.getByTestId('clean-verdict')).toBeVisible({ timeout: 120_000 });
+  const verdict = (await review.getByTestId('clean-verdict').innerText()).replace(/^Engine check of the proposal: /, '');
+  await review.getByRole('button', { name: 'Apply clean-up' }).click();
+  await expect(page.getByText(/Outlines cleaned:/)).toBeVisible({ timeout: 60_000 });
   const q = await relief(page);
-  // An explicit, reported edit: only included features change, nothing is added or removed silently.
+  // Only the cleaned features change; excluded ones stay as they were.
   expect(q.entities.filter((e) => e.excluded)).toEqual(r.entities.filter((e) => e.excluded));
   expect(q.entities.length).toBeGreaterThanOrEqual(r.entities.length);
+  test.info().annotations.push({ type: 'clean-up proposal', description: `${summary} ${verdict}` });
   return changed;
 }
 
@@ -230,9 +241,7 @@ async function composeDemo(page: Page, o: { text: string; textAt: [number, numbe
   // The shared heart's top notch is too sharp for the drafted wall (kernel R12, recorded); cleaning
   // the heart's outline rounds it, as one reported edit.
   test.info().annotations.push({ type: 'with raw heart', description: await recordPreview(page) });
-  await select(page, hearts);
-  await press(page, 'Clean outlines');
-  await expect(page.getByText(/Outlines cleaned:/)).toBeVisible({ timeout: 60_000 });
+  await cleanOutlines(page, hearts);
   r = await relief(page);
   // The approved, locked artwork is unchanged.
   expect(r.entities.filter((e) => e.locked)).toEqual(locked.filter((e) => e.locked));
@@ -355,10 +364,11 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
     if (pieces.length > 1) {
       await select(page, pieces);
       await page.getByTestId('relief-panel').getByLabel('Merge bridges gaps up to (mm)').fill('1');
-      await press(page, 'Merge');
+      // The button names the piece whose identity the merged horn keeps (the selection anchor).
+      await page.getByTestId('relief-panel').getByRole('button', { name: /^Merge into / }).click();
       await expect.poll(async () => (await relief(page)).entities.filter((e) => pieces.some((p) => p.id === e.id)).length).toBe(1);
     }
-    horns.push(pieces[0]!.id);
+    horns.push((await relief(page)).entities.find((e) => pieces.some((p) => p.id === e.id))!.id);
   }
   // Simplify shading: the four largest hoof pieces are the hooves; every other fragment of the horn or
   // hoof colours is shading, so exclude it. Fill any holes so each transfer region is one cavity.

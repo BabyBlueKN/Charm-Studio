@@ -518,3 +518,4 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .compose .font-preview { font-size: 20px; margin: 4px 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .compose .file-button { cursor: pointer; text-decoration: underline; }
 .compose-warnings { margin: 4px 0; padding-left: 18px; color: var(--warning-text, #8a4b00); font-size: 0.85em; }
+.clean-changes { margin: 4px 0; padding-left: 18px; font-size: 0.85em; }

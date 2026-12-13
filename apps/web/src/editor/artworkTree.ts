@@ -358,21 +358,40 @@ export function fillHoles(artwork: ReliefArtwork, keys: readonly string[]): Reli
  * result keeps the first selected feature's ID, treatment, source and state; its outlines get fresh
  * IDs because the geometry is new. Refuses when the pieces would not join into one feature.
  */
-export function mergeEntities(artwork: ReliefArtwork, keys: readonly string[], bridgeMm: number): ReliefArtwork {
+/** Segment treatment overrides would be lost when an outline is rebuilt: such features are refused. */
+function rejectSegmentOverrides(hits: readonly Hit[], action: string) {
+  const e = hits.find(({ entity }) => [entity.outer, ...entity.holes].some((c) => c.segments.some((g) => g.treatmentId !== undefined)));
+  if (e) throw new Error(`${e.entity.source?.label ?? 'A selected feature'} has per-segment treatments; ${action} would rebuild its outline and drop them. Assign one treatment to the whole feature first`);
+}
+
+/**
+ * Merge whole features into one. The result keeps the identity, source (name, colour) and glyph of
+ * `keepId` (the selection's anchor, named on the button), whatever the selection order. Mixed
+ * states are refused rather than resolved silently: the features must share one treatment, one
+ * exclusion state and one glyph, and none may carry per-segment treatments.
+ */
+export function mergeEntities(artwork: ReliefArtwork, keys: readonly string[], bridgeMm: number, keepId: string = keys[0] ?? ''): ReliefArtwork {
   const hits = resolve(artwork, keys);
   if (hits.some((h) => h.level !== 'entity') || new Set(keys).size < 2) throw new Error('Select two or more whole features to merge');
   if (!(bridgeMm >= 0 && bridgeMm <= 5)) throw new Error('The bridged gap must be between 0 and 5 mm');
+  const keep = hits.find((h) => h.entity.id === keepId)?.entity;
+  if (!keep) throw new Error('Choose which selected feature the merged feature keeps');
+  if (new Set(hits.map((h) => h.entity.treatmentId)).size > 1) throw new Error('The selected features have different treatments; apply one treatment to all of them before merging');
+  if (new Set(hits.map((h) => !!h.entity.excluded)).size > 1) throw new Error('Some selected features are excluded; exclude or restore all of them before merging');
+  if (new Set(hits.map((h) => h.entity.glyphId ?? '')).size > 1) throw new Error('The selected features belong to different letters; merging would join their glyphs');
+  rejectSegmentOverrides(hits, 'merging');
   const ring = (c: ReliefContour) => c.segments.map((g) => [g.start[0], g.start[1]] as [number, number]);
   const regions: Region[] = hits.map(({ entity: e }) => ({ outer: ring(e.outer), holes: e.holes.map(ring) }));
   const merged = bridgeMm > 0 ? closing(normalize(regions), bridgeMm / 2, 0.01) : normalize(regions);
   if (merged.length !== 1) throw new Error(`The features stay in ${merged.length} separate pieces; bridge wider gaps or select touching features`);
   const contour = (r: readonly (readonly [number, number])[]): ReliefContour => ({ id: newId('c'), segments: r.map((p) => ({ id: newId('s'), start: [p[0], p[1]] })) });
-  const first = hits[0]!.entity, drop = new Set(keys);
+  const drop = new Set(keys);
   const next = structuredClone(artwork);
-  next.entities = next.entities.flatMap((e) => {
-    if (e.id === first.id) return [{ ...structuredClone(first), outer: contour(merged[0]!.outer), holes: merged[0]!.holes.map(contour) }];
-    return drop.has(e.id) ? [] : [e];
-  });
+  // The merged feature takes the place of the first selected feature in document order.
+  const first = next.entities.findIndex((e) => drop.has(e.id));
+  const out = next.entities.filter((e) => !drop.has(e.id));
+  out.splice(first, 0, { ...structuredClone(keep), outer: contour(merged[0]!.outer), holes: merged[0]!.holes.map(contour) });
+  next.entities = out;
   return next;
 }
 
@@ -396,6 +415,21 @@ export interface PrepareOptions {
   /** Largest outline deviation allowed when removing redundant points (mm). */
   simplifyMm: number;
 }
+export interface PrepareChange {
+  id: string;
+  label: string | null;
+  beforeMm2: number;
+  afterMm2: number;
+  /** Area added and removed (mm²); both count towards changedMm2. */
+  addedMm2: number;
+  removedMm2: number;
+  holesBefore: number;
+  holesAfter: number;
+  /** IDs of the pieces the feature became (the first keeps the original ID). */
+  pieces: string[];
+  /** Centres of the changed spots (readable mm), for markers; at most 200 per feature. */
+  spots: [number, number][];
+}
 export interface PrepareResult {
   artwork: ReliefArtwork;
   /** Area added or removed, summed over the features (mm²). */
@@ -404,28 +438,39 @@ export interface PrepareResult {
   split: string[];
   /** Points before and after, over the prepared features. */
   points: [number, number];
+  /** Per changed feature, in document order. */
+  changes: PrepareChange[];
+  options: PrepareOptions;
 }
 
 /**
- * Prepare traced outlines for the drafted relief, as an explicit reviewed edit (never applied
- * silently): remove tracing artefacts narrower than 2×cleanMm (a morphological opening, then a
- * closing), close slits and gaps inside each feature narrower than `gapMm` (they cannot keep the
- * drafted root gap, R23.5 §2.4), and drop points that deviate less than `simplifyMm`. Gaps between
+ * Prepare traced outlines for the drafted relief, as a proposal reviewed before it is applied:
+ * remove tracing artefacts narrower than 2×cleanMm (a morphological opening, then a closing),
+ * close slits and gaps inside each feature narrower than `gapMm` (they cannot keep the drafted
+ * root gap, R23.5 §2.4), and drop points that deviate less than `simplifyMm`. Gaps between
  * separate features are not touched. A feature that comes apart keeps its ID on the largest piece;
- * the other pieces get new IDs with the same treatment, source and state. Uses the shared contours
- * operations only.
+ * the other pieces get new IDs with the same treatment, source and state. Features with
+ * per-segment treatments are refused. Uses the shared contours operations only. This does not
+ * replace the kernel's local draft analysis: a slit drawn on purpose is the user's to keep.
  */
 export function prepareOutlines(artwork: ReliefArtwork, keys: readonly string[], o: PrepareOptions): PrepareResult {
   const hits = resolve(artwork, keys);
   if (hits.some((h) => h.level !== 'entity')) throw new Error('Select whole features to prepare');
+  rejectSegmentOverrides(hits, 'cleaning');
   if (!(o.cleanMm >= 0 && o.gapMm >= 0 && o.simplifyMm >= 0) || o.cleanMm > 0.5 || o.gapMm > 3 || o.simplifyMm > 0.1)
     throw new Error('Preparation tolerances are out of range');
   const ring = (c: ReliefContour) => c.segments.map((g) => [g.start[0], g.start[1]] as [number, number]);
   const area = (g: Region) => Math.abs(ringArea(g.outer)) - g.holes.reduce((s, h) => s + Math.abs(ringArea(h)), 0);
+  const sum = (rs: Region[]) => rs.reduce((s, x) => s + area(x), 0);
   const contour = (r: readonly (readonly [number, number])[]): ReliefContour => ({ id: newId('c'), segments: r.map((p) => ({ id: newId('s'), start: [p[0], p[1]] })) });
+  const centre = (g: Region): [number, number] => {
+    const xs = g.outer.map((p) => p[0]), ys = g.outer.map((p) => p[1]);
+    return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+  };
   const picked = new Set(hits.map((h) => h.entity.id));
-  let changed = 0, before = 0, after = 0;
+  let before = 0, after = 0;
   const split: string[] = [];
+  const changes: PrepareChange[] = [];
   const next = structuredClone(artwork);
   next.entities = next.entities.flatMap((e) => {
     if (!picked.has(e.id)) return [e];
@@ -436,13 +481,21 @@ export function prepareOutlines(artwork: ReliefArtwork, keys: readonly string[],
     if (o.simplifyMm > 0) r = simplify(r, o.simplifyMm);
     if (!r.length) throw new Error(`${e.source?.label ?? 'A feature'} is narrower than the clean-up tolerance everywhere; exclude it instead`);
     r.sort((a, b) => area(b) - area(a));
-    changed += normalize(difference(r, [g])).concat(normalize(difference([g], r))).reduce((s, x) => s + area(x), 0);
+    const added = normalize(difference(r, [g])), removed = normalize(difference([g], r));
+    const addedMm2 = sum(added), removedMm2 = sum(removed);
     before += g.outer.length + g.holes.reduce((s, h) => s + h.length, 0);
     after += r.reduce((s, x) => s + x.outer.length + x.holes.reduce((u, h) => u + h.length, 0), 0);
     if (r.length > 1) split.push(e.id);
-    return r.map((x, i) => ({ ...structuredClone(e), ...(i ? { id: newId('e') } : {}), outer: contour(x.outer), holes: x.holes.map(contour) }));
+    const out = r.map((x, i) => ({ ...structuredClone(e), ...(i ? { id: newId('e') } : {}), outer: contour(x.outer), holes: x.holes.map(contour) }));
+    if (addedMm2 + removedMm2 > 1e-6 || r.length > 1) changes.push({
+      id: e.id, label: e.source?.label ?? null, beforeMm2: area(g), afterMm2: sum(r), addedMm2, removedMm2,
+      holesBefore: g.holes.length, holesAfter: r.reduce((s, x) => s + x.holes.length, 0), pieces: out.map((x) => x.id),
+      spots: [...added, ...removed].filter((x) => area(x) > 1e-4).slice(0, 200).map(centre),
+    });
+    return out;
   });
-  return { artwork: next, changedMm2: changed, split, points: [before, after] };
+  const changedMm2 = changes.reduce((s, c) => s + c.addedMm2 + c.removedMm2, 0);
+  return { artwork: next, changedMm2, split, points: [before, after], changes, options: { ...o } };
 }
 
 export interface ReinforceOptions {

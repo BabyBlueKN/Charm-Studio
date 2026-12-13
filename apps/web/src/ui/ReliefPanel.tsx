@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { contourDefaults, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { applyRelief, type ReliefArtwork, type ReliefPreview } from '@charm-studio/document';
+import type { PrepareResult } from '../editor/artworkTree';
 import { PerspectivePicker, type Quad } from './PerspectivePicker';
 import { AiLabels } from './AiLabels';
 import { ComposePanel } from './ComposePanel';
@@ -16,7 +17,7 @@ import { SELECTED, useReliefView } from '../editor/reliefView';
 import { fondantGuideHtml, fondantSummary, paintFeatures, type MapMode } from '../editor/reliefMaps';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
-  assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, prepareOutlines, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
+  assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
   selectSameColour, selectSameLabel, selectTooThin, assignTransferFill, reliefClearanceMm, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
 } from '../editor/artworkTree';
 import { ImagingClient, type SegmentSummary } from '../imaging/client';
@@ -215,6 +216,54 @@ function TraceReview({ proposal, original, pressMm, cancel, accept }: {
   </div>;
 }
 
+type CleanProposal = PrepareResult & { ms: number; projectId: string; revision: number; keys: string[] };
+
+/**
+ * Clean outlines proposal: computed in the imaging worker against a captured revision and shown
+ * before anything changes. Toggle original/proposal, see each changed feature (area added and
+ * removed, holes closed, split pieces with their new IDs), the tolerances and the strict kernel
+ * check of the proposal. Apply commits one revision against the captured base; a stale proposal is
+ * refused. A slit drawn on purpose is the user's to keep: discard, or clean fewer features.
+ */
+function CleanReview({ proposal, original, pressMm, cancel, accept }: {
+  proposal: CleanProposal; original: ReliefArtwork; pressMm: number; cancel: () => void; accept: () => void;
+}) {
+  const [before, setBefore] = useState(false);
+  const shown = before ? original : proposal.artwork;
+  const tree = useMemo(() => buildReliefTree(shown), [shown]);
+  const labels = useMemo(() => new Map(buildReliefTree(original).children.map((f) => [f.key, f.label])), [original]);
+  const result = useReliefPreview(proposal.artwork, pressMm, false);
+  const checked = result && result !== 'pending' ? result : null;
+  const spots = proposal.changes.flatMap((c) => c.spots);
+  const o = proposal.options;
+  const f = (x: number) => x.toFixed(x < 0.1 ? 3 : 2);
+  return <div data-testid="clean-proposal">
+    <h3>Review outline clean-up</h3>
+    <p>Removes tracing specks narrower than {f(2 * o.cleanMm)} mm, closes slits and gaps inside a feature narrower than {f(o.gapMm)} mm
+      (two drafted walls plus the root gap) and drops points within {f(o.simplifyMm)} mm. Gaps between separate features are not touched.
+      Nothing has changed yet.</p>
+    <p className="hint">If a slit or opening is drawn on purpose, keep it: discard this proposal or clean fewer features. Cleaning does not replace the engine's local draft analysis.</p>
+    <label className="row"><input type="checkbox" checked={before} onChange={(e) => setBefore(e.target.checked)} /> Show original</label>
+    <ReliefView tree={tree} draft={shown} mode="treatment" selected={[]} corners={[]} spots={spots} onPick={() => setBefore(!before)} />
+    <p role="status" data-testid="clean-summary">{proposal.changes.length} of {proposal.keys.length} features change · {f(proposal.changedMm2)} mm² changed
+      · {proposal.points[0]} → {proposal.points[1]} points{proposal.split.length ? ` · ${proposal.split.length} split` : ''}.</p>
+    <details open={proposal.changes.length <= 12}><summary>Changes per feature</summary>
+      <ul className="clean-changes">{proposal.changes.map((c) => <li key={c.id}>
+        <strong>{labels.get(c.id) ?? c.id}</strong> · +{f(c.addedMm2)} / −{f(c.removedMm2)} mm² ({f(c.beforeMm2)} → {f(c.afterMm2)} mm²)
+        {c.holesAfter < c.holesBefore ? ` · ${c.holesBefore - c.holesAfter} hole${c.holesBefore - c.holesAfter > 1 ? 's' : ''} closed` : ''}
+        {c.pieces.length > 1 ? ` · splits into ${c.pieces.length} pieces (new: ${c.pieces.slice(1).join(', ')})` : ''}
+      </li>)}</ul>
+    </details>
+    {!checked ? <p role="status">Checking the proposed solid…</p> : checked.issues.length
+      ? <p data-testid="clean-verdict">Engine check of the proposal: {[...new Set(checked.issues.map((i) => i.message))].join(' ')}</p>
+      : <p data-testid="clean-verdict">Engine check of the proposal: relief solid valid · volume {checked.volumeMm3?.toFixed(0)} mm³.</p>}
+    <div className="row">
+      <button type="button" onClick={cancel}>Discard</button>
+      <button type="button" className="primary" disabled={before || !proposal.changes.length} onClick={accept}>Apply clean-up</button>
+    </div>
+  </div>;
+}
+
 function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   const tree = useMemo(() => buildReliefTree(draft), [draft]);
   const sel = useReliefView((s) => s.selection);
@@ -244,6 +293,21 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
         setProposal({...result,projectId:project.id,revision});
     } catch (err) { toast(err instanceof Error ? err.message : String(err),'error'); }
     finally { setPreparing(false); }
+  };
+  const [cleanProposal, setCleanProposal] = useState<CleanProposal>();
+  const [cleaning, setCleaning] = useState(false);
+  const proposeClean = async () => {
+    const base = { projectId: docStore.project.id, revision: docStore.revision }, keys = [...live.keys];
+    setCleaning(true);
+    try {
+      worker.current ??= new ImagingClient();
+      const r = await worker.current.prepareOutlines(draft, keys, { cleanMm: 0.05, gapMm: reliefClearanceMm(draft, contourDefaults.minGapMm), simplifyMm: 0.02 });
+      if (!r) return;
+      if (docStore.project.id !== base.projectId || docStore.revision !== base.revision) { toast('The design changed while the clean-up was computed; run it again.', 'info'); return; }
+      if (!r.changes.length) { toast('Nothing to clean in the selected features.', 'info'); return; }
+      setCleanProposal({ ...r, ...base, keys });
+    } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
+    finally { setCleaning(false); }
   };
   const [reinforcing, setReinforcing] = useState(false);
   const reinforce = async () => {
@@ -306,9 +370,18 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   const enabled = (id: string) => commands.find((c) => c.id === id);
   const btn = (id: string, label: string, run: () => void) => {
     const c = enabled(id);
-    return <button type="button" disabled={!c?.enabled || (id === 'reinforce' && reinforcing)} title={c?.reason} onClick={run}>{label}</button>;
+    return <button type="button" disabled={!c?.enabled || (id === 'reinforce' && reinforcing) || (id === 'prepare' && cleaning)} title={c?.reason} onClick={run}>{label}</button>;
   };
 
+  if (cleanProposal && cleanProposal.projectId === docStore.project.id && cleanProposal.revision === docStore.revision)
+    return <CleanReview proposal={cleanProposal} original={draft} pressMm={press} cancel={() => setCleanProposal(undefined)}
+      accept={() => {
+        const p = cleanProposal;
+        const reply = commitRelief(docStore, { projectId: p.projectId, revision: p.revision }, p.artwork);
+        setCleanProposal(undefined);
+        if (reply.issues.length) toast(reply.issues.map((i) => i.message).join(' '), 'error');
+        else toast(`Outlines cleaned: ${p.changedMm2.toFixed(2)} mm² changed in ${p.changes.length} features. Undo restores the traced outlines.`, 'success', 6000);
+      }} />;
   if (proposal && proposal.projectId === docStore.project.id && proposal.revision === docStore.revision)
     return <TraceReview proposal={proposal} original={draft} pressMm={press} cancel={()=>setProposal(undefined)}
       accept={()=>{
@@ -355,20 +428,18 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
           </>;
         })()}
         {btn('fillHoles', 'Fill holes', () => edit(() => fillHoles(draft, live.keys), 'Holes filled'))}
-        {btn('merge', 'Merge', () => edit(() => mergeEntities(draft, live.keys, bridge), 'Merged'))}
+        {(() => {
+          // The merged feature keeps the anchor's identity, name and colour; the button says which.
+          const keep = live.anchor && live.keys.includes(live.anchor) ? live.anchor : live.keys[0] ?? '';
+          const c = enabled('merge');
+          return <button type="button" disabled={!c?.enabled} title={c?.reason ?? 'The merged feature keeps this feature\'s name, colour and treatment'}
+            onClick={() => edit(() => mergeEntities(draft, live.keys, bridge, keep), `Merged into ${byId.get(keep)?.label ?? keep}`)}>
+            {live.keys.length > 1 ? `Merge into ${byId.get(keep)?.label ?? 'anchor'}` : 'Merge'}</button>;
+        })()}
         <label title="Merge closes gaps up to this width between the selected features">bridging <input type="number" aria-label="Merge bridges gaps up to (mm)" min={0} max={5} step={0.1} value={bridge}
           onChange={(e) => setBridge(Math.max(0, Math.min(5, Number(e.target.value) || 0)))} style={{ width: 48 }} /> mm</label>
         {btn('reinforce', reinforcing ? 'Reinforcing…' : 'Reinforce', () => void reinforce())}
-        {btn('prepare', 'Clean outlines', () => {
-          const gap = reliefClearanceMm(draft, contourDefaults.minGapMm);
-          try {
-            const r = prepareOutlines(draft, live.keys, { cleanMm: 0.05, gapMm: gap, simplifyMm: 0.02 });
-            const reply = commitRelief(docStore, { projectId: docStore.project.id, revision: docStore.revision }, r.artwork);
-            if (reply.issues.length) toast(reply.issues.map((i) => i.message).join(' '), 'error');
-            else toast(`Outlines cleaned: tracing specks under 0.1 mm removed and slits under ${gap.toFixed(2)} mm closed; ${r.changedMm2.toFixed(2)} mm² changed, ${r.points[0]} → ${r.points[1]} points.`
-              + (r.split.length ? ` ${r.split.length} feature${r.split.length > 1 ? 's' : ''} came apart into separate pieces.` : '') + ' Undo restores the traced outlines.', 'success', 9000);
-          } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
-        })}
+        {btn('prepare', cleaning ? 'Computing clean-up…' : 'Clean outlines…', () => void proposeClean())}
         <span className="row" role="group" aria-label="Move, rotate and scale">
           {([['dxMm', 'Move X (mm)', 0.5], ['dyMm', 'Move Y (mm)', 0.5], ['rotateDeg', 'Rotate (degrees)', 5], ['scale', 'Scale', 0.05]] as const).map(([k, l, step]) =>
             <input key={k} type="number" aria-label={l} title={l} step={step} value={move[k]} style={{ width: 50 }} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setMove({ ...move, [k]: n }); }} />)}
@@ -436,7 +507,7 @@ function useReliefPreview(draft: ReliefArtwork, pressMm: number, reviewLocalDraf
 }
 
 /** Readable 2D view (Y up). Features are filled by treatment mode; excluded ones are dashed outlines. */
-function ReliefView({ corners, tree, draft, selected, mode, onPick }: { corners: [number, number][]; tree: ArtworkTreeNode; draft: ReliefArtwork; selected: readonly string[]; mode: MapMode; onPick: (k: string, e: MouseEvent) => void }) {
+function ReliefView({ corners, spots = [], tree, draft, selected, mode, onPick }: { corners: [number, number][]; spots?: [number, number][]; tree: ArtworkTreeNode; draft: ReliefArtwork; selected: readonly string[]; mode: MapMode; onPick: (k: string, e: MouseEvent) => void }) {
   const { paint, legend } = useMemo(() => paintFeatures(draft, mode), [draft, mode]);
   const { min, max } = tree.bounds, pad = Math.max(1, (max[0] - min[0]) * 0.03);
   const path = (id: string) => {
@@ -460,12 +531,18 @@ function ReliefView({ corners, tree, draft, selected, mode, onPick }: { corners:
             const r = pad / 3;
             return `M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`;
           }).join(' ')} />}
+        {spots.length > 0 && <path data-testid="clean-spots" pointerEvents="none" stroke="#b45309" strokeWidth={2} strokeDasharray="2 1"
+          vectorEffect="non-scaling-stroke" fill="none" d={spots.map(([x, y]) => {
+            const r = pad / 2.5;
+            return `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+          }).join(' ')} />}
       </g>
     </svg>
     <ul className="relief-legend" aria-label="Legend">
       {legend.map((l) => <li key={l.label}><span className="swatch" style={l.outline ? { border: '1px solid #1d2330' } : { background: l.swatch, border: '1px solid rgba(0,0,0,0.25)' }} /> {l.label}</li>)}
       <li><span className="swatch" style={{ border: '1px dashed #8a94a6' }} /> Excluded</li>
       <li><span className="swatch" style={{ border: `2px solid ${SELECTED}` }} /> Selected</li>
+      {spots.length > 0 && <li><span className="swatch" style={{ border: '2px dashed #b45309', borderRadius: '50%' }} /> Outline changes</li>}
     </ul>
     {mode === 'height' && <p className="hint">Crown height above the backing per feature; hollow features show their rim, with the cavity floor at the backing.</p>}
     {mode === 'fondant' && <p className="hint">Fondant colour of each transfer cavity; lines without fondant are outlined. A decorating plan, not a prediction of fill or transfer.</p>}

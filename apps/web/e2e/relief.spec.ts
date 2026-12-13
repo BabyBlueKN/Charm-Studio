@@ -73,6 +73,19 @@ test('converts a picture offline, selects by colour, excludes and checks geometr
   await expect.poll(async () => (await relief(page))!.entities.some((e) => e.locked)).toBe(false);
   await expect(panel.getByRole('button', { name: 'Apply', exact: true })).toBeEnabled();
 
+  // Clean outlines is a proposal: nothing changes until Apply; the review screen meets WCAG 2.1 A/AA too.
+  const unchanged = await relief(page);
+  await panel.getByRole('tree').locator('[data-entity]').first().click();
+  await panel.getByRole('button', { name: 'Clean outlines…' }).click();
+  const review = panel.getByTestId('clean-proposal').or(page.getByText('Nothing to clean in the selected features.'));
+  await expect(review.first()).toBeVisible({ timeout: 60_000 });
+  if (await panel.getByTestId('clean-proposal').count()) {
+    await expect(panel.getByTestId('clean-verdict')).toBeVisible({ timeout: 60_000 });
+    const cleanA11y = await new AxeBuilder({ page }).include('[data-testid="clean-proposal"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(cleanA11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+    await panel.getByRole('button', { name: 'Discard' }).click();
+  }
+  expect(await relief(page)).toEqual(unchanged);
   // The panel with a draft, selection, contact table and the open text composer meets WCAG 2.1 A/AA (axe rules).
   await panel.getByTestId('compose').locator('summary').click();
   await panel.getByLabel('Text to add').fill('Chúc mừng');

@@ -8,7 +8,7 @@ import type { ImagingWorkerApi, SegmentSummary } from './worker';
 import type { ConversionOptions, ConversionResult, LayerPlan } from './layers';
 import type { SegmentOptions } from './segment';
 import type { ReliefArtwork } from '@charm-studio/document';
-import type { ReinforceOptions, ReinforceResult } from '../editor/artworkTree';
+import type { PrepareOptions, PrepareResult, ReinforceOptions, ReinforceResult } from '../editor/artworkTree';
 
 export type { SegmentSummary };
 
@@ -50,6 +50,10 @@ export class ImagingClient {
 
   prepareTrace(artwork: ReliefArtwork) {
     return this.latest(() => this.api.prepareTrace(artwork));
+  }
+
+  prepareOutlines(artwork: ReliefArtwork, keys: string[], o: PrepareOptions): Promise<(PrepareResult & { ms: number }) | null> {
+    return this.latest(() => this.api.prepareOutlines(artwork, keys, o));
   }
 
   reinforce(artwork: ReliefArtwork, keys: string[], o: ReinforceOptions): Promise<(ReinforceResult & { ms: number }) | null> {

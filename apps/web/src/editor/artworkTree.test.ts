@@ -207,6 +207,34 @@ describe('relief tree (schema 12 contract)', () => {
     expect(selectionCommands(buildReliefTree(horn), { keys: ['h1', 'h2'], anchor: 'h1' }, false).find((c) => c.id === 'merge')!.enabled).toBe(true);
   });
 
+  it('merges by the chosen feature whatever the selection order, and refuses mixed states', () => {
+    const band = (id: string, y: number, label: string) => ({ id, treatmentId: 'hollow', source: { origin: 'trace' as const, colour: '#aa5c2a', label },
+      outer: { id: id + 'O', segments: seg(id, [[0, y], [6, y], [6, y + 3], [0, y + 3]]) }, holes: [] });
+    const horn: Art = { ...art, entities: [band('h1', 0, 'tip'), band('h2', 3.4, 'base'), ...art.entities] };
+    for (const keys of [['h1', 'h2'], ['h2', 'h1']]) {
+      const m = mergeEntities(horn, keys, 0.6, 'h2');
+      expect(m.entities.map((e) => e.id)).toEqual(['h2', 'body', 'btn1', 'btn2', 'cross', 'dot']);
+      expect(m.entities[0]!.source).toEqual({ origin: 'trace', colour: '#aa5c2a', label: 'base' });
+    }
+    expect(() => mergeEntities(horn, ['h1', 'h2'], 0.6, 'body')).toThrow(/Choose which selected feature/);
+    expect(() => mergeEntities(assignTreatment(horn, ['h2'], 'primary'), ['h1', 'h2'], 0.6)).toThrow(/different treatments/);
+    expect(() => mergeEntities(setExcluded(horn, ['h2'], true), ['h1', 'h2'], 0.6)).toThrow(/excluded/);
+    expect(() => mergeEntities(setLocked(horn, ['h2'], true), ['h1', 'h2'], 0.6)).toThrow(/locked/);
+    const glyphs: Art = { ...horn, entities: horn.entities.map((e, i) => (i < 2 ? { ...e, glyphId: `g${i}` } : e)) };
+    expect(() => mergeEntities(glyphs, ['h1', 'h2'], 0.6)).toThrow(/different letters/);
+    const override: Art = structuredClone(horn);
+    override.entities[1]!.outer.segments[0]!.treatmentId = 'primary';
+    expect(() => mergeEntities(override, ['h1', 'h2'], 0.6)).toThrow(/per-segment treatments/);
+    expect(() => prepareOutlines(override, ['h2'], { cleanMm: 0.05, gapMm: 0.75, simplifyMm: 0.02 })).toThrow(/per-segment treatments/);
+    // One undo restores both pieces exactly.
+    const store = new DocumentStore(createProject());
+    expect(commitRelief(store, { projectId: store.project.id, revision: 0 }, horn).issues).toEqual([]);
+    expect(commitRelief(store, { projectId: store.project.id, revision: store.revision }, mergeEntities(horn, ['h2', 'h1'], 0.6, 'h1')).issues).toEqual([]);
+    expect(store.project.relief!.entities.map((e) => e.id)).toEqual(['h1', 'body', 'btn1', 'btn2', 'cross', 'dot']);
+    store.undo();
+    expect(store.project.relief).toEqual(horn);
+  });
+
   it('cleans tracing artefacts and closes narrow slits as one reported edit, splitting pieces explicitly', () => {
     // A 10 mm block with a 0.3 mm slit cut in from the top and a 0.04 mm tracing hair on the right,
     // plus two 4 mm squares joined only by a 0.06 mm hairline bridge (non-benchmark shapes).
@@ -222,11 +250,20 @@ describe('relief tree (schema 12 contract)', () => {
     const xs = r.artwork.entities[0]!.outer.segments.map((g) => g.start[0]);
     expect(Math.max(...xs)).toBeLessThan(10.01);
     expect(r.split).toEqual(['pair']);
+    expect(r.changes.map((c) => c.id)).toEqual(['blk', 'pair']);
+    const blk = r.changes[0]!;
+    expect(blk.addedMm2).toBeCloseTo(1.8, 1); // the slit
+    expect(blk.removedMm2).toBeGreaterThan(0); // the hair
+    expect(blk.spots.length).toBeGreaterThanOrEqual(2);
+    expect(r.changes[1]!.pieces).toEqual(r.artwork.entities.filter((e) => e.source?.label === 'pair').map((e) => e.id));
+    expect(r.options).toEqual({ cleanMm: 0.05, gapMm: 0.75, simplifyMm: 0.02 });
     const pieces = r.artwork.entities.filter((e) => e.source?.label === 'pair');
     expect(pieces).toHaveLength(2);
     expect(pieces[0]!.id).toBe('pair');
     expect(pieces[1]!.id).not.toBe('pair');
     expect(pieces.every((e) => e.treatmentId === 'primary')).toBe(true);
+    expect(pieces.map((e) => e.source)).toEqual([a.entities[1]!.source, a.entities[1]!.source]);
+    expect(pieces.every((e) => e.excluded === undefined && e.locked === undefined && e.glyphId === undefined)).toBe(true);
     expect(r.changedMm2).toBeGreaterThan(1.6);
     expect(r.changedMm2).toBeLessThan(2.5);
     // Unselected features are untouched, and the input is not mutated.
