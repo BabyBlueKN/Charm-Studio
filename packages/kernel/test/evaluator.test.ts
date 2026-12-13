@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { commands, createProject, DocumentStore, type BoundsProvider } from '@webcad/document';
-import type { Aabb } from '@webcad/core';
+import { commands, createProject, DocumentStore, type BoundsProvider } from '@charm-studio/document';
+import type { Aabb } from '@charm-studio/core';
 import { Evaluator } from '../src/occt/evaluator';
 import type { EvalResponse } from '../src/types';
 import { setupOCCT } from './helpers';

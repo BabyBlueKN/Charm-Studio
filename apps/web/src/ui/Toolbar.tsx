@@ -30,7 +30,7 @@ import {
   AlignCenter,
   Cookie,
 } from 'lucide-react';
-import type { RenderMode } from '@webcad/render';
+import type { RenderMode } from '@charm-studio/render';
 
 const RENDER_MODES: { mode: RenderMode; label: string; hint: string }[] = [
   { mode: 'performance', label: 'Performance', hint: 'Fast: simple lighting, coarser curves' },
@@ -38,9 +38,9 @@ const RENDER_MODES: { mode: RenderMode; label: string; hint: string }[] = [
   { mode: 'photoreal', label: 'Photorealistic', hint: 'Soft shadows, ambient occlusion, refines while still' },
 ];
 const RENDER_ICON: Record<RenderMode, React.ReactNode> = { performance: <Gauge size={18} />, quality: <Sparkles size={18} />, photoreal: <Sun size={18} /> };
-import { FEATURE_LABELS, type FeatureKind } from '@webcad/document';
+import { FEATURE_LABELS, type FeatureKind } from '@charm-studio/document';
 import { openSketchDialog } from '../sketch/SketchDialog';
-import { isEffectivelyLocked, topLevelSelection, type Axis, type AlignMode } from '@webcad/document';
+import { isEffectivelyLocked, topLevelSelection, type Axis, type AlignMode } from '@charm-studio/document';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { usePrinting } from '../printing/printing';

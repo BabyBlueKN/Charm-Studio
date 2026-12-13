@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeWidths, countHoles, difference, narrowGaps, normalize, rect, offset, strokePolylines, thicken, thinParts, totalArea, union, validateRegions, type Region } from '../src/index';
-import { contourDefaults } from '@webcad/defaults';
+import { contourDefaults } from '@charm-studio/defaults';
 
 const W = 1.0; // default minimum feature width
 const G = 0.6; // default minimum gap

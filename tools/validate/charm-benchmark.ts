@@ -2,11 +2,11 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { getOC, measureVolume } from 'replicad';
-import { writeBinaryStl } from '@webcad/io';
+import { writeBinaryStl } from '@charm-studio/io';
 import { weldMesh } from '../../packages/kernel/src/meshClean';
-import { contourDefaults, modelingDefaults } from '@webcad/defaults';
-import { defaultCutterSettings } from '@webcad/document';
-import { bounds, importSvg, silhouetteCutter } from '@webcad/contours';
+import { contourDefaults, modelingDefaults } from '@charm-studio/defaults';
+import { defaultCutterSettings } from '@charm-studio/document';
+import { bounds, importSvg, silhouetteCutter } from '@charm-studio/contours';
 import { buildPolySolid } from '../../packages/kernel/src/occt/faceted';
 import { setupOCCT } from '../../packages/kernel/test/helpers';
 

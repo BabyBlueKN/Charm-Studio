@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Vec3 } from '@webcad/core';
+import type { Vec3 } from '@charm-studio/core';
 
 function gridLines(width: number, depth: number, step: number, skipEvery = 0): Float32Array {
   const pts: number[] = [];

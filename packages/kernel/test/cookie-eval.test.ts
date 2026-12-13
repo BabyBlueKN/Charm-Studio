@@ -1,8 +1,8 @@
 /** A teddy cookie set through the evaluator, meshing included, rebuilt repeatedly (regression: OCCT crash). */
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
-import { defaultContourOptions, importSvgArtwork, thicken } from '@webcad/contours';
-import { commands, createProject, DocumentStore } from '@webcad/document';
+import { defaultContourOptions, importSvgArtwork, thicken } from '@charm-studio/contours';
+import { commands, createProject, DocumentStore } from '@charm-studio/document';
 import { Evaluator } from '../src/occt/evaluator';
 import { setupOCCT } from './helpers';
 beforeAll(setupOCCT);

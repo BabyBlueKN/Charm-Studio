@@ -1,6 +1,6 @@
 /** UI-side client for the export worker (created on first use). */
 import * as Comlink from 'comlink';
-import type { BambuExportResult } from '@webcad/bambu3mf';
+import type { BambuExportResult } from '@charm-studio/bambu3mf';
 import type { ExportJob, ExportWorkerApi } from './worker';
 
 let api: Comlink.Remote<ExportWorkerApi> | null = null;

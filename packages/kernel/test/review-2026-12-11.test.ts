@@ -1,7 +1,7 @@
 ﻿/** Kernel regression tests for the whole-repository review (Codex, 2026-12-11). */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Shape3D } from 'replicad';
-import { commands, createProject, defaultFeature, defaultTextSpec, DocumentStore, type ProfileRegion } from '@webcad/document';
+import { commands, createProject, defaultFeature, defaultTextSpec, DocumentStore, type ProfileRegion } from '@charm-studio/document';
 import { Evaluator } from '../src/occt/evaluator';
 import { setupOCCT } from './helpers';
 

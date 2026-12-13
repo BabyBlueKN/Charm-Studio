@@ -4,7 +4,7 @@
  * here, never on the UI thread. Fonts are registered by id and kept for the session.
  */
 import * as Comlink from 'comlink';
-import { FontError, loadFont, missingCharacters, textArtwork, vietnameseGaps, type FontInfo, type TextArtwork, type TextSettings, type TypeFont } from '@webcad/typography';
+import { FontError, loadFont, missingCharacters, textArtwork, vietnameseGaps, type FontInfo, type TextArtwork, type TextSettings, type TypeFont } from '@charm-studio/typography';
 
 const fonts = new Map<string, TypeFont>();
 
@@ -46,4 +46,4 @@ export type TextWorkerApi = typeof api;
 Comlink.expose(api);
 // HarfBuzz loads with a top-level await, and messages that arrive before this module has finished
 // evaluating are dropped: the client waits for this signal before its first call.
-self.postMessage('webcad-text-ready');
+self.postMessage('charm-studio-text-ready');

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { commands } from '@webcad/document';
+import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
 import { ToolRail, Toolbar } from './ui/Toolbar';
@@ -73,7 +73,7 @@ export function App() {
 
   useEffect(() => {
     // Test and benchmark hooks. They expose read-only state and actions; no secrets.
-    Object.assign((window.__webcad ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P });
+    Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P });
   }, []);
 
   return (

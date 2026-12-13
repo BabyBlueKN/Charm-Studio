@@ -51,6 +51,6 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4
         with:
-          name: web-cad-${{ github.ref_name }}
+          name: charm-studio-${{ github.ref_name }}
           path: apps/web/dist
           retention-days: 90

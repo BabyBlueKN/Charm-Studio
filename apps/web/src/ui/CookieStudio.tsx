@@ -5,9 +5,9 @@
  */
 import { useMemo, useState } from 'react';
 import { Cookie, ImagePlus, Shapes, Stamp, Type, X } from 'lucide-react';
-import { cutterDefaults, studioDefaults } from '@webcad/defaults';
-import { COOKIE_SHAPES, cookieShape, cookieShapeBox, difference, draftProfile, offset, type CookieShape, type Region } from '@webcad/contours';
-import { commands, defaultStampSettings } from '@webcad/document';
+import { cutterDefaults, studioDefaults } from '@charm-studio/defaults';
+import { COOKIE_SHAPES, cookieShape, cookieShapeBox, difference, draftProfile, offset, type CookieShape, type Region } from '@charm-studio/contours';
+import { commands, defaultStampSettings } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { dialogFocus } from './dialogFocus';

@@ -2,7 +2,7 @@
  * Profile: closed 2D regions (from imported artwork) extruded along local Z. The regions are
  * stored in the node's local XY plane in millimetres; holes are kept as holes.
  */
-import type { Aabb, Vec3 } from '@webcad/core';
+import type { Aabb, Vec3 } from '@charm-studio/core';
 
 export type Point2 = [number, number];
 

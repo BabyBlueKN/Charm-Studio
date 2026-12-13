@@ -5,9 +5,9 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2, Upload, X } from 'lucide-react';
-import { stampDefaults, textDefaults } from '@webcad/defaults';
-import { BACKING_SHAPE_NAMES, commands, defaultTextSpec, type BackingSettings, type StampMode, type TextSpec } from '@webcad/document';
-import type { Issue, Region } from '@webcad/contours';
+import { stampDefaults, textDefaults } from '@charm-studio/defaults';
+import { BACKING_SHAPE_NAMES, commands, defaultTextSpec, type BackingSettings, type StampMode, type TextSpec } from '@charm-studio/document';
+import type { Issue, Region } from '@charm-studio/contours';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { fonts, type FontEntry } from '../text/fonts';

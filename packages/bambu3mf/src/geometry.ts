@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
-import { charmProcessTargets } from '@webcad/defaults';
-import type { Project } from '@webcad/document';
+import { charmProcessTargets } from '@charm-studio/defaults';
+import type { Project } from '@charm-studio/document';
 import { appendTriangles, xmlEscape, type Mesh } from './writer';
 
 const label = 'GEOMETRY ONLY / NATIVE PRESET REQUIRED';

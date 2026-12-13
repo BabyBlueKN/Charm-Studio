@@ -15,7 +15,7 @@ import {
   type Issue,
   type Raster,
   type Region,
-} from '@webcad/contours';
+} from '@charm-studio/contours';
 
 export interface LoadedFile {
   kind: 'png' | 'svg';

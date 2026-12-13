@@ -17,7 +17,7 @@ test('50-object scene: evaluation, orbit FPS, edit latency', async ({ page }) =>
       commands: Record<string, (...a: unknown[]) => unknown>;
       viewport: { benchmarkOrbit: (ms: number) => Promise<unknown> };
     };
-    const w = (window as unknown as { __webcad: W }).__webcad;
+    const w = (window as unknown as { __charmStudio: W }).__charmStudio;
     const c = w.commands;
     const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const kinds = ['box', 'roundedBox', 'cylinder', 'tube', 'sphere', 'cone', 'pyramid', 'torus', 'wedge', 'polygon'];
@@ -89,7 +89,7 @@ test('large scene and photorealistic sampling', async ({ page }) => {
       commands: Record<string, (...a: unknown[]) => unknown>;
       viewport: { benchmarkOrbit: (ms: number) => Promise<{ fps: number; avgMs: number; p95Ms: number; triangles: number }>; photoreal: { samples: number; done: boolean }; setPhotoreal: (s: unknown) => void };
     };
-    const w = (window as unknown as { __webcad: W }).__webcad;
+    const w = (window as unknown as { __charmStudio: W }).__charmStudio;
     const kinds = ['box', 'roundedBox', 'cylinder', 'tube', 'sphere', 'cone', 'pyramid', 'torus', 'wedge', 'polygon'];
     const out: Record<string, unknown> = {};
     let n = 0;

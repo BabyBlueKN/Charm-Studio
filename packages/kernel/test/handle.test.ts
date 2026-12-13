@@ -1,8 +1,8 @@
 /** Detachable handle: V3 fin (default) and the 1.0 knob. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, makeBox, measureVolume, type Shape3D } from 'replicad';
-import { handleDefaults, stampDefaults } from '@webcad/defaults';
-import { defaultHandleSettings, handleBaseInsetMm, recessInsetMm } from '@webcad/document';
+import { handleDefaults, stampDefaults } from '@charm-studio/defaults';
+import { defaultHandleSettings, handleBaseInsetMm, recessInsetMm } from '@charm-studio/document';
 import { buildHandle, buildStandingHandle, handleHeight, validateHandle, type HandleParams } from '../src/occt/handle';
 import { setupOCCT } from './helpers';
 

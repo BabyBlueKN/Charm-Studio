@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
-import type { Vec3 } from '@webcad/core';
+import type { Vec3 } from '@charm-studio/core';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createPlates, createWorkplaneGrid, type PlateLayout } from './plate';
 import { FINISHES, type MaterialFinish } from './materials';

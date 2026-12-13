@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Layers, Lock, LockOpen, PenTool, Shapes, Spline, Stamp, Type } from 'lucide-react';
-import { commands, type NodeId, type SceneNode } from '@webcad/document';
+import { commands, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import { setSelection, toggleSelection } from '../state/actions';
 import { PrimitiveIcon } from './icons';
@@ -20,7 +20,7 @@ export function SceneTree() {
         aria-label={project.rootIds.length ? 'Objects' : undefined}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
-          const id = e.dataTransfer.getData('application/x-webcad-node');
+          const id = e.dataTransfer.getData('application/x-charm-studio-node');
           if (id && e.target === e.currentTarget) moveNode(id, null);
         }}
       >
@@ -58,10 +58,10 @@ function TreeRow({ id, depth, nodes, errors }: { id: NodeId; depth: number; node
         style={{ paddingLeft: 6 + depth * 14 }}
         draggable={!editing}
         data-testid={`tree-${n.name}`}
-        onDragStart={(e) => e.dataTransfer.setData('application/x-webcad-node', id)}
+        onDragStart={(e) => e.dataTransfer.setData('application/x-charm-studio-node', id)}
         onDragOver={(e) => n.kind === 'group' && e.preventDefault()}
         onDrop={(e) => {
-          const dragged = e.dataTransfer.getData('application/x-webcad-node');
+          const dragged = e.dataTransfer.getData('application/x-charm-studio-node');
           if (dragged && dragged !== id && n.kind === 'group') {
             e.stopPropagation();
             moveNode(dragged, id);

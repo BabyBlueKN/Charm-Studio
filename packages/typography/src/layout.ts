@@ -5,8 +5,8 @@
  * Coordinates: x right, y up, millimetres; the first baseline is y = 0 before alignment.
  */
 import * as hb from 'harfbuzzjs';
-import { textDefaults } from '@webcad/defaults';
-import { bounds as regionBounds, countHoles, FillRule, offset, ringsToRegions, type Bounds2, type Issue, type Region, type Ring, type Vec2 } from '@webcad/contours';
+import { textDefaults } from '@charm-studio/defaults';
+import { bounds as regionBounds, countHoles, FillRule, offset, ringsToRegions, type Bounds2, type Issue, type Region, type Ring, type Vec2 } from '@charm-studio/contours';
 import { missingCharacters, type TypeFont } from './font';
 
 export type TextAlign = 'left' | 'center' | 'right';

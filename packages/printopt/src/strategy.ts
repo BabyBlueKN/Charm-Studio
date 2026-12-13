@@ -5,10 +5,10 @@
  * geometry so the top of the backing, the engraving floor, the handle recess and the blade start on
  * a layer boundary.
  */
-import { printOptDefaults } from '@webcad/defaults';
-import type { BambuCatalog, MachinePreset, PrinterModel, ProcessPreset } from '@webcad/catalog';
-import { checkSetup } from '@webcad/catalog';
-import type { CustomStrategy, PrinterSetup, Project, StrategyKind } from '@webcad/document';
+import { printOptDefaults } from '@charm-studio/defaults';
+import type { BambuCatalog, MachinePreset, PrinterModel, ProcessPreset } from '@charm-studio/catalog';
+import { checkSetup } from '@charm-studio/catalog';
+import type { CustomStrategy, PrinterSetup, Project, StrategyKind } from '@charm-studio/document';
 import { FEATURE_LABELS, type FeatureKind, type FeatureRegion, type ObjectFeatures, type RegionClass } from './features';
 
 export type { CustomStrategy, StrategyKind };

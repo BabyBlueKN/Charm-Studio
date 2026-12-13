@@ -1,8 +1,8 @@
 {
-  "name": "web-cad",
+  "name": "charm-studio",
   "private": true,
   "version": "1.0.0",
-  "description": "Professional local-first web CAD for FDM 3D printing, cookie cutters, stamps and Bambu Studio export",
+  "description": "Charm Studio: professional local-first CAD for FDM 3D printing, cookie cutters, stamps and Bambu Studio export",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -12,16 +12,16 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "npm run dev -w @webcad/web",
-    "build": "npm run build -w @webcad/web",
-    "preview": "npm run preview -w @webcad/web",
+    "dev": "npm run dev -w @charm-studio/web",
+    "build": "npm run build -w @charm-studio/web",
+    "preview": "npm run preview -w @charm-studio/web",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "npm run test:e2e -w @webcad/web",
+    "test:e2e": "npm run test:e2e -w @charm-studio/web",
     "validate": "node tools/validate/run.mjs",
     "lint": "eslint .",
-    "test:e2e:prod": "npm run test:e2e:prod -w @webcad/web"
+    "test:e2e:prod": "npm run test:e2e:prod -w @charm-studio/web"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

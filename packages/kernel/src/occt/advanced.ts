@@ -24,8 +24,8 @@ import {
   type Shape3D,
   type Wire,
 } from 'replicad';
-import type { Feature, LoftNode, SketchNode, SweepNode, EdgeSelector } from '@webcad/document';
-import { reverseLoop, sketchProfile, type Loop, type Segment, type SketchData, type SketchRegion, type Vec2 } from '@webcad/sketch';
+import type { Feature, LoftNode, SketchNode, SweepNode, EdgeSelector } from '@charm-studio/document';
+import { reverseLoop, sketchProfile, type Loop, type Segment, type SketchData, type SketchRegion, type Vec2 } from '@charm-studio/sketch';
 
 type V3 = [number, number, number];
 type Map3 = (p: Vec2) => V3;

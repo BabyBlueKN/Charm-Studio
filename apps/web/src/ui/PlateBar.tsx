@@ -1,7 +1,7 @@
 /** Strip over the viewport: the project's printer, its plates, arrangement and placement status. */
 import { useEffect, useMemo } from 'react';
 import { Cookie, Gauge, LayoutGrid, Plus, Printer } from 'lucide-react';
-import { STRATEGIES } from '@webcad/printopt';
+import { STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
 import { addPlate, arrangeAll, checkProject, loadCatalog, showPlate, usePrinting } from '../printing/printing';
 

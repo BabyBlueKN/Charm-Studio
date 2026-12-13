@@ -7,12 +7,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commands, createProject, defaultHandleSettings, defaultStampSettings, defaultTextSpec, DocumentStore, workplaneTransform, type NodeId, type StampMode } from '@webcad/document';
-import { addEntity, addPoint, addRectangle, emptySketch } from '@webcad/sketch';
-import { loadFont, textArtwork } from '@webcad/typography';
-import { Evaluator, initOCCT } from '@webcad/kernel';
-import { writeBinaryStl } from '@webcad/io';
-import { defaultContourOptions, importSvgArtwork, rect, thicken, traceRaster, type Region } from '@webcad/contours';
+import { commands, createProject, defaultHandleSettings, defaultStampSettings, defaultTextSpec, DocumentStore, workplaneTransform, type NodeId, type StampMode } from '@charm-studio/document';
+import { addEntity, addPoint, addRectangle, emptySketch } from '@charm-studio/sketch';
+import { loadFont, textArtwork } from '@charm-studio/typography';
+import { Evaluator, initOCCT } from '@charm-studio/kernel';
+import { writeBinaryStl } from '@charm-studio/io';
+import { defaultContourOptions, importSvgArtwork, rect, thicken, traceRaster, type Region } from '@charm-studio/contours';
 import { readFileSync } from 'node:fs';
 import { decodePng } from '../../packages/contours/test/png';
 

@@ -29,8 +29,8 @@ test('Bambu Studio export: blocked without parts and when a part is off the plat
   await expect(page.getByTestId('export-3mf')).toBeDisabled();
 
   const ids = await page.evaluate(async () => {
-    type W = { __webcad: { docStore: { project: { rootIds: string[] } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
-    const w = (window as unknown as W).__webcad;
+    type W = { __charmStudio: { docStore: { project: { rootIds: string[] } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
+    const w = (window as unknown as W).__charmStudio;
     const r = (a: number, b: number, c: number, d: number) => ({ outer: [[a, b], [c, b], [c, d], [a, d]], holes: [] });
     w.commands.addCookieSet!(w.docStore, { standard: 'legacy', name: 'Cross', artwork: { detail: [r(-1, -15, 1, 15), r(-12, -1, 12, 1)], silhouette: [r(-20, -25, 20, 25)], source: null } });
     const f1 = w.commands.addFilament!(w.docStore, { vendor: 'Bambu Lab', name: 'Bambu PLA Basic', type: 'PLA', productId: 'GFA00', colourName: 'Jade White', colourCode: '10100', hex: '#FFFFFF', custom: null, extruder: 'auto' });
@@ -43,8 +43,8 @@ test('Bambu Studio export: blocked without parts and when a part is off the plat
   });
   // Off the plates: refused with the placement message.
   await page.evaluate(async (id) => {
-    type W = { __webcad: { docStore: { project: { nodes: Record<string, { transform: { position: number[] } }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
-    const w = (window as unknown as W).__webcad;
+    type W = { __charmStudio: { docStore: { project: { nodes: Record<string, { transform: { position: number[] } }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
+    const w = (window as unknown as W).__charmStudio;
     const t = w.docStore.project.nodes[id]!.transform;
     w.commands.setTransform!(w.docStore, id, { ...t, position: [t.position[0]! + 400, t.position[1]!, t.position[2]!] });
     await w.kernel.whenIdle();
@@ -83,8 +83,8 @@ test('Bambu Studio export: blocked without parts and when a part is off the plat
 
 test('P1 exports only geometry and native preset instructions', async ({ page }) => {
   await page.evaluate(async () => {
-    type W = { __webcad: { docStore: { project: { rootIds: string[] } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
-    const w = (window as unknown as W).__webcad;
+    type W = { __charmStudio: { docStore: { project: { rootIds: string[] } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
+    const w = (window as unknown as W).__charmStudio;
     const r = (a: number, b: number, c: number, d: number) => ({ outer: [[a, b], [c, b], [c, d], [a, d]], holes: [] });
     w.commands.addCookieSet!(w.docStore, { name: 'Cross', artwork: { detail: [r(-1, -15, 1, 15), r(-12, -1, 12, 1)], silhouette: [r(-20, -25, 20, 25)], source: null } });
     await w.kernel.whenIdle();

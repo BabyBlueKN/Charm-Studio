@@ -1,6 +1,6 @@
-import { aabb } from '@webcad/core';
-import { commands } from '@webcad/document';
-import { modelingDefaults } from '@webcad/defaults';
+import { aabb } from '@charm-studio/core';
+import { commands } from '@charm-studio/document';
+import { modelingDefaults } from '@charm-studio/defaults';
 import { docStore, useApp } from '../state/app';
 import { fmt } from './expr';
 

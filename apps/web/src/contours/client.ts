@@ -4,8 +4,8 @@
  * to superseded requests are dropped.
  */
 import * as Comlink from 'comlink';
-import type { ContourOptions } from '@webcad/contours';
-import { contourDefaults } from '@webcad/defaults';
+import type { ContourOptions } from '@charm-studio/contours';
+import { contourDefaults } from '@charm-studio/defaults';
 import type { ContourWorkerApi, LoadedFile, ProcessResult, WidthOptions } from './worker';
 
 export type { LoadedFile, ProcessResult, WidthOptions };

@@ -1,5 +1,5 @@
 import { Cookie, ImagePlus, Type } from 'lucide-react';
-import { primitiveDefs, primitiveKinds } from '@webcad/document';
+import { primitiveDefs, primitiveKinds } from '@charm-studio/document';
 import { addPrimitive } from '../state/actions';
 import { useApp } from '../state/app';
 import { PrimitiveIcon } from './icons';
@@ -34,7 +34,7 @@ export function Library() {
             draggable
             data-testid={`add-${k}`}
             onDragStart={(e) => {
-              e.dataTransfer.setData('application/x-webcad-primitive', k);
+              e.dataTransfer.setData('application/x-charm-studio-primitive', k);
               e.dataTransfer.effectAllowed = 'copy';
             }}
             onClick={() => void addPrimitive(k)}

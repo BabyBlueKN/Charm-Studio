@@ -12,5 +12,5 @@ interface Window {
     types?: Array<{ description: string; accept: Record<string, string[]> }>;
   }) => Promise<FileSystemFileHandleLike>;
   /** Test/benchmark hooks (development and e2e only). */
-  __webcad?: Record<string, unknown>;
+  __charmStudio?: Record<string, unknown>;
 }

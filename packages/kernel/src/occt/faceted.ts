@@ -4,7 +4,7 @@
  * the faceted geometry, not a mesh.
  */
 import { cast, getOC, type Shape3D } from 'replicad';
-import type { Facet, P3, PolyFace, Region } from '@webcad/contours';
+import type { Facet, P3, PolyFace, Region } from '@charm-studio/contours';
 
 /** Walls + top (at zTop, facing up) + bottom (at zBottom, facing down) as one closed solid. */
 export function buildFacetSolid(walls: Facet[], top: Region, zTop: number, base: Region, zBottom: number): Shape3D {

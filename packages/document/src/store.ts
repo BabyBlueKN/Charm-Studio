@@ -1,5 +1,5 @@
 import { applyPatches, enablePatches, produceWithPatches, setAutoFreeze, type Draft, type Patch } from 'immer';
-import { modelingDefaults } from '@webcad/defaults';
+import { modelingDefaults } from '@charm-studio/defaults';
 import type { Project } from './types';
 
 enablePatches();

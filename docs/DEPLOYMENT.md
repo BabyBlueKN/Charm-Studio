@@ -1,6 +1,6 @@
 # Deployment
 
-Web CAD is a static web application: after the build there is no server code. Everything (geometry
+Charm Studio is a static web application: after the build there is no server code. Everything (geometry
 kernel, artwork tracing, text, export) runs in the visitor's browser, and projects are kept in the
 browser's IndexedDB or saved as files.
 
@@ -39,7 +39,7 @@ Example nginx block:
 
 ```nginx
 location / {
-  root /srv/web-cad/dist;
+  root /srv/charm-studio/dist;
   try_files $uri /index.html;
   types { application/wasm wasm; }
   location /assets/ { add_header Cache-Control "public, max-age=31536000, immutable"; }

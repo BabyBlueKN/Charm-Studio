@@ -30,27 +30,27 @@ interface Part {
 
 async function mark(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const w = window as unknown as { __webcad: { docStore: { project: unknown } }; __marked?: unknown };
-    w.__marked = w.__webcad.docStore.project;
+    const w = window as unknown as { __charmStudio: { docStore: { project: unknown } }; __marked?: unknown };
+    w.__marked = w.__charmStudio.docStore.project;
   });
 }
 
 async function parts(page: Page): Promise<Part[]> {
   return page.evaluate(async () => {
-    type W = { __webcad: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, Omit<Part, 'id' | 'kind'>>; resultsProject: unknown; project: unknown } } } };
+    type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, Omit<Part, 'id' | 'kind'>>; resultsProject: unknown; project: unknown } } } };
     const w = window as unknown as W & { __marked?: unknown };
-    for (let k = 0; k < 100 && w.__marked !== undefined && w.__webcad.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
-    if (w.__marked !== undefined && w.__webcad.docStore.project === w.__marked) throw new Error('The edit never reached the document.');
+    for (let k = 0; k < 100 && w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
+    if (w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked) throw new Error('The edit never reached the document.');
     w.__marked = undefined;
     for (let k = 0; k < 600; k++) {
-      await w.__webcad.kernel.whenIdle();
-      const st = w.__webcad.useApp.getState();
-      if (st.resultsProject === st.project && w.__webcad.docStore.project.rootIds.every((id) => st.results.has(id))) break;
+      await w.__charmStudio.kernel.whenIdle();
+      const st = w.__charmStudio.useApp.getState();
+      if (st.resultsProject === st.project && w.__charmStudio.docStore.project.rootIds.every((id) => st.results.has(id))) break;
       await new Promise((r) => setTimeout(r, 100));
     }
-    const p = w.__webcad.docStore.project;
+    const p = w.__charmStudio.docStore.project;
     return p.rootIds.map((id) => {
-      const r = w.__webcad.useApp.getState().results.get(id);
+      const r = w.__charmStudio.useApp.getState().results.get(id);
       return { id, kind: p.nodes[id]!.kind, bounds: r?.bounds ?? null, error: r?.error, issues: r?.issues, info: r?.info };
     });
   });
@@ -137,8 +137,8 @@ test('3D text on an arc in DejaVu Sans; an imported font is listed, used, and ke
   expect(t!.error).toBeUndefined();
   expect(t!.bounds!.max[2] - t!.bounds!.min[2]).toBeCloseTo(3, 6);
   const file = await page.evaluate(() => {
-    const w = window as unknown as { __webcad: { docStore: { project: { nodes: Record<string, { kind: string; text?: { fontId: string } }> } } } };
-    return JSON.stringify(w.__webcad.docStore.project);
+    const w = window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; text?: { fontId: string } }> } } } };
+    return JSON.stringify(w.__charmStudio.docStore.project);
   });
   expect(file).toContain('"fontId":"user:');
   expect(file.length).toBeLessThan(2_000_000);

@@ -1,10 +1,10 @@
 /** Debossing stamp (Phase 3): one exact solid of backing + tapered detail + handle recess. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, makeBox, measureVolume } from 'replicad';
-import { debossStamp, intersection, placeRecess, regionArea, offset, pocketProfile, rect, recessRing, type DebossParams, type Region } from '@webcad/contours';
-import { stampDefaults } from '@webcad/defaults';
+import { debossStamp, intersection, placeRecess, regionArea, offset, pocketProfile, rect, recessRing, type DebossParams, type Region } from '@charm-studio/contours';
+import { stampDefaults } from '@charm-studio/defaults';
 import { buildPolySolid } from '../src/occt/faceted';
-import { commands, createProject, DocumentStore } from '@webcad/document';
+import { commands, createProject, DocumentStore } from '@charm-studio/document';
 import { buildStampNode } from '../src/occt/stampNodes';
 import { setupOCCT } from './helpers';
 
@@ -202,7 +202,7 @@ describe('debossing stamp', () => {
 describe('debossing stamp from real artwork', () => {
   it('teddy (thickened, defaults): one valid solid, 7 mm tall, recess placed, details never merged', async () => {
     const { readFileSync } = await import('node:fs');
-    const { defaultContourOptions, importSvgArtwork, thicken } = await import('@webcad/contours');
+    const { defaultContourOptions, importSvgArtwork, thicken } = await import('@charm-studio/contours');
     const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
     const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const r = debossStamp(t.regions, art.silhouette, params());
@@ -299,7 +299,7 @@ describe('embossing stamp', () => {
 describe('embossing stamp from real artwork', () => {
   it('teddy (thickened, defaults): one valid 6.5 mm solid, ≥ 1.5 mm left under the engravings (2.0 mm socket)', async () => {
     const { readFileSync } = await import('node:fs');
-    const { defaultContourOptions, importSvgArtwork, thicken } = await import('@webcad/contours');
+    const { defaultContourOptions, importSvgArtwork, thicken } = await import('@charm-studio/contours');
     const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
     const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const e = stampDefaults.embossing;

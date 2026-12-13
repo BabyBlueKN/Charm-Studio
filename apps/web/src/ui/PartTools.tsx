@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { commands, regionCenter, REGION_EDIT_POINT_LIMIT, profilePointCount, type CutterNode, type StampNode } from '@webcad/document';
+import { commands, regionCenter, REGION_EDIT_POINT_LIMIT, profilePointCount, type CutterNode, type StampNode } from '@charm-studio/document';
 import { Assistant } from '../ai/Assistant';
 import { docStore } from '../state/app';
 import { NumberField } from './NumberField';

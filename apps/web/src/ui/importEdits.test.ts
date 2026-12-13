@@ -1,6 +1,6 @@
 /** Area edits in the import dialog: pixel mapping and click picking (owner request, 2026-12-11). */
 import { describe, expect, it } from 'vitest';
-import { defaultContourOptions, totalArea, traceRaster, type Raster } from '@webcad/contours';
+import { defaultContourOptions, totalArea, traceRaster, type Raster } from '@charm-studio/contours';
 import { clickEdit, mmToPx, pxToMm } from './importEdits';
 
 /** White picture with black pixels where `ink` says so (no anti-aliasing needed here). */

@@ -1,5 +1,5 @@
-import type { Vec3 } from '@webcad/core';
-import { primitiveDefaults } from '@webcad/defaults';
+import type { Vec3 } from '@charm-studio/core';
+import { primitiveDefaults } from '@charm-studio/defaults';
 import type { PrimitiveKind, PrimitiveParams } from './types';
 
 /**

@@ -1,4 +1,4 @@
-Third-party software shipped in the Web CAD browser bundle
+Third-party software shipped in the Charm Studio browser bundle
 ==========================================================
 
 Versions and licence identifiers are taken from each package's package.json in node_modules

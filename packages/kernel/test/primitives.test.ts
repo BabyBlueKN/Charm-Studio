@@ -1,6 +1,6 @@
 import { measureVolume } from 'replicad';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { primitiveDefs, primitiveKinds, primitiveLocalBounds, type PrimitiveParams } from '@webcad/document';
+import { primitiveDefs, primitiveKinds, primitiveLocalBounds, type PrimitiveParams } from '@charm-studio/document';
 import { buildPrimitive } from '../src/occt/primitives';
 import { setupOCCT } from './helpers';
 

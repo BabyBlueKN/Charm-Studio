@@ -3,7 +3,7 @@
  * the degrees-of-freedom analysis; the final position of a drag is solved in full, and its result
  * is returned for the canvas to reuse.
  */
-import { solveSketch, type SketchData, type SolveResult } from '@webcad/sketch';
+import { solveSketch, type SketchData, type SolveResult } from '@charm-studio/sketch';
 
 export interface SolveRequest {
   id: number;

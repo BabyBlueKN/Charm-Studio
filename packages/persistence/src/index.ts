@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import { newId } from '@webcad/core';
-import { parseProject, serializeProject, validateFilamentSlot, validatePrinterSetup, type FilamentSlot, type PrinterSetup, type Project } from '@webcad/document';
+import { newId } from '@charm-studio/core';
+import { parseProject, serializeProject, validateFilamentSlot, validatePrinterSetup, type FilamentSlot, type PrinterSetup, type Project } from '@charm-studio/document';
 
 /**
  * Local-first storage with one autosave record per browser tab.
@@ -32,6 +32,8 @@ interface CadDB extends DBSchema {
   meta: { key: string; value: { key: string; value: unknown } };
 }
 
+// Storage names keep the pre-rename 'web-cad' prefix on purpose: renaming them would orphan
+// every existing autosave, imported font and printer setup in users' browsers.
 const DB_NAME = 'web-cad';
 const DB_VERSION = 1;
 const SESSION_KEY = 'web-cad:session-id';

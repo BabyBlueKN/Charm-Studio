@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
-import { bambuCatalog as cat } from '@webcad/catalog/bambu';
-import { bambuPresets } from '@webcad/catalog/presets';
-import { makeSetup, plateGeometry, plateRect, printerById } from '@webcad/catalog';
-import { commands, createProject, DocumentStore, type FilamentSlot } from '@webcad/document';
-import { rect } from '@webcad/contours';
-import { featuresOf, planPrint, primeTowerGroups } from '@webcad/printopt';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { bambuPresets } from '@charm-studio/catalog/presets';
+import { makeSetup, plateGeometry, plateRect, printerById } from '@charm-studio/catalog';
+import { commands, createProject, DocumentStore, type FilamentSlot } from '@charm-studio/document';
+import { rect } from '@charm-studio/contours';
+import { featuresOf, planPrint, primeTowerGroups } from '@charm-studio/printopt';
 import { bambuPlateOrigin, buildBambuProject, type PartMesh } from '../src';
 
 const a1 = printerById(cat, 'N2S')!;

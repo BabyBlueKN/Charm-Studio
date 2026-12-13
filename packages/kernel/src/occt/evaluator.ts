@@ -1,8 +1,8 @@
 import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Shape3D } from 'replicad';
-import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@webcad/core';
-import { modelingDefaults } from '@webcad/defaults';
-import { transformToMatrix, type NodeId, type ProfileRegion, type SceneNode, type Transform } from '@webcad/document';
-import { writeBinaryStl } from '@webcad/io';
+import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
+import { modelingDefaults } from '@charm-studio/defaults';
+import { transformToMatrix, type NodeId, type ProfileRegion, type SceneNode, type Transform } from '@charm-studio/document';
+import { writeBinaryStl } from '@charm-studio/io';
 import {
   CancelledError,
   type EvalRequest,
@@ -18,7 +18,7 @@ import {
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
 import { BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
-import { backingInputs, type Issue, type PolyFace } from '@webcad/contours';
+import { backingInputs, type Issue, type PolyFace } from '@charm-studio/contours';
 import { polyMesh, polyVolume } from './meshFaces';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';

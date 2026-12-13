@@ -145,7 +145,7 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
       meta('Application', app) +
       meta('BambuStudio:3mfVersion', '1') +
       meta('CreationDate', today) +
-      meta('Designer', 'Web CAD') +
+      meta('Designer', 'Charm Studio') +
       meta('ModificationDate', today) +
       meta('Title', p.title ?? '') +
       ` <resources>\n${resources.join('')} </resources>\n <build p:UUID="${uuid(0x2c7c17d8, 3)}">\n${items.join('')} </build>\n</model>\n`,

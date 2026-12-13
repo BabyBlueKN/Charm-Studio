@@ -1,10 +1,10 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
 import { useState } from 'react';
-import { charm, type ManufacturingStandard } from '@webcad/defaults';
-import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } from '@webcad/document';
-import { cutterProfile } from '@webcad/contours';
-import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@webcad/document';
-import type { NodeResult } from '@webcad/kernel';
+import { charm, type ManufacturingStandard } from '@charm-studio/defaults';
+import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } from '@charm-studio/document';
+import { cutterProfile } from '@charm-studio/contours';
+import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
+import type { NodeResult } from '@charm-studio/kernel';
 import { docStore, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField } from './NumberField';

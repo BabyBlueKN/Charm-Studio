@@ -14,7 +14,7 @@
 import { bounds, closing, opening, regionBounds, countHoles, simplify, difference, intersection, offset, rect, ringArea, totalArea, touching, union } from './clip';
 import { analyzeWidths, fmt, narrowGaps, thinParts } from './analysis';
 import { medialEnvelope } from './medial';
-import { contourDefaults } from '@webcad/defaults';
+import { contourDefaults } from '@charm-studio/defaults';
 import type { Issue, Region } from './types';
 import { validateRegions } from './validate';
 

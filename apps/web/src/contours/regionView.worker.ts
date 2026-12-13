@@ -1,4 +1,4 @@
-import { bounds, type Region } from '@webcad/contours';
+import { bounds, type Region } from '@charm-studio/contours';
 
 // Readable artwork is Y up. Only invert Y for the SVG viewport.
 self.onmessage = (event: MessageEvent<{ regions: Region[]; silhouette: Region[] }>) => {

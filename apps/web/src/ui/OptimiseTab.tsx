@@ -4,9 +4,9 @@
  * every change of geometry, printer, nozzle and strategy.
  */
 import { useMemo } from 'react';
-import type { BambuCatalog } from '@webcad/catalog';
-import { commands, type OptimisationSettings } from '@webcad/document';
-import { FEATURE_LABELS, STRATEGIES, type PlanObject, type PlanRange, type Settings } from '@webcad/printopt';
+import type { BambuCatalog } from '@charm-studio/catalog';
+import { commands, type OptimisationSettings } from '@charm-studio/document';
+import { FEATURE_LABELS, STRATEGIES, type PlanObject, type PlanRange, type Settings } from '@charm-studio/printopt';
 import { docStore, useApp } from '../state/app';
 import { planFor, runPrinting } from '../printing/printing';
 import { NumberField } from './NumberField';

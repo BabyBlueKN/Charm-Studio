@@ -1,5 +1,5 @@
 {
-    "name": "@webcad/kernel",
+    "name": "@charm-studio/kernel",
     "version": "1.0.0",
     "private": true,
     "type": "module",
@@ -10,12 +10,12 @@
         "./browser": "./src/browser.ts"
     },
     "dependencies": {
-        "@webcad/contours": "*",
-        "@webcad/core": "*",
-        "@webcad/defaults": "*",
-        "@webcad/document": "*",
-        "@webcad/io": "*",
-        "@webcad/sketch": "*",
+        "@charm-studio/contours": "*",
+        "@charm-studio/core": "*",
+        "@charm-studio/defaults": "*",
+        "@charm-studio/document": "*",
+        "@charm-studio/io": "*",
+        "@charm-studio/sketch": "*",
         "comlink": "^4.4.2",
         "earcut": "^3.2.4",
         "replicad": "^1.2.2",

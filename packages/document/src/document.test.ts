@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aabb, type Aabb } from '@webcad/core';
+import { aabb, type Aabb } from '@charm-studio/core';
 import {
   CURRENT_SCHEMA_VERSION,
   commands,
@@ -210,6 +210,15 @@ describe('project files', () => {
     expect(parseProject(text)).toEqual(s.project);
   });
 
+  it('writes the Charm Studio format and still opens files saved as Web CAD', () => {
+    const s = new DocumentStore(createProject());
+    commands.addPrimitive(s, 'box');
+    const file = JSON.parse(serializeProject(s.project));
+    expect(file.format).toBe('charm-studio-project');
+    expect(file.app.name).toBe('Charm Studio');
+    expect(parseProject(JSON.stringify({ ...file, format: 'web-cad-project' }))).toEqual(s.project);
+  });
+
   it('migrates schema 0 files', () => {
     const v0 = {
       format: 'web-cad-project',
@@ -230,7 +239,7 @@ describe('project files', () => {
 
   it('rejects corrupted and hostile files with readable errors', () => {
     expect(() => parseProject('{not json')).toThrow(/not valid JSON/);
-    expect(() => parseProject(JSON.stringify({ format: 'other' }))).toThrow(/Not a Web CAD/);
+    expect(() => parseProject(JSON.stringify({ format: 'other' }))).toThrow(/Not a Charm Studio/);
     expect(() => parseProject(JSON.stringify({ format: 'web-cad-project', schemaVersion: 99, project: {} }))).toThrow(/newer version/);
     const s = new DocumentStore(createProject());
     const id = commands.addPrimitive(s, 'box');

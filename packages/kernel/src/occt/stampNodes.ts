@@ -1,12 +1,12 @@
 /**
  * Exact solids for cookie-set nodes (stamp, cutter, handle), with the issues and measurements
- * the UI shows. Geometry comes from @webcad/contours (2D/3D face construction) and is turned into
+ * the UI shows. Geometry comes from @charm-studio/contours (2D/3D face construction) and is turned into
  * OCCT solids here.
  */
 import { makeCompound, type Shape3D } from 'replicad';
-import { charm } from '@webcad/defaults';
-import { thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@webcad/contours';
-import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@webcad/document';
+import { charm } from '@charm-studio/defaults';
+import { thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
 

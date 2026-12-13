@@ -5,9 +5,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { contourDefaults, stampDefaults } from '@webcad/defaults';
-import { commands } from '@webcad/document';
-import type { AreaEdit, ContourOptions, Region, Vec2 } from '@webcad/contours';
+import { contourDefaults, stampDefaults } from '@charm-studio/defaults';
+import { commands } from '@charm-studio/document';
+import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';

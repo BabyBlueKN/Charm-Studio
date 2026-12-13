@@ -3,7 +3,7 @@
  * fitting around the design (which is never scaled or distorted), and the "too small" check for
  * manual sizes. Shapes with points or lobes are rounded so they print cleanly.
  */
-import { backingDefaults } from '@webcad/defaults';
+import { backingDefaults } from '@charm-studio/defaults';
 import { bounds, closing, difference, mapRegions, normalize, opening, regionArea, union } from './clip';
 import type { Issue, Region, Ring, Vec2 } from './types';
 

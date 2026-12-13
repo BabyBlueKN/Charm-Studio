@@ -1,5 +1,5 @@
-import { cleanNumber, newId } from '@webcad/core';
-import { printingDefaults } from '@webcad/defaults';
+import { cleanNumber, newId } from '@charm-studio/core';
+import { printingDefaults } from '@charm-studio/defaults';
 import { validateFilamentSlot, validateOptimisation, validatePrinterSetup, type FilamentSlot, type OptimisationSettings, type Plate, type PrinterSetup } from './printing';
 import type { DocumentStore } from './store';
 import type { NodeId, Transform } from './types';

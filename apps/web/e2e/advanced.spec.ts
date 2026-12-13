@@ -34,17 +34,17 @@ interface Res {
 /** Wait for the kernel to evaluate the current document, then return every root's result. */
 async function results(page: Page): Promise<Res[]> {
   return page.evaluate(async () => {
-    type W = { __webcad: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; features?: unknown[] }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, Omit<Res, 'id' | 'kind' | 'features'>>; resultsProject: unknown; project: unknown } } } };
+    type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; features?: unknown[] }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, Omit<Res, 'id' | 'kind' | 'features'>>; resultsProject: unknown; project: unknown } } } };
     const w = window as unknown as W;
     for (let k = 0; k < 600; k++) {
-      await w.__webcad.kernel.whenIdle();
-      const st = w.__webcad.useApp.getState();
-      if (st.resultsProject === st.project && w.__webcad.docStore.project.rootIds.every((id) => st.results.has(id))) break;
+      await w.__charmStudio.kernel.whenIdle();
+      const st = w.__charmStudio.useApp.getState();
+      if (st.resultsProject === st.project && w.__charmStudio.docStore.project.rootIds.every((id) => st.results.has(id))) break;
       await new Promise((r) => setTimeout(r, 100));
     }
-    const p = w.__webcad.docStore.project;
+    const p = w.__charmStudio.docStore.project;
     return p.rootIds.map((id) => {
-      const r = w.__webcad.useApp.getState().results.get(id);
+      const r = w.__charmStudio.useApp.getState().results.get(id);
       return { id, kind: p.nodes[id]!.kind, volume: r?.volume ?? null, bounds: r?.bounds ?? null, error: r?.error, features: p.nodes[id]!.features?.length ?? 0 };
     });
   });
@@ -201,8 +201,8 @@ test('feature history on a box: fillet, suppress, reorder with a pattern, delete
   expect(r!.volume).toBeCloseTo(3 * (8000 - 4 * (4 - Math.PI) * 20), 4);
   await page.getByTestId('tree-Box').click();
   const features = await page.evaluate(() => {
-    const w = window as unknown as { __webcad: { docStore: { project: { rootIds: string[]; nodes: Record<string, { features?: Array<{ kind: string; suppressed: boolean }> }> } } } };
-    const p = w.__webcad.docStore.project;
+    const w = window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { features?: Array<{ kind: string; suppressed: boolean }> }> } } } };
+    const p = w.__charmStudio.docStore.project;
     return p.nodes[p.rootIds[0]!]!.features!.map((f) => `${f.kind}:${f.suppressed}`);
   });
   expect(features).toEqual(['linearPattern:false', 'fillet:false']);
@@ -233,11 +233,11 @@ test('loft and revolve from the dialog; exact measurement between objects and fa
   expect(rs[1]!.volume).toBeCloseTo(Math.PI * (100 - 64) * 30, 4);
   // Arrange them apart, then measure the gap between them with the exact kernel query.
   await page.evaluate(() => {
-    const w = window as unknown as { __webcad: { docStore: unknown; commands: { setTransform: (s: unknown, id: string, t: unknown) => void }; useApp: { setState: (s: unknown) => void } } };
-    const p = (w.__webcad.docStore as { project: { rootIds: string[] } }).project;
-    w.__webcad.commands.setTransform(w.__webcad.docStore, p.rootIds[0]!, { position: [0, 0, 0] });
-    w.__webcad.commands.setTransform(w.__webcad.docStore, p.rootIds[1]!, { position: [50, 0, 0] });
-    w.__webcad.useApp.setState({ selection: p.rootIds });
+    const w = window as unknown as { __charmStudio: { docStore: unknown; commands: { setTransform: (s: unknown, id: string, t: unknown) => void }; useApp: { setState: (s: unknown) => void } } };
+    const p = (w.__charmStudio.docStore as { project: { rootIds: string[] } }).project;
+    w.__charmStudio.commands.setTransform(w.__charmStudio.docStore, p.rootIds[0]!, { position: [0, 0, 0] });
+    w.__charmStudio.commands.setTransform(w.__charmStudio.docStore, p.rootIds[1]!, { position: [50, 0, 0] });
+    w.__charmStudio.useApp.setState({ selection: p.rootIds });
   });
   await results(page);
   await page.getByTestId('measure-objects').click();
@@ -246,10 +246,10 @@ test('loft and revolve from the dialog; exact measurement between objects and fa
   // Face to face: the tube's top and the loft's base face opposite ways, 30 mm apart.
   await page.getByTestId('measure-tool').click();
   await page.evaluate(async () => {
-    const w = window as unknown as { __webcad: { docStore: { project: { rootIds: string[] } }; actions: { measurePick: (h: unknown) => Promise<void> } } };
-    const [loft, tube] = w.__webcad.docStore.project.rootIds;
-    await w.__webcad.actions.measurePick({ id: tube, point: [59, 0, 30.01], normal: [0, 0, 1] });
-    await w.__webcad.actions.measurePick({ id: loft, point: [0, 0, 0.01], normal: [0, 0, -1] });
+    const w = window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } }; actions: { measurePick: (h: unknown) => Promise<void> } } };
+    const [loft, tube] = w.__charmStudio.docStore.project.rootIds;
+    await w.__charmStudio.actions.measurePick({ id: tube, point: [59, 0, 30.01], normal: [0, 0, 1] });
+    await w.__charmStudio.actions.measurePick({ id: loft, point: [0, 0, 0.01], normal: [0, 0, -1] });
   });
   await expect(page.getByTestId('measure-distance')).toBeVisible();
   await expect(page.getByTestId('measure-angle')).toHaveText('180°');

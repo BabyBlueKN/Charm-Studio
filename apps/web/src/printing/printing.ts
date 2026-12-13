@@ -4,7 +4,7 @@
  * actions on the document.
  */
 import { create } from 'zustand';
-import { newId } from '@webcad/core';
+import { newId } from '@charm-studio/core';
 import {
   arrange,
   makeRoom,
@@ -20,15 +20,15 @@ import {
   type PartFootprint,
   type PlacementIssue,
   type PlateGeometry,
-} from '@webcad/catalog';
-import { modelingDefaults, printingDefaults } from '@webcad/defaults';
-import { commands, type ChangeKind, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@webcad/document';
-import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@webcad/persistence';
-import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@webcad/printopt';
-import type { BambuExportSummary, ExportIssue, PartMesh } from '@webcad/bambu3mf';
-import { downloadBytes, safeFileName } from '@webcad/io';
+} from '@charm-studio/catalog';
+import { modelingDefaults, printingDefaults } from '@charm-studio/defaults';
+import { commands, type ChangeKind, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@charm-studio/document';
+import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
+import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
+import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
+import { downloadBytes, safeFileName } from '@charm-studio/io';
 import { buildInWorker, geometryInWorker } from '../export/client';
-import type { NodeResult } from '@webcad/kernel/browser';
+import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
 
 export interface PrintingUiState {
@@ -64,7 +64,7 @@ export const library = new PrintingLibrary();
 let loading: Promise<BambuCatalog | null> | null = null;
 /** Load the bundled catalog (once). */
 export function loadCatalog(): Promise<BambuCatalog | null> {
-  loading ??= import('@webcad/catalog/bambu')
+  loading ??= import('@charm-studio/catalog/bambu')
     .then((m) => {
       usePrinting.setState({ catalog: m.bambuCatalog, catalogError: null });
       return m.bambuCatalog;

@@ -14,7 +14,7 @@
  * therefore the edge contour closed (rounded) by that travel: in tight inside corners the blade
  * top is thicker than the cutting edge. The inner cutting wall is never changed.
  */
-import { cutterDefaults } from '@webcad/defaults';
+import { cutterDefaults } from '@charm-studio/defaults';
 import { bounds, difference, intersection, offset, regionArea, simplify, union } from './clip';
 import { slopingRim } from './rim';
 import { boundaryGrid, draftProfile, draftRegion } from './draft';
@@ -22,7 +22,7 @@ import type { P3, PolyFace } from './stamp';
 import type { Issue, Region, Ring } from './types';
 
 export interface CutterParams {
-  standard?: import('@webcad/defaults').ManufacturingStandard;
+  standard?: import('@charm-studio/defaults').ManufacturingStandard;
   clearanceMm: number;
   heightMm: number;
   baseWallMm: number;

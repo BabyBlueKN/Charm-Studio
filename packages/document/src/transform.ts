@@ -1,4 +1,4 @@
-import { cleanNumber, eulerDegFromMat4, mat4, quatFromEulerDeg, type Mat4, type Vec3 } from '@webcad/core';
+import { cleanNumber, eulerDegFromMat4, mat4, quatFromEulerDeg, type Mat4, type Vec3 } from '@charm-studio/core';
 import type { NodeId, Project, Transform } from './types';
 
 export const identityTransform = (): Transform => ({

@@ -21,9 +21,9 @@ import {
   type CatalogIssue,
   type FilamentProduct,
   type PrinterModel,
-} from '@webcad/catalog';
-import { printingDefaults } from '@webcad/defaults';
-import { commands, type CustomFilament, type FilamentSlot, type PrinterSetup } from '@webcad/document';
+} from '@charm-studio/catalog';
+import { printingDefaults } from '@charm-studio/defaults';
+import { commands, type CustomFilament, type FilamentSlot, type PrinterSetup } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
 import {
   addPlate,

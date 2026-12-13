@@ -6,19 +6,19 @@
  *
  * The project settings come from the installed Bambu Studio's system presets (resolved here,
  * independently of the catalog extractor); the plan's per-object and height-range settings come
- * from @webcad/printopt; the 3MF from @webcad/bambu3mf.
+ * from @charm-studio/printopt; the 3MF from @charm-studio/bambu3mf.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
-import { commands, createProject, DocumentStore } from '@webcad/document';
-import { Evaluator, initOCCT } from '@webcad/kernel';
-import { defaultContourOptions, importSvgArtwork, thicken } from '@webcad/contours';
-import { bambuCatalog as cat } from '@webcad/catalog/bambu';
-import { makeSetup, printerById } from '@webcad/catalog';
-import { planPrint, projectFeatures, type PrintPlan, type StrategyKind } from '@webcad/printopt';
-import { BAMBU_STUDIO_VERSION, projectConfig, weld, writeBambu3mf, type Config, type ObjectInput } from '@webcad/bambu3mf';
+import { commands, createProject, DocumentStore } from '@charm-studio/document';
+import { Evaluator, initOCCT } from '@charm-studio/kernel';
+import { defaultContourOptions, importSvgArtwork, thicken } from '@charm-studio/contours';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { makeSetup, printerById } from '@charm-studio/catalog';
+import { planPrint, projectFeatures, type PrintPlan, type StrategyKind } from '@charm-studio/printopt';
+import { BAMBU_STUDIO_VERSION, projectConfig, weld, writeBambu3mf, type Config, type ObjectInput } from '@charm-studio/bambu3mf';
 
 const arg = (name: string, d: string) => {
   const i = process.argv.indexOf(name);

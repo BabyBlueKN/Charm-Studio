@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { printingDefaults } from '@webcad/defaults';
+import { printingDefaults } from '@charm-studio/defaults';
 import { commands, createProject, CURRENT_SCHEMA_VERSION, DocumentStore, migrations, parseProject, serializeProject, type FilamentSlot } from './index';
 
 const pla: Omit<FilamentSlot, 'id'> = {

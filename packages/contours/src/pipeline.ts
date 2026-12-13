@@ -5,7 +5,7 @@
  * (with its holes and counters); `silhouette` is the outer footprint (outer boundaries only), the
  * basis for cutters and contoured backings.
  */
-import { contourDefaults } from '@webcad/defaults';
+import { contourDefaults } from '@charm-studio/defaults';
 import { bounds, countHoles, countPoints, mapRegions, normalize, opening, regionArea, ringArea, ringsToRegions, union } from './clip';
 import { applyAreaEdits, type AreaEdit } from './edits';
 import { computeFields, type BackgroundMode } from './raster';

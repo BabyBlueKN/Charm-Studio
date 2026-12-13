@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { KernelClient, type KernelSnapshot } from '@webcad/kernel/browser';
+import { KernelClient, type KernelSnapshot } from '@charm-studio/kernel/browser';
 import { docStore, useApp } from '../state/app';
 import { context, draftEdit } from './tools';
 

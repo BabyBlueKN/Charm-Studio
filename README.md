@@ -1,4 +1,4 @@
-# Web CAD
+# Charm Studio
 
 A local-first, browser-based CAD application for FDM 3D printing. Exact OpenCASCADE B-rep geometry
 runs in a Web Worker; the UI is React + Three.js. It includes Cookie Cutter Studio (stamps, cutters

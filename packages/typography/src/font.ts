@@ -3,7 +3,7 @@
  * from the font itself. Missing characters are reported, never replaced by another font.
  */
 import * as hb from 'harfbuzzjs';
-import { textDefaults } from '@webcad/defaults';
+import { textDefaults } from '@charm-studio/defaults';
 
 export interface FontInfo {
   family: string;

@@ -1,5 +1,5 @@
 {
-  "name": "@webcad/catalog",
+  "name": "@charm-studio/catalog",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -11,6 +11,6 @@
     "./presets": "./src/presetData.ts"
   },
   "dependencies": {
-    "@webcad/document": "*"
+    "@charm-studio/document": "*"
   }
 }

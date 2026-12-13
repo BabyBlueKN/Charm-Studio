@@ -11,10 +11,10 @@
  * the socket's locating pin. Built standing (mounting face on z = 0, body up +Z), then laid down
  * for the fin.
  */
-import { charm } from '@webcad/defaults';
+import { charm } from '@charm-studio/defaults';
 import { makeCylinder, draw, drawRectangle, makeBox, type Shape3D, type Sketch } from 'replicad';
 
-import { handleBaseInsetMm, validateHandleSettings, type HandleSettings } from '@webcad/document';
+import { handleBaseInsetMm, validateHandleSettings, type HandleSettings } from '@charm-studio/document';
 
 /** Same fields as the document's handle settings. */
 export type HandleParams = HandleSettings;

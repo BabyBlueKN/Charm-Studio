@@ -32,31 +32,31 @@ interface Part {
 /** Remember the current document, so the next `parts()` waits until an edit has replaced it. */
 async function mark(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const w = window as unknown as { __webcad: { docStore: { project: unknown } }; __marked?: unknown };
-    w.__marked = w.__webcad.docStore.project;
+    const w = window as unknown as { __charmStudio: { docStore: { project: unknown } }; __marked?: unknown };
+    w.__marked = w.__charmStudio.docStore.project;
   });
 }
 
 async function parts(page: Page): Promise<Part[]> {
   return page.evaluate(async () => {
-    type W = { __webcad: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; name: string }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, Omit<Part, 'id' | 'kind' | 'name'>> } } } };
+    type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; name: string }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, Omit<Part, 'id' | 'kind' | 'name'>> } } } };
     const w = window as unknown as W & { __marked?: unknown };
     // After a marked edit, first wait for the edit to reach the document (UI updates are async).
-    for (let k = 0; k < 100 && w.__marked !== undefined && w.__webcad.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
-    if (w.__marked !== undefined && w.__webcad.docStore.project === w.__marked) throw new Error('The edit never reached the document.');
+    for (let k = 0; k < 100 && w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
+    if (w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked) throw new Error('The edit never reached the document.');
     w.__marked = undefined;
     // Wait until the evaluation for the current document has been published for every part.
     for (let k = 0; k < 600; k++) {
-      await w.__webcad.kernel.whenIdle();
-      const st = w.__webcad.useApp.getState() as unknown as { resultsProject: unknown; project: unknown; results: Map<string, unknown> };
+      await w.__charmStudio.kernel.whenIdle();
+      const st = w.__charmStudio.useApp.getState() as unknown as { resultsProject: unknown; project: unknown; results: Map<string, unknown> };
       // Hidden parts are not evaluated.
-      const pj = w.__webcad.docStore.project as unknown as { rootIds: string[]; nodes: Record<string, { visible: boolean }> };
+      const pj = w.__charmStudio.docStore.project as unknown as { rootIds: string[]; nodes: Record<string, { visible: boolean }> };
       if (st.resultsProject === st.project && pj.rootIds.every((id) => !pj.nodes[id]!.visible || st.results.has(id))) break;
       await new Promise((r) => setTimeout(r, 100));
     }
-    const p = w.__webcad.docStore.project;
+    const p = w.__charmStudio.docStore.project;
     return p.rootIds.map((id) => {
-      const r = w.__webcad.useApp.getState().results.get(id);
+      const r = w.__charmStudio.useApp.getState().results.get(id);
       return { id, kind: p.nodes[id]!.kind, name: p.nodes[id]!.name, bounds: r?.bounds ?? null, error: r?.error, issues: r?.issues, info: r?.info };
     });
   });
@@ -194,16 +194,16 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   // Cookie preview: on by default (1.1.1), not a document node, not in the exported meshes.
   await expect(page.getByTestId('cookie-preview-toggle')).toHaveAttribute('aria-pressed', 'true');
   const cookies = await page.evaluate(async () => {
-    const w = window as unknown as { __webcad: { viewport?: { cookieCount: () => number }; docStore: { project: { nodes: Record<string, unknown> } }; kernel: { exportMeshes: (p: unknown) => Promise<unknown[]> } } };
-    for (let k = 0; k < 50 && (w.__webcad.viewport?.cookieCount() ?? 0) === 0; k++) await new Promise((r) => setTimeout(r, 100));
-    const exported = await w.__webcad.kernel.exportMeshes(w.__webcad.docStore.project);
-    return { shown: w.__webcad.viewport?.cookieCount() ?? 0, nodes: Object.keys(w.__webcad.docStore.project.nodes).length, exported: exported.length };
+    const w = window as unknown as { __charmStudio: { viewport?: { cookieCount: () => number }; docStore: { project: { nodes: Record<string, unknown> } }; kernel: { exportMeshes: (p: unknown) => Promise<unknown[]> } } };
+    for (let k = 0; k < 50 && (w.__charmStudio.viewport?.cookieCount() ?? 0) === 0; k++) await new Promise((r) => setTimeout(r, 100));
+    const exported = await w.__charmStudio.kernel.exportMeshes(w.__charmStudio.docStore.project);
+    return { shown: w.__charmStudio.viewport?.cookieCount() ?? 0, nodes: Object.keys(w.__charmStudio.docStore.project.nodes).length, exported: exported.length };
   });
   expect(cookies).toEqual({ shown: 1, nodes: 3, exported: 3 });
   await page.screenshot({ path: 'test-results/studio-heart-cookie.png' });
   await page.getByTestId('cookie-preview-toggle').click();
   await expect(page.getByTestId('cookie-preview-toggle')).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __webcad: { viewport?: { cookieCount: () => number } } }).__webcad.viewport?.cookieCount())).toBe(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio: { viewport?: { cookieCount: () => number } } }).__charmStudio.viewport?.cookieCount())).toBe(0);
 });
 
 test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a dough stamp from a picture has no cutter', async ({ page }) => {
@@ -214,7 +214,7 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   await page.getByTestId('studio-create').click();
   let after = await parts(page);
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
-  const hidden = await page.evaluate(() => Object.values((window as unknown as { __webcad: { docStore: { project: { nodes: Record<string, { kind: string; visible: boolean }> } } } }).__webcad.docStore.project.nodes).map((n) => [n.kind, n.visible]));
+  const hidden = await page.evaluate(() => Object.values((window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; visible: boolean }> } } } }).__charmStudio.docStore.project.nodes).map((n) => [n.kind, n.visible]));
   expect(hidden).toEqual([['stamp', false], ['cutter', true]]);
   expect(after[1]!.error).toBeUndefined();
 

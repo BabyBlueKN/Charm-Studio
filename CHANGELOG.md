@@ -4,6 +4,8 @@ All notable changes are recorded here. Dates use the dev machine's local clock.
 
 ## [Unreleased] Charm P1
 
+- Renamed the app to Charm Studio: repository `BabyBlueKN/Charm-Studio`, npm workspace `charm-studio` with `@charm-studio/*` packages, window title, project files (`format: 'charm-studio-project'`, files saved as `web-cad-project` still open), STL header and 3MF `Designer` metadata. Browser storage keeps its `web-cad` names so existing autosaves, fonts and printer setups survive.
+
 - Added a 0.25° DuoLock coupon sweep and an offline 3D viewer for the supplied straight joint variants.
 
 - Report catalog differences after missing nozzle rules or presets while keeping the verification gate closed.

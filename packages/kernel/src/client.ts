@@ -1,5 +1,5 @@
 import * as Comlink from 'comlink';
-import type { Project, StampNode } from '@webcad/document';
+import type { Project, StampNode } from '@charm-studio/document';
 import type { CookiePreviewRegions } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
 import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, PropertiesResult, RenderQuality } from './types';

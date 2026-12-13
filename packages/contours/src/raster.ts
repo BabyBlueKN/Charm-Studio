@@ -6,7 +6,7 @@
  * - silhouette: everything that is not background (the artwork's footprint)
  * - detail: the dark "ink" inside the footprint (lines, letters, facial features)
  */
-import { rasterDefaults } from '@webcad/defaults';
+import { rasterDefaults } from '@charm-studio/defaults';
 import type { Issue, Raster } from './types';
 
 export type BackgroundMode = 'auto' | 'alpha' | 'color' | 'none';

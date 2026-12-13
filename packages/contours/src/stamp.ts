@@ -11,7 +11,7 @@
  * Every face is returned counter-clockwise seen from outside the solid (holes the other way).
  */
 import { bounds, difference, intersection, mapRegions, offset, regionArea, simplify, union } from './clip';
-import { backingDefaults } from '@webcad/defaults';
+import { backingDefaults } from '@charm-studio/defaults';
 import { connectBacking, fitBacking, type BackingSpec } from './backing';
 import { boundaryGrid, crossingPoints, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
 import type { Bounds2, Issue, Region, Ring, Vec2 } from './types';

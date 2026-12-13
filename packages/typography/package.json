@@ -1,5 +1,5 @@
 {
-  "name": "@webcad/typography",
+  "name": "@charm-studio/typography",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -9,9 +9,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@webcad/contours": "*",
-    "@webcad/core": "*",
-    "@webcad/defaults": "*",
+    "@charm-studio/contours": "*",
+    "@charm-studio/core": "*",
+    "@charm-studio/defaults": "*",
     "harfbuzzjs": "^1.6.4"
   }
 }

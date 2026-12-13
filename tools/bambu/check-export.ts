@@ -1,6 +1,6 @@
 /**
  * Phase 7 checks against the installed Bambu Studio:
- *  1. config: the project configuration built by @webcad/bambu3mf equals what Bambu Studio itself
+ *  1. config: the project configuration built by @charm-studio/bambu3mf equals what Bambu Studio itself
  *     writes when given the same presets (key by key, after Bambu's own number formatting).
  *  2. export: a cookie set on two plates with three filaments (Bambu PLA, Bambu PETG, a custom
  *     filament), exported exactly as the app does (buildBambuProject), is loaded and every plate
@@ -14,15 +14,15 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join, resolve } from 'node:path';
 import { unzipSync, strFromU8 } from 'fflate';
 import { createRequire } from 'node:module';
-import { colourByCode, filamentById, makeSetup, plateGeometry, plateIndexOf, plateRect, printerById, resolvePreset, slotFor } from '@webcad/catalog';
-import { bambuPresets } from '@webcad/catalog/presets';
-import { bambuCatalog as cat } from '@webcad/catalog/bambu';
-import { printingDefaults, stampDefaults } from '@webcad/defaults';
-import { commands, createProject, DocumentStore, type Transform } from '@webcad/document';
-import { Evaluator, initOCCT } from '@webcad/kernel';
-import { defaultContourOptions, importSvgArtwork, thicken } from '@webcad/contours';
-import { planPrint, primeTowerGroups, projectFeatures, type StrategyKind } from '@webcad/printopt';
-import { BAMBU_STUDIO_VERSION, buildBambuProject, projectConfig, type Config, type FilamentInput, type PartMesh } from '@webcad/bambu3mf';
+import { colourByCode, filamentById, makeSetup, plateGeometry, plateIndexOf, plateRect, printerById, resolvePreset, slotFor } from '@charm-studio/catalog';
+import { bambuPresets } from '@charm-studio/catalog/presets';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { printingDefaults, stampDefaults } from '@charm-studio/defaults';
+import { commands, createProject, DocumentStore, type Transform } from '@charm-studio/document';
+import { Evaluator, initOCCT } from '@charm-studio/kernel';
+import { defaultContourOptions, importSvgArtwork, thicken } from '@charm-studio/contours';
+import { planPrint, primeTowerGroups, projectFeatures, type StrategyKind } from '@charm-studio/printopt';
+import { BAMBU_STUDIO_VERSION, buildBambuProject, projectConfig, type Config, type FilamentInput, type PartMesh } from '@charm-studio/bambu3mf';
 
 const arg = (name: string, d: string) => {
   const i = process.argv.indexOf(name);

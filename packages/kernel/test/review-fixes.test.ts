@@ -1,7 +1,7 @@
 /** Kernel regression tests for the Phase 1 independent reviews (Codex, 2026-12-09, rounds 1 and 2). */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { commands, createProject, DocumentStore, type BoundsProvider } from '@webcad/document';
-import { readBinaryStl } from '@webcad/io';
+import { commands, createProject, DocumentStore, type BoundsProvider } from '@charm-studio/document';
+import { readBinaryStl } from '@charm-studio/io';
 import { Evaluator } from '../src/occt/evaluator';
 import type { EvalResponse } from '../src/types';
 import { setupOCCT } from './helpers';

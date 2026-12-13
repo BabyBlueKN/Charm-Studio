@@ -1,4 +1,4 @@
-import { regionCenter, commands, DocumentStore, type Project } from '@webcad/document';
+import { regionCenter, commands, DocumentStore, type Project } from '@charm-studio/document';
 
 import { fields, parseChanges } from './contract';
 

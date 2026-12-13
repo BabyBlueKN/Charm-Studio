@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { commands, createProject, DocumentStore } from '@webcad/document';
-import { rect } from '@webcad/contours';
+import { commands, createProject, DocumentStore } from '@charm-studio/document';
+import { rect } from '@charm-studio/contours';
 import { propose } from '../../assistantServer';
 import { draftEdit } from './tools';
 import { parseChanges } from './contract';

@@ -3,8 +3,8 @@
  * object's own frame (Z = 0 on the build plate). Derived from the document's settings, never from
  * fixed heights, so they follow every change of backing, detail, engraving, cutter or handle size.
  */
-import { printOptDefaults } from '@webcad/defaults';
-import type { Project, SceneNode } from '@webcad/document';
+import { printOptDefaults } from '@charm-studio/defaults';
+import type { Project, SceneNode } from '@charm-studio/document';
 
 export type FeatureKind =
   | 'stamp-backing'

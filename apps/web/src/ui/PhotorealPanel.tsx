@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ImageDown } from 'lucide-react';
-import { DEFAULT_PHOTOREAL, PHOTOREAL_BACKGROUNDS, type PhotorealBackground } from '@webcad/render';
+import { DEFAULT_PHOTOREAL, PHOTOREAL_BACKGROUNDS, type PhotorealBackground } from '@charm-studio/render';
 import { useApp, viewportRef } from '../state/app';
 import { saveViewImage } from '../state/actions';
 

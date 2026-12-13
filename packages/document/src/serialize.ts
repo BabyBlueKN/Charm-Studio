@@ -1,7 +1,7 @@
-import { CadError } from '@webcad/core';
+import { CadError } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
-import { stampDefaults } from '@webcad/defaults';
+import { stampDefaults } from '@charm-studio/defaults';
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION } from './project';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
@@ -9,7 +9,9 @@ import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings,
 import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
 import { validateFeatures, validateLoftSections, validateSketchData, validateSketchOperation } from './features';
 
-export const FILE_FORMAT = 'web-cad-project';
+export const FILE_FORMAT = 'charm-studio-project';
+/** Files saved before the rename to Charm Studio (v1.0.0 and earlier) still open. */
+export const LEGACY_FILE_FORMATS: readonly string[] = ['web-cad-project'];
 export const FILE_EXTENSION = '.wcad';
 /** Refuse absurdly large inputs before parsing (64 MB). */
 export const MAX_PROJECT_BYTES = 64 * 1024 * 1024;
@@ -25,7 +27,7 @@ export function serializeProject(project: Project, appVersion = '0.1.0'): string
   const file: ProjectFile = {
     format: FILE_FORMAT,
     schemaVersion: project.schemaVersion,
-    app: { name: 'Web CAD', version: appVersion },
+    app: { name: 'Charm Studio', version: appVersion },
     project,
   };
   return JSON.stringify(file, null, 2);
@@ -291,7 +293,7 @@ export function parseProject(text: string): Project {
   } catch {
     throw new CadError('Project file is not valid JSON', 'project/json');
   }
-  if (!isObj(data) || data.format !== FILE_FORMAT) throw new CadError('Not a Web CAD project file', 'project/format');
+  if (!isObj(data) || (data.format !== FILE_FORMAT && !LEGACY_FILE_FORMATS.includes(data.format as string))) throw new CadError('Not a Charm Studio project file', 'project/format');
   let version = data.schemaVersion;
   if (!isNum(version) || !Number.isInteger(version) || version < 0) throw new CadError('Unknown project version', 'project/version');
   if (version > CURRENT_SCHEMA_VERSION)

@@ -1,9 +1,9 @@
 /**
  * Cookie stamp set: a stamp made from imported artwork, the silhouette cutter that fits around
- * it, and a detachable handle. Every default comes from @webcad/defaults; every value here is
+ * it, and a detachable handle. Every default comes from @charm-studio/defaults; every value here is
  * user-editable and validated (nothing is changed silently).
  */
-import { charm, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@webcad/defaults';
+import { charm, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
 import { validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import { defaultBackingSettings, validateBackingSettings, validateTextSpec, type BackingSettings, type TextSpec } from './text';
 

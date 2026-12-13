@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cutterDefaults, handleDefaults, stampDefaults } from '@webcad/defaults';
+import { cutterDefaults, handleDefaults, stampDefaults } from '@charm-studio/defaults';
 import { commands, createProject, DocumentStore, migrations, parseProject, serializeProject, type ProfileRegion, type StampArtwork } from './index';
 
 const sq = (h: number): ProfileRegion => ({ outer: [[-h, -h], [h, -h], [h, h], [-h, h]], holes: [] });
 const art = (): StampArtwork => ({ detail: [{ outer: sq(20).outer, holes: [sq(15).outer.reverse()] }], silhouette: [sq(20)], source: { kind: 'svg', fileName: 'frame.svg' }, text: null });
 
 describe('cookie set nodes', () => {
-  it('adds stamp, cutter and handle in one undo step, with every default from @webcad/defaults', () => {
+  it('adds stamp, cutter and handle in one undo step, with every default from @charm-studio/defaults', () => {
     const s = new DocumentStore(createProject());
     const ids = commands.addCookieSet(s, { name: 'Frame', artwork: art() });
     const st = s.project.nodes[ids.stampId]!, cu = s.project.nodes[ids.cutterId!]!, ha = s.project.nodes[ids.handleId!]!;
@@ -139,7 +139,7 @@ describe('cookie set nodes', () => {
 
 describe('minimum raised top width (1.1.4: 0.5 mm, owner decision)', () => {
   it('defaults to 0.5 mm everywhere it is checked, and stays adjustable', async () => {
-    const { contourDefaults } = await import('@webcad/defaults');
+    const { contourDefaults } = await import('@charm-studio/defaults');
     expect(stampDefaults.debossing.minTopWidthMm).toBe(0.5);
     expect(contourDefaults.minFeatureWidthMm).toBe(stampDefaults.debossing.minTopWidthMm);
     // New text starts from the same minimum stroke, and another value is accepted.

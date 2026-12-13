@@ -1,5 +1,5 @@
-import { aabb, type Vec3 } from '@webcad/core';
-import { commands, isEffectivelyLocked, primitiveDefs, profileSize, PALETTE, type NodeId, type SceneNode } from '@webcad/document';
+import { aabb, type Vec3 } from '@charm-studio/core';
+import { commands, isEffectivelyLocked, primitiveDefs, profileSize, PALETTE, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { usePrinting } from '../printing/printing';

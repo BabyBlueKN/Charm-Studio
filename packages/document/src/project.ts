@@ -1,5 +1,5 @@
-import { newId } from '@webcad/core';
-import { modelingDefaults, printingDefaults } from '@webcad/defaults';
+import { newId } from '@charm-studio/core';
+import { modelingDefaults, printingDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type PrintingSettings } from './printing';
 import { primitiveDefs } from './primitives';
 import { identityTransform } from './transform';

@@ -1,5 +1,5 @@
 {
-    "name": "@webcad/persistence",
+    "name": "@charm-studio/persistence",
     "version": "1.0.0",
     "private": true,
     "type": "module",
@@ -9,8 +9,8 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@webcad/core": "*",
-        "@webcad/document": "*",
+        "@charm-studio/core": "*",
+        "@charm-studio/document": "*",
         "idb": "^8.0.4"
     }
 }

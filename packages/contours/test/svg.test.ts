@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contourDefaults } from '@webcad/defaults';
+import { contourDefaults } from '@charm-studio/defaults';
 import { bounds, countHoles, defaultContourOptions, importSvg, importSvgArtwork, SvgError, totalArea, type ContourOptions, type SvgOptions } from '../src/index';
 
 const svgOpts = (o: Partial<SvgOptions> = {}): SvgOptions => ({

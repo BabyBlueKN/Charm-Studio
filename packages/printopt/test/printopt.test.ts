@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { bambuCatalog as cat } from '@webcad/catalog/bambu';
-import { makeSetup, printerById } from '@webcad/catalog';
-import { commands, createProject, DocumentStore, type Project } from '@webcad/document';
-import { rect } from '@webcad/contours';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { makeSetup, printerById } from '@charm-studio/catalog';
+import { commands, createProject, DocumentStore, type Project } from '@charm-studio/document';
+import { rect } from '@charm-studio/contours';
 import { featuresOf, planPrint, type ObjectFeatures, type PlanObject } from '../src';
 
 const a1 = printerById(cat, 'N2S')!;

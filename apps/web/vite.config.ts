@@ -8,7 +8,7 @@ import { defineConfig, type Plugin } from 'vite';
  */
 function productionCsp(): Plugin {
   return {
-    name: 'webcad-production-csp',
+    name: 'charm-studio-production-csp',
     apply: 'build',
     transformIndexHtml(html) {
       const dev = "connect-src 'self' ws: http://localhost:*";

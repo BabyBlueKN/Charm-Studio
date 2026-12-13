@@ -8,8 +8,8 @@ import {
   vec3,
   type Aabb,
   type Vec3,
-} from '@webcad/core';
-import { modelingDefaults, stampDefaults, type ManufacturingStandard } from '@webcad/defaults';
+} from '@charm-studio/core';
+import { modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';

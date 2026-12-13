@@ -5,9 +5,9 @@
  */
 import { useEffect, useMemo } from 'react';
 import { X } from 'lucide-react';
-import { presetFor, printerById } from '@webcad/catalog';
-import { BAMBU_STUDIO_VERSION } from '@webcad/bambu3mf/version';
-import { STRATEGIES } from '@webcad/printopt';
+import { presetFor, printerById } from '@charm-studio/catalog';
+import { BAMBU_STUDIO_VERSION } from '@charm-studio/bambu3mf/version';
+import { STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
 import { requiresGeometryOnly, checkProject, exportBambu, exportReport, loadCatalog, usePrinting } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
