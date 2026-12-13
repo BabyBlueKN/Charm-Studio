@@ -44,6 +44,10 @@ export class ImagingClient {
     return this.latest(() => this.api.convert(plan, o));
   }
 
+  prepareTrace(artwork: ReliefArtwork) {
+    return this.latest(() => this.api.prepareTrace(artwork));
+  }
+
   reinforce(artwork: ReliefArtwork, keys: string[], o: ReinforceOptions): Promise<(ReinforceResult & { ms: number }) | null> {
     return this.latest(() => this.api.reinforce(artwork, keys, o));
   }

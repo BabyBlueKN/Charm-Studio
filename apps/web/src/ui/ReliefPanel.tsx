@@ -152,6 +152,57 @@ function ConvertPicture() {
 
 /* --------------------------------------------- draft editing --------------------------------------------- */
 
+type TraceProposal = NonNullable<Awaited<ReturnType<ImagingClient['prepareTrace']>>> & { projectId: string; revision: number };
+
+function DraftReview({ result, tree }: { result: ReliefPreview; tree: ArtworkTreeNode }) {
+  const rows = result.draftReview ?? [];
+  const [page,setPage] = useState(0);
+  const start = page*25;
+  if (!rows.length) return null;
+  const labels = new Map(tree.children.map(f => [f.key,f.label]));
+  const min = rows.reduce((m,r) => Math.min(m,r.actualDeg), Infinity);
+  const max = rows.reduce((m,r) => Math.max(m,r.actualDeg), 0);
+  return <div data-testid="draft-review">
+    <p role="status">Review required · {rows.length} wall facets differ from nominal · {min.toPrecision(4)}° to {max.toPrecision(4)}°.</p>
+    {result.otherRootGapMm !== undefined && <p>Closest gap between separate roots {result.otherRootGapMm.toFixed(4)} mm.</p>}
+    <p className="hint">Very shallow walls may not release. Internal channels, minimum printable widths and slicing still need verification.</p>
+    <details><summary>Inspect wall angles</summary>
+      <button type="button" disabled={!page} onClick={() => setPage(page-1)}>Previous</button>
+      <button type="button" disabled={start+25>=rows.length} onClick={() => setPage(page+1)}>Next</button>
+      <ol start={start+1}>{rows.slice(start,start+25).map(r => <li key={r.entityId+'-'+r.face}>
+        {labels.get(r.entityId) ?? r.entityId} · face {r.face+1} · X {r.at[0].toFixed(3)}, Y {r.at[1].toFixed(3)} mm · {r.actualDeg.toPrecision(6)}° (target {r.nominalDeg}°) · {r.reason}
+      </li>)}</ol>
+    </details>
+  </div>;
+}
+
+function TraceReview({ proposal, original, pressMm, cancel, accept }: {
+  proposal: TraceProposal; original: ReliefArtwork; pressMm: number; cancel: () => void; accept: () => void;
+}) {
+  const [before, setBefore] = useState(false);
+  const shown = before ? original : proposal.artwork;
+  const tree = useMemo(() => buildReliefTree(shown), [shown]);
+  const result = useReliefPreview(proposal.artwork,pressMm,true);
+  const checked = result && result !== 'pending' ? result : null;
+  const marks = checked?.draftReview?.map(r => r.at) ?? [];
+  return <div data-testid="trace-proposal">
+    <h3>Review trace cleanup</h3>
+    <p>Trace tolerance {contourDefaults.simplifyMm} mm. Transfer outlines are inset where their drafted walls need clearance. Only the proposal has been recalculated.</p>
+    <label><input type="checkbox" checked={before} onChange={e=>setBefore(e.target.checked)} /> Show original</label>
+    <ReliefView tree={tree} draft={shown} selected={[]} corners={before ? [] : marks} onPick={()=>setBefore(!before)} />
+    <details open><summary>{proposal.changes.length} outline changes</summary>
+      {proposal.changes.map(c => <p className="hint" key={c.id}>{tree.children.find(e=>e.key===c.id)?.label ?? c.id} · {c.inset ? 'inset' : 'simplified'} · {c.before.toFixed(2)} → {c.after.toFixed(2)} mm²</p>)}
+    </details>
+    {!checked ? <p role="status">Checking proposed solid…</p> : checked.issues.length ?
+      <p role="alert">{checked.issues.map(i=>i.message).join(' ')}</p> : <>
+        <p data-testid="proposed-solid">{checked.contacts.length} features · {checked.volumeMm3?.toFixed(2)} mm³ · preview only</p>
+        <DraftReview result={checked} tree={tree} />
+      </>}
+    <button type="button" onClick={cancel}>Discard proposal</button>
+    <button type="button" disabled={before || !checked?.volumeMm3 || !!checked.issues.length} onClick={accept}>Apply to draft</button>
+  </div>;
+}
+
 function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   const tree = useMemo(() => buildReliefTree(draft), [draft]);
   const [sel, setSel] = useState<ArtworkSelection>(emptySelection);
@@ -169,6 +220,20 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   // revision captured when it started, so a document changed meanwhile refuses it as stale.
   const worker = useRef<ImagingClient | null>(null);
   useEffect(() => () => worker.current?.dispose(), []);
+  const [proposal,setProposal] = useState<TraceProposal>();
+  const [preparing,setPreparing] = useState(false);
+  const [review,setReview] = useState(false);
+  const prepare = async () => {
+    const { project,revision } = docStore;
+    setPreparing(true);
+    try {
+      worker.current ??= new ImagingClient();
+      const result = await worker.current.prepareTrace(draft);
+      if (result && docStore.project.id === project.id && docStore.revision === revision)
+        setProposal({...result,projectId:project.id,revision});
+    } catch (err) { toast(err instanceof Error ? err.message : String(err),'error'); }
+    finally { setPreparing(false); }
+  };
   const [reinforcing, setReinforcing] = useState(false);
   const reinforce = async () => {
     const base = { projectId: docStore.project.id, revision: docStore.revision };
@@ -189,7 +254,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   const press = requested === undefined
     ? (tallest > reliefTargets.travelMm ? reliefTargets.travelMm : tallest / 2)
     : Math.min(requested,tallest);
-  const preview = useReliefPreview(checked, press);
+  const preview = useReliefPreview(checked, press, review);
   const commands = selectionCommands(tree, live, false);
   const byId = useMemo(() => new Map(flatten(tree).map((n) => [n.key, n])), [tree]);
 
@@ -209,6 +274,13 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
     return <button type="button" disabled={!c?.enabled || (id === 'reinforce' && reinforcing)} title={c?.reason} onClick={run}>{label}</button>;
   };
 
+  if (proposal && proposal.projectId === docStore.project.id && proposal.revision === docStore.revision)
+    return <TraceReview proposal={proposal} original={draft} pressMm={press} cancel={()=>setProposal(undefined)}
+      accept={()=>{
+        const result = commitRelief(docStore,proposal,proposal.artwork);
+        if (result.issues.length) toast(result.issues.map(i=>i.message).join(' '),'error');
+        else { setReview(true); setProposal(undefined); }
+      }} />;
   return (
     <div className="relief-editor" onKeyDown={(e) => { if (e.key === 'Escape') setSel(emptySelection); }}>
       <ReliefView corners={preview && preview !== 'pending' ? preview.issues.flatMap(i => i.corners ?? []) : []} tree={tree} draft={draft} selected={live.keys} onPick={click} />
@@ -239,6 +311,8 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
         {btn('lock', 'Lock', () => edit(() => setLocked(draft, live.keys, true), 'Locked'))}
         {btn('unlock', 'Unlock', () => edit(() => setLocked(draft, live.keys, false), 'Unlocked'))}
       </div>}
+      {!isolated && <button type="button" disabled={preparing || reinforcing} onClick={()=>void prepare()}>Review trace cleanup</button>}
+      <label><input type="checkbox" checked={review} onChange={e=>setReview(e.target.checked)} /> Inspect local draft changes</label>
       <TreeList tree={tree} selected={live.keys} onPick={click} />
       <h3 className="panel-subtitle">Pressing check (geometric)</h3>
       {isolated ? <>
@@ -252,7 +326,8 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
       {preview === 'pending' ? <p className="hint" role="status">Checking geometry…</p> : preview && <>
         {preview.issues.length ? <ul className="relief-issues" role="alert">{preview.issues.map((i, n) => <li key={n}>
           {i.entityId && byId.get(i.entityId) ? <button type="button" className="link" onClick={() => setSel(selectOnly(i.entityId!))}>{byId.get(i.entityId)!.label}</button> : null} {i.message}
-        </li>)}</ul> : <p className="hint">{isolated ? 'Individual feature valid' : 'Relief solid valid'} · volume {preview.volumeMm3?.toFixed(0)} mm³.</p>}
+        </li>)}</ul> : <p className="hint">{preview.draftReview?.length ? 'Solid for review only' : isolated ? 'Individual feature valid' : 'Relief solid valid'} · volume {preview.volumeMm3?.toFixed(0)} mm³.</p>}
+        <DraftReview result={preview} tree={tree} />
         {preview.contacts.length > 0 && <table className="relief-contacts"><thead><tr><th>Feature</th><th>Penetration</th></tr></thead><tbody>
           {preview.contacts.map((c) => <tr key={c.entityId} className={live.keys.includes(c.entityId) ? 'selected' : ''} onClick={(e) => click(c.entityId, e)}>
             <td>{byId.get(c.entityId)?.label ?? c.entityId}</td><td>{c.penetrationMm.toFixed(2)} mm</td></tr>)}
@@ -272,22 +347,22 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
 }
 
 /** Latest-wins relief preview from the kernel, rejected unless project and revision still match. */
-function useReliefPreview(draft: ReliefArtwork, pressMm: number): ReliefPreview | 'pending' | null {
+function useReliefPreview(draft: ReliefArtwork, pressMm: number, reviewLocalDraft: boolean): ReliefPreview | 'pending' | null {
   const project = useApp(s => s.project);
-  const [response, publish] = useState<{ draft: ReliefArtwork; pressMm: number; value: ReliefPreview }>();
+  const [response, publish] = useState<{ draft: ReliefArtwork; pressMm: number; reviewLocalDraft: boolean; value: ReliefPreview }>();
   useEffect(() => {
     let live = true;
-    const setResult = (value: ReliefPreview) => publish({ draft, pressMm, value });
+    const setResult = (value: ReliefPreview) => publish({ draft, pressMm, reviewLocalDraft, value });
     const projectId = docStore.project.id, revision = docStore.revision;
     const t = setTimeout(() => {
-      kernel.reliefPreview({ projectId, revision, artwork: draft, pressMm }).then((r) => {
+      kernel.reliefPreview({ projectId, revision, artwork: draft, pressMm, reviewLocalDraft }).then((r) => {
         if (!live || r.projectId !== docStore.project.id || r.revision !== docStore.revision || r.issues.some((i) => i.code === 'stale')) return;
         setResult(r);
       }, (e: unknown) => { if (live) setResult({ projectId, revision, contacts: [], issues: [{ code: 'geometry', message: e instanceof Error ? e.message : String(e) }] }); });
     }, 250);
     return () => { live = false; clearTimeout(t); };
-  }, [draft, pressMm, project]);
-  return response?.draft === draft && response.pressMm === pressMm && response.value.revision === docStore.revision
+  }, [draft, pressMm, project, reviewLocalDraft]);
+  return response?.draft === draft && response.reviewLocalDraft === reviewLocalDraft && response.pressMm === pressMm && response.value.revision === docStore.revision
     && response.value.projectId === docStore.project.id ? response.value : 'pending';
 }
 

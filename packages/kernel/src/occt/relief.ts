@@ -3,6 +3,8 @@ import { charm, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
 import { pointInRing, ringArea, type Region, difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
 import { polyMesh } from './meshFaces';
+import { minimumRootGap } from './minimumRootGap';
+import { wallDraft } from './wallDraft';
 import { sweepRing } from './sweepRing';
 import { convexCounter } from './convexCounter';
 import { buildFacetSolid, buildPolySolid } from './faceted';
@@ -32,6 +34,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
   if (tallest > 0 && pressMm === tallest) return fail('Travel reaches backing contact.');
   try {
     const roots: Region[] = [];
+    const draftReview: NonNullable<ReliefPreview['draftReview']> = [];
     const floors: { ring: Ring; area: number; children: Ring[] }[] = [];
     const faces: PolyFace[] = [];
     const owners: number[] = [];
@@ -53,7 +56,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         region.holes.push(inside[0]!.outer.reverse());
       }
       const levels = draftProfile(t.heightMm, t.draftDeg, 0);
-      const options = { fanTolMm: reliefTargets.fanToleranceMm, gapMarginMm: reliefTargets.rootGapMm };
+      const options = { wallAngle: wallDraft, fanTolMm: reliefTargets.fanToleranceMm, gapMarginMm: reliefTargets.rootGapMm };
       let d = draftRegion(region, levels, null, options);
       if (d.draftScale < 1 && region.holes.length) {
         const outside = draftRegion({ outer: region.outer, holes: [] }, levels, null, options);
@@ -73,7 +76,9 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
             outerWallCount: outer.walls.length, walls: outer.walls.concat(holes.flatMap(h => h.walls)) };
         }
       }
-      if (d.clampedFraction || d.draftScale < 1 || !validateRegions([d.base]).valid) {
+      const angles = d.walls.map(wallDraft);
+      const reduced = d.clampedFraction > 0 || d.draftScale < 1;
+      if ((reduced && req.reviewLocalDraft !== true) || angles.some(a => !(a > 0 && a < 90)) || !validateRegions([d.base]).valid) {
         const issue = fail('Draft conflicts with the approved outline.', e.id);
         const unique = new Map<string, [number,number]>();
         for (const [x,y] of d.limitedCorners ?? []) unique.set([x,y].join(','), [-x,y]);
@@ -82,6 +87,15 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
           issue.issues[0]!.message += ' Check the marked corners or increase artwork size.';
         }
         return issue;
+      }
+      if (reduced) {
+        angles.forEach((actualDeg,face) => {
+          if (Math.abs(actualDeg-t.draftDeg) < 1e-7) return;
+          const wall = d.walls[face]!;
+          const point = wall.find(p => p[2] === t.heightMm) ?? wall[0]!;
+          draftReview.push({entityId:e.id, face, actualDeg, nominalDeg:t.draftDeg, at:[-point[0],point[1]],
+            reason:d.repairRounds ? 'Contour crossing or edge collapse' : 'Short edge or corner transition'});
+        });
       }
       // Reserve the full transfer volume until interior decoration and release can be verified.
       const reserved = t.transfer ? { outer: d.base.outer, holes: [] } : d.base;
@@ -120,6 +134,8 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       contacts.push({ ...(transfer ? { transfer } : {}), entityId: e.id, geometryId: 'relief/' + e.id,
         penetrationMm: pocket ? 0 : Math.max(0, pressMm - tallest + t.heightMm) });
     }
+    const gap = draftReview.length ? minimumRootGap(roots) : undefined;
+    if (gap !== undefined && gap < reliefTargets.rootGapMm) return fail('Measured inter-feature gap is too small.');
     // Nest only in the immediate counter. Keep original CAD edges for exact shared vertices.
     floors.sort((a,b) => a.area - b.area);
     const exterior: Ring[] = [];
@@ -188,7 +204,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         const start = faceGroups[j]! / 3;
         if (owner !== undefined) faceGeometry.fill(owner,start,start + faceGroups[j+1]! / 3);
       }
-      return { ...reply, ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
+      return { ...reply, ...(draftReview.length ? { draftReview, ...(gap === undefined ? {} : {otherRootGapMm: gap}) } : {}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
         positions, indices, faceGeometry,
       } };
     } finally { solid.delete(); }

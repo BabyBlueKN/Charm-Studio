@@ -391,7 +391,7 @@ function markCrossings(f: FlatRings, flags: Uint8Array): void {
  * Tapered, filleted walls for one region. `ctx` gives every detail's boundary (this region is
  * `index`), used to keep flares inside the local free space.
  */
-export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number }): DraftResult {
+export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number; wallAngle?: (f: Facet) => number }): DraftResult {
   const H = levels[0]!.z;
   const sMax = levels[levels.length - 1]!.s;
   const loops = [region.outer, ...region.holes];
@@ -523,7 +523,15 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
   // Where the clamp acts, a quad's corners are no longer coplanar: split it into two triangles.
   const cleanWalls = (facets: Facet[]) => facets
     .map((f) => dedupe(f).reverse())
-    .flatMap((f) => (f.length === 4 && !planar(f) ? [[f[0]!, f[1]!, f[2]!], [f[0]!, f[2]!, f[3]!]] : [f]))
+    .flatMap((f) => {
+      if (f.length !== 4 || planar(f)) return [f];
+      const primary = [[f[0]!, f[1]!, f[2]!], [f[0]!, f[2]!, f[3]!]];
+      if (!opts.wallAngle) return primary;
+      // A twisted strip has two possible diagonals. Prefer the one with the
+      // larger minimum signed draft, leaving crown and root unchanged.
+      const alternate = [[f[0]!, f[1]!, f[3]!], [f[1]!, f[2]!, f[3]!]];
+      return Math.min(...alternate.map(opts.wallAngle)) > Math.min(...primary.map(opts.wallAngle)) ? alternate : primary;
+    })
     .filter((f) => f.length >= 3 && facetArea(f) > 1e-12);
   const clean = cleanWalls(walls.slice(0,outerEnd));
   const outerWallCount = clean.length;

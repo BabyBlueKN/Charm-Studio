@@ -95,6 +95,21 @@ async function excludeTooThin(page: Page) {
 
 const pick = (page: Page, id: string) => page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${id}"]`).click();
 const press = (page: Page, name: string) => page.getByTestId('relief-panel').getByRole('button', { name, exact: true }).click();
+async function reviewChanges(page: Page) {
+  const before = await relief(page);
+  await press(page, 'Review trace cleanup');
+  const panel = page.getByTestId('trace-proposal');
+  await expect(panel).toBeVisible({timeout:30000});
+  await expect(panel.getByTestId('proposed-solid')).toContainText(before.entities.filter(e => !e.excluded).length + ' features', {timeout:120000});
+  await expect(panel.getByTestId('draft-review')).toContainText('Closest gap');
+  console.log(await panel.getByTestId('proposed-solid').innerText(), (await panel.getByTestId('draft-review').innerText()).slice(0,175));
+  expect(await relief(page)).toEqual(before);
+  await press(page,'Apply to draft');
+  await expect(panel).toHaveCount(0);
+  const after = await relief(page);
+  expect(after.entities.map(e=>e.id)).toEqual(before.entities.map(e=>e.id));
+  expect(after).not.toEqual(before);
+}
 async function inspectFeature(page: Page, id: string, transfer: boolean) {
   const panel = page.getByTestId('relief-panel');
   const before = await relief(page);
@@ -172,6 +187,7 @@ test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses 
   const pocket = r.entities.filter(e => near(e, OUTLINE) && !e.excluded && e.holes.length === 1).sort((a,b) => area(b)-area(a))[0]!;
   await inspectFeature(page, pocket.id, false);
   await inspectFeature(page, buttons[0]!.id, true);
+  await reviewChanges(page);
 });
 
 test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks and inner ears excluded', async ({ page }) => {
@@ -245,4 +261,5 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   await recordPreview(page);
   await shot(page, 'benchmark-baby-goat-draft');
   for (const id of horns) await inspectFeature(page, id, true);
+  await reviewChanges(page);
 });

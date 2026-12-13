@@ -115,3 +115,5 @@ Codex added an isolated geometry check to the experimental panel and both benchm
   - **R2c (blocking both benchmarks):** the `draftScale < 1` gate rejects 21 of 22 traced features. Their roots deviate from the exact normal offset by only 0.0004–0.03 mm on average. With only that gate removed (experiment, not committed), the jumpsuit builds a valid solid (10,809 mm³). Proposal: implement R23.5 §2.3 and §2.4 local reduction with reported segments instead of failing.
   - **R9 (blocking the goat):** hooves and horns are drawn against the outline, so roots cannot keep `rootGapMm`. This needs a shared-wall decision.
 - Checks: typecheck, lint and build pass. `npm test` 513 of 514 (the known Node 22 Web Locks test). Playwright full suite 52 passed, 7 skipped, 0 failed.
+
+Codex local review milestone. Both reinforced traces build complete experimental preview solids after explicit cleanup and clearance proposals. Default geometry checks remain strict. Local angles as low as 0.0064 degrees require independent review. PR 9 now targets the owner-approved R23.5 plus Handle V6.0 baseline. R24 remains pending.

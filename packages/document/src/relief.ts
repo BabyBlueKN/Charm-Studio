@@ -58,11 +58,15 @@ export type ReliefReply = ReliefRevision & { issues: ReliefIssue[] };
 export interface ReliefRequest extends ReliefRevision {
   artwork: ReliefArtwork;
   pressMm: number;
+  /** Preview only. Inspect positive local angle changes, never authorize export. */
+  reviewLocalDraft?: boolean;
   backingMm?: number;
   sheetThicknessMm?: number;
   cutter?: { mode: 'regenerate' } | { mode: 'locked'; bore: [number,number][] };
 }
 export interface ReliefPreview extends ReliefReply {
+  draftReview?: { entityId: string; face: number; at: [number,number]; actualDeg: number; nominalDeg: number; reason: string }[];
+  otherRootGapMm?: number;
   /** Local display triangles map to contacts by index. 0xffffffff denotes backing. */
   mesh?: { positions: Float32Array; indices: Uint32Array; faceGeometry: Uint32Array };
   contacts: { entityId: string; geometryId: string; penetrationMm: number; transfer?: {
