@@ -5,6 +5,12 @@ import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { preview } from 'vite';
 import { chromium, expect } from '@playwright/test';
+import { mcpLines } from './mcp-lines.mjs';
+const frames = await Array.fromAsync(mcpLines([
+  Buffer.from('a'.repeat(131072)), Buffer.from('\n' + 'é'.repeat(65537)),
+  Buffer.from('tail\nvalid\n'), Buffer.alloc(131073),
+]));
+assert.deepEqual(frames, ['a'.repeat(131072), null, 'valid', null]);
 const token = randomBytes(32).toString('hex');
 const pair = randomBytes(32).toString('hex');
 Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair });

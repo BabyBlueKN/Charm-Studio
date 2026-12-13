@@ -1,5 +1,5 @@
 // Local MCP stdio adapter. No provider key, file access, or arbitrary URL.
-import { createInterface } from 'node:readline';
+import { mcpLines } from './mcp-lines.mjs';
 import { fields, schema } from '../apps/web/src/ai/contract.ts';
 import { labelInstructions, labelSchema } from '../apps/web/src/ai/labelContract.ts';
 
@@ -23,12 +23,12 @@ const tools = [
 ];
 const labelTools = new Set(['inspect_relief', 'label_features']);
 let initialized = false;
-const input = createInterface({ input: process.stdin });
+const input = mcpLines(process.stdin);
 for await (const line of input) {
   let id = null;
   const send = (response) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, ...response }) + '\n');
   try {
-    if (line.length > 131072) throw new Error();
+    if (line === null) throw new Error();
     const message = JSON.parse(line);
     if (message.jsonrpc !== '2.0' || typeof message.method !== 'string') throw new Error();
     if (!Object.hasOwn(message, 'id')) continue;
