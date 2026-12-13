@@ -825,3 +825,6 @@ Bambu Studio 02.09.01.70 coupon estimates including startup. No physical print. 
 Typecheck, lint, build and 457 Vitest checks passed in the shared checkout (Vitest 106.40 s). Edge passed four cookie workflows in 41.5 s, including the 17 mm height and 0.50 mm slider, a custom cutter, import and height editing. Two production assistant tests passed with intercepted provider replies in 23.8 s. The stdio harness and Edge passed review, Apply and Undo in 10.84 s. Verified the preview launcher status and client configuration output. Live third-party clients were not tested.
 
 The crown benchmark built a valid OCCT solid in 4.80 s with volume 10906.955 mm³. An independent GEOS check initially found 0.016728 mm section error at Z13.75. Refining the new profile reduced that error to 0.002161 mm. All 12 STL sections passed at 0.01 mm tolerance, with 0.352967 mm minimum clearance and maximum section error 0.006716 mm. Self-review only. Native profile audit, round trip, slicing and physical qualification for this cutter were not run.
+
+## Schema 11 foundation (2026-12-13)
+Self-review. Initial isolated checkout passed 458 Vitest tests in 105.70 s. Codex checkout passed 95 document tests in 0.81 s, typecheck, lint and build. No new manufacturing qualification.
