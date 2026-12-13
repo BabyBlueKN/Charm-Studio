@@ -24,12 +24,11 @@ export function PerspectivePicker({ picture, initial, onApply, onCancel }: {
 }) {
   const { width, height } = picture;
   const [quad, setQuad] = useState<Quad>(() => initial ?? defaultQuad(width, height));
-  const [drag, setDrag] = useState<number | null>(null);
+  const drag = useRef<{ corner: number; pointer: number; x: number; y: number } | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const c = canvas.current!;
-    c.width = width; c.height = height;
     c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(picture.rgba), width, height), 0, 0);
   }, [picture, width, height]);
 
@@ -54,15 +53,33 @@ export function PerspectivePicker({ picture, initial, onApply, onCancel }: {
     <div className="perspective-picker">
       <p className="hint">Drag the four handles onto the corners of the flat artwork (a card, sheet or plate in the photo), or focus a handle and use the arrow keys.</p>
       <div style={{ position: 'relative' }}>
-        <canvas ref={canvas} aria-hidden="true" style={{ width: '100%', display: 'block' }} />
+        <canvas ref={canvas} width={width} height={height} aria-hidden="true" style={{ width: '100%', display: 'block' }} />
         <svg ref={svg} viewBox={`0 0 ${width} ${height}`} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', touchAction: 'none' }}
-          onPointerMove={(e) => { if (drag !== null) move(drag, toPicture(e)); }} onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (d?.pointer === e.pointerId) move(d.corner, toPicture(e));
+          }}
+          onPointerUp={(e) => {
+            const d = drag.current;
+            if (d?.pointer !== e.pointerId) return;
+            // A busy frame may coalesce the last pointermove. Use the release
+            // position too, without moving a handle on a simple click.
+            if (d.x !== e.clientX || d.y !== e.clientY) move(d.corner, toPicture(e));
+            drag.current = null;
+          }}
+          onLostPointerCapture={(e) => { if (drag.current?.pointer === e.pointerId) drag.current = null; }}
+          onPointerCancel={(e) => { if (drag.current?.pointer === e.pointerId) drag.current = null; }}
           role="group" aria-label="Perspective corners">
           <polygon points={quad.map((p) => p.join(',')).join(' ')} fill={ok ? 'rgba(79,140,255,0.12)' : 'rgba(196,33,33,0.15)'} stroke={ok ? '#4f8cff' : '#c42121'} strokeWidth={r / 4} />
           {quad.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={r} fill="#fff" stroke="#1d2330" strokeWidth={r / 4} tabIndex={0} role="button"
             data-corner={i} aria-label={`${NAMES[i]} corner at ${Math.round(p[0])}, ${Math.round(p[1])} px. Arrow keys move it.`}
             style={{ cursor: 'grab' }} onKeyDown={key(i)}
-            onPointerDown={(e) => { e.preventDefault(); (e.target as Element).closest('svg')!.setPointerCapture(e.pointerId); setDrag(i); }} />)}
+            onPointerDown={(e) => {
+              if (drag.current || e.button !== 0) return;
+              e.preventDefault();
+              svg.current!.setPointerCapture(e.pointerId);
+              drag.current = { corner: i, pointer: e.pointerId, x: e.clientX, y: e.clientY };
+            }} />)}
         </svg>
       </div>
       {!ok && <p className="hint" role="alert">The corners must go around the artwork in order (top-left, top-right, bottom-right, bottom-left) without crossing.</p>}

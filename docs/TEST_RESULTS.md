@@ -952,3 +952,7 @@ The largest reported changed facets reached 5.122° and 5.289°. Do not infer no
 - PERF=1 ran both skipped performance tests in 1.4 minutes. The 50-object scene evaluated cold in 707 ms with 353 ms median parameter edit latency. Quality mode sustained 60.1 fps with 500 objects at 1600 × 900. Large-scene rendering does not measure relief build time.
 - Python section checks on the fresh conventional STL sets passed at Z 1, 10.5 and 16.99 mm. Jumpsuit stamp 65.004902 mm, inside bore 65.714802 mm. Goat stamp 65.000000 mm, inside bore 65.709900 mm. Both had a 29.598751 mm pilot, 29.200926 mm near the seat floor and 20.980000 mm upright handle height. Both CAD builds reported 1.5 mm backing web.
 - All results above are software tests. Outstanding printer catalog failures, independent engineering review, native slicing and physical transfer qualification remain distinct.
+
+### Perspective picker CI follow-up
+
+GitHub run 49172770887 failed only the four-corner test (0.064782 normalized error, tolerance 0.03). Reserve the image aspect ratio before the first paint, keep drag identity across renders and use pointer release coordinates. The test scrolls the picker into view and checks each handle before checking the corrected raster with the original tolerance. Edge passed five consecutive targeted runs, then 10/10 with both owner benchmarks, relief and text. Typecheck, lint and all 564 units passed again. Check the new GitHub run for Linux Chromium evidence.

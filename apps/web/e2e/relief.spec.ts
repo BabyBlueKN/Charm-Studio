@@ -192,13 +192,18 @@ test('corrects perspective from four dragged corners before segmentation', async
   await panel.getByRole('button', { name: 'Correct perspective…' }).click();
   const svg = panel.getByRole('group', { name: 'Perspective corners' });
   await expect(svg).toBeVisible();
-  const box = (await svg.boundingBox())!;
+  await svg.scrollIntoViewIfNeeded();
   for (let i = 0; i < 4; i++) {
+    const box = (await svg.boundingBox())!;
     const h = (await panel.locator(`circle[data-corner="${i}"]`).boundingBox())!;
     await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + (card[i]![0] * box.width) / 380, box.y + (card[i]![1] * box.height) / 300, { steps: 4 });
     await page.mouse.up();
+    const handle = panel.locator(`circle[data-corner="${i}"]`);
+    for (const [axis, target] of [['cx',card[i]![0]], ['cy',card[i]![1]]] as const) {
+      await expect.poll(async () => Math.abs(Number(await handle.getAttribute(axis)) - target)).toBeLessThan(2);
+    }
   }
   // Keyboard fine-tuning works too: nudge the top-left handle and back.
   const tl = panel.locator('circle[data-corner="0"]');
