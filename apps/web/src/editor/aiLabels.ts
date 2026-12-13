@@ -6,10 +6,9 @@
  */
 import { pointInRing, ringArea } from '@charm-studio/contours';
 import { reliefTargets } from '@charm-studio/defaults';
-import { newId } from '@charm-studio/core';
 import type { ReliefArtwork, ReliefEntity } from '@charm-studio/document';
 import { MAX_LABEL_FEATURES, type LabelRow } from '../ai/labelContract';
-import { assignTransferFill, assignTreatment, fillHoles, setExcluded } from './artworkTree';
+import { assignTransferFill, assignTreatment, fillHoles, primaryProfile, setExcluded, sharedTreatment } from './artworkTree';
 
 type Vec2 = [number, number];
 const ring = (c: ReliefEntity['outer']): Vec2[] => c.segments.map((s) => [s.start[0], s.start[1]]);
@@ -123,16 +122,25 @@ export function rowBlocked(draft: ReliefArtwork, row: LabelRow): string | null {
   return null;
 }
 
+/** What a transfer row would erase: the feature's holes, filled to make one cavity. Null when nothing. */
+export function fillLoss(draft: ReliefArtwork, row: LabelRow): { holes: number; areaMm2: number; holeIds: string[] } | null {
+  const e = draft.entities[row.feature - 1];
+  if (row.role !== 'transfer' || !e?.holes.length) return null;
+  return { holes: e.holes.length, areaMm2: e.holes.reduce((s, h) => s + Math.abs(ringArea(ring(h))), 0), holeIds: e.holes.map((h) => h.id) };
+}
+
 /**
  * Apply accepted rows to the draft (pure). Each feature gets its name; roles map onto the editor's
  * operations: primary → raised at the primary target height (restoring an excluded feature),
- * transfer → holes filled and a transfer cavity in its traced colour, exclude → excluded,
+ * transfer → holes filled (only when listed in `confirmedFills`) and a transfer cavity in its traced colour, exclude → excluded,
  * keep → name only. Blocked rows are refused rather than skipped silently.
  */
-export function applyLabelRows(draft: ReliefArtwork, rows: readonly LabelRow[]): ReliefArtwork {
+export function applyLabelRows(draft: ReliefArtwork, rows: readonly LabelRow[], confirmedFills: ReadonlySet<number> = new Set()): ReliefArtwork {
   for (const r of rows) {
     const why = rowBlocked(draft, r);
     if (why) throw new Error(`Feature ${r.feature}: ${why}`);
+    const loss = fillLoss(draft, r);
+    if (loss && !confirmedFills.has(r.feature)) throw new Error(`Feature ${r.feature}: confirm filling its ${loss.holes} hole${loss.holes > 1 ? 's' : ''} first`);
   }
   const id = (r: LabelRow) => draft.entities[r.feature - 1]!.id;
   let next = structuredClone(draft);
@@ -143,12 +151,7 @@ export function applyLabelRows(draft: ReliefArtwork, rows: readonly LabelRow[]):
   const pick = (role: LabelRow['role']) => rows.filter((r) => r.role === role).map(id);
   const primary = pick('primary');
   if (primary.length) {
-    let t = next.treatments.find((x) => x.mode === 'raised' && !x.transfer && x.heightMm === reliefTargets.primaryMm);
-    if (!t) {
-      const { primaryMm, crownMm, draftDeg } = reliefTargets;
-      t = { id: newId('t'), mode: 'raised', heightMm: primaryMm, crownMm, draftDeg };
-      next.treatments.push(t);
-    }
+    const t = sharedTreatment(next, primaryProfile());
     next = setExcluded(assignTreatment(next, primary, t.id), primary, false);
   }
   const transfer = rows.filter((r) => r.role === 'transfer');

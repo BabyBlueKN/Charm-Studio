@@ -18,7 +18,7 @@ import { newId, stableStringify } from '@charm-studio/core';
 import { closing, difference, draftProfile, normalize, offset, opening, pointInRing, ringArea, simplify, thicken, union, type Alternative, type Region } from '@charm-studio/contours';
 import { reliefTargets } from '@charm-studio/defaults';
 import { applyRelief, profileBounds, profilePointCount, REGION_EDIT_POINT_LIMIT, type DocumentStore, type ProfileRegion, type ReliefArtwork,
-  type ReliefContour, type ReliefEntity, type ReliefReply, type StampNode } from '@charm-studio/document';
+  type ReliefContour, type ReliefEntity, type ReliefReply, type StampNode, type Treatment } from '@charm-studio/document';
 
 export type ArtworkEntityKind = 'stamp' | 'feature' | 'outerOutline' | 'innerOutline' | 'relief' | 'segment';
 
@@ -301,15 +301,40 @@ export function assignTransferFill(artwork: ReliefArtwork, keys: readonly string
   if (!/^#[0-9a-f]{6}$/i.test(colour)) throw new Error('Choose a fill colour');
   const hits = resolve(artwork, keys);
   if (hits.some((h) => h.level !== 'entity')) throw new Error('Select whole features to make transfer cavities');
-  const fill = colour.toLowerCase();
   const next = structuredClone(artwork);
-  let t = next.treatments.find((x) => x.mode === 'hollow' && x.transfer?.colour.toLowerCase() === fill);
-  if (!t) {
-    const { transferMm, crownMm, draftDeg } = reliefTargets;
-    t = { id: newId('t'), mode: 'hollow', heightMm: transferMm, crownMm, draftDeg, transfer: { floorMm: 0, fillThicknessMm: transferMm, colour: fill } };
-    next.treatments.push(t);
-  }
+  const t = sharedTreatment(next, transferProfile(colour));
   return { artwork: assignTreatment(next, keys, t.id), treatmentId: t.id };
+}
+
+/** The shared R23.5 primary relief profile (raised at the primary target, standard crown and draft). */
+export function primaryProfile(): Omit<Treatment, 'id'> {
+  const { primaryMm, crownMm, draftDeg } = reliefTargets;
+  return { mode: 'raised', heightMm: primaryMm, crownMm, draftDeg };
+}
+
+/** The shared transfer-cavity profile for one fill colour. */
+export function transferProfile(colour: string): Omit<Treatment, 'id'> {
+  const { transferMm, crownMm, draftDeg } = reliefTargets;
+  return { mode: 'hollow', heightMm: transferMm, crownMm, draftDeg, transfer: { floorMm: 0, fillThicknessMm: transferMm, colour: colour.toLowerCase() } };
+}
+
+/** True when a treatment matches a profile in every manufacturing field (id aside, colour case-insensitive). */
+export function matchesProfile(t: Treatment, p: Omit<Treatment, 'id'>): boolean {
+  if (t.mode !== p.mode || t.heightMm !== p.heightMm || t.crownMm !== p.crownMm || t.draftDeg !== p.draftDeg) return false;
+  if (!t.transfer || !p.transfer) return !t.transfer && !p.transfer;
+  return t.transfer.floorMm === p.transfer.floorMm && t.transfer.fillThicknessMm === p.transfer.fillThicknessMm
+    && t.transfer.colour.toLowerCase() === p.transfer.colour.toLowerCase();
+}
+
+/**
+ * Find the treatment that exactly matches a shared profile, or add one (mutates `artwork`). A custom
+ * treatment that only shares the height or colour is never reused, so automatic edits cannot pick
+ * up a user's custom crown or draft by accident.
+ */
+export function sharedTreatment(artwork: ReliefArtwork, p: Omit<Treatment, 'id'>): Treatment {
+  let t = artwork.treatments.find((x) => matchesProfile(x, p));
+  if (!t) { t = { id: newId('t'), ...structuredClone(p) }; artwork.treatments.push(t); }
+  return t;
 }
 
 /** Exclude (kept in the draft, omitted from preview and planning) or restore whole entities. */

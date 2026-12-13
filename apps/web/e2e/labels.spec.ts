@@ -14,7 +14,7 @@ type Relief = { treatments: { id: string; mode: string; transfer?: { colour: str
 type W = { __charmStudio: { docStore: { project: { relief?: Relief }; undo: () => boolean } } };
 const relief = (page: Page) => page.evaluate(() => (window as unknown as W).__charmStudio.docStore.project.relief ?? null);
 
-/** A red frame and two blue discs, converted offline into a three-feature relief draft. */
+/** A red frame with one window and two blue discs, converted offline into a three-feature relief draft. */
 async function convert(page: Page) {
   await page.goto('/?relief');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
@@ -22,6 +22,7 @@ async function convert(page: Page) {
     const c = new OffscreenCanvas(320, 200), g = c.getContext('2d')!;
     g.fillStyle = '#ffffff'; g.fillRect(0, 0, 320, 200);
     g.fillStyle = '#c83232'; g.fillRect(20, 30, 160, 140);
+    g.fillStyle = '#ffffff'; g.fillRect(70, 70, 60, 60); // a window, so the frame has one hole
     g.fillStyle = '#2846c8';
     for (const [x, y] of [[200, 70], [200, 130]]) { g.beginPath(); g.arc(x, y, 14, 0, 2 * Math.PI); g.fill(); }
     const input = document.querySelector<HTMLInputElement>('[data-testid="relief-file"]')!;
@@ -56,6 +57,20 @@ async function review(page: Page, before: Relief, plan: ReturnType<typeof rows>)
   await expect(low).not.toBeChecked();
   await expect(page.getByLabel(`Use row ${plan.red + 1}`)).toBeChecked();
   await low.check();
+  // Turning the frame into a transfer cavity would fill its window: that row needs its own
+  // confirmation before Apply is allowed, and the holes can be shown first.
+  const frame = page.getByLabel(`Treatment for row ${plan.red + 1}`);
+  await frame.selectOption('transfer');
+  await expect(page.getByTestId(`fill-loss-${plan.red + 1}`)).toContainText('fills 1 hole (');
+  const applyButton = page.getByRole('button', { name: 'Apply 3 checked rows' });
+  await expect(applyButton).toBeDisabled();
+  await page.getByTestId(`fill-loss-${plan.red + 1}`).getByRole('button', { name: 'Show the holes' }).click();
+  await page.getByLabel(`Fill the holes of row ${plan.red + 1}`).check();
+  await expect(applyButton).toBeEnabled();
+  const fillA11y = await new AxeBuilder({ page }).include('.ai-labels').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(fillA11y.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+  await frame.selectOption('primary');
+  await expect(page.getByTestId(`fill-loss-${plan.red + 1}`)).toHaveCount(0);
   // The review table meets WCAG 2.1 A/AA (axe rules).
   const a11y = await new AxeBuilder({ page }).include('.ai-labels').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);

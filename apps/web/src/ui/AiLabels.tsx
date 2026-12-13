@@ -1,13 +1,14 @@
 /**
  * AI feature labelling for the relief draft (experimental). Runs only through the local companion
  * (preview server on 127.0.0.1:4173 with the pairing code); provider keys never reach the browser.
- * The reply is a proposal: each row is reviewed, low-confidence rows start unchecked, and accepted
+ * The reply is a proposal: each row is reviewed, low-confidence rows and rows that would fill holes
+ * start unchecked (filling needs its own confirmation), and accepted
  * rows become one undoable revisioned relief edit. A document change discards the proposal.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ReliefArtwork } from '@charm-studio/document';
-import { LABEL_ROLES, type LabelProposal, type LabelRole } from '../ai/labelContract';
-import { applyLabelRows, labelSummary, numberedMapSvg, rowBlocked } from '../editor/aiLabels';
+import { LABEL_ROLES, type LabelProposal, type LabelRole, type LabelRow } from '../ai/labelContract';
+import { applyLabelRows, fillLoss, labelSummary, numberedMapSvg, rowBlocked } from '../editor/aiLabels';
 import { commitRelief, selectOnly } from '../editor/artworkTree';
 import { useReliefView } from '../editor/reliefView';
 import { docStore, toast } from '../state/app';
@@ -28,7 +29,7 @@ async function svgToPng(svg: string, width: number, height: number): Promise<str
   } finally { URL.revokeObjectURL(url); }
 }
 
-interface Pending { proposal: LabelProposal; base: { projectId: string; revision: number }; draft: ReliefArtwork; accepted: Set<number>; roles: Map<number, LabelRole> }
+interface Pending { proposal: LabelProposal; base: { projectId: string; revision: number }; draft: ReliefArtwork; accepted: Set<number>; roles: Map<number, LabelRole>; fills: Set<number> }
 
 export function AiLabels({ draft }: { draft: ReliefArtwork }) {
   const local = location.origin === 'http://127.0.0.1:4173';
@@ -103,9 +104,10 @@ export function AiLabels({ draft }: { draft: ReliefArtwork }) {
       if (docStore.revision !== base.revision) throw new Error('Design changed while waiting. Request again.');
       if (!result.proposal) { setStatus(String(result.reply ?? 'No labels proposed.')); return; }
       const proposal = result.proposal as LabelProposal;
-      const accepted = new Set(proposal.rows.filter((row) => row.confidence !== 'low' && !rowBlocked(draft, row)).map((row) => row.feature));
-      hold({ proposal, base, draft, accepted, roles: new Map(proposal.rows.map((row) => [row.feature, row.role])) });
-      setStatus(`Proposal for ${proposal.rows.length} of ${draft.entities.length} features. Review the rows, then apply. Low-confidence rows start unchecked.`);
+      // Low-confidence rows and rows that would erase artwork (filling holes) start unchecked.
+      const accepted = new Set(proposal.rows.filter((row) => row.confidence !== 'low' && !rowBlocked(draft, row) && !fillLoss(draft, row)).map((row) => row.feature));
+      hold({ proposal, base, draft, accepted, roles: new Map(proposal.rows.map((row) => [row.feature, row.role])), fills: new Set() });
+      setStatus(`Proposal for ${proposal.rows.length} of ${draft.entities.length} features. Review the rows, then apply. Low-confidence rows and rows that fill holes start unchecked.`);
     } catch (e) {
       setStatus(abort.signal.aborted ? 'Cancelled.' : e instanceof Error ? e.message : String(e));
     } finally { active.current = null; setBusy(false); }
@@ -113,9 +115,9 @@ export function AiLabels({ draft }: { draft: ReliefArtwork }) {
 
   function apply(p: Pending) {
     try {
-      const rows = p.proposal.rows.filter((row) => p.accepted.has(row.feature)).map((row) => ({ ...row, role: p.roles.get(row.feature) ?? row.role }));
+      const rows = checkedRows(p);
       if (!rows.length) { setStatus('No rows are checked.'); return; }
-      const next = applyLabelRows(p.draft, rows);
+      const next = applyLabelRows(p.draft, rows, p.fills);
       held.current = undefined; // our own commit must not read as an outside change
       const reply = commitRelief(docStore, p.base, next);
       if (reply.issues.length) { held.current = p; toast(reply.issues.map((i) => i.message).join(' '), 'error'); return; }
@@ -128,6 +130,9 @@ export function AiLabels({ draft }: { draft: ReliefArtwork }) {
     const id = draft.entities[feature - 1]?.id;
     if (id) useReliefView.setState({ selection: selectOnly(id) });
   };
+  /** Select the inner outlines a transfer row would fill, so they show in the 2D view. */
+  const showHoles = (holeIds: string[]) => useReliefView.setState({ selection: { keys: holeIds, anchor: holeIds[0] ?? null } });
+  const unconfirmed = pending ? checkedRows(pending).filter((row) => fillLoss(pending.draft, row) && !pending.fills.has(row.feature)).map((row) => row.feature) : [];
 
   return <details className="ai-labels" onToggle={(e) => { if (e.currentTarget.open && !providers && !checking) void check(); }}>
     <summary>AI labels · experimental</summary>
@@ -159,6 +164,8 @@ export function AiLabels({ draft }: { draft: ReliefArtwork }) {
       {pending.proposal.notes && <p className="hint">Model notes: {pending.proposal.notes}</p>}
       <ul className="ai-label-rows" aria-label="Proposed labels">{pending.proposal.rows.map((row) => {
         const blocked = rowBlocked(pending.draft, row);
+        const role = pending.roles.get(row.feature) ?? row.role;
+        const loss = fillLoss(pending.draft, { ...row, role });
         const colour = pending.draft.entities[row.feature - 1]?.source?.colour;
         return <li key={row.feature} className={row.confidence === 'low' ? 'uncertain' : ''}>
           <div className="row">
@@ -173,13 +180,24 @@ export function AiLabels({ draft }: { draft: ReliefArtwork }) {
             {LABEL_ROLES.map((r) => <option key={r} value={r}>{ROLE_TEXT[r]}</option>)}
           </select>
           <p className="hint">{row.confidence} confidence · {blocked ? `${blocked}. ` : ''}{row.reason}</p>
+          {loss && !blocked && <div className="fill-loss" data-testid={`fill-loss-${row.feature}`}>
+            <p className="hint">A transfer cavity must be one solid outline: this fills {loss.holes} hole{loss.holes > 1 ? 's' : ''} ({loss.areaMm2.toFixed(1)} mm²) inside the feature, and the artwork drawn by {loss.holes > 1 ? 'them' : 'it'} disappears. <button type="button" className="link" onClick={() => showHoles(loss.holeIds)}>Show the holes</button></p>
+            <label className="row"><input type="checkbox" aria-label={`Fill the holes of row ${row.feature}`} checked={pending.fills.has(row.feature)}
+              onChange={(e) => { const fills = new Set(pending.fills); if (e.target.checked) fills.add(row.feature); else fills.delete(row.feature); hold({ ...pending, fills }); }} /> Fill {loss.holes} hole{loss.holes > 1 ? 's' : ''}</label>
+          </div>}
         </li>;
       })}</ul>
       <div className="row">
-        <button type="button" onClick={() => apply(pending)}>Apply {pending.accepted.size} checked rows</button>
+        <button type="button" disabled={unconfirmed.length > 0} title={unconfirmed.length ? `Confirm or uncheck the hole filling of row ${unconfirmed.join(', ')}` : undefined} onClick={() => apply(pending)}>Apply {pending.accepted.size} checked rows</button>
         <button type="button" onClick={() => { hold(undefined); setStatus('Proposal discarded.'); }}>Discard</button>
       </div>
+      {unconfirmed.length > 0 && <p className="hint" role="status">Row {unconfirmed.join(', ')} would fill holes: confirm the filling or uncheck the row.</p>}
       <p className="hint">Names and treatments are suggestions from the model. The pressing check below rebuilds the geometry after you apply.</p>
     </>}
   </details>;
+}
+
+/** The checked rows with any treatment the user changed. */
+function checkedRows(p: Pending): LabelRow[] {
+  return p.proposal.rows.filter((row) => p.accepted.has(row.feature)).map((row) => ({ ...row, role: p.roles.get(row.feature) ?? row.role }));
 }

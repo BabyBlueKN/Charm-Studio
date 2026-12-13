@@ -508,6 +508,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .ai-label-rows li .hint { margin: 0; }
 .ai-label-rows .swatch { width: 10px; height: 10px; border: 1px solid #0003; }
 .ai-label-rows li.uncertain { border-style: dashed; }
+.ai-label-rows .fill-loss { border-left: 3px solid #b26a00; padding-left: 6px; display: grid; gap: 2px; }
 
 /* Relief composition (Add text or shape) */
 .compose { border: 1px solid var(--border, #d0d4da); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
