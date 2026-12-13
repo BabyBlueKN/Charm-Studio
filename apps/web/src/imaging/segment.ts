@@ -38,10 +38,21 @@ export interface SegmentOptions {
   mergeDeltaE: number;
   /** Most pixels sampled to fit the clusters (all pixels are labelled). */
   maxSamples: number;
+  /**
+   * Clusters holding less than this share of the artwork's pixels are dissolved into the nearest
+   * remaining colour. Anti-aliased edges otherwise become extra "colours" of in-between shades.
+   */
+  minClusterFraction: number;
+  /**
+   * Dissolve clusters whose colour is a blend of two larger colours (or of a colour and the
+   * background) — the shades that anti-aliasing produces along edges. Distance in sRGB units (0–255)
+   * from the straight blend line; 0 disables.
+   */
+  blendTolerance: number;
 }
 
 export function defaultSegmentOptions(): SegmentOptions {
-  return { colours: 6, alphaThreshold: 128, background: 'border', backgroundDeltaE: 12, mergeDeltaE: 8, maxSamples: 60_000 };
+  return { colours: 6, alphaThreshold: 128, background: 'border', backgroundDeltaE: 12, mergeDeltaE: 8, maxSamples: 60_000, minClusterFraction: 0.005, blendTolerance: 12 };
 }
 
 const lin = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
@@ -134,10 +145,50 @@ export function segmentColours(img: Raster, o: SegmentOptions = defaultSegmentOp
   for (let j = 0; j < centres.length; j++)
     for (let i = 0; i < j; i++)
       if (map[i] === i && map[j] === j && deltaE(centres[i]!, centres[j]!) < o.mergeDeltaE) map[j] = i;
+  // Dissolve fringe clusters (by their share of the sample) into the nearest surviving centre.
+  const share = new Array<number>(centres.length).fill(0);
+  for (const p of sample) share[map[nearest(at(p))]!]! += 1 / sample.length;
+  const keep = centres.map((_, j) => map[j] === j && share[j]! >= o.minClusterFraction);
+  if (o.blendTolerance > 0) {
+    // Fringes are thin: few of their pixels are surrounded by their own colour. A real colour that
+    // happens to be a blend (pink between red and white) fills areas, so it keeps an interior.
+    const nearestOf = (l: Lab, ok: boolean[]) => { let b = -1, d = Infinity; centres.forEach((c, j) => { if (!ok[j]) return; const e = deltaE(l, c); if (e < d) { d = e; b = j; } }); return b; };
+    const tentative = new Int16Array(n).fill(-1);
+    for (let p = 0; p < n; p++) if (fg[p]) { const m = map[nearest(at(p))]!; tentative[p] = keep[m] ? m : nearestOf(at(p), keep); }
+    const total = new Array<number>(centres.length).fill(0), inner = new Array<number>(centres.length).fill(0);
+    const W = img.width, H = img.height;
+    for (let p = 0; p < n; p++) {
+      const c = tentative[p]!;
+      if (c < 0) continue;
+      total[c]!++;
+      const x = p % W, y = (p - x) / W;
+      if ((x === 0 || tentative[p - 1] === c) && (x === W - 1 || tentative[p + 1] === c) && (y === 0 || tentative[p - W] === c) && (y === H - 1 || tentative[p + W] === c)) inner[c]!++;
+    }
+    const thin = (j: number) => total[j]! > 0 && inner[j]! / total[j]! < 0.35;
+    // Canvas and image anti-aliasing blend in sRGB, so test blends there.
+    const rgb = (l: Lab) => { const h = labToHex(l); return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+    const ends: { c: number[]; share: number }[] = centres.map((c, j) => ({ c: rgb(c), share: keep[j] ? share[j]! : -1 }));
+    if (bg) ends.push({ c: rgb(bg), share: Infinity });
+    const blend = (p: number[], a: number[], b: number[]) => {
+      const ab = a.map((v, i) => b[i]! - v), l2 = ab.reduce((t, v) => t + v * v, 0);
+      if (l2 < 1) return false;
+      const t = ab.reduce((acc, v, i) => acc + v * (p[i]! - a[i]!), 0) / l2;
+      if (t < 0.04 || t > 0.96) return false;
+      return Math.hypot(...p.map((v, i) => v - a[i]! - t * ab[i]!)) <= o.blendTolerance;
+    };
+    // Smallest first, so a blend never protects another blend.
+    for (const j of centres.map((_, j) => j).filter((j) => keep[j]).sort((x, y) => share[x]! - share[y]!)) {
+      const mine = ends[j]!;
+      const others = ends.filter((e, i) => i !== j && e.share > mine.share);
+      if (thin(j) && others.some((a, x) => others.some((b, y) => y > x && blend(mine.c, a.c, b.c)))) { keep[j] = false; mine.share = -1; }
+    }
+  }
+  if (!keep.some(Boolean)) keep[share.indexOf(Math.max(...share))] = true;
+  const nearestKept = (l: Lab) => { let b = -1, d = Infinity; centres.forEach((c, j) => { if (!keep[j]) return; const e = deltaE(l, c); if (e < d) { d = e; b = j; } }); return b; };
   const pixels = new Array<number>(centres.length).fill(0), acc = centres.map(() => [0, 0, 0]);
   for (let p = 0; p < n; p++) {
     if (!fg[p]) continue;
-    const l = at(p), c = map[nearest(l)]!;
+    const l = at(p), m = map[nearest(l)]!, c = keep[m] ? m : nearestKept(l);
     labels[p] = c; pixels[c]!++;
     acc[c]![0]! += l[0]; acc[c]![1]! += l[1]; acc[c]![2]! += l[2];
   }

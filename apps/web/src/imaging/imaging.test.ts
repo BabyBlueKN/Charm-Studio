@@ -90,6 +90,31 @@ describe('colour segmentation', () => {
     expect([...m.labels].includes(near.label)).toBe(false);
   });
 
+  it('folds anti-aliased edge shades into the real colours', () => {
+    // A blue disc and a red square with 4×4 supersampled edges on white: many in-between shades.
+    const aa = paint(120, 80, (x, y) => {
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+        const u = x - 0.5 + (i + 0.5) / 4, v = y - 0.5 + (j + 0.5) / 4;
+        const c = (u - 35) ** 2 + (v - 40) ** 2 < 400 ? BLUE : u > 70.3 && u < 105.7 && v > 20.3 && v < 60.6 ? RED : WHITE;
+        r += c[0] / 16; g += c[1] / 16; b += c[2] / 16;
+      }
+      return [r, g, b, 255];
+    });
+    const s = segmentColours(aa, { ...defaultSegmentOptions(), colours: 6 });
+    expect(s.palette).toHaveLength(2);
+    expect(s.palette.map((e) => e.hex)).toEqual([expect.stringMatching(/^#/), expect.stringMatching(/^#/)]);
+    expect(Math.min(...s.palette.map((e) => Math.min(deltaE(e.lab, rgbToLab(200, 40, 40)), deltaE(e.lab, rgbToLab(40, 70, 200)))))).toBeLessThan(6);
+  });
+
+  it('keeps a real blend-like colour that fills an area (pink cheek between red and white)', () => {
+    const PINK: [number, number, number, number] = [228, 148, 148, 255];
+    const img = paint(120, 80, (x, y) => ((x - 30) ** 2 + (y - 40) ** 2 < 100 ? PINK : x > 60 && x < 110 && y > 15 && y < 65 ? RED : WHITE));
+    const s = segmentColours(img, { ...defaultSegmentOptions(), colours: 4 });
+    expect(s.palette).toHaveLength(2);
+    expect(s.palette.some((e) => deltaE(e.lab, rgbToLab(228, 148, 148)) < 2)).toBe(true);
+  });
+
   it('treats transparency as background in alpha mode', () => {
     const t = paint(20, 20, (x, y) => (x > 5 && x < 15 && y > 5 && y < 15 ? BLUE : [0, 0, 0, 0]));
     const s = segmentColours(t, { ...defaultSegmentOptions(), background: 'alpha', colours: 3 });
