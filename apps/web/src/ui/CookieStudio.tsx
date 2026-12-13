@@ -44,6 +44,7 @@ export function CookieStudio() {
   const [start, setStart] = useState<Start>('menu');
   const [shape, setShape] = useState<CookieShape>('circle');
   const [longest, setLongest] = useState<number>(studioDefaults.shapeLongestMm);
+  const [changed, setChanged] = useState({ size: false, height: false, edge: false });
   const [height, setHeight] = useState<number>(cutterDefaults.heightMm);
   const [edge, setEdge] = useState<number>(cutterDefaults.cuttingEdgeMm);
   const [make, setMake] = useState<Make>('cutter+stamp');
@@ -78,11 +79,10 @@ export function CookieStudio() {
       const detail = border.length ? border : borderRegions(outline);
       const ids = commands.addCookieSet(docStore, {
         name,
-        artwork: { detail, silhouette, source: null },
+        artwork: { detail, silhouette, source: null, sizing: { basis: 'stamp', longestMm: longest, explicit: changed.size } },
         handle: make === 'cutter+stamp' && handle,
-        backing: { shape: 'auto' },
         stampSettings: { backingClearanceMm: 0 },
-        cutterSettings: { heightMm: height, cuttingEdgeMm: edge },
+        cutterSettings: { ...(changed.height ? { heightMm: height } : {}), ...(changed.edge ? { cuttingEdgeMm: edge } : {}) },
         // Cutter only: the stamp stays as the cutter's outline source, hidden (hidden parts are never exported).
         hideStamp: make === 'cutter',
       });
@@ -151,7 +151,7 @@ export function CookieStudio() {
                 <legend>Size</legend>
                 <label className="slider">
                   <span>Longest side <b>{fmt(longest)} mm</b></span>
-                  <input type="range" min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} step={1} value={longest} onChange={(e) => setLongest(Number(e.target.value))} data-testid="studio-size" />
+                  <input type="range" min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} step={1} value={longest} onChange={(e) => { setChanged({ ...changed, size: true }); setLongest(Number(e.target.value)); }} data-testid="studio-size" />
                   <small>Most cookie cutters are 50–90 mm. The cookie is this size plus {fmt(c.clearancePerSideMm)} mm per side.</small>
                 </label>
               </fieldset>
@@ -159,12 +159,12 @@ export function CookieStudio() {
                 <legend>Cutter · {cutterRevision} profile</legend>
                 <label className="slider">
                   <span>Height <b>{fmt(height)} mm</b></span>
-                  <input type="range" min={studioDefaults.cutterHeightRangeMm[0]} max={studioDefaults.cutterHeightRangeMm[1]} step={1} value={height} onChange={(e) => setHeight(Number(e.target.value))} data-testid="studio-height" />
+                  <input type="range" min={studioDefaults.cutterHeightRangeMm[0]} max={studioDefaults.cutterHeightRangeMm[1]} step={1} value={height} onChange={(e) => { setChanged({ ...changed, height: true }); setHeight(Number(e.target.value)); }} data-testid="studio-height" />
                   <small>Choose a height above the rolled dough thickness.</small>
                 </label>
                 <label className="slider">
                   <span>Cutting edge <b>{fmt(edge)} mm</b></span>
-                  <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.05} value={edge} onChange={(e) => setEdge(Number(e.target.value))} data-testid="studio-edge" />
+                  <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.05} value={edge} onChange={(e) => { setChanged({ ...changed, edge: true }); setEdge(Number(e.target.value)); }} data-testid="studio-edge" />
                   <small>Check edge continuity in the slicer and test strength on a sample.</small>
                 </label>
               </fieldset>

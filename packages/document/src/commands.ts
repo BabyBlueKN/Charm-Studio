@@ -300,6 +300,7 @@ export const commands = {
     opts: { standard?: ManufacturingStandard; name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
   ): { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null } {
     const artwork: StampArtwork = {
+      ...(opts.artwork.sizing ? { sizing: { ...opts.artwork.sizing } } : {}),
       detail: copyRegions(opts.artwork.detail),
       silhouette: copyRegions(opts.artwork.silhouette),
       source: opts.artwork.source ? { ...opts.artwork.source } : null,

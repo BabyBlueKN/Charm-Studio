@@ -54,7 +54,7 @@ export function geometryPackage(project: Project, meshes: [string, Mesh][]) {
       const node = project.nodes[id]!;
       const part = { id, name: node.name, kind: node.kind };
       return node.kind === 'stamp' || node.kind === 'cutter' || node.kind === 'handle'
-        ? { ...part, settings: node.settings, overrideKeys: node.overrideKeys ?? null }
+        ? { ...part, ...(node.kind === 'stamp' && node.artwork.sizing ? { sizing: node.artwork.sizing } : {}), settings: node.settings, overrideKeys: node.overrideKeys ?? null }
         : part;
     }),
     instructions: 'Select complete native presets. Arrange parts on the bed and verify orientation. Stamps are single solids. Material separation, assignments and height ranges are not encoded. Inspect bridges and run all release checks.',

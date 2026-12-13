@@ -10,6 +10,8 @@ import { defaultBackingSettings, validateBackingSettings, validateTextSpec, type
 export type StampMode = 'deboss' | 'emboss';
 
 export interface StampArtwork {
+  /** Original sizing intent, independent of subsequent edits to the part. */
+  sizing?: { basis: 'stamp' | 'bore' | 'artwork'; longestMm: number; explicit: boolean };
   /** The detail as it reads on the finished cookie (raised tops, or engraving floors). */
   detail: ProfileRegion[];
   /** The artwork's outer shape; the backing follows it at a clearance. */
@@ -289,6 +291,11 @@ export function validateStampArtwork(a: unknown): string | null {
   // Heights are not part of the artwork: validate the outlines with a nominal height.
   const e = validateProfile(v.detail, 1) ?? validateProfile(v.silhouette, 1);
   if (e) return e;
+  if (v.sizing !== undefined) {
+    const size = v.sizing as StampArtwork['sizing'];
+    if (!size || !['stamp','bore','artwork'].includes(size.basis) || typeof size.explicit !== 'boolean' ||
+        !Number.isFinite(size.longestMm) || size.longestMm <= 0) return 'Invalid artwork size intent';
+  }
   const src = v.source as Record<string, unknown> | null;
   if (src !== null && !(typeof src === 'object' && (src.kind === 'png' || src.kind === 'svg') && typeof src.fileName === 'string' && src.fileName.length <= 260)) return 'Stamp artwork source is invalid';
   if (v.text !== null) return validateTextSpec(v.text);

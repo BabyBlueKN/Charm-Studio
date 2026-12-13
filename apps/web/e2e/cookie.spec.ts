@@ -84,6 +84,7 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
   for (const p of ps) expect(p.error, p.name).toBeUndefined();
   const [stamp, cutter, handle] = ps as [Part, Part, Part];
+  expect(Math.max(...stamp.bounds!.max.slice(0,2).map((v,i) => v - stamp.bounds!.min[i]!))).toBeCloseTo(65,1);
   expect(height(stamp)).toBeCloseTo(7, 6);
   expect(height(cutter)).toBeCloseTo(17, 6);
   expect(height(handle)).toBeGreaterThan(1.5);
@@ -231,4 +232,24 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   after = await parts(page);
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'stamp']);
   expect(after[2]!.error).toBeUndefined();
+});
+
+test('explicit bore sizing uses the measured cutter once and records the request', async ({ page }) => {
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await page.getByTestId('import-basis').selectOption('bore');
+  const input = page.getByTestId('import-longest');
+  await input.fill('81');
+  await input.press('Enter');
+  await expect(page.getByTestId('import-size-proof')).toContainText(/Inside bore 8(1|0\.99)/);
+  await page.getByTestId('import-add').click();
+  const ps = await parts(page);
+  expect(ps[1]!.error).toBeUndefined();
+  expect(Math.max(...ps[1]!.bounds!.max.slice(0,2).map((v,i) => v-ps[1]!.bounds!.min[i]!))).toBeCloseTo(93,1);
+  const size = await page.evaluate(() => {
+    const p = (window as unknown as { __charmStudio: { docStore: { project: import('@charm-studio/document').Project } } }).__charmStudio.docStore.project;
+    const stamp = p.nodes[p.rootIds[0]!]!;
+    return stamp.kind === 'stamp' && stamp.artwork.sizing;
+  });
+  expect(size).toEqual({ basis: 'bore', longestMm: 81, explicit: true });
 });

@@ -264,3 +264,17 @@ it('keeps explicitly selected draft on a mode change even at the old default', (
   commands.setStampSettings(s, stampId, { mode: 'emboss' });
   expect(s.project.nodes[stampId]).toMatchObject({ settings: { mode: 'emboss', draftDeg: 5, backingMm: 6.5 } });
 });
+
+it('migrates schema 13 without guessing intent and preserves explicit bore overrides', () => {
+  const s = new DocumentStore(createProject());
+  const sizing = { basis: 'bore', longestMm: 82, explicit: true } as const;
+  const { stampId } = commands.addCookieSet(s,{ name: 'Job', artwork: { ...art(), sizing } });
+  const p = parseProject(serializeProject(s.project));
+  expect(p.nodes[stampId]).toMatchObject({ artwork: { sizing } });
+  const old = JSON.parse(serializeProject(p));
+  old.schemaVersion = old.project.schemaVersion = 13;
+  delete old.project.nodes[stampId].artwork.sizing;
+  expect(parseProject(JSON.stringify(old)).nodes).toEqual(old.project.nodes);
+  old.project.nodes[stampId].artwork.sizing = { ...sizing, longestMm: -1 };
+  expect(() => parseProject(JSON.stringify(old))).toThrow();
+});

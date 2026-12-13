@@ -174,6 +174,8 @@ export const migrations: Record<number, Migration> = {
   10: (raw) => ({ ...raw, schemaVersion: 11 }),
   11: (raw) => ({ ...raw, schemaVersion: 12 }),
   12: (raw) => ({ ...raw, manufacturing: null, schemaVersion: 13 }),
+  // No inferred size intent on historical artwork.
+  13: (raw) => ({ ...raw, schemaVersion: 14 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

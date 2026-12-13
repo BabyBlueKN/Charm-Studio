@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased - measured image import
+
+Use the finished stamp footprint for default PNG, JPEG and SVG cookie jobs. Offer inside-bore and source sizing, repeat width checks at the final scale and record sizing intent in schema 14. Keep flat extrusions and dimensioned text independent.
+
 ## Unreleased - nested relief review
 
 Integrate Claude's colour layers and selection model. Support artwork in open counters and explicit per-colour transfer fills. Keep transfer interiors reserved and pass backing thickness to the trial worker and height planner.
