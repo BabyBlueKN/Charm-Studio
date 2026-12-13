@@ -73,6 +73,24 @@ Gaps between separate features are not touched. A feature that comes apart keeps
 
 This does not replace R11–R13. The clean-up changes the drawn artwork slightly and needs the user's review. The engine should still reduce draft locally, and report it, wherever a user keeps a narrow slit on purpose.
 
+## Fourth follow-up: text and shapes through the unmodified kernel — 2026-12-13
+Evidence: scratch probes, never committed, ran `reliefPreview` (4 mm raised, 5°, unmodified) on text and shapes alone. The composed jumpsuit ran in the benchmark spec on bundled Chromium. No slicing or physical test was run.
+
+| Input | 5 mm | 7 mm | 10 mm |
+|---|---|---|---|
+| DejaVu Sans H, N, e | valid | valid | valid |
+| DejaVu Sans é | root clearance (the accent is about 0.1 mm from the e at 5 mm) | root clearance | valid |
+| DejaVu Sans "Bé Na" (text alone) | root clearance | root clearance | "Disconnected backing" (text alone has no silhouette) |
+| Bút Lụa (default script font) H / e / é | draft conflicts | valid / valid / root clearance | valid |
+| Bút Lụa "Bé Na" | draft conflicts | draft conflicts | draft conflicts |
+
+| # | Severity | Finding | Proposal |
+|---|---|---|---|
+| R14 | Medium | The shared `cookieShape('heart')` fails the kernel's own draft check at every size tried: 6, 8, 12 and 20 mm, with 128 down to 88 marked corners. The star and circle build. The cause appears to be the heart's sharp top notch, which is the same class as R12. | Fix R12 in the kernel, or give the shared heart a notch radius of at least the draft run, like the backing shapes' `minCornerRadiusMm`. Until then the editor's Clean outlines rounds it: the composed jumpsuit builds after cleaning the heart. |
+| R15 | Medium | Joined script text in Bút Lụa (the default font) is rejected with "Draft conflicts" even at 10 mm. Its tapered joins and terminals are exactly the narrow notches and slits of R11–R13. | The same as R11–R13. Text is where users will meet this first. |
+
+**Result (benchmark spec):** the clean jumpsuit had "Bé" (DejaVu, 10 mm, tracking 0.8 mm) and a 5 mm heart added, then the heart's outline was cleaned. The verdict was **"Relief solid valid · volume 11359 mm³"**. The goat stays blocked by R9.
+
 ## Effect on the UI
 - Segment- and outline-level treatment assignment is disabled in `selectionCommands` until mixed segment walls are built (kernel returns `unsupported`).
 - Exclusion, whole-feature treatment and locking are enabled in the selection model; visible controls stay hidden until preview integration and UI review.

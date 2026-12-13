@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const fixture = (n: string) => n === 'benchmark-baby-goat.webp' && process.env.OWNER_GOAT_PNG
   ? process.env.OWNER_GOAT_PNG : fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
-type E = { id: string; excluded?: boolean; treatmentId: string; holes: { segments: { start: [number, number] }[] }[]; source?: { colour?: string }; outer: { segments: { start: [number, number] }[] } };
+type E = { id: string; locked?: boolean; excluded?: boolean; treatmentId: string; holes: { segments: { start: [number, number] }[] }[]; source?: { colour?: string }; outer: { segments: { start: [number, number] }[] } };
 type Relief = { entities: E[]; treatments: { id: string; mode: string; transfer?: { colour: string } }[] };
 /** Fondant fill colour of a feature's transfer treatment, if it has one. */
 const fillOf = (r: Relief, e: E) => r.treatments.find((t) => t.id === e.treatmentId)?.transfer?.colour.toLowerCase();
@@ -84,7 +84,7 @@ async function recordPreview(page: Page) {
   const corners = (await marks.count()) ? ((await marks.getAttribute('d')) ?? '').split('M').length - 1 : 0;
   test.info().annotations.push({ type: 'kernel preview', description: `${verdict}${corners ? ` (${corners} marked corners)` : ''}` });
   // BENCH_DUMP=<dir>: save the draft for offline engine diagnosis (never committed).
-  if (process.env.BENCH_DUMP) writeFileSync(`${process.env.BENCH_DUMP}/${test.info().title.split(':')[0]!.replace(/ /g, '-')}.json`, JSON.stringify(await relief(page)));
+  if (process.env.BENCH_DUMP && !(await relief(page)).entities.some(e=>e.locked)) writeFileSync(`${process.env.BENCH_DUMP}/${test.info().title.split(':')[0]!.replace(/ /g, '-')}.json`, JSON.stringify(await relief(page)));
   console.log(`[${test.info().title.split(':')[0]}] kernel preview ${verdict}${corners ? ` (${corners} marked corners)` : ''}`);
   return verdict;
 }
@@ -135,6 +135,9 @@ async function reviewChanges(page: Page) {
   const after = await relief(page);
   expect(after.entities.map(e=>e.id)).toEqual(before.entities.map(e=>e.id));
   expect(after).not.toEqual(before);
+  await page.getByTestId('relief-panel').getByRole('tree').getByRole('button').first().focus();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => relief(page)).toEqual(before);
   expect(after).toMatchObject({sizing:{basis:'stamp',longestMm:65,explicit:false}});
 }
 async function inspectFeature(page: Page, id: string, transfer: boolean) {
@@ -154,10 +157,86 @@ const select = async (page: Page, es: E[]) => {
   await pick(page, es[0]!.id);
   for (const e of es.slice(1)) await page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${e.id}"]`).click({ modifiers: ['Control'] });
 };
+
+/**
+ * Universal composition on an approved draft: lock the existing artwork, add Vietnamese text and a
+ * heart through the shared typography and shape engines, select one letter with Whole glyph and
+ * move it. The locked artwork must not change. Returns the kernel verdict (recorded, not asserted).
+ */
+async function composeDemo(page: Page, o: { text: string; textAt: [number, number]; heartAt: [number, number]; heartMm: number; clear: boolean }) {
+  const panel = page.getByTestId('relief-panel');
+  const before = await relief(page);
+  const kept = before.entities.filter((e) => !e.excluded);
+  await select(page, kept);
+  await press(page, 'Lock');
+  await expect.poll(async () => (await relief(page)).entities.filter((e) => e.locked).length).toBe(kept.length);
+  const locked = (await relief(page)).entities;
+  const compose = panel.getByTestId('compose');
+  await compose.locator('summary').click();
+  await compose.getByLabel('Text to add').fill(o.text);
+  await compose.getByLabel('Font', { exact: true }).selectOption('dejavu-sans');
+  await compose.getByLabel('Letter spacing (mm)').fill('0.8');
+  await compose.getByLabel('Offset X (mm)').fill(String(o.textAt[0]));
+  await compose.getByLabel('Offset Y (mm)').fill(String(o.textAt[1]));
+  // At 5 mm the accent sits closer to its letter than two drafted walls allow: warned before adding.
+  await compose.getByLabel('Capital letter height (mm)').fill('5');
+  await expect(compose.getByRole('status')).toContainText(/× [\d.]+ mm, \d+ pieces\.$/, { timeout: 60_000 });
+  await expect(compose.getByTestId('compose-warnings')).toContainText(/closer to each other than the 0\.75 mm the drafted walls need|Overlaps existing artwork/);
+  await compose.getByLabel('Capital letter height (mm)').fill('10');
+  await expect(compose.getByRole('status')).toContainText(/× [\d.]+ mm, \d+ pieces\.$/, { timeout: 60_000 });
+  const warnings = await compose.getByTestId('compose-warnings').innerText();
+  test.info().annotations.push({ type: 'text pre-check at 10 mm', description: warnings });
+  if (o.clear) expect(warnings).toMatch(/No spacing or stroke warnings/);
+  await compose.getByRole('button', { name: 'Add text' }).click();
+  await expect(page.getByText(new RegExp(`Added "${o.text}"`))).toBeVisible();
+  let r = await relief(page);
+  const text = r.entities.filter((e) => e.source?.origin === 'text');
+  expect(text.length).toBeGreaterThanOrEqual([...o.text.replace(/\s/g, '')].length);
+  // Whole glyph: the accented letter and its marks are one glyph.
+  const accented = text.find((e) => [...(e.source?.label ?? '')].some((c) => c.codePointAt(0)! > 127))!;
+  await pick(page, accented.id);
+  await panel.getByRole('button', { name: 'Whole glyph' }).click();
+  const glyph = text.filter((e) => e.glyphId === accented.glyphId);
+  expect(glyph.length).toBeGreaterThanOrEqual(2);
+  await expect(panel).toContainText(`${glyph.length} selected`);
+  await panel.getByLabel('Move Y (mm)').fill('0.5');
+  await press(page, 'Transform');
+  await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === accented.id)!.outer.segments[0]!.start[1]).toBeCloseTo(accented.outer.segments[0]!.start[1] + 0.5, 6);
+  // One undo puts the letter back where the pre-check passed it.
+  await panel.getByRole('tree').locator(`[data-entity="${accented.id}"]`).focus();
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === accented.id)!.outer.segments[0]!.start[1]).toBeCloseTo(accented.outer.segments[0]!.start[1], 6);
+  await panel.getByLabel('Move Y (mm)').fill('0');
+  // A filled heart from the shared shapes.
+  await compose.getByRole('radio', { name: 'Shape' }).check();
+  await compose.getByLabel('Shape type').selectOption('heart');
+  await compose.getByLabel('Shape width (mm)').fill(String(o.heartMm));
+  await compose.getByLabel('Offset X (mm)').fill(String(o.heartAt[0]));
+  await compose.getByLabel('Offset Y (mm)').fill(String(o.heartAt[1]));
+  if (o.clear) await expect(compose.getByTestId('compose-warnings')).toContainText(/No spacing or stroke warnings/);
+  await compose.getByRole('button', { name: 'Add shape' }).click();
+  await expect(page.getByText(/Added heart/)).toBeVisible();
+  r = await relief(page);
+  const hearts = r.entities.filter((e) => e.source?.origin === 'shape');
+  expect(hearts.length).toBe(1);
+  // The shared heart's top notch is too sharp for the drafted wall (kernel R12, recorded); cleaning
+  // the heart's outline rounds it, as one reported edit.
+  test.info().annotations.push({ type: 'with raw heart', description: await recordPreview(page) });
+  await select(page, hearts);
+  await press(page, 'Clean outlines');
+  await expect(page.getByText(/Outlines cleaned:/)).toBeVisible({ timeout: 60_000 });
+  r = await relief(page);
+  // The approved, locked artwork is unchanged.
+  expect(r.entities.filter((e) => e.locked)).toEqual(locked.filter((e) => e.locked));
+  const verdict = await recordPreview(page);
+  await shot(page, `${test.info().title.split(':')[0]!.replace(/ /g, '-').replace('teddy-', 'benchmark-teddy-').replace('baby-', 'benchmark-baby-')}-composed-draft`);
+  return verdict;
+}
+
 const near = (e: E, ref: number[]) => !!e.source?.colour && dist(rgb(e.source.colour), ref) < 40;
 
 test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses removed, tiny snaps excluded', async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const OUTLINE = [110, 116, 92], TAN = [247, 214, 178], BROWN = [117, 88, 57], INK = [24, 24, 23];
   const { palette } = await convert(page, 'benchmark-teddy-jumpsuit.png', 'border', [[OUTLINE, 'primary'], [TAN, 'transfer'], [BROWN, 'excluded'], [INK, 'skip']]);
   expect(palette).toBeGreaterThanOrEqual(4);
@@ -218,10 +297,13 @@ test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses 
   await inspectFeature(page, pocket.id, false);
   await inspectFeature(page, buttons[0]!.id, true);
   await reviewChanges(page);
+  const composed = await composeDemo(page, { text: 'Bé', textAt: [0, -6], heartAt: [-11, -21], heartMm: 5, clear: true });
+  test.info().annotations.push({ type: 'composed preview', description: composed });
+  expect(composed).toMatch(/Relief solid valid/);
 });
 
 test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks and inner ears excluded', async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const OUTLINE = [63, 28, 2], HORN = [170, 92, 42], HOOF = [122, 71, 37], PINK = [252, 156, 145];
   await convert(page, 'benchmark-baby-goat.webp', 'alpha', [[OUTLINE, 'primary'], [HORN, 'transfer'], [HOOF, 'transfer'], [PINK, 'excluded']]);
   let r = await relief(page);
@@ -292,4 +374,5 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   await shot(page, 'benchmark-baby-goat-draft');
   for (const id of horns) await inspectFeature(page, id, true);
   await reviewChanges(page);
+  test.info().annotations.push({ type: 'composed preview', description: await composeDemo(page, { text: 'Dê', textAt: [0, -12], heartAt: [0, -20], heartMm: 5, clear: false }) });
 });

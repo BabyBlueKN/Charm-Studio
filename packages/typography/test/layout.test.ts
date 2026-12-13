@@ -114,6 +114,23 @@ describe('layout', () => {
     expect(e.regions.length).toBeGreaterThan(5);
   });
 
+  it('clusters: each grapheme keeps its own placed outlines, in text order, for straight and curved text', () => {
+    const inside = (g: Region[], p: [number, number]) => g.some((r) => bounds([r])!.min[0] <= p[0] + 1e-3 && p[0] - 1e-3 <= bounds([r])!.max[0] && bounds([r])!.min[1] <= p[1] + 1e-3 && p[1] - 1e-3 <= bounds([r])!.max[1]);
+    for (const curve of [{ mode: 'none' as const }, { mode: 'arc' as const, radiusMm: 30 }]) {
+      const s = style({ capHeightMm: 8, curve: { ...defaultTextStyle().curve, ...curve } });
+      const t = layoutText(dejavu, 'Hiế\nA', s);
+      expect(t.clusters.map((c) => c.text)).toEqual(['H', 'i', 'ế', 'A']);
+      expect(t.clusters.map((c) => c.line)).toEqual([0, 0, 0, 1]);
+      expect(t.clusters[1]!.rings.length).toBeGreaterThanOrEqual(2); // stem and dot
+      expect(t.clusters[2]!.rings.length).toBeGreaterThanOrEqual(3); // e, circumflex, acute
+      // Every cluster ring lies on the final outlines (same placement as regions).
+      for (const c of t.clusters) for (const r of c.rings) expect(inside(t.regions, r[0]!)).toBe(true);
+    }
+    // Decomposed input forms one cluster with its marks.
+    expect(layoutText(dejavu, 'e\u0302\u0301', style()).clusters.map((c) => c.text)).toEqual(['ế']);
+    expect(layoutText(dejavu, '', style()).clusters).toEqual([]);
+  });
+
   it('missing glyphs are reported and left out, never substituted', () => {
     const r = layoutText(dejavu, 'A中', style()); // DejaVu has no CJK
     expect(r.issues[0]!.code).toBe('text-missing-glyphs');

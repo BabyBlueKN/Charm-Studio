@@ -508,3 +508,13 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .ai-label-rows li .hint { margin: 0; }
 .ai-label-rows .swatch { width: 10px; height: 10px; border: 1px solid #0003; }
 .ai-label-rows li.uncertain { border-style: dashed; }
+
+/* Relief composition (Add text or shape) */
+.compose { border: 1px solid var(--border, #d0d4da); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+.compose > summary { cursor: pointer; font-weight: 600; }
+.compose fieldset { border: none; padding: 0; margin: 6px 0 0; }
+.compose legend { font-size: 0.85em; color: var(--muted, #5b6470); padding: 0; }
+.compose textarea { width: 100%; box-sizing: border-box; }
+.compose .font-preview { font-size: 20px; margin: 4px 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.compose .file-button { cursor: pointer; text-decoration: underline; }
+.compose-warnings { margin: 4px 0; padding-left: 18px; color: var(--warning-text, #8a4b00); font-size: 0.85em; }

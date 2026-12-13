@@ -52,6 +52,19 @@ export interface TextLayout {
   /** Radius actually used for arc/circle text (mm), when curved. */
   curveRadiusMm: number | null;
   issues: Issue[];
+  /**
+   * Each grapheme cluster's own outlines, placed exactly like `regions` but before boldness and
+   * before the union (so touching letters stay apart). In text order, lines included; a base
+   * letter and its combining marks are one cluster. For glyph identity only, not for geometry.
+   */
+  clusters: TextCluster[];
+}
+
+export interface TextCluster {
+  /** The characters of the cluster (NFC). */
+  text: string;
+  line: number;
+  rings: Ring[];
 }
 
 export const defaultCurve = (): TextCurve => ({ mode: 'none', direction: 'up', by: 'radius', radiusMm: textDefaults.curveRadiusMm, angleDeg: 120, rxMm: 40, ryMm: 25 });
@@ -212,6 +225,9 @@ export function layoutText(font: TypeFont, text: string, style: TextStyle, tolMm
   // Shape each line; record rings per line so lines can be aligned afterwards.
   const lineRings: Ring[][] = [];
   const lineWidths: number[] = [];
+  // Cluster of each ring, in the order rings are produced (lines in order).
+  const ringCluster: number[] = [];
+  const clusterText: { text: string; line: number }[] = [];
   lines.forEach((line, li) => {
     const rings: Ring[] = [];
     let pen = 0;
@@ -221,12 +237,17 @@ export function layoutText(font: TypeFont, text: string, style: TextStyle, tolMm
       buf.guessSegmentProperties();
       hb.shape(font.hbFont, buf, features);
       const glyphs = buf.getGlyphInfosAndPositions();
+      const starts = [...new Set(glyphs.map((g) => g.cluster))].sort((a, b) => a - b);
+      const first = clusterText.length;
+      starts.forEach((c, i) => clusterText.push({ text: line.slice(c, starts[i + 1] ?? line.length), line: li }));
       let lastCluster = -1;
       glyphs.forEach((g, gi) => {
         // Letter spacing goes between clusters (a base letter and its marks move together).
         if (gi > 0 && g.cluster !== lastCluster) pen += spacingU;
         lastCluster = g.cluster;
+        const before = rings.length;
         if (g.codepoint !== 0) glyphRings(font, g.codepoint, pen + (g.xOffset ?? 0), -li * lineH + (g.yOffset ?? 0), k, tolMm, rings);
+        for (let r = before; r < rings.length; r++) ringCluster.push(first + starts.indexOf(g.cluster));
         pen += g.xAdvance ?? 0;
       });
     }
@@ -305,13 +326,19 @@ export function layoutText(font: TypeFont, text: string, style: TextStyle, tolMm
     const b = regionBounds(regions)!;
     const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2;
     regions = regions.map((g) => ({ outer: g.outer.map(([x, y]) => [x - cx, y - cy] as Vec2), holes: g.holes.map((h) => h.map(([x, y]) => [x - cx, y - cy] as Vec2)) }));
+    rings = rings.map((r) => r.map(([x, y]) => [x - cx, y - cy] as Vec2));
   } else if (regions.length) {
     // Vertical alignment of the block: top = first cap line, bottom = last baseline.
     const capTop = style.capHeightMm;
     const lastBase = -(lines.length - 1) * lineH * k;
     const dy = style.vAlign === 'top' ? -capTop : style.vAlign === 'bottom' ? -lastBase : style.vAlign === 'middle' ? -(capTop + lastBase) / 2 : 0;
-    if (dy !== 0) regions = regions.map((g) => ({ outer: g.outer.map(([x, y]) => [x, y + dy] as Vec2), holes: g.holes.map((h) => h.map(([x, y]) => [x, y + dy] as Vec2)) }));
+    if (dy !== 0) {
+      regions = regions.map((g) => ({ outer: g.outer.map(([x, y]) => [x, y + dy] as Vec2), holes: g.holes.map((h) => h.map(([x, y]) => [x, y + dy] as Vec2)) }));
+      rings = rings.map((r) => r.map(([x, y]) => [x, y + dy] as Vec2));
+    }
   }
+  const clusters: TextCluster[] = clusterText.map((t) => ({ ...t, rings: [] }));
+  rings.forEach((r, i) => clusters[ringCluster[i]!]!.rings.push(r));
 
   if (style.boldMm > 0 && regions.length) {
     const before = countHoles(regions);
@@ -332,5 +359,6 @@ export function layoutText(font: TypeFont, text: string, style: TextStyle, tolMm
     lineLengthMm: Math.max(0, ...lineWidths),
     curveRadiusMm: curveRadius,
     issues,
+    clusters,
   };
 }
