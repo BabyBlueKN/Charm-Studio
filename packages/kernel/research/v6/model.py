@@ -147,4 +147,3 @@ if __name__ == "__main__":
     for f in [stamp,handle]:
         s = f(P)
         print(f.__name__,s.Volume(),s.isValid(),len(s.Solids()),len(s.Shells()))
-

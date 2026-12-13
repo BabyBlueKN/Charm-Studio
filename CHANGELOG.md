@@ -4,6 +4,8 @@
 
 Added offline OCCT handle, slide alternative and coupon models with motion, tolerance and clearance checks. No manufacturing standard, application or saved project changes.
 
+Recorded the V6 coupon decision, dimensioned CAD views, mechanical limits, manufacturing risks and qualification sequence.
+
 ## 2026-12-12 — R23.5 parking through-holes and solid printing
 
 Replaced blind parking seats with through-holes. Retained 100% infill everywhere. Aligned cutter and handle layers and tuned backing widths and heights while retaining the final cutter and stamp precision schedules.

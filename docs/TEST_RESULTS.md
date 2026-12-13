@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-13 · Pending V6 research branch
+
+[Design review and limitations](research/v6/README.md) · [audit](research/v6/audit.json). Self-review only. Python 3.12 offline OCCT checks ran in 23.62 s on the recorded run. Five valid single solids, positive volume, one shell, self-intersection and tessellation checks passed. Grip self-intersection analysis required NURBS conversion after the mixed-surface check aborted. The analytic path study covered 1,464 samples with selected OCCT common-volume checks. A 0.24 mm prescribed deflection leaves 0.28 mm toe clearance at crest. Only 20 of 6,480 combinations cleared the simplified parameter filters. Low stiffness with wear can violate the gap target. Support-free full handles and the slide latch remain unresolved.
+
+Typecheck and lint passed. Vitest passed 457 tests in 45 files in 140.37 s. No application changes. Build, browser tests, independent verification, manufacturing exports, P1 static audit, native round trip, slicing and physical tests were not run for this study.
+
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
