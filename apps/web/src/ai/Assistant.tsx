@@ -5,7 +5,26 @@ import { context, draftEdit } from './tools';
 
 type Draft = ReturnType<typeof draftEdit>;
 export function Assistant({ id, region }: { id: string; region?: number }) {
-  const [provider, setProvider] = useState('OpenAI');
+  const [connection, setConnection] = useState<{ mcp: boolean; providers: string[] }>();
+  const [provider, setProvider] = useState('');
+  const [checking, setChecking] = useState(false);
+  const local = location.origin === 'http://127.0.0.1:4173';
+  async function checkConnection() {
+    if (!local) return;
+    setChecking(true);
+    try {
+      const response = await fetch('/__charm_status', { redirect: 'error', cache: 'no-store' });
+      if (!response.ok) throw new Error();
+      const available = await response.json();
+      if (!Array.isArray(available.providers)) throw new Error();
+      setConnection(available);
+      setProvider(available.providers[0] ?? '');
+    } catch {
+      setConnection(undefined);
+    } finally {
+      setChecking(false);
+    }
+  }
   const [model, setModel] = useState('');
   const [prompt, setPrompt] = useState('');
   const [status, setStatus] = useState('');
@@ -87,33 +106,46 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
     } catch (e) { setStatus(abort.signal.aborted ? (docStore.revision !== rev ? 'Document changed. Request a new proposal once geometry is ready.' : 'Cancelled.') : String(e)); }
     finally { worker?.dispose(); active.current = null; setBusy(false); }
   }
-  return <details style={{ resize: 'vertical', overflow: 'auto', minHeight: 30 }}>
+  return <details onToggle={e => {
+    if (e.currentTarget.open && !connection && !checking) void checkConnection();
+  }} style={{ resize: 'vertical', overflow: 'auto', minHeight: 30 }}>
     <summary>Charm design assistant</summary>
-    <p className="hint">Sends your request and the selected {selected.kind} dimensions, mode and standard to {provider}. No artwork, name or project file is included. API charges may apply.</p>
+    <p className="hint">Claude &amp; Codex · Local MCP</p>
+    {checking ? <p role="status">Checking local companion...</p> : !connection ? <>
+      <p className="hint">Run <code>npm run mcp</code> in a private terminal from the Charm Studio folder. Use the client settings printed there to configure Claude or Codex.</p>
+      {local ? <button className="btn" onClick={() => void checkConnection()}>Check again</button> :
+        <p className="hint">Save this project and open it in the companion window. Each address has separate browser storage.</p>}
+    </> : <>
     <p className="readout">{selected.standard} · {Object.entries(selected.dimensions).map(([k,v]) => k + ' ' + Number(v.toFixed(6))).join(' · ')}</p>
     <fieldset disabled={busy} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+      <input aria-label="Local pairing code" placeholder="Local pairing code" type="password" autoComplete="off" ref={pairing} />
+      {connection.mcp ? <>
+        <p className="hint">MCP bridge ready. Any paired client can read the displayed dimensions, mode and standard for 45 seconds. Ask Claude or Codex to inspect the selection and propose one edit. You decide whether to apply it.</p>
+        <button className="btn" onClick={() => void request(true)}>Share dimensions with local MCP · 45 s</button>
+      </> : <p className="hint">Restart with <code>npm run mcp</code> to enable sharing.</p>}
+      {provider && <>
+      <p className="hint">Sends your request and the selected {selected.kind} dimensions, mode and standard to {provider}. API charges may apply.</p>
       <select aria-label="Provider" value={provider} onChange={(e) => { setProvider(e.target.value); setModel(''); setDraft(undefined); setStatus(''); }}>
-        <option>OpenAI</option><option>Claude</option>
+        {connection.providers.map(name => <option key={name}>{name}</option>)}
       </select>
       <input aria-label="Model" placeholder="Allowed model ID" value={model} onChange={(e) => setModel(e.target.value)} />
-      <input aria-label="Local pairing code" placeholder="Local pairing code" type="password" autoComplete="off" ref={pairing} />
       <textarea aria-label="Request" placeholder="Describe a dimension change" maxLength={2000} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       {region !== undefined ? <p className="hint">Region {region + 1} · Review required. Overlapping details can merge.</p> : <label><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Live edit · automatically apply if no warnings</label>}
       <button className="btn" disabled={!model || !prompt.trim()} onClick={() => void request()}>Send to {provider}</button>
-      {new URLSearchParams(location.search).has('mcp') &&
-        <button className="btn" onClick={() => void request(true)}>Share dimensions with local MCP · 45 s</button>}
+      </>}
     </fieldset>
     {busy && <button className="btn" onClick={() => active.current?.abort()}>Cancel</button>}
     <p role="status">{status}</p><small>{usage}</small>
     {draft && !busy && <>
       {Object.entries(draft.patch).map(([field, value]) => <p key={field}>{field} {draft.before.dimensions[field]} → {value}</p>)}
-      {evidence && <>
+      {evidence && connection.providers.includes(reviewer) && <>
         <p className="hint">Send the dimensions, proposed changes, measured draft bounds, volume and issue codes to {reviewer} for a read-only second opinion. API charges may apply.</p>
         <input aria-label="Reviewer model" value={reviewModel} onChange={(e) => setReviewModel(e.target.value)} placeholder={reviewer + ' model ID'} />
         <button className="btn" disabled={!reviewModel} onClick={() => void request(false, true)}>Review with {reviewer}</button>
       </>}
       <button className="btn" onClick={() => apply(draft)}>Apply</button>
       <button className="btn" onClick={() => { setDraft(undefined); setStatus('Rejected.'); }}>Reject</button>
+    </>}
     </>}
   </details>;
 }

@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { preview } from 'vite';
+import { chromium, expect } from '@playwright/test';
 const token = randomBytes(32).toString('hex');
 const pair = randomBytes(32).toString('hex');
 Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair });
@@ -20,6 +21,10 @@ const post = (credential, body, origin = 'http://127.0.0.1:4173') => fetch('http
   body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
 });
 try {
+  const status = await fetch('http://127.0.0.1:4173/__charm_status');
+  const capabilities = await status.json();
+  assert.equal(capabilities.mcp, true);
+  assert.deepEqual(Object.keys(capabilities).sort(), ['mcp', 'providers']);
   assert.equal((await post(token, {})).status, 403);
   assert.equal((await post(pair, {}, 'https://example.com')).status, 403);
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
@@ -52,6 +57,38 @@ try {
   assert.equal((await edit(current.ticket, 'centerXMm')).result.isError, false);
   assert.equal((await (await region).json()).args.changes[0].field, 'centerXMm');
   console.log('MCP transport and one-shot permission checks passed');
+  if (process.argv.includes('--browser')) {
+    const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msedge' });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+      await page.goto('http://127.0.0.1:4173/');
+      await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
+      await page.getByTestId('import-artwork').click();
+      await page.getByTestId('import-file').setInputFiles('fixtures/artwork/teddy-bear.svg');
+      await page.getByTestId('import-add').click();
+      const info = page.getByTestId('stamp-info');
+      await expect(info).toContainText('× 7 mm', { timeout: 60000 });
+      await page.getByText('Charm design assistant').click();
+      await page.getByLabel('Local pairing code').fill(pair);
+      await page.getByText(/Share dimensions with local MCP/).click();
+      let shared;
+      await expect.poll(async () => {
+        const { result } = await inspect();
+        if (!result.isError) shared = JSON.parse(result.content[0].text);
+        return shared?.selection.dimensions.detailMm;
+      }).toBe(3);
+      assert.equal((await edit(shared.ticket, 'detailMm')).result.isError, false);
+      await expect(page.getByText(/Draft rebuilt/)).toBeVisible({ timeout: 60000 });
+      await expect(info).toContainText('× 7 mm');
+      await page.getByRole('button', { name: 'Apply', exact: true }).click();
+      await expect(info).toContainText('× 6 mm');
+      await page.getByTestId('undo').click();
+      await expect(info).toContainText('× 7 mm');
+      console.log('Browser review, Apply and Undo passed through the stdio adapter');
+    } finally {
+      await browser.close();
+    }
+  }
 } finally {
   child.stdin.end();
   await server.close();

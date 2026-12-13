@@ -4,9 +4,6 @@ import { Assistant } from '../ai/Assistant';
 import { docStore } from '../state/app';
 import { NumberField } from './NumberField';
 
-const query = new URLSearchParams(location.search);
-const assistant = location.hostname === '127.0.0.1' && location.port === '4173' && query.has('assistant');
-
 export function PartTools({ node }: { node: StampNode | CutterNode }) {
   const [open, setOpen] = useState(false);
   const [selection, choose] = useState<number>();
@@ -46,6 +43,6 @@ export function PartTools({ node }: { node: StampNode | CutterNode }) {
         <NumberField label="Centre Y" value={centerY} step={0.1} onCommit={(y) => move(centerX, y)} testId="region-y" />
       </> : region && <p>Regions over {REGION_EDIT_POINT_LIMIT.toLocaleString()} vertices are read-only.</p>}
     </details>}
-    {assistant && (!region || editable) && <Assistant key={selection ?? 'part'} id={node.id} region={selection} />}
+    {(!region || editable) && <Assistant key={selection ?? 'part'} id={node.id} region={selection} />}
   </>;
 }

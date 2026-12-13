@@ -1,5 +1,11 @@
 # Local dimension assistant
 
+## Start Claude or Codex MCP
+
+Run `npm run mcp` from the repository root with Node 26 in a private terminal. This builds the app, starts the loopback preview and opens the browser. Merge the printed client settings into your private Codex TOML or Claude MCP JSON configuration and restart the client. Keep the terminal output private. The generated client token changes on restart unless you supply CHARM_MCP_TOKEN from your secret manager. The browser pairing code always changes.
+
+Select an unlocked stamp or cutter, expand **Charm design assistant**, enter the browser pairing code and choose **Share dimensions with local MCP**. Ask the paired client to inspect the selection and propose one change. Review the result in Charm Studio. The bridge status reports server availability only. No provider key or URL flag is required. Stop the preview with Ctrl+C.
+
 Build with `npm run build`. Use a private terminal on the same machine. Provide the following process environment variables from a local secret manager. Do not use VITE_ variables, store keys in this repository or paste provider keys in the browser.
 
 - Set CHARM_ASSISTANT to 1 and CHARM_PAIRING_CODE to a fresh random 32–128 character base64url secret. Use only for this server session.

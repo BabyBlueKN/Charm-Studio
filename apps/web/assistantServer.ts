@@ -60,7 +60,16 @@ export function assistantServer(): Plugin {
       if (!Number.isSafeInteger(remaining) || remaining < 1 || remaining > 100) throw new Error('Invalid request limit');
       let next = 0;
       const host = '127.0.0.1:4173';
-      console.info('Open http://' + host + '/?assistant and enter the local pairing code.');
+      console.info('Open http://' + host + '/ and enter the local pairing code.');
+      server.middlewares.use('/__charm_status', (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        if (req.method !== 'GET' || req.socket.remoteAddress !== '127.0.0.1' || req.headers.host !== host) {
+          res.statusCode = 403;
+          return res.end();
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ mcp: !!client, providers: Object.keys(models).filter(name => models[name as Provider]) }));
+      });
       server.middlewares.use('/__charm', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Content-Type', 'application/json');

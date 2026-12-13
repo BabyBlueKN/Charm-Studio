@@ -14,7 +14,8 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
     const value = body.provider === 'OpenAI' ? 2 : 2.5;
     await route.fulfill({ json: { args: { changes: [{ field: 'detailMm', value }] }, usage: { input: 40, output: 30 }, remaining: 4 } });
   });
-  await page.goto('/?assistant');
+  await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['OpenAI', 'Claude'] } }));
+  await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
   await page.getByTestId('import-artwork').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.svg', import.meta.url)));
@@ -51,7 +52,8 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
     expect(JSON.parse(body.summary)).toMatchObject({ kind: 'region', ordinal: 1, dimensions: { centerXMm: 0.25 } });
     await route.fulfill({ json: { args: { changes: [{ field: 'centerXMm', value: 0.5 }] }, usage: { input: 11, output: 9 }, remaining: 2 } });
   });
-  await page.goto('/?assistant');
+  await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['OpenAI', 'Claude'] } }));
+  await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
   await page.getByTestId('import-artwork').click();
   await page.getByTestId('import-file').setInputFiles({ name: 'frame.svg', mimeType: 'image/svg+xml',

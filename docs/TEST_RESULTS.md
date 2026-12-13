@@ -776,3 +776,7 @@ python -I tools/validate/test_catalog.py passed with synthetic absent, malformed
 - Default firm 0.05 jaw, 7 mm extension, B5.10 lever, 5.05 ear and 315° 7.1 ring. Also tested standard 0.10 jaw, 9 mm extension, B5.10 lever, 5.10 ear and 330° 7.7 ring. Both had no sampled unexpected area over 0.000001 mm². Default peak dimple areas 5.357 mm² at 20.5° on the jaw and 5.830 mm² at 63.5° on the rim. Default locked and parked sections had zero sampled overlap.
 - tools/test_charm_sweep.py passed 2/2, including an obstruction missed by both endpoints and detected during rotation. tools/test-charm-joint.mjs passed with local Edge, seven visibility controls, full playback, park, explode and reset, without HTTP requests. ESLint --no-ignore passed on the browser harness.
 - Scope limited to straight coupons. No curved assembly, access or insertion validation, no continuous solid intersection proof, no print or physical fit qualification.
+## 2026-12-13 · Local assistant
+
+Production build, typecheck, lint and 456 Vitest checks passed. Edge and the local stdio harness passed selection sharing, draft review, Apply and Undo in 10.35 s with `node tools/test-charm-mcp.mjs --browser`. Live Claude and Codex sessions were not exercised.
+
