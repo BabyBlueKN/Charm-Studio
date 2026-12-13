@@ -91,6 +91,27 @@ Evidence: scratch probes, never committed, ran `reliefPreview` (4 mm raised, 5°
 
 **Result (benchmark spec):** the clean jumpsuit had "Bé" (DejaVu, 10 mm, tracking 0.8 mm) and a 5 mm heart added, then the heart's outline was cleaned. The verdict was **"Relief solid valid · volume 11359 mm³"**. The goat stays blocked by R9.
 
+## Fifth follow-up: Codex's local-draft review mode on the benchmarks — 2026-12-13
+Reviewed `reliefPreview(..., reviewLocalDraft: true)` (merged from `codex/multilevel-engine` 6f50b8f) against R23.5 §2.3–2.5. Input: the drafts the benchmark spec produces after **Review trace cleanup → Apply to draft**, re-run through the kernel in Node with `pressMm` 2.5 (scratch probe, not committed). Both builds are "Solid for review only": jumpsuit 10,872 mm³, closest root gap 0.0758 mm; goat 14,751 mm³, closest gap 0.0695 mm.
+
+| | Jumpsuit | Goat |
+|---|---|---|
+| Review rows | 2,599 | 4,621 |
+| Below 5° (reductions) | 2,567, all on the primary outline (1 of 10 features) | 4,530 on 7 of 12 features (both outlines and 5 transfer cavities) |
+| Above 5° (wider root than nominal) | 32, up to 5.130° | 91, up to 5.408° |
+| Below 0.01° | 46 (minimum 0.000267°) | 0 |
+| 0.01–1° | 537 | 614 (minimum 0.0259°, on a transfer cavity) |
+| 4.9–5° (blend) | 933 | 1,933 |
+| Reason text | "Contour crossing or edge collapse" on every row | same |
+
+What is right: reductions are local (most rows are a smooth blend just under 5°), unaffected walls stay at 5°, the root gap is measured on actual roots, and the build is labelled review-only rather than valid.
+
+Findings (proposed corrections; Codex owns the kernel):
+- **R16 — near-zero draft is reported as a reduction, not a conflict.** 46 jumpsuit facets are below 0.01° (0.000267° at 4 mm is a 0.00002 mm root offset), i.e. vertical walls. §2.4 requires positive draft *and* says that if draft and crown cannot both be kept, the conflict goes to review for a design decision before export. A wall at 0.0003° is positive only numerically. Proposal: a minimum effective angle (the owner to choose, e.g. 1°) below which a wall is a conflict requiring a decision, not a review row. The goat's lowest walls (0.026–0.7°) are on transfer cavities, where release of fondant also depends on draft.
+- **R17 — over-draft rows.** 32 + 91 facets are *steeper* than 5° (up to 5.408°). They are not reductions, so they should be listed separately (or eliminated): the root is then wider than the §2.2 offset, which feeds the root gap, backing and cutter offsets.
+- **R18 — reason and remaining gap per row.** §2.5 asks each reduced segment to show location, reason, applied angle and minimum remaining gap. Every row reads "Contour crossing or edge collapse", which is the sweep mechanism, not one of the §2.3 causes (merge, intended opening, self-intersection, documented clearance), and only one global gap is given. Proposal: classify each run by cause and report the local remaining gap; group adjacent facets into one row per wall run (thousands of rows per feature cannot be reviewed — the UI shows the first few).
+- **R19 — the jumpsuit reductions sit where the slits are.** The lowest jumpsuit facets cluster around (11.2, 20.4) mm, where the strap meets the body; that is one of the sub-0.75 mm slits that Clean outlines closes. So there are two reviewed routes for the same spot: keep the slit and accept near-vertical walls there (review mode), or close it and keep full 5° everywhere (Clean outlines, 6.93 mm² changed, "Relief solid valid"). The owner should choose per design; the UI offers both and neither is applied automatically.
+
 ## Effect on the UI
 - Segment- and outline-level treatment assignment is disabled in `selectionCommands` until mixed segment walls are built (kernel returns `unsupported`).
 - Exclusion, whole-feature treatment and locking are enabled in the selection model; visible controls stay hidden until preview integration and UI review.
