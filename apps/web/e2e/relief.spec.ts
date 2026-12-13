@@ -161,3 +161,68 @@ test('height and fondant maps, and a fondant guide with kernel capacities', asyn
   expect(html).toContain('nominal travel');
   expect(html).toContain('None of these steps or settings has been physically tested');
 });
+
+test('corrects perspective from four dragged corners before segmentation', async ({ page }) => {
+  // A red card with a blue square in its middle third, photographed at an angle: a true projective
+  // warp of the unit square onto the card's quadrilateral (Heckbert's square-to-quad mapping).
+  const card: [number, number][] = [[70, 40], [330, 70], [300, 260], [40, 230]];
+  await page.evaluate(async (q) => {
+    const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q as [number, number][];
+    const dx1 = x1! - x2!, dx2 = x3! - x2!, dx3 = x0! - x1! + x2! - x3!, dy1 = y1! - y2!, dy2 = y3! - y2!, dy3 = y0! - y1! + y2! - y3!;
+    const den = dx1 * dy2 - dx2 * dy1, g = (dx3 * dy2 - dx2 * dy3) / den, h = (dx1 * dy3 - dx3 * dy1) / den;
+    const a = x1! - x0! + g * x1!, b = x3! - x0! + h * x3!, d = y1! - y0! + g * y1!, e = y3! - y0! + h * y3!;
+    const map = (u: number, v: number): [number, number] => { const w = g * u + h * v + 1; return [(a * u + b * v + x0!) / w, (d * u + e * v + y0!) / w]; };
+    const c = new OffscreenCanvas(380, 300), ctx = c.getContext('2d')!;
+    const poly = (pts: [number, number][], fill: string) => { ctx.fillStyle = fill; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.fill(); };
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 380, 300);
+    poly([map(0, 0), map(1, 0), map(1, 1), map(0, 1)], '#c83232');
+    poly([map(1 / 3, 1 / 3), map(2 / 3, 1 / 3), map(2 / 3, 2 / 3), map(1 / 3, 2 / 3)], '#2846c8');
+    const blob = await c.convertToBlob({ type: 'image/png' });
+    const input = document.querySelector<HTMLInputElement>('[data-testid="relief-file"]')!;
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], 'angled.png', { type: 'image/png' }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, card);
+  const panel = page.getByTestId('relief-panel');
+  await expect(page.getByLabel(/^Role of #/).first()).toBeVisible({ timeout: 60_000 });
+  await panel.getByRole('button', { name: 'Correct perspective…' }).click();
+  const svg = panel.getByRole('group', { name: 'Perspective corners' });
+  await expect(svg).toBeVisible();
+  const box = (await svg.boundingBox())!;
+  for (let i = 0; i < 4; i++) {
+    const h = (await panel.locator(`circle[data-corner="${i}"]`).boundingBox())!;
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + (card[i]![0] * box.width) / 380, box.y + (card[i]![1] * box.height) / 300, { steps: 4 });
+    await page.mouse.up();
+  }
+  // Keyboard fine-tuning works too: nudge the top-left handle and back.
+  const tl = panel.locator('circle[data-corner="0"]');
+  const label = await tl.getAttribute('aria-label');
+  await tl.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tl).not.toHaveAttribute('aria-label', label!);
+  await page.keyboard.press('ArrowLeft');
+  await expect(tl).toHaveAttribute('aria-label', label!);
+  await panel.getByRole('button', { name: 'Apply correction' }).click();
+  await expect(panel.getByTestId('perspective-applied')).toBeVisible();
+  await expect(panel.getByRole('status')).toHaveCount(0, { timeout: 60_000 });
+  // In the corrected picture the blue square is centred and square: the middle third both ways.
+  const blue = await page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>('canvas[aria-label="Colour regions"]')!;
+    const { data, width, height } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+    let x0 = width, x1 = 0, y0 = height, y1 = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (data[i + 3]! > 0 && data[i + 2]! > 150 && data[i]! < 100) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    }
+    return { l: x0 / width, r: (x1 + 1) / width, t: y0 / height, b: (y1 + 1) / height };
+  });
+  for (const [v, want] of [[blue.l, 1 / 3], [blue.r, 2 / 3], [blue.t, 1 / 3], [blue.b, 2 / 3]] as const) expect(Math.abs(v - want)).toBeLessThan(0.03);
+  // Rotating removes the correction (its corners belong to the old orientation).
+  await panel.getByRole('button', { name: 'Rotate 90°' }).click();
+  await expect(panel.getByTestId('perspective-applied')).toHaveCount(0);
+  const a11y = await new AxeBuilder({ page }).include('[data-testid="relief-panel"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+});

@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { contourDefaults, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { applyRelief, type ReliefArtwork, type ReliefPreview } from '@charm-studio/document';
+import { PerspectivePicker, type Quad } from './PerspectivePicker';
 import { SELECTED, useReliefView } from '../editor/reliefView';
 import { fondantGuideHtml, fondantSummary, paintFeatures, type MapMode } from '../editor/reliefMaps';
 import { docStore, kernel, toast, useApp } from '../state/app';
@@ -61,14 +62,17 @@ function ConvertPicture() {
   const [error, setError] = useState<string | null>(null);
   const [merge, setMerge] = useState<number[]>([]);
   const canvas = useRef<HTMLCanvasElement>(null);
+  // Perspective correction: corners in the oriented picture's pixels, applied before segmentation.
+  const [corners, setCorners] = useState<Quad | null>(null);
+  const [picking, setPicking] = useState<{ width: number; height: number; rgba: Uint8ClampedArray } | null>(null);
 
   useEffect(() => () => client.current?.dispose(), []);
   const run = async <T,>(f: () => Promise<T>) => {
     setBusy(true); setError(null);
     try { return await f(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); return null; } finally { setBusy(false); }
   };
-  const resegment = (t = turns, m = mirror) => run(async () => {
-    const s = await client.current!.segment(t, m, { ...defaultSegmentOptions(), colours, background });
+  const resegment = (t = turns, m = mirror, c = corners) => run(async () => {
+    const s = await client.current!.segment(t, m, { ...defaultSegmentOptions(), colours, background }, c);
     if (s) { setSeg(s); setMerge([]); setPlan(Object.fromEntries(s.palette.map((e) => [e.label, { role: 'primary' as LayerRole, name: '' }]))); }
   });
   useEffect(() => {
@@ -82,7 +86,7 @@ function ConvertPicture() {
     if (!file) return;
     client.current?.dispose();
     client.current = new ImagingClient();
-    setSeg(null); setTurns(0); setMirror(false);
+    setSeg(null); setTurns(0); setMirror(false); setCorners(null); setPicking(null);
     void run(async () => {
       const r = await client.current!.load(file);
       if (r) { setLoaded({ name: file.name, ...r }); await client.current!.segment(0, false, { ...defaultSegmentOptions(), colours, background }).then((s) => {
@@ -109,9 +113,15 @@ function ConvertPicture() {
       </label>
       {loaded && <p className="hint">{loaded.name}: {loaded.width} × {loaded.height} px</p>}
       {loaded && <div className="row">
-        <button type="button" disabled={busy} onClick={() => { const t = (turns + 1) % 4; setTurns(t); void resegment(t, mirror); }}>Rotate 90°</button>
-        <label><input type="checkbox" checked={mirror} disabled={busy} onChange={(e) => { setMirror(e.target.checked); void resegment(turns, e.target.checked); }} /> Mirror</label>
+        <button type="button" disabled={busy || !!picking} onClick={() => { const t = (turns + 1) % 4; setTurns(t); setCorners(null); void resegment(t, mirror, null); }}>Rotate 90°</button>
+        <label><input type="checkbox" checked={mirror} disabled={busy || !!picking} onChange={(e) => { setMirror(e.target.checked); setCorners(null); void resegment(turns, e.target.checked, null); }} /> Mirror</label>
+        {!picking && <button type="button" disabled={busy} onClick={() => run(async () => { const p = await client.current!.picture(turns, mirror); if (p) setPicking(p); })}>
+          {corners ? 'Adjust perspective…' : 'Correct perspective…'}</button>}
+        {corners && !picking && <button type="button" disabled={busy} onClick={() => { setCorners(null); void resegment(turns, mirror, null); }}>Remove correction</button>}
       </div>}
+      {corners && !picking && <p className="hint" data-testid="perspective-applied">Perspective corrected from four corners; rotating or mirroring removes the correction.</p>}
+      {picking && <PerspectivePicker picture={picking} initial={corners} onCancel={() => setPicking(null)}
+        onApply={(q) => { setCorners(q); setPicking(null); void resegment(turns, mirror, q); }} />}
       {loaded && <div className="row">
         <label>Colours <input type="number" min={1} max={32} value={colours} onChange={(e) => setColours(Math.max(1, Math.min(32, Number(e.target.value) || 1)))} style={{ width: 52 }} /></label>
         <label>Background <select value={background} onChange={(e) => setBackground(e.target.value as typeof background)}>

@@ -32,8 +32,12 @@ export class ImagingClient {
     return id === this.seq ? loaded : null;
   }
 
-  segment(quarterTurns: number, mirror: boolean, o: SegmentOptions): Promise<SegmentSummary | null> {
-    return this.latest(() => this.api.segment(quarterTurns, mirror, o));
+  segment(quarterTurns: number, mirror: boolean, o: SegmentOptions, corners: [number, number][] | null = null): Promise<SegmentSummary | null> {
+    return this.latest(() => this.api.segment(quarterTurns, mirror, o, corners));
+  }
+
+  picture(quarterTurns: number, mirror: boolean): Promise<{ width: number; height: number; rgba: Uint8ClampedArray } | null> {
+    return this.latest(() => this.api.picture(quarterTurns, mirror));
   }
 
   merge(from: number[], into: number): Promise<SegmentSummary | null> {

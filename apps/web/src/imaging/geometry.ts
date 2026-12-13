@@ -43,8 +43,8 @@ export function applyHomography(h: Homography, [x, y]: Vec2): Vec2 {
   return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w];
 }
 
-/** Signed area of a quad (shoelace); non-zero and convex is required for a sane warp. */
-function convex(q: readonly Vec2[]): boolean {
+/** True when the four corners, in order, form a proper (non-degenerate) convex quadrilateral. */
+export function convex(q: readonly Vec2[]): boolean {
   let sign = 0;
   for (let i = 0; i < 4; i++) {
     const a = q[i]!, b = q[(i + 1) % 4]!, c = q[(i + 2) % 4]!;
