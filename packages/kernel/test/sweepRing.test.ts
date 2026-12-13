@@ -35,3 +35,12 @@ test('dense contours keep every wall and nonlocal slit collisions still fail', (
   expect(sweepRing(circle,3,0.2)?.walls).toHaveLength(circle.length);
   expect(sweepRing([[0,0],[10,0],[10,10],[6,10],[6,3],[4,3],[4,10],[0,10]],3,1.2)).toBeNull();
 });
+
+test('a closing slit reports the original crown width and location', () => {
+  const events: {at:[number,number];width:number}[] = [];
+  const slit: Ring = [[0,0],[10,0],[10,10],[6,10],[6,3],[4,3],[4,10],[0,10]];
+  expect(sweepRing(slit,3,1.2,event => events.push(event))).toBeNull();
+  expect(events).toHaveLength(1);
+  expect(events[0]!.width).toBeCloseTo(2);
+  expect(events[0]!.at[0]).toBeCloseTo(5);
+});

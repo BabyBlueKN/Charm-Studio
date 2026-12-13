@@ -160,3 +160,25 @@ test('display triangles map to current contact IDs including exclusions and back
     expect(result.contacts[owner]!.geometryId).toBe(x < -7 ? 'relief/b' : 'relief/a');
   });
 });
+
+test('sharp notch reductions are local, measured, and require explicit review', () => {
+  const req = coupon();
+  const entity = req.artwork.entities[0]!;
+  req.artwork.entities = [entity];
+  const points: [number,number][] = [[0,0],[20,0],[20,12],[10.02,12],[10,9],[9.98,12],[0,12]];
+  entity.outer.segments = points.map((start,i)=>({id:'notch'+i,start}));
+  const original = structuredClone(req.artwork);
+  expect(!!reliefPreview(req).mesh).toBe(false);
+  const preview = reliefPreview({...req,reviewLocalDraft:true});
+  expect(preview.issues).toEqual([]);
+  expect(preview.volumeMm3).toBeGreaterThan(0);
+  expect(preview.draftReview?.some(r=>r.at[1]>=9 && r.actualDeg>0 && r.actualDeg<1)).toBe(true);
+  for (const change of preview.draftReview ?? []) {
+    expect(change.entityId).toBe(entity.id);
+    expect(change.actualDeg).toBeGreaterThan(0);
+    // The round fan on an unaffected corner is faceted. Its chord
+    // differs slightly from nominal even on an unclamped rectangle.
+    if (change.at[1] < 8) expect(change.actualDeg).toBeCloseTo(change.nominalDeg, 0);
+  }
+  expect(req.artwork).toEqual(original);
+});
