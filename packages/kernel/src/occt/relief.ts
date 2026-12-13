@@ -63,7 +63,16 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         }
       }
       if (d.clampedFraction || d.draftScale < 1 || !validateRegions([d.base]).valid)
-        return fail('Draft conflicts with the approved outline.', e.id);
+      {
+        const issue = fail('Draft conflicts with the approved outline.', e.id);
+        const unique = new Map<string, [number,number]>();
+        for (const [x,y] of d.limitedCorners ?? []) unique.set([x,y].join(','), [-x,y]);
+        if (unique.size) {
+          issue.issues[0]!.corners = [...unique.values()];
+          issue.issues[0]!.message += ' Check the marked corners or increase artwork size.';
+        }
+        return issue;
+      }
       // Reserve the full transfer volume until interior decoration and release can be verified.
       const reserved = t.transfer ? { outer: d.base.outer, holes: [] } : d.base;
       if (intersection(offset([reserved], reliefTargets.rootGapMm), roots).length)

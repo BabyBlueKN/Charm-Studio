@@ -176,7 +176,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
 
   return (
     <div className="relief-editor" onKeyDown={(e) => { if (e.key === 'Escape') setSel(emptySelection); }}>
-      <ReliefView tree={tree} draft={draft} selected={live.keys} onPick={click} />
+      <ReliefView corners={preview && preview !== 'pending' ? preview.issues.flatMap(i => i.corners ?? []) : []} tree={tree} draft={draft} selected={live.keys} onPick={click} />
       <p className="hint">{draft.entities.length} features · {live.keys.length} selected. Click, Shift-click for a range, Ctrl/⌘-click to add. Esc clears.</p>
       {ref && <div className="row wrap" aria-label="Select similar">
         <button type="button" onClick={() => setSel(selectSameColour(tree, ref))}>Same colour</button>
@@ -247,7 +247,7 @@ function useReliefPreview(draft: ReliefArtwork, pressMm: number): ReliefPreview 
 }
 
 /** Readable 2D view (Y up). Features are filled by treatment mode; excluded ones are dashed outlines. */
-function ReliefView({ tree, draft, selected, onPick }: { tree: ArtworkTreeNode; draft: ReliefArtwork; selected: readonly string[]; onPick: (k: string, e: MouseEvent) => void }) {
+function ReliefView({ corners, tree, draft, selected, onPick }: { corners: [number, number][]; tree: ArtworkTreeNode; draft: ReliefArtwork; selected: readonly string[]; onPick: (k: string, e: MouseEvent) => void }) {
   const modes = new Map(draft.treatments.map((t) => [t.id, t.mode]));
   const { min, max } = tree.bounds, pad = Math.max(1, (max[0] - min[0]) * 0.03);
   const path = (id: string) => {
@@ -264,6 +264,11 @@ function ReliefView({ tree, draft, selected, onPick }: { tree: ArtworkTreeNode; 
             stroke={on ? SELECTED : f.excluded ? '#8a94a6' : 'none'} strokeWidth={on ? 2.5 : 1} strokeDasharray={f.excluded ? '3 2' : undefined}
             style={{ cursor: 'pointer' }} onClick={(e) => onPick(f.key, e)}><title>{f.label}</title></path>;
         })}
+        {corners.length > 0 && <path data-testid="draft-conflicts" pointerEvents="none" stroke="#c42121" strokeWidth={2}
+          vectorEffect="non-scaling-stroke" fill="none" d={corners.map(([x,y]) => {
+            const r = pad / 3;
+            return `M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`;
+          }).join(' ')} />}
       </g>
     </svg>
     <ul className="relief-legend" aria-label="Legend">

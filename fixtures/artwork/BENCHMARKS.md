@@ -27,9 +27,8 @@ Fill holes, Merge, Exclude, Restore and treatment assignment. No application cod
 pictures. Run with `BENCH_SHOTS=<dir>` to save the resulting drafts; the current ones are in
 `docs/claude/images/`.
 
-Current status (2026-12-13, recorded by the test as a `kernel preview` annotation): both drafts are
-produced with the required treatment assignments, and the kernel pressing preview rejects both with
-"Draft conflicts with the approved outline" (review finding R2b in `docs/claude/REVIEW_RELIEF_ENGINE.md`).
-Once that is fixed, R1 (features inside another outline's opening are rejected as nested) is expected to
-block the buttons, bear face, eyes, nose and horns. No solid is built, so nothing here is geometrically
-or physically verified.
+## PR 9 regression scope
+
+Use both references for every image workflow change. Run the development Edge suite for the editor and cookie export plus the production suite for provider and MCP sizing. Keep the other synthetic and legacy regressions. The owner also supplied a PNG encoding of the goat. Set OWNER_GOAT_PNG to its absolute path for an alternate run of the development benchmarks. The two goat encodings have identical alpha in Edge and slightly different RGB values.
+
+Both conventional cookie sets reach approved-by-test STL download. Test acknowledgement does not constitute owner approval. Independent sections and volumes are recorded in docs/TEST_RESULTS.md. The relief editor tests separately verify treatment assignments and display the worker verdict. Both drafts still have local draft conflicts. Red circles mark the affected corners of the first failing entity. No transfer solid or physical qualification follows from an editor pass.

@@ -96,3 +96,7 @@ Review needed on PR 9. Verify the corrected frame, nested artwork, full-draft se
 - **Known break, not yet fixed:** `benchmarks.spec.ts` goat test compares against the first hollow treatment ID; since 4470501 each transfer colour has its own treatment, so the hoof assertions will fail. Fix: compare treatment mode instead of ID, and assign eyes/nose the hollow treatment whose fill colour is nearest the feature colour. The kernel verdict for both benchmarks has **not** been re-run on schema 14.
 - Checked after the merge: typecheck, lint, editor + imaging unit tests (27/27). Not re-run after the merge: full `npm test`, Playwright, build.
 - Next Claude-owned work: bind `preview.mesh.faceGeometry` to viewport selection, four-corner perspective UI, relief-height and Fondant Transfer maps, AI labelling of colour layers, a way to create a transfer treatment for a colour that had none (eyes, nose).
+
+### Codex follow-up to Claude d50a866
+
+Both owner fixtures are available and required for future image regressions. Goat checks use the nearest available transfer fill, including separate hoof and horn treatments. Exact eye and nose fill creation remains open. Both conventional imports export. The experimental preview still blocks both. See the new corners field of ReliefIssue in readable millimetres. First visible conflicts include the pocket edge on the jumpsuit and the eye region on the goat. Keep approval separate from editor test success. Review recovery of original openings, full-angle local transitions and the two real traces before promotion.

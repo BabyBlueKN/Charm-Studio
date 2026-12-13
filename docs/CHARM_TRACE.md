@@ -67,3 +67,7 @@ PR 9 R2b. A convex clockwise counter of up to 512 edges can lose short chamfers 
 4. Request an export. In **Review cookie design**, compare the impression to the intended readable artwork, check the working face and cutter, and verify dimensions. Use **Back to design** to correct problems. Review again after edits. Geometry-only files require separate slicer setup and verification.
 
 The experimental relief panel is a separate preview. Edits there do not change the parts exported from the scene.
+
+### Owner benchmarks on PR 9
+
+Use fixtures/artwork/BENCHMARKS.md for image regressions. The jumpsuit exposed a spacing repair that sealed a source opening. Identify missing original counters by overlap and smallest enclosing owner. Undo growth in those counters, union back the original islands, then retain the existing area and hole guards and rerun width analysis. Review thin walls and gaps before manufacture. The conventional stamp and cutter stay separate from relief drafts. The worker reports limited draft corners in readable coordinates. The editor draws them without altering the trace.

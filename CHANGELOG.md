@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased - owner reference images
+
+Accept WebP in regular cookie import. Preserve original counters lost during spacing repair. Test the jumpsuit and goat through import, review and STL download. Highlight draft conflicts in readable artwork coordinates without reducing draft.
+
+
 ## Unreleased - full draft through short counter edges
 
 Integrated the experimental offline colour editor and imaging worker. Use intersecting draft planes for short convex counter edges, display transfer capacity and contact, and map preview triangles to stable feature identities. Remains draft-only behind ?relief.
