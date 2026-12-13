@@ -4,6 +4,8 @@
 
 Bundle the R23.5 target, use the shared stamp size for shapes, retain component revisions and command overrides in schema 13 and geometry-only reports, and measure explicit trial transfer cavities in the worker. R24.0 remains pending.
 
+Added a worker sizing proposal for new artwork against the finished footprint or requested bore. Import dialog integration remains pending.
+
 ## 2026-12-12 — R23.5 parking through-holes and solid printing
 
 Replaced blind parking seats with through-holes. Retained 100% infill everywhere. Aligned cutter and handle layers and tuned backing widths and heights while retaining the final cutter and stamp precision schedules.
