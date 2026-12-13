@@ -1,5 +1,7 @@
 # Handle V6 · Upright printing study
 
+[Outer seat dimensions](seat-edge.png) · [Assembly section](seat-section.png) · [Bearing footprint](seat-ring.png). The intersection of the two CAD seating faces in seat_views.py confirms 14.58 mm² nominal area.
+
 **Review before slicing.** Place the PETG handle socket down. The conical PLA boss belongs to the unchanged stamp. This is a CAD proposal for the A1 0.4 mm process. Support-free manufacture and retention are unverified.
 
 ![Print and assembly views](upright.png)

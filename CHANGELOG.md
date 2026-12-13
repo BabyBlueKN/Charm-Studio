@@ -2,6 +2,8 @@
 
 ## 2026-12-13 — Pending V6 engineering study
 
+Added three dimensioned views of the upright V6 seat and checked the nominal bearing footprint.
+
 Added an upright conical handle variant with a sloped socket roof, beveled flange, inlet lead and thicker neck. Seat overlap and retention remain open.
 
 Compared bed contact for the conical handle upright and sideways.
