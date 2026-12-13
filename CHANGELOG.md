@@ -2,6 +2,8 @@
 
 ## 2026-12-13 — Pending V6 engineering study
 
+Added a circular tapered double-flat boss study with one diagonal entry and two opposed turns. Axial capture and hard stops modeled. Reverse retention and preload remain open.
+
 Added offline OCCT handle, slide alternative and coupon models with motion, tolerance and clearance checks. No manufacturing standard, application or saved project changes.
 
 Recorded the V6 coupon decision, dimensioned CAD views, mechanical limits, manufacturing risks and qualification sequence.
