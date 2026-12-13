@@ -2,6 +2,8 @@
 
 ## 2026-12-13 — Pending V6 engineering study
 
+Added an upright conical handle variant with a sloped socket roof, beveled flange, inlet lead and thicker neck. Seat overlap and retention remain open.
+
 Compared bed contact for the conical handle upright and sideways.
 
 Corrected the current preview to show the continuous reverse cone and matching socket. Earlier stepped models remain separate research variants.

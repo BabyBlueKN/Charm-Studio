@@ -67,11 +67,12 @@ def stamp(p):
 def grip(p):
     h,n,s,t,w = p.height,p.neck,p.shoulder,p.crown,p.hub
     c,d = p.controls
+    u,v = getattr(p,"upperStation",(1.725,7.5))
     f = (cq.Workplane("YZ",origin=(-w,0,p.plate)).moveTo(-w,0).lineTo(w,0)
          .bezier([c,d,(n,s)],includeCurrent=True)
-         .spline([(1.725,7.5),(2.185,12.5),(t,h-.5)], tangents=[(0,1),(0,1)],includeCurrent=True)
+         .spline([(u,v),(2.185,12.5),(t,h-.5)], tangents=[(0,1),(0,1)],includeCurrent=True)
          .radiusArc((t-.5,h),-.5).lineTo(-t+.5,h).radiusArc((-t,h-.5),-.5)
-         .spline([(-2.185,12.5),(-1.725,7.5),(-n,s)], tangents=[(0,-1),(0,-1)],includeCurrent=True)
+         .spline([(-2.185,12.5),(-u,v),(-n,s)], tangents=[(0,-1),(0,-1)],includeCurrent=True)
          .bezier([(-d[0],d[1]),(-c[0],c[1]),(-w,0)],includeCurrent=True)
          .close().extrude(2*w).val())
     return f.cut(cq.Solid.makeCylinder(p.hole/2,2*w,(0,-w,p.plate+h/2),(0,1,0)))

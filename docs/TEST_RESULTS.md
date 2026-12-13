@@ -2,6 +2,8 @@
 
 ## 2026-12-13 · Pending V6 research branch
 
+[Upright audit](research/v6/upright-audit.json) ran in 9.29 s. Solid, mesh, sampled insertion, rotation, lift interference, bore and section checks passed. A 3.60 bridge and 0.15 lead variant passed basic validity. A 10 mm bridge was rejected. The previous conical model passed its checks again. Self-review only. Actual perimeter overlap at the 0.35 step, printing, retention and strength remain unverified. No application changes or application suite run for this iteration.
+
 [Print orientation comparison](research/v6/cone-print.png) from cone_print.py measured 214.84 mm² nominal socket-down contact and no planar contact sideways. Section checks confirm 18.95 mm upright height, 9 mm maximum roof width and 1.55 mm flange step. No slicing or physical validation.
 
 [Cone audit](research/v6/cone-audit.json) from conical.py passed both solid checks, wide-axis sections at root, middle and top (5.6, 7.0, 8.4 mm), seven insertion heights and nine angular positions. A 0.05 mm axial lift caused interference at all four intended indices. No angular lock, physical or slicing verification. Self-review only.

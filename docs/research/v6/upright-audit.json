@@ -1,0 +1,17 @@
+{
+  "volume_mm3": 2372.0086,
+  "faces": 32,
+  "triangles": 8386,
+  "minimum_triangle_mm2": 7.56697378651349e-06,
+  "old_mm3": 2422.2415049232422,
+  "height_mm": 18.95,
+  "grip_neck_mm": 3.6,
+  "bed_mm2": 209.40017186272746,
+  "seat_mm2": 14.576989912656597,
+  "seat_step_mm": 0.35,
+  "skirt_from_vertical_deg": 43.38682152448365,
+  "terminal_bridge_mm": 3.2,
+  "roof_to_grip_mm": 1.373310635323663,
+  "roof_to_hole_mm": 3.950000000000001,
+  "seconds": 9.285194700001739
+}
