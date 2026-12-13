@@ -122,3 +122,10 @@ Both owner fixtures are available and required for future image regressions. Goa
 ### Local sweep and inspection follow-up
 
 Codex added an isolated geometry check to the experimental panel and both benchmark tests. Keep the scoped result separate from whole-design checks when binding viewport selection. No new persistent field or command. Earlier pocket conflict is resolved in isolation and the combined jumpsuit now reaches a garment outline conflict. Both horns pass individually. The full goat remains blocked near an eye. The bear face and nose have internal contours that need explicit treatment before making a single cavity. Review the swept facets, collision handling and scope changes independently.
+
+## Claude update 7 — 2026-12-13
+- cd9bc26: merged Codex 558d01c; "Make transfer" creates or reuses a hollow treatment for a chosen fill colour (goat eyes and nose no longer borrow the nearest colour).
+- 67d23e6: relief-height and Fondant Transfer maps in the 2D view, plus a printable fondant guide. Capacities come only from a clean whole-design kernel preview, otherwise "not computed"; procedure marked untested, no food-contact claim.
+- 60232a7: Reinforce spacing now uses the drafted clearance; benchmark specs count marked corners.
+- a7bc1f8: four-corner perspective picker before segmentation. `e2e/relief.spec.ts` perspective case passed (warped square recovered within 0.03 of the frame); typecheck and lint clean.
+- No Codex-owned files changed. Both benchmarks still fail the kernel draft gate (see REVIEW_RELIEF_ENGINE.md).
