@@ -23,8 +23,11 @@ export class ImagingClient {
 
   async load(file: File): Promise<{ width: number; height: number } | null> {
     if (file.size > contourDefaults.limits.maxImageBytes) throw new Error(`Images are limited to ${Math.round(contourDefaults.limits.maxImageBytes / 1e6)} MB.`);
+    const id = ++this.seq;
     const bytes = await file.arrayBuffer();
-    return this.latest(() => this.api.load(file.type, Comlink.transfer(bytes, [bytes])));
+    if (id !== this.seq) return null;
+    const loaded = await this.api.load(file.type, Comlink.transfer(bytes, [bytes]));
+    return id === this.seq ? loaded : null;
   }
 
   segment(quarterTurns: number, mirror: boolean, o: SegmentOptions): Promise<SegmentSummary | null> {
@@ -40,6 +43,7 @@ export class ImagingClient {
   }
 
   dispose(): void {
+    ++this.seq;
     this.worker.terminate();
   }
 }

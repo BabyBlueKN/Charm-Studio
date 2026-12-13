@@ -1,6 +1,6 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
 import { useState } from 'react';
-import { charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
+import { manufacturingProfile, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
 import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } from '@charm-studio/document';
 import { cutterProfile } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
@@ -73,6 +73,7 @@ function diffRows(before: object, after: object, prefix = ''): React.ReactNode {
 }
 
 export function StampSection({ n, result, locked }: { n: StampNode; result: NodeResult | undefined; locked: boolean }) {
+  const profile = useApp(state => state.project.manufacturing);
   const s = n.settings;
   const set = (patch: Partial<StampSettings>) => tryCommit(() => commands.setStampSettings(docStore, n.id, patch));
   const setRecess = (patch: Partial<StampSettings['recess']>) => set({ recess: { ...s.recess, ...patch } });
@@ -85,6 +86,9 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
     <>
       <BackingSection n={n} result={result} locked={locked} />
       <Section title="Stamp">
+        <p className="hint">Installed {manufacturingProfile.revision} · Project {profile?.revision ?? 'unrecorded'} · Part {s.standard}</p>
+        {n.artwork.sizing && <p className="hint">Original {n.artwork.sizing.basis} target {fmt(n.artwork.sizing.longestMm)} mm
+          {n.artwork.sizing.explicit ? ' (explicit)' : ' (default)'}</p>}
         <StandardSelector key={n.id} n={n} locked={locked} />
         <div className="segmented" role="radiogroup" aria-label="Stamp type">
           <button type="button" role="radio" aria-checked={!emboss} className={!emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-deboss" onClick={() => void set({ mode: 'deboss' })}>Debossing</button>

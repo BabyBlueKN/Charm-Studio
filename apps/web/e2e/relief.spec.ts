@@ -54,7 +54,8 @@ test('converts a picture offline, selects by colour, excludes and checks geometr
   // The kernel builds the mixed relief solid and reports nominal contact per feature.
   await expect(panel).toContainText(/Relief solid valid · volume \d+ mm³/, { timeout: 60_000 });
   await expect(panel.locator('.relief-contacts tbody tr')).toHaveCount(3);
-  await expect(panel.locator('.relief-contacts')).toContainText('2.00 mm'); // hollow rim 2 mm below the 4 mm crown at full travel
+  await expect(panel.locator('.relief-contacts')).toContainText('0.50 mm');
+  await expect(panel).toContainText('Overlap 0.50 mm');
 
   // Select one button in the tree, extend to every feature of its colour, exclude both.
   await panel.getByRole('tree').getByRole('button', { name: /button/ }).first().click();
@@ -77,15 +78,18 @@ test('converts a picture offline, selects by colour, excludes and checks geometr
   expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
 });
 
-// Current engine limits (docs/claude/REVIEW_RELIEF_ENGINE.md R1, R2b): the editor must surface them as
-// geometry issues on the right feature instead of a solid. Update these when the engine resolves them.
-for (const [scene, message] of [['overlap', /Overlapping or nested/], ['frame', /Draft conflicts/]] as const) {
-  test(`surfaces the engine's ${scene} limitation as a geometry issue`, async ({ page }) => {
-    await upload(page, scene);
-    await page.getByTestId('relief-convert').click();
-    await expect.poll(async () => (await relief(page))?.entities.length).toBe(scene === 'frame' ? 3 : 3);
-    const panel = page.getByTestId('relief-panel');
-    await expect(panel.getByRole('alert')).toContainText(message, { timeout: 60_000 });
-    await expect(panel.locator('.relief-contacts')).toHaveCount(0);
-  });
-}
+test('allows a traced frame with short counter corners at full draft', async ({ page }) => {
+  await upload(page, 'frame');
+  await page.getByTestId('relief-convert').click();
+  const panel = page.getByTestId('relief-panel');
+  await expect(panel).toContainText('Relief solid valid');
+  await expect(panel.locator('.relief-contacts tbody tr')).toHaveCount(3);
+});
+
+test('holds overlapping root material for review', async ({ page }) => {
+  await upload(page, 'overlap');
+  await page.getByTestId('relief-convert').click();
+  const panel = page.getByTestId('relief-panel');
+  await expect(panel.getByRole('alert')).toContainText(/clearance|Draft conflicts/);
+  await expect(panel.locator('.relief-contacts')).toHaveCount(0);
+});

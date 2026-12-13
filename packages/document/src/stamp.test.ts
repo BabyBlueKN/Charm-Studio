@@ -234,3 +234,47 @@ describe('readable region edits', () => {
     expect(() => commands.moveStampRegion(store, stampId, 0, 1, 1)).toThrow(/locked/i);
   });
 });
+
+it('pins effective part revisions and explicit settings through edits, history and reload', () => {
+  const s = new DocumentStore(createProject());
+  const { stampId, cutterId } = commands.addCookieSet(s, { name: 'A', artwork: art(),
+    stampSettings: { draftDeg: 5 }, cutterSettings: { heightMm: 19 } });
+  commands.setStampSettings(s, stampId, { detailMm: 3.25 });
+  s.undo();
+  expect(s.project.nodes[stampId]).toMatchObject({ overrideKeys: ['draftDeg'] });
+  s.redo();
+  const p = parseProject(serializeProject(s.project));
+  expect(p.manufacturing).toMatchObject({ revision: 'R23.5', profileVersion: 1 });
+  expect(p.nodes[stampId]).toMatchObject({ settings: { standard: 'R23.3-P1', detailMm: 3.25 },
+    overrideKeys: ['draftDeg','detailMm'] });
+  expect(p.nodes[cutterId!]).toMatchObject({ settings: { standard: 'R23.5', heightMm: 19 }, overrideKeys: ['heightMm'] });
+  const old = JSON.parse(serializeProject(p));
+  old.schemaVersion = old.project.schemaVersion = 12;
+  delete old.project.manufacturing;
+  const migrated = parseProject(JSON.stringify(old));
+  expect(migrated.manufacturing).toBeNull();
+  expect(migrated.nodes).toEqual(p.nodes);
+  p.manufacturing!.revision = 'R24.0';
+  expect(() => parseProject(serializeProject(p))).toThrow(/manufacturing/);
+});
+
+it('keeps explicitly selected draft on a mode change even at the old default', () => {
+  const s = new DocumentStore(createProject());
+  const { stampId } = commands.addCookieSet(s, { name: 'A', artwork: art(), stampSettings: { draftDeg: 5 } });
+  commands.setStampSettings(s, stampId, { mode: 'emboss' });
+  expect(s.project.nodes[stampId]).toMatchObject({ settings: { mode: 'emboss', draftDeg: 5, backingMm: 6.5 } });
+});
+
+it('migrates schema 13 without guessing intent and preserves explicit bore overrides', () => {
+  const s = new DocumentStore(createProject());
+  const sizing = { basis: 'bore', longestMm: 82, explicit: true } as const;
+  const { stampId } = commands.addCookieSet(s,{ name: 'Job', artwork: { ...art(), sizing } });
+  const p = parseProject(serializeProject(s.project));
+  expect(p.nodes[stampId]).toMatchObject({ artwork: { sizing } });
+  const old = JSON.parse(serializeProject(p));
+  old.schemaVersion = old.project.schemaVersion = 13;
+  delete old.project.nodes[stampId].artwork.sizing;
+  expect(parseProject(JSON.stringify(old)).nodes).toEqual(old.project.nodes);
+  old.project.nodes[stampId].artwork.sizing = { ...sizing, longestMm: -1 };
+  expect(() => parseProject(JSON.stringify(old))).toThrow();
+});

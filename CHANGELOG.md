@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased - full draft through short counter edges
+
+Integrated the experimental offline colour editor and imaging worker. Use intersecting draft planes for short convex counter edges, display transfer capacity and contact, and map preview triangles to stable feature identities. Remains draft-only behind ?relief.
+
+## Unreleased - design approval for cookie exports
+
+Review working-face and impression sections plus cutter dimensions before STL, STEP and 3MF export. Reject stale approvals and failed local mirror checks. Report reviewed spans alongside the geometry-only process targets.
+
+## Unreleased - paired import proposals
+
+Allow a paired local MCP client or configured assistant to propose size and extra outline for an imported image. Only a reviewed proposal updates the preview. The source artwork remains local.
+
+## Unreleased - measured image import
+
+Use the finished stamp footprint for default PNG, JPEG and SVG cookie jobs. Offer inside-bore and source sizing, repeat width checks at the final scale and record sizing intent in schema 14. Keep flat extrusions and dimensioned text independent.
+
+## Unreleased - nested relief review
+
+Integrate Claude's colour layers and selection model. Support artwork in open counters and explicit per-colour transfer fills. Keep transfer interiors reserved and pass backing thickness to the trial worker and height planner.
+
+## Unreleased - shared manufacturing profile and transfer preview
+
+Bundle the R23.5 target, use the shared stamp size for shapes, retain component revisions and command overrides in schema 13 and geometry-only reports, and measure explicit trial transfer cavities in the worker. R24.0 remains pending.
+
+Added a worker sizing proposal for new artwork against the finished footprint or requested bore. Import dialog integration remains pending.
+
 ## 2026-12-12 — R23.5 parking through-holes and solid printing
 
 Replaced blind parking seats with through-holes. Retained 100% infill everywhere. Aligned cutter and handle layers and tuned backing widths and heights while retaining the final cutter and stamp precision schedules.

@@ -3,6 +3,7 @@
  * user's saved printers and custom filaments, and turns catalog checks and plate geometry into
  * actions on the document.
  */
+import { reviewExport } from '../state/review';
 import { create } from 'zustand';
 import { newId } from '@charm-studio/core';
 import {
@@ -218,12 +219,13 @@ export function requiresGeometryOnly(p: Project) {
   return Object.values(p.nodes).some((n) => (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && n.settings.standard !== 'legacy');
 }
 
-async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>) {
+async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>, reviewed: Parameters<typeof geometryInWorker>[2]) {
   usePrinting.setState({ exporting: true, lastExport: null });
   try {
     const parts = printedParts(p, results);
     const meshes = await kernel.exportMeshes(p, parts.map((q) => q.id));
-    const bytes = await geometryInWorker(p, meshes.map((m) => [m.id, m]));
+    const bytes = await geometryInWorker(p, meshes.map((m) => [m.id, m]), reviewed);
+    if (docStore.project !== p) return;
     const file = safeFileName(p.name + '-GeometryOnly', '.zip');
     downloadBytes(bytes, file, 'application/zip');
     toast('Saved ' + file + '. Select native presets and verify placement before slicing.', 'success');
@@ -240,7 +242,9 @@ export async function exportBambu(): Promise<void> {
   const snap = await currentSnapshot('Bambu export');
   if (!snap) return;
   const { project: p, results } = snap;
-  if (requiresGeometryOnly(p)) return exportGeometry(p, results);
+  const reviewed = await reviewExport(p);
+  if (!reviewed || docStore.project !== p) return;
+  if (requiresGeometryOnly(p)) return exportGeometry(p, results, reviewed);
   const rep = exportReport(p, results, true, cat);
   if (!cat || !rep.ready || !rep.plan?.ok) {
     toast(`Bambu export: ${rep.issues.find((i) => i.severity === 'error')?.message ?? 'not ready'}`, 'error', 8000);
@@ -262,6 +266,7 @@ export async function exportBambu(): Promise<void> {
       toast(`Bambu export: ${r.issues.find((i) => i.severity === 'error')?.message ?? 'failed'}`, 'error', 8000);
       return;
     }
+    if (docStore.project !== p) return;
     const file = safeFileName(p.name, '.3mf');
     downloadBytes(r.bytes, file, 'model/3mf');
     usePrinting.setState({ lastExport: { file, summary: r.summary, issues: r.issues } });

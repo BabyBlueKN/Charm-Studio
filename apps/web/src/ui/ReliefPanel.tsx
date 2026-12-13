@@ -1,11 +1,12 @@
 /**
  * Relief artwork editor (experimental, hidden behind `?relief`). Converts a picture offline into a
- * schema 12 relief draft, selects artwork by entity, outline, colour, treatment, size, label or
+ * versioned relief draft, selects artwork by entity, outline, colour, treatment, size, label or
  * glyph, and edits treatments, exclusion and locks. Every edit goes through the shared revisioned
  * relief command; geometry feedback comes from the kernel's relief preview. The draft is not part
  * of the scene and is never exported, so nothing here changes a manufactured part.
  */
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { reliefTargets } from '@charm-studio/defaults';
 import { applyRelief, type ReliefArtwork, type ReliefPreview } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
@@ -80,12 +81,13 @@ function ConvertPicture() {
     });
   };
   const convert = () => run(async () => {
+    const base = { projectId: docStore.project.id, revision: docStore.revision };
     const layers: LayerPlan[] = Object.entries(plan).map(([label, p]) => ({ label: Number(label), role: p.role, ...(p.name.trim() ? { name: p.name.trim() } : {}) }));
     const r = await client.current!.convert(layers, { ...defaultConversionOptions(), longestMm: longest });
     if (!r) return;
     const errors = r.issues.filter((i) => i.severity === 'error');
     if (!r.artwork || errors.length) { setError(errors.map((i) => i.message).join(' ') || 'Nothing was converted.'); return; }
-    const reply = commitRelief(docStore, { projectId: docStore.project.id, revision: docStore.revision }, r.artwork);
+    const reply = commitRelief(docStore, base, r.artwork);
     if (reply.issues.length) setError(reply.issues.map((i) => i.message).join(' '));
     else toast(`Relief draft created: ${r.artwork.entities.length} features in ${Math.round(r.ms)} ms. Undo removes it.`, 'success');
   });
@@ -146,9 +148,13 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   const live = prune(tree, sel);
   const [treatment, setTreatment] = useState(draft.treatments[0]?.id ?? '');
   const [bridge, setBridge] = useState(0.6);
-  const tallest = Math.max(0, ...draft.treatments.map((t) => (t.mode === 'recessed' ? 0 : t.heightMm)));
-  const [press, setPress] = useState(tallest);
-  const preview = useReliefPreview(draft, Math.min(press, tallest));
+  const active = new Set(draft.entities.filter(e => !e.excluded).map(e => e.treatmentId));
+  const tallest = Math.max(0, ...draft.treatments.map(t => !active.has(t.id) || t.mode === 'recessed' ? 0 : t.heightMm));
+  const [requested, setPress] = useState<number>();
+  const press = requested === undefined
+    ? (tallest > reliefTargets.travelMm ? reliefTargets.travelMm : tallest / 2)
+    : Math.min(requested,tallest);
+  const preview = useReliefPreview(draft, press);
   const commands = selectionCommands(tree, live, false);
   const byId = useMemo(() => new Map(flatten(tree).map((n) => [n.key, n])), [tree]);
 
@@ -207,6 +213,10 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
           {preview.contacts.map((c) => <tr key={c.entityId} className={live.keys.includes(c.entityId) ? 'selected' : ''} onClick={(e) => click(c.entityId, e)}>
             <td>{byId.get(c.entityId)?.label ?? c.entityId}</td><td>{c.penetrationMm.toFixed(2)} mm</td></tr>)}
         </tbody></table>}
+        {preview.contacts.map(({ entityId, transfer }) => transfer && <p className="hint" key={entityId}>
+          {byId.get(entityId)?.label ?? entityId} · Capacity {transfer.capacityMm3.toFixed(2)} mm³ ·
+          Contact at {transfer.contactTravelMm.toFixed(2)} mm · {transfer.signedOverlapMm < 0 ? 'Gap' : 'Overlap'} {Math.abs(transfer.signedOverlapMm).toFixed(2)} mm
+        </p>)}
       </>}
       <button type="button" onClick={() => {
         if (!confirm('Remove the relief draft? Undo restores it.')) return;
@@ -219,6 +229,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
 
 /** Latest-wins relief preview from the kernel, rejected unless project and revision still match. */
 function useReliefPreview(draft: ReliefArtwork, pressMm: number): ReliefPreview | 'pending' | null {
+  const project = useApp(s => s.project);
   const [result, setResult] = useState<ReliefPreview | 'pending' | null>(null);
   useEffect(() => {
     let live = true;
@@ -231,7 +242,7 @@ function useReliefPreview(draft: ReliefArtwork, pressMm: number): ReliefPreview 
       }, (e: unknown) => { if (live) setResult({ projectId, revision, contacts: [], issues: [{ code: 'geometry', message: e instanceof Error ? e.message : String(e) }] }); });
     }, 250);
     return () => { live = false; clearTimeout(t); };
-  }, [draft, pressMm]);
+  }, [draft, pressMm, project]);
   return result;
 }
 
@@ -275,7 +286,7 @@ function TreeList({ tree, selected, onPick }: { tree: ArtworkTreeNode; selected:
       <div className={`tree-row${selected.includes(n.key) ? ' selected' : ''}`} style={{ paddingLeft: depth * 12 }}>
         {expandable ? <button type="button" className="link" aria-label={isOpen ? 'Collapse' : 'Expand'} onClick={() => setOpen((s) => { const t = new Set(s); if (t.has(n.key)) t.delete(n.key); else t.add(n.key); return t; })}>{isOpen ? '▾' : '▸'}</button> : <span style={{ width: 12, display: 'inline-block' }} />}
         <button type="button" className="link" data-entity={n.key} onClick={(e) => onPick(n.key, e)}>
-          {n.source?.colour && <span className="swatch" style={{ background: n.source.colour, width: 10, height: 10 }} />} {n.label}
+          {n.source?.colour && <span className="swatch" style={{ backgroundColor: n.source.colour, width: 10, height: 10 }} />} {n.label}
           {n.excluded ? ' · excluded' : ''}{n.locked ? ' · locked' : ''}{n.kind === 'feature' ? ` · ${n.areaMm2.toFixed(1)} mm²` : ''}
         </button>
       </div>

@@ -3,10 +3,10 @@ import { validateRelief, type ReliefArtwork } from '@charm-studio/document';
 import type { FeatureRegion } from './features';
 
 /** Physical Z boundaries for an accepted, backing-down preview. No printer or profile inference. */
-export function reliefRegions(artwork: ReliefArtwork): FeatureRegion[] {
+export function reliefRegions(artwork: ReliefArtwork, backing: number = stampDefaults.debossing.backingThicknessMm): FeatureRegion[] {
   if (validateRelief(artwork).length) throw new Error('Invalid relief artwork.');
   const treatments = new Map(artwork.treatments.map(t => [t.id,t]));
-  const backing = stampDefaults.debossing.backingThicknessMm;
+  if (!Number.isFinite(backing) || backing < charm.minimumBackingMm) throw new Error('Invalid backing thickness.');
   const transition = backing - printOptDefaults.backingTransitionMm;
   const boundaries = new Set<number>([0,transition,backing]);
   let firstFloor: number = backing;

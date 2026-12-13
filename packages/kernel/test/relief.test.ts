@@ -67,3 +67,96 @@ test('excluded entities remain editable but never enter the solid or contact lis
   req.artwork.entities.forEach(e => { e.excluded = true; });
   expect(reliefPreview(req).mesh).toBeUndefined();
 });
+
+test('explicit transfer uses actual drafted void and independent fill and travel', () => {
+  const r = coupon();
+  r.pressMm = 2.5;
+  expect(reliefPreview(r).contacts[1]?.transfer).toBeUndefined();
+  const t = r.artwork.treatments[1]!;
+  t.transfer = { floorMm: 0, colour: 'blue', fillThicknessMm: 2 };
+  const proof = reliefPreview(r);
+  expect(proof.issues).toEqual([]);
+  const fill = proof.contacts[1]!.transfer!;
+  expect(fill.contactTravelMm).toBe(2);
+  expect(fill.signedOverlapMm).toBe(0.5);
+  const side = 4 - 4 * Math.tan(5 * Math.PI / 180);
+  expect(fill.capacityMm3).toBeCloseTo(2 * (16 + 4 * side + side * side) / 3, 3);
+  t.transfer.fillThicknessMm = 1.25;
+  expect(reliefPreview(r).contacts[1]?.transfer?.signedOverlapMm).toBe(-0.25);
+  t.transfer.fillThicknessMm = 4.25;
+  expect(reliefPreview(r).issues[0]?.entityId).toBe('b');
+  t.transfer.fillThicknessMm = 2;
+  r.sheetThicknessMm = 2.5;
+  expect(reliefPreview(r).issues[0]?.message).toMatch(/sheet/);
+  t.mode = 'raised';
+  expect(reliefPreview(r).issues[0]?.code).toBe('invalid');
+});
+
+test('source provenance cannot alter mirrored CAD, transfer measurements or cutter clearance', () => {
+  const r = coupon();
+  r.cutter = { mode: 'regenerate' };
+  r.artwork.treatments[1]!.transfer = { floorMm: 0, colour: 'gold', fillThicknessMm: 1.8 };
+  const reference = reliefPreview(r);
+  expect(reference.issues).toEqual([]);
+  expect(reference.cutter?.bore.length).toBeGreaterThan(2);
+  for (const origin of ['trace','svg','text','shape','ai'] as const) {
+    for (const entity of r.artwork.entities) entity.source = { origin };
+    const proof = reliefPreview(r);
+    expect(proof.issues).toEqual([]);
+    expect(proof.contacts).toEqual(reference.contacts);
+    expect(proof.volumeMm3).toBeCloseTo(reference.volumeMm3!, 7);
+    expect(proof.cutter?.bore).toEqual(reference.cutter!.bore);
+    expect(proof.contacts[1]!.transfer!.opening.every(([x]) => x < 0)).toBe(true);
+  }
+});
+
+test('nested features share the immediate counter floor independent of order, with clearance and fill holds', () => {
+  const r = coupon();
+  r.backingMm = 5;
+  const [frame, button, centre] = r.artwork.entities;
+  const resize = (e: ReliefEntity, min: number, size: number) => {
+    e.outer.segments.forEach((s,i) => { s.start = [min + (i === 1 || i === 2 ? size : 0), min + (i >= 2 ? size : 0)]; });
+  };
+  resize(frame!,0,32);
+  resize(button!,5,22);
+  resize(centre!,10,12);
+  r.artwork.treatments[0]!.mode = 'hollow';
+  const first = reliefPreview(r);
+  expect(first.issues).toEqual([]);
+  expect(first.volumeMm3).toBeGreaterThan(32*32*5);
+  r.artwork.entities.reverse();
+  expect(reliefPreview(r).volumeMm3).toBeCloseTo(first.volumeMm3!, 6);
+  const t = r.artwork.treatments[1]!;
+  t.transfer = { floorMm: 0, fillThicknessMm: 2, colour: 'pink' };
+  expect(reliefPreview(r).issues[0]?.message).toMatch(/transfer volume/);
+  centre!.excluded = true;
+  expect(reliefPreview(r).contacts[0]?.transfer?.capacityMm3).toBeGreaterThan(0);
+  resize(button!,0.7,22);
+  expect(reliefPreview(r).issues[0]?.message).toMatch(/clearance/);
+});
+
+test('a short chamfer terminates above the counter floor at full positive draft', () => {
+  const req = coupon();
+  const entity = req.artwork.entities[0]!;
+  req.artwork.entities = [entity];
+  entity.holes = [{ id:'counter', segments:[[2,1],[2,3.9],[2.1,4],[5,4],[5,1]].map(([x,y],i) =>
+    ({id:'corner'+i, start:[x!,y!]})) }];
+  const result = reliefPreview(req);
+  expect(result.issues).toEqual([]);
+  expect(result.volumeMm3).toBeGreaterThan(0);
+});
+
+test('display triangles map to current contact IDs including exclusions and backing', () => {
+  const r = coupon();
+  r.artwork.entities[2]!.excluded = true;
+  const result = reliefPreview(r);
+  expect(result.issues).toEqual([]);
+  const { faceGeometry, indices, positions } = result.mesh!;
+  expect(faceGeometry.length).toBe(indices.length / 3);
+  expect(new Set(faceGeometry)).toEqual(new Set([0,1,0xffffffff]));
+  faceGeometry.forEach((owner,i) => {
+    if (owner === 0xffffffff) return;
+    const x = positions[indices[3*i]!*3]!;
+    expect(result.contacts[owner]!.geometryId).toBe(x < -7 ? 'relief/b' : 'relief/a');
+  });
+});

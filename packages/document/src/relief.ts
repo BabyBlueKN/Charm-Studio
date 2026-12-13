@@ -1,7 +1,15 @@
 import { stableStringify } from '@charm-studio/core';
 import type { DocumentStore } from './store';
 
+export interface TransferFill {
+  /** Current preview only supports a cavity down to the backing plane. */
+  floorMm: 0;
+  fillThicknessMm: number;
+  colour: string;
+}
+
 export interface Treatment {
+  transfer?: TransferFill;
   id: string;
   mode: 'raised' | 'recessed' | 'hollow';
   heightMm: number;
@@ -48,11 +56,17 @@ export type ReliefReply = ReliefRevision & { issues: ReliefIssue[] };
 export interface ReliefRequest extends ReliefRevision {
   artwork: ReliefArtwork;
   pressMm: number;
+  backingMm?: number;
+  sheetThicknessMm?: number;
   cutter?: { mode: 'regenerate' } | { mode: 'locked'; bore: [number,number][] };
 }
 export interface ReliefPreview extends ReliefReply {
-  mesh?: { positions: Float32Array; indices: Uint32Array };
-  contacts: { entityId: string; geometryId: string; penetrationMm: number }[];
+  /** Local display triangles map to contacts by index. 0xffffffff denotes backing. */
+  mesh?: { positions: Float32Array; indices: Uint32Array; faceGeometry: Uint32Array };
+  contacts: { entityId: string; geometryId: string; penetrationMm: number; transfer?: {
+    contactTravelMm: number; signedOverlapMm: number; capacityMm3: number;
+    opening: [number,number][]; floor: [number,number][];
+  } }[];
   volumeMm3?: number;
   cutter?: { bore: [number,number][]; mesh?: { positions: Float32Array; indices: Uint32Array } };
 }
@@ -67,6 +81,10 @@ export function validateRelief(raw: unknown): ReliefIssue[] {
   if (a?.version !== 1 || !Array.isArray(a.treatments) || !Array.isArray(a.entities)
       || !a.entities.length || a.entities.length > 1000 || a.treatments.length > 10000) return invalid;
   for (const t of a.treatments) {
+    const fill = t?.transfer;
+    if (fill !== undefined && (!fill || t.mode !== 'hollow' || fill.floorMm !== 0 ||
+        !finite(fill.fillThicknessMm) || fill.fillThicknessMm <= 0 ||
+        typeof fill.colour !== 'string' || !fill.colour.trim() || fill.colour.length > 64)) return invalid;
     if (!claim(t?.id) || !['raised','recessed','hollow'].includes(t.mode)
         || !finite(t.heightMm) || t.heightMm <= 0 || !finite(t.crownMm) || t.crownMm <= 0
         || !finite(t.draftDeg) || t.draftDeg <= 0 || t.draftDeg >= 90) return invalid;

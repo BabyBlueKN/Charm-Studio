@@ -13,6 +13,7 @@ test('preserves physical cavity floors, backing and each distinct crown height',
       outer: { id: 'c'+i, segments: [[0,0],[3,0],[0,3]].map((p,j) =>
         ({ id: 's'+i+j, start: [p[0]!+i*5,p[1]!] })) } })),
   };
+  expect(reliefRegions(artwork, 5).map(b => b.maxZ)).toEqual([3.75,4.8,5,7,7.35,9]);
   const bands = reliefRegions(artwork);
   expect(bands.map(b => b.maxZ)).toEqual([2.75,3.8,4,6,6.35,8]);
   expect(bands.map(b => b.minZ)).toEqual([0,...bands.slice(0,-1).map(b => b.maxZ)]);

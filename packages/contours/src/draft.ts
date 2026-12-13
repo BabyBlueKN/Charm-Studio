@@ -86,6 +86,8 @@ export type Facet = [number, number, number][];
 export interface DraftResult {
   /** Wall facets (top and bottom faces excluded). */
   walls: Facet[];
+  /** Hole walls follow the outer walls, in contour order. */
+  outerWallCount: number;
   /** The top face (the artwork), at z = H. */
   top: Region;
   /** The base outline at z = 0. */
@@ -472,6 +474,7 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     for (const { pts } of built) smoothFlare(pts, FLARE_SLOPE);
   }
   const walls: Facet[] = [];
+  let outerEnd = 0;
   const baseRings: Ring[] = [];
   let maxFlare = 0;
   built.forEach(({ pts, first }, li) => {
@@ -509,16 +512,20 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
       if (!q || q[0] !== p[0] || q[1] !== p[1]) base.push([p[0], p[1]]);
     }
     while (base.length > 1 && base[0]![0] === base[base.length - 1]![0] && base[0]![1] === base[base.length - 1]![1]) base.pop();
+    if (li === 0) outerEnd = walls.length;
     baseRings.push(base);
     for (const p of pts) maxFlare = Math.max(maxFlare, Math.min(sMax, p.sMax) * len(p.w));
   });
   // Facets may be degenerate (repeated points where the flare is 0): drop repeated points / slivers.
   // They were built "edge forward, then down", which faces into the material: reverse to face out.
   // Where the clamp acts, a quad's corners are no longer coplanar: split it into two triangles.
-  const clean = walls
+  const cleanWalls = (facets: Facet[]) => facets
     .map((f) => dedupe(f).reverse())
     .flatMap((f) => (f.length === 4 && !planar(f) ? [[f[0]!, f[1]!, f[2]!], [f[0]!, f[2]!, f[3]!]] : [f]))
     .filter((f) => f.length >= 3 && facetArea(f) > 1e-12);
+  const clean = cleanWalls(walls.slice(0,outerEnd));
+  const outerWallCount = clean.length;
+  for (const wall of cleanWalls(walls.slice(outerEnd))) clean.push(wall);
   // Mean share of the full flare actually used (1 = full draft and fillet everywhere).
   let used = 0, possible = 0;
   for (const { pts } of built)
@@ -528,7 +535,7 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
       possible += sMax * wl;
     }
   return {
-    walls: clean,
+    walls: clean, outerWallCount,
     top: region,
     base: { outer: baseRings[0]!, holes: baseRings.slice(1) },
     maxFlareMm: maxFlare,

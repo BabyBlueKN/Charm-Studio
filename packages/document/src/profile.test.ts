@@ -67,7 +67,7 @@ describe('outline (profile) nodes', () => {
     v1.project.schemaVersion = 1;
     const p = parseProject(JSON.stringify(v1));
     expect(p.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
-    expect({ ...p, schemaVersion: 1 }).toEqual({ ...s.project, schemaVersion: 1 });
+    expect({ ...p, schemaVersion: 1 }).toEqual({ ...s.project, schemaVersion: 1, manufacturing: null });
   });
 
   it('rejects hostile outline data in a project file', () => {

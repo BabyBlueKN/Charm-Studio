@@ -74,6 +74,8 @@ export interface ProfileNode extends NodeBase {
 
 /** A cookie stamp made from artwork (debossing or embossing), in print orientation. */
 export interface StampNode extends NodeBase {
+  /** Explicit command inputs. Values live in settings, including overrides equal to defaults. */
+  overrideKeys?: string[];
   kind: 'stamp';
   artwork: StampArtwork;
   settings: StampSettings;
@@ -81,6 +83,8 @@ export interface StampNode extends NodeBase {
 
 /** Silhouette cutter fitted around a stamp; its geometry follows that stamp's outline. */
 export interface CutterNode extends NodeBase {
+  /** Explicit command inputs. Values live in settings, including overrides equal to defaults. */
+  overrideKeys?: string[];
   kind: 'cutter';
   /** The stamp it fits. null (or a deleted stamp) leaves the cutter without geometry. */
   stampId: NodeId | null;
@@ -89,6 +93,8 @@ export interface CutterNode extends NodeBase {
 
 /** Detachable stamp handle: square mounting base and an editable knob body. */
 export interface HandleNode extends NodeBase {
+  /** Explicit command inputs. Values live in settings, including overrides equal to defaults. */
+  overrideKeys?: string[];
   kind: 'handle';
   settings: HandleSettings;
 }
@@ -147,6 +153,8 @@ export interface ProjectSettings {
 }
 
 export interface Project {
+  /** Null for migrated projects with unknown provenance. Each part pins its own settings.standard. */
+  manufacturing: { revision: string; sourceCommit: string; profileVersion: number } | null;
   relief?: import('./relief').ReliefArtwork;
   schemaVersion: number;
   id: string;

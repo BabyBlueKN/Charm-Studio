@@ -57,3 +57,12 @@ it('scopes a region proposal to one readable component and rejects stamp-level f
   draft.commit();
   expect(store.project.nodes[stampId]).toMatchObject({ artwork: { detail: [detail[0], rect(5, -2.25, 11, 1.75)] } });
 });
+
+it('bounds import proposals and rejects conflicting or untrusted targets', () => {
+  const request = (...changes: [string,number][]) => parseChanges('artwork', { changes: changes.map(([field,value]) => ({ field,value })) });
+  expect(request(['boreMm',79],['extraOutlineMm',0.125])).toEqual({boreMm:79, extraOutlineMm:0.125});
+  expect(() => request(['stampMm',72],['boreMm',80])).toThrow();
+  expect(() => request(['stampMm',-1])).toThrow();
+  expect(() => request(['extraOutlineMm',Infinity])).toThrow();
+  expect(() => request(['draftDeg',4])).toThrow();
+});

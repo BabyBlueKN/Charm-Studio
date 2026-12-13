@@ -4,7 +4,7 @@ import { validateProfile } from './profile';
 import { stampDefaults } from '@charm-studio/defaults';
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { validateRelief } from './relief';
-import { CURRENT_SCHEMA_VERSION } from './project';
+import { CURRENT_SCHEMA_VERSION, installedManufacturing } from './project';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
 import type { NodeId, PrimitiveKind, Project, SceneNode } from './types';
@@ -173,6 +173,9 @@ export const migrations: Record<number, Migration> = {
   9: (raw) => ({ ...raw, schemaVersion: 10 }),
   10: (raw) => ({ ...raw, schemaVersion: 11 }),
   11: (raw) => ({ ...raw, schemaVersion: 12 }),
+  12: (raw) => ({ ...raw, manufacturing: null, schemaVersion: 13 }),
+  // No inferred size intent on historical artwork.
+  13: (raw) => ({ ...raw, schemaVersion: 14 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -190,6 +193,11 @@ export function validateProject(raw: unknown): Project {
   if (raw.schemaVersion !== CURRENT_SCHEMA_VERSION) fail('unexpected schema version');
   if (!isStr(raw.id, 100) || !isStr(raw.name, 200)) fail('missing id or name');
   if (raw.units !== 'mm') fail('units must be mm');
+  const pin = raw.manufacturing;
+  const installed = installedManufacturing();
+  if (pin !== null && (!isObj(pin) || pin.revision !== installed.revision ||
+    pin.sourceCommit !== installed.sourceCommit || pin.profileVersion !== installed.profileVersion))
+    fail('unsupported manufacturing profile');
   if (!isObj(raw.nodes)) fail('nodes missing');
   if (!Array.isArray(raw.rootIds)) fail('rootIds missing');
   const nodes = raw.nodes as Record<string, unknown>;
@@ -286,6 +294,14 @@ export function validateProject(raw: unknown): Project {
     if (typeof f === 'string' && !slots.has(f)) fail(`node ${id} refers to a missing filament`);
   }
   if (!isStr(raw.createdAt, 64) || !isStr(raw.modifiedAt, 64)) fail('timestamps invalid');
+  for (const node of Object.values(nodes)) {
+    if (!isObj(node) || node.overrideKeys === undefined) continue;
+    const keys = node.overrideKeys;
+    const settings = node.settings;
+    if (!isObj(settings) || !Array.isArray(keys) || keys.length > Object.keys(settings).length ||
+      new Set(keys).size !== keys.length || !keys.every(k => typeof k === 'string' && Object.hasOwn(settings,k)))
+      fail('invalid manufacturing override keys');
+  }
   if (raw.relief !== undefined && validateRelief(raw.relief).length) fail('invalid relief artwork');
   return raw as unknown as Project;
 }

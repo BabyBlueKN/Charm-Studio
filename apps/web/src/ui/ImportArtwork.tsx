@@ -5,12 +5,13 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { contourDefaults, stampDefaults } from '@charm-studio/defaults';
-import { commands } from '@charm-studio/document';
+import { contourDefaults, stampDefaults, toleranceDefaults } from '@charm-studio/defaults';
+import { commands, defaultStampSettings } from '@charm-studio/document';
 import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { ImportAssistant } from '../ai/ImportAssistant';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
@@ -29,6 +30,9 @@ interface Settings {
   smoothing: number;
   noiseAreaMm2: number;
   keepAspect: boolean;
+  basis: 'stamp' | 'bore' | 'artwork';
+  sizeExplicit: boolean;
+  modeExplicit: boolean;
   longestMm: number;
   widthMm: number;
   heightMm: number;
@@ -53,6 +57,7 @@ function initialSettings(): Settings {
     smoothing: d.smoothing,
     noiseAreaMm2: d.noiseAreaMm2,
     keepAspect: true,
+    basis: 'stamp', sizeExplicit: false, modeExplicit: false,
     longestMm: d.targetLongestMm,
     widthMm: d.targetLongestMm,
     heightMm: d.targetLongestMm,
@@ -276,6 +281,10 @@ function ImportArtworkBody() {
   const [loaded, setLoaded] = useState<LoadedFile | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [s, setS] = useState<Settings>(initialSettings);
+  type Proof = Awaited<ReturnType<typeof kernel.sizeArtwork>>;
+  const [proof, setProof] = useState<Proof | null>(null);
+  const basis = s.create === 'outline' || !s.keepAspect ? 'artwork'
+    : s.basis === 'bore' && !s.withCutter ? 'stamp' : s.basis;
   const [result, setResult] = useState<ProcessResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -287,7 +296,12 @@ function ImportArtworkBody() {
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const close = () => useApp.setState({ importOpen: false });
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({
+    ...o, [k]: v,
+    sizeExplicit: o.sizeExplicit || k === 'longestMm' || k === 'basis',
+    modeExplicit: o.modeExplicit || k === 'create',
+    ...(k === 'withCutter' && !v && o.basis === 'bore' ? { basis: 'stamp' as const } : {}),
+  }));
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -295,6 +309,7 @@ function ImportArtworkBody() {
 
   const choose = async (f: File) => {
     setError(null);
+    setProof(null);
     setResult(null);
     setLoaded(null);
     setFile(f);
@@ -315,29 +330,52 @@ function ImportArtworkBody() {
   useEffect(() => {
     if (!loaded || !client) return;
     setBusy(true);
-    const timer = setTimeout(() => {
-      client
-        .process({ ...toOptions(s), edits }, {
-          minFeatureWidthMm: s.minFeatureWidthMm,
-          minGapMm: s.minGapMm,
-          autoThicken: s.autoThicken,
-          extraOutlineMm: s.extraOutlineMm,
-          stepMm: contourDefaults.thickenStepMm,
-        })
-        .then((r) => {
-          if (!r) return;
-          setResult(r);
-          setError(null);
-          setBusy(false);
-        })
-        .catch((e: unknown) => {
-          setResult(null);
-          setError(e instanceof Error ? e.message : String(e));
-          setBusy(false);
+    let current = true;
+    const projectId = docStore.project.id, revision = docStore.revision;
+    const process = async () => {
+      let longestMm = s.longestMm;
+      // Trace at the final physical scale so feature repair and gap analysis see the actual size.
+      for (let pass = 0; pass < 6 && current; pass++) {
+        const r = await client.process({ ...toOptions({ ...s, longestMm }), edits }, {
+          minFeatureWidthMm: s.minFeatureWidthMm, minGapMm: s.minGapMm,
+          autoThicken: s.autoThicken, extraOutlineMm: s.extraOutlineMm, stepMm: contourDefaults.thickenStepMm,
         });
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [client, loaded, s, edits]);
+        if (!r || !current) return;
+        let measured: Proof | null = null;
+        const detail = s.use === 'detail' ? r.detail : r.artwork.silhouette;
+        if (s.create !== 'outline' && basis !== 'artwork' && detail.length && r.artwork.silhouette.length) {
+          measured = await kernel.sizeArtwork({
+            projectId, revision, measureOnly: true, stampOnly: !s.withCutter,
+            ...(basis === 'bore' ? { boreMm: s.longestMm } : { stampMm: s.longestMm }),
+            stamp: defaultStampSettings(s.create),
+            artwork: { detail, silhouette: r.artwork.silhouette, source: null, text: null },
+          });
+          if (!current) return;
+          const delta = s.longestMm - (basis === 'bore' ? measured.insideMm! : measured.stampMm);
+          if (Math.abs(delta) > toleranceDefaults.criticalLinearMm) {
+            longestMm += delta;
+            if (longestMm <= 0) break;
+            continue;
+          }
+          r.issues.push(...measured.issues);
+        }
+        setProof(measured);
+        setResult(r);
+        setError(null);
+        setBusy(false);
+        return;
+      }
+      throw new Error('Unable to match the requested size with the current artwork and hardware. Review the target.');
+    };
+    const timer = setTimeout(() => void process().catch((e: unknown) => {
+      if (!current) return;
+      setResult(null);
+      setProof(null);
+      setError(e instanceof Error ? e.message : String(e));
+      setBusy(false);
+    }), 200);
+    return () => { current = false; clearTimeout(timer); };
+  }, [client, loaded, s, edits, basis]);
 
   // The original picture, for drawing faintly behind the outline while editing areas.
   const isPng = loaded?.kind === 'png';
@@ -375,12 +413,22 @@ function ImportArtworkBody() {
   })();
 
   const add = async () => {
-    if (!result || !file || !regions.length) return;
+    if (!result || !file || !regions.length || busy || blocking) return;
+    if (proof && (proof.projectId !== docStore.project.id || proof.revision !== docStore.revision)) {
+      setS({ ...s });
+      toast('Project changed. Review the refreshed size.', 'error');
+      return;
+    }
     try {
       const name = file.name.replace(/\.[^.]+$/, '') || 'Artwork';
       const source = { kind: loaded!.kind, fileName: file.name.slice(0, 260) };
       if (s.create !== 'outline') {
-        const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, handle: s.withHandle, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
+        const ids = commands.addCookieSet(docStore, {
+          name, ...(s.modeExplicit || s.create !== 'deboss' ? { mode: s.create } : {}),
+          cutter: s.withCutter, handle: s.withHandle,
+          artwork: { detail: regions, silhouette: result.artwork.silhouette, source,
+            ...(s.keepAspect ? { sizing: { basis, longestMm: s.longestMm, explicit: s.sizeExplicit } } : {}) },
+        });
         close();
         A.setSelection([ids.stampId]);
         await kernel.whenIdle();
@@ -509,6 +557,11 @@ function ImportArtworkBody() {
               )}
               {result && (
                 <>
+                  {proof && !busy && <p className="readout" data-testid="import-size-proof">
+                    Stamp {fmt(proof.stampMm)} mm
+                    {proof.insideMm !== null && proof.outerMm !== null &&
+                      <> · Inside bore {fmt(proof.insideMm)} mm · Outer cutter {fmt(proof.outerMm)} mm</>}
+                  </p>}
                   <p className="readout" data-testid="import-summary">
                     {fmt(finalSize[0]!)} × {fmt(finalSize[1]!)} mm · {regions.length} region{regions.length === 1 ? '' : 's'}
                     {s.use === 'detail' && ` · narrowest ${result.minWidthMm != null ? `${fmt(result.minWidthMm)} mm` : '—'}`}
@@ -532,7 +585,7 @@ function ImportArtworkBody() {
                         <div key={k} className="alt">
                           <span>{a.message}</span>
                           {a.code === 'enlarge' && a.longestMm != null && (
-                            <button type="button" className="btn" onClick={() => setS((o) => ({ ...o, keepAspect: true, longestMm: Math.ceil(a.longestMm! * 10) / 10 }))}>
+                            <button type="button" className="btn" onClick={() => setS((o) => ({ ...o, keepAspect: true, basis: 'artwork', sizeExplicit: true, longestMm: Math.ceil(a.longestMm! * 10) / 10 }))}>
                               Use {fmt(Math.ceil(a.longestMm * 10) / 10)} mm
                             </button>
                           )}
@@ -579,6 +632,14 @@ function ImportArtworkBody() {
               </fieldset>
               <fieldset className="section">
                 <legend>Size</legend>
+                {s.create !== 'outline' && s.keepAspect && <label className="field">
+                  <span className="field-label">Measure</span>
+                  <select data-testid="import-basis" value={basis} onChange={e => set('basis', e.target.value as Settings['basis'])}>
+                    <option value="stamp">Finished stamp</option>
+                    {s.withCutter && <option value="bore">Inside cutter bore</option>}
+                    <option value="artwork">Source artwork</option>
+                  </select>
+                </label>}
                 <label className="check">
                   <input type="checkbox" checked={s.keepAspect} onChange={(e) => set('keepAspect', e.target.checked)} data-testid="import-keep-aspect" /> Keep proportions
                 </label>
@@ -591,6 +652,14 @@ function ImportArtworkBody() {
                   </div>
                 )}
               </fieldset>
+              {proof && proof.insideMm !== null && !busy && s.create !== 'outline' && s.use === 'detail' &&
+                <ImportAssistant mode={s.create} stampMm={proof.stampMm} boreMm={proof.insideMm}
+                  extraOutlineMm={s.extraOutlineMm} preview={patch => {
+                    const length = patch.boreMm ?? patch.stampMm;
+                    setS(o => ({ ...o, extraOutlineMm: patch.extraOutlineMm ?? o.extraOutlineMm,
+                      ...(length !== undefined ? { longestMm: length, sizeExplicit: true,
+                        basis: patch.boreMm !== undefined ? 'bore' as const : 'stamp' as const } : {}) }));
+                  }} />}
               {isPng && (
                 <fieldset className="section">
                   <legend>Image</legend>
