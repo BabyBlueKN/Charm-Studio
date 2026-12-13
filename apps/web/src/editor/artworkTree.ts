@@ -336,8 +336,11 @@ export function selectionCommands(tree: ArtworkTreeNode, sel: ArtworkSelection, 
   const locked = nodes.some((n) => n.locked) ? 'Locked artwork cannot be edited; unlock it first' : undefined;
   const wholeOnly = nodes.every((n) => n.kind === 'feature') ? undefined : 'Select whole features';
   const anyExcluded = nodes.some((n) => n.excluded), allExcluded = nodes.every((n) => n.excluded);
+  // The relief preview rejects mixed segment treatments (kernel reliefPreview 'unsupported'), so a
+  // segment or outline override would not reach geometry yet: keep it off until the engine builds it.
+  const partial = nodes.some((n) => n.kind !== 'feature') ? 'Per-outline and per-segment treatments are not built by the geometry engine yet' : undefined;
   return [
-    cmd('assignTreatment', 'Assign treatment', locked),
+    cmd('assignTreatment', 'Assign treatment', locked ?? partial),
     cmd('exclude', 'Exclude', locked ?? wholeOnly ?? (allExcluded ? 'Already excluded' : undefined)),
     cmd('restore', 'Restore', locked ?? wholeOnly ?? (anyExcluded ? undefined : 'Nothing excluded in the selection')),
     cmd('lock', 'Lock', wholeOnly ?? (nodes.every((n) => n.locked) ? 'Already locked' : undefined)),

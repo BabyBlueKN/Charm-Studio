@@ -144,6 +144,8 @@ describe('relief tree (schema 12 contract)', () => {
     expect(cmds.find((c) => c.id === 'assignTreatment')!.enabled).toBe(false);
     expect(cmds.find((c) => c.id === 'unlock')!.enabled).toBe(true);
     expect(cmds.some((c) => c.id === 'moveStampRegion')).toBe(false); // relief features have no regionIndex
+    const seg = selectionCommands(tree, selectOnly('bo1'), false).find((c) => c.id === 'assignTreatment')!;
+    expect(seg).toMatchObject({ enabled: false, reason: expect.stringMatching(/not built/) });
     const store = new DocumentStore(createProject());
     expect(commitRelief(store, { projectId: store.project.id, revision: 0 }, art).issues).toEqual([]);
     const r = store.revision;
