@@ -187,7 +187,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
       </div>}
       {live.keys.length > 0 && <div className="row wrap" aria-label="Edit selection">
         <select aria-label="Treatment" value={treatment} onChange={(e) => setTreatment(e.target.value)}>
-          {draft.treatments.map((t) => <option key={t.id} value={t.id}>{t.mode} {t.heightMm} mm, {t.draftDeg}°{t.mode === 'hollow' ? `, rim ${t.crownMm} mm` : ''}</option>)}
+          {draft.treatments.map((t) => <option key={t.id} value={t.id}>{t.mode} {t.heightMm} mm, {t.draftDeg}°{t.mode === 'hollow' ? `, rim ${t.crownMm} mm` : ''}{t.transfer ? `, fill ${t.transfer.colour}` : ''}</option>)}
         </select>
         {btn('assignTreatment', 'Apply', () => edit(() => assignTreatment(draft, live.keys, treatment), 'Treatment applied'))}
         {btn('exclude', 'Exclude', () => edit(() => setExcluded(draft, live.keys, true), 'Excluded'))}

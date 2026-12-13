@@ -32,5 +32,8 @@ Fixes R1, R2b (traced counters rejected) and R2–R7 in the engine review; per-t
 ## Known limitations
 The editor is visible only with `?relief` and is labelled experimental and draft-only. Segmentation runs in the imaging worker; its timing is shown in the panel but has not been benchmarked on large pictures. No perspective-corner UI yet (the function exists and is tested). The treatment picker does not yet follow the selection's current treatment. Colour segmentation is flat-colour oriented: photographs with shading will need the AI-assisted labelling path or manual merging. Segment/outline-level treatment commands are disabled until the engine builds mixed walls.
 
+## Handoff state (2026-12-13, paused)
+Branch head includes the merge of `codex/multilevel-engine` cb7d7c0 (schema 14). See the "Claude update 4" entry in `docs/RELIEF_HANDOFF.md` for the known goat benchmark test break after the merge and the checks not yet re-run.
+
 ## Integration readiness
 `apps/web/src/editor` and `apps/web/src/imaging` are app-only and ready for Codex review/integration. Next: four-corner perspective UI, visualisation of the preview mesh in the 3D viewport (needs R6), relief-height and transfer maps, AI labelling of colour layers through the existing paired provider path.
