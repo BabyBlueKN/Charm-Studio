@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { contourDefaults, stampDefaults } from '@charm-studio/defaults';
+import { contourDefaults, stampDefaults, twistLock } from '@charm-studio/defaults';
 import { commands } from '@charm-studio/document';
 import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
@@ -573,7 +573,7 @@ function ImportArtworkBody() {
                 {s.create !== 'outline' && (
                   <>
                     <label className="check"><input type="checkbox" checked={s.withCutter} onChange={(e) => set('withCutter', e.target.checked)} data-testid="import-with-cutter" /> Include cutter</label>
-                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle · V6 TwistLock (geometry only, print on hold)</label>
+                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle · {twistLock.revision} TwistLock (geometry only, print on hold)</label>
                   </>
                 )}
               </fieldset>

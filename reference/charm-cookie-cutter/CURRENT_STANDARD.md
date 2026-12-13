@@ -1,8 +1,9 @@
 # Current Charm cookie-cutter manufacturing standard
 
-**R23.5 with Handle V6.0 TwistLock and the flat DuoLock lip** is the current design standard for new matched sets. The V6 supplement takes precedence for the handle, seat, backing and orientation. Geometry only. Independent review and print qualification remain open.
+**R23.5 with Handle V6.1 TwistLock and the flat DuoLock lip** is the current design standard for new matched sets. The V6.1 supplement takes precedence for the handle, seat, backing and orientation. Geometry only. **Hold printing:** the coupon fit tests and owner print approval remain open.
 
-- [V6.0 handle and seat supplement](V6.0/STANDARD.md)
+- [V6.1 handle and seat supplement](V6.1/STANDARD.md): current for new sets. It redesigns V6.0 after the [independent review](../../docs/review/v6-twistlock/REVIEW.md).
+- [V6.0 handle and seat supplement](V6.0/STANDARD.md): superseded for new sets. Saved V6.0 projects keep and rebuild their V6.0 parts. V6.0 and V6.1 parts do not interchange.
 
 - [R23.5 manufacturing instructions](R23.5/STANDARD.md)
 - [P1 printer-profile and 3MF release gates](R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md)

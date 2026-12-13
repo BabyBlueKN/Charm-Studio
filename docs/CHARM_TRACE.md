@@ -1,8 +1,17 @@
 # Charm assignment delivery order and traceability
 
+## V6.1 redesign integration · 13 December 2026
+
+[Active supplement](../reference/charm-cookie-cutter/V6.1/STANDARD.md) and [design note](research/v6/CLICK61.md).
+- **New sets.** Cookie Studio, artwork and text matched sets select V6.1 and the R23.5 cutter. Saved V6.0 projects keep 'V6.0' and rebuild the unchanged V6.0 B-reps. Schema 11 to 12 preserves nodes. A V6.0-era app refuses a V6.1 file as newer instead of misreading it.
+- **Code.** The defaults expose both revisions (`twistLock`, `twistLock60`, `isTwistLock`, `twistLockSpec`). The kernel selects compiled parts by revision (`v6Parts.json` unchanged, `v61Parts.json` new).
+- **Backing.** V6.1 grows an automatic or fitted backing for its Ø34 clear area, so thin and text artwork keep the handle. The cutter follows the grown backing. V6.0 behaviour is unchanged.
+- **Inspector and print planning.** They show the revision and the fixed V6.1 dimensions.
+- **Release status.** Geometry-only release remains in effect. Bambu Studio slicing, coupon tests, physical qualification and owner print approval remain open.
+
 ## V6.0 geometry integration · 13 December 2026
 
-[Active supplement](../reference/charm-cookie-cutter/V6.0/STANDARD.md). Cookie Studio, artwork and text use addCookieSet. New matched sets select V6.0 and the R23.5 cutter. Explicit older revisions and workflows without a handle retain their previous defaults. Schema 10 to 11 preserves existing nodes. The inspector shows fixed geometry. The OCCT worker places and cuts the circular recess and exports the upright handle from compiled B-reps. Print planning distinguishes the upright base. Geometry-only release remains in effect. Independent review, P1 slicing and physical tests remain open.
+[Superseded for new sets by V6.1](../reference/charm-cookie-cutter/V6.0/STANDARD.md). Cookie Studio, artwork and text use addCookieSet. New matched sets select V6.0 and the R23.5 cutter. Explicit older revisions and workflows without a handle retain their previous defaults. Schema 10 to 11 preserves existing nodes. The inspector shows fixed geometry. The OCCT worker places and cuts the circular recess and exports the upright handle from compiled B-reps. Print planning distinguishes the upright base. Geometry-only release remains in effect. Independent review, P1 slicing and physical tests remain open.
 
 The following study notes describe earlier milestones.
 

@@ -3,9 +3,9 @@
  * the UI shows. Geometry comes from @charm-studio/contours (2D/3D face construction) and is turned into
  * OCCT solids here.
  */
-import parts from './v6Parts.json';
+import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
-import { twistLock, charm } from '@charm-studio/defaults';
+import { isTwistLock, twistLock, twistLockSpec, charm, type TwistLockRevision } from '@charm-studio/defaults';
 import { placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
 import { buildPolySolid } from './faceted';
@@ -41,7 +41,7 @@ export function stampParams(s: StampSettings): StampParams {
     mirror: s.mirror,
     minFaceWallMm: s.minFaceWallMm,
     minRemainingMm: s.minRemainingMm,
-    recess: s.recess.enabled && s.standard !== twistLock.revision
+    recess: s.recess.enabled && !isTwistLock(s.standard)
       ? {
           widthMm: s.recess.widthMm,
           lengthMm: s.recess.lengthMm,
@@ -53,8 +53,15 @@ export function stampParams(s: StampSettings): StampParams {
         }
       : null,
     recessPose: s.recess.manual ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
+    // V6.1 grows the backing for its Ø30 mount like the R23.5 recess. V6.0 is left as released.
+    mount: s.recess.enabled && s.standard === twistLock.revision ? twistLockMount(s) : null,
     backingShape: s.backing.shape === 'auto' ? null : { ...s.backing, custom: s.backing.custom },
   };
+}
+
+function twistLockMount(s: StampSettings) {
+  const t = twistLockSpec(s.standard as TwistLockRevision);
+  return { circular: true, widthMm: t.diameter, lengthMm: t.diameter, depthMm: t.depth, marginMm: s.recess.marginMm };
 }
 
 const solidOf = (faceSets: { faces: Parameters<typeof buildPolySolid>[0] }[]): Shape3D => {
@@ -97,19 +104,19 @@ export function buildStampNode(n: StampNode): NodeBuild {
     const ring = recessRing(r.recess, n.settings.recess.widthMm, n.settings.recess.lengthMm);
     info.recessWidthMm = Math.hypot(ring[1]![0] - ring[0]![0], ring[1]![1] - ring[0]![1]);
   }
-  if (n.settings.standard === twistLock.revision && n.settings.recess.enabled) {
+  if (isTwistLock(n.settings.standard) && n.settings.recess.enabled) {
+    const t = twistLockSpec(n.settings.standard);
     const backing = stampBacking(n.artwork.detail, n.artwork.silhouette, p);
-    const spec = { circular: true, widthMm: twistLock.diameter, lengthMm: twistLock.diameter,
-      depthMm: twistLock.depth, marginMm: n.settings.recess.marginMm };
+    const spec = twistLockMount(n.settings);
     const pose = p.recessPose ?? placeRecess(backing, backing, spec);
-    const remaining = p.backingMm - twistLock.depth - (p.mode === 'emboss' ? p.detailMm : 0);
+    const remaining = p.backingMm - t.depth - (p.mode === 'emboss' ? p.detailMm : 0);
     if (!pose || !recessFits(backing, pose, spec) || remaining < n.settings.minRemainingMm) {
       throw new BuildIssuesError([{ severity: 'error', code: 'v6-fit',
         message: 'V6 needs clear backing for both orientations and sufficient thickness. Move or disable the recess, or increase backing.' }], info);
     }
     const [x,y] = pose.center;
-    Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: twistLock.opening, minRemainingMm: remaining });
-    const tool = (deserializeShape(parts.tool) as Shape3D).rotate(pose.angleDeg).translate([x,y,0]);
+    Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: t.opening, minRemainingMm: remaining });
+    const tool = (deserializeShape(twistLockParts(t.revision).tool) as Shape3D).rotate(pose.angleDeg).translate([x,y,0]);
     return { shape: solidOf(r.solids).cut(tool), issues: r.issues, info };
   }
   return { makeShape: () => solidOf(r.solids), faces: r.solids.flatMap((x) => x.faces), issues: r.issues, info };

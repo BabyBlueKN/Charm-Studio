@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-13 — V6.1 TwistLock
+
+New matched sets use V6.1, the redesign recommended by the independent V6.0 review:
+- 0.54 floor clearance with the seat on a print-layer boundary;
+- softer, rounded 21.8 × 1.40 leaves;
+- deeper blended dimples and rounded followers;
+- a wider 0.20 land.
+
+V6.1 backings grow to hold the Ø34 mount, so text and thin artwork keep the handle. Saved V6.0 projects keep and rebuild their V6.0 parts. Schema 12. Geometry only; printing stays on hold for coupon tests.
+
 ## 2026-12-13 — V6.0 TwistLock
 
 New matched sets use the upright handle, flush circular seat and reversible detent. Schema 11 preserves older attachments. Inspectors show fixed dimensions and the print hold.

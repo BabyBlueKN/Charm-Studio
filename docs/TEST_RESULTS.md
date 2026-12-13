@@ -1,5 +1,34 @@
 # Test results
 
+## 2026-12-13 · V6.1 TwistLock redesign
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 463 of 464 tests in 46 files in 111 s.
+- The one failure is persistence `duplicated tab … seeded from the original`. It fails identically on the unchanged base commit in this container, so it is unrelated to V6.1.
+
+**New and updated tests.**
+- V6.1 and V6.0 sets each build their reviewed upright handle and circular mount after a save and reload. Handle 4256.93 mm³ for V6.1 and 4417.832 mm³ for V6.0; 35 mm coupon 3332.358 and 3332.831 mm³.
+- Each revision keeps its own fixed dimensions.
+- A thin strip builds under V6.1 by growing the backing to the Ø34 clear area, and the cutter follows it. V6.0 still refuses it unchanged.
+- The default "Bánh quy" text set builds with V6.1 on the automatic and pill backings.
+- Print planning reports a 5.66 V6.1 base and keeps 5.98 for V6.0.
+
+**Export validation.** The fixture generator and Python validator ran: 45 passed, 0 failed, 40 STEP checks not run because FreeCAD is unavailable. The V6.1 and V6.0 STL handles and stamps are watertight single bodies. CadQuery reopened all four STEP exports as valid single solids:
+- V6.1 handle 30.00 × 30.00 × 20.66 mm, 4256.929 mm³. This is identical to the CadQuery generator, so the app exports the audited solid.
+- V6.0 handle unchanged at 29.92 × 29.92 × 20.98 mm.
+
+**CAD.** The [V6.1 audit](research/v6/click61-audit.json) passed. The exact filleted boss deviates 0.0008 mm (mean) from the design sections. The [exact interference sweep](research/v6/click61-sweep.json) agrees with the contact model within 0.021 mm.
+
+**Stand-in slicing.** PrusaSlicer with the review's PETG 0.20/0.16 and PLA 0.24 settings, supports off:
+- the seat prints at 1.96 as designed;
+- leaf-to-wall gap 0.656, pad tip r 3.94, dimples about 0.17–0.19 deep;
+- every overhang is anchored.
+
+A first pass found the 1.90 seat printing at 1.96. The insert was moved onto the layer boundary before release.
+
+**Not run.** Bambu Studio slicing, browser suite, 3MF printer validation, physical coupons, torque, pull, cycle and creep tests. Keep printing on hold.
+
 ## 2026-12-13 · V6.0 matched sets
 
 Typecheck, lint and production build passed. Vitest passed 460 tests in 46 files in 91.42 s. Coverage includes the new-set evaluator, serialization, fixed seat, misplaced receiver, deboss and engraved web, upright planning, and preservation of earlier settings. Narrow text fixtures still exercise the earlier socket explicitly. A V6 set with insufficient footprint requires a backing change or omission of the mount.
