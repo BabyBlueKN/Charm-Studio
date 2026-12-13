@@ -497,3 +497,6 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .relief-contacts { width: 100%; border-collapse: collapse; margin: 4px 0; }
 .relief-contacts td, .relief-contacts th { text-align: left; padding: 2px 4px; border-bottom: 1px solid var(--border); cursor: pointer; }
 .relief-panel .panel-subtitle { font-size: 12px; margin: 10px 0 2px; }
+.relief-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0 6px; padding: 0; color: var(--text-2); }
+.relief-legend li { display: flex; align-items: center; gap: 4px; }
+.relief-legend .swatch { width: 12px; height: 12px; box-sizing: border-box; }

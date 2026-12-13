@@ -1,7 +1,7 @@
 /** Artwork tree and selection model: legacy ordinal stamps and the schema 12 relief draft. */
 import { describe, expect, it } from 'vitest';
-import { createProject, defaultStampSettings, DocumentStore, type ProfileRegion, type ReliefArtwork as Art, type StampNode } from '@charm-studio/document';
-import { assignTreatment, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, toggle } from './artworkTree';
+import { createProject, defaultStampSettings, DocumentStore, validateRelief, type ProfileRegion, type ReliefArtwork as Art, type StampNode } from '@charm-studio/document';
+import { assignTreatment, fillHoles, mergeEntities, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, toggle } from './artworkTree';
 
 const square = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const hole = (x: number, y: number, s: number) => square(x, y, s).reverse();
@@ -133,6 +133,15 @@ describe('relief tree (schema 12 contract)', () => {
     expect(selectGlyph(tree, 'missing').keys).toEqual([]);
   });
 
+  it('keeps similar-size selection to the same colour and included state', () => {
+    const t = buildReliefTree(setExcluded(art, ['btn2'], true));
+    expect(selectSimilarSize(t, 'btn1').keys).toEqual(['btn1']); // btn2 is the same size but excluded
+    const other = structuredClone(art);
+    other.entities[2]!.source = { origin: 'trace', colour: '#00ff00' };
+    expect(selectSimilarSize(buildReliefTree(other), 'btn1').keys).toEqual(['btn1']);
+    expect(selectSimilarSize(tree, 'btn1').keys).toEqual(['btn1', 'btn2']);
+  });
+
   it('refuses empty, unknown and locked selections before any history entry', () => {
     expect(() => assignTreatment(art, [], 'hollow')).toThrow(/Select/);
     expect(() => assignTreatment(art, ['gone'], 'hollow')).toThrow(/no longer matches/);
@@ -163,6 +172,38 @@ describe('relief tree (schema 12 contract)', () => {
     const cmds = selectionCommands(t, selectOnly('dot'), false);
     expect(cmds.find((c) => c.id === 'restore')!.enabled).toBe(true);
     expect(cmds.find((c) => c.id === 'exclude')!.enabled).toBe(false);
+  });
+
+  it('fills selected holes or all holes of selected features, refusing outer outlines and segments', () => {
+    expect(fillHoles(art, ['body']).entities[0]!.holes).toEqual([]);
+    expect(fillHoles(art, ['bodyH']).entities[0]!.holes).toEqual([]);
+    expect(art.entities[0]!.holes).toHaveLength(1);
+    expect(() => fillHoles(art, ['bodyO'])).toThrow(/outer outline/);
+    expect(() => fillHoles(art, ['bh0'])).toThrow(/inner outlines/);
+    expect(() => fillHoles(art, ['btn1'])).toThrow(/no holes/);
+    expect(() => fillHoles(setLocked(art, ['body'], true), ['body'])).toThrow(/locked/);
+    const cmd = (k: string) => selectionCommands(tree, selectOnly(k), false).find((c) => c.id === 'fillHoles')!;
+    expect(cmd('body').enabled).toBe(true);
+    expect(cmd('bodyH').enabled).toBe(true);
+    expect(cmd('btn1').enabled).toBe(false);
+  });
+
+  it('merges pieces split by thin gaps into one feature, keeping the first identity', () => {
+    // Two bands of a horn separated by a 0.4 mm stripe, plus an unrelated far feature.
+    const band = (id: string, y: number) => ({ id, treatmentId: 'hollow', source: { origin: 'trace' as const, colour: '#aa5c2a' },
+      outer: { id: id + 'O', segments: seg(id, [[0, y], [6, y], [6, y + 3], [0, y + 3]]) }, holes: [] });
+    const horn: Art = { ...art, entities: [band('h1', 0), band('h2', 3.4), ...art.entities] };
+    const m = mergeEntities(horn, ['h1', 'h2'], 0.6);
+    expect(m.entities.map((e) => e.id)).toEqual(['h1', 'body', 'btn1', 'btn2', 'cross', 'dot']);
+    const t = buildReliefTree(m);
+    expect(t.children[0]!.areaMm2).toBeCloseTo(6 * 6.4, 1); // the stripe gap is filled
+    expect(t.children[0]!.source?.colour).toBe('#aa5c2a');
+    expect(m.entities[0]!.outer.id).not.toBe('h1O');
+    expect(validateRelief(m)).toEqual([]);
+    expect(() => mergeEntities(horn, ['h1', 'h2'], 0.2)).toThrow(/2 separate pieces/);
+    expect(() => mergeEntities(horn, ['h1'], 0.6)).toThrow(/two or more/);
+    expect(() => mergeEntities(horn, ['h1', 'h1O'], 0.6)).toThrow(/whole features/);
+    expect(selectionCommands(buildReliefTree(horn), { keys: ['h1', 'h2'], anchor: 'h1' }, false).find((c) => c.id === 'merge')!.enabled).toBe(true);
   });
 
   it('commits explicit base fields only, so extra properties cannot replace op or artwork', () => {

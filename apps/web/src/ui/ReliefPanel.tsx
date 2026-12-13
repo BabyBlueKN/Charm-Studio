@@ -10,7 +10,7 @@ import { reliefTargets } from '@charm-studio/defaults';
 import { applyRelief, type ReliefArtwork, type ReliefPreview } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
-  assignTreatment, buildReliefTree, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
+  assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
   selectSameColour, selectSameLabel, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
 } from '../editor/artworkTree';
 import { ImagingClient, type SegmentSummary } from '../imaging/client';
@@ -20,6 +20,8 @@ import { defaultSegmentOptions } from '../imaging/segment';
 export const reliefEditorEnabled = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('relief');
 
 const MODE_FILL: Record<string, string> = { raised: '#4f8cff', hollow: '#f2994a', recessed: '#9b51e0' };
+/** Selection outline: distinct from every treatment fill and from the excluded grey. */
+const SELECTED = '#d6336c';
 
 export function ReliefPanel() {
   const project = useApp((s) => s.project);
@@ -145,6 +147,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   // Selections follow the document: keys that no longer exist (undo, removal) drop out.
   const live = prune(tree, sel);
   const [treatment, setTreatment] = useState(draft.treatments[0]?.id ?? '');
+  const [bridge, setBridge] = useState(0.6);
   const active = new Set(draft.entities.filter(e => !e.excluded).map(e => e.treatmentId));
   const tallest = Math.max(0, ...draft.treatments.map(t => !active.has(t.id) || t.mode === 'recessed' ? 0 : t.heightMm));
   const [requested, setPress] = useState<number>();
@@ -184,11 +187,15 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
       </div>}
       {live.keys.length > 0 && <div className="row wrap" aria-label="Edit selection">
         <select aria-label="Treatment" value={treatment} onChange={(e) => setTreatment(e.target.value)}>
-          {draft.treatments.map((t) => <option key={t.id} value={t.id}>{t.mode} {t.heightMm} mm, {t.draftDeg}°{t.mode === 'hollow' ? `, rim ${t.crownMm} mm` : ''}</option>)}
+          {draft.treatments.map((t) => <option key={t.id} value={t.id}>{t.mode} {t.heightMm} mm, {t.draftDeg}°{t.mode === 'hollow' ? `, rim ${t.crownMm} mm` : ''}{t.transfer ? `, fill ${t.transfer.colour}` : ''}</option>)}
         </select>
         {btn('assignTreatment', 'Apply', () => edit(() => assignTreatment(draft, live.keys, treatment), 'Treatment applied'))}
         {btn('exclude', 'Exclude', () => edit(() => setExcluded(draft, live.keys, true), 'Excluded'))}
         {btn('restore', 'Restore', () => edit(() => setExcluded(draft, live.keys, false), 'Restored'))}
+        {btn('fillHoles', 'Fill holes', () => edit(() => fillHoles(draft, live.keys), 'Holes filled'))}
+        {btn('merge', 'Merge', () => edit(() => mergeEntities(draft, live.keys, bridge), 'Merged'))}
+        <label title="Merge closes gaps up to this width between the selected features">bridging <input type="number" aria-label="Merge bridges gaps up to (mm)" min={0} max={5} step={0.1} value={bridge}
+          onChange={(e) => setBridge(Math.max(0, Math.min(5, Number(e.target.value) || 0)))} style={{ width: 48 }} /> mm</label>
         {btn('lock', 'Lock', () => edit(() => setLocked(draft, live.keys, true), 'Locked'))}
         {btn('unlock', 'Unlock', () => edit(() => setLocked(draft, live.keys, false), 'Unlocked'))}
       </div>}
@@ -247,19 +254,26 @@ function ReliefView({ tree, draft, selected, onPick }: { tree: ArtworkTreeNode; 
     const e = draft.entities.find((x) => x.id === id)!;
     return [e.outer, ...e.holes].map((c) => 'M' + c.segments.map((s) => `${s.start[0]},${s.start[1]}`).join('L') + 'Z').join('');
   };
-  return (
+  return (<>
     <svg width="100%" height="220" viewBox={`${min[0] - pad} ${-max[1] - pad} ${max[0] - min[0] + 2 * pad} ${max[1] - min[1] + 2 * pad}`} aria-label="Relief artwork, readable side" role="img">
       <g transform="scale(1,-1)">
         {tree.children.map((f) => {
           const on = selected.includes(f.key) || f.children.some((c) => selected.includes(c.key) || c.children.some((s) => selected.includes(s.key)));
-          return <path key={f.key} d={path(f.key)} fillRule="evenodd" vectorEffect="non-scaling-stroke"
+          return <path key={f.key} data-entity={f.key} d={path(f.key)} fillRule="evenodd" vectorEffect="non-scaling-stroke"
             fill={f.excluded ? 'none' : MODE_FILL[modes.get(f.treatmentId!) ?? 'raised']} fillOpacity={0.75}
-            stroke={on ? '#e18b36' : f.excluded ? '#8a94a6' : 'none'} strokeWidth={on ? 2.5 : 1} strokeDasharray={f.excluded ? '3 2' : undefined}
+            stroke={on ? SELECTED : f.excluded ? '#8a94a6' : 'none'} strokeWidth={on ? 2.5 : 1} strokeDasharray={f.excluded ? '3 2' : undefined}
             style={{ cursor: 'pointer' }} onClick={(e) => onPick(f.key, e)}><title>{f.label}</title></path>;
         })}
       </g>
     </svg>
-  );
+    <ul className="relief-legend" aria-label="Legend">
+      <li><span className="swatch" style={{ background: MODE_FILL.raised }} /> Raised</li>
+      <li><span className="swatch" style={{ background: MODE_FILL.hollow }} /> Hollow transfer</li>
+      <li><span className="swatch" style={{ background: MODE_FILL.recessed }} /> Recessed</li>
+      <li><span className="swatch" style={{ border: '1px dashed #8a94a6' }} /> Excluded</li>
+      <li><span className="swatch" style={{ border: `2px solid ${SELECTED}` }} /> Selected</li>
+    </ul>
+  </>);
 }
 
 function TreeList({ tree, selected, onPick }: { tree: ArtworkTreeNode; selected: readonly string[]; onPick: (k: string, e: MouseEvent) => void }) {
@@ -271,7 +285,7 @@ function TreeList({ tree, selected, onPick }: { tree: ArtworkTreeNode; selected:
     return <li key={n.key} role="treeitem" aria-selected={selected.includes(n.key)} aria-expanded={expandable ? isOpen : undefined}>
       <div className={`tree-row${selected.includes(n.key) ? ' selected' : ''}`} style={{ paddingLeft: depth * 12 }}>
         {expandable ? <button type="button" className="link" aria-label={isOpen ? 'Collapse' : 'Expand'} onClick={() => setOpen((s) => { const t = new Set(s); if (t.has(n.key)) t.delete(n.key); else t.add(n.key); return t; })}>{isOpen ? '▾' : '▸'}</button> : <span style={{ width: 12, display: 'inline-block' }} />}
-        <button type="button" className="link" onClick={(e) => onPick(n.key, e)}>
+        <button type="button" className="link" data-entity={n.key} onClick={(e) => onPick(n.key, e)}>
           {n.source?.colour && <span className="swatch" style={{ backgroundColor: n.source.colour, width: 10, height: 10 }} />} {n.label}
           {n.excluded ? ' · excluded' : ''}{n.locked ? ' · locked' : ''}{n.kind === 'feature' ? ` · ${n.areaMm2.toFixed(1)} mm²` : ''}
         </button>

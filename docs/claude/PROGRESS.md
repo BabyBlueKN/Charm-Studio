@@ -7,17 +7,19 @@ Branch `claude/artwork-ai-editor`; cloud worktree `/home/user/Charm-Studio-Claud
 |---|---|---|
 | UI and reuse audit | `docs/claude/UI_AUDIT.md` | Done (self-review) |
 | Editor architecture, contract gap requests | `docs/claude/ARTWORK_EDITOR_ARCHITECTURE.md` | Requests §4.1 1–5 adopted by Codex in schema 12; 6 and triangle picking deferred |
-| Artwork tree + selection model: relief draft by persistent ID (entity → contour → segment), legacy fingerprinted ordinal stamps; toggle/range/kind/size/treatment/colour/label/glyph selection; pure treatment, exclusion and lock edits; revisioned commit | `apps/web/src/editor/artworkTree.ts` (+ test) | Implemented, 13 tests. All Codex review findings on e9ee87d addressed in cfadc54 |
+| Artwork tree + selection model: relief draft by persistent ID (entity → contour → segment), legacy fingerprinted ordinal stamps; toggle/range/kind/size/treatment/colour/label/glyph selection; pure treatment, exclusion and lock edits; revisioned commit | `apps/web/src/editor/artworkTree.ts` (+ test) | Implemented, 16 tests. All Codex review findings on e9ee87d addressed in cfadc54 |
 | Independent review of relief preview engine | `docs/claude/REVIEW_RELIEF_ENGINE.md` | R1 (nested features rejected) blocks both benchmarks |
 | Experimental relief editor panel (`?relief` only): offline conversion UI, tree + 2D view selection, similar-selection tools, treatment/exclude/lock edits via the revisioned command, kernel pressing check with contact table and issues | `apps/web/src/ui/ReliefPanel.tsx`, `App.tsx`, `styles.css`, `e2e/relief.spec.ts` | Implemented; hidden by default |
+| Owner reference benchmarks: teddy jumpsuit (PNG) and baby goat (WebP) stored as supplied with provenance and hashes; e2e drives generic controls only (colour roles, Same colour / Similar size, Fill holes, Merge, Exclude, Restore, hollow treatment) and records the kernel verdict | `fixtures/artwork/benchmark-*`, `fixtures/artwork/BENCHMARKS.md`, `e2e/benchmarks.spec.ts`, `docs/claude/images/*` | Both drafts carry the §8 treatments; kernel preview rejects both (R2b) |
+| Editor commands added: Fill holes (selected inner outlines or all holes of whole features), Merge features (union with optional gap bridging by morphological closing, keeps the first feature's identity), similar-size limited to same colour and exclusion state, selection legend | `artworkTree.ts`, `ReliefPanel.tsx`, `styles.css` | 16 tree tests |
 | Imaging worker + latest-wins client | `apps/web/src/imaging/{worker,client}.ts` | Implemented |
 | Offline image conversion: 4-point perspective rectification, exact quarter turns/mirror, deterministic Lab k-means colour segmentation (border/alpha background, merging), per-colour tracing via shared contours into one registered mm frame → schema 12 draft | `apps/web/src/imaging/{geometry,segment,layers}.ts` (+ test) | Implemented, 11 tests (incl. anti-aliasing fringe and blend-like real colours). Used by the relief panel; not in the legacy import dialog |
 
 ## Interfaces consumed
-`@charm-studio/document`: ReliefArtwork, ReliefEntity, ReliefContour, Treatment, ReliefReply, applyRelief, validateRelief, DocumentStore, StampNode, profile helpers. `@charm-studio/contours`: traceRaster, defaultContourOptions, ringArea, Raster/Region/Vec2. `@charm-studio/defaults`: reliefTargets. `@charm-studio/core`: newId, stableStringify. No shared package modified.
+`@charm-studio/document`: ReliefArtwork, ReliefEntity, ReliefContour, Treatment, ReliefReply, applyRelief, validateRelief, DocumentStore, StampNode, profile helpers. `@charm-studio/contours`: traceRaster, defaultContourOptions, ringArea, normalize, closing, Raster/Region/Vec2. `@charm-studio/defaults`: reliefTargets. `@charm-studio/core`: newId, stableStringify. No shared package modified.
 
 ## Missing dependencies
-Fixes R1, R2b (traced counters rejected) and R2–R7 in the engine review; per-triangle geometry IDs; draft↔stamp link; teddy-jumpsuit and baby-goat reference images (not in the repository); owner decision on the experimental 4 mm / 2 mm targets.
+Fixes R1, R2b (traced counters rejected) and R2–R7 in the engine review; per-triangle geometry IDs; draft↔stamp link; owner decision on the experimental 4 mm / 2 mm targets.
 
 ## Test results (2026-12-13, Linux, Node 22.23.5, this worktree)
 - typecheck, lint, `npm run build`: pass.
@@ -29,6 +31,9 @@ Fixes R1, R2b (traced counters rejected) and R2–R7 in the engine review; per-t
 
 ## Known limitations
 The editor is visible only with `?relief` and is labelled experimental and draft-only. Segmentation runs in the imaging worker; its timing is shown in the panel but has not been benchmarked on large pictures. No perspective-corner UI yet (the function exists and is tested). The treatment picker does not yet follow the selection's current treatment. Colour segmentation is flat-colour oriented: photographs with shading will need the AI-assisted labelling path or manual merging. Segment/outline-level treatment commands are disabled until the engine builds mixed walls.
+
+## Handoff state (2026-12-13, paused)
+Branch head includes the merge of `codex/multilevel-engine` cb7d7c0 (schema 14). See the "Claude update 4" entry in `docs/RELIEF_HANDOFF.md` for the known goat benchmark test break after the merge and the checks not yet re-run.
 
 ## Integration readiness
 `apps/web/src/editor` and `apps/web/src/imaging` are app-only and ready for Codex review/integration. Next: four-corner perspective UI, visualisation of the preview mesh in the 3D viewport (needs R6), relief-height and transfer maps, AI labelling of colour layers through the existing paired provider path.
