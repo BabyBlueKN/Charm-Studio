@@ -391,3 +391,5 @@ See the Phase 1 section of `docs/TEST_RESULTS.md` and the statuses in `docs/REQU
 - Added a worker-only OCCT proof for variable raised, hollow and recessed artwork with nominal contact travel.
 
 - Added guarded normal offsets for individual polygon edges, including counters.
+
+- Added optional R23.5 cutter regeneration and immutable locked-bore checks to the relief preview.

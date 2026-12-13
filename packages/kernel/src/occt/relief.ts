@@ -1,7 +1,7 @@
 import { getOC, measureShapeVolumeProperties } from 'replicad';
 import { charm, reliefTargets, stampDefaults } from '@charm-studio/defaults';
-import { validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
-import { draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
+import { defaultCutterSettings, validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
+import { difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
 import { buildPolySolid } from './faceted';
 
 const at = (ring: Ring, z: number): P3[] => ring.map(([x,y]) => [x,y,z]);
@@ -64,6 +64,36 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       const [u,v] = rim[(i+1)%rim.length]!;
       faces.push({ outer: [[x,y,0],[u,v,0],[u,v,B],[x,y,B]], holes: [] });
     });
+    let cutter: ReliefPreview['cutter'];
+    if (req.cutter) {
+      const settings = defaultCutterSettings();
+      const backing = [{ outer: rim, holes: [] }];
+      if (req.cutter.mode === 'locked') {
+        const bore = req.cutter.bore;
+        if (!Array.isArray(bore) || bore.length > 100000 ||
+            !bore.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) ||
+            validateRegions([{outer: bore, holes: []}]).issues.length)
+          return fail('Invalid locked cutter bore.');
+        if (difference(offset(backing,settings.clearanceMm), [{outer: bore, holes: []}]).length)
+          return fail('Backing violates locked cutter clearance.');
+        cutter = { bore };
+      } else if (req.cutter.mode === 'regenerate') {
+        const c = silhouetteCutter(backing,settings);
+        if (c.solids.length !== 1 || c.inner.length !== 1 || c.issues.length)
+          return fail(c.issues[0]?.message ?? 'Review the cutter outline.');
+        const body = buildPolySolid(c.solids[0]!.faces);
+        try {
+          const check = new (getOC().BRepCheck_Analyzer)(body.wrapped as never,true,false,false);
+          try {
+            if (!check.IsValid()) return fail('Invalid cutter solid.');
+          } finally { check.delete(); }
+          const m = body.mesh();
+          cutter = { bore: c.inner[0]!.outer, mesh: {
+            positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles),
+          } };
+        } finally { body.delete(); }
+      } else return fail('Unknown cutter mode.');
+    }
     const solid = buildPolySolid(faces);
     try {
       const analyzer = new (getOC().BRepCheck_Analyzer)(solid.wrapped as never, true, false, false);
@@ -75,7 +105,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       try { volumeMm3 = properties.volume; } finally { properties.delete(); }
       if (!Number.isFinite(volumeMm3) || volumeMm3 <= 0) return fail('Invalid solid volume.');
       const m = solid.mesh();
-      return { ...reply, contacts, volumeMm3, mesh: {
+      return { ...reply, ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
         positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles),
       } };
     } finally { solid.delete(); }

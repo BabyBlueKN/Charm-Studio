@@ -39,11 +39,13 @@ export type ReliefReply = ReliefRevision & { issues: ReliefIssue[] };
 export interface ReliefRequest extends ReliefRevision {
   artwork: ReliefArtwork;
   pressMm: number;
+  cutter?: { mode: 'regenerate' } | { mode: 'locked'; bore: [number,number][] };
 }
 export interface ReliefPreview extends ReliefReply {
   mesh?: { positions: Float32Array; indices: Uint32Array };
   contacts: { entityId: string; geometryId: string; penetrationMm: number }[];
   volumeMm3?: number;
+  cutter?: { bore: [number,number][]; mesh?: { positions: Float32Array; indices: Uint32Array } };
 }
 
 const finite = (x: number) => Number.isFinite(x) && Math.abs(x) <= 10000;

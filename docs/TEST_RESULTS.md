@@ -833,3 +833,5 @@ Self-review. Initial isolated checkout passed 458 Vitest tests in 105.70 s. Code
 Self-review on codex/multilevel-engine. Typecheck, lint, build and 460 Vitest tests passed (110 s). OCCT BRepCheck accepted the mixed coupon. Test assertions cover exact positive volume, mirrored display of 4 and 2 mm levels and 1.25 mm recess, penetration and failure cases. Production preview tests passed 3/3 in 33.1 s. Initial development run passed 44, skipped 4 and failed the selected-box .readout contrast check. Isolated accessibility retry passed in 15.2 s. No physical or native relief job tested.
 
 Local edge shift: two focused tests passed for oblique normals, closing segments, counters and invalid offsets. Multi-region collision checks remain the caller's responsibility.
+
+Three worker tests passed, including the regenerated cutter B-rep, unchanged locked bore and refusal after a 0.75 mm shift. Typecheck, lint and build passed.

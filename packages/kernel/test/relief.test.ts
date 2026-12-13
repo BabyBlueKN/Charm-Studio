@@ -42,3 +42,18 @@ test('rejects backing breakthrough, closed cavities and invalid travel without a
     expect(result.mesh).toBeUndefined();
   }
 });
+test('a regenerated bore accepts the original backing and rejects a shifted feature without moving the lock', () => {
+  const req = coupon();
+  const result = reliefPreview({ ...req, cutter: { mode: 'regenerate' } });
+  expect(result.issues).toEqual([]);
+  expect(result.cutter?.mesh?.indices.length).toBeGreaterThan(0);
+  const bore = result.cutter!.bore;
+  const original = structuredClone(bore);
+  req.cutter = { mode: 'locked', bore };
+  const locked = reliefPreview(req);
+  expect(locked.issues).toEqual([]);
+  expect(locked.cutter?.mesh).toBeUndefined();
+  for (const segment of req.artwork.entities[2]!.outer.segments) segment.start[0] += 0.75;
+  expect(reliefPreview(req).issues[0]?.message).toMatch(/locked cutter clearance/);
+  expect(bore).toEqual(original);
+});

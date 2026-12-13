@@ -28,3 +28,5 @@ Imported connected regions now support a readable preview and scoped XY movement
 Schema 11 adds a separate relief design draft. No scene conversion or export change. See RELIEF_HANDOFF.md.
 
 The experimental relief worker uses separate 4 mm primary and 2 mm transfer targets. Only disjoint features on one connected backing are supported. No production standard or printer settings changed.
+
+Relief preview cutter uses defaultCutterSettings and silhouetteCutter. Compatibility checks use the straight passage only. DuoLock remains open.

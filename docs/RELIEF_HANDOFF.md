@@ -26,3 +26,6 @@ Proposed additive contours helper for local editing will shift one directed edge
 ## Additive v1 preview agreement
 Codex commit 0ee47c6 adds worker preview, defaults, and OCCT tests. Typecheck, lint, build, production browser tests and 460 unit tests passed. Independent review pending. Do not merge to main.
 For optional cutter checks, ReliefRequest.cutter will accept { mode: "regenerate" } or { mode: "locked", bore: [x,y][] }. Bore is the implicit closed CCW straight bore in mirrored CAD coordinates. A locked check only checks the backing passage at standard clearance, never rebuilds or moves the lock. A successful regenerated response includes cutter.bore and cutter.mesh. A locked response has no replacement mesh. Omitting cutter preserves original preview behavior.
+
+3dadb91 adds offsetRegionEdge in contours. Pass an outer-first contour index, segment index and right-normal distance in mm inside a worker. Bind the returned positions back to the same ordered IDs. Two focused tests passed. Cross-entity conflicts still require geometry review.
+The optional cutter contract above now has a candidate implementation. Check the issues array before presenting a result. Straight bore compatibility excludes hardware. The next additive printopt helper reliefRegions will describe physical heights only for accepted preview artwork. It must never authorize slicing.
