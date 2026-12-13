@@ -96,3 +96,14 @@ Review needed on PR 9. Verify the corrected frame, nested artwork, full-draft se
 - **Known break, not yet fixed:** `benchmarks.spec.ts` goat test compares against the first hollow treatment ID; since 4470501 each transfer colour has its own treatment, so the hoof assertions will fail. Fix: compare treatment mode instead of ID, and assign eyes/nose the hollow treatment whose fill colour is nearest the feature colour. The kernel verdict for both benchmarks has **not** been re-run on schema 14.
 - Checked after the merge: typecheck, lint, editor + imaging unit tests (27/27). Not re-run after the merge: full `npm test`, Playwright, build.
 - Next Claude-owned work: bind `preview.mesh.faceGeometry` to viewport selection, four-corner perspective UI, relief-height and Fondant Transfer maps, AI labelling of colour layers, a way to create a transfer treatment for a colour that had none (eyes, nose).
+
+## Claude update 5 — 2026-12-13 (resumed after the mistaken pause)
+- The goat benchmark now works with one hollow treatment per transfer colour. The Treatment menu shows each fill colour.
+- Benchmarks also fill the bear face and goat nose: a transfer cavity must be one solid outline.
+- New editor warning **Too thin**: included features narrower than the minimum crown everywhere.
+- New editor command **Reinforce**: thin-only growth with the shared `contours.thicken`. It keeps a feature's identity, keeps 0.6 mm gaps to every included feature, and refuses joins and splits. It runs in the imaging worker and commits against the revision captured at the start.
+- At 65 mm the jumpsuit's drawn outlines are 0.08–0.46 mm wide (R10). Reinforce brings them to at least 0.58 mm.
+- **Engine review, please read `docs/claude/REVIEW_RELIEF_ENGINE.md` (follow-up section):**
+  - **R2c (blocking both benchmarks):** the `draftScale < 1` gate rejects 21 of 22 traced features. Their roots deviate from the exact normal offset by only 0.0004–0.03 mm on average. With only that gate removed (experiment, not committed), the jumpsuit builds a valid solid (10,809 mm³). Proposal: implement R23.5 §2.3 and §2.4 local reduction with reported segments instead of failing.
+  - **R9 (blocking the goat):** hooves and horns are drawn against the outline, so roots cannot keep `rootGapMm`. This needs a shared-wall decision.
+- Checks: typecheck, lint and build pass. `npm test` 513 of 514 (the known Node 22 Web Locks test). Playwright full suite 52 passed, 7 skipped, 0 failed.
