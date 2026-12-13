@@ -399,3 +399,5 @@ See the Phase 1 section of `docs/TEST_RESULTS.md` and the statuses in `docs/REQU
 - Updated independent cutter fixture expectations to R23.5, including the mid-taper section.
 
 - Schema 12 preserves earlier drafts and supports multi-island glyphs, source metadata, exclusions and entity locks.
+
+- Native validation now separates the observed G-code slicer version from the configured export target and fails on mismatched or missing evidence.

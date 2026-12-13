@@ -841,3 +841,8 @@ Physical Z band test passed with a 1.25 mm cavity, 2, 2.35 and 4 mm crowns. Deve
 Independent export checks initially failed six cutter cases using superseded 15 mm expectations. Replaced the analytical taper and height per R23.5. No tolerance changes. All 77 STL/STEP cases passed on rerun. Catalog checks passed 18 and failed 28 against installed 02.09.00.74 profiles (expected 02.09.00.89). No mixed nozzle rules file. P1 hold.
 
 Schema 12 focused checks: seven relief tests passed, including schema 11 draft preservation, invalid confidence, locked treatment protection and exclusion.
+
+## Native diagnostics, 2026-12-13
+Installed Bambu Studio 02.09.01.70, target 02.09.02.65. Ran tools/bambu/check-export.ts separately after the catalog hold. All six legacy fixture projects sliced (11 plates). Python comparison passed 78 and failed 6, each project changed filament_prime_volume. This is a round-trip failure. No mixed-diameter job was qualified. A second isolated audit of five CLI fixtures (no browser file in that output directory) correctly failed the new version check. Verified both fields in export.json against the actual G-code headers.
+
+Checked relative positive E on outer wall XY moves at the Z17 layer, retaining modal feature comments. A1 0.2 fixtures each had 105 moves, X2D 0.2 each had 659 and X2D 0.4 had 1023. The observed nozzle commands at first such move were 240 and 245 degrees C respectively for A1 and X2D. These are generic legacy fixtures. This check does not establish continuity, wall thickness, material qualification or compliance with the three R23.5 jobs. No physical printing.
