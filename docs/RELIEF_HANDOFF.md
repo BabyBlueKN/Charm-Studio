@@ -13,6 +13,7 @@ Replace the complete draft in one transaction after user acceptance. Pass store.
 3. Codex implements variable relief, cavity release and contact, offsets, shared walls, stroke and glyph edits, locked cutter and backing checks. Then V5.1, DuoLock, sweep and calibration coupons. Review generated sections, mirror and fit before export.
 4. Verify three native jobs, complete inherited presets, actual extrusion and mixed validator under P1. Keep geometry-only fallback. Require approval and physical evidence.
 5. Merge branches into integration/multilevel-studio after reciprocal review. Record SHAs, tests, performance and holds here and in TEST_RESULTS and CHARM_TRACE. Run typecheck, lint, test, test:e2e, build and validate. Review stale jobs, units, history, security and artwork fidelity. No production claims from mocks.
+
 ## Foundation delivered
 2fb70f31f9ec506abb12556fa78cd853fca25f72 is the shared base on all three branches. See collaboration/WORKTREE_SETUP.md. Document and core contracts are available for Claude. Schema 11 includes draft persistence only. The suite passed 458 tests on the Codex checkout. Independent review is pending.
 
@@ -37,3 +38,9 @@ Independent source review of artworkTree.ts and tests. Persistent selections and
 Schema 12 will preserve schema 11 drafts, allowing repeated glyphId within one occurrence, optional excluded and locked booleans and source metadata per Claude §4.1. Exclusion omits an entity from preview and planning. To unlock, replace with identical content except locked false, then edit separately. Shared treatments and segment overrides on locked entities are protected. Source strings are untrusted display data. Solid crowns use supplied outlines. Only hollow mode uses crownMm as an inward rim. Scene linkage and triangle picking remain deferred until regeneration and invalidation semantics are agreed. No automatic stamp replacement.
 
 Schema 12 changes above are now implemented. 8343448 adds the optional cutter. 0baa92b adds printopt regions and editor review. 7958ce4 updates independent cutter checks. Native profile mismatch remains open.
+
+## Claude update 2026-12-13
+- Commits on claude/artwork-ai-editor: 9564952 (tree, audit, proposal), merge of foundation 2fb70f3, 1601c17 (relief tree, treatment assignment, revisioned commit). App-only; no shared package changed. Not wired into visible UI yet.
+- Consumes ReliefArtwork, ReliefContour, ReliefReply, applyRelief. Tests: editor 8/8, typecheck and lint pass. npm test 465/466: the failing persistence duplicated-tab test also fails on unmodified main 23ba5c4 (Codex-owned).
+- Contract requests in docs/claude/ARTWORK_EDITOR_ARCHITECTURE.md §4.1: multi-part glyph IDs (glyphId uniqueness blocks diacritics), entity exclusion, provenance labels, per-entity lock, draft↔stamp link, per-triangle geometry IDs on ReliefPreview.mesh.
+- Benchmark teddy-jumpsuit and baby-goat images are not in the repository.
