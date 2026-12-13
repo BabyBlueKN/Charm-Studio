@@ -61,7 +61,8 @@ export interface ReliefRequest extends ReliefRevision {
   cutter?: { mode: 'regenerate' } | { mode: 'locked'; bore: [number,number][] };
 }
 export interface ReliefPreview extends ReliefReply {
-  mesh?: { positions: Float32Array; indices: Uint32Array };
+  /** Local display triangles map to contacts by index. 0xffffffff denotes backing. */
+  mesh?: { positions: Float32Array; indices: Uint32Array; faceGeometry: Uint32Array };
   contacts: { entityId: string; geometryId: string; penetrationMm: number; transfer?: {
     contactTravelMm: number; signedOverlapMm: number; capacityMm3: number;
     opening: [number,number][]; floor: [number,number][];

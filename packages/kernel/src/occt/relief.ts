@@ -2,6 +2,8 @@ import { getOC, measureShapeVolumeProperties } from 'replicad';
 import { charm, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
 import { pointInRing, ringArea, type Region, difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
+import { polyMesh } from './meshFaces';
+import { convexCounter } from './convexCounter';
 import { buildFacetSolid, buildPolySolid } from './faceted';
 
 const at = (ring: Ring, z: number): P3[] => ring.map(([x,y]) => [x,y,z]);
@@ -31,6 +33,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
     const roots: Region[] = [];
     const floors: { ring: Ring; area: number; children: Ring[] }[] = [];
     const faces: PolyFace[] = [];
+    const owners: number[] = [];
     const contacts: ReliefPreview['contacts'] = [];
     for (const {entity: e, t} of features) {
       if ([e.outer,...e.holes].some(c => c.segments.some(s => s.treatmentId && s.treatmentId !== t.id)))
@@ -48,8 +51,17 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         if (inside.length !== 1 || inside[0]!.holes.length) return fail('Rim closes or splits the cavity.', e.id);
         region.holes.push(inside[0]!.outer.reverse());
       }
-      const d = draftRegion(region, draftProfile(t.heightMm, t.draftDeg, 0), null,
-        { fanTolMm: reliefTargets.fanToleranceMm, gapMarginMm: reliefTargets.rootGapMm });
+      const levels = draftProfile(t.heightMm, t.draftDeg, 0);
+      const options = { fanTolMm: reliefTargets.fanToleranceMm, gapMarginMm: reliefTargets.rootGapMm };
+      let d = draftRegion(region, levels, null, options);
+      if (d.draftScale < 1 && region.holes.length) {
+        const outside = draftRegion({ outer: region.outer, holes: [] }, levels, null, options);
+        const counters = region.holes.map(h => convexCounter(h,t.heightMm,levels[levels.length-1]!.s));
+        if (outside.draftScale === 1 && counters.every(c => c !== null)) {
+          d = { ...outside, top: region, base: { outer: outside.base.outer, holes: counters.map(c => c.base) },
+            walls: outside.walls.concat(counters.flatMap(c => c.walls)) };
+        }
+      }
       if (d.clampedFraction || d.draftScale < 1 || !validateRegions([d.base]).valid)
         return fail('Draft conflicts with the approved outline.', e.id);
       // Reserve the full transfer volume until interior decoration and release can be verified.
@@ -60,6 +72,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       const Z = (z: number) => B + (pocket ? -z : z);
       for (const wall of d.walls) faces.push({ outer: wall.map(([x,y,z]) => [x,y,Z(z)] as P3), holes: [] });
       faces.push({ outer: at(d.top.outer,Z(t.heightMm)), holes: d.top.holes.map(h => at(h,Z(t.heightMm))) });
+      while (owners.length < faces.length) owners.push(contacts.length);
       for (const ring of d.base.holes) floors.push({ ring, area: Math.abs(ringArea(ring)), children: [] });
       let transfer: ReliefPreview['contacts'][number]['transfer'];
       if (t.transfer) {
@@ -148,9 +161,16 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       let volumeMm3: number;
       try { volumeMm3 = properties.volume; } finally { properties.delete(); }
       if (!Number.isFinite(volumeMm3) || volumeMm3 <= 0) return fail('Invalid solid volume.');
-      const m = solid.mesh();
+      // The display tessellator preserves the exact face list order. OCCT remains authoritative.
+      const { positions, indices, faceGroups } = polyMesh(faces);
+      const faceGeometry = new Uint32Array(indices.length / 3).fill(0xffffffff);
+      for (let j = 0; j < faceGroups.length; j += 3) {
+        const owner = owners[faceGroups[j+2]!];
+        const start = faceGroups[j]! / 3;
+        if (owner !== undefined) faceGeometry.fill(owner,start,start + faceGroups[j+1]! / 3);
+      }
       return { ...reply, ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
-        positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles),
+        positions, indices, faceGeometry,
       } };
     } finally { solid.delete(); }
   } catch (error) {

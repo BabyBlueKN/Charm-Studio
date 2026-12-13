@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased - full draft through short counter edges
+
+Integrated the experimental offline colour editor and imaging worker. Use intersecting draft planes for short convex counter edges, display transfer capacity and contact, and map preview triangles to stable feature identities. Remains draft-only behind ?relief.
+
 ## Unreleased - design approval for cookie exports
 
 Review working-face and impression sections plus cutter dimensions before STL, STEP and 3MF export. Reject stale approvals and failed local mirror checks. Report reviewed spans alongside the geometry-only process targets.

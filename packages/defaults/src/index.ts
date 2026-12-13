@@ -390,6 +390,6 @@ export const featureDefaults = {
 
 /** Opt-in design targets only. R23.5 saved stamp dimensions remain independent. */
 export const reliefTargets = {
-  primaryMm: 4, transferMm: 2, crownMm: stampDefaults.debossing.minTopWidthMm,
+  primaryMm: 4, transferMm: 2, travelMm: 2.5, crownMm: stampDefaults.debossing.minTopWidthMm,
   draftDeg: stampDefaults.debossing.draftDeg, fanToleranceMm: 0.005, rootGapMm: 0.05,
 } as const;

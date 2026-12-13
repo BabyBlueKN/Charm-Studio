@@ -134,3 +134,29 @@ test('nested features share the immediate counter floor independent of order, wi
   resize(button!,0.7,22);
   expect(reliefPreview(r).issues[0]?.message).toMatch(/clearance/);
 });
+
+test('a short chamfer terminates above the counter floor at full positive draft', () => {
+  const req = coupon();
+  const entity = req.artwork.entities[0]!;
+  req.artwork.entities = [entity];
+  entity.holes = [{ id:'counter', segments:[[2,1],[2,3.9],[2.1,4],[5,4],[5,1]].map(([x,y],i) =>
+    ({id:'corner'+i, start:[x!,y!]})) }];
+  const result = reliefPreview(req);
+  expect(result.issues).toEqual([]);
+  expect(result.volumeMm3).toBeGreaterThan(0);
+});
+
+test('display triangles map to current contact IDs including exclusions and backing', () => {
+  const r = coupon();
+  r.artwork.entities[2]!.excluded = true;
+  const result = reliefPreview(r);
+  expect(result.issues).toEqual([]);
+  const { faceGeometry, indices, positions } = result.mesh!;
+  expect(faceGeometry.length).toBe(indices.length / 3);
+  expect(new Set(faceGeometry)).toEqual(new Set([0,1,0xffffffff]));
+  faceGeometry.forEach((owner,i) => {
+    if (owner === 0xffffffff) return;
+    const x = positions[indices[3*i]!*3]!;
+    expect(result.contacts[owner]!.geometryId).toBe(x < -7 ? 'relief/b' : 'relief/a');
+  });
+});
