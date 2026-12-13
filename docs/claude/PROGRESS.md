@@ -9,21 +9,26 @@ Branch `claude/artwork-ai-editor`; cloud worktree `/home/user/Charm-Studio-Claud
 | Editor architecture, contract gap requests | `docs/claude/ARTWORK_EDITOR_ARCHITECTURE.md` | Requests §4.1 1–5 adopted by Codex in schema 12; 6 and triangle picking deferred |
 | Artwork tree + selection model: relief draft by persistent ID (entity → contour → segment), legacy fingerprinted ordinal stamps; toggle/range/kind/size/treatment/colour/label/glyph selection; pure treatment, exclusion and lock edits; revisioned commit | `apps/web/src/editor/artworkTree.ts` (+ test) | Implemented, 13 tests. All Codex review findings on e9ee87d addressed in cfadc54 |
 | Independent review of relief preview engine | `docs/claude/REVIEW_RELIEF_ENGINE.md` | R1 (nested features rejected) blocks both benchmarks |
-| Offline image conversion: 4-point perspective rectification, exact quarter turns/mirror, deterministic Lab k-means colour segmentation (border/alpha background, merging), per-colour tracing via shared contours into one registered mm frame → schema 12 draft | `apps/web/src/imaging/{geometry,segment,layers}.ts` (+ test) | Implemented, 9 tests. Not wired into the import dialog yet |
+| Experimental relief editor panel (`?relief` only): offline conversion UI, tree + 2D view selection, similar-selection tools, treatment/exclude/lock edits via the revisioned command, kernel pressing check with contact table and issues | `apps/web/src/ui/ReliefPanel.tsx`, `App.tsx`, `styles.css`, `e2e/relief.spec.ts` | Implemented; hidden by default |
+| Imaging worker + latest-wins client | `apps/web/src/imaging/{worker,client}.ts` | Implemented |
+| Offline image conversion: 4-point perspective rectification, exact quarter turns/mirror, deterministic Lab k-means colour segmentation (border/alpha background, merging), per-colour tracing via shared contours into one registered mm frame → schema 12 draft | `apps/web/src/imaging/{geometry,segment,layers}.ts` (+ test) | Implemented, 11 tests (incl. anti-aliasing fringe and blend-like real colours). Used by the relief panel; not in the legacy import dialog |
 
 ## Interfaces consumed
 `@charm-studio/document`: ReliefArtwork, ReliefEntity, ReliefContour, Treatment, ReliefReply, applyRelief, validateRelief, DocumentStore, StampNode, profile helpers. `@charm-studio/contours`: traceRaster, defaultContourOptions, ringArea, Raster/Region/Vec2. `@charm-studio/defaults`: reliefTargets. `@charm-studio/core`: newId, stableStringify. No shared package modified.
 
 ## Missing dependencies
-Fixes R1–R7 in the engine review (nested features above all); per-triangle geometry IDs; draft↔stamp link; teddy-jumpsuit and baby-goat reference images (not in the repository); owner decision on the experimental 4 mm / 2 mm targets.
+Fixes R1, R2b (traced counters rejected) and R2–R7 in the engine review; per-triangle geometry IDs; draft↔stamp link; teddy-jumpsuit and baby-goat reference images (not in the repository); owner decision on the experimental 4 mm / 2 mm targets.
 
-## Test results (2026-12-13, Linux, Node 22.23.5, this worktree at 7df9dc2)
-- typecheck: pass. lint: pass.
-- `npm test`: 487 passed, 1 failed (51 files). The failure is `packages/persistence/test/storage.test.ts` › duplicated tab. Cause found: Node 22 has no `navigator.locks`, so the persistence heartbeat fallback runs, and it does not give a duplicated tab a new session ID. Codex sees a pass on Node 26 (Web Locks present). Reported to Codex; not changed here.
-- Playwright: NOT RUN (no visible UI change yet).
+## Test results (2026-12-13, Linux, Node 22.23.5, this worktree)
+- typecheck, lint, `npm run build`: pass.
+- `npm test`: 487/488 at c628efd plus 3 new imaging tests since. The one failure is the persistence duplicated-tab test, which needs Web Locks. Node 22 has no `navigator.locks`, so the heartbeat fallback runs, and that fallback does not give the duplicate a new session ID.
+- Playwright (bundled Chromium at /opt/pw-browsers/chromium, `PW_PORT=5174 PW_CHANNEL=bundled PW_EXECUTABLE=…`): **full suite 48 passed, 4 skipped, 0 failed (8.7 min)**, including 3 new relief tests:
+  - Workflow: conversion, real kernel relief solid with 3 contacts, colour selection, exclusion reducing the contacts, lock disabling edits, undo, and axe WCAG 2.1 A/AA on the panel with no violations.
+  - Overlap and frame scenes: the engine's current limits (R1, R2b) are surfaced as issues.
+- Visual check of the panel by screenshot (self-review): the sidebar overflow problem found that way was fixed before commit.
 
 ## Known limitations
-Nothing is exposed in the UI yet. Segmentation runs on the calling thread when used directly; it must run in a worker before UI integration (cost ≈ one Lab conversion and k distance checks per pixel; not measured). Colour segmentation is flat-colour oriented: photographs with shading will need the AI-assisted labelling path or manual merging. Segment/outline-level treatment commands are disabled until the engine builds mixed walls.
+The editor is visible only with `?relief` and is labelled experimental and draft-only. Segmentation runs in the imaging worker; its timing is shown in the panel but has not been benchmarked on large pictures. No perspective-corner UI yet (the function exists and is tested). The treatment picker does not yet follow the selection's current treatment. Colour segmentation is flat-colour oriented: photographs with shading will need the AI-assisted labelling path or manual merging. Segment/outline-level treatment commands are disabled until the engine builds mixed walls.
 
 ## Integration readiness
-`apps/web/src/editor` and `apps/web/src/imaging` are app-only and ready for Codex review/integration. Next: relief editor panel behind a hidden flag using `reliefPreview`, worker wrapper for imaging, then import-dialog integration.
+`apps/web/src/editor` and `apps/web/src/imaging` are app-only and ready for Codex review/integration. Next: four-corner perspective UI, visualisation of the preview mesh in the 3D viewport (needs R6), relief-height and transfer maps, AI labelling of colour layers through the existing paired provider path.

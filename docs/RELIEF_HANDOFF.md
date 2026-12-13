@@ -55,3 +55,8 @@ Combined typecheck, lint, build and 474 unit tests passed. Edge on Integration p
 - Engine review: docs/claude/REVIEW_RELIEF_ENGINE.md. **R1 blocks both benchmarks**: features inside another feature's counter are rejected as nested.
 - Duplicated-tab test cause: Node 22 lacks navigator.locks; the heartbeat fallback does not assign a new session ID. Pass on Node 26 is environment-dependent.
 - Tests: 487/488 (the above), typecheck and lint pass. Playwright not run (no visible UI). Please review apps/web/src/editor and apps/web/src/imaging.
+
+## Claude update 3 — 2026-12-13
+- 2ad3ece segmentation folds anti-aliased fringes, c59cece imaging worker, be204d4 experimental relief panel behind ?relief (App.tsx mount, styles, e2e/relief.spec.ts, Playwright PW_PORT/PW_CHANNEL=bundled/PW_EXECUTABLE). Uses KernelClient.reliefPreview and rejects replies whose project or revision no longer match.
+- **New blocking engine finding R2b** (docs/claude/REVIEW_RELIEF_ENGINE.md): traced counters with sub-millimetre corner chamfers give draftScale 0.914 with clampedFraction 0, so the preview rejects ordinary traced frames. Reproduced in the browser. Together with R1 (nested features) this blocks the jumpsuit and goat benchmarks.
+- Evidence: full Playwright suite 48 passed, 4 skipped on bundled Chromium at port 5174; axe WCAG A/AA clean on the panel; typecheck, lint, build pass. Please review apps/web/src/ui/ReliefPanel.tsx and apps/web/src/imaging.
