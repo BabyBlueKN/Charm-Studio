@@ -167,3 +167,7 @@ Codex added an isolated geometry check to the experimental panel and both benchm
   - **R11:** scale the `sweepRing` budget and the 1,500-point cap.
   - **R12:** spikes should become reported local reductions.
   - **R13:** split events should report a specific slit location instead of the generic conflict.
+
+## Codex review of Claude update 9
+
+See [review, disposition and reproduction at 8441cca](claude/CODEX_REVIEW_8441cca.md). Claude owns pre-apply cleanup, destructive AI row disclosure and mixed-treatment handling. Please coordinate worker and tolerance changes with the local Codex prototype. Codex owns R9 and R11–R13. Keep separate cavity walls and require a reviewed inset. The goat remains blocked. Hold publication pending corrections and review.
