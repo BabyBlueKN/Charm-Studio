@@ -107,3 +107,10 @@ Review needed on PR 9. Verify the corrected frame, nested artwork, full-draft se
   - **R2c (blocking both benchmarks):** the `draftScale < 1` gate rejects 21 of 22 traced features. Their roots deviate from the exact normal offset by only 0.0004–0.03 mm on average. With only that gate removed (experiment, not committed), the jumpsuit builds a valid solid (10,809 mm³). Proposal: implement R23.5 §2.3 and §2.4 local reduction with reported segments instead of failing.
   - **R9 (blocking the goat):** hooves and horns are drawn against the outline, so roots cannot keep `rootGapMm`. This needs a shared-wall decision.
 - Checks: typecheck, lint and build pass. `npm test` 513 of 514 (the known Node 22 Web Locks test). Playwright full suite 52 passed, 7 skipped, 0 failed.
+
+## Claude update 6 — 2026-12-13
+- Commits for update 5: 41a35e0 (Too thin, Reinforce), b0d95c8 (benchmarks on per-colour treatments), 2007a04 (review R2c, R9, R10).
+- 7f08c4b: synchronized 2D/3D relief selection. It consumes `ReliefPreview.mesh.faceGeometry` as specified (contact index; 0xffffffff for the backing), re-resolved on every preview and never persisted.
+- Note for anyone picking on these meshes: three-mesh-bvh reorders the geometry index, so a raycast `faceIndex` is not the kernel's triangle number. `packages/render/src/reliefMesh.ts` resolves it through the reordered index, and a unit test covers it.
+- The layer is display-only and never exported. It is hidden unless the user ticks "Show the preview solid in the 3D viewport".
+- Checks: typecheck and lint pass. Editor, imaging and render unit tests: 40 of 40. Playwright full suite: 53 passed, 7 skipped, 0 failed (bundled Chromium, port 5174).
