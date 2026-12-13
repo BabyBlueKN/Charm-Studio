@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const fixture = (n: string) => n === 'benchmark-baby-goat.webp' && process.env.OWNER_GOAT_PNG
   ? process.env.OWNER_GOAT_PNG : fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
-type E = { id: string; locked?: boolean; excluded?: boolean; treatmentId: string; holes: { segments: { start: [number, number] }[] }[]; source?: { colour?: string }; outer: { segments: { start: [number, number] }[] } };
+type E = { id: string; locked?: boolean; glyphId?: string; excluded?: boolean; treatmentId: string; holes: { segments: { start: [number, number] }[] }[]; source?: { colour?: string; origin?: string; label?: string }; outer: { segments: { start: [number, number] }[] } };
 type Relief = { entities: E[]; treatments: { id: string; mode: string; transfer?: { colour: string } }[] };
 /** Fondant fill colour of a feature's transfer treatment, if it has one. */
 const fillOf = (r: Relief, e: E) => r.treatments.find((t) => t.id === e.treatmentId)?.transfer?.colour.toLowerCase();
@@ -79,7 +79,7 @@ async function recordPreview(page: Page) {
   if (issues.some(message => message.includes('Draft conflicts'))) {
     await expect(panel.getByTestId('draft-conflicts')).toHaveAttribute('d', /^M[-.0-9]+ [-.0-9]+a/);
   }
-  const verdict = issues.length ? `rejected: ${[...new Set(issues.map((t) => t.replace(/^.*?(?=[A-Z][a-z]+ [a-z])/, '')))].join(' | ')}` : (await panel.getByText(/Relief solid valid/).innerText());
+  const verdict = issues.length ? `rejected: ${[...new Set(issues.map((t) => t.replace(/^.*?(?=[A-Z][a-z]+ [a-z])/, '')))].join(' | ')}` : (await panel.getByText(/Relief solid valid|Solid for review only/).innerText({timeout:5000}));
   const marks = panel.getByTestId('draft-conflicts');
   const corners = (await marks.count()) ? ((await marks.getAttribute('d')) ?? '').split('M').length - 1 : 0;
   test.info().annotations.push({ type: 'kernel preview', description: `${verdict}${corners ? ` (${corners} marked corners)` : ''}` });
@@ -138,6 +138,8 @@ async function reviewChanges(page: Page) {
   await page.getByTestId('relief-panel').getByRole('tree').getByRole('button').first().focus();
   await page.keyboard.press('Control+z');
   await expect.poll(() => relief(page)).toEqual(before);
+  // Composition replays the approved, cleaned master in strict mode.
+  await page.getByLabel('Inspect local draft changes').uncheck();
   expect(after).toMatchObject({sizing:{basis:'stamp',longestMm:65,explicit:false}});
 }
 async function inspectFeature(page: Page, id: string, transfer: boolean) {

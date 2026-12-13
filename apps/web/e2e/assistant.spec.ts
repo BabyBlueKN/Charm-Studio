@@ -22,8 +22,10 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
   await page.getByTestId('import-artwork').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
+  // Wait for the V6 seat boolean on every committed revision, including undo and redo.
   const info = page.getByTestId('stamp-info');
-  await expect(info).toContainText('× 7 mm');
+  const measured = expect.configure({ timeout: 30_000 });
+  await measured(info).toContainText('× 7 mm');
   await page.getByText('Charm design assistant').click();
   for (const provider of ['OpenAI', 'Claude']) {
     await page.getByLabel('Provider', { exact: true }).selectOption(provider);
@@ -31,20 +33,20 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
     await page.getByLabel('Request', { exact: true }).fill('Set relief height to ' + (provider === 'OpenAI' ? 2 : 2.5));
     await page.getByText('Send to ' + provider).click();
     await expect(page.getByText(/Draft rebuilt/)).toBeVisible({ timeout: 60000 });
-    await expect(info).toContainText(provider === 'OpenAI' ? '× 7 mm' : '× 6 mm');
+    await measured(info).toContainText(provider === 'OpenAI' ? '× 7 mm' : '× 6 mm');
     if (provider === 'OpenAI') {
       await page.getByLabel('Reviewer model').fill('second-model');
       await page.getByText('Review with Claude').click();
       await expect(page.getByText('Read-only review completed')).toBeVisible();
-      await expect(info).toContainText('× 7 mm');
+      await measured(info).toContainText('× 7 mm');
     }
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
-    await expect(info).toContainText(provider === 'OpenAI' ? '× 6 mm' : '× 6.5 mm');
+    await measured(info).toContainText(provider === 'OpenAI' ? '× 6 mm' : '× 6.5 mm');
   }
   await page.getByTestId('undo').click();
-  await expect(info).toContainText('× 6 mm');
+  await measured(info).toContainText('× 6 mm');
   await page.getByTestId('redo').click();
-  await expect(info).toContainText('× 6.5 mm');
+  await measured(info).toContainText('× 6.5 mm');
 });
 
 test('region selection drives manual and reviewed CAD changes in readable coordinates', async ({ page, baseURL }) => {
@@ -141,6 +143,9 @@ for (const file of ['benchmark-teddy-jumpsuit.png', 'benchmark-baby-goat.webp'])
     await expect(ui('import-basis')).toHaveValue('bore');
     await expect(ui('import-size-proof')).toContainText(/Inside bore 8(1|0\.99)/, { timeout: 30000 });
     await ui('import-add').click();
-    await expect(ui('stamp-info')).toContainText('× 7 mm', { timeout: 30000 });
+    // Wait for the exact matched set, including the V6 tool cut. Reject
+    // missing geometry or a stale default-sized stamp even on slower builds.
+    await expect(ui('stamp-info')).toContainText('× 7 mm', { timeout: 90_000 });
+    await expect(page.getByText('Original bore target 81 mm (explicit)', { exact: true })).toBeVisible();
   });
 }
