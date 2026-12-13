@@ -2,6 +2,8 @@
 
 ## 2026-12-13 · Pending V6 research branch
 
+[Rounded spring study](research/v6/SOFT.md) passed free solid and sampled contact checks. Nine analytical load cases include excessive lift with low stiffness and insufficient reverse torque in all cases. Self-review only. Application unchanged. No slicing or physical qualification.
+
 Follow-up [round study](research/v6/ROUND.md) passed two solid checks, 1,448 analytic path samples, selected OCCT intersections, axial capture and forward stop checks. Reverse locking and preload are absent. Self-review only. No slicing, production changes or physical tests.
 
 [Design review and limitations](research/v6/README.md) · [audit](research/v6/audit.json). Self-review only. Python 3.12 offline OCCT checks ran in 23.62 s on the recorded run. Five valid single solids, positive volume, one shell, self-intersection and tessellation checks passed. Grip self-intersection analysis required NURBS conversion after the mixed-surface check aborted. The analytic path study covered 1,464 samples with selected OCCT common-volume checks. A 0.24 mm prescribed deflection leaves 0.28 mm toe clearance at crest. Only 20 of 6,480 combinations cleared the simplified parameter filters. Low stiffness with wear can violate the gap target. Support-free full handles and the slide latch remain unresolved.
