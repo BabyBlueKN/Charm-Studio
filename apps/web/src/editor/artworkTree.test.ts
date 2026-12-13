@@ -1,7 +1,7 @@
 /** Artwork tree and selection model (positional adapter until the shared entity schema lands). */
 import { describe, expect, it } from 'vitest';
-import { defaultStampSettings, type ProfileRegion, type StampNode } from '@charm-studio/document';
-import { buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, toggle } from './artworkTree';
+import { createProject, defaultStampSettings, DocumentStore, type ProfileRegion, type ReliefArtwork as Art, type StampNode } from '@charm-studio/document';
+import { assignTreatment, buildReliefTree, commitRelief, selectSameTreatment, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, toggle } from './artworkTree';
 
 const square = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const hole = (x: number, y: number, s: number) => square(x, y, s).reverse();
@@ -69,5 +69,55 @@ describe('artwork tree', () => {
     const text = buildArtworkTree(stamp(detail, true));
     expect(text.children[0]!.label).toBe('Text outline 1');
     expect(selectionCommands(text, selectOnly(featureKey('s1', 0)), false)[0]!.reason).toMatch(/text/);
+  });
+});
+
+describe('relief tree (schema 11 contract)', () => {
+  const seg = (id: string, pts: [number, number][]) => pts.map((start, i) => ({ id: `${id}${i}`, start }));
+  // A jumpsuit-like outline with a counter, two buttons and a cross (ids are arbitrary, not benchmark data).
+  const art: Art = {
+    version: 1,
+    treatments: [
+      { id: 'primary', mode: 'raised', heightMm: 4, crownMm: 0.5, draftDeg: 5 },
+      { id: 'hollow', mode: 'hollow', heightMm: 2, crownMm: 0.6, draftDeg: 5 },
+    ],
+    entities: [
+      { id: 'body', treatmentId: 'primary', outer: { id: 'bodyO', segments: seg('bo', square(0, 0, 40)) }, holes: [{ id: 'bodyH', segments: seg('bh', hole(5, 5, 30)) }] },
+      { id: 'btn1', treatmentId: 'hollow', outer: { id: 'btn1O', segments: seg('b1', square(10, 10, 4)) }, holes: [] },
+      { id: 'btn2', treatmentId: 'hollow', outer: { id: 'btn2O', segments: seg('b2', square(20, 10, 4)) }, holes: [] },
+      { id: 'cross', glyphId: 'g1', treatmentId: 'primary', outer: { id: 'crossO', segments: seg('cx', square(30, 10, 2)) }, holes: [] },
+    ],
+  };
+  const tree = buildReliefTree(art);
+
+  it('keys every level by persistent ID, down to directed segments', () => {
+    expect(tree.children.map((e) => e.key)).toEqual(['body', 'btn1', 'btn2', 'cross']);
+    expect(tree.children[0]!.children.map((c) => c.key)).toEqual(['bodyO', 'bodyH']);
+    expect(tree.children[0]!.children[1]!.children.map((g) => g.key)).toEqual(['bh0', 'bh1', 'bh2', 'bh3']);
+    expect(tree.children[0]!.areaMm2).toBeCloseTo(700, 9);
+    expect(tree.children[3]!.glyphId).toBe('g1');
+    expect(tree.children.every((e) => e.identity === 'persistent')).toBe(true);
+  });
+
+  it('selects by shared treatment and assigns treatments without mutating the input', () => {
+    expect(selectSameTreatment(tree, 'btn1').keys).toEqual(['btn1', 'btn2']);
+    const next = assignTreatment(art, ['cross', 'bo1'], 'hollow');
+    expect(next.entities[3]!.treatmentId).toBe('hollow');
+    expect(next.entities[0]!.outer.segments[1]!.treatmentId).toBe('hollow');
+    expect(art.entities[3]!.treatmentId).toBe('primary');
+    const segTree = buildReliefTree(next);
+    expect(segTree.children[0]!.children[0]!.children[1]!.treatmentId).toBe('hollow');
+    // Assigning the entity's own treatment back to a segment removes the override.
+    expect(assignTreatment(next, ['bo1'], 'primary').entities[0]!.outer.segments[1]).not.toHaveProperty('treatmentId');
+    expect(() => assignTreatment(art, ['cross'], 'missing')).toThrow(/treatment/);
+  });
+
+  it('commits through the shared revisioned command and refuses stale drafts', () => {
+    const store = new DocumentStore(createProject());
+    const base = { projectId: store.project.id, revision: store.revision };
+    expect(commitRelief(store, base, art).issues).toEqual([]);
+    expect(store.project.relief).toEqual(art);
+    expect(commitRelief(store, base, assignTreatment(art, ['cross'], 'hollow')).issues[0]?.code).toBe('stale');
+    expect(store.project.relief).toEqual(art);
   });
 });

@@ -13,59 +13,31 @@ packages/render           viewport, entity highlighting, maps/visualisations (Cl
 Rules: the editor never computes manufacturing geometry; every control calls a document command; previews of uncommitted edits use the existing draft-store pattern (`ai/tools.ts draftEdit`) evaluated by the kernel worker.
 
 ## 2. Selection model (implemented, UI layer)
-`apps/web/src/editor/artworkTree.ts`: stamp → feature → outer/inner outline; selection = ordered keys + anchor; toggle, shift-range within one kind, select-all-of-kind, similar-size selection, pruning after document changes, and `selectionCommands` that lists only commands that exist. Keys are currently `stampId/r<ordinal>[/outer|/h<j>]` — an adapter over today's ordinal identity. Switching to persistent entity IDs changes only `buildArtworkTree`.
+`apps/web/src/editor/artworkTree.ts`, two builders over one tree type:
+- `buildReliefTree(ReliefArtwork)`: **the target**. Draft → entity → outer/inner contour → directed segment, keyed by the persistent IDs of the schema 11 contract (`docs/RELIEF_HANDOFF.md`).
+- `buildArtworkTree(StampNode)`: legacy adapter for schema ≤10 stamps (ordinal keys `stampId/r<i>[/outer|/h<j>]`), used only until stamps are expressed as relief drafts.
+
+Selection ops: toggle, shift-range within one kind, all-of-kind, similar size, same treatment, prune after document change. `selectionCommands` lists only commands that exist. Draft edits (`assignTreatment`) are pure; `commitRelief` sends the whole draft through `applyRelief` with the project ID and revision captured at proposal time, so stale edits are refused.
 
 ## 3. Viewport sync
-2D and 3D highlight the same keys. Required from kernel/render: display meshes carrying per-face entity IDs (a `Uint32Array` face→entity map alongside positions) so a 3D pick resolves to an entity key and a key resolves to faces to highlight.
+2D and 3D highlight the same keys. `ReliefPreview.contacts` maps entity → `relief/<entityId>` geometry IDs. Still needed: a per-triangle geometry-ID array on `ReliefPreview.mesh` (or one mesh group per geometry ID) so 3D picks resolve to entities. Triangle indices are never used as identity.
 
-## 4. Proposed shared contract (needs Codex)
+## 4. Shared contract: adopted (Codex, 2fb70f3)
+Consumed: `ReliefArtwork`, `Treatment` (`raised | recessed | hollow`, height, draft, crown), `ReliefEntity` (+ optional `glyphId`), `ReliefContour` with per-segment IDs and treatment overrides, `ReliefCommand` (`replace | clear | undo | redo`, revisioned), `ReliefRequest`/`ReliefPreview` (press depth, contacts, volume). R23.5 + P1 stay in force; the 4 mm raised / 2 mm hollow targets are experimental pending review and physical testing.
 
-### 4.1 Entity
-```ts
-interface ArtworkEntity {
-  id: string;                    // persistent, survives re-trace where matched, reorder, undo
-  parentId: string | null;       // groups, text object → glyphs
-  kind: 'region' | 'outline' | 'glyph' | 'text' | 'shape' | 'path' | 'image' | 'svg' | 'group';
-  geometry: ProfileRegion[];     // readable orientation, mm
-  treatment: Treatment;
-  locked: boolean; visible: boolean;
-  source?: { kind: 'trace' | 'svg' | 'text' | 'shape' | 'ai'; colour?: string; label?: string; confidence?: number };
-}
-type Treatment =
-  | { kind: 'primaryRelief' | 'secondaryRelief'; heightMm: number; crownMm?: number; taperDeg?: number }
-  | { kind: 'transferCavity'; wallMm: number; floor: 'open' | 'backing' }
-  | { kind: 'recessedEmboss'; depthMm: number }
-  | { kind: 'solid' | 'outlineOnly'; strokeMm?: number }
-  | { kind: 'excluded' };
-```
-Defaults for every numeric field must come from `packages/defaults` and the current standard (5° draft per R23.5 §2.1; reductions only per §2.3).
-
-### 4.2 Validation result consumed by the UI
-`{ entityId, code, severity, message, location?: [x, y], appliedDraftDeg?, minGapMm? }[]` — so warnings can be clicked to select and zoom (R23.5 §2.5 requires marking each reduced segment).
-
-### 4.3 Commands the UI needs (none exist yet except move)
-| Command | UI control |
-|---|---|
-| `moveStampRegion` (exists, ordinal) | Position |
-| `setEntityTreatment(ids, treatment)` | Treatment picker, AI recommendations |
-| `setEntityTransform(ids, dx, dy, rotDeg, scale)` | Position/rotation/scale |
-| `excludeEntities(ids)` / `restoreEntities(ids)` | Exclusion and restoration |
-| `groupEntities` / `ungroup` / `booleanEntities(op)` | Grouping and Boolean UI |
-| `addTextEntity`, `addShapeEntity`, `addPathEntity`, `addImageEntity` | Universal composition |
-| `splitRegion(id, cut)` / `mergeRegions(ids)` | Semantic region editing |
-| `regenerateBackingAndCutter(stampId)` with explicit approval when size would change | No silent resize |
-| `pressingDepth(stampId, depthMm)` → contact map | Pressing simulator, release-risk view |
-
-Commands must be deterministic, validate inputs, and be callable from both UI and AI tool layer with the same arguments.
-
-### 4.4 Schema
-Requires a document schema bump with migration from `artwork.detail` (each detail region → `region` entity with `primaryRelief` at the stamp's current `detailMm`), preserving saved geometry exactly.
+### 4.1 Gaps found while consuming it (requests to Codex)
+1. **Multi-part glyphs.** `validateRelief` claims `glyphId` as a globally unique ID, so two entities cannot share one glyph occurrence. Vietnamese diacritics (ế, ộ), i/j dots and any glyph that traces to several islands cannot be grouped as one glyph. Proposal: validate `glyphId` format only, not uniqueness against entities, or add a separate glyph table.
+2. **Exclusion and restoration.** No `excluded` state; deleting an entity loses it. Proposal: `excluded?: boolean` on the entity (kept in the draft, ignored by geometry).
+3. **Outline-only and solid.** The assignment's outline-only / solid / secondary relief treatments map onto `raised` with different crowns and heights, which works if crown semantics are documented for solids. Please confirm.
+4. **Provenance for semantic and colour selection.** No place for source colour, semantic label or confidence. Proposal: optional `source?: { colour?: string; label?: string; confidence?: number; origin: 'trace' | 'svg' | 'text' | 'shape' | 'ai' }` on entities; ignored by geometry.
+5. **Lock / visibility per entity** for "keep approved artwork locked while adding text" (§3 of the assignment). Proposal: optional `locked?: boolean`, enforced by `validateRelief` diffing against the previous draft.
+6. **Draft ↔ stamp link.** `project.relief` is one draft per project with no reference to a stamp node; backing and cutter regeneration need to know which stamp it belongs to.
 
 ## 5. Image conversion and AI
-- Offline: existing trace pipeline + area edits; add colour-quantised segmentation that keeps a colour label per region (needed for colour-based selection), JPEG input, manual 4-point perspective correction applied to the raster before tracing. Deterministic, worker-based.
-- AI-assisted: providers return **labels and treatment proposals for entity IDs**, never geometry. Geometry stays from deterministic tracing; uncertain labels are shown for manual confirmation. All AI writes go through §4.3 commands as one draft transaction (apply/rollback = one undo step).
+- Offline: existing trace pipeline + area edits; add colour-quantised segmentation that keeps a colour label per region (needed for colour-based selection), JPEG input, manual 4-point perspective correction applied to the raster before tracing. Deterministic, worker-based. Output = a `ReliefArtwork` draft with fresh IDs.
+- AI-assisted: providers return **labels and treatment proposals for entity IDs**, never geometry. Geometry stays from deterministic tracing; uncertain labels are shown for manual confirmation. AI output is parsed into typed edits, applied with `assignTreatment`-style pure functions, validated, previewed, then committed with `commitRelief` as one undo step. Untrusted output is never bound directly to commands.
 
 ## 6. Engineering review notes on current geometry (for Codex)
-- `contours/stamp.ts` builds one relief height and one mode per stamp: multi-level relief and transfer cavities need per-entity heights in the shell builder, including shared walls where a cavity meets relief.
-- Region identity is ordinal (`profile.ts` comment). Re-tracing or any reorder silently retargets edits, AI tickets and selections; persistent IDs are a prerequisite for "Learn from corrections" and presets.
-- Text stamps store merged outlines only, so per-glyph height/taper is impossible without glyph identity from `typography`.
+- `contours/stamp.ts` builds one relief height and one mode per stamp: per-treatment heights, hollow cavities and shared walls where a cavity meets relief are not implemented yet (expected per RELIEF_HANDOFF step 3).
+- Legacy stamp region identity is ordinal (`profile.ts`). Region moves and AI tickets on schema ≤10 stamps retarget silently if regions are re-traced; migrate them to relief IDs.
+- Text stamps store merged outlines only; per-glyph editing depends on typography emitting glyph-occurrence IDs (see 4.1.1).
