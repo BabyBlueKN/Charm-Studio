@@ -14,7 +14,7 @@ const MAX_SUMMARY_CHARS = 60_000;
  * here edits the document, and the model runs in the person's own MCP client.
  */
 export function labelBridge(pairing: string, client: string): Connect.NextHandleFunction {
-  let pending: { id: string; summary: string; count: number; picture?: string; deliver: (value: unknown) => void } | undefined;
+  let pending: { expires: number; id: string; summary: string; count: number; picture?: string; deliver: (value: unknown) => void } | undefined;
   return async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
@@ -38,24 +38,30 @@ export function labelBridge(pairing: string, client: string): Connect.NextHandle
             data.count < 1 || data.count > MAX_LABEL_FEATURES || (data.picture !== undefined && !validPicture(data.picture))) return fail(400);
         JSON.parse(data.summary);
         const id = randomUUID();
-        const timer = setTimeout(() => fail(408), LABEL_SHARE_MS);
+        const expires = Date.now() + LABEL_SHARE_MS;
+        const timer = setTimeout(() => {
+          if (pending?.id !== id) return;
+          pending = undefined;
+          fail(408);
+        }, LABEL_SHARE_MS);
         res.on('close', () => {
           clearTimeout(timer);
           if (pending?.id === id) pending = undefined;
         });
-        pending = { id, summary: data.summary, count: data.count, ...(data.picture ? { picture: data.picture } : {}),
+        pending = { id, expires, summary: data.summary, count: data.count, ...(data.picture ? { picture: data.picture } : {}),
           deliver: (proposal) => res.end(JSON.stringify({ proposal })) };
         return;
       }
-      if (!pending) return fail(409);
+      if (!pending || Date.now() >= pending.expires) return fail(409);
       if (data.name === 'inspect_relief') {
         res.end(JSON.stringify({ ticket: pending.id, draft: JSON.parse(pending.summary), ...(pending.picture ? { picture: pending.picture } : {}) }));
         return;
       }
       if (data.name !== 'label_features' || data.ticket !== pending.id) return fail(403);
       const proposal = parseLabels({ features: data.features, notes: data.notes ?? '' }, pending.count);
-      pending.deliver(proposal);
+      const { deliver } = pending;
       pending = undefined;
+      deliver(proposal);
       res.end(JSON.stringify({ status: 'Delivered for review in Charm Studio. No edit committed.' }));
     } catch { fail(400); }
   };

@@ -1,9 +1,9 @@
 /** AI feature labelling: contract validation, provider request shapes, MCP bridge and draft edits. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { validateRelief, type ReliefArtwork } from '@charm-studio/document';
 import { reliefTargets } from '@charm-studio/defaults';
 import { proposeLabels } from '../../labelServer';
-import { labelBridge } from '../../labelBridge';
+import { labelBridge, LABEL_SHARE_MS } from '../../labelBridge';
 import { parseLabels, validPicture, labelSchema } from './labelContract';
 import { applyLabelRows, featureFacts, labelAnchor, labelSummary, numberedMapSvg, rowBlocked } from '../editor/aiLabels';
 
@@ -112,6 +112,20 @@ describe('MCP label bridge', () => {
       headers: { host: '127.0.0.1:4173', 'content-type': 'application/json', authorization: 'Bearer ' + auth, ...(origin ? { origin } : {}) },
     });
   };
+  it('expires a label share even when its timer callback has not run', async () => {
+    vi.useFakeTimers();
+    try {
+      const bridge = labelBridge('pair','client');
+      const browser = response();
+      await bridge(request({ summary: '{}', count: 1 }, 'pair', 'http://127.0.0.1:4173') as never, browser.res as never, () => {});
+      vi.setSystemTime(Date.now() + LABEL_SHARE_MS);
+      const late = response();
+      await bridge(request({ name: 'inspect_relief' }, 'client') as never, late.res as never, () => {});
+      expect(late.res.statusCode).toBe(409);
+      vi.advanceTimersByTime(LABEL_SHARE_MS);
+      expect(browser.res.statusCode).toBe(408);
+    } finally { vi.useRealTimers(); }
+  });
   it('shares one draft, gives the client a ticket and delivers one validated proposal', async () => {
     const bridge = labelBridge('pair', 'client');
     const call = async (body: unknown, auth: string, origin?: string) => {
