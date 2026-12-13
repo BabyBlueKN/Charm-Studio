@@ -38,6 +38,8 @@ export interface ReliefEntity {
   holes: ReliefContour[];
 }
 export interface ReliefArtwork {
+  /** Last requested size, checked again on the generated backing. */
+  sizing?: {basis:'stamp';longestMm:number;explicit:boolean};
   version: 1;
   treatments: Treatment[];
   entities: ReliefEntity[];
@@ -88,6 +90,8 @@ export function validateRelief(raw: unknown): ReliefIssue[] {
   const invalid: ReliefIssue[] = [{ code: 'invalid', message: 'Check artwork version, IDs, references and dimensions.' }];
   if (a?.version !== 1 || !Array.isArray(a.treatments) || !Array.isArray(a.entities)
       || !a.entities.length || a.entities.length > 1000 || a.treatments.length > 10000) return invalid;
+  if (a.sizing !== undefined && (a.sizing?.basis !== 'stamp' || !finite(a.sizing.longestMm) ||
+      a.sizing.longestMm <= 0 || a.sizing.longestMm > 300 || typeof a.sizing.explicit !== 'boolean')) return invalid;
   for (const t of a.treatments) {
     const fill = t?.transfer;
     if (fill !== undefined && (!fill || t.mode !== 'hollow' || fill.floorMm !== 0 ||

@@ -1,6 +1,6 @@
 import { newId } from '@charm-studio/core';
-import { difference, intersection, offset, simplifyRing, validateRegions, ringArea, type Region } from '@charm-studio/contours';
-import { contourDefaults, reliefTargets } from '@charm-studio/defaults';
+import { bounds, draftProfile, draftRegion, difference, intersection, offset, simplifyRing, validateRegions, ringArea, type Region } from '@charm-studio/contours';
+import { contourDefaults, reliefTargets, stampDefaults, toleranceDefaults } from '@charm-studio/defaults';
 import { type ReliefArtwork, type ReliefEntity, type ReliefContour } from '@charm-studio/document';
 
 const ring = (c: ReliefContour) => c.segments.map(s => s.start);
@@ -8,7 +8,7 @@ const region = (e: ReliefEntity): Region => ({ outer: ring(e.outer), holes: e.ho
 const area = (r: Region) => ringArea(r.outer) + r.holes.reduce((n,h) => n + ringArea(h),0);
 
 /** A proposal only. Never mutate a saved draft or move a locked feature. */
-export function prepareTrace(source: ReliefArtwork) {
+export function prepareTrace(source: ReliefArtwork, targetMm?: number, explicit = false) {
   const artwork = structuredClone(source);
   const tol = contourDefaults.simplifyMm;
   const treatment = (e: ReliefEntity) => artwork.treatments.find(t => t.id === e.treatmentId)!;
@@ -27,6 +27,35 @@ export function prepareTrace(source: ReliefArtwork) {
       c.segments = c.segments.filter(s => points.has(s.start));
     }
     if (!validateRegions([region(e)]).valid) throw new Error('Cleanup would damage a contour. Review the original trace.');
+  }
+  if (targetMm !== undefined) {
+    artwork.sizing = {basis:'stamp',longestMm:targetMm,explicit};
+    if (!Number.isFinite(targetMm) || targetMm <= 0 || targetMm > 300)
+      throw new Error('Choose a finished stamp size up to 300 mm.');
+    if (active.length !== editable.length || artwork.entities.some(e=>e.locked))
+      throw new Error('Sizing would move locked or manually treated artwork. Review it first.');
+    // Reconstruct every pass from the same master. Heights, draft and seat
+    // dimensions are independent of artwork scale. Include excluded artwork
+    // in the transform so restoring a feature keeps it registered.
+    const original = artwork.entities.flatMap(e=>[e.outer,...e.holes].flatMap(c=>
+      c.segments.map(s=>({s,x:s.start[0],y:s.start[1]}))));
+    let scale = 1;
+    for (let pass=0;pass<6;pass++) {
+      for (const {s,x,y} of original) s.start = [x*scale,y*scale];
+      const roots = active.map(e=>{
+        const t = treatment(e);
+        const levels = draftProfile(t.heightMm,t.draftDeg,0);
+        const {base} = draftRegion({outer:ring(e.outer),holes:[]},levels,null,
+          {fanTolMm:reliefTargets.fanToleranceMm,gapMarginMm:reliefTargets.rootGapMm});
+        return {outer:base.outer,holes:[]};
+      });
+      const box = bounds(offset(roots,stampDefaults.backingEdgeClearanceMm));
+      if (!box) throw new Error('No measurable backing.');
+      const span = Math.max(box.max[0]-box.min[0],box.max[1]-box.min[1]);
+      if (Math.abs(targetMm-span) <= toleranceDefaults.criticalLinearMm/2) break;
+      scale *= targetMm/span;
+      if (pass === 5) throw new Error('Could not reach this stamp size. Review the artwork.');
+    }
   }
   // Keep both full-height root envelopes plus the required gap. Allow for
   // simplification on each boundary. The kernel still checks actual roots.

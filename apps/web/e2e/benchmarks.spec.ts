@@ -118,6 +118,7 @@ async function reviewChanges(page: Page) {
   const after = await relief(page);
   expect(after.entities.map(e=>e.id)).toEqual(before.entities.map(e=>e.id));
   expect(after).not.toEqual(before);
+  expect(after).toMatchObject({sizing:{basis:'stamp',longestMm:65,explicit:false}});
 }
 async function inspectFeature(page: Page, id: string, transfer: boolean) {
   const panel = page.getByTestId('relief-panel');

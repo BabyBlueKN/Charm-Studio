@@ -105,3 +105,5 @@ In the relief editor, select an included feature and choose **Check feature alon
 R23.5 plus the V6.0 seat, handle and upright orientation are the active target. Schema 15 preserves the earlier profile pin and per-part settings. Profile 2 selects V6 for new matched sets. Geometry-only approval reads the terminal face polygons after the fit and web checks. Manufacturing construction still cuts the rear using the exact V6 tool. Saved old mounts are not resized. The relief editor remains experimental.
 
 Capture both relief traces with BENCH_DUMP during apps/web/e2e/benchmarks.spec.ts. From the repository root, run node_modules/.bin/vitest.cmd run --config tools/validate/owner-relief.config.ts with the same directory for matched cutter and V6 seat placement assertions. The default capture location for replay is tools/validate/out.
+
+PR 9 — prepareTrace estimates finished size in the imaging worker. Apply requires measured CAD bounds within tolerance. The owner-relief replay checks the backing and matching bore separately from the R23.5 + Handle V6.0 production path.

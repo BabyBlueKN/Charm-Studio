@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased - finished size and Handle V6.0 checks
+
+Review finished backing size and root clearance before applying trace edits. Keep the requested size and explicit override through save and undo. Verify the upright V6 handle and seat in exported sections.
+
 ## Unreleased - local relief checks
 
 Handle disappearing short edges in simple concave outlines at full draft. Check one included feature against its own backing without changing the saved draft. Whole-design clearance and approval remain separate.
