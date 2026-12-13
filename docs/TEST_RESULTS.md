@@ -945,3 +945,10 @@ Both owner CAD replays passed. The tests use the proposed geometry before adding
 | Baby goat | 65.0020 | 65.7120 | 0.059954 | 0.000009561 | 12957.07 | 30.40 |
 
 The largest reported changed facets reached 5.122° and 5.289°. Do not infer nominal draft, release, printable channels or physical transfer from a valid review solid. Undo restores the unsized master before the separate composition test. The jumpsuit with Bé and a cleaned heart measured 11359 mm³. The goat composition on the original master still reports overlapping transfer volumes.
+
+### Final local regression runs for code at 48fc3fa
+
+- Full Edge development suite passed 57 tests in 9.1 minutes. Production-only cases and optional performance cases accounted for 12 skips. Separate production preview passed 11/11 in 4.9 minutes, including both images through simulated OpenAI, simulated Claude and paired MCP. All six rebuilt the bore preview and showed the explicit 81 mm target after creation. Standalone MCP transport and one-shot permission checks passed. No live provider account was used.
+- PERF=1 ran both skipped performance tests in 1.4 minutes. The 50-object scene evaluated cold in 707 ms with 353 ms median parameter edit latency. Quality mode sustained 60.1 fps with 500 objects at 1600 × 900. Large-scene rendering does not measure relief build time.
+- Python section checks on the fresh conventional STL sets passed at Z 1, 10.5 and 16.99 mm. Jumpsuit stamp 65.004902 mm, inside bore 65.714802 mm. Goat stamp 65.000000 mm, inside bore 65.709900 mm. Both had a 29.598751 mm pilot, 29.200926 mm near the seat floor and 20.980000 mm upright handle height. Both CAD builds reported 1.5 mm backing web.
+- All results above are software tests. Outstanding printer catalog failures, independent engineering review, native slicing and physical transfer qualification remain distinct.
