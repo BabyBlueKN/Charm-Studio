@@ -67,6 +67,8 @@ export interface ReliefRequest extends ReliefRevision {
 export interface ReliefPreview extends ReliefReply {
   draftReview?: { entityId: string; face: number; at: [number,number]; actualDeg: number; nominalDeg: number; reason: string }[];
   otherRootGapMm?: number;
+  /** CAD backing perimeter in the working-face frame. */
+  backing?: [number,number][];
   /** Local display triangles map to contacts by index. 0xffffffff denotes backing. */
   mesh?: { positions: Float32Array; indices: Uint32Array; faceGeometry: Uint32Array };
   contacts: { entityId: string; geometryId: string; penetrationMm: number; transfer?: {

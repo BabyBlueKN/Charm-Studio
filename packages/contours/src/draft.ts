@@ -446,6 +446,8 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
   // once every point left in a crossing has no flare, nothing more can change, so stop (1.1.1: a
   // thickened picture spent all 40 rounds here, 6 s per region). After 8 halvings (1/256 of the
   // flare) a point that still crosses gets no flare at all.
+  // In measured relief previews, preserve a positive run instead of forcing
+  // a vertical wall during late repair. Verify every resulting CAD plane.
   let repairRounds = 0;
   // Every ring point of every loop, end to end (the same order as `built`), reused by every round.
   const all = built.flatMap(({ pts }) => pts);
@@ -469,7 +471,7 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
       if (!bad[k]) continue;
       const p = all[k]!;
       if (p.sMax <= 0) continue;
-      p.sMax = round >= 8 ? 0 : Math.min(p.sMax, sMax) / 2;
+      p.sMax = round >= (opts.wallAngle ? 20 : 8) ? 0 : Math.min(p.sMax, sMax) / 2;
       changed = true;
     }
     if (!changed) break;
@@ -483,16 +485,18 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     const loop = loops[li]!;
     const n = loop.length;
     const m = pts.length;
-    // Points closer than 1e-4 mm become the same point (OCCT meshes edges that short badly), in the ring itself,
+    // Use a finer weld in measured relief previews to avoid reversing shallow walls.
+    // Close points become the same point in the ring itself,
     // so every facet that shares them stays consistent.
     const rings = levels.map((l) => {
+      const mergeDistance = opts.wallAngle ? 1e-6 : 1e-4;
       const ring = pts.map((p) => [...pos(p, l.s), l.z] as [number, number, number]);
       for (let j = 1; j < ring.length; j++) {
         const a = ring[j - 1]!, b = ring[j]!;
-        if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4) ring[j] = a;
+        if (Math.hypot(a[0] - b[0], a[1] - b[1]) < mergeDistance) ring[j] = a;
       }
       const a = ring[ring.length - 1]!, b = ring[0]!;
-      if (ring.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4) ring[ring.length - 1] = b;
+      if (ring.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1]) < mergeDistance) ring[ring.length - 1] = b;
       return ring;
     });
     const top3 = (i: number): [number, number, number] => [loop[i % n]![0], loop[i % n]![1], H];

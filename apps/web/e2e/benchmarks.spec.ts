@@ -107,6 +107,8 @@ async function reviewChanges(page: Page) {
   await press(page, 'Review trace cleanup');
   const panel = page.getByTestId('trace-proposal');
   await expect(panel).toBeVisible({timeout:30000});
+  await expect(panel.getByTestId('proposed-solid').or(panel.getByRole('alert'))).toBeVisible({timeout:120000});
+  expect(await panel.getByRole('alert').allTextContents()).toEqual([]);
   await expect(panel.getByTestId('proposed-solid')).toContainText(before.entities.filter(e => !e.excluded).length + ' features', {timeout:120000});
   await expect(panel.getByTestId('draft-review')).toContainText('Closest gap');
   console.log(await panel.getByTestId('proposed-solid').innerText(), (await panel.getByTestId('draft-review').innerText()).slice(0,175));

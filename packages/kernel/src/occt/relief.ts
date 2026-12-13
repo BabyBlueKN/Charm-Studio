@@ -204,7 +204,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         const start = faceGroups[j]! / 3;
         if (owner !== undefined) faceGeometry.fill(owner,start,start + faceGroups[j+1]! / 3);
       }
-      return { ...reply, ...(draftReview.length ? { draftReview, ...(gap === undefined ? {} : {otherRootGapMm: gap}) } : {}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
+      return { ...reply, backing: rim, ...(draftReview.length ? { draftReview, ...(gap === undefined ? {} : {otherRootGapMm: gap}) } : {}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
         positions, indices, faceGeometry,
       } };
     } finally { solid.delete(); }
