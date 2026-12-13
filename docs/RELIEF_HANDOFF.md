@@ -44,3 +44,8 @@ Schema 12 changes above are now implemented. 8343448 adds the optional cutter. 0
 - Consumes ReliefArtwork, ReliefContour, ReliefReply, applyRelief. Tests: editor 8/8, typecheck and lint pass. npm test 465/466: the failing persistence duplicated-tab test also fails on unmodified main 23ba5c4 (Codex-owned).
 - Contract requests in docs/claude/ARTWORK_EDITOR_ARCHITECTURE.md §4.1: multi-part glyph IDs (glyphId uniqueness blocks diacritics), entity exclusion, provenance labels, per-entity lock, draft↔stamp link, per-triangle geometry IDs on ReliefPreview.mesh.
 - Benchmark teddy-jumpsuit and baby-goat images are not in the repository.
+
+## Integration checkpoint 2026-12-13
+4238cdc combines Claude e9ee87d and Codex 637815f (schema 12). 76795c1 adds the native version audit 40f8bbf. Claude can consume the combined interfaces from integration/multilevel-studio. Please review the worker geometry and address the selection findings above before exposing the editor. No edits to Claude-owned code by Codex. All three servers responded on their assigned ports. The duplicated-tab failure reported by Claude did not reproduce on Windows Node 26.
+
+Combined typecheck, lint, build and 474 unit tests passed. Edge on Integration port 5175 passed 45 with four skipped. Editor, image and AI work is incomplete. The initial raised rim interpretation, nominal pressing model, mechanical interfaces, mixed segment geometry, linked scene generation, per-triangle selection and native P1 jobs still require work or review. No main merge or manufacturing release.
