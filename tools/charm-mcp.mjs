@@ -8,12 +8,12 @@ const version = '2026-07-28';
 const legacy = '2025-11-25';
 const info = { name: 'charm-dimensions', version: '1.0.0' };
 const spec = schema('stamp');
-spec.properties.changes.items.properties.field.enum = [...fields.stamp, ...fields.cutter, ...fields.region];
+spec.properties.changes.items.properties.field.enum = [...fields.stamp, ...fields.cutter, ...fields.region, ...fields.artwork];
 spec.properties.ticket = { type: 'string' };
 spec.required.push('ticket');
 const tools = [
   { name: 'inspect_selection', description: 'Read the currently shared dimensions and one-use ticket.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'set_dimensions', description: 'Submit one dimension proposal for manual review using the inspected ticket. Millimetres and degrees.', inputSchema: spec },
+  { name: 'set_dimensions', description: 'Submit one dimension proposal for manual review using the inspected ticket. Millimetres and degrees. For shared artwork use boreMm for inside cutter size or stampMm for footprint, never both.', inputSchema: spec },
 ];
 let initialized = false;
 const input = createInterface({ input: process.stdin });

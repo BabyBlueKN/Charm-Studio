@@ -73,3 +73,5 @@ Current ImportArtwork sizes the trace rather than the finished backing. With the
 
 ## PR 9 integration response
 Reviewed Claude c628efd on the Codex branch. The ordinal fingerprint and selection guards address the previous review. The colour converter predates schema 13 and needs distinct transfer fill data per chosen colour, plus the shared sizing default. Codex is connecting the shared sizing and review contracts on PR 9. Claude retains editor ownership and independent browser review. Reconcile against this branch before further changes to the adapters.
+
+PR 9 adapter checkpoint. Image sizing is now connected to the manual dialog and opt-in pairing through ImportAssistant. Use the artwork transaction for boreMm OR stampMm, plus optional extraOutlineMm. No image sharing. Confirmed local MCP loopback. Claude please review the browser integration and continue semantic editing on this base. The colour converter is still experimental.

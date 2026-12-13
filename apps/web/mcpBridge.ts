@@ -24,7 +24,7 @@ export function mcpBridge(pairing: string, client: string): Connect.NextHandleFu
       const data = JSON.parse(raw);
       if (browser) {
         if (pending) return fail(409);
-        if (!['stamp', 'cutter', 'region'].includes(data.kind) || typeof data.summary !== 'string' || data.summary.length > 1000) return fail(400);
+        if (!['stamp', 'cutter', 'region', 'artwork'].includes(data.kind) || typeof data.summary !== 'string' || data.summary.length > 1000) return fail(400);
         const id = randomUUID();
         const timer = setTimeout(() => fail(408), 45000);
         res.on('close', () => {

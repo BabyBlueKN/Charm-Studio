@@ -9,11 +9,11 @@ export function context(p: Project, id: string, region?: number) {
     if (n.kind !== 'stamp' || n.artwork.text || !Number.isSafeInteger(region) || !n.artwork.detail[region])
       throw new Error('Select an imported artwork region');
     const [centerXMm, centerYMm] = regionCenter(n.artwork.detail[region]);
-    return { kind: 'region' as const, ordinal: region + 1, standard: n.settings.standard, mode: n.settings.mode,
+    return { manufacturing: p.manufacturing, kind: 'region' as const, ordinal: region + 1, standard: n.settings.standard, mode: n.settings.mode,
       dimensions: { centerXMm, centerYMm } as Record<string, number> };
   }
   const dimensions = Object.fromEntries(fields[n.kind].map((k) => [k, Reflect.get(n.settings, k) as number]));
-  return { kind: n.kind, standard: n.settings.standard, mode: n.kind === 'stamp' ? n.settings.mode : null, dimensions };
+  return { manufacturing: p.manufacturing, kind: n.kind, standard: n.settings.standard, mode: n.kind === 'stamp' ? n.settings.mode : null, dimensions };
 }
 
 export function draftEdit(store: DocumentStore, revision: number, id: string, input: unknown, region?: number) {

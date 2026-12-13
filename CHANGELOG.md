@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased - paired import proposals
+
+Allow a paired local MCP client or configured assistant to propose size and extra outline for an imported image. Only a reviewed proposal updates the preview. The source artwork remains local.
+
 ## Unreleased - measured image import
 
 Use the finished stamp footprint for default PNG, JPEG and SVG cookie jobs. Offer inside-bore and source sizing, repeat width checks at the final scale and record sizing intent in schema 14. Keep flat extrusions and dimensioned text independent.

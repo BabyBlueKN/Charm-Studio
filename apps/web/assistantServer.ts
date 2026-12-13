@@ -85,7 +85,7 @@ export function assistantServer(): Plugin {
             if (text.length > 6000) return fail(413);
           }
           const data: RequestData = JSON.parse(text);
-          if (!['OpenAI', 'Claude'].includes(data.provider) || !['stamp', 'cutter', 'region'].includes(data.kind) ||
+          if (!['OpenAI', 'Claude'].includes(data.provider) || !['stamp', 'cutter', 'region', 'artwork'].includes(data.kind) ||
               typeof data.model !== 'string' || !data.model || !models[data.provider]?.split(',').includes(data.model) ||
               typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 2000 ||
               typeof data.summary !== 'string' || data.summary.length > 1000) return fail(400);

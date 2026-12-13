@@ -11,6 +11,7 @@ import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/conto
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { ImportAssistant } from '../ai/ImportAssistant';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
@@ -651,6 +652,14 @@ function ImportArtworkBody() {
                   </div>
                 )}
               </fieldset>
+              {proof && proof.insideMm !== null && !busy && s.create !== 'outline' && s.use === 'detail' &&
+                <ImportAssistant mode={s.create} stampMm={proof.stampMm} boreMm={proof.insideMm}
+                  extraOutlineMm={s.extraOutlineMm} preview={patch => {
+                    const length = patch.boreMm ?? patch.stampMm;
+                    setS(o => ({ ...o, extraOutlineMm: patch.extraOutlineMm ?? o.extraOutlineMm,
+                      ...(length !== undefined ? { longestMm: length, sizeExplicit: true,
+                        basis: patch.boreMm !== undefined ? 'bore' as const : 'stamp' as const } : {}) }));
+                  }} />}
               {isPng && (
                 <fieldset className="section">
                   <legend>Image</legend>

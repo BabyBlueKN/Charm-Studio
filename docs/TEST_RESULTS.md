@@ -864,3 +864,5 @@ Final combined candidate with sizing worker. Typecheck, lint, 483 tests across 5
 PR 9 follow-up. Claude reviewed the earlier worker in docs/claude/REVIEW_RELIEF_ENGINE.md. Codex reviewed c628efd, integrated both handoffs, and exercised three-level nested counters in both orders, a blocked transfer interior and root clearance conflict. Initial targeted engine, colour and planning run passed 17 tests. No production or physical qualification.
 
 PR 9 import milestone. Nine isolated Edge cookie and image tests passed on port 15873 in 1.2 minutes, including default stamp bounds, 81 mm bore with matching outer span, SVG outline, raster edits and shape creation. This run preceded the shape and text override provenance follow-up.
+
+Production Edge on PR 9 passed six checks in 1.3 min. Two provider simulation tests and a real ephemeral loopback MCP session proposed the same 81 mm cutter during SVG import, checked the unchanged original size before review, rebuilt the measured preview and created a stamp. MCP used the stdio adapter and refused replay. No live provider or owner credentials used.
