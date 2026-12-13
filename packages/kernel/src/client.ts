@@ -1,5 +1,5 @@
 import * as Comlink from 'comlink';
-import type { Project, StampNode } from '@charm-studio/document';
+import type { Project, StampNode, ReliefRequest, ReliefPreview } from '@charm-studio/document';
 import type { CookiePreviewRegions } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
 import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, PropertiesResult, RenderQuality } from './types';
@@ -319,6 +319,17 @@ export class KernelClient {
   }
 
   /** Display-only cookie outlines (what the cutter cuts and the stamp presses); never exported. */
+  private reliefGeneration = 0;
+  async reliefPreview(req: ReliefRequest): Promise<ReliefPreview> {
+    const generation = ++this.reliefGeneration;
+    const stale: ReliefPreview = { projectId: req.projectId, revision: req.revision, contacts: [],
+      issues: [{ code: 'stale', message: 'Superseded relief preview.' }] };
+    await this.initialised();
+    if (generation !== this.reliefGeneration) return stale;
+    const result = await this.call('Relief preview', api => api.reliefPreview(req), this.hangTimeoutMs);
+    return generation === this.reliefGeneration ? result : stale;
+  }
+
   cookiePreview(stamp: StampNode, clearanceMm: number): Promise<CookiePreviewRegions> {
     return this.call('Cookie preview', (api) => api.cookiePreview(stamp, clearanceMm), this.hangTimeoutMs);
   }

@@ -13,3 +13,12 @@ Replace the complete draft in one transaction after user acceptance. Pass store.
 3. Codex implements variable relief, cavity release and contact, offsets, shared walls, stroke and glyph edits, locked cutter and backing checks. Then V5.1, DuoLock, sweep and calibration coupons. Review generated sections, mirror and fit before export.
 4. Verify three native jobs, complete inherited presets, actual extrusion and mixed validator under P1. Keep geometry-only fallback. Require approval and physical evidence.
 5. Merge branches into integration/multilevel-studio after reciprocal review. Record SHAs, tests, performance and holds here and in TEST_RESULTS and CHARM_TRACE. Run typecheck, lint, test, test:e2e, build and validate. Review stale jobs, units, history, security and artwork fidelity. No production claims from mocks.
+## Foundation delivered
+2fb70f31f9ec506abb12556fa78cd853fca25f72 is the shared base on all three branches. See collaboration/WORKTREE_SETUP.md. Document and core contracts are available for Claude. Schema 11 includes draft persistence only. The suite passed 458 tests on the Codex checkout. Independent review is pending.
+
+## Engine preview candidate
+KernelClient.reliefPreview accepts a ReliefRequest and returns a ReliefPreview. Use the returned mesh only for display. Reject replies unless both revision and project ID still match the open store. The newest request supersedes earlier results. Travel starts at first contact with the tallest raised crown, ends at backing contact, and is zero for an entirely recessed design. Penetration is nominal plane intersection with each raised crown, with no material model. Recessed penetration is zero. Hollow means a raised rim around a void down to the backing. For recessed artwork the contour specifies the floor. This interpretation requires owner review.
+
+The engineering coupon in packages/kernel/test/relief.test.ts combines primary, transfer rim and recessed features. The worker rejects unresolved segment overrides, nested or overlapping envelopes, disconnected backing, closed cavities and drafts requiring reduction. No handle recess, cutter, multi-material split, profile changes or export for this draft. Keep controls hidden until UI review and release checks.
+
+Proposed additive contours helper for local editing will shift one directed edge in mm along its outward normal, preserving vertex order. Reject unbounded intersections and topology changes. Treat output as a proposal before applying replace.

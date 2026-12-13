@@ -387,3 +387,5 @@ Known limitations at release (`docs/RELEASE_CHECKLIST.md`): Firefox untested; no
 See the Phase 1 section of `docs/TEST_RESULTS.md` and the statuses in `docs/REQUIREMENTS.md`.
 
 - Schema 11 adds an optional semantic relief draft and revision-checked commands.
+
+- Added a worker-only OCCT proof for variable raised, hollow and recessed artwork with nominal contact travel.

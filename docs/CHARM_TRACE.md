@@ -26,3 +26,5 @@ Historical phase evidence is in TEST_RESULTS.md. It does not qualify P1.
 Imported connected regions now support a readable preview and scoped XY movement through the inspector, assistant and MCP. Semantic recognition, mask splitting and photographic rectification remain open.
 
 Schema 11 adds a separate relief design draft. No scene conversion or export change. See RELIEF_HANDOFF.md.
+
+The experimental relief worker uses separate 4 mm primary and 2 mm transfer targets. Only disjoint features on one connected backing are supported. No production standard or printer settings changed.
