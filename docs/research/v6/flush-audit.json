@@ -1,0 +1,52 @@
+{
+  "stamp": {
+    "volume_mm3": 2376.9096,
+    "faces": 14,
+    "triangles": 2324,
+    "minimum_triangle_mm2": 0.00037501431529092446
+  },
+  "handle": {
+    "volume_mm3": 2287.2566,
+    "faces": 29,
+    "triangles": 7304,
+    "minimum_triangle_mm2": 7.56697378651349e-06
+  },
+  "contact_mm2": 97.74342463948405,
+  "projected_mm2": 69.11503837897543,
+  "radial_width_mm": 0.9999999999999999,
+  "foot_clearance_mm": 0.2600000000000005,
+  "floor_gap_mm": 0.2,
+  "bed_mm2": 210.7856896211843,
+  "seat_angle_deg": 45.0,
+  "lower_wall_deg": 38.65980825409007,
+  "seat_step_mm": 0,
+  "roof_bridge_mm": 3.2,
+  "backing_web_mm": 1.5,
+  "seconds": 7.984744199995475,
+  "sensitivity": [
+    {
+      "recess_radius_error_mm": -0.1,
+      "entry_rise_mm": 0.1,
+      "seam_radial_gap_mm": 0,
+      "capture_blocked": true
+    },
+    {
+      "recess_radius_error_mm": -0.05,
+      "entry_rise_mm": 0.05,
+      "seam_radial_gap_mm": 0,
+      "capture_blocked": true
+    },
+    {
+      "recess_radius_error_mm": 0.05,
+      "entry_rise_mm": 0,
+      "seam_radial_gap_mm": 0.05,
+      "capture_blocked": false
+    },
+    {
+      "recess_radius_error_mm": 0.1,
+      "entry_rise_mm": 0,
+      "seam_radial_gap_mm": 0.1,
+      "capture_blocked": false
+    }
+  ]
+}

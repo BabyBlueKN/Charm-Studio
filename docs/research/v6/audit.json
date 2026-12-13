@@ -1,0 +1,48 @@
+{
+  "Handle_V5": [
+    1251.2346222131312,
+    2160
+  ],
+  "Boss_6mm_coupon": [
+    1315.8640585957075,
+    604
+  ],
+  "stamp": {
+    "volume_mm3": 2678.1785,
+    "faces": 54,
+    "triangles": 2660,
+    "minimum_triangle_mm2": 0.000282884499615956
+  },
+  "handle": {
+    "volume_mm3": 2567.8599,
+    "faces": 83,
+    "triangles": 6560,
+    "minimum_triangle_mm2": 7.5669737864891905e-06
+  },
+  "button": {
+    "volume_mm3": 1600.602,
+    "faces": 72,
+    "triangles": 3250,
+    "minimum_triangle_mm2": 0.00032185969734072615
+  },
+  "base": {
+    "volume_mm3": 1442.8562,
+    "faces": 80,
+    "triangles": 3294,
+    "minimum_triangle_mm2": 0.00021462705901847373
+  },
+  "slide": {
+    "volume_mm3": 1296.3026,
+    "faces": 18,
+    "triangles": 3330,
+    "minimum_triangle_mm2": 7.56697378650296e-06
+  },
+  "motion": {
+    "samples": 1464,
+    "peak_mm": 0.2400000000000001,
+    "minimum_floor_mm": 0.2799999999999999,
+    "free_reverse_deg": 0.09777127436333899,
+    "entry_side_mm": 0.287920847795633
+  },
+  "seconds": 23.62
+}
