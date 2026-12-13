@@ -15,7 +15,7 @@
  * `[A-Za-z0-9_-]` (':' and '/').
  */
 import { newId, stableStringify } from '@charm-studio/core';
-import { closing, difference, draftProfile, normalize, offset, pointInRing, ringArea, thicken, union, type Alternative, type Region } from '@charm-studio/contours';
+import { closing, difference, draftProfile, normalize, offset, opening, pointInRing, ringArea, simplify, thicken, union, type Alternative, type Region } from '@charm-studio/contours';
 import { reliefTargets } from '@charm-studio/defaults';
 import { applyRelief, profileBounds, profilePointCount, REGION_EDIT_POINT_LIMIT, type DocumentStore, type ProfileRegion, type ReliefArtwork,
   type ReliefContour, type ReliefEntity, type ReliefReply, type StampNode } from '@charm-studio/document';
@@ -388,6 +388,63 @@ export function reliefClearanceMm(artwork: ReliefArtwork, minGapMm: number): num
   return Math.max(minGapMm, 2 * flare + reliefTargets.rootGapMm);
 }
 
+export interface PrepareOptions {
+  /** Tracing artefacts narrower than twice this are removed (spikes trimmed, slivers and pinholes filled), in mm. */
+  cleanMm: number;
+  /** Gaps and slits inside a feature narrower than this are closed: they could not keep the drafted root gap (mm). */
+  gapMm: number;
+  /** Largest outline deviation allowed when removing redundant points (mm). */
+  simplifyMm: number;
+}
+export interface PrepareResult {
+  artwork: ReliefArtwork;
+  /** Area added or removed, summed over the features (mm²). */
+  changedMm2: number;
+  /** Features that came apart into several pieces (each piece keeps the treatment and source). */
+  split: string[];
+  /** Points before and after, over the prepared features. */
+  points: [number, number];
+}
+
+/**
+ * Prepare traced outlines for the drafted relief, as an explicit reviewed edit (never applied
+ * silently): remove tracing artefacts narrower than 2×cleanMm (a morphological opening, then a
+ * closing), close slits and gaps inside each feature narrower than `gapMm` (they cannot keep the
+ * drafted root gap, R23.5 §2.4), and drop points that deviate less than `simplifyMm`. Gaps between
+ * separate features are not touched. A feature that comes apart keeps its ID on the largest piece;
+ * the other pieces get new IDs with the same treatment, source and state. Uses the shared contours
+ * operations only.
+ */
+export function prepareOutlines(artwork: ReliefArtwork, keys: readonly string[], o: PrepareOptions): PrepareResult {
+  const hits = resolve(artwork, keys);
+  if (hits.some((h) => h.level !== 'entity')) throw new Error('Select whole features to prepare');
+  if (!(o.cleanMm >= 0 && o.gapMm >= 0 && o.simplifyMm >= 0) || o.cleanMm > 0.5 || o.gapMm > 3 || o.simplifyMm > 0.1)
+    throw new Error('Preparation tolerances are out of range');
+  const ring = (c: ReliefContour) => c.segments.map((g) => [g.start[0], g.start[1]] as [number, number]);
+  const area = (g: Region) => Math.abs(ringArea(g.outer)) - g.holes.reduce((s, h) => s + Math.abs(ringArea(h)), 0);
+  const contour = (r: readonly (readonly [number, number])[]): ReliefContour => ({ id: newId('c'), segments: r.map((p) => ({ id: newId('s'), start: [p[0], p[1]] })) });
+  const picked = new Set(hits.map((h) => h.entity.id));
+  let changed = 0, before = 0, after = 0;
+  const split: string[] = [];
+  const next = structuredClone(artwork);
+  next.entities = next.entities.flatMap((e) => {
+    if (!picked.has(e.id)) return [e];
+    const g: Region = { outer: ring(e.outer), holes: e.holes.map(ring) };
+    let r: Region[] = [g];
+    if (o.cleanMm > 0) r = closing(opening(r, o.cleanMm), o.cleanMm);
+    if (o.gapMm > 0) r = closing(r, o.gapMm / 2);
+    if (o.simplifyMm > 0) r = simplify(r, o.simplifyMm);
+    if (!r.length) throw new Error(`${e.source?.label ?? 'A feature'} is narrower than the clean-up tolerance everywhere; exclude it instead`);
+    r.sort((a, b) => area(b) - area(a));
+    changed += normalize(difference(r, [g])).concat(normalize(difference([g], r))).reduce((s, x) => s + area(x), 0);
+    before += g.outer.length + g.holes.reduce((s, h) => s + h.length, 0);
+    after += r.reduce((s, x) => s + x.outer.length + x.holes.reduce((u, h) => u + h.length, 0), 0);
+    if (r.length > 1) split.push(e.id);
+    return r.map((x, i) => ({ ...structuredClone(e), ...(i ? { id: newId('e') } : {}), outer: contour(x.outer), holes: x.holes.map(contour) }));
+  });
+  return { artwork: next, changedMm2: changed, split, points: [before, after] };
+}
+
 export interface ReinforceOptions {
   /** Minimum crown width every part should reach (mm). */
   minWidthMm: number;
@@ -465,7 +522,7 @@ export function commitRelief(store: DocumentStore, base: { projectId: string; re
 
 /** A command the selection can drive, with the reason when it cannot. */
 export interface SelectionCommand {
-  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge' | 'reinforce' | 'transferFill';
+  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge' | 'reinforce' | 'transferFill' | 'prepare';
   label: string;
   enabled: boolean;
   reason?: string;
@@ -506,6 +563,7 @@ export function selectionCommands(tree: ArtworkTreeNode, sel: ArtworkSelection, 
       ? undefined : 'Select features with holes, or inner outlines')),
     cmd('merge', 'Merge', locked ?? wholeOnly ?? (nodes.length > 1 ? undefined : 'Select two or more features to merge')),
     cmd('transferFill', 'Make transfer', locked ?? wholeOnly),
+    cmd('prepare', 'Clean outlines', locked ?? wholeOnly),
     cmd('reinforce', 'Reinforce', locked ?? wholeOnly ?? (anyExcluded ? 'Restore excluded features before reinforcing them' : undefined)),
     cmd('lock', 'Lock', wholeOnly ?? (nodes.every((n) => n.locked) ? 'Already locked' : undefined)),
     cmd('unlock', 'Unlock', wholeOnly ?? (nodes.some((n) => n.locked) ? undefined : 'Nothing locked in the selection')),

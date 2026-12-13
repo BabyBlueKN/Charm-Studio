@@ -14,7 +14,7 @@ import { SELECTED, useReliefView } from '../editor/reliefView';
 import { fondantGuideHtml, fondantSummary, paintFeatures, type MapMode } from '../editor/reliefMaps';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
-  assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
+  assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, prepareOutlines, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
   selectSameColour, selectSameLabel, selectTooThin, assignTransferFill, reliefClearanceMm, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
 } from '../editor/artworkTree';
 import { ImagingClient, type SegmentSummary } from '../imaging/client';
@@ -283,6 +283,16 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
         <label title="Merge closes gaps up to this width between the selected features">bridging <input type="number" aria-label="Merge bridges gaps up to (mm)" min={0} max={5} step={0.1} value={bridge}
           onChange={(e) => setBridge(Math.max(0, Math.min(5, Number(e.target.value) || 0)))} style={{ width: 48 }} /> mm</label>
         {btn('reinforce', reinforcing ? 'Reinforcing…' : 'Reinforce', () => void reinforce())}
+        {btn('prepare', 'Clean outlines', () => {
+          const gap = reliefClearanceMm(draft, contourDefaults.minGapMm);
+          try {
+            const r = prepareOutlines(draft, live.keys, { cleanMm: 0.05, gapMm: gap, simplifyMm: 0.02 });
+            const reply = commitRelief(docStore, { projectId: docStore.project.id, revision: docStore.revision }, r.artwork);
+            if (reply.issues.length) toast(reply.issues.map((i) => i.message).join(' '), 'error');
+            else toast(`Outlines cleaned: tracing specks under 0.1 mm removed and slits under ${gap.toFixed(2)} mm closed; ${r.changedMm2.toFixed(2)} mm² changed, ${r.points[0]} → ${r.points[1]} points.`
+              + (r.split.length ? ` ${r.split.length} feature${r.split.length > 1 ? 's' : ''} came apart into separate pieces.` : '') + ' Undo restores the traced outlines.', 'success', 9000);
+          } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
+        })}
         {btn('lock', 'Lock', () => edit(() => setLocked(draft, live.keys, true), 'Locked'))}
         {btn('unlock', 'Unlock', () => edit(() => setLocked(draft, live.keys, false), 'Unlocked'))}
       </div>}
