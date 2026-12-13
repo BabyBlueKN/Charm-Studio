@@ -1,7 +1,7 @@
-/** Artwork tree and selection model (positional adapter until the shared entity schema lands). */
+/** Artwork tree and selection model: legacy ordinal stamps and the schema 12 relief draft. */
 import { describe, expect, it } from 'vitest';
 import { createProject, defaultStampSettings, DocumentStore, type ProfileRegion, type ReliefArtwork as Art, type StampNode } from '@charm-studio/document';
-import { assignTreatment, buildReliefTree, commitRelief, selectSameTreatment, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, toggle } from './artworkTree';
+import { assignTreatment, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, toggle } from './artworkTree';
 
 const square = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const hole = (x: number, y: number, s: number) => square(x, y, s).reverse();
@@ -24,55 +24,66 @@ const detail: ProfileRegion[] = [
 ];
 
 describe('artwork tree', () => {
-  const tree = buildArtworkTree(stamp(detail));
+  const st = stamp(detail);
+  const tree = buildArtworkTree(st);
+  const fk = (i: number) => featureKey(st, i);
 
   it('builds stamp → features → outer and inner outlines with areas', () => {
-    expect(tree.children.map((f) => f.key)).toEqual([0, 1, 2, 3].map((i) => featureKey('s1', i)));
+    expect(tree.children.map((f) => f.key)).toEqual([0, 1, 2, 3].map((i) => fk(i)));
     const frame = tree.children[0]!;
     expect(frame.areaMm2).toBeCloseTo(1600 - 900, 9);
-    expect(frame.children.map((c) => [c.kind, c.key])).toEqual([['outerOutline', outlineKey('s1', 0, -1)], ['innerOutline', outlineKey('s1', 0, 0)]]);
+    expect(frame.children.map((c) => [c.kind, c.key])).toEqual([['outerOutline', outlineKey(st, 0, -1)], ['innerOutline', outlineKey(st, 0, 0)]]);
     expect(frame.children[1]!.areaMm2).toBeCloseTo(900, 9);
     expect(tree.bounds).toEqual({ min: [0, 0], max: [71.2, 40] });
     expect(flatten(tree)).toHaveLength(1 + 4 + 5);
   });
 
   it('toggles, range-extends within one kind and selects all of a kind', () => {
-    let sel = selectOnly(featureKey('s1', 1));
-    sel = toggle(sel, featureKey('s1', 3));
-    expect(sel.keys).toEqual([featureKey('s1', 1), featureKey('s1', 3)]);
-    expect(toggle(sel, featureKey('s1', 3)).keys).toEqual([featureKey('s1', 1)]);
-    const range = extendTo(tree, selectOnly(featureKey('s1', 0)), featureKey('s1', 2));
-    expect(range.keys).toEqual([0, 1, 2].map((i) => featureKey('s1', i))); // outlines in between are skipped
-    expect(extendTo(tree, emptySelection, featureKey('s1', 2)).keys).toEqual([featureKey('s1', 2)]);
-    expect(selectAllOfKind(tree, 'innerOutline').keys).toEqual([outlineKey('s1', 0, 0)]);
+    let sel = selectOnly(fk(1));
+    sel = toggle(sel, fk(3));
+    expect(sel.keys).toEqual([fk(1), fk(3)]);
+    expect(toggle(sel, fk(3)).keys).toEqual([fk(1)]);
+    const range = extendTo(tree, selectOnly(fk(0)), fk(2));
+    expect(range.keys).toEqual([0, 1, 2].map((i) => fk(i))); // outlines in between are skipped
+    expect(extendTo(tree, emptySelection, fk(2)).keys).toEqual([fk(2)]);
+    expect(selectAllOfKind(tree, 'innerOutline').keys).toEqual([outlineKey(st, 0, 0)]);
   });
 
   it('selects similar-sized features only', () => {
-    expect(selectSimilarSize(tree, featureKey('s1', 1), 0.25).keys).toEqual([featureKey('s1', 1), featureKey('s1', 2)]);
-    expect(selectSimilarSize(tree, featureKey('s1', 1), 0.1).keys).toEqual([featureKey('s1', 1)]);
+    expect(selectSimilarSize(tree, fk(1), 0.25).keys).toEqual([fk(1), fk(2)]);
+    expect(selectSimilarSize(tree, fk(1), 0.1).keys).toEqual([fk(1)]);
   });
 
   it('prunes keys that disappear after a document change', () => {
-    const sel = { keys: [featureKey('s1', 3), featureKey('s1', 1)], anchor: featureKey('s1', 3) };
+    const sel = { keys: [fk(3), fk(1)], anchor: fk(3) };
     const smaller = buildArtworkTree(stamp(detail.slice(0, 2)));
-    expect(prune(smaller, sel)).toEqual({ keys: [featureKey('s1', 1)], anchor: featureKey('s1', 1) });
-    const same = { keys: [featureKey('s1', 1)], anchor: featureKey('s1', 1) };
+    expect(prune(smaller, sel)).toEqual({ keys: [fk(1)], anchor: fk(1) });
+    const same = { keys: [fk(1)], anchor: fk(1) };
     expect(prune(smaller, same)).toBe(same);
+  });
+
+  it('keeps an ordinal selection after a move but drops it when the region at that ordinal is replaced', () => {
+    const sel = selectOnly(fk(1));
+    const moved = stamp(detail.map((g, i) => (i === 1 ? { outer: square(52.5, 3, 6), holes: [] } : g)));
+    expect(prune(buildArtworkTree(moved), sel)).toBe(sel);
+    const swapped = stamp([detail[0]!, detail[2]!, detail[1]!, detail[3]!]); // re-trace reordered the buttons
+    expect(prune(buildArtworkTree(swapped), sel).keys).toEqual([]);
   });
 
   it('offers only existing commands, with reasons when unavailable', () => {
     expect(selectionCommands(tree, emptySelection, false)).toEqual([]);
-    expect(selectionCommands(tree, selectOnly(featureKey('s1', 1)), false)[0]!.enabled).toBe(true);
-    expect(selectionCommands(tree, selectOnly(featureKey('s1', 1)), true)[0]!.reason).toMatch(/locked/);
+    expect(selectionCommands(tree, selectOnly(fk(1)), false)[0]!.enabled).toBe(true);
+    expect(selectionCommands(tree, selectOnly(fk(1)), true)[0]!.reason).toMatch(/locked/);
     expect(selectionCommands(tree, selectAllOfKind(tree, 'feature'), false)[0]!.enabled).toBe(false);
-    expect(selectionCommands(tree, selectOnly(outlineKey('s1', 0, 0)), false)[0]!.enabled).toBe(false);
-    const text = buildArtworkTree(stamp(detail, true));
+    expect(selectionCommands(tree, selectOnly(outlineKey(st, 0, 0)), false)[0]!.enabled).toBe(false);
+    const tst = stamp(detail, true), text = buildArtworkTree(tst);
     expect(text.children[0]!.label).toBe('Text outline 1');
-    expect(selectionCommands(text, selectOnly(featureKey('s1', 0)), false)[0]!.reason).toMatch(/text/);
+    expect(selectionCommands(text, selectOnly(featureKey(tst, 0)), false)[0]!.reason).toMatch(/text/);
+    expect(selectionCommands(tree, selectOnly(tree.key), false)).toEqual([]);
   });
 });
 
-describe('relief tree (schema 11 contract)', () => {
+describe('relief tree (schema 12 contract)', () => {
   const seg = (id: string, pts: [number, number][]) => pts.map((start, i) => ({ id: `${id}${i}`, start }));
   // A jumpsuit-like outline with a counter, two buttons and a cross (ids are arbitrary, not benchmark data).
   const art: Art = {
@@ -83,15 +94,17 @@ describe('relief tree (schema 11 contract)', () => {
     ],
     entities: [
       { id: 'body', treatmentId: 'primary', outer: { id: 'bodyO', segments: seg('bo', square(0, 0, 40)) }, holes: [{ id: 'bodyH', segments: seg('bh', hole(5, 5, 30)) }] },
-      { id: 'btn1', treatmentId: 'hollow', outer: { id: 'btn1O', segments: seg('b1', square(10, 10, 4)) }, holes: [] },
-      { id: 'btn2', treatmentId: 'hollow', outer: { id: 'btn2O', segments: seg('b2', square(20, 10, 4)) }, holes: [] },
+      { id: 'btn1', treatmentId: 'hollow', source: { origin: 'trace', colour: '#C04040', label: 'button' }, outer: { id: 'btn1O', segments: seg('b1', square(10, 10, 4)) }, holes: [] },
+      { id: 'btn2', treatmentId: 'hollow', source: { origin: 'ai', colour: '#c04040', label: 'button', confidence: 0.7 }, outer: { id: 'btn2O', segments: seg('b2', square(20, 10, 4)) }, holes: [] },
       { id: 'cross', glyphId: 'g1', treatmentId: 'primary', outer: { id: 'crossO', segments: seg('cx', square(30, 10, 2)) }, holes: [] },
+      { id: 'dot', glyphId: 'g1', treatmentId: 'primary', outer: { id: 'dotO', segments: seg('dt', square(30, 14, 1)) }, holes: [] },
     ],
   };
   const tree = buildReliefTree(art);
 
   it('keys every level by persistent ID, down to directed segments', () => {
-    expect(tree.children.map((e) => e.key)).toEqual(['body', 'btn1', 'btn2', 'cross']);
+    expect(tree.key).toBe(RELIEF_ROOT);
+    expect(tree.children.map((e) => e.key)).toEqual(['body', 'btn1', 'btn2', 'cross', 'dot']);
     expect(tree.children[0]!.children.map((c) => c.key)).toEqual(['bodyO', 'bodyH']);
     expect(tree.children[0]!.children[1]!.children.map((g) => g.key)).toEqual(['bh0', 'bh1', 'bh2', 'bh3']);
     expect(tree.children[0]!.areaMm2).toBeCloseTo(700, 9);
@@ -110,6 +123,51 @@ describe('relief tree (schema 11 contract)', () => {
     // Assigning the entity's own treatment back to a segment removes the override.
     expect(assignTreatment(next, ['bo1'], 'primary').entities[0]!.outer.segments[1]).not.toHaveProperty('treatmentId');
     expect(() => assignTreatment(art, ['cross'], 'missing')).toThrow(/treatment/);
+  });
+
+  it('selects by colour (case-insensitive), label and whole glyph occurrence', () => {
+    expect(selectSameColour(tree, 'btn1').keys).toEqual(['btn1', 'btn2']);
+    expect(selectSameLabel(tree, 'btn2').keys).toEqual(['btn1', 'btn2']);
+    expect(selectSameColour(tree, 'body').keys).toEqual([]);
+    expect(selectGlyph(tree, 'dt0').keys).toEqual(['cross', 'dot']);
+    expect(selectGlyph(tree, 'missing').keys).toEqual([]);
+  });
+
+  it('refuses empty, unknown and locked selections before any history entry', () => {
+    expect(() => assignTreatment(art, [], 'hollow')).toThrow(/Select/);
+    expect(() => assignTreatment(art, ['gone'], 'hollow')).toThrow(/no longer matches/);
+    const locked = setLocked(art, ['btn1'], true);
+    expect(() => assignTreatment(locked, ['b10'], 'primary')).toThrow(/locked/);
+    expect(() => setExcluded(locked, ['btn1'], true)).toThrow(/locked/);
+    expect(() => setExcluded(art, ['bodyO'], true)).toThrow(/whole features/);
+    const cmds = selectionCommands(buildReliefTree(locked), selectOnly('btn1'), false);
+    expect(cmds.find((c) => c.id === 'assignTreatment')!.enabled).toBe(false);
+    expect(cmds.find((c) => c.id === 'unlock')!.enabled).toBe(true);
+    expect(cmds.some((c) => c.id === 'moveStampRegion')).toBe(false); // relief features have no regionIndex
+    const store = new DocumentStore(createProject());
+    expect(commitRelief(store, { projectId: store.project.id, revision: 0 }, art).issues).toEqual([]);
+    const r = store.revision;
+    expect(commitRelief(store, { projectId: store.project.id, revision: r }, structuredClone(art)).issues[0]?.message).toMatch(/Nothing changed/);
+    expect(store.revision).toBe(r);
+  });
+
+  it('excludes and restores whole features, keeping them in the draft', () => {
+    const ex = setExcluded(art, ['dot'], true);
+    expect(ex.entities).toHaveLength(5);
+    const t = buildReliefTree(ex);
+    expect(t.children[4]!.excluded).toBe(true);
+    expect(t.areaMm2).toBeCloseTo(tree.areaMm2 - 1, 9);
+    expect(setExcluded(ex, ['dot'], false).entities[4]).not.toHaveProperty('excluded');
+    const cmds = selectionCommands(t, selectOnly('dot'), false);
+    expect(cmds.find((c) => c.id === 'restore')!.enabled).toBe(true);
+    expect(cmds.find((c) => c.id === 'exclude')!.enabled).toBe(false);
+  });
+
+  it('commits explicit base fields only, so extra properties cannot replace op or artwork', () => {
+    const store = new DocumentStore(createProject());
+    const base = { projectId: store.project.id, revision: 0, op: 'clear', artwork: null } as unknown as { projectId: string; revision: number };
+    expect(commitRelief(store, base, art).issues).toEqual([]);
+    expect(store.project.relief).toEqual(art);
   });
 
   it('commits through the shared revisioned command and refuses stale drafts', () => {

@@ -1,36 +1,43 @@
 /**
  * Artwork object tree and selection model for the artwork editor (Claude-owned UI layer).
  *
- * This is an ADAPTER over the current document: a stamp's `artwork.detail` regions are identified
- * by the parent stamp ID plus their ordinal (see `REGION_EDIT_POINT_LIMIT` in
- * @charm-studio/document/profile). There is no canonical artwork-entity schema yet; when the shared
- * contract (docs/claude/ARTWORK_EDITOR_ARCHITECTURE.md §4) lands, `buildArtworkTree` is the only
- * place that changes: keys will come from persistent entity IDs instead of ordinals.
+ * Two builders produce one tree type:
+ * - `buildReliefTree(ReliefArtwork)` — the target: the schema 12 relief draft, keyed by the
+ *   persistent IDs of the shared contract (docs/RELIEF_HANDOFF.md).
+ * - `buildArtworkTree(StampNode)` — legacy adapter for stamps whose detail regions are identified
+ *   by ordinal only. Ordinal keys carry a translation-invariant fingerprint (vertex count and
+ *   area), so a selection survives a move but is dropped when the region at that ordinal is
+ *   replaced (re-trace, reorder, edit) instead of silently retargeting another region.
  *
- * Nothing here edits geometry. The tree describes what can be selected; `selectionCommands` says
- * which shared CAD commands the current selection can drive. Only commands that exist in
- * @charm-studio/document are listed, so the UI never shows a control without real geometry behind it.
+ * Nothing here edits geometry. Draft edits are pure functions returning a new ReliefArtwork;
+ * `commitRelief` sends the whole draft through the shared revisioned `applyRelief` command.
+ * Keys never collide with relief IDs: synthetic keys use characters outside the ID grammar
+ * `[A-Za-z0-9_-]` (':' and '/').
  */
-import { applyRelief, profileBounds, profilePointCount, REGION_EDIT_POINT_LIMIT, type DocumentStore, type ProfileRegion, type ReliefArtwork, type ReliefContour, type ReliefReply, type StampNode } from '@charm-studio/document';
+import { stableStringify } from '@charm-studio/core';
+import { ringArea } from '@charm-studio/contours';
+import { applyRelief, profileBounds, profilePointCount, REGION_EDIT_POINT_LIMIT, type DocumentStore, type ProfileRegion, type ReliefArtwork,
+  type ReliefContour, type ReliefEntity, type ReliefReply, type StampNode } from '@charm-studio/document';
 
 export type ArtworkEntityKind = 'stamp' | 'feature' | 'outerOutline' | 'innerOutline' | 'relief' | 'segment';
 
-/**
- * How the key was derived. 'ordinal' keys (legacy stamp detail) go stale when regions are
- * re-traced or reordered; 'persistent' keys are schema 11 relief IDs (docs/RELIEF_HANDOFF.md).
- */
+/** 'ordinal' = legacy stamp detail (fingerprinted); 'persistent' = schema 12 relief IDs. */
 export type IdentitySource = 'ordinal' | 'persistent';
 
 export interface ArtworkTreeNode {
   key: string;
   kind: ArtworkEntityKind;
   label: string;
-  /** The document node (stamp) this entity belongs to. */
+  /** The document node (stamp) for legacy entities; RELIEF_ROOT for relief entities. */
   nodeId: string;
-  /** Index into `artwork.detail` (features and outlines). */
+  /** Legacy only: index into `artwork.detail`. */
   regionIndex?: number;
-  /** -1 = outer boundary, j ≥ 0 = holes[j] (outlines only). */
+  /** Legacy only: -1 = outer boundary, j ≥ 0 = holes[j]. */
   ringIndex?: number;
+  /** Relief only: the contract ID of this entity, contour or segment. */
+  reliefId?: string;
+  /** Relief only: the entity this node belongs to (itself for entities). */
+  entityId?: string;
   /** Filled area, mm² (features: outer minus holes; outlines: enclosed area). */
   areaMm2: number;
   bounds: { min: [number, number]; max: [number, number] };
@@ -38,127 +45,101 @@ export interface ArtworkTreeNode {
   identity: IdentitySource;
   /** Generated text: outlines regenerate from the text settings, so per-letter edits are unavailable. */
   generatedText: boolean;
-  /** Relief draft only: the treatment in effect (segment overrides included) and the glyph occurrence. */
+  /** Relief: the treatment in effect (segment overrides included), glyph occurrence and entity state. */
   treatmentId?: string;
   glyphId?: string;
+  excluded?: boolean;
+  locked?: boolean;
+  /** Untrusted display data from the source (trace colour, AI label…). Render as text only. */
+  source?: ReliefEntity['source'];
   children: ArtworkTreeNode[];
 }
 
-const ringArea = (r: readonly (readonly [number, number])[]) => {
-  let a = 0;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j]![0] - r[i]![0]) * (r[j]![1] + r[i]![1]);
-  return Math.abs(a / 2);
-};
+/** Root key of the relief tree; ':' is outside the relief ID grammar, so it cannot collide. */
+export const RELIEF_ROOT = 'relief:root';
+
+const absArea = (r: readonly (readonly [number, number])[]) => Math.abs(ringArea(r as [number, number][]));
 
 const bounds2 = (rs: readonly ProfileRegion[]) => {
   const b = profileBounds(rs, 1);
   return { min: [b.min[0], b.min[1]] as [number, number], max: [b.max[0], b.max[1]] as [number, number] };
 };
 
-export const featureKey = (nodeId: string, region: number) => `${nodeId}/r${region}`;
-export const outlineKey = (nodeId: string, region: number, ring: number) => `${featureKey(nodeId, region)}/${ring < 0 ? 'outer' : `h${ring}`}`;
+/** Translation-invariant fingerprint of a legacy region: vertex count and area to 1e-6 mm². */
+const fingerprint = (g: ProfileRegion) =>
+  `${profilePointCount([g])}:${Math.round((absArea(g.outer) - g.holes.reduce((s, h) => s + absArea(h), 0)) * 1e6)}`;
 
-/** Build the selectable hierarchy of one stamp: stamp → features (detail regions) → outlines. */
+export const featureKey = (stamp: StampNode, region: number) => `stamp:${stamp.id}/r${region}~${fingerprint(stamp.artwork.detail[region]!)}`;
+export const outlineKey = (stamp: StampNode, region: number, ring: number) => `${featureKey(stamp, region)}/${ring < 0 ? 'outer' : `h${ring}`}`;
+
+/** Build the selectable hierarchy of one legacy stamp: stamp → features (detail regions) → outlines. */
 export function buildArtworkTree(stamp: StampNode): ArtworkTreeNode {
   const generatedText = stamp.artwork.text !== null;
   const detail = stamp.artwork.detail;
+  const base = { nodeId: stamp.id, identity: 'ordinal' as const, generatedText };
   const features = detail.map((g, i): ArtworkTreeNode => {
     const outline = (ring: number): ArtworkTreeNode => {
       const pts = ring < 0 ? g.outer : g.holes[ring]!;
       return {
-        key: outlineKey(stamp.id, i, ring), kind: ring < 0 ? 'outerOutline' : 'innerOutline',
-        label: ring < 0 ? 'Outer outline' : `Inner outline ${ring + 1}`, nodeId: stamp.id, regionIndex: i, ringIndex: ring,
-        areaMm2: ringArea(pts), bounds: bounds2([{ outer: pts, holes: [] }]), pointCount: pts.length, identity: 'ordinal', generatedText, children: [],
+        ...base, key: outlineKey(stamp, i, ring), kind: ring < 0 ? 'outerOutline' : 'innerOutline',
+        label: ring < 0 ? 'Outer outline' : `Inner outline ${ring + 1}`, regionIndex: i, ringIndex: ring,
+        areaMm2: absArea(pts), bounds: bounds2([{ outer: pts, holes: [] }]), pointCount: pts.length, children: [],
       };
     };
     return {
-      key: featureKey(stamp.id, i), kind: 'feature', label: `${generatedText ? 'Text outline' : 'Region'} ${i + 1}`, nodeId: stamp.id, regionIndex: i,
-      areaMm2: ringArea(g.outer) - g.holes.reduce((s, h) => s + ringArea(h), 0), bounds: bounds2([g]), pointCount: profilePointCount([g]),
-      identity: 'ordinal', generatedText, children: [outline(-1), ...g.holes.map((_, j) => outline(j))],
+      ...base, key: featureKey(stamp, i), kind: 'feature', label: `${generatedText ? 'Text outline' : 'Region'} ${i + 1}`, regionIndex: i,
+      areaMm2: absArea(g.outer) - g.holes.reduce((s, h) => s + absArea(h), 0), bounds: bounds2([g]), pointCount: profilePointCount([g]),
+      children: [outline(-1), ...g.holes.map((_, j) => outline(j))],
     };
   });
   return {
-    key: stamp.id, kind: 'stamp', label: stamp.name, nodeId: stamp.id, areaMm2: features.reduce((s, f) => s + f.areaMm2, 0),
-    bounds: detail.length ? bounds2(detail) : { min: [0, 0], max: [0, 0] }, pointCount: profilePointCount(detail), identity: 'ordinal', generatedText, children: features,
+    ...base, key: `stamp:${stamp.id}`, kind: 'stamp', label: stamp.name, areaMm2: features.reduce((s, f) => s + f.areaMm2, 0),
+    bounds: detail.length ? bounds2(detail) : { min: [0, 0], max: [0, 0] }, pointCount: profilePointCount(detail), children: features,
   };
 }
 
 const contourPoints = (c: ReliefContour) => c.segments.map((g) => g.start);
 
 /**
- * Selectable hierarchy of the schema 11 relief draft: draft → entities → outer/inner contours →
- * directed segments. Keys are the persistent IDs from the shared contract, so selections survive
- * moves, history and re-ordering. Segment treatment overrides are reported on the segment.
+ * Selectable hierarchy of the relief draft: root → entities → outer/inner contours → directed
+ * segments. Keys are the contract IDs, so selections survive moves, history and re-ordering.
  */
 export function buildReliefTree(artwork: ReliefArtwork, label = 'Relief artwork'): ArtworkTreeNode {
-  const base = { nodeId: 'relief', identity: 'persistent' as const, generatedText: false };
-  const contour = (c: ReliefContour, outer: boolean, entityTreatment: string, n: number): ArtworkTreeNode => {
-    const pts = contourPoints(c);
-    return {
-      ...base, key: c.id, kind: outer ? 'outerOutline' : 'innerOutline', label: outer ? 'Outer outline' : `Inner outline ${n + 1}`,
-      areaMm2: ringArea(pts), bounds: bounds2([{ outer: pts, holes: [] }]), pointCount: pts.length, treatmentId: entityTreatment,
-      children: c.segments.map((g, i): ArtworkTreeNode => {
-        const a = g.start, b = c.segments[(i + 1) % c.segments.length]!.start;
-        return {
-          ...base, key: g.id, kind: 'segment', label: `Segment ${i + 1}`, areaMm2: 0, pointCount: 2, treatmentId: g.treatmentId ?? entityTreatment,
-          bounds: { min: [Math.min(a[0], b[0]), Math.min(a[1], b[1])], max: [Math.max(a[0], b[0]), Math.max(a[1], b[1])] }, children: [],
-        };
-      }),
-    };
-  };
+  const base = { nodeId: RELIEF_ROOT, identity: 'persistent' as const, generatedText: false };
   const entities = artwork.entities.map((e, i): ArtworkTreeNode => {
+    const state = { entityId: e.id, ...(e.excluded ? { excluded: true } : {}), ...(e.locked ? { locked: true } : {}) };
+    const contour = (c: ReliefContour, n: number): ArtworkTreeNode => {
+      const pts = contourPoints(c);
+      return {
+        ...base, ...state, key: c.id, reliefId: c.id, kind: n < 0 ? 'outerOutline' : 'innerOutline', label: n < 0 ? 'Outer outline' : `Inner outline ${n + 1}`,
+        areaMm2: absArea(pts), bounds: bounds2([{ outer: pts, holes: [] }]), pointCount: pts.length, treatmentId: e.treatmentId,
+        children: c.segments.map((g, k): ArtworkTreeNode => {
+          const a = g.start, b = c.segments[(k + 1) % c.segments.length]!.start;
+          return {
+            ...base, ...state, key: g.id, reliefId: g.id, kind: 'segment', label: `Segment ${k + 1}`, areaMm2: 0, pointCount: 2,
+            treatmentId: g.treatmentId ?? e.treatmentId, children: [],
+            bounds: { min: [Math.min(a[0], b[0]), Math.min(a[1], b[1])], max: [Math.max(a[0], b[0]), Math.max(a[1], b[1])] },
+          };
+        }),
+      };
+    };
     const outer = contourPoints(e.outer), holes = e.holes.map(contourPoints);
     return {
-      ...base, key: e.id, kind: 'feature', label: e.glyphId ? `Glyph ${i + 1}` : `Feature ${i + 1}`, treatmentId: e.treatmentId,
-      ...(e.glyphId ? { glyphId: e.glyphId } : {}),
-      areaMm2: ringArea(outer) - holes.reduce((s, h) => s + ringArea(h), 0), bounds: bounds2([{ outer, holes }]),
+      ...base, ...state, key: e.id, reliefId: e.id, kind: 'feature', treatmentId: e.treatmentId,
+      label: e.source?.label ? `${e.source.label}` : e.glyphId ? `Glyph part ${i + 1}` : `Feature ${i + 1}`,
+      ...(e.glyphId ? { glyphId: e.glyphId } : {}), ...(e.source ? { source: e.source } : {}),
+      areaMm2: absArea(outer) - holes.reduce((s, h) => s + absArea(h), 0), bounds: bounds2([{ outer, holes }]),
       pointCount: outer.length + holes.reduce((s, h) => s + h.length, 0),
-      children: [contour(e.outer, true, e.treatmentId, -1), ...e.holes.map((h, j) => contour(h, false, e.treatmentId, j))],
+      children: [contour(e.outer, -1), ...e.holes.map((h, j) => contour(h, j))],
     };
   });
+  const live = entities.filter((f) => !f.excluded);
   return {
-    ...base, key: 'relief', kind: 'relief', label, areaMm2: entities.reduce((s, f) => s + f.areaMm2, 0),
+    ...base, key: RELIEF_ROOT, kind: 'relief', label, areaMm2: live.reduce((s, f) => s + f.areaMm2, 0),
     bounds: entities.length ? { min: [Math.min(...entities.map((f) => f.bounds.min[0])), Math.min(...entities.map((f) => f.bounds.min[1]))],
       max: [Math.max(...entities.map((f) => f.bounds.max[0])), Math.max(...entities.map((f) => f.bounds.max[1]))] } : { min: [0, 0], max: [0, 0] },
     pointCount: entities.reduce((s, f) => s + f.pointCount, 0), children: entities,
   };
-}
-
-/** Select every entity of the reference's kind that uses the same treatment (e.g. all hollow transfer regions). */
-export function selectSameTreatment(tree: ArtworkTreeNode, key: string): ArtworkSelection {
-  const all = flatten(tree), ref = all.find((n) => n.key === key);
-  if (!ref?.treatmentId) return selectOnly(key);
-  return { keys: all.filter((n) => n.kind === ref.kind && n.treatmentId === ref.treatmentId).map((n) => n.key), anchor: key };
-}
-
-/**
- * Draft edit: give the selected entities a treatment (whole entity) and the selected segments a
- * segment override. Returns a new draft; the input is not changed. Pass the result to
- * `commitRelief` — nothing here touches the document or geometry.
- */
-export function assignTreatment(artwork: ReliefArtwork, keys: readonly string[], treatmentId: string): ReliefArtwork {
-  if (!artwork.treatments.some((t) => t.id === treatmentId)) throw new Error('Unknown treatment');
-  const picked = new Set(keys), next = structuredClone(artwork);
-  for (const e of next.entities) {
-    const whole = picked.has(e.id);
-    if (whole) e.treatmentId = treatmentId;
-    for (const c of [e.outer, ...e.holes])
-      for (const g of c.segments) {
-        if (picked.has(g.id) || picked.has(c.id)) g.treatmentId = treatmentId === e.treatmentId ? undefined : treatmentId;
-        else if (whole && g.treatmentId === treatmentId) delete g.treatmentId;
-        if (g.treatmentId === undefined) delete g.treatmentId;
-      }
-  }
-  return next;
-}
-
-/**
- * Commit a reviewed draft with the shared revisioned command. `base` is the project ID and
- * revision captured when the edit was proposed, so an edit made against an older document is
- * refused as stale instead of overwriting newer work.
- */
-export function commitRelief(store: DocumentStore, base: { projectId: string; revision: number }, artwork: ReliefArtwork): ReliefReply {
-  return applyRelief(store, { version: 1, op: 'replace', artwork, ...base });
 }
 
 /** Depth-first order (the order a range selection walks). */
@@ -203,19 +184,44 @@ export function selectAllOfKind(tree: ArtworkTreeNode, kind: ArtworkEntityKind):
   return { keys, anchor: keys[0] ?? null };
 }
 
+const selectWhere = (tree: ArtworkTreeNode, key: string, same: (ref: ArtworkTreeNode, n: ArtworkTreeNode) => boolean): ArtworkSelection => {
+  const all = flatten(tree), ref = all.find((n) => n.key === key);
+  if (!ref) return emptySelection;
+  return { keys: all.filter((n) => n.kind === ref.kind && same(ref, n)).map((n) => n.key), anchor: key };
+};
+
 /**
- * Select entities of the same kind whose area lies within `ratio` of the reference (e.g. every
- * button of a similar size). A geometric similarity, not a semantic one: semantic selection needs
- * labels from the image-analysis pipeline (architecture doc §5).
+ * Entities of the same kind whose area lies within `ratio` of the reference (every button of a
+ * similar size). Geometric similarity, not semantic.
  */
 export function selectSimilarSize(tree: ArtworkTreeNode, key: string, ratio = 0.25): ArtworkSelection {
-  const all = flatten(tree), ref = all.find((n) => n.key === key);
-  if (!ref || ref.areaMm2 <= 0) return selectOnly(key);
-  const keys = all.filter((n) => n.kind === ref.kind && n.areaMm2 > 0 && Math.abs(Math.log(n.areaMm2 / ref.areaMm2)) <= Math.log1p(ratio)).map((n) => n.key);
-  return { keys, anchor: key };
+  return selectWhere(tree, key, (r, n) => r.areaMm2 > 0 && n.areaMm2 > 0 && Math.abs(Math.log(n.areaMm2 / r.areaMm2)) <= Math.log1p(ratio));
 }
 
-/** Drop keys that no longer exist after a document change (undo, re-trace, deletion). */
+/** Same treatment in effect (all hollow transfer regions, or every segment sharing an override). */
+export function selectSameTreatment(tree: ArtworkTreeNode, key: string): ArtworkSelection {
+  return selectWhere(tree, key, (r, n) => r.treatmentId !== undefined && n.treatmentId === r.treatmentId);
+}
+
+/** Same source colour (colour-based selection of traced artwork); entities only. */
+export function selectSameColour(tree: ArtworkTreeNode, key: string): ArtworkSelection {
+  return selectWhere(tree, key, (r, n) => !!r.source?.colour && n.source?.colour?.toLowerCase() === r.source.colour.toLowerCase());
+}
+
+/** Same semantic label from tracing or AI analysis (e.g. every "button"); entities only. */
+export function selectSameLabel(tree: ArtworkTreeNode, key: string): ArtworkSelection {
+  return selectWhere(tree, key, (r, n) => !!r.source?.label && n.source?.label === r.source.label);
+}
+
+/** Every part of the same glyph occurrence (letter plus its diacritics or dots). */
+export function selectGlyph(tree: ArtworkTreeNode, key: string): ArtworkSelection {
+  const all = flatten(tree), ref = all.find((n) => n.key === key);
+  const entity = ref && all.find((n) => n.kind === 'feature' && n.key === (ref.entityId ?? ref.key));
+  if (!entity?.glyphId) return ref ? selectOnly(key) : emptySelection;
+  return { keys: all.filter((n) => n.kind === 'feature' && n.glyphId === entity.glyphId).map((n) => n.key), anchor: key };
+}
+
+/** Drop keys that no longer exist after a document change (undo, re-trace, deletion, replaced ordinal region). */
 export function prune(tree: ArtworkTreeNode, sel: ArtworkSelection): ArtworkSelection {
   const live = new Set(flatten(tree).map((n) => n.key));
   const keys = sel.keys.filter((k) => live.has(k));
@@ -223,28 +229,118 @@ export function prune(tree: ArtworkTreeNode, sel: ArtworkSelection): ArtworkSele
   return { keys, anchor: sel.anchor !== null && live.has(sel.anchor) ? sel.anchor : keys[0] ?? null };
 }
 
-/** A shared CAD command the selection can drive, with the reason when it cannot. */
+/* ----------------------------------------------------------------------------------------------
+ * Relief draft edits. Pure: each returns a new draft or throws a readable reason. Unknown or empty
+ * selections and edits to locked entities are refused here, before any history entry is made;
+ * applyRelief enforces locks again on commit.
+ * -------------------------------------------------------------------------------------------- */
+
+type Hit = { entity: ReliefEntity; level: 'entity' | 'contour' | 'segment' };
+
+/** Which relief entities the keys touch. Throws on empty, unknown or locked selections. */
+function resolve(artwork: ReliefArtwork, keys: readonly string[]): Hit[] {
+  if (!keys.length) throw new Error('Select artwork first');
+  const where = new Map<string, Hit>();
+  for (const e of artwork.entities) {
+    where.set(e.id, { entity: e, level: 'entity' });
+    for (const c of [e.outer, ...e.holes]) {
+      where.set(c.id, { entity: e, level: 'contour' });
+      for (const s of c.segments) where.set(s.id, { entity: e, level: 'segment' });
+    }
+  }
+  const hits = keys.map((k) => where.get(k));
+  if (hits.some((h) => !h)) throw new Error('The selection no longer matches the artwork; select again');
+  const locked = hits.find((h) => h!.entity.locked);
+  if (locked) throw new Error(`${locked.entity.source?.label ?? 'This artwork'} is locked; unlock it first`);
+  return hits as Hit[];
+}
+
+/**
+ * Give selected entities a treatment, and selected contours or segments a segment override.
+ * Assigning the entity's own treatment to a segment removes the override.
+ */
+export function assignTreatment(artwork: ReliefArtwork, keys: readonly string[], treatmentId: string): ReliefArtwork {
+  if (!artwork.treatments.some((t) => t.id === treatmentId)) throw new Error('Unknown treatment');
+  resolve(artwork, keys);
+  const picked = new Set(keys), next = structuredClone(artwork);
+  for (const e of next.entities) {
+    if (picked.has(e.id)) e.treatmentId = treatmentId;
+    for (const c of [e.outer, ...e.holes])
+      for (const g of c.segments) {
+        if (picked.has(g.id) || picked.has(c.id)) g.treatmentId = treatmentId;
+        if (g.treatmentId === e.treatmentId) delete g.treatmentId;
+      }
+  }
+  return next;
+}
+
+/** Exclude (kept in the draft, omitted from preview and planning) or restore whole entities. */
+export function setExcluded(artwork: ReliefArtwork, keys: readonly string[], excluded: boolean): ReliefArtwork {
+  const hits = resolve(artwork, keys);
+  if (hits.some((h) => h.level !== 'entity')) throw new Error('Exclude whole features, not outlines or segments');
+  const ids = new Set(keys), next = structuredClone(artwork);
+  for (const e of next.entities) if (ids.has(e.id)) { if (excluded) e.excluded = true; else delete e.excluded; }
+  return next;
+}
+
+/** Lock entities. Unlocking is its own edit (shared contract): only the lock flag may change. */
+export function setLocked(artwork: ReliefArtwork, keys: readonly string[], locked: boolean): ReliefArtwork {
+  if (!keys.length) throw new Error('Select artwork first');
+  const ids = new Set(keys), next = structuredClone(artwork);
+  const found = next.entities.filter((e) => ids.has(e.id));
+  if (found.length !== ids.size) throw new Error('Lock whole features that still exist');
+  for (const e of found) if (locked) e.locked = true; else delete e.locked;
+  return next;
+}
+
+/**
+ * Commit a reviewed draft with the shared revisioned command. `base` is the project ID and
+ * revision captured when the edit was proposed, so an edit against an older document is refused
+ * as stale. A draft identical to the current one is refused without creating a history entry.
+ */
+export function commitRelief(store: DocumentStore, base: { projectId: string; revision: number }, artwork: ReliefArtwork): ReliefReply {
+  if (store.project.relief && stableStringify(store.project.relief) === stableStringify(artwork))
+    return { projectId: store.project.id, revision: store.revision, issues: [{ code: 'invalid', message: 'Nothing changed.' }] };
+  return applyRelief(store, { version: 1, op: 'replace', artwork, projectId: base.projectId, revision: base.revision });
+}
+
+/** A command the selection can drive, with the reason when it cannot. */
 export interface SelectionCommand {
-  id: 'moveStampRegion';
+  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock';
   label: string;
   enabled: boolean;
   reason?: string;
 }
 
 /**
- * Commands that exist in @charm-studio/document today and apply to this selection. Per-feature
- * relief, treatments, exclusion and transfer cavities are deliberately absent until the shared
- * CAD commands exist (architecture doc §4.3).
+ * Commands available for the selection. Legacy trees only offer the existing region move, and only
+ * on one fingerprinted ordinal feature; relief trees offer the draft edits above.
  */
-export function selectionCommands(tree: ArtworkTreeNode, sel: ArtworkSelection, locked: boolean): SelectionCommand[] {
+export function selectionCommands(tree: ArtworkTreeNode, sel: ArtworkSelection, stampLocked: boolean): SelectionCommand[] {
   const byKey = new Map(flatten(tree).map((n) => [n.key, n]));
-  const picked = sel.keys.map((k) => byKey.get(k)).filter((n): n is ArtworkTreeNode => !!n);
+  const picked = sel.keys.map((k) => byKey.get(k));
   if (!picked.length) return [];
-  const move: SelectionCommand = { id: 'moveStampRegion', label: 'Move region', enabled: false };
-  if (locked) move.reason = 'The stamp is locked';
-  else if (picked.length !== 1 || picked[0]!.kind !== 'feature') move.reason = 'Select one region to move it';
-  else if (picked[0]!.generatedText) move.reason = 'Generated text regions follow the text settings';
-  else if (picked[0]!.pointCount > REGION_EDIT_POINT_LIMIT) move.reason = `Regions over ${REGION_EDIT_POINT_LIMIT.toLocaleString()} vertices are read-only`;
-  else move.enabled = true;
-  return [move];
+  const cmd = (id: SelectionCommand['id'], label: string, reason?: string): SelectionCommand => (reason ? { id, label, enabled: false, reason } : { id, label, enabled: true });
+  if (picked.some((n) => !n)) return [cmd('assignTreatment', 'Assign treatment', 'The selection no longer matches the artwork; select again')];
+  const nodes = picked as ArtworkTreeNode[];
+  if (nodes.some((n) => n.kind === 'stamp' || n.kind === 'relief')) return [];
+  if (nodes[0]!.identity === 'ordinal') {
+    const n = nodes[0]!;
+    let reason: string | undefined;
+    if (stampLocked) reason = 'The stamp is locked';
+    else if (nodes.length !== 1 || n.kind !== 'feature' || n.regionIndex === undefined) reason = 'Select one region to move it';
+    else if (n.generatedText) reason = 'Generated text regions follow the text settings';
+    else if (n.pointCount > REGION_EDIT_POINT_LIMIT) reason = `Regions over ${REGION_EDIT_POINT_LIMIT.toLocaleString()} vertices are read-only`;
+    return [cmd('moveStampRegion', 'Move region', reason)];
+  }
+  const locked = nodes.some((n) => n.locked) ? 'Locked artwork cannot be edited; unlock it first' : undefined;
+  const wholeOnly = nodes.every((n) => n.kind === 'feature') ? undefined : 'Select whole features';
+  const anyExcluded = nodes.some((n) => n.excluded), allExcluded = nodes.every((n) => n.excluded);
+  return [
+    cmd('assignTreatment', 'Assign treatment', locked),
+    cmd('exclude', 'Exclude', locked ?? wholeOnly ?? (allExcluded ? 'Already excluded' : undefined)),
+    cmd('restore', 'Restore', locked ?? wholeOnly ?? (anyExcluded ? undefined : 'Nothing excluded in the selection')),
+    cmd('lock', 'Lock', wholeOnly ?? (nodes.every((n) => n.locked) ? 'Already locked' : undefined)),
+    cmd('unlock', 'Unlock', wholeOnly ?? (nodes.some((n) => n.locked) ? undefined : 'Nothing locked in the selection')),
+  ];
 }
