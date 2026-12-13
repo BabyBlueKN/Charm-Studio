@@ -12,9 +12,9 @@ const fixture = (n: string) => n === 'benchmark-baby-goat.webp' && process.env.O
   ? process.env.OWNER_GOAT_PNG : fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
 type E = { id: string; excluded?: boolean; treatmentId: string; holes: { segments: { start: [number, number] }[] }[]; source?: { colour?: string }; outer: { segments: { start: [number, number] }[] } };
 type Relief = { entities: E[]; treatments: { id: string; mode: string; transfer?: { colour: string } }[] };
+/** Fondant fill colour of a feature's transfer treatment, if it has one. */
+const fillOf = (r: Relief, e: E) => r.treatments.find((t) => t.id === e.treatmentId)?.transfer?.colour.toLowerCase();
 const isHollow = (r: Relief, e: E) => r.treatments.find((t) => t.id === e.treatmentId)?.mode === 'hollow';
-/** The hollow transfer treatment whose fill colour is closest to a feature's own colour. */
-const hollowFor = (r: Relief, e: E) => r.treatments.filter((t) => t.transfer).reduce((b, t) => (dist(rgb(t.transfer!.colour), rgb(e.source!.colour!)) < dist(rgb(b.transfer!.colour), rgb(e.source!.colour!)) ? t : b)).id;
 const relief = (page: Page) => page.evaluate(() => (window as unknown as { __charmStudio: { docStore: { project: { relief?: Relief } } } }).__charmStudio.docStore.project.relief!);
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const dist = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]!));
@@ -62,7 +62,12 @@ async function shot(page: Page, name: string) {
   await page.getByTestId('relief-panel').getByRole('tree').getByRole('button').first().focus();
   await page.keyboard.press('Escape'); // clear the selection so the picture shows treatments only
   await expect(page.getByTestId('relief-panel')).toContainText('0 selected');
-  await page.getByTestId('relief-panel').getByRole('img', { name: 'Relief artwork, readable side' }).screenshot({ path: `${process.env.BENCH_SHOTS}/${name}.png` });
+  const panel = page.getByTestId('relief-panel');
+  await panel.getByRole('img', { name: 'Relief artwork, readable side' }).screenshot({ path: `${process.env.BENCH_SHOTS}/${name}.png` });
+  // The Fondant Transfer Map of the same draft, with its legend.
+  await panel.getByRole('radio', { name: 'Fondant' }).check();
+  await panel.getByRole('img', { name: /Fondant Transfer Map/ }).screenshot({ path: `${process.env.BENCH_SHOTS}/${name.replace('-draft', '-fondant-map')}.png` });
+  await panel.getByRole('radio', { name: 'Treatment' }).check();
 }
 
 /** Wait for the kernel pressing check to settle and record its verdict; the engine's limits are not asserted here. */
@@ -75,10 +80,12 @@ async function recordPreview(page: Page) {
     await expect(panel.getByTestId('draft-conflicts')).toHaveAttribute('d', /^M[-.0-9]+ [-.0-9]+a/);
   }
   const verdict = issues.length ? `rejected: ${[...new Set(issues.map((t) => t.replace(/^.*?(?=[A-Z][a-z]+ [a-z])/, '')))].join(' | ')}` : (await panel.getByText(/Relief solid valid/).innerText());
-  test.info().annotations.push({ type: 'kernel preview', description: verdict });
+  const marks = panel.getByTestId('draft-conflicts');
+  const corners = (await marks.count()) ? ((await marks.getAttribute('d')) ?? '').split('M').length - 1 : 0;
+  test.info().annotations.push({ type: 'kernel preview', description: `${verdict}${corners ? ` (${corners} marked corners)` : ''}` });
   // BENCH_DUMP=<dir>: save the draft for offline engine diagnosis (never committed).
   if (process.env.BENCH_DUMP) writeFileSync(`${process.env.BENCH_DUMP}/${test.info().title.split(':')[0]!.replace(/ /g, '-')}.json`, JSON.stringify(await relief(page)));
-  console.log(`[${test.info().title.split(':')[0]}] kernel preview ${verdict}`);
+  console.log(`[${test.info().title.split(':')[0]}] kernel preview ${verdict}${corners ? ` (${corners} marked corners)` : ''}`);
 }
 
 /** Manufacturing warning: select features thinner than the minimum crown everywhere, and exclude them. */
@@ -207,9 +214,9 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   await pick(page, eyes[0]!.id);
   await page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${eyes[1]!.id}"]`).click({ modifiers: ['Control'] });
   await press(page, 'Fill holes');
-  await page.getByTestId('relief-panel').getByLabel('Treatment').selectOption(hollowFor(r, eyes[0]!));
-  await press(page, 'Apply');
-  await expect.poll(async () => { const q = await relief(page); return q.entities.filter((e) => eyes.some((x) => x.id === e.id) && isHollow(q, e) && !e.holes.length).length; }).toBe(2);
+  // Make transfer uses each eye's own traced colour as its fondant fill.
+  await press(page, 'Make transfer');
+  await expect.poll(async () => { const q = await relief(page); return q.entities.filter((e) => eyes.some((x) => x.id === e.id) && fillOf(q, e) === e.source!.colour!.toLowerCase() && !e.holes.length).length; }).toBe(2);
   // Nose: the excluded pink feature nearest the centre line, above the mouth. Restore it as a transfer region.
   r = await relief(page);
   const nose = r.entities.filter((e) => near(e, PINK)).sort((a, b) => Math.abs(centre(a)[0]!) - Math.abs(centre(b)[0]!))[0]!;
@@ -217,10 +224,8 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   await press(page, 'Restore');
   await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === nose.id)!.excluded).toBeFalsy();
   if (nose.holes.length) { await press(page, 'Fill holes'); await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === nose.id)!.holes.length).toBe(0); }
-  const noseTreatment = hollowFor(r, nose);
-  await page.getByTestId('relief-panel').getByLabel('Treatment').selectOption(noseTreatment);
-  await press(page, 'Apply');
-  await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === nose.id)!.treatmentId).toBe(noseTreatment);
+  await press(page, 'Make transfer');
+  await expect.poll(async () => { const q = await relief(page); return fillOf(q, q.entities.find((e) => e.id === nose.id)!); }).toBe(nose.source!.colour!.toLowerCase());
   // Horns: each horn is traced as bands split by its stripe lines. Select one horn's bands (upper side
   // pieces of the horn colour) and merge them into one transfer region, bridging the stripe gaps.
   r = await relief(page);

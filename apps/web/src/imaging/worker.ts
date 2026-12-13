@@ -10,7 +10,7 @@ import { contourDefaults } from '@charm-studio/defaults';
 import type { ReliefArtwork } from '@charm-studio/document';
 import { prepareTrace } from '../editor/prepareTrace';
 import { reinforceEntities, type ReinforceOptions, type ReinforceResult } from '../editor/artworkTree';
-import { orient } from './geometry';
+import { naturalSize, orient, rectify } from './geometry';
 import { convertLayers, type ConversionOptions, type ConversionResult, type LayerPlan } from './layers';
 import { mergeLabels, segmentColours, type PaletteEntry, type Segmentation, type SegmentOptions } from './segment';
 
@@ -56,12 +56,25 @@ const api = {
     return { width: img.width, height: img.height };
   },
 
-  segment(quarterTurns: number, mirror: boolean, o: SegmentOptions): SegmentSummary {
+  /**
+   * Orient (quarter turns, then mirror), optionally correct perspective from four corners given in
+   * the oriented picture's pixels (top-left, top-right, bottom-right, bottom-left), then segment.
+   */
+  segment(quarterTurns: number, mirror: boolean, o: SegmentOptions, corners: [number, number][] | null = null): SegmentSummary {
     if (!source) throw new Error('No picture loaded.');
     const t0 = performance.now();
     oriented = quarterTurns || mirror ? orient(source, quarterTurns, mirror) : source;
-    seg = segmentColours(oriented, o);
+    const input = corners ? (() => { const n = naturalSize(corners); return rectify(oriented!, corners, n.width, n.height); })() : oriented;
+    seg = segmentColours(input, o);
     return summary(seg, performance.now() - t0);
+  },
+
+  /** The oriented picture itself (for placing perspective corners), as RGBA. */
+  picture(quarterTurns: number, mirror: boolean): { width: number; height: number; rgba: Uint8ClampedArray } {
+    if (!source) throw new Error('No picture loaded.');
+    const img = quarterTurns || mirror ? orient(source, quarterTurns, mirror) : source;
+    const rgba = new Uint8ClampedArray(img.data);
+    return Comlink.transfer({ width: img.width, height: img.height, rgba }, [rgba.buffer]);
   },
 
   merge(from: number[], into: number): SegmentSummary {

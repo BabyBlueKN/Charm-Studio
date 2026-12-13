@@ -8,6 +8,7 @@ import { createPlates, createWorkplaneGrid, type PlateLayout } from './plate';
 import { FINISHES, type MaterialFinish } from './materials';
 import { ProgressiveRenderer, type PhotorealSettings } from './photoreal';
 import { buildCookie } from './cookieMesh';
+import { buildReliefMesh, colourRelief, reliefFeatureAt, type ReliefMeshView } from './reliefMesh';
 
 // BVH-accelerated picking for large meshes.
 (THREE.BufferGeometry.prototype as unknown as { computeBoundsTree: typeof computeBoundsTree }).computeBoundsTree = computeBoundsTree;
@@ -133,6 +134,8 @@ export class Viewport {
   private lastRequest = 0;
   private bounds = new THREE.Box3();
   private readonly cookies = new THREE.Group();
+  private readonly reliefLayer = new THREE.Group();
+  private relief: THREE.Mesh | null = null;
   private cookieKeys = new Map<string, THREE.Group>();
 
   onPick: (hit: PickHit | null, ev: PointerEvent) => void = () => {};
@@ -140,6 +143,11 @@ export class Viewport {
   onGizmoStart: () => void = () => {};
   onGizmoEnd: (r: GizmoResult) => void = () => {};
   onHover: (hit: PickHit | null) => void = () => {};
+  /**
+   * A click on the relief preview (feature index into the preview's contacts, null on the backing).
+   * Takes the click instead of onPick when the relief is the nearest thing under the cursor.
+   */
+  onReliefPick: (feature: number | null, ev: PointerEvent) => void = () => {};
   /** Photorealistic progress: samples accumulated of the total. */
   onProgress: (samples: number, total: number) => void = () => {};
 
@@ -168,7 +176,7 @@ export class Viewport {
     fill.position.set(-200, 150, 100);
     this.camera.add(new THREE.DirectionalLight('#ffffff', 0.35));
     this.cadLights.add(hemi, key, fill);
-    this.scene.add(this.cadLights, this.camera, this.objects, this.cookies);
+    this.scene.add(this.cadLights, this.camera, this.objects, this.cookies, this.reliefLayer);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
     this.envMap = pmrem.fromScene(room, 0.04).texture;
@@ -489,6 +497,74 @@ export class Viewport {
     this.requestRender();
   }
 
+  /**
+   * Show (or clear) the display-only relief preview. The same key keeps the mesh and only repaints
+   * it, so selection changes are cheap. Never part of the scene's items, picking or export.
+   */
+  setRelief(v: ReliefMeshView | null): void {
+    if (this.relief && (!v || this.relief.userData.reliefKey !== v.key)) {
+      this.reliefLayer.remove(this.relief);
+      disposeObject(this.relief);
+      this.relief = null;
+    }
+    if (v) {
+      if (!this.relief) {
+        this.relief = buildReliefMesh(v);
+        this.relief.geometry.computeBoundsTree?.();
+        this.reliefLayer.add(this.relief);
+      } else colourRelief(this.relief, v.colours, v.backingColour);
+      this.relief.position.set(v.position[0], v.position[1], v.position[2]);
+    }
+    this.requestRender();
+  }
+
+  /** Client coordinates of a relief feature's highest crown triangle, or null when not shown or not on screen. */
+  reliefFeaturePoint(feature: number): { clientX: number; clientY: number } | null {
+    if (!this.relief) return null;
+    const map = this.relief.userData.faceGeometry as Uint32Array;
+    const pos = this.relief.geometry.getAttribute('position');
+    let best = -1, bestZ = -Infinity;
+    for (let t = 0; t < map.length; t++) {
+      if (map[t] !== feature) continue;
+      const z = Math.min(pos.getZ(t * 3), pos.getZ(t * 3 + 1), pos.getZ(t * 3 + 2));
+      if (z > bestZ) { bestZ = z; best = t; }
+    }
+    if (best < 0) return null;
+    const c = new THREE.Vector3();
+    for (let k = 0; k < 3; k++) c.add(new THREE.Vector3().fromBufferAttribute(pos, best * 3 + k));
+    this.relief.updateMatrixWorld();
+    c.divideScalar(3).applyMatrix4(this.relief.matrixWorld).project(this.camera);
+    if (Math.abs(c.x) > 1 || Math.abs(c.y) > 1 || c.z > 1) return null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { clientX: r.left + ((c.x + 1) / 2) * r.width, clientY: r.top + ((1 - c.y) / 2) * r.height };
+  }
+
+  /** Frame the relief preview, if shown. */
+  fitRelief(): void {
+    if (!this.relief) return;
+    const b = new THREE.Box3().setFromObject(this.relief);
+    this.fit({ min: [b.min.x, b.min.y, b.min.z], max: [b.max.x, b.max.y, b.max.z] });
+  }
+
+  /** World box of the visible solid objects, or null when there are none (to place previews beside them). */
+  solidBounds(): { min: Vec3; max: Vec3 } | null {
+    if (this.bounds.isEmpty()) return null;
+    const { min, max } = this.bounds;
+    return { min: [min.x, min.y, min.z], max: [max.x, max.y, max.z] };
+  }
+
+  /** The relief feature under the cursor when nothing in the scene is nearer; undefined when the relief is not hit. */
+  private pickRelief(ev: { clientX: number; clientY: number }): { feature: number | null } | undefined {
+    if (!this.relief) return undefined;
+    this.raycaster.setFromCamera(this.ndc(ev), this.camera);
+    (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
+    const hit = this.raycaster.intersectObject(this.relief, false)[0];
+    if (!hit || hit.faceIndex == null) return undefined;
+    const scene = this.raycaster.intersectObjects([...this.entries.values()].filter((e) => e.item.role !== 'hole').map((e) => e.mesh), false)[0];
+    if (scene && scene.distance < hit.distance) return undefined;
+    return { feature: reliefFeatureAt(this.relief, hit.faceIndex) };
+  }
+
   /** World box of the solid objects (for photorealistic shadows). */
   private updateBounds(): void {
     const box = new THREE.Box3();
@@ -712,7 +788,9 @@ export class Viewport {
         return;
       }
       if (this.isDragging) return;
-      this.onPick(this.pick(ev), ev);
+      const relief = this.pickRelief(ev);
+      if (relief) this.onReliefPick(relief.feature, ev);
+      else this.onPick(this.pick(ev), ev);
     });
   }
 
@@ -807,6 +885,7 @@ export class Viewport {
     this.disposed = true;
     this.resizeObserver.disconnect();
     for (const id of [...this.entries.keys()]) this.removeEntry(id);
+    if (this.relief) disposeObject(this.relief);
     this.gizmo.dispose();
     this.controls.dispose();
     disposeObject(this.plate);

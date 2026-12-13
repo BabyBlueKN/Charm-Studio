@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { intersection, offset, type Region } from '@charm-studio/contours';
 import { createProject, defaultStampSettings, DocumentStore, validateRelief, type ProfileRegion, type ReliefArtwork as Art, type StampNode } from '@charm-studio/document';
-import { assignTreatment, fillHoles, mergeEntities, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, selectTooThin, reinforceEntities, toggle } from './artworkTree';
+import { assignTreatment, fillHoles, mergeEntities, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, selectTooThin, reinforceEntities, assignTransferFill, reliefClearanceMm, toggle } from './artworkTree';
 
 const square = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const hole = (x: number, y: number, s: number) => square(x, y, s).reverse();
@@ -271,5 +271,47 @@ describe('thin-only reinforcement', () => {
     expect(() => reinforceEntities(a, ['hair'], o)).toThrow(/locked/);
     const b = art(entity('hair', sq(0, 0, 6, 0.2)));
     expect(() => reinforceEntities(b, ['hairc'], o)).toThrow(/whole features/);
+  });
+});
+
+describe('transfer fills', () => {
+  const sq = (x: number, y: number): [number, number][] => [[x, y], [x + 2, y], [x + 2, y + 2], [x, y + 2]];
+  const entity = (id: string, x: number, colour: string, locked = false) => ({ id, treatmentId: 'raised', ...(locked ? { locked } : {}),
+    source: { origin: 'trace' as const, colour }, outer: { id: `${id}c`, segments: sq(x, 0).map((start, i) => ({ id: `${id}s${i}`, start })) }, holes: [] });
+  const art = (...entities: ReturnType<typeof entity>[]) => ({ version: 1 as const, entities, treatments: [
+    { id: 'raised', mode: 'raised' as const, heightMm: 4, draftDeg: 5, crownMm: 0.5 },
+    { id: 'tan', mode: 'hollow' as const, heightMm: 2, draftDeg: 5, crownMm: 0.5, transfer: { floorMm: 0 as const, fillThicknessMm: 2, colour: '#f7d6b2' } }] });
+
+  it('creates a fill for a new colour and reuses an existing one', () => {
+    const a = art(entity('eye', 0, '#3f1c02'), entity('nose', 4, '#fc9c91'), entity('button', 8, '#F7D6B2'));
+    const r = assignTransferFill(a, ['eye'], '#3F1C02');
+    expect(validateRelief(r.artwork)).toEqual([]);
+    const t = r.artwork.treatments.find((x) => x.id === r.treatmentId)!;
+    expect(t).toMatchObject({ mode: 'hollow', transfer: { floorMm: 0, colour: '#3f1c02' } });
+    expect(r.artwork.entities.find((e) => e.id === 'eye')!.treatmentId).toBe(t.id);
+    expect(r.artwork.entities.find((e) => e.id === 'nose')!.treatmentId).toBe('raised');
+    const again = assignTransferFill(r.artwork, ['button'], '#f7d6b2');
+    expect(again.treatmentId).toBe('tan');
+    expect(again.artwork.treatments).toHaveLength(3);
+  });
+
+  it('refuses locked features, partial selections and bad colours', () => {
+    const a = art(entity('eye', 0, '#3f1c02', true), entity('nose', 4, '#fc9c91'));
+    expect(() => assignTransferFill(a, ['eye'], '#000000')).toThrow(/locked/);
+    expect(() => assignTransferFill(a, ['nosec'], '#000000')).toThrow(/whole features/);
+    expect(() => assignTransferFill(a, ['nose'], 'pink')).toThrow(/colour/);
+  });
+});
+
+describe('relief clearance', () => {
+  it('is both drafted root offsets plus the root gap, never below the minimum gap', () => {
+    const e = (id: string, treatmentId: string, excluded = false) => ({ id, treatmentId, ...(excluded ? { excluded } : {}), outer: { id: `${id}c`, segments: [] }, holes: [] });
+    const a = { version: 1 as const, treatments: [
+      { id: 'tall', mode: 'raised' as const, heightMm: 4, draftDeg: 5, crownMm: 0.5 },
+      { id: 'low', mode: 'hollow' as const, heightMm: 2, draftDeg: 5, crownMm: 0.5 }], entities: [e('a', 'low'), e('b', 'tall', true)] };
+    const flare = (h: number) => h * Math.tan((5 * Math.PI) / 180);
+    expect(reliefClearanceMm(a, 0.1)).toBeCloseTo(2 * flare(2) + 0.05, 3); // the excluded tall feature does not count
+    expect(reliefClearanceMm({ ...a, entities: [e('a', 'low'), e('b', 'tall')] }, 0.1)).toBeCloseTo(2 * flare(4) + 0.05, 3); // 0.75 mm
+    expect(reliefClearanceMm(a, 0.6)).toBe(0.6);
   });
 });

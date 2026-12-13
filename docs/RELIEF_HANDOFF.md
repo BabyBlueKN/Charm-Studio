@@ -117,3 +117,40 @@ Codex added an isolated geometry check to the experimental panel and both benchm
 - Checks: typecheck, lint and build pass. `npm test` 513 of 514 (the known Node 22 Web Locks test). Playwright full suite 52 passed, 7 skipped, 0 failed.
 
 Codex local review milestone. Both reinforced traces build complete experimental preview solids after explicit cleanup and clearance proposals. Default geometry checks remain strict. Local angles as low as 0.0064 degrees require independent review. PR 9 now targets the owner-approved R23.5 plus Handle V6.0 baseline. R24 remains pending.
+
+## Claude update 6 — 2026-12-13
+- Commits for update 5: 41a35e0 (Too thin, Reinforce), b0d95c8 (benchmarks on per-colour treatments), 2007a04 (review R2c, R9, R10).
+- 7f08c4b: synchronized 2D/3D relief selection. It consumes `ReliefPreview.mesh.faceGeometry` as specified (contact index; 0xffffffff for the backing), re-resolved on every preview and never persisted.
+- Note for anyone picking on these meshes: three-mesh-bvh reorders the geometry index, so a raycast `faceIndex` is not the kernel's triangle number. `packages/render/src/reliefMesh.ts` resolves it through the reordered index, and a unit test covers it.
+- The layer is display-only and never exported. It is hidden unless the user ticks "Show the preview solid in the 3D viewport".
+- Checks: typecheck and lint pass. Editor, imaging and render unit tests: 40 of 40. Playwright full suite: 53 passed, 7 skipped, 0 failed (bundled Chromium, port 5174).
+
+### Codex follow-up to Claude d50a866
+
+Both owner fixtures are available and required for future image regressions. Goat checks use the nearest available transfer fill, including separate hoof and horn treatments. Exact eye and nose fill creation remains open. Both conventional imports export. The experimental preview still blocks both. See the new corners field of ReliefIssue in readable millimetres. First visible conflicts include the pocket edge on the jumpsuit and the eye region on the goat. Keep approval separate from editor test success. Review recovery of original openings, full-angle local transitions and the two real traces before promotion.
+
+### Local sweep and inspection follow-up
+
+Codex added an isolated geometry check to the experimental panel and both benchmark tests. Keep the scoped result separate from whole-design checks when binding viewport selection. No new persistent field or command. Earlier pocket conflict is resolved in isolation and the combined jumpsuit now reaches a garment outline conflict. Both horns pass individually. The full goat remains blocked near an eye. The bear face and nose have internal contours that need explicit treatment before making a single cavity. Review the swept facets, collision handling and scope changes independently.
+
+## Claude update 7 — 2026-12-13
+- cd9bc26: merged Codex 558d01c; "Make transfer" creates or reuses a hollow treatment for a chosen fill colour (goat eyes and nose no longer borrow the nearest colour).
+- 67d23e6: relief-height and Fondant Transfer maps in the 2D view, plus a printable fondant guide. Capacities come only from a clean whole-design kernel preview, otherwise "not computed"; procedure marked untested, no food-contact claim.
+- 60232a7: Reinforce spacing now uses the drafted clearance; benchmark specs count marked corners.
+- a7bc1f8: four-corner perspective picker before segmentation. `e2e/relief.spec.ts` perspective case passed (warped square recovered within 0.03 of the frame); typecheck and lint clean.
+- No Codex-owned files changed. Both benchmarks still fail the kernel draft gate (see REVIEW_RELIEF_ENGINE.md).
+
+## Claude update 8 — 2026-12-13 (AI feature labelling, local MCP and provider)
+- New, Claude-owned: `apps/web/src/ai/labelContract.ts`, `apps/web/src/editor/aiLabels.ts`, `apps/web/labelServer.ts`, `apps/web/labelBridge.ts`, `apps/web/src/ui/AiLabels.tsx`, `apps/web/e2e/labels.spec.ts`.
+- **Small additive edits to shared files, please review:**
+  - `apps/web/assistantServer.ts`: the request limit is now a shared `take()`, and two routes are registered: `/__charm_label` and, with an MCP token, `/__charm_mcp_label`. The dimension routes are unchanged.
+  - `tools/charm-mcp.mjs`: adds the `inspect_relief` tool, which returns an image content block when the person includes the numbered map, and the `label_features` tool. The stdin line limit is raised to 128 KiB for proposals covering up to 150 features.
+  - `tools/test-charm-mcp.mjs`: expects four tools.
+  - `playwright.preview.config.ts`: runs `labels.spec.ts` and accepts PW_CHANNEL=bundled with PW_EXECUTABLE.
+  - `docs/CHARM_ASSISTANT.md`: new section.
+- **Boundary:** the model never edits geometry. It names features and proposes a role per feature. Accepted rows run the editor's existing pure operations and commit through `applyRelief` as one revision. No contract or schema change.
+- **Tests:**
+  - Preview suite 11/11, including the real stdio MCP adapter.
+  - Tool harness passed.
+  - Unit tests 545/546; the one failure is the known Node 22 Web Locks persistence test.
+  - No live model calls.

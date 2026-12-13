@@ -29,7 +29,9 @@ try {
   assert.equal((await post(pair, {}, 'https://example.com')).status, 403);
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
   assert.equal((await rpc('server/discover', { _meta: meta })).result.resultType, 'complete');
-  assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 2);
+  assert.deepEqual((await rpc('tools/list', { _meta: meta })).result.tools.map((t) => t.name), ['inspect_selection', 'set_dimensions', 'inspect_relief', 'label_features']);
+  // Label tools without a shared relief draft are refused like the dimension tools.
+  assert.equal((await rpc('tools/call', { name: 'inspect_relief', arguments: {}, _meta: meta })).result.isError, true);
   await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   const inspect = () => rpc('tools/call', { name: 'inspect_selection', arguments: {} });
   assert.equal((await inspect()).result.isError, true);

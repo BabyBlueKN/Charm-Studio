@@ -500,3 +500,11 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .relief-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0 6px; padding: 0; color: var(--text-2); }
 .relief-legend li { display: flex; align-items: center; gap: 4px; }
 .relief-legend .swatch { width: 12px; height: 12px; box-sizing: border-box; }
+.ai-labels { margin: 6px 0; }
+.ai-labels > summary { cursor: pointer; font-weight: 600; }
+.ai-label-rows { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 6px; }
+.ai-label-rows li { border: 1px solid var(--border, #d6dae2); border-radius: 6px; padding: 4px 6px; display: grid; gap: 3px; }
+.ai-label-rows li .row { gap: 6px; align-items: center; }
+.ai-label-rows li .hint { margin: 0; }
+.ai-label-rows .swatch { width: 10px; height: 10px; border: 1px solid #0003; }
+.ai-label-rows li.uncertain { border-style: dashed; }

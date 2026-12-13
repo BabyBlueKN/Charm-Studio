@@ -15,7 +15,8 @@
  * `[A-Za-z0-9_-]` (':' and '/').
  */
 import { newId, stableStringify } from '@charm-studio/core';
-import { closing, difference, normalize, offset, pointInRing, ringArea, thicken, union, type Alternative, type Region } from '@charm-studio/contours';
+import { closing, difference, draftProfile, normalize, offset, pointInRing, ringArea, thicken, union, type Alternative, type Region } from '@charm-studio/contours';
+import { reliefTargets } from '@charm-studio/defaults';
 import { applyRelief, profileBounds, profilePointCount, REGION_EDIT_POINT_LIMIT, type DocumentStore, type ProfileRegion, type ReliefArtwork,
   type ReliefContour, type ReliefEntity, type ReliefReply, type StampNode } from '@charm-studio/document';
 
@@ -291,6 +292,26 @@ export function assignTreatment(artwork: ReliefArtwork, keys: readonly string[],
   return next;
 }
 
+/**
+ * Make whole features hollow transfer cavities filled with `colour`. An existing transfer fill of
+ * that colour is reused; otherwise a new one is created from the shared transfer targets (same
+ * height, draft and rim as conversion uses). Returns the draft and the treatment used.
+ */
+export function assignTransferFill(artwork: ReliefArtwork, keys: readonly string[], colour: string): { artwork: ReliefArtwork; treatmentId: string } {
+  if (!/^#[0-9a-f]{6}$/i.test(colour)) throw new Error('Choose a fill colour');
+  const hits = resolve(artwork, keys);
+  if (hits.some((h) => h.level !== 'entity')) throw new Error('Select whole features to make transfer cavities');
+  const fill = colour.toLowerCase();
+  const next = structuredClone(artwork);
+  let t = next.treatments.find((x) => x.mode === 'hollow' && x.transfer?.colour.toLowerCase() === fill);
+  if (!t) {
+    const { transferMm, crownMm, draftDeg } = reliefTargets;
+    t = { id: newId('t'), mode: 'hollow', heightMm: transferMm, crownMm, draftDeg, transfer: { floorMm: 0, fillThicknessMm: transferMm, colour: fill } };
+    next.treatments.push(t);
+  }
+  return { artwork: assignTreatment(next, keys, t.id), treatmentId: t.id };
+}
+
 /** Exclude (kept in the draft, omitted from preview and planning) or restore whole entities. */
 export function setExcluded(artwork: ReliefArtwork, keys: readonly string[], excluded: boolean): ReliefArtwork {
   const hits = resolve(artwork, keys);
@@ -353,6 +374,18 @@ export function mergeEntities(artwork: ReliefArtwork, keys: readonly string[], b
     return drop.has(e.id) ? [] : [e];
   });
   return next;
+}
+
+/**
+ * Spacing that two facing walls of this draft need at the crown so their drafted roots keep the
+ * root gap (R23.5 §2.4: crown gap minus both root offsets). Uses the tallest included treatment on
+ * both sides, so it is conservative, and never less than `minGapMm`.
+ */
+export function reliefClearanceMm(artwork: ReliefArtwork, minGapMm: number): number {
+  const used = new Set(artwork.entities.filter((e) => !e.excluded).map((e) => e.treatmentId));
+  const flare = Math.max(0, ...artwork.treatments.filter((t) => used.has(t.id) && t.mode !== 'recessed')
+    .map((t) => draftProfile(t.heightMm, t.draftDeg, 0).at(-1)!.s));
+  return Math.max(minGapMm, 2 * flare + reliefTargets.rootGapMm);
 }
 
 export interface ReinforceOptions {
@@ -432,7 +465,7 @@ export function commitRelief(store: DocumentStore, base: { projectId: string; re
 
 /** A command the selection can drive, with the reason when it cannot. */
 export interface SelectionCommand {
-  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge' | 'reinforce';
+  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge' | 'reinforce' | 'transferFill';
   label: string;
   enabled: boolean;
   reason?: string;
@@ -472,6 +505,7 @@ export function selectionCommands(tree: ArtworkTreeNode, sel: ArtworkSelection, 
     cmd('fillHoles', 'Fill holes', locked ?? (nodes.every((n) => n.kind === 'innerOutline' || (n.kind === 'feature' && n.children.some((c) => c.kind === 'innerOutline')))
       ? undefined : 'Select features with holes, or inner outlines')),
     cmd('merge', 'Merge', locked ?? wholeOnly ?? (nodes.length > 1 ? undefined : 'Select two or more features to merge')),
+    cmd('transferFill', 'Make transfer', locked ?? wholeOnly),
     cmd('reinforce', 'Reinforce', locked ?? wholeOnly ?? (anyExcluded ? 'Restore excluded features before reinforcing them' : undefined)),
     cmd('lock', 'Lock', wholeOnly ?? (nodes.every((n) => n.locked) ? 'Already locked' : undefined)),
     cmd('unlock', 'Unlock', wholeOnly ?? (nodes.some((n) => n.locked) ? undefined : 'Nothing locked in the selection')),
