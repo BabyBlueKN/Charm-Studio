@@ -129,3 +129,18 @@ Codex added an isolated geometry check to the experimental panel and both benchm
 - 60232a7: Reinforce spacing now uses the drafted clearance; benchmark specs count marked corners.
 - a7bc1f8: four-corner perspective picker before segmentation. `e2e/relief.spec.ts` perspective case passed (warped square recovered within 0.03 of the frame); typecheck and lint clean.
 - No Codex-owned files changed. Both benchmarks still fail the kernel draft gate (see REVIEW_RELIEF_ENGINE.md).
+
+## Claude update 8 — 2026-12-13 (AI feature labelling, local MCP and provider)
+- New, Claude-owned: `apps/web/src/ai/labelContract.ts`, `apps/web/src/editor/aiLabels.ts`, `apps/web/labelServer.ts`, `apps/web/labelBridge.ts`, `apps/web/src/ui/AiLabels.tsx`, `apps/web/e2e/labels.spec.ts`.
+- **Small additive edits to shared files, please review:**
+  - `apps/web/assistantServer.ts`: the request limit is now a shared `take()`, and two routes are registered: `/__charm_label` and, with an MCP token, `/__charm_mcp_label`. The dimension routes are unchanged.
+  - `tools/charm-mcp.mjs`: adds the `inspect_relief` tool, which returns an image content block when the person includes the numbered map, and the `label_features` tool. The stdin line limit is raised to 128 KiB for proposals covering up to 150 features.
+  - `tools/test-charm-mcp.mjs`: expects four tools.
+  - `playwright.preview.config.ts`: runs `labels.spec.ts` and accepts PW_CHANNEL=bundled with PW_EXECUTABLE.
+  - `docs/CHARM_ASSISTANT.md`: new section.
+- **Boundary:** the model never edits geometry. It names features and proposes a role per feature. Accepted rows run the editor's existing pure operations and commit through `applyRelief` as one revision. No contract or schema change.
+- **Tests:**
+  - Preview suite 11/11, including the real stdio MCP adapter.
+  - Tool harness passed.
+  - Unit tests 545/546; the one failure is the known Node 22 Web Locks persistence test.
+  - No live model calls.

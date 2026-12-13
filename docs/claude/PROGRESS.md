@@ -37,4 +37,16 @@ The editor is visible only with `?relief` and is labelled experimental and draft
 Branch head includes the merge of `codex/multilevel-engine` cb7d7c0 (schema 14). See the "Claude update 4" entry in `docs/RELIEF_HANDOFF.md` for the known goat benchmark test break after the merge and the checks not yet re-run.
 
 ## Integration readiness
-`apps/web/src/editor` and `apps/web/src/imaging` are app-only and ready for Codex review/integration. Next: AI labelling of colour layers through the existing paired provider path, conventional versus multi-level comparison, the pressing-depth simulator view and release-risk visualisation on top of the kernel's contact data.
+`apps/web/src/editor` and `apps/web/src/imaging` are app-only and ready for Codex review/integration. Next: of colour layers through the existing paired provider path, conventional versus multi-level comparison, the pressing-depth simulator view and release-risk visualisation on top of the kernel's contact data.
+
+## AI feature labelling (2026-12-13)
+
+| Item | Files | Status |
+|---|---|---|
+| Labelling contract (tool schema, validation, picture limits) shared by browser, preview server and MCP adapter | `apps/web/src/ai/labelContract.ts` | Implemented, unit tested |
+| Feature facts, numbered map picture, accepted rows → editor operations (fill holes, transfer fill, primary, exclude) | `apps/web/src/editor/aiLabels.ts` | Implemented, unit tested |
+| Provider route `/__charm_label` (OpenAI Responses, Anthropic Messages, image input, shared request limit) | `apps/web/labelServer.ts`, `apps/web/assistantServer.ts` | Implemented; tested with mocked transport only, no live call |
+| Paired MCP route `/__charm_mcp_label`, tools `inspect_relief` and `label_features` (image content block) | `apps/web/labelBridge.ts`, `tools/charm-mcp.mjs` | Implemented; real stdio adapter tested in the production preview |
+| Review UI: per-row check, role override, low confidence unchecked, one undoable edit, stale proposals discarded | `apps/web/src/ui/AiLabels.tsx` | Implemented; axe WCAG 2.1 A/AA clean |
+
+Tests: 19 new unit tests; `e2e/labels.spec.ts` 2/2 on the production preview (real MCP adapter, and a simulated provider); full preview suite 11/11; `node tools/test-charm-mcp.mjs` passed with the updated tool list; dev relief suite 6/6. Live Claude or Codex app sessions and real provider calls were not exercised. Learn from Corrections is not built.
