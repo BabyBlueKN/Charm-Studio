@@ -154,3 +154,16 @@ Codex added an isolated geometry check to the experimental panel and both benchm
   - Tool harness passed.
   - Unit tests 545/546; the one failure is the known Node 22 Web Locks persistence test.
   - No live model calls.
+
+## Claude update 9 — 2026-12-13 (draft conflicts: Clean outlines; jumpsuit builds)
+- New editor command **Clean outlines** (`prepareOutlines`, Claude-owned).
+  - It runs only on whole, unlocked features, as one reported, undoable edit.
+  - It removes tracing artefacts under 0.1 mm and closes slits narrower than `reliefClearanceMm`.
+  - It uses the shared contours operations only. No contract or schema change, and no Codex-owned file changed.
+- **Teddy jumpsuit benchmark:** after the clean-up (6.93 mm² changed), the unmodified kernel builds a valid solid of 10,944 mm³. The spec now asserts this.
+- **Baby goat benchmark:** the draft conflicts are gone. It still fails "Root clearance or transfer volume conflict" because the hooves and horns touch the outline.
+- **For Codex (see REVIEW_RELIEF_ENGINE.md, "Third follow-up"):**
+  - **R9 shared-wall decision**, which blocks the goat.
+  - **R11:** scale the `sweepRing` budget and the 1,500-point cap.
+  - **R12:** spikes should become reported local reductions.
+  - **R13:** split events should report a specific slit location instead of the generic conflict.

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { intersection, offset, type Region } from '@charm-studio/contours';
 import { createProject, defaultStampSettings, DocumentStore, validateRelief, type ProfileRegion, type ReliefArtwork as Art, type StampNode } from '@charm-studio/document';
-import { assignTreatment, fillHoles, mergeEntities, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, selectTooThin, reinforceEntities, assignTransferFill, reliefClearanceMm, toggle } from './artworkTree';
+import { assignTreatment, fillHoles, mergeEntities, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, selectTooThin, reinforceEntities, assignTransferFill, reliefClearanceMm, toggle, prepareOutlines } from './artworkTree';
 
 const square = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const hole = (x: number, y: number, s: number) => square(x, y, s).reverse();
@@ -205,6 +205,38 @@ describe('relief tree (schema 12 contract)', () => {
     expect(() => mergeEntities(horn, ['h1'], 0.6)).toThrow(/two or more/);
     expect(() => mergeEntities(horn, ['h1', 'h1O'], 0.6)).toThrow(/whole features/);
     expect(selectionCommands(buildReliefTree(horn), { keys: ['h1', 'h2'], anchor: 'h1' }, false).find((c) => c.id === 'merge')!.enabled).toBe(true);
+  });
+
+  it('cleans tracing artefacts and closes narrow slits as one reported edit, splitting pieces explicitly', () => {
+    // A 10 mm block with a 0.3 mm slit cut in from the top and a 0.04 mm tracing hair on the right,
+    // plus two 4 mm squares joined only by a 0.06 mm hairline bridge (non-benchmark shapes).
+    const slit: [number, number][] = [[0, 0], [10, 0], [10, 4], [10.8, 4.02], [10, 4.04], [10, 10], [5.15, 10], [5.15, 4], [4.85, 4], [4.85, 10], [0, 10]];
+    const pair: [number, number][] = [[20, 0], [24, 0], [24, 1.97], [26, 1.97], [26, 0], [30, 0], [30, 4], [26, 4], [26, 2.03], [24, 2.03], [24, 4], [20, 4]];
+    const one = (id: string, pts: [number, number][]) => ({ id, treatmentId: 'primary', source: { origin: 'trace' as const, colour: '#334455', label: id },
+      outer: { id: id + 'O', segments: seg(id, pts) }, holes: [] });
+    const a: Art = { ...art, entities: [one('blk', slit), one('pair', pair), ...art.entities] };
+    const r = prepareOutlines(a, ['blk', 'pair'], { cleanMm: 0.05, gapMm: 0.75, simplifyMm: 0.02 });
+    const t = buildReliefTree(r.artwork);
+    expect(t.children[0]!.key).toBe('blk');
+    expect(t.children[0]!.areaMm2).toBeCloseTo(100, 0); // slit (1.8 mm²) closed, hair removed
+    const xs = r.artwork.entities[0]!.outer.segments.map((g) => g.start[0]);
+    expect(Math.max(...xs)).toBeLessThan(10.01);
+    expect(r.split).toEqual(['pair']);
+    const pieces = r.artwork.entities.filter((e) => e.source?.label === 'pair');
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0]!.id).toBe('pair');
+    expect(pieces[1]!.id).not.toBe('pair');
+    expect(pieces.every((e) => e.treatmentId === 'primary')).toBe(true);
+    expect(r.changedMm2).toBeGreaterThan(1.6);
+    expect(r.changedMm2).toBeLessThan(2.5);
+    // Unselected features are untouched, and the input is not mutated.
+    expect(r.artwork.entities.slice(-art.entities.length)).toEqual(art.entities);
+    expect(a.entities[0]!.outer.segments).toHaveLength(slit.length);
+    expect(validateRelief(r.artwork)).toEqual([]);
+    expect(() => prepareOutlines(a, ['blkO'], { cleanMm: 0.05, gapMm: 0.75, simplifyMm: 0.02 })).toThrow(/whole features/);
+    expect(() => prepareOutlines(setLocked(a, ['blk'], true), ['blk'], { cleanMm: 0.05, gapMm: 0.75, simplifyMm: 0.02 })).toThrow(/locked/);
+    expect(() => prepareOutlines(a, ['blk'], { cleanMm: 1, gapMm: 0.75, simplifyMm: 0.02 })).toThrow(/out of range/);
+    expect(selectionCommands(buildReliefTree(a), selectOnly('blk'), false).find((c) => c.id === 'prepare')!.enabled).toBe(true);
   });
 
   it('commits explicit base fields only, so extra properties cannot replace op or artwork', () => {

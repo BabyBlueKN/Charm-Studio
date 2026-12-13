@@ -46,6 +46,33 @@ Evidence: the benchmark spec records the verdict and the number of marked confli
 - **Larger sizes do not clear the goat.** At 90 mm the goat is still rejected with the same message. (The benchmark tests' own thresholds are tuned for 65 mm, so this was a one-off check, not a committed test.)
 - The proposal under R2c stands: report minimal local reductions as review issues instead of rejecting the design. A whole traced line-art outline with thousands of marked corners is not something a user can fix corner by corner.
 
+## Third follow-up: why the sweep fails, and an editor-side clean-up — 2026-12-13
+Evidence: the drafts dumped from the benchmark spec were replayed in Node through an instrumented copy of `sweepRing` (scratch only, never committed). Then the unmodified `reliefPreview` ran in the browser (bundled Chromium, port 5174). Codex's code was not changed. No slicing or physical test was run.
+
+**Where the unmodified sweep gives up**
+- **Jumpsuit:** only one feature fails, the garment outline. Its outer ring (1,332 points) hits a reversal spike. Two counters split at 0.003–0.004 mm. Two more counters hit spikes. One counter has 1,607 points, above the 1,500-point cap.
+- **Goat:** five features fail, from spikes, the budget, and splits at 0.025–0.107 mm.
+- Every one of these is a tracing artefact (a hair or notch under 0.1 mm), or a slit narrower than two drafted walls plus the root gap (0.75 mm at 4 mm and 5°). Such a slit cannot keep the R23.5 §2.4 root gap at any draft.
+
+| # | Severity | Finding | Proposal |
+|---|---|---|---|
+| R11 | Medium | The `sweepRing` budget is a fixed 16,000,000 minus n² per event, so a ring of about 1,000 points gives up after about 16 events. The 1,500-point cap rejects traced outlines that are otherwise fine. | Scale the budget with n (for example k·n²·log n), or process events with a priority queue, so the cost is not n² per event. |
+| R12 | Medium | Notches sharper than about 60° are rejected at once as "reversal spikes" (miter speed > 2 when expanding, > 100 when projecting). | Treat a spike as a local draft reduction (R23.5 §2.3) and report it, rather than rejecting the whole feature. |
+| R13 | Medium | A split event (a slit closing during the sweep) returns null, and the user sees the generic "Draft conflicts with the approved outline" with thousands of markers. | Report "slit narrower than X mm at (x, y) cannot keep the root gap", with one marker per slit. Or apply a local reduction and report it. |
+
+**Editor-side resolution (Claude-owned, reviewed by the user, not silent):** the new **Clean outlines** command (`prepareOutlines` in `apps/web/src/editor/artworkTree.ts`) runs on whole, unlocked, selected features. It uses the shared contours operations only:
+- an opening and closing at 0.05 mm, which removes specks, hairs and pinholes under 0.1 mm;
+- a closing at half of `reliefClearanceMm` (0.75 mm for the current targets), which closes slits that cannot keep the root gap;
+- simplification at 0.02 mm.
+
+Gaps between separate features are not touched. A feature that comes apart keeps its ID on the largest piece, and each extra piece gets a new ID with the same treatment and source. The toast reports the area changed and the point counts. One Undo restores the traced outlines.
+
+**Result with the unmodified kernel (benchmark spec, two runs, same result):**
+- **Jumpsuit:** 6.93 mm² changed across the included features. The verdict is **"Relief solid valid · volume 10944 mm³"**. Before the clean-up there were 2,497 marked conflict corners. Visible effect: slits where the strap and pocket lines meet the body are filled.
+- **Goat:** 14.02 mm² changed. All draft conflicts are gone. It is now rejected only with "Root clearance or transfer volume conflict", from the hooves and horns drawn against the outline. That is R9, and still needs Codex's shared-wall decision.
+
+This does not replace R11–R13. The clean-up changes the drawn artwork slightly and needs the user's review. The engine should still reduce draft locally, and report it, wherever a user keeps a narrow slit on purpose.
+
 ## Effect on the UI
 - Segment- and outline-level treatment assignment is disabled in `selectionCommands` until mixed segment walls are built (kernel returns `unsupported`).
 - Exclusion, whole-feature treatment and locking are enabled in the selection model; visible controls stay hidden until preview integration and UI review.

@@ -86,6 +86,23 @@ async function recordPreview(page: Page) {
   // BENCH_DUMP=<dir>: save the draft for offline engine diagnosis (never committed).
   if (process.env.BENCH_DUMP) writeFileSync(`${process.env.BENCH_DUMP}/${test.info().title.split(':')[0]!.replace(/ /g, '-')}.json`, JSON.stringify(await relief(page)));
   console.log(`[${test.info().title.split(':')[0]}] kernel preview ${verdict}${corners ? ` (${corners} marked corners)` : ''}`);
+  return verdict;
+}
+
+/** Clean the outlines of every included feature (tracing specks and slits that cannot keep the drafted root gap), as one undoable edit. */
+async function cleanOutlines(page: Page) {
+  const r = await relief(page);
+  const included = r.entities.filter((e) => !e.excluded);
+  await select(page, included);
+  await press(page, 'Clean outlines');
+  const toast = page.getByText(/Outlines cleaned:/);
+  await expect(toast).toBeVisible({ timeout: 60_000 });
+  const changed = Number((await toast.innerText()).match(/([\d.]+) mm² changed/)![1]);
+  const q = await relief(page);
+  // An explicit, reported edit: only included features change, nothing is added or removed silently.
+  expect(q.entities.filter((e) => e.excluded)).toEqual(r.entities.filter((e) => e.excluded));
+  expect(q.entities.length).toBeGreaterThanOrEqual(r.entities.length);
+  return changed;
 }
 
 /** Manufacturing warning: select features thinner than the minimum crown everywhere, and exclude them. */
@@ -192,7 +209,10 @@ test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses 
   expect(isHollow(r, garment)).toBe(false);
   const q = await relief(page);
   expect(q.entities.filter((e) => !e.excluded && isHollow(q, e) && e.holes.length).map((e) => e.id), 'transfer cavities with holes').toEqual([]);
-  await recordPreview(page);
+  // Traced outlines carry sub-0.1 mm specks and slits narrower than two drafted walls; clean them, then the engine builds the solid.
+  const changed = await cleanOutlines(page);
+  test.info().annotations.push({ type: 'outline clean-up', description: `${changed} mm² changed` });
+  expect(await recordPreview(page)).toMatch(/Relief solid valid/);
   await shot(page, 'benchmark-teddy-jumpsuit-draft');
   const pocket = r.entities.filter(e => near(e, OUTLINE) && !e.excluded && e.holes.length === 1).sort((a,b) => area(b)-area(a))[0]!;
   await inspectFeature(page, pocket.id, false);
@@ -266,6 +286,8 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   expect((await relief(page)).entities.filter((e) => near(e, PINK) && e.id !== nose.id).every((e) => e.excluded)).toBe(true);
   const q = await relief(page);
   expect(q.entities.filter((e) => !e.excluded && isHollow(q, e) && e.holes.length).map((e) => e.id), 'transfer cavities with holes').toEqual([]);
+  // Same outline clean-up; the verdict is recorded, not asserted: hooves and horns touching the outline need the shared-wall decision.
+  test.info().annotations.push({ type: 'outline clean-up', description: `${await cleanOutlines(page)} mm² changed` });
   await recordPreview(page);
   await shot(page, 'benchmark-baby-goat-draft');
   for (const id of horns) await inspectFeature(page, id, true);
