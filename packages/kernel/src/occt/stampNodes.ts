@@ -41,6 +41,8 @@ export function stampParams(s: StampSettings): StampParams {
     mirror: s.mirror,
     minFaceWallMm: s.minFaceWallMm,
     minRemainingMm: s.minRemainingMm,
+    ...(s.recess.enabled && s.standard === twistLock.revision ? { seatEnvelope: { circular: true, widthMm: twistLock.diameter, lengthMm: twistLock.diameter,
+      depthMm: twistLock.depth, marginMm: s.recess.marginMm } } : {}),
     recess: s.recess.enabled && s.standard !== twistLock.revision
       ? {
           widthMm: s.recess.widthMm,
@@ -110,8 +112,7 @@ function constructStamp(n: StampNode, contactOnly: boolean): NodeBuild {
   }
   if (n.settings.standard === twistLock.revision && n.settings.recess.enabled) {
     const backing = stampBacking(n.artwork.detail, n.artwork.silhouette, p);
-    const spec = { circular: true, widthMm: twistLock.diameter, lengthMm: twistLock.diameter,
-      depthMm: twistLock.depth, marginMm: n.settings.recess.marginMm };
+    const spec = p.seatEnvelope!;
     const pose = p.recessPose ?? placeRecess(backing, backing, spec);
     const remaining = p.backingMm - twistLock.depth - (p.mode === 'emboss' ? p.detailMm : 0);
     if (!pose || !recessFits(backing, pose, spec) || remaining < n.settings.minRemainingMm) {

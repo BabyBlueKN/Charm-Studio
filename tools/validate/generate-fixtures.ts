@@ -244,11 +244,14 @@ await fixture(
       ],
     }, { size: [W, L, 7], volume, volumeRelTol: 0.002 });
     // R23.5 section evaluated independently of the contour implementation.
+    // Keep the legacy socket/handle fixture pinned. Test the current cutter on the same artwork.
+    const current = commands.addCookieSet(s, { name: 'Current strip', handle: false, stampSettings: { filletMm: 0 },
+      artwork: { detail: [rect(-0.5,-15,0.5,15)], silhouette: [rect(-15,-20,15,20)], source: null } });
     const I = [W + 0.7, L + 0.7];
     const out = (z: number) => z > 4 ? 2 - 1.50 * (z - 4) / 13 : 2 + 4 * Math.min(1, (4 - z) / 1.5);
     const ring = (z: number) => [[I[0]! + 2 * out(z), I[1]! + 2 * out(z)], I];
     const size = [I[0]! + 12, I[1]! + 12, 17];
-    await exportPart('cutter_deboss_strip', s, ids.cutterId!, {
+    await exportPart('cutter_deboss_strip', s, current.cutterId!, {
       size, sizeTol: 0.02,
       sections: [
         { z: 17.005, wires: [], label: 'height 17' },
@@ -303,7 +306,9 @@ await fixture(
     const s = new DocumentStore(createProject('teddy set'));
     const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: 'Teddy', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
     await exportPart('teddy_stamp', s, ids.stampId, { size: [null, null, 7] }, { size: [null, null, 7] });
-    await exportPart('teddy_cutter', s, ids.cutterId!, { size: [null, null, 17] }, { size: [null, null, 17] });
+    const current = commands.addCookieSet(s, { name: 'Current Teddy', handle: false,
+      artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
+    await exportPart('teddy_cutter', s, current.cutterId!, { size: [null, null, 17] }, { size: [null, null, 17] });
   }
 }
 
@@ -346,7 +351,10 @@ await fixture(
         { z: 0.35, wires: [[70, 30], [15, 15], [2.2, 2.2]], label: 'handle socket 15 × 15 with its pin' },
       ],
     });
-    await exportNode('text_cutter_pill_70x30', s, ids.cutterId!, { size: [70 + 0.7 + 12, 30 + 0.7 + 12, 17], sizeTol: 0.02, bodies: 1 });
+    const current = commands.addCookieSet(s, { name: 'Current pill', handle: false,
+      artwork: { detail: art.regions, silhouette: art.regions, source: null, text },
+      backing: { shape: 'pill', sizing: 'manual', widthMm: 70, heightMm: 30 } });
+    await exportNode('text_cutter_pill_70x30', s, current.cutterId!, { size: [70 + 0.7 + 12, 30 + 0.7 + 12, 17], sizeTol: 0.02, bodies: 1 });
   }
   // Vietnamese text on an arc, circle backing fitted automatically: a valid single solid.
   {

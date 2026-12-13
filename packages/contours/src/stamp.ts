@@ -68,6 +68,8 @@ export interface StampParams {
   backingClearanceMm: number;
   /** Mirror the artwork so the imprint reads correctly (stamp-facing orientation). */
   mirror: boolean;
+  /** Reserve a separate CAD-cut seat when fitting a shaped backing. */
+  seatEnvelope?: RecessSpec;
   recess: RecessSpec | null;
   /** Fillet and corner arc tolerances (mm), and the least gap kept between neighbouring flares. */
   arcTolMm?: number;
@@ -318,7 +320,8 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
       }
     }
   } else {
-    const recessAccept = p.recess && !p.recessPose ? (bk: Region[]) => placeRecess(bk, detail.length ? detail : bk, p.recess!) !== null : undefined;
+    const seat = p.seatEnvelope ?? p.recess;
+    const recessAccept = seat && !p.recessPose ? (bk: Region[]) => placeRecess(bk, p.seatEnvelope || !detail.length ? bk : detail, seat) !== null : undefined;
     const fit = fitBacking(need, shape, recessAccept);
     backing = fit.backing;
     minW = fit.minWidthMm;
