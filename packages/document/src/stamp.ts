@@ -3,7 +3,7 @@
  * it, and a detachable handle. Every default comes from @charm-studio/defaults; every value here is
  * user-editable and validated (nothing is changed silently).
  */
-import { charm, cutterDefaults, cutterRevision, type CutterStandard, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
+import { twistLock, charm, cutterDefaults, cutterRevision, type CutterStandard, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
 import { validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import { defaultBackingSettings, validateBackingSettings, validateTextSpec, type BackingSettings, type TextSpec } from './text';
 
@@ -94,6 +94,13 @@ export interface HandleSettings {
 }
 
 export function defaultStampSettings(mode: StampMode = 'deboss', standard: ManufacturingStandard = charm.revision): StampSettings {
+  if (standard === twistLock.revision) {
+    const s = defaultStampSettings(mode, charm.revision);
+    if (mode === 'emboss') s.backingMm = Math.max(s.backingMm, s.detailMm + twistLock.depth + s.minRemainingMm);
+    const r = s.recess;
+    return { ...s, standard, recess: { ...r, widthMm: twistLock.opening, lengthMm: twistLock.opening,
+      depthMm: twistLock.depth, straightMm: twistLock.depth, pin: { ...r.pin, enabled: false } } };
+  }
   const d = stampDefaults.debossing, e = stampDefaults.embossing, r = standard === 'legacy' ? stampDefaults.handleRecess : charm.recess;
   return {
     standard, mode,
@@ -127,6 +134,12 @@ export function defaultCutterSettings(standard: CutterStandard = cutterRevision)
 }
 
 export function defaultHandleSettings(standard: ManufacturingStandard = charm.revision): HandleSettings {
+  if (standard === twistLock.revision) {
+    const h = defaultHandleSettings(charm.revision);
+    return { ...h, standard, baseWidthMm: twistLock.diameter, baseLengthMm: twistLock.diameter,
+      baseThicknessMm: twistLock.base, baseStraightMm: twistLock.base,
+      fin: { ...h.fin, heightMm: twistLock.height }, pinHole: { ...h.pinHole, enabled: false } };
+  }
   const h = standard === 'legacy' ? handleDefaults : charm.handle;
   return {
     standard,
@@ -153,7 +166,7 @@ const first = (...e: (string | null)[]) => e.find((x) => x) ?? null;
 
 export function validateStampSettings(s: unknown): string | null {
   if (typeof s !== 'object' || s === null) return 'Stamp settings are missing';
-  if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision)) return 'Unknown manufacturing standard';
+  if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision && s.standard !== twistLock.revision)) return 'Unknown manufacturing standard';
   const v = s as Record<string, unknown>;
   if (v.mode !== 'deboss' && v.mode !== 'emboss') return 'Stamp mode must be debossing or embossing';
   if (typeof v.filletAuto !== 'boolean' || typeof v.mirror !== 'boolean') return 'Stamp settings are invalid';
@@ -183,7 +196,10 @@ export function validateStampSettings(s: unknown): string | null {
   const pe = first(range('Pin root diameter', pin.rootDiameterMm, 0.4, 50), range('Pin tip diameter', pin.tipDiameterMm, 0.4, 50));
   if (pe) return pe;
   if (pin.enabled && (pin.rootDiameterMm as number) > Math.min(r.widthMm as number, r.lengthMm as number) - 2 * inset - 1) return 'The recess pin is too wide for the recess ceiling';
-  if (v.standard === charm.revision) {
+  if (v.standard === twistLock.revision && (r.widthMm !== twistLock.opening || r.lengthMm !== twistLock.opening ||
+    r.depthMm !== twistLock.depth || pin.enabled || r.chamferDeg !== 0 || r.straightMm !== twistLock.depth))
+    return 'V6 uses a fixed circular mount';
+  if (v.standard === charm.revision || v.standard === twistLock.revision) {
     if ((v.minRemainingMm as number) < charm.minimumBackingMm || (v.backingMm as number) - (r.enabled ? r.depthMm as number : 0) < (v.minRemainingMm as number))
       return 'Insufficient continuous backing under the recess';
     if (r.enabled && pin.enabled && (r.depthMm as number) <= charm.pinChamferMm) return 'Pin is too short for its chamfer';
@@ -226,7 +242,7 @@ export function handleBaseInsetMm(h: Pick<HandleSettings, 'baseThicknessMm' | 'b
 
 export function validateHandleSettings(s: unknown): string | null {
   if (typeof s !== 'object' || s === null) return 'Handle settings are missing';
-  if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision)) return 'Unknown manufacturing standard';
+  if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision && s.standard !== twistLock.revision)) return 'Unknown manufacturing standard';
   const o = s as Record<string, unknown>;
   if (o.style !== 'fin' && o.style !== 'knob') return 'Handle style must be fin or knob';
   const ph = o.pinHole as Record<string, unknown> | null, fin = o.fin as Record<string, unknown> | null;
@@ -279,6 +295,12 @@ export function validateHandleSettings(s: unknown): string | null {
     range('Top rounding', v.topRoundMm, 0, 100),
   );
   if (err) return err;
+  if (o.standard === twistLock.revision) {
+    const fixed = defaultHandleSettings(twistLock.revision);
+    const matches = (a: unknown, b: unknown): boolean => typeof b === 'object' && b !== null
+      ? Object.entries(b).every(([k,value]) => matches((a as Record<string,unknown>)?.[k],value)) : a === b;
+    if (!matches(s,fixed)) return 'V6 has fixed dimensions including the stem and grip';
+  }
   if (v.stemDiameterMm! > Math.min(v.baseWidthMm!, v.baseLengthMm!)) return 'The handle stem must not be wider than its base';
   if (v.gripDiameterMm! < v.stemDiameterMm!) return 'The handle grip must be at least as wide as the stem';
   if (v.topRoundMm! >= Math.min(v.gripHeightMm!, v.gripDiameterMm! / 2)) return 'The grip top rounding must be smaller than the grip height and radius';

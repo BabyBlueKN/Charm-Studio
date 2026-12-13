@@ -1,0 +1,10 @@
+{
+  "bossD": 11.0, "rootD": 6.6, "flats": 7.0,
+  "opening": 29.6, "coupon": 35, "plate": 3.70, "floor": 29.2, "endGap": 0.22,
+  "outerGap": 0.15, "land": 0.16, "straight": 0.42, "footGap": 0.24,
+  "postRelief": 0.30, "channelY": 5.10, "channelEnd": 8.20,
+  "halfSpan": 10.4, "springY": 5.86, "springWidth": 1.72,
+  "springTop": 1.60, "ceiling": 2.36, "pointZ": -1.36,
+  "noseR": 0.70, "cupR": 0.80, "drop": 0.16, "bias": 0.185,
+  "noseSlope": 1.0, "bridgeD": 3.80, "corner": 0.60, "vault": 0.48
+}

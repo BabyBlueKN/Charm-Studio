@@ -1,7 +1,7 @@
 import { CadError } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
-import { stampDefaults } from '@charm-studio/defaults';
+import { manufacturingProfile, stampDefaults } from '@charm-studio/defaults';
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { validateRelief } from './relief';
 import { CURRENT_SCHEMA_VERSION, installedManufacturing } from './project';
@@ -176,6 +176,8 @@ export const migrations: Record<number, Migration> = {
   12: (raw) => ({ ...raw, manufacturing: null, schemaVersion: 13 }),
   // No inferred size intent on historical artwork.
   13: (raw) => ({ ...raw, schemaVersion: 14 }),
+  // Existing geometry and attachment revisions are immutable across the V6 integration.
+  14: (raw) => ({ ...raw, schemaVersion: 15 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -195,8 +197,8 @@ export function validateProject(raw: unknown): Project {
   if (raw.units !== 'mm') fail('units must be mm');
   const pin = raw.manufacturing;
   const installed = installedManufacturing();
-  if (pin !== null && (!isObj(pin) || pin.revision !== installed.revision ||
-    pin.sourceCommit !== installed.sourceCommit || pin.profileVersion !== installed.profileVersion))
+  if (pin !== null && (!isObj(pin) || ![installed,...manufacturingProfile.previousPins].some(p =>
+    pin.revision === p.revision && pin.sourceCommit === p.sourceCommit && pin.profileVersion === p.profileVersion)))
     fail('unsupported manufacturing profile');
   if (!isObj(raw.nodes)) fail('nodes missing');
   if (!Array.isArray(raw.rootIds)) fail('rootIds missing');

@@ -1,0 +1,17 @@
+{
+  "stamp": {
+    "volume_mm3": 2367.0764,
+    "faces": 13,
+    "triangles": 1850,
+    "minimum_triangle_mm2": 0.00037501431529092446
+  },
+  "handle": {
+    "volume_mm3": 2422.2415,
+    "faces": 24,
+    "triangles": 5870,
+    "minimum_triangle_mm2": 7.56697378651349e-06
+  },
+  "taper_from_axis_deg": 29.24882633654698,
+  "remaining_mm": 1.5,
+  "axial_capture_only": true
+}

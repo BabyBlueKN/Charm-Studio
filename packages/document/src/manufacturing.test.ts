@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { manufacturingProfile as profile, studioDefaults, contourDefaults, reliefTargets, stampDefaults } from '@charm-studio/defaults';
+import { twistLock, manufacturingProfile as profile, studioDefaults, contourDefaults, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, defaultStampSettings } from './stamp';
 
 const spec = (file: string) => readFileSync(new URL('../../../reference/charm-cookie-cutter/' + file, import.meta.url), 'utf8');
@@ -41,4 +41,16 @@ test('trial heights match the pending proposal without activating it', () => {
   expect(proposal).toContain('Short transfer perimeter | ' + mm(reliefTargets.transferMm));
   expect(spec('GENERATE_COOKIE_CUTTER.md')).toContain('R24.0/PROPOSED_STANDARD.md');
   expect(profile.revision).not.toBe('R24.0');
+});
+
+test('V6 supplement and offline matched-set geometry agree', () => {
+  const spec6 = spec(profile.capabilities.handleTarget + '/STANDARD.md');
+  const seat = defaultStampSettings('deboss', twistLock.revision);
+  const engraved = defaultStampSettings('emboss', twistLock.revision);
+  expect(spec6).toContain('Ø' + twistLock.diameter.toFixed(2));
+  expect(spec6).toContain('Ø' + seat.recess.widthMm.toFixed(2) + ' mouth');
+  expect(spec6).toContain('recess depth ' + seat.recess.depthMm.toFixed(2));
+  expect(spec6).toContain('use ' + engraved.backingMm.toFixed(2) + ' backing');
+  expect(engraved.backingMm - engraved.detailMm - engraved.recess.depthMm).toBeGreaterThanOrEqual(engraved.minRemainingMm);
+  expect(profile.plates.A1.orientation).toContain('upright');
 });

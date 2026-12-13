@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@charm-studio/core';
-import { modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
+import { twistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -310,15 +310,16 @@ export const commands = {
     if (err) throw new Error(err);
     const p = store.project;
     const base = opts.name.trim().slice(0, 100) || 'Cookie';
-    const settings = defaultStampSettings(opts.mode ?? 'deboss', opts.standard);
+    const revision = opts.standard ?? (opts.handle === false ? undefined : twistLock.revision);
+    const settings = defaultStampSettings(opts.mode ?? 'deboss', revision);
     if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
     if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
     const serr = validateStampSettings(settings);
     if (serr) throw new Error(serr);
-    const cutter = { ...defaultCutterSettings(opts.standard), ...opts.cutterSettings };
+    const cutter = { ...defaultCutterSettings(opts.standard === twistLock.revision ? undefined : opts.standard), ...opts.cutterSettings };
     const cerr = validateCutterSettings(cutter);
     if (cerr) throw new Error(cerr);
-    const handle = defaultHandleSettings(opts.standard);
+    const handle = defaultHandleSettings(revision);
     // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
     const b = profileBounds(artwork.silhouette, 1);
     const w = b.max[0] - b.min[0];

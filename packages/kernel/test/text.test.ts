@@ -1,7 +1,7 @@
 /** Phase 4: text stamps (Bút Lụa) with every backing shape, and extruded text, as exact solids. */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { commands, createProject, defaultBackingSettings, defaultTextSpec, DocumentStore, type BackingSettings } from '@charm-studio/document';
+import { defaultCutterSettings, commands, createProject, defaultBackingSettings, defaultTextSpec, DocumentStore, type BackingSettings } from '@charm-studio/document';
 import { loadFont, textArtwork } from '@charm-studio/typography';
 import { Evaluator } from '../src/occt/evaluator';
 import { setupOCCT } from './helpers';
@@ -16,7 +16,7 @@ function textStamp(content: string, backing: Partial<BackingSettings>) {
   const text = defaultTextSpec(content);
   const art = textArtwork(butLua, text);
   const s = new DocumentStore(createProject());
-  const ids = commands.addCookieSet(s, { name: content, artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { ...defaultBackingSettings(), ...backing } });
+  const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', cutterSettings: defaultCutterSettings(), name: content, artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { ...defaultBackingSettings(), ...backing } });
   return { s, ids, art };
 }
 

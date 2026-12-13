@@ -175,7 +175,7 @@ export function CookieStudio() {
                   <button type="button" role="radio" aria-checked={make === 'cutter'} className={make === 'cutter' ? 'on' : ''} onClick={() => setMake('cutter')} data-testid="studio-make-cutter">Cutter only</button>
                 </div>
                 {make === 'cutter+stamp' && (
-                  <label className="check"><input type="checkbox" checked={handle} onChange={(e) => setHandle(e.target.checked)} /> Include a handle</label>
+                  <label className="check"><input type="checkbox" checked={handle} onChange={(e) => setHandle(e.target.checked)} /> Include a handle · V6 TwistLock (geometry only, print on hold)</label>
                 )}
                 <p className="hint">
                   {make === 'cutter+stamp'
