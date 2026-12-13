@@ -14,8 +14,8 @@
  * Keys never collide with relief IDs: synthetic keys use characters outside the ID grammar
  * `[A-Za-z0-9_-]` (':' and '/').
  */
-import { stableStringify } from '@charm-studio/core';
-import { ringArea } from '@charm-studio/contours';
+import { newId, stableStringify } from '@charm-studio/core';
+import { closing, normalize, ringArea, type Region } from '@charm-studio/contours';
 import { applyRelief, profileBounds, profilePointCount, REGION_EDIT_POINT_LIMIT, type DocumentStore, type ProfileRegion, type ReliefArtwork,
   type ReliefContour, type ReliefEntity, type ReliefReply, type StampNode } from '@charm-studio/document';
 
@@ -192,10 +192,14 @@ const selectWhere = (tree: ArtworkTreeNode, key: string, same: (ref: ArtworkTree
 
 /**
  * Entities of the same kind whose area lies within `ratio` of the reference (every button of a
- * similar size). Geometric similarity, not semantic.
+ * similar size). Geometric similarity, not semantic: it also keeps to the reference's source colour
+ * (when known) and included/excluded state, so similar-sized details of another colour or already
+ * excluded artwork are not swept in.
  */
 export function selectSimilarSize(tree: ArtworkTreeNode, key: string, ratio = 0.25): ArtworkSelection {
-  return selectWhere(tree, key, (r, n) => r.areaMm2 > 0 && n.areaMm2 > 0 && Math.abs(Math.log(n.areaMm2 / r.areaMm2)) <= Math.log1p(ratio));
+  const colour = (n: ArtworkTreeNode) => n.source?.colour?.toLowerCase();
+  return selectWhere(tree, key, (r, n) => r.areaMm2 > 0 && n.areaMm2 > 0 && Math.abs(Math.log(n.areaMm2 / r.areaMm2)) <= Math.log1p(ratio)
+    && (!colour(r) || colour(n) === colour(r)) && !!n.excluded === !!r.excluded);
 }
 
 /** Same treatment in effect (all hollow transfer regions, or every segment sharing an override). */
@@ -294,6 +298,51 @@ export function setLocked(artwork: ReliefArtwork, keys: readonly string[], locke
 }
 
 /**
+ * Fill holes: remove the selected inner outlines, or every inner outline of the selected features,
+ * so the counter becomes part of the feature (e.g. button crosses removed, a button made one solid
+ * transfer cavity). Outer outlines and segments cannot be filled.
+ */
+export function fillHoles(artwork: ReliefArtwork, keys: readonly string[]): ReliefArtwork {
+  const hits = resolve(artwork, keys);
+  if (hits.some((h) => h.level === 'segment')) throw new Error('Select inner outlines or whole features to fill');
+  const picked = new Set(keys), next = structuredClone(artwork);
+  let filled = 0;
+  for (const e of next.entities) {
+    if (picked.has(e.outer.id)) throw new Error('An outer outline cannot be filled; select its inner outlines');
+    const before = e.holes.length;
+    e.holes = picked.has(e.id) ? [] : e.holes.filter((h) => !picked.has(h.id));
+    filled += before - e.holes.length;
+  }
+  if (!filled) throw new Error('The selection has no holes to fill');
+  return next;
+}
+
+/**
+ * Merge whole features into one: the union of their areas, with gaps up to `bridgeMm` wide closed
+ * (a morphological closing by half that width, using the shared contours geometry). Use it to make
+ * one transfer region from pieces split by thin lines (a horn cut into bands by its stripes). The
+ * result keeps the first selected feature's ID, treatment, source and state; its outlines get fresh
+ * IDs because the geometry is new. Refuses when the pieces would not join into one feature.
+ */
+export function mergeEntities(artwork: ReliefArtwork, keys: readonly string[], bridgeMm: number): ReliefArtwork {
+  const hits = resolve(artwork, keys);
+  if (hits.some((h) => h.level !== 'entity') || new Set(keys).size < 2) throw new Error('Select two or more whole features to merge');
+  if (!(bridgeMm >= 0 && bridgeMm <= 5)) throw new Error('The bridged gap must be between 0 and 5 mm');
+  const ring = (c: ReliefContour) => c.segments.map((g) => [g.start[0], g.start[1]] as [number, number]);
+  const regions: Region[] = hits.map(({ entity: e }) => ({ outer: ring(e.outer), holes: e.holes.map(ring) }));
+  const merged = bridgeMm > 0 ? closing(normalize(regions), bridgeMm / 2, 0.01) : normalize(regions);
+  if (merged.length !== 1) throw new Error(`The features stay in ${merged.length} separate pieces; bridge wider gaps or select touching features`);
+  const contour = (r: readonly (readonly [number, number])[]): ReliefContour => ({ id: newId('c'), segments: r.map((p) => ({ id: newId('s'), start: [p[0], p[1]] })) });
+  const first = hits[0]!.entity, drop = new Set(keys);
+  const next = structuredClone(artwork);
+  next.entities = next.entities.flatMap((e) => {
+    if (e.id === first.id) return [{ ...structuredClone(first), outer: contour(merged[0]!.outer), holes: merged[0]!.holes.map(contour) }];
+    return drop.has(e.id) ? [] : [e];
+  });
+  return next;
+}
+
+/**
  * Commit a reviewed draft with the shared revisioned command. `base` is the project ID and
  * revision captured when the edit was proposed, so an edit against an older document is refused
  * as stale. A draft identical to the current one is refused without creating a history entry.
@@ -306,7 +355,7 @@ export function commitRelief(store: DocumentStore, base: { projectId: string; re
 
 /** A command the selection can drive, with the reason when it cannot. */
 export interface SelectionCommand {
-  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock';
+  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge';
   label: string;
   enabled: boolean;
   reason?: string;
@@ -343,6 +392,9 @@ export function selectionCommands(tree: ArtworkTreeNode, sel: ArtworkSelection, 
     cmd('assignTreatment', 'Assign treatment', locked ?? partial),
     cmd('exclude', 'Exclude', locked ?? wholeOnly ?? (allExcluded ? 'Already excluded' : undefined)),
     cmd('restore', 'Restore', locked ?? wholeOnly ?? (anyExcluded ? undefined : 'Nothing excluded in the selection')),
+    cmd('fillHoles', 'Fill holes', locked ?? (nodes.every((n) => n.kind === 'innerOutline' || (n.kind === 'feature' && n.children.some((c) => c.kind === 'innerOutline')))
+      ? undefined : 'Select features with holes, or inner outlines')),
+    cmd('merge', 'Merge', locked ?? wholeOnly ?? (nodes.length > 1 ? undefined : 'Select two or more features to merge')),
     cmd('lock', 'Lock', wholeOnly ?? (nodes.every((n) => n.locked) ? 'Already locked' : undefined)),
     cmd('unlock', 'Unlock', wholeOnly ?? (nodes.some((n) => n.locked) ? undefined : 'Nothing locked in the selection')),
   ];
