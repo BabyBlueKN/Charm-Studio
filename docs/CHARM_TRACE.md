@@ -2,6 +2,8 @@
 
 ## Pending V6 study · 13 December 2026
 
+The current research coupon uses 4.00 backing and 2.50 recess depth. The 1.50 remaining floor meets the nominal minimum with no tolerance reserve. Production geometry remains unchanged.
+
 [Rounded spring study](research/v6/SOFT.md) revises the [double-flat study](research/v6/ROUND.md). Reverse retention, tolerance and support-free printing remain open. No design approval or change to the active standard.
 
 [Four-track handle and coupon review](research/v6/README.md) on codex/handle-v6-twistlock is isolated research. Coupon approval pending. Zero play, retention, print orientation and fatigue remain unqualified. No production default, saved-project migration, application integration, manufacturing release or amendment to R23.5.

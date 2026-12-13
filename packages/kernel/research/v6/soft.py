@@ -13,6 +13,8 @@ def ball(x,y,z,r):
 
 
 def build(p,stroke=0):
+    if p.back-p.depth < 1.50:
+        raise ValueError("V6 requires at least 1.50 mm of continuous backing")
     a,b,c = p.bossD/2,p.flats/2,p.clearance
     m = p.coupon/2
     s = box(-m,m,-m,m,-p.back,0).cut(cone(p.floor/2,p.opening/2,-p.depth,p.depth))
@@ -66,11 +68,19 @@ def sweep(p):
 def audit(p):
     s,h,pad,cap = build(p)
     results = {"stamp":check_shape(s),"handle":check_shape(h)}
+    floor = min(f.Center().z for f in s.Faces() if f.geomType()=="PLANE"
+                and f.normalAt().z > .999)
+    rear = max(f.Center().z for f in cap.Faces() if f.geomType()=="PLANE")
+    base = min(f.Center().z for f in s.Faces() if f.geomType()=="PLANE")
+    assert np.allclose([rear-base,-floor,rear-floor,floor-base],
+                       [4,2.5,2.5,1.5],atol=1e-6,rtol=0), (rear,base,floor)
+    results["section_mm"] = dict(back=round(rear-base,5),depth=round(-floor,5),
+                                 boss=round(rear-floor,5),web=round(floor-base,5))
     rows = sweep(p)
     for angle in [0,10,20,30,35,40,45,50,60,70,80,90]:
         delta = rows[round(abs(angle-45)*4)]
         assert s.intersect(spin(pad.translate((0,0,-delta-.01)),angle)).Volume()<1e-7,angle
-    for dz in [0,.5,1,1.5,2.4]:
+    for dz in [0,.5,1,1.5,2,p.depth]:
         assert s.intersect(spin(h,45).translate((0,0,dz))).Volume()<1e-6
     assert s.intersect(h).Volume()>1e-5
     settled = build(p,p.preload)[1]
@@ -118,6 +128,6 @@ if __name__=="__main__":
     d.panel(1,"Socket   /   from below","Two broad bridges carry the rounded pads.",[(h,d.PET)],(0,0,-1),33,O)
     for i,(a,u,title) in enumerate([(45,0,"Entry"),(0,F.preload,"Seated")]):
         handle = spin(h,a) if i==0 else k
-        d.panel(i+2,title+"   /   section","Section normal to the spring leaves.",
+        d.panel(i+2,title+"   /   section",f"Backing {F.back:.2f}   /   recess {F.depth:.2f}   /   remaining {F.back-F.depth:.2f} mm",
                 [(d.section(spin(s,-a)),d.PLA),(d.section(spin(handle,-a)),d.PET)],d.SIDE,12,(0,0,-1))
     d.save("soft-section")
