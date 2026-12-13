@@ -2,6 +2,8 @@
 
 ## 2026-12-13 · Pending V6 research branch
 
+[Concealed seat](research/v6/flush-audit.json) passed nominal OCCT checks in 7.98 s and passed a separate 0.80 mm seat-depth trial. Common surface 97.74 mm², nine angular positions, seven additional insertion heights and four captured lift checks. Both solids passed topology and tessellation checks. A 0.05 or 0.10 mm radial undersize blocked rotation and oversize left clearance at the seam. The previous upright study reran with unchanged geometry results. CAD self-review only. No slicer, physical or application tests for this change.
+
 [Upright audit](research/v6/upright-audit.json) ran in 9.29 s. Solid, mesh, sampled insertion, rotation, lift interference, bore and section checks passed. A 3.60 bridge and 0.15 lead variant passed basic validity. A 10 mm bridge was rejected. The previous conical model passed its checks again. Self-review only. Actual perimeter overlap at the 0.35 step, printing, retention and strength remain unverified. No application changes or application suite run for this iteration.
 
 [Print orientation comparison](research/v6/cone-print.png) from cone_print.py measured 214.84 mm² nominal socket-down contact and no planar contact sideways. Section checks confirm 18.95 mm upright height, 9 mm maximum roof width and 1.55 mm flange step. No slicing or physical validation.

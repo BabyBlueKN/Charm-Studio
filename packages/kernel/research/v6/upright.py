@@ -26,6 +26,12 @@ def build(p):
     # Vertical starter band separates the seat step from the first sloping course.
     flange = disk(lip,0,p.bearingRise).fuse(
         cone(lip,p.seatR,p.bearingRise,bevel),disk(p.seatR,p.plate-top,top))
+    return finish_handle(p,skirt.fuse(flange))
+
+
+def finish_handle(p,blank):
+    """Shared socket, grip and roof for the upright and concealed-seat studies."""
+    d = p.depth-p.endGap
     upper = grip(p)
     r = p.bossD/2
     limit = r+p.clearance
@@ -42,7 +48,7 @@ def build(p):
     capture = cone(p.rootD/2,r,-p.depth,p.depth)
     roof = cone(limit,p.bridgeD/2,p.roofGap,limit-p.bridgeD/2)
     socket = capture.fuse(entry,disk(limit,0,p.roofGap),roof).clean()
-    handle = skirt.fuse(flange,upper).cut(socket).clean()
+    handle = blank.fuse(upper).cut(socket).clean()
     return handle,upper,roof
 
 

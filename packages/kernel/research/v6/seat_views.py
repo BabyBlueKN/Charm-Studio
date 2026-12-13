@@ -98,75 +98,73 @@ def save(name):
     im.resize((1600,900),Image.Resampling.LANCZOS).save(OUT/(name+'.png'))
 
 
-r = p.opening/2
-a,b = r-p.rimClearance,r+p.bearingWidth
-page('01    Outer seat   /   V6 upright','Enlarged right edge of the mount. All dimensions in millimetres.')
-xy = view((54,172,1546,755),r+.03,.04,1110)
-X,Y = xy(r,0)
-A,B = xy(a,0)[0],xy(b,0)[0]
-line([(X,Y),(B,Y)],contact,8)
-dim(A,B,274,Y-10,f'{b-a:.2f} total step')
-dim(A,X,610,Y+9,f'{r-a:.2f}')
-dim(X,B,610,Y+9,f'{b-r:.2f}')
-text((A+X)/2,648,'Clearance',22,muted,True,bg=air)
-text((X+B)/2,648,'Bearing',22,contact,True,bg=air)
-leader([xy(b+.04,.24),(1240,317),(1275,317)],'45° bevel')
-leader([xy(b,.095),(1240,435),(1275,435)],'0.20 rise')
-leader([xy(r-.205,-.141),(371,476),(333,476)],'Open space')
-text(55,806,'The 0.20 mm ring rests on the stamp. The adjacent 0.15 mm stays clear of the recess wall.',28,ink,True,'lm')
-text(55,854,'Nominal axial gap at the red line is zero. Printed flatness and fit remain unverified.',23,muted,False,'lm')
-save('seat-edge')
-
-page('02    Assembly section   /   V6 upright','The section passes through the tapered catch at 68° from the grip axis. Dimensions in millimetres.')
-xy = view((54,170,1546,513),0,-.55,46)
-for sign in [-1,1]:
-    line([xy(sign*r,0),xy(sign*b,0)],contact,6)
-    q = (p.flats/2+p.clearance)/sin(radians(angle))
-    z = (q-p.bossD/2)*p.depth/((p.bossD-p.rootD)/2)
-    line([xy(sign*q,z),xy(sign*p.bossD/2,0)],contact,5)
-leader([xy(b-.1,0),(1416,240),(1436,240)],'Seat')
-leader([xy(-3.75,-.8),(476,250),(446,250)],'Taper contact')
-text(800,465,'1.50 backing below the recess',22,ink,True)
-text(54,552,'A    Lower edge of the skirt',27,ink,True,'lm')
-text(828,552,'B    Reverse cone and socket',27,ink,True,'lm')
-xy = view((54,581,772,824),9.25,-2.29,210)
-X,T = xy(8.42,-p.depth+p.endGap)
-L = xy(8.42,-p.depth)[1]
-line([(X,T-38),(X,L+38)])
-for y in (T,L):
-    line([(X-7,y+7),(X+7,y-7)])
-text(X-22,(T+L)/2,'0.20',23,ink,True,'rm',air)
-xy = view((828,581,1546,824),3.85,-.85,96)
-line([xy(q,z),xy(p.bossD/2,0)],contact,6)
-leader([xy(3.72,-.86),(1030,698),(1010,698)],'29.25°')
-text(55,860,'Floor relief keeps the skirt from bottoming out.',23,muted,False,'lm')
-text(829,860,'The taper resists lift. Reverse rotation remains free.',23,muted,False,'lm')
-save('seat-section')
-
-page('03    Bearing ring   /   V6 upright','View from the rear with the handle removed. Red marks the nominal footprint of the flange.')
-def plan(shape,normal):
-    return next(f for f in shape.Faces() if f.geomType()=='PLANE'
-                and abs(f.Center().z)<1e-6 and normal*f.normalAt().z>.999
-                and f.Area()>15)
-
-face = plan(stamp,1)
-seat = plan(handle,-1)
-ring = face.intersect(seat)
-assert abs(ring.Area()-pi*(b*b-r*r))<1e-5
-for shape,color in [(face,pla),(ring,contact)]:
-    for wire in sorted(shape.Wires(),key=lambda w:-w.Length()):
-        pts = [pt(404+23*v.x,516-23*v.y) for v in wire.positions([i/720 for i in range(721)])]
-        pen.polygon(pts,color if wire.isSame(shape.Faces()[0].outerWire()) else air)
-        pen.line(pts,ink if color==pla else contact,2)
-text(405,498,'Ø23.00',33,ink,True)
-text(405,544,'Recess opening',24,muted)
-leader([(404+23*b,516),(810,383),(923,383)],'Contact ring',contact)
-for i,(key,value) in enumerate([('Inside diameter',f'{2*r:.2f} mm'),('Outside diameter',f'{2*b:.2f} mm'),
-                                ('Radial width',f'{b-r:.2f} mm'),('Nominal area',f'{ring.Area():.2f} mm²')]):
-    y=463+i*69
-    text(926,y,key,25,muted,False,'lm')
-    text(1510,y,value,26,ink,True,'rm')
-    line([(926,y+33),(1510,y+33)],'#dce2e5',1)
-text(927,770,'Only the seating plane is shown.',23,muted,False,'lm')
-text(927,808,'The boss lies inside the opening.',23,muted,False,'lm')
-save('seat-ring')
+if __name__=='__main__':
+    r = p.opening/2
+    a,b = r-p.rimClearance,r+p.bearingWidth
+    page('01    Outer seat   /   V6 upright','Enlarged right edge of the mount. All dimensions in millimetres.')
+    xy = view((54,172,1546,755),r+.03,.04,1110)
+    X,Y = xy(r,0)
+    A,B = xy(a,0)[0],xy(b,0)[0]
+    line([(X,Y),(B,Y)],contact,8)
+    dim(A,B,274,Y-10,f'{b-a:.2f} total step')
+    dim(A,X,610,Y+9,f'{r-a:.2f}')
+    dim(X,B,610,Y+9,f'{b-r:.2f}')
+    text((A+X)/2,648,'Clearance',22,muted,True,bg=air)
+    text((X+B)/2,648,'Bearing',22,contact,True,bg=air)
+    leader([xy(b+.04,.24),(1240,317),(1275,317)],'45° bevel')
+    leader([xy(b,.095),(1240,435),(1275,435)],'0.20 rise')
+    leader([xy(r-.205,-.141),(371,476),(333,476)],'Open space')
+    text(55,806,'The 0.20 mm ring rests on the stamp. The adjacent 0.15 mm stays clear of the recess wall.',28,ink,True,'lm')
+    text(55,854,'Nominal axial gap at the red line is zero. Printed flatness and fit remain unverified.',23,muted,False,'lm')
+    save('seat-edge')
+    page('02    Assembly section   /   V6 upright','The section passes through the tapered catch at 68° from the grip axis. Dimensions in millimetres.')
+    xy = view((54,170,1546,513),0,-.55,46)
+    for sign in [-1,1]:
+        line([xy(sign*r,0),xy(sign*b,0)],contact,6)
+        q = (p.flats/2+p.clearance)/sin(radians(angle))
+        z = (q-p.bossD/2)*p.depth/((p.bossD-p.rootD)/2)
+        line([xy(sign*q,z),xy(sign*p.bossD/2,0)],contact,5)
+    leader([xy(b-.1,0),(1416,240),(1436,240)],'Seat')
+    leader([xy(-3.75,-.8),(476,250),(446,250)],'Taper contact')
+    text(800,465,'1.50 backing below the recess',22,ink,True)
+    text(54,552,'A    Lower edge of the skirt',27,ink,True,'lm')
+    text(828,552,'B    Reverse cone and socket',27,ink,True,'lm')
+    xy = view((54,581,772,824),9.25,-2.29,210)
+    X,T = xy(8.42,-p.depth+p.endGap)
+    L = xy(8.42,-p.depth)[1]
+    line([(X,T-38),(X,L+38)])
+    for y in (T,L):
+        line([(X-7,y+7),(X+7,y-7)])
+    text(X-22,(T+L)/2,'0.20',23,ink,True,'rm',air)
+    xy = view((828,581,1546,824),3.85,-.85,96)
+    line([xy(q,z),xy(p.bossD/2,0)],contact,6)
+    leader([xy(3.72,-.86),(1030,698),(1010,698)],'29.25°')
+    text(55,860,'Floor relief keeps the skirt from bottoming out.',23,muted,False,'lm')
+    text(829,860,'The taper resists lift. Reverse rotation remains free.',23,muted,False,'lm')
+    save('seat-section')
+    page('03    Bearing ring   /   V6 upright','View from the rear with the handle removed. Red marks the nominal footprint of the flange.')
+    def plan(shape,normal):
+        return next(f for f in shape.Faces() if f.geomType()=='PLANE'
+                    and abs(f.Center().z)<1e-6 and normal*f.normalAt().z>.999
+                    and f.Area()>15)
+    face = plan(stamp,1)
+    seat = plan(handle,-1)
+    ring = face.intersect(seat)
+    assert abs(ring.Area()-pi*(b*b-r*r))<1e-5
+    for shape,color in [(face,pla),(ring,contact)]:
+        for wire in sorted(shape.Wires(),key=lambda w:-w.Length()):
+            pts = [pt(404+23*v.x,516-23*v.y) for v in wire.positions([i/720 for i in range(721)])]
+            pen.polygon(pts,color if wire.isSame(shape.Faces()[0].outerWire()) else air)
+            pen.line(pts,ink if color==pla else contact,2)
+    text(405,498,'Ø23.00',33,ink,True)
+    text(405,544,'Recess opening',24,muted)
+    leader([(404+23*b,516),(810,383),(923,383)],'Contact ring',contact)
+    for i,(key,value) in enumerate([('Inside diameter',f'{2*r:.2f} mm'),('Outside diameter',f'{2*b:.2f} mm'),
+                                    ('Radial width',f'{b-r:.2f} mm'),('Nominal area',f'{ring.Area():.2f} mm²')]):
+        y=463+i*69
+        text(926,y,key,25,muted,False,'lm')
+        text(1510,y,value,26,ink,True,'rm')
+        line([(926,y+33),(1510,y+33)],'#dce2e5',1)
+    text(927,770,'Only the seating plane is shown.',23,muted,False,'lm')
+    text(927,808,'The boss lies inside the opening.',23,muted,False,'lm')
+    save('seat-ring')
