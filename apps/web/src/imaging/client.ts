@@ -7,6 +7,8 @@ import { contourDefaults } from '@charm-studio/defaults';
 import type { ImagingWorkerApi, SegmentSummary } from './worker';
 import type { ConversionOptions, ConversionResult, LayerPlan } from './layers';
 import type { SegmentOptions } from './segment';
+import type { ReliefArtwork } from '@charm-studio/document';
+import type { ReinforceOptions, ReinforceResult } from '../editor/artworkTree';
 
 export type { SegmentSummary };
 
@@ -40,6 +42,10 @@ export class ImagingClient {
 
   convert(plan: LayerPlan[], o: ConversionOptions): Promise<(ConversionResult & { ms: number }) | null> {
     return this.latest(() => this.api.convert(plan, o));
+  }
+
+  reinforce(artwork: ReliefArtwork, keys: string[], o: ReinforceOptions): Promise<(ReinforceResult & { ms: number }) | null> {
+    return this.latest(() => this.api.reinforce(artwork, keys, o));
   }
 
   dispose(): void {

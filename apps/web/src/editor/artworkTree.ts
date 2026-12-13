@@ -15,7 +15,7 @@
  * `[A-Za-z0-9_-]` (':' and '/').
  */
 import { newId, stableStringify } from '@charm-studio/core';
-import { closing, normalize, ringArea, type Region } from '@charm-studio/contours';
+import { closing, difference, normalize, offset, pointInRing, ringArea, thicken, union, type Alternative, type Region } from '@charm-studio/contours';
 import { applyRelief, profileBounds, profilePointCount, REGION_EDIT_POINT_LIMIT, type DocumentStore, type ProfileRegion, type ReliefArtwork,
   type ReliefContour, type ReliefEntity, type ReliefReply, type StampNode } from '@charm-studio/document';
 
@@ -217,6 +217,19 @@ export function selectSameLabel(tree: ArtworkTreeNode, key: string): ArtworkSele
   return selectWhere(tree, key, (r, n) => !!r.source?.label && n.source?.label === r.source.label);
 }
 
+/**
+ * Included features with no crown at least `minWidthMm` wide anywhere (hairlines, specks, faint
+ * stitching): shrinking them by half the width leaves nothing. A manufacturing warning, not an edit;
+ * features that are only partly too thin are not selected.
+ */
+export function selectTooThin(artwork: ReliefArtwork, minWidthMm: number): ArtworkSelection {
+  if (!(minWidthMm > 0)) throw new Error('The minimum width must be positive');
+  const ring = (c: ReliefContour) => c.segments.map((s) => s.start);
+  const keys = artwork.entities.filter((e) => !e.excluded
+    && !offset([{ outer: ring(e.outer), holes: e.holes.map(ring) }], -minWidthMm / 2).length).map((e) => e.id);
+  return { keys, anchor: keys[0] ?? null };
+}
+
 /** Every part of the same glyph occurrence (letter plus its diacritics or dots). */
 export function selectGlyph(tree: ArtworkTreeNode, key: string): ArtworkSelection {
   const all = flatten(tree), ref = all.find((n) => n.key === key);
@@ -342,6 +355,70 @@ export function mergeEntities(artwork: ReliefArtwork, keys: readonly string[], b
   return next;
 }
 
+export interface ReinforceOptions {
+  /** Minimum crown width every part should reach (mm). */
+  minWidthMm: number;
+  /** Space kept open inside the features and to every other included feature (mm). */
+  minGapMm: number;
+  stepMm: number;
+  /** Current longest side of the artwork, so the result can suggest an enlargement. */
+  longestMm?: number;
+}
+
+export interface ReinforceResult {
+  artwork: ReliefArtwork;
+  addedAreaMm2: number;
+  /** Area still below the minimum width (it could not grow without closing a gap). */
+  remainingThinMm2: number;
+  alternatives: Alternative[];
+}
+
+/**
+ * Thin-only reinforcement of whole features with the shared thickening engine: only parts below the
+ * minimum width grow, the original outline is always kept, gaps and counters narrower than the
+ * spacing are left as drawn, and growth never comes closer than `minGapMm` to another included
+ * feature. Features keep their identity, treatment and source; new contours get fresh IDs.
+ */
+export function reinforceEntities(artwork: ReliefArtwork, keys: readonly string[], o: ReinforceOptions): ReinforceResult {
+  const hits = resolve(artwork, keys);
+  if (hits.some((h) => h.level !== 'entity')) throw new Error('Select whole features to reinforce');
+  if (!(o.minWidthMm > 0 && o.minGapMm >= 0 && o.stepMm > 0)) throw new Error('Reinforcement needs a positive width and step');
+  const ring = (c: ReliefContour) => c.segments.map((g) => [g.start[0], g.start[1]] as [number, number]);
+  const regionOf = (e: ReliefEntity): Region => ({ outer: ring(e.outer), holes: e.holes.map(ring) });
+  const picked = new Set(hits.map((h) => h.entity.id));
+  const originals = hits.map((h) => regionOf(h.entity));
+  const t = thicken(originals, { minFeatureWidthMm: o.minWidthMm, minGapMm: o.minGapMm, stepMm: o.stepMm, ...(o.longestMm ? { longestMm: o.longestMm } : {}) });
+  const others = artwork.entities.filter((e) => !e.excluded && !picked.has(e.id)).map(regionOf);
+  const keepOut = others.length ? offset(normalize(others), o.minGapMm) : [];
+  const inside = (p: [number, number], g: Region) => pointInRing(p, g.outer) && !g.holes.some((h) => pointInRing(p, h));
+  const contour = (r: readonly (readonly [number, number])[]): ReliefContour => ({ id: newId('c'), segments: r.map((p) => ({ id: newId('s'), start: [p[0], p[1]] })) });
+  const grown = new Map<string, Region>();
+  const owner = new Map<Region, string>();
+  hits.forEach(({ entity: e }, i) => {
+    const original = originals[i]!;
+    // The result always contains the original: its piece is the one holding the original's area.
+    const piece = t.regions.find((g) => inside(original.outer[0]!, g) || normalize(difference([original], [g])).length === 0);
+    if (!piece) throw new Error('Reinforcement lost a feature; nothing was changed');
+    const prior = owner.get(piece);
+    if (prior) throw new Error('Reinforcing would join two selected features; select them one at a time or merge them first');
+    owner.set(piece, e.id);
+    const kept = normalize(union([original], keepOut.length ? difference([piece], keepOut) : [piece]));
+    if (kept.length !== 1) throw new Error('Reinforcement would split a feature; nothing was changed');
+    grown.set(e.id, kept[0]!);
+  });
+  const next = structuredClone(artwork);
+  let added = 0;
+  next.entities = next.entities.map((e) => {
+    const g = grown.get(e.id);
+    if (!g) return e;
+    added += Math.abs(ringArea(g.outer)) - g.holes.reduce((s, h) => s + Math.abs(ringArea(h)), 0)
+      - Math.abs(ringArea(ring(e.outer))) + e.holes.reduce((s, h) => s + Math.abs(ringArea(ring(h))), 0);
+    return { ...e, outer: contour(g.outer), holes: g.holes.map(contour) };
+  });
+  const thin = t.remainingThin.reduce((s, g) => s + Math.abs(ringArea(g.outer)) - g.holes.reduce((u, h) => u + Math.abs(ringArea(h)), 0), 0);
+  return { artwork: next, addedAreaMm2: added, remainingThinMm2: thin, alternatives: t.alternatives };
+}
+
 /**
  * Commit a reviewed draft with the shared revisioned command. `base` is the project ID and
  * revision captured when the edit was proposed, so an edit against an older document is refused
@@ -355,7 +432,7 @@ export function commitRelief(store: DocumentStore, base: { projectId: string; re
 
 /** A command the selection can drive, with the reason when it cannot. */
 export interface SelectionCommand {
-  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge';
+  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge' | 'reinforce';
   label: string;
   enabled: boolean;
   reason?: string;
@@ -395,6 +472,7 @@ export function selectionCommands(tree: ArtworkTreeNode, sel: ArtworkSelection, 
     cmd('fillHoles', 'Fill holes', locked ?? (nodes.every((n) => n.kind === 'innerOutline' || (n.kind === 'feature' && n.children.some((c) => c.kind === 'innerOutline')))
       ? undefined : 'Select features with holes, or inner outlines')),
     cmd('merge', 'Merge', locked ?? wholeOnly ?? (nodes.length > 1 ? undefined : 'Select two or more features to merge')),
+    cmd('reinforce', 'Reinforce', locked ?? wholeOnly ?? (anyExcluded ? 'Restore excluded features before reinforcing them' : undefined)),
     cmd('lock', 'Lock', wholeOnly ?? (nodes.every((n) => n.locked) ? 'Already locked' : undefined)),
     cmd('unlock', 'Unlock', wholeOnly ?? (nodes.some((n) => n.locked) ? undefined : 'Nothing locked in the selection')),
   ];
