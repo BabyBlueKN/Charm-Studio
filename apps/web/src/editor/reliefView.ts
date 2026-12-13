@@ -8,8 +8,9 @@ import type { ReliefArtwork, ReliefPreview } from '@charm-studio/document';
 import type { ReliefMeshView } from '@charm-studio/render';
 import { emptySelection, type ArtworkSelection } from './artworkTree';
 
-/** Treatment fills shared by the 2D view, its legend and the 3D preview. */
-export const MODE_FILL: Record<string, string> = { raised: '#4f8cff', hollow: '#f2994a', recessed: '#9b51e0' };
+import { MODE_FILL } from './reliefMaps';
+
+export { MODE_FILL };
 /** Selection colour: distinct from every treatment fill and from the excluded grey. */
 export const SELECTED = '#d6336c';
 export const BACKING_FILL = '#c9ced8';
@@ -38,7 +39,7 @@ export function reliefMeshView(draft: ReliefArtwork, preview: ReliefPreview, sel
   const modeOf = new Map(draft.treatments.map((t) => [t.id, t.mode]));
   const treatmentOf = new Map(draft.entities.map((e) => [e.id, e.treatmentId]));
   const on = new Set(selected);
-  const colours = preview.contacts.map((c) => (on.has(c.entityId) ? SELECTED : MODE_FILL[modeOf.get(treatmentOf.get(c.entityId) ?? '') ?? ''] ?? BACKING_FILL));
+  const colours = preview.contacts.map((c) => (on.has(c.entityId) ? SELECTED : MODE_FILL[(modeOf.get(treatmentOf.get(c.entityId) ?? '') ?? 'raised')] ?? BACKING_FILL));
   let minX = Infinity;
   for (let i = 0; i < mesh.positions.length; i += 3) minX = Math.min(minX, mesh.positions[i]!);
   const x = beside && Number.isFinite(minX) ? beside.max[0]! + 10 - minX : 0;

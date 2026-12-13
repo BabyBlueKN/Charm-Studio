@@ -62,7 +62,12 @@ async function shot(page: Page, name: string) {
   await page.getByTestId('relief-panel').getByRole('tree').getByRole('button').first().focus();
   await page.keyboard.press('Escape'); // clear the selection so the picture shows treatments only
   await expect(page.getByTestId('relief-panel')).toContainText('0 selected');
-  await page.getByTestId('relief-panel').getByRole('img', { name: 'Relief artwork, readable side' }).screenshot({ path: `${process.env.BENCH_SHOTS}/${name}.png` });
+  const panel = page.getByTestId('relief-panel');
+  await panel.getByRole('img', { name: 'Relief artwork, readable side' }).screenshot({ path: `${process.env.BENCH_SHOTS}/${name}.png` });
+  // The Fondant Transfer Map of the same draft, with its legend.
+  await panel.getByRole('radio', { name: 'Fondant' }).check();
+  await panel.getByRole('img', { name: /Fondant Transfer Map/ }).screenshot({ path: `${process.env.BENCH_SHOTS}/${name.replace('-draft', '-fondant-map')}.png` });
+  await panel.getByRole('radio', { name: 'Treatment' }).check();
 }
 
 /** Wait for the kernel pressing check to settle and record its verdict; the engine's limits are not asserted here. */

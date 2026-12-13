@@ -8,7 +8,8 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { contourDefaults, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { applyRelief, type ReliefArtwork, type ReliefPreview } from '@charm-studio/document';
-import { MODE_FILL, SELECTED, useReliefView } from '../editor/reliefView';
+import { SELECTED, useReliefView } from '../editor/reliefView';
+import { fondantGuideHtml, fondantSummary, paintFeatures, type MapMode } from '../editor/reliefMaps';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
   assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
@@ -197,6 +198,20 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   useEffect(() => { if (preview && preview !== 'pending' && !isolated) useReliefView.setState({ preview }); }, [preview, isolated]);
   useEffect(() => () => useReliefView.setState({ preview: null, selection: emptySelection }), []);
   const commands = selectionCommands(tree, live, false);
+  const [map, setMap] = useState<MapMode>('treatment');
+  const saveGuide = () => {
+    // Capacities only from the latest whole-design preview of this exact draft revision.
+    const whole = useReliefView.getState().preview;
+    const current = whole && whole.projectId === docStore.project.id && whole.revision === docStore.revision ? whole : null;
+    const labels = new Map(flatten(tree).filter((n) => n.kind === 'feature').map((n) => [n.key, n.label]));
+    const html = fondantGuideHtml({ title: docStore.project.name, draft, summary: fondantSummary(draft, labels, current), date: new Date().toISOString().slice(0, 10), travelMm: press });
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${docStore.project.name.replace(/[^\w.-]+/g, '-') || 'design'}-fondant-guide.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const byId = useMemo(() => new Map(flatten(tree).map((n) => [n.key, n])), [tree]);
 
   const edit = (f: () => ReliefArtwork, label: string) => {
@@ -217,7 +232,12 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
 
   return (
     <div className="relief-editor" onKeyDown={(e) => { if (e.key === 'Escape') setSel(emptySelection); }}>
-      <ReliefView corners={preview && preview !== 'pending' ? preview.issues.flatMap(i => i.corners ?? []) : []} tree={tree} draft={draft} selected={live.keys} onPick={click} />
+      <div className="row" role="radiogroup" aria-label="Map">
+        {(['treatment', 'height', 'fondant'] as const).map((m) => <label key={m} className="row"><input type="radio" name="relief-map" checked={map === m} onChange={() => setMap(m)} />
+          {{ treatment: 'Treatment', height: 'Height', fondant: 'Fondant' }[m]}</label>)}
+        {map === 'fondant' && <button type="button" onClick={saveGuide}>Save fondant guide</button>}
+      </div>
+      <ReliefView corners={preview && preview !== 'pending' ? preview.issues.flatMap(i => i.corners ?? []) : []} tree={tree} draft={draft} selected={live.keys} mode={map} onPick={click} />
       <p className="hint">{draft.entities.length} features · {live.keys.length} selected. Click, Shift-click for a range, Ctrl/⌘-click to add. Esc clears.</p>
       {ref && <div className="row wrap" aria-label="Select similar">
         <button type="button" onClick={() => setSel(selectSameColour(tree, ref))}>Same colour</button>
@@ -309,22 +329,24 @@ function useReliefPreview(draft: ReliefArtwork, pressMm: number): ReliefPreview 
 }
 
 /** Readable 2D view (Y up). Features are filled by treatment mode; excluded ones are dashed outlines. */
-function ReliefView({ corners, tree, draft, selected, onPick }: { corners: [number, number][]; tree: ArtworkTreeNode; draft: ReliefArtwork; selected: readonly string[]; onPick: (k: string, e: MouseEvent) => void }) {
-  const modes = new Map(draft.treatments.map((t) => [t.id, t.mode]));
+function ReliefView({ corners, tree, draft, selected, mode, onPick }: { corners: [number, number][]; tree: ArtworkTreeNode; draft: ReliefArtwork; selected: readonly string[]; mode: MapMode; onPick: (k: string, e: MouseEvent) => void }) {
+  const { paint, legend } = useMemo(() => paintFeatures(draft, mode), [draft, mode]);
   const { min, max } = tree.bounds, pad = Math.max(1, (max[0] - min[0]) * 0.03);
   const path = (id: string) => {
     const e = draft.entities.find((x) => x.id === id)!;
     return [e.outer, ...e.holes].map((c) => 'M' + c.segments.map((s) => `${s.start[0]},${s.start[1]}`).join('L') + 'Z').join('');
   };
+  const name = { treatment: 'treatments', height: 'relief heights', fondant: 'Fondant Transfer Map' }[mode];
   return (<>
-    <svg width="100%" height="220" viewBox={`${min[0] - pad} ${-max[1] - pad} ${max[0] - min[0] + 2 * pad} ${max[1] - min[1] + 2 * pad}`} aria-label="Relief artwork, readable side" role="img">
+    <svg width="100%" height="220" viewBox={`${min[0] - pad} ${-max[1] - pad} ${max[0] - min[0] + 2 * pad} ${max[1] - min[1] + 2 * pad}`} aria-label={`Relief artwork, readable side: ${name}`} role="img">
       <g transform="scale(1,-1)">
         {tree.children.map((f) => {
           const on = selected.includes(f.key) || f.children.some((c) => selected.includes(c.key) || c.children.some((s) => selected.includes(s.key)));
+          const p = paint.get(f.key);
           return <path key={f.key} data-entity={f.key} d={path(f.key)} fillRule="evenodd" vectorEffect="non-scaling-stroke"
-            fill={f.excluded ? 'none' : MODE_FILL[modes.get(f.treatmentId!) ?? 'raised']} fillOpacity={0.75}
-            stroke={on ? SELECTED : f.excluded ? '#8a94a6' : 'none'} strokeWidth={on ? 2.5 : 1} strokeDasharray={f.excluded ? '3 2' : undefined}
-            style={{ cursor: 'pointer' }} onClick={(e) => onPick(f.key, e)}><title>{f.label}</title></path>;
+            fill={!p ? 'none' : p.fill} fillOpacity={p?.fillOpacity ?? 0}
+            stroke={on ? SELECTED : !p ? '#8a94a6' : p.outline ?? 'none'} strokeWidth={on ? 2.5 : 1} strokeDasharray={!p ? '3 2' : undefined}
+            style={{ cursor: 'pointer' }} onClick={(e) => onPick(f.key, e)}><title>{f.label}{p ? ` · ${p.detail}` : ' · excluded'}</title></path>;
         })}
         {corners.length > 0 && <path data-testid="draft-conflicts" pointerEvents="none" stroke="#c42121" strokeWidth={2}
           vectorEffect="non-scaling-stroke" fill="none" d={corners.map(([x,y]) => {
@@ -334,12 +356,12 @@ function ReliefView({ corners, tree, draft, selected, onPick }: { corners: [numb
       </g>
     </svg>
     <ul className="relief-legend" aria-label="Legend">
-      <li><span className="swatch" style={{ background: MODE_FILL.raised }} /> Raised</li>
-      <li><span className="swatch" style={{ background: MODE_FILL.hollow }} /> Hollow transfer</li>
-      <li><span className="swatch" style={{ background: MODE_FILL.recessed }} /> Recessed</li>
+      {legend.map((l) => <li key={l.label}><span className="swatch" style={l.outline ? { border: '1px solid #1d2330' } : { background: l.swatch, border: '1px solid rgba(0,0,0,0.25)' }} /> {l.label}</li>)}
       <li><span className="swatch" style={{ border: '1px dashed #8a94a6' }} /> Excluded</li>
       <li><span className="swatch" style={{ border: `2px solid ${SELECTED}` }} /> Selected</li>
     </ul>
+    {mode === 'height' && <p className="hint">Crown height above the backing per feature; hollow features show their rim, with the cavity floor at the backing.</p>}
+    {mode === 'fondant' && <p className="hint">Fondant colour of each transfer cavity; lines without fondant are outlined. A decorating plan, not a prediction of fill or transfer.</p>}
   </>);
 }
 

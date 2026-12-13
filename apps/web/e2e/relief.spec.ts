@@ -125,3 +125,39 @@ test('shows the preview solid in 3D and selects a feature from it', async ({ pag
   await panel.getByLabel(/Show the preview solid in the 3D viewport/).uncheck();
   await expect.poll(() => page.evaluate(() => !!(window as unknown as { __charmStudio: { viewport: V } }).__charmStudio.viewport.relief)).toBe(false);
 });
+
+test('height and fondant maps, and a fondant guide with kernel capacities', async ({ page }) => {
+  await upload(page, 'separate');
+  // Blue discs become transfer cavities at conversion; the red block stays the primary relief.
+  const roles = page.getByLabel(/^Role of #/);
+  for (let i = 0; i < 2; i++) {
+    const hex = (await roles.nth(i).getAttribute('aria-label'))!.slice('Role of #'.length);
+    await roles.nth(i).selectOption(parseInt(hex.slice(4, 6), 16) > parseInt(hex.slice(0, 2), 16) ? 'transfer' : 'primary');
+  }
+  await page.getByTestId('relief-convert').click();
+  const panel = page.getByTestId('relief-panel');
+  await expect(panel).toContainText('Relief solid valid', { timeout: 60_000 });
+  const legend = panel.getByRole('list', { name: 'Legend' });
+
+  await panel.getByRole('radio', { name: 'Height' }).check();
+  await expect(panel.getByRole('img', { name: /relief heights/ })).toBeVisible();
+  await expect(legend).toContainText('2 mm');
+  await expect(legend).toContainText('4 mm');
+
+  await panel.getByRole('radio', { name: 'Fondant' }).check();
+  await expect(panel.getByRole('img', { name: /Fondant Transfer Map/ })).toBeVisible();
+  await expect(legend).toContainText(/#[0-9a-f]{6} · 2 cavities/);
+  await expect(legend).toContainText('Impression line, no fondant');
+  const a11y = await new AxeBuilder({ page }).include('[data-testid="relief-panel"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+
+  const [download] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Save fondant guide' }).click()]);
+  expect(download.suggestedFilename()).toMatch(/fondant-guide\.html$/);
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile((await download.path())!, 'utf8');
+  expect(html).toContain('fondant filling guide');
+  expect(html).toMatch(/<td>2<\/td><td>[\d.]+ mm²<\/td><td>[\d.]+ mm³<\/td>/); // both discs, kernel capacity
+  expect(html).not.toContain('not computed');
+  expect(html).toContain('nominal travel');
+  expect(html).toContain('None of these steps or settings has been physically tested');
+});
