@@ -928,3 +928,20 @@ Both conventional V6 sets and both opt-in trace reviews passed in a clean Edge r
 ## PR 9 — finished size before outline cleaning
 
 553 unit tests passed. Edge owner and relief checks passed 8/8. OCCT replay passed 2/2. Jumpsuit and goat finished backing lengths were 65.0002 and 65.0017 mm. Bore lengths were 65.7102 and 65.7112 mm. Minimum local angles of 0.00026° and 0.03351° require review. These experimental results cannot certify release. Conventional owner exports had three closed positive volumes each and a 1.5 mm web.
+
+## PR 9 — Claude 3ef3c8c with Codex 48fc3fa
+
+Windows, Node 26.15.0 and Edge. Typecheck and lint passed. Vitest passed 564 tests across 62 files. The focused Edge run passed 10/10 before the extreme-notch patch. Both owner cases also passed within the full development run after that patch. Production and full browser totals will be recorded separately. The first production run had an assertion timeout while the stamp was still computing. The retry checks the explicit 81 mm bore intent separately.
+
+The independent STL and STEP fixture run passed 81/81. The separate installed printer catalog comparison failed 28 checks and passed 18. The bundled version is 02.09.00.89, the installed resources are 02.09.00.74 and multi_nozzle_rules.json is unavailable. No native slice or physical qualification is claimed.
+
+### Measured image-only relief after explicit cleaning and size review
+
+Both owner CAD replays passed. The tests use the proposed geometry before adding text or shapes. They verify contact count, positive volume, transfer containment, matching cutter clearance and available V6 placement. These experimental solids do not include the final seat cut.
+
+| Design | Backing mm | Bore mm | Minimum gap mm | Minimum changed facet ° | Volume mm³ | Replay s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Teddy jumpsuit | 65.0010 | 65.7108 | 0.056449 | 2.687158 | 10453.06 | 23.15 |
+| Baby goat | 65.0020 | 65.7120 | 0.059954 | 0.000009561 | 12957.07 | 30.40 |
+
+The largest reported changed facets reached 5.122° and 5.289°. Do not infer nominal draft, release, printable channels or physical transfer from a valid review solid. Undo restores the unsized master before the separate composition test. The jumpsuit with Bé and a cleaned heart measured 11359 mm³. The goat composition on the original master still reports overlapping transfer volumes.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased - PR 9 artwork and manufacturing review
+
+Add draft text and shape composition, reviewed cleanup and worker-based tracing tools. Check V6 fit on shaped backings. Bound MCP frames before decoding and expire label tickets at the deadline. Report closing gaps and local draft changes. R23.5 + Handle V6.0 stays active.
+
+
 ## Unreleased - finished size and Handle V6.0 checks
 
 Review finished backing size and root clearance before applying trace edits. Keep the requested size and explicit override through save and undo. Verify the upright V6 handle and seat in exported sections.
