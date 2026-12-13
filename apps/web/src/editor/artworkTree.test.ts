@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { intersection, offset, type Region } from '@charm-studio/contours';
 import { createProject, defaultStampSettings, DocumentStore, validateRelief, type ProfileRegion, type ReliefArtwork as Art, type StampNode } from '@charm-studio/document';
-import { assignTreatment, fillHoles, mergeEntities, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, selectTooThin, reinforceEntities, assignTransferFill, toggle } from './artworkTree';
+import { assignTreatment, fillHoles, mergeEntities, buildReliefTree, commitRelief, RELIEF_ROOT, selectGlyph, selectSameColour, selectSameLabel, selectSameTreatment, setExcluded, setLocked, buildArtworkTree, emptySelection, extendTo, featureKey, flatten, outlineKey, prune, selectAllOfKind, selectionCommands, selectOnly, selectSimilarSize, selectTooThin, reinforceEntities, assignTransferFill, reliefClearanceMm, toggle } from './artworkTree';
 
 const square = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 const hole = (x: number, y: number, s: number) => square(x, y, s).reverse();
@@ -300,6 +300,19 @@ describe('transfer fills', () => {
     expect(() => assignTransferFill(a, ['eye'], '#000000')).toThrow(/locked/);
     expect(() => assignTransferFill(a, ['nosec'], '#000000')).toThrow(/whole features/);
     expect(() => assignTransferFill(a, ['nose'], 'pink')).toThrow(/colour/);
+  });
+});
+
+describe('relief clearance', () => {
+  it('is both drafted root offsets plus the root gap, never below the minimum gap', () => {
+    const e = (id: string, treatmentId: string, excluded = false) => ({ id, treatmentId, ...(excluded ? { excluded } : {}), outer: { id: `${id}c`, segments: [] }, holes: [] });
+    const a = { version: 1 as const, treatments: [
+      { id: 'tall', mode: 'raised' as const, heightMm: 4, draftDeg: 5, crownMm: 0.5 },
+      { id: 'low', mode: 'hollow' as const, heightMm: 2, draftDeg: 5, crownMm: 0.5 }], entities: [e('a', 'low'), e('b', 'tall', true)] };
+    const flare = (h: number) => h * Math.tan((5 * Math.PI) / 180);
+    expect(reliefClearanceMm(a, 0.1)).toBeCloseTo(2 * flare(2) + 0.05, 3); // the excluded tall feature does not count
+    expect(reliefClearanceMm({ ...a, entities: [e('a', 'low'), e('b', 'tall')] }, 0.1)).toBeCloseTo(2 * flare(4) + 0.05, 3); // 0.75 mm
+    expect(reliefClearanceMm(a, 0.6)).toBe(0.6);
   });
 });
 

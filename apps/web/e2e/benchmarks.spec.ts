@@ -80,10 +80,12 @@ async function recordPreview(page: Page) {
     await expect(panel.getByTestId('draft-conflicts')).toHaveAttribute('d', /^M[-.0-9]+ [-.0-9]+a/);
   }
   const verdict = issues.length ? `rejected: ${[...new Set(issues.map((t) => t.replace(/^.*?(?=[A-Z][a-z]+ [a-z])/, '')))].join(' | ')}` : (await panel.getByText(/Relief solid valid/).innerText());
-  test.info().annotations.push({ type: 'kernel preview', description: verdict });
+  const marks = panel.getByTestId('draft-conflicts');
+  const corners = (await marks.count()) ? ((await marks.getAttribute('d')) ?? '').split('M').length - 1 : 0;
+  test.info().annotations.push({ type: 'kernel preview', description: `${verdict}${corners ? ` (${corners} marked corners)` : ''}` });
   // BENCH_DUMP=<dir>: save the draft for offline engine diagnosis (never committed).
   if (process.env.BENCH_DUMP) writeFileSync(`${process.env.BENCH_DUMP}/${test.info().title.split(':')[0]!.replace(/ /g, '-')}.json`, JSON.stringify(await relief(page)));
-  console.log(`[${test.info().title.split(':')[0]}] kernel preview ${verdict}`);
+  console.log(`[${test.info().title.split(':')[0]}] kernel preview ${verdict}${corners ? ` (${corners} marked corners)` : ''}`);
 }
 
 /** Manufacturing warning: select features thinner than the minimum crown everywhere, and exclude them. */

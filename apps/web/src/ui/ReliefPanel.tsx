@@ -13,7 +13,7 @@ import { fondantGuideHtml, fondantSummary, paintFeatures, type MapMode } from '.
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
   assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
-  selectSameColour, selectSameLabel, selectTooThin, assignTransferFill, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
+  selectSameColour, selectSameLabel, selectTooThin, assignTransferFill, reliefClearanceMm, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
 } from '../editor/artworkTree';
 import { ImagingClient, type SegmentSummary } from '../imaging/client';
 import { defaultConversionOptions, type LayerPlan, type LayerRole } from '../imaging/layers';
@@ -172,11 +172,11 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
     setReinforcing(true);
     try {
       worker.current ??= new ImagingClient();
-      const r = await worker.current.reinforce(draft, [...live.keys], { minWidthMm: minCrownMm, minGapMm: contourDefaults.minGapMm, stepMm: contourDefaults.thickenStepMm, longestMm: draftLongest(draft) });
+      const r = await worker.current.reinforce(draft, [...live.keys], { minWidthMm: minCrownMm, minGapMm: reliefClearanceMm(draft, contourDefaults.minGapMm), stepMm: contourDefaults.thickenStepMm, longestMm: draftLongest(draft) });
       if (!r) return;
       const reply = commitRelief(docStore, base, r.artwork);
       if (reply.issues.length) toast(reply.issues.map((i) => i.message).join(' '), 'error');
-      else toast(`Reinforced to ${minCrownMm} mm crowns: ${r.addedAreaMm2.toFixed(2)} mm² added in ${(r.ms / 1000).toFixed(1)} s.`
+      else toast(`Reinforced to ${minCrownMm} mm crowns, keeping ${reliefClearanceMm(draft, contourDefaults.minGapMm).toFixed(2)} mm gaps: ${r.addedAreaMm2.toFixed(2)} mm² added in ${(r.ms / 1000).toFixed(1)} s.`
         + (r.remainingThinMm2 > 0.005 ? ` ${r.remainingThinMm2.toFixed(2)} mm² stays thinner where a gap or counter is kept open.` : ''), 'success', 8000);
     } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
     finally { setReinforcing(false); }

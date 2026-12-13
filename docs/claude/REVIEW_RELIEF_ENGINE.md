@@ -36,6 +36,16 @@ Evidence: `apps/web/e2e/benchmarks.spec.ts` on bundled Chromium (port 5174) driv
 | R9 | **Blocking for the goat** | Transfer regions drawn directly against their outline (hooves, horns) overlap or touch the primary outline's crown (overlap > 1e-4 mm², or a 0.003 mm gap, where 0.575 mm is needed). Every root must keep `rootGapMm` from every other root, and the transfer volume is fully reserved, so the outline cannot also serve as the cavity rim. Without the draft gate, the goat is rejected with "Root clearance or transfer volume conflict". | Decide the shared-wall semantics (R24.0 proposed): either the adjacent primary wall becomes the cavity rim (shared wall), or the user explicitly insets the cavity, which the UI would offer as a reviewed command. Until then the editor cannot produce a buildable goat without changing the drawn artwork. |
 | R10 | Info | At the default 65 mm size, the jumpsuit's drawn outlines are 0.08–0.46 mm wide everywhere, below the 0.5 mm minimum crown. The goat's are 0.83 mm or wider. | Handled in the editor: Too thin selects them, and Reinforce widens thin parts only with the shared `thicken` (four outlines in 4.3 s, in the imaging worker), keeping 0.6 mm gaps. No engine change needed. |
 
+## Second follow-up: Codex 558d01c (concave-edge sweep, conflict corners) — 2026-12-13
+Evidence: the benchmark spec records the verdict and the number of marked conflict corners (`[data-testid=draft-conflicts]`), on bundled Chromium.
+
+- **R2c: partly resolved.** Short concave edges are swept at full draft, the 3-disc and frame scenes build, and conflicts are now located. Both benchmarks are still rejected with "Draft conflicts with the approved outline":
+  - Jumpsuit: 2,497 marked corners (reinforced outlines, bear face and buttons filled).
+  - Goat: 83 marked corners, all at the chest-fur strokes below the mouth; the eyes are no longer marked.
+- **Not caused by Reinforce spacing.** With Reinforce keeping the shared 0.6 mm gap the jumpsuit had 2,413 marked corners; with the relief root clearance (0.75 mm for a 4 mm crown at 5°) it has 2,497. Reinforce now keeps the larger gap, which R23.5 §2.4 requires anyway.
+- **Larger sizes do not clear the goat.** At 90 mm the goat is still rejected with the same message. (The benchmark tests' own thresholds are tuned for 65 mm, so this was a one-off check, not a committed test.)
+- The proposal under R2c stands: report minimal local reductions as review issues instead of rejecting the design. A whole traced line-art outline with thousands of marked corners is not something a user can fix corner by corner.
+
 ## Effect on the UI
 - Segment- and outline-level treatment assignment is disabled in `selectionCommands` until mixed segment walls are built (kernel returns `unsupported`).
 - Exclusion, whole-feature treatment and locking are enabled in the selection model; visible controls stay hidden until preview integration and UI review.

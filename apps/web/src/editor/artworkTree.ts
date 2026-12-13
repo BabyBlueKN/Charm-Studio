@@ -15,7 +15,7 @@
  * `[A-Za-z0-9_-]` (':' and '/').
  */
 import { newId, stableStringify } from '@charm-studio/core';
-import { closing, difference, normalize, offset, pointInRing, ringArea, thicken, union, type Alternative, type Region } from '@charm-studio/contours';
+import { closing, difference, draftProfile, normalize, offset, pointInRing, ringArea, thicken, union, type Alternative, type Region } from '@charm-studio/contours';
 import { reliefTargets } from '@charm-studio/defaults';
 import { applyRelief, profileBounds, profilePointCount, REGION_EDIT_POINT_LIMIT, type DocumentStore, type ProfileRegion, type ReliefArtwork,
   type ReliefContour, type ReliefEntity, type ReliefReply, type StampNode } from '@charm-studio/document';
@@ -374,6 +374,18 @@ export function mergeEntities(artwork: ReliefArtwork, keys: readonly string[], b
     return drop.has(e.id) ? [] : [e];
   });
   return next;
+}
+
+/**
+ * Spacing that two facing walls of this draft need at the crown so their drafted roots keep the
+ * root gap (R23.5 §2.4: crown gap minus both root offsets). Uses the tallest included treatment on
+ * both sides, so it is conservative, and never less than `minGapMm`.
+ */
+export function reliefClearanceMm(artwork: ReliefArtwork, minGapMm: number): number {
+  const used = new Set(artwork.entities.filter((e) => !e.excluded).map((e) => e.treatmentId));
+  const flare = Math.max(0, ...artwork.treatments.filter((t) => used.has(t.id) && t.mode !== 'recessed')
+    .map((t) => draftProfile(t.heightMm, t.draftDeg, 0).at(-1)!.s));
+  return Math.max(minGapMm, 2 * flare + reliefTargets.rootGapMm);
 }
 
 export interface ReinforceOptions {
