@@ -837,3 +837,5 @@ Local edge shift: two focused tests passed for oblique normals, closing segments
 Three worker tests passed, including the regenerated cutter B-rep, unchanged locked bore and refusal after a 0.75 mm shift. Typecheck, lint and build passed.
 
 Physical Z band test passed with a 1.25 mm cavity, 2, 2.35 and 4 mm crowns. Development browser rerun passed 45, skipped 4 in 4.0 minutes.
+
+Independent export checks initially failed six cutter cases using superseded 15 mm expectations. Replaced the analytical taper and height per R23.5. No tolerance changes. All 77 STL/STEP cases passed on rerun. Catalog checks passed 18 and failed 28 against installed 02.09.00.74 profiles (expected 02.09.00.89). No mixed nozzle rules file. P1 hold.

@@ -395,3 +395,5 @@ See the Phase 1 section of `docs/TEST_RESULTS.md` and the statuses in `docs/REQU
 - Added optional R23.5 cutter regeneration and immutable locked-bore checks to the relief preview.
 
 - Derived planning regions from each relief floor and crown without changing native export.
+
+- Updated independent cutter fixture expectations to R23.5, including the mid-taper section.
