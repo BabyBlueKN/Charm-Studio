@@ -389,3 +389,5 @@ See the Phase 1 section of `docs/TEST_RESULTS.md` and the statuses in `docs/REQU
 - Schema 11 adds an optional semantic relief draft and revision-checked commands.
 
 - Added a worker-only OCCT proof for variable raised, hollow and recessed artwork with nominal contact travel.
+
+- Added guarded normal offsets for individual polygon edges, including counters.

@@ -22,3 +22,7 @@ KernelClient.reliefPreview accepts a ReliefRequest and returns a ReliefPreview. 
 The engineering coupon in packages/kernel/test/relief.test.ts combines primary, transfer rim and recessed features. The worker rejects unresolved segment overrides, nested or overlapping envelopes, disconnected backing, closed cavities and drafts requiring reduction. No handle recess, cutter, multi-material split, profile changes or export for this draft. Keep controls hidden until UI review and release checks.
 
 Proposed additive contours helper for local editing will shift one directed edge in mm along its outward normal, preserving vertex order. Reject unbounded intersections and topology changes. Treat output as a proposal before applying replace.
+
+## Additive v1 preview agreement
+Codex commit 0ee47c6 adds worker preview, defaults, and OCCT tests. Typecheck, lint, build, production browser tests and 460 unit tests passed. Independent review pending. Do not merge to main.
+For optional cutter checks, ReliefRequest.cutter will accept { mode: "regenerate" } or { mode: "locked", bore: [x,y][] }. Bore is the implicit closed CCW straight bore in mirrored CAD coordinates. A locked check only checks the backing passage at standard clearance, never rebuilds or moves the lock. A successful regenerated response includes cutter.bore and cutter.mesh. A locked response has no replacement mesh. Omitting cutter preserves original preview behavior.
