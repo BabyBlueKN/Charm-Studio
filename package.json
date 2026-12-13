@@ -13,6 +13,9 @@
   },
   "scripts": {
     "dev": "npm run dev -w @charm-studio/web",
+    "dev:codex": "npm run dev -w @charm-studio/web -- --port 5173 --strictPort",
+    "dev:claude": "npm run dev -w @charm-studio/web -- --port 5174 --strictPort",
+    "dev:integration": "npm run dev -w @charm-studio/web -- --port 5175 --strictPort",
     "mcp": "npm run build && node tools/start-charm-mcp.mjs",
     "build": "npm run build -w @charm-studio/web",
     "preview": "npm run preview -w @charm-studio/web",

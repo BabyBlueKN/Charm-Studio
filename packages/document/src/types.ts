@@ -147,6 +147,7 @@ export interface ProjectSettings {
 }
 
 export interface Project {
+  relief?: import('./relief').ReliefArtwork;
   schemaVersion: number;
   id: string;
   name: string;

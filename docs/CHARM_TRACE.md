@@ -24,3 +24,5 @@ Historical phase evidence is in TEST_RESULTS.md. It does not qualify P1.
 | 32â€“40 | web, render, tools/validate and Playwright | Measure performance, security and benchmarks Aâ€“E across completed operations | Open. R21 BOY 75 crown available. Wattson projects located separately in Downloads |
 
 Imported connected regions now support a readable preview and scoped XY movement through the inspector, assistant and MCP. Semantic recognition, mask splitting and photographic rectification remain open.
+
+Schema 11 adds a separate relief design draft. No scene conversion or export change. See RELIEF_HANDOFF.md.

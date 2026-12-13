@@ -3,6 +3,7 @@ import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
 import { stampDefaults } from '@charm-studio/defaults';
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
+import { validateRelief } from './relief';
 import { CURRENT_SCHEMA_VERSION } from './project';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validatePrintingSettings, type PrintingSettings } from './printing';
@@ -170,6 +171,7 @@ export const migrations: Record<number, Migration> = {
   },
   // R23.5 adds a cutter profile. Existing parts already carry explicit settings.
   9: (raw) => ({ ...raw, schemaVersion: 10 }),
+  10: (raw) => ({ ...raw, schemaVersion: 11 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -283,6 +285,7 @@ export function validateProject(raw: unknown): Project {
     if (typeof f === 'string' && !slots.has(f)) fail(`node ${id} refers to a missing filament`);
   }
   if (!isStr(raw.createdAt, 64) || !isStr(raw.modifiedAt, 64)) fail('timestamps invalid');
+  if (raw.relief !== undefined && validateRelief(raw.relief).length) fail('invalid relief artwork');
   return raw as unknown as Project;
 }
 

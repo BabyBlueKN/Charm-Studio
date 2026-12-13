@@ -385,3 +385,5 @@ Known limitations at release (`docs/RELEASE_CHECKLIST.md`): Firefox untested; no
 
 ### Known limitations
 See the Phase 1 section of `docs/TEST_RESULTS.md` and the statuses in `docs/REQUIREMENTS.md`.
+
+- Schema 11 adds an optional semantic relief draft and revision-checked commands.
