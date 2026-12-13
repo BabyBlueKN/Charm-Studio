@@ -1,5 +1,7 @@
 # V6 · Rounded indexing study
 
+[Installed, loose and underside views](preview.png) · [Exploded entry view](exploded.png). The contrasting colors identify the two CAD components. The installed view uses the prescribed spring displacement.
+
 **Decision — hold for reverse retention and printability.** This is a revised CAD experiment, not an approved attachment. It replaces the previous rectangular stop bar and matching tight slot with round stops, two flexible bridges and shallow spherical seats. The tapered circular recess remains. [Model](../../../packages/kernel/research/v6/soft.py) · [parameters](../../../packages/defaults/research/v6-soft.json) · [audit and load cases](soft-audit.json).
 
 ![Assembly](soft.png)

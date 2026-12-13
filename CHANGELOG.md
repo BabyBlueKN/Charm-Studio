@@ -2,6 +2,8 @@
 
 ## 2026-12-13 — Pending V6 engineering study
 
+Added installed and exploded CAD previews of the 2.50 mm mount.
+
 Set the V6 research recess and flush boss to 2.50 mm on 4.00 mm backing. Preserve 0.41 mm floor clearance and reject cuts below the minimum web.
 
 Evaluated a larger rounded boss and two compliant bridges. Reverse torque falls short in the analytical screen.
