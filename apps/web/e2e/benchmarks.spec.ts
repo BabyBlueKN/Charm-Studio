@@ -5,11 +5,15 @@
  * Nothing here is benchmark-specific in the application code: the test drives generic controls.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const fixture = (n: string) => fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
 type E = { id: string; excluded?: boolean; treatmentId: string; holes: { segments: { start: [number, number] }[] }[]; source?: { colour?: string }; outer: { segments: { start: [number, number] }[] } };
-type Relief = { entities: E[]; treatments: { id: string; mode: string }[] };
+type Relief = { entities: E[]; treatments: { id: string; mode: string; transfer?: { colour: string } }[] };
+const isHollow = (r: Relief, e: E) => r.treatments.find((t) => t.id === e.treatmentId)?.mode === 'hollow';
+/** The hollow transfer treatment whose fill colour is closest to a feature's own colour. */
+const hollowFor = (r: Relief, e: E) => r.treatments.filter((t) => t.transfer).reduce((b, t) => (dist(rgb(t.transfer!.colour), rgb(e.source!.colour!)) < dist(rgb(b.transfer!.colour), rgb(e.source!.colour!)) ? t : b)).id;
 const relief = (page: Page) => page.evaluate(() => (window as unknown as { __charmStudio: { docStore: { project: { relief?: Relief } } } }).__charmStudio.docStore.project.relief!);
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const dist = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]!));
@@ -68,11 +72,29 @@ async function recordPreview(page: Page) {
   const issues = await panel.locator('.relief-issues li').allInnerTexts();
   const verdict = issues.length ? `rejected: ${[...new Set(issues.map((t) => t.replace(/^.*?(?=[A-Z][a-z]+ [a-z])/, '')))].join(' | ')}` : (await panel.getByText(/Relief solid valid/).innerText());
   test.info().annotations.push({ type: 'kernel preview', description: verdict });
+  // BENCH_DUMP=<dir>: save the draft for offline engine diagnosis (never committed).
+  if (process.env.BENCH_DUMP) writeFileSync(`${process.env.BENCH_DUMP}/${test.info().title.split(':')[0]!.replace(/ /g, '-')}.json`, JSON.stringify(await relief(page)));
   console.log(`[${test.info().title.split(':')[0]}] kernel preview ${verdict}`);
+}
+
+/** Manufacturing warning: select features thinner than the minimum crown everywhere, and exclude them. */
+async function excludeTooThin(page: Page) {
+  await page.getByTestId('relief-panel').getByRole('button', { name: 'Too thin', exact: true }).click();
+  const before = await relief(page);
+  const n = Number((await page.getByTestId('relief-panel').getByText(/\d+ selected/).innerText()).match(/(\d+) selected/)![1]);
+  if (n) {
+    await press(page, 'Exclude');
+    await expect.poll(async () => (await relief(page)).entities.filter((e) => e.excluded).length).toBe(before.entities.filter((e) => e.excluded).length + n);
+  }
+  return n;
 }
 
 const pick = (page: Page, id: string) => page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${id}"]`).click();
 const press = (page: Page, name: string) => page.getByTestId('relief-panel').getByRole('button', { name, exact: true }).click();
+const select = async (page: Page, es: E[]) => {
+  await pick(page, es[0]!.id);
+  for (const e of es.slice(1)) await page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${e.id}"]`).click({ modifiers: ['Control'] });
+};
 const near = (e: E, ref: number[]) => !!e.source?.colour && dist(rgb(e.source.colour), ref) < 40;
 
 test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses removed, tiny snaps excluded', async ({ page }) => {
@@ -81,17 +103,18 @@ test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses 
   const { palette } = await convert(page, 'benchmark-teddy-jumpsuit.png', 'border', [[OUTLINE, 'primary'], [TAN, 'transfer'], [BROWN, 'excluded'], [INK, 'skip']]);
   expect(palette).toBeGreaterThanOrEqual(4);
   let r = await relief(page);
-  const hollow = r.treatments.find((t) => t.mode === 'hollow')!.id;
   // Buttons: transfer features with holes (the crosses), smaller than the bear face. Multi-select, fill.
-  const withHoles = r.entities.filter((e) => e.treatmentId === hollow && e.holes.length > 0).sort((a, b) => area(a) - area(b));
+  const withHoles = r.entities.filter((e) => isHollow(r, e) && e.holes.length > 0).sort((a, b) => area(a) - area(b));
   const face = withHoles.at(-1)!;
   const buttons = withHoles.filter((e) => area(e) < area(face) / 4);
   expect(buttons.length).toBeGreaterThanOrEqual(6);
   await pick(page, buttons[0]!.id);
   for (const b of buttons.slice(1)) await page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${b.id}"]`).click({ modifiers: ['Control'] });
-  await expect(page.getByTestId('relief-panel')).toContainText(`${buttons.length} selected`);
+  // The bear face too: its holes are the eyes and nose (excluded brown details); a transfer cavity is one solid outline.
+  await page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${face.id}"]`).click({ modifiers: ['Control'] });
+  await expect(page.getByTestId('relief-panel')).toContainText(`${buttons.length + 1} selected`);
   await press(page, 'Fill holes');
-  await expect.poll(async () => (await relief(page)).entities.filter((e) => buttons.some((b) => b.id === e.id) && e.holes.length === 0).length).toBeGreaterThanOrEqual(6);
+  await expect.poll(async () => (await relief(page)).entities.filter((e) => [face, ...buttons].some((b) => b.id === e.id) && e.holes.length === 0).length).toBe(buttons.length + 1);
   // Tiny crotch snaps: small outline rings (a hole each), below the pocket. Select one, extend to similar sizes, exclude.
   r = await relief(page);
   const snaps = r.entities.filter((e) => near(e, OUTLINE) && e.holes.length === 1 && area(e) < 4);
@@ -104,11 +127,29 @@ test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses 
   await expect(page.getByTestId('relief-panel')).toContainText(`${snaps.length} selected`);
   await press(page, 'Exclude');
   await expect.poll(async () => (await relief(page)).entities.filter((e) => e.excluded && snaps.some((x) => x.id === e.id)).length).toBe(snaps.length);
+  // At this size every outline is thinner than the minimum crown: reinforce them (thin parts only).
+  // Too thin then finds only true hairlines (the faint neckline stitch), which are excluded.
+  r = await relief(page);
+  const outlines = r.entities.filter((e) => near(e, OUTLINE) && !e.excluded);
+  await select(page, outlines);
+  await press(page, 'Reinforce');
+  await expect(page.getByText(/Reinforced to 0.5 mm crowns/)).toBeVisible({ timeout: 120_000 });
+  expect(await excludeTooThin(page)).toBeLessThan(outlines.length);
+  // Unnecessary stitching: short outline-colour stitch fragments (under 2 mm²) are removed.
+  r = await relief(page);
+  const stitches = r.entities.filter((e) => near(e, OUTLINE) && !e.excluded && net(e) < 2);
+  if (stitches.length) {
+    await select(page, stitches);
+    await press(page, 'Exclude');
+    await expect.poll(async () => (await relief(page)).entities.filter((e) => stitches.some((x) => x.id === e.id) && e.excluded).length).toBe(stitches.length);
+  }
   // The garment outline is still primary and included.
   r = await relief(page);
   const garment = r.entities.filter((e) => near(e, OUTLINE)).sort((a, b) => area(b) - area(a))[0]!;
   expect(garment.excluded).toBeFalsy();
-  expect(garment.treatmentId).not.toBe(hollow);
+  expect(isHollow(r, garment)).toBe(false);
+  const q = await relief(page);
+  expect(q.entities.filter((e) => !e.excluded && isHollow(q, e) && e.holes.length).map((e) => e.id), 'transfer cavities with holes').toEqual([]);
   await recordPreview(page);
   await shot(page, 'benchmark-teddy-jumpsuit-draft');
 });
@@ -118,9 +159,10 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   const OUTLINE = [63, 28, 2], HORN = [170, 92, 42], HOOF = [122, 71, 37], PINK = [252, 156, 145];
   await convert(page, 'benchmark-baby-goat.webp', 'alpha', [[OUTLINE, 'primary'], [HORN, 'transfer'], [HOOF, 'transfer'], [PINK, 'excluded']]);
   let r = await relief(page);
-  const hollow = r.treatments.find((t) => t.mode === 'hollow')!.id;
-  expect(r.entities.filter((e) => near(e, HORN) && e.treatmentId === hollow).length).toBeGreaterThanOrEqual(2);
-  expect(r.entities.filter((e) => near(e, HOOF) && e.treatmentId === hollow).length).toBeGreaterThanOrEqual(4);
+  expect(r.entities.filter((e) => near(e, HORN) && isHollow(r, e)).length).toBeGreaterThanOrEqual(2);
+  expect(r.entities.filter((e) => near(e, HOOF) && isHollow(r, e)).length).toBeGreaterThanOrEqual(4);
+  // Each transfer colour carries its own fill colour.
+  expect(r.treatments.filter((t) => t.transfer).length).toBe(2);
   expect(r.entities.filter((e) => near(e, PINK)).every((e) => e.excluded)).toBe(true); // cheeks, inner ears (and nose, for now)
   // Eyes: dark features with a highlight hole, the largest after the outline. Make both one solid transfer cavity.
   const dark = r.entities.filter((e) => near(e, OUTLINE)).sort((a, b) => area(b) - area(a));
@@ -129,22 +171,22 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   await pick(page, eyes[0]!.id);
   await page.getByTestId('relief-panel').getByRole('tree').locator(`[data-entity="${eyes[1]!.id}"]`).click({ modifiers: ['Control'] });
   await press(page, 'Fill holes');
-  await page.getByTestId('relief-panel').getByLabel('Treatment').selectOption(hollow);
+  await page.getByTestId('relief-panel').getByLabel('Treatment').selectOption(hollowFor(r, eyes[0]!));
   await press(page, 'Apply');
-  await expect.poll(async () => (await relief(page)).entities.filter((e) => eyes.some((x) => x.id === e.id) && e.treatmentId === hollow && !e.holes.length).length).toBe(2);
+  await expect.poll(async () => { const q = await relief(page); return q.entities.filter((e) => eyes.some((x) => x.id === e.id) && isHollow(q, e) && !e.holes.length).length; }).toBe(2);
   // Nose: the excluded pink feature nearest the centre line, above the mouth. Restore it as a transfer region.
   r = await relief(page);
   const nose = r.entities.filter((e) => near(e, PINK)).sort((a, b) => Math.abs(centre(a)[0]!) - Math.abs(centre(b)[0]!))[0]!;
   await pick(page, nose.id);
   await press(page, 'Restore');
   await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === nose.id)!.excluded).toBeFalsy();
-  await page.getByTestId('relief-panel').getByLabel('Treatment').selectOption(hollow);
+  if (nose.holes.length) { await press(page, 'Fill holes'); await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === nose.id)!.holes.length).toBe(0); }
+  const noseTreatment = hollowFor(r, nose);
+  await page.getByTestId('relief-panel').getByLabel('Treatment').selectOption(noseTreatment);
   await press(page, 'Apply');
-  await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === nose.id)!.treatmentId).toBe(hollow);
+  await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === nose.id)!.treatmentId).toBe(noseTreatment);
   // Horns: each horn is traced as bands split by its stripe lines. Select one horn's bands (upper side
   // pieces of the horn colour) and merge them into one transfer region, bridging the stripe gaps.
-  const tree = page.getByTestId('relief-panel').getByRole('tree');
-  const select = async (es: E[]) => { await pick(page, es[0]!.id); for (const e of es.slice(1)) await tree.locator(`[data-entity="${e.id}"]`).click({ modifiers: ['Control'] }); };
   r = await relief(page);
   const top = Math.max(...r.entities.flatMap((e) => e.outer.segments.map((g) => g.start[1])));
   const hornPieces = (side: number) => r.entities.filter((e) => near(e, HORN) && Math.sign(centre(e)[0]!) === side && centre(e)[1]! > top * 0.55 && Math.abs(centre(e)[0]!) > top * 0.15);
@@ -153,7 +195,7 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
     const pieces = hornPieces(side);
     expect(pieces.length, `horn pieces on side ${side}`).toBeGreaterThanOrEqual(1);
     if (pieces.length > 1) {
-      await select(pieces);
+      await select(page, pieces);
       await page.getByTestId('relief-panel').getByLabel('Merge bridges gaps up to (mm)').fill('1');
       await press(page, 'Merge');
       await expect.poll(async () => (await relief(page)).entities.filter((e) => pieces.some((p) => p.id === e.id)).length).toBe(1);
@@ -167,16 +209,19 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   const keep = [...horns, ...hooves];
   const fragments = r.entities.filter((e) => (near(e, HORN) || near(e, HOOF)) && !keep.includes(e.id) && !e.excluded);
   if (fragments.length) {
-    await select(fragments);
+    await select(page, fragments);
     await press(page, 'Exclude');
     await expect.poll(async () => (await relief(page)).entities.filter((e) => fragments.some((f) => f.id === e.id) && e.excluded).length).toBe(fragments.length);
   }
   r = await relief(page);
   const holed = r.entities.filter((e) => keep.includes(e.id) && e.holes.length);
-  if (holed.length) { await select(holed); await press(page, 'Fill holes'); }
-  await expect.poll(async () => (await relief(page)).entities.filter((e) => keep.includes(e.id) && !e.holes.length && e.treatmentId === hollow && !e.excluded).length).toBe(6);
+  if (holed.length) { await select(page, holed); await press(page, 'Fill holes'); }
+  await expect.poll(async () => { const q = await relief(page); return q.entities.filter((e) => keep.includes(e.id) && !e.holes.length && isHollow(q, e) && !e.excluded).length; }).toBe(6);
+  await excludeTooThin(page);
   // The cheeks and inner ears stay excluded.
   expect((await relief(page)).entities.filter((e) => near(e, PINK) && e.id !== nose.id).every((e) => e.excluded)).toBe(true);
+  const q = await relief(page);
+  expect(q.entities.filter((e) => !e.excluded && isHollow(q, e) && e.holes.length).map((e) => e.id), 'transfer cavities with holes').toEqual([]);
   await recordPreview(page);
   await shot(page, 'benchmark-baby-goat-draft');
 });

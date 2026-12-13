@@ -27,9 +27,17 @@ Fill holes, Merge, Exclude, Restore and treatment assignment. No application cod
 pictures. Run with `BENCH_SHOTS=<dir>` to save the resulting drafts; the current ones are in
 `docs/claude/images/`.
 
-Current status (2026-12-13, recorded by the test as a `kernel preview` annotation): both drafts are
-produced with the required treatment assignments, and the kernel pressing preview rejects both with
-"Draft conflicts with the approved outline" (review finding R2b in `docs/claude/REVIEW_RELIEF_ENGINE.md`).
-Once that is fixed, R1 (features inside another outline's opening are rejected as nested) is expected to
-block the buttons, bear face, eyes, nose and horns. No solid is built, so nothing here is geometrically
-or physically verified.
+Current status (2026-12-13, schema 14, recorded by the test as a `kernel preview` annotation): both drafts carry
+the required treatments.
+- **Jumpsuit:** the outlines are reinforced to the 0.5 mm minimum crown, the bear face and buttons are filled
+  transfer cavities, and the snaps and short stitch fragments are excluded.
+- **Goat:** each horn is merged into one cavity, and the eyes and nose are filled cavities. The cheeks, inner
+  ears and shading fragments are excluded.
+
+The kernel preview rejects both with "Draft conflicts with the approved outline" (finding R2c in
+`docs/claude/REVIEW_RELIEF_ENGINE.md`).
+- In an uncommitted experiment with only that gate removed, the jumpsuit built a valid solid.
+- The goat would still be rejected for root clearance: its hooves and horns are drawn against the outline
+  (R9, shared walls).
+
+No solid is accepted by the shared engine, so nothing here is geometrically or physically verified.
