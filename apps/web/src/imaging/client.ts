@@ -48,8 +48,8 @@ export class ImagingClient {
     return this.latest(() => this.api.convert(plan, o));
   }
 
-  prepareTrace(artwork: ReliefArtwork) {
-    return this.latest(() => this.api.prepareTrace(artwork));
+  prepareTrace(artwork: ReliefArtwork, targetMm: number, explicit: boolean) {
+    return this.latest(() => this.api.prepareTrace(artwork,targetMm,explicit));
   }
 
   prepareOutlines(artwork: ReliefArtwork, keys: string[], o: PrepareOptions): Promise<(PrepareResult & { ms: number }) | null> {

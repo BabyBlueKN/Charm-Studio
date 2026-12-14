@@ -6,7 +6,8 @@
  * of the scene and is never exported, so nothing here changes a manufactured part.
  */
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { contourDefaults, reliefTargets, stampDefaults } from '@charm-studio/defaults';
+import { bounds } from '@charm-studio/contours';
+import { toleranceDefaults, contourDefaults, reliefTargets, stampDefaults } from '@charm-studio/defaults';
 import { applyRelief, type ReliefArtwork, type ReliefPreview } from '@charm-studio/document';
 import type { PrepareResult } from '../editor/artworkTree';
 import { PerspectivePicker, type Quad } from './PerspectivePicker';
@@ -61,6 +62,7 @@ function ConvertPicture() {
   const [background, setBackground] = useState(defaultSegmentOptions().background);
   const [seg, setSeg] = useState<SegmentSummary | null>(null);
   const [plan, setPlan] = useState<Record<number, { role: LayerRole; name: string }>>({});
+  const [sizeExplicit,setSizeExplicit] = useState(false);
   const [longest, setLongest] = useState(defaultConversionOptions().longestMm);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +107,7 @@ function ConvertPicture() {
     if (!r) return;
     const errors = r.issues.filter((i) => i.severity === 'error');
     if (!r.artwork || errors.length) { setError(errors.map((i) => i.message).join(' ') || 'Nothing was converted.'); return; }
-    const reply = commitRelief(docStore, base, r.artwork);
+    const reply = commitRelief(docStore, base, {...r.artwork,sizing:{basis:'stamp',longestMm:longest,explicit:sizeExplicit}});
     if (reply.issues.length) setError(reply.issues.map((i) => i.message).join(' '));
     else toast(`Relief draft created: ${r.artwork.entities.length} features in ${Math.round(r.ms)} ms. Undo removes it.`, 'success');
   });
@@ -153,7 +155,7 @@ function ConvertPicture() {
           if (s) { setSeg(s); setMerge([]); setPlan((p) => Object.fromEntries(Object.entries(p).filter(([l]) => !from.includes(Number(l))))); }
         })}>Merge {merge.length} colours</button>}
         <div className="row">
-          <label>Longest side <input type="number" min={5} max={300} step={1} value={longest} onChange={(e) => setLongest(Number(e.target.value) || longest)} style={{ width: 60 }} /> mm</label>
+          <label>Finished stamp longest side <input type="number" min={5} max={300} step={1} value={longest} onChange={(e) => {setSizeExplicit(true);setLongest(Number(e.target.value) || longest);}} style={{ width: 60 }} /> mm</label>
           <button type="button" className="primary" disabled={busy} onClick={() => void convert()} data-testid="relief-convert">Create draft</button>
         </div>
       </>}
@@ -171,7 +173,7 @@ function DraftReview({ result, tree }: { result: ReliefPreview; tree: ArtworkTre
   const rows = result.draftReview ?? [];
   const [page,setPage] = useState(0);
   const start = page*25;
-  if (!rows.length) return null;
+  if (!rows.length) return result.otherRootGapMm === undefined ? null : <p data-testid="draft-review">Nominal draft · Closest gap between separate roots {result.otherRootGapMm.toFixed(4)} mm.</p>;
   const labels = new Map(tree.children.map(f => [f.key,f.label]));
   const min = rows.reduce((m,r) => Math.min(m,r.actualDeg), Infinity);
   const max = rows.reduce((m,r) => Math.max(m,r.actualDeg), 0);
@@ -197,10 +199,13 @@ function TraceReview({ proposal, original, pressMm, cancel, accept }: {
   const tree = useMemo(() => buildReliefTree(shown), [shown]);
   const result = useReliefPreview(proposal.artwork,pressMm,true);
   const checked = result && result !== 'pending' ? result : null;
+  const box = checked?.backing && bounds([{outer:checked.backing,holes:[]}]);
+  const measured = box && Math.max(box.max[0]-box.min[0],box.max[1]-box.min[1]);
+  const matches = measured && proposal.artwork.sizing && Math.abs(measured-proposal.artwork.sizing.longestMm) <= toleranceDefaults.criticalLinearMm;
   const marks = checked?.draftReview?.map(r => r.at) ?? [];
   return <div data-testid="trace-proposal">
-    <h3>Review trace cleanup</h3>
-    <p>Trace tolerance {contourDefaults.simplifyMm} mm. Transfer outlines are inset where their drafted walls need clearance. Only the proposal has been recalculated.</p>
+    <h3>Review size and clearance</h3>
+    <p>Resize the trace to a finished stamp of {proposal.artwork.sizing?.longestMm} mm. Trace tolerance {contourDefaults.simplifyMm} mm. Transfer outlines are inset where their drafted walls need clearance. Only the proposal has been recalculated.</p>
     <label><input type="checkbox" checked={before} onChange={e=>setBefore(e.target.checked)} /> Show original</label>
     <ReliefView tree={tree} draft={shown} mode="treatment" selected={[]} corners={before ? [] : marks} onPick={()=>setBefore(!before)} />
     <details open><summary>{proposal.changes.length} outline changes</summary>
@@ -208,11 +213,13 @@ function TraceReview({ proposal, original, pressMm, cancel, accept }: {
     </details>
     {!checked ? <p role="status">Checking proposed solid…</p> : checked.issues.length ?
       <p role="alert">{checked.issues.map(i=>i.message).join(' ')}</p> : <>
+        <p data-testid="finished-measure">Finished backing {measured?.toFixed(4)} mm</p>
+        {!matches && <p role="alert">The measured backing misses the requested size. Review the target or outline.</p>}
         <p data-testid="proposed-solid">{checked.contacts.length} features · {checked.volumeMm3?.toFixed(2)} mm³ · preview only</p>
         <DraftReview result={checked} tree={tree} />
       </>}
     <button type="button" onClick={cancel}>Discard proposal</button>
-    <button type="button" disabled={before || !checked?.volumeMm3 || !!checked.issues.length} onClick={accept}>Apply to draft</button>
+    <button type="button" disabled={before || !matches || !checked?.volumeMm3 || !!checked.issues.length} onClick={accept}>Apply to draft</button>
   </div>;
 }
 
@@ -281,6 +288,9 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
   const worker = useRef<ImagingClient | null>(null);
   useEffect(() => () => worker.current?.dispose(), []);
   const [proposal,setProposal] = useState<TraceProposal>();
+  const [requestedSize,setRequestedSize] = useState<{draft:ReliefArtwork;mm:number}>();
+  const sizeChange = requestedSize?.draft === draft ? requestedSize.mm : undefined;
+  const targetMm = sizeChange ?? draft.sizing?.longestMm ?? stampDefaults.nominalLongestMm;
   const [preparing,setPreparing] = useState(false);
   const [review,setReview] = useState(false);
   const prepare = async () => {
@@ -288,7 +298,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
     setPreparing(true);
     try {
       worker.current ??= new ImagingClient();
-      const result = await worker.current.prepareTrace(draft);
+      const result = await worker.current.prepareTrace(draft,targetMm,sizeChange !== undefined || !!draft.sizing?.explicit);
       if (result && docStore.project.id === project.id && docStore.revision === revision)
         setProposal({...result,projectId:project.id,revision});
     } catch (err) { toast(err instanceof Error ? err.message : String(err),'error'); }
@@ -301,7 +311,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
     setCleaning(true);
     try {
       worker.current ??= new ImagingClient();
-      const r = await worker.current.prepareOutlines(draft, keys, { cleanMm: 0.05, gapMm: reliefClearanceMm(draft, contourDefaults.minGapMm), simplifyMm: 0.02 });
+      const r = await worker.current.prepareOutlines(draft, keys, { cleanMm: reliefTargets.traceCleanMm, gapMm: reliefClearanceMm(draft, contourDefaults.minGapMm), simplifyMm: contourDefaults.simplifyMm });
       if (!r) return;
       if (docStore.project.id !== base.projectId || docStore.revision !== base.revision) { toast('The design changed while the clean-up was computed; run it again.', 'info'); return; }
       if (!r.changes.length) { toast('Nothing to clean in the selected features.', 'info'); return; }
@@ -449,7 +459,9 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
         {btn('lock', 'Lock', () => edit(() => setLocked(draft, live.keys, true), 'Locked'))}
         {btn('unlock', 'Unlock', () => edit(() => setLocked(draft, live.keys, false), 'Unlocked'))}
       </div>}
-      {!isolated && <button type="button" disabled={preparing || reinforcing} onClick={()=>void prepare()}>Review trace cleanup</button>}
+      {!isolated && <label>Finished stamp target (mm) <input type="number" min={5} max={300} step={0.1} value={targetMm}
+        onChange={e=>setRequestedSize({draft,mm:Number(e.target.value)})} /></label>}
+      {!isolated && <button type="button" disabled={preparing || reinforcing} onClick={()=>void prepare()}>Review size and clearance</button>}
       <label><input type="checkbox" checked={review} onChange={e=>setReview(e.target.checked)} /> Inspect local draft changes</label>
       <TreeList tree={tree} selected={live.keys} onPick={click} />
       <h3 className="panel-subtitle">Pressing check (geometric)</h3>

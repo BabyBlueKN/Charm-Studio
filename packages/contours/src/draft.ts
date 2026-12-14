@@ -197,6 +197,9 @@ class SegmentGrid {
 
 export type BoundaryIndex = SegmentGrid;
 
+/** Maximum supported miter motion per unit of draft run. */
+export const sweepLimits = { expanding: 2, shrinking: 100 } as const;
+
 /** Ring points of one boundary loop; `first[i]` is the index of vertex i's first ring point. */
 function loopPoints(loop: Ring, sMax: number, fanTol: number): { pts: RingPoint[]; first: number[] } {
   const n = loop.length;
@@ -396,6 +399,22 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
   const sMax = levels[levels.length - 1]!.s;
   const loops = [region.outer, ...region.holes];
   const built = loops.map((loop) => loopPoints(loop, sMax, opts.fanTolMm));
+  // In relief review the sweep refuses near-reversals. A runaway concave
+  // miter can put its foot at the far lip of a notch, collapsing the short
+  // edge in OCCT. Limit only that tip to the supported projection envelope.
+  if (opts.wallAngle) for (const { pts } of built) {
+    for (const [i,p] of pts.entries()) {
+      const velocity = len(p.w);
+      if (velocity <= sweepLimits.shrinking) continue;
+      // Keep the two faces planar. Moving just one end can twist a side
+      // across its neighbour even when both root edges are individually valid.
+      const run = Math.min(p.sMax, sweepLimits.expanding * sMax / velocity);
+      for (const j of [i-1,i,i+1]) {
+        const q = pts[(j+pts.length)%pts.length]!;
+        q.sMax = Math.min(q.sMax, run);
+      }
+    }
+  }
   let clamped = 0, total = 0;
   // Local clamp. Against other details: every flare point stays nearer its own detail than any
   // other, by a margin (so two flares can never meet). Within the detail (a slot or notch, or

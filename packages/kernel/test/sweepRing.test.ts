@@ -26,3 +26,21 @@ test('a closing slot, collapsed cavity or reversal cannot produce a swept ring',
   expect(sweepRing([[0,0],[0,1],[1,1],[1,0]],3,0.6)).toBeNull();
   expect(sweepRing([[0,0],[1,0],[0,0],[0,1]],3,0.2)).toBeNull();
 });
+
+test('dense contours keep every wall and nonlocal slit collisions still fail', () => {
+  const circle = Array.from({length:2048}, (_,i): [number,number] => {
+    const a = Math.PI * i / 1024;
+    return [30*Math.cos(a),30*Math.sin(a)];
+  });
+  expect(sweepRing(circle,3,0.2)?.walls).toHaveLength(circle.length);
+  expect(sweepRing([[0,0],[10,0],[10,10],[6,10],[6,3],[4,3],[4,10],[0,10]],3,1.2)).toBeNull();
+});
+
+test('a closing slit reports the original crown width and location', () => {
+  const events: {at:[number,number];width:number}[] = [];
+  const slit: Ring = [[0,0],[10,0],[10,10],[6,10],[6,3],[4,3],[4,10],[0,10]];
+  expect(sweepRing(slit,3,1.2,event => events.push(event))).toBeNull();
+  expect(events).toHaveLength(1);
+  expect(events[0]!.width).toBeCloseTo(2);
+  expect(events[0]!.at[0]).toBeCloseTo(5);
+});

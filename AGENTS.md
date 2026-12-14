@@ -62,4 +62,4 @@ Mandatory functionality implemented · automated tests pass · geometry validati
 
 ## Charm P1 workflow
 
-Consult docs/CHARM_TRACE.md for implemented scope. Schema 10 tags each part. Keep legacy saved geometry stable and preserve geometry-only export until native gates pass.
+Consult docs/CHARM_TRACE.md for implemented scope. Schema 15 preserves earlier part tags and versioned manufacturing settings. Keep legacy saved geometry stable and preserve geometry-only export until native gates pass.

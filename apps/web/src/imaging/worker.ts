@@ -90,7 +90,6 @@ const api = {
   },
 
   prepareTrace,
-
   /** Clean outlines proposal (opening, closing, simplification on dense traces), off the UI thread. */
   prepareOutlines(artwork: ReliefArtwork, keys: string[], o: PrepareOptions): PrepareResult & { ms: number } {
     const t0 = performance.now();

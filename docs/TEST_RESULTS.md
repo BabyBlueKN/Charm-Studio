@@ -924,3 +924,35 @@ All 13 Edge cases across benchmarks, cookie and relief passed in 2.1 min. On the
 Schema 15 migration, contact proof and the merged editor passed typecheck, lint, build and 551 unit and geometry tests in 92.12 s. Original mode-change assertions used the earlier 6.5 mm backing. New V6 engraving defaults require 7 mm to retain a 1.5 mm web. The Boolean seat build had no faceted contact list. The review path now uses the terminal faces of the validated blank, above the rear cut. Both asymmetric impression tests pass. No independent approval or physical retention claim.
 
 Both conventional V6 sets and both opt-in trace reviews passed in a clean Edge run (4/4, 1.9 minutes). Earlier runs included a timed-out STL download and an import losing the open dialog during source edits. The clean run used untouched sources. Both conventional sets retained a 1.5 mm web. check_cookie_set.py reproduced three closed volumes and bores of 65.714802 mm and 65.709900 mm at all three heights. The new opt-in owner-relief.config.ts replay checks actual cavity opening containment, positive capacity and signed draft, root gap, cutter containment, and V6 placement against the two CAD outlines. It found space for the seat on both pre-sizing proposals. This placement check does not create a seat in the experimental draft. No slicing or release approval.
+
+## PR 9 — finished size before outline cleaning
+
+553 unit tests passed. Edge owner and relief checks passed 8/8. OCCT replay passed 2/2. Jumpsuit and goat finished backing lengths were 65.0002 and 65.0017 mm. Bore lengths were 65.7102 and 65.7112 mm. Minimum local angles of 0.00026° and 0.03351° require review. These experimental results cannot certify release. Conventional owner exports had three closed positive volumes each and a 1.5 mm web.
+
+## PR 9 — Claude 3ef3c8c with Codex 48fc3fa
+
+Windows, Node 26.15.0 and Edge. Typecheck and lint passed. Vitest passed 564 tests across 62 files. The focused Edge run passed 10/10 before the extreme-notch patch. Both owner cases also passed within the full development run after that patch. Production and full browser totals will be recorded separately. The first production run had an assertion timeout while the stamp was still computing. The retry checks the explicit 81 mm bore intent separately.
+
+The independent STL and STEP fixture run passed 81/81. The separate installed printer catalog comparison failed 28 checks and passed 18. The bundled version is 02.09.00.89, the installed resources are 02.09.00.74 and multi_nozzle_rules.json is unavailable. No native slice or physical qualification is claimed.
+
+### Measured image-only relief after explicit cleaning and size review
+
+Both owner CAD replays passed. The tests use the proposed geometry before adding text or shapes. They verify contact count, positive volume, transfer containment, matching cutter clearance and available V6 placement. These experimental solids do not include the final seat cut.
+
+| Design | Backing mm | Bore mm | Minimum gap mm | Minimum changed facet ° | Volume mm³ | Replay s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Teddy jumpsuit | 65.0010 | 65.7108 | 0.056449 | 2.687158 | 10453.06 | 23.15 |
+| Baby goat | 65.0020 | 65.7120 | 0.059954 | 0.000009561 | 12957.07 | 30.40 |
+
+The largest reported changed facets reached 5.122° and 5.289°. Do not infer nominal draft, release, printable channels or physical transfer from a valid review solid. Undo restores the unsized master before the separate composition test. The jumpsuit with Bé and a cleaned heart measured 11359 mm³. The goat composition on the original master still reports overlapping transfer volumes.
+
+### Final local regression runs for code at 48fc3fa
+
+- Full Edge development suite passed 57 tests in 9.1 minutes. Production-only cases and optional performance cases accounted for 12 skips. Separate production preview passed 11/11 in 4.9 minutes, including both images through simulated OpenAI, simulated Claude and paired MCP. All six rebuilt the bore preview and showed the explicit 81 mm target after creation. Standalone MCP transport and one-shot permission checks passed. No live provider account was used.
+- PERF=1 ran both skipped performance tests in 1.4 minutes. The 50-object scene evaluated cold in 707 ms with 353 ms median parameter edit latency. Quality mode sustained 60.1 fps with 500 objects at 1600 × 900. Large-scene rendering does not measure relief build time.
+- Python section checks on the fresh conventional STL sets passed at Z 1, 10.5 and 16.99 mm. Jumpsuit stamp 65.004902 mm, inside bore 65.714802 mm. Goat stamp 65.000000 mm, inside bore 65.709900 mm. Both had a 29.598751 mm pilot, 29.200926 mm near the seat floor and 20.980000 mm upright handle height. Both CAD builds reported 1.5 mm backing web.
+- All results above are software tests. Outstanding printer catalog failures, independent engineering review, native slicing and physical transfer qualification remain distinct.
+
+### Perspective picker CI follow-up
+
+GitHub run 49172770887 failed only the four-corner test (0.064782 normalized error, tolerance 0.03). Reserve the image aspect ratio before the first paint, keep drag identity across renders and use pointer release coordinates. The test scrolls the picker into view and checks each handle before checking the corrected raster with the original tolerance. Edge passed five consecutive targeted runs, then 10/10 with both owner benchmarks, relief and text. Typecheck, lint and all 564 units passed again. Check the new GitHub run for Linux Chromium evidence.

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const fixture = (n: string) => n === 'benchmark-baby-goat.webp' && process.env.OWNER_GOAT_PNG
   ? process.env.OWNER_GOAT_PNG : fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
-type E = { id: string; excluded?: boolean; treatmentId: string; holes: { segments: { start: [number, number] }[] }[]; source?: { colour?: string }; outer: { segments: { start: [number, number] }[] } };
+type E = { id: string; locked?: boolean; glyphId?: string; excluded?: boolean; treatmentId: string; holes: { segments: { start: [number, number] }[] }[]; source?: { colour?: string; origin?: string; label?: string }; outer: { segments: { start: [number, number] }[] } };
 type Relief = { entities: E[]; treatments: { id: string; mode: string; transfer?: { colour: string } }[] };
 /** Fondant fill colour of a feature's transfer treatment, if it has one. */
 const fillOf = (r: Relief, e: E) => r.treatments.find((t) => t.id === e.treatmentId)?.transfer?.colour.toLowerCase();
@@ -84,7 +84,7 @@ async function recordPreview(page: Page) {
   const corners = (await marks.count()) ? ((await marks.getAttribute('d')) ?? '').split('M').length - 1 : 0;
   test.info().annotations.push({ type: 'kernel preview', description: `${verdict}${corners ? ` (${corners} marked corners)` : ''}` });
   // BENCH_DUMP=<dir>: save the draft for offline engine diagnosis (never committed).
-  if (process.env.BENCH_DUMP) writeFileSync(`${process.env.BENCH_DUMP}/${test.info().title.split(':')[0]!.replace(/ /g, '-')}.json`, JSON.stringify(await relief(page)));
+  if (process.env.BENCH_DUMP && !(await relief(page)).entities.some(e=>e.locked)) writeFileSync(`${process.env.BENCH_DUMP}/${test.info().title.split(':')[0]!.replace(/ /g, '-')}.json`, JSON.stringify(await relief(page)));
   console.log(`[${test.info().title.split(':')[0]}] kernel preview ${verdict}${corners ? ` (${corners} marked corners)` : ''}`);
   return verdict;
 }
@@ -144,7 +144,7 @@ async function undoTo(page: Page, target: unknown) {
 
 async function reviewChanges(page: Page) {
   const before = await relief(page);
-  await press(page, 'Review trace cleanup');
+  await press(page, 'Review size and clearance');
   const panel = page.getByTestId('trace-proposal');
   await expect(panel).toBeVisible({timeout:30000});
   await expect(panel.getByTestId('proposed-solid').or(panel.getByRole('alert'))).toBeVisible({timeout:120000});
@@ -158,6 +158,12 @@ async function reviewChanges(page: Page) {
   const after = await relief(page);
   expect(after.entities.map(e=>e.id)).toEqual(before.entities.map(e=>e.id));
   expect(after).not.toEqual(before);
+  await page.getByTestId('relief-panel').getByRole('tree').getByRole('button').first().focus();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => relief(page)).toEqual(before);
+  // Composition replays the approved, cleaned master in strict mode.
+  await page.getByLabel('Inspect local draft changes').uncheck();
+  expect(after).toMatchObject({sizing:{basis:'stamp',longestMm:65,explicit:false}});
 }
 async function inspectFeature(page: Page, id: string, transfer: boolean) {
   const panel = page.getByTestId('relief-panel');

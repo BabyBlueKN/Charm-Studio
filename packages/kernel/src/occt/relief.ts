@@ -66,10 +66,12 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
             walls: outside.walls.concat(counters.flatMap(c => c.walls)) };
         }
       }
+      const collisions: {at:[number,number];width:number;edge:number;vertex:number}[] = [];
+      const note = (event: typeof collisions[number]) => { collisions.push(event); };
       if (d.draftScale < 1) {
         const run = levels[levels.length-1]!.s;
-        const outer = sweepRing(region.outer,t.heightMm,run);
-        const holes = region.holes.map(h => sweepRing(h,t.heightMm,run));
+        const outer = sweepRing(region.outer,t.heightMm,run,note);
+        const holes = region.holes.map(h => sweepRing(h,t.heightMm,run,note));
         if (outer && holes.every(h => h !== null)) {
           d = { ...d, draftScale: 1, clampedFraction: 0, limitedCorners: [],
             base: { outer: outer.base, holes: holes.map(h => h.base) },
@@ -80,6 +82,13 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       const reduced = d.clampedFraction > 0 || d.draftScale < 1;
       if ((reduced && req.reviewLocalDraft !== true) || angles.some(a => !(a > 0 && a < 90)) || !validateRegions([d.base]).valid) {
         const issue = fail('Draft conflicts with the approved outline.', e.id);
+        const slit = collisions[0];
+        if (slit) {
+          const [x,y] = slit.at;
+          issue.issues[0]!.corners = [[-x,y]];
+          issue.issues[0]!.message += ` Closing gap of ${slit.width.toFixed(3)} mm near (${(-x).toFixed(2)}, ${y.toFixed(2)}) mm. Review the marked opening.`;
+          return issue;
+        }
         const unique = new Map<string, [number,number]>();
         for (const [x,y] of d.limitedCorners ?? []) unique.set([x,y].join(','), [-x,y]);
         if (unique.size) {
@@ -99,8 +108,13 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       }
       // Reserve the full transfer volume until interior decoration and release can be verified.
       const reserved = t.transfer ? { outer: d.base.outer, holes: [] } : d.base;
-      if (intersection(offset([reserved], reliefTargets.rootGapMm), roots).length)
-        return fail('Root clearance or transfer volume conflict.', e.id);
+      const envelope = offset([reserved], reliefTargets.rootGapMm);
+      const conflict = roots.findIndex(root => intersection(envelope, [root]).length > 0);
+      if (conflict >= 0) {
+        const overlaps = intersection([reserved], [roots[conflict]!]).length > 0;
+        const gap = overlaps ? 0 : minimumRootGap([reserved,roots[conflict]!]);
+        return fail(`Root clearance or transfer volume conflict. Features ${conflict+1} and ${roots.length+1} need ${reliefTargets.rootGapMm} mm clearance (${overlaps ? 'overlapping volumes' : 'measured gap ' + gap?.toFixed(4) + ' mm'}).`, e.id);
+      }
       roots.push(reserved);
       const Z = (z: number) => B + (pocket ? -z : z);
       for (const wall of d.walls) faces.push({ outer: wall.map(([x,y,z]) => [x,y,Z(z)] as P3), holes: [] });
@@ -134,7 +148,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       contacts.push({ ...(transfer ? { transfer } : {}), entityId: e.id, geometryId: 'relief/' + e.id,
         penetrationMm: pocket ? 0 : Math.max(0, pressMm - tallest + t.heightMm) });
     }
-    const gap = draftReview.length ? minimumRootGap(roots) : undefined;
+    const gap = req.reviewLocalDraft || draftReview.length ? minimumRootGap(roots) : undefined;
     if (gap !== undefined && gap < reliefTargets.rootGapMm) return fail('Measured inter-feature gap is too small.');
     // Nest only in the immediate counter. Keep original CAD edges for exact shared vertices.
     floors.sort((a,b) => a.area - b.area);
@@ -204,7 +218,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         const start = faceGroups[j]! / 3;
         if (owner !== undefined) faceGeometry.fill(owner,start,start + faceGroups[j+1]! / 3);
       }
-      return { ...reply, backing: rim, ...(draftReview.length ? { draftReview, ...(gap === undefined ? {} : {otherRootGapMm: gap}) } : {}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
+      return { ...reply, backing: rim, ...(draftReview.length ? { draftReview } : {}), ...(gap === undefined ? {} : {otherRootGapMm: gap}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
         positions, indices, faceGeometry,
       } };
     } finally { solid.delete(); }
