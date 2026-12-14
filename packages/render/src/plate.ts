@@ -22,17 +22,24 @@ function lines(points: Float32Array, color: string, opacity: number): THREE.Line
   return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: false }));
 }
 
+/** Plate colours for the light and dark interface themes (display only). */
+const PLATE = {
+  light: { surface: '#f7f9fc', minor: '#d3dae5', major: '#a9b4c4', outline: '#56657d', label: '#56657d' },
+  dark: { surface: '#232831', minor: '#3b4453', major: '#566175', outline: '#8793a6', label: '#9aa5b5' },
+} as const;
+
 /** Build plate: surface, 1 mm minor grid, 10 mm major grid, outline and axis lines, centred at origin. */
-export function createBuildPlate(width: number, depth: number): THREE.Group {
+export function createBuildPlate(width: number, depth: number, dark = false): THREE.Group {
+  const c = PLATE[dark ? 'dark' : 'light'];
   const group = new THREE.Group();
   group.name = 'build-plate';
   const surface = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth),
-    new THREE.MeshBasicMaterial({ color: '#f7f9fc', polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }),
+    new THREE.MeshBasicMaterial({ color: c.surface, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }),
   );
   surface.renderOrder = -2;
-  const minor = lines(gridLines(width, depth, 1, 10), '#d3dae5', 0.35);
-  const major = lines(gridLines(width, depth, 10), '#a9b4c4', 0.8);
+  const minor = lines(gridLines(width, depth, 1, 10), c.minor, dark ? 0.6 : 0.35);
+  const major = lines(gridLines(width, depth, 10), c.major, 0.8);
   const outline = lines(
     new Float32Array([
       -width / 2, -depth / 2, 0, width / 2, -depth / 2, 0,
@@ -40,7 +47,7 @@ export function createBuildPlate(width: number, depth: number): THREE.Group {
       width / 2, depth / 2, 0, -width / 2, depth / 2, 0,
       -width / 2, depth / 2, 0, -width / 2, -depth / 2, 0,
     ]),
-    '#56657d',
+    c.outline,
     1,
   );
   const xAxis = lines(new Float32Array([0, 0, 0.01, width / 2, 0, 0.01]), '#e5484d', 1);
@@ -66,19 +73,21 @@ export interface PlateLayout {
   reach: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Plate drawn highlighted. */
   active: number;
+  /** Draw for the dark interface theme. */
+  dark?: boolean;
 }
 
 function rectOutline(r: { x0: number; y0: number; x1: number; y1: number }, z: number): Float32Array {
   return new Float32Array([r.x0, r.y0, z, r.x1, r.y0, z, r.x1, r.y0, z, r.x1, r.y1, z, r.x1, r.y1, z, r.x0, r.y1, z, r.x0, r.y1, z, r.x0, r.y0, z]);
 }
 
-function label(text: string, active: boolean, width: number): THREE.Mesh {
+function label(text: string, active: boolean, width: number, dark = false): THREE.Mesh {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 64;
   const g = c.getContext('2d')!;
   g.font = `${active ? 'bold ' : ''}40px system-ui, sans-serif`;
-  g.fillStyle = active ? '#2f6fed' : '#56657d';
+  g.fillStyle = active ? (dark ? '#7c9aff' : '#2f6fed') : PLATE[dark ? 'dark' : 'light'].label;
   g.textBaseline = 'middle';
   g.fillText(text, 4, 32, 504);
   const tex = new THREE.CanvasTexture(c);
@@ -94,7 +103,7 @@ export function createPlates(layout: PlateLayout): THREE.Group {
   const all = new THREE.Group();
   all.name = 'build-plates';
   layout.names.forEach((name, k) => {
-    const plate = createBuildPlate(layout.width, layout.depth);
+    const plate = createBuildPlate(layout.width, layout.depth, layout.dark);
     plate.position.x = k * layout.pitch;
     const active = k === layout.active;
     if (active && layout.names.length > 1) {
@@ -111,7 +120,7 @@ export function createPlates(layout: PlateLayout): THREE.Group {
       plate.add(zone, lines(rectOutline(e, 0.02), '#e5484d', 0.8));
     }
     if (layout.reach) plate.add(lines(rectOutline(layout.reach, 0.025), '#f2994a', 0.9));
-    const l = label(`${k + 1}  ${name}`, active, layout.width);
+    const l = label(`${k + 1}  ${name}`, active, layout.width, layout.dark);
     l.userData.detail = 'plateLabels';
     const lw = (l.geometry as THREE.PlaneGeometry).parameters.width;
     l.position.set(-layout.width / 2 + lw / 2, -layout.depth / 2 - lw / 16 - 3, 0.01);

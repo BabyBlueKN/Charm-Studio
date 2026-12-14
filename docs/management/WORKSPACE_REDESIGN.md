@@ -1,0 +1,139 @@
+# Workspace redesign: unified 2D/3D modelling
+
+Owner directive 2026-12-14 (second directive of the day): make Charm Studio a cohesive, modern CAD workspace for FDM, with a real 2D artwork editor, a synchronised 2D/3D split view, face-aware drag and drop, and per-piece artwork properties, without regressing the cookie cutter standard or delaying the cookie workflow. This file holds the audit, the design, the roadmap and the record of what is built. Cookie-specific backlog stays in [COOKIE_PRODUCTION_PLAN](COOKIE_PRODUCTION_PLAN.md); measured evidence in [TEST_RESULTS](../TEST_RESULTS.md); manufacturing values only in [CURRENT_STANDARD](../../reference/charm-cookie-cutter/CURRENT_STANDARD.md) via `packages/defaults`.
+
+Status words: **Built** (in the program, with automated tests named here) · **Partial** · **Planned**. Tags as in memory: [O] owner, [L] lead, [V] verified, [P] proposal.
+
+## 1. Audit (branch `claude/compassionate-fermat-ugoogk` @ `e2ab57f`, 2026-12-14)
+
+### What exists and is kept
+
+| Area | State | Decision |
+|---|---|---|
+| Geometry | OCCT B-rep in a worker (`packages/kernel`), Clipper2 2D (`packages/contours`), stale-job cancel, exact measure and export | Keep. No engine or framework change (directive §12) |
+| Document | `DocumentStore` with Immer-patch undo/redo, schema 14, command functions (`packages/document/src/commands.ts`) | Keep: it already is the single authoritative document and command history |
+| Artwork model | `StampArtwork.design` (schema 14): entities with persistent IDs, regions or strokes, per-entity treatments (height, draft, mode), groups, locks, cookie outline | Keep: it is the "persistent editable artwork definition" the directive asks for |
+| Artwork edits | `state/design.ts`: `editDesign` → `designArtwork` → `commands.setStampDesign` (one undo step, nothing committed on error) | Keep as the only write path for 2D, 3D drops, panels and later AI |
+| 3D viewport | Three.js `Viewport` (`packages/render`): pick, box select, gizmos, workplane, measure, dimensions, detail levels, plates | Keep; add theme colours |
+| Face tools | Exact face resolve (`kernel.resolveFace`), place on face, workplane from face, primitive drop on a face | Keep; artwork drops reuse the pick |
+| Standards | R23.5 cutter, Handle V7, defaults centralised | Untouched by this work |
+
+### Problems found
+
+| # | Problem | Evidence |
+|---|---|---|
+| A1 | Artwork was editable only as a list in the right panel; no 2D workspace, no direct manipulation | `ui/DesignPieces.tsx` |
+| A2 | Piece selection lived in one component's local state, so no other view could show or use it | `useState` in `DesignPieces` |
+| A3 | Shell spent space on chrome: 52 px bar, floating tool rail over the viewport, large create cards with two-line descriptions, 10–16 px radii, fixed panel widths, no way to hide a panel | `styles.css`, `ui/Library.tsx` |
+| A4 | Colours hard-coded (`#fff`, `#fbfcfe`, `#2563eb` …) in about 60 rules; no dark theme possible | `styles.css` |
+| A5 | Adding artwork to a stamp meant the import or text dialog, or (in flight) panel buttons; nothing could be dragged onto a stamp | — |
+| A6 | Three separate 2D surfaces with their own pan/zoom and picking: import dialog canvas, sketch dialog SVG, panel design map | `ImportArtwork.tsx`, `sketch/`, `DesignPieces.tsx` |
+| A7 | Status bar had no mode or cursor position; the selected piece's size was nowhere | `ui/StatusBar.tsx` |
+| A8 | One fixed dev port made two worktrees test each other's code (queued as CX-05) | `vite.config.ts`, KNOWN_ISSUES |
+
+### Layerling and Tinkercad: what is taken
+
+Source study: [LAYERLING_INVESTIGATION](../research/LAYERLING_INVESTIGATION.md) (pinned commit, AGPL-3.0-only, licence stance [O] in memory). No Layerling code is used in this increment.
+
+| Pattern | From | Use here |
+|---|---|---|
+| Drag a shape from a palette onto whatever is under the cursor; it rests on that face | Tinkercad | Kept for primitives; extended to artwork shapes that land on the stamp's artwork base |
+| Slim icon rail, viewport-first layout, contextual right panel | Both | New shell (§2) |
+| Workplane concept (model on a chosen face) | Tinkercad | Already present; the 2D view is the artwork-face case of it |
+| Solid/hole grouping instead of a boolean menu | Tinkercad | Already present |
+| Mesh-first kernel, split to triangles | Layerling | **Rejected**: breaks hard rule 1 (exact B-rep is the truth) |
+| Shape generator registry, exact plane split, arbitrary-plane mirror | Layerling (ideas only) | P2, owner tabled them on 2026-12-14 |
+
+## 2. Workspace layout and visual direction
+
+```
+┌ top bar 44 ─ panel toggle · brand · name · file · undo/redo · create · [3D|2D|Split] · view · render · detail · printer · theme · help · Export · panel toggle ┐
+│ rail │ left panel (resizable, hideable) │ centre: 3D, 2D or both (divider) │ right panel: properties (resizable, hideable) │
+│ 44   │ Create · Stamp artwork · Basic   │                                   │ Selected artwork · object properties          │
+│      │ shapes · Objects                 │                                   │                                               │
+└ status 24 ─ mode · units · snap · selection size · piece size · cursor X Y · geometry · autosave · kernel ┘
+```
+
+- **Tokens** (`apps/web/src/workspace.css`): every surface, text, border, accent, state and 2D-canvas colour is a custom property, defined once for light and once for `data-theme="dark"`. Radii 6/4 px, 26–30 px controls, one accent, no gradients except the brand mark. Theme follows the system until the user picks one; the 3D viewport background and build plate follow it (`Viewport.setTheme`).
+- **Compact shell**: tool rail docked (no longer floats over the model), create cards reduced to one-line rows (descriptions moved to tooltips), panel widths draggable (200–460 px) and each panel can be hidden; all remembered per browser (`state/workspace.ts`, key `charm-studio:workspace`).
+- **Context**: the right panel shows "Selected artwork" (X, Y, W, H, rotate, raised height) above the stamp's own properties when pieces are selected; a floating bar on the selection carries height, duplicate, make solid, leave out, delete.
+- **Known gap**: older rules in `styles.css` (dialogs for import, text, printing, sketch) still hold literal light colours; they are legible in the dark theme but not restyled. Tracked as W-11.
+
+## 3. Unified 2D/3D editing architecture
+
+One document, one history, one selection, one coordinate mapping. Nothing is copied between views.
+
+```
+        2D artwork view ─┐                         ┌─ 3D viewport (display meshes)
+   properties / context ─┼─► state/artwork.ts ─►   │
+   3D face-aware drop ───┘   (actions)             │
+                                │                  │
+                     state/design.ts editDesign    │
+                                │ designArtwork (contours)
+                     commands.setStampDesign ──► DocumentStore ──► kernel worker (exact B-rep) ──► results + meshes
+                                                     │ undo/redo (Immer patches)
+                 state/workspace.ts: view, theme, panels, pieceSel {stampId, ids}, cursor
+                 state/artworkFrame.ts: artwork mm ⇄ world mm (the only mapping)
+                 state/snap.ts: guides + grid (pure)
+```
+
+- **Source, preview, manufacturing geometry are separate.** Source: `CookieDesign` (artwork mm as the cookie reads, Y up, heights from the working face). Preview: SVG in 2D during a drag (a transform on the selected pieces, no kernel call), display meshes in 3D. Manufacturing: OCCT solids rebuilt once per committed edit; export and measurement use only these.
+- **Coordinates** (`state/artworkFrame.ts`): the working face is the plane z = backing thickness in the stamp's frame; x is negated when the stamp mirrors its artwork. `artworkPointFromWorld` drops the distance from the face, which is what makes a drop on raised artwork land on the base. Round trip tested at a moved and rotated stamp, mirror on and off, to 1e-9 mm.
+- **Height vs world Z**: a piece stores its height above the working face (`Treatment.heightMm`). World Z never appears in the artwork UI; the properties label says so.
+- **Views** (`ui/Workspace.tsx`): 3D, 2D, split. The 3D viewport stays mounted in all three (hidden under the 2D view), so switching keeps camera, meshes and gizmo. Keys 1, 2, 3.
+- **Active stamp** (`activeStamp`): selected stamp, else the stamp of a selected cutter, else the only stamp; with several stamps and none selected the view asks instead of guessing.
+- **Undo/redo**: every 2D gesture commits through the same store, so Ctrl+Z works identically from either view; a drag is one step.
+
+## 4. Face-aware placement and snapping
+
+- **Surface classes on a stamp** (directive §6): artwork base (working face), raised artwork tops, perimeter, back, latch geometry. Artwork placement has one valid target, the artwork base, so the rule is: *any* pick on a stamp maps to the base through `artworkPointFromWorld`. Built and tested by dropping onto a raised top (stamp stays backing + 3 mm tall).
+- **Placement modes**: auto-snap to face (built for artwork → stamp base and primitives → any face, existing); snap to selected face / workplane (existing tools, to be folded into one mode switch, W-07); free placement and manual offset (planned, W-07).
+- **Snapping engine** (`state/snap.ts`): candidates are box edges and centres of other pieces and of the cookie outline; nearest within 6 px wins and draws a guide; otherwise the selection centre snaps to the project grid; Alt disables both. Pure and unit-tested. Planned: corners/midpoints of paths, equal spacing, stamp boundary inset, reuse in the 3D gizmo and the sketch editor (W-08).
+- **Not built**: live highlight of the target face and ghost preview while dragging over 3D (the drop itself is exact; W-06), text and picture drops (W-04, needs the peer piece editor merged), an explicit target override (only one valid target exists today).
+
+## 5. Roadmap
+
+IDs are W-nn (workspace). Order within a priority is the build order.
+
+| ID | P | Item | Status |
+|---|---|---|---|
+| W-01 | P0 | Tokens, light/dark theme, compact shell, docked rail, resizable/hideable panels, status bar mode + cursor | **Built** (`artwork.spec.ts` "shell", `workspace.test.ts`) |
+| W-02 | P0 | 2D artwork view: pan/zoom, grid, select (click, Shift, box), drag move, corner resize, rotate handle, nudge, delete, duplicate, make solid, leave out, per-piece height, numeric X/Y/W/H | **Built** (`artwork.spec.ts` 2D tests) |
+| W-03 | P0 | Shared piece selection in the store; split view; one coordinate mapping | **Built**; the panel list (`DesignPieces`) still has its own selection until the peer branch merges |
+| W-04 | P0 | Artwork shapes palette; drop in 2D and face-aware drop in 3D | **Built** for shapes. Text and pictures: Planned (panel buttons exist on the peer branch) |
+| W-05 | P0 | Merge the piece-editor branch (map, add text/picture, cow-face scenario), move its selection to the store, remove the duplicate map | Planned, next |
+| W-06 | P1 | 3D: highlight selected pieces, hover highlight of the artwork base and ghost while dragging | Planned |
+| W-07 | P1 | Placement mode switch (auto / selected face / workplane / free / offset) for all drops | Planned |
+| W-08 | P1 | Snapping engine v2 (path corners and midpoints, equal spacing, boundary inset) shared with gizmo and sketch | Planned |
+| W-09 | P1 | Path editing in the 2D view: nodes, delete a segment, delete between two points (`contours/paths.ts` `removeSpan` exists), stroke width | Planned |
+| W-10 | P1 | Object tree: artwork pieces as children of their stamp, rename, group, lock, hide; align/distribute for pieces | Planned |
+| W-11 | P1 | Restyle remaining dialogs on tokens; custom shape library | Planned |
+| W-12 | P2 | Rulers, saved layouts, shortcut editor, artwork presets, accessibility pass, incremental kernel rebuild per piece | Planned |
+
+Dependencies: W-05 before W-04 text/pictures, W-09 and W-10. Performance work (stamp rebuild 5–12 s on detailed artwork, COOKIE_PRODUCTION_PLAN 2b) limits how fast the 3D side of the split view follows an edit; the 2D side is immediate.
+
+## 6. Precision
+
+- Internal values are IEEE doubles in mm; the UI shows up to 0.01 mm and edits the exact stored value (`NumberField`).
+- 2D edits are exact arithmetic on design points (move, uniform scale, rotate); no resampling.
+- Tested: typed X 3.25, Y 7.01, W 6.5 land within 1e-9 mm in the design; an Alt-drag moves by pointer distance ÷ zoom within 1e-6 mm; a 5 mm piece makes the exact solid backing + 5 mm within 0.01 mm; 3D pick → 2D lies inside the 2D piece within 0.05 mm (limit of the display mesh used for picking; the drop then uses exact arithmetic).
+- Digital accuracy only. Export tolerances and FDM fit are covered by CX-07 and the P1 gates, which this work does not change.
+
+## 7. Decisions
+
+- [L] Keep engine, framework and document; build views over the schema 14 design. Alternative rejected: a separate 2D document synced to 3D (two sources of truth).
+- [L] The 2D view shows artwork as the cookie reads (unmirrored). The stamp mirrors it for manufacture; the mapping handles it.
+- [L] Any artwork drop on a stamp targets the artwork base. Stacking artwork on artwork is expressed as a taller piece, not as placement.
+- [L] The 3D viewport is never unmounted for a view switch.
+- [L] View preferences are browser state, not project state (no schema change in this increment).
+- [L] Dev servers read `CHARM_DEV_PORT` (or a tool-assigned `PORT`): closes CX-05 for the dev server and Playwright; preview port unchanged.
+- [P] Fold the import dialog canvas, sketch SVG and artwork view onto one 2D canvas component (pan/zoom/pick/snap) in W-08/W-09.
+
+## 8. Known limitations (this increment)
+
+- A piece dragged outside the cookie outline enlarges the stamp backing (existing "backing follows the design" rule); no boundary warning yet.
+- The 3D view updates after the kernel rebuild (seconds on detailed artwork), not during the drag.
+- Selected pieces are not highlighted in 3D.
+- Non-uniform resize, mirror and align/distribute for pieces are not built; resize keeps proportions.
+- Stamps without a design show their artwork read-only with "Edit pieces separately".
+- The in-flight peer work (panel map, add text/picture) is not in this branch; its helpers in `state/design.ts` were taken as a baseline and that branch's version wins at merge.

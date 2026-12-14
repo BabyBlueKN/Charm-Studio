@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
+import { setPrefs } from '../state/workspace';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -73,6 +74,9 @@ export function useShortcuts(): void {
       else if (k === 'f') A.fitSelection();
       else if (k === 'home') A.fitAll();
       else if (k === '?') useApp.setState({ helpOpen: true });
+      else if (k === '1') setPrefs({ view: '3d' });
+      else if (k === '2') setPrefs({ view: '2d' });
+      else if (k === '3') setPrefs({ view: 'split' });
       else if (k === 'arrowleft') A.nudge([-step, 0, 0]);
       else if (k === 'arrowright') A.nudge([step, 0, 0]);
       else if (k === 'arrowup') A.nudge([0, step, 0]);

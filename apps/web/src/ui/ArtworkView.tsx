@@ -1,0 +1,432 @@
+/**
+ * 2D artwork view: an orthographic editor aligned to the stamp's artwork face. It edits the same
+ * design the 3D model is built from (schema 14 `StampArtwork.design`) through state/artwork, so
+ * both views, undo/redo and the panels always agree. Coordinates are artwork millimetres as the
+ * cookie reads (Y up); the view only pans and zooms them.
+ *
+ * Mouse: click selects (Shift or Ctrl adds), drag moves, drag on empty space box-selects, corner
+ * handles resize, the round handle rotates (Shift: steps), wheel zooms, middle or right drag pans.
+ * Alt turns snapping off while dragging. Keys: arrows nudge, Delete, Ctrl+D, Ctrl+A, Esc, F fits.
+ */
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CircleDot, Copy, Eye, EyeOff, Maximize, Trash2 } from 'lucide-react';
+import type { CookieShape } from '@charm-studio/contours';
+import { workspaceDefaults } from '@charm-studio/defaults';
+import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
+import { docStore, useApp } from '../state/app';
+import { addShapePiece, copyPieces, movePieces, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
+import { designBounds, makePiecesEditable, piecesBounds } from '../state/design';
+import { boxesTouch, snapMove, type Box, type XY } from '../state/snap';
+import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
+import { toast } from '../state/app';
+import { fmt } from './expr';
+import { NumberField } from './NumberField';
+
+export const ART_SHAPE_MIME = 'application/x-charm-studio-artshape';
+
+type Pt = readonly [number, number];
+const ringPath = (pts: readonly Pt[], close: boolean) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(4)} ${y.toFixed(4)}`).join('') + (close ? 'Z' : '');
+const entityPath = (e: DesignEntity) => (e.kind === 'stroke' ? ringPath(e.path.points.map((q) => q.at), e.path.closed) : [e.outer, ...e.holes].map((c) => ringPath(c.segments.map((s) => s.start), true)).join(''));
+const regionPath = (g: ProfileRegion) => [g.outer, ...g.holes].map((r) => ringPath(r as unknown as Pt[], true)).join('');
+const area = (b: Box | null) => (b ? (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) : 0);
+const centre = (b: Box): XY => [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2];
+
+function regionsBounds(rs: readonly ProfileRegion[]): Box | null {
+  let b: Box | null = null;
+  for (const g of rs) {
+    for (const [x, y] of g.outer) {
+      b = b ? { min: [Math.min(b.min[0], x), Math.min(b.min[1], y)], max: [Math.max(b.max[0], x), Math.max(b.max[1], y)] } : { min: [x, y], max: [x, y] };
+    }
+  }
+  return b;
+}
+
+interface View {
+  cx: number;
+  cy: number;
+  /** Screen pixels per millimetre. */
+  s: number;
+}
+
+type Drag =
+  | { kind: 'move'; start: XY; box: Box; dx: number; dy: number; guideX: number | null; guideY: number | null; moved: boolean; pick: { id: string; add: boolean } | null }
+  | { kind: 'scale'; anchor: XY; from: number; k: number }
+  | { kind: 'rotate'; c: XY; from: number; deg: number }
+  | { kind: 'box'; a: XY; b: XY; add: boolean; moved: boolean }
+  | { kind: 'pan'; at: [number, number]; view: View };
+
+/** Grid step (mm) whose lines are at least ~9 px apart, from 0.1, 0.5, 1, 5, 10, 50. */
+function gridStep(s: number): number {
+  for (const step of [0.1, 0.5, 1, 5, 10, 50]) if (step * s >= 9) return step;
+  return 100;
+}
+
+export function ArtworkView() {
+  const project = useApp((s) => s.project);
+  const selection = useApp((s) => s.selection);
+  const stamp = useMemo(() => activeStamp(project, selection), [project, selection]);
+  if (!stamp) return <EmptyArtwork hasStamps={Object.values(project.nodes).some((n) => n.kind === 'stamp')} />;
+  return <ArtworkCanvas key={stamp.id} stamp={stamp} />;
+}
+
+function EmptyArtwork({ hasStamps }: { hasStamps: boolean }) {
+  return (
+    <div className="art-view art-empty" data-testid="artwork-view">
+      <p className="art-empty-title">2D artwork</p>
+      {hasStamps ? (
+        <p className="hint">Select a stamp (in the 3D view or the object list) to edit its artwork here.</p>
+      ) : (
+        <>
+          <p className="hint">Make a cookie set first; its stamp artwork is then edited here, piece by piece.</p>
+          <div className="button-row">
+            <button type="button" className="btn" onClick={() => useApp.setState({ studioOpen: true })}>Cookie Studio</button>
+            <button type="button" className="btn" onClick={() => useApp.setState({ importOpen: true })}>From picture</button>
+            <button type="button" className="btn" onClick={() => useApp.setState({ textEditor: { id: null } })}>Text</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
+  const d: CookieDesign | undefined = stamp.artwork.design;
+  const pieceSel = useWorkspace((s) => s.pieceSel);
+  const settings = useApp((s) => s.project.settings);
+  const picked = useMemo(() => livePieces(stamp, pieceSel), [stamp, pieceSel]);
+  const locked = stamp.locked;
+  const host = useRef<HTMLDivElement>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState<[number, number]>([0, 0]);
+  const [view, setView] = useState<View | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  /** Select pieces; the stamp itself becomes the selected object, so its properties are shown. */
+  const choose = (ids: readonly string[], add: boolean) => {
+    selectPieces(stamp, ids, add);
+    if (!useApp.getState().selection.includes(stamp.id)) useApp.setState({ selection: [stamp.id] });
+  };
+  const setDragBoth = (v: Drag | null) => {
+    dragRef.current = v;
+    setDrag(v);
+  };
+
+  // Everything drawn: design pieces, or the stamp's outlines while it has no editable design yet.
+  const all = useMemo<Box | null>(() => (d ? designBounds(d) : regionsBounds([...stamp.artwork.silhouette, ...stamp.artwork.detail])), [d, stamp.artwork]);
+  const pieces = useMemo(() => {
+    if (!d) return [];
+    // Large pieces first, so smaller pieces inside them are drawn (and clicked) on top.
+    return d.entities.map((e, i) => ({ e, i, path: entityPath(e), box: piecesBounds(d, [e.id]) })).sort((a, b) => area(b.box) - area(a.box));
+  }, [d]);
+  const selBox = useMemo(() => (d && picked.length ? piecesBounds(d, picked) : null), [d, picked]);
+
+  useLayoutEffect(() => {
+    const el = host.current!;
+    const measure = () => setSize([el.clientWidth, el.clientHeight]);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const fit = useCallback(() => {
+    if (!all || !size[0] || !size[1]) return;
+    const m = 1 - 2 * workspaceDefaults.fitMargin;
+    const w = Math.max(all.max[0] - all.min[0], 1), h = Math.max(all.max[1] - all.min[1], 1);
+    setView({ cx: (all.min[0] + all.max[0]) / 2, cy: (all.min[1] + all.max[1]) / 2, s: Math.min((size[0] * m) / w, (size[1] * m) / h) });
+  }, [all, size]);
+
+  // Fit once the view has a size and something to show; afterwards the user's pan and zoom stay.
+  useEffect(() => {
+    if (!view) fit();
+  }, [view, fit]);
+
+  const toMm = (ev: { clientX: number; clientY: number }): XY => {
+    const r = svg.current!.getBoundingClientRect();
+    const v = view!;
+    return [v.cx + (ev.clientX - r.left - r.width / 2) / v.s, v.cy - (ev.clientY - r.top - r.height / 2) / v.s];
+  };
+  const toPx = (p: Pt): [number, number] => [size[0] / 2 + (p[0] - view!.cx) * view!.s, size[1] / 2 - (p[1] - view!.cy) * view!.s];
+
+  const onWheel = (ev: React.WheelEvent) => {
+    if (!view) return;
+    const at = toMm(ev);
+    const [lo, hi] = workspaceDefaults.zoomRangePxPerMm;
+    const s = Math.min(hi, Math.max(lo, view.s * Math.exp(-ev.deltaY * 0.0015)));
+    // Keep the point under the cursor where it is.
+    setView({ s, cx: at[0] - ((at[0] - view.cx) * view.s) / s, cy: at[1] - ((at[1] - view.cy) * view.s) / s });
+  };
+
+  const pieceAt = (ev: React.PointerEvent): string | null => (ev.target as Element).getAttribute?.('data-piece');
+
+  const onPointerDown = (ev: React.PointerEvent) => {
+    if (!view) return;
+    svg.current!.focus();
+    svg.current!.setPointerCapture(ev.pointerId);
+    if (ev.button === 1 || ev.button === 2) return setDragBoth({ kind: 'pan', at: [ev.clientX, ev.clientY], view });
+    if (ev.button !== 0) return;
+    const at = toMm(ev);
+    const add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+    const handle = (ev.target as Element).getAttribute?.('data-handle');
+    if (handle && selBox && !locked) {
+      const c = centre(selBox);
+      if (handle === 'rotate') return setDragBoth({ kind: 'rotate', c, from: Math.atan2(at[1] - c[1], at[0] - c[0]), deg: 0 });
+      // The corner opposite the grabbed one stays put.
+      const anchor: XY = [handle.includes('w') ? selBox.max[0] : selBox.min[0], handle.includes('s') ? selBox.max[1] : selBox.min[1]];
+      return setDragBoth({ kind: 'scale', anchor, from: Math.hypot(at[0] - anchor[0], at[1] - anchor[1]), k: 1 });
+    }
+    const id = d ? pieceAt(ev) : null;
+    if (!id || !d) return setDragBoth({ kind: 'box', a: at, b: at, add, moved: false });
+    // A press on an unselected piece selects it now; on a selected one the choice waits for release,
+    // so a group can be dragged without first collapsing the selection to one piece.
+    const already = picked.includes(id);
+    if (!already) choose([id], add);
+    const ids = already ? picked : livePieces(stamp, useWorkspace.getState().pieceSel);
+    const box = piecesBounds(d, ids);
+    if (!box) return;
+    setDragBoth({ kind: 'move', start: at, box, dx: 0, dy: 0, guideX: null, guideY: null, moved: false, pick: already ? { id, add } : null });
+  };
+
+  const onPointerMove = (ev: React.PointerEvent) => {
+    if (!view) return;
+    const at = toMm(ev);
+    useWorkspace.setState({ cursorMm: at });
+    const g = dragRef.current;
+    if (!g) return;
+    if (g.kind === 'pan') return setView({ ...g.view, cx: g.view.cx - (ev.clientX - g.at[0]) / g.view.s, cy: g.view.cy + (ev.clientY - g.at[1]) / g.view.s });
+    if (g.kind === 'box') return setDragBoth({ ...g, b: at, moved: g.moved || Math.hypot(at[0] - g.a[0], at[1] - g.a[1]) * view.s > workspaceDefaults.dragStartPx });
+    if (g.kind === 'rotate') {
+      let deg = ((Math.atan2(at[1] - g.c[1], at[0] - g.c[0]) - g.from) * 180) / Math.PI;
+      if (ev.shiftKey) deg = Math.round(deg / workspaceDefaults.rotateStepDeg) * workspaceDefaults.rotateStepDeg;
+      return setDragBoth({ ...g, deg });
+    }
+    if (g.kind === 'scale') return setDragBoth({ ...g, k: g.from > 0 ? Math.max(0.01, Math.hypot(at[0] - g.anchor[0], at[1] - g.anchor[1]) / g.from) : 1 });
+    if (locked || !d) return;
+    const rawX = at[0] - g.start[0], rawY = at[1] - g.start[1];
+    const moved = g.moved || Math.hypot(rawX, rawY) * view.s > workspaceDefaults.dragStartPx;
+    if (!moved) return;
+    const ids = livePieces(stamp, useWorkspace.getState().pieceSel);
+    const targets: Box[] = ev.altKey ? [] : [...(all ? [all] : []), ...pieces.filter((p) => p.box && !ids.includes(p.e.id) && !p.e.excluded).map((p) => p.box!)];
+    const r = ev.altKey
+      ? { dx: rawX, dy: rawY, guideX: null, guideY: null }
+      : snapMove(g.box, rawX, rawY, { gridMm: settings.snapEnabled ? settings.snapMm : null, targets, toleranceMm: workspaceDefaults.guideSnapPx / view.s });
+    setDragBoth({ ...g, ...r, moved });
+  };
+
+  const onPointerUp = (ev: React.PointerEvent) => {
+    const g = dragRef.current;
+    setDragBoth(null);
+    if (svg.current?.hasPointerCapture(ev.pointerId)) svg.current.releasePointerCapture(ev.pointerId);
+    if (!g || g.kind === 'pan') return;
+    const ids = livePieces(stamp, useWorkspace.getState().pieceSel);
+    if (g.kind === 'move') {
+      if (g.moved) movePieces(stamp.id, ids, g.dx, g.dy);
+      else if (g.pick) choose([g.pick.id], g.pick.add);
+    } else if (g.kind === 'scale') scalePieces(stamp.id, ids, g.k, g.anchor);
+    else if (g.kind === 'rotate') rotatePieces(stamp.id, ids, g.deg);
+    else if (!g.moved) {
+      if (!g.add) clearPieces();
+    } else if (d) {
+      const box: Box = { min: [Math.min(g.a[0], g.b[0]), Math.min(g.a[1], g.b[1])], max: [Math.max(g.a[0], g.b[0]), Math.max(g.a[1], g.b[1])] };
+      const hit = pieces.filter((p) => p.box && boxesTouch(p.box, box)).map((p) => p.e.id);
+      if (hit.length) choose(g.add ? [...new Set([...ids, ...hit])] : hit, false);
+      else if (!g.add) clearPieces();
+    }
+  };
+
+  const onKeyDown = (ev: React.KeyboardEvent) => {
+    const k = ev.key.toLowerCase();
+    const ctrl = ev.ctrlKey || ev.metaKey;
+    // Undo, redo, save and open belong to the application.
+    if (ctrl && ['z', 'y', 's', 'o'].includes(k)) return;
+    const step = settings.snapMm * (ev.shiftKey ? 10 : 1);
+    let handled = true;
+    if (k === 'f' || k === 'home') fit();
+    else if (!d) handled = false;
+    else if (ctrl && k === 'a') choose(d.entities.map((e) => e.id), false);
+    else if (ctrl && k === 'd') copyPieces(stamp.id, picked);
+    else if (k === 'escape') clearPieces();
+    else if (!picked.length) handled = false;
+    else if (k === 'delete' || k === 'backspace') removePieces(stamp.id, picked);
+    else if (k === 'arrowleft') movePieces(stamp.id, picked, -step, 0);
+    else if (k === 'arrowright') movePieces(stamp.id, picked, step, 0);
+    else if (k === 'arrowup') movePieces(stamp.id, picked, 0, step);
+    else if (k === 'arrowdown') movePieces(stamp.id, picked, 0, -step);
+    else handled = false;
+    // With pieces selected, keys act on them only: the 3D object shortcuts never fire from here.
+    if (handled || picked.length) ev.stopPropagation();
+    if (handled) ev.preventDefault();
+  };
+
+  const onDrop = (ev: React.DragEvent) => {
+    const shape = ev.dataTransfer.getData(ART_SHAPE_MIME) as CookieShape;
+    if (!shape || !view) return;
+    ev.preventDefault();
+    if (locked) return void toast(`${stamp.name} is locked.`, 'warning');
+    const at = toMm(ev);
+    const g = settings.snapEnabled && !ev.altKey ? settings.snapMm : 0;
+    addShapePiece(stamp.id, shape, g ? [Math.round(at[0] / g) * g, Math.round(at[1] / g) * g] : at);
+    svg.current?.focus();
+  };
+
+  // ---- drawing
+  const v = view;
+  const v0 = view;
+  const step = v ? gridStep(v.s) : 1;
+  const grid = useMemo(() => {
+    if (!v || !size[0]) return { minor: '', major: '' };
+    const x0 = v.cx - size[0] / 2 / v.s, x1 = v.cx + size[0] / 2 / v.s, y0 = v.cy - size[1] / 2 / v.s, y1 = v.cy + size[1] / 2 / v.s;
+    let minor = '', major = '';
+    const every = step === 0.5 || step === 5 || step === 50 ? 2 : step === 100 ? 5 : 10;
+    for (let i = Math.ceil(x0 / step); i * step <= x1; i++) {
+      const seg = `M${i * step} ${y0}V${y1}`;
+      if (i % every === 0) major += seg;
+      else minor += seg;
+    }
+    for (let j = Math.ceil(y0 / step); j * step <= y1; j++) {
+      const seg = `M${x0} ${j * step}H${x1}`;
+      if (j % every === 0) major += seg;
+      else minor += seg;
+    }
+    return { minor, major };
+  }, [v, size, step]);
+
+  const preview = drag && (drag.kind === 'move' || drag.kind === 'scale' || drag.kind === 'rotate') ? drag : null;
+  const previewTransform = !preview
+    ? undefined
+    : preview.kind === 'move'
+      ? `translate(${preview.dx} ${preview.dy})`
+      : preview.kind === 'scale'
+        ? `translate(${preview.anchor[0]} ${preview.anchor[1]}) scale(${preview.k}) translate(${-preview.anchor[0]} ${-preview.anchor[1]})`
+        : `rotate(${preview.deg} ${preview.c[0]} ${preview.c[1]})`;
+  // The selection frame follows a move or resize live; while rotating it stays hidden.
+  const liveBox: Box | null = !selBox
+    ? null
+    : preview?.kind === 'move'
+      ? { min: [selBox.min[0] + preview.dx, selBox.min[1] + preview.dy], max: [selBox.max[0] + preview.dx, selBox.max[1] + preview.dy] }
+      : preview?.kind === 'scale'
+        ? {
+            min: [preview.anchor[0] + (selBox.min[0] - preview.anchor[0]) * preview.k, preview.anchor[1] + (selBox.min[1] - preview.anchor[1]) * preview.k],
+            max: [preview.anchor[0] + (selBox.max[0] - preview.anchor[0]) * preview.k, preview.anchor[1] + (selBox.max[1] - preview.anchor[1]) * preview.k],
+          }
+        : preview?.kind === 'rotate'
+          ? null
+          : selBox;
+  const frame = v && liveBox ? { a: toPx([liveBox.min[0], liveBox.max[1]]), b: toPx([liveBox.max[0], liveBox.min[1]]) } : null;
+  const heightOf = d ? new Map(d.treatments.map((t) => [t.id, t.heightMm])) : null;
+  const first = d && picked.length ? d.entities.find((e) => e.id === picked[0]) : undefined;
+  const anyHoles = !!d && picked.some((id) => {
+    const e = d.entities.find((x) => x.id === id);
+    return !!e && e.kind !== 'stroke' && e.holes.length > 0;
+  });
+  const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
+
+  return (
+    <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => e.dataTransfer.types.includes(ART_SHAPE_MIME) && e.preventDefault()} onDrop={onDrop} onContextMenu={(e) => e.preventDefault()}>
+      <svg
+        ref={svg}
+        className={`art-canvas${drag?.kind === 'pan' ? ' panning' : ''}`}
+        width={size[0]}
+        height={size[1]}
+        tabIndex={0}
+        role="application"
+        aria-label={`2D artwork of ${stamp.name}: click a piece to select it, drag to move it`}
+        data-testid="artwork-canvas"
+        data-view={v0 ? `${v0.cx} ${v0.cy} ${v0.s}` : undefined}
+        onWheel={onWheel}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerLeave={() => useWorkspace.setState({ cursorMm: null })}
+        onKeyDown={onKeyDown}
+      >
+        {v && (
+          <g transform={`translate(${size[0] / 2} ${size[1] / 2}) scale(${v.s} ${-v.s}) translate(${-v.cx} ${-v.cy})`}>
+            <path className="art-grid" d={grid.minor} />
+            <path className="art-grid major" d={grid.major} />
+            <path className="art-axis" d={`M${v.cx - size[0] / v.s} 0H${v.cx + size[0] / v.s}M0 ${v.cy - size[1] / v.s}V${v.cy + size[1] / v.s}`} />
+            {d
+              ? d.outline?.map((c) => <path key={c.id} className="art-outline" d={ringPath(c.segments.map((s) => s.start), true)} />)
+              : stamp.artwork.silhouette.map((g, i) => <path key={i} className="art-outline" d={regionPath(g)} />)}
+            {!d && stamp.artwork.detail.map((g, i) => <path key={i} className="art-piece fixed" d={regionPath(g)} />)}
+            {pieces.filter((p) => !picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={p.path} on={false} />)}
+            <g transform={previewTransform}>
+              {pieces.filter((p) => picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={p.path} on />)}
+            </g>
+            {drag?.kind === 'move' && drag.guideX !== null && <path className="art-guide" d={`M${drag.guideX} ${v.cy - size[1] / v.s}V${v.cy + size[1] / v.s}`} />}
+            {drag?.kind === 'move' && drag.guideY !== null && <path className="art-guide" d={`M${v.cx - size[0] / v.s} ${drag.guideY}H${v.cx + size[0] / v.s}`} />}
+            {drag?.kind === 'box' && drag.moved && (
+              <rect className="art-marquee" x={Math.min(drag.a[0], drag.b[0])} y={Math.min(drag.a[1], drag.b[1])} width={Math.abs(drag.b[0] - drag.a[0])} height={Math.abs(drag.b[1] - drag.a[1])} />
+            )}
+          </g>
+        )}
+        {frame && liveBox && (
+          <g className="art-frame" data-testid="artwork-frame">
+            <rect x={frame.a[0]} y={frame.a[1]} width={Math.max(0, frame.b[0] - frame.a[0])} height={Math.max(0, frame.b[1] - frame.a[1])} />
+            {!locked && !preview && (
+              <>
+                <line x1={(frame.a[0] + frame.b[0]) / 2} y1={frame.a[1]} x2={(frame.a[0] + frame.b[0]) / 2} y2={frame.a[1] - 18} />
+                <circle className="art-handle rotate" data-handle="rotate" data-testid="artwork-handle-rotate" cx={(frame.a[0] + frame.b[0]) / 2} cy={frame.a[1] - 18} r={5} />
+                {(['nw', 'ne', 'sw', 'se'] as const).map((h) => (
+                  <rect key={h} className={`art-handle ${h}`} data-handle={h} data-testid={`artwork-handle-${h}`} x={(h.includes('w') ? frame.a[0] : frame.b[0]) - 4.5} y={(h.includes('n') ? frame.a[1] : frame.b[1]) - 4.5} width={9} height={9} />
+                ))}
+              </>
+            )}
+            <text className="art-size" x={(frame.a[0] + frame.b[0]) / 2} y={frame.b[1] + 16} textAnchor="middle" data-testid="artwork-size">
+              {fmt(liveBox.max[0] - liveBox.min[0])} × {fmt(liveBox.max[1] - liveBox.min[1])} mm
+            </text>
+          </g>
+        )}
+        {drag?.kind === 'rotate' && v && (
+          <text className="art-size" x={toPx(drag.c)[0]} y={toPx(drag.c)[1]} textAnchor="middle">{fmt(drag.deg, 1)}°</text>
+        )}
+      </svg>
+
+      <div className="art-bar" role="toolbar" aria-label="2D artwork view">
+        <span className="art-title" title="Artwork as the cookie reads; heights are measured from the stamp's working face">{stamp.name}</span>
+        <button type="button" className="icon-btn" title="Fit the artwork in the view (F)" aria-label="Fit artwork" data-testid="artwork-fit" onClick={fit}><Maximize size={14} /></button>
+        {v && <span className="art-zoom" data-testid="artwork-zoom">{fmt(v.s, 1)} px/mm · grid {step} mm</span>}
+      </div>
+
+      {!d && (
+        <div className="art-banner">
+          <span>This artwork is still one block.</span>
+          <button type="button" className="btn btn-primary" disabled={locked} data-testid="artwork-make-pieces"
+            onClick={() => {
+              const r = makePiecesEditable(docStore.project.nodes[stamp.id] as StampNode);
+              if (!r.ok) toast(r.message, 'error');
+            }}>
+            Edit pieces separately
+          </button>
+        </div>
+      )}
+
+      {d && frame && first && !preview && (
+        <div className="art-context" role="toolbar" aria-label="Selected pieces" data-testid="artwork-context"
+          style={{ left: Math.min(Math.max(8, (frame.a[0] + frame.b[0]) / 2 - 150), Math.max(8, size[0] - 308)), top: frame.a[1] - 74 > 40 ? frame.a[1] - 74 : Math.min(size[1] - 44, frame.b[1] + 26) }}>
+          <NumberField label="Raised height" value={heightOf!.get(first.treatmentId) ?? 0} min={0.1} step={0.1} disabled={locked} testId="artwork-height" onCommit={(h) => void setPiecesHeight(stamp.id, picked, h)} />
+          <button type="button" className="icon-btn" disabled={locked} title="Duplicate (Ctrl+D)" aria-label="Duplicate" data-testid="artwork-duplicate" onClick={() => copyPieces(stamp.id, picked)}><Copy size={15} /></button>
+          {anyHoles && <button type="button" className="icon-btn" disabled={locked} title="Fill its holes (make it solid)" aria-label="Make solid" data-testid="artwork-solid" onClick={() => solidPieces(stamp.id, picked)}><CircleDot size={15} /></button>}
+          <button type="button" className="icon-btn" disabled={locked} title={allHidden ? 'Build these pieces again' : 'Leave these pieces out of the stamp (kept in the design)'} aria-label={allHidden ? 'Build pieces' : 'Leave pieces out'} data-testid="artwork-hide" onClick={() => setPiecesHidden(stamp.id, picked, !allHidden)}>
+            {allHidden ? <EyeOff size={15} /> : <Eye size={15} />}
+          </button>
+          <button type="button" className="icon-btn danger" disabled={locked} title="Delete (Del)" aria-label="Delete" data-testid="artwork-delete" onClick={() => removePieces(stamp.id, picked)}><Trash2 size={15} /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Piece({ e, i, path, on }: { e: DesignEntity; i: number; path: string; on: boolean }) {
+  return (
+    <path
+      d={path}
+      data-piece={e.id}
+      data-testid={`artwork-piece-${i}`}
+      className={`art-piece${on ? ' on' : ''}${e.excluded ? ' off' : ''}${e.kind === 'stroke' ? ' line' : ''}`}
+      style={e.kind === 'stroke' ? { strokeWidth: e.widthMm } : undefined}
+    >
+      <title>{e.name ?? `Piece ${i + 1}`}</title>
+    </path>
+  );
+}

@@ -9,6 +9,7 @@ import { PartTools } from './PartTools';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 import { Section } from './Section';
+import { ArtworkSelection } from './ArtworkSelection';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -123,6 +124,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         <button type="button" role="radio" aria-checked={n.role === 'hole'} className={n.role === 'hole' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'hole'))}>Hole</button>
       </div>
 
+      {n.kind === 'stamp' && <ArtworkSelection />}
       {result?.error && !result.issues?.length && <div className="alert alert-error">{result.error}</div>}
       <Issues result={result} />
       {!locked && (n.kind === 'stamp' || n.kind === 'cutter') && <PartTools key={n.id} node={n} />}

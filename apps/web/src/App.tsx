@@ -6,7 +6,9 @@ import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
 import { SceneTree } from './ui/SceneTree';
 import { Inspector } from './ui/Inspector';
-import { ViewportPanel } from './ui/ViewportPanel';
+import { Divider, Workspace } from './ui/Workspace';
+import { setPrefs, useWorkspace } from './state/workspace';
+import { useTheme } from './ui/theme';
 import { StatusBar } from './ui/StatusBar';
 import { HelpDialog, RecoveryDialog, Toasts } from './ui/Overlays';
 import { useShortcuts } from './ui/shortcuts';
@@ -21,6 +23,11 @@ import * as P from './printing/printing';
 
 export function App() {
   useShortcuts();
+  useTheme();
+  const leftOpen = useWorkspace((s) => s.leftOpen);
+  const rightOpen = useWorkspace((s) => s.rightOpen);
+  const leftWidth = useWorkspace((s) => s.leftWidth);
+  const rightWidth = useWorkspace((s) => s.rightWidth);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,19 +84,28 @@ export function App() {
   }, []);
 
   return (
-    <div className="app">
+    <div
+      className={`app${leftOpen ? '' : ' left-closed'}${rightOpen ? '' : ' right-closed'}`}
+      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px` } as React.CSSProperties}
+    >
       <Toolbar />
-      <aside className="sidebar sidebar-left">
-        <Library />
-        <SceneTree />
-      </aside>
+      <ToolRail />
+      {leftOpen && (
+        <aside className="sidebar sidebar-left">
+          <Library />
+          <SceneTree />
+          <Divider className="edge-right" label="Resize the left panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - 44 })} />
+        </aside>
+      )}
       <main className="center">
-        <ViewportPanel />
-        <ToolRail />
+        <Workspace />
       </main>
-      <aside className="sidebar sidebar-right">
-        <Inspector />
-      </aside>
+      {rightOpen && (
+        <aside className="sidebar sidebar-right">
+          <Divider className="edge-left" label="Resize the properties panel" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: window.innerWidth - x })} />
+          <Inspector />
+        </aside>
+      )}
       <StatusBar />
       <Toasts />
       <HelpDialog />

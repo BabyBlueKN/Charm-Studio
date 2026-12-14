@@ -5,6 +5,8 @@ import { defineConfig, devices } from '@playwright/test';
 // Edge, Firefox and WebKit: `PW_BROWSERS=all npx playwright test` (Firefox and WebKit need
 // `npx playwright install firefox webkit` once). PW_CHANNEL overrides the default channel.
 const all = process.env.PW_BROWSERS === 'all';
+// CHARM_DEV_PORT: the dev server of this worktree (default 5173), so two worktrees can test at once.
+const devUrl = `http://localhost:${Number(process.env.CHARM_DEV_PORT) || 5173}`;
 const common = { viewport: { width: 1600, height: 900 } };
 
 export default defineConfig({
@@ -15,7 +17,7 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: devUrl,
     acceptDownloads: true,
   },
   projects: [
@@ -30,7 +32,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run dev',
-    url: 'http://localhost:5173',
+    url: devUrl,
     reuseExistingServer: true,
     timeout: 120_000,
   },

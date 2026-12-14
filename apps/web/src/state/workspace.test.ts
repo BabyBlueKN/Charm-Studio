@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { commands, createProject, DocumentStore, designFromOutlines, type StampNode } from '@charm-studio/document';
+import { workspaceDefaults } from '@charm-studio/defaults';
+import { activeStamp, livePieces, parsePrefs, resolveTheme, selectPieces, useWorkspace } from './workspace';
+
+const square = (x0: number, y0: number, x1: number, y1: number) => ({ outer: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] as [number, number][], holes: [] });
+const art = () => ({ detail: [square(0, 0, 4, 4), square(6, 0, 9, 3), square(0, 6, 2, 8)], silhouette: [square(-10, -10, 20, 20)], source: null });
+
+describe('workspace preferences', () => {
+  it('falls back to defaults for missing or broken storage', () => {
+    for (const raw of [null, '', '{', '[]', '"x"']) {
+      expect(parsePrefs(raw)).toEqual({ view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: workspaceDefaults.leftWidthPx, rightWidth: workspaceDefaults.rightWidthPx, split: workspaceDefaults.split });
+    }
+  });
+
+  it('keeps valid values and clamps sizes', () => {
+    const p = parsePrefs(JSON.stringify({ view: 'split', theme: 'dark', leftOpen: false, leftWidth: 5, rightWidth: 9999, split: 0.9, extra: 1 }));
+    expect(p).toMatchObject({ view: 'split', theme: 'dark', leftOpen: false, rightOpen: true });
+    expect(p.leftWidth).toBe(workspaceDefaults.panelWidthRangePx[0]);
+    expect(p.rightWidth).toBe(workspaceDefaults.panelWidthRangePx[1]);
+    expect(p.split).toBe(workspaceDefaults.splitRange[1]);
+    expect(parsePrefs(JSON.stringify({ view: 'sideways', theme: 'neon', split: 'half' })).view).toBe('3d');
+  });
+
+  it('resolves the system theme', () => {
+    expect(resolveTheme('system', true)).toBe('dark');
+    expect(resolveTheme('system', false)).toBe('light');
+    expect(resolveTheme('light', true)).toBe('light');
+  });
+});
+
+describe('active stamp', () => {
+  it('is the selected stamp, the stamp of a selected cutter, or the only stamp', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    expect(activeStamp(s.project, [])?.id).toBe(a.stampId);
+    const b = commands.addCookieSet(s, { name: 'B', artwork: art() });
+    // Two stamps and nothing selected: not decided for the user.
+    expect(activeStamp(s.project, [])).toBeNull();
+    expect(activeStamp(s.project, [a.handleId!])).toBeNull();
+    expect(activeStamp(s.project, [b.stampId])?.id).toBe(b.stampId);
+    expect(activeStamp(s.project, [a.cutterId!])?.id).toBe(a.stampId);
+  });
+});
+
+describe('piece selection', () => {
+  function stampWithDesign(): StampNode {
+    const s = new DocumentStore(createProject());
+    const { stampId } = commands.addCookieSet(s, { name: 'A', artwork: art(), cutter: false, handle: false });
+    const n = s.project.nodes[stampId] as StampNode;
+    const design = designFromOutlines(n.artwork.detail, { heightMm: 3, draftDeg: 5, crownMm: 0.5, silhouette: n.artwork.silhouette });
+    // Pieces 0 and 1 form a group.
+    design.entities[0]!.groupId = 'g1';
+    design.entities[1]!.groupId = 'g1';
+    return { ...n, artwork: { ...n.artwork, design } };
+  }
+
+  it('selects whole groups, toggles with add, and drops pieces that no longer exist', () => {
+    const n = stampWithDesign();
+    const [e0, e1, e2] = n.artwork.design!.entities.map((e) => e.id) as [string, string, string];
+    selectPieces(n, [e0]);
+    expect(livePieces(n, useWorkspace.getState().pieceSel)).toEqual([e0, e1]);
+    selectPieces(n, [e2], true);
+    expect(livePieces(n, useWorkspace.getState().pieceSel)).toEqual([e0, e1, e2]);
+    selectPieces(n, [e1], true);
+    expect(livePieces(n, useWorkspace.getState().pieceSel)).toEqual([e2]);
+    const without = { ...n, artwork: { ...n.artwork, design: { ...n.artwork.design!, entities: n.artwork.design!.entities.filter((e) => e.id !== e2) } } };
+    expect(livePieces(without, useWorkspace.getState().pieceSel)).toEqual([]);
+    // A selection made on one stamp never applies to another.
+    expect(livePieces({ ...n, id: 'other' }, useWorkspace.getState().pieceSel)).toEqual([]);
+  });
+});
