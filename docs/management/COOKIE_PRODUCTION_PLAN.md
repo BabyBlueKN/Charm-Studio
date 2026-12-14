@@ -46,4 +46,4 @@ Status words: **Implemented** (code on main) · **Tested** (automated tests) · 
 ## Owner inputs needed
 
 - Approve the PR #9 foundation recommendation above (blocks P1).
-- Add the jumpsuit image (and any other benchmark art) to `fixtures/artwork/` or say where it is (blocks item 13).
+- ~~Add the jumpsuit image to `fixtures/artwork/`~~ done 2026-12-14: `jumpsuit.jpg` and `goat.png` supplied by the owner (item 13 unblocked).

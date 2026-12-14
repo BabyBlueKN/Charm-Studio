@@ -20,8 +20,10 @@
 1. Merge #21, #22, #23; then convert CX-07 footprint skips into assertions.
 2. Port the PR #9 kernel relief preview onto `CookieDesign` (Claude now, or Codex account 1 after 13:05).
 3. Performance: teddy stamp build ~10 s and export 6–9 s vs 5 s targets; profile and optimise.
-4. Object panel and selection UI on the design model; jumpsuit acceptance test (owner to supply the image).
+4. Object panel and selection UI on the design model; jumpsuit acceptance test (image now at `fixtures/artwork/jumpsuit.jpg`).
+
+Owner decision 2026-12-14: use `fixtures/artwork/jumpsuit.jpg` and `fixtures/artwork/goat.png` for image testing from now on, not the teddy bear. Existing teddy tests were not rewritten. `goat.png` is a PNG conversion of the WebP copy the chat kept of the owner's upload (transparent background, 1200×1310), not the owner's original file.
 
 ## Open questions for the owner
 
-Jumpsuit image for `fixtures/artwork/`.
+None.
