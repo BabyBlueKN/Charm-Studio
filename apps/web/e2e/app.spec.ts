@@ -198,11 +198,59 @@ test('save then open round-trips the project', async ({ page }) => {
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Delete');
   await expect.poll(() => rootCount(page)).toBe(0);
+  page.once('dialog', (dialog) => dialog.accept());
   await page.getByTestId('open-input').setInputFiles({ name: 'roundtrip.wcad', mimeType: 'application/json', buffer: await readFile(path) });
   await expect.poll(() => rootCount(page)).toBe(2);
   await page.getByTestId('tree-Box').click();
   await idle(page);
   await expect(page.getByTestId('measured-size')).toHaveText('42 × 20 × 20 mm');
+});
+
+test('cancelling Open keeps unsaved changes and Undo, accepting replaces the design', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await setField(page, 'param-width', '42');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save').click()]);
+  const file = { name: 'box.wcad', mimeType: 'application/json', buffer: await readFile(await download.path()) };
+  await page.getByTestId('add-sphere').click();
+  const open = page.getByTestId('open-input');
+  const prompt = page.waitForEvent('dialog').then(async (dialog) => {
+    await dialog.dismiss();
+    return dialog.message();
+  });
+  await open.setInputFiles(file);
+  expect(await prompt).toMatch(/Discard unsaved changes.*open/);
+  await expect(page.getByTestId('tree-Sphere')).toBeVisible();
+  await expect.poll(() => rootCount(page)).toBe(2);
+  await expect(page.locator('.dirty-dot')).toHaveCount(1);
+  await page.getByTestId('undo').click();
+  await expect.poll(() => rootCount(page)).toBe(1);
+  await page.getByTestId('redo').click();
+  await expect.poll(() => rootCount(page)).toBe(2);
+  page.once('dialog', (dialog) => dialog.accept());
+  await open.setInputFiles(file);
+  await expect.poll(() => rootCount(page)).toBe(1);
+  await expect(page.getByTestId('undo')).toBeDisabled();
+  await expect(page.locator('.dirty-dot')).toHaveCount(0);
+});
+
+test('reloaded autosave remains unsaved and New clears the timestamp only after confirmation', async ({ page }) => {
+  await page.getByTestId('add-box').click();
+  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  await page.reload();
+  await kernelReady(page);
+  await expect(page.getByTestId('tree-Box')).toBeVisible();
+  await expect(page.locator('.dirty-dot')).toHaveCount(1);
+  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  const start = page.getByTitle('New project', { exact: true });
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await start.click();
+  await expect(page.getByTestId('tree-Box')).toBeVisible();
+  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await start.click();
+  await expect.poll(() => rootCount(page)).toBe(0);
+  await expect(page.getByText('Not yet autosaved')).toBeVisible();
+  await expect(page.locator('.dirty-dot')).toHaveCount(0);
 });
 
 test('reload reopens the autosave; an unclean exit offers recovery', async ({ page }) => {
@@ -232,6 +280,7 @@ test('reload reopens the autosave; an unclean exit offers recovery', async ({ pa
   await kernelReady(page);
   await page.getByTestId('recover').click();
   await expect.poll(() => rootCount(page)).toBe(1);
+  await expect(page.locator('.dirty-dot')).toHaveCount(1);
   await page.getByTestId('tree-Box').click();
   await idle(page);
   await expect(page.getByTestId('measured-size')).toHaveText('34 × 20 × 20 mm');
@@ -326,6 +375,7 @@ test('a save that finishes after another design was opened never links that desi
     const w = window as unknown as { __charmStudio: { docStore: { project: unknown } } };
     return JSON.stringify({ format: 'web-cad-project', schemaVersion: 1, project: { ...(w.__charmStudio.docStore.project as object), name: 'Opened copy' } });
   });
+  page.once('dialog', (dialog) => dialog.accept());
   await page.getByTestId('open-input').setInputFiles({ name: 'copy.wcad', mimeType: 'application/json', buffer: Buffer.from(copy) });
   await expect(page.getByLabel('Project name')).toHaveValue('Opened copy');
   await releaseClose(page);
@@ -466,7 +516,9 @@ test('after opening an empty project, a reload does not bring back the previous 
     const w = window as unknown as { __charmStudio: { docStore: { project: Record<string, unknown> } } };
     return JSON.stringify({ format: 'web-cad-project', schemaVersion: 1, project: { ...w.__charmStudio.docStore.project, name: 'Empty', nodes: {}, rootIds: [] } });
   });
+  page.once('dialog', (dialog) => dialog.accept());
   await page.getByTestId('open-input').setInputFiles({ name: 'empty.wcad', mimeType: 'application/json', buffer: Buffer.from(empty) });
+  await expect(page.getByText('Not yet autosaved')).toBeVisible();
   await expect.poll(() => rootCount(page)).toBe(0);
   await page.waitForTimeout(300);
   // No clean shutdown: whatever autosave this tab holds is what the reload reopens.
