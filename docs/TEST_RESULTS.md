@@ -1148,3 +1148,12 @@ Windows, Node v26.15.0, Vitest 5.1.2, base 125012a. Ran the jumpsuit test alone 
 - Goat import (Chrome): trace 8.2 s, 5 regions, Add enabled. Pieces e2e on the goat: pass in 1.5 min (each edit rebuilds the set); fill-holes e2e pass.
 - CX-09 centrelines on the 25 jumpsuit regions (Node, maxWidth 1.5 mm): 22 converted within 0.05 mm; region 23 (inner line art, 10 holes) falls back at 0.1128 mm after 16.65 s; outline converts in 4.69 s; total 22.5 s. Returned as CX-09 revision 1.
 
+
+## 2026-12-14 — CX-09 revision 2, thickened jumpsuit
+
+Windows, Node 26.15.0, Vitest 5.1.2. Self-check on c6d7bce plus working changes. `vitest run centreline-jumpsuit --reporter verbose` passed both cases. Timings cover centreline conversion only, excluding trace, thickening and document setup.
+
+- Traced the decoded PNG at 59.1107 mm, thickened at 0.5 mm minimum feature and 0.6 mm gap, then used addCookieSet and designFromOutlines. With a 1.5 mm width cap, region 23 (664 outer points) originally produced one stroke union plus retained fill that left two detached fragments. The component check returned Infinity before recording any trim locations.
+- After retry, region 23 gave 46 paths in 528 ms, sampled maximum deviation 0.02972 mm, one rebuilt component and all 10 holes. About 59% of the source area remains as patches. 21/25 regions converted in 1,057 ms total. Indices 2, 3, 12 and 14 remained unchanged. A concurrent run during the full suite took 1,034 ms for region 23.
+- Region 8 is a single closed pocket path through (0, 1.592) mm. Removing the forward span between projections of (-5, 2.6) and (5, 2.6) mm cleared the bottom centre. Raw region 23 retained 43 paths and 0.03918 mm deviation in 360 ms, all raw regions in 809 ms.
+- Typecheck and lint passed. Default `npm test` timed out in the kernel cutter gap sweep (540/541 passed). `npm test -- --maxWorkers=3` passed 541/541 in 56 files, 137.11 s. e2e NOT RUN, lead to run.

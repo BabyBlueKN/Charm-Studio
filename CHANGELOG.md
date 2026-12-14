@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Recover editable lines after thickening (CX-09 revision 2)
+
+When retained artwork leaves detached fragments around joined strokes, centreline extraction now retries with shorter strokes and preserves difficult joins as original artwork. The rebuilt shape must still pass the component, hole and boundary checks.
+
 ## 2026-12-14 — Editable centrelines for traced artwork (CX-09)
 
 The contours package can recover round strokes from thin filled artwork, split them at junctions and keep broad areas as regions. It checks the widened result before accepting conversion. Spatial indexing speeds up complex drawings, and small patches of original artwork preserve difficult joins while keeping nearby seams editable. Editor integration is pending.
