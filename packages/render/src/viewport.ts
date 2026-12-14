@@ -8,6 +8,8 @@ import { createPlates, createWorkplaneGrid, type PlateLayout } from './plate';
 import { FINISHES, type MaterialFinish } from './materials';
 import { ProgressiveRenderer, type PhotorealSettings } from './photoreal';
 import { buildCookie } from './cookieMesh';
+import { defaultDetail, type DetailFlags, type DetailKey } from './detail';
+import { dimensionLines } from './dimensions';
 
 // BVH-accelerated picking for large meshes.
 (THREE.BufferGeometry.prototype as unknown as { computeBoundsTree: typeof computeBoundsTree }).computeBoundsTree = computeBoundsTree;
@@ -98,6 +100,31 @@ interface Entry {
 
 const EDGE_COLOR = new THREE.Color('#1d2330');
 const SELECT_COLOR = new THREE.Color('#ffb020');
+const OVERLAY_COLOR = '#33415c';
+const AXIS_COLORS = ['#e5484d', '#30a46c', '#2f6fed'] as const;
+const AXIS_NAMES = ['x', 'y', 'z'] as const;
+/** Model length of the origin axis arrows before scaling, mm. */
+const AXIS_ARROW_MM = 30;
+/** The arrows keep a constant size on screen: their length is this fraction of the camera distance. */
+const AXIS_ARROW_VIEW_FRACTION = 0.1;
+
+/** Default label text for overlay lengths: mm with up to two decimals. */
+const formatMm = (mm: number): string => `${Number(mm.toFixed(2))} mm`;
+
+/** An HTML label pinned to a world point; shown while its detail switch is on. */
+interface OverlayLabel {
+  el: HTMLDivElement;
+  at: THREE.Vector3;
+  key: DetailKey;
+}
+
+/** A line or marker overlay drawn over the model (never hidden behind it). */
+function overlayMaterial<T extends THREE.Material>(m: T): T {
+  m.depthTest = false;
+  m.depthWrite = false;
+  m.transparent = true;
+  return m;
+}
 
 /**
  * Three.js viewport. Renders on demand (idle = no GPU work), owns camera controls, selection
@@ -134,6 +161,14 @@ export class Viewport {
   private bounds = new THREE.Box3();
   private readonly cookies = new THREE.Group();
   private cookieKeys = new Map<string, THREE.Group>();
+  /** Detail level: which overlays are drawn (a view preference only). */
+  private detail: DetailFlags = defaultDetail();
+  private readonly overlays = new THREE.Group();
+  private readonly labelLayer: HTMLDivElement;
+  private labels: OverlayLabel[] = [];
+  private dimensionLinesObj: THREE.Object3D | null = null;
+  private measureObj: THREE.Object3D | null = null;
+  private axisArrows: THREE.Group | null = null;
 
   onPick: (hit: PickHit | null, ev: PointerEvent) => void = () => {};
   onBoxSelect: (ids: string[], additive: boolean) => void = () => {};
@@ -154,6 +189,10 @@ export class Viewport {
     this.renderer.domElement.className = 'viewport-canvas';
     this.renderer.domElement.tabIndex = 0;
     container.appendChild(this.renderer.domElement);
+    this.labelLayer = document.createElement('div');
+    this.labelLayer.className = 'viewport-labels';
+    this.labelLayer.setAttribute('aria-hidden', 'true');
+    container.appendChild(this.labelLayer);
 
     this.scene.background = new THREE.Color('#e9edf3');
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 20000);
@@ -179,6 +218,9 @@ export class Viewport {
 
     this.plate = createPlates({ width: 256, depth: 256, pitch: 256, names: ['Plate 1'], excluded: [], reach: null, active: 0 });
     this.scene.add(this.plate);
+    this.overlays.name = 'overlays';
+    this.scene.add(this.overlays);
+    this.buildAxisArrows();
     this.applyLighting();
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
@@ -228,7 +270,9 @@ export class Viewport {
         }
       } else if (this.needsRender) {
         this.needsRender = false;
+        this.scaleAxisArrows();
         this.renderer.render(this.scene, this.camera);
+        this.updateLabels();
         record();
         this.adaptPixelRatio();
       } else {
@@ -283,6 +327,7 @@ export class Viewport {
     this.reducedRatio = false;
     this.applyLighting();
     for (const e of this.entries.values()) this.styleEntry(e);
+    this.updateLabels();
     this.applyPixelRatio();
   }
 
@@ -325,6 +370,8 @@ export class Viewport {
     const grid = this.workplaneGrid?.visible ?? false;
     const helper = this.gizmo.getHelper();
     const helperVisible = helper.visible;
+    // Overlays (dimensions, arrows) are view aids, never part of the image.
+    this.overlays.visible = false;
     this.plate.visible = !ground && plateVisible;
     if (this.workplaneGrid) this.workplaneGrid.visible = false;
     helper.visible = false;
@@ -349,6 +396,7 @@ export class Viewport {
     }
     helper.visible = helperVisible;
     this.plate.visible = plateVisible;
+    this.overlays.visible = true;
     if (this.workplaneGrid) this.workplaneGrid.visible = grid;
   }
 
@@ -373,7 +421,7 @@ export class Viewport {
     this.plate.visible = visible;
     this.plate.traverse((o) => (o.receiveShadow = true));
     this.scene.add(this.plate);
-    this.requestRender();
+    this.applyDetail();
   }
 
   setWorkplane(wp: { origin: Vec3; normal: Vec3; xDir: Vec3 } | null): void {
@@ -387,7 +435,170 @@ export class Viewport {
       this.workplaneGrid = createWorkplaneGrid(wp);
       this.scene.add(this.workplaneGrid);
     }
+    this.applyDetail();
+  }
+
+  // ---------------------------------------------------------------- detail level and overlays
+
+  /** Which overlays to draw. Only the view changes; the model and exports never do. */
+  setDetail(flags: DetailFlags): void {
+    this.detail = { ...flags };
+    this.applyDetail();
+  }
+
+  get detailFlags(): DetailFlags {
+    return { ...this.detail };
+  }
+
+  private shown(key: DetailKey): boolean {
+    // Dimensions describe committed geometry: hide them while a drag moves the objects.
+    return this.detail[key] && !(key === 'dimensions' && this.gizmoStart);
+  }
+
+  /** Overlay visibility only (cheap; used around drags). */
+  private refreshOverlays(): void {
+    this.overlays.traverse((o) => {
+      const key = o.userData.detail as DetailKey | undefined;
+      if (key) o.visible = this.shown(key);
+    });
     this.requestRender();
+  }
+
+  private applyDetail(): void {
+    const apply = (o: THREE.Object3D) => {
+      const key = o.userData.detail as DetailKey | undefined;
+      if (key) o.visible = this.shown(key);
+    };
+    this.plate.traverse(apply);
+    this.workplaneGrid?.traverse(apply);
+    this.overlays.traverse(apply);
+    for (const e of this.entries.values()) e.edges.visible = this.renderMode !== 'photoreal' && this.detail.edges;
+    this.syncGizmo();
+    this.requestRender();
+  }
+
+  private addLabel(key: DetailKey, text: string, at: Vec3, className: string, testId: string): void {
+    const el = document.createElement('div');
+    el.className = `vp-label ${className}`;
+    el.textContent = text;
+    el.dataset.testid = testId;
+    el.hidden = true;
+    this.labelLayer.appendChild(el);
+    this.labels.push({ el, at: new THREE.Vector3(...at), key });
+  }
+
+  private removeLabels(key: DetailKey): void {
+    for (const l of this.labels) if (l.key === key) l.el.remove();
+    this.labels = this.labels.filter((l) => l.key !== key);
+  }
+
+  /** Place the HTML labels over their world points after a render. */
+  private updateLabels(): void {
+    const show = this.renderMode !== 'photoreal';
+    this.labelLayer.hidden = !show;
+    if (!show) return;
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    const v = new THREE.Vector3();
+    for (const l of this.labels) {
+      if (!this.shown(l.key)) {
+        l.el.hidden = true;
+        continue;
+      }
+      v.copy(l.at);
+      if (l.key === 'axes' && this.axisArrows) v.multiplyScalar(this.axisArrows.scale.x);
+      v.project(this.camera);
+      const off = v.z < -1 || v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1;
+      l.el.hidden = off;
+      if (!off) l.el.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -50%)`;
+    }
+  }
+
+  private buildAxisArrows(): void {
+    const g = new THREE.Group();
+    g.userData.detail = 'axes';
+    const dirs: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    dirs.forEach((d, i) => {
+      const arrow = new THREE.ArrowHelper(new THREE.Vector3(...d), new THREE.Vector3(0, 0, 0.05), AXIS_ARROW_MM, AXIS_COLORS[i], 5, 2.5);
+      arrow.traverse((o) => {
+        o.renderOrder = 10;
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (m) overlayMaterial(m);
+      });
+      g.add(arrow);
+      const tip = AXIS_ARROW_MM + 5;
+      this.addLabel('axes', AXIS_NAMES[i]!.toUpperCase(), [d[0] * tip, d[1] * tip, d[2] * tip], `vp-label-axis vp-axis-${AXIS_NAMES[i]}`, `axis-label-${AXIS_NAMES[i]}`);
+    });
+    this.axisArrows = g;
+    this.overlays.add(g);
+  }
+
+  private scaleAxisArrows(): void {
+    if (!this.axisArrows) return;
+    const s = (this.camera.position.length() * AXIS_ARROW_VIEW_FRACTION) / AXIS_ARROW_MM;
+    this.axisArrows.scale.setScalar(Math.max(1e-3, s));
+  }
+
+  /**
+   * Dimension lines for a world box (the selection's exact bounds), or none. `format` turns a
+   * length in mm into label text, so labels match the rest of the app.
+   */
+  setDimensions(box: { min: Vec3; max: Vec3 } | null, format: (mm: number) => string = formatMm): void {
+    if (this.dimensionLinesObj) {
+      this.overlays.remove(this.dimensionLinesObj);
+      disposeObject(this.dimensionLinesObj);
+      this.dimensionLinesObj = null;
+    }
+    this.removeLabels('dimensions');
+    if (box) {
+      const d = dimensionLines(box);
+      if (d.segments.length) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(d.segments, 3));
+        const obj = new THREE.LineSegments(geo, overlayMaterial(new THREE.LineBasicMaterial({ color: OVERLAY_COLOR })));
+        obj.renderOrder = 10;
+        obj.userData.detail = 'dimensions';
+        this.dimensionLinesObj = obj;
+        this.overlays.add(obj);
+      }
+      for (const l of d.labels) {
+        const axis = AXIS_NAMES[l.axis];
+        this.addLabel('dimensions', format(l.value), l.at, `vp-label-dim vp-axis-${axis}`, `dimension-${axis}`);
+      }
+    }
+    this.applyDetail();
+  }
+
+  /** The Measure tool's picked points: markers, the line between them and its length. */
+  setMeasure(a: Vec3 | null, b: Vec3 | null, format: (mm: number) => string = formatMm): void {
+    if (this.measureObj) {
+      this.overlays.remove(this.measureObj);
+      disposeObject(this.measureObj);
+      this.measureObj = null;
+    }
+    this.removeLabels('measurements');
+    const pts = [a, b].filter((p): p is Vec3 => !!p);
+    if (pts.length) {
+      const g = new THREE.Group();
+      g.userData.detail = 'measurements';
+      const markers = new THREE.BufferGeometry();
+      markers.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts.flat()), 3));
+      const dots = new THREE.Points(markers, overlayMaterial(new THREE.PointsMaterial({ color: '#2f6fed', size: 8, sizeAttenuation: false })));
+      dots.renderOrder = 11;
+      g.add(dots);
+      if (a && b) {
+        const seg = new THREE.BufferGeometry();
+        seg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...a, ...b]), 3));
+        const line = new THREE.LineSegments(seg, overlayMaterial(new THREE.LineBasicMaterial({ color: '#2f6fed' })));
+        line.renderOrder = 11;
+        g.add(line);
+        const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        this.addLabel('measurements', format(dist), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], 'vp-label-measure', 'measure-label');
+      }
+      this.measureObj = g;
+      this.overlays.add(g);
+    }
+    this.applyDetail();
   }
 
   // ---------------------------------------------------------------- scene sync
@@ -550,7 +761,7 @@ export class Viewport {
       if (photo) (m as unknown as THREE.MeshPhysicalMaterial).sheenColor?.set(item.color);
     }
     e.mesh.castShadow = item.role !== 'hole';
-    e.edges.visible = !photo;
+    e.edges.visible = !photo && this.detail.edges;
     // A clean image in photorealistic mode: only errors are tinted (the gizmo shows the selection).
     m.emissive.set(item.error ? '#7a0000' : item.selected && !photo ? '#4a3200' : '#000000');
     lm.color.copy(item.selected ? SELECT_COLOR : EDGE_COLOR);
@@ -592,7 +803,8 @@ export class Viewport {
 
   private syncGizmo(): void {
     if (this.gizmoStart) return; // never move the pivot mid-drag
-    if (this.gizmoTargets.length === 0 || !this.gizmoPivotMatrix || !this.gizmoTargets.every((id) => this.entries.has(id))) {
+    // Hidden handles (detail level) also cannot be dragged: the gizmo is detached.
+    if (!this.detail.handles || this.gizmoTargets.length === 0 || !this.gizmoPivotMatrix || !this.gizmoTargets.every((id) => this.entries.has(id))) {
       this.gizmo.detach();
     } else {
       const m = new THREE.Matrix4().fromArray(this.gizmoPivotMatrix);
@@ -612,6 +824,7 @@ export class Viewport {
       if (e) objects.set(id, e.group.matrix.clone());
     }
     this.gizmoStart = { pivot: this.pivot.matrixWorld.clone(), objects };
+    this.refreshOverlays();
     this.onGizmoStart();
   }
 
@@ -637,6 +850,8 @@ export class Viewport {
     const result: GizmoResult = { delta: delta.toArray(), scale: [s.x, s.y, s.z], mode: this.gizmoMode };
     this.gizmoStart = null;
     this.pivot.scale.set(1, 1, 1);
+    // Not applyDetail: re-syncing the gizmo here would jump it back before the edit commits.
+    this.refreshOverlays();
     this.onGizmoEnd(result);
   }
 
@@ -810,6 +1025,8 @@ export class Viewport {
     this.gizmo.dispose();
     this.controls.dispose();
     disposeObject(this.plate);
+    disposeObject(this.overlays);
+    this.labelLayer.remove();
     this.photo.dispose();
     this.envMap.dispose();
     this.renderer.dispose();

@@ -29,6 +29,7 @@ import {
   Sun,
   AlignCenter,
   Cookie,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type { RenderMode } from '@charm-studio/render';
 
@@ -112,6 +113,7 @@ export function Toolbar() {
   const redoLabel = useApp((s) => s.redoLabel);
   const has = useApp((s) => s.selection.length > 0);
   const renderMode = useApp((s) => s.renderMode);
+  const detailOpen = useApp((s) => s.detailOpen);
   const projectName = useApp((s) => s.project.name);
   const dirty = useApp((s) => s.dirty);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -202,6 +204,7 @@ export function Toolbar() {
             </>
           )}
         </Menu>
+        <Btn title="Detail level: what the view shows (dimensions, grid, arrows…)" onClick={() => useApp.setState((s) => ({ detailOpen: !s.detailOpen }))} testId="detail-level" active={detailOpen}><SlidersHorizontal size={17} /></Btn>
         <Btn title="Printer, filaments and plates" onClick={() => usePrinting.setState({ dialog: 'printer' })} testId="open-printing" label="Printer"><Printer size={17} /></Btn>
         <Btn title="Help and keyboard shortcuts (?)" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard size={17} /></Btn>
         <Menu title="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu">
