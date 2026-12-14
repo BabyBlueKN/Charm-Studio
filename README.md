@@ -1,5 +1,7 @@
 # Charm Studio
 
+**Project coordination** — Start with [the leadership handover](docs/handover/PROJECT_HANDOVER.md), [team rules](AGENTS.md) and [review queue](docs/management/TASK_QUEUE.md). For new matched sets consult the [active manufacturing standard](reference/charm-cookie-cutter/CURRENT_STANDARD.md). P1 exports remain geometry-only pending verification. Hold printing.
+
 A local-first, browser-based CAD application for FDM 3D printing. Exact OpenCASCADE B-rep geometry
 runs in a Web Worker; the UI is React + Three.js. It includes Cookie Cutter Studio (stamps, cutters
 and handles from artwork), Text & Stamp Studio (fonts, Vietnamese text, backing shapes), parametric

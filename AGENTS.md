@@ -1,5 +1,11 @@
 # AGENTS.md — instructions for AI coding agents (Codex, Claude, others)
 
+## Leadership and engineering assignments
+
+The owner retains final authority. Claude leads planning, architecture, research, coordination, review and releases. Codex executes Claude-delegated or owner-authorized engineering work, including investigations, implementation, optimization, tests and requested independent evaluations. Flag risks and recommend improvements without overriding approved direction. This directive governs agent roles even where older briefs describe a single autonomous lead.
+
+Read the [handover](docs/handover/PROJECT_HANDOVER.md), [queue](docs/management/TASK_QUEUE.md) and [collaboration protocol](docs/development/AGENT_COLLABORATION.md). Claim an ID and isolate files before editing. Preserve concurrent work. Return the structured report and evidence for Claude review. Require independent review before significant integration. Rule 13 removes repeated owner permission for routine Git actions while retaining review, test and release gates. Keep secrets, local settings and unpublished owner data out of this public repository.
+
 Read this file fully before changing anything. It preserves the non-negotiable requirements of this project.
 Full spec: `docs/SPEC_ORIGINAL.md` (verbatim, never edit). Numbered requirements: `docs/REQUIREMENTS.md`.
 
@@ -62,4 +68,4 @@ Mandatory functionality implemented · automated tests pass · geometry validati
 
 ## Charm P1 workflow
 
-Consult docs/CHARM_TRACE.md for implemented scope. Schema 10 tags each part. Keep legacy saved geometry stable and preserve geometry-only export until native gates pass.
+Consult docs/CHARM_TRACE.md for implemented scope. Schema 10 introduced part tags. Check packages/document/src/project.ts for the current version. Keep legacy saved geometry stable and preserve geometry-only export until native gates pass.
