@@ -1,0 +1,15 @@
+{
+  "coupon": 28, "back": 4, "depth": 2.4, "bossD": 6, "bossH": 2.18,
+  "moat": 4.9, "pilot": 4.6, "tipGap": 0.3, "lead": 0.2,
+  "count": 4, "indices": [0,90,180,270], "turn": 45,
+  "inner": 8.25, "stem": 9.8, "projection": 1.9,
+  "halfAngle": 9, "entryExtra": 2, "clearance": 0.2,
+  "toe": 0.96, "throat": 0.92, "preload": 0.14,
+  "travel": 0.32, "detent": 0.1, "reverseRun": 0.3, "crestEnd": -1.85, "start": -5.4,
+  "hub": 7.35, "rim": 12.5, "slot": 0.7, "root": 10.5, "blend": 0.6,
+  "end": 2.45, "web": 3.6, "plate": 2.8, "relief": 0.44,
+  "height": 15, "hole": 4, "neck": 1.5, "shoulder": 3.5, "crown": 2.25,
+  "controls": [[4.75,1.05],[1.5,2.10]],
+  "slide": {"mouth":4.0, "depth":1.35, "side":0.12, "floor":0.2,
+            "taper":0.12, "endWall":1.25, "sole":1.2}
+}

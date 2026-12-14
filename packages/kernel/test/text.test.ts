@@ -1,7 +1,7 @@
 /** Phase 4: text stamps (Bút Lụa) with every backing shape, and extruded text, as exact solids. */
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { commands, createProject, defaultBackingSettings, defaultTextSpec, DocumentStore, type BackingSettings } from '@charm-studio/document';
+import { defaultCutterSettings, commands, createProject, defaultBackingSettings, defaultTextSpec, DocumentStore, type BackingSettings } from '@charm-studio/document';
 import { loadFont, textArtwork } from '@charm-studio/typography';
 import { Evaluator } from '../src/occt/evaluator';
 import { setupOCCT } from './helpers';
@@ -12,11 +12,11 @@ let gen = 0;
 async function evaluate(s: DocumentStore) {
   return new Evaluator().evaluate({ generation: ++gen, nodes: s.project.nodes, rootIds: s.project.rootIds, quality: 'performance', knownMeshKeys: [] });
 }
-function textStamp(content: string, backing: Partial<BackingSettings>) {
+function textStamp(content: string, backing: Partial<BackingSettings>, standard: 'R23.3-P1' | 'V6.1' = 'R23.3-P1') {
   const text = defaultTextSpec(content);
   const art = textArtwork(butLua, text);
   const s = new DocumentStore(createProject());
-  const ids = commands.addCookieSet(s, { name: content, artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { ...defaultBackingSettings(), ...backing } });
+  const ids = commands.addCookieSet(s, { standard, cutterSettings: defaultCutterSettings(), name: content, artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { ...defaultBackingSettings(), ...backing } });
   return { s, ids, art };
 }
 
@@ -30,6 +30,19 @@ describe('text stamps', () => {
     expect(stamp!.bounds!.max[2] - stamp!.bounds!.min[2]).toBeCloseTo(7, 6);
     expect(cutter!.bounds!.max[2] - cutter!.bounds!.min[2]).toBeCloseTo(17, 6);
     expect(handle!.error).toBeUndefined();
+  }, 300_000);
+
+  // V6.0 could not mount on script text (no room for Ø34 on the auto backing). V6.1 grows the
+  // backing for its mount, so the default new text set builds with its handle.
+  it('"Bánh quy" builds with the default V6.1 TwistLock on a backing grown for the mount', async () => {
+    for (const shape of ['auto', 'pill'] as const) {
+      const { s, ids } = textStamp('Bánh quy', { shape }, 'V6.1');
+      const r = await evaluate(s);
+      for (const x of r.results) expect(x.error, `${shape} ${x.id}`).toBeUndefined();
+      const st = r.results.find((x) => x.id === ids.stampId)!;
+      expect(st.info!.recessX, shape).toBeDefined();
+      expect(st.info!.minRemainingMm, shape).toBe(1.5);
+    }
   }, 300_000);
 
   // Regression (2026-12-11, owner report): "Kayden" and "Jayden" never finished (over a minute, then

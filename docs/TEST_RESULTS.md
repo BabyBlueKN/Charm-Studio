@@ -1,5 +1,78 @@
 # Test results
 
+## 2026-12-14 · V6.1 handle placement (balance point, horizontal lock)
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 467 of 468 tests. The one failure is the same Node 22 persistence test as on 2026-12-13, which is unrelated.
+- The cookie, text and printing browser tests passed: 10 of 10.
+
+**New and updated tests** in `packages/kernel/test/twistLock.test.ts`:
+- Lopsided deboss artwork (a 20 mm and a 4 mm square, 22 mm apart). The mount is cut at the hand-computed balance point x = 7808 / 416 = 18.769 mm, y = 0. The automatic backing grows there, and the Ø34 clear area fits.
+- Embossed lopsided artwork. The mount settles on the centroid of the grown stamp face (backing minus engravings) and fits.
+- A fitted circle backing grows around the balance point. A fixed 52 × 30 mm rectangle is refused with the balance-point message instead of moving the handle.
+- A saved manual pose (x 18, 45°) is ignored for V6.1. The mount stays at 0, 0 and 0°, and the coupon volume is unchanged. V6.0 still uses and refuses that pose as before.
+- The thin strip grows symmetrically about its balance point.
+
+**Not verified:** the even-force claim rests on the rigid-stamp, uniform-pressure model. Pressing has not been measured on printed parts.
+
+## 2026-12-13 · V6.1 TwistLock redesign
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 463 of 464 tests in 46 files in 111 s.
+- The one failure is persistence `duplicated tab … seeded from the original`. It fails identically on the unchanged base commit in this container, so it is unrelated to V6.1.
+
+**New and updated tests.**
+- V6.1 and V6.0 sets each build their reviewed upright handle and circular mount after a save and reload. Handle 4256.93 mm³ for V6.1 and 4417.832 mm³ for V6.0; 35 mm coupon 3332.358 and 3332.831 mm³.
+- Each revision keeps its own fixed dimensions.
+- A thin strip builds under V6.1 by growing the backing to the Ø34 clear area, and the cutter follows it. V6.0 still refuses it unchanged.
+- The default "Bánh quy" text set builds with V6.1 on the automatic and pill backings.
+- Print planning reports a 5.66 V6.1 base and keeps 5.98 for V6.0.
+
+**Export validation.** The fixture generator and Python validator ran: 45 passed, 0 failed, 40 STEP checks not run because FreeCAD is unavailable. The V6.1 and V6.0 STL handles and stamps are watertight single bodies. CadQuery reopened all four STEP exports as valid single solids:
+- V6.1 handle 30.00 × 30.00 × 20.66 mm, 4256.929 mm³. This is identical to the CadQuery generator, so the app exports the audited solid.
+- V6.0 handle unchanged at 29.92 × 29.92 × 20.98 mm.
+
+**CAD.** The [V6.1 audit](research/v6/click61-audit.json) passed. The exact filleted boss deviates 0.0008 mm (mean) from the design sections. The [exact interference sweep](research/v6/click61-sweep.json) agrees with the contact model within 0.021 mm.
+
+**Stand-in slicing.** PrusaSlicer with the review's PETG 0.20/0.16 and PLA 0.24 settings, supports off:
+- the seat prints at 1.96 as designed;
+- leaf-to-wall gap 0.656, pad tip r 3.94, dimples about 0.17–0.19 deep;
+- every overhang is anchored.
+
+A first pass found the 1.90 seat printing at 1.96. The insert was moved onto the layer boundary before release.
+
+**Not run.** Bambu Studio slicing, browser suite, 3MF printer validation, physical coupons, torque, pull, cycle and creep tests. Keep printing on hold.
+
+## 2026-12-13 · V6.0 matched sets
+
+Typecheck, lint and production build passed. Vitest passed 460 tests in 46 files in 91.42 s. Coverage includes the new-set evaluator, serialization, fixed seat, misplaced receiver, deboss and engraved web, upright planning, and preservation of earlier settings. Narrow text fixtures still exercise the earlier socket explicitly. A V6 set with insufficient footprint requires a backing change or omission of the mount.
+
+The first validation fixture assumed a 44 mm square and omitted draft and fillet travel. Set the fixture fillet to zero and calculated the drafted dimension analytically. Reran the generator and Python geometry validator. 43 passed, 0 failed and 38 STEP checks skipped because FreeCAD was unavailable. Both V6 STL files are watertight single bodies. CadQuery separately reopened both STEP exports as valid single solids. Handle 29.92 × 29.92 × 20.98 mm, stamp 44.525 × 44.525 × 7 mm. This is a same-kernel cross-check. No browser suite, full printer validation, V6 slicing, independent engineering approval or physical tests in this milestone. Keep printing on hold.
+
+## 2026-12-13 · Pending V6 research branch
+
+[Dimple audit](research/v6/click-audit.json) ran in 26.92 s. Free handle, loaded proxy and stamp passed solid checks. Nine centered fit cases seated in CAD. Corrected pocket transform and reran contact bracket checks and motion estimates. The assumed material and friction range includes insufficient retention, excessive release torque and high bending stress. See [limitations](research/v6/CLICK.md). Self-review only. No slicing, physical validation or application suite run for this offline revision.
+
+[Concealed seat](research/v6/flush-audit.json) passed nominal OCCT checks in 7.98 s and passed a separate 0.80 mm seat-depth trial. Common surface 97.74 mm², nine angular positions, seven additional insertion heights and four captured lift checks. Both solids passed topology and tessellation checks. A 0.05 or 0.10 mm radial undersize blocked rotation and oversize left clearance at the seam. The previous upright study reran with unchanged geometry results. CAD self-review only. No slicer, physical or application tests for this change.
+
+[Upright audit](research/v6/upright-audit.json) ran in 9.29 s. Solid, mesh, sampled insertion, rotation, lift interference, bore and section checks passed. A 3.60 bridge and 0.15 lead variant passed basic validity. A 10 mm bridge was rejected. The previous conical model passed its checks again. Self-review only. Actual perimeter overlap at the 0.35 step, printing, retention and strength remain unverified. No application changes or application suite run for this iteration.
+
+[Print orientation comparison](research/v6/cone-print.png) from cone_print.py measured 214.84 mm² nominal socket-down contact and no planar contact sideways. Section checks confirm 18.95 mm upright height, 9 mm maximum roof width and 1.55 mm flange step. No slicing or physical validation.
+
+[Cone audit](research/v6/cone-audit.json) from conical.py passed both solid checks, wide-axis sections at root, middle and top (5.6, 7.0, 8.4 mm), seven insertion heights and nine angular positions. A 0.05 mm axial lift caused interference at all four intended indices. No angular lock, physical or slicing verification. Self-review only.
+
+At 2.50 mm depth, OCCT planar sections confirmed 4.00 backing, 2.50 flush boss and 1.50 web. A 2.51 depth trial was rejected. Both solids and sampled path checks passed. Nominal predicted bridge stress 25.46 MPa exceeds the 25 MPa screening target. See the updated [audit](research/v6/soft-audit.json). Slicing and physical testing remain open.
+
+[Rounded spring study](research/v6/SOFT.md) passed free solid and sampled contact checks. Nine analytical load cases include excessive lift with low stiffness and insufficient reverse torque in all cases. Self-review only. Application unchanged. No slicing or physical qualification.
+
+Follow-up [round study](research/v6/ROUND.md) passed two solid checks, 1,448 analytic path samples, selected OCCT intersections, axial capture and forward stop checks. Reverse locking and preload are absent. Self-review only. No slicing, production changes or physical tests.
+
+[Design review and limitations](research/v6/README.md) · [audit](research/v6/audit.json). Self-review only. Python 3.12 offline OCCT checks ran in 23.62 s on the recorded run. Five valid single solids, positive volume, one shell, self-intersection and tessellation checks passed. Grip self-intersection analysis required NURBS conversion after the mixed-surface check aborted. The analytic path study covered 1,464 samples with selected OCCT common-volume checks. A 0.24 mm prescribed deflection leaves 0.28 mm toe clearance at crest. Only 20 of 6,480 combinations cleared the simplified parameter filters. Low stiffness with wear can violate the gap target. Support-free full handles and the slide latch remain unresolved.
+
+Typecheck and lint passed. Vitest passed 457 tests in 45 files in 140.37 s. No application changes. Build, browser tests, independent verification, manufacturing exports, P1 static audit, native round trip, slicing and physical tests were not run for this study.
+
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 

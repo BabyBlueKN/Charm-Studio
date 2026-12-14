@@ -170,6 +170,10 @@ export const migrations: Record<number, Migration> = {
   },
   // R23.5 adds a cutter profile. Existing parts already carry explicit settings.
   9: (raw) => ({ ...raw, schemaVersion: 10 }),
+  // V6 adds an explicit attachment revision. Existing parts retain all dimensions.
+  10: (raw) => ({ ...raw, schemaVersion: 11 }),
+  // V6.1 TwistLock becomes the default for new sets. Saved V6.0 parts keep 'V6.0' and rebuild the V6.0 solids.
+  11: (raw) => ({ ...raw, schemaVersion: 12 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

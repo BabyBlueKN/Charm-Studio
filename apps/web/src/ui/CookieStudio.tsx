@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from 'react';
 import { Cookie, ImagePlus, Shapes, Stamp, Type, X } from 'lucide-react';
-import { cutterDefaults, cutterRevision, studioDefaults } from '@charm-studio/defaults';
+import { cutterDefaults, cutterRevision, studioDefaults, twistLock } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, difference, draftProfile, offset, type CookieShape, type Region } from '@charm-studio/contours';
 import { commands, defaultStampSettings } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
@@ -175,7 +175,7 @@ export function CookieStudio() {
                   <button type="button" role="radio" aria-checked={make === 'cutter'} className={make === 'cutter' ? 'on' : ''} onClick={() => setMake('cutter')} data-testid="studio-make-cutter">Cutter only</button>
                 </div>
                 {make === 'cutter+stamp' && (
-                  <label className="check"><input type="checkbox" checked={handle} onChange={(e) => setHandle(e.target.checked)} /> Include a handle</label>
+                  <label className="check"><input type="checkbox" checked={handle} onChange={(e) => setHandle(e.target.checked)} /> Include a handle · {twistLock.revision} TwistLock (geometry only, print on hold)</label>
                 )}
                 <p className="hint">
                   {make === 'cutter+stamp'

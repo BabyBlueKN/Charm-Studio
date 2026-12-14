@@ -1,5 +1,49 @@
 # Changelog
 
+## 2026-12-14 — V6.1 handle placement
+
+V6.1 handles now sit on the stamp's pressing balance point, which is the centroid of the face that touches the dough, so pressing spreads force evenly. The mount is never turned, so the handle locks horizontally along the artwork, with the vertical lock still available as an option. The backing grows around that point when needed. A fixed backing size that cannot hold the handle there is refused, and the handle is never moved. The V6.1 position and angle controls were removed. Older standards keep their placement.
+
+## 2026-12-13 — V6.1 TwistLock
+
+New matched sets use V6.1, the redesign recommended by the independent V6.0 review:
+- 0.54 floor clearance with the seat on a print-layer boundary;
+- softer, rounded 21.8 × 1.40 leaves;
+- deeper blended dimples and rounded followers;
+- a wider 0.20 land.
+
+V6.1 backings grow to hold the Ø34 mount, so text and thin artwork keep the handle. Saved V6.0 projects keep and rebuild their V6.0 parts. Schema 12. Geometry only; printing stays on hold for coupon tests.
+
+## 2026-12-13 — V6.0 TwistLock
+
+New matched sets use the upright handle, flush circular seat and reversible detent. Schema 11 preserves older attachments. Inspectors show fixed dimensions and the print hold.
+
+## 2026-12-13 — Pending V6 engineering study
+
+Modeled a reversible four-pocket boss with two integral springs, a flat seating lip and spring travel limits. Recorded the geometry envelope and unresolved torque and printing risks.
+
+Replaced the exposed flange bevel with a recessed 45° seat on the V6 research pair. Added CAD sections and mouth tolerance checks.
+
+Added three dimensioned views of the upright V6 seat and checked the nominal bearing footprint.
+
+Added an upright conical handle variant with a sloped socket roof, beveled flange, inlet lead and thicker neck. Seat overlap and retention remain open.
+
+Compared bed contact for the conical handle upright and sideways.
+
+Corrected the current preview to show the continuous reverse cone and matching socket. Earlier stepped models remain separate research variants.
+
+Added installed and exploded CAD previews of the 2.50 mm mount.
+
+Set the V6 research recess and flush boss to 2.50 mm on 4.00 mm backing. Preserve 0.41 mm floor clearance and reject cuts below the minimum web.
+
+Evaluated a larger rounded boss and two compliant bridges. Reverse torque falls short in the analytical screen.
+
+Added a circular tapered double-flat boss study with one diagonal entry and two opposed turns. Axial capture and hard stops modeled. Reverse retention and preload remain open.
+
+Added offline OCCT handle, slide alternative and coupon models with motion, tolerance and clearance checks. No manufacturing standard, application or saved project changes.
+
+Recorded the V6 coupon decision, dimensioned CAD views, mechanical limits, manufacturing risks and qualification sequence.
+
 ## 2026-12-12 — R23.5 parking through-holes and solid printing
 
 Replaced blind parking seats with through-holes. Retained 100% infill everywhere. Aligned cutter and handle layers and tuned backing widths and heights while retaining the final cutter and stamp precision schedules.

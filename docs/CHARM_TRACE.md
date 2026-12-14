@@ -1,5 +1,44 @@
 # Charm assignment delivery order and traceability
 
+## V6.1 handle placement · 14 December 2026
+
+[Handle placement rules](../reference/charm-cookie-cutter/V6.1/STANDARD.md#handle-placement--14-december-2026).
+- **Balance point.** `balancePoint` in contours gives the area centroid of the dough-contact face: the raised artwork for deboss, the backing minus the artwork for emboss. The kernel cuts the V6.1 mount there at 0° and reports `balanceX/Y`. It errors with `v6-fit` instead of moving the handle.
+- **Backing.** An automatic backing grows a Ø34 pad on the balance point, repeated for emboss until it settles. A fitted shape grows until the mount fits at the balance point. A fixed size is refused.
+- **Inspector.** V6.1 has no position or angle controls. It shows the balance point and "locks horizontal, or vertical as an option". A saved manual pose is ignored for V6.1.
+- **Unchanged.** R23.3-P1, R23.5 and V6.0 keep their placement search and manual pose.
+
+## V6.1 redesign integration · 13 December 2026
+
+[Active supplement](../reference/charm-cookie-cutter/V6.1/STANDARD.md) and [design note](research/v6/CLICK61.md).
+- **New sets.** Cookie Studio, artwork and text matched sets select V6.1 and the R23.5 cutter. Saved V6.0 projects keep 'V6.0' and rebuild the unchanged V6.0 B-reps. Schema 11 to 12 preserves nodes. A V6.0-era app refuses a V6.1 file as newer instead of misreading it.
+- **Code.** The defaults expose both revisions (`twistLock`, `twistLock60`, `isTwistLock`, `twistLockSpec`). The kernel selects compiled parts by revision (`v6Parts.json` unchanged, `v61Parts.json` new).
+- **Backing.** V6.1 grows an automatic or fitted backing for its Ø34 clear area, so thin and text artwork keep the handle. The cutter follows the grown backing. V6.0 behaviour is unchanged.
+- **Inspector and print planning.** They show the revision and the fixed V6.1 dimensions.
+- **Release status.** Geometry-only release remains in effect. Bambu Studio slicing, coupon tests, physical qualification and owner print approval remain open.
+
+## V6.0 geometry integration · 13 December 2026
+
+[Superseded for new sets by V6.1](../reference/charm-cookie-cutter/V6.0/STANDARD.md). Cookie Studio, artwork and text use addCookieSet. New matched sets select V6.0 and the R23.5 cutter. Explicit older revisions and workflows without a handle retain their previous defaults. Schema 10 to 11 preserves existing nodes. The inspector shows fixed geometry. The OCCT worker places and cuts the circular recess and exports the upright handle from compiled B-reps. Print planning distinguishes the upright base. Geometry-only release remains in effect. Independent review, P1 slicing and physical tests remain open.
+
+The following study notes describe earlier milestones.
+
+## Pending V6 study · 13 December 2026
+
+[Reversible dimple candidate](research/v6/CLICK.md) replaces the rigid conical seat in the latest experiment. A flat step returns inside the seam. The Ø29.92 envelope, spring loads, unsupported spans and physical release need review. No production changes.
+
+[Concealed seat](research/v6/FLUSH.md) is the preceding rigid study. Both surfaces meet at Ø23.00. This eliminates the exposed flange step. Print tolerance, bridges, preload and reverse retention remain open. No production revision.
+
+[Upright print candidate](research/v6/UPRIGHT.md) retains the reverse cone and reduces the flange step and closing span. The thinner bearing ring and reduced mouth clearance require validation. No approval for manufacturing or promotion.
+
+[Current reverse-cone preview](research/v6/cone.png) supersedes the stepped boss preview. Two flats allow diagonal entry. This geometry-only study removes the spring bridges and stops. Nominally coincident conical lands require tolerance development. Preload, indexing and reverse retention remain open.
+
+The current research coupon uses 4.00 backing and 2.50 recess depth. The 1.50 remaining floor meets the nominal minimum with no tolerance reserve. Production geometry remains unchanged.
+
+[Rounded spring study](research/v6/SOFT.md) revises the [double-flat study](research/v6/ROUND.md). Reverse retention, tolerance and support-free printing remain open. No design approval or change to the active standard.
+
+[Four-track handle and coupon review](research/v6/README.md) on codex/handle-v6-twistlock is isolated research. Coupon approval pending. Zero play, retention, print orientation and fatigue remain unqualified. No production default, saved-project migration, application integration, manufacturing release or amendment to R23.5.
+
 ## R23.5 implementation status
 
 New cutters use the R23.5 wall profile, 17 mm height, 0.50 mm edge and 0.35 mm bore clearance per side. Schema 10 preserves earlier cutter profiles and explicit dimensions. The inspector previews changes before adopting the current cutter profile.

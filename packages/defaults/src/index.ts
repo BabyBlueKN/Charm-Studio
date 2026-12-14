@@ -197,8 +197,28 @@ export const charm = {
   socketTrialsMm: [2.2, 2.25, 2.3],
   cutter: p1CutterDefaults,
 } as const;
-export type ManufacturingStandard = typeof charm.revision | 'legacy';
-export type CutterStandard = ManufacturingStandard | typeof cutterRevision;
+import cone from '../research/v6-cone.json';
+import click from '../research/v6-click.json';
+import click61 from '../research/v6.1-click.json';
+import grip from '../research/v6.json';
+const twistLockOf = <R extends string>(revision: R, c: { land: number; endGap: number }) => ({
+  revision, diameter: click.opening + 2 * c.land, opening: click.opening,
+  depth: cone.depth, base: click.plate + cone.depth - c.endGap,
+  height: grip.height, hole: grip.hole, boss: click.bossD,
+} as const);
+/** V6.0 TwistLock: kept unchanged so saved V6.0 projects rebuild the same parts. */
+export const twistLock60 = twistLockOf('V6.0', click);
+/** Current TwistLock for new matched sets (V6.1: 0.54 mm floor gap on a layer boundary, retuned leaves and dimples). */
+export const twistLock = twistLockOf('V6.1', click61);
+export const twistLockRevisions = [twistLock60, twistLock] as const;
+export type TwistLockRevision = (typeof twistLockRevisions)[number]['revision'];
+export type TwistLockSpec = (typeof twistLockRevisions)[number];
+export const isTwistLock = (standard: unknown): standard is TwistLockRevision =>
+  twistLockRevisions.some((t) => t.revision === standard);
+export const twistLockSpec = (standard: TwistLockRevision): TwistLockSpec =>
+  twistLockRevisions.find((t) => t.revision === standard)!;
+export type ManufacturingStandard = typeof charm.revision | 'legacy' | TwistLockRevision;
+export type CutterStandard = Exclude<ManufacturingStandard, TwistLockRevision> | typeof cutterRevision;
 
 export const textDefaults = {
   fontFamily: 'Bút Lụa',
