@@ -63,3 +63,14 @@ export function setPieceHeight(d: CookieDesign, ids: readonly string[], heightMm
   const used = new Set(d.entities.map((e) => e.treatmentId));
   d.treatments = d.treatments.filter((t) => used.has(t.id));
 }
+
+/** Fill every hole of the chosen region pieces (a traced ring becomes a solid disc). Strokes are skipped. */
+export function fillPieceHoles(d: CookieDesign, ids: readonly string[]): number {
+  let filled = 0;
+  for (const e of d.entities) {
+    if (!ids.includes(e.id) || e.kind === 'stroke' || !e.holes.length) continue;
+    filled += e.holes.length;
+    e.holes = [];
+  }
+  return filled;
+}

@@ -531,7 +531,9 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 
 /* Stamp inspector: artwork pieces (schema 14 design). */
 .design-pieces { list-style: none; margin: 4px 0; padding: 0; max-height: 320px; overflow-y: auto; }
-.design-pieces li { display: grid; grid-template-columns: 1fr 96px auto auto; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 5px; }
+.design-pieces li { display: grid; grid-template-columns: minmax(0, 1fr) 96px repeat(3, 26px); align-items: center; gap: 4px; padding: 2px 4px; border-radius: 5px; }
 .design-pieces li.on { background: #e8f0ff; }
-.design-pieces .field { margin: 0; }
+/* The row's height field: one input column that fits its cell (the label stays for screen readers). */
+.design-pieces .field { margin: 0; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.design-pieces .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .design-pieces .muted { color: var(--text-2); text-decoration: line-through; }

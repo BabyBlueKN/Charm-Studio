@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Fill a hollow piece; piece rows fit the panel
+
+An artwork piece with holes (a traced ring or hollow button) has a "Fill its holes" button that makes it solid in one undoable step; the exact stamp is rebuilt. Fixed: in the Artwork pieces list the height field's label and unit overflowed into the row's buttons and blocked clicks; rows now line up with fixed icon columns. The accuracy baseline (CX-07) now builds shapes at the 65 mm footprint default from CX-06 (full `ACCURACY=1` matrix 7/7, no skips).
+
 ## 2026-12-14 — Artwork pieces in the stamp inspector; Chrome is the test browser
 
 A stamp's artwork can be made into separately editable pieces ("Edit pieces separately"): each piece has its own height, can be left out or deleted, and several can be given one height together; every change is one undo step and rebuilds the exact stamp. The cookie keeps its outline (stored in the design), so the backing and cutter keep their size. The stamp-wide raised height is hidden while pieces are in use. Browser tests now run in Google Chrome by default, locally and in CI (owner's browser); Edge, Firefox and WebKit stay in `PW_BROWSERS=all`.
