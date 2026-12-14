@@ -11,7 +11,7 @@
 
 Explicit owner job instructions take priority. Apply R23.5 for geometry, approval, plate assignment and slicing, and retain P1 verification requirements. The historical V3 master prompt and older archived targets are superseded. Migrate application defaults, schema and regression tests explicitly. Preserve saved projects.
 
-Maintain future standard and specification revisions in the private [Charm-Studio repository](https://github.com/BabyBlueKN/Charm-Studio) and update this index when the active revision changes. Apply every revision to the program and its regression tests in the same pull request as required by AGENTS.md. See [implementation status](../../docs/CHARM_TRACE.md).
+Maintain future standard and specification revisions in the public [Charm-Studio repository](https://github.com/BabyBlueKN/Charm-Studio) and update this index when the active revision changes. Apply every revision to the program and its regression tests in the same pull request as required by AGENTS.md. See [implementation status](../../docs/CHARM_TRACE.md).
 
 ## Cutter profile • 12 December 2026
 
