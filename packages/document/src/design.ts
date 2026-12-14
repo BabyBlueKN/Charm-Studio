@@ -106,6 +106,12 @@ export interface CookieDesign {
   sizing?: { basis: 'stamp' | 'bore'; longestMm: number; explicit: boolean };
   treatments: Treatment[];
   entities: DesignEntity[];
+  /**
+   * The cookie's outer outline (filled, no holes): what the backing and cutter follow, together
+   * with the artwork itself. Kept from the source on conversion so making pieces editable never
+   * changes the cookie's size; editable as its own object.
+   */
+  outline?: DesignContour[];
 }
 
 export const isStroke = (e: DesignEntity): e is StrokeEntity => e.kind === 'stroke';
@@ -152,6 +158,7 @@ export function validateDesign(raw: unknown): DesignIssue[] {
     count += p.points.length;
     return count <= 100000 && p.points.every((q) => claim(q?.id) && isXY(q.at));
   };
+  if (a.outline !== undefined && (!Array.isArray(a.outline) || a.outline.length > 1000 || !a.outline.every(contourOk))) return fail('Invalid outline.');
   const runs = new Map<string, string>();
   const glyphs = new Set<string>();
   for (const e of a.entities) {
@@ -216,7 +223,7 @@ export function violatesLocks(previous: CookieDesign | undefined, next: CookieDe
  * per-region heights when the stamp already has them). Nothing is merged, simplified or moved, so
  * generating outlines from the result reproduces the same artwork.
  */
-export function designFromOutlines(detail: readonly ProfileRegion[], opts: { heightMm: number; draftDeg: number; crownMm: number; detailHeights?: readonly number[]; origin?: DesignSource['origin'] }): CookieDesign {
+export function designFromOutlines(detail: readonly ProfileRegion[], opts: { heightMm: number; draftDeg: number; crownMm: number; detailHeights?: readonly number[]; origin?: DesignSource['origin']; silhouette?: readonly ProfileRegion[] }): CookieDesign {
   const heights = opts.detailHeights ?? detail.map(() => opts.heightMm);
   const treatments: Treatment[] = [];
   const byHeight = new Map<number, string>();
@@ -241,5 +248,5 @@ export function designFromOutlines(detail: readonly ProfileRegion[], opts: { hei
     outer: contour(g.outer),
     holes: g.holes.map(contour),
   }));
-  return { version: 1, treatments, entities };
+  return { version: 1, treatments, entities, ...(opts.silhouette?.length ? { outline: opts.silhouette.map((g) => contour(g.outer)) } : {}) };
 }

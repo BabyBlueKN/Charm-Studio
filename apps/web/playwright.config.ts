@@ -1,8 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Runs against the Vite dev server. The default project uses the system Microsoft Edge (always
-// present on Windows), so no browser download is needed. The browser matrix (Phase 10) adds
-// Chrome, Firefox and WebKit: `PW_BROWSERS=all npx playwright test` (Firefox and WebKit need
+// Runs against the Vite dev server. The default project uses the installed Google Chrome (the
+// owner's browser, 2026-12-14; was Edge), so no browser download is needed. The browser matrix adds
+// Edge, Firefox and WebKit: `PW_BROWSERS=all npx playwright test` (Firefox and WebKit need
 // `npx playwright install firefox webkit` once). PW_CHANNEL overrides the default channel.
 const all = process.env.PW_BROWSERS === 'all';
 const common = { viewport: { width: 1600, height: 900 } };
@@ -19,10 +19,10 @@ export default defineConfig({
     acceptDownloads: true,
   },
   projects: [
-    { name: 'edge', use: { ...devices['Desktop Edge'], ...common, channel: process.env.PW_CHANNEL ?? 'msedge' } },
+    { name: 'chrome', use: { ...devices['Desktop Chrome'], ...common, channel: process.env.PW_CHANNEL ?? 'chrome' } },
     ...(all
       ? [
-          { name: 'chrome', use: { ...devices['Desktop Chrome'], ...common, channel: 'chrome' } },
+          { name: 'edge', use: { ...devices['Desktop Edge'], ...common, channel: 'msedge' } },
           { name: 'firefox', use: { ...devices['Desktop Firefox'], ...common } },
           { name: 'webkit', use: { ...devices['Desktop Safari'], ...common } },
         ]

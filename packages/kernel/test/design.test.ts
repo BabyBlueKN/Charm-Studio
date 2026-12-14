@@ -120,7 +120,7 @@ describe('converting imported artwork into a design', () => {
   it('turns every traced teddy region into its own piece and regenerates the same artwork', () => {
     const svg = readFileSync(fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.svg', import.meta.url)), 'utf8');
     const art = importSvgArtwork(svg, defaultContourOptions());
-    const d = designFromOutlines(art.detail, { heightMm: 3, draftDeg: 5, crownMm: 0.5, origin: 'svg' });
+    const d = designFromOutlines(art.detail, { heightMm: 3, draftDeg: 5, crownMm: 0.5, origin: 'svg', silhouette: art.silhouette });
     expect(validateDesign(d)).toEqual([]);
     expect(d.entities).toHaveLength(art.detail.length);
     expect(new Set(d.entities.map((e) => e.id)).size).toBe(art.detail.length);
@@ -131,5 +131,9 @@ describe('converting imported artwork into a design', () => {
     const diff = totalArea(difference(gen.detail, art.detail)) + totalArea(difference(art.detail, gen.detail));
     expect(diff / a).toBeLessThan(1e-6);
     expect(gen.detailHeights.every((h) => h === 3)).toBe(true);
+    // The cookie keeps its outline: same silhouette, so the backing and cutter keep their size.
+    const sa = totalArea(art.silhouette);
+    const sdiff = totalArea(difference(gen.silhouette, art.silhouette)) + totalArea(difference(art.silhouette, gen.silhouette));
+    expect(sdiff / sa).toBeLessThan(1e-6);
   });
 });

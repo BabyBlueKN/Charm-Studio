@@ -34,19 +34,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: Install Chromium for the browser tests
-        run: npx playwright install --with-deps chromium
+      - name: Install Google Chrome for the browser tests (the owner's browser)
+        run: npx playwright install --with-deps chrome
         working-directory: apps/web
       - name: Browser tests (development server)
         run: npx playwright test --trace off
         working-directory: apps/web
         env:
-          PW_CHANNEL: chromium
+          PW_CHANNEL: chrome
       - name: Smoke test of the production build (strict CSP)
         run: npx playwright test -c playwright.preview.config.ts --trace off
         working-directory: apps/web
         env:
-          PW_CHANNEL: chromium
+          PW_CHANNEL: chrome
       - name: Keep the production build
         if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v4

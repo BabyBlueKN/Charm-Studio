@@ -528,3 +528,10 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .vp-label-dim.vp-axis-y { border-color: #30a46c; }
 .vp-label-dim.vp-axis-z { border-color: #2f6fed; }
 .vp-label-measure { color: #fff; background: #2f6fed; border-color: #2f6fed; }
+
+/* Stamp inspector: artwork pieces (schema 14 design). */
+.design-pieces { list-style: none; margin: 4px 0; padding: 0; max-height: 320px; overflow-y: auto; }
+.design-pieces li { display: grid; grid-template-columns: 1fr 96px auto auto; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 5px; }
+.design-pieces li.on { background: #e8f0ff; }
+.design-pieces .field { margin: 0; }
+.design-pieces .muted { color: var(--text-2); text-decoration: line-through; }

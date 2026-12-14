@@ -17,7 +17,7 @@ interface Treatment { id: string; mode: 'raised' | 'recessed' | 'hollow'; height
 type Entity =
   | { id: string; kind?: 'region'; excluded?: boolean; treatmentId: string; outer: Contour; holes: Contour[] }
   | { id: string; kind: 'stroke'; excluded?: boolean; treatmentId: string; path: { closed: boolean; points: { at: [number, number] }[] }; widthMm: number; cap: 'round' | 'butt' };
-export interface DesignLike { treatments: Treatment[]; entities: Entity[] }
+export interface DesignLike { treatments: Treatment[]; entities: Entity[]; outline?: Contour[] }
 
 export interface DesignArtwork {
   detail: Region[];
@@ -72,8 +72,11 @@ export function designArtwork(design: DesignLike): DesignArtwork {
       out.entityOf.push(e.id);
     }
   }
-  // Fill holes, then merge again: pieces standing inside another piece's hole join its outline.
-  out.silhouette = union(union(out.detail, []).map((g) => ({ outer: g.outer, holes: [] })), []).map((g) => ({ outer: g.outer, holes: [] }));
+  // Fill holes, then merge again with the design's own outline: pieces standing inside another
+  // piece's hole join its outline, and the cookie never shrinks below its outline.
+  const filled = union(out.detail, []).map((g) => ({ outer: g.outer, holes: [] as Ring[] }));
+  const outline = normalize((design.outline ?? []).map((c) => ({ outer: ring(c), holes: [] as Ring[] })));
+  out.silhouette = union(filled, outline).map((g) => ({ outer: g.outer, holes: [] }));
   if (!out.detail.length) out.issues.push({ severity: 'error', code: 'design-empty', message: 'The design has no artwork to build.' });
   return out;
 }

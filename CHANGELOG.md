@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Artwork pieces in the stamp inspector; Chrome is the test browser
+
+A stamp's artwork can be made into separately editable pieces ("Edit pieces separately"): each piece has its own height, can be left out or deleted, and several can be given one height together; every change is one undo step and rebuilds the exact stamp. The cookie keeps its outline (stored in the design), so the backing and cutter keep their size. The stamp-wide raised height is hidden while pieces are in use. Browser tests now run in Google Chrome by default, locally and in CI (owner's browser); Edge, Firefox and WebKit stay in `PW_BROWSERS=all`.
+
 ## 2026-12-14 — Stamps built from the design, one height per piece
 
 A stamp with an editable design now builds from it: `contours.designArtwork` flattens regions, strokes (centreline widened by its width) and hollow pieces (a rim `crownMm` wide) into detail outlines with one height each, and `debossStamp` drafts each piece to its own height. Overlapping pieces of different heights are refused rather than merged; the backing and cutter allow for the tallest piece. `setStampDesign` now writes the design and its generated outlines and heights in one undo step; moving a single outline of a design stamp is refused. Recessed pieces are reported as not yet buildable.

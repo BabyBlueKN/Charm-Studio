@@ -988,3 +988,7 @@ With the original state logic, the new Save regression failed because the timest
 ## 2026-12-14 — Per-piece heights on exact stamps (Claude, self-tested)
 
 `packages/kernel/test/design.test.ts` 4/4 on the OCCT B-rep (0.4 mm column probes, 1e-6 mm): frame wall B+4, solid button B+2.5, hollow button rim B+2.5 and centre B (open to the backing), 1.2 mm stroke B+1.5, open backing B; solid valid; cutter fits with no errors; overlapping pieces of different heights refused. Document design tests 13/13. Persistence recovery test now asserts the current schema (14). Full suite: typecheck, lint, 507/507 unit pass.
+
+## 2026-12-14 — Artwork pieces editor (Claude, self-tested)
+
+New e2e `cookie.spec.ts` "artwork pieces": teddy SVG stamp made editable keeps 7 mm stamp height and the cutter width (±0.001 mm); two pieces set to 4 mm give an 8 mm stamp (exact solid bounds), others stay 3 mm; delete and Ctrl+Z restore the piece count. `cookie.spec.ts` + `import.spec.ts` + `app.spec.ts`: Chrome 27/27 and Edge 27/27. Unit 517/517 (teddy conversion keeps detail and silhouette area within 1e-6), build pass. Self-review only.
