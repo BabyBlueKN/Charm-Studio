@@ -156,10 +156,10 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
               <>
                 {info?.recessX !== undefined && (
                   <p className="readout" data-testid="recess-info">
-                    On the pressing balance point at {fmt(info.recessX)}, {fmt(info.recessY!)} mm · locks horizontal
+                    On the pressing balance point at {fmt(info.recessX)}, {fmt(info.recessY!)} mm · locks horizontal, or vertical as an option
                   </p>
                 )}
-                <p className="hint">The handle always sits on the pressing balance point so the stamp presses evenly, and locks with its grip along the artwork's horizontal axis. The backing grows around it when needed.</p>
+                <p className="hint">The handle always sits on the pressing balance point so the stamp presses evenly, and locks with its grip along the artwork's horizontal axis. Turn it the other way for the optional vertical lock. The backing grows around it when needed.</p>
               </>
             ) : <>
               <label className="check">

@@ -19,7 +19,7 @@ V6.1 is the redesign of V6.0 that the owner requested after the [independent V6.
   - leaf ends rounded R0.38 inside and R0.28 outside;
   - channel y 5.10 to 7.92, so a wall stops the leaf after 0.66 of travel; channel corners R0.38 and a 0.36 roof chamfer.
 - **Followers.** R0.90 followers with an R0.30 rounded lower edge, contact plane 1.36 below the rear face. The tip sits at r 3.938, preloaded 0.165 against the cone.
-- **Use.** Enter diagonally from the back. Turn 45° to the horizontal lock (see Handle placement). The mechanism also indexes vertically, 90° from the horizontal lock. To remove, unload, turn back to the diagonal and lift. There is no hard rotational stop: turning past a lock climbs the cone lobe toward the other lock, and that resistance is higher than the release resistance.
+- **Use.** Enter diagonally from the back. Turn 45° one way to the horizontal lock, the standard position (see Handle placement). Turn 45° the other way for the optional vertical lock, 90° from horizontal. To remove, unload, turn back to the diagonal and lift. There is no hard rotational stop: turning past a lock climbs the cone lobe toward the other lock, and that resistance is higher than the release resistance.
 
 ## Handle placement · 14 December 2026
 
@@ -30,7 +30,7 @@ These two requirements take precedence over every other placement, backing-size 
    - **Fitted backing shape (Fit the design).** Enlarge the shape until the Ø34.00 clear area fits at the balance point.
    - **Fixed backing size.** If the clear area does not fit at the balance point, refuse the stamp and say so. Do not search for another position.
    - Do not hand-place V6.1 handles. A saved manual position is ignored. The search that R23.5 and V6.0 use (first fit outward from a blended centre) does not apply to V6.1.
-2. **The locked handle is horizontal.** The mount is never rotated: the boss flats and dimples are fixed so that, in the horizontal lock, the 14.7 × 4.4 grip's long axis follows the artwork's horizontal (X) axis.
+2. **The standard lock is horizontal.** The mount is never rotated: the boss flats and dimples are fixed so that, in the horizontal lock, the 14.7 × 4.4 grip's long axis follows the artwork's horizontal (X) axis. Keep the vertical lock as an option: the user may turn the handle the other way to lock the grip along the artwork's vertical (Y) axis. Do not remove the vertical dimples.
 
 Saved R23.3-P1, R23.5 and V6.0 projects keep their released placement.
 

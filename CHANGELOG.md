@@ -2,7 +2,7 @@
 
 ## 2026-12-14 — V6.1 handle placement
 
-V6.1 handles now sit on the stamp's pressing balance point, which is the centroid of the face that touches the dough, so pressing spreads force evenly. They always lock horizontally. The backing grows around that point when needed. A fixed backing size that cannot hold the handle there is refused, and the handle is never moved. The V6.1 position and angle controls were removed. Older standards keep their placement.
+V6.1 handles now sit on the stamp's pressing balance point, which is the centroid of the face that touches the dough, so pressing spreads force evenly. The mount is never turned, so the handle locks horizontally along the artwork, with the vertical lock still available as an option. The backing grows around that point when needed. A fixed backing size that cannot hold the handle there is refused, and the handle is never moved. The V6.1 position and angle controls were removed. Older standards keep their placement.
 
 ## 2026-12-13 — V6.1 TwistLock
 

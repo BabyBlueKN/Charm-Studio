@@ -2,7 +2,7 @@
 
 **R23.5 with Handle V6.1 TwistLock and the flat DuoLock lip** is the current design standard for new matched sets. The V6.1 supplement takes precedence for the handle, seat, backing and orientation. Geometry only. **Hold printing:** the coupon fit tests and owner print approval remain open.
 
-- [V6.1 handle and seat supplement](V6.1/STANDARD.md): current for new sets. It redesigns V6.0 after the [independent review](../../docs/review/v6-twistlock/REVIEW.md). Its [handle placement rules](V6.1/STANDARD.md#handle-placement--14-december-2026) take precedence over other layout choices. The handle sits on the stamp's pressing balance point so force is spread evenly, and it locks horizontally.
+- [V6.1 handle and seat supplement](V6.1/STANDARD.md): current for new sets. It redesigns V6.0 after the [independent review](../../docs/review/v6-twistlock/REVIEW.md). Its [handle placement rules](V6.1/STANDARD.md#handle-placement--14-december-2026) take precedence over other layout choices. The handle sits on the stamp's pressing balance point so force is spread evenly. Its standard lock is horizontal, and the vertical lock remains an option.
 - [V6.0 handle and seat supplement](V6.0/STANDARD.md): superseded for new sets. Saved V6.0 projects keep and rebuild their V6.0 parts. V6.0 and V6.1 parts do not interchange.
 
 - [R23.5 manufacturing instructions](R23.5/STANDARD.md)
