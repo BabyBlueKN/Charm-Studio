@@ -166,6 +166,12 @@ async function reviewChanges(page: Page) {
   expect(await panel.getByRole('alert').allTextContents()).toEqual([]);
   await expect(panel.getByTestId('proposed-solid')).toContainText(before.entities.filter(e => !e.excluded).length + ' features', {timeout:120000});
   await expect(panel.getByTestId('draft-review')).toContainText('Closest gap');
+  // Changed facets are grouped into runs with kind, cause and local gap; runs below the review
+  // threshold are flagged for a design decision (R23.5 §2.4-2.5).
+  await expect(panel.getByTestId('draft-review')).toContainText(/reduced-draft runs? \(\d+ facets?/);
+  const decisions = panel.getByTestId('draft-decisions');
+  test.info().annotations.push({ type: 'draft runs', description: (await panel.getByTestId('draft-review').getByRole('status').innerText())
+    + ((await decisions.count()) ? ' ' + (await decisions.innerText()).split(':')[0] : '') });
   console.log(await panel.getByTestId('proposed-solid').innerText(), (await panel.getByTestId('draft-review').innerText()).slice(0,175));
   expect(await relief(page)).toEqual(before);
   await press(page,'Apply to draft');

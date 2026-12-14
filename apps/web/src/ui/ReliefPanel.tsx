@@ -175,17 +175,36 @@ function DraftReview({ result, tree }: { result: ReliefPreview; tree: ArtworkTre
   const start = page*25;
   if (!rows.length) return result.otherRootGapMm === undefined ? null : <p data-testid="draft-review">Nominal draft · Closest gap between separate roots {result.otherRootGapMm.toFixed(4)} mm.</p>;
   const labels = new Map(tree.children.map(f => [f.key,f.label]));
-  const min = rows.reduce((m,r) => Math.min(m,r.actualDeg), Infinity);
-  const max = rows.reduce((m,r) => Math.max(m,r.actualDeg), 0);
+  const gap = result.otherRootGapMm !== undefined && <p>Closest gap between separate roots {result.otherRootGapMm.toFixed(4)} mm.</p>;
+  const runs = result.draftRuns;
+  if (!runs) {
+    const min = rows.reduce((m,r) => Math.min(m,r.actualDeg), Infinity);
+    const max = rows.reduce((m,r) => Math.max(m,r.actualDeg), 0);
+    return <div data-testid="draft-review">
+      <p role="status">Review required · {rows.length} wall facets differ from nominal · {min.toPrecision(4)}° to {max.toPrecision(4)}°.</p>{gap}
+    </div>;
+  }
+  const reduced = runs.filter(r => r.kind === 'reduced'), over = runs.filter(r => r.kind === 'over');
+  const decisions = reduced.filter(r => r.decision);
+  const sorted = [...decisions, ...reduced.filter(r => !r.decision), ...over]
+    .sort((a,b) => Number(b.decision)-Number(a.decision) || (a.kind === b.kind ? (a.kind === 'reduced' ? a.minDeg-b.minDeg : b.maxDeg-a.maxDeg) : a.kind === 'reduced' ? -1 : 1));
+  const minDeg = reduced.reduce((m,r) => Math.min(m,r.minDeg), Infinity);
+  const maxDeg = over.reduce((m,r) => Math.max(m,r.maxDeg), 0);
+  const slits = reduced.filter(r => r.cause.startsWith('Intended opening'));
+  const facets = (n: number) => `${n} facet${n === 1 ? '' : 's'}`;
   return <div data-testid="draft-review">
-    <p role="status">Review required · {rows.length} wall facets differ from nominal · {min.toPrecision(4)}° to {max.toPrecision(4)}°.</p>
-    {result.otherRootGapMm !== undefined && <p>Closest gap between separate roots {result.otherRootGapMm.toFixed(4)} mm.</p>}
-    <p className="hint">Very shallow walls may not release. Internal channels, minimum printable widths and slicing still need verification.</p>
-    <details><summary>Inspect wall angles</summary>
+    <p role="status">Review required · {reduced.length} reduced-draft run{reduced.length === 1 ? '' : 's'} ({facets(reduced.reduce((n,r)=>n+r.faces,0))}{reduced.length ? `, lowest ${minDeg.toPrecision(3)}°` : ''})
+      {over.length > 0 && <> · {over.length} over-draft run{over.length === 1 ? '' : 's'} (up to {maxDeg.toPrecision(4)}°, wider root than nominal)</>}.</p>
+    {decisions.length > 0 && <p className="draft-decisions" data-testid="draft-decisions">{decisions.length} run{decisions.length === 1 ? '' : 's'} fall below {reliefTargets.reviewDecisionBelowDeg}° and need a design decision before export (R23.5 §2.4): keep the artwork and accept near-vertical walls there, or change the artwork. The threshold is provisional until the owner approves it.</p>}
+    {gap}
+    {slits.length > 0 && <p className="hint" data-testid="draft-slits">{slits.length} run{slits.length === 1 ? ' is' : 's are'} an opening that would close. <strong>Clean outlines…</strong> can close such slits instead and keep full 5° walls; choose per design.</p>}
+    <p className="hint">Very shallow walls may not release. Internal channels, minimum printable widths and slicing still need verification. Local gaps are measured root to root, within about 1 mm.</p>
+    <details><summary>Inspect wall runs</summary>
       <button type="button" disabled={!page} onClick={() => setPage(page-1)}>Previous</button>
-      <button type="button" disabled={start+25>=rows.length} onClick={() => setPage(page+1)}>Next</button>
-      <ol start={start+1}>{rows.slice(start,start+25).map(r => <li key={r.entityId+'-'+r.face}>
-        {labels.get(r.entityId) ?? r.entityId} · face {r.face+1} · X {r.at[0].toFixed(3)}, Y {r.at[1].toFixed(3)} mm · {r.actualDeg.toPrecision(6)}° (target {r.nominalDeg}°) · {r.reason}
+      <button type="button" disabled={start+25>=sorted.length} onClick={() => setPage(page+1)}>Next</button>
+      <ol start={start+1}>{sorted.slice(start,start+25).map(r => <li key={r.entityId+'-'+r.fromFace}>
+        {r.decision && <strong>Decision needed · </strong>}{labels.get(r.entityId) ?? r.entityId} · {r.kind === 'reduced' ? 'reduced' : 'over-draft'} · {facets(r.faces)} · {r.minDeg.toPrecision(3)}°–{r.maxDeg.toPrecision(3)}° · X {r.at[0].toFixed(2)}, Y {r.at[1].toFixed(2)} mm · {r.cause}
+        {r.kind === 'reduced' && <> · local gap {r.localGapMm === undefined ? 'over 1 mm' : `${r.localGapMm.toFixed(3)} mm`}</>}
       </li>)}</ol>
     </details>
   </div>;
@@ -202,7 +221,7 @@ function TraceReview({ proposal, original, pressMm, cancel, accept }: {
   const box = checked?.backing && bounds([{outer:checked.backing,holes:[]}]);
   const measured = box && Math.max(box.max[0]-box.min[0],box.max[1]-box.min[1]);
   const matches = measured && proposal.artwork.sizing && Math.abs(measured-proposal.artwork.sizing.longestMm) <= toleranceDefaults.criticalLinearMm;
-  const marks = checked?.draftReview?.map(r => r.at) ?? [];
+  const marks = (checked?.draftRuns ?? checked?.draftReview)?.map(r => r.at) ?? [];
   return <div data-testid="trace-proposal">
     <h3>Review size and clearance</h3>
     <p>Resize the trace to a finished stamp of {proposal.artwork.sizing?.longestMm} mm. Trace tolerance {contourDefaults.simplifyMm} mm. Transfer outlines are inset where their drafted walls need clearance. Only the proposal has been recalculated.</p>

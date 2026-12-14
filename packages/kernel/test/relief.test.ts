@@ -182,3 +182,33 @@ test('sharp notch reductions are local, measured, and require explicit review', 
   }
   expect(req.artwork).toEqual(original);
 });
+
+test('review groups changed facets into runs with kind, cause, local gap and a design-decision flag', () => {
+  const req = coupon();
+  const entity = req.artwork.entities[0]!;
+  req.artwork.entities = [entity];
+  const points: [number,number][] = [[0,0],[20,0],[20,12],[10.02,12],[10,9],[9.98,12],[0,12]];
+  entity.outer.segments = points.map((start,i)=>({id:'notch'+i,start}));
+  const preview = reliefPreview({...req,reviewLocalDraft:true});
+  const rows = preview.draftReview ?? [], runs = preview.draftRuns ?? [];
+  expect(runs.length).toBeGreaterThan(0);
+  expect(runs.length).toBeLessThan(rows.length);
+  // Every changed facet belongs to exactly one run of its own kind.
+  expect(runs.reduce((n,r)=>n+r.faces,0)).toBe(rows.length);
+  for (const r of runs) {
+    expect(r.minDeg).toBeLessThanOrEqual(r.maxDeg);
+    expect(r.kind === 'over' ? r.minDeg > 5 : r.maxDeg < 5).toBe(true);
+    if (r.kind === 'over') expect(r.cause).toMatch(/over-draft/);
+  }
+  // The notch: one reduced run below the review threshold, flagged for a decision, with a small measured gap.
+  const notch = runs.filter(r => r.kind === 'reduced' && r.at[1] >= 9);
+  expect(notch.length).toBeGreaterThan(0);
+  const worst = notch.reduce((a,b)=>a.minDeg<b.minDeg?a:b);
+  expect(worst.minDeg).toBeLessThan(reliefTargets.reviewDecisionBelowDeg);
+  expect(worst.decision).toBe(true);
+  expect(worst.localGapMm).toBeDefined();
+  expect(worst.localGapMm!).toBeLessThan(0.5);
+  expect(runs.filter(r => r.kind === 'over').every(r => !r.decision)).toBe(true);
+  // Strict mode never returns runs.
+  expect(reliefPreview(req).draftRuns).toBeUndefined();
+});
