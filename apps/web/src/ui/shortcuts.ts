@@ -7,7 +7,41 @@ function isTyping(t: EventTarget | null): boolean {
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 }
 
+/** Text entry fields, where V types a letter (checkboxes and sliders do not). */
+function isTextEntry(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el) return false;
+  if (el.tagName === 'INPUT') return !['checkbox', 'radio', 'range', 'button', 'color'].includes((el as HTMLInputElement).type);
+  return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
+}
+
+/** Hold V: show every overlay while the key is down (detail level peek). */
+function usePeekKey(): void {
+  useEffect(() => {
+    const set = (on: boolean) => {
+      if (useApp.getState().detailPeek !== on) useApp.setState({ detailPeek: on });
+    };
+    const down = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'v' || e.ctrlKey || e.metaKey || e.altKey || isTextEntry(e.target)) return;
+      set(true);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'v') set(false);
+    };
+    const off = () => set(false);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', off);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', off);
+    };
+  }, []);
+}
+
 export function useShortcuts(): void {
+  usePeekKey();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return;
@@ -28,7 +62,7 @@ export function useShortcuts(): void {
       else if (k === 'escape') {
         if (useApp.getState().tool !== 'select') useApp.setState({ tool: 'select' });
         else A.setSelection([]);
-        useApp.setState({ helpOpen: false });
+        useApp.setState({ helpOpen: false, detailOpen: false });
       } else if (k === 'm') useApp.setState({ gizmoMode: 'translate', tool: 'select' });
       else if (k === 'r') useApp.setState({ gizmoMode: 'rotate', tool: 'select' });
       else if (k === 'e') useApp.setState({ gizmoMode: 'scale', tool: 'select' });

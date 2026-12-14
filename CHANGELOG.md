@@ -3,6 +3,18 @@
 ## 2026-12-14 | Finished cookie set sizing (CX-06)
 
 New image and shape sets default to a 65 mm finished stamp footprint. Select Cutter inside to request the longest opening before baking. Both dialogs show the resulting stamp and bore before creation and block sizes that cannot be met. Existing projects, explicit text heights and flat outlines keep their dimensions.
+## 2026-12-14 — Detail level
+
+A new Detail level panel (toolbar, sliders icon) chooses what the view draws:
+- A slider steps through Model only, Simple, Standard (the default, which matches the earlier view) and Everything.
+- There is a switch for each overlay: Dimensions, Measurements, Axis arrows, Plate labels, Grid, Edges and Handles. Any other mix of switches shows as Custom.
+- Dimensions label the selection's width, depth and height. The values come from the exact kernel bounds, the same ones the status bar uses. They show only while those bounds match the current design, and are hidden during a drag.
+- Measurements draw the Measure tool's points, the line between them and its length.
+- The axis arrows keep the same size on screen at any zoom.
+- Hold V to show everything for a moment.
+- Hidden handles also cannot be dragged.
+
+The choice is a view preference kept in this browser. It never changes the project, undo history or exports, and overlays never appear in the photorealistic image.
 
 ## 2026-12-14 — Artwork import race (CX-01)
 
