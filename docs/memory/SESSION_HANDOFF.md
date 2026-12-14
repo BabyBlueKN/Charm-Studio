@@ -10,7 +10,7 @@
 
 ## Later the same day
 
-- Split with the dispatch-board session ("Compassionate Fermat", same checkout): it owns CX-01, CX-03 dispatch/review and TASK_QUEUE. This session reviewed PR #17 (accept with follow-ups) and sent the LEAD-01 acknowledgement text plus CX-01 review notes for it to record. Check TASK_QUEUE to confirm the text landed.
+- Split with the dispatch-board session ("Compassionate Fermat", same checkout): it owns CX-01, CX-03 dispatch/review and TASK_QUEUE. This session reviewed PR #17 (accept with follow-ups) and sent the LEAD-01 acknowledgement text plus CX-01 review notes for it to record. The peer recorded it in `dd84c7a`. All Codex dispatch is now blocked by a Windows sandbox-user lockout (KNOWN_ISSUES); the peer has asked the owner how to share one sandbox setup between the two Codex homes.
 
 ## In flight
 

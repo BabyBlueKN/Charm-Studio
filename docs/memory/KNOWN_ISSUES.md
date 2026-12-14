@@ -3,6 +3,7 @@
 ## Open defects and gaps (2026-12-14)
 
 - **Main CI red** — PNG imports intermittently never show `import-summary` on the CI runner (main run 49214816706 at :122; PR #17 run 49332700995 at :79). Likely cause [P, CX-01]: `choose()` in ImportArtwork.tsx returns before the worker client exists, so the file is never loaded. Fix in progress under CX-01.
+- **Codex dispatch blocked (2026-12-14)** — every Codex command on both accounts fails with `CreateProcessWithLogonW failed: 1909` (Windows account locked out). The `[windows] sandbox = "elevated"` mode runs commands as machine-wide local users (CodexSandboxOffline/Online) whose credentials are stored per CODEX_HOME. Probable cause [?]: the second account's home had no sandbox-setup marker, so each dispatch re-ran setup, which reset the users' passwords. That left the first home's stored credentials stale, and failed logons tripped the lockout policy (10 attempts in 10 min). Fits the timeline: CX-01 worked until about 08:50, when account 2 first ran setup. CX-01 revision 1 and CX-03's second dispatch changed nothing. **Do not dispatch** until the owner decides how both homes share one sandbox setup.
 - Unsaved-work protection on Open/reload incomplete — issue #5, PR #6 (CX-03).
 - Validation uses a hard-coded Bambu Studio path — issue #3, PR #4.
 - Not done: Handle V5.1 historical integration, integrated DuoLock mounts, native three-plate process schedules (CHARM_TRACE).

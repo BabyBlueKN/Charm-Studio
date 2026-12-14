@@ -30,11 +30,11 @@ Charm Studio (formerly Claude-Web-CAD; renamed 2026-12-13): local-first web CAD 
 
 | ID | Owner | State 2026-12-14 |
 |---|---|---|
-| LEAD-01 | Codex → Claude | Handover delivered (PR #17 draft, `de45d8a`, docs only). Reviewed 2026-12-14: accept with follow-ups; to be recorded in TASK_QUEUE by the dispatch-board session. PR #17 CI fails at import.spec.ts:79 (same import-summary race, not caused by the docs). |
+| LEAD-01 | Codex → Claude | Handover delivered (PR #17 draft, `de45d8a`, docs only). **Accepted with follow-ups**, recorded in TASK_QUEUE (`dd84c7a`). PR #17 run 49332700995 failed at import.spec.ts:79 (:122 passed): same import-summary race, not caused by the docs. |
 | TEAM-01 | Claude | Team routine + `tools/agents/dispatch.ps1` committed `bf9a326` (Claude + two Codex accounts, hub and spoke, per-worktree ports, locks). |
-| CX-01 import CI | Codex acct 1 | In progress (dispatched): uncommitted fix in `Charm-Studio-cx01` (per-selection worker in ImportArtwork.tsx + regression test). Temporary port 15174 in playwright.config must not ship. |
+| CX-01 import CI | Codex acct 1 | Revision 1 blocked by the Codex sandbox lockout (KNOWN_ISSUES). Earlier draft: uncommitted fix in `Charm-Studio-cx01` (per-selection worker in ImportArtwork.tsx + regression test). Temporary port 15174 in playwright.config must not ship. |
 | CX-02 V7 coupon slice | Codex acct 2 | Ready after CX-03 frees account 2 (needs Bambu Studio lock). |
-| CX-03 recovery (PR #6) | Codex acct 2 | First run made no changes (writes declined, approval_policy unset); ready to re-dispatch. |
+| CX-03 recovery (PR #6) | Codex acct 2 | Main merged in cleanly. Neither dispatch changed anything: the first had writes declined, the second hit the sandbox lockout. Blocked. |
 | CX-04 PR #13 rebase | Codex | Waiting for CX-01. |
 | CX-05 per-worktree dev ports | Claude | Waiting for CX-01 (`CHARM_DEV_PORT`; preview stays 127.0.0.1:4173). |
 | PR #9 multilevel relief | held | Needs owner decision: schema 16 vs 13, V6.1 vs V7. Claude owes options memo. |
