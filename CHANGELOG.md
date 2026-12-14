@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — V7 coupon files
+
+Added the V7 coupon set: the production handle and three small receivers (nominal, 0.10 tight, 0.10 loose) as STL and STEP, with print and check instructions. Fixed an internal face left in the V7 recess where each ramp meets its stop block. The shape and volumes are unchanged, but exported meshes are now cleanly manifold. Geometry only; not printed.
+
 ## 2026-12-14 — V7 WedgeLock handle
 
 New matched sets use the V7 WedgeLock: a Ø15 × 2.5 mm recess and a small solid handle that drops in on the diagonal and turns 45° to a stop, tightening as it turns. The base sits flush with the backing and tapers into the grip, 15.1 mm above the stamp instead of 18.7. No springs, relief channels or boss. It still sits on the pressing balance point and locks horizontal, with vertical as an option. Saved V6.1 and V6.0 projects keep their parts. Schema 13. Geometry only; printing stays on hold for the coupon check.

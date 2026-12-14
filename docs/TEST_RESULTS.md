@@ -1,5 +1,14 @@
 # Test results
 
+## 2026-12-14 · V7 coupon files and recess solid fix
+
+- The V7 recess cut a compound of unfused ramp and stop blocks. That left an internal face where each ramp met its stop, which became non-manifold edges in CadQuery STL exports. The blocks are now fused before the cut. Recompiled `v7Parts.json`: volumes unchanged and the CAD audit passes. Twist-lock and text tests: 22 of 22. Export validation: 47 passed, 0 failed, and the v7 stamp and handle are watertight.
+- Coupon set (`docs/research/v7/coupons/`): all four STLs are watertight single bodies. The handle is 15.00 × 15.00 × 17.22, identical to the app part. Receivers are Ø23 × 4.00.
+- Interference with the handle at the locks: 0.010 / 0.040 / 0.109 mm³ for the loose / nominal / tight receivers, all on the ribs. Zero interference at entry and at 30° except 0.002 mm³ on the tight receiver.
+- PrusaSlicer stand-in (not a release slice): receiver about 11 min, handle about 18 min, no supports.
+- **Not verified:** no Bambu Studio slice, nothing printed.
+
+
 ## 2026-12-14 · V7 WedgeLock handle
 
 **Application.**
