@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Artwork import race (CX-01)
+
+Choosing a file before the contour worker client existed silently dropped the selection, so the import summary never appeared in intermittent CI failures at `import.spec.ts:122` and `:79`. Each selection now creates and owns its worker, which is terminated when the file is replaced or the dialog closes, and superseded results are ignored. A regression test replaces an in-flight PNG with an SVG and verifies that the PNG worker terminates and the SVG imports successfully.
+
 ## 2026-12-14 — Unsaved-work protection (CX-03)
 
 Saving the project to a file now clears the browser autosave timestamp for the saved revision, and an autosave that finishes after the save can no longer bring it back; recovery snapshots are still written. Added tests for an invalid Open leaving the project and autosave untouched, for recovering a schema-13 V7 matched set with edited dimensions, and stronger browser checks for cancelling Open and crash recovery. No manufacturing changes.
