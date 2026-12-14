@@ -6,6 +6,8 @@ The owner retains final authority. Claude leads planning, architecture, research
 
 Read the [handover](docs/handover/PROJECT_HANDOVER.md), [queue](docs/management/TASK_QUEUE.md) and [collaboration protocol](docs/development/AGENT_COLLABORATION.md). Claim an ID and isolate files before editing. Preserve concurrent work. Return the structured report and evidence for Claude review. Require independent review before significant integration. Rule 13 removes repeated owner permission for routine Git actions while retaining review, test and release gates. Keep secrets, local settings and unpublished owner data out of this public repository.
 
+Shared project memory (state, decisions, known issues, last handoff) is in [docs/memory/INDEX.md](docs/memory/INDEX.md). Read it at session start; propose memory updates in your completion report.
+
 Read this file fully before changing anything. It preserves the non-negotiable requirements of this project.
 Full spec: `docs/SPEC_ORIGINAL.md` (verbatim, never edit). Numbered requirements: `docs/REQUIREMENTS.md`.
 

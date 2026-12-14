@@ -10,6 +10,7 @@ import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
+import { DesignPieces } from './DesignPieces';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -91,7 +92,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
           <button type="button" role="radio" aria-checked={emboss} className={emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-emboss" onClick={() => void set({ mode: 'emboss' })}>Embossing</button>
         </div>
         {field('Backing', 'backingMm')}
-        {field(emboss ? 'Engraving depth' : 'Raised height', 'detailMm')}
+        {n.artwork.design ? <p className="hint">Each artwork piece has its own {emboss ? 'depth' : 'height'}: see Artwork pieces.</p> : field(emboss ? 'Engraving depth' : 'Raised height', 'detailMm')}
         {emboss && info?.delicateDepthMm !== undefined && (
           <button className="btn" disabled={locked} onClick={() => void set({ detailMm: info.delicateDepthMm })}>
             Use {fmt(info.delicateDepthMm)} mm depth for delicate strokes
@@ -125,6 +126,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
           {n.artwork.source ? ` · from ${n.artwork.source.fileName}` : ''}. The {emboss ? 'engraving floors are' : 'raised tops are'} the artwork exactly; the draft{s.filletMm > 0 ? ' and fillet' : ''} widen{s.filletMm > 0 ? '' : 's'} it toward the {emboss ? 'stamp face' : 'backing'}.
         </p>
       </Section>
+      <DesignPieces n={n} locked={locked} />
       <Section title="Handle recess">
         <label className="check">
           <input type="checkbox" checked={s.recess.enabled} disabled={locked} onChange={(e) => void setRecess({ enabled: e.target.checked })} data-testid="recess-enabled" /> Recess for the detachable handle

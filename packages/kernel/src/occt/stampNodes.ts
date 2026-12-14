@@ -30,8 +30,10 @@ export class BuildIssuesError extends Error {
   }
 }
 
-export function stampParams(s: StampSettings): StampParams {
+/** Builder parameters for a stamp; `art` adds its per-detail heights (schema 14 designs). */
+export function stampParams(s: StampSettings, art?: { detailHeights?: number[] }): StampParams {
   return {
+    ...(art?.detailHeights ? { detailHeights: art.detailHeights } : {}),
     mode: s.mode,
     backingMm: s.backingMm,
     detailMm: s.detailMm,
@@ -71,7 +73,7 @@ const solidOf = (faceSets: { faces: Parameters<typeof buildPolySolid>[0] }[]): S
 };
 
 export function buildStampNode(n: StampNode): NodeBuild {
-  const p = stampParams(n.settings);
+  const p = stampParams(n.settings, n.artwork);
   const r = debossStamp(n.artwork.detail, n.artwork.silhouette, p);
   const info: Record<string, number> = {
     widthMm: r.sizeMm.width,
@@ -115,7 +117,8 @@ export function buildStampNode(n: StampNode): NodeBuild {
     // V6.1: on the pressing balance point, never searched away from it, and never turned: at 0° the
     // locked grip lies along the artwork's X axis (horizontal). V6.0 keeps its released placement.
     const pose = balanced ? (center ? { center, angleDeg: 0 } : null) : (p.recessPose ?? placeRecess(backing, backing, spec));
-    const remaining = p.backingMm - t.depth - (p.mode === 'emboss' ? p.detailMm : 0);
+    const deepest = p.detailHeights?.length ? Math.max(...p.detailHeights) : p.detailMm;
+    const remaining = p.backingMm - t.depth - (p.mode === 'emboss' ? deepest : 0);
     const clear = (spec.widthMm + 2 * spec.marginMm).toFixed(2);
     if (!pose || !recessFits(backing, pose, spec)) {
       throw new BuildIssuesError([{ severity: 'error', code: 'v6-fit',
@@ -139,7 +142,7 @@ export function buildStampNode(n: StampNode): NodeBuild {
 export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>): NodeBuild {
   const st = n.stampId ? nodes[n.stampId] : undefined;
   if (!st || st.kind !== 'stamp') throw new Error('This cutter has no stamp to fit: its stamp was deleted.');
-  const backing = stampBacking(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings));
+  const backing = stampBacking(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings, st.artwork));
   const r = silhouetteCutter(backing, n.settings);
   return {
     makeShape: () => solidOf(r.solids),
@@ -162,7 +165,7 @@ export interface CookiePreviewRegions {
 }
 
 export function cookiePreviewRegions(stamp: StampNode, clearanceMm: number): CookiePreviewRegions {
-  const p = stampParams(stamp.settings);
+  const p = stampParams(stamp.settings, stamp.artwork);
   const unmirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   // The backing is in stamp coordinates (mirrored like the detail); the cookie reads like the artwork.
   const outline = offset(unmirror(stampBacking(stamp.artwork.detail, stamp.artwork.silhouette, p)), clearanceMm, 0.02);

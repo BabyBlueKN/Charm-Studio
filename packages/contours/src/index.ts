@@ -14,3 +14,5 @@ export { backingInputs, debossStamp, stampBacking, stampBackingFit, type StampBa
 export { silhouetteCutter, cutterProfile, cutterValidate, type CutterParams, type CutterResult } from './cutter';
 export { fitBacking, shapeOutline, connectBacking, BACKING_SHAPES, type BackingShape, type BackingSpec, type BackingFit } from './backing';
 export { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type CookieShapeInfo } from './shapes';
+export { pathLength, pointAt, arcLengthAt, posAtLength, nearestOnPath, segmentCount, splitAt, spanBetween, removeSpan, joinPaths, closePath, PATH_EPS, type Path, type PathPos, type ClosedSide } from './paths';
+export { designArtwork, type DesignArtwork, type DesignLike } from './design';

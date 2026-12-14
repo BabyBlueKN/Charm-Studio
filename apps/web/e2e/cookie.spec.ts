@@ -232,3 +232,73 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'stamp']);
   expect(after[2]!.error).toBeUndefined();
 });
+
+test('artwork pieces: each piece gets its own height on the exact stamp, the cookie keeps its size, and edits undo', async ({ page }) => {
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
+  await mark(page);
+  await page.getByTestId('import-add').click();
+  const before = await parts(page);
+  const [stamp0, cutter0] = before as [Part, Part];
+  expect(height(stamp0)).toBeCloseTo(7, 6);
+  const width = (p: Part) => p.bounds!.max[0] - p.bounds!.min[0];
+
+  // Make the pieces editable: same solids, same cutter size.
+  await mark(page);
+  await page.getByTestId('design-make-pieces').click();
+  const pieces = page.getByTestId('design-pieces').locator('li');
+  const count = await pieces.count();
+  expect(count).toBeGreaterThan(2);
+  let ps = await parts(page);
+  expect(height(ps[0]!)).toBeCloseTo(7, 6);
+  expect(width(ps[1]!)).toBeCloseTo(width(cutter0), 3);
+
+  // Two pieces at 4 mm: the stamp is now backing 4 + 4 tall; the rest stay at 3 mm.
+  await pieces.nth(0).getByRole('checkbox').check();
+  await pieces.nth(1).getByRole('checkbox').check();
+  await mark(page);
+  await setField(page, 'design-selected-height', '4');
+  ps = await parts(page);
+  for (const p of ps) expect(p.error, p.name).toBeUndefined();
+  expect(height(ps[0]!)).toBeCloseTo(8, 6);
+  await expect(page.getByTestId('design-height-0')).toHaveValue('4');
+  await expect(page.getByTestId('design-height-2')).toHaveValue('3');
+
+  // Delete one piece, then undo it.
+  await mark(page);
+  await page.getByTestId(`design-delete-${count - 1}`).click();
+  await expect(pieces).toHaveCount(count - 1);
+  await parts(page);
+  await page.keyboard.press('Control+z');
+  await expect(pieces).toHaveCount(count);
+});
+
+test('artwork pieces: a hollow button is filled solid in one undoable step', async ({ page }) => {
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles({ name: 'button.svg', mimeType: 'image/svg+xml',
+    buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 30"><path fill-rule="evenodd" d="M0 0H30V30H0Z M8 8H22V22H8Z"/><path d="M36 10H60V20H36Z"/></svg>') });
+  await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
+  await mark(page);
+  await page.getByTestId('import-add').click();
+  await parts(page);
+  await mark(page);
+  await page.getByTestId('design-make-pieces').click();
+  await parts(page);
+  const holes = () => page.evaluate(() => {
+    const w = window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; artwork?: { design?: { entities: { holes?: unknown[] }[] } } }> } } } };
+    const st = Object.values(w.__charmStudio.docStore.project.nodes).find((x) => x.kind === 'stamp')!;
+    return st.artwork!.design!.entities.reduce((a, e) => a + (e.holes?.length ?? 0), 0);
+  });
+  expect(await holes()).toBe(1);
+  const fill = page.locator('[data-testid^="design-fill-"]');
+  await expect(fill).toHaveCount(1);
+  await mark(page);
+  await fill.click();
+  const ps = await parts(page);
+  for (const p of ps) expect(p.error, p.name).toBeUndefined();
+  expect(await holes()).toBe(0);
+  await expect(fill).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(fill).toHaveCount(1);
+});

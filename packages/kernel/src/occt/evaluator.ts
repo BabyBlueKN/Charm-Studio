@@ -261,13 +261,13 @@ export class Evaluator {
       } else if (n.kind === 'profile') {
         key = 'o' + regionsHash(n.regions) + ':' + n.height;
       } else if (n.kind === 'stamp') {
-        key = 's' + regionsHash(n.artwork.detail) + regionsHash(n.artwork.silhouette) + hashString(stableStringify(n.settings));
+        key = 's' + regionsHash(n.artwork.detail) + regionsHash(n.artwork.silhouette) + hashString(stableStringify(n.settings)) + (n.artwork.detailHeights ? 'h' + hashString(stableStringify(n.artwork.detailHeights)) : '');
       } else if (n.kind === 'cutter') {
         // Follows its stamp's outline: the stamp's artwork and backing settings are part of the key.
         const st = n.stampId ? nodes[n.stampId] : undefined;
         // Only the stamp settings its backing reads (review 2026-12-11): a check-only or recess-wall edit
         // of the stamp leaves the cutter cached.
-        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? regionsHash(st.artwork.detail) + regionsHash(st.artwork.silhouette) + hashString(stableStringify(backingInputs(stampParams(st.settings)))) : ':none');
+        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? regionsHash(st.artwork.detail) + regionsHash(st.artwork.silhouette) + hashString(stableStringify(backingInputs(stampParams(st.settings, st.artwork)))) : ':none');
       } else if (n.kind === 'handle') {
         key = 'h' + hashString(stableStringify(n.settings));
       } else if (n.kind === 'text') {

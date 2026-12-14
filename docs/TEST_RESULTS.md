@@ -966,6 +966,13 @@ Windows build 26300, Intel Family 6 Model 141 with 16 logical processors, Node 2
 
 Independent review and rerun by Claude (lead), headless Edge on a dedicated dev server (port 5373, temporary untracked config): typecheck and lint passed; 474 Vitest tests in 46 files passed; `e2e/import.spec.ts --repeat-each=10` had 50 passed (area edits 10/10, replacement 10/10). The first full dev e2e run, made while two Codex tasks were running on the same machine, had 45 passed, 1 failed and 4 skipped; the failing test's name was not captured. A second full run had 46 passed, 0 failed and 4 skipped. The single failure is unexplained and is recorded as such. Branch CI is pending.
 
+## 2026-12-14 — Path editing operations (Claude, self-tested)
+
+Branch `claude/compassionate-fermat-ugoogk`. `packages/contours/test/paths.test.ts` 11/11: mid-segment picks, open-path span removal with exact remainders (40 − 28.75 mm to 1e-12), pick-order independence, no duplicate points at vertex picks, input immutability, closed-path side choice (50/30 mm) with preview matching deletion, split/join/close round trips. Full suite: typecheck, lint, 485/485 unit, build pass. Self-review only; independent review pending. No UI yet.
+
+## 2026-12-14 — Cookie design model, schema 14 (Claude, self-tested)
+
+`packages/document/src/design.test.ts` 11/11: regions and strokes with per-entity heights validate; six malformed inputs rejected; one undo step with redo; invalid and stale edits change nothing; locked entities and their treatments protected while others stay editable; save/reopen round trip exact; schema 13 → 14 migration and load; malformed design in a file rejected. Full suite: typecheck, lint, 497/497 unit pass. Self-review only.
 ## 2026-12-14 | CX-06 | Finished dimensions at creation
 
 Windows, Node 26.15.0, OCCT WASM. Self-review against 635a41d. Reproduced the old dialogs' inputs with default contour processing and automatic thickening, studio border and flare, or Bút Lụa text with 10 mm capitals and pill backing. Used addCookieSet with V7 and R23.5, buildStampNode and buildCutterNode. Measured the longest XY extent with OCCT AddOptimal on unmeshed solids and the inner wire of the cutting face at full height. Relief is contained within the backing on these fixtures. No display mesh measurements. The baseline 65 mm assertions failed for both images and all three shapes.
@@ -1054,6 +1061,13 @@ Windows PowerShell, Node 26.15.0, workspace baseline `5642853`. Implemented by C
 
 With the original state logic, the new Save regression failed because the timestamp stayed visible after the file write. With the fix, the test verifies that Save clears the timestamp, a late autosave callback leaves it clear, and a subsequent edit can publish a fresh timestamp. The invalid Open test confirms that parsing failure leaves the dirty 37 mm box and its IndexedDB snapshot intact. The persistence suite saves, recovers, and adopts a schema-13 V7 matched set with custom stamp backing, cutter height, and cutter clearance using both Web Locks and the heartbeat fallback.
 
+## 2026-12-14 — Per-piece heights on exact stamps (Claude, self-tested)
+
+`packages/kernel/test/design.test.ts` 4/4 on the OCCT B-rep (0.4 mm column probes, 1e-6 mm): frame wall B+4, solid button B+2.5, hollow button rim B+2.5 and centre B (open to the backing), 1.2 mm stroke B+1.5, open backing B; solid valid; cutter fits with no errors; overlapping pieces of different heights refused. Document design tests 13/13. Persistence recovery test now asserts the current schema (14). Full suite: typecheck, lint, 507/507 unit pass.
+
+## 2026-12-14 — Artwork pieces editor (Claude, self-tested)
+
+New e2e `cookie.spec.ts` "artwork pieces": teddy SVG stamp made editable keeps 7 mm stamp height and the cutter width (±0.001 mm); two pieces set to 4 mm give an 8 mm stamp (exact solid bounds), others stay 3 mm; delete and Ctrl+Z restore the piece count. `cookie.spec.ts` + `import.spec.ts` + `app.spec.ts`: Chrome 27/27 and Edge 27/27. Unit 517/517 (teddy conversion keeps detail and silhouette area within 1e-6), build pass. Self-review only.
 ## 2026-12-14 · CX-02 · V7 coupon slicing
 
 At `7cb53b3`, local Bambu Studio CLI 02.09.01.70 (observed on disk and in output) sliced the four committed STLs as two jobs and reopened both, all four final exits 0. See [coupon evidence, settings, warnings, SHA-256 and P1 gates](research/v7/coupons/README.md#slicing-results-cx-02). X2D AUX 0.4 PLA Basic took an estimated 22m 58s / 4.69 g with three support-free bridges at Z2.76. A1 0.4 Generic PETG took 25m 36s / 1.67 g. Lug top Z0.68 and rib layers Z0.84 and Z1.00 confirmed. Neither used supports.
@@ -1061,3 +1075,7 @@ At `7cb53b3`, local Bambu Studio CLI 02.09.01.70 (observed on disk and in output
 P1 for both jobs — static audit FAIL, native CLI round trip PASS, full slice verification FAIL, physical NOT RUN. Review X2D mapping, A1 bridge Z11.88, final Z17.16 vs 17.22 mesh and A1 reslice differences. Local mesh and checksum self-checks passed. The venv launcher could not start its access-denied base interpreter, so repository Python checks were NOT RUN. Manifests in `tools/validate/out/cx02/` are `manifest.json` for `validate.py` and `export.json` for `bambu_export.py` (run there with venv Python and `-I`). Self-review only, Claude review pending. No printing. Geometry-only release hold remains.
 
 Independent check by Claude (lead), same day, outside the Codex sandbox with the repository venv (Python 3.12.10): `tools/validate/bambu_export.py` comparing each sliced job with its CLI reopen passed 26 of 26 checks (objects, positions and sizes within ±0.01 mm, triangles, filament per object, plates, 18/0 height ranges, 633/632 project settings, printer, process and filament presets, one G-code per plate). A separate G-code read confirmed no support features in either job; the handle's layers end at 0.68 and 1.00; the receivers' top is 4.00. The receivers' nominal 2.50 mm recess floor is not on a layer boundary (layers 2.48 → 2.76), so the printed floor lands at about 2.48: an open item for the owner's fit review, not a standard change. The installed Bambu Studio is 02.09.01.70, not the 02.09.02.65 recorded in AGENTS.md. Geometry only; nothing printed.
+
+## 2026-12-14 — Fill holes on pieces; main merged with CX-06 (Claude, self-tested, Chrome)
+
+New e2e "a hollow button is filled solid in one undoable step" (hole count 1 → 0, exact stamp rebuilt without errors, Ctrl+Z restores). First run found a real defect: the row height field overflowed onto the buttons (`field-unit intercepts pointer events`); fixed in CSS and checked on a Chrome screenshot. After merging main (CX-06, CX-07, PR #24): Chrome `cookie` + `import` + `app` specs 29/29; unit 529/529; typecheck, lint, build pass. PR #21 follow-up: `ACCURACY=1` accuracy matrix 7/7 at the 65 mm default.

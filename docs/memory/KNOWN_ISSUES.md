@@ -1,0 +1,41 @@
+# Known issues, drift and lessons
+
+## Open defects and gaps (2026-12-14)
+
+- **Main CI red** — PNG imports intermittently never show `import-summary` on the CI runner (main run 49214816706 at :122; PR #17 run 49332700995 at :79). Likely cause [P, CX-01]: `choose()` in ImportArtwork.tsx returns before the worker client exists, so the file is never loaded. Fix in progress under CX-01.
+- **Codex dispatch blocked (2026-12-14)** — every Codex command on both accounts fails with `CreateProcessWithLogonW failed: 1909` (Windows account locked out). The `[windows] sandbox = "elevated"` mode runs commands as machine-wide local users (CodexSandboxOffline/Online) whose credentials are stored per CODEX_HOME. Probable cause [?]: the second account's home had no sandbox-setup marker, so each dispatch re-ran setup, which reset the users' passwords. That left the first home's stored credentials stale, and failed logons tripped the lockout policy (10 attempts in 10 min). Fits the timeline: CX-01 worked until about 08:50, when account 2 first ran setup. CX-01 revision 1 and CX-03's second dispatch changed nothing. **Do not dispatch** until the owner decides how both homes share one sandbox setup.
+- Unsaved-work protection on Open/reload incomplete — issue #5, PR #6 (CX-03).
+- Validation uses a hard-coded Bambu Studio path — issue #3, PR #4.
+- Not done: Handle V5.1 historical integration, integrated DuoLock mounts, native three-plate process schedules (CHARM_TRACE).
+- Firefox untested (Playwright Firefox cannot launch on the dev machine; do not work around it). WebKit lacks OffscreenCanvas in workers.
+- X2D mixed 0.2/0.4 nozzle not supported by Bambu Studio 02.09; recheck each release.
+- REQUIREMENTS P8 limitations: user variables and edge picking not implemented.
+
+## Documentation drift (fix in a docs pass; do not trust these sections)
+
+- GEOMETRY_SPECIFICATIONS, ARCHITECTURE, REQUIREMENTS, README never mention V7; GEOMETRY_SPECIFICATIONS still calls V3 the default socket.
+- CHARM_TRACE "R23.5 implementation status" says stamps/handles keep R23.3-P1 — superseded by V6.0→V7 sections above it.
+- TASK_QUEUE header says "no new engineering assignments" but CX-01..04 are assigned below it.
+- ROADMAP risk register is from 2026-12-09 (e.g. "no FreeCAD") and is stale.
+
+## Gotchas (cost real time before)
+
+- **E2E port 5173** is fixed with `reuseExistingServer`: a stale vite (or another worktree's) silently serves old code. Kill the vite child by PID; only one worktree runs e2e at a time.
+- `codex exec` needs `-c approval_policy="never"` or it silently declines every edit (CX-03's first run changed nothing). The Codex sandbox cannot write a linked worktree's `.git`, so the lead does all Git work (dispatch.ps1 handles both).
+- In-app browser pane throttles timers/rAF when hidden: never take perf numbers there; use `PERF=1 npx playwright test perf --headed`. It answers `confirm()` with Cancel.
+- Vitest hides console output here: write probe output to a file. Run long suites with a timeout so hangs show.
+- OCCT WASM: free every wrapper or meshing later crashes ("memory access out of bounds"); points < 1e-4 mm apart break meshing; build many planar faces as one shell (sewing ~15× slower).
+- replicad: `pointOnSurface(u,v)` takes normalised UV but `uvCoordinates` returns raw; `EdgeFinder.inBox` keeps touching edges (use inPlane); `Shape.draft` fails on full cylinders; `shell(+t)` thickens inward.
+- `clip.offset()` must not simplify its input by arc tolerance (hung OCCT on the teddy set). Keep artwork vertices exact when thickening.
+- Text worker must handshake ready (HarfBuzz top-level await drops early messages).
+- Bambu CLI: `--slice 0 --outputdir <dir> <abs.3mf>` writes result.json only; needs project_settings.config with filament_colour; 2+ filaments on a plate need identical layer heights (error -51); write wipe_tower_x/y per plate; GUI logs are encrypted.
+- Python text-mode writes on Windows produce CRLF; write with `newline=''`.
+
+## Failed or rejected approaches
+
+- Mesh-only modeling (cannot meet exact/STEP requirements). Manifold (not needed).
+- Sewing faces for large faceted solids (too slow) → shared-edge shell.
+- Simplifying the whole thickened outline each step (broke a drafted teddy solid).
+- Raising Playwright timeouts without measuring (CX-01 is told not to).
+- V6 spring/dimple/cone seat studies → V6.0/V6.1 → V7 wedge; do not revive springs without new justification.
+- Readable-face onesie withdrawn in R23.5 (impression reverses).

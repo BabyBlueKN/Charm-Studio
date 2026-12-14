@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-14 — Fill a hollow piece; piece rows fit the panel
+
+An artwork piece with holes (a traced ring or hollow button) has a "Fill its holes" button that makes it solid in one undoable step; the exact stamp is rebuilt. Fixed: in the Artwork pieces list the height field's label and unit overflowed into the row's buttons and blocked clicks; rows now line up with fixed icon columns. The accuracy baseline (CX-07) now builds shapes at the 65 mm footprint default from CX-06 (full `ACCURACY=1` matrix 7/7, no skips).
+
+## 2026-12-14 — Artwork pieces in the stamp inspector; Chrome is the test browser
+
+A stamp's artwork can be made into separately editable pieces ("Edit pieces separately"): each piece has its own height, can be left out or deleted, and several can be given one height together; every change is one undo step and rebuilds the exact stamp. The cookie keeps its outline (stored in the design), so the backing and cutter keep their size. The stamp-wide raised height is hidden while pieces are in use. Browser tests now run in Google Chrome by default, locally and in CI (owner's browser); Edge, Firefox and WebKit stay in `PW_BROWSERS=all`.
+
+## 2026-12-14 — Stamps built from the design, one height per piece
+
+A stamp with an editable design now builds from it: `contours.designArtwork` flattens regions, strokes (centreline widened by its width) and hollow pieces (a rim `crownMm` wide) into detail outlines with one height each, and `debossStamp` drafts each piece to its own height. Overlapping pieces of different heights are refused rather than merged; the backing and cutter allow for the tallest piece. `setStampDesign` now writes the design and its generated outlines and heights in one undo step; moving a single outline of a design stamp is refused. Recessed pieces are reported as not yet buildable.
+
+## 2026-12-14 — Editable cookie design model (schema 14)
+
+Owner approved building the unified cookie editor on the PR #9 relief model. Stamps can now carry `artwork.design`: entities with persistent IDs (regions with holes, or strokes with a centreline and width), per-entity treatments (raised, recessed or hollow, each with its own height and draft), names, groups, locks and provenance. `commands.setStampDesign` validates, protects locked artwork, rejects stale edits and records one undo step; manual, AI and MCP edits will all use it. Schema 13 files open unchanged (no design). Generation from the design and the editor UI follow.
+
+## 2026-12-14 — Path editing operations (cookie P1 groundwork)
+
+`@charm-studio/contours` gains `paths.ts`: pick any position along a polyline (not only vertices), split there, delete the span between two picks (choosing which side on closed paths), preview that span, join ends within a tolerance and close open paths. Pure functions with 11 tests; not yet wired into the UI, which waits for the unified artwork model (see docs/management/COOKIE_PRODUCTION_PLAN.md).
+
+## 2026-12-14 — Agent team routine
+
+Claude leads two Codex agents on separate accounts. Added `tools/agents/dispatch.ps1`, which checks the worktree, branch, task file, account, locks and ports before running Codex with `approval_policy="never"`, and documented the team routine (roles, isolation, dispatch, cross-review) in the collaboration protocol and the queue's dispatch board. Per-worktree dev ports follow as CX-05 after CX-01. No application or manufacturing changes.
+
+## 2026-12-14 — LEAD-01 leadership handover
+
+Document the owner → Claude → Codex workflow, preserve existing technical authorities, and index the current implementation, branch conflicts, release holds and review procedure. Claude acknowledgement pending. No application or manufacturing changes.
 ## 2026-12-14 | Finished cookie set sizing (CX-06)
 
 New image and shape sets default to a 65 mm finished stamp footprint. Select Cutter inside to request the longest opening before baking. Both dialogs show the resulting stamp and bore before creation and block sizes that cannot be met. Existing projects, explicit text heights and flat outlines keep their dimensions.

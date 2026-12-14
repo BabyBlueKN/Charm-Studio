@@ -5,7 +5,7 @@
  */
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commands, createProject, DocumentStore, type ProfileRegion, type Project } from '@charm-studio/document';
+import { commands, createProject, DocumentStore, type ProfileRegion, type Project, CURRENT_SCHEMA_VERSION } from '@charm-studio/document';
 import { ProjectStorage } from '../src/index';
 
 class MemStorage {
@@ -129,7 +129,7 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
       expect(await open('Z', name).beginSession()).toBeNull(); // the source is not offered again
     });
 
-    it('recovers and adopts a schema-13 V7 matched set with custom dimensions', async () => {
+    it('recovers and adopts a current-schema V7 matched set with custom dimensions', async () => {
       const store = new DocumentStore(createProject('Custom matched set'));
       const outline: ProfileRegion = { outer: [[-22, -17], [22, -17], [22, 17], [-22, 17]], holes: [] };
       const { stampId, cutterId, handleId } = commands.addCookieSet(store, {
@@ -148,7 +148,7 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
       const recovery = await destination.beginSession();
       expect(recovery?.project).toEqual(store.project);
       if (!recovery || !cutterId || !handleId) throw new Error('Expected a complete recovered matched set');
-      expect(recovery.project.schemaVersion).toBe(13);
+      expect(recovery.project.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
       expect(recovery.project.nodes[stampId]).toMatchObject({ settings: { backingMm: 4.7, standard: 'V7' } });
       expect(recovery.project.nodes[cutterId]).toMatchObject({ stampId, settings: { heightMm: 19.3, clearanceMm: 1.37 } });
       expect(recovery.project.nodes[handleId]).toMatchObject({ settings: { standard: 'V7' } });

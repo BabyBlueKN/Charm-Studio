@@ -1,0 +1,44 @@
+# Decisions
+
+Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · [S] superseded. Full rationale for older product decisions: [PROJECT_VISION §Decisions](../handover/PROJECT_VISION.md), [ARCHITECTURE §2](../ARCHITECTURE.md).
+
+## Roles and process
+
+- **2026-12-14 [O]** Cookie cutter production readiness is the primary focus (text, image, shape modes into one editable model; per-object heights; partial path deletion; standards-aware AI on the same commands; measured accuracy and performance). Plan and audit: [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md).
+- **2026-12-14 [O]** Charm Studio is for the owner's personal use only; no commercialisation. Source: owner, Layerling study discussion.
+- **2026-12-14 [O]** Charm Studio is licensed **AGPL-3.0-only** (`LICENSE`, package metadata, README). Settles the bundled Bambu preset question and allows attributed reuse of AGPL code such as Layerling (keep upstream notices, mark changes, record origin in `THIRD_PARTY_LICENSES`). Why: public repo, personal use, compatible with every current dependency.
+- **2026-12-14 [O]** Claude is project lead (planning, architecture, standards, prioritization, delegation, review, releases, memory). Codex implements assigned or owner-authorized tasks and returns a structured completion report. Owner keeps final authority on vision, major architecture, standards, distribution, destructive actions. Source: AGENTS.md, CLAUDE.md, LEAD-01.
+- **2026-12-14 [O]** Team routine (TEAM-01, `bf9a326`): hub and spoke through Claude, two Codex accounts, one task = one worktree = one branch, Codex cannot write `.git` (Claude commits/pushes), per-worktree dev ports, machine locks for preview 4173 and Bambu CLI, only Claude edits TASK_QUEUE, Claude's process changes get a Codex read-only cross-review. Source: AGENT_COLLABORATION §Team routine.
+- **2026-12-14 [L]** Repository memory lives in `docs/memory/`; native Claude memory holds only machine-specific and private facts. Codex completion reports add a "Recommended memory updates" line.
+- **2026-12-14 [L]** CX-01..04 issued (base `7cb53b3`); no printing, merging to main or standard changes under them. PR #9 held for an owner decision.
+- **2026-12-11 [O]** No approval needed to fix, commit, push, merge or open PRs once typecheck, lint and tests pass (AGENTS.md rule 13). Never force-push or rewrite pushed history. Release, printing and standard changes still need their gates.
+- **2026-12-10 [O]** Keep working through queued work without stopping; pause only for issues that need the owner. Report only real, measured results.
+- **2026-12-09 [O]** Delegate to Codex where it helps (implementation or independent review). Self-review must be labelled as such.
+
+## Manufacturing standard
+
+- **2026-12-14 [O]** Handle **V7 WedgeLock** (Ø15 × 2.5 recess, quarter-turn wedge, no springs/boss) is default for new sets; V6.1 placement rules carry over (balance point, horizontal lock, vertical optional). V6.0/V6.1 saved sets keep and rebuild their revision; revisions never interchange. Why: simpler install, no springs, keeps balance. Source: [V7/STANDARD](../../reference/charm-cookie-cutter/V7/STANDARD.md).
+- **2026-12-12 [O]** R23.5 + P1 gates are the shared standard for Claude and Codex ([CURRENT_STANDARD](../../reference/charm-cookie-cutter/CURRENT_STANDARD.md)). 17 mm cutter, 0.50 edge, 100 % infill on every part, DuoLock Ø4.15 parking through-holes. A standard change ships with program, migration and tests in the same PR.
+- **2026-12-12 [O]** Unverified exports stay geometry-only; never claim a 3MF is verified or a fit qualified without slicing/physical evidence.
+- [S] V6.1 (2026-12-13), V6.0 (2026-12-13), V5.1, V3 socket/fin (2026-12-10), 1.0 knob: superseded for new sets; V3 dims remain documented in AGENTS.md legacy table and GEOMETRY_SPECIFICATIONS.
+- [S] Legacy cutter 20 mm / 1.0 edge, sparse-infill trials: historical only.
+- **2026-12-10 [O]** Deboss draft 5°/side (was 3°); min raised top width 0.5 mm (was 1.0).
+
+## Architecture and stack
+
+- **2026-12-09 [O]** React + TS + Vite npm-workspace monorepo; OCCT WASM via replicad behind own kernel interface, in a worker; Clipper2 for 2D offsets; Three.js WebGL2 + three-mesh-bvh; IndexedDB; Vitest + Playwright (system Edge). Manifold dropped. Why: exact B-rep + STEP needs OCCT; mesh-only cannot meet spec.
+- **2026-12-10 [L]** Progressive accumulation (shadows + AO) instead of full path tracing (REQUIREMENTS I-31).
+- **2026-12-13 [O]** Rename to Charm Studio; browser storage keeps legacy `web-cad` names on purpose for continuity.
+- Text thickening is opt-in (it blobs script fonts). Bút Lụa font bundled under OFL after licence check.
+
+- 2026-12-14: V7 coupon receivers keep the CX-02 slice; the nominal 2.50 mm recess floor prints at about 2.48 mm (nearest layer). Accept it and measure the printed floor depth with the fit results; no height-schedule change (PR #19).
+
+- 2026-12-14: V7 supplement coupon check now reads as two jobs (PETG handle upright on the A1; three PLA receivers on one X2D plate, mouths down). Wording only (PR #19, f7b4b17).
+
+## Pending owner decisions
+
+- General-purpose CAD strategy from the Layerling study ([report](../research/LAYERLING_INVESTIGATION.md), 2026-12-14 [P]): engine option B (OCCT stays the truth), Manifold re-admitted only as validator, CX-L1..L5 queue (tabled by owner 2026-12-14 in favour of the Detail level view, PR #20). Licence settled: AGPL-3.0-only (see Roles and process).
+
+- PR #9: now framed as "adopt the relief model as the unified editor foundation, ported to schema 14 + V7" — options and recommendation in [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md). Blocks cookie P1.
+- Public deployment: not planned (owner is the only user, 2026-12-14). Bambu preset redistribution is settled by AGPL-3.0-only.
+- Embossing 6.5 mm backing leaves 1.5 mm under a 2.0 recess (open since 2026-12-10).

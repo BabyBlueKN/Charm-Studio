@@ -84,6 +84,12 @@ export interface StampParams {
   mount?: RecessSpec | null;
   /** Backing shape (spec §13); absent or 'auto' = follows the design. */
   backingShape?: BackingSpec | null;
+  /**
+   * Per-detail heights (raised height or engraving depth, mm), aligned with the detail regions
+   * passed in. Absent: every detail uses `detailMm`. Overlapping details of different heights are
+   * refused (an error issue), never merged.
+   */
+  detailHeights?: readonly number[] | null;
 }
 
 /** @deprecated name kept for the debossing-only callers. */
@@ -314,7 +320,9 @@ export function stampBackingFit(detailIn: Region[], silhouetteIn: Region[], p: S
 
 function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampParams): StampBackingResult {
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
-  const levels = p.mode === 'emboss' ? pocketProfile(p.detailMm, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(p.detailMm, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);
+  // The backing allows for the widest root flare: the tallest detail's.
+  const hMax = p.detailHeights?.length ? Math.max(...p.detailHeights) : p.detailMm;
+  const levels = p.mode === 'emboss' ? pocketProfile(hMax, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(hMax, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);
   const sFull = levels[levels.length - 1]!.s;
   // Overlapping artwork shapes (a cross drawn as two bars) are merged first: drafting each one
   // separately against an overlapping neighbour never finished.
@@ -402,18 +410,38 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   // Overlapping artwork shapes (a cross drawn as two bars) are merged first: drafting each one
   // separately against an overlapping neighbour never finished.
-  const detail = mergeOverlaps(mirror(detailIn));
-  const B = p.backingMm, H = p.detailMm;
+  const mirrored = mirror(detailIn);
+  const hs = p.detailHeights;
+  if (hs && hs.length !== detailIn.length) throw new Error(`Expected ${detailIn.length} detail heights, got ${hs.length}.`);
+  if (hs && hs.some((h) => !(Number.isFinite(h) && h > 0))) throw new Error('Detail heights must be positive.');
+  // Overlaps merge only among details of the same height; each height keeps its own regions.
+  const byHeight = new Map<number, Region[]>();
+  mirrored.forEach((g, i) => {
+    const h = hs ? hs[i]! : p.detailMm;
+    byHeight.set(h, [...(byHeight.get(h) ?? []), g]);
+  });
+  const detail: Region[] = [], heights: number[] = [];
+  for (const [h, rs] of byHeight) for (const g of mergeOverlaps(rs)) { detail.push(g); heights.push(h); }
+  if (byHeight.size > 1) {
+    const sets = [...byHeight.values()];
+    for (let a = 0; a < sets.length; a++)
+      for (let b = a + 1; b < sets.length; b++)
+        if (intersection(sets[a]!, sets[b]!).some((g) => Math.abs(regionArea(g)) > 1e-6))
+          issues.push({ severity: 'error', code: 'height-overlap', message: 'Artwork pieces with different heights overlap. Move them apart or give them the same height.' });
+  }
+  const B = p.backingMm, H = heights.length ? Math.max(...heights) : p.detailMm;
   if (emboss && H >= B) throw new Error(`The engraving depth (${H} mm) must be less than the backing thickness (${B} mm).`);
-  const levels = emboss ? pocketProfile(H, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(H, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);
+  const profile = (h: number) => (emboss ? pocketProfile(h, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(h, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02));
+  const profiles = new Map([...new Set(heights)].map((h) => [h, profile(h)] as const));
+  const levelsOf = (i: number) => profiles.get(heights[i]!)!;
   /** Wall heights are relative to the backing top: up for raised detail, down for engravings. */
   const zAbs = (z: number) => (emboss ? B - z : B + z);
-  const zArt = zAbs(H);
+  const zArtOf = (i: number) => zAbs(heights[i]!);
   const fitted = stampBackingFit(detailIn, silhouetteIn, p);
   const backing = fitted.backing;
   issues.push(...fitted.issues);
   // A backing too small for the design is never built with the design hanging over its edge.
-  if (fitted.issues.some((i) => i.severity === 'error'))
+  if (issues.some((i) => i.severity === 'error'))
     return { solids: [], backing, detailTop: detail, recess: null, sizeMm: { width: fitted.widthMm, depth: fitted.heightMm, height: B }, clampedFraction: 0, reducedDraft: [], issues };
 
   // Detail walls.
@@ -423,7 +451,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   // between engravings, so its margin is that wall.
   const opts = { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: p.gapMarginMm ?? (emboss ? (p.minFaceWallMm ?? 0.6) : 0.05) };
   const margin = detail.map(() => opts.gapMarginMm);
-  const draftOne = (i: number) => draftRegion(detail[i]!, levels, { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
+  const draftOne = (i: number) => draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
   const drafted: DraftResult[] = detail.map((_, i) => draftOne(i));
 
   // Nesting: each detail sits on the backing or inside the smallest detail hole that contains it.
@@ -560,6 +588,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       const d = drafted[i]!;
       // Mirroring z for engravings keeps each facet's vertex order valid: its normal then points into the pocket.
       for (const f of d.walls) faces.push({ outer: f.map(([x, y, z]) => [x, y, zAbs(z)] as P3), holes: [] });
+      const zArt = zArtOf(i);
       faces.push({ outer: at(g.outer, zArt), holes: g.holes.map((h) => at(h, zArt)) });
       // Backing visible inside each hole of this detail (faces up), minus the details standing in it.
       g.holes.forEach((_, k) => {

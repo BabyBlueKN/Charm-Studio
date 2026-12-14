@@ -30,6 +30,7 @@ import {
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
+import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { printingCommands } from './printingCommands';
 import { featureCommands } from './featureCommands';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
@@ -253,7 +254,9 @@ export const commands = {
         dn.regions = regions;
         dn.notes = structuredClone(notes);
       } else if (dn && dn.kind === 'stamp') {
-        dn.artwork = { ...dn.artwork, text, detail: regions, silhouette: copyRegions(regions) };
+        // New outlines: per-detail heights and any design no longer describe them.
+        const { detailHeights: _h, design: _d, ...rest } = dn.artwork;
+        dn.artwork = { ...rest, text, detail: regions, silhouette: copyRegions(regions) };
       }
     }, coalesceKey ? { coalesceKey } : {});
   },
@@ -262,6 +265,7 @@ export const commands = {
   moveStampRegion(store: DocumentStore, id: NodeId, index: number, x: number, y: number): void {
     const n = store.project.nodes[id];
     if (n?.kind !== 'stamp' || n.artwork.text) throw new Error('Select an imported stamp');
+    if (n.artwork.design) throw new Error('This stamp has an editable design: move the artwork in the design instead');
     assertEditable(store.project, [id]);
     const region = n.artwork.detail[index];
     if (!Number.isSafeInteger(index) || !region) throw new Error('Unknown artwork region');
@@ -370,6 +374,44 @@ export const commands = {
       const dn = d.nodes[id];
       if (dn && dn.kind === 'stamp') dn.settings = next;
     }, coalesceKey ? { coalesceKey } : {});
+  },
+
+  /**
+   * Replace a stamp's editable design in one undo step (null removes it, keeping the current
+   * outlines). Manual tools, AI and MCP all go through here. `generated` are the outlines built from
+   * the design (contours `designArtwork`): they replace the stamp's detail, silhouette and per-detail
+   * heights in the same step, so every consumer of the outlines follows the design. Returns issues
+   * instead of throwing; nothing changes when any is returned. `expectRevision` rejects stale edits.
+   */
+  setStampDesign(store: DocumentStore, id: NodeId, design: CookieDesign | null, opts: { label?: string; expectRevision?: number; coalesceKey?: string; generated?: { detail: ProfileRegion[]; silhouette: ProfileRegion[]; detailHeights: number[] } } = {}): DesignIssue[] {
+    if (opts.expectRevision !== undefined && opts.expectRevision !== store.revision) return [{ code: 'stale', message: 'The project changed since this edit was prepared.' }];
+    const n = store.project.nodes[id];
+    if (!n || n.kind !== 'stamp') return [{ code: 'invalid', message: 'Not a stamp.' }];
+    if (isEffectivelyLocked(store.project, id)) return [{ code: 'locked', message: `${n.name} is locked.` }];
+    if (design) {
+      const issues = validateDesign(design);
+      if (issues.length) return issues;
+    }
+    if (violatesLocks(n.artwork.design, design ?? undefined)) return [{ code: 'locked', message: 'Unlock protected artwork in a separate edit first.' }];
+    const gen = opts.generated;
+    if (design && !gen) return [{ code: 'invalid', message: 'Generate the outlines from the design before applying it.' }];
+    if (gen) {
+      const err = validateStampArtwork({ ...n.artwork, detail: gen.detail, silhouette: gen.silhouette, detailHeights: gen.detailHeights, design: design ?? undefined });
+      if (err) return [{ code: 'geometry', message: err }];
+    }
+    const next = design ? structuredClone(design) : undefined;
+    store.transact(opts.label ?? (design ? `Edit ${n.name} artwork` : `Remove ${n.name} design`), (d) => {
+      const dn = d.nodes[id];
+      if (dn?.kind !== 'stamp') return;
+      if (next) dn.artwork.design = next;
+      else delete dn.artwork.design;
+      if (gen) {
+        dn.artwork.detail = copyRegions(gen.detail);
+        dn.artwork.silhouette = copyRegions(gen.silhouette);
+        dn.artwork.detailHeights = [...gen.detailHeights];
+      }
+    }, opts.coalesceKey ? { coalesceKey: opts.coalesceKey } : {});
+    return [];
   },
 
   setCutterSettings(store: DocumentStore, id: NodeId, patch: Partial<CutterSettings>, coalesceKey?: string): void {
