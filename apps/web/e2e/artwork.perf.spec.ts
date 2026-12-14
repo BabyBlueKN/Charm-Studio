@@ -10,7 +10,7 @@ test.skip(!process.env.PERF, 'set PERF=1 to run the benchmark');
 interface Hook {
   docStore: { project: { nodes: Record<string, { kind: string; artwork?: { design?: { entities: unknown[] } } }> } };
   kernel: { whenIdle: () => Promise<unknown> };
-  useApp: { getState: () => { resultsProject: unknown; results: Map<string, { error?: string }> } };
+  useApp: { getState: () => { resultsProject: unknown; results: Map<string, { error?: string; bounds?: unknown }> } };
 }
 
 test('2D artwork view on the goat: drag frame time and 3D follow time', async ({ page }) => {
@@ -30,11 +30,16 @@ test('2D artwork view on the goat: drag frame time and 3D follow time', async ({
     for (let k = 0; k < 3000; k++) {
       await cs.kernel.whenIdle();
       const st = cs.useApp.getState();
-      if (st.resultsProject === cs.docStore.project) break;
+      const stamp = Object.entries(cs.docStore.project.nodes).find(([, n]) => n.kind === 'stamp');
+      if (st.resultsProject === cs.docStore.project && stamp) {
+        // Only a successful exact result for the current document counts.
+        const r = st.results.get(stamp[0]);
+        if (!r || r.error || !r.bounds) throw new Error(`stamp did not build: ${r?.error ?? 'no result'}`);
+        return { ms: performance.now() - t0, pieces: stamp[1].artwork?.design?.entities.length ?? 0 };
+      }
       await new Promise((r) => setTimeout(r, 20));
     }
-    const stamp = Object.values(cs.docStore.project.nodes).find((n) => n.kind === 'stamp');
-    return { ms: performance.now() - t0, pieces: stamp?.artwork?.design?.entities.length ?? 0 };
+    throw new Error('the kernel did not settle');
   });
   await settled();
   await page.getByTestId('view-split').click();
@@ -73,14 +78,16 @@ test('2D artwork view on the goat: drag frame time and 3D follow time', async ({
     w.__run = false;
     return w.__frames.slice(1);
   });
+  // Timed from the release (the commit) until the exact result for the edited document is in.
+  const released = Date.now();
   await page.mouse.up();
-  // The move must have changed the document; then time the exact rebuild.
   expect(await page.evaluate((before) => (window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project !== before, projectBefore)).toBe(true);
-  const follow = await settled();
+  await settled();
+  const followMs = Date.now() - released;
 
   const sorted = [...frames].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)]!, worst = sorted[sorted.length - 1]!;
-  console.log(`WORKSPACE PERF goat: ${made.pieces} pieces; drag frames ${frames.length}, median ${median.toFixed(1)} ms, worst ${worst.toFixed(1)} ms; exact stamp follows a move in ${(follow.ms / 1000).toFixed(2)} s`);
+  console.log(`WORKSPACE PERF goat: ${made.pieces} pieces; animation-frame intervals during the drag ${frames.length}, median ${median.toFixed(1)} ms, worst ${worst.toFixed(1)} ms; exact stamp follows a move in ${(followMs / 1000).toFixed(2)} s`);
   expect(made.pieces).toBeGreaterThan(0);
   expect(frames.length).toBeGreaterThan(5);
 });

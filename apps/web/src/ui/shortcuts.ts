@@ -96,18 +96,23 @@ export function useShortcuts(): void {
       else handled = false;
       if (handled) e.preventDefault();
     };
-    // The surface pressed last owns the object keys: the 2D artwork editor, or the 3D view and
-    // the panel with the object list. Presses elsewhere (toolbar, properties) change nothing.
-    const onPress = (e: PointerEvent) => {
+    // The surface used last owns the object keys. A press or keyboard focus in the 2D artwork
+    // editor gives them to it. They return to the 3D objects when an object is chosen (see
+    // objectsChosen), or on a press in the 3D view or left panel while no piece is selected, so
+    // orbiting the model keeps the pieces being edited. Presses elsewhere change nothing.
+    const onPress = (e: Event) => {
       const t = e.target instanceof Element ? e.target : null;
-      const keysTo = t?.closest('.ws-2d') ? 'art' : t?.closest('.ws-3d, .sidebar-left') ? 'app' : null;
-      if (keysTo && useWorkspace.getState().keysTo !== keysTo) useWorkspace.setState({ keysTo });
+      const w = useWorkspace.getState();
+      const keysTo = t?.closest('.ws-2d') ? 'art' : e.type === 'pointerdown' && !w.pieceSel.ids.length && t?.closest('.ws-3d, .sidebar-left') ? 'app' : null;
+      if (keysTo && w.keysTo !== keysTo) useWorkspace.setState({ keysTo });
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onPress, true);
+    window.addEventListener('focusin', onPress, true);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onPress, true);
+      window.removeEventListener('focusin', onPress, true);
     };
   }, []);
 }

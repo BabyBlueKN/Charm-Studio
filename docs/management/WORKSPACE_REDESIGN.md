@@ -121,8 +121,8 @@ Dependencies: W-05 before W-04 text/pictures, W-09 and W-10. Performance work (s
 
 ### Measured (2026-12-14, owner's goat, 5 pieces, Chrome, one run)
 
-- 2D drag: median 16.7 ms per frame, worst 16.9 ms (61 frames): the display rate, no dropped frames.
-- Exact stamp after one piece move: 11.82 s. This is the existing stamp rebuild (COOKIE_PRODUCTION_PLAN 2b target 5 s), not new cost; it is why the 3D side of the split view lags. Benchmark: `PERF=1 npx playwright test artwork.perf`.
+- 2D drag: animation-frame intervals median 16.7 ms, worst 23.5 ms (61 frames; an earlier run had worst 16.9 ms), i.e. the main thread kept the display rate. It does not prove what each frame painted.
+- Exact stamp after one piece move: 13.69 s from release to a successful exact result (11.82 s in an earlier run timed after the release) (COOKIE_PRODUCTION_PLAN 2b target 5 s). Not compared against the same edit made from the panel, so no claim about where the time goes. Benchmark: `PERF=1 npx playwright test artwork.perf`.
 
 ## 7. Decisions
 
@@ -132,7 +132,8 @@ Dependencies: W-05 before W-04 text/pictures, W-09 and W-10. Performance work (s
 - [L] The 3D viewport is never unmounted for a view switch.
 - [L] View preferences are browser state, not project state (no schema change in this increment).
 - [L] Dev servers read `CHARM_DEV_PORT` (or a tool-assigned `PORT`): closes CX-05 for the dev server and Playwright; preview port unchanged.
-- [L] Keyboard ownership (WS-01 review): the surface pressed last owns the object keys. After work in the 2D view, Delete, arrows, H, S, D, Ctrl+D and Ctrl+G never act on 3D objects (also after Escape, or with focus on a toolbar button) until the 3D view or the left panel is pressed. No command runs during a drag; Escape abandons it.
+- [L] Keyboard ownership (WS-01 and WS-02 reviews): the surface used last owns the object keys (`keysTo`). A press, keyboard focus, piece selection or added piece in the 2D view gives them to the artwork editor; Delete, arrows, H, S, D, Ctrl+D and Ctrl+G then never act on 3D objects, also after Escape or with focus on a toolbar button. They return to the objects when an object is chosen in the tree or 3D view (which also lets the pieces go), or on a press in the 3D view or left panel while no piece is selected (so orbiting keeps the pieces). Piece keys run only while the artwork editor owns the keys. No key command runs during a drag; Escape abandons it; a drag is abandoned if the document changes under it.
+- [L] Editing artwork makes its stamp the only selected object, so the properties panel always shows the piece.
 - [L] `activeStamp` never guesses: a directly selected stamp wins over a cutter's stamp; two candidate stamps mean none.
 - [L] The sketch editor keeps its light drawing surface in the dark theme until W-11 restyles it.
 - [P] Fold the import dialog canvas, sketch SVG and artwork view onto one 2D canvas component (pan/zoom/pick/snap) in W-08/W-09.
@@ -142,8 +143,7 @@ Dependencies: W-05 before W-04 text/pictures, W-09 and W-10. Performance work (s
 - A piece dragged outside the cookie outline enlarges the stamp backing (existing "backing follows the design" rule); no boundary warning yet.
 - The 3D view updates after the kernel rebuild (seconds on detailed artwork), not during the drag.
 - Selected pieces are not highlighted in 3D.
-- "Rotate by" shows the total turned since the pieces were selected; it does not follow undo.
-- A gesture is not cancelled when the document changes underneath it by other means than the keyboard (none exist today).
+- "Rotate by" is relative: it shows the total turned by the field and starts from 0 after a new selection, an undo or any other edit; pieces store no absolute angle.
 - Non-uniform resize, mirror and align/distribute for pieces are not built; resize keeps proportions.
 - Stamps without a design show their artwork read-only with "Edit pieces separately".
 - The in-flight peer work (panel map, add text/picture) is not in this branch; its helpers in `state/design.ts` were taken as a baseline and that branch's version wins at merge.

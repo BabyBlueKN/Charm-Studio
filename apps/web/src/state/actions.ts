@@ -1,3 +1,4 @@
+import { objectsChosen } from './workspace';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
   commands,
@@ -95,6 +96,7 @@ async function exactHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }, label: s
 }
 
 export function setSelection(ids: NodeId[]): void {
+  objectsChosen();
   useApp.setState({ selection: [...new Set(ids)].filter((id) => project().nodes[id]) });
 }
 

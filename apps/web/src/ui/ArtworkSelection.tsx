@@ -3,8 +3,9 @@
  * size, rotation and raised height, all typed in millimetres. Position is the centre of the
  * selection in artwork coordinates; height is measured from the stamp's working face.
  */
-import { useState } from 'react';
-import { useApp } from '../state/app';
+import { useEffect, useState } from 'react';
+import type { StampNode } from '@charm-studio/document';
+import { docStore, useApp } from '../state/app';
 import { movePieces, rotatePieces, scalePieces, setPiecesHeight } from '../state/artwork';
 import { piecesBounds } from '../state/design';
 import { activeStamp, clearPieces, livePieces, useWorkspace } from '../state/workspace';
@@ -16,8 +17,14 @@ export function ArtworkSelection() {
   const sel = useWorkspace((s) => s.pieceSel);
   const d = stamp?.artwork.design;
   const ids = livePieces(stamp, sel);
+  // "Rotate by" shows the total turned by this field for exactly this selection and this state of
+  // the design; a new selection, an undo or any other edit starts again from 0.
   const key = `${stamp?.id}:${ids.join(',')}`;
-  const [turn, setTurn] = useState({ key: '', deg: 0 });
+  const [turn, setTurn] = useState<{ key: string; deg: number; design: unknown }>({ key: '', deg: 0, design: null });
+  const turned = turn.key === key && turn.design === d ? turn.deg : 0;
+  useEffect(() => {
+    setTurn((t) => (t.key === key ? t : { key, deg: 0, design: null }));
+  }, [key]);
   if (!stamp || !d || !ids.length) return null;
   const b = piecesBounds(d, ids);
   if (!b) return null;
@@ -37,13 +44,13 @@ export function ArtworkSelection() {
         <NumberField label="W" value={w} min={0.01} step={0.5} disabled={off || w <= 0} testId="piece-w" onCommit={(v) => void scalePieces(stamp.id, ids, v / w, [cx, cy])} />
         <NumberField label="H" value={h} min={0.01} step={0.5} disabled={off || h <= 0} testId="piece-h" onCommit={(v) => void scalePieces(stamp.id, ids, v / h, [cx, cy])} />
       </div>
-      <NumberField label="Rotate by" value={turn.key === key ? turn.deg : 0} unit="deg" step={15} disabled={off} testId="piece-rotate"
+      <NumberField label="Rotate by" value={turned} unit="deg" step={15} disabled={off} testId="piece-rotate"
         onCommit={(v) => {
           // The field shows the total turned since these pieces were selected; only the difference is applied.
-          if (rotatePieces(stamp.id, ids, v - (turn.key === key ? turn.deg : 0))) setTurn({ key, deg: v });
+          if (rotatePieces(stamp.id, ids, v - turned)) setTurn({ key, deg: v, design: (docStore.project.nodes[stamp.id] as StampNode).artwork.design ?? null });
         }} />
       <NumberField label="Raised height" value={height} min={0.1} step={0.1} disabled={off} testId="piece-height" onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
-      <p className="hint">Width and height keep the proportions. Rotate by counts from when the pieces were selected. Height is measured from the stamp's working face, not from the build plate.</p>
+      <p className="hint">Width and height keep the proportions. Rotate by counts from the last other change. Height is measured from the stamp's working face, not from the build plate.</p>
     </Section>
   );
 }

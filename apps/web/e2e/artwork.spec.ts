@@ -245,6 +245,12 @@ test('2D view: handles, keys stay in the editor, fit, zoom and pan', async ({ pa
   await page.getByTestId('undo').click();
   await page.getByTestId('undo').click();
   expect((await snap(page, stampId)).pieces[1]).toEqual(start.pieces[1]);
+  // After the undo the field counts from 0 again: typing 15 turns 15°, not −15°.
+  await expect(page.getByTestId('piece-rotate')).toHaveValue('0');
+  await setField(page, 'piece-rotate', '15');
+  expect((await snap(page, stampId)).pieces[1]!.w).toBeCloseTo(12 * Math.cos(rad / 2) + 10 * Math.sin(rad / 2), 6);
+  await page.getByTestId('undo').click();
+  expect((await snap(page, stampId)).pieces[1]).toEqual(start.pieces[1]);
 
   // Corner handle: the rectangle grows 1.5× and the opposite corner (4, 14) stays exactly put.
   await page.mouse.click(...toPx(v, 10, 9));
@@ -280,6 +286,22 @@ test('2D view: handles, keys stay in the editor, fit, zoom and pan', async ({ pa
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '2d');
   await page.keyboard.press('3');
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', 'split');
+
+  // Choosing the stamp in the object list lets the pieces go: keys mean objects again.
+  await page.getByTestId('tree-Probe stamp').click();
+  await expect(page.getByTestId('piece-size')).toHaveCount(0);
+  // With the stamp and its handle both selected, picking a piece selects the stamp alone, so the
+  // properties panel shows that piece.
+  await page.getByTestId('tree-Probe handle').click({ modifiers: ['Control'] });
+  await page.mouse.click(...toPx(v, 10, 9));
+  await expect(page.getByTestId('piece-x')).toHaveValue('10');
+  // Keyboard only: objects own the keys, then focus enters the editor and Ctrl+A selects pieces;
+  // with the focus back on a toolbar button the keys still belong to the artwork editor.
+  await page.getByTestId('tree-Probe stamp').click();
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('Control+a');
+  await expect(page.getByTestId('piece-size')).toContainText('4 pieces');
+  await page.getByTestId('undo').focus();
 
   // Escape lets the pieces go; Delete and the arrows then do nothing here: the stamp is neither
   // deleted nor moved from inside its artwork editor.

@@ -113,6 +113,15 @@ export function activeStamp(project: Project, selection: readonly NodeId[]): Sta
   return stamps.length === 1 ? stamps[0]! : null;
 }
 
+/**
+ * The user chose objects (tree, 3D view, select all): object keys act on them again and the
+ * artwork piece selection is let go, so a key never acts on a piece nobody is looking at.
+ */
+export function objectsChosen(): void {
+  const { keysTo, pieceSel } = useWorkspace.getState();
+  if (keysTo !== 'app' || pieceSel.ids.length) useWorkspace.setState({ keysTo: 'app', pieceSel: { stampId: null, ids: [] } });
+}
+
 /** Selected piece IDs of `stamp` that still exist in its design. */
 export function livePieces(stamp: StampNode | null, sel: WorkspaceState['pieceSel']): string[] {
   const d = stamp?.artwork.design;

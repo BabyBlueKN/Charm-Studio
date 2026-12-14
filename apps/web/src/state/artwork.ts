@@ -117,6 +117,17 @@ export function setPiecesHidden(stampId: NodeId, ids: readonly string[], hidden:
   });
 }
 
+/**
+ * Artwork of this stamp is being edited: the stamp alone becomes the selected object (so the
+ * properties panel shows it and its pieces, never a multi-object summary) and the artwork editor
+ * owns the object keys.
+ */
+export function showStamp(stampId: NodeId): void {
+  const sel = useApp.getState().selection;
+  if (sel.length !== 1 || sel[0] !== stampId) useApp.setState({ selection: [stampId] });
+  if (useWorkspace.getState().keysTo !== 'art') useWorkspace.setState({ keysTo: 'art' });
+}
+
 /** Add a library shape as a new raised piece centred on `at`, and select it. */
 export function addShapePiece(stampId: NodeId, shape: CookieShape, at: XY): boolean {
   const label = COOKIE_SHAPES.find((s) => s.id === shape)?.label.toLowerCase() ?? shape;
@@ -128,9 +139,8 @@ export function addShapePiece(stampId: NodeId, shape: CookieShape, at: XY): bool
     });
   });
   if (ok) {
-    useWorkspace.setState({ pieceSel: { stampId, ids: made }, keysTo: 'art' });
-    // The stamp becomes the selected object, so its properties (and the new piece's) are shown.
-    if (!useApp.getState().selection.includes(stampId)) useApp.setState({ selection: [stampId] });
+    useWorkspace.setState({ pieceSel: { stampId, ids: made } });
+    showStamp(stampId);
   }
   return ok;
 }
@@ -147,12 +157,12 @@ export function dropShapeOnStamp(hit: { id: NodeId; point: Vec3 }, shape: Cookie
 
 /**
  * The pieces keyboard commands act on: the live piece selection, while its stamp is the selected
- * object and a 2D view is showing. In the 3D-only view keys keep their object meaning.
+ * object and the artwork editor owns the keys. Otherwise keys keep their object meaning.
  */
 export function pieceTarget(): { stamp: StampNode; ids: string[] } | null {
   const { project, selection } = useApp.getState();
-  const { view, pieceSel } = useWorkspace.getState();
-  if (view === '3d' || !pieceSel.stampId || !selection.includes(pieceSel.stampId)) return null;
+  const { pieceSel } = useWorkspace.getState();
+  if (!artOwnsKeys() || !pieceSel.stampId || !selection.includes(pieceSel.stampId)) return null;
   const stamp = activeStamp(project, selection);
   if (!stamp || stamp.id !== pieceSel.stampId) return null;
   const ids = livePieces(stamp, pieceSel);
@@ -183,8 +193,8 @@ export function pieceKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; s
 }
 
 /**
- * True while the artwork editor was used last (a 2D view is showing and the last press was in it,
- * or a piece was just added). Delete, arrows and the other object keys then never act on the 3D
+ * True while the artwork editor was used last: a 2D view is showing and the last press, keyboard
+ * focus, piece selection or added piece was in it, with no object chosen since. Delete, arrows and the other object keys then never act on the 3D
  * objects, even after Escape or with the focus on a toolbar button.
  */
 export function artOwnsKeys(): boolean {

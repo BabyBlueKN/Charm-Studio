@@ -14,7 +14,7 @@ import type { CookieShape } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { addShapePiece, copyPieces, movePieces, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
+import { addShapePiece, showStamp, copyPieces, movePieces, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
 import { designBounds, makePiecesEditable, piecesBounds } from '../state/design';
 import { boxesTouch, snapMove, type Box, type XY } from '../state/snap';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
@@ -102,11 +102,11 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   /** The pointer that owns the gesture in progress and the pieces it started on. */
-  const gesture = useRef<{ pointer: number; ids: string[] } | null>(null);
+  const gesture = useRef<{ pointer: number; ids: string[]; project: unknown } | null>(null);
   /** Select pieces; the stamp itself becomes the selected object, so its properties are shown. */
   const choose = (ids: readonly string[], add: boolean) => {
     selectPieces(stamp, ids, add);
-    if (!useApp.getState().selection.includes(stamp.id)) useApp.setState({ selection: [stamp.id] });
+    showStamp(stamp.id);
   };
   const setDragBoth = (v: Drag | null) => {
     dragRef.current = v;
@@ -169,16 +169,24 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
   /** Drop the gesture in progress without changing the document. */
   const endGesture = () => {
+    const own = gesture.current;
     gesture.current = null;
     setDragBoth(null);
+    if (own && svg.current?.hasPointerCapture(own.pointer)) svg.current.releasePointerCapture(own.pointer);
+  };
+  /** True when the document changed under an edit gesture (undo, another panel): it is abandoned. */
+  const stale = (g: Drag) => g.kind !== 'pan' && g.kind !== 'box' && gesture.current?.project !== docStore.project;
+  /** Cancellation or capture loss ends the gesture only when it comes from the pointer that owns it. */
+  const dropPointer = (ev: React.PointerEvent) => {
+    if (dragRef.current && gesture.current?.pointer === ev.pointerId) endGesture();
   };
 
   const onPointerDown = (ev: React.PointerEvent) => {
     // One gesture at a time: a second pointer never takes over a drag in progress.
-    if (!view || dragRef.current) return;
+    if (!view || dragRef.current || ev.button > 2) return;
     svg.current!.focus();
     svg.current!.setPointerCapture(ev.pointerId);
-    gesture.current = { pointer: ev.pointerId, ids: picked };
+    gesture.current = { pointer: ev.pointerId, ids: picked, project: docStore.project };
     if (ev.button === 1 || ev.button === 2) return setDragBoth({ kind: 'pan', at: [ev.clientX, ev.clientY], view });
     if (ev.button !== 0) return;
     const at = toMm(ev);
@@ -200,7 +208,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const ids = already ? picked : livePieces(stamp, useWorkspace.getState().pieceSel);
     const box = piecesBounds(d, ids);
     if (!box) return;
-    gesture.current = { pointer: ev.pointerId, ids };
+    // Selecting on the press does not change the document, so the gesture's revision still holds.
+    gesture.current = { pointer: ev.pointerId, ids, project: docStore.project };
     setDragBoth({ kind: 'move', start: at, box, dx: 0, dy: 0, guideX: null, guideY: null, moved: false, pick: already ? { id, add } : null });
   };
 
@@ -210,6 +219,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     useWorkspace.setState({ cursorMm: at });
     const g = dragRef.current;
     if (!g || gesture.current?.pointer !== ev.pointerId) return;
+    if (stale(g)) return endGesture();
     if (g.kind === 'pan') return setView({ ...g.view, cx: g.view.cx - (ev.clientX - g.at[0]) / g.view.s, cy: g.view.cy + (ev.clientY - g.at[1]) / g.view.s });
     if (g.kind === 'box') return setDragBoth({ ...g, b: at, moved: g.moved || Math.hypot(at[0] - g.a[0], at[1] - g.a[1]) * view.s > workspaceDefaults.dragStartPx });
     if (g.kind === 'rotate') {
@@ -234,9 +244,9 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const g = dragRef.current;
     const own = gesture.current;
     if (!g || !own || own.pointer !== ev.pointerId) return;
+    const old = stale(g);
     endGesture();
-    if (svg.current?.hasPointerCapture(ev.pointerId)) svg.current.releasePointerCapture(ev.pointerId);
-    if (g.kind === 'pan') return;
+    if (g.kind === 'pan' || old) return;
     // Move, resize and rotate act on the pieces the gesture started on, whatever is selected now.
     const ids = g.kind === 'box' ? livePieces(stamp, useWorkspace.getState().pieceSel) : own.ids;
     if (g.kind === 'move') {
@@ -265,7 +275,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       return;
     }
     // Undo, redo, save, open, the view keys and help belong to the application.
-    if (ctrl ? ['z', 'y', 's', 'o'].includes(k) : ['1', '2', '3', '?'].includes(k)) return;
+    // V (hold to peek at every overlay) passes through as well.
+    if (ctrl ? ['z', 'y', 's', 'o'].includes(k) : ['1', '2', '3', '?', 'v'].includes(k)) return;
     // Every other key stays in the artwork editor, with or without a selection: the 3D object
     // shortcuts (Delete, arrows, H, S, D...) never reach the stamp from here.
     ev.stopPropagation();
@@ -355,8 +366,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={endGesture}
-        onLostPointerCapture={() => dragRef.current && endGesture()}
+        onPointerCancel={dropPointer}
+        onLostPointerCapture={dropPointer}
         onPointerLeave={() => useWorkspace.setState({ cursorMm: null })}
       >
         {v && (
