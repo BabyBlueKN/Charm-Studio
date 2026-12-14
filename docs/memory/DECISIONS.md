@@ -28,7 +28,11 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - **2026-12-13 [O]** Rename to Charm Studio; browser storage keeps legacy `web-cad` names on purpose for continuity.
 - Text thickening is opt-in (it blobs script fonts). Bút Lụa font bundled under OFL after licence check.
 
+- 2026-12-14: V7 coupon receivers keep the CX-02 slice; the nominal 2.50 mm recess floor prints at about 2.48 mm (nearest layer). Accept it and measure the printed floor depth with the fit results; no height-schedule change (PR #19).
+
 ## Pending owner decisions
+
+- General-purpose CAD strategy from the Layerling study ([report](../research/LAYERLING_INVESTIGATION.md), 2026-12-14 [P]): engine option B (OCCT stays the truth), no Layerling code reuse (AGPL), Manifold re-admitted only as validator, CX-L1..L5 queue. Also: Charm Studio's own licence (repo has no LICENSE).
 
 - PR #9: adopt schema 16 relief/text-run contract and V6.1 vs V7 — Claude to write options.
 - Bambu preset (AGPL) redistribution; public deployment.
