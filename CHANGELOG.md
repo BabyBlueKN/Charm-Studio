@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Jumpsuit stamp edit performance (CX-12)
+
+Single-body V7 stamps now use a local OCCT recess cut and defer full shell assembly until an exact solid is needed. Height edits reuse unchanged drafts, and completed evaluations release obsolete geometry and display meshes.
+
 ## 2026-12-14 — Jumpsuit fixture for Node; piece tests use the owner's goat
 
 Added `fixtures/artwork/jumpsuit-decoded.png`, a lossless PNG of the owner's jumpsuit as Chrome decodes it, so Node tests trace the same pixels as the app. It reproduces the import blocker on the jumpsuit (thickening closes holes, Add disabled; CX-10). The artwork-pieces browser test now uses the owner's goat instead of the teddy.
