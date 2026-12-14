@@ -8,6 +8,10 @@
 - Reconciled native Claude memory: removed stale facts (private repo, no lint script, V3 as current handle), kept only machine-specific notes.
 - Earlier the same day (previous Claude session, `3a32483`): issued CX-01..04 to Codex in TASK_QUEUE.
 
+## Later the same day
+
+- Split with the dispatch-board session ("Compassionate Fermat", same checkout): it owns CX-01, CX-03 dispatch/review and TASK_QUEUE. This session reviewed PR #17 (accept with follow-ups) and sent the LEAD-01 acknowledgement text plus CX-01 review notes for it to record. Check TASK_QUEUE to confirm the text landed.
+
 ## In flight
 
 - CX-01 (Codex): uncommitted edits in the `Charm-Studio-cx01` worktree; no completion report yet. Do not edit those paths.
