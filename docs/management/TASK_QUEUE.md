@@ -1,8 +1,8 @@
 # Coordination queue • 14 December 2026
 
-Use [the protocol](../development/AGENT_COLLABORATION.md) for claims and reports. Claude owns prioritization. These are review recommendations, with no new engineering assignments. Recheck [issues](https://github.com/BabyBlueKN/Charm-Studio/issues) and [PRs](https://github.com/BabyBlueKN/Charm-Studio/pulls) live. Prefer one shared issue per significant task.
+Use [the protocol](../development/AGENT_COLLABORATION.md) for claims and reports. Claude owns prioritization. Active Codex assignments (CX-01 to CX-05) and the dispatch board are below. Recheck [issues](https://github.com/BabyBlueKN/Charm-Studio/issues) and [PRs](https://github.com/BabyBlueKN/Charm-Studio/pulls) live. Prefer one shared issue per significant task.
 
-## LEAD-01 • owner assignment • Codex → Claude • awaiting review
+## LEAD-01 • owner assignment • Codex → Claude • accepted with follow-ups
 
 - Objective and context — transfer coordination without interrupting existing development. Base 7cb53b3, branch codex/leadership-handover.
 - Scope and deliverables — agent instructions, onboarding, code and history inventory, risks, task exchange, documentation pointers and validation record. No product edits.
@@ -10,7 +10,7 @@ Use [the protocol](../development/AGENT_COLLABORATION.md) for claims and reports
 - Dependencies — Git history, project documentation, live issue and PR state, available local clients.
 - Acceptance — trace product decisions to evidence, separate branches from shipped behavior, establish usable delegation and document gaps. Claude independently reviews and records acknowledgement here or in the linked review.
 - Validation — inspect source and references, check local links and diff, run build, static checks, tests and safe delegation probe. See [results](../TEST_RESULTS.md).
-- Claude acknowledgement — **pending**. Record reviewer, date, reviewed commit, decision, follow-up and first priority.
+- Claude acknowledgement — **Accepted with follow-ups.** Reviewer Claude (lead), 2026-12-14, reviewed PR #17 head `de45d8a` against base `7cb53b3` (12 files, documentation only, no executable or manufacturing changes). Verified against code: schema 13 (`packages/document/src/project.ts`), V7 WedgeLock default for new sets (`packages/defaults/src/index.ts`), main CI failure at import.spec.ts:122. Claude accepts project leadership under the owner's authority. Follow-ups: (1) PR #17's own CI run 49332700995 fails at import.spec.ts:79 with the same missing `import-summary` (verified; :122 passed in that run, consistent with CX-01's race diagnosis), not caused by the docs; it merges after CX-01 lands. (2) Queue header corrected in TEAM-01. (3) Docs drift pass: GEOMETRY_SPECIFICATIONS, ARCHITECTURE, REQUIREMENTS and README do not mention V7 (GEOMETRY_SPECIFICATIONS still calls V3 the default), and CHARM_TRACE's "R23.5 implementation status" paragraph is stale; tracked in docs/memory/KNOWN_ISSUES.md. (4) The handover's "no Claude CLI / Claude dispatch unverified" is superseded by TEAM-01. First priority: CX-01 (green CI on main). Project memory: docs/memory/.
 
 ## Suggested review order
 
@@ -44,9 +44,9 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 
 | ID | Status | Account | Worktree | Branch | Dev port | Shared locks |
 |---|---|---|---|---|---|---|
-| CX-01 | In progress (first run 14 Dec) | 1 | `C:\Projects\Charm-Studio-cx01` | `codex/cx-01-import-ci` | 15174 (temporary, see review) | — |
-| CX-03 | Ready to re-dispatch: first run had every write declined (`approval_policy` unset); no changes made | 2 | `C:\Projects\Charm-Studio-cx03` | `codex/project-recovery` | 5273 | — |
-| CX-02 | Ready, after CX-03 frees account 2 | 2 | to create | `codex/cx-02-v7-coupon-slice` | — | bambu |
+| CX-01 | Changes requested (revision 1 in progress): fix accepted in substance; revert port hard-code, CHANGELOG placement, same-file guard, final results. Claude reruns e2e | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | 5373 (e2e blocked until CX-05) | — |
+| CX-03 | In progress (second dispatch via script). First run declined every write (`approval_policy` unset). Claude merged main cleanly (`5642853`) | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | 5273 (e2e blocked until CX-05) | — |
+| CX-02 | Ready, after CX-01 frees account 1 | 2 | to create | `codex/cx-02-v7-coupon-slice` | — | bambu |
 | CX-04 | Waiting for CX-01 | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Waiting for CX-01 | — | — | see below | — | — |
 

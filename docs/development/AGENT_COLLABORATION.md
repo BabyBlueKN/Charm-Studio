@@ -58,7 +58,7 @@ Adopted 14 December 2026 at the owner's request. Claude leads; two Codex agents 
 3. Claude runs `tools/agents/dispatch.ps1`. It refuses when the worktree is the main checkout, on the wrong branch or unexpectedly dirty; when the task file is inside the repository, empty, missing the task ID or matches a secret pattern; when the account is not logged in; when another running dispatch holds the same worktree, account, port or shared resource; or when a foreign process holds the port. It appends an environment contract (port, locks, no Git writes, no push, no printing) to the task, runs Codex with `approval_policy="never"`, and keeps the log and final report in `~\.charm-agents\logs`. Add `-DryRun` to check without starting Codex.
 
 ```powershell
-.\tools\agents\dispatch.ps1 -TaskId CX-03 -TaskFile <private task file> -Worktree C:\Projects\Charm-Studio-cx03 `
+.\tools\agents\dispatch.ps1 -TaskId CX-03 -TaskFile <private task file> -Worktree ..\Charm-Studio-cx03 `
     -Branch codex/project-recovery -Account 2 -DevPort 5273
 ```
 

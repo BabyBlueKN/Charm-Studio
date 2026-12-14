@@ -21,7 +21,7 @@
   Locks and logs are kept in $HOME\.charm-agents (outside the repository, never committed).
 
 .EXAMPLE
-  .\tools\agents\dispatch.ps1 -TaskId CX-01 -TaskFile C:\private\cx-01.txt -Worktree C:\Projects\Charm-Studio-cx01 `
+  .\tools\agents\dispatch.ps1 -TaskId CX-01 -TaskFile C:\private\cx-01.txt -Worktree ..\Charm-Studio-cx01 `
       -Branch codex/cx-01-import-ci -Account 1 -DevPort 5173
 #>
 [CmdletBinding()]
@@ -126,12 +126,21 @@ $log = Join-Path $LogDir "$TaskId-$stamp.log"
 $lastMessage = Join-Path $LogDir "$TaskId-$stamp.report.md"
 $sandbox = if ($Mode -eq 'review') { 'read-only' } else { 'workspace-write' }
 
+# Until CX-05 lands, the Playwright config ignores CHARM_DEV_PORT and reuses whatever serves 5173.
+$pwConfig = Join-Path $Worktree 'apps\web\playwright.config.ts'
+$portAware = (Test-Path -LiteralPath $pwConfig) -and ((Get-Content -LiteralPath $pwConfig -Raw) -match 'CHARM_DEV_PORT')
+$e2eRule = if ($portAware) {
+  "The Vite dev server for this worktree uses port ${DevPort}: CHARM_DEV_PORT=$DevPort is set in your environment for npm run dev and npm run test:e2e. Never use another port."
+} else {
+  'This worktree''s Playwright config does not read CHARM_DEV_PORT yet, so browser tests could run against another checkout''s dev server. Do NOT run npm run test:e2e or playwright; write the tests and report them as "e2e NOT RUN, lead to run".'
+}
+
 $footer = @"
 
 ---
 Environment contract (added by tools/agents/dispatch.ps1; part of the assignment):
 - Task $TaskId, account $Account, worktree $Worktree, branch $Branch at $head, sandbox $sandbox, approval policy never.
-- The Vite dev server for this worktree uses port ${DevPort}: set CHARM_DEV_PORT=$DevPort (already set in your environment) for npm run dev and npm run test:e2e. Never use another port.
+- $e2eRule
 - $(if ($Uses -contains 'preview') { 'You hold the production preview lock: you may run the playwright.preview.config.ts suite on 127.0.0.1:4173.' } else { 'Do NOT run the production preview suite (playwright.preview.config.ts, port 4173): another agent may own it.' })
 - $(if ($Uses -contains 'bambu') { 'You hold the Bambu Studio lock: you may run the Bambu Studio CLI.' } else { 'Do NOT run Bambu Studio.' })
 - Do NOT run git commands that write (commit, add, stash, reset, checkout, merge, rebase): the sandbox cannot write .git and the lead does all Git work. Leave your changes in the working tree; the lead reviews and commits them.$(if ($dirty) { ' The worktree already had uncommitted changes or a merge in progress when you started; keep them unless the task says otherwise.' })
@@ -141,7 +150,7 @@ Environment contract (added by tools/agents/dispatch.ps1; part of the assignment
 
 $plan = [ordered]@{
   taskId = $TaskId; account = $Account; codexHome = $codexHome; worktree = $Worktree; branch = $Branch; head = $head
-  mode = $Mode; sandbox = $sandbox; devPort = $DevPort; uses = ($Uses -join ','); dirtyStart = [bool]$dirty
+  mode = $Mode; sandbox = $sandbox; devPort = $DevPort; e2e = $(if ($portAware) { 'allowed' } else { 'blocked (config not port-aware)' }); uses = ($Uses -join ','); dirtyStart = [bool]$dirty
   model = $Model; log = $log; report = $lastMessage
 }
 $plan.GetEnumerator() | ForEach-Object { '{0,-12} {1}' -f $_.Key, $_.Value } | Write-Host
@@ -157,10 +166,14 @@ $savedHome = $env:CODEX_HOME; $savedPort = $env:CHARM_DEV_PORT
 try {
   $env:CODEX_HOME = $codexHome
   $env:CHARM_DEV_PORT = "$DevPort"
-  ($task + $footer) | & codex @codexArgs *>&1 | Out-File -LiteralPath $log -Encoding utf8
+  # Windows PowerShell 5.1 turns every native stderr line into an ErrorRecord; under 'Stop' the
+  # first one (Codex's banner) would abort the run. Log stderr as plain text instead.
+  $ErrorActionPreference = 'Continue'
+  ($task + $footer) | & codex @codexArgs 2>&1 | ForEach-Object { "$_" } | Out-File -LiteralPath $log -Encoding utf8
   $exit = $LASTEXITCODE
 }
 finally {
+  $ErrorActionPreference = 'Stop'
   $env:CODEX_HOME = $savedHome; $env:CHARM_DEV_PORT = $savedPort
   Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue
 }
