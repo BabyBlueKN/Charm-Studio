@@ -2,6 +2,10 @@
 
 ## Start Claude or Codex MCP
 
+For Codex CLI 0.175.0, keep `--initialize-only` as the second argument in the generated Codex settings. This client misreads the discovery reply. The flag makes it retry with its supported initialize handshake. Restart Codex after changing the registration. To verify the adapter locally, run `node tools/test-charm-mcp.mjs --codex` while the companion is stopped.
+
+An MCP response acknowledges delivery only. Wait for the geometry check in the browser, review the proposed change and choose Apply or Reject. Share again for Codex to read the committed dimensions. The bridge does not send kernel bounds, warnings or volume back to Codex.
+
 Run `npm run mcp` from the repository root with Node 26 in a private terminal. This builds the app, starts the loopback preview and opens the browser. Merge the printed client settings into your private Codex TOML or Claude MCP JSON configuration and restart the client. Keep the terminal output private. The generated client token changes on restart unless you supply CHARM_MCP_TOKEN from your secret manager. The browser pairing code always changes.
 
 Select an unlocked stamp or cutter, expand **Charm design assistant**, enter the browser pairing code and choose **Share dimensions with local MCP**. Ask the paired client to inspect the selection and propose one change. Review the result in Charm Studio. The bridge status reports server availability only. No provider key or URL flag is required. Stop the preview with Ctrl+C.

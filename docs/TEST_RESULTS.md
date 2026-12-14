@@ -1,5 +1,11 @@
 # Test results
 
+## Codex MCP live test · 13 December 2026
+
+On Windows with Node 26.15.0, Codex CLI 0.175.0 and Edge, the original discovery response yielded an empty Codex tool list. With the initialize fallback, the Codex app server listed both tools. A local automation client used the app server's MCP tool calls in an ephemeral thread with no provider request. Edge shared a disposable V7 teddy stamp, Codex read 3 mm relief and proposed 2 mm. The kernel rebuilt the draft while the original remained 7 mm tall. Applying changed the browser measurements from 51.0296 × 70.6246 × 7 to 50.8546 × 70.4496 × 6 mm. A fresh share returned 2 mm relief to Codex, the old ticket was refused, and Undo restored the original dimensions. These measurements came from the browser. MCP returned only selected settings and delivery status.
+
+Both stdio harness modes passed, as did build, typecheck, lint and 474 Vitest checks in 106.22 s. Local self-test only. No desktop chat reload, slicing or physical testing.
+
 ## 2026-12-14 · V7 WedgeLock handle
 
 **Application.**

@@ -6,6 +6,9 @@ const token = process.env.CHARM_MCP_TOKEN;
 if (!token || !/^[a-zA-Z0-9_-]{32,128}$/.test(token)) throw new Error('Missing local MCP credential');
 const version = '2026-07-28';
 const legacy = '2025-11-25';
+// Codex CLI 0.175 misreads a discovery response as a tool result. Its
+// initialize fallback offers 2025-06-18 and supports our two stdio tools.
+const initializeOnly = process.argv.includes('--initialize-only');
 const info = { name: 'charm-dimensions', version: '1.0.0' };
 const spec = schema('stamp');
 spec.properties.changes.items.properties.field.enum = [...fields.stamp, ...fields.cutter, ...fields.region];
@@ -30,13 +33,16 @@ for await (const line of input) {
     const requested = params._meta?.['io.modelcontextprotocol/protocolVersion'];
     const modern = requested === version;
     const result = (value) => send({ result: modern ? { resultType: 'complete', ...value } : value });
-    if (requested && !modern) {
+    if (initializeOnly && method === 'server/discover') {
+      send({ error: { code: -32601, message: 'Use initialize' } });
+    } else if (requested && !modern) {
       send({ error: { code: -32022, message: 'Unsupported protocol version', data: { requested, supported: [version, legacy] } } });
     } else if (method === 'server/discover') {
       result({ supportedVersions: [version, legacy], capabilities: { tools: {} }, _meta: { 'io.modelcontextprotocol/serverInfo': info } });
     } else if (method === 'initialize') {
       initialized = true;
-      result({ protocolVersion: legacy, capabilities: { tools: {} }, serverInfo: info });
+      const protocolVersion = params.protocolVersion === '2025-06-18' ? params.protocolVersion : legacy;
+      result({ protocolVersion, capabilities: { tools: {} }, serverInfo: info });
     } else if (method === 'ping') result({});
     else if (!initialized && !modern) send({ error: { code: -32600, message: 'Initialize first' } });
     else if (method === 'tools/list') result({ tools });

@@ -9,7 +9,8 @@ const token = randomBytes(32).toString('hex');
 const pair = randomBytes(32).toString('hex');
 Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair });
 const server = await preview({ root: 'apps/web', preview: { host: '127.0.0.1', port: 4173, strictPort: true } });
-const child = spawn(process.execPath, ['tools/charm-mcp.mjs'], { env: { CHARM_MCP_TOKEN: token, SystemRoot: process.env.SystemRoot }, stdio: ['pipe', 'pipe', 'inherit'] });
+const codex = process.argv.includes('--codex');
+const child = spawn(process.execPath, ['tools/charm-mcp.mjs', ...(codex ? ['--initialize-only'] : [])], { env: { CHARM_MCP_TOKEN: token, SystemRoot: process.env.SystemRoot }, stdio: ['pipe', 'pipe', 'inherit'] });
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
 let id = 0;
 async function rpc(method, params) {
@@ -28,9 +29,16 @@ try {
   assert.equal((await post(token, {})).status, 403);
   assert.equal((await post(pair, {}, 'https://example.com')).status, 403);
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
-  assert.equal((await rpc('server/discover', { _meta: meta })).result.resultType, 'complete');
-  assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 2);
-  await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  const discovery = await rpc('server/discover', { _meta: meta });
+  if (codex) assert.equal(discovery.error.code, -32601);
+  else {
+    assert.equal(discovery.result.resultType, 'complete');
+    assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 2);
+  }
+  const protocolVersion = codex ? '2025-06-18' : '2025-11-25';
+  const init = await rpc('initialize', { protocolVersion, capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+  assert.equal(init.result.protocolVersion, protocolVersion);
+  assert.equal((await rpc('tools/list', {})).result.tools.length, 2);
   const inspect = () => rpc('tools/call', { name: 'inspect_selection', arguments: {} });
   assert.equal((await inspect()).result.isError, true);
   const waiting = post(pair, { kind: 'stamp', summary: '{"detailMm":3}' });
