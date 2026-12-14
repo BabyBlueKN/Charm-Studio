@@ -13,7 +13,8 @@
  * survives moves and history; IDs are never triangle indices. Heights are measured from the
  * stamp's working face (top of the backing) along +Z for raised and into the backing for recessed.
  */
-import { stableStringify } from '@charm-studio/core';
+import { newId, stableStringify } from '@charm-studio/core';
+import type { ProfileRegion } from './profile';
 import { validateTextSpec, type TextSpec } from './text';
 
 export interface TransferFill {
@@ -207,4 +208,38 @@ export function violatesLocks(previous: CookieDesign | undefined, next: CookieDe
   }
   const ts = new Map(next.treatments.map((t) => [t.id, t]));
   return previous.treatments.some((t) => protectedIds.has(t.id) && stableStringify(t) !== stableStringify(ts.get(t.id)));
+}
+
+/**
+ * Turn a stamp's current outlines into an editable design: one region entity per detail region,
+ * each with fresh persistent IDs, sharing one raised treatment at the stamp's current height (or
+ * per-region heights when the stamp already has them). Nothing is merged, simplified or moved, so
+ * generating outlines from the result reproduces the same artwork.
+ */
+export function designFromOutlines(detail: readonly ProfileRegion[], opts: { heightMm: number; draftDeg: number; crownMm: number; detailHeights?: readonly number[]; origin?: DesignSource['origin'] }): CookieDesign {
+  const heights = opts.detailHeights ?? detail.map(() => opts.heightMm);
+  const treatments: Treatment[] = [];
+  const byHeight = new Map<number, string>();
+  const treatmentFor = (h: number) => {
+    let id = byHeight.get(h);
+    if (!id) {
+      id = newId('t');
+      byHeight.set(h, id);
+      treatments.push({ id, mode: 'raised', heightMm: h, draftDeg: opts.draftDeg, crownMm: opts.crownMm });
+    }
+    return id;
+  };
+  const contour = (ring: readonly (readonly [number, number])[]): DesignContour => ({
+    id: newId('c'),
+    segments: ring.map(([x, y]) => ({ id: newId('s'), start: [x, y] as [number, number] })),
+  });
+  const entities: DesignEntity[] = detail.map((g, i) => ({
+    id: newId('e'),
+    name: `Piece ${i + 1}`,
+    treatmentId: treatmentFor(heights[i]!),
+    ...(opts.origin ? { source: { origin: opts.origin } } : {}),
+    outer: contour(g.outer),
+    holes: g.holes.map(contour),
+  }));
+  return { version: 1, treatments, entities };
 }

@@ -4,8 +4,10 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, makeBox, type Shape3D } from 'replicad';
-import { designArtwork } from '@charm-studio/contours';
-import { commands, createProject, DocumentStore, type CookieDesign, type StampNode } from '@charm-studio/document';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defaultContourOptions, designArtwork, difference, importSvgArtwork, totalArea } from '@charm-studio/contours';
+import { commands, createProject, designFromOutlines, DocumentStore, validateDesign, type CookieDesign, type StampNode } from '@charm-studio/document';
 import { buildStampNode, buildCutterNode } from '../src/occt/stampNodes';
 import { setupOCCT } from './helpers';
 
@@ -111,5 +113,23 @@ describe('stamps built from a design', () => {
     const ids = commands.addCookieSet(s, { name: 'Clash', artwork: base, cutter: false, handle: false });
     commands.setStampDesign(s, ids.stampId, d, { generated: gen });
     expect(() => buildStampNode(s.project.nodes[ids.stampId] as StampNode)).toThrow(/different heights overlap/);
+  });
+});
+
+describe('converting imported artwork into a design', () => {
+  it('turns every traced teddy region into its own piece and regenerates the same artwork', () => {
+    const svg = readFileSync(fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.svg', import.meta.url)), 'utf8');
+    const art = importSvgArtwork(svg, defaultContourOptions());
+    const d = designFromOutlines(art.detail, { heightMm: 3, draftDeg: 5, crownMm: 0.5, origin: 'svg' });
+    expect(validateDesign(d)).toEqual([]);
+    expect(d.entities).toHaveLength(art.detail.length);
+    expect(new Set(d.entities.map((e) => e.id)).size).toBe(art.detail.length);
+    const gen = designArtwork(d);
+    expect(gen.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    // Same material within float noise: symmetric difference area is effectively zero.
+    const a = totalArea(art.detail);
+    const diff = totalArea(difference(gen.detail, art.detail)) + totalArea(difference(art.detail, gen.detail));
+    expect(diff / a).toBeLessThan(1e-6);
+    expect(gen.detailHeights.every((h) => h === 3)).toBe(true);
   });
 });
