@@ -98,9 +98,24 @@ async function cleanOutlines(page: Page, only?: E[]) {
   const panel = page.getByTestId('relief-panel');
   const r = await relief(page);
   await select(page, only ?? r.entities.filter((e) => !e.excluded));
+  // Observe the first render synchronously so a fast kernel cannot hide an enabled Apply.
+  const initial = await panel.evaluateHandle((root) => {
+    const state = { blocked: false };
+    const observer = new MutationObserver(() => {
+      const review = root.querySelector('[data-testid="clean-proposal"]');
+      const apply = review?.querySelector<HTMLButtonElement>('[data-testid="apply-clean"]');
+      if (!apply) return;
+      state.blocked = apply.disabled && !review?.querySelector('[data-testid="clean-verdict"]');
+      observer.disconnect();
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    return state;
+  });
   await press(page, 'Clean outlines…');
   const review = panel.getByTestId('clean-proposal');
   await expect(review).toBeVisible({ timeout: 60_000 });
+  expect(await initial.evaluate((state) => state.blocked)).toBe(true);
+  await initial.dispose();
   expect(await relief(page)).toEqual(r); // a proposal only
   const summary = await review.getByTestId('clean-summary').innerText();
   const changed = Number(summary.match(/([\d.]+) mm² changed/)![1]);

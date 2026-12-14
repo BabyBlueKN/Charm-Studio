@@ -266,7 +266,7 @@ function CleanReview({ proposal, original, pressMm, cancel, accept }: {
       : <p data-testid="clean-verdict">Engine check of the proposal: relief solid valid · volume {checked.volumeMm3?.toFixed(0)} mm³.</p>}
     <div className="row">
       <button type="button" onClick={cancel}>Discard</button>
-      <button type="button" className="primary" disabled={before || !proposal.changes.length} onClick={accept}>Apply clean-up</button>
+      <button type="button" className="primary" data-testid="apply-clean" disabled={!checked || before || !proposal.changes.length} onClick={accept}>Apply clean-up</button>
     </div>
   </div>;
 }

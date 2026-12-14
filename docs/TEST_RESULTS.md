@@ -1,5 +1,13 @@
 # Test results
 
+## 2026-12-13 · Claude update 11 on Windows
+
+Windows, Node 26.15.0, Edge 159.0.4402.55, fresh Codex checkout at `b70f239` with npm ci. Typecheck and lint passed. Vitest passed 570/570 across 62 files in 100.19 s, including duplicated-tab persistence. Dev on PW_PORT=5199 took 10.0 min. 56 passed, 12 skipped (8 assistant, 2 labels, 2 opt-in performance), 1 failed. Cookie :75, printing :158, text :66 and the jumpsuit passed. Production build and preview passed 11/11 in 5.0 min (8 assistant including :6, 2 labels, 1 smoke).
+
+The baby goat failed at `apps/web/e2e/benchmarks.spec.ts:332` and again in an isolated traced retry. After Undo to the raw draft, Review size and clearance at 65 mm showed “Clearance would close or split a transfer opening.” See `apps/web/src/editor/prepareTrace.ts:84–85`. The proposal never appeared, so the assertion at line 149 timed out after 30 s. This occurs before the proposed solid reaches kernel review. Keep the clearance guard and the positive assertion. Claude owns this follow-up.
+
+Follow-up on `codex/pr9-review` after the baseline run. Clean outlines now disables Apply until the strict verdict appears. A reported issue still permits a reviewed draft edit. Typecheck, lint, 570/570 units (90.04 s) and the Edge jumpsuit regression (1.9 min) passed. The regression observes the initial disabled state and then applies after the verdict. Full dev and preview results above belong to the unmodified baseline.
+
 ## 2026-12-13 · V6.0 matched sets
 
 Typecheck, lint and production build passed. Vitest passed 460 tests in 46 files in 91.42 s. Coverage includes the new-set evaluator, serialization, fixed seat, misplaced receiver, deboss and engraved web, upright planning, and preservation of earlier settings. Narrow text fixtures still exercise the earlier socket explicitly. A V6 set with insufficient footprint requires a backing change or omission of the mount.

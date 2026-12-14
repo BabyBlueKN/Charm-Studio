@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased - Clean outlines review
+
+Wait for the strict engine verdict before enabling Apply clean-up. Cover the pending state in the browser benchmark.
+
 ## Unreleased - perspective correction
 
 Keep the picker stable while the image loads and use the final pointer position when a corner drag ends.
