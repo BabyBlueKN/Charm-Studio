@@ -8,7 +8,6 @@
 - PrusaSlicer stand-in (not a release slice): receiver about 11 min, handle about 18 min, no supports.
 - **Not verified:** no Bambu Studio slice, nothing printed.
 
-
 ## 2026-12-14 · V7 WedgeLock handle
 
 **Application.**
@@ -28,7 +27,6 @@
 **CAD.** The [V7 audit](research/v7/wedge-audit.json) passed: recess Ø15.00 × 2.50, web 1.50, zero interference at entry and 30°, lock interference only on the ribs, lug and rib faces on layer boundaries, clamp rising with angle.
 
 **Not verified.** No Bambu Studio slice, no print, no physical fit, torque, pull-off, wear or creep. The PrusaSlicer stand-in timing (handle 18 min vs 48 min for V6.1) is indicative only.
-
 
 ## 2026-12-14 · V6.1 handle placement (balance point, horizontal lock)
 
@@ -937,3 +935,16 @@ Claude, self-review only, on branch `claude/detail-level` (base main `7cb53b3`).
 - Hold V, which is ignored while typing in a text field.
 
 Screenshots were checked by eye at close and default zoom. Overlay rendering cost was not measured separately: the overlays add a few line segments and at most 7 HTML labels, and the perf specs were skipped. No independent review yet.
+
+## 2026-12-14 · CX-01 artwork import worker lifecycle
+
+Windows build 26300, Intel Family 6 Model 141 with 16 logical processors, Node 26.15.0, npm 11.21.3, Playwright 1.65.2 and headless Edge 159.0.4402.55. Bundled Chromium failed before test execution with `browserType.launch: spawn UNKNOWN`. Verified the remote timeout at `import.spec.ts:38` on Ubuntu 26.04.1 in [run 49214816706](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49214816706/job/151402675592). The previous [run 49203509889](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49203509889/job/151366290551) passed the same case in 21.8 s.
+
+- Before the fix, `npx playwright test e2e/import.spec.ts --repeat-each=10` passed 40/40 with the default single worker (area edits 10/10, 5.4 min). The four-worker, four-repeat run passed 16/16 (area edits 4/4, 49.0 s). These commands reused a server whose served importer matched base `7cb53b3` byte-for-byte after newline normalization. An isolated server in this worktree also reported 16/16 cases passing against the base importer with four workers (area edits 4/4). The Playwright-owned server hung at teardown after all cases reported, and the invocation was interrupted.
+- The uninstrumented timeout did not recur locally. Delaying client publication in the served base module caused the first PNG selection to hit the no-client return. Three seconds after publishing the client, the summary was still absent. Choosing the same PNG again produced a summary in 1,860 ms. The base code also failed the held-PNG replacement test because the superseded worker remained active.
+- The first post-fix browser attempt reused the old server, and the new regression failed against the old importer as expected. For post-fix evidence, Playwright was pointed temporarily at an explicitly started worktree server on port 15174. Verified that it served the patched importer before running browser checks.
+- Post-fix typecheck and lint passed. All 474 unit tests passed in 46 files.
+- The full dev e2e suite had 46 passed, 4 configured skips, and 0 failed. The focused `import.spec.ts --repeat-each=10 --workers=4` run had 50 passed, including 10/10 area-edit runs and 10/10 replacement runs.
+- The build passed and all 3 production smoke tests passed. CI on the branch is pending.
+
+Independent review and rerun by Claude (lead), headless Edge on a dedicated dev server (port 5373, temporary untracked config): typecheck and lint passed; 474 Vitest tests in 46 files passed; `e2e/import.spec.ts --repeat-each=10` had 50 passed (area edits 10/10, replacement 10/10). The first full dev e2e run, made while two Codex tasks were running on the same machine, had 45 passed, 1 failed and 4 skipped; the failing test's name was not captured. A second full run had 46 passed, 0 failed and 4 skipped. The single failure is unexplained and is recorded as such. Branch CI is pending.

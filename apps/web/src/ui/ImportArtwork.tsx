@@ -265,15 +265,9 @@ export function ImportArtworkDialog() {
 }
 
 function ImportArtworkBody() {
-  // The worker lives exactly as long as the dialog's effect (StrictMode mounts effects twice).
-  const [client, setClient] = useState<ContourClient | null>(null);
-  useEffect(() => {
-    const c = new ContourClient();
-    setClient(c);
-    return () => c.dispose();
-  }, []);
   const [file, setFile] = useState<File | null>(null);
-  const [loaded, setLoaded] = useState<LoadedFile | null>(null);
+  const [source, setSource] = useState<{ client: ContourClient; loaded: LoadedFile } | null>(null);
+  const loaded = source?.loaded;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [s, setS] = useState<Settings>(initialSettings);
   const [result, setResult] = useState<ProcessResult | null>(null);
@@ -293,30 +287,49 @@ function ImportArtworkBody() {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, [previewUrl]);
 
-  const choose = async (f: File) => {
+  const choose = (f: File) => {
+    // Keep the loaded source when the same File would leave the loading effect unchanged.
+    if (f === file) return;
     setError(null);
     setResult(null);
-    setLoaded(null);
+    setSource(null);
+    setBusy(false);
     setFile(f);
     setEdits([]);
     setTool(null);
     setHint(null);
     setImage(null);
     setPreviewUrl(URL.createObjectURL(f));
-    if (!client) return;
-    try {
-      setLoaded(await client.load(f));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
   };
+
+  // Each selection owns the worker's file state, including while the file is still loading.
+  useEffect(() => {
+    if (!file) return;
+    let active = true;
+    let client: ContourClient | undefined;
+    const load = async () => {
+      try {
+        client = new ContourClient();
+        const loaded = await client.load(file);
+        if (active) setSource({ client, loaded });
+      } catch (e) {
+        if (active) setError(e instanceof Error ? e.message : String(e));
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+      client?.dispose();
+    };
+  }, [file]);
 
   // Re-process (debounced) whenever the file or a setting changes; stale results are dropped.
   useEffect(() => {
-    if (!loaded || !client) return;
+    if (!source) return;
+    let active = true;
     setBusy(true);
     const timer = setTimeout(() => {
-      client
+      source.client
         .process({ ...toOptions(s), edits }, {
           minFeatureWidthMm: s.minFeatureWidthMm,
           minGapMm: s.minGapMm,
@@ -325,19 +338,23 @@ function ImportArtworkBody() {
           stepMm: contourDefaults.thickenStepMm,
         })
         .then((r) => {
-          if (!r) return;
+          if (!active || !r) return;
           setResult(r);
           setError(null);
           setBusy(false);
         })
         .catch((e: unknown) => {
+          if (!active) return;
           setResult(null);
           setError(e instanceof Error ? e.message : String(e));
           setBusy(false);
         });
     }, 200);
-    return () => clearTimeout(timer);
-  }, [client, loaded, s, edits]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [source, s, edits]);
 
   // The original picture, for drawing faintly behind the outline while editing areas.
   const isPng = loaded?.kind === 'png';
@@ -375,10 +392,10 @@ function ImportArtworkBody() {
   })();
 
   const add = async () => {
-    if (!result || !file || !regions.length) return;
+    if (!result || !file || !loaded || busy || blocking || !regions.length) return;
     try {
       const name = file.name.replace(/\.[^.]+$/, '') || 'Artwork';
-      const source = { kind: loaded!.kind, fileName: file.name.slice(0, 260) };
+      const source = { kind: loaded.kind, fileName: file.name.slice(0, 260) };
       if (s.create !== 'outline') {
         const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, handle: s.withHandle, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
@@ -426,7 +443,7 @@ function ImportArtworkBody() {
         onDrop={(e) => {
           e.preventDefault();
           const f = e.dataTransfer.files[0];
-          if (f) void choose(f);
+          if (f) choose(f);
         }}
       >
         <div className="modal-head">
@@ -444,7 +461,7 @@ function ImportArtworkBody() {
             data-testid="import-file"
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) void choose(f);
+              if (f) choose(f);
               e.target.value = '';
             }}
           />
