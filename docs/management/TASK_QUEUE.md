@@ -26,7 +26,7 @@ Use [the protocol](../development/AGENT_COLLABORATION.md) for claims and reports
 
 At audit the original PR #15 checkout had untracked local Claude files and Edge results. The older codex/multilevel-engine worktree at 2420f32 had unresolved paths, and codex/relief-core at 23ba5c4 had staged work. Preserve both and stash 0b97959. Other existing checkouts covered artwork, integration, multilevel-v61 and PR9 review. A branch name or a clean status does not release ownership. Check `git worktree list` and each status before claiming files.
 
-### LEAD-01 completion report • Codex • awaiting Claude
+### LEAD-01 completion report • Codex • accepted with follow-ups (see acknowledgement above)
 
 - Implementation — updated AGENTS.md, CLAUDE.md, README.md, CHANGELOG.md, docs/CHARM_HANDOFF.md and docs/TEST_RESULTS.md. Added docs/handover/{PROJECT_HANDOVER,PROJECT_VISION,CURRENT_STATE,KNOWLEDGE_GAPS}.md, docs/management/TASK_QUEUE.md and docs/development/AGENT_COLLABORATION.md.
 - Decision and deviation — reused canonical architecture, roadmap, requirements and test documents in place to avoid parallel specifications. No executable changes.
@@ -44,9 +44,9 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 
 | ID | Status | Account | Worktree | Branch | Dev port | Shared locks |
 |---|---|---|---|---|---|---|
-| CX-01 | Changes requested (revision 1 re-dispatched after the sandbox fix): fix accepted in substance; revert port hard-code, CHANGELOG placement, same-file guard, final results. Claude reruns e2e | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | 5373 (e2e blocked until CX-05) | — |
-| CX-03 | In progress (third dispatch, after the sandbox fix). First run declined every write (`approval_policy` unset). Claude merged main cleanly (`5642853`) | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | 5273 (e2e blocked until CX-05) | — |
-| CX-02 | Ready, after CX-01 frees account 1 | 2 | to create | `codex/cx-02-v7-coupon-slice` | — | bambu |
+| CX-01 | In review: revision 1 accepted on review; Claude rerunning e2e and the 10× import repeat before commit | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | 5373 (e2e blocked until CX-05) | — |
+| CX-03 | In review: third dispatch delivered tests a–e and a Save-timestamp fix; Claude rerunning checks and e2e | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | 5273 (e2e blocked until CX-05) | — |
+| CX-02 | Ready: worktree prepared (`npm ci`, validator venv); dispatch after the browser verifications finish, on the account with usage room | 1 or 2 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | — | bambu |
 | CX-04 | Waiting for CX-01 | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Waiting for CX-01 | — | — | see below | — | — |
 
@@ -57,7 +57,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Acceptance — two worktrees run `npm run test:e2e` at the same time on 5173 and 5273, each against its own code (verified by a marker in the served source); the default workflow is unchanged.
 - Owner — Claude implements as part of the routine; a Codex agent cross-reviews read-only.
 
-### CX-01 • P0 • Ready • restore green CI on main
+### CX-01 • P0 • In review • restore green CI on main
 
 - Requirement — AGENTS.md rule 13 (checks pass before merge); [CI run 49214816706](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49214816706).
 - Objective and context — main CI has failed since `80a72ed`: `apps/web/e2e/import.spec.ts:122` (PNG area edits) times out after 60 s because `open()` at line 38 never sees `import-summary`. Run 49203509889 on `4e5caf5` passed the same test, and `80a72ed`/`7cb53b3` changed only reference and coupon files, no app code. Treat this as a probable timing or environment fault until shown otherwise.
@@ -69,7 +69,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Validation — `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:e2e`, then the repeated import spec.
 - Deliverables — fix and regression coverage, CHANGELOG.md entry, TEST_RESULTS.md entry with the repeat counts, draft PR to main.
 
-### CX-02 • P1 • Ready • slice the V7 coupon set (no printing)
+### CX-02 • P1 • Ready, worktree prepared • slice the V7 coupon set (no printing)
 
 - Requirement — [V7 supplement, Review before printing](../../reference/charm-cookie-cutter/V7/STANDARD.md) and [P1 release gates](../../reference/charm-cookie-cutter/R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md).
 - Objective and context — the coupon check is the open V7 release gate. Only the owner's Windows machine has Bambu Studio 02.09.02.65, so this task needs Codex there. The [coupon README](../research/v7/coupons/README.md) assigns the three receivers to X2D PLA and the handle to A1 PETG, while the supplement says "one plate". Those are two printers, so they are two jobs.
@@ -80,7 +80,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Acceptance — both jobs slice without errors or warnings that the report leaves unexplained; layer-boundary check stated with measured Z values; print time and filament use reported; P1 gate table filled in honestly.
 - Deliverables — a results section in `docs/research/v7/coupons/README.md` and TEST_RESULTS.md, the proposed wording fix, and a draft PR. The owner, not Codex, decides whether to print.
 
-### CX-03 • P2 • Ready • finish unsaved-work protection (PR #6)
+### CX-03 • P2 • In review • finish unsaved-work protection (PR #6)
 
 - Requirement — PR #5 / [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) on `codex/project-recovery` (draft, mergeable).
 - Objective — bring PR #6 to review-ready against current main.
