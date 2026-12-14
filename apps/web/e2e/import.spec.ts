@@ -172,3 +172,57 @@ test('PNG area edits: drag to remove an area, undo, click to fill a hole, then a
   });
   expect(stampRegions).toBe(edited);
 });
+
+test('replacing an in-flight PNG with SVG cancels the old load', async ({ page }) => {
+  let releasePng!: () => void;
+  const pngGate = new Promise<void>((resolve) => { releasePng = resolve; });
+  let readingPng = false;
+  await page.exposeFunction('pausePngRead', () => {
+    readingPng = true;
+    return pngGate;
+  });
+  await page.evaluate(() => {
+    const pausePng = async (file: unknown) => {
+      if (file instanceof File && file.name === 'teddy-bear.png') {
+        await (window as Window & { pausePngRead: () => Promise<void> }).pausePngRead();
+      }
+    };
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      await pausePng(this);
+      return read.call(this);
+    };
+    // Browsers without worker-side image decoding use the page decoder.
+    window.createImageBitmap = new Proxy(window.createImageBitmap, {
+      async apply(decode, receiver, args) {
+        await pausePng(args[0]);
+        return Reflect.apply(decode, receiver, args);
+      },
+    });
+  });
+
+  await page.getByTestId('import-artwork').click();
+  const picker = page.getByTestId('import-file');
+  try {
+    await picker.setInputFiles(fixture('teddy-bear.png'));
+    await expect.poll(() => readingPng).toBe(true);
+    const pngWorker = page.workers().find((worker) => new URL(worker.url()).pathname.endsWith('/contours/worker.ts'));
+    expect(pngWorker, 'the first artwork worker').toBeDefined();
+    await picker.setInputFiles(fixture('teddy-bear.svg'));
+    await expect.poll(() => page.workers().includes(pngWorker!), { message: 'the superseded worker is terminated' }).toBe(false);
+  } finally {
+    releasePng();
+  }
+
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  await expect(page.getByTestId('import-edit')).toBeHidden();
+  await page.getByTestId('import-create').selectOption('outline');
+  const height = page.getByTestId('import-extrude');
+  await height.fill('2.25');
+  await height.press('Enter');
+  await page.getByTestId('import-add').click();
+  const result = await measured(page);
+  expect(result.error).toBeUndefined();
+  expect(result.file).toBe('teddy-bear.svg');
+  expect(result.bounds.max[2] - result.bounds.min[2]).toBeCloseTo(2.25, 6);
+});
