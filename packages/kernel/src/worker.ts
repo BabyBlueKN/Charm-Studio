@@ -3,6 +3,7 @@ import * as Comlink from 'comlink';
 import { getOC } from 'replicad';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
 import { initOCCT } from './occt/init';
+import { measureSet, shapeTrial } from './occt/sizing';
 import { Evaluator } from './occt/evaluator';
 import { cookiePreviewRegions, type CookiePreviewRegions } from './occt/stampNodes';
 import type { StampNode } from '@charm-studio/document';
@@ -13,6 +14,7 @@ const evaluator = new Evaluator();
 let stallMs = 0;
 
 const api = {
+  measureSet, shapeTrial,
   async init(): Promise<{ ms: number }> {
     const t0 = performance.now();
     await initOCCT(wasmUrl);

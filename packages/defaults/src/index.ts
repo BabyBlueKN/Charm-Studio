@@ -71,8 +71,10 @@ export const cookiePreviewDefaults = {
 
 /** Cookie Cutter Studio shape cutters. Starting values only; every one is editable. */
 export const studioDefaults = {
-  /** Longest side of a new shape cutter's cookie outline. */
-  shapeLongestMm: 70,
+  /** R23.5 starting size for new image and shape sets, measured on the finished backing. */
+  stampFootprintMm: 65,
+  /** Shape silhouettes already include the backing allowance. */
+  shapeBackingClearanceMm: 0,
   shapeLongestRangeMm: [30, 150] as const,
   /** The stamp's outline imprint: a raised rim this far inside the edge, this wide. */
   borderInsetMm: 4.0,

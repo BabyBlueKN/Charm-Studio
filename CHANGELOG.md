@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 | Finished cookie set sizing (CX-06)
+
+New image and shape sets default to a 65 mm finished stamp footprint. Select Cutter inside to request the longest opening before baking. Both dialogs show the resulting stamp and bore before creation and block sizes that cannot be met. Existing projects, explicit text heights and flat outlines keep their dimensions.
+
 ## 2026-12-14 — Artwork import race (CX-01)
 
 Choosing a file before the contour worker client existed silently dropped the selection, so the import summary never appeared in intermittent CI failures at `import.spec.ts:122` and `:79`. Each selection now creates and owns its worker, which is terminated when the file is replaced or the dialog closes, and superseded results are ignored. A regression test replaces an in-flight PNG with an SVG and verifies that the PNG worker terminates and the SVG imports successfully.

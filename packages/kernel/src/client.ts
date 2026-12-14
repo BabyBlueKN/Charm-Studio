@@ -1,3 +1,4 @@
+import type { measureSet, shapeTrial } from './occt/sizing';
 import * as Comlink from 'comlink';
 import type { Project, StampNode } from '@charm-studio/document';
 import type { CookiePreviewRegions } from './occt/stampNodes';
@@ -316,6 +317,14 @@ export class KernelClient {
 
   exportStep(project: Project, only?: string[]): Promise<Uint8Array> {
     return this.call('STEP export', (api) => api.exportStep({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2);
+  }
+
+  measureSet(...args: Parameters<typeof measureSet>) {
+    return this.call('Measure cookie set', (api) => api.measureSet(...args), this.hangTimeoutMs);
+  }
+
+  shapeTrial(...args: Parameters<typeof shapeTrial>) {
+    return this.call('Size cookie shape', (api) => api.shapeTrial(...args), this.hangTimeoutMs);
   }
 
   /** Display-only cookie outlines (what the cutter cuts and the stamp presses); never exported. */

@@ -941,3 +941,32 @@ Windows build 26300, Intel Family 6 Model 141 with 16 logical processors, Node 2
 - The build passed and all 3 production smoke tests passed. CI on the branch is pending.
 
 Independent review and rerun by Claude (lead), headless Edge on a dedicated dev server (port 5373, temporary untracked config): typecheck and lint passed; 474 Vitest tests in 46 files passed; `e2e/import.spec.ts --repeat-each=10` had 50 passed (area edits 10/10, replacement 10/10). The first full dev e2e run, made while two Codex tasks were running on the same machine, had 45 passed, 1 failed and 4 skipped; the failing test's name was not captured. A second full run had 46 passed, 0 failed and 4 skipped. The single failure is unexplained and is recorded as such. Branch CI is pending.
+
+## 2026-12-14 | CX-06 | Finished dimensions at creation
+
+Windows, Node 26.15.0, OCCT WASM. Self-review against 635a41d. Reproduced the old dialogs' inputs with default contour processing and automatic thickening, studio border and flare, or Bút Lụa text with 10 mm capitals and pill backing. Used addCookieSet with V7 and R23.5, buildStampNode and buildCutterNode. Measured the longest XY extent with OCCT AddOptimal on unmeshed solids and the inner wire of the cutting face at full height. Relief is contained within the backing on these fixtures. No display mesh measurements. The baseline 65 mm assertions failed for both images and all three shapes.
+
+Each triple is **stamp backing / inside bore / cutter outer**, in mm. UI figures are from source and generated values, without a browser run.
+
+| Input | Before | After | Creation UI before → after |
+| --- | --- | --- | --- |
+| teddy-bear.svg | 70.6246 / 71.3345 / 83.3333 | 65.0000 / 65.7100 / 77.7097 | 65 longest, 45.405 × 65 artwork → stamp 65.00, inside 65.71 |
+| teddy-bear.png | 70.6239 / 71.3336 / 83.3320 | 65.0000 / 65.7097 / 77.7080 | 65 longest, 45.3754 × 64.9775 artwork → stamp 65.00, inside 65.71 |
+| Circle | 69.9990 / 70.7088 / 82.7052 | 64.9990 / 65.7088 / 77.7054 | 70 longest, cookie 70.7, outer about 82.7 → stamp 65.00, inside 65.71, outer 77.71 |
+| Heart | 69.9986 / 70.7086 / 82.7086 | 64.9984 / 65.7084 / 77.7084 | 70 longest, cookie 70.7, outer about 82.7 → stamp 65.00, inside 65.71, outer 77.71 |
+| Star | 67.6040 / 68.3123 / 80.3088 | 65.0000 / 65.7083 / 77.7048 | 70 longest, cookie 70.7, outer about 82.7 → stamp 65.00, inside 65.71, outer 77.70 |
+| “Banh quy” | 79.0198 / 79.7294 / 91.7242 | 79.0198 / 79.7294 / 91.7242 | Unchanged, 52.2144 × 15.5648 ink, capitals 10 |
+| SVG, 80 inside, default clearance | No bore input | 79.2900 / 80.0000 / 92.0000 | Stamp 79.29, inside 80.00 |
+| SVG, 80 inside, 3.25 backing clearance | No bore input | 79.2900 / 80.0000 / 91.9990 | Kernel test with non-default clearance |
+| Star, 80 inside | No bore input | 79.2918 / 80.0001 / 91.9966 | Stamp 79.29, inside 80.00, outer 92.00 |
+
+The worker uses the backing and cutter generators for each trial. The measured clearance includes the cutter generator's chord compensation. The new controls apply to proportional imports and studio shapes. Explicit artwork width/height and flat extrusion retain their artwork basis. No saved geometry, schema, text or standard changes.
+
+- PASS npm run typecheck, npm run lint and npm run build (2.35 s build).
+- PASS npm test -- --maxWorkers=3, 484 tests across 47 files in 195.70 s. Node warned about unavailable localStorage. PASS final focused npm test -- packages/kernel/test/sizing.test.ts, 10 tests in 96.11 s including the V7 undersize refusal and outer dimension checks. The full run overlapped the last preview and test refinements.
+- A Node probe during concurrent tests took two trials for each SVG request, 6.87 s for the default and 6.29 s for 80 mm inside, including retracing and thickening. No browser timing inferred.
+- e2e NOT RUN, lead to run. Independent review, native slicing and physical qualification NOT RUN. Geometry only.
+
+### CX-06 lead review (Claude, 2026-12-14)
+
+Edge on this worktree's own dev server (port 5573): `import.spec.ts` + `cookie.spec.ts` 10/10 pass. Browser timing of the sizing solve (debounce included): teddy SVG first solve 2954 ms, re-solve to 70 mm 2917 ms; teddy PNG 3468 ms and 2381 ms. Readout: stamp footprint 65.00 mm, cutter inside 65.71 mm (70.00 / 70.71 at 70 mm). Accepted; follow-up: seed re-solves from the last scale ratio to cut the repeated traces.

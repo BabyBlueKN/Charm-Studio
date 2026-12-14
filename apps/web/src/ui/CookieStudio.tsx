@@ -3,11 +3,12 @@
  * built here; pictures and names continue in their own dialogs. The outlines are exact 2D regions
  * (packages/contours); every size is a starting value that stays editable in the inspector.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Cookie, ImagePlus, Shapes, Stamp, Type, X } from 'lucide-react';
+import { solveSize } from '@charm-studio/kernel/browser';
 import { cutterDefaults, cutterRevision, studioDefaults, twistLock } from '@charm-studio/defaults';
-import { COOKIE_SHAPES, cookieShape, cookieShapeBox, difference, draftProfile, offset, type CookieShape, type Region } from '@charm-studio/contours';
-import { commands, defaultStampSettings } from '@charm-studio/document';
+import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape, type Region } from '@charm-studio/contours';
+import { commands } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { dialogFocus } from './dialogFocus';
@@ -33,55 +34,58 @@ function ShapeThumb({ id }: { id: CookieShape }) {
   );
 }
 
-/** Border imprint for the stamp: a rim inside the outline. */
-function borderRegions(shape: Region[]): Region[] {
-  const outer = offset(shape, -studioDefaults.borderInsetMm, 0.01);
-  return difference(outer, offset(outer, -studioDefaults.borderWidthMm, 0.01));
-}
-
 export function CookieStudio() {
   const open = useApp((s) => s.studioOpen);
   const [start, setStart] = useState<Start>('menu');
   const [shape, setShape] = useState<CookieShape>('circle');
-  const [longest, setLongest] = useState<number>(studioDefaults.shapeLongestMm);
+  const [longest, setLongest] = useState<number>(studioDefaults.stampFootprintMm);
+  const [basis, setBasis] = useState<'stamp' | 'bore'>('stamp');
   const [height, setHeight] = useState<number>(cutterDefaults.heightMm);
   const [edge, setEdge] = useState<number>(cutterDefaults.cuttingEdgeMm);
   const [make, setMake] = useState<Make>('cutter+stamp');
   const [handle, setHandle] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  const [w, h] = cookieShapeBox(shape, longest);
-  const outline = useMemo(() => cookieShape(shape, w, h), [shape, w, h]);
-  const border = useMemo(() => (make === 'cutter+stamp' ? borderRegions(outline) : []), [make, outline]);
+  const withHandle = make === 'cutter+stamp' && handle;
+  const request = useMemo(() => ({ shape, longest, basis, withHandle, height, edge }), [shape, longest, basis, withHandle, height, edge]);
+  type Trial = Awaited<ReturnType<typeof kernel.shapeTrial>>;
+  const [preview, setPreview] = useState<{ request: typeof request; trial?: Trial; error?: string }>();
+  useEffect(() => {
+    if (!open || start !== 'shape') return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void solveSize(request.basis, request.longest, async (mm) =>
+        active ? kernel.shapeTrial(request.shape, mm, request.withHandle, { heightMm: request.height, cuttingEdgeMm: request.edge }) : null,
+      ).then((trial) => {
+        if (active && trial) setPreview({ request, trial });
+      }).catch((e: unknown) => {
+        if (active) setPreview({ request, error: e instanceof Error ? e.message : String(e) });
+      });
+    }, 120);
+    return () => { active = false; clearTimeout(timer); };
+  }, [open, start, request]);
+  const current = preview?.request === request ? preview : null;
+  const trial = current?.trial;
+  const border = make === 'cutter+stamp' ? trial?.artwork.detail ?? [] : [];
   if (!open) return null;
 
   const close = () => {
     useApp.setState({ studioOpen: false });
     setStart('menu');
   };
-  // Cutter footprint: the cookie plus clearance, wall and lip on each side (the exact size is measured after building).
-  const c = cutterDefaults;
-  const extra = 2 * (c.clearancePerSideMm + c.baseWallMm + c.lipExtensionMm);
-  const scale = 150 / Math.max(w + extra, h + extra);
+  const scale = 150 / (trial?.size.outer ?? longest);
 
   const build = async () => {
+    if (!trial) return;
     setBusy(true);
     try {
       const name = COOKIE_SHAPES.find((x) => x.id === shape)!.label;
-      // The stamp follows the design with no edge clearance, and the design's outline is the shape
-      // shrunk by the detail flare: so the backing is the chosen shape (convex tips rounded by the
-      // flare) and the cutter's inside is that shape plus the cutter clearance.
-      const st = defaultStampSettings('deboss');
-      const levels = draftProfile(st.detailMm, st.draftDeg, st.filletMm, 0.02);
-      const flare = levels[levels.length - 1]!.s;
-      const silhouette = offset(outline, -flare, 0.01);
-      const detail = border.length ? border : borderRegions(outline);
       const ids = commands.addCookieSet(docStore, {
         name,
-        artwork: { detail, silhouette, source: null },
-        handle: make === 'cutter+stamp' && handle,
+        artwork: { ...trial.artwork, source: null },
+        handle: withHandle,
         backing: { shape: 'auto' },
-        stampSettings: { backingClearanceMm: 0 },
+        stampSettings: { backingClearanceMm: studioDefaults.shapeBackingClearanceMm },
         cutterSettings: { heightMm: height, cuttingEdgeMm: edge },
         // Cutter only: the stamp stays as the cutter's outline source, hidden (hidden parts are never exported).
         hideStamp: make === 'cutter',
@@ -149,10 +153,16 @@ export function CookieStudio() {
               </fieldset>
               <fieldset className="section">
                 <legend>Size</legend>
+                <label className="field">
+                  <span className="field-label">Longest side</span>
+                  <select value={basis} data-testid="studio-basis" onChange={(e) => setBasis(e.target.value as typeof basis)}>
+                    <option value="stamp">Stamp footprint</option>
+                    <option value="bore">Cutter inside (before baking)</option>
+                  </select>
+                </label>
                 <label className="slider">
-                  <span>Longest side <b>{fmt(longest)} mm</b></span>
+                  <span>{basis === 'stamp' ? 'Stamp footprint' : 'Cutter inside'} <b>{fmt(longest)} mm</b></span>
                   <input type="range" min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} step={1} value={longest} onChange={(e) => setLongest(Number(e.target.value))} data-testid="studio-size" />
-                  <small>Most cookie cutters are 50–90 mm. The cookie is this size plus {fmt(c.clearancePerSideMm)} mm per side.</small>
                 </label>
               </fieldset>
               <fieldset className="section">
@@ -186,20 +196,23 @@ export function CookieStudio() {
             </div>
             <div className="studio-preview">
               <svg viewBox="-90 -90 180 180" className="studio-svg" aria-label={`${COOKIE_SHAPES.find((x) => x.id === shape)!.label} outline preview`}>
-                <path className="sp-lip" d={pathOf(offset(outline, c.clearancePerSideMm + c.baseWallMm + c.lipExtensionMm, 0.05), scale, 0, 0)} fillRule="evenodd" />
-                <path className="sp-wall" d={pathOf(difference(offset(outline, c.clearancePerSideMm + edge, 0.05), offset(outline, c.clearancePerSideMm, 0.05)), scale, 0, 0)} fillRule="evenodd" />
-                <path className="sp-cookie" d={pathOf(outline, scale, 0, 0)} fillRule="evenodd" />
+                <path className="sp-lip" d={pathOf(trial?.lip ?? [], scale, 0, 0)} fillRule="evenodd" />
+                <path className="sp-wall" d={pathOf(trial?.wall ?? [], scale, 0, 0)} fillRule="evenodd" />
+                <path className="sp-cookie" d={pathOf(trial?.bore ?? [], scale, 0, 0)} fillRule="evenodd" />
                 {border.length > 0 && <path className="sp-border" d={pathOf(border, scale, 0, 0)} fillRule="evenodd" />}
               </svg>
               <dl className="facts studio-facts" data-testid="studio-summary">
-                <dt>Cookie</dt><dd>{fmt(w + 2 * c.clearancePerSideMm)} × {fmt(h + 2 * c.clearancePerSideMm)} mm</dd>
-                <dt>Cutter</dt><dd>about {fmt(w + extra)} × {fmt(h + extra)} × {fmt(height)} mm</dd>
+                {trial ? <>
+                  <dt>Stamp footprint</dt><dd>{trial.size.stamp.toFixed(2)} mm</dd>
+                  <dt>Cutter inside</dt><dd>{trial.size.bore.toFixed(2)} mm</dd>
+                  <dt>Cutter outer × height</dt><dd>{trial.size.outer.toFixed(2)} × {fmt(height)} mm</dd>
+                </> : <><dt>Size</dt><dd>{current?.error ?? 'Calculating…'}</dd></>}
                 <dt>Printing</dt><dd>designed to print without supports: cutter lip down, stamp face up</dd>
               </dl>
               <p className="hint">The exact sizes are measured on the built solids, in the inspector.</p>
               <div className="modal-actions">
                 <button type="button" className="btn" onClick={close}>Cancel</button>
-                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void build()} data-testid="studio-create">
+                <button type="button" className="btn btn-primary" disabled={busy || !trial} onClick={() => void build()} data-testid="studio-create">
                   {make === 'cutter' ? 'Create cutter' : 'Create cutter and stamp'}
                 </button>
               </div>
