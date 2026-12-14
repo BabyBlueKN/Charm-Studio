@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@charm-studio/core';
-import { twistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
+import { isTwistLock, twistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -316,7 +316,7 @@ export const commands = {
     if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
     const serr = validateStampSettings(settings);
     if (serr) throw new Error(serr);
-    const cutter = { ...defaultCutterSettings(opts.standard === twistLock.revision ? undefined : opts.standard), ...opts.cutterSettings };
+    const cutter = { ...defaultCutterSettings(isTwistLock(opts.standard) ? undefined : opts.standard), ...opts.cutterSettings };
     const cerr = validateCutterSettings(cutter);
     if (cerr) throw new Error(cerr);
     const handle = defaultHandleSettings(revision);

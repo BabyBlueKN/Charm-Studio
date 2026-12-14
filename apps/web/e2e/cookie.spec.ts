@@ -103,7 +103,7 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   await expect(page.getByTestId('recess-info')).toBeVisible();
   await page.screenshot({ path: 'test-results/cookie-stamp.png' });
 
-  // Embossing: V6 uses a 7 mm slab, leaving 1.5 mm between the engraving and the seat.
+  // Embossing: 7.0 mm slab, so 3.0 mm engravings leave the 1.5 mm web above the 2.5 mm V6.1 recess.
   await mark(page);
   await page.getByTestId('stamp-mode-emboss').click();
   let after = await parts(page);
@@ -298,7 +298,7 @@ for (const file of ['benchmark-teddy-jumpsuit.png', 'benchmark-baby-goat.webp'])
       const p = (window as unknown as { __charmStudio: { docStore: { project: import('@charm-studio/document').Project } } }).__charmStudio.docStore.project;
       return p.rootIds.map(id => p.nodes[id]!).map(n => 'settings' in n && 'standard' in n.settings ? n.settings.standard : null);
     });
-    expect(revisions).toEqual(['V6.0','R23.5','V6.0']);
+    expect(revisions).toEqual(['V6.1','R23.5','V6.1']);
     console.log(file, 'CAD ready', result[0]!.info?.minRemainingMm);
     expect(result[0]!.info?.minRemainingMm).toBeGreaterThanOrEqual(1.5);
     await page.getByTestId('export-menu').click();

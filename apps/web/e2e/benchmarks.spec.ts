@@ -273,6 +273,8 @@ async function composeDemo(page: Page, o: { text: string; textAt: [number, numbe
   // The approved, locked artwork is unchanged.
   expect(r.entities.filter((e) => e.locked)).toEqual(locked.filter((e) => e.locked));
   const verdict = await recordPreview(page);
+  if (process.env.BENCH_DUMP && o.clear && verdict.includes('Relief solid valid'))
+    writeFileSync(process.env.BENCH_DUMP + '/composed-jumpsuit.json', JSON.stringify(await relief(page)));
   await shot(page, `${test.info().title.split(':')[0]!.replace(/ /g, '-').replace('teddy-', 'benchmark-teddy-').replace('baby-', 'benchmark-baby-')}-composed-draft`);
   return verdict;
 }
@@ -333,6 +335,7 @@ test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses 
   const q = await relief(page);
   expect(q.entities.filter((e) => !e.excluded && isHollow(q, e) && e.holes.length).map((e) => e.id), 'transfer cavities with holes').toEqual([]);
   // Traced outlines carry sub-0.1 mm specks and slits narrower than two drafted walls; clean them, then the engine builds the solid.
+  if (process.env.BENCH_DUMP) writeFileSync(process.env.BENCH_DUMP + '/raw-teddy-jumpsuit.json', JSON.stringify(q));
   const raw = await relief(page);
   const changed = await cleanOutlines(page);
   test.info().annotations.push({ type: 'outline clean-up', description: `${changed} mm² changed` });
@@ -417,6 +420,7 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   expect((await relief(page)).entities.filter((e) => near(e, PINK) && e.id !== nose.id).every((e) => e.excluded)).toBe(true);
   const q = await relief(page);
   expect(q.entities.filter((e) => !e.excluded && isHollow(q, e) && e.holes.length).map((e) => e.id), 'transfer cavities with holes').toEqual([]);
+  if (process.env.BENCH_DUMP) writeFileSync(process.env.BENCH_DUMP + '/raw-baby-goat.json', JSON.stringify(q));
   // Same outline clean-up; the verdict is recorded, not asserted: hooves and horns touching the outline need the shared-wall decision.
   const raw = await relief(page);
   test.info().annotations.push({ type: 'outline clean-up', description: `${await cleanOutlines(page)} mm² changed` });

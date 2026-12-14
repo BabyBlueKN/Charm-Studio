@@ -247,8 +247,8 @@ it('pins effective part revisions and explicit settings through edits, history a
   expect(s.project.nodes[stampId]).toMatchObject({ overrideKeys: ['draftDeg'] });
   s.redo();
   const p = parseProject(serializeProject(s.project));
-  expect(p.manufacturing).toMatchObject({ revision: 'R23.5', profileVersion: 2 });
-  expect(p.nodes[stampId]).toMatchObject({ settings: { standard: 'V6.0', detailMm: 3.25 },
+  expect(p.manufacturing).toMatchObject({ revision: 'R23.5', profileVersion: 3 });
+  expect(p.nodes[stampId]).toMatchObject({ settings: { standard: 'V6.1', detailMm: 3.25 },
     overrideKeys: ['draftDeg','detailMm'] });
   expect(p.nodes[cutterId!]).toMatchObject({ settings: { standard: 'R23.5', heightMm: 19 }, overrideKeys: ['heightMm'] });
   const old = JSON.parse(serializeProject(p));
@@ -293,4 +293,15 @@ it('opens schema 14 with the original profile pin and preserves pre-V6 geometry'
   expect(migrated.manufacturing).toEqual(raw.project.manufacturing);
   raw.project.manufacturing.sourceCommit='bad';
   expect(()=>parseProject(JSON.stringify(raw))).toThrow(/manufacturing profile/);
+});
+
+it('retains schema 15 V6.0 profile and matched parts when V6.1 is installed', () => {
+  const s = new DocumentStore(createProject());
+  commands.addCookieSet(s,{name:'Original', artwork:art(), standard:'V6.0'});
+  const raw = JSON.parse(serializeProject(s.project));
+  raw.schemaVersion = raw.project.schemaVersion = 15;
+  raw.project.manufacturing = {revision:'R23.5',profileVersion:2,sourceCommit:'eabb3f250c3b50b35477ad36df5f5523f69c172f'};
+  const migrated = parseProject(JSON.stringify(raw));
+  expect(migrated.nodes).toEqual(s.project.nodes);
+  expect(migrated.manufacturing).toEqual(raw.project.manufacturing);
 });

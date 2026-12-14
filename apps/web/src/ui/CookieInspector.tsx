@@ -1,6 +1,6 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
 import { useState } from 'react';
-import { manufacturingProfile, twistLock, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
+import { manufacturingProfile, isTwistLock, twistLock, twistLockSpec, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
 import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } from '@charm-studio/document';
 import { cutterProfile } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
@@ -33,7 +33,7 @@ export function Issues({ result }: { result: NodeResult | undefined }) {
 function StandardSelector({ n, locked }: { n: StampNode | CutterNode | HandleNode; locked: boolean }) {
   const [message, setMessage] = useState('');
   const current = n.settings.standard;
-  if (current === twistLock.revision) return <p className="hint">V6.0 TwistLock · Keep the matched seat and handle together. Geometry only.</p>;
+  if (current === twistLock.revision) return <p className="hint">V6.1 TwistLock · Keep the matched seat and handle together. Geometry only.</p>;
   const target: ManufacturingStandard = current === 'legacy' ? charm.revision : 'legacy';
   const cutter = defaultCutterSettings(current === cutterRevision ? 'legacy' : cutterRevision);
   const targetLabel = n.kind === 'cutter' ? cutter.standard : target;
@@ -137,8 +137,8 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
         {s.recess.enabled && (
           <>
             <NumberField label="Margin to edge" value={s.recess.marginMm} min={0} step={0.5} disabled={locked} onCommit={(v) => setRecess({ marginMm: v })} />
-            {s.standard === twistLock.revision ? (
-              <p className="hint">V6 TwistLock · Ø{twistLock.opening} × {twistLock.depth} mm recess · Ø{twistLock.boss} mm tapered boss. Geometry only. Hold printing for verification.</p>
+            {isTwistLock(s.standard) ? (
+              <p className="hint">{s.standard} TwistLock · Ø{twistLockSpec(s.standard).opening} × {twistLockSpec(s.standard).depth} mm recess · Ø{twistLockSpec(s.standard).boss} mm tapered boss. Geometry only. Hold printing for coupon fit testing.</p>
             ) : <>
             <div className="xyz">
               <NumberField label="Width" value={s.recess.widthMm} min={1} step={0.1} disabled={locked} onCommit={(v) => setRecess({ widthMm: v })} />
@@ -157,31 +157,42 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
               </>
             )}
             </>}
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={s.recess.manual === null}
-                disabled={locked}
-                data-testid="recess-auto"
-                onChange={(e) =>
-                  void setRecess({ manual: e.target.checked ? null : { x: info?.recessX ?? 0, y: info?.recessY ?? 0, angleDeg: info?.recessAngleDeg ?? 0 } })
-                }
-              />{' '}
-              Place automatically near the pressing centre
-            </label>
-            {s.recess.manual ? (
-              <div className="xyz">
-                <NumberField label="X" value={s.recess.manual.x} step={0.5} disabled={locked} testId="recess-x" onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, x: v } })} />
-                <NumberField label="Y" value={s.recess.manual.y} step={0.5} disabled={locked} testId="recess-y" onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, y: v } })} />
-                <NumberField label="Angle" value={s.recess.manual.angleDeg} unit="deg" step={15} disabled={locked} onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, angleDeg: v } })} />
-              </div>
-            ) : (
-              info?.recessX !== undefined && (
-                <p className="readout" data-testid="recess-info">
-                  At {fmt(info.recessX)}, {fmt(info.recessY!)} mm, turned {fmt(info.recessAngleDeg!)}°
-                </p>
-              )
-            )}
+            {s.standard === twistLock.revision ? (
+              <>
+                {info?.recessX !== undefined && (
+                  <p className="readout" data-testid="recess-info">
+                    On the pressing balance point at {fmt(info.recessX)}, {fmt(info.recessY!)} mm · locks horizontal, or vertical as an option
+                  </p>
+                )}
+                <p className="hint">The handle always sits on the pressing balance point so the stamp presses evenly, and locks with its grip along the artwork's horizontal axis. Turn it the other way for the optional vertical lock. The backing grows around it when needed.</p>
+              </>
+            ) : <>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={s.recess.manual === null}
+                  disabled={locked}
+                  data-testid="recess-auto"
+                  onChange={(e) =>
+                    void setRecess({ manual: e.target.checked ? null : { x: info?.recessX ?? 0, y: info?.recessY ?? 0, angleDeg: info?.recessAngleDeg ?? 0 } })
+                  }
+                />{' '}
+                Place automatically near the pressing centre
+              </label>
+              {s.recess.manual ? (
+                <div className="xyz">
+                  <NumberField label="X" value={s.recess.manual.x} step={0.5} disabled={locked} testId="recess-x" onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, x: v } })} />
+                  <NumberField label="Y" value={s.recess.manual.y} step={0.5} disabled={locked} testId="recess-y" onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, y: v } })} />
+                  <NumberField label="Angle" value={s.recess.manual.angleDeg} unit="deg" step={15} disabled={locked} onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, angleDeg: v } })} />
+                </div>
+              ) : (
+                info?.recessX !== undefined && (
+                  <p className="readout" data-testid="recess-info">
+                    At {fmt(info.recessX)}, {fmt(info.recessY!)} mm, turned {fmt(info.recessAngleDeg!)}°
+                  </p>
+                )
+              )}
+            </>}
           </>
         )}
       </Section>
@@ -272,12 +283,15 @@ export function CutterSectionView({ s }: { s: CutterSettings }) {
 
 export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean }) {
   const s = n.settings;
-  if (s.standard === twistLock.revision) return (
-    <Section title="V6 TwistLock">
-      <p>Fixed Ø{twistLock.diameter.toFixed(2)} mm base · {twistLock.height} mm grip · Ø{twistLock.hole} mm hole</p>
-      <p className="hint">Upright PETG. Insert diagonally and turn 45° to engage. Reverse to release. Geometry only. Hold printing for verification.</p>
+  if (isTwistLock(s.standard)) {
+    const t = twistLockSpec(s.standard);
+    return (
+    <Section title={`${t.revision} TwistLock`}>
+      <p>Fixed Ø{t.diameter.toFixed(2)} mm base · {t.height} mm grip · Ø{t.hole} mm hole</p>
+      <p className="hint">Upright PETG. Insert diagonally and turn 45° to engage. Reverse to release. Geometry only. Hold printing for coupon fit testing.</p>
     </Section>
-  );
+    );
+  }
   const commit = (patch: Partial<HandleSettings>) => tryCommit(() => commands.setHandleSettings(docStore, n.id, patch));
   type NumKey = { [K in keyof HandleSettings]: HandleSettings[K] extends number ? K : never }[keyof HandleSettings];
   const f = (label: string, key: NumKey, step = 0.5, unit = 'mm') => (

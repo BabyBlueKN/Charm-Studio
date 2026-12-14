@@ -1,5 +1,7 @@
 # Handle V6.0 TwistLock · 13 December 2026
 
+> **Superseded for new sets by [V6.1](../V6.1/STANDARD.md)** after the [independent review](../../../docs/review/v6-twistlock/REVIEW.md). Kept unchanged for saved V6.0 projects. V6.0 and V6.1 parts do not interchange.
+
 The owner approved this geometry as the new matched-set design. Hold printing for independent verification. Retain [R23.5](../R23.5/STANDARD.md) for the cutter and other unaffected requirements and all [P1 release gates](../R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md). V6 replaces the V5.1 mount, handle and sideways print instructions. Never mix revisions or resize the mechanism to fit artwork.
 
 ## Dimensions in mm

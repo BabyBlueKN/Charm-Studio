@@ -1,5 +1,50 @@
 # Test results
 
+## 2026-12-14 · V6.1 handle placement (balance point, horizontal lock)
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 467 of 468 tests. The one failure is the same Node 22 persistence test as on 2026-12-13, which is unrelated.
+- The cookie, text and printing browser tests passed: 10 of 10.
+
+**New and updated tests** in `packages/kernel/test/twistLock.test.ts`:
+- Lopsided deboss artwork (a 20 mm and a 4 mm square, 22 mm apart). The mount is cut at the hand-computed balance point x = 7808 / 416 = 18.769 mm, y = 0. The automatic backing grows there, and the Ø34 clear area fits.
+- Embossed lopsided artwork. The mount settles on the centroid of the grown stamp face (backing minus engravings) and fits.
+- A fitted circle backing grows around the balance point. A fixed 52 × 30 mm rectangle is refused with the balance-point message instead of moving the handle.
+- A saved manual pose (x 18, 45°) is ignored for V6.1. The mount stays at 0, 0 and 0°, and the coupon volume is unchanged. V6.0 still uses and refuses that pose as before.
+- The thin strip grows symmetrically about its balance point.
+
+**Not verified:** the even-force claim rests on the rigid-stamp, uniform-pressure model. Pressing has not been measured on printed parts.
+
+## 2026-12-13 · V6.1 TwistLock redesign
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 463 of 464 tests in 46 files in 111 s.
+- The one failure is persistence `duplicated tab … seeded from the original`. It fails identically on the unchanged base commit in this container, so it is unrelated to V6.1.
+
+**New and updated tests.**
+- V6.1 and V6.0 sets each build their reviewed upright handle and circular mount after a save and reload. Handle 4256.93 mm³ for V6.1 and 4417.832 mm³ for V6.0; 35 mm coupon 3332.358 and 3332.831 mm³.
+- Each revision keeps its own fixed dimensions.
+- A thin strip builds under V6.1 by growing the backing to the Ø34 clear area, and the cutter follows it. V6.0 still refuses it unchanged.
+- The default "Bánh quy" text set builds with V6.1 on the automatic and pill backings.
+- Print planning reports a 5.66 V6.1 base and keeps 5.98 for V6.0.
+
+**Export validation.** The fixture generator and Python validator ran: 45 passed, 0 failed, 40 STEP checks not run because FreeCAD is unavailable. The V6.1 and V6.0 STL handles and stamps are watertight single bodies. CadQuery reopened all four STEP exports as valid single solids:
+- V6.1 handle 30.00 × 30.00 × 20.66 mm, 4256.929 mm³. This is identical to the CadQuery generator, so the app exports the audited solid.
+- V6.0 handle unchanged at 29.92 × 29.92 × 20.98 mm.
+
+**CAD.** The [V6.1 audit](research/v6/click61-audit.json) passed. The exact filleted boss deviates 0.0008 mm (mean) from the design sections. The [exact interference sweep](research/v6/click61-sweep.json) agrees with the contact model within 0.021 mm.
+
+**Stand-in slicing.** PrusaSlicer with the review's PETG 0.20/0.16 and PLA 0.24 settings, supports off:
+- the seat prints at 1.96 as designed;
+- leaf-to-wall gap 0.656, pad tip r 3.94, dimples about 0.17–0.19 deep;
+- every overhang is anchored.
+
+A first pass found the 1.90 seat printing at 1.96. The insert was moved onto the layer boundary before release.
+
+**Not run.** Bambu Studio slicing, browser suite, 3MF printer validation, physical coupons, torque, pull, cycle and creep tests. Keep printing on hold.
+
 ## 2026-12-13 · Claude update 11 on Windows
 
 Windows, Node 26.15.0, Edge 159.0.4402.55, fresh Codex checkout at `b70f239` with npm ci. Typecheck and lint passed. Vitest passed 570/570 across 62 files in 100.19 s, including duplicated-tab persistence. Dev on PW_PORT=5199 took 10.0 min. 56 passed, 12 skipped (8 assistant, 2 labels, 2 opt-in performance), 1 failed. Cookie :75, printing :158, text :66 and the jumpsuit passed. Production build and preview passed 11/11 in 5.0 min (8 assistant including :6, 2 labels, 1 smoke).
@@ -964,3 +1009,11 @@ The largest reported changed facets reached 5.122° and 5.289°. Do not infer no
 ### Perspective picker CI follow-up
 
 GitHub run 49172770887 failed only the four-corner test (0.064782 normalized error, tolerance 0.03). Reserve the image aspect ratio before the first paint, keep drag identity across renders and use pointer release coordinates. The test scrolls the picker into view and checks each handle before checking the corrected raster with the original tolerance. Edge passed five consecutive targeted runs, then 10/10 with both owner benchmarks, relief and text. Typecheck, lint and all 564 units passed again. Check the new GitHub run for Linux Chromium evidence.
+
+## Multilevel engine · PR 11 and update 12 · 13 December 2026
+
+Windows / Node 26.15.0 / system Edge. Typecheck and lint passed. Vitest 579/579 in 63 files (140.00 s). Development Edge on PW_PORT=5231 with two workers passed 57, skipped 12 (8 assistant, 2 labels and 2 opt-in performance) in 5.4 min on 901bfd6. Earlier development runs during edits had 6 then 2 failures, including Vite navigation and an import timeout. All passed on the clean rerun. Production build and preview on 850c31b passed 11/11 in 6.9 min including assistant and labels, before the travel-only cache. Raw trace tests with PROFILE_TRAVEL=1 passed 2/2. The strict composed check passed separately in 28.23 s. CAD proof committed in 8effdb3.
+
+npm run validate on the revised seat cut passed 85 geometry fixtures including V6.0 and V6.1. Overall exit 1 at the catalog check, 18 passed and 28 failed. Native validation downstream of that check did not run. This is engineering evidence only. No manufacturing or main release.
+
+See [RELIEF_HANDOFF](RELIEF_HANDOFF.md) for measurements, benchmark inputs, the pending R9 trial and release holds.

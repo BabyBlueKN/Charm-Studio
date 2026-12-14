@@ -68,8 +68,6 @@ export interface StampParams {
   backingClearanceMm: number;
   /** Mirror the artwork so the imprint reads correctly (stamp-facing orientation). */
   mirror: boolean;
-  /** Reserve a separate CAD-cut seat when fitting a shaped backing. */
-  seatEnvelope?: RecessSpec;
   recess: RecessSpec | null;
   /** Fillet and corner arc tolerances (mm), and the least gap kept between neighbouring flares. */
   arcTolMm?: number;
@@ -81,6 +79,9 @@ export interface StampParams {
   minRemainingMm?: number;
   /** User-placed recess (stamp coordinates, after mirroring); automatic placement when absent. */
   recessPose?: RecessPose | null;
+  /** A mount the backing must hold that the 2D stamp does not cut (the V6.1 TwistLock recess is cut in 3D).
+   *  Used only when recess is null: the backing grows for it exactly as it does for a recess. */
+  mount?: RecessSpec | null;
   /** Backing shape (spec §13); absent or 'auto' = follows the design. */
   backingShape?: BackingSpec | null;
 }
@@ -144,6 +145,38 @@ export function centroid(rs: Region[]): Vec2 | null {
       }
   if (Math.abs(a) < 1e-12) return null;
   return [cx / (3 * a), cy / (3 * a)];
+}
+
+/**
+ * Pressing balance point (V6.1 standard, "Handle placement"): the area centroid of the stamp face
+ * that touches the dough, in stamp coordinates. Pressed there, a rigid stamp loads its whole face
+ * evenly. Debossing: the raised tops (the artwork). Embossing: the flat face around the
+ * engravings (the backing minus the artwork). Falls back to the backing centroid.
+ * `detail` is already mirrored and merged, as in the stamp.
+ */
+function balanceOf(detail: Region[], backing: Region[], mode: StampParams['mode']): Vec2 | null {
+  const face = mode === 'emboss' ? difference(backing, detail) : detail;
+  return (face.length ? centroid(face) : null) ?? centroid(backing);
+}
+
+/** The pressing balance point of a stamp (stamp coordinates) for artwork as stored (unmirrored). */
+export function balancePoint(detailIn: Region[], backing: Region[], p: Pick<StampParams, 'mirror' | 'mode'>): Vec2 | null {
+  const detail = mergeOverlaps(p.mirror ? mapRegions(detailIn, ([x, y]) => [-x, y], true) : detailIn);
+  return balanceOf(detail, backing, p.mode);
+}
+
+/** A circular mount centred on the balance point fits (margin included). */
+function mountFitsAtBalance(detail: Region[], backing: Region[], mode: StampParams['mode'], mount: RecessSpec): boolean {
+  const c = balanceOf(detail, backing, mode);
+  return !!c && recessFits(backing, { center: c, angleDeg: 0 }, mount);
+}
+
+/** Round pad holding the recess or mount plus margin at a centre (rounded so it prints without sharp corners). */
+export function recessPad(room: RecessSpec, center: Vec2): Region[] {
+  const sq = room.circular
+    ? circleRing(center, (room.widthMm / 2 + room.marginMm) / Math.cos(Math.PI / 128), 128)
+    : recessRing({ center, angleDeg: 0 }, room.widthMm + 2 * room.marginMm, room.lengthMm + 2 * room.marginMm);
+  return offset([{ outer: sq, holes: [] }], backingDefaults.recessPadRoundMm, 0.005);
 }
 
 /** Square (or rectangle) ring centred at c, rotated by angleDeg, counter-clockwise. */
@@ -249,9 +282,13 @@ export interface StampBackingResult {
  * backing cache here and the cache of cutters that follow a stamp, so edits that cannot change the
  * backing do not rebuild it or the cutter. Keep in step with computeBackingFit and placeRecess.
  */
-export function backingInputs(p: StampParams): Omit<StampParams, 'minFaceWallMm' | 'minRemainingMm' | 'recess'> & { recess: Pick<RecessSpec, 'widthMm' | 'lengthMm' | 'depthMm' | 'marginMm'> | null } {
-  const { minFaceWallMm: _w, minRemainingMm: _r, recess, ...rest } = p;
-  return { ...rest, recess: recess ? { widthMm: recess.widthMm, lengthMm: recess.lengthMm, depthMm: recess.depthMm, marginMm: recess.marginMm } : null };
+type RoomSpec = Pick<RecessSpec, 'circular' | 'widthMm' | 'lengthMm' | 'depthMm' | 'marginMm'>;
+const roomOf = (r: RecessSpec | null | undefined): RoomSpec | null =>
+  r ? { circular: r.circular ?? false, widthMm: r.widthMm, lengthMm: r.lengthMm, depthMm: r.depthMm, marginMm: r.marginMm } : null;
+
+export function backingInputs(p: StampParams): Omit<StampParams, 'minFaceWallMm' | 'minRemainingMm' | 'recess' | 'mount'> & { recess: RoomSpec | null; mount: RoomSpec | null } {
+  const { minFaceWallMm: _w, minRemainingMm: _r, recess, mount, ...rest } = p;
+  return { ...rest, recess: roomOf(recess), mount: roomOf(mount) };
 }
 
 /**
@@ -287,6 +324,8 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   if (!need.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
   const issues: Issue[] = [];
   const shape = p.backingShape;
+  // What the backing must make room for: the 2D recess, else a mount cut later in 3D.
+  const room = p.recess ?? p.mount ?? null;
   let backing: Region[];
   let minW: number | null = null, minH: number | null = null;
   if (!shape || shape.shape === 'auto') {
@@ -295,33 +334,47 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
     if (c.bridgedMm > 0)
       issues.push({ severity: 'info', code: 'backing-bridged', message: `Separate parts of the design were joined into one backing (gaps bridged with a ${c.bridgedMm.toFixed(1)} mm closing).` });
     backing = c.backing;
-    // Spec §9.3: an irregular (design-following) backing is expanded where needed so the handle
-    // recess fits. A pad of recess + margin is added at the pressing centre the placement search
-    // starts from; the design itself is never moved or scaled.
-    if (p.recess && !p.recessPose && p.recess.depthMm < p.backingMm) {
+    // Pockets enclosed between a pad and the design (a C-shaped design around the pad) are filled:
+    // holes the backing did not have before would leave thin, useless rims.
+    const before = backing;
+    const isOld = (h: Ring) => before.some((g) => g.holes.some((o) => pointInRing(o[0]!, h) || pointInRing(h[0]!, o)));
+    const addPad = (center: Vec2) => {
+      backing = connectBacking(union(backing, recessPad(room!, center))).backing.map((g) => ({ outer: g.outer, holes: g.holes.filter(isOld) }));
+    };
+    let grown = false;
+    if (p.mount && !p.recess && p.mount.depthMm < p.backingMm) {
+      // V6.1 (Handle placement): the mount stays on the pressing balance point and the backing grows
+      // around it. Embossing moves the balance point a little as the face grows, so repeat until it settles.
+      for (let i = 0; i < 8 && !mountFitsAtBalance(detail, backing, p.mode, p.mount); i++) {
+        const c = balanceOf(detail, backing, p.mode);
+        if (!c) break;
+        addPad(c);
+        grown = true;
+      }
+    } else if (room && !p.recessPose && room.depthMm < p.backingMm) {
+      // Spec §9.3: an irregular (design-following) backing is expanded where needed so the handle
+      // recess fits. A pad of recess + margin is added at the pressing centre the placement search
+      // starts from; the design itself is never moved or scaled.
       const contact = detail.length ? detail : backing;
-      if (!placeRecess(backing, contact, p.recess)) {
+      if (!placeRecess(backing, contact, room)) {
         const cb = centroid(backing)!;
         const cc = centroid(contact) ?? cb;
-        const center: Vec2 = [(cb[0] + cc[0]) / 2, (cb[1] + cc[1]) / 2];
-        const sq = recessRing({ center, angleDeg: 0 }, p.recess.widthMm + 2 * p.recess.marginMm, p.recess.lengthMm + 2 * p.recess.marginMm);
-        // Grown slightly with round corners: the pad holds the whole square and prints without sharp corners.
-        const pad = offset([{ outer: sq, holes: [] }], backingDefaults.recessPadRoundMm, 0.005);
-        const before = backing;
-        // Pockets enclosed between the pad and the design (a C-shaped design around the pad) are
-        // filled: holes the backing did not have before would leave thin, useless rims.
-        const isOld = (h: Ring) => before.some((g) => g.holes.some((o) => pointInRing(o[0]!, h) || pointInRing(h[0]!, o)));
-        backing = connectBacking(union(backing, pad)).backing.map((g) => ({ outer: g.outer, holes: g.holes.filter(isOld) }));
-        issues.push({
-          severity: 'info',
-          code: 'backing-grown-for-recess',
-          message: `The backing was widened under the handle recess so the ${p.recess.widthMm} × ${p.recess.lengthMm} mm recess fits with a ${p.recess.marginMm} mm margin.`,
-        });
+        addPad([(cb[0] + cc[0]) / 2, (cb[1] + cc[1]) / 2]);
+        grown = true;
       }
     }
+    if (grown)
+      issues.push({
+        severity: 'info',
+        code: 'backing-grown-for-recess',
+        message: room!.circular
+          ? `The backing was widened under the handle mount so the Ø${room!.widthMm} mm handle fits with a ${room!.marginMm} mm margin on the pressing balance point.`
+          : `The backing was widened under the handle recess so the ${room!.widthMm} × ${room!.lengthMm} mm recess fits with a ${room!.marginMm} mm margin.`,
+      });
   } else {
-    const seat = p.seatEnvelope ?? p.recess;
-    const recessAccept = seat && !p.recessPose ? (bk: Region[]) => placeRecess(bk, p.seatEnvelope || !detail.length ? bk : detail, seat) !== null : undefined;
+    const recessAccept = p.mount && !p.recess
+      ? (bk: Region[]) => mountFitsAtBalance(detail, bk, p.mode, p.mount!)
+      : room && !p.recessPose ? (bk: Region[]) => placeRecess(bk, detail.length ? detail : bk, room) !== null : undefined;
     const fit = fitBacking(need, shape, recessAccept);
     backing = fit.backing;
     minW = fit.minWidthMm;

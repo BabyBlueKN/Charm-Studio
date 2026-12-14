@@ -51,27 +51,59 @@ export function draftRuns(o: RunInput): DraftRun[] {
     }
     groups.push([c]);
   }
-  // Spatial hash of every root point: this feature's wall bases (tagged by face) and other roots.
-  const cell = GAP_SEARCH_MM;
-  const grid = new Map<string, { x: number; y: number; face: number }[]>();
-  const key = (x: number, y: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
-  const add = (x: number, y: number, face: number) => {
-    const k = key(x, y);
-    let b = grid.get(k);
-    if (!b) grid.set(k, b = []);
-    b.push({ x, y, face });
+  // A closest pair on disjoint segments includes an endpoint. Check both
+  // directions so a long opposing edge cannot hide its closest point.
+  type Point = readonly number[];
+  type Edge = { a: Point; b: Point; face: number };
+  const edges: Edge[] = [];
+  const local = o.walls.map((f, face) => {
+    const points = base(f);
+    const edge = { a: points[0]!, b: points.at(-1)!, face };
+    edges.push(edge);
+    return edge;
+  });
+  for (const r of o.others) for (const ring of [r.outer, ...r.holes])
+    ring.forEach((a,i) => edges.push({a,b:ring[(i+1)%ring.length]!,face:-1}));
+  // Index short edges by every occupied cell. Keep long edges separately
+  // to bound memory even for extreme imported coordinates.
+  const buckets = new Map<string, Edge[]>(), long: Edge[] = [];
+  const cells = ({a,b}: Edge, pad: number, visit: (key: string) => void) => {
+    const x0 = Math.floor(Math.min(a[0]!,b[0]!)/GAP_SEARCH_MM)-pad;
+    const x1 = Math.floor(Math.max(a[0]!,b[0]!)/GAP_SEARCH_MM)+pad;
+    const y0 = Math.floor(Math.min(a[1]!,b[1]!)/GAP_SEARCH_MM)-pad;
+    const y1 = Math.floor(Math.max(a[1]!,b[1]!)/GAP_SEARCH_MM)+pad;
+    if ((x1-x0+1)*(y1-y0+1) > 64) return false;
+    for (let x=x0;x<=x1;x++) for (let y=y0;y<=y1;y++) visit(x+','+y);
+    return true;
   };
-  o.walls.forEach((f, i) => { for (const p of base(f)) add(p[0], p[1], i); });
-  for (const r of o.others) for (const ring of [r.outer, ...r.holes]) for (const [x, y] of ring) add(x!, y!, -1);
-  const nearest = (x: number, y: number, from: number, to: number) => {
+  for (const e of edges) if (!cells(e,0,key => {
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(e);
+    else buckets.set(key,[e]);
+  })) long.push(e);
+  const distance = (p: Point, {a,b}: Edge) => {
+    const x = p[0]!-a[0]!, y = p[1]!-a[1]!;
+    const u = b[0]!-a[0]!, v = b[1]!-a[1]!, l = u*u+v*v;
+    const t = l ? Math.max(0,Math.min(1,(x*u+y*v)/l)) : 0;
+    return Math.hypot(x-u*t,y-v*t);
+  };
+  const nearest = (edge: Edge, from: number, to: number) => {
+    const {a,b} = edge;
+    const left = Math.min(a[0]!,b[0]!)-GAP_SEARCH_MM, right = Math.max(a[0]!,b[0]!)+GAP_SEARCH_MM;
+    const bottom = Math.min(a[1]!,b[1]!)-GAP_SEARCH_MM, topY = Math.max(a[1]!,b[1]!)+GAP_SEARCH_MM;
     let best = Infinity;
-    const cx = Math.floor(x / cell), cy = Math.floor(y / cell);
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      for (const p of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
-        if (p.face >= from - NEIGHBOURS && p.face <= to + NEIGHBOURS) continue;
-        const d = Math.hypot(p.x - x, p.y - y);
-        if (d < best) best = d;
-      }
+    const candidates = new Set(long);
+    const indexed = cells(edge,1,key => {
+      for (const e of buckets.get(key) ?? []) candidates.add(e);
+    });
+    for (const other of indexed ? candidates : edges) {
+      if (other.face >= 0 && other.face >= from-NEIGHBOURS && other.face <= to+NEIGHBOURS) continue;
+      const {a:p,b:q} = other;
+      if (Math.max(p[0]!,q[0]!) < left || Math.min(p[0]!,q[0]!) > right ||
+          Math.max(p[1]!,q[1]!) < bottom || Math.min(p[1]!,q[1]!) > topY) continue;
+      const d = Math.min(distance(a,other),distance(b,other),distance(p,edge),distance(q,edge));
+      if (d === 0 && other.face >= 0) continue; // shared endpoint at the ring seam
+      if (d <= GAP_SEARCH_MM) best = Math.min(best,d);
     }
     return best;
   };
@@ -82,7 +114,7 @@ export function draftRuns(o: RunInput): DraftRun[] {
     const tops = g.map(c => top(o.walls[c.i]!));
     const at = top(o.walls[extreme.i]!);
     let gap = Infinity;
-    if (reduced) for (const c of g) for (const p of base(o.walls[c.i]!)) gap = Math.min(gap, nearest(p[0], p[1], from, to));
+    if (reduced) for (const c of g) gap = Math.min(gap, nearest(local[c.i]!, from, to));
     const slit = o.collisions.find(s => tops.some(p => Math.hypot(p[0] - s.at[0], p[1] - s.at[1]) <= 0.6));
     const cause = !reduced ? 'Corner transition wider than nominal (over-draft)'
       : slit ? `Intended opening would close (crown gap ${slit.width.toFixed(3)} mm)`

@@ -1,8 +1,25 @@
 # Charm assignment delivery order and traceability
 
+## V6.1 handle placement · 14 December 2026
+
+[Handle placement rules](../reference/charm-cookie-cutter/V6.1/STANDARD.md#handle-placement--14-december-2026).
+- **Balance point.** `balancePoint` in contours gives the area centroid of the dough-contact face: the raised artwork for deboss, the backing minus the artwork for emboss. The kernel cuts the V6.1 mount there at 0° and reports `balanceX/Y`. It errors with `v6-fit` instead of moving the handle.
+- **Backing.** An automatic backing grows a Ø34 pad on the balance point, repeated for emboss until it settles. A fitted shape grows until the mount fits at the balance point. A fixed size is refused.
+- **Inspector.** V6.1 has no position or angle controls. It shows the balance point and "locks horizontal, or vertical as an option". A saved manual pose is ignored for V6.1.
+- **Unchanged.** R23.3-P1, R23.5 and V6.0 keep their placement search and manual pose.
+
+## V6.1 redesign integration · 13 December 2026
+
+[Active supplement](../reference/charm-cookie-cutter/V6.1/STANDARD.md) and [design note](research/v6/CLICK61.md).
+- **New sets.** Cookie Studio, artwork and text matched sets select V6.1 and the R23.5 cutter. Saved V6.0 projects keep 'V6.0' and rebuild the unchanged V6.0 B-reps. Schema 11 to 12 preserves nodes. A V6.0-era app refuses a V6.1 file as newer instead of misreading it.
+- **Code.** The defaults expose both revisions (`twistLock`, `twistLock60`, `isTwistLock`, `twistLockSpec`). The kernel selects compiled parts by revision (`v6Parts.json` unchanged, `v61Parts.json` new).
+- **Backing.** V6.1 grows an automatic or fitted backing for its Ø34 clear area, so thin and text artwork keep the handle. The cutter follows the grown backing. V6.0 behaviour is unchanged.
+- **Inspector and print planning.** They show the revision and the fixed V6.1 dimensions.
+- **Release status.** Geometry-only release remains in effect. Bambu Studio slicing, coupon tests, physical qualification and owner print approval remain open.
+
 ## V6.0 geometry integration · 13 December 2026
 
-[Active supplement](../reference/charm-cookie-cutter/V6.0/STANDARD.md). Cookie Studio, artwork and text use addCookieSet. New matched sets select V6.0 and the R23.5 cutter. Explicit older revisions and workflows without a handle retain their previous defaults. Schema 10 to 11 preserves existing nodes. The inspector shows fixed geometry. The OCCT worker places and cuts the circular recess and exports the upright handle from compiled B-reps. Print planning distinguishes the upright base. Geometry-only release remains in effect. Independent review, P1 slicing and physical tests remain open.
+[Superseded for new sets by V6.1](../reference/charm-cookie-cutter/V6.0/STANDARD.md). Cookie Studio, artwork and text use addCookieSet. New matched sets select V6.0 and the R23.5 cutter. Explicit older revisions and workflows without a handle retain their previous defaults. Schema 10 to 11 preserves existing nodes. The inspector shows fixed geometry. The OCCT worker places and cuts the circular recess and exports the upright handle from compiled B-reps. Print planning distinguishes the upright base. Geometry-only release remains in effect. Independent review, P1 slicing and physical tests remain open.
 
 The following study notes describe earlier milestones.
 
@@ -113,3 +130,7 @@ PR 9 — prepareTrace estimates finished size in the imaging worker. Apply requi
 The shared contour sweep limits apply to relief review. R11 filters by a conservative horizontal reach before the exact moving-point test. R12 limits near-reversal motion and reports changed facet angles. R13 returns the original width and midpoint for the first classified closing gap. The sharp-notch coupon is refused by strict mode. A review solid does not authorize export. The conventional fitted backing now reserves the V6 seat envelope without cutting a second recess. That envelope participates in backing cache keys and cutter sizing.
 
 The label bridge checks expiry on access and consumes authorization before delivery. Test production preview with simulated providers and the local stdio transport. The MCP adapter counts 128 KiB of input bytes before decoding. The approved settings and migrations remain in the versioned profile and document modules.
+
+## Multilevel integration · 13 December 2026
+
+PR 11 (71de034) → d38d92f profile 3, schema 16 editable text f182409, measured draft checks 73e9f80 and 7b5302d, balance-point backing review c314340, V6.1 unsimplified seat 850c31b, repeat-travel proof reuse 901bfd6. See [handoff](RELIEF_HANDOFF.md) and [contact proof](review/multilevel/composed-review.svg). The 1° threshold remains provisional. Catalog mismatch and missing mixed-nozzle rules block P1. No job approval, qualified slices or physical tests.

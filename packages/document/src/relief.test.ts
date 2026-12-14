@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { applyRelief, createProject, DocumentStore, parseProject, serializeProject, type ReliefArtwork } from './index';
+import { defaultTextSpec, validateRelief, applyRelief, createProject, DocumentStore, parseProject, serializeProject, type ReliefArtwork } from './index';
 
 const artwork: ReliefArtwork = {
   version: 1,
@@ -72,4 +72,34 @@ test('transfer intent persists across sources and does not follow decorative col
     expect(replace().issues[0]?.code).toBe('invalid');
     expect(store.revision).toBe(2);
   }
+});
+
+test('schema 16 preserves editable text across save, replacement and undo without guessing old fonts', () => {
+  const p = createProject();
+  const a = structuredClone(artwork);
+  const e = a.entities[0]!;
+  e.source = {origin:'text',label:'Bánh'};
+  const migrated = parseProject(serializeProject({...p,schemaVersion:15,relief:a}));
+  expect(migrated.relief).toEqual(a);
+  expect(migrated.relief!.entities[0]!.text).toBeUndefined();
+  e.text = {version:1,runId:'word',spec:defaultTextSpec('Bánh'),originMm:[2,-3],rotationDeg:12,scale:0.8};
+  const store = new DocumentStore(parseProject(serializeProject({...p,relief:a})));
+  const cmd = {version:1,projectId:p.id,revision:0,op:'replace',artwork:a} as const;
+  e.text.spec.content = 'Mai';
+  e.outer.segments[1]!.start[0] = 7;
+  expect(applyRelief(store,cmd).issues).toEqual([]);
+  expect(parseProject(serializeProject(store.project)).relief).toEqual(a);
+  store.undo();
+  expect(store.project.relief!.entities[0]!.text!.spec.content).toBe('Bánh');
+  const island = structuredClone(e);
+  island.id = 'dot';
+  island.outer.id = 'dotContour';
+  island.outer.segments.forEach(s=>s.id += 'dot');
+  a.entities.push(island);
+  expect(validateRelief(a)).toEqual([]);
+  island.text!.spec.content = 'Other';
+  expect(validateRelief(a)).toHaveLength(1);
+  a.entities.pop();
+  e.text.spec.capHeightMm = 0;
+  expect(validateRelief(a)).toHaveLength(1);
 });

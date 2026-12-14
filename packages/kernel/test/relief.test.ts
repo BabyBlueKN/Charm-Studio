@@ -212,3 +212,35 @@ test('review groups changed facets into runs with kind, cause, local gap and a d
   // Strict mode never returns runs.
   expect(reliefPreview(req).draftRuns).toBeUndefined();
 });
+
+test('matched relief preview grows the backing at the mirrored crown and rechecks locked bores', () => {
+  const r = coupon();
+  r.artwork.entities = [square('a',6)];
+  const plain = reliefPreview({...r,cutter:{mode:'regenerate'}});
+  const request = {...r,reviewMount:'V6.1' as const};
+  const matched = reliefPreview({...request,cutter:{mode:'regenerate'}});
+  expect(matched.issues).toEqual([]);
+  expect(matched.mountReview).toMatchObject({angleDeg:0,grew:true});
+  expect(matched.mountReview?.center[0]).toBeCloseTo(-8.5,6);
+  expect(matched.mountReview?.center[1]).toBeCloseTo(2.5,6);
+  expect(matched.cutter?.bore).not.toEqual(plain.cutter!.bore);
+  expect(reliefPreview({...request,cutter:{mode:'locked',bore:plain.cutter!.bore}}).issues[0]?.message).toMatch(/locked/);
+  expect(reliefPreview({...request,backingMm:3.9}).issues[0]?.message).toMatch(/web/);
+});
+
+test('review travel refreshes contacts after transfer and invalidates on same-revision artwork edits', () => {
+  const r = {...coupon(),reviewLocalDraft:true};
+  r.artwork.treatments[1]!.transfer = {floorMm:0,colour:'blue',fillThicknessMm:2};
+  const a = reliefPreview(r);
+  structuredClone(a.mesh!,{transfer:[a.mesh!.positions.buffer as ArrayBuffer]});
+  a.contacts.length = 0;
+  const next = {...r,pressMm:1.5,revision:4};
+  const b = reliefPreview(next);
+  expect(b.mesh!.positions.length).toBeGreaterThan(0);
+  expect(b.revision).toBe(4);
+  expect(b.contacts.map(c=>c.penetrationMm)).toEqual([1.5,0,0]);
+  expect(b.contacts[1]!.transfer!.signedOverlapMm).toBe(-0.5);
+  expect(reliefPreview({...next,sheetThicknessMm:1}).issues).toHaveLength(1);
+  next.artwork.entities[1]!.outer = square('b',1).outer;
+  expect(reliefPreview(next).issues[0]?.message).toMatch(/conflict/);
+});

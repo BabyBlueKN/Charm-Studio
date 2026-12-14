@@ -195,14 +195,17 @@ await fixture(
     cases.push({ name: `${file} (STL)`, file: `${file}.stl`, kind: 'stl', expect: { watertight: true, bodies: 1, ...stl } });
     cases.push({ name: `${file} (STEP)`, file: `${file}.step`, kind: 'step', expect: { bodies: 1, ...step } });
   }
-  {
+  // TwistLock: V6.1 for new sets, and V6.0 as a saved project still rebuilds it.
+  for (const [file, standard, size] of [
+    ['v61', undefined, [30, 30, 20.66]],
+    ['v6', 'V6.0', [29.92, 29.92, 20.98]],
+  ] as const) {
     const s = new DocumentStore(createProject('TwistLock'));
-    const ids = commands.addCookieSet(s, { name: 'V6', cutter: false, stampSettings: { filletMm: 0 },
+    const ids = commands.addCookieSet(s, { name: file, standard, cutter: false, stampSettings: { filletMm: 0 },
       artwork: { detail: [rect(-6,-6,6,6)], silhouette: [rect(-20,-20,20,20)], source: null } });
-    const size = [29.92, 29.92, 20.98];
-    await exportPart('v6_handle', s, ids.handleId!, { size }, { size, sizeTol: 0.02 });
+    await exportPart(`${file}_handle`, s, ids.handleId!, { size: [...size] }, { size: [...size], sizeTol: 0.02 });
     const side = 40 + 2 * (2 + 3 * Math.tan(5 * PI / 180));
-    await exportPart('v6_stamp', s, ids.stampId, { size: [side,side,7] }, { size: [side,side,7] });
+    await exportPart(`${file}_stamp`, s, ids.stampId, { size: [side,side,7] }, { size: [side,side,7] });
   }
   function cookieSet(mode: StampMode, detail: Region[], silhouette: Region[]) {
     const s = new DocumentStore(createProject(mode));

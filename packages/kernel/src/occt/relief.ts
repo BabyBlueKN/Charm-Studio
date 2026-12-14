@@ -1,7 +1,7 @@
 import { getOC, measureShapeVolumeProperties } from 'replicad';
-import { charm, reliefTargets, stampDefaults } from '@charm-studio/defaults';
-import { defaultCutterSettings, validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
-import { pointInRing, ringArea, type Region, difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
+import { twistLock, charm, reliefTargets, stampDefaults } from '@charm-studio/defaults';
+import { defaultStampSettings, defaultCutterSettings, validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
+import { balancePoint, recessFits, recessPad, union, pointInRing, ringArea, type Region, difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
 import { polyMesh } from './meshFaces';
 import { minimumRootGap } from './minimumRootGap';
 import { wallDraft } from './wallDraft';
@@ -12,6 +12,11 @@ import { buildFacetSolid, buildPolySolid } from './faceted';
 
 const at = (ring: Ring, z: number): P3[] => ring.map(([x,y]) => [x,y,z]);
 const ringOf = (c: ReliefContour) => c.segments.map(s => s.start);
+
+// One successful review per worker. The exact document payload (including
+// excluded items, treatments and all vertices) avoids revision-only hits
+// for uncommitted proposals. Never retain OCCT objects or transferred buffers.
+let lastReview: { key: string; value: ReliefPreview } | undefined;
 
 /** Worker-only proof for disjoint root material, including artwork inside counters. The readable master is mirrored once. */
 export function reliefPreview(req: ReliefRequest): ReliefPreview {
@@ -34,7 +39,22 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
     return fail('Invalid sheet thickness or nominal penetration through the sheet.');
   if (tallest > 0 && pressMm === tallest) return fail('Travel reaches backing contact.');
   try {
+    // Pressure changes contact depth only. Revalidate travel and the document
+    // above, then reuse a proof only for identical geometry and review mode.
+    const key = req.reviewLocalDraft === true && req.cutter === undefined && req.reviewMount === undefined
+      ? JSON.stringify([projectId,B,artwork]) : undefined;
+    if (key && lastReview?.key === key) {
+      const cached = structuredClone(lastReview.value);
+      cached.revision = revision;
+      cached.contacts.forEach((contact,i) => {
+        const {t} = features[i]!;
+        contact.penetrationMm = t.mode === 'recessed' ? 0 : Math.max(0,pressMm-tallest+t.heightMm);
+        if (contact.transfer) contact.transfer.signedOverlapMm = pressMm-contact.transfer.contactTravelMm;
+      });
+      return cached;
+    }
     const roots: Region[] = [];
+    const crowns: Region[] = [];
     const draftReview: NonNullable<ReliefPreview['draftReview']> = [];
     const runs: NonNullable<ReliefPreview['draftRuns']> = [];
     const pendingRuns: { own: number; input: Parameters<typeof draftRuns>[0] }[] = [];
@@ -62,9 +82,10 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       const options = { wallAngle: wallDraft, fanTolMm: reliefTargets.fanToleranceMm, gapMarginMm: reliefTargets.rootGapMm };
       let d = draftRegion(region, levels, null, options);
       if (d.draftScale < 1 && region.holes.length) {
-        const outside = draftRegion({ outer: region.outer, holes: [] }, levels, null, options);
         const counters = region.holes.map(h => convexCounter(h,t.heightMm,levels[levels.length-1]!.s));
-        if (outside.draftScale === 1 && counters.every(c => c !== null)) {
+        const outside = counters.every(c => c !== null)
+          ? draftRegion({ outer: region.outer, holes: [] }, levels, null, options) : null;
+        if (outside?.draftScale === 1 && counters.every(c => c !== null)) {
           d = { ...outside, top: region, base: { outer: outside.base.outer, holes: counters.map(c => c.base) },
             walls: outside.walls.concat(counters.flatMap(c => c.walls)) };
         }
@@ -82,6 +103,9 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         }
       }
       const angles = d.walls.map(wallDraft);
+      // No permissible diagonal means a design conflict, even in review.
+      if (!pocket && angles.some(a => a > t.draftDeg + 1e-7))
+        return fail('A corner exceeds nominal draft. Review its outline.', e.id);
       const reduced = d.clampedFraction > 0 || d.draftScale < 1;
       if ((reduced && req.reviewLocalDraft !== true) || angles.some(a => !(a > 0 && a < 90)) || !validateRegions([d.base]).valid) {
         const issue = fail('Draft conflicts with the approved outline.', e.id);
@@ -107,11 +131,11 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
           const point = wall.find(p => p[2] === t.heightMm) ?? wall[0]!;
           draftReview.push({entityId:e.id, face, actualDeg, nominalDeg:t.draftDeg, at:[-point[0],point[1]],
             reason:actualDeg > t.draftDeg ? 'Over-draft at a corner transition'
-              : d.repairRounds ? 'Contour crossing or edge collapse' : 'Short edge or corner transition'});
+              : d.repairRounds > 1 ? 'Contour crossing or edge collapse' : 'Short edge or corner transition'});
         });
         // Grouped after every root is known, so the local gap also sees later features.
         pendingRuns.push({ own:roots.length, input:{ entityId:e.id, walls:d.walls, angles, nominalDeg:t.draftDeg, heightMm:t.heightMm,
-          collisions, repaired:!!d.repairRounds, others:[], decisionBelowDeg:reliefTargets.reviewDecisionBelowDeg } });
+          collisions, repaired:d.repairRounds > 1, others:[], decisionBelowDeg:reliefTargets.reviewDecisionBelowDeg } });
       }
       // Reserve the full transfer volume until interior decoration and release can be verified.
       const reserved = t.transfer ? { outer: d.base.outer, holes: [] } : d.base;
@@ -123,6 +147,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         return fail(`Root clearance or transfer volume conflict. Features ${conflict+1} and ${roots.length+1} need ${reliefTargets.rootGapMm} mm clearance (${overlaps ? 'overlapping volumes' : 'measured gap ' + gap?.toFixed(4) + ' mm'}).`, e.id);
       }
       roots.push(reserved);
+      if (req.reviewMount) crowns.push(d.top);
       const Z = (z: number) => B + (pocket ? -z : z);
       for (const wall of d.walls) faces.push({ outer: wall.map(([x,y,z]) => [x,y,Z(z)] as P3), holes: [] });
       faces.push({ outer: at(d.top.outer,Z(t.heightMm)), holes: d.top.holes.map(h => at(h,Z(t.heightMm))) });
@@ -172,7 +197,28 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
     for (const f of floors) faces.push(top(f.ring.slice().reverse(), f.children));
     const pads = offset(exterior.map(outer => ({ outer, holes: [] })), stampDefaults.backingEdgeClearanceMm);
     if (pads.length !== 1) return fail('Disconnected backing. Review spacing or add a silhouette.');
-    const rim = pads[0]!.outer;
+    let rim = pads[0]!.outer;
+    if (req.reviewMount !== undefined) {
+      if (req.reviewMount !== twistLock.revision || features.some(({t}) => t.mode === 'recessed'))
+        return fail('Mount review requires raised V6.1 artwork.', undefined, 'unsupported');
+      const settings = defaultStampSettings('deboss', twistLock.revision);
+      if (B - twistLock.depth < settings.minRemainingMm) return fail('Insufficient web above the handle seat.');
+      const seat = { circular:true, widthMm:twistLock.diameter, lengthMm:twistLock.diameter,
+        depthMm:twistLock.depth, marginMm:settings.recess.marginMm };
+      // The terminal faces are already in mirrored CAD coordinates.
+      const backing = [{outer:rim,holes:[]}];
+      const center = balancePoint(crowns,backing,{mirror:false,mode:'deboss'});
+      if (!center) return fail('No pressing balance point.');
+      const pose = {center, angleDeg:0 as const};
+      const grew = !recessFits(backing,pose,seat);
+      if (grew) {
+        const grown = union(backing,recessPad(seat,center));
+        if (grown.length !== 1 || !recessFits(grown,pose,seat))
+          return fail('Review the backing at the pressing balance point.');
+        rim = grown[0]!.outer;
+      }
+      reply.mountReview = {...pose,grew};
+    }
     faces.push({ outer: at(rim,0).reverse(), holes: [] },
       top(rim,exterior));
     rim.forEach(([x,y],i) => {
@@ -202,9 +248,9 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
           try {
             if (!check.IsValid()) return fail('Invalid cutter solid.');
           } finally { check.delete(); }
-          const m = body.mesh();
+          const m = polyMesh(c.solids[0]!.faces);
           cutter = { bore: c.inner[0]!.outer, mesh: {
-            positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles),
+            positions: m.positions, indices: m.indices,
           } };
         } finally { body.delete(); }
       } else return fail('Unknown cutter mode.');
@@ -227,9 +273,12 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         const start = faceGroups[j]! / 3;
         if (owner !== undefined) faceGeometry.fill(owner,start,start + faceGroups[j+1]! / 3);
       }
-      return { ...reply, backing: rim, ...(draftReview.length ? { draftReview, draftRuns: runs } : {}), ...(gap === undefined ? {} : {otherRootGapMm: gap}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
+      const value = { ...reply, backing: rim, ...(draftReview.length ? { draftReview, draftRuns: runs } : {}), ...(gap === undefined ? {} : {otherRootGapMm: gap}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
         positions, indices, faceGeometry,
       } };
+      if (key) lastReview = key.length <= 8_000_000 && positions.byteLength + indices.byteLength + faceGeometry.byteLength <= 32_000_000
+        ? {key,value:structuredClone(value)} : undefined;
+      return value;
     } finally { solid.delete(); }
   } catch (error) {
     return fail(error instanceof Error ? error.message : 'Relief construction failed.');
