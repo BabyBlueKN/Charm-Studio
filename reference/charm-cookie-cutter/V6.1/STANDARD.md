@@ -9,7 +9,7 @@ V6.1 is the redesign of V6.0 that the owner requested after the [independent V6.
   - circular Ø29.60 mouth with a 0.42 straight pilot, then a relieved taper to Ø29.20 at the floor;
   - reverse cone Ø6.60 root to Ø11.00 head, flush with the rear face, 7.00 across the entry flats.
 - **Dimples (changed).** Four open R1.00 scallops, 0.20 deep, at 0/90/180/270°. Every convex lip edge is rounded R0.30. V6.0 used R0.80 scallops 0.16 deep with sharp lips.
-- **Clear area.** Keep the Ø30.00 envelope plus the 2.00 default edge margin (Ø34.00) inside the backing. An automatic or fitted backing grows under the mount as it does for the R23.5 recess. The design itself is never moved or scaled.
+- **Clear area.** Keep the Ø30.00 envelope plus the 2.00 default edge margin (Ø34.00) inside the backing, centred on the pressing balance point (see Handle placement). The design itself is never moved or scaled.
 - **PETG handle, upright on the insertion end.**
   - Base Ø30.00, 5.66 total including 1.96 inserted.
   - The flat 0.20 land seats on the rear plane. The pilot is Ø29.36, 0.12 clearance per side, and the bevel lies inside.
@@ -19,7 +19,20 @@ V6.1 is the redesign of V6.0 that the owner requested after the [independent V6.
   - leaf ends rounded R0.38 inside and R0.28 outside;
   - channel y 5.10 to 7.92, so a wall stops the leaf after 0.66 of travel; channel corners R0.38 and a 0.36 roof chamfer.
 - **Followers.** R0.90 followers with an R0.30 rounded lower edge, contact plane 1.36 below the rear face. The tip sits at r 3.938, preloaded 0.165 against the cone.
-- **Use.** Enter diagonally from the back. Turn 45° either way to index horizontally or vertically. To remove, unload, turn back to the diagonal and lift. There is no hard rotational stop: turning past a lock climbs the cone lobe toward the other lock, and that resistance is higher than the release resistance.
+- **Use.** Enter diagonally from the back. Turn 45° to the horizontal lock (see Handle placement). The mechanism also indexes vertically, 90° from the horizontal lock. To remove, unload, turn back to the diagonal and lift. There is no hard rotational stop: turning past a lock climbs the cone lobe toward the other lock, and that resistance is higher than the release resistance.
+
+## Handle placement · 14 December 2026
+
+These two requirements take precedence over every other placement, backing-size and layout consideration. When they conflict with anything else, the other feature changes: the backing grows, a fixed backing size is refused, or the design must be edited. The handle is never moved or turned to make room.
+
+1. **Even force: centre on the pressing balance point.** The handle axis and the recess and boss sit exactly on the area centroid of the stamp face that touches the dough, in stamp (mirrored) coordinates. Pressing through the handle then loads the whole face evenly. For a deboss stamp the face is the raised artwork. For an emboss stamp it is the flat face around the engravings, which is the backing minus the artwork.
+   - **Automatic backing.** Add a round Ø34.00 pad (with a 0.50 rounded edge) centred on the balance point. For embossing, the face grows with the pad, so repeat until the mount fits at the balance point of the grown face.
+   - **Fitted backing shape (Fit the design).** Enlarge the shape until the Ø34.00 clear area fits at the balance point.
+   - **Fixed backing size.** If the clear area does not fit at the balance point, refuse the stamp and say so. Do not search for another position.
+   - Do not hand-place V6.1 handles. A saved manual position is ignored. The search that R23.5 and V6.0 use (first fit outward from a blended centre) does not apply to V6.1.
+2. **The locked handle is horizontal.** The mount is never rotated: the boss flats and dimples are fixed so that, in the horizontal lock, the 14.7 × 4.4 grip's long axis follows the artwork's horizontal (X) axis.
+
+Saved R23.3-P1, R23.5 and V6.0 projects keep their released placement.
 
 ## Print rules that the geometry depends on
 

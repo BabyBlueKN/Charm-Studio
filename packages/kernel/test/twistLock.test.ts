@@ -2,7 +2,8 @@ import { beforeAll, expect, it } from 'vitest';
 import { commands, createProject, DocumentStore, parseProject, serializeProject, validateHandleSettings, type ProfileRegion } from '@charm-studio/document';
 import { measureVolume, makeBox } from 'replicad';
 import { setupOCCT } from './helpers';
-import { buildCutterNode, buildStampNode, buildHandleNode } from '../src/occt/stampNodes';
+import { buildCutterNode, buildStampNode, buildHandleNode, stampParams } from '../src/occt/stampNodes';
+import { centroid, difference, mapRegions, recessFits, stampBacking } from '@charm-studio/contours';
 
 beforeAll(setupOCCT);
 const square = (r: number): ProfileRegion => ({ outer: [[-r,-r],[r,-r],[r,r],[-r,r]], holes: [] });
@@ -30,8 +31,16 @@ it.each([
   expect(part.info.minRemainingMm).toBe(1.5);
   const sample = part.shape!.intersect(makeBox([-17.5,-17.5,0],[17.5,17.5,4]));
   expect(measureVolume(sample)).toBeCloseTo(couponVolume, 1);
-  stamp.settings.recess.manual = { x: 18, y: 0, angleDeg: 0 };
-  expect(() => buildStampNode(stamp)).toThrow(/V6 needs/);
+  stamp.settings.recess.manual = { x: 18, y: 0, angleDeg: 45 };
+  if (revision === 'V6.0') expect(() => buildStampNode(stamp)).toThrow(/V6 needs/);
+  else {
+    // V6.1 ignores a saved manual pose: the handle stays on the balance point and locks horizontally (0°).
+    const kept = buildStampNode(stamp);
+    expect(kept.info.recessX).toBeCloseTo(0, 6);
+    expect(kept.info.recessY).toBeCloseTo(0, 6);
+    expect(kept.info.recessAngleDeg).toBe(0);
+    expect(measureVolume(kept.shape!.intersect(makeBox([-17.5,-17.5,0],[17.5,17.5,4])))).toBeCloseTo(couponVolume, 1);
+  }
 });
 
 it('keeps V6.0 and V6.1 handles distinct and matched to their own stamp revision', () => {
@@ -69,6 +78,10 @@ it('grows a thin V6.1 backing for the Ø30 mount and keeps the cutter on it; V6.
   // The mount (Ø30 + 2 × 2 mm margin) fits inside the grown backing, and the cutter is fitted around that backing.
   const sb = built.shape!.boundingBox.bounds;
   expect(sb[1][1] - sb[0][1]).toBeGreaterThanOrEqual(34 - 1e-3);
+  // Grown around the strip's balance point (its centre), not beside it.
+  expect(built.info.recessX).toBeCloseTo(0, 6);
+  expect(built.info.recessY).toBeCloseTo(0, 6);
+  expect(sb[1][1] + sb[0][1]).toBeCloseTo(0, 3);
   const cb = buildCutterNode(cutter, v61.store.project.nodes).makeShape!().boundingBox.bounds;
   expect(cb[1][1] - cb[0][1]).toBeGreaterThan(34);
   const v60 = make('V6.0');
@@ -84,4 +97,54 @@ it('refuses a V6 backing that leaves too little web under the engravings, saying
   const stamp = store.project.nodes[ids.stampId]!;
   if (stamp.kind !== 'stamp') throw Error('missing stamp');
   expect(() => buildStampNode(stamp)).toThrow(/Only 0\.00 mm would remain under the engravings.*at least 1\.5 mm/);
+});
+
+// Lopsided artwork: a 20 mm square and a 4 mm square 22 mm apart. The raised tops balance at
+// x = (−20 × 400 + 12 × 16) / 416 = −18.769 mm, mirrored to +18.769 on the stamp.
+const big: ProfileRegion = { outer: [[-30,-10],[-10,-10],[-10,10],[-30,10]], holes: [] };
+const small: ProfileRegion = { outer: [[10,-2],[14,-2],[14,2],[10,2]], holes: [] };
+const lopsided = (opts: { mode?: 'emboss' } = {}) => {
+  const store = new DocumentStore(createProject());
+  const ids = commands.addCookieSet(store, { name: 'Lopsided', mode: opts.mode,
+    artwork: { source: null, detail: [big, small], silhouette: [big, small] } });
+  const stamp = store.project.nodes[ids.stampId]!;
+  if (stamp.kind !== 'stamp') throw Error('missing stamp');
+  return stamp;
+};
+const mountSpec = { circular: true, widthMm: 30, lengthMm: 30, depthMm: 2.5, marginMm: 2 };
+
+it('centres the V6.1 handle on the pressing balance point of lopsided artwork and grows the backing there', () => {
+  const stamp = lopsided();
+  expect(stamp.settings.mirror).toBe(true);
+  const built = buildStampNode(stamp);
+  expect(built.info.recessX).toBeCloseTo(7808 / 416, 6);
+  expect(built.info.recessY).toBeCloseTo(0, 6);
+  expect([built.info.balanceX, built.info.balanceY]).toEqual([built.info.recessX, built.info.recessY]);
+  expect(built.issues.map((i) => i.code)).toContain('backing-grown-for-recess');
+  const backing = stampBacking(stamp.artwork.detail, stamp.artwork.silhouette, stampParams(stamp.settings));
+  expect(recessFits(backing, { center: [built.info.recessX!, 0], angleDeg: 0 }, mountSpec)).toBe(true);
+});
+
+it('settles the embossed V6.1 handle on the balance point of the grown stamp face', () => {
+  const stamp = lopsided({ mode: 'emboss' });
+  const built = buildStampNode(stamp);
+  const p = stampParams(stamp.settings);
+  const backing = stampBacking(stamp.artwork.detail, stamp.artwork.silhouette, p);
+  // The face that touches the dough is the backing minus the engravings; the handle sits on its centroid.
+  const face = difference(backing, mapRegions([big, small], ([x, y]) => [-x, y], true));
+  const c = centroid(face)!;
+  expect(built.info.recessX).toBeCloseTo(c[0], 6);
+  expect(built.info.recessY).toBeCloseTo(c[1], 6);
+  expect(recessFits(backing, { center: c, angleDeg: 0 }, mountSpec)).toBe(true);
+});
+
+it('enlarges a fitted backing shape around the balance point, and refuses a fixed size rather than move the handle', () => {
+  const base = lopsided();
+  const withBacking = (b: Partial<typeof base.settings.backing>) => ({ ...base, settings: { ...base.settings, backing: { ...base.settings.backing, ...b } } });
+  const fitted = withBacking({ shape: 'circle', sizing: 'auto' });
+  const grown = buildStampNode(fitted);
+  expect(grown.info.recessX).toBeCloseTo(7808 / 416, 6);
+  expect(grown.issues.map((i) => i.code)).toContain('backing-grown-for-recess');
+  const fixed = withBacking({ shape: 'rectangle', sizing: 'manual', widthMm: 52, heightMm: 30 });
+  expect(() => buildStampNode(fixed)).toThrow(/must sit on the stamp's pressing balance point \(18\.8, 0\.0 mm\).*never moved off the balance point/);
 });

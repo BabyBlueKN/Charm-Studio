@@ -6,7 +6,7 @@
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
 import { isTwistLock, twistLock, twistLockSpec, charm, type TwistLockRevision } from '@charm-studio/defaults';
-import { placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import { balancePoint, placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
@@ -52,7 +52,8 @@ export function stampParams(s: StampSettings): StampParams {
           pin: s.recess.pin.enabled ? { chamferMm: s.standard === charm.revision ? charm.pinChamferMm : 0, rootDiameterMm: s.recess.pin.rootDiameterMm, tipDiameterMm: s.recess.pin.tipDiameterMm } : null,
         }
       : null,
-    recessPose: s.recess.manual ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
+    // V6.1 handles always sit on the pressing balance point and lock horizontally: a saved manual pose is ignored.
+    recessPose: s.recess.manual && s.standard !== twistLock.revision ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
     // V6.1 grows the backing for its Ø30 mount like the R23.5 recess. V6.0 is left as released.
     mount: s.recess.enabled && s.standard === twistLock.revision ? twistLockMount(s) : null,
     backingShape: s.backing.shape === 'auto' ? null : { ...s.backing, custom: s.backing.custom },
@@ -108,11 +109,19 @@ export function buildStampNode(n: StampNode): NodeBuild {
     const t = twistLockSpec(n.settings.standard);
     const backing = stampBacking(n.artwork.detail, n.artwork.silhouette, p);
     const spec = twistLockMount(n.settings);
-    const pose = p.recessPose ?? placeRecess(backing, backing, spec);
+    const balanced = t.revision === twistLock.revision;
+    const center = balanced ? balancePoint(n.artwork.detail, backing, p) : null;
+    if (center) [info.balanceX, info.balanceY] = center;
+    // V6.1: on the pressing balance point, never searched away from it, and never turned: at 0° the
+    // locked grip lies along the artwork's X axis (horizontal). V6.0 keeps its released placement.
+    const pose = balanced ? (center ? { center, angleDeg: 0 } : null) : (p.recessPose ?? placeRecess(backing, backing, spec));
     const remaining = p.backingMm - t.depth - (p.mode === 'emboss' ? p.detailMm : 0);
+    const clear = (spec.widthMm + 2 * spec.marginMm).toFixed(2);
     if (!pose || !recessFits(backing, pose, spec)) {
       throw new BuildIssuesError([{ severity: 'error', code: 'v6-fit',
-        message: `V6 needs a clear Ø${(spec.widthMm + 2 * spec.marginMm).toFixed(2)} mm area on the backing for the handle in both orientations. Move or disable the recess, or enlarge the backing.` }], info);
+        message: balanced
+          ? `The ${t.revision} handle must sit on the stamp's pressing balance point${center ? ` (${center[0].toFixed(1)}, ${center[1].toFixed(1)} mm)` : ''}, and a clear Ø${clear} mm area does not fit there. Enlarge the backing or let it fit the design; the handle is never moved off the balance point.`
+          : `V6 needs a clear Ø${clear} mm area on the backing for the handle in both orientations. Move or disable the recess, or enlarge the backing.` }], info);
     }
     if (remaining < n.settings.minRemainingMm) {
       const what = p.mode === 'emboss' ? 'under the engravings above the handle recess' : 'under the handle recess';

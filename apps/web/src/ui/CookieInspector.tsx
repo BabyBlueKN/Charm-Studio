@@ -1,6 +1,6 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
 import { useState } from 'react';
-import { isTwistLock, twistLockSpec, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
+import { isTwistLock, twistLock, twistLockSpec, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
 import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } from '@charm-studio/document';
 import { cutterProfile } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
@@ -152,31 +152,42 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
               </>
             )}
             </>}
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={s.recess.manual === null}
-                disabled={locked}
-                data-testid="recess-auto"
-                onChange={(e) =>
-                  void setRecess({ manual: e.target.checked ? null : { x: info?.recessX ?? 0, y: info?.recessY ?? 0, angleDeg: info?.recessAngleDeg ?? 0 } })
-                }
-              />{' '}
-              Place automatically near the pressing centre
-            </label>
-            {s.recess.manual ? (
-              <div className="xyz">
-                <NumberField label="X" value={s.recess.manual.x} step={0.5} disabled={locked} testId="recess-x" onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, x: v } })} />
-                <NumberField label="Y" value={s.recess.manual.y} step={0.5} disabled={locked} testId="recess-y" onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, y: v } })} />
-                <NumberField label="Angle" value={s.recess.manual.angleDeg} unit="deg" step={15} disabled={locked} onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, angleDeg: v } })} />
-              </div>
-            ) : (
-              info?.recessX !== undefined && (
-                <p className="readout" data-testid="recess-info">
-                  At {fmt(info.recessX)}, {fmt(info.recessY!)} mm, turned {fmt(info.recessAngleDeg!)}°
-                </p>
-              )
-            )}
+            {s.standard === twistLock.revision ? (
+              <>
+                {info?.recessX !== undefined && (
+                  <p className="readout" data-testid="recess-info">
+                    On the pressing balance point at {fmt(info.recessX)}, {fmt(info.recessY!)} mm · locks horizontal
+                  </p>
+                )}
+                <p className="hint">The handle always sits on the pressing balance point so the stamp presses evenly, and locks with its grip along the artwork's horizontal axis. The backing grows around it when needed.</p>
+              </>
+            ) : <>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={s.recess.manual === null}
+                  disabled={locked}
+                  data-testid="recess-auto"
+                  onChange={(e) =>
+                    void setRecess({ manual: e.target.checked ? null : { x: info?.recessX ?? 0, y: info?.recessY ?? 0, angleDeg: info?.recessAngleDeg ?? 0 } })
+                  }
+                />{' '}
+                Place automatically near the pressing centre
+              </label>
+              {s.recess.manual ? (
+                <div className="xyz">
+                  <NumberField label="X" value={s.recess.manual.x} step={0.5} disabled={locked} testId="recess-x" onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, x: v } })} />
+                  <NumberField label="Y" value={s.recess.manual.y} step={0.5} disabled={locked} testId="recess-y" onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, y: v } })} />
+                  <NumberField label="Angle" value={s.recess.manual.angleDeg} unit="deg" step={15} disabled={locked} onCommit={(v) => setRecess({ manual: { ...s.recess.manual!, angleDeg: v } })} />
+                </div>
+              ) : (
+                info?.recessX !== undefined && (
+                  <p className="readout" data-testid="recess-info">
+                    At {fmt(info.recessX)}, {fmt(info.recessY!)} mm, turned {fmt(info.recessAngleDeg!)}°
+                  </p>
+                )
+              )}
+            </>}
           </>
         )}
       </Section>

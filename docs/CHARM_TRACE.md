@@ -1,5 +1,13 @@
 # Charm assignment delivery order and traceability
 
+## V6.1 handle placement · 14 December 2026
+
+[Handle placement rules](../reference/charm-cookie-cutter/V6.1/STANDARD.md#handle-placement--14-december-2026).
+- **Balance point.** `balancePoint` in contours gives the area centroid of the dough-contact face: the raised artwork for deboss, the backing minus the artwork for emboss. The kernel cuts the V6.1 mount there at 0° and reports `balanceX/Y`. It errors with `v6-fit` instead of moving the handle.
+- **Backing.** An automatic backing grows a Ø34 pad on the balance point, repeated for emboss until it settles. A fitted shape grows until the mount fits at the balance point. A fixed size is refused.
+- **Inspector.** V6.1 has no position or angle controls. It shows the balance point and "locks horizontal". A saved manual pose is ignored for V6.1.
+- **Unchanged.** R23.3-P1, R23.5 and V6.0 keep their placement search and manual pose.
+
 ## V6.1 redesign integration · 13 December 2026
 
 [Active supplement](../reference/charm-cookie-cutter/V6.1/STANDARD.md) and [design note](research/v6/CLICK61.md).

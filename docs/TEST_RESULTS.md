@@ -1,5 +1,21 @@
 # Test results
 
+## 2026-12-14 · V6.1 handle placement (balance point, horizontal lock)
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 467 of 468 tests. The one failure is the same Node 22 persistence test as on 2026-12-13, which is unrelated.
+- The cookie, text and printing browser tests passed: 10 of 10.
+
+**New and updated tests** in `packages/kernel/test/twistLock.test.ts`:
+- Lopsided deboss artwork (a 20 mm and a 4 mm square, 22 mm apart). The mount is cut at the hand-computed balance point x = 7808 / 416 = 18.769 mm, y = 0. The automatic backing grows there, and the Ø34 clear area fits.
+- Embossed lopsided artwork. The mount settles on the centroid of the grown stamp face (backing minus engravings) and fits.
+- A fitted circle backing grows around the balance point. A fixed 52 × 30 mm rectangle is refused with the balance-point message instead of moving the handle.
+- A saved manual pose (x 18, 45°) is ignored for V6.1. The mount stays at 0, 0 and 0°, and the coupon volume is unchanged. V6.0 still uses and refuses that pose as before.
+- The thin strip grows symmetrically about its balance point.
+
+**Not verified:** the even-force claim rests on the rigid-stamp, uniform-pressure model. Pressing has not been measured on printed parts.
+
 ## 2026-12-13 · V6.1 TwistLock redesign
 
 **Application.**
