@@ -41,3 +41,22 @@ test('sizing rejects locked or manually treated traces and invalid targets',()=>
   expect(()=>prepareTrace(a,73)).toThrow(/manually/);
   expect(()=>prepareTrace(a,NaN)).toThrow(/size/);
 });
+
+test('a neck too narrow for the rim keeps the larger fill opening instead of refusing the proposal',()=>{
+  // Two lobes (6 × 6 and 4 × 4 mm) joined by a 0.8 mm neck: a 0.5 mm rim leaves two openings.
+  const lobes: [number,number][] = [[0,0],[6,0],[6,2.6],[8,2.6],[8,1],[12,1],[12,5],[8,5],[8,3.4],[6,3.4],[6,6],[0,6]];
+  const a: ReliefArtwork = {
+    version:1,
+    treatments:[{id:'t',mode:'hollow',heightMm:2,draftDeg:5,crownMm:0.5,transfer:{floorMm:0,fillThicknessMm:2,colour:'#7a4725'}}],
+    entities:[{id:'hoof',source:{origin:'trace',colour:'#7a4725'},treatmentId:'t',holes:[],
+      outer:{id:'o',segments:lobes.map(([x,y],i)=>({id:'s'+i,start:[x,y]}))}}],
+  };
+  const {artwork,changes} = prepareTrace(a);
+  const ring = artwork.entities[0]!.outer.segments.map(s=>s.start);
+  const xs = ring.map(p=>p[0]);
+  expect(Math.max(...xs)).toBeLessThan(7); // the smaller lobe beyond the neck is trimmed
+  expect(Math.min(...xs)).toBeCloseTo(0,3);
+  expect(changes).toHaveLength(1);
+  expect(changes[0]!.after).toBeLessThan(changes[0]!.before);
+  expect(changes[0]!.after).toBeGreaterThan(35);
+});
