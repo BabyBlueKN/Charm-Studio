@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Repository public; V7 coupon gate
+
+The repository is now public, and the standard index says so. The V7 standard's coupon check now points to the three-receiver coupon set.
+
 ## 2026-12-14 — V7 coupon files
 
 Added the V7 coupon set: the production handle and three small receivers (nominal, 0.10 tight, 0.10 loose) as STL and STEP, with print and check instructions. Fixed an internal face left in the V7 recess where each ramp meets its stop block. The shape and volumes are unchanged, but exported meshes are now cleanly manifold. Geometry only; not printed.
