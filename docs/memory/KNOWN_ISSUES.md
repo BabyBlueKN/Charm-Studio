@@ -1,5 +1,10 @@
 # Known issues, drift and lessons
 
+
+## Jumpsuit blocked at import (P0, 2026-12-14)
+
+The owner's jumpsuit (`fixtures/artwork/jumpsuit.jpg`; Node tests use the lossless `jumpsuit-decoded.png`) cannot be added as a cookie set with default settings: thickening reports `thicken-holes` (24 holes before, 12 after centre-line growth), keeps the unthickened artwork, and the import dialog disables "Add cookie set". Fix assigned as CX-10. The goat imports and adds.
+
 ## Open defects and gaps (2026-12-14)
 
 - **Main CI red** — PNG imports intermittently never show `import-summary` on the CI runner (main run 49214816706 at :122; PR #17 run 49332700995 at :79). Likely cause [P, CX-01]: `choose()` in ImportArtwork.tsx returns before the worker client exists, so the file is never loaded. Fix in progress under CX-01.

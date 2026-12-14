@@ -1087,3 +1087,9 @@ Windows, Node v26.15.0, Vitest 5.1.2, base 125012a. Ran the jumpsuit test alone 
 - Before (4,366 ms), 25 regions and 24 holes entered pocket cleanup. The 1,125.06 mm² body counter covered most of its 1,673.80 mm² parent. Both matched the smaller original counter by majority overlap. Filling the smaller remainder left 6 regions and 12 holes. The final thicken-holes check rejected the result and restored the drawing. Two nested square rings reproduced the same error.
 - After (9,153 ms), all 25 regions reached the result with valid geometry, 24 individually matched holes, 280.86 mm² added, 0.00001307 mm² original minus result and no error issues. All 31 remaining thin parts matched an independent call to thinParts and triggered thicken-conflict. The slower path processes all enclosed details. Both regressions passed.
 - npm run typecheck and npm run lint passed. npm test passed 531/531 in 54 files (107.90 s), including unchanged teddy tests. e2e NOT RUN, lead to run. Chrome Add button verification pending.
+## 2026-12-14 — Jumpsuit and goat in Chrome; CX-09 on the jumpsuit (Claude)
+
+- Jumpsuit import (Chrome, 65 mm footprint): trace 9.2 s, 25 regions, narrowest 0.09 mm; `thicken-holes` error, Add disabled. Node repro from `jumpsuit-decoded.png`: same 25 regions / 24 holes / same issues; thicken 3.4 s; holes 24 → 12 after centre-line growth.
+- Goat import (Chrome): trace 8.2 s, 5 regions, Add enabled. Pieces e2e on the goat: pass in 1.5 min (each edit rebuilds the set); fill-holes e2e pass.
+- CX-09 centrelines on the 25 jumpsuit regions (Node, maxWidth 1.5 mm): 22 converted within 0.05 mm; region 23 (inner line art, 10 holes) falls back at 0.1128 mm after 16.65 s; outline converts in 4.69 s; total 22.5 s. Returned as CX-09 revision 1.
+
