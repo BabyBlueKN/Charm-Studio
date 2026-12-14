@@ -17,7 +17,7 @@ import {
   type PropertiesResult,
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
-import { BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
+import { type NodeBuild, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
 import { backingInputs, type Issue, type PolyFace } from '@charm-studio/contours';
 import { polyMesh, polyVolume } from './meshFaces';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
@@ -32,6 +32,7 @@ interface CacheEntry {
   info?: Record<string, number>;
   /** Faceted parts: the planar faces of the solid, used for the display mesh. */
   faces?: PolyFace[];
+  display?: NodeBuild['display'];
   volume: number | null;
   /** Local bounds (exact) used to short-cut translations. */
   localBounds: Aabb | null;
@@ -72,11 +73,19 @@ class ShapeCache {
     return v;
   }
   set(key: string, v: CacheEntry): void {
+    const prior = this.map.get(key);
+    if (prior && prior !== v) freeShape(prior);
     this.map.set(key, v);
     while (this.map.size > this.max) {
       const [k, old] = this.map.entries().next().value as [string, CacheEntry];
       this.map.delete(k);
       freeShape(old);
+    }
+  }
+  retain(keys: Set<string>): void {
+    for (const [k, v] of this.map) if (!keys.has(k)) {
+      this.map.delete(k);
+      freeShape(v);
     }
   }
   clear(): void {
@@ -144,13 +153,15 @@ function distanceToFace(p: Vec3, face: { wrapped: unknown }): number {
   const pnt = new oc.gp_Pnt(p[0], p[1], p[2]);
   const mv = new oc.BRepBuilderAPI_MakeVertex(pnt);
   const dist = new oc.BRepExtrema_DistShapeShape();
+  const vertex = mv.Vertex();
   try {
-    dist.LoadS1(mv.Vertex());
+    dist.LoadS1(vertex);
     dist.LoadS2(face.wrapped as Parameters<typeof dist.LoadS2>[0]);
     if (!dist.Perform() || !dist.IsDone()) return Infinity;
     return dist.Value();
   } finally {
     dist.delete();
+    vertex.delete();
     mv.delete();
     pnt.delete();
   }
@@ -245,6 +256,12 @@ const CHILD_REF = /\uE000([\d/]+)\uE000/g; // a private-use character, never in 
 const childRef = (path: string) => `\uE000${path}\uE000`;
 
 export class Evaluator {
+  private drafts = new Map<NodeId, NonNullable<Parameters<typeof buildStampNode>[2]>>();
+  private draftsFor(id: NodeId) {
+    let cache = this.drafts.get(id);
+    if (!cache) this.drafts.set(id, cache = { pieces: new Map() });
+    return cache;
+  }
   private shapes = new ShapeCache(400);
   private meshes = new Map<string, MeshData>();
   /** World bounds of rotated/mirrored placements, keyed by geometry key + transform chain. */
@@ -326,7 +343,7 @@ export class Evaluator {
     }
     const n = nodes[id]!;
     let entry: CacheEntry;
-    let extra: Pick<CacheEntry, 'issues' | 'info' | 'faces'> = {};
+    let extra: Pick<CacheEntry, 'issues' | 'info' | 'faces' | 'display'> = {};
     let knownVolume: number | null = null;
     let lazyMake: (() => Shape3D) | null = null;
     try {
@@ -340,12 +357,12 @@ export class Evaluator {
         shape = buildProfile(n.regions, n.heightMm);
       } else if (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') {
         await cp();
-        const b = n.kind === 'stamp' ? buildStampNode(n) : n.kind === 'cutter' ? buildCutterNode(n, nodes) : buildHandleNode(n.settings);
+        const b = n.kind === 'stamp' ? buildStampNode(n, true, this.draftsFor(id)) : n.kind === 'cutter' ? buildCutterNode(n, nodes) : buildHandleNode(n.settings);
         if (b.shape) shape = b.shape;
         else lazyMake = b.makeShape!;
-        extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces } : {}) };
-        // Exact: the solid is exactly these planar faces.
-        if (b.faces) knownVolume = polyVolume(b.faces);
+        extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces, display: b.display } : {}) };
+        // Exact blank volume minus the local OCCT cut, if present.
+        if (b.faces) knownVolume = polyVolume(b.faces) - (b.removedVolume ?? 0);
       } else if (n.kind === 'sketch') {
         shape = buildSketchSolid(n);
       } else if (n.kind === 'loft') {
@@ -429,6 +446,7 @@ export class Evaluator {
         shape = applyFeatures(shape, n.features);
         knownVolume = null;
         delete extra.faces;
+        delete extra.display;
       }
       try {
         const volume = knownVolume ?? volumeOf(shape);
@@ -540,7 +558,7 @@ export class Evaluator {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
           const tess = displayTessellationFor(req.quality, entry.localBounds);
-          mesh = entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance);
+          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance)) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance);
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
         }
@@ -564,6 +582,10 @@ export class Evaluator {
     }
     // A newer state may have been requested during the last step: never report this one as current.
     if (superseded()) return cancelled();
+    const live = new Set(results.map(r => r.geomKey ?? ''));
+    this.shapes.retain(live);
+    for (const k of this.meshes.keys()) if (!live.has(k.slice(0, k.lastIndexOf(':')))) this.meshes.delete(k);
+    for (const id of this.drafts.keys()) if (!memo.has(id)) this.drafts.delete(id);
     return { generation: req.generation, results, timings: { totalMs: performance.now() - t0, built: stats.built, cacheHits: stats.hits } };
   }
 
@@ -762,6 +784,7 @@ export class Evaluator {
 
   /** Release all cached OCCT memory. */
   reset(): void {
+    this.drafts.clear();
     this.shapes.clear();
     this.meshes.clear();
     this.boundsMemo.clear();

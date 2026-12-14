@@ -404,7 +404,12 @@ function innermost(p: Vec2, rings: { ring: Ring; area: number }[]): number {
   return best;
 }
 
-export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: StampParams): DebossResult {
+interface DraftCache {
+  layout?: string;
+  pieces: Map<string, DraftResult>;
+}
+
+export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: StampParams, cache?: DraftCache): DebossResult {
   const emboss = p.mode === 'emboss';
   const issues: Issue[] = [];
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
@@ -451,7 +456,17 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   // between engravings, so its margin is that wall.
   const opts = { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: p.gapMarginMm ?? (emboss ? (p.minFaceWallMm ?? 0.6) : 0.05) };
   const margin = detail.map(() => opts.gapMarginMm);
-  const draftOne = (i: number) => draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
+  // Draft clamping queries the whole ordered crown grid, but only the current
+  // piece's profile. Recheck crossings every time, including on cache hits.
+  const layout = cache && JSON.stringify([detail, opts]);
+  const previous = cache && cache.layout === layout ? cache.pieces : undefined;
+  const next = new Map<string, DraftResult>();
+  const draftOne = (i: number) => {
+    const key = cache && [i, heights[i], margin[i], JSON.stringify(levelsOf(i))].join(':');
+    const result = (key && previous?.get(key)) || draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
+    if (key) next.set(key, result);
+    return result;
+  };
   const drafted: DraftResult[] = detail.map((_, i) => draftOne(i));
 
   // Nesting: each detail sits on the backing or inside the smallest detail hole that contains it.
@@ -496,6 +511,10 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       margin[i] = round >= 6 ? Infinity : Math.max(margin[i]! * 2, 0.1);
       drafted[i] = draftOne(i);
     }
+  }
+  if (cache) {
+    cache.layout = layout;
+    cache.pieces = next;
   }
   let clampedSum = 0;
   const reducedDraft: { index: number; scale: number }[] = [];

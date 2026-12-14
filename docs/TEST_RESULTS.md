@@ -1093,3 +1093,34 @@ Windows, Node v26.15.0, Vitest 5.1.2, base 125012a. Ran the jumpsuit test alone 
 - Before (4,366 ms), 25 regions and 24 holes entered pocket cleanup. The 1,125.06 mm² body counter covered most of its 1,673.80 mm² parent. Both matched the smaller original counter by majority overlap. Filling the smaller remainder left 6 regions and 12 holes. The final thicken-holes check rejected the result and restored the drawing. Two nested square rings reproduced the same error.
 - After (9,153 ms), all 25 regions reached the result with valid geometry, 24 individually matched holes, 280.86 mm² added, 0.00001307 mm² original minus result and no error issues. All 31 remaining thin parts matched an independent call to thinParts and triggered thicken-conflict. The slower path processes all enclosed details. Both regressions passed.
 - npm run typecheck and npm run lint passed. npm test passed 531/531 in 54 files (107.90 s), including unchanged teddy tests. e2e NOT RUN, lead to run. Chrome Add button verification pending.
+
+## CX-12 — jumpsuit stamp edit performance, 2026-12-14
+
+Windows, Node 26.15.0, base 23abd9a. Temporary performance.now probes around the same performance-quality evaluator request in memory.test.ts. Each column is one run in ms, rounded. Edits change the largest piece from 3.1 to 3.2 mm. Tracing, thickening, design generation and document commands precede the measured request. Small unlisted costs include traversal, hashing and yields.
+
+| Stage | Base cold | Base edit | Local seat cold | Local seat edit |
+| --- | ---: | ---: | ---: | ---: |
+| Contours including backing, drafts and crossings | 3086 | 2602 | 2767 | 1886 |
+| Fit and tool preparation outside cut | 42 | 12 | 8 | 6 |
+| Full blank B-rep | 4127 | 3409 | deferred | deferred |
+| Cut including tool preparation for local seat | 18770 | 15942 | 255 | 47 |
+| Volume and bounds after cut | 438 | 447 | 20 | 20 |
+| Recreate seat for display | — | — | 66 | 49 |
+| OCCT display tessellation (local includes edges) | 3295 | 2534 | 29 | 8 |
+| Remaining stamp display | 119 | 133 | 231 | 211 |
+| Cutter build / display | 430 / 64 | 422 / 60 | 389 / 72 | 386 / 58 |
+| Handle build / display | 22 / 27 | cached | 27 / 49 | cached |
+| Whole request | 30450 | 25592 | 3926 | 2678 |
+
+Cold blank had 44,834 polygon faces, 46,806 shared vertices, 91,589 shared edges and 820,713 builder/geometry wrappers registered for deletion. WASM capacity in decimal MB went from 105 to 181 building the blank, 376 after cut, 2934 after display triangulation, 3202 on edit. Lead's eight-build baseline reached 3471 MB. The old cut left both operands to GC and the 400-entry caches retained historical results. The local cut keeps 23 recess faces and one mouth wire during assembly. Preview triangulates only those curved and planar recess surfaces through OCCT. Exact construction shares the mouth wire with the rear plane. No display data enters measurements or exports. The regression checks both interactive values and separately forced stamp B-reps against the first two full-cut baselines (0.01 mm bounds, 0.1% volume).
+
+Final standalone test after releasing temporary builders per face. Run with MEMORY=1 and vitest run packages/kernel/test/memory.test.ts --silent=false --reporter=verbose (2 passed, 44.35 s). The fixed input uses 59.1107 mm, with the largest piece edited each time.
+
+| Piece height (mm) | 3.1 | 3.2 | 3.3 | 3.4 | 3.5 | 3.6 | 3.7 | 3.8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Set evaluation (ms) | 4292 | 2606 | 2674 | 2702 | 2512 | 2547 | 2546 | 2469 |
+| WASM capacity (MB rounded) | 105 | 105 | 105 | 105 | 105 | 105 | 105 | 105 |
+
+Three current shape entries and three meshes throughout. WASM linear memory stayed at 104,857,600 bytes (0% growth), including the two subsequent exact builds. These are capacity measurements, not total process memory or live allocation counts. Separately rebuilding from scratch and measuring the exact stamps took 6728 / 6496 ms. Bounds matched within 0.000001 mm. Volumes in mm³ were 10810.592093 vs 10810.598191 and 10846.303021 vs 10846.294416. The sub-five-second result applies to evaluation. Full jumpsuit export tessellation still uses OCCT and its peak was not measured.
+
+Self-review. npm run typecheck and npm run lint passed. npm test passed 539 with one opt-in skip across 57 files including design.test.ts. ACCURACY=1 vitest run packages/kernel/test/accuracy.test.ts passed all 7 tests unchanged. Chrome e2e NOT RUN, lead to run. No slicer, print or standard changes.
