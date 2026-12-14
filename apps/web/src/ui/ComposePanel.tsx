@@ -7,9 +7,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { COOKIE_SHAPES, type CookieShape, type Region } from '@charm-studio/contours';
 import { contourDefaults, stampDefaults, textDefaults } from '@charm-studio/defaults';
-import type { ReliefArtwork } from '@charm-studio/document';
+import type { ReliefArtwork, TextSpec } from '@charm-studio/document';
 import { defaultTextStyle, type CurveMode, type TextArtwork, type TextSettings } from '@charm-studio/typography';
-import { additionWarnings, addShape, addText, draftCentre, placed, shapeRegions, type Added, type Placement } from '../editor/compose';
+import { additionWarnings, addShape, addText, draftCentre, placed, placedRun, replaceTextRun, shapeRegions, textRun, type Added, type Placement } from '../editor/compose';
 import { commitRelief } from '../editor/artworkTree';
 import { useReliefView } from '../editor/reliefView';
 import { fonts, type FontEntry } from '../text/fonts';
@@ -20,8 +20,19 @@ const num = (v: string, lo: number, hi: number, fallback: number) => {
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback;
 };
 
-export function ComposePanel({ draft }: { draft: ReliefArtwork }) {
+export function ComposePanel({ draft, selected = [] }: { draft: ReliefArtwork; selected?: readonly string[] }) {
   const [kind, setKind] = useState<'text' | 'shape'>('text');
+  // Editing: the selection is (part of) exactly one editable text run.
+  const runIds = new Set(draft.entities.filter((e) => selected.includes(e.id)).map((e) => e.text?.runId ?? ''));
+  const runId = runIds.size === 1 && !runIds.has('') ? [...runIds][0]! : undefined;
+  const run = useMemo(() => (runId ? textRun(draft, runId) : []), [draft, runId]);
+  const meta = run[0]?.text;
+  const [addNew, setAddNew] = useState(false);
+  const editing = meta && !addNew ? meta : undefined;
+  useEffect(() => { setAddNew(false); }, [runId]);
+  const others = useMemo(() => (runId ? { ...draft, entities: draft.entities.filter((e) => e.text?.runId !== runId) } : draft), [draft, runId]);
+  const warnEdit = useCallback((regions: Region[]) => (meta ? additionWarnings(others, placedRun(regions, meta), run[0]!.treatmentId,
+    stampDefaults.debossing.minTopWidthMm, contourDefaults.minGapMm) : []), [others, meta, run]);
   const raised = draft.treatments.find((t) => t.mode === 'raised' && !t.transfer) ?? draft.treatments[0];
   const [treatment, setTreatment] = useState(raised?.id ?? '');
   const treatmentId = draft.treatments.some((t) => t.id === treatment) ? treatment : raised?.id ?? '';
@@ -46,9 +57,18 @@ export function ComposePanel({ draft }: { draft: ReliefArtwork }) {
         <label className="row"><input type="radio" name="compose-kind" checked={kind === 'text'} onChange={() => setKind('text')} />Text</label>
         <label className="row"><input type="radio" name="compose-kind" checked={kind === 'shape'} onChange={() => setKind('shape')} />Shape</label>
       </div>
-      {kind === 'text' ? <TextForm warn={warn} onAdd={(t, n) => { try { commit(addText(draft, t, at, treatmentId), `Added "${n}" (${t.widthMm.toFixed(1)} × ${t.heightMm.toFixed(1)} mm)`); } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); } }} />
+      {kind === 'text' && meta && <p className="hint" data-testid="text-edit-mode">{editing
+        ? <>Editing the selected text. It keeps its place; use Transform to move it. <button type="button" className="link" onClick={() => setAddNew(true)}>Add new text instead</button></>
+        : <>Adding new text. <button type="button" className="link" onClick={() => setAddNew(false)}>Edit the selected text</button></>}</p>}
+      {kind === 'text' && editing ? <TextForm key={runId} initial={editing.spec} action="Update text" warn={warnEdit} onAdd={(t, n, spec) => {
+        try {
+          if (run.some((e) => e.locked)) throw new Error('Part of this text is locked; unlock it first');
+          commit(replaceTextRun(draft, runId!, t, spec), `Updated the text to "${n}" (${t.widthMm.toFixed(1)} × ${t.heightMm.toFixed(1)} mm). Undo restores the previous text`);
+        } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
+      }} />
+        : kind === 'text' ? <TextForm key="new" action="Add text" warn={warn} onAdd={(t, n, spec) => { try { commit(addText(draft, t, at, treatmentId, spec), `Added "${n}" (${t.widthMm.toFixed(1)} × ${t.heightMm.toFixed(1)} mm)`); } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); } }} />
         : <ShapeForm warn={warn} onAdd={(o) => { try { commit(addShape(draft, o, at, treatmentId), `Added ${o.label.toLowerCase()} (${o.widthMm} × ${o.heightMm} mm)`); } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); } }} />}
-      <fieldset className="row wrap">
+      {!(kind === 'text' && editing) && <fieldset className="row wrap">
         <legend>Placement (from the design centre)</legend>
         <label>X <input type="number" aria-label="Offset X (mm)" step={0.5} value={dx} onChange={(e) => setDx(num(e.target.value, -200, 200, dx))} style={{ width: 56 }} /> mm</label>
         <label>Y <input type="number" aria-label="Offset Y (mm)" step={0.5} value={dy} onChange={(e) => setDy(num(e.target.value, -200, 200, dy))} style={{ width: 56 }} /> mm</label>
@@ -56,32 +76,39 @@ export function ComposePanel({ draft }: { draft: ReliefArtwork }) {
         <select aria-label="Treatment for new artwork" value={treatmentId} onChange={(e) => setTreatment(e.target.value)}>
           {draft.treatments.map((t) => <option key={t.id} value={t.id}>{t.mode} {t.heightMm} mm{t.transfer ? `, fill ${t.transfer.colour}` : ''}</option>)}
         </select>
-      </fieldset>
+      </fieldset>}
     </details>
   );
 }
 
-function TextForm({ onAdd, warn }: { onAdd: (t: TextArtwork, content: string) => void; warn: (r: Region[]) => string[] }) {
+function TextForm({ onAdd, warn, initial, action }: {
+  onAdd: (t: TextArtwork, content: string, spec: TextSpec) => void; warn: (r: Region[]) => string[]; initial?: TextSpec; action: string;
+}) {
+  const base = initial ?? { ...defaultTextStyle(), content: '', fontId: textDefaults.defaultFontId as string, fontName: '',
+    thicken: { enabled: false, minStrokeMm: stampDefaults.debossing.minTopWidthMm, minGapMm: contourDefaults.minGapMm } };
   const [list, setList] = useState<FontEntry[]>([]);
-  const [fontId, setFontId] = useState<string>(textDefaults.defaultFontId);
-  const [content, setContent] = useState('');
-  const [cap, setCap] = useState(6);
-  const [spacing, setSpacing] = useState(0);
-  const [kerning, setKerning] = useState(true);
-  const [bold, setBold] = useState(0);
-  const [curve, setCurve] = useState<CurveMode>('none');
-  const [radius, setRadius] = useState<number>(textDefaults.curveRadiusMm);
-  const [thicken, setThicken] = useState(false);
+  const [fontId, setFontId] = useState<string>(base.fontId);
+  const [content, setContent] = useState(base.content);
+  const [cap, setCap] = useState(initial ? base.capHeightMm : 6);
+  const [spacing, setSpacing] = useState(base.letterSpacingMm);
+  const [kerning, setKerning] = useState(base.kerning);
+  const [bold, setBold] = useState(base.boldMm);
+  const [curve, setCurve] = useState<CurveMode>(base.curve.mode);
+  const [radius, setRadius] = useState<number>(base.curve.radiusMm ?? textDefaults.curveRadiusMm);
+  const [thicken, setThicken] = useState(base.thicken.enabled);
   const [result, setResult] = useState<{ key: string; art: TextArtwork & { stage: 'layout' | 'final' } } | { key: string; error: string }>();
   const [gaps, setGaps] = useState<string[]>([]);
   useEffect(() => { void fonts().list().then(setList).catch(() => setList([])); }, []);
   useEffect(() => { void fonts().ensure(fontId).then((r) => setGaps(r.vietnameseGaps)).catch(() => setGaps([])); }, [fontId]);
 
+  // Settings the form does not expose (line spacing, alignment, italic…) keep their stored values.
+  const style = useMemo(() => { const { content: _c, fontId: _f, fontName: _n, thicken: _t, ...rest } = base; return rest; }, [initial]); // eslint-disable-line react-hooks/exhaustive-deps
   const settings = useMemo<TextSettings>(() => ({
-    ...defaultTextStyle(), content, capHeightMm: cap, letterSpacingMm: spacing, kerning, boldMm: bold,
-    curve: { ...defaultTextStyle().curve, mode: curve, radiusMm: radius },
+    ...style, content, capHeightMm: cap, letterSpacingMm: spacing, kerning, boldMm: bold,
+    curve: { ...style.curve, mode: curve, radiusMm: radius },
     thicken: { enabled: thicken, minStrokeMm: stampDefaults.debossing.minTopWidthMm, minGapMm: contourDefaults.minGapMm },
-  }), [content, cap, spacing, kerning, bold, curve, radius, thicken]);
+  }), [style, content, cap, spacing, kerning, bold, curve, radius, thicken]);
+  const fontName = list.find((f) => f.id === fontId)?.name ?? (fontId === base.fontId ? base.fontName : fontId);
   const key = JSON.stringify([fontId, settings]);
   useEffect(() => {
     if (!content.trim()) return;
@@ -129,7 +156,7 @@ function TextForm({ onAdd, warn }: { onAdd: (t: TextArtwork, content: string) =>
     </p>
     {art?.stage === 'final' && art.notes.filter((n) => n.code !== 'text-thin-strokes').length > 0 && <ul className="hint">{art.notes.filter((n) => n.code !== 'text-thin-strokes').map((n, i) => <li key={i}>{n.message}</li>)}</ul>}
     <Warnings list={warnings} />
-    <button type="button" disabled={!art || art.stage !== 'final' || !art.regions.length} onClick={() => art && onAdd(art, content.trim().slice(0, 40))}>Add text</button>
+    <button type="button" disabled={!art || art.stage !== 'final' || !art.regions.length} onClick={() => art && onAdd(art, content.trim().slice(0, 40), { ...settings, fontId, fontName })}>{action}</button>
   </>;
 }
 

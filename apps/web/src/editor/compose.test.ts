@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { bounds, regionArea, type Region } from '@charm-studio/contours';
 import { validateRelief, type ReliefArtwork } from '@charm-studio/document';
 import { defaultTextStyle, loadFont, textArtwork, type TextSettings } from '@charm-studio/typography';
-import { additionWarnings, addShape, addText, deleteEntities, draftCentre, glyphGroups, placed, transformEntities } from './compose';
-import { buildReliefTree, flatten, selectGlyph, setLocked } from './artworkTree';
+import { additionWarnings, addShape, addText, deleteEntities, draftCentre, glyphGroups, placed, replaceTextRun, textRun, transformEntities } from './compose';
+import { buildReliefTree, commitRelief, convertTextToOutlines, fillHoles, flatten, prepareOutlines, selectGlyph, setLocked } from './artworkTree';
+import { DocumentStore, createProject, parseProject, serializeProject, type TextSpec } from '@charm-studio/document';
 
 const require = createRequire(import.meta.url);
 const dejavu = loadFont(new Uint8Array(readFileSync(require.resolve('dejavu-fonts-ttf/ttf/DejaVuSans.ttf'))));
@@ -108,8 +109,59 @@ describe('composition', () => {
     expect(d.entities.map((x) => x.id)).toEqual(['frame']);
     expect(() => deleteEntities(setLocked(artwork, ids, true), ids)).toThrow(/locked/);
   });
-});
 
+  it('stores editable text runs, edits them at their place, keeps them through whole-run transforms, and converts on request', () => {
+    const spec = (content: string): TextSpec => ({ ...settings(content, { capHeightMm: 6 }), fontId: 'dejavu', fontName: 'DejaVu Sans' });
+    const shapes = (content: string) => textArtwork(dejavu, spec(content), { check: false });
+    const added = addText(draft, shapes('Bé'), { centre: [2, -5], rotateDeg: 30 }, 'primary', spec('Bé'));
+    expect(validateRelief(added.artwork)).toEqual([]);
+    const run = added.artwork.entities.filter((e) => added.ids.includes(e.id));
+    const meta = run[0]!.text!;
+    expect(run.every((e) => JSON.stringify(e.text) === JSON.stringify(meta))).toBe(true);
+    expect(meta).toMatchObject({ version: 1, rotationDeg: 30, scale: 1, spec: { content: 'Bé' } });
+    expect(new Set(run.map((e) => e.glyphId)).has(meta.runId)).toBe(false);
+    // Same placement as before runs were stored: layout box centred at the point, rotated about it.
+    const b = bounds(run.map(regionOf))!, ref = bounds(placed(shapes('Bé').regions, { centre: [2, -5], rotateDeg: 30 }))!;
+    for (const k of [0, 1] as const) { expect(b.min[k]).toBeCloseTo(ref.min[k], 6); expect(b.max[k]).toBeCloseTo(ref.max[k], 6); }
+    // Survives a revisioned commit, save and reload.
+    const store = new DocumentStore(createProject());
+    expect(commitRelief(store, { projectId: store.project.id, revision: store.revision }, added.artwork).issues).toEqual([]);
+    expect(parseProject(serializeProject(store.project)).relief).toEqual(added.artwork);
+    // Edit: same run ID and origin; the new letters replace the old ones in place.
+    const edited = replaceTextRun(added.artwork, meta.runId, shapes('Bé Na'), spec('Bé Na'));
+    expect(validateRelief(edited.artwork)).toEqual([]);
+    const after = textRun(edited.artwork, meta.runId);
+    expect(after.map((e) => e.id)).toEqual(edited.ids);
+    expect(after[0]!.text).toMatchObject({ originMm: meta.originMm, rotationDeg: 30, spec: { content: 'Bé Na' } });
+    expect(edited.artwork.entities[0]!.id).toBe('frame');
+    expect(edited.artwork.entities.filter((e) => run.some((r) => r.id === e.id))).toEqual([]);
+    expect(commitRelief(store, { projectId: store.project.id, revision: store.revision }, edited.artwork).issues).toEqual([]);
+    store.undo();
+    expect(store.project.relief).toEqual(added.artwork);
+    // A whole-run transform keeps it editable: rebuilding at the new placement gives the moved outlines.
+    const keys = after.map((e) => e.id);
+    const moved = transformEntities(edited.artwork, keys, { dxMm: 3, dyMm: -2, rotateDeg: 15, scale: 1.2 });
+    const m = textRun(moved, meta.runId);
+    expect(m[0]!.text).toMatchObject({ rotationDeg: 45, scale: 1.2 });
+    expect(validateRelief(moved)).toEqual([]);
+    const rebuilt = replaceTextRun(moved, meta.runId, shapes('Bé Na'), spec('Bé Na')).artwork;
+    const rb = bounds(textRun(rebuilt, meta.runId).map(regionOf))!, mb = bounds(m.map(regionOf))!;
+    for (const k of [0, 1] as const) { expect(rb.min[k]).toBeCloseTo(mb.min[k], 6); expect(rb.max[k]).toBeCloseTo(mb.max[k], 6); }
+    // Partial or outline edits are refused until converted to outlines.
+    expect(() => transformEntities(moved, [keys[0]!], { dxMm: 1, dyMm: 0, rotateDeg: 0, scale: 1 })).toThrow(/editable text.*Convert to outlines/);
+    expect(() => deleteEntities(moved, [keys[0]!])).toThrow(/editable text/);
+    expect(() => prepareOutlines(moved, [keys[0]!], { cleanMm: 0.05, gapMm: 0.75, simplifyMm: 0.02 })).toThrow(/editable text/);
+    expect(() => fillHoles(moved, [m.find((e) => e.holes.length)!.id])).toThrow(/editable text/);
+    expect(() => replaceTextRun(setLocked(moved, [keys[0]!], true), meta.runId, shapes('X'), spec('X'))).toThrow(/locked/);
+    expect(() => convertTextToOutlines(setLocked(moved, [keys[1]!], true), [keys[0]!])).toThrow(/locked/);
+    const plain = convertTextToOutlines(moved, [keys[0]!]);
+    expect(plain.entities.some((e) => e.text)).toBe(false);
+    expect(validateRelief(plain)).toEqual([]);
+    expect(deleteEntities(plain, [keys[0]!]).entities).toHaveLength(plain.entities.length - 1);
+    // Deleting the whole run needs no conversion.
+    expect(textRun(deleteEntities(moved, keys), meta.runId)).toEqual([]);
+  });
+});
 function draftCentreAt() {
   return { centre: draftCentre(draft), rotateDeg: 0 };
 }

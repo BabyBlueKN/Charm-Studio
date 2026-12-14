@@ -49,6 +49,8 @@ export interface ArtworkTreeNode {
   /** Relief: the treatment in effect (segment overrides included), glyph occurrence and entity state. */
   treatmentId?: string;
   glyphId?: string;
+  /** Editable text run this feature belongs to (schema 16), if any. */
+  textRun?: string;
   excluded?: boolean;
   locked?: boolean;
   /** Untrusted display data from the source (trace colour, AI label…). Render as text only. */
@@ -128,7 +130,7 @@ export function buildReliefTree(artwork: ReliefArtwork, label = 'Relief artwork'
     return {
       ...base, ...state, key: e.id, reliefId: e.id, kind: 'feature', treatmentId: e.treatmentId,
       label: e.source?.label ? `${e.source.label}` : e.glyphId ? `Glyph part ${i + 1}` : `Feature ${i + 1}`,
-      ...(e.glyphId ? { glyphId: e.glyphId } : {}), ...(e.source ? { source: e.source } : {}),
+      ...(e.glyphId ? { glyphId: e.glyphId } : {}), ...(e.source ? { source: e.source } : {}), ...(e.text ? { textRun: e.text.runId } : {}),
       areaMm2: absArea(outer) - holes.reduce((s, h) => s + absArea(h), 0), bounds: bounds2([{ outer, holes }]),
       pointCount: outer.length + holes.reduce((s, h) => s + h.length, 0),
       children: [contour(e.outer, -1), ...e.holes.map((h, j) => contour(h, j))],
@@ -274,6 +276,29 @@ function resolve(artwork: ReliefArtwork, keys: readonly string[]): Hit[] {
 }
 
 /**
+ * Editable text (schema 16 `ReliefEntity.text`) is rebuilt from its settings, so an edit to its
+ * outlines would be lost or would invalidate the run. Geometry edits refuse it until the person
+ * converts it to outlines.
+ */
+export function refuseTextRuns(hits: readonly { entity: ReliefEntity }[], action: string) {
+  const t = hits.find((h) => h.entity.text);
+  if (t) throw new Error(`"${t.entity.text!.spec.content.slice(0, 40)}" is editable text; ${action} would change its letter outlines. Use Convert to outlines first, or edit the text.`);
+}
+
+/** Drop the editable-text metadata of every run touched by the selection (explicit conversion). */
+export function convertTextToOutlines(artwork: ReliefArtwork, keys: readonly string[]): ReliefArtwork {
+  const hits = resolve(artwork, keys);
+  const runs = new Set(hits.flatMap((h) => (h.entity.text ? [h.entity.text.runId] : [])));
+  if (!runs.size) throw new Error('The selection has no editable text');
+  const members = artwork.entities.filter((e) => e.text && runs.has(e.text.runId));
+  const locked = members.find((e) => e.locked);
+  if (locked) throw new Error(`Part of "${locked.text!.spec.content.slice(0, 40)}" is locked; unlock it first`);
+  const next = structuredClone(artwork);
+  for (const e of next.entities) if (e.text && runs.has(e.text.runId)) delete e.text;
+  return next;
+}
+
+/**
  * Give selected entities a treatment, and selected contours or segments a segment override.
  * Assigning the entity's own treatment to a segment removes the override.
  */
@@ -363,6 +388,7 @@ export function setLocked(artwork: ReliefArtwork, keys: readonly string[], locke
  */
 export function fillHoles(artwork: ReliefArtwork, keys: readonly string[]): ReliefArtwork {
   const hits = resolve(artwork, keys);
+  refuseTextRuns(hits, 'filling holes');
   if (hits.some((h) => h.level === 'segment')) throw new Error('Select inner outlines or whole features to fill');
   const picked = new Set(keys), next = structuredClone(artwork);
   let filled = 0;
@@ -398,6 +424,7 @@ function rejectSegmentOverrides(hits: readonly Hit[], action: string) {
 export function mergeEntities(artwork: ReliefArtwork, keys: readonly string[], bridgeMm: number, keepId: string = keys[0] ?? ''): ReliefArtwork {
   const hits = resolve(artwork, keys);
   if (hits.some((h) => h.level !== 'entity') || new Set(keys).size < 2) throw new Error('Select two or more whole features to merge');
+  refuseTextRuns(hits, 'merging');
   if (!(bridgeMm >= 0 && bridgeMm <= 5)) throw new Error('The bridged gap must be between 0 and 5 mm');
   const keep = hits.find((h) => h.entity.id === keepId)?.entity;
   if (!keep) throw new Error('Choose which selected feature the merged feature keeps');
@@ -482,6 +509,7 @@ export function prepareOutlines(artwork: ReliefArtwork, keys: readonly string[],
   const hits = resolve(artwork, keys);
   if (hits.some((h) => h.level !== 'entity')) throw new Error('Select whole features to prepare');
   rejectSegmentOverrides(hits, 'cleaning');
+  refuseTextRuns(hits, 'cleaning');
   if (!(o.cleanMm >= 0 && o.gapMm >= 0 && o.simplifyMm >= 0) || o.cleanMm > 0.5 || o.gapMm > 3 || o.simplifyMm > 0.1)
     throw new Error('Preparation tolerances are out of range');
   const ring = (c: ReliefContour) => c.segments.map((g) => [g.start[0], g.start[1]] as [number, number]);
@@ -550,6 +578,7 @@ export interface ReinforceResult {
 export function reinforceEntities(artwork: ReliefArtwork, keys: readonly string[], o: ReinforceOptions): ReinforceResult {
   const hits = resolve(artwork, keys);
   if (hits.some((h) => h.level !== 'entity')) throw new Error('Select whole features to reinforce');
+  refuseTextRuns(hits, 'reinforcing');
   if (!(o.minWidthMm > 0 && o.minGapMm >= 0 && o.stepMm > 0)) throw new Error('Reinforcement needs a positive width and step');
   const ring = (c: ReliefContour) => c.segments.map((g) => [g.start[0], g.start[1]] as [number, number]);
   const regionOf = (e: ReliefEntity): Region => ({ outer: ring(e.outer), holes: e.holes.map(ring) });
@@ -600,7 +629,7 @@ export function commitRelief(store: DocumentStore, base: { projectId: string; re
 
 /** A command the selection can drive, with the reason when it cannot. */
 export interface SelectionCommand {
-  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge' | 'reinforce' | 'transferFill' | 'prepare' | 'transform' | 'delete';
+  id: 'moveStampRegion' | 'assignTreatment' | 'exclude' | 'restore' | 'lock' | 'unlock' | 'fillHoles' | 'merge' | 'reinforce' | 'transferFill' | 'prepare' | 'transform' | 'delete' | 'convertText';
   label: string;
   enabled: boolean;
   reason?: string;
@@ -645,6 +674,7 @@ export function selectionCommands(tree: ArtworkTreeNode, sel: ArtworkSelection, 
     cmd('reinforce', 'Reinforce', locked ?? wholeOnly ?? (anyExcluded ? 'Restore excluded features before reinforcing them' : undefined)),
     cmd('transform', 'Transform', locked ?? wholeOnly),
     cmd('delete', 'Delete', locked ?? wholeOnly),
+    cmd('convertText', 'Convert to outlines', locked ?? (nodes.some((n) => n.textRun) ? undefined : 'Only editable text can be converted')),
     cmd('lock', 'Lock', wholeOnly ?? (nodes.every((n) => n.locked) ? 'Already locked' : undefined)),
     cmd('unlock', 'Unlock', wholeOnly ?? (nodes.some((n) => n.locked) ? undefined : 'Nothing locked in the selection')),
   ];

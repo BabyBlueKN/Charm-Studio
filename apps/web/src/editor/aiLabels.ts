@@ -119,6 +119,7 @@ export function rowBlocked(draft: ReliefArtwork, row: LabelRow): string | null {
   if (!e) return 'Feature no longer exists';
   if (e.locked) return 'Locked';
   if (row.role === 'transfer' && !/^#[0-9a-f]{6}$/i.test(e.source?.colour ?? '')) return 'No traced colour to fill with';
+  if (row.role === 'transfer' && e.text && e.holes.length) return 'Editable text with holes; convert it to outlines first';
   return null;
 }
 

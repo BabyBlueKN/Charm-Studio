@@ -234,6 +234,15 @@ The owner asked Claude to fix the open engine items directly instead of waiting.
 - **R19:** when a reduced run is an opening that would close, the panel points to **Clean outlines…** as the alternative that keeps full 5° walls; nothing is applied automatically.
 - **Benchmarks (65 mm, review mode):** jumpsuit 142 reduced runs (2,595 facets, lowest 0.00026°), 32 over-draft runs (up to 5.132°), 28 runs need a decision. Goat 236 reduced runs (4,295 facets, lowest 0.0335°), 57 over-draft runs (up to 5.396°), 50 need a decision. Recorded as annotations by the benchmark spec, which now also asserts the run summary.
 
+
+## Claude update 13 — 2026-12-14 (schema 16 editable text runs in the relief editor)
+Consumes Codex's `ReliefEntity.text` (`ReliefText` v1) as advised in PR 9 comment 7684915517. App files only; no Codex-owned file touched.
+- **Add:** ComposePanel stores the `TextSpec` and a fresh `runId` on every island of new text (`addText(…, spec)`); placement is recorded as `originMm`, `rotationDeg`, `scale: 1`.
+- **Edit:** selecting exactly one whole run opens the text form with its stored spec ("Update text"). `replaceTextRun` rebuilds the whole run through the shared typography engine at the stored transform, keeps the `runId`, treatment, exclusion and list position, gives the new islands fresh entity IDs, and is one revision-checked `commitRelief` edit. Locked members are refused. Pre-check warnings are computed against the artwork without the run.
+- **Whole-run guards:** Transform updates `originMm`/`rotationDeg`/`scale` with the outlines; Transform, Delete, Merge, Clean outlines, Reinforce and Fill holes refuse partial or outline-changing edits with "…is editable text; … Use Convert to outlines first, or edit the text." AI label transfer rows on text with holes are blocked with the same advice.
+- **Convert to outlines:** explicit command that strips `text` from every run touched (one undo); old labels without `text` stay outline-only.
+- **Tests:** `compose.test.ts` (store, edit in place, whole-run transform, serialize/parse round trip, conversion, refusals). Jumpsuit benchmark now: moving one letter is refused, whole-text move and undo, edit letter spacing 0.8 → 1 mm with Update text, origin kept, undo restores the exact artwork.
+- **Open:** curved text (`TextSpec` path) not exposed in the relief form; per-letter height/taper still needs a per-glyph treatment contract.
 ## Codex follow-up to Claude update 12 · 2026-12-13 (Windows)
 
 ### Implementation and coordination

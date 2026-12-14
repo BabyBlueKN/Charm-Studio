@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const fixture = (n: string) => n === 'benchmark-baby-goat.webp' && process.env.OWNER_GOAT_PNG
   ? process.env.OWNER_GOAT_PNG : fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
-type E = { id: string; locked?: boolean; glyphId?: string; excluded?: boolean; treatmentId: string; holes: { segments: { start: [number, number] }[] }[]; source?: { colour?: string; origin?: string; label?: string }; outer: { segments: { start: [number, number] }[] } };
+type E = { id: string; locked?: boolean; glyphId?: string; excluded?: boolean; text?: { runId: string; originMm: [number, number]; spec: { content: string; letterSpacingMm?: number } }; treatmentId: string; holes: { segments: { start: [number, number] }[] }[]; source?: { colour?: string; origin?: string; label?: string }; outer: { segments: { start: [number, number] }[] } };
 type Relief = { entities: E[]; treatments: { id: string; mode: string; transfer?: { colour: string } }[] };
 /** Fondant fill colour of a feature's transfer treatment, if it has one. */
 const fillOf = (r: Relief, e: E) => r.treatments.find((t) => t.id === e.treatmentId)?.transfer?.colour.toLowerCase();
@@ -245,14 +245,40 @@ async function composeDemo(page: Page, o: { text: string; textAt: [number, numbe
   const glyph = text.filter((e) => e.glyphId === accented.glyphId);
   expect(glyph.length).toBeGreaterThanOrEqual(2);
   await expect(panel).toContainText(`${glyph.length} selected`);
+  // Moving one letter of editable text is refused (it would break the run); the whole text moves and stays editable.
   await panel.getByLabel('Move Y (mm)').fill('0.5');
   await press(page, 'Transform');
+  await expect(page.getByText(/is editable text; moving only part of it/)).toBeVisible();
+  const runId = accented.text!.runId;
+  expect(text.every((e) => e.text?.runId === runId)).toBe(true);
+  await select(page, text);
+  await press(page, 'Transform');
   await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === accented.id)!.outer.segments[0]!.start[1]).toBeCloseTo(accented.outer.segments[0]!.start[1] + 0.5, 6);
-  // One undo puts the letter back where the pre-check passed it.
+  expect((await relief(page)).entities.find((e) => e.id === accented.id)!.text!.originMm[1]).toBeCloseTo(accented.text!.originMm[1] + 0.5, 6);
+  // One undo puts the text back where the pre-check passed it.
   await panel.getByRole('tree').locator(`[data-entity="${accented.id}"]`).focus();
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await relief(page)).entities.find((e) => e.id === accented.id)!.outer.segments[0]!.start[1]).toBeCloseTo(accented.outer.segments[0]!.start[1], 6);
   await panel.getByLabel('Move Y (mm)').fill('0');
+  // Edit the text in place: the form opens with its stored settings; Update rebuilds the whole run as one edit.
+  const added = await relief(page);
+  await select(page, text);
+  await expect(compose.getByTestId('text-edit-mode')).toContainText('Editing the selected text');
+  await expect(compose.getByLabel('Text to add')).toHaveValue(o.text);
+  await expect(compose.getByLabel('Capital letter height (mm)')).toHaveValue('10');
+  await compose.getByLabel('Letter spacing (mm)').fill('1');
+  await expect(compose.getByRole('status')).toContainText(/× [\d.]+ mm, \d+ pieces\.$/, { timeout: 60_000 });
+  await compose.getByRole('button', { name: 'Update text' }).click();
+  await expect(page.getByText(new RegExp(`Updated the text to "${o.text}"`))).toBeVisible();
+  const updated = (await relief(page)).entities.filter((e) => e.text?.runId === runId);
+  expect(updated[0]!.text).toMatchObject({ originMm: accented.text!.originMm, spec: { letterSpacingMm: 1, content: o.text } });
+  expect(updated.some((e) => text.some((t) => t.id === e.id))).toBe(false);
+  await panel.getByRole('tree').locator(`[data-entity="${updated[0]!.id}"]`).focus();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => relief(page)).toEqual(added);
+  // Deselect so the form goes back to adding new artwork.
+  await page.keyboard.press('Escape');
+  await expect(compose.getByTestId('text-edit-mode')).toHaveCount(0);
   // A filled heart from the shared shapes.
   await compose.getByRole('radio', { name: 'Shape' }).check();
   await compose.getByLabel('Shape type').selectOption('heart');

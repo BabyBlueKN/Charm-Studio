@@ -19,7 +19,7 @@ import { fondantGuideHtml, fondantSummary, paintFeatures, type MapMode } from '.
 import { docStore, kernel, toast, useApp } from '../state/app';
 import {
   assignTreatment, buildReliefTree, fillHoles, mergeEntities, commitRelief, emptySelection, extendTo, flatten, prune, selectGlyph, selectionCommands, selectOnly,
-  selectSameColour, selectSameLabel, selectTooThin, assignTransferFill, reliefClearanceMm, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
+  convertTextToOutlines, selectSameColour, selectSameLabel, selectTooThin, assignTransferFill, reliefClearanceMm, selectSameTreatment, selectSimilarSize, setExcluded, setLocked, toggle, type ArtworkSelection, type ArtworkTreeNode,
 } from '../editor/artworkTree';
 import { ImagingClient, type SegmentSummary } from '../imaging/client';
 import { defaultConversionOptions, type LayerPlan, type LayerRole } from '../imaging/layers';
@@ -439,7 +439,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
           onClick={() => { const s = selectTooThin(draft, minCrownMm); setSel(s); toast(s.keys.length ? `${s.keys.length} features are thinner than ${minCrownMm} mm everywhere.` : `No feature is thinner than ${minCrownMm} mm everywhere.`, 'info'); }}>Too thin</button>
       </div>
       <AiLabels draft={draft} />
-      <ComposePanel draft={draft} />
+      <ComposePanel draft={draft} selected={live.keys} />
       {live.keys.length > 0 && <div className="row wrap" aria-label="Edit selection">
         <select aria-label="Treatment" value={treatment} onChange={(e) => setTreatment(e.target.value)}>
           {draft.treatments.map((t) => <option key={t.id} value={t.id}>{t.mode} {t.heightMm} mm, {t.draftDeg}°{t.mode === 'hollow' ? `, rim ${t.crownMm} mm` : ''}{t.transfer ? `, fill ${t.transfer.colour}` : ''}</option>)}
@@ -475,6 +475,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
           {btn('transform', 'Transform', () => edit(() => transformEntities(draft, live.keys, move), 'Moved'))}
         </span>
         {btn('delete', 'Delete', () => edit(() => deleteEntities(draft, live.keys), 'Deleted; Undo restores'))}
+        {btn('convertText', 'Convert to outlines', () => edit(() => convertTextToOutlines(draft, live.keys), 'Converted to plain outlines; the text can no longer be edited. Undo restores it'))}
         {btn('lock', 'Lock', () => edit(() => setLocked(draft, live.keys, true), 'Locked'))}
         {btn('unlock', 'Unlock', () => edit(() => setLocked(draft, live.keys, false), 'Unlocked'))}
       </div>}

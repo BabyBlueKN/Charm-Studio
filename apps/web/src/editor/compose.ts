@@ -10,8 +10,8 @@
  */
 import { newId } from '@charm-studio/core';
 import { analyzeWidths, bounds, cookieShape, difference, intersection, normalize, offset, pointInRing, regionArea, type CookieShape, type Region } from '@charm-studio/contours';
-import { reliefClearanceMm } from './artworkTree';
-import type { ReliefArtwork, ReliefContour, ReliefEntity } from '@charm-studio/document';
+import { refuseTextRuns, reliefClearanceMm } from './artworkTree';
+import type { ReliefArtwork, ReliefContour, ReliefEntity, ReliefText, TextSpec } from '@charm-studio/document';
 import type { TextCluster } from '@charm-studio/typography';
 
 type Pt = readonly [number, number];
@@ -157,22 +157,88 @@ export function additionWarnings(artwork: ReliefArtwork, regions: readonly Regio
 
 export interface Added { artwork: ReliefArtwork; ids: string[] }
 
-/**
- * Add text as one entity per letter piece. Pieces of one letter (or of joined letters) share a
- * glyph ID, so Whole glyph selects them together; the label is the letter(s).
- */
-export function addText(artwork: ReliefArtwork, text: { regions: Region[]; clusters: TextCluster[] }, at: Placement, treatmentId: string): Added {
-  checkTreatment(artwork, treatmentId);
-  if (!text.regions.length) throw new Error('The text has no letter shapes');
-  const placed = place(text.regions, at);
-  const run = newId('x');
+type TextShapes = { regions: Region[]; clusters: TextCluster[] };
+type RunPlacement = Pick<ReliefText, 'originMm' | 'rotationDeg' | 'scale'>;
+
+/** The schema 16 run transform: scale, rotate counter-clockwise, then translate the layout origin. */
+function runTransform(t: RunPlacement) {
+  const a = (t.rotationDeg * Math.PI) / 180, c = Math.cos(a) * t.scale, s = Math.sin(a) * t.scale;
+  return ([x, y]: Pt): [number, number] => [t.originMm[0] + x * c - y * s, t.originMm[1] + x * s + y * c];
+}
+
+/** The run placement equivalent to centring the layout's bounding box at `at` and rotating about it. */
+function runPlacement(regions: readonly Region[], at: Placement): RunPlacement {
+  const b = bounds(regions as Region[])!;
+  const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2;
+  const a = (at.rotateDeg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return { originMm: [at.centre[0] - (cx * c - cy * s), at.centre[1] - (cx * s + cy * c)], rotationDeg: at.rotateDeg, scale: 1 };
+}
+
+/** One entity per letter piece; pieces of one letter (or joined letters) share a glyph ID. */
+function textEntities(text: TextShapes, f: (p: Pt) => [number, number], treatmentId: string, meta?: ReliefText, excluded?: boolean) {
+  const glyphRun = newId('x');
   const ids: string[] = [];
   const entities: ReliefEntity[] = glyphGroups(text.regions, text.clusters).flatMap((g, k) => g.regions.map((ri) => {
-    const r = placed[ri]!, id = newId('e');
+    const r = text.regions[ri]!, id = newId('e');
     ids.push(id);
-    return { id, glyphId: `${run}-${k}`, source: { origin: 'text' as const, label: g.text.slice(0, 256) }, treatmentId, outer: contour(r.outer), holes: r.holes.map(contour) };
+    return {
+      id, glyphId: `${glyphRun}-${k}`, source: { origin: 'text' as const, label: g.text.slice(0, 256) }, treatmentId,
+      ...(meta ? { text: structuredClone(meta) } : {}), ...(excluded ? { excluded: true } : {}),
+      outer: contour(r.outer.map(f)), holes: r.holes.map((h) => contour(h.map(f))),
+    };
   }));
+  return { entities, ids };
+}
+
+/**
+ * Add text as one entity per letter piece. Pieces of one letter (or of joined letters) share a
+ * glyph ID, so Whole glyph selects them together; the label is the letter(s). With `spec`, every
+ * piece also carries the same editable-text metadata (schema 16), so the run can be edited later.
+ */
+export function addText(artwork: ReliefArtwork, text: TextShapes, at: Placement, treatmentId: string, spec?: TextSpec): Added {
+  checkTreatment(artwork, treatmentId);
+  if (!text.regions.length) throw new Error('The text has no letter shapes');
+  const where = runPlacement(text.regions, at);
+  const meta: ReliefText | undefined = spec && { version: 1, runId: newId('r'), spec: structuredClone(spec), ...where };
+  const { entities, ids } = textEntities(text, runTransform(where), treatmentId, meta);
   return { artwork: { ...structuredClone(artwork), entities: [...structuredClone(artwork.entities), ...entities] }, ids };
+}
+
+/** The entities of one editable text run, in document order. */
+export function textRun(artwork: ReliefArtwork, runId: string): ReliefEntity[] {
+  return artwork.entities.filter((e) => e.text?.runId === runId);
+}
+
+/**
+ * Rebuild an editable text run from new settings (shapes from the shared typography engine) at its
+ * stored placement, replacing all its pieces in place. Locked pieces are refused. The run keeps its
+ * ID, treatment and exclusion; letter pieces get new IDs.
+ */
+export function replaceTextRun(artwork: ReliefArtwork, runId: string, text: TextShapes, spec: TextSpec): Added {
+  const old = textRun(artwork, runId);
+  if (!old.length) throw new Error('This text no longer exists');
+  if (old.some((e) => e.locked)) throw new Error('Part of this text is locked; unlock it first');
+  if (!text.regions.length) throw new Error('The text has no letter shapes');
+  const meta: ReliefText = { ...structuredClone(old[0]!.text!), spec: structuredClone(spec) };
+  const { entities, ids } = textEntities(text, runTransform(meta), old[0]!.treatmentId, meta, old.every((e) => e.excluded));
+  const next = structuredClone(artwork);
+  const at = next.entities.findIndex((e) => e.text?.runId === runId);
+  next.entities = next.entities.filter((e) => e.text?.runId !== runId);
+  next.entities.splice(at, 0, ...entities);
+  return { artwork: next, ids };
+}
+
+/** Where a run's pieces would land, for the pre-check before an edit. */
+export const placedRun = (regions: readonly Region[], t: RunPlacement): Region[] => {
+  const f = runTransform(t);
+  return regions.map((g) => ({ outer: g.outer.map(f), holes: g.holes.map((h) => h.map(f)) }));
+};
+
+/** Whole runs among the picked features; a run only partly picked is refused. */
+function pickedRuns(artwork: ReliefArtwork, picked: ReadonlySet<string>, action: string): Set<string> {
+  const runs = new Set(artwork.entities.filter((e) => picked.has(e.id) && e.text).map((e) => e.text!.runId));
+  for (const r of runs) if (textRun(artwork, r).some((e) => !picked.has(e.id))) refuseTextRuns(textRun(artwork, r).filter((e) => picked.has(e.id)).map((entity) => ({ entity })), `${action} only part of it`);
+  return runs;
 }
 
 export interface ShapeOptions {
@@ -228,8 +294,11 @@ export function transformEntities(artwork: ReliefArtwork, keys: readonly string[
     return [cx + o.dxMm + u * c - v * s, cy + o.dyMm + u * s + v * c];
   };
   const move = (k: ReliefContour): ReliefContour => ({ ...k, segments: k.segments.map((g) => ({ ...g, start: f(g.start) })) });
+  pickedRuns(artwork, picked, 'moving');
+  // A whole text run stays editable: its placement follows the same transform.
+  const retext = (t: ReliefText): ReliefText => ({ ...t, originMm: f(t.originMm), rotationDeg: t.rotationDeg + o.rotateDeg, scale: t.scale * o.scale });
   const next = structuredClone(artwork);
-  next.entities = next.entities.map((e) => (picked.has(e.id) ? { ...e, outer: move(e.outer), holes: e.holes.map(move) } : e));
+  next.entities = next.entities.map((e) => (picked.has(e.id) ? { ...e, outer: move(e.outer), holes: e.holes.map(move), ...(e.text ? { text: retext(e.text) } : {}) } : e));
   return next;
 }
 
@@ -240,6 +309,7 @@ export function deleteEntities(artwork: ReliefArtwork, keys: readonly string[]):
   if (!keys.length || hits.length !== picked.size) throw new Error('Select whole features to delete');
   const locked = hits.find((e) => e.locked);
   if (locked) throw new Error(`${locked.source?.label ?? 'This artwork'} is locked; unlock it first`);
+  pickedRuns(artwork, picked, 'deleting');
   const next = structuredClone(artwork);
   next.entities = next.entities.filter((e) => !picked.has(e.id));
   return next;
