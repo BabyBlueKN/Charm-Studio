@@ -45,7 +45,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 | ID | Status | Account | Worktree | Branch | Dev port | Shared locks |
 |---|---|---|---|---|---|---|
 | CX-01 | In review: revision 1 accepted on review; Claude rerunning e2e and the 10× import repeat before commit | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | 5373 (e2e blocked until CX-05) | — |
-| CX-03 | In review: third dispatch delivered tests a–e and a Save-timestamp fix; Claude rerunning checks and e2e | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | 5273 (e2e blocked until CX-05) | — |
+| CX-03 | Accepted by Claude: `cef960e` pushed and [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) ready (478 unit, e2e 47/0 failed, app.spec x3 51/51). Merge after CX-01 turns CI green | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | — | — |
 | CX-02 | Ready: worktree prepared (`npm ci`, validator venv); dispatch after the browser verifications finish, on the account with usage room | 1 or 2 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | — | bambu |
 | CX-04 | Waiting for CX-01 | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Waiting for CX-01 | — | — | see below | — | — |
@@ -80,7 +80,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Acceptance — both jobs slice without errors or warnings that the report leaves unexplained; layer-boundary check stated with measured Z values; print time and filament use reported; P1 gate table filled in honestly.
 - Deliverables — a results section in `docs/research/v7/coupons/README.md` and TEST_RESULTS.md, the proposed wording fix, and a draft PR. The owner, not Codex, decides whether to print.
 
-### CX-03 • P2 • In review • finish unsaved-work protection (PR #6)
+### CX-03 • P2 • Accepted, PR #6 ready • finish unsaved-work protection (PR #6)
 
 - Requirement — PR #5 / [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) on `codex/project-recovery` (draft, mergeable).
 - Objective — bring PR #6 to review-ready against current main.
