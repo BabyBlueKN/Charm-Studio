@@ -44,7 +44,10 @@ param(
   [ValidateRange(1024, 65535)][int]$DevPort = 5173,
   # Shared single-user resources the task needs; each is reserved machine-wide while it runs.
   [ValidateSet('preview', 'bambu')][string[]]$Uses = @(),
-  [string]$Model = 'gpt-6.2-sol',
+  # Owner choice (14 December 2026): gpt-6.3-astra at low effort. Needs Codex CLI 0.177.4 or later;
+  # 0.175 refuses this model for ChatGPT accounts.
+  [string]$Model = 'gpt-6.3-astra',
+  [ValidateSet('low', 'medium', 'high', 'xhigh', 'max', 'ultra')][string]$Effort = 'low',
   # Expected HEAD commit (full SHA or a prefix of at least 7). Recommended for every dispatch.
   [ValidatePattern('^[0-9a-f]{7,40}$')][string]$ExpectHead,
   # Allow uncommitted changes, e.g. a merge the lead started or a revision on top of earlier work.
@@ -247,7 +250,7 @@ $sandbox = if ($Mode -eq 'review') { 'read-only' } else { 'workspace-write' }
 $plan = [ordered]@{
   taskId = $TaskId; runId = $runId; account = $Account; codexHome = $codexHome; worktree = $Worktree; branch = $Branch; head = $state.sha
   mode = $Mode; sandbox = $sandbox; devPort = $DevPort; e2e = $(if ($portAware) { 'allowed' } else { 'blocked (configs not port-aware)' })
-  uses = ($Uses -join ','); dirtyStart = [bool]$state.dirty.Count; model = $Model; log = $log; report = $report
+  uses = ($Uses -join ','); dirtyStart = [bool]$state.dirty.Count; model = $Model; effort = $Effort; log = $log; report = $report
 }
 
 if ($DryRun) {
@@ -285,7 +288,7 @@ $footer = @"
 
 ---
 Environment contract (added by tools/agents/dispatch.ps1; part of the assignment):
-- Task $TaskId, run $runId, account $Account, worktree $Worktree, branch $Branch at $($state.sha), sandbox $sandbox, approval policy never.
+- Task $TaskId, run $runId, account $Account, worktree $Worktree, branch $Branch at $($state.sha), sandbox $sandbox, approval policy never, model $Model at $Effort effort.
 - $e2eRule
 - $(if ($Uses -contains 'preview') { 'You hold the production preview reservation: you may run the playwright.preview.config.ts suite on 127.0.0.1:4173.' } else { 'Do NOT run the production preview suite (playwright.preview.config.ts, port 4173): another agent may own it.' })
 - $(if ($Uses -contains 'bambu') { 'You hold the Bambu Studio reservation: you may run the Bambu Studio CLI. Never send anything to a printer.' } else { 'Do NOT run Bambu Studio.' })
@@ -297,7 +300,7 @@ Environment contract (added by tools/agents/dispatch.ps1; part of the assignment
 # codex exec cannot answer approval prompts, so the policy must be never. Windows PowerShell 5.1
 # drops embedded quotes from native arguments, so pass the bare value (Codex treats a value that is
 # not valid TOML as a literal string) and verify the effective policy in the log afterwards.
-$codexArgs = @('exec', '--ephemeral', '--sandbox', $sandbox, '-c', 'approval_policy=never', '-m', $Model, '-C', $Worktree, '-o', $report, '-')
+$codexArgs = @('exec', '--ephemeral', '--sandbox', $sandbox, '-c', 'approval_policy=never', '-c', "model_reasoning_effort=$Effort", '-m', $Model, '-C', $Worktree, '-o', $report, '-')
 
 $savedHome = $env:CODEX_HOME; $savedPort = $env:CHARM_DEV_PORT; $savedEncoding = $OutputEncoding
 $started = Get-Date
@@ -325,6 +328,7 @@ Write-Host "--- commits since $head"
 Write-Host "--- report: $report"
 $logText = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw } else { '' }
 if ($logText -notmatch '(?m)^approval:\s*never\s*$') { throw "the log does not show 'approval: never'; Codex may have declined edits. Inspect $log" }
+if ($logText -notmatch "(?m)^model:\s*$([regex]::Escape($Model))\s*$" -or $logText -notmatch "(?m)^reasoning effort:\s*$Effort\s*$") { Write-Warning "the log does not confirm model $Model at $Effort effort; inspect $log" }
 if ($exit -ne 0) { throw "Codex exited $exit; inspect $log and the worktree before retrying" }
 if (-not (Test-Path -LiteralPath $report) -or (Get-Item -LiteralPath $report).Length -eq 0 -or (Get-Item -LiteralPath $report).LastWriteTime -lt $started) {
   throw "Codex wrote no fresh completion report ($report); inspect $log"

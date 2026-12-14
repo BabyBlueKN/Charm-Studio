@@ -14,7 +14,7 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory)][ValidateSet('1', '2')][string]$Account,
-  [string]$Model = 'gpt-6.2-sol'
+  [string]$Model = 'gpt-6.3-astra'
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -29,7 +29,7 @@ $started = Get-Date
 try {
   $env:CODEX_HOME = $codexHome
   $ErrorActionPreference = 'Continue'
-  'Usage probe. Use no tools and reply OK.' | & codex exec --skip-git-repo-check --sandbox read-only -m $Model -C $probeDir - 2>&1 | Out-Null
+  'Usage probe. Use no tools and reply OK.' | & codex exec --skip-git-repo-check --sandbox read-only -c model_reasoning_effort=low -m $Model -C $probeDir - 2>&1 | Out-Null
   $exit = $LASTEXITCODE
 }
 finally { $ErrorActionPreference = 'Stop'; $env:CODEX_HOME = $savedHome }

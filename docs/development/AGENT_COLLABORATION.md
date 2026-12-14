@@ -13,7 +13,7 @@ The owner sets the objective. Claude evaluates product fit, researches alternati
 When Claude has an authorized terminal in the assigned checkout, use [Codex noninteractive mode](https://developers.openai.com/codex/noninteractive/). Run `codex --version` and `codex login status` privately. Use this PowerShell check before assigning work:
 
 ```powershell
-'Diagnostic only. Use no tools and return exactly CHARM-PROBE-OK.' | codex exec --ephemeral --sandbox read-only -m gpt-6.2-sol -
+'Diagnostic only. Use no tools and return exactly CHARM-PROBE-OK.' | codex exec --ephemeral --sandbox read-only -m gpt-6.3-astra -
 ```
 
 Require exit zero and the exact final marker. This explicit model worked on the audit machine. Recheck availability elsewhere. For an actual assignment Claude prepares only the reviewed task text in a private file outside the repository and sets CHARM_TASK_FILE to its path. Verify the working directory and read the file before dispatch.
@@ -21,12 +21,12 @@ Require exit zero and the exact final marker. This explicit model worked on the 
 For assignments use `tools/agents/dispatch.ps1` (see [Team routine](#team-routine)), which runs the equivalent of:
 
 ```powershell
-$task | codex exec --ephemeral --sandbox workspace-write -c 'approval_policy="never"' -m gpt-6.2-sol -C <worktree> -o <report> -
+$task | codex exec --ephemeral --sandbox workspace-write -c approval_policy=never -c model_reasoning_effort=low -m gpt-6.3-astra -C <worktree> -o <report> -
 ```
 
 `approval_policy="never"` is required: `codex exec` cannot answer approval prompts, and with the default `on-request` policy every file edit and build is silently declined (observed on CX-03, 14 December 2026). Use workspace-write in place of read-only only for authorized implementation in the isolated checkout. Preserve sandbox and approval restrictions. Keep output private, inspect status and diff even on failure, and collect the report before closing the session. Never pass secrets, private transcripts or unrelated assets. A successful exit does not accept work.
 
-Codex CLI 0.175.0 answered the marker from PowerShell. Claude Desktop was installed, but no Claude CLI was found on PATH. Claude-originated invocation and write dispatch remain unverified. [Claude MCP](https://code.claude.com/docs/en/mcp) is a client integration option. The [former Codex MCP server](https://developers.openai.com/codex/guides/agents-sdk/) was removed. No SDK service, remote agent connection or persistent daemon was configured. The experimental app-server would require separate lifecycle, authentication and permission review. Charm's own MCP is for reviewed CAD edits only.
+Codex CLI 0.175.0 answered the marker from PowerShell. Since 14 December 2026 the agents run `gpt-6.3-astra` at low effort (owner choice), which needs CLI 0.177.4 or later: 0.175 refuses that model for ChatGPT accounts. After a CLI update, probe both accounts alone and in parallel and confirm the shared Windows sandbox setup is unchanged before dispatching; 0.177.4 kept the version-5 setup. Claude Desktop was installed, but no Claude CLI was found on PATH. Claude-originated invocation and write dispatch remain unverified. [Claude MCP](https://code.claude.com/docs/en/mcp) is a client integration option. The [former Codex MCP server](https://developers.openai.com/codex/guides/agents-sdk/) was removed. No SDK service, remote agent connection or persistent daemon was configured. The experimental app-server would require separate lifecycle, authentication and permission review. Charm's own MCP is for reviewed CAD edits only.
 
 ## Team routine
 
