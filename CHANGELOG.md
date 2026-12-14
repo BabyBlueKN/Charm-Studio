@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-14 — V6.1 handle placement
+
+V6.1 handles now sit on the stamp's pressing balance point, which is the centroid of the face that touches the dough, so pressing spreads force evenly. The mount is never turned, so the handle locks horizontally along the artwork, with the vertical lock still available as an option. The backing grows around that point when needed. A fixed backing size that cannot hold the handle there is refused, and the handle is never moved. The V6.1 position and angle controls were removed. Older standards keep their placement.
+
+## 2026-12-13 — V6.1 TwistLock
+
+New matched sets use V6.1, the redesign recommended by the independent V6.0 review:
+- 0.54 floor clearance with the seat on a print-layer boundary;
+- softer, rounded 21.8 × 1.40 leaves;
+- deeper blended dimples and rounded followers;
+- a wider 0.20 land.
+
+V6.1 backings grow to hold the Ø34 mount, so text and thin artwork keep the handle. Saved V6.0 projects keep and rebuild their V6.0 parts. Schema 12. Geometry only; printing stays on hold for coupon tests.
+
 ## Unreleased - perspective correction
 
 Keep the picker stable while the image loads and use the final pointer position when a corner drag ends.

@@ -1,7 +1,7 @@
 {
   "revision": "R23.5",
-  "sourceCommit": "eabb3f250c3b50b35477ad36df5f5523f69c172f",
-  "profileVersion": 2,
+  "sourceCommit": "71de03491e29aa3d9e943dbc4472d6bf9ac1580a",
+  "profileVersion": 3,
   "geometry": {
     "stampLongestMm": 65,
     "backingMm": 4,
@@ -26,7 +26,7 @@
     "xyCompensationMm": 0
   },
   "capabilities": {
-    "handleTarget": "V6.0",
+    "handleTarget": "V6.1",
     "handleImplemented": true,
     "duoLockImplemented": false,
     "transferPreviewOnly": true
@@ -52,6 +52,11 @@
     }
   },
   "previousPins": [
+    {
+      "revision": "R23.5",
+      "profileVersion": 2,
+      "sourceCommit": "eabb3f250c3b50b35477ad36df5f5523f69c172f"
+    },
     {
       "revision": "R23.5",
       "sourceCommit": "b5ad53c4aba6183cbddc5fd51bcfc454dbcf5c41",

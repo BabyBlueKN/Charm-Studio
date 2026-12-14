@@ -13,6 +13,8 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: ['smoke.spec.ts', 'assistant.spec.ts', 'labels.spec.ts'],
   timeout: 180_000,
+  // Same as the development config: a cold production kernel takes longer than the 5 s default to report ready.
+  expect: { timeout: 30_000 },
   workers: 1,
   reporter: [['list']],
   use: { baseURL: 'http://127.0.0.1:4173', channel, ...launchOptions, viewport: { width: 1600, height: 900 }, acceptDownloads: true },

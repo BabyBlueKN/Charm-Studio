@@ -626,7 +626,7 @@ function ImportArtworkBody() {
                 {s.create !== 'outline' && (
                   <>
                     <label className="check"><input type="checkbox" checked={s.withCutter} onChange={(e) => set('withCutter', e.target.checked)} data-testid="import-with-cutter" /> Include cutter</label>
-                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle · V6 TwistLock (geometry only, print on hold)</label>
+                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle · {twistLock.revision} TwistLock (geometry only, print on hold)</label>
                   </>
                 )}
               </fieldset>

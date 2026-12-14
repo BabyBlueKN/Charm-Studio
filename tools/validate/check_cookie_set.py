@@ -41,7 +41,7 @@ def spans_at(cutter, height):
 
 
 def check_v6(parts, stamp_span):
-    """V6.0 section and upright orientation checks on a conventional deboss set."""
+    """V6.1 section and upright orientation checks on a conventional deboss set."""
     def part(height):
         hits = [p for p in parts if abs(p.extents[2] - height) <= 0.01]
         if len(hits) != 1:
@@ -52,10 +52,10 @@ def check_v6(parts, stamp_span):
         if not np.isfinite(value) or abs(value - target) > 0.01:
             raise ValueError(f"{name} measured {value} mm, expected {target} mm")
 
-    stamp, grip = part(7), part(20.98)
+    stamp, grip = part(7), part(20.66)
     near(max(stamp.extents[:2]), stamp_span, "Finished stamp")
     for span in grip.extents[:2]:
-        near(span, 29.92, "Upright handle base")
+        near(span, 30.00, "Upright handle base")
     near(grip.bounds[0, 2], 0, "Handle bed contact")
     pilot = section_spans(stamp, 0.21)
     floor = section_spans(stamp, 2.495)
@@ -68,7 +68,7 @@ def check_v6(parts, stamp_span):
         if len(web) != 1:
             raise ValueError(f"Unexpected opening through backing at {z} mm")
         near(web[0], stamp_span, "Continuous web section")
-    print(f"V6.0 deboss set, stamp {max(stamp.extents[:2]):.6f} mm, "
+    print(f"V6.1 deboss set, stamp {max(stamp.extents[:2]):.6f} mm, "
           f"pilot {pilot[1]:.6f} mm, near floor {floor[1]:.6f} mm, "
           f"upright handle {grip.extents[2]:.6f} mm")
 
