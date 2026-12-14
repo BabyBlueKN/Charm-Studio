@@ -24,6 +24,9 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - [S] Legacy cutter 20 mm / 1.0 edge, sparse-infill trials: historical only.
 - **2026-12-10 [O]** Deboss draft 5°/side (was 3°); min raised top width 0.5 mm (was 1.0).
 
+- [L] 2026-12-14 Artwork pieces editing UI: a 2D design map (click, Shift adds) plus numeric centre/size/rotate fields for the selection, inside the stamp inspector; added shapes, text and pictures become pieces at the selection's centre with starting sizes from `studioDefaults.addPiece*` (placement only, not manufacturing values). Pure operations live in `apps/web/src/state/designOps.ts`.
+- [L] 2026-12-14 A WebAssembly fault inside OCCT is never cached as a part's error: the worker crashes on purpose and the client restarts the kernel and rebuilds from the document (`packages/kernel/src/occt/fault.ts`).
+
 ## Architecture and stack
 
 - **2026-12-09 [O]** React + TS + Vite npm-workspace monorepo; OCCT WASM via replicad behind own kernel interface, in a worker; Clipper2 for 2D offsets; Three.js WebGL2 + three-mesh-bvh; IndexedDB; Vitest + Playwright (system Edge). Manifold dropped. Why: exact B-rep + STEP needs OCCT; mesh-only cannot meet spec.

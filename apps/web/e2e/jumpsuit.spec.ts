@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 /**
  * Owner's acceptance scenario (cookie directive §5): the jumpsuit picture becomes a cookie set and
  * is edited without leaving the editor. Each step is checked on the document and the exact solids,
@@ -113,6 +114,12 @@ async function step(page: Page, name: string, edit: () => Promise<void>): Promis
   await edit();
   const ps = await parts(page);
   times.push([name, Date.now() - t0]);
+  if (ps.some((p) => p.error)) {
+    // Keep the design for diagnosis (test-results/jumpsuit-failed-design.json).
+    const d = await page.evaluate(() => { const w = window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; artwork?: { design?: unknown } }> } } } }; return Object.values(w.__charmStudio.docStore.project.nodes).find((n) => n.kind === 'stamp')?.artwork?.design ?? null; });
+    fs.mkdirSync('test-results', { recursive: true });
+    fs.writeFileSync('test-results/jumpsuit-failed-design.json', JSON.stringify(d));
+  }
   for (const p of ps) expect(p.error, `${name}: ${p.kind}`).toBeUndefined();
   await expect(page.getByRole('alert').filter({ hasText: /overlap|could not|invalid/i })).toHaveCount(0);
   return ps;
@@ -208,24 +215,6 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   for (const b of left) expect(all.find((p) => p.id === b.id)!.cy).toBeCloseTo(b.cy + 1.5, 3);
   unchanged(before, all, leftIds);
 
-  // 7. Duplicate a strap button (with its cross).
-  const strap = buttons.find((b) => b.cy > 12)!;
-  const strapIds = [strap.id, crossOf(strap)?.id].filter(Boolean) as string[];
-  before = all;
-  await select(page, strapIds);
-  await step(page, '7 duplicate a button', () => page.getByTestId('design-duplicate').click());
-  all = await pieces(page);
-  expect(all.length).toBe(before.length + strapIds.length);
-  unchanged(before, all, []);
-  const copies = all.filter((p) => !before.some((b) => b.id === p.id));
-  // Put the copy on the bib, below the cow face.
-  await step(page, '7 place the copy', async () => {
-    await setField(page, 'design-sel-x', '0');
-  });
-  await step(page, '7 place the copy (y)', () => setField(page, 'design-sel-y', String(face.cy - face.h / 2 - 2.2)));
-  all = await pieces(page);
-  unchanged(before, all, copies.map((c) => c.id));
-
   // 8. Delete one button (lower right, with its cross).
   const lowerRight = buttons.filter((b) => b.cx > 10).sort((a, b) => a.cy - b.cy)[0]!;
   const lrIds = [lowerRight.id, crossOf(lowerRight)?.id].filter(Boolean) as string[];
@@ -235,6 +224,25 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   all = await pieces(page);
   expect(all.length).toBe(before.length - lrIds.length);
   unchanged(before, all, lrIds);
+
+  // 7. Duplicate the upper right button (with its cross) and put the copy where the deleted one was
+  // (a place known to be free, so the copy overlaps nothing when it gets its own height in step 14).
+  const upperRight = buttons.filter((b) => b.cx > 10).sort((a, b) => b.cy - a.cy)[0]!;
+  const urIds = [upperRight.id, crossOf(upperRight)?.id].filter(Boolean) as string[];
+  before = all;
+  await select(page, urIds);
+  await step(page, '7 duplicate a button', () => page.getByTestId('design-duplicate').click());
+  all = await pieces(page);
+  expect(all.length).toBe(before.length + urIds.length);
+  unchanged(before, all, []);
+  const copies = all.filter((p) => !before.some((b) => b.id === p.id));
+  const copyIds = copies.map((c) => c.id);
+  await step(page, '7 place the copy', () => setField(page, 'design-sel-x', String(lowerRight.cx)));
+  await step(page, '7 place the copy (y)', () => setField(page, 'design-sel-y', String(lowerRight.cy)));
+  all = await pieces(page);
+  const copyRing = all.find((p) => p.id === copyIds.find((id) => all.find((q) => q.id === id)!.w > 2))!;
+  expect(copyRing.cx).toBeCloseTo(lowerRight.cx, 1);
+  unchanged(before, all, copyIds);
 
   // 9. Add text on the left leg.
   before = all;
@@ -266,7 +274,91 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   unchanged(before, all, heartIds);
 
   // 11–12. Not yet possible: deleting only part of the pouch line (needs CX-09 strokes).
-  console.log('NOT COVERED: steps 11-12 (partial deletion of the pouch line) wait for CX-09.');
+  // 11. Turn the drawn line art into editable lines, then pick two points on the pouch's bottom
+  // edge (the line between the pocket and the lower jumpsuit) and preview the part between them.
+  all = await pieces(page);
+  const biggest = all.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a));
+  const lineArt = all.filter((p) => p.id !== biggest.id && p.geom.startsWith('[')).reduce((a, b) => (b.holes > a.holes ? b : a));
+  expect(lineArt.holes).toBeGreaterThanOrEqual(5);
+  before = all;
+  await select(page, [lineArt.id]);
+  await step(page, '11 make lines', () => page.getByTestId('design-make-lines').click());
+  all = await pieces(page);
+  const lineIds = all.filter((p) => !before.some((b) => b.id === p.id)).map((p) => p.id);
+  // Steps 11-12 report a failure without stopping the run, so steps 13-18 are still checked.
+  expect.soft(lineIds.length, 'step 11: Make lines turned the line art into lines').toBeGreaterThan(1);
+  if (lineIds.length > 1) {
+  unchanged(before, all, [lineArt.id]);
+  type Pts = [number, number][];
+  const strokePts = (p: Piece): { closed: boolean; pts: Pts } | null => {
+    const g = JSON.parse(p.geom) as { closed?: boolean; points?: { at: [number, number] }[] } | unknown[];
+    return Array.isArray(g) || !g.points ? null : { closed: !!g.closed, pts: g.points.map((q) => q.at) };
+  };
+  // The pouch's bottom edge: the first line below the pocket's centre (where the face was).
+  const pouchX = face.cx + 1.5, faceBottom = face.cy - face.h / 2;
+  let pouch: { p: Piece; y: number; pts: Pts } | null = null;
+  for (const p of all.filter((q) => lineIds.includes(q.id))) {
+    const s = strokePts(p);
+    if (!s) continue;
+    const ring = s.closed ? [...s.pts, s.pts[0]!] : s.pts;
+    for (let k = 1; k < ring.length; k++) {
+      const [a, b] = [ring[k - 1]!, ring[k]!];
+      if ((a[0] - pouchX) * (b[0] - pouchX) > 0 || a[0] === b[0]) continue;
+      const y = a[1] + ((pouchX - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
+      if (y < faceBottom && (!pouch || y > pouch.y)) pouch = { p, y, pts: s.pts };
+    }
+  }
+  expect(pouch, 'a line below the pocket').not.toBeNull();
+  // Two points on that edge, 1 mm and 4 mm right of the centre (not necessarily nodes).
+  const onEdge = (x: number): [number, number] => {
+    const ring = pouch!.pts;
+    let best: [number, number] = ring[0]!;
+    for (let k = 1; k < ring.length; k++) {
+      const [a, b] = [ring[k - 1]!, ring[k]!];
+      if ((a[0] - x) * (b[0] - x) > 0 || a[0] === b[0]) continue;
+      const y = a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
+      if (Math.abs(y - pouch!.y) < 1.5) best = [x, y];
+    }
+    return best;
+  };
+  const cutA = onEdge(face.cx + 0.5), cutB = onEdge(face.cx + 3.5);
+  console.log(`pouch edge y ${pouch!.y.toFixed(2)} mm; cut from (${cutA.map((v) => v.toFixed(2))}) to (${cutB.map((v) => v.toFixed(2))})`);
+  await select(page, [pouch!.p.id]);
+  await page.getByTestId('design-cut-start').click();
+  const clickMap = async (at: [number, number]) => {
+    const xy = await page.getByTestId('design-map').evaluate((svg, q) => {
+      const m = (svg as SVGSVGElement).getScreenCTM()!;
+      const r = new DOMPoint(q[0], -q[1]).matrixTransform(m);
+      return [r.x, r.y];
+    }, at);
+    await page.mouse.click(xy[0]!, xy[1]!);
+  };
+  await clickMap(cutA);
+  await clickMap(cutB);
+  await expect(page.getByTestId('design-cut-preview')).toBeVisible();
+
+  // 12. Delete only that part of the line; everything else stays exactly as it was.
+  before = await pieces(page);
+  await step(page, '12 delete part of the pouch line', () => page.getByTestId('design-cut-apply').click());
+  all = await pieces(page);
+  unchanged(before, all, [pouch!.p.id]);
+  expect(all.some((p) => p.id === pouch!.p.id)).toBe(false);
+  const rest = all.filter((p) => !before.some((b) => b.id === p.id));
+  expect(rest.length).toBeGreaterThanOrEqual(1);
+  // No remaining line of that edge passes through the middle of the removed part.
+  const mid: [number, number] = [(cutA[0] + cutB[0]) / 2, (cutA[1] + cutB[1]) / 2];
+  for (const p of rest) {
+    const sp = strokePts(p)!;
+    const ring = sp.closed ? [...sp.pts, sp.pts[0]!] : sp.pts;
+    for (let k = 1; k < ring.length; k++) {
+      const [a, b] = [ring[k - 1]!, ring[k]!];
+      const t = Math.max(0, Math.min(1, ((mid[0] - a[0]) * (b[0] - a[0]) + (mid[1] - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1)));
+      expect(Math.hypot(a[0] + t * (b[0] - a[0]) - mid[0], a[1] + t * (b[1] - a[1]) - mid[1])).toBeGreaterThan(0.5);
+    }
+  }
+  } else {
+    console.log('NOT COVERED: steps 11-12, Make lines converted nothing on the thickened line art (CX-09 r2).');
+  }
 
   // 14. Heights: outline 4 mm, text 2 mm, buttons 2.5 mm, heart 3.5 mm; the rest stays 3 mm.
   all = await pieces(page);

@@ -5,11 +5,11 @@
  * can be added; the whole design can be resized. Every change is one undo step through state/design.
  */
 import { useMemo, useRef, useState } from 'react';
-import { CircleDot, Copy, Eye, EyeOff, Trash2 } from 'lucide-react';
-import { COOKIE_SHAPES, cookieShape, cookieShapeBox, defaultContourOptions, type CookieShape, type Region } from '@charm-studio/contours';
+import { CircleDot, Copy, Eye, EyeOff, Scissors, Spline, Trash2 } from 'lucide-react';
+import { COOKIE_SHAPES, cookieShape, cookieShapeBox, defaultContourOptions, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
 import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/defaults';
 import { defaultTextSpec, type CookieDesign, type DesignEntity, type StampNode } from '@charm-studio/document';
-import { addPieces, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, makePiecesEditable, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, lineSpan, makePiecesEditable, nearestLine, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
 import { toast } from '../state/app';
 import { ContourClient } from '../contours/client';
 import { fonts } from '../text/fonts';
@@ -58,7 +58,11 @@ async function pictureRegions(file: File): Promise<Region[]> {
   }
 }
 
-function DesignMap({ d, picked, onPick }: { d: CookieDesign; picked: string[]; onPick: (id: string | null, add: boolean) => void }) {
+type XY = [number, number];
+/** Cutting part of a line: the line, the points picked on it so far, and which part of a closed line goes. */
+interface Cut { id: string; pts: XY[]; side: ClosedSide }
+
+function DesignMap({ d, picked, onPick, cut, onPoint }: { d: CookieDesign; picked: string[]; onPick: (id: string | null, add: boolean) => void; cut?: Cut | null; onPoint?: (at: XY) => void }) {
   // Large pieces first, so smaller pieces inside them stay clickable on top.
   const order = useMemo(() => d.entities.map((e, i) => ({ e, i, b: piecesBounds(d, [e.id]) })).sort((x, y) => {
     const area = (q: typeof x) => (q.b ? (q.b.max[0] - q.b.min[0]) * (q.b.max[1] - q.b.min[1]) : 0);
@@ -68,18 +72,34 @@ function DesignMap({ d, picked, onPick }: { d: CookieDesign; picked: string[]; o
   if (!b) return null;
   const pad = 1;
   return (
-    <svg className="design-map" data-testid="design-map" viewBox={`${b.min[0] - pad} ${-b.max[1] - pad} ${b.max[0] - b.min[0] + 2 * pad} ${b.max[1] - b.min[1] + 2 * pad}`}
-      onClick={(ev) => ev.target === ev.currentTarget && onPick(null, false)} role="group" aria-label="Design map: click a piece to select it, Shift-click to add to the selection">
+    <svg data-testid="design-map" viewBox={`${b.min[0] - pad} ${-b.max[1] - pad} ${b.max[0] - b.min[0] + 2 * pad} ${b.max[1] - b.min[1] + 2 * pad}`}
+      className={`design-map${cut ? ' cutting' : ''}`}
+      onClick={(ev) => {
+        if (cut && onPoint) {
+          // Picking points on a line: map the click into design millimetres (y up).
+          const svg = ev.currentTarget, m = svg.getScreenCTM();
+          if (!m) return;
+          const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
+          onPoint([q.x, -q.y]);
+          return;
+        }
+        if (ev.target === ev.currentTarget) onPick(null, false);
+      }}
+      role="group" aria-label={cut ? 'Design map: click two points on the line to cut out the part between them' : 'Design map: click a piece to select it, Shift-click to add to the selection'}>
       <g transform="scale(1,-1)">
         {d.outline?.map((c) => <path key={c.id} className="design-map-outline" d={ringPath(c.segments.map((s) => s.start), true)} />)}
         {order.map(({ e, i }) => (
           <path key={e.id} data-testid={`design-map-${i}`} d={pathData(e)}
             className={`design-map-piece${picked.includes(e.id) ? ' on' : ''}${e.excluded ? ' off' : ''}${e.kind === 'stroke' ? ' line' : ''}`}
             style={e.kind === 'stroke' ? { strokeWidth: e.widthMm } : undefined}
-            onClick={(ev) => onPick(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}>
+            onClick={(ev) => { if (!cut) onPick(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey); }}>
             <title>{e.name ?? `Piece ${i + 1}`}</title>
           </path>
         ))}
+        {cut && cut.pts.length === 2 && (
+          <polyline data-testid="design-cut-preview" className="design-map-cut" points={lineSpan(d, cut.id, cut.pts[0]!, cut.pts[1]!, cut.side).map((q) => `${q[0]},${q[1]}`).join(' ')} />
+        )}
+        {cut?.pts.map((q, k) => <circle key={k} data-testid={`design-cut-point-${k}`} className="design-map-cut-point" cx={q[0]} cy={q[1]} r={0.5} />)}
       </g>
     </svg>
   );
@@ -91,6 +111,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   const [shape, setShape] = useState<CookieShape>('heart');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cut, setCut] = useState<Cut | null>(null);
   const file = useRef<HTMLInputElement>(null);
   if (!d) {
     return (
@@ -140,10 +161,43 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
     return e.kind !== 'stroke' && e.holes.length > 0;
   });
   const lockedSel = locked || live.some((id) => d.entities.find((e) => e.id === id)!.locked === true);
+  const anyShapes = live.some((id) => d.entities.find((x) => x.id === id)!.kind !== 'stroke');
+  const oneLine = live.length === 1 ? d.entities.find((e) => e.id === live[0] && e.kind === 'stroke') : undefined;
+  const cutLive = cut && d.entities.some((e) => e.id === cut.id) ? cut : null;
+  const cutClosed = cutLive ? (() => { const e = d.entities.find((x) => x.id === cutLive.id)!; return e.kind === 'stroke' && e.path.closed; })() : false;
+  /** A click on the map while cutting: snap it onto the line (any point along it, not only its nodes). */
+  const cutPoint = (at: XY) => {
+    if (!cutLive) return;
+    const near = nearestLine(d, at, [cutLive.id]);
+    if (!near) return;
+    setCut({ ...cutLive, pts: cutLive.pts.length >= 2 ? [near.point] : [...cutLive.pts, near.point] });
+  };
   return (
     <Section title={`Artwork pieces (${d.entities.length})`}>
-      <DesignMap d={d} picked={live} onPick={pick} />
-      {sel ? (
+      <DesignMap d={d} picked={live} onPick={pick} cut={cutLive} onPoint={cutPoint} />
+      {cutLive ? (
+        <div className="design-selection" data-testid="design-cut">
+          <p className="hint">{cutLive.pts.length < 2 ? `Click ${cutLive.pts.length ? 'the second point' : 'two points'} on the line. The part between them will be removed.` : 'The highlighted part will be removed. Click again to start over.'}</p>
+          <div className="row-buttons">
+            <button type="button" className="btn" disabled={locked || cutLive.pts.length < 2} data-testid="design-cut-apply"
+              onClick={() => {
+                let rest: string[] = [];
+                if (report(editDesign(n, 'Delete part of a line', (x) => { rest = cutLine(x, cutLive.id, cutLive.pts[0]!, cutLive.pts[1]!, cutLive.side); }))) {
+                  setCut(null);
+                  setPicked(rest);
+                }
+              }}>
+              <Scissors size={14} /> Delete part
+            </button>
+            {cutClosed && (
+              <button type="button" className="btn" data-testid="design-cut-side" onClick={() => setCut({ ...cutLive, side: cutLive.side === 'forward' ? 'backward' : 'forward' })}>
+                Other part
+              </button>
+            )}
+            <button type="button" className="btn" data-testid="design-cut-cancel" onClick={() => setCut(null)}>Cancel</button>
+          </div>
+        </div>
+      ) : sel ? (
         <div className="design-selection" data-testid="design-selection">
           <p className="hint" data-testid="design-sel-size">
             {live.length} selected · {fmt(sel.max[0] - sel.min[0])} × {fmt(sel.max[1] - sel.min[1])} mm{' '}
@@ -163,6 +217,22 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
               }}>
               <Copy size={14} /> Duplicate
             </button>
+            {anyShapes && (
+              <button type="button" className="btn" disabled={lockedSel || busy} data-testid="design-make-lines" title="Turn drawn lines into editable lines (centre line and width); wider parts stay shapes"
+                onClick={() => {
+                  let made: string[] = [];
+                  if (!report(editDesign(n, 'Make lines', (x) => { made = convertToLines(x, live); }))) return;
+                  if (made.length) setPicked(made);
+                  else toast('No part of the selection could be turned into lines without changing its shape.', 'error');
+                }}>
+                <Spline size={14} /> Make lines
+              </button>
+            )}
+            {oneLine && (
+              <button type="button" className="btn" disabled={lockedSel} data-testid="design-cut-start" onClick={() => setCut({ id: oneLine.id, pts: [], side: 'forward' })}>
+                <Scissors size={14} /> Cut part
+              </button>
+            )}
             {anyHoles && (
               <button type="button" className="btn" disabled={lockedSel} data-testid="design-fill-selected" onClick={() => report(editDesign(n, 'Make pieces solid', (x) => void fillPieceHoles(x, live)))}>
                 <CircleDot size={14} /> Make solid

@@ -112,7 +112,9 @@ describe('stamps built from a design', () => {
     const base = { detail: gen.detail, silhouette: gen.silhouette, source: null };
     const ids = commands.addCookieSet(s, { name: 'Clash', artwork: base, cutter: false, handle: false });
     commands.setStampDesign(s, ids.stampId, d, { generated: gen });
-    expect(() => buildStampNode(s.project.nodes[ids.stampId] as StampNode)).toThrow(/different heights overlap/);
+    expect(() => buildStampNode(s.project.nodes[ids.stampId] as StampNode)).toThrow(/different heights \(2\.5 and 1\.5 mm|different heights \(1\.5 and 2\.5 mm/);
+    // The message says where, in readable (unmirrored) design coordinates: the button on the pouch line.
+    expect(() => buildStampNode(s.project.nodes[ids.stampId] as StampNode)).toThrow(/overlap near \(-?0\.0, -8\.0\) mm/);
   });
 });
 

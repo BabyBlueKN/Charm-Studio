@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cookieShape } from '@charm-studio/contours';
 import { designFromOutlines, validateDesign, type CookieDesign } from '@charm-studio/document';
-import { addPieces, deletePieces, designBounds, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
+import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, nearestLine, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
 
 const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 /** Two pieces: a 10 mm ring at the origin and a 2 mm square at (20, 0); the outline is 30 × 10 mm. */
@@ -78,5 +78,66 @@ describe('design piece operations', () => {
     expect(b.max[0] - b.min[0]).toBeCloseTo(60, 9);
     expect(b.max[1] - b.min[1]).toBeCloseTo(20, 9);
     expect(piecesBounds(d, [ids(d)[0]!])!.max[0] - piecesBounds(d, [ids(d)[0]!])!.min[0]).toBeCloseTo(20, 9);
+  });
+
+  it('turns a drawn line into a line piece and cuts out only the part between two picked points', () => {
+    // A 30 mm long, 1 mm wide drawn line with round ends, and a 2 mm square that must not change.
+    // (A square-ended bar is left as a shape: round line ends would change it by 0.14 mm.)
+    const bar: [number, number][] = [];
+    for (let k = 0; k <= 16; k++) { const a = -Math.PI / 2 + (Math.PI * k) / 16; bar.push([15 + 0.5 * Math.cos(a), 0.5 * Math.sin(a)]); }
+    for (let k = 0; k <= 16; k++) { const a = Math.PI / 2 + (Math.PI * k) / 16; bar.push([-15 + 0.5 * Math.cos(a), 0.5 * Math.sin(a)]); }
+    const d = designFromOutlines(
+      [{ outer: bar, holes: [] }, { outer: sq(20, 5, 2), holes: [] }],
+      { heightMm: 3, draftDeg: 5, crownMm: 0.5 },
+    );
+    const [barId, other] = ids(d) as [string, string];
+    const keep = geom(d, other);
+    const lines = convertToLines(d, [barId]);
+    expect(lines.length).toBeGreaterThan(0);
+    const line = d.entities.find((e) => e.kind === 'stroke')!;
+    if (line.kind !== 'stroke') throw new Error('expected a line');
+    expect(line.widthMm).toBeCloseTo(1, 1);
+    expect(d.entities.some((e) => e.id === barId)).toBe(false);
+    // Pick two points off the line and between its nodes: the nearest positions on it are used.
+    const near = nearestLine(d, [-5, 0.3])!;
+    expect(near.id).toBe(line.id);
+    expect(near.distance).toBeCloseTo(0.3, 6);
+    const span = lineSpan(d, line.id, [-5, 0.3], [5, -0.2]);
+    expect(span[0]![0]).toBeCloseTo(-5, 6);
+    expect(span.at(-1)![0]).toBeCloseTo(5, 6);
+    const rest = cutLine(d, line.id, [-5, 0.3], [5, -0.2]);
+    expect(rest).toHaveLength(2);
+    const xs = rest.map((id) => {
+      const e = d.entities.find((x) => x.id === id)!;
+      if (e.kind !== 'stroke') throw new Error('expected a line');
+      expect(e.widthMm).toBe(line.widthMm);
+      expect(e.treatmentId).toBe(line.treatmentId);
+      return e.path.points.map((q) => q.at[0]).sort((a, b) => a - b);
+    });
+    // One piece ends at x = -5 and the other starts at x = 5 (within 0.01 mm).
+    expect(xs.some((x) => Math.abs(x.at(-1)! + 5) < 0.01)).toBe(true);
+    expect(xs.some((x) => Math.abs(x[0]! - 5) < 0.01)).toBe(true);
+    expect(geom(d, other)).toBe(keep);
+    expect(validateDesign(d)).toEqual([]);
+  });
+
+  it('cuts either side of a closed line', () => {
+    const ring = (): CookieDesign => {
+      const d = design();
+      d.entities.push({ id: 'loop', kind: 'stroke', treatmentId: d.treatments[0]!.id, widthMm: 0.8, cap: 'round',
+        path: { id: 'lp', closed: true, points: [[0, 20], [10, 20], [10, 30], [0, 30]].map(([x, y], k) => ({ id: `lq${k}`, at: [x!, y!] as [number, number] })) } });
+      return d;
+    };
+    const len = (d: CookieDesign, id: string) => {
+      const e = d.entities.find((x) => x.id === id)!;
+      if (e.kind !== 'stroke') throw new Error('expected a line');
+      return e.path.points.slice(1).reduce((s, q, k) => s + Math.hypot(q.at[0] - e.path.points[k]!.at[0], q.at[1] - e.path.points[k]!.at[1]), 0);
+    };
+    const f = ring();
+    const [a] = cutLine(f, 'loop', [5, 20], [10, 25], 'forward');
+    const b = ring();
+    const [c] = cutLine(b, 'loop', [5, 20], [10, 25], 'backward');
+    // The square loop is 40 mm; the picked part is 10 mm one way and 30 mm the other.
+    expect([len(f, a!), len(b, c!)].sort((x, y) => x - y).map((v) => Math.round(v * 100) / 100)).toEqual([10, 30]);
   });
 });

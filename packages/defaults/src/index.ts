@@ -85,6 +85,12 @@ export const studioDefaults = {
   addPiecePictureMm: 15,
   addPieceTextCapMm: 5,
   addOffsetMm: 5,
+  /**
+   * Converting a piece to editable lines treats parts up to this wide as lines (centrelines with
+   * their own width); wider parts stay filled shapes. An editing threshold, not a manufacturing
+   * value: the jumpsuit's drawn lines are 0.5-1.2 mm after thickening (CX-09 used 1.5 mm).
+   */
+  lineMaxWidthMm: 1.5,
   /** The stamp's outline imprint: a raised rim this far inside the edge, this wide. */
   borderInsetMm: 4.0,
   borderWidthMm: 1.2,
