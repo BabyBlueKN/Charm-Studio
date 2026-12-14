@@ -126,6 +126,14 @@ Owner request: exclude or include areas of a PNG after outline detection. Self-r
 | Playwright: import, cookie, smoke specs | 9 passed | pass |
 | Full Playwright suite, `npm run validate` | not run for this change (no export or solid code changed) | not run |
 
+## Project recovery #5 (2026-12-12)
+
+On dbf7077, Edge silently replaced a box and unsaved sphere with a saved box and disabled Undo. After adding another sphere and reloading, both objects returned with no unsaved indicator. New then cleared them without confirmation and retained the previous autosave time.
+
+After the patch, all 28 Edge tests across app, advanced and hardening passed in 2.6 minutes. The new Open test verified cancellation, Undo, Redo and confirmed replacement (2.0 s). The new reload test verified the unsaved indicator, cancellation of New and timestamp reset after confirmation (4.9 s). Opening an empty file also cleared the old timestamp.
+
+Typecheck, lint and production build passed (Vite build 3.27 s). All 435 Vitest tests passed in 110.36 s. Self-review only. No independent slicer validation or full browser matrix run for this change. Restored snapshots are conservatively treated as unsaved because the file state is unknown.
+
 ## 1.1.7: second review fixes (2026-12-11)
 
 Findings from a second read-only Codex review, mostly of the 1.1.6 fixes; fixes and tests by Claude. Codex also checked, and found correct, the sparse solver's indexing and pivoting, the cutter cache inputs (`backingInputs`), the cached text and feature keys, the OCCT cleanup, and the batched export.
@@ -941,3 +949,15 @@ Windows build 26300, Intel Family 6 Model 141 with 16 logical processors, Node 2
 - The build passed and all 3 production smoke tests passed. CI on the branch is pending.
 
 Independent review and rerun by Claude (lead), headless Edge on a dedicated dev server (port 5373, temporary untracked config): typecheck and lint passed; 474 Vitest tests in 46 files passed; `e2e/import.spec.ts --repeat-each=10` had 50 passed (area edits 10/10, replacement 10/10). The first full dev e2e run, made while two Codex tasks were running on the same machine, had 45 passed, 1 failed and 4 skipped; the failing test's name was not captured. A second full run had 46 passed, 0 failed and 4 skipped. The single failure is unexplained and is recorded as such. Branch CI is pending.
+
+## 2026-12-14 · CX-03 unsaved-work protection (PR #6)
+
+Windows PowerShell, Node 26.15.0, workspace baseline `5642853`. Implemented by Codex; independently reviewed and re-run by Claude (lead).
+
+- `npm run typecheck` passed.
+- `npm run lint` passed.
+- `npm test` passed, 478 tests across 47 files in 122.64 s. The targeted state and persistence run passed all 21 tests.
+- `npm run build` passed. Vite reported browser externalization warnings for the HarfBuzz and OCCT dependencies.
+- Claude's rerun in this worktree, on a dedicated dev server (port 5273, temporary untracked config, because the Playwright configuration does not yet read `CHARM_DEV_PORT`), headless Edge: typecheck and lint passed; 478 Vitest tests in 47 files passed; the full dev e2e suite had 47 passed, 4 configured skips, 0 failed; `e2e/app.spec.ts --repeat-each=3` had 51 passed, including the Open cancellation and crash recovery checks.
+
+With the original state logic, the new Save regression failed because the timestamp stayed visible after the file write. With the fix, the test verifies that Save clears the timestamp, a late autosave callback leaves it clear, and a subsequent edit can publish a fresh timestamp. The invalid Open test confirms that parsing failure leaves the dirty 37 mm box and its IndexedDB snapshot intact. The persistence suite saves, recovers, and adopts a schema-13 V7 matched set with custom stamp backing, cutter height, and cutter clearance using both Web Locks and the heartbeat fallback.

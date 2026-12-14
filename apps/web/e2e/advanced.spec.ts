@@ -196,6 +196,7 @@ test('feature history on a box: fillet, suppress, reorder with a pattern, delete
   const file = await readFile((await download.path())!);
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Delete');
+  page.once('dialog', (dialog) => dialog.accept());
   await page.getByTestId('open-input').setInputFiles({ name: 'features.wcad', mimeType: 'application/json', buffer: file });
   [r] = await results(page);
   expect(r!.volume).toBeCloseTo(3 * (8000 - 4 * (4 - Math.PI) * 20), 4);

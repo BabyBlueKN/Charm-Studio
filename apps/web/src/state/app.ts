@@ -114,17 +114,23 @@ let shownWorkplane: Project['settings']['workplane'] = docStore.project.settings
 
 /** Document revision last written to a project file (dirty = current revision differs). */
 let savedRevision = docStore.revision;
+let fileSaveGeneration = 0;
 export function markSaved(revision: number): void {
   savedRevision = revision;
-  useApp.setState({ dirty: docStore.revision !== savedRevision });
+  const dirty = docStore.revision !== savedRevision;
+  if (!dirty) fileSaveGeneration++;
+  useApp.setState(dirty ? { dirty } : { dirty, autosavedAt: null });
 }
 
 // ---- Wire document → React state, kernel and autosave.
 docStore.subscribe((project, kind) => {
   if (kind === 'load') savedRevision = docStore.revision;
+  const epoch = docStore.loadEpoch;
+  const saveGeneration = fileSaveGeneration;
   const sel = useApp.getState().selection.filter((id) => project.nodes[id]);
   useApp.setState({
     project,
+    ...(kind === 'load' ? { autosavedAt: null } : {}),
     selection: sel,
     canUndo: docStore.canUndo(),
     canRedo: docStore.canRedo(),
@@ -142,7 +148,12 @@ docStore.subscribe((project, kind) => {
   // (review 2026-12-11: New Project could otherwise save the old design after the switch).
   if (kind === 'load') storage.cancelAutosave();
   if (kind !== 'load' || project.rootIds.length > 0) {
-    storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => useApp.setState({ autosavedAt: at }));
+    storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => {
+      // A file save can supersede the status of a pending browser snapshot.
+      if (docStore.loadEpoch === epoch && fileSaveGeneration === saveGeneration) {
+        useApp.setState({ autosavedAt: at });
+      }
+    });
   }
 });
 
