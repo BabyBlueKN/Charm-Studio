@@ -23,6 +23,9 @@ Claude leads two Codex agents on separate accounts. Added `tools/agents/dispatch
 ## 2026-12-14 — LEAD-01 leadership handover
 
 Document the owner → Claude → Codex workflow, preserve existing technical authorities, and index the current implementation, branch conflicts, release holds and review procedure. Claude acknowledgement pending. No application or manufacturing changes.
+## 2026-12-14 — Digital accuracy baseline (CX-07)
+
+Added OCCT measurements and independent binary STL checks for matched R23.5 and V7 sets. The star runs by default. ACCURACY=1 includes teddy SVG and PNG imports, heart, text and a custom heart. TEST_RESULTS records timings and known footprint differences.
 ## 2026-12-14 — Detail level
 
 A new Detail level panel (toolbar, sliders icon) chooses what the view draws:
@@ -43,6 +46,14 @@ Choosing a file before the contour worker client existed silently dropped the se
 ## 2026-12-14 — Unsaved-work protection (CX-03)
 
 Saving the project to a file now clears the browser autosave timestamp for the saved revision, and an autosave that finishes after the save can no longer bring it back; recovery snapshots are still written. Added tests for an invalid Open leaving the project and autosave untouched, for recovering a schema-13 V7 matched set with edited dimensions, and stronger browser checks for cancelling Open and crash recovery. No manufacturing changes.
+
+## 2026-12-14 — LEAD-01 leadership handover
+
+Document the owner → Claude → Codex workflow, preserve existing technical authorities, and index the current implementation, branch conflicts, release holds and review procedure. Claude acknowledgement pending. No application or manufacturing changes.
+
+## 2026-12-14 — V7 coupon print instructions (CX-02)
+
+- The V7 supplement's coupon check now says to print the coupon set as two jobs: the PETG handle upright on the A1, and the three PLA receivers together on one X2D plate. The old wording put all four on one plate, which two printers and two materials can't share. Wording only: no geometry, default, schedule or program behavior changes (owner approval, 14 December 2026).
 
 ## 2026-12-14 — Repository public; V7 coupon gate
 
