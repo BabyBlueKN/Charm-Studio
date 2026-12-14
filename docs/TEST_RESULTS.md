@@ -1,5 +1,14 @@
 # Test results
 
+## 2026-12-14 — LEAD-01 handover baseline
+
+Codex self-check in a clean Windows worktree of main 7cb53b3, Node 26.15.0. Documentation changes only. No independent acceptance yet.
+
+- npm ci --prefer-offline --no-audit, npm run typecheck, npm run lint, npm test and npm run build passed. Vitest 474/474 across 46 files in 102.50 s. Vite build 1.78 s. npm warned about esbuild install script coverage.
+- From apps/web, npm exec -- playwright test -c playwright.preview.config.ts --trace off passed 3/3 in Edge (mock assistant and smoke). npm exec -- playwright test e2e/import.spec.ts --trace off passed 4/4 in Edge. [Main CI](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49214816706) failed waiting for import-summary in the PNG area edit test. Root cause unresolved.
+- Codex CLI 0.175.0 ephemeral read-only probe failed with the configured model, then returned CHARM-PROBE-OK and exit 0 using gpt-6.2-sol per invocation. No persistent settings changed. See [protocol](development/AGENT_COLLABORATION.md).
+- Full local browser matrix, npm run validate, live provider CAD requests, Claude-originated dispatch, native P1 checks, physical trials and new performance benchmarks were not run for this documentation change.
+
 ## 2026-12-14 · V7 coupon files and recess solid fix
 
 - The V7 recess cut a compound of unfused ramp and stop blocks. That left an internal face where each ramp met its stop, which became non-manifold edges in CadQuery STL exports. The blocks are now fused before the cut. Recompiled `v7Parts.json`: volumes unchanged and the CAD audit passes. Twist-lock and text tests: 22 of 22. Export validation: 47 passed, 0 failed, and the v7 stamp and handle are watertight.
@@ -985,6 +994,54 @@ The worker uses the backing and cutter generators for each trial. The measured c
 ### CX-06 lead review (Claude, 2026-12-14)
 
 Edge on this worktree's own dev server (port 5573): `import.spec.ts` + `cookie.spec.ts` 10/10 pass. Browser timing of the sizing solve (debounce included): teddy SVG first solve 2954 ms, re-solve to 70 mm 2917 ms; teddy PNG 3468 ms and 2381 ms. Readout: stamp footprint 65.00 mm, cutter inside 65.71 mm (70.00 / 70.71 at 70 mm). Accepted; follow-up: seed re-solves from the last scale ratio to cut the repeated traces.
+## CX-07 · 2026-12-14 · R23.5 and V7 digital baseline at 635a41d
+
+Node v26.15.0, Vitest 5.1.2, Intel Core i7-11850H @ 2.50 GHz, 15.73 GiB visible RAM. Installed Edge 159.0.4402.55 (file version only). Run the full matrix in a fresh PowerShell with `$env:ACCURACY='1'` followed by `npm test -- packages/kernel/test/accuracy.test.ts --silent=false --disableConsoleIntercept`. Normal npm test includes the star and numeric resolution check.
+
+New projects use addCookieSet, the import worker's trace and automatic thickening, Studio border and flare construction or Bút Lụa “Charm” on the text editor's pill. Custom is the heart with four inspector command edits. Timings use the evaluator's private cache/build methods to force exact solids without requesting display meshes. The test streams OCCT edge curves, identifies the bore by its full-height vertical edges and measures XY distances from vertices and midpoints to the nearest reference segment (bore to backing, outer edge and Z4 wall to bore). Ranges are sampled, not continuous proofs. Heights use B-rep extents and the backing's vertical edges. V7 measurements use circular arcs, straight edges and opening bounds.
+
+All lengths in mm. PASS uses ≤0.05 absolute error, also meeting the proposed ≤0.10 critical limit. Values rounded after checking. All six rows PASS for cutter height, edge, lower wall, clearance, backing, relief and total. Default targets in that order are 17 / 0.50 / 2 / 0.35 / 4 / 3 / 7. Custom targets are 18.01 / 0.61 / 2 / 0.35 / 4.51 / 2.81 / 7.32.
+
+| Set | Height | Edge | Wall at Z4 | Per-side gap | Backing / relief / total | Stamp longest vs input | Bore longest (record only) |
+|---|---:|---:|---:|---:|---|---|---:|
+| Teddy SVG | 17 | 0.4993–0.5001 | 1.9987–2.0001 | 0.3542–0.3551 | 4 / 3 / 7 | 70.6246 vs 65 FAIL | 71.3345 |
+| Teddy PNG | 17 | 0.4990–0.5006 | 1.9982–2.0005 | 0.3538–0.3551 | 4 / 3 / 7 | 70.6239 vs 65 FAIL | 71.3336 |
+| Heart | 17 | 0.4991–0.5001 | 1.9980–2.0001 | 0.3530–0.3551 | 4 / 3 / 7 | 69.9986 vs 70 PASS | 70.7086 |
+| Star | 17 | 0.4991–0.5001 | 1.9979–2.0001 | 0.3530–0.3551 | 4 / 3 / 7 | 67.6040 vs 70 FAIL | 68.3123 |
+| Charm | 17 | 0.4991–0.5000 | 1.9990–2.0000 | 0.3544–0.3550 | 4 / 3 / 7 | 54.4496 automatic | 55.1592 |
+| Custom | 18.01 | 0.6089–0.6101 | 1.9980–2.0001 | 0.3530–0.3551 | 4.51 / 2.81 / 7.32 | 69.9654 vs 70 PASS | 70.6754 |
+
+**Known discrepancies** (named skips). SVG and PNG exceed the 65 mm footprint by 5.6246 and 5.6239 mm (CX-06). The star finishes 2.3960 mm below its 70 mm shape input. No size corrections applied. Bore sizes have no independent requested length here. The clearance check uses the actual backing. Shared numeric formatter and expression parser round-trip 17.01, 0.51, 4.01 and 3.01 at 0.01 resolution PASS. Browser fields were not exercised.
+
+| All six sets, V7 | Target | Measured | Result |
+|---|---|---|---|
+| Mouth diameter / depth | 15 / 2.50 | 15 / 2.50 | PASS |
+| Overall / exposed / grip height | 17.22 / 15.10 / 15 | 17.22 / 15.10 / 15 | PASS |
+| Base / stub diameter | 15 / 13 | 15 / 13 | PASS |
+| Insertion / rim height | 2.12 / 0.10 | 2.12 / 0.10 | PASS |
+| Through-hole at both faces | 4 / 4 | 4 / 4 | PASS |
+| Lug diameter / thickness | 14.60 / 0.68 | 14.60 / 0.68 | PASS |
+| Rib height / base | 0.32 / 0.80 | 0.32 / 0.80 | PASS |
+| Floor / lug radial / stub radial gap | 0.38 / 0.20 / 0.20 | 0.38 / 0.20 / 0.20 | PASS |
+
+**Geometry-only binary STL** via Evaluator.exportStl, separately for each part. All 18 PASS. Independent byte reader found zero unmatched or multiply used directed edges, disconnected vertex links, zero-area triangles or opposing stored normals. Every part had positive signed volume. Scale 1:1 PASS against the 0.05 mm limit on each XYZ span after allowing layout translation. The table gives maximum absolute span error per part. Configured chordal deflection 0.005 mm, angular tolerance 0.1 rad. Surface deviation between vertices was not independently measured.
+
+Single Node run, milliseconds rounded, no timing thresholds. Trace includes automatic thickening or shape/text construction, excluding file decode, font loading and width analysis. Export includes cached solid placement, tessellation, welding and serialization of all three parts. Shared machine, overlapping typecheck, lint and test activity. The full matrix took 88.73 s (7 passed, 2 known skips).
+
+| Set | Trace | Stamp | Cutter | Handle | Export | Max span error stamp / cutter / handle (mm) |
+|---|---:|---:|---:|---:|---:|---|
+| Teddy SVG | 1131 | 13280 | 3562 | 26 | 6118 | 0.0000033 / 0.0000027 / 0.0046627 |
+| Teddy PNG | 1800 | 7899 | 8117 | 57 | 9033 | 0.0000014 / 0.0000022 / 0.0046627 |
+| Heart | 12 | 3893 | 1875 | 48 | 2138 | 0.0000038 / 0.0000029 / 0.0046627 |
+| Star | 1 | 956 | 222 | 37 | 657 | 0.0000004 / 0.0000079 / 0.0046627 |
+| Charm | 162 | 4734 | 134 | 23 | 1283 | 0.0000005 / 0.0000012 / 0.0046627 |
+| Custom | 27 | 3715 | 1259 | 37 | 2058 | 0.0000020 / 0.0000026 / 0.0046627 |
+
+Typecheck and lint PASS. npm test PASS in 122.35 s (47 files, 476 passed, 2 known skips). Added test file alone in default mode took 3.42 s. Self-review only, Claude review pending. e2e NOT RUN, lead to run. Browser perf, 3MF, P1 profile audit, native round trip, slicing and physical qualification NOT RUN. No print-readiness conclusion.
+
+### CX-07 lead review (Claude, 2026-12-14)
+
+Read the measurement method and results. Accepted: every cutter, stamp and V7 dimension measured within 0.05 mm; exported STL spans within 0.0047 mm of the B-rep. The three footprint discrepancies are the R23.5 §1 sizing defect fixed by CX-06 (PR for `codex/cx-06-stamp-footprint`); turn those named skips into assertions once both land. Performance gap against the owner's targets (final model < 5 s, export < 5 s): teddy stamp build 7.9–13.3 s and export 6.1–9.0 s on a loaded machine; the browser `cookie.spec.ts` logged a 10.1 s set build. Needs a clean-machine rerun and optimisation (cookie plan P0).
 ## 2026-12-14 · CX-03 unsaved-work protection (PR #6)
 
 Windows PowerShell, Node 26.15.0, workspace baseline `5642853`. Implemented by Codex; independently reviewed and re-run by Claude (lead).
@@ -996,3 +1053,11 @@ Windows PowerShell, Node 26.15.0, workspace baseline `5642853`. Implemented by C
 - Claude's rerun in this worktree, on a dedicated dev server (port 5273, temporary untracked config, because the Playwright configuration does not yet read `CHARM_DEV_PORT`), headless Edge: typecheck and lint passed; 478 Vitest tests in 47 files passed; the full dev e2e suite had 47 passed, 4 configured skips, 0 failed; `e2e/app.spec.ts --repeat-each=3` had 51 passed, including the Open cancellation and crash recovery checks.
 
 With the original state logic, the new Save regression failed because the timestamp stayed visible after the file write. With the fix, the test verifies that Save clears the timestamp, a late autosave callback leaves it clear, and a subsequent edit can publish a fresh timestamp. The invalid Open test confirms that parsing failure leaves the dirty 37 mm box and its IndexedDB snapshot intact. The persistence suite saves, recovers, and adopts a schema-13 V7 matched set with custom stamp backing, cutter height, and cutter clearance using both Web Locks and the heartbeat fallback.
+
+## 2026-12-14 · CX-02 · V7 coupon slicing
+
+At `7cb53b3`, local Bambu Studio CLI 02.09.01.70 (observed on disk and in output) sliced the four committed STLs as two jobs and reopened both, all four final exits 0. See [coupon evidence, settings, warnings, SHA-256 and P1 gates](research/v7/coupons/README.md#slicing-results-cx-02). X2D AUX 0.4 PLA Basic took an estimated 22m 58s / 4.69 g with three support-free bridges at Z2.76. A1 0.4 Generic PETG took 25m 36s / 1.67 g. Lug top Z0.68 and rib layers Z0.84 and Z1.00 confirmed. Neither used supports.
+
+P1 for both jobs — static audit FAIL, native CLI round trip PASS, full slice verification FAIL, physical NOT RUN. Review X2D mapping, A1 bridge Z11.88, final Z17.16 vs 17.22 mesh and A1 reslice differences. Local mesh and checksum self-checks passed. The venv launcher could not start its access-denied base interpreter, so repository Python checks were NOT RUN. Manifests in `tools/validate/out/cx02/` are `manifest.json` for `validate.py` and `export.json` for `bambu_export.py` (run there with venv Python and `-I`). Self-review only, Claude review pending. No printing. Geometry-only release hold remains.
+
+Independent check by Claude (lead), same day, outside the Codex sandbox with the repository venv (Python 3.12.10): `tools/validate/bambu_export.py` comparing each sliced job with its CLI reopen passed 26 of 26 checks (objects, positions and sizes within ±0.01 mm, triangles, filament per object, plates, 18/0 height ranges, 633/632 project settings, printer, process and filament presets, one G-code per plate). A separate G-code read confirmed no support features in either job; the handle's layers end at 0.68 and 1.00; the receivers' top is 4.00. The receivers' nominal 2.50 mm recess floor is not on a layer boundary (layers 2.48 → 2.76), so the printed floor lands at about 2.48: an open item for the owner's fit review, not a standard change. The installed Bambu Studio is 02.09.01.70, not the 02.09.02.65 recorded in AGENTS.md. Geometry only; nothing printed.
