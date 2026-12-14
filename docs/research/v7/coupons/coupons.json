@@ -1,0 +1,59 @@
+{
+  "revision": "V7",
+  "note": "Geometry only. Not sliced in Bambu Studio, not printed.",
+  "parts": [
+    {
+      "file": "V7_handle_PETG",
+      "volume_mm3": 1346.03,
+      "size_mm": [
+        15.01,
+        15.01,
+        17.22
+      ],
+      "material": "PETG",
+      "grams_est": 1.71
+    },
+    {
+      "file": "V7_receiver_nominal_PLA",
+      "volume_mm3": 1249.59,
+      "size_mm": [
+        23.0,
+        23.0,
+        4.01
+      ],
+      "material": "PLA",
+      "grams_est": 1.55,
+      "tab_underside_shift_mm": 0.0,
+      "rim_notches": 2,
+      "clamp_at_stop_N_est": 30.8
+    },
+    {
+      "file": "V7_receiver_tight_PLA",
+      "volume_mm3": 1249.4,
+      "size_mm": [
+        22.99,
+        23.0,
+        4.01
+      ],
+      "material": "PLA",
+      "grams_est": 1.55,
+      "tab_underside_shift_mm": -0.1,
+      "rim_notches": 3,
+      "clamp_at_stop_N_est": 58.1
+    },
+    {
+      "file": "V7_receiver_loose_PLA",
+      "volume_mm3": 1249.77,
+      "size_mm": [
+        22.99,
+        23.0,
+        4.01
+      ],
+      "material": "PLA",
+      "grams_est": 1.55,
+      "tab_underside_shift_mm": 0.1,
+      "rim_notches": 1,
+      "clamp_at_stop_N_est": 15.4
+    }
+  ]
+}

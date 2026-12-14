@@ -72,7 +72,9 @@ def recess(p=P):
         void = void.fuse(sector(0, p.radius, c - p.windowHalfDeg, c + p.windowHalfDeg, -p.depth, 0.5))
     keep = [sector(p.coneIn + 0.05, p.radius + 0.1, s0 + k, s1 + k, -p.depth - 0.1, p.tabUnder + 0.01) for k in (0, 180)]
     keep += [ramp(a, b, p) for a, b in RAMPS]
-    return void.cut(cq.Compound.makeCompound(keep)).clean()
+    # Fuse the kept tab material first: cutting an unfused compound left an internal face where each ramp
+    # meets its stop block (same shape, but a non-manifold mesh edge in exported STLs).
+    return void.cut(keep[0].fuse(*keep[1:]).clean()).clean()
 
 
 def stamp(p=P):
