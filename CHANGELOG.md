@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Digital accuracy baseline (CX-07)
+
+Added OCCT measurements and independent binary STL checks for matched R23.5 and V7 sets. The star runs by default. ACCURACY=1 includes teddy SVG and PNG imports, heart, text and a custom heart. TEST_RESULTS records timings and known footprint differences.
+
 ## 2026-12-14 — Artwork import race (CX-01)
 
 Choosing a file before the contour worker client existed silently dropped the selection, so the import summary never appeared in intermittent CI failures at `import.spec.ts:122` and `:79`. Each selection now creates and owns its worker, which is terminated when the file is replaced or the dialog closes, and superseded results are ignored. A regression test replaces an in-flight PNG with an SVG and verifies that the PNG worker terminates and the SVG imports successfully.
