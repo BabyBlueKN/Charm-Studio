@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createProject, DocumentStore, type NodeId, type Project } from '@charm-studio/document';
 import { KernelClient, type KernelSnapshot, type KernelStatus, type MeshData, type NodeResult } from '@charm-studio/kernel/browser';
 import { ProjectStorage, type RecoveryInfo } from '@charm-studio/persistence';
-import type { GizmoMode, RenderMode, Viewport } from '@charm-studio/render';
+import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
 import { modelingDefaults } from '@charm-studio/defaults';
 
 export type Tool = 'select' | 'workplane' | 'placeOnFace' | 'measure';
@@ -58,6 +58,22 @@ export interface AppState {
   measure: MeasureState;
   /** Photorealistic render progress (samples so far of the total). */
   photoreal: { samples: number; total: number };
+  /** Detail level: which view overlays are drawn (a view preference, kept in this browser). */
+  detail: DetailFlags;
+  detailOpen: boolean;
+  /** V held down: show every overlay for a moment. */
+  detailPeek: boolean;
+}
+
+/** Browser storage key of the detail level (a view preference, not part of any project). */
+export const DETAIL_STORAGE_KEY = 'charm-studio:detail-level';
+
+function storedDetail(): DetailFlags {
+  try {
+    return parseDetail(globalThis.localStorage?.getItem(DETAIL_STORAGE_KEY));
+  } catch {
+    return parseDetail(null);
+  }
 }
 
 /** Tessellation the kernel uses for a render mode (photorealistic uses the fine one). */
@@ -101,6 +117,9 @@ export const useApp = create<AppState>(() => ({
   sketchDialog: null,
   measure: { a: null, b: null },
   photoreal: { samples: 0, total: 0 },
+  detail: storedDetail(),
+  detailOpen: false,
+  detailPeek: false,
 }));
 
 let toastSeq = 0;

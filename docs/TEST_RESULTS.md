@@ -928,3 +928,12 @@ Bambu Studio 02.09.01.70 coupon estimates including startup. No physical print. 
 Typecheck, lint, build and 457 Vitest checks passed in the shared checkout (Vitest 106.40 s). Edge passed four cookie workflows in 41.5 s, including the 17 mm height and 0.50 mm slider, a custom cutter, import and height editing. Two production assistant tests passed with intercepted provider replies in 23.8 s. The stdio harness and Edge passed review, Apply and Undo in 10.84 s. Verified the preview launcher status and client configuration output. Live third-party clients were not tested.
 
 The crown benchmark built a valid OCCT solid in 4.80 s with volume 10906.955 mm³. An independent GEOS check initially found 0.016728 mm section error at Z13.75. Refining the new profile reduced that error to 0.002161 mm. All 12 STL sections passed at 0.01 mm tolerance, with 0.352967 mm minimum clearance and maximum section error 0.006716 mm. Self-review only. Native profile audit, round trip, slicing and physical qualification for this cutter were not run.
+
+## 2026-12-14 · Detail level (view overlays)
+
+Claude, self-review only, on branch `claude/detail-level` (base main `7cb53b3`). Typecheck, lint and build passed, and 483 Vitest checks passed (87 s). The 483 include the new `packages/render/src/detail.test.ts`, which covers level nesting, the default (Standard), custom mixes, bad stored data, dimension sizes, offsets, a zero-extent axis and gap limits. The full Edge e2e suite ran on its own port (5373, because another checkout's dev server held 5173): 48 passed and 4 skipped (perf specs and other opt-in tests), in 5.2 min. The new `e2e/detail.spec.ts` covers three things:
+- Levels and switches, exact `20 mm` labels on a default box, the gizmo detached at Model only, and the choice kept across a reload.
+- Labels following a width edit to 32.5 mm and following the selection, and hidden in photorealistic mode.
+- Hold V, which is ignored while typing in a text field.
+
+Screenshots were checked by eye at close and default zoom. Overlay rendering cost was not measured separately: the overlays add a few line segments and at most 7 HTML labels, and the perf specs were skipped. No independent review yet.

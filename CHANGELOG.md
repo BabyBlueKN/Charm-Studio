@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-14 — Detail level
+
+A new Detail level panel (toolbar, sliders icon) chooses what the view draws:
+- A slider steps through Model only, Simple, Standard (the default, which matches the earlier view) and Everything.
+- There is a switch for each overlay: Dimensions, Measurements, Axis arrows, Plate labels, Grid, Edges and Handles. Any other mix of switches shows as Custom.
+- Dimensions label the selection's width, depth and height. The values come from the exact kernel bounds, the same ones the status bar uses. They show only while those bounds match the current design, and are hidden during a drag.
+- Measurements draw the Measure tool's points, the line between them and its length.
+- The axis arrows keep the same size on screen at any zoom.
+- Hold V to show everything for a moment.
+- Hidden handles also cannot be dragged.
+
+The choice is a view preference kept in this browser. It never changes the project, undo history or exports, and overlays never appear in the photorealistic image.
+
 ## 2026-12-14 — Repository public; V7 coupon gate
 
 The repository is now public, and the standard index says so. The V7 standard's coupon check now points to the three-receiver coupon set.

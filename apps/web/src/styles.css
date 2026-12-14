@@ -481,3 +481,50 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .more-options > summary { cursor: pointer; padding: 11px 0 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2); list-style-position: inside; }
 .more-options > summary:hover { color: var(--text); }
 .import-controls .check, .studio-side .check { display: flex; }
+
+/* ---------------------------------------------------------------- Detail level (view overlays) */
+.detail-panel {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 230px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--panel, #fff);
+  border: 1px solid var(--border, #d5dae2);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  z-index: 6;
+}
+.detail-panel h3 { margin: 0; font-size: 13px; }
+.detail-panel .detail-level-name { margin: 0; font-size: 14px; font-weight: 600; }
+.detail-panel .detail-slider { width: 100%; }
+.detail-panel .detail-items { display: flex; flex-direction: column; gap: 4px; }
+.detail-panel .detail-items label { display: flex; align-items: center; gap: 6px; cursor: pointer; margin: 0; }
+.detail-panel .hint { margin: 0; }
+
+/* Labels pinned to world points (dimensions, measurements, axis names). They never take clicks. */
+.viewport-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+.vp-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font: 600 11px/1.4 system-ui, sans-serif;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.88);
+  color: #33415c;
+  border: 1px solid #c9d1de;
+}
+.vp-label-axis { background: transparent; border: none; font-size: 12px; }
+.vp-label.vp-axis-x { color: #c9373c; }
+.vp-label.vp-axis-y { color: #1f8a56; }
+.vp-label.vp-axis-z { color: #2f6fed; }
+.vp-label-dim.vp-axis-x { border-color: #e5484d; }
+.vp-label-dim.vp-axis-y { border-color: #30a46c; }
+.vp-label-dim.vp-axis-z { border-color: #2f6fed; }
+.vp-label-measure { color: #fff; background: #2f6fed; border-color: #2f6fed; }

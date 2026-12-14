@@ -26,8 +26,8 @@ import {
 import type { PropertiesResult } from '@charm-studio/kernel/browser';
 import { faceXDir, primitiveLocalBounds, restOnFace, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
-import type { GizmoResult, RenderMode } from '@charm-studio/render';
-import { boundsOf, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
+import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
+import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -541,6 +541,16 @@ export function viewFrom(dir: Vec3): void {
 
 export function renameProject(name: string): void {
   if (name.trim() && name.trim() !== project().name) run('Rename', () => commands.setProjectName(docStore, name));
+}
+
+/** Change which overlays the view draws and remember it in this browser. Not undoable: only the view changes. */
+export function setDetail(flags: DetailFlags): void {
+  useApp.setState({ detail: { ...flags } });
+  try {
+    localStorage.setItem(DETAIL_STORAGE_KEY, JSON.stringify(flags));
+  } catch {
+    // Storage full or blocked: the setting still applies for this session.
+  }
 }
 
 export function setRenderMode(mode: RenderMode): void {
