@@ -199,12 +199,137 @@ test('2D view: box select, duplicate, make solid, delete with the keyboard', asy
   expect(copied.pieces).toHaveLength(6);
   await expect(page.getByTestId('piece-size')).toContainText('2 pieces');
 
-  // Delete removes the selected copies only; the stamp object itself stays.
-  await page.getByTestId('artwork-canvas').focus();
+  // Delete removes the selected copies only, even with the keyboard focus on a button (it was just
+  // clicked): the stamp object itself stays.
   await page.keyboard.press('Delete');
   const left = await snap(page, stampId);
   expect(left.pieces.map((p) => p.id)).toEqual(copied.pieces.slice(0, 4).map((p) => p.id));
   expect(left.error).toBeUndefined();
+  await expect(page.getByTestId('tree-Probe stamp')).toBeVisible();
+
+  // Arrow keys nudge the selected piece by the grid step, not the 3D object.
+  await page.mouse.click(...toPx(v, 10, -4));
+  await expect(page.getByTestId('piece-size')).toContainText('1 piece: 6 × 6 mm');
+  await page.keyboard.press('ArrowRight');
+  const nudged = await snap(page, stampId);
+  expect(nudged.pieces[3]!.cx).toBeCloseTo(11, 9);
+  expect(nudged.position).toEqual(left.position);
+
+  // Selecting another object lets the piece selection go; Delete then means that object.
+  await page.getByTestId('tree-Probe handle').click();
+  await expect(page.getByTestId('piece-size')).toHaveCount(0);
+});
+
+test('2D view: handles, keys stay in the editor, fit, zoom and pan', async ({ page }) => {
+  const stampId = await openPieces(page);
+  const start = await snap(page, stampId);
+  let v = await view2d(page);
+  const drag = async (from: [number, number], to: [number, number], during?: () => Promise<void>) => {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 3 });
+    await during?.();
+    await page.mouse.move(...to, { steps: 3 });
+    await page.mouse.up();
+  };
+
+  // "Rotate by" steps 15° per arrow press: two presses turn the rectangle 30° in all, not 45°.
+  await page.mouse.click(...toPx(v, 10, 9));
+  await page.getByTestId('piece-rotate').click();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  const turned = await snap(page, stampId);
+  const rad = Math.PI / 6;
+  expect(turned.pieces[1]!.w).toBeCloseTo(12 * Math.cos(rad) + 10 * Math.sin(rad), 6);
+  expect(turned.pieces[1]!.h).toBeCloseTo(12 * Math.sin(rad) + 10 * Math.cos(rad), 6);
+  await page.getByTestId('undo').click();
+  await page.getByTestId('undo').click();
+  expect((await snap(page, stampId)).pieces[1]).toEqual(start.pieces[1]);
+
+  // Corner handle: the rectangle grows 1.5× and the opposite corner (4, 14) stays exactly put.
+  await page.mouse.click(...toPx(v, 10, 9));
+  await drag(toPx(v, 16, 4), toPx(v, 22, -1));
+  const grown = await snap(page, stampId);
+  expect(grown.pieces[1]!.w).toBeCloseTo(18, 3);
+  expect(grown.pieces[1]!.h).toBeCloseTo(15, 3);
+  expect(grown.pieces[1]!.min[0]).toBeCloseTo(4, 9);
+  expect(grown.pieces[1]!.max[1]).toBeCloseTo(14, 9);
+  // The whole drag is one undo step.
+  await page.getByTestId('undo').click();
+  expect((await snap(page, stampId)).pieces[1]).toEqual(start.pieces[1]);
+
+  // Shift-click adds the dot; the round handle with Shift turns both a quarter turn clockwise
+  // about the centre of the selection (10, 3.5).
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...toPx(v, 10, -4));
+  await expect(page.getByTestId('piece-size')).toContainText('2 pieces');
+  const handle = toPx(v, 10, 14), centre = toPx(v, 10, 3.5);
+  await drag([handle[0], handle[1] - 18], [centre[0] + 90, centre[1] + 4]);
+  await page.keyboard.up('Shift');
+  const quarter = await snap(page, stampId);
+  expect(quarter.pieces[1]!.cx).toBeCloseTo(15.5, 6);
+  expect(quarter.pieces[1]!.cy).toBeCloseTo(3.5, 6);
+  expect(quarter.pieces[1]!.w).toBeCloseTo(10, 6);
+  expect(quarter.pieces[3]!.cx).toBeCloseTo(2.5, 6);
+  expect(quarter.pieces[3]!.cy).toBeCloseTo(3.5, 6);
+  await page.getByTestId('undo').click();
+  expect((await snap(page, stampId)).pieces).toEqual(start.pieces);
+
+  // The view keys still work with pieces selected.
+  await page.keyboard.press('2');
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '2d');
+  await page.keyboard.press('3');
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', 'split');
+
+  // Escape lets the pieces go; Delete and the arrows then do nothing here: the stamp is neither
+  // deleted nor moved from inside its artwork editor.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('piece-size')).toHaveCount(0);
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('ArrowRight');
+  const kept = await snap(page, stampId);
+  expect(kept.pieces).toEqual(start.pieces);
+  expect(kept.position).toEqual(start.position);
+  await expect(page.getByTestId('tree-Probe stamp')).toBeVisible();
+
+  // Ctrl+A in the middle of a drag does not redirect it: only the dragged bar moves.
+  v = await view2d(page);
+  const bar = toPx(v, 0, -14.5);
+  await drag(bar, [bar[0] + 30, bar[1] - 40], () => page.keyboard.press('Control+a'));
+  const dragged = await snap(page, stampId);
+  expect(dragged.pieces[2]!.cy).toBeGreaterThan(start.pieces[2]!.cy + 1);
+  expect([dragged.pieces[0], dragged.pieces[1], dragged.pieces[3]]).toEqual([start.pieces[0], start.pieces[1], start.pieces[3]]);
+  await expect(page.getByTestId('piece-size')).toContainText('1 piece');
+
+  // Typed height (H) keeps the proportions; a piece typed far outside the outline is still shown by Fit.
+  await setField(page, 'piece-h', '1.5');
+  await setField(page, 'piece-x', '80');
+  const far = await snap(page, stampId);
+  expect(far.pieces[2]!.w).toBeCloseTo(18, 9);
+  expect(far.pieces[2]!.cx).toBeCloseTo(80, 9);
+  await page.getByTestId('artwork-fit').click();
+  await expect.poll(async () => toPx(await view2d(page), 89, 0)[0]).toBeLessThan(v.left + v.width);
+  v = await view2d(page);
+  expect(toPx(v, -30, 0)[0]).toBeGreaterThan(v.left);
+
+  // The wheel zooms about the cursor; a right-button drag pans by the dragged distance.
+  // Whole pixels: wheel events report integer positions.
+  const at: [number, number] = [Math.round(v.left + v.width * 0.3), Math.round(v.top + v.height * 0.35)];
+  const mm = (w: typeof v) => [w.cx + (at[0] - w.left - w.width / 2) / w.s, w.cy - (at[1] - w.top - w.height / 2) / w.s];
+  await page.mouse.move(...at);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => (await view2d(page)).s).toBeGreaterThan(v.s);
+  const zoomed = await view2d(page);
+  expect(mm(zoomed)[0]).toBeCloseTo(mm(v)[0]!, 6);
+  expect(mm(zoomed)[1]).toBeCloseTo(mm(v)[1]!, 6);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(at[0] + 40, at[1] + 25, { steps: 3 });
+  await page.mouse.up({ button: 'right' });
+  const panned = await view2d(page);
+  expect(panned.s).toBe(zoomed.s);
+  expect(panned.cx).toBeCloseTo(zoomed.cx - 40 / zoomed.s, 6);
+  expect(panned.cy).toBeCloseTo(zoomed.cy + 25 / zoomed.s, 6);
+  expect((await snap(page, stampId)).pieces).toEqual(far.pieces);
 });
 
 test('drops: a shape lands where it is dropped in 2D, and on the artwork base in 3D', async ({ page }) => {

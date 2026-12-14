@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
-import { setPrefs } from '../state/workspace';
+import { setPrefs, useWorkspace } from '../state/workspace';
+import { artOwnsKeys, pieceKey } from '../state/artwork';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -49,6 +50,15 @@ export function useShortcuts(): void {
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       const step = useApp.getState().project.settings.snapMm * (e.shiftKey ? 10 : 1);
+      // Selected artwork pieces take Delete, arrows, Ctrl+D and Escape before the 3D objects do.
+      if (pieceKey(e)) {
+        e.preventDefault();
+        return;
+      }
+      // After working in the artwork editor the object keys stay off the 3D objects, until the
+      // 3D view or the object list is used again.
+      const objectKey = ctrl ? k === 'd' || k === 'g' : ['delete', 'backspace', 'h', 's', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'pageup', 'pagedown'].includes(k);
+      if (objectKey && artOwnsKeys()) return;
       let handled = true;
       if (ctrl && k === 'z' && !e.shiftKey) A.undo();
       else if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) A.redo();
@@ -86,7 +96,18 @@ export function useShortcuts(): void {
       else handled = false;
       if (handled) e.preventDefault();
     };
+    // The surface pressed last owns the object keys: the 2D artwork editor, or the 3D view and
+    // the panel with the object list. Presses elsewhere (toolbar, properties) change nothing.
+    const onPress = (e: PointerEvent) => {
+      const t = e.target instanceof Element ? e.target : null;
+      const keysTo = t?.closest('.ws-2d') ? 'art' : t?.closest('.ws-3d, .sidebar-left') ? 'app' : null;
+      if (keysTo && useWorkspace.getState().keysTo !== keysTo) useWorkspace.setState({ keysTo });
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPress, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPress, true);
+    };
   }, []);
 }

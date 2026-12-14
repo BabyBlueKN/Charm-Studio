@@ -1,6 +1,6 @@
 # Memory index
 
-Compact entry point to project memory. Last sync: **2026-12-14** at branch `claude/compassionate-fermat-ugoogk` @ `2cbdb19` (main `7cb53b3`).
+Compact entry point to project memory. Last sync: **2026-12-14** at branch `claude/workspace-redesign` (workspace redesign increment 1; main `2f2809e`).
 Memory is a navigation layer: it records conclusions and points to the canonical source. When code or a newer owner decision contradicts memory, trust the source and fix the memory.
 
 ## Startup protocol (every session)

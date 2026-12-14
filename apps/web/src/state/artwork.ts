@@ -13,7 +13,7 @@ import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { designFromOutlines, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from './app';
 import { addPieces, commitDesign, deletePieces, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type DesignResult } from './design';
-import { clearPieces, livePieces, useWorkspace } from './workspace';
+import { activeStamp, clearPieces, livePieces, useWorkspace } from './workspace';
 import { artworkPointFromWorld, type XY } from './artworkFrame';
 
 const report = (r: DesignResult): boolean => {
@@ -127,7 +127,11 @@ export function addShapePiece(stampId: NodeId, shape: CookieShape, at: XY): bool
       name: label, origin: 'shape', heightMm: d.treatments[0]?.heightMm ?? n.settings.detailMm, centre: at,
     });
   });
-  if (ok) useWorkspace.setState({ pieceSel: { stampId, ids: made } });
+  if (ok) {
+    useWorkspace.setState({ pieceSel: { stampId, ids: made }, keysTo: 'art' });
+    // The stamp becomes the selected object, so its properties (and the new piece's) are shown.
+    if (!useApp.getState().selection.includes(stampId)) useApp.setState({ selection: [stampId] });
+  }
   return ok;
 }
 
@@ -138,12 +142,59 @@ export function dropShapeOnStamp(hit: { id: NodeId; point: Vec3 }, shape: Cookie
     toast('Drop artwork shapes onto a stamp.', 'warning');
     return false;
   }
-  const ok = addShapePiece(target.stamp.id, shape, target.at);
-  if (ok) useApp.setState({ selection: [target.stamp.id] });
-  return ok;
+  return addShapePiece(target.stamp.id, shape, target.at);
 }
 
-/** Pieces of the active selection, for commands that act on "the selected pieces". */
-export function selectedPieces(stamp: StampNode | null): string[] {
-  return livePieces(stamp, useWorkspace.getState().pieceSel);
+/**
+ * The pieces keyboard commands act on: the live piece selection, while its stamp is the selected
+ * object and a 2D view is showing. In the 3D-only view keys keep their object meaning.
+ */
+export function pieceTarget(): { stamp: StampNode; ids: string[] } | null {
+  const { project, selection } = useApp.getState();
+  const { view, pieceSel } = useWorkspace.getState();
+  if (view === '3d' || !pieceSel.stampId || !selection.includes(pieceSel.stampId)) return null;
+  const stamp = activeStamp(project, selection);
+  if (!stamp || stamp.id !== pieceSel.stampId) return null;
+  const ids = livePieces(stamp, pieceSel);
+  return ids.length ? { stamp, ids } : null;
 }
+
+/**
+ * Keys for the selected pieces (Delete, arrows, Ctrl+D, Escape). Used by the 2D view and by the
+ * application shortcuts, so Delete never removes the whole stamp while pieces are selected,
+ * wherever the keyboard focus is. Returns true when the key was used.
+ */
+export function pieceKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean {
+  const t = pieceTarget();
+  if (!t) return false;
+  const k = e.key.toLowerCase();
+  const ctrl = e.ctrlKey || e.metaKey;
+  const step = docStore.project.settings.snapMm * (e.shiftKey ? 10 : 1);
+  if (ctrl && k === 'd') copyPieces(t.stamp.id, t.ids);
+  else if (ctrl) return false;
+  else if (k === 'delete' || k === 'backspace') removePieces(t.stamp.id, t.ids);
+  else if (k === 'escape') clearPieces();
+  else if (k === 'arrowleft') movePieces(t.stamp.id, t.ids, -step, 0);
+  else if (k === 'arrowright') movePieces(t.stamp.id, t.ids, step, 0);
+  else if (k === 'arrowup') movePieces(t.stamp.id, t.ids, 0, step);
+  else if (k === 'arrowdown') movePieces(t.stamp.id, t.ids, 0, -step);
+  else return false;
+  return true;
+}
+
+/**
+ * True while the artwork editor was used last (a 2D view is showing and the last press was in it,
+ * or a piece was just added). Delete, arrows and the other object keys then never act on the 3D
+ * objects, even after Escape or with the focus on a toolbar button.
+ */
+export function artOwnsKeys(): boolean {
+  const { view, keysTo } = useWorkspace.getState();
+  return view !== '3d' && keysTo === 'art';
+}
+
+// A piece selection belongs to its stamp: selecting something else lets it go.
+useApp.subscribe((s, prev) => {
+  if (s.selection === prev.selection) return;
+  const { stampId } = useWorkspace.getState().pieceSel;
+  if (stampId && !s.selection.includes(stampId)) clearPieces();
+});

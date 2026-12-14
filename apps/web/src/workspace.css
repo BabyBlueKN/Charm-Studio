@@ -179,7 +179,13 @@ select { background: var(--field); border: 1px solid var(--border-strong); borde
 .plate-chip { height: 26px; border-radius: 13px; box-shadow: var(--shadow-float); }
 .plate-chip.on { color: var(--on-accent); }
 .vp-label { background: var(--overlay); color: var(--text); border-color: var(--border-strong); }
-.import-pane, .sketch-canvas, .design-map { background: var(--canvas); }
+/* The sketch editor keeps its light drawing surface in both themes until it is restyled (W-11):
+   its strokes are dark. Only the messages around it follow the theme. */
+.import-pane, .design-map { background: var(--canvas); }
+.sketch-status.ok { color: var(--ok); }
+.sketch-status.warn { color: var(--warn-text); }
+.sketch-status.error, .constraint-list li.bad { color: var(--error-text); }
+.constraint-list li.bad { background: var(--error-bg); }
 .font-list li:hover, .design-pieces li.on, .font-list li.on, .constraint-list li.sel { background: var(--accent-2); }
 .issue-info { background: var(--info-bg); color: var(--info-text); }
 .issue-warning, .plate-warn { background: var(--warn-bg); color: var(--warn-text); }

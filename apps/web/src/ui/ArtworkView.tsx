@@ -14,7 +14,7 @@ import type { CookieShape } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { addShapePiece, copyPieces, movePieces, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
+import { addShapePiece, copyPieces, movePieces, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
 import { designBounds, makePiecesEditable, piecesBounds } from '../state/design';
 import { boxesTouch, snapMove, type Box, type XY } from '../state/snap';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
@@ -101,6 +101,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const [view, setView] = useState<View | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
+  /** The pointer that owns the gesture in progress and the pieces it started on. */
+  const gesture = useRef<{ pointer: number; ids: string[] } | null>(null);
   /** Select pieces; the stamp itself becomes the selected object, so its properties are shown. */
   const choose = (ids: readonly string[], add: boolean) => {
     selectPieces(stamp, ids, add);
@@ -113,6 +115,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
   // Everything drawn: design pieces, or the stamp's outlines while it has no editable design yet.
   const all = useMemo<Box | null>(() => (d ? designBounds(d) : regionsBounds([...stamp.artwork.silhouette, ...stamp.artwork.detail])), [d, stamp.artwork]);
+  // What Fit shows: the outline and every piece, including pieces moved outside the outline.
+  const extent = useMemo<Box | null>(() => {
+    const p = d ? piecesBounds(d, d.entities.map((e) => e.id)) : null;
+    if (!all || !p) return all ?? p;
+    return { min: [Math.min(all.min[0], p.min[0]), Math.min(all.min[1], p.min[1])], max: [Math.max(all.max[0], p.max[0]), Math.max(all.max[1], p.max[1])] };
+  }, [d, all]);
   const pieces = useMemo(() => {
     if (!d) return [];
     // Large pieces first, so smaller pieces inside them are drawn (and clicked) on top.
@@ -130,11 +138,11 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   }, []);
 
   const fit = useCallback(() => {
-    if (!all || !size[0] || !size[1]) return;
+    if (!extent || !size[0] || !size[1]) return;
     const m = 1 - 2 * workspaceDefaults.fitMargin;
-    const w = Math.max(all.max[0] - all.min[0], 1), h = Math.max(all.max[1] - all.min[1], 1);
-    setView({ cx: (all.min[0] + all.max[0]) / 2, cy: (all.min[1] + all.max[1]) / 2, s: Math.min((size[0] * m) / w, (size[1] * m) / h) });
-  }, [all, size]);
+    const w = Math.max(extent.max[0] - extent.min[0], 1), h = Math.max(extent.max[1] - extent.min[1], 1);
+    setView({ cx: (extent.min[0] + extent.max[0]) / 2, cy: (extent.min[1] + extent.max[1]) / 2, s: Math.min((size[0] * m) / w, (size[1] * m) / h) });
+  }, [extent, size]);
 
   // Fit once the view has a size and something to show; afterwards the user's pan and zoom stay.
   useEffect(() => {
@@ -159,10 +167,18 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
   const pieceAt = (ev: React.PointerEvent): string | null => (ev.target as Element).getAttribute?.('data-piece');
 
+  /** Drop the gesture in progress without changing the document. */
+  const endGesture = () => {
+    gesture.current = null;
+    setDragBoth(null);
+  };
+
   const onPointerDown = (ev: React.PointerEvent) => {
-    if (!view) return;
+    // One gesture at a time: a second pointer never takes over a drag in progress.
+    if (!view || dragRef.current) return;
     svg.current!.focus();
     svg.current!.setPointerCapture(ev.pointerId);
+    gesture.current = { pointer: ev.pointerId, ids: picked };
     if (ev.button === 1 || ev.button === 2) return setDragBoth({ kind: 'pan', at: [ev.clientX, ev.clientY], view });
     if (ev.button !== 0) return;
     const at = toMm(ev);
@@ -184,6 +200,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const ids = already ? picked : livePieces(stamp, useWorkspace.getState().pieceSel);
     const box = piecesBounds(d, ids);
     if (!box) return;
+    gesture.current = { pointer: ev.pointerId, ids };
     setDragBoth({ kind: 'move', start: at, box, dx: 0, dy: 0, guideX: null, guideY: null, moved: false, pick: already ? { id, add } : null });
   };
 
@@ -192,7 +209,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const at = toMm(ev);
     useWorkspace.setState({ cursorMm: at });
     const g = dragRef.current;
-    if (!g) return;
+    if (!g || gesture.current?.pointer !== ev.pointerId) return;
     if (g.kind === 'pan') return setView({ ...g.view, cx: g.view.cx - (ev.clientX - g.at[0]) / g.view.s, cy: g.view.cy + (ev.clientY - g.at[1]) / g.view.s });
     if (g.kind === 'box') return setDragBoth({ ...g, b: at, moved: g.moved || Math.hypot(at[0] - g.a[0], at[1] - g.a[1]) * view.s > workspaceDefaults.dragStartPx });
     if (g.kind === 'rotate') {
@@ -205,7 +222,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const rawX = at[0] - g.start[0], rawY = at[1] - g.start[1];
     const moved = g.moved || Math.hypot(rawX, rawY) * view.s > workspaceDefaults.dragStartPx;
     if (!moved) return;
-    const ids = livePieces(stamp, useWorkspace.getState().pieceSel);
+    const ids = gesture.current.ids;
     const targets: Box[] = ev.altKey ? [] : [...(all ? [all] : []), ...pieces.filter((p) => p.box && !ids.includes(p.e.id) && !p.e.excluded).map((p) => p.box!)];
     const r = ev.altKey
       ? { dx: rawX, dy: rawY, guideX: null, guideY: null }
@@ -215,10 +232,13 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
   const onPointerUp = (ev: React.PointerEvent) => {
     const g = dragRef.current;
-    setDragBoth(null);
+    const own = gesture.current;
+    if (!g || !own || own.pointer !== ev.pointerId) return;
+    endGesture();
     if (svg.current?.hasPointerCapture(ev.pointerId)) svg.current.releasePointerCapture(ev.pointerId);
-    if (!g || g.kind === 'pan') return;
-    const ids = livePieces(stamp, useWorkspace.getState().pieceSel);
+    if (g.kind === 'pan') return;
+    // Move, resize and rotate act on the pieces the gesture started on, whatever is selected now.
+    const ids = g.kind === 'box' ? livePieces(stamp, useWorkspace.getState().pieceSel) : own.ids;
     if (g.kind === 'move') {
       if (g.moved) movePieces(stamp.id, ids, g.dx, g.dy);
       else if (g.pick) choose([g.pick.id], g.pick.add);
@@ -237,24 +257,22 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const onKeyDown = (ev: React.KeyboardEvent) => {
     const k = ev.key.toLowerCase();
     const ctrl = ev.ctrlKey || ev.metaKey;
-    // Undo, redo, save and open belong to the application.
-    if (ctrl && ['z', 'y', 's', 'o'].includes(k)) return;
-    const step = settings.snapMm * (ev.shiftKey ? 10 : 1);
+    // While a drag is in progress no command runs; Escape abandons the drag.
+    if (dragRef.current) {
+      if (k === 'escape') endGesture();
+      ev.stopPropagation();
+      ev.preventDefault();
+      return;
+    }
+    // Undo, redo, save, open, the view keys and help belong to the application.
+    if (ctrl ? ['z', 'y', 's', 'o'].includes(k) : ['1', '2', '3', '?'].includes(k)) return;
+    // Every other key stays in the artwork editor, with or without a selection: the 3D object
+    // shortcuts (Delete, arrows, H, S, D...) never reach the stamp from here.
+    ev.stopPropagation();
     let handled = true;
     if (k === 'f' || k === 'home') fit();
-    else if (!d) handled = false;
-    else if (ctrl && k === 'a') choose(d.entities.map((e) => e.id), false);
-    else if (ctrl && k === 'd') copyPieces(stamp.id, picked);
-    else if (k === 'escape') clearPieces();
-    else if (!picked.length) handled = false;
-    else if (k === 'delete' || k === 'backspace') removePieces(stamp.id, picked);
-    else if (k === 'arrowleft') movePieces(stamp.id, picked, -step, 0);
-    else if (k === 'arrowright') movePieces(stamp.id, picked, step, 0);
-    else if (k === 'arrowup') movePieces(stamp.id, picked, 0, step);
-    else if (k === 'arrowdown') movePieces(stamp.id, picked, 0, -step);
-    else handled = false;
-    // With pieces selected, keys act on them only: the 3D object shortcuts never fire from here.
-    if (handled || picked.length) ev.stopPropagation();
+    else if (d && ctrl && k === 'a') choose(d.entities.map((e) => e.id), false);
+    else handled = pieceKey(ev) || ['delete', 'backspace', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k) || (ctrl && (k === 'd' || k === 'g'));
     if (handled) ev.preventDefault();
   };
 
@@ -322,7 +340,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
 
   return (
-    <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => e.dataTransfer.types.includes(ART_SHAPE_MIME) && e.preventDefault()} onDrop={onDrop} onContextMenu={(e) => e.preventDefault()}>
+    <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => e.dataTransfer.types.includes(ART_SHAPE_MIME) && e.preventDefault()} onDrop={onDrop} onContextMenu={(e) => e.preventDefault()} onKeyDown={onKeyDown}>
       <svg
         ref={svg}
         className={`art-canvas${drag?.kind === 'pan' ? ' panning' : ''}`}
@@ -337,8 +355,9 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerCancel={endGesture}
+        onLostPointerCapture={() => dragRef.current && endGesture()}
         onPointerLeave={() => useWorkspace.setState({ cursorMm: null })}
-        onKeyDown={onKeyDown}
       >
         {v && (
           <g transform={`translate(${size[0] / 2} ${size[1] / 2}) scale(${v.s} ${-v.s}) translate(${-v.cx} ${-v.cy})`}>

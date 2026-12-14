@@ -3,6 +3,7 @@
  * size, rotation and raised height, all typed in millimetres. Position is the centre of the
  * selection in artwork coordinates; height is measured from the stamp's working face.
  */
+import { useState } from 'react';
 import { useApp } from '../state/app';
 import { movePieces, rotatePieces, scalePieces, setPiecesHeight } from '../state/artwork';
 import { piecesBounds } from '../state/design';
@@ -15,6 +16,8 @@ export function ArtworkSelection() {
   const sel = useWorkspace((s) => s.pieceSel);
   const d = stamp?.artwork.design;
   const ids = livePieces(stamp, sel);
+  const key = `${stamp?.id}:${ids.join(',')}`;
+  const [turn, setTurn] = useState({ key: '', deg: 0 });
   if (!stamp || !d || !ids.length) return null;
   const b = piecesBounds(d, ids);
   if (!b) return null;
@@ -34,9 +37,13 @@ export function ArtworkSelection() {
         <NumberField label="W" value={w} min={0.01} step={0.5} disabled={off || w <= 0} testId="piece-w" onCommit={(v) => void scalePieces(stamp.id, ids, v / w, [cx, cy])} />
         <NumberField label="H" value={h} min={0.01} step={0.5} disabled={off || h <= 0} testId="piece-h" onCommit={(v) => void scalePieces(stamp.id, ids, v / h, [cx, cy])} />
       </div>
-      <NumberField label="Rotate by" value={0} unit="deg" step={15} disabled={off} testId="piece-rotate" onCommit={(v) => void rotatePieces(stamp.id, ids, v)} />
+      <NumberField label="Rotate by" value={turn.key === key ? turn.deg : 0} unit="deg" step={15} disabled={off} testId="piece-rotate"
+        onCommit={(v) => {
+          // The field shows the total turned since these pieces were selected; only the difference is applied.
+          if (rotatePieces(stamp.id, ids, v - (turn.key === key ? turn.deg : 0))) setTurn({ key, deg: v });
+        }} />
       <NumberField label="Raised height" value={height} min={0.1} step={0.1} disabled={off} testId="piece-height" onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
-      <p className="hint">Width and height keep the proportions. Height is measured from the stamp's working face, not from the build plate.</p>
+      <p className="hint">Width and height keep the proportions. Rotate by counts from when the pieces were selected. Height is measured from the stamp's working face, not from the build plate.</p>
     </Section>
   );
 }

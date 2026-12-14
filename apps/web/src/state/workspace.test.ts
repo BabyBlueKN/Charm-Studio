@@ -40,6 +40,12 @@ describe('active stamp', () => {
     expect(activeStamp(s.project, [a.handleId!])).toBeNull();
     expect(activeStamp(s.project, [b.stampId])?.id).toBe(b.stampId);
     expect(activeStamp(s.project, [a.cutterId!])?.id).toBe(a.stampId);
+    // A directly selected stamp wins over another set's cutter, whatever the order.
+    expect(activeStamp(s.project, [a.cutterId!, b.stampId])?.id).toBe(b.stampId);
+    // Two stamps, or cutters of two stamps: ambiguous, so nothing is chosen.
+    expect(activeStamp(s.project, [a.stampId, b.stampId])).toBeNull();
+    expect(activeStamp(s.project, [a.cutterId!, b.cutterId!])).toBeNull();
+    expect(activeStamp(s.project, [a.stampId, a.cutterId!])?.id).toBe(a.stampId);
   });
 });
 

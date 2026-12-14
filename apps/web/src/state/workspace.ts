@@ -27,6 +27,8 @@ export interface WorkspaceState extends WorkspacePrefs {
   pieceSel: { stampId: NodeId | null; ids: string[] };
   /** Cursor position in the 2D view, artwork millimetres; null outside it. */
   cursorMm: [number, number] | null;
+  /** Where object-editing keys go: the artwork editor (last used) or the 3D objects. */
+  keysTo: 'art' | 'app';
 }
 
 export const WORKSPACE_STORAGE_KEY = 'charm-studio:workspace';
@@ -63,7 +65,7 @@ function stored(): WorkspacePrefs {
   }
 }
 
-export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null }));
+export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null, keysTo: 'app' }));
 
 /** Change view preferences and remember them. */
 export function setPrefs(patch: Partial<WorkspacePrefs>): void {
@@ -87,18 +89,26 @@ export function resolveTheme(choice: ThemeChoice, systemDark: boolean): 'light' 
 }
 
 /**
- * The stamp the 2D artwork view edits: the selected stamp, the stamp of a selected cutter, or the
- * only stamp in the project. null when that cannot be decided reliably (the user then selects one).
+ * The stamp the 2D artwork view edits: the one selected stamp, else the one stamp the selected
+ * cutters belong to, else the only stamp in the project. null when that is ambiguous (two stamps
+ * selected, cutters of different stamps): the user then selects one, nothing is edited by guess.
  */
 export function activeStamp(project: Project, selection: readonly NodeId[]): StampNode | null {
-  for (const id of selection) {
+  const stampOf = (id: NodeId | null | undefined): StampNode | null => {
+    const n = id ? project.nodes[id] : undefined;
+    return n?.kind === 'stamp' ? n : null;
+  };
+  const one = (found: (StampNode | null)[]): StampNode | null | undefined => {
+    const ids = [...new Set(found.filter((n): n is StampNode => !!n).map((n) => n.id))];
+    return ids.length === 0 ? undefined : ids.length === 1 ? stampOf(ids[0]) : null;
+  };
+  const direct = one(selection.map((id) => stampOf(id)));
+  if (direct !== undefined) return direct;
+  const viaCutter = one(selection.map((id) => {
     const n = project.nodes[id];
-    if (n?.kind === 'stamp') return n;
-    if (n?.kind === 'cutter' && n.stampId) {
-      const s = project.nodes[n.stampId];
-      if (s?.kind === 'stamp') return s;
-    }
-  }
+    return n?.kind === 'cutter' ? stampOf(n.stampId) : null;
+  }));
+  if (viaCutter !== undefined) return viaCutter;
   const stamps = Object.values(project.nodes).filter((n): n is StampNode => n.kind === 'stamp');
   return stamps.length === 1 ? stamps[0]! : null;
 }

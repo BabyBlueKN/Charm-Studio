@@ -97,10 +97,10 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 
 | ID | P | Item | Status |
 |---|---|---|---|
-| W-01 | P0 | Tokens, light/dark theme, compact shell, docked rail, resizable/hideable panels, status bar mode + cursor | **Built** (`artwork.spec.ts` "shell", `workspace.test.ts`) |
-| W-02 | P0 | 2D artwork view: pan/zoom, grid, select (click, Shift, box), drag move, corner resize, rotate handle, nudge, delete, duplicate, make solid, leave out, per-piece height, numeric X/Y/W/H | **Built** (`artwork.spec.ts` 2D tests) |
+| W-01 | P0 | Tokens, light/dark theme, compact shell, docked rail, resizable/hideable panels, status bar mode + cursor | **Built** (`artwork.spec.ts` "shell", `workspace.test.ts`). Not covered by a test: dragging the panel and split dividers, the cursor readout |
+| W-02 | P0 | 2D artwork view: pan/zoom, grid, select (click, Shift, box), drag move, corner resize, rotate handle, nudge, delete, duplicate, make solid, leave out, per-piece height, numeric X/Y/W/H | **Built** (`artwork.spec.ts` 2D tests, including handles, Shift-click, nudge, numeric H, fit, wheel zoom, pan and keyboard isolation). Not covered by a test: leave out / build again from the floating bar, snapping guides in the browser (unit-tested in `snap.test.ts`) |
 | W-03 | P0 | Shared piece selection in the store; split view; one coordinate mapping | **Built**; the panel list (`DesignPieces`) still has its own selection until the peer branch merges |
-| W-04 | P0 | Artwork shapes palette; drop in 2D and face-aware drop in 3D | **Built** for shapes. Text and pictures: Planned (panel buttons exist on the peer branch) |
+| W-04 | P0 | Artwork shapes palette; drop in 2D and face-aware drop in 3D | **Built** for shapes (the tests deliver the drop event; starting the drag from the palette by mouse is not automated). Text and pictures: Planned (panel buttons exist on the peer branch) |
 | W-05 | P0 | Merge the piece-editor branch (map, add text/picture, cow-face scenario), move its selection to the store, remove the duplicate map | Planned, next |
 | W-06 | P1 | 3D: highlight selected pieces, hover highlight of the artwork base and ghost while dragging | Planned |
 | W-07 | P1 | Placement mode switch (auto / selected face / workplane / free / offset) for all drops | Planned |
@@ -119,6 +119,11 @@ Dependencies: W-05 before W-04 text/pictures, W-09 and W-10. Performance work (s
 - Tested: typed X 3.25, Y 7.01, W 6.5 land within 1e-9 mm in the design; an Alt-drag moves by pointer distance ÷ zoom within 1e-6 mm; a 5 mm piece makes the exact solid backing + 5 mm within 0.01 mm; 3D pick → 2D lies inside the 2D piece within 0.05 mm (limit of the display mesh used for picking; the drop then uses exact arithmetic).
 - Digital accuracy only. Export tolerances and FDM fit are covered by CX-07 and the P1 gates, which this work does not change.
 
+### Measured (2026-12-14, owner's goat, 5 pieces, Chrome, one run)
+
+- 2D drag: median 16.7 ms per frame, worst 16.9 ms (61 frames): the display rate, no dropped frames.
+- Exact stamp after one piece move: 11.82 s. This is the existing stamp rebuild (COOKIE_PRODUCTION_PLAN 2b target 5 s), not new cost; it is why the 3D side of the split view lags. Benchmark: `PERF=1 npx playwright test artwork.perf`.
+
 ## 7. Decisions
 
 - [L] Keep engine, framework and document; build views over the schema 14 design. Alternative rejected: a separate 2D document synced to 3D (two sources of truth).
@@ -127,6 +132,9 @@ Dependencies: W-05 before W-04 text/pictures, W-09 and W-10. Performance work (s
 - [L] The 3D viewport is never unmounted for a view switch.
 - [L] View preferences are browser state, not project state (no schema change in this increment).
 - [L] Dev servers read `CHARM_DEV_PORT` (or a tool-assigned `PORT`): closes CX-05 for the dev server and Playwright; preview port unchanged.
+- [L] Keyboard ownership (WS-01 review): the surface pressed last owns the object keys. After work in the 2D view, Delete, arrows, H, S, D, Ctrl+D and Ctrl+G never act on 3D objects (also after Escape, or with focus on a toolbar button) until the 3D view or the left panel is pressed. No command runs during a drag; Escape abandons it.
+- [L] `activeStamp` never guesses: a directly selected stamp wins over a cutter's stamp; two candidate stamps mean none.
+- [L] The sketch editor keeps its light drawing surface in the dark theme until W-11 restyles it.
 - [P] Fold the import dialog canvas, sketch SVG and artwork view onto one 2D canvas component (pan/zoom/pick/snap) in W-08/W-09.
 
 ## 8. Known limitations (this increment)
@@ -134,6 +142,8 @@ Dependencies: W-05 before W-04 text/pictures, W-09 and W-10. Performance work (s
 - A piece dragged outside the cookie outline enlarges the stamp backing (existing "backing follows the design" rule); no boundary warning yet.
 - The 3D view updates after the kernel rebuild (seconds on detailed artwork), not during the drag.
 - Selected pieces are not highlighted in 3D.
+- "Rotate by" shows the total turned since the pieces were selected; it does not follow undo.
+- A gesture is not cancelled when the document changes underneath it by other means than the keyboard (none exist today).
 - Non-uniform resize, mirror and align/distribute for pieces are not built; resize keeps proportions.
 - Stamps without a design show their artwork read-only with "Edit pieces separately".
 - The in-flight peer work (panel map, add text/picture) is not in this branch; its helpers in `state/design.ts` were taken as a baseline and that branch's version wins at merge.

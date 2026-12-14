@@ -1,5 +1,16 @@
 # Test results
 
+## 2026-12-14 · Workspace redesign, first increment (W-01 to W-04) after the WS-01 review
+
+Branch `claude/workspace-redesign`, Windows, Node as installed, Google Chrome, dev server on its own port (`CHARM_DEV_PORT`). Measured by the lead on the revised code.
+
+- Typecheck, lint (0 errors) and production build (1.76 s) passed. Vitest 548 of 548 in 57 files (92 s).
+- Full Playwright suite in Chrome: 59 passed, 5 skipped (assistant ×2 and the three `PERF=1` benchmarks), 6.5 min. Accessibility test: no WCAG A/AA violations.
+- `artwork.spec.ts` (5 tests): typed X 3.25, Y 7.01, W 6.5 land within 1e-9 mm; an Alt-drag moves by pointer distance ÷ zoom within 1e-6 mm; one piece at 5 mm makes the exact solid backing + 5 mm (0.01 mm); a corner resize of 1.5× leaves the opposite corner within 1e-9 mm and is one undo step; a Shift-rotate of two pieces lands on the expected quarter turn within 1e-6 mm; "Rotate by" stepped twice gives 30°; a shape dropped on raised artwork in 3D lands on the base within 1e-4 mm of the picked point and the stamp stays backing + 3 mm; Escape then Delete and arrows leave the stamp in place; Ctrl+A during a drag moves only the dragged piece; wheel zoom keeps the point under the cursor (1e-6 mm).
+- Benchmark `PERF=1 npx playwright test artwork.perf` on the owner's goat (5 pieces): 2D drag frames median 16.7 ms, worst 16.9 ms over 61 frames (display rate); the exact stamp follows one move in 11.82 s. One run, one machine.
+- Independent review: Codex WS-01 (static, read-only) returned REVISE with 12 findings on the first commit; fixes and tests are in the second commit. The revision itself has not been re-reviewed.
+- **Not verified:** the jumpsuit acceptance scenario in the new views; Edge, Firefox and WebKit; divider dragging, cursor readout, leave-out from the floating bar and a real mouse drag from the palette (no automated test); export and slicer behaviour are unchanged and were not re-measured beyond the existing suite.
+
 ## 2026-12-14 — LEAD-01 handover baseline
 
 Codex self-check in a clean Windows worktree of main 7cb53b3, Node 26.15.0. Documentation changes only. No independent acceptance yet.

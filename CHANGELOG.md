@@ -11,6 +11,8 @@ Owner directive (workspace redesign). Audit, architecture and roadmap: `docs/man
 - **Shell and themes**: design tokens with light and dark themes (the 3D background and build plate follow), docked tool rail, 44 px top bar, one-line create rows, resizable and hideable side panels, all remembered in the browser. No change to project files or manufacturing values.
 - **Dev ports (CX-05)**: the dev server and browser tests read `CHARM_DEV_PORT`, so two worktrees can test at once.
 
+Revision after the independent Codex review (WS-01, 12 findings, all addressed or recorded): the artwork editor owns the keyboard after it is used, so Delete or an arrow key can no longer remove or move the whole stamp (also after Escape or a toolbar click); a drag keeps the pieces it started on and ignores commands, a second pointer and cancelled pointers; the edited stamp is never guessed when two could be meant; "Rotate by" steps correctly; Fit shows pieces outside the outline; the sketch editor stays readable in the dark theme; Playwright and Vite resolve the dev port identically. New benchmark `e2e/artwork.perf.spec.ts` (`PERF=1`).
+
 Not in this increment: text and picture drops, path and node editing, 3D highlight of selected pieces, ghost preview while dragging over 3D, restyling of older dialogs for the dark theme (see the roadmap W-05 to W-12).
 
 ## 2026-12-14 — Jumpsuit fixture for Node; piece tests use the owner's goat
