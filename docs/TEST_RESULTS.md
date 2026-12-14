@@ -1,5 +1,9 @@
 # Test results
 
+## Duplicate names
+
+Local Vitest passed 17 document tests. The new regression starts at 120 characters, duplicates the newest copy 24 times and adds a sibling. All 26 names remain distinct and the serialized document reopens unchanged.
+
 ## 2026-12-14 · V7 WedgeLock handle
 
 **Application.**
