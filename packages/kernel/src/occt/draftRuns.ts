@@ -64,6 +64,23 @@ export function draftRuns(o: RunInput): DraftRun[] {
   });
   for (const r of o.others) for (const ring of [r.outer, ...r.holes])
     ring.forEach((a,i) => edges.push({a,b:ring[(i+1)%ring.length]!,face:-1}));
+  // Index short edges by every occupied cell. Keep long edges separately
+  // to bound memory even for extreme imported coordinates.
+  const buckets = new Map<string, Edge[]>(), long: Edge[] = [];
+  const cells = ({a,b}: Edge, pad: number, visit: (key: string) => void) => {
+    const x0 = Math.floor(Math.min(a[0]!,b[0]!)/GAP_SEARCH_MM)-pad;
+    const x1 = Math.floor(Math.max(a[0]!,b[0]!)/GAP_SEARCH_MM)+pad;
+    const y0 = Math.floor(Math.min(a[1]!,b[1]!)/GAP_SEARCH_MM)-pad;
+    const y1 = Math.floor(Math.max(a[1]!,b[1]!)/GAP_SEARCH_MM)+pad;
+    if ((x1-x0+1)*(y1-y0+1) > 64) return false;
+    for (let x=x0;x<=x1;x++) for (let y=y0;y<=y1;y++) visit(x+','+y);
+    return true;
+  };
+  for (const e of edges) if (!cells(e,0,key => {
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(e);
+    else buckets.set(key,[e]);
+  })) long.push(e);
   const distance = (p: Point, {a,b}: Edge) => {
     const x = p[0]!-a[0]!, y = p[1]!-a[1]!;
     const u = b[0]!-a[0]!, v = b[1]!-a[1]!, l = u*u+v*v;
@@ -75,7 +92,11 @@ export function draftRuns(o: RunInput): DraftRun[] {
     const left = Math.min(a[0]!,b[0]!)-GAP_SEARCH_MM, right = Math.max(a[0]!,b[0]!)+GAP_SEARCH_MM;
     const bottom = Math.min(a[1]!,b[1]!)-GAP_SEARCH_MM, topY = Math.max(a[1]!,b[1]!)+GAP_SEARCH_MM;
     let best = Infinity;
-    for (const other of edges) {
+    const candidates = new Set(long);
+    const indexed = cells(edge,1,key => {
+      for (const e of buckets.get(key) ?? []) candidates.add(e);
+    });
+    for (const other of indexed ? candidates : edges) {
       if (other.face >= 0 && other.face >= from-NEIGHBOURS && other.face <= to+NEIGHBOURS) continue;
       const {a:p,b:q} = other;
       if (Math.max(p[0]!,q[0]!) < left || Math.min(p[0]!,q[0]!) > right ||

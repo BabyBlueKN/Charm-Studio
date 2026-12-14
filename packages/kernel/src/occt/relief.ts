@@ -62,9 +62,10 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       const options = { wallAngle: wallDraft, fanTolMm: reliefTargets.fanToleranceMm, gapMarginMm: reliefTargets.rootGapMm };
       let d = draftRegion(region, levels, null, options);
       if (d.draftScale < 1 && region.holes.length) {
-        const outside = draftRegion({ outer: region.outer, holes: [] }, levels, null, options);
         const counters = region.holes.map(h => convexCounter(h,t.heightMm,levels[levels.length-1]!.s));
-        if (outside.draftScale === 1 && counters.every(c => c !== null)) {
+        const outside = counters.every(c => c !== null)
+          ? draftRegion({ outer: region.outer, holes: [] }, levels, null, options) : null;
+        if (outside?.draftScale === 1 && counters.every(c => c !== null)) {
           d = { ...outside, top: region, base: { outer: outside.base.outer, holes: counters.map(c => c.base) },
             walls: outside.walls.concat(counters.flatMap(c => c.walls)) };
         }
@@ -82,6 +83,9 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         }
       }
       const angles = d.walls.map(wallDraft);
+      // No permissible diagonal means a design conflict, even in review.
+      if (!pocket && angles.some(a => a > t.draftDeg + 1e-7))
+        return fail('A corner exceeds nominal draft. Review its outline.', e.id);
       const reduced = d.clampedFraction > 0 || d.draftScale < 1;
       if ((reduced && req.reviewLocalDraft !== true) || angles.some(a => !(a > 0 && a < 90)) || !validateRegions([d.base]).valid) {
         const issue = fail('Draft conflicts with the approved outline.', e.id);
@@ -202,9 +206,9 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
           try {
             if (!check.IsValid()) return fail('Invalid cutter solid.');
           } finally { check.delete(); }
-          const m = body.mesh();
+          const m = polyMesh(c.solids[0]!.faces);
           cutter = { bore: c.inner[0]!.outer, mesh: {
-            positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles),
+            positions: m.positions, indices: m.indices,
           } };
         } finally { body.delete(); }
       } else return fail('Unknown cutter mode.');

@@ -1,5 +1,9 @@
 # Changelog
 
+## Local draft and review performance
+
+Use the positive corner diagonal within nominal draft and stop on unresolved raised over-draft. Bound the gap search spatially, skip redundant outer drafts and reuse the planar cutter faces for display after OCCT validation.
+
 ## Editable relief text
 
 Schema 16 stores optional TextSpec and placement for whole text runs. Older outlines retain their geometry.

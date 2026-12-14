@@ -551,9 +551,17 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
       const primary = [[f[0]!, f[1]!, f[2]!], [f[0]!, f[2]!, f[3]!]];
       if (!opts.wallAngle) return primary;
       // A twisted strip has two possible diagonals. Prefer the one with the
-      // larger minimum signed draft, leaving crown and root unchanged.
+      // largest positive minimum subject to the nominal upper bound.
+      // Both choices preserve the exact crown and root.
       const alternate = [[f[0]!, f[1]!, f[3]!], [f[1]!, f[2]!, f[3]!]];
-      return Math.min(...alternate.map(opts.wallAngle)) > Math.min(...primary.map(opts.wallAngle)) ? alternate : primary;
+      const limit = Math.atan2(sMax,H)*180/Math.PI + 1e-7;
+      const score = (pair: Facet[]) => {
+        const angles = pair.map(opts.wallAngle!);
+        const low = Math.min(...angles), high = Math.max(...angles);
+        if (low <= 0) return -Infinity;
+        return high <= limit ? low : limit-high;
+      };
+      return score(alternate) > score(primary) ? alternate : primary;
     })
     .filter((f) => f.length >= 3 && facetArea(f) > 1e-12);
   const clean = cleanWalls(walls.slice(0,outerEnd));
