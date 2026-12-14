@@ -1086,3 +1086,10 @@ New e2e "a hollow button is filled solid in one undoable step" (hole count 1 →
 - Goat import (Chrome): trace 8.2 s, 5 regions, Add enabled. Pieces e2e on the goat: pass in 1.5 min (each edit rebuilds the set); fill-holes e2e pass.
 - CX-09 centrelines on the 25 jumpsuit regions (Node, maxWidth 1.5 mm): 22 converted within 0.05 mm; region 23 (inner line art, 10 holes) falls back at 0.1128 mm after 16.65 s; outline converts in 4.69 s; total 22.5 s. Returned as CX-09 revision 1.
 
+## 2026-12-14 — CX-10 nested counters (Codex self-test, Claude review pending)
+
+Windows, Node v26.15.0, Vitest 5.1.2, base 125012a. Ran the jumpsuit test alone with the decoded PNG at 59.1107 mm, minimum width 0.5 mm, minimum gap 0.6 mm, default step and zero extra outline. Single-run timings cover thicken only.
+
+- Before (4,366 ms), 25 regions and 24 holes entered pocket cleanup. The 1,125.06 mm² body counter covered most of its 1,673.80 mm² parent. Both matched the smaller original counter by majority overlap. Filling the smaller remainder left 6 regions and 12 holes. The final thicken-holes check rejected the result and restored the drawing. Two nested square rings reproduced the same error.
+- After (9,153 ms), all 25 regions reached the result with valid geometry, 24 individually matched holes, 280.86 mm² added, 0.00001307 mm² original minus result and no error issues. All 31 remaining thin parts matched an independent call to thinParts and triggered thicken-conflict. The slower path processes all enclosed details. Both regressions passed.
+- npm run typecheck and npm run lint passed. npm test passed 531/531 in 54 files (107.90 s), including unchanged teddy tests. e2e NOT RUN, lead to run. Chrome Add button verification pending.

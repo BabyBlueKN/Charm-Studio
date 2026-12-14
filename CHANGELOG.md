@@ -3,6 +3,9 @@
 ## 2026-12-14 — Jumpsuit fixture for Node; piece tests use the owner's goat
 
 Added `fixtures/artwork/jumpsuit-decoded.png`, a lossless PNG of the owner's jumpsuit as Chrome decodes it, so Node tests trace the same pixels as the app. It reproduces the import blocker on the jumpsuit (thickening closes holes, Add disabled; CX-10). The artwork-pieces browser test now uses the owner's goat instead of the teddy.
+## 2026-12-14 — Preserve nested holes during automatic thickening (CX-10)
+
+Fixed a pocket detection error that filled the jumpsuit body and its enclosed details, blocking cookie set import. Thickening now distinguishes a large inner hole from the surrounding hole even when their areas overlap by more than half.
 
 ## 2026-12-14 — Fill a hollow piece; piece rows fit the panel
 

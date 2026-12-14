@@ -322,13 +322,17 @@ function extraHoles(r: Region[], a: Region[]): Region[] {
       const hr = asRegion(h);
       const area = Math.abs(ringArea(h));
       const hb = regionBounds(hr);
-      // The owner is the smallest original hole that holds most of it: an island inside a counter
+      // The owner is the smallest original hole that contains its bounds and holds most of it: an island inside a counter
       // has holes of its own, which also lie inside the surrounding counter.
       let owner = -1;
       let ownerArea = Infinity;
       for (let i = 0; i < orig.length; i++) {
         const b = ob[i]!;
-        if (b.min[0] > hb.max[0] || b.max[0] < hb.min[0] || b.min[1] > hb.max[1] || b.max[1] < hb.min[1]) continue;
+        // Growth can only shrink a counter. A large nested counter may cover most of
+        // its parent, so majority overlap alone can assign both to the child.
+        // Allow for rounding when the original trace first enters the clipping grid.
+        if (b.min[0] > hb.min[0] + SEAM || b.min[1] > hb.min[1] + SEAM ||
+            b.max[0] < hb.max[0] - SEAM || b.max[1] < hb.max[1] - SEAM) continue;
         const oa = Math.abs(ringArea(orig[i]!.outer));
         if (oa < ownerArea && totalArea(intersection([hr], [orig[i]!])) > 0.5 * area) {
           owner = i;
