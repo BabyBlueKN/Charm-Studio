@@ -4,6 +4,7 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 
 ## Roles and process
 
+- **2026-12-14 [O]** PR #9's relief model is the unified editor foundation (owner: "Yes, use PR #9"). **[L]** Ported as the schema 14 per-stamp design; production solids come from main's exact builder with per-piece heights, not from PR #9's review-only preview engine.
 - **2026-12-14 [O]** Cookie cutter production readiness is the primary focus (text, image, shape modes into one editable model; per-object heights; partial path deletion; standards-aware AI on the same commands; measured accuracy and performance). Plan and audit: [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md).
 - **2026-12-14 [O]** Charm Studio is for the owner's personal use only; no commercialisation. Source: owner, Layerling study discussion.
 - **2026-12-14 [O]** Claude is project lead (planning, architecture, standards, prioritization, delegation, review, releases, memory). Codex implements assigned or owner-authorized tasks and returns a structured completion report. Owner keeps final authority on vision, major architecture, standards, distribution, destructive actions. Source: AGENTS.md, CLAUDE.md, LEAD-01.
