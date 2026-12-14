@@ -33,3 +33,53 @@ At audit the original PR #15 checkout had untracked local Claude files and Edge 
 - Evidence — local build, lint, typecheck, 474 tests, seven browser checks, 70 local link targets and read-only CLI probe passed. See TEST_RESULTS.md for scope.
 - Risks and limitations — older branches may restore conflicting instructions or defaults. Main CI, independent review, Claude invocation and manufacturing gates remain open. No acceptance inferred.
 - Git — review the LEAD-01 commit on codex/leadership-handover against 7cb53b3. Record the reviewed SHA above.
+
+## Codex assignments • 14 December 2026 • issued by Claude at the owner's request
+
+Base for every assignment: main `7cb53b3`. Reviewer: Claude. Codex confirms the ID, baseline and reserved paths in its first commit or report, works in a separate clean worktree with one branch per ID, and returns the completion report template above under the same ID. Work in priority order; CX-02 and CX-03 may run in parallel with CX-01 because their paths do not overlap. LEAD-01 acknowledgement is still pending and does not block these tasks. **No printing, merging to main, or standard changes under any of these IDs.**
+
+### CX-01 • P0 • Ready • restore green CI on main
+
+- Requirement — AGENTS.md rule 13 (checks pass before merge); [CI run 49214816706](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49214816706).
+- Objective and context — main CI has failed since `80a72ed`: `apps/web/e2e/import.spec.ts:122` (PNG area edits) times out after 60 s because `open()` at line 38 never sees `import-summary`. Run 49203509889 on `4e5caf5` passed the same test, and `80a72ed`/`7cb53b3` changed only reference and coupon files, no app code. Treat this as a probable timing or environment fault until shown otherwise.
+- Owner Codex · reviewer Claude · base `7cb53b3` · branch `codex/cx-01-import-ci` · reserved paths `apps/web/e2e/import.spec.ts`, `apps/web/src/ui/ImportArtwork.tsx`, `apps/web/playwright*.config.*`, `.github/workflows/`.
+- Scope — reproduce on Linux Chromium/Edge as CI does (repeat the test at least 10 times with `--repeat-each`). Find the root cause: PNG tracing time on the runner, a stale summary state when the second import in a worker reuses the page, or test order. Fix the cause. Do not just raise the timeout unless measurements show the work legitimately exceeds it, and then record the measured time. Exclusions: PR #2's agent-handoff docs; take only its `ImportArtwork.tsx` / `import.spec.ts` changes if they are the fix, and say so.
+- Standards — AGENTS.md hard rules 3, 4, 11; docs/TEST_PLAN.md.
+- Dependencies — check PR #2 (`codex/onboarding-stability`, conflicting) first so the fix is not duplicated.
+- Acceptance — the test passes 10/10 repeats locally and CI is green on the branch; no other e2e test regresses; root cause stated with evidence.
+- Validation — `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:e2e`, then the repeated import spec.
+- Deliverables — fix and regression coverage, CHANGELOG.md entry, TEST_RESULTS.md entry with the repeat counts, draft PR to main.
+
+### CX-02 • P1 • Ready • slice the V7 coupon set (no printing)
+
+- Requirement — [V7 supplement, Review before printing](../../reference/charm-cookie-cutter/V7/STANDARD.md) and [P1 release gates](../../reference/charm-cookie-cutter/R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md).
+- Objective and context — the coupon check is the open V7 release gate. Only the owner's Windows machine has Bambu Studio 02.09.02.65, so this task needs Codex there. The [coupon README](../research/v7/coupons/README.md) assigns the three receivers to X2D PLA and the handle to A1 PETG, while the supplement says "one plate". Those are two printers, so they are two jobs.
+- Owner Codex · reviewer Claude · base `7cb53b3` · branch `codex/cx-02-v7-coupon-slice` · reserved paths `docs/research/v7/coupons/`, `docs/TEST_RESULTS.md` (append only), `tools/validate/out/` (local, untracked).
+- Scope — build two native Bambu Studio projects from the committed STEP/STL files: (a) the three receivers on one X2D PLA plate with the R23.5 stamp schedule, 100 % infill, no supports, mouth down; (b) the handle upright on its lugs, A1 PETG, 0.20 first layer then 0.16, 100 % infill, no supports. Use the installed native printer, process and filament presets, and record every overridden value. Slice both with the Bambu Studio CLI and run the repository validator and round-trip checks. Check that the lug top (0.68) and rib top (1.00) land on layer boundaries in the sliced G-code. Exclusions: sending anything to a printer, editing V7 geometry or `v7-wedge.json`, and editing the supplement text (propose the "one plate" wording fix in the report for Claude and the owner).
+- Standards — CURRENT_STANDARD.md, V7/STANDARD.md, R23.5 §4–5, P1 gates. AGENTS.md rule 8: report PASS, FAIL or NOT RUN for each gate.
+- Constraints — do not commit Bambu presets or G-code if redistribution is unresolved (RELEASE_CHECKLIST); commit only hashes, settings tables and validator output summaries.
+- Acceptance — both jobs slice without errors or warnings that the report leaves unexplained; layer-boundary check stated with measured Z values; print time and filament use reported; P1 gate table filled in honestly.
+- Deliverables — a results section in `docs/research/v7/coupons/README.md` and TEST_RESULTS.md, the proposed wording fix, and a draft PR. The owner, not Codex, decides whether to print.
+
+### CX-03 • P2 • Ready • finish unsaved-work protection (PR #6)
+
+- Requirement — PR #5 / [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) on `codex/project-recovery` (draft, mergeable).
+- Objective — bring PR #6 to review-ready against current main.
+- Owner Codex · reviewer Claude · base `7cb53b3` · branch `codex/project-recovery` (existing; merge main in, do not rebase published history) · reserved paths `packages/persistence/`, `apps/web/src/state/`, the recovery and open-file UI it already touches, and their tests.
+- Scope — merge main, then add or confirm tests for: cancel on the Open prompt keeps the current project; an invalid file leaves the project and autosave untouched; reload with unsaved edits offers recovery; stale autosave timestamps clear after save; a schema-13 V7 project survives the recovery round trip. Exclusions: new persistence features.
+- Acceptance — every case above has an automated test with a non-default project, all checks pass, and the PR is marked ready with the completion report in its body.
+- Validation — typecheck, lint, unit, e2e.
+
+### CX-04 • P3 • Ready after CX-01 • rebase PR #13 studio sizing onto main
+
+- Requirement — [PR #13](https://github.com/BabyBlueKN/Charm-Studio/pull/13) on `codex/studio-sizing-and-copy-names` (draft, conflicting).
+- Objective — resolve conflicts with main by merging (no force-push), so V7, schema 13 and the balance-point backing growth win wherever they overlap with fitted-contour sizing.
+- Owner Codex · reviewer Claude · base `7cb53b3` · branch existing · reserved paths those PR #13 already touches. Wait for CX-01 if `ImportArtwork.tsx` is among them.
+- Scope — reconcile the fitted dimensions display and the duplicate-name save limit; retest stale previews and save/reopen round trips with a V7 set, a V6.1 saved project and a text set. Exclusions: changing handle placement or backing-growth rules.
+- Acceptance — no conflict markers; all checks pass; the inspector shows fitted dimensions that match the kernel's measured bounds in a test; PR marked ready with completion report.
+
+### Held, not assigned
+
+- **PR #9 multilevel relief** — needs an owner decision on its schema (16 vs main's 13) and handle revision (V6.1 vs V7) before engineering. Claude will write the options.
+- **PR #15 CAD MCP** — after CX-01 to CX-04; lower priority than CI and data safety.
+- **Physical prints, DuoLock integration and full benchmarks** — wait for CX-02 results and owner print approval.
