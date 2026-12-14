@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Artwork import race (CX-01)
+
+Choosing a file before the contour worker client existed silently dropped the selection, so the import summary never appeared in intermittent CI failures at `import.spec.ts:122` and `:79`. Each selection now creates and owns its worker, which is terminated when the file is replaced or the dialog closes, and superseded results are ignored. A regression test replaces an in-flight PNG with an SVG and verifies that the PNG worker terminates and the SVG imports successfully.
+
 ## 2026-12-14 — V7 coupon print instructions (CX-02)
 
 - The V7 supplement's coupon check now says to print the coupon set as two jobs: the PETG handle upright on the A1, and the three PLA receivers together on one X2D plate. The old wording put all four on one plate, which two printers and two materials can't share. Wording only: no geometry, default, schedule or program behavior changes (owner approval, 14 December 2026).
