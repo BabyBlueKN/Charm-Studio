@@ -65,11 +65,17 @@ docs/                 specification, architecture, requirements, test results
 
 Contributors and AI agents: read `AGENTS.md` first.
 
-## Licences
-OpenCASCADE (via replicad-opencascadejs) is LGPL-2.1 with exception; see `THIRD_PARTY_LICENSES` and
-`docs/FONT_LICENSES.md`. The bundled Bambu Studio preset files are AGPL-3.0 data; whether distributing
-them needs AGPL treatment is an open question for the owner (`THIRD_PARTY_LICENSES`). No part made with
-this app is food-safe by virtue of its geometry.
+## Licence
+Charm Studio is free software under the GNU Affero General Public License, version 3 only
+(`AGPL-3.0-only`); see [LICENSE](LICENSE). Copyright (C) 2026 the Charm Studio contributors.
+If you run a modified version for other people over a network, AGPL section 13 requires offering them
+its source.
+
+Third-party components keep their own licences, all compatible with AGPL-3.0: OpenCASCADE (via
+replicad-opencascadejs) is LGPL-2.1 with exception, the bundled Bambu Studio preset files are AGPL-3.0
+data, and the rest are MIT, ISC, Apache-2.0 or BSL-1.0. Fonts are separate files under their own
+licences. See `THIRD_PARTY_LICENSES` and `docs/FONT_LICENSES.md`. No part made with this app is
+food-safe by virtue of its geometry.
 
 ## R23.3 coupons
 

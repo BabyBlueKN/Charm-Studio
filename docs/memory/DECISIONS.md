@@ -4,9 +4,9 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 
 ## Roles and process
 
-- **2026-12-14 [O]** PR #9's relief model is the unified editor foundation (owner: "Yes, use PR #9"). **[L]** Ported as the schema 14 per-stamp design; production solids come from main's exact builder with per-piece heights, not from PR #9's review-only preview engine.
 - **2026-12-14 [O]** Cookie cutter production readiness is the primary focus (text, image, shape modes into one editable model; per-object heights; partial path deletion; standards-aware AI on the same commands; measured accuracy and performance). Plan and audit: [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md).
 - **2026-12-14 [O]** Charm Studio is for the owner's personal use only; no commercialisation. Source: owner, Layerling study discussion.
+- **2026-12-14 [O]** Charm Studio is licensed **AGPL-3.0-only** (`LICENSE`, package metadata, README). Settles the bundled Bambu preset question and allows attributed reuse of AGPL code such as Layerling (keep upstream notices, mark changes, record origin in `THIRD_PARTY_LICENSES`). Why: public repo, personal use, compatible with every current dependency.
 - **2026-12-14 [O]** Claude is project lead (planning, architecture, standards, prioritization, delegation, review, releases, memory). Codex implements assigned or owner-authorized tasks and returns a structured completion report. Owner keeps final authority on vision, major architecture, standards, distribution, destructive actions. Source: AGENTS.md, CLAUDE.md, LEAD-01.
 - **2026-12-14 [O]** Team routine (TEAM-01, `bf9a326`): hub and spoke through Claude, two Codex accounts, one task = one worktree = one branch, Codex cannot write `.git` (Claude commits/pushes), per-worktree dev ports, machine locks for preview 4173 and Bambu CLI, only Claude edits TASK_QUEUE, Claude's process changes get a Codex read-only cross-review. Source: AGENT_COLLABORATION §Team routine.
 - **2026-12-14 [L]** Repository memory lives in `docs/memory/`; native Claude memory holds only machine-specific and private facts. Codex completion reports add a "Recommended memory updates" line.
@@ -37,8 +37,8 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 
 ## Pending owner decisions
 
-- General-purpose CAD strategy from the Layerling study ([report](../research/LAYERLING_INVESTIGATION.md), 2026-12-14 [P]): engine option B (OCCT stays the truth), Manifold re-admitted only as validator, CX-L1..L5 queue (tabled by owner 2026-12-14 in favour of the Detail level view, PR #20). Licence for the public repo: recommended AGPL-3.0 (allows attributed Layerling reuse, settles Bambu presets); until then, clean-room.
+- General-purpose CAD strategy from the Layerling study ([report](../research/LAYERLING_INVESTIGATION.md), 2026-12-14 [P]): engine option B (OCCT stays the truth), Manifold re-admitted only as validator, CX-L1..L5 queue (tabled by owner 2026-12-14 in favour of the Detail level view, PR #20). Licence settled: AGPL-3.0-only (see Roles and process).
 
 - PR #9: now framed as "adopt the relief model as the unified editor foundation, ported to schema 14 + V7" — options and recommendation in [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md). Blocks cookie P1.
-- Bambu preset (AGPL) redistribution: tied to the repo licence choice above. Public deployment: not planned (owner is the only user, 2026-12-14).
+- Public deployment: not planned (owner is the only user, 2026-12-14). Bambu preset redistribution is settled by AGPL-3.0-only.
 - Embossing 6.5 mm backing leaves 1.5 mm under a 2.0 recess (open since 2026-12-10).

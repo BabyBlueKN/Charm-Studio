@@ -1,10 +1,10 @@
 # Layerling source investigation and Charm Studio integration strategy
 
-Status: **[P] proposal for owner review** — 2026-12-14, Claude (lead). No production code changed. Owner confirmed personal, non-commercial use (§7); the licence choice for the public repo and the engine (§6) still need sign-off.
+Status: **[P] proposal for owner review** — 2026-12-14, Claude (lead). No production code changed. Owner confirmed personal, non-commercial use (§7); the repo is now AGPL-3.0-only (§7); the engine (§6) still needs sign-off.
 Investigated: `github.com/henmedia/layerling` at commit **`a40a9aec29bcc26da545de0280f787ecfec9fa07`** (2026-12-14, package version 1.202.0). Upstream paths below are relative to `apps/web/src/` at that commit.
 Charm Studio baseline: branch `claude/compassionate-fermat-ugoogk` @ `e7c5b78` (schema 13).
 
-**Clean-room rule for everyone who reads this:** Layerling is AGPL-3.0-only. This document describes *what* it does and *why*, in our own words, so that we can design our own implementation. It contains no upstream code. Codex tasks built from it must not open, copy, port or translate Layerling source or tests (§7).
+**Reuse rule:** Layerling is AGPL-3.0-only and Charm Studio is now AGPL-3.0-only too (owner, 2026-12-14), so upstream code may be reused, but only where a task names it, with Layerling's copyright notices kept, changes marked and the origin recorded in `THIRD_PARTY_LICENSES`. This document describes behaviour in our own words and contains no upstream code.
 
 ---
 
@@ -121,7 +121,7 @@ Charm Studio already has the better foundation: `PrimitiveDef` (`packages/docume
 5. **Independently licensed dependencies** (manifold-3d, brepjs, occt-wasm, three-mesh-bvh) can be used under their own licences either way (AGENTS rule 14).
 6. This is not legal advice; it is the plain reading of AGPL-3.0 §§2, 5, 13.
 
-Recommended choice: **adopt AGPL-3.0 for Charm Studio** (one `LICENSE` file). This keeps the repository public, allows selective reuse with attribution and closes the Bambu preset question. Until the owner confirms, tasks stay clean-room.
+**Decision (owner, 2026-12-14): Charm Studio is AGPL-3.0-only** (`LICENSE` added). Selective reuse of Layerling code is allowed with its notices kept, changes marked and origin recorded in `THIRD_PARTY_LICENSES`.
 
 ## 8. Proposed integration architecture
 
@@ -170,7 +170,7 @@ node               GeneratorNode { kind: 'generator', generator: id, generatorVe
 
 ## 10. First five Codex tasks (proposed; not dispatched)
 
-Common rules for all five: read AGENTS.md in full; one worktree and branch per ID (`codex/cx-lN-…`) off current main; **do not open or use any Layerling source, tests or docs unless the owner has adopted AGPL-3.0 for Charm Studio (§7); then reuse only files named in the task, with attribution**; no changes to manufacturing standards, defaults of existing Charm parts, or saved-project behaviour except by versioned migration; every geometry operation gets unit tests with non-default parameters and a benchmark (median of ≥ 20 runs, part sizes 10, 100, 250 mm) recorded in TEST_RESULTS; return the standard completion report with "Recommended memory updates". Dispatch is on hold until step 0 is approved **and** the Codex sandbox lockout (KNOWN_ISSUES) is resolved.
+Common rules for all five: read AGENTS.md in full; one worktree and branch per ID (`codex/cx-lN-…`) off current main; **do not open or use any Layerling source, tests or docs except files the task names for reuse (Charm Studio is AGPL-3.0-only, §7), with attribution**; no changes to manufacturing standards, defaults of existing Charm parts, or saved-project behaviour except by versioned migration; every geometry operation gets unit tests with non-default parameters and a benchmark (median of ≥ 20 runs, part sizes 10, 100, 250 mm) recorded in TEST_RESULTS; return the standard completion report with "Recommended memory updates". Dispatch is on hold until step 0 is approved **and** the Codex sandbox lockout (KNOWN_ISSUES) is resolved.
 
 - **CX-L1 • Geometry compatibility harness (P0).** Reserved: `packages/kernel/src/validation/` (new), kernel tests. Add test helpers that take an evaluated node and assert: solid count, positive volume, closed shell (OCCT `BRepCheck_Analyzer` valid, free-edge count 0), export STL is 2-manifold with consistent winding, STEP round-trip keeps solid count and volume within 1e-6 relative. Apply to every existing primitive, stamp, cutter and handle default. Acceptance: harness runs in `npm test`, current shapes pass or failures are filed as issues, timing table recorded.
 - **CX-L2 • Shape generator registry (P0).** Reserved: `packages/document/src/generators/`, `packages/kernel/src/occt/generators/`, schema/migration files, catalog UI list. Implement §8.3 with two generators (regular polygon prism with corner radius; rounded slot), schema 13→14 migration, completeness test, inspector driven by `ParamDef`. Acceptance: add/edit/undo/save/reopen e2e; existing projects open unchanged.
