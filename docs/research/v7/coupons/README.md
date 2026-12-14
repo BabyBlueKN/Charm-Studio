@@ -27,3 +27,65 @@ Receivers are Ø23 × 4.00 discs, a deboss backing with the Ø19 clear area, alr
 5. **Hold.** Pull straight up by hand, and record it if it comes out. A luggage scale on a loop through the Ø4 hole gives a number: the estimate is 40–60 N.
 6. **Repeat on the tight and loose receivers.** The best fit is the one that turns fully to both stops by hand and doesn't rock.
 7. **Report.** Send the measurements and which receiver fits best. If tight or loose wins clearly, the standard's tab underside is adjusted by that 0.10 before production.
+
+## Slicing results (CX-02)
+
+14 December 2026 · base `7cb53b3` · local CLI evidence supersedes the original unsliced status above. **Geometry only for release. Hold printing.** No printer or cloud operation, physical test or owner print approval. The installed executable, slice-info and G-code all report **02.09.01.70**, despite the expected 02.09.02.65. Results apply only to the observed build.
+
+| One plate per job | Model time | Total with startup | Filament | Layers |
+|---|---:|---:|---:|---:|
+| X2D, three PLA receivers | 17m 49s | 22m 58s | 4.69 g, 1546.04 mm | 18 |
+| A1, one PETG handle | 19m 15s | 25m 36s | 1.67 g, 547.27 mm | 107 |
+
+### Native inputs and overrides
+
+Used the four committed binary STL files at 1:1, translation only, on Z0. Receiver centres in loose, nominal, tight order were (100,128), (134,128), (168,128) mm with mouths down. The handle stood on its lugs at (128,128). Resolved parent, ordered includes and leaf from the installed Bambu Studio `resources/profiles/BBL` tree. Studio generated the native project settings. Final CLI runs used plate 1, arrangement and orientation disabled, then reopened and re-sliced the saved jobs.
+
+| Setting | X2D | A1 |
+|---|---|---|
+| Machine | Bambu Lab X2D 0.4 nozzle (GM045) | Bambu Lab A1 0.4 nozzle (GM030) |
+| Process | 0.20mm Standard @BBL X2D (GP151), with backing ranges below | 0.16mm Optimal @BBL A1 (GP078) |
+| Filament | Bambu PLA Basic @BBL X2D 0.4 nozzle (GFSA00_08, GFA00) | Generic PETG @BBL A1 (GFSG99_03, GFG99) |
+| Active nozzle and reason | R23.5 §§4–5 and P1 backing only, standard AUX Bowden 0.4. No raised artwork for MAIN 0.2, no mixed conversion. Native array [0.4,0.4], unused MAIN differs from the mixed stamp setup. | R23.5 plate 2 and P1 standard 0.4 direct drive. V7 replaces the sideways schedule. |
+| First/subsequent nozzle, bed °C | 220/220, 55/55 | 255/255, 80/80 |
+| Flow ratio, cap, retraction | 0.98, 21 mm³/s, 3 mm (fourth of six variants) | 0.95, 8 mm³/s, machine retraction |
+
+| Scope and reason | Changes from Studio seed or retained targets |
+|---|---|
+| Both, R23.5 §4 and coupon inspection | Cool Plate → Textured PEI Plate, green → white (#FFFFFF), classic → Arachne, grid 15% → zig-zag 100%, 2 → 3 walls, resolution 0.012 → 0.004 mm, closing radius 0.049 → 0.010 mm. Auto brim → none to keep mating edges clear. Supports off, XY hole/contour corrections zero. |
+| A1, V7 | Retained 0.20 first then 0.16 mm, four bottom and six top layers, 1 mm minimum top, no ironing. Studio's loose-preset import lowered X/Y acceleration from 12000 and travel from 9000 to 6000 mm/s². Kept the native CLI result. |
+| X2D, AUX only | Auto For Flush → Manual, project filament and nozzle maps [1] → [2], plate filament map [2] for filament 1. Studio changed prime volume 30 → 45 on first slice and retained 45 on reopen. |
+| X2D, R23.5 §5 | Retained three bottom and five top layers. Minimum top 1 → 0.8 mm, first height 0.20 → 0.24 mm, first wall/fill 50/105 → 25/55 mm/s. Copied the first six backing ranges from `Stamp_source_ranges.xml` to each object, filament 1, three walls, 100% throughout. No relief ranges. |
+
+| X2D physical Z (mm) | Heights | Widths (mm) | Outer/inner/solid/sparse/top speeds (mm/s) | Outer/top acceleration (mm/s²) | Small perimeter, bridge, ironing |
+|---|---|---|---|---|---|
+| 0–1.20 / 1.20–1.46 / 1.46–2 / 2–2.20 / 2.20–3.60 | 0.24 / 0.26 / 0.27 / 0.20 / 0.28 | general/outer/top 0.48, inner/solid/sparse 0.56 | 125/180/185/185/100 | 5000/4000 | 95%, 18 mm/s, off |
+| 3.60–4 | 0.10 | all six 0.42 | 85/145/155/155/80 | 3500/4000 | 90%, 18 mm/s, top only at Z4, 10%, 0.16 mm spacing, 60 mm/s |
+
+### Toolpath observations
+
+- **Handle boundary PASS.** Extrusion layers ended at 0.20, 0.36, 0.52, **0.68**, 0.84, **1.00**, 1.16 mm. Lug arcs end on layer 4. Outer-wall extrusion endpoints beyond radius 6.8 mm cluster at the four rib sites on layers 5 and 6 and disappear at 1.16. The two rib layers are present. Studio also labels a short bridge near the grip hole at Z11.88, despite the supplement's no-bridge expectation. Final Z17.16 is 0.06 below the 17.22 mesh top with fixed layers. No height correction applied.
+- **Receivers.** Extrusion Z in mm was 0.24, 0.48, 0.72, 0.96, 1.20, 1.46, 1.73, 2.00, 2.20, 2.48, **2.76**, 3.04, 3.32, 3.60, 3.70, 3.80, 3.90, 4.00. All three floors bridge on layer 11 alone, spanning Z2.48–2.76 at 18 mm/s. The nominal 2.50 floor falls inside that layer. Ironing appears only at 4.00.
+- **Ramp evidence.** Outer-wall endpoints at radius 6.8–7.15 mm around the window near 135° show the receding tab edges. At Z1.20 the approximate angular extents around that window are 89–181° loose, 77–193° nominal and 70–200° tight (angles folded modulo 180°). At Z1.46 they narrow to 112–158°, 106–164° and 94–176° respectively. All reach about 112–158° by Z1.73. This is consistent with two or three terrace levels including Z0.96. Paths have no named ramp feature. Exact printed steps and sag remain unmeasured.
+- Both jobs report zero filament changes, no support features and support use false. Active heat commands agree with the table after startup and wiping. X2D slice-info assigns nozzle ID 1 to extruder 2 and the G-code selects Bowden Standard, 3 mm retraction. Its header reports filament map 2 but nozzle map 1, while the saved project has 2 for both. Physical routing remains unconfirmed. Sample widths include 0.48/0.56 then 0.42 on X2D and 0.50 first then 0.42/0.45 on A1. Arachne varies widths. Peak commanded flow sampled on positive-extrusion G1 moves longer than 1 mm using E, feed and 1.75 mm filament was 20.60/3.48 mm³/s (X2D/A1). This excludes short segments and arcs.
+
+### Validation and hold
+
+Both final slices and both CLI reopens exited 0 with Success, empty warning_message and empty captured stdout/stderr. A preliminary unsliced X2D seed had one nozzle metadata row and failed with −100 even without ranges. Using Studio's complete two-slot settings from a native single-receiver slice resolved it. No toolpaths were edited. X2D slice-info had no warnings. A1 reported `not_support_traditional_timelapse` twice (10018003 and 1000C003). Both concern traditional timelapse availability. No recording was requested.
+
+| P1 gate | X2D | A1 | Evidence or missing check |
+|---|---|---|---|
+| Static audit | FAIL | FAIL | Native provenance and active values checked. Full schema and variant audit incomplete. X2D map discrepancy and A1 acceleration changes need review. |
+| Native round trip | PASS | PASS | Sliced job → CLI reopen/save, same build. All 633/632 project keys, model XML, mesh XML and 18/0 height ranges byte-identical. X2D model metadata reordered object blocks. No replacement warning observed. GUI NOT RUN. |
+| Slice | FAIL | FAIL | CLI slicing PASS for both. Full P1 verification held for X2D routing and incomplete flow coverage. A1 top discrepancy, bridge and changed reslice paths need review. |
+| Physical qualification | NOT RUN | NOT RUN | No live mapping, spool, sag, step, fit, seating, retention, strength or wear test. |
+
+Both embedded G-code MD5s matched on each run. X2D reproduced identical G-code. A1 motion lines differed on reslice despite unchanged estimates and settings. Local Node checks found valid triangle indices, two oppositely directed uses per edge, positive volume and bed contact. Loose/nominal/tight had 4104/4108/4104 triangles and 1249.66/1249.47/1249.28 mm³. Handle had 12966 triangles and 1345.76 mm³. **Repository Python validation NOT RUN.** Both isolated venv commands failed before script startup because Windows denied access to the base Python 3.12 executable. `validate.py` accepts STL inputs, while `bambu_export.py` compares native archives. The local checks are self-review only.
+
+Local evidence under `tools/validate/out/cx02/{X2D,A1}/` includes CLI logs, result JSON and the following SHA-256 fingerprints.
+
+| File | X2D | A1 |
+|---|---|---|
+| `project.3mf` | `e69f12e37898b89a78b0a0e0c71ed65380c3eeb5e165c035d9abb7c295f7c484` | `eb6eb56df253cea191aabde2e071c707473b6871bf59621108b69cd5d90f1c8d` |
+| `slice/job.gcode.3mf` | `a26e5a08915ca1bfce3d3f970c857bf10088c0fde85ccefc0e7d116cc43dcabb` | `e74c77b33a5cf64c757fe170771499d2ff85e58d7cb608d78d7f96024124a26f` |
+| `slice/plate_1.gcode` | `526cb90c86e28017ed083ed9527e5a1c524d6ffd715498d9c418c4a34bd6f94d` | `7f29c312d95ef5ddcb62d3de76f13151be38ed7fe9d8fc4820d1593a55ec7362` |
