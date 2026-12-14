@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Editable centrelines for traced artwork (CX-09)
+
+The contours package can recover round strokes from thin filled artwork, split them at junctions and keep broad areas as regions. It checks the widened result before accepting conversion. Spatial indexing speeds up complex drawings, and small patches of original artwork preserve difficult joins while keeping nearby seams editable. Editor integration is pending.
+
 ## 2026-12-14 — Artwork pieces in the stamp inspector; Chrome is the test browser
 
 A stamp's artwork can be made into separately editable pieces ("Edit pieces separately"): each piece has its own height, can be left out or deleted, and several can be given one height together; every change is one undo step and rebuilds the exact stamp. The cookie keeps its outline (stored in the design), so the backing and cutter keep their size. The stamp-wide raised height is hidden while pieces are in use. Browser tests now run in Google Chrome by default, locally and in CI (owner's browser); Edge, Firefox and WebKit stay in `PW_BROWSERS=all`.
