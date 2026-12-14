@@ -3,6 +3,18 @@
 ## 2026-12-14 — Digital accuracy baseline (CX-07)
 
 Added OCCT measurements and independent binary STL checks for matched R23.5 and V7 sets. The star runs by default. ACCURACY=1 includes teddy SVG and PNG imports, heart, text and a custom heart. TEST_RESULTS records timings and known footprint differences.
+## 2026-12-14 — Detail level
+
+A new Detail level panel (toolbar, sliders icon) chooses what the view draws:
+- A slider steps through Model only, Simple, Standard (the default, which matches the earlier view) and Everything.
+- There is a switch for each overlay: Dimensions, Measurements, Axis arrows, Plate labels, Grid, Edges and Handles. Any other mix of switches shows as Custom.
+- Dimensions label the selection's width, depth and height. The values come from the exact kernel bounds, the same ones the status bar uses. They show only while those bounds match the current design, and are hidden during a drag.
+- Measurements draw the Measure tool's points, the line between them and its length.
+- The axis arrows keep the same size on screen at any zoom.
+- Hold V to show everything for a moment.
+- Hidden handles also cannot be dragged.
+
+The choice is a view preference kept in this browser. It never changes the project, undo history or exports, and overlays never appear in the photorealistic image.
 
 ## 2026-12-14 — Artwork import race (CX-01)
 
