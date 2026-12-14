@@ -15,6 +15,10 @@ Revision after the independent Codex review (WS-01, 12 findings, all addressed o
 
 Not in this increment: text and picture drops, path and node editing, 3D highlight of selected pieces, ghost preview while dragging over 3D, restyling of older dialogs for the dark theme (see the roadmap W-05 to W-12).
 
+## 2026-12-14 — Editable centrelines for traced artwork (CX-09)
+
+The contours package can recover round strokes from thin filled artwork, split them at junctions and keep broad areas as regions. It checks the widened result before accepting conversion. Spatial indexing speeds up complex drawings, and small patches of original artwork preserve difficult joins while keeping nearby seams editable. Editor integration is pending.
+
 ## 2026-12-14 — Jumpsuit fixture for Node; piece tests use the owner's goat
 
 Added `fixtures/artwork/jumpsuit-decoded.png`, a lossless PNG of the owner's jumpsuit as Chrome decodes it, so Node tests trace the same pixels as the app. It reproduces the import blocker on the jumpsuit (thickening closes holes, Add disabled; CX-10). The artwork-pieces browser test now uses the owner's goat instead of the teddy.

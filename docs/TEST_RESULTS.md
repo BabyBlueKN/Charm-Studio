@@ -1088,6 +1088,61 @@ P1 for both jobs — static audit FAIL, native CLI round trip PASS, full slice v
 
 Independent check by Claude (lead), same day, outside the Codex sandbox with the repository venv (Python 3.12.10): `tools/validate/bambu_export.py` comparing each sliced job with its CLI reopen passed 26 of 26 checks (objects, positions and sizes within ±0.01 mm, triangles, filament per object, plates, 18/0 height ranges, 633/632 project settings, printer, process and filament presets, one G-code per plate). A separate G-code read confirmed no support features in either job; the handle's layers end at 0.68 and 1.00; the receivers' top is 4.00. The receivers' nominal 2.50 mm recess floor is not on a layer boundary (layers 2.48 → 2.76), so the printed floor lands at about 2.48: an open item for the owner's fit review, not a standard change. The installed Bambu Studio is 02.09.01.70, not the 02.09.02.65 recorded in AGENTS.md. Geometry only; nothing printed.
 
+## CX-09 - traced artwork to editable strokes, 2026-12-14
+
+Windows, Node 26.15.0, Vitest 5.1.2, base 4f6fb23. Self-review only. Run `node_modules/.bin/vitest.cmd run packages/contours/test/centreline.test.ts --silent=false` to repeat. All 8 focused tests passed. Single elapsed conversion measurements with other tests running, excluding fixture setup and assertions. Raster pitch and simplification tolerance 0.02 mm, maximum width 2.5 mm.
+
+| Input | Paths | Maximum sampled boundary deviation (mm) | Time (ms) |
+| --- | ---: | ---: | ---: |
+| L, 0.6 mm | 1 | 0.00120 | 146.2 |
+| L, 1.2 mm | 1 | 0.00150 | 132.6 |
+| L, 2.0 mm | 1 | 0.00210 | 242.1 |
+| Ring, 1.2 mm | 1 closed | 0.01394 | 471.6 |
+| T, 1.2 mm | 3 | 0.00680 | 108.1 |
+| teddy-bear.svg, all five .line elements at 65 mm canvas width | 9 across 7 regions | 0.01261 | 139.6 |
+
+The teddy test isolates the original SVG line elements and style before painting other shapes. It covers both brows, the branched mouth and four paw marks. Each input region reconstructed as one component with the original hole count and no residual. Tests checked polygon containment within 0.05 mm in both directions. The converter measures distances to boundary segments at all vertices and at intervals up to 0.01 mm in both directions, reserving half the sample spacing for acceptance. The L tests also deleted the span between two interior picks. Additional tests covered a 0.8 mm line attached to a 4 mm pad at 0.025 mm pitch and fallback for square caps.
+
+Conversion is conservative. Failed fits preserve the original region. A raster above 16 million pixels requires a coarser pitch. The editor and the jumpsuit workflow remain untested here.
+
+Final checks passed on the working tree. `npm run typecheck` and `npm run lint` exited 0. `npm test` passed 537 tests in 54 files in 123.58 s, with Node experimental localStorage warnings. e2e NOT RUN, lead to run.
+
+### CX-09 revision 1, jumpsuit regression
+
+Windows, Node 26.15.0. Repeat with `node_modules/.bin/vitest.cmd run packages/contours/test/centreline-jumpsuit.test.ts --silent=false`. Single runs of the reviewed working tree before and after revision, zero-based region IDs. Timings cover conversion only, excluding PNG decoding, tracing at 59.1107 mm and assertions. Maximum width 1.5 mm, pitch 0.02 mm. Zero paths means unchanged fallback and the deviation shown is for the rejected fit. Timing is reported because concurrent test load varies.
+
+| Region | Before mm | Paths | ms | After mm | Paths | ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.01884 | 5 | 49.8 | 0.01883 | 5 | 25.4 |
+| 1 | 0.02511 | 1 | 74.9 | 0.02464 | 1 | 14.6 |
+| 2 | 0.01619 | 5 | 13.3 | 0.01847 | 5 | 5.6 |
+| 3 | 0.02499 | 1 | 57.2 | 0.02569 | 1 | 12.1 |
+| 4 | 0.02269 | 1 | 3.7 | 0.01721 | 1 | 1.2 |
+| 5 | 0.02774 | 1 | 2.7 | 0.02139 | 1 | 1.4 |
+| 6 | 0.06753 | 0 | 20.9 | 0.01865 | 3 | 11.4 |
+| 7 | 0.02203 | 6 | 416.2 | 0.02211 | 6 | 33.6 |
+| 8 | 0.02455 | 1 | 306.1 | 0.02455 | 1 | 33.3 |
+| 9 | 0.03193 | 5 | 6.0 | 0.02787 | 5 | 2.0 |
+| 10 | 0.02037 | 1 | 24.8 | 0.02044 | 1 | 4.9 |
+| 11 | 0.02657 | 5 | 2.1 | 0.02610 | 5 | 1.3 |
+| 12 | 0.02173 | 1 | 24.9 | 0.02185 | 1 | 4.7 |
+| 13 | 0.01598 | 5 | 5.0 | 0.01486 | 5 | 1.3 |
+| 14 | 0.02270 | 1 | 21.2 | 0.02288 | 1 | 4.3 |
+| 15 | 0.03139 | 5 | 4.2 | 0.01851 | 5 | 1.3 |
+| 16 | 0.02019 | 1 | 26.5 | 0.02020 | 1 | 4.7 |
+| 17 | 0.10443 | 0 | 7.2 | 0.10443 | 0 | 2.1 |
+| 18 | 0.02271 | 1 | 7.5 | 0.02246 | 1 | 2.1 |
+| 19 | 0.02328 | 1 | 7.2 | 0.02264 | 1 | 2.8 |
+| 20 | 0.04087 | 1 | 7.0 | 0.03821 | 1 | 2.9 |
+| 21 | 0.02222 | 1 | 7.2 | 0.02328 | 1 | 2.1 |
+| 22 | 0.02248 | 1 | 8.5 | 0.02208 | 1 | 2.5 |
+| 23 | 0.11280 | 0 | 18856.6 | 0.03918 | 43 | 286.1 |
+| 24 | 0.03133 | 1 | 6427.6 | 0.03176 | 1 | 167.0 |
+| Total | | | 26388.5 | | | 630.6 |
+
+The initial fit had large local errors near the strap and pocket joins. The retry cuts strokes back around boundary errors, restores clipped source patches and repeats the component, hole and distance checks. Region 23 retained 10 holes and 24 patches covering 4.38% of the source area. A cut between two interior picks on the cross seam produced two paths. The outline retained its hole count without residual. Region 17 still falls back unchanged. The test checks every reconstruction or unchanged fallback. Self-review only, Claude review pending.
+
+Revision checks passed. `npm run typecheck` and `npm run lint` exited 0. `npm test` passed 538 tests in 55 files in 86.59 s. e2e NOT RUN, lead to run.
 ## 2026-12-14 — Fill holes on pieces; main merged with CX-06 (Claude, self-tested, Chrome)
 
 New e2e "a hollow button is filled solid in one undoable step" (hole count 1 → 0, exact stamp rebuilt without errors, Ctrl+Z restores). First run found a real defect: the row height field overflowed onto the buttons (`field-unit intercepts pointer events`); fixed in CSS and checked on a Chrome screenshot. After merging main (CX-06, CX-07, PR #24): Chrome `cookie` + `import` + `app` specs 29/29; unit 529/529; typecheck, lint, build pass. PR #21 follow-up: `ACCURACY=1` accuracy matrix 7/7 at the 65 mm default.
