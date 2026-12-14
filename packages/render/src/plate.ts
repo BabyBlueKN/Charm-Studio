@@ -46,6 +46,9 @@ export function createBuildPlate(width: number, depth: number): THREE.Group {
   const xAxis = lines(new Float32Array([0, 0, 0.01, width / 2, 0, 0.01]), '#e5484d', 1);
   const yAxis = lines(new Float32Array([0, 0, 0.01, 0, depth / 2, 0.01]), '#30a46c', 1);
   for (const o of [minor, major, outline, xAxis, yAxis]) o.renderOrder = -1;
+  // Detail level (detail.ts): which overlay switch hides each part. The surface, outline and axis lines always show.
+  minor.userData.detail = 'grid';
+  major.userData.detail = 'grid';
   group.add(surface, minor, major, outline, xAxis, yAxis);
   return group;
 }
@@ -109,6 +112,7 @@ export function createPlates(layout: PlateLayout): THREE.Group {
     }
     if (layout.reach) plate.add(lines(rectOutline(layout.reach, 0.025), '#f2994a', 0.9));
     const l = label(`${k + 1}  ${name}`, active, layout.width);
+    l.userData.detail = 'plateLabels';
     const lw = (l.geometry as THREE.PlaneGeometry).parameters.width;
     l.position.set(-layout.width / 2 + lw / 2, -layout.depth / 2 - lw / 16 - 3, 0.01);
     plate.add(l);
@@ -126,6 +130,7 @@ export function createWorkplaneGrid(wp: { origin: Vec3; normal: Vec3; xDir: Vec3
     new THREE.PlaneGeometry(size, size),
     new THREE.MeshBasicMaterial({ color: '#2f6fed', transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }),
   );
+  grid.userData.detail = 'grid';
   g.add(sheet, grid);
   const z = new THREE.Vector3(...wp.normal).normalize();
   const x = new THREE.Vector3(...wp.xDir).normalize();

@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { quatFromEulerDeg, mat4 } from '@charm-studio/core';
+import { aabb, quatFromEulerDeg, mat4 } from '@charm-studio/core';
 import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
-import { Viewport, finishFromFilament, type ViewItem } from '@charm-studio/render';
+import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@charm-studio/render';
 import { PhotorealPanel } from './PhotorealPanel';
+import { DetailPanel } from './DetailPanel';
+import { fmt } from './expr';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { PlateBar } from './PlateBar';
@@ -34,6 +36,10 @@ export function ViewportPanel() {
   const renderMode = useApp((s) => s.renderMode);
   const catalog = usePrinting((s) => s.catalog);
   const activePlate = usePrinting((s) => s.activePlate);
+  const detail = useApp((s) => s.detail);
+  const detailPeek = useApp((s) => s.detailPeek);
+  const resultsProject = useApp((s) => s.resultsProject);
+  const measure = useApp((s) => s.measure);
   useCookiePreview();
 
   useEffect(() => {
@@ -93,6 +99,27 @@ export function ViewportPanel() {
   useEffect(() => {
     viewportRef.current?.setRenderMode(renderMode);
   }, [renderMode]);
+
+  // Detail level; holding V shows everything for a moment.
+  useEffect(() => {
+    viewportRef.current?.setDetail(detailPeek ? everythingDetail() : detail);
+  }, [detail, detailPeek]);
+
+  // Dimensions of the selection from the exact kernel bounds, as the status bar measures them, and
+  // only while those bounds describe the current document (never stale or display-mesh sizes).
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const current = resultsProject === project;
+    const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
+    vp.setDimensions(boxes.length ? aabb.unionAll(boxes) : null, (mm) => `${fmt(mm)} mm`);
+  }, [project, results, resultsProject, selection]);
+
+  // Measure tool: the picked exact points and the distance between them.
+  useEffect(() => {
+    const on = tool === 'measure';
+    viewportRef.current?.setMeasure(on ? (measure.a?.point ?? null) : null, on ? (measure.b?.point ?? null) : null, (mm) => `${fmt(mm, 4)} mm`);
+  }, [measure, tool]);
 
   // Sync display items: root objects only (groups display their boolean result).
   useEffect(() => {
@@ -206,6 +233,7 @@ export function ViewportPanel() {
     >
       <PlateBar />
       {renderMode === 'photoreal' && <PhotorealPanel />}
+      <DetailPanel />
       {tool !== 'select' && (
         <div className="viewport-hint">
           {tool === 'workplane' ? 'Click a face to set the workplane · click empty space to reset · Esc to cancel' : 'Click a face to place the selected object on it · Esc to cancel'}
