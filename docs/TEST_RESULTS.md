@@ -1079,3 +1079,11 @@ Independent check by Claude (lead), same day, outside the Codex sandbox with the
 ## 2026-12-14 — Fill holes on pieces; main merged with CX-06 (Claude, self-tested, Chrome)
 
 New e2e "a hollow button is filled solid in one undoable step" (hole count 1 → 0, exact stamp rebuilt without errors, Ctrl+Z restores). First run found a real defect: the row height field overflowed onto the buttons (`field-unit intercepts pointer events`); fixed in CSS and checked on a Chrome screenshot. After merging main (CX-06, CX-07, PR #24): Chrome `cookie` + `import` + `app` specs 29/29; unit 529/529; typecheck, lint, build pass. PR #21 follow-up: `ACCURACY=1` accuracy matrix 7/7 at the 65 mm default.
+
+## 2026-12-14 — CX-10 nested counters (Codex self-test, Claude review pending)
+
+Windows, Node v26.15.0, Vitest 5.1.2, base 125012a. Ran the jumpsuit test alone with the decoded PNG at 59.1107 mm, minimum width 0.5 mm, minimum gap 0.6 mm, default step and zero extra outline. Single-run timings cover thicken only.
+
+- Before (4,366 ms), 25 regions and 24 holes entered pocket cleanup. The 1,125.06 mm² body counter covered most of its 1,673.80 mm² parent. Both matched the smaller original counter by majority overlap. Filling the smaller remainder left 6 regions and 12 holes. The final thicken-holes check rejected the result and restored the drawing. Two nested square rings reproduced the same error.
+- After (9,153 ms), all 25 regions reached the result with valid geometry, 24 individually matched holes, 280.86 mm² added, 0.00001307 mm² original minus result and no error issues. All 31 remaining thin parts matched an independent call to thinParts and triggered thicken-conflict. The slower path processes all enclosed details. Both regressions passed.
+- npm run typecheck and npm run lint passed. npm test passed 531/531 in 54 files (107.90 s), including unchanged teddy tests. e2e NOT RUN, lead to run. Chrome Add button verification pending.
