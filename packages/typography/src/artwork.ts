@@ -4,12 +4,12 @@
  * separate settings. Thickening is opt-in for text: on script faces it can only reach the
  * minimum by filling the letters in, so the default is to warn and offer a larger letter height.
  */
-import { textDefaults } from '@webcad/defaults';
-import { analyzeWidths, bounds, thicken, type Issue, type Region } from '@webcad/contours';
+import { textDefaults } from '@charm-studio/defaults';
+import { analyzeWidths, bounds, thicken, type Issue, type Region } from '@charm-studio/contours';
 import type { TypeFont } from './font';
 import { layoutText, type TextStyle } from './layout';
 
-/** The document's text settings (structurally the same as @webcad/document's TextSpec). */
+/** The document's text settings (structurally the same as @charm-studio/document's TextSpec). */
 export interface TextSettings extends TextStyle {
   content: string;
   thicken: { enabled: boolean; minStrokeMm: number; minGapMm: number };

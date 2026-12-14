@@ -14,7 +14,7 @@ import {
   type Shape3D,
   type Sketch,
 } from 'replicad';
-import { primitiveDefs, validatePrimitiveParams, validateProfile, type PrimitiveKind, type PrimitiveParams, type ProfileRegion } from '@webcad/document';
+import { primitiveDefs, validatePrimitiveParams, validateProfile, type PrimitiveKind, type PrimitiveParams, type ProfileRegion } from '@charm-studio/document';
 
 const p = (params: PrimitiveParams, k: string): number => params[k]!;
 

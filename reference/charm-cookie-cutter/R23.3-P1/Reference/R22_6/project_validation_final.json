@@ -1,0 +1,234 @@
+{
+  "R22_6_Plate_B.3mf": {
+    "archive_integrity": "pass",
+    "object_count": 10,
+    "external_model_links": "pass",
+    "printer_preset": "Bambu Lab X2D 0.4 nozzle",
+    "nozzle_diameter_input_mm": [
+      "0.4",
+      "0.4"
+    ],
+    "process_preset": "Charm R22.6 - PETG strong lock hardware",
+    "filaments": [
+      "Generic PETG @BBL X2D 0.4 nozzle"
+    ],
+    "filament_map": [
+      "2"
+    ],
+    "layer_height": "0.16",
+    "first_layer": "0.20",
+    "infill": "100%",
+    "supports": "0",
+    "prime_tower": "0",
+    "bbox_all": [
+      25.0,
+      12.0,
+      226.5995810031891,
+      125.8981990814209
+    ],
+    "slicer_live_test": "not performed",
+    "Charm_X2D_Slicer_V2_preflight": "not applicable (single filament project)"
+  },
+  "R22_6_Test_PLA.3mf": {
+    "archive_integrity": "pass",
+    "object_count": 2,
+    "external_model_links": "pass",
+    "printer_preset": "Bambu Lab X2D 0.4 nozzle",
+    "nozzle_diameter_input_mm": [
+      "0.4",
+      "0.4"
+    ],
+    "process_preset": "Charm R22.6 - PLA Basic fit coupon",
+    "filaments": [
+      "Bambu PLA Basic @BBL X2D 0.4 nozzle"
+    ],
+    "filament_map": [
+      "2"
+    ],
+    "layer_height": "0.24",
+    "first_layer": "0.24",
+    "infill": "100%",
+    "supports": "0",
+    "prime_tower": "0",
+    "bbox_all": [
+      25.0,
+      12.0,
+      57.22486972808838,
+      24.399999618530273
+    ],
+    "slicer_live_test": "not performed",
+    "Charm_X2D_Slicer_V2_preflight": "not applicable (single filament project)"
+  },
+  "R22_6_Test_PETG.3mf": {
+    "archive_integrity": "pass",
+    "object_count": 10,
+    "external_model_links": "pass",
+    "printer_preset": "Bambu Lab X2D 0.4 nozzle",
+    "nozzle_diameter_input_mm": [
+      "0.4",
+      "0.4"
+    ],
+    "process_preset": "Charm R22.6 - PETG strong lock fit coupon",
+    "filaments": [
+      "Generic PETG @BBL X2D 0.4 nozzle"
+    ],
+    "filament_map": [
+      "2"
+    ],
+    "layer_height": "0.12",
+    "first_layer": "0.20",
+    "infill": "100%",
+    "supports": "0",
+    "prime_tower": "0",
+    "bbox_all": [
+      25.0,
+      12.0,
+      185.91824007034302,
+      33.0
+    ],
+    "slicer_live_test": "not performed",
+    "Charm_X2D_Slicer_V2_preflight": "not applicable (single filament project)"
+  },
+  "R22_6_Stamp_Fast_Smooth.3mf": {
+    "archive_integrity": "pass",
+    "object_count": 1,
+    "external_model_links": "pass",
+    "printer_preset": "Bambu Lab X2D 0.4 nozzle",
+    "nozzle_diameter_input_mm": [
+      "0.4",
+      "0.4"
+    ],
+    "process_preset": "Charm R22.6 - Fast 3.5mm + Smooth 0.5mm + Fine Detail",
+    "filaments": [
+      "Bambu PLA Basic @BBL X2D 0.4 nozzle",
+      "Bambu PLA Tough+ @BBL X2D 0.4 nozzle"
+    ],
+    "filament_map": [
+      "2",
+      "1"
+    ],
+    "layer_height": "0.25",
+    "first_layer": "0.25",
+    "infill": "100%",
+    "supports": "0",
+    "prime_tower": "0",
+    "bbox_all": [
+      25.0,
+      12.0,
+      96.53980255126953,
+      87.0
+    ],
+    "slicer_live_test": "not performed",
+    "Charm_X2D_Slicer_V2_preflight": "passed",
+    "height_ranges": [
+      {
+        "from": "0",
+        "to": "3.5",
+        "extruder": "1",
+        "layer_height": "0.25"
+      },
+      {
+        "from": "3.5",
+        "to": "3.9",
+        "extruder": "1",
+        "layer_height": "0.10"
+      },
+      {
+        "from": "3.9",
+        "to": "4.0",
+        "extruder": "1",
+        "layer_height": "0.10"
+      },
+      {
+        "from": "4",
+        "to": "4.24",
+        "extruder": "2",
+        "layer_height": "0.24"
+      },
+      {
+        "from": "4.24",
+        "to": "5.92",
+        "extruder": "2",
+        "layer_height": "0.24"
+      },
+      {
+        "from": "5.92",
+        "to": "7",
+        "extruder": "2",
+        "layer_height": "0.16"
+      }
+    ],
+    "backing_finish": {
+      "bulk": {
+        "extruder": "1",
+        "layer_height": "0.25",
+        "wall_loops": "3",
+        "sparse_infill_density": "100%",
+        "line_width": "0.48",
+        "outer_wall_line_width": "0.42",
+        "inner_wall_line_width": "0.48",
+        "internal_solid_infill_line_width": "0.50",
+        "sparse_infill_line_width": "0.50",
+        "top_surface_line_width": "0.42",
+        "outer_wall_speed": "100,100,100,100,100,100",
+        "inner_wall_speed": "150,150,150,150,150,150",
+        "internal_solid_infill_speed": "160,160,160,160,160,160",
+        "sparse_infill_speed": "160,160,160,160,160,160",
+        "top_surface_speed": "85,85,85,85,85,85",
+        "bridge_speed": "18,18,18,18,18,18",
+        "ironing_type": "no ironing"
+      },
+      "finish_3.5_3.9": {
+        "extruder": "1",
+        "layer_height": "0.10",
+        "wall_loops": "3",
+        "sparse_infill_density": "100%",
+        "line_width": "0.36",
+        "outer_wall_line_width": "0.38",
+        "inner_wall_line_width": "0.38",
+        "internal_solid_infill_line_width": "0.36",
+        "sparse_infill_line_width": "0.36",
+        "top_surface_line_width": "0.32",
+        "outer_wall_speed": "45,45,45,45,45,45",
+        "inner_wall_speed": "65,65,65,65,65,65",
+        "internal_solid_infill_speed": "65,65,65,65,65,65",
+        "sparse_infill_speed": "65,65,65,65,65,65",
+        "top_surface_speed": "30,30,30,30,30,30",
+        "top_surface_acceleration": "600,600,600,600,600,600",
+        "top_surface_pattern": "monotonic",
+        "bridge_speed": "18,18,18,18,18,18",
+        "ironing_type": "no ironing"
+      },
+      "finish_3.9_4.0": {
+        "extruder": "1",
+        "layer_height": "0.10",
+        "wall_loops": "3",
+        "sparse_infill_density": "100%",
+        "line_width": "0.36",
+        "outer_wall_line_width": "0.38",
+        "inner_wall_line_width": "0.38",
+        "internal_solid_infill_line_width": "0.36",
+        "sparse_infill_line_width": "0.36",
+        "top_surface_line_width": "0.32",
+        "outer_wall_speed": "45,45,45,45,45,45",
+        "inner_wall_speed": "65,65,65,65,65,65",
+        "internal_solid_infill_speed": "65,65,65,65,65,65",
+        "sparse_infill_speed": "65,65,65,65,65,65",
+        "top_surface_speed": "30,30,30,30,30,30",
+        "top_surface_acceleration": "600,600,600,600,600,600",
+        "top_surface_pattern": "monotonic",
+        "bridge_speed": "18,18,18,18,18,18",
+        "ironing_type": "top",
+        "ironing_pattern": "zig-zag",
+        "ironing_flow": "10%",
+        "ironing_spacing": "0.10",
+        "ironing_speed": "20",
+        "ironing_inset": "0.15"
+      },
+      "backing_nozzle_target_mm": 0.4,
+      "geometry_unchanged": true,
+      "relief_ranges_unchanged": true,
+      "note": "Nominal requested ranges, not verified toolpaths. Inspect local slicing for actual boundary, line width and ironing. Keep project settings in mixed-nozzle utility."
+    }
+  }
+}

@@ -4,11 +4,11 @@
  * them. Not a document node, so it is never saved, arranged or exported.
  */
 import { useEffect } from 'react';
-import { placeParts, plateRect, type PartFootprint } from '@webcad/catalog';
-import { cookiePreviewDefaults, printingDefaults } from '@webcad/defaults';
-import type { NodeId, Project, StampNode } from '@webcad/document';
-import type { CookiePreviewRegions, NodeResult } from '@webcad/kernel/browser';
-import type { CookieView } from '@webcad/render';
+import { placeParts, plateRect, type PartFootprint } from '@charm-studio/catalog';
+import { cookiePreviewDefaults, printingDefaults } from '@charm-studio/defaults';
+import type { NodeId, Project, StampNode } from '@charm-studio/document';
+import type { CookiePreviewRegions, NodeResult } from '@charm-studio/kernel/browser';
+import type { CookieView } from '@charm-studio/render';
 import { kernel, useApp, viewportRef } from '../state/app';
 import { geometryFor, usePrinting } from '../printing/printing';
 

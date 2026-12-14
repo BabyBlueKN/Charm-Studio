@@ -1,0 +1,29 @@
+[
+  {
+    "file": "R23_3_Locks_PLA_ToughPlus_X2D.3mf",
+    "objects": 19,
+    "archive_integrity": true,
+    "reimported_meshes_watertight": true,
+    "preset_template": "R23_2_X2D_PLA_ToughPlus_Ultra_Precision.3mf",
+    "live_slicing_verified": false,
+    "sha256": "1e3ed07422180189c1a0cdcfa737fe51f6551ac101580e3863efc889782ed311"
+  },
+  {
+    "file": "R23_3_Stamp_Groove_PLA_Basic_X2D.3mf",
+    "objects": 2,
+    "archive_integrity": true,
+    "reimported_meshes_watertight": true,
+    "preset_template": "R23_2_X2D_PLA_Groove_Production_Fit.3mf",
+    "live_slicing_verified": false,
+    "sha256": "9e5acfc4e939d7598b1c8a26ca24f5cae6c74c87b226792443a058da48c9769f"
+  },
+  {
+    "file": "R23_3_Rim_Coupons_A1_geometry.3mf",
+    "objects": 3,
+    "archive_integrity": true,
+    "reimported_meshes_watertight": true,
+    "preset_template": null,
+    "live_slicing_verified": false,
+    "sha256": "e0c8b26071d0ef9bc8badc7cf6af3a3d3aaeb99aa486a7bc486470e3050b45e2"
+  }
+]

@@ -24,14 +24,14 @@ interface Printing {
 }
 
 const printing = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __webcad: { docStore: { project: { printing: Printing } } } }).__webcad.docStore.project.printing);
+  page.evaluate(() => (window as unknown as { __charmStudio: { docStore: { project: { printing: Printing } } } }).__charmStudio.docStore.project.printing);
 
 /** Add n boxes of the given size and wait for exact geometry. */
 async function boxes(page: Page, n: number, size: number): Promise<string[]> {
   return page.evaluate(
     async ({ n, size }) => {
-      type W = { __webcad: { docStore: unknown; commands: { addPrimitive: (s: unknown, k: string, o: unknown) => string }; kernel: { whenIdle: () => Promise<boolean> } } };
-      const w = (window as unknown as W).__webcad;
+      type W = { __charmStudio: { docStore: unknown; commands: { addPrimitive: (s: unknown, k: string, o: unknown) => string }; kernel: { whenIdle: () => Promise<boolean> } } };
+      const w = (window as unknown as W).__charmStudio;
       const ids: string[] = [];
       for (let i = 0; i < n; i++) ids.push(w.commands.addPrimitive(w.docStore, 'box', { offset: [i * 3, 0, 0], params: { width: size, depth: size, height: 10 } }));
       await w.kernel.whenIdle();
@@ -45,14 +45,14 @@ async function boxes(page: Page, n: number, size: number): Promise<string[]> {
 async function placement(page: Page): Promise<{ plates: number[]; issues: string[] }> {
   return page.evaluate(async () => {
     type W = {
-      __webcad: {
+      __charmStudio: {
         docStore: { project: { rootIds: string[] } };
         kernel: { whenIdle: () => Promise<boolean> };
         useApp: { getState: () => { results: Map<string, unknown>; project: unknown; resultsProject: unknown } };
         printing: { usePrinting: { getState: () => { catalog: unknown } }; checkProject: (p: unknown, r: unknown, c: unknown) => { plateOf: Map<string, number>; placement: { code: string }[] } };
       };
     };
-    const w = (window as unknown as W).__webcad;
+    const w = (window as unknown as W).__charmStudio;
     for (let k = 0; k < 100; k++) {
       await w.kernel.whenIdle();
       const s = w.useApp.getState();
@@ -113,10 +113,10 @@ test('filaments from the catalog and custom; plates, arrangement, printer change
   await page.keyboard.press('Escape');
 
   // Assign the second filament to the first box through the inspector.
-  await page.evaluate((id) => (window as unknown as { __webcad: { actions: { setSelection: (s: string[]) => void } } }).__webcad.actions.setSelection([id]), ids[0]!);
+  await page.evaluate((id) => (window as unknown as { __charmStudio: { actions: { setSelection: (s: string[]) => void } } }).__charmStudio.actions.setSelection([id]), ids[0]!);
   const petg = pr.filaments[1]!;
   await page.getByTestId('node-filament').selectOption(petg.id);
-  expect(await page.evaluate((id) => (window as unknown as { __webcad: { docStore: { project: { nodes: Record<string, { filamentId?: string }> } } } }).__webcad.docStore.project.nodes[id]!.filamentId, ids[0]!)).toBe(petg.id);
+  expect(await page.evaluate((id) => (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { filamentId?: string }> } } } }).__charmStudio.docStore.project.nodes[id]!.filamentId, ids[0]!)).toBe(petg.id);
 
   // Six 100 mm boxes: four fit on one A1 plate (2 × 2), so arrangement adds a second plate.
   await page.getByTestId('arrange').click();
@@ -157,8 +157,8 @@ test('filaments from the catalog and custom; plates, arrangement, printer change
 
 test('print optimisation: Intelligent by default, height ranges follow the stamp, strategies and custom layers are saved', async ({ page }) => {
   await page.evaluate(async () => {
-    type W = { __webcad: { docStore: unknown; commands: { addCookieSet: (s: unknown, o: unknown) => unknown }; kernel: { whenIdle: () => Promise<boolean> } } };
-    const w = (window as unknown as W).__webcad;
+    type W = { __charmStudio: { docStore: unknown; commands: { addCookieSet: (s: unknown, o: unknown) => unknown }; kernel: { whenIdle: () => Promise<boolean> } } };
+    const w = (window as unknown as W).__charmStudio;
     const r = (a: number, b: number, c: number, d: number) => ({ outer: [[a, b], [c, b], [c, d], [a, d]], holes: [] });
     // A cross drawn as two overlapping bars (regression: overlapping artwork hung the stamp builder).
     w.commands.addCookieSet(w.docStore, { name: 'Cross', artwork: { detail: [r(-1, -15, 1, 15), r(-12, -1, 12, 1)], silhouette: [r(-20, -25, 20, 25)], source: null } });
@@ -171,7 +171,7 @@ test('print optimisation: Intelligent by default, height ranges follow the stamp
   const stamp = page.getByTestId('plan-object').filter({ hasText: 'Cross stamp' });
   await expect(stamp).toContainText('4–7 mm');
   await expect(stamp).toContainText('Raised detail');
-  await expect(stamp).toContainText('0–2 mm'); // the V3 socket
+  await expect(stamp).toContainText('0–2.5 mm'); // the V7 WedgeLock recess
   await expect(stamp).toContainText('outer wall 60 mm/s');
   await expect(page.getByTestId('plan-object').filter({ hasText: 'Cross cutter' })).toContainText('Cutter blade');
   await expect(page.getByTestId('nozzle-plan')).toHaveCount(0); // one nozzle
@@ -188,14 +188,14 @@ test('print optimisation: Intelligent by default, height ranges follow the stamp
   await page.getByTestId('custom-structural').fill('0.3');
   await page.getByTestId('custom-structural').press('Enter');
   await expect(page.locator('label.field-error')).toHaveAttribute('title', 'Maximum is 0.14');
-  const o = await page.evaluate(() => (window as unknown as { __webcad: { docStore: { project: { printing: { optimisation: unknown } } } } }).__webcad.docStore.project.printing.optimisation);
+  const o = await page.evaluate(() => (window as unknown as { __charmStudio: { docStore: { project: { printing: { optimisation: unknown } } } } }).__charmStudio.docStore.project.printing.optimisation);
   expect(o).toMatchObject({ strategy: 'custom', custom: { precisionLayerMm: 0.05 } });
 });
 
 // Regressions (review round 2, 2026-12-11).
 test('two plate removals started together both apply; an edit right after Open does not move the loaded parts', async ({ page }) => {
   type W = {
-    __webcad: {
+    __charmStudio: {
       docStore: { project: { name: string; rootIds: string[]; nodes: Record<string, { transform: { position: number[] } }>; printing: { plates: { id: string }[] } }; load: (p: unknown) => void };
       commands: { addPlate: (s: unknown) => void; setProjectName: (s: unknown, n: string) => void; addPrimitive: (s: unknown, k: string, o: unknown) => string };
       kernel: { whenIdle: () => Promise<boolean> };
@@ -203,7 +203,7 @@ test('two plate removals started together both apply; an edit right after Open d
     };
   };
   const ids = await page.evaluate(async () => {
-    const w = (window as unknown as W).__webcad;
+    const w = (window as unknown as W).__charmStudio;
     w.commands.addPlate(w.docStore);
     w.commands.addPlate(w.docStore);
     w.commands.addPlate(w.docStore);
@@ -219,9 +219,9 @@ test('two plate removals started together both apply; an edit right after Open d
   // Open a copy whose parts overlap where automatic placement would never leave them, then rename it at
   // once, before its first evaluation settles.
   const moved = await page.evaluate(async () => {
-    const w = (window as unknown as W).__webcad;
+    const w = (window as unknown as W).__charmStudio;
     await w.kernel.whenIdle();
-    const p = JSON.parse(JSON.stringify(w.docStore.project)) as W['__webcad']['docStore']['project'];
+    const p = JSON.parse(JSON.stringify(w.docStore.project)) as W['__charmStudio']['docStore']['project'];
     const fresh: typeof p.nodes = {};
     // Two copies of the first part on the same spot: placement would pull them apart.
     const roots = [p.rootIds[0]!, p.rootIds[0]!].map((id, i) => {

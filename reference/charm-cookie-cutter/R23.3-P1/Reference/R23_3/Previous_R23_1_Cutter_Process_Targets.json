@@ -1,0 +1,61 @@
+{
+  "revision": "R23.1",
+  "status": "engineering targets; not a native importable A1 preset or a validated sliced project",
+  "geometry_mm": {
+    "height": 15,
+    "wall_base": 2,
+    "taper_start_z": 4,
+    "cutting_edge_default": 0.75,
+    "cutting_edge_range": [
+      0.5,
+      0.75
+    ],
+    "lip_outward_width": 4,
+    "lip_outer_thickness": 2.5,
+    "lip_root_thickness": 4,
+    "stamp_clearance_per_side": 0.35,
+    "opposite_wall_total_clearance": 0.7
+  },
+  "machine": "Bambu Lab A1 Combo",
+  "nozzle_mm": 0.4,
+  "filament": "PETG",
+  "orientation": "rear pressing lip down, blade up",
+  "process_targets": {
+    "layer_height_mm": 0.16,
+    "optional_precision_layer_height_mm": 0.12,
+    "initial_layer_height_mm": 0.2,
+    "wall_generator": "Arachne",
+    "wall_loops": 3,
+    "sparse_infill_density_pct": 100,
+    "infill_pattern": "rectilinear or native solid-compatible equivalent",
+    "default_line_width_mm": 0.42,
+    "outer_wall_line_width_mm": 0.4,
+    "inner_wall_line_width_mm": 0.42,
+    "outer_wall_speed_mm_s": 35,
+    "inner_wall_speed_mm_s": 80,
+    "outer_wall_acceleration_mm_s2": 800,
+    "small_perimeter_speed_percent": 50,
+    "wall_order_initial": "inner/outer",
+    "seam": "aligned on broad low-curvature region; test scarf if available",
+    "resolution_mm": 0.004,
+    "slice_gap_closing_radius_mm": 0.01,
+    "xy_contour_compensation_initial_mm": 0,
+    "xy_hole_compensation_initial_mm": 0,
+    "supports": false,
+    "ironing": false,
+    "fuzzy_skin": false,
+    "conservative_volumetric_flow_cap_mm3_s": 8,
+    "calibrated_alternative_flow_mm3_s": 12
+  },
+  "validation": {
+    "new_0_35_clearance_cad": "not run",
+    "full_lock_assembly": "not run",
+    "a1_slicing": "not run",
+    "physical_fit": "not run"
+  },
+  "notes": [
+    "Bore-facing perimeter is slicer outer wall.",
+    "Use native A1 machine and calibrated PETG profile; verify actual settings and wall paths.",
+    "Old R23.0 geometry and R22.9 fixtures are archived references, not R23.1 compliant production models."
+  ]
+}

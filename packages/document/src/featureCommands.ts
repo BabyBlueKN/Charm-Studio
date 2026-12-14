@@ -1,6 +1,6 @@
-import { newId } from '@webcad/core';
-import { featureDefaults } from '@webcad/defaults';
-import { emptySketch, type SketchData } from '@webcad/sketch';
+import { newId } from '@charm-studio/core';
+import { featureDefaults } from '@charm-studio/defaults';
+import { emptySketch, type SketchData } from '@charm-studio/sketch';
 import { nextColor, uniqueName } from './project';
 import { validateFeature, validateLoftSections, validateSketchData, validateSketchOperation, type Feature, type LoftSection, type SketchOperation } from './features';
 import type { DocumentStore } from './store';

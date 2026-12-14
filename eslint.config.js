@@ -1,5 +1,5 @@
 // Lint configuration. Module boundaries (docs/ARCHITECTURE.md §3) are enforced here: a package
-// may import only the @webcad packages listed in its package.json, and only `render` and the app
+// may import only the @charm-studio packages listed in its package.json, and only `render` and the app
 // may import Three.js; only the app may import React.
 import { readdirSync, readFileSync } from 'node:fs';
 import js from '@eslint/js';
@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
-const ALL = readdirSync('packages').map((d) => `@webcad/${d}`);
+const ALL = readdirSync('packages').map((d) => `@charm-studio/${d}`);
 
 function boundaries(dir) {
   const pkg = JSON.parse(readFileSync(`${dir}/package.json`, 'utf8'));

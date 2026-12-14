@@ -5,9 +5,9 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2, Upload, X } from 'lucide-react';
-import { stampDefaults, textDefaults } from '@webcad/defaults';
-import { BACKING_SHAPE_NAMES, commands, defaultTextSpec, type BackingSettings, type StampMode, type TextSpec } from '@webcad/document';
-import type { Issue, Region } from '@webcad/contours';
+import { stampDefaults, textDefaults, twistLock } from '@charm-studio/defaults';
+import { BACKING_SHAPE_NAMES, commands, defaultTextSpec, type BackingSettings, type StampMode, type TextSpec } from '@charm-studio/document';
+import type { Issue, Region } from '@charm-studio/contours';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { fonts, type FontEntry } from '../text/fonts';
@@ -269,7 +269,7 @@ function TextEditor({ id }: { id: string | null }) {
                       </select>
                     </label>
                     <label className="check"><input type="checkbox" checked={withCutter} onChange={(e) => setWithCutter(e.target.checked)} /> Cookie cutter around the backing</label>
-                    <label className="check"><input type="checkbox" checked={withHandle} onChange={(e) => setWithHandle(e.target.checked)} /> Handle</label>
+                    <label className="check"><input type="checkbox" checked={withHandle} onChange={(e) => setWithHandle(e.target.checked)} /> Handle · {twistLock.revision} {twistLock.name} (geometry only, print on hold)</label>
                     <p className="hint">The backing is sized to the text automatically; shape, size and sizing can be changed after adding.</p>
                   </>
                 )}

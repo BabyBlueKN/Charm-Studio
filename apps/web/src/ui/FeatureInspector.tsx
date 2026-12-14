@@ -15,8 +15,8 @@ import {
   type SceneNode,
   type SketchNode,
   type SweepNode,
-} from '@webcad/document';
-import type { PropertiesResult } from '@webcad/kernel/browser';
+} from '@charm-studio/document';
+import type { PropertiesResult } from '@charm-studio/kernel/browser';
 import { docStore, toast } from '../state/app';
 import * as A from '../state/actions';
 import { openSketchDialog } from '../sketch/SketchDialog';

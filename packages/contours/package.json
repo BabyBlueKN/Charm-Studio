@@ -1,5 +1,5 @@
 {
-  "name": "@webcad/contours",
+  "name": "@charm-studio/contours",
   "version": "1.0.0",
   "private": true,
   "type": "module",
@@ -9,8 +9,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@webcad/core": "*",
-    "@webcad/defaults": "*",
-    "clipper2-ts": "^3.0.0"
+    "@charm-studio/core": "*",
+    "@charm-studio/defaults": "*",
+    "clipper2-ts": "^3.0.0",
+    "earcut": "^3.2.4"
   }
 }

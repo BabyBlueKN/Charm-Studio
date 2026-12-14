@@ -5,7 +5,7 @@ import wasmUrl from 'replicad-opencascadejs/wasm?url';
 import { initOCCT } from './occt/init';
 import { Evaluator } from './occt/evaluator';
 import { cookiePreviewRegions, type CookiePreviewRegions } from './occt/stampNodes';
-import type { StampNode } from '@webcad/document';
+import type { StampNode } from '@charm-studio/document';
 import type { EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
 
 const evaluator = new Evaluator();

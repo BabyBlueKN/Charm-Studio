@@ -232,3 +232,7 @@ Limitations (Phase 9): no true path tracing (no glass refraction through several
 
 ## Out of scope until explicitly scheduled
 Direct printer communication (spec §16.3, "later"), cloud sync, collaboration.
+
+## Charm P1 geometry update (2026-12-12)
+
+Track the December assignment separately in [CHARM_TRACE.md](CHARM_TRACE.md). Historical phase passes do not cover P1.

@@ -4,10 +4,12 @@ import { defineConfig } from '@playwright/test';
 // release smoke test. Build first: `npm run build`.
 export default defineConfig({
   testDir: './e2e',
-  testMatch: 'smoke.spec.ts',
+  testMatch: ['smoke.spec.ts', 'assistant.spec.ts'],
   timeout: 180_000,
+  // Same as the development config: a cold production kernel takes longer than the 5 s default to report ready.
+  expect: { timeout: 30_000 },
   workers: 1,
   reporter: [['list']],
-  use: { baseURL: 'http://localhost:4173', channel: process.env.PW_CHANNEL ?? 'msedge', viewport: { width: 1600, height: 900 }, acceptDownloads: true },
-  webServer: { command: 'npm run preview', url: 'http://localhost:4173', reuseExistingServer: false, timeout: 120_000 },
+  use: { baseURL: 'http://127.0.0.1:4173', channel: process.env.PW_CHANNEL ?? 'msedge', viewport: { width: 1600, height: 900 }, acceptDownloads: true },
+  webServer: { command: 'npm run preview -- --host 127.0.0.1', url: 'http://127.0.0.1:4173', reuseExistingServer: false, timeout: 120_000 },
 });

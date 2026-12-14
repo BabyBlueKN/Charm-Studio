@@ -1,8 +1,118 @@
 # Changelog
 
+## 2026-12-14 — Repository public; V7 coupon gate
+
+The repository is now public, and the standard index says so. The V7 standard's coupon check now points to the three-receiver coupon set.
+
+## 2026-12-14 — V7 coupon files
+
+Added the V7 coupon set: the production handle and three small receivers (nominal, 0.10 tight, 0.10 loose) as STL and STEP, with print and check instructions. Fixed an internal face left in the V7 recess where each ramp meets its stop block. The shape and volumes are unchanged, but exported meshes are now cleanly manifold. Geometry only; not printed.
+
+## 2026-12-14 — V7 WedgeLock handle
+
+New matched sets use the V7 WedgeLock: a Ø15 × 2.5 mm recess and a small solid handle that drops in on the diagonal and turns 45° to a stop, tightening as it turns. The base sits flush with the backing and tapers into the grip, 15.1 mm above the stamp instead of 18.7. No springs, relief channels or boss. It still sits on the pressing balance point and locks horizontal, with vertical as an option. Saved V6.1 and V6.0 projects keep their parts. Schema 13. Geometry only; printing stays on hold for the coupon check.
+
+## 2026-12-14 — V6.1 handle placement
+
+V6.1 handles now sit on the stamp's pressing balance point, which is the centroid of the face that touches the dough, so pressing spreads force evenly. The mount is never turned, so the handle locks horizontally along the artwork, with the vertical lock still available as an option. The backing grows around that point when needed. A fixed backing size that cannot hold the handle there is refused, and the handle is never moved. The V6.1 position and angle controls were removed. Older standards keep their placement.
+
+## 2026-12-13 — V6.1 TwistLock
+
+New matched sets use V6.1, the redesign recommended by the independent V6.0 review:
+- 0.54 floor clearance with the seat on a print-layer boundary;
+- softer, rounded 21.8 × 1.40 leaves;
+- deeper blended dimples and rounded followers;
+- a wider 0.20 land.
+
+V6.1 backings grow to hold the Ø34 mount, so text and thin artwork keep the handle. Saved V6.0 projects keep and rebuild their V6.0 parts. Schema 12. Geometry only; printing stays on hold for coupon tests.
+
+## 2026-12-13 — V6.0 TwistLock
+
+New matched sets use the upright handle, flush circular seat and reversible detent. Schema 11 preserves older attachments. Inspectors show fixed dimensions and the print hold.
+
+## 2026-12-13 — Pending V6 engineering study
+
+Modeled a reversible four-pocket boss with two integral springs, a flat seating lip and spring travel limits. Recorded the geometry envelope and unresolved torque and printing risks.
+
+Replaced the exposed flange bevel with a recessed 45° seat on the V6 research pair. Added CAD sections and mouth tolerance checks.
+
+Added three dimensioned views of the upright V6 seat and checked the nominal bearing footprint.
+
+Added an upright conical handle variant with a sloped socket roof, beveled flange, inlet lead and thicker neck. Seat overlap and retention remain open.
+
+Compared bed contact for the conical handle upright and sideways.
+
+Corrected the current preview to show the continuous reverse cone and matching socket. Earlier stepped models remain separate research variants.
+
+Added installed and exploded CAD previews of the 2.50 mm mount.
+
+Set the V6 research recess and flush boss to 2.50 mm on 4.00 mm backing. Preserve 0.41 mm floor clearance and reject cuts below the minimum web.
+
+Evaluated a larger rounded boss and two compliant bridges. Reverse torque falls short in the analytical screen.
+
+Added a circular tapered double-flat boss study with one diagonal entry and two opposed turns. Axial capture and hard stops modeled. Reverse retention and preload remain open.
+
+Added offline OCCT handle, slide alternative and coupon models with motion, tolerance and clearance checks. No manufacturing standard, application or saved project changes.
+
+Recorded the V6 coupon decision, dimensioned CAD views, mechanical limits, manufacturing risks and qualification sequence.
+
+## 2026-12-12 — R23.5 parking through-holes and solid printing
+
+Replaced blind parking seats with through-holes. Retained 100% infill everywhere. Aligned cutter and handle layers and tuned backing widths and heights while retaining the final cutter and stamp precision schedules.
+
+## 2026-12-12 — R23.5 A1 cutter printing
+
+Added cutter-specific height ranges with a faster body and a fine final 5 mm. The handle recipe is unchanged. See the coupon comparison in the test results.
+
+## 2026-12-12 — R23.5 cutter profile
+
+Set overall height to 17.00 mm and edge thickness to 0.50 mm. The outside taper starts at Z4. Retain existing stamp clearance, mounting hardware and flat lip.
+
+## 2026-12-12 — R23.5 Handle V5.1 and flat DuoLock lip
+
+Added a centered 4 mm grip through-hole to the manufacturing standard. The V5 mounting interface stays unchanged. Replaced the shallow travel channel with a flat lip and individual parking seats. Physical qualification is pending.
+
 All notable changes are recorded here. Dates use the dev machine's local clock.
 
+## [Unreleased] Charm P1
+
+- Apply the R23.5 cutter wall profile to new cutters and preserve earlier parts in schema 10. Require standards changes to include implementation and regression tests.
+
+- Show the design assistant in the part inspector and launch a paired Claude or Codex MCP session with `npm run mcp`.
+
+- Renamed the app to Charm Studio: repository `BabyBlueKN/Charm-Studio`, npm workspace `charm-studio` with `@charm-studio/*` packages, window title, project files (`format: 'charm-studio-project'`, files saved as `web-cad-project` still open), STL header and 3MF `Designer` metadata. Browser storage keeps its `web-cad` names so existing autosaves, fonts and printer setups survive.
+
+- Added a 0.25° DuoLock coupon sweep and an offline 3D viewer for the supplied straight joint variants.
+
+- Report catalog differences after missing nozzle rules or presets while keeping the verification gate closed.
+
+- Preserve the slim pressing lip and blade dimensions around concavities using independent offsets and adaptive planar faces. Added a 12-section STL check for the 75 mm crown cutter.
+
+- Select imported stamp regions, move a detail with its holes in impression coordinates, and review scoped assistant or MCP moves before applying.
+
+- Added centralized R23.3-P1 candidate settings and per-part standard identifiers. Schema 9 preserves earlier parts as legacy.
+
+- The P1 profile now drives the sloped rim, straight V3 interface and sideways fin. Inspectors show per-part changes before switching. JPEG is available in the artwork picker.
+
+- Select verified R23.3 reference pieces for a single-joint trial with tools/charm_coupons.py.
+
+- New Charm jobs download a geometry-only package split by printer role, with process targets and five unverified gates. Legacy exports remain available.
+
+- Add read-only Charm target diagnostics and measure two Wattson R4 slices.
+
+- Opt-in local preview companion for OpenAI Responses and Claude Messages. Both use the same bounded dimension transaction and schema.
+
+- Added assistant preview and opt-in live dimension editing with a separate worker and undo.
+
+- Add opt-in stdio MCP selection sharing and one-use, review-only dimension proposals.
+
+- Added read-only second opinions on worker-evaluated proposals with measured draft evidence.
+
+- Offer shallower engraving for thin artwork and add a native-size PRECIOUS BOY cutter benchmark.
+
 ## [Unreleased] 1.1.8
+
+- Adopt [R23.5](reference/charm-cookie-cutter/CURRENT_STANDARD.md) as the shared manufacturing target, including the bonded V5 handle, mirror checks, contour clearance, local draft rules and three-plate workflow. Application defaults are unchanged.
 
 ### Added
 - Area edits after outline detection, for PNG pictures (owner request, 2026-12-11). Under the import preview, **Remove area** and **Add area** let you drag around any area, or click: with Remove, a click removes the piece under it (its counters, and whatever sits in them, stay); with Add, a click inside a hole fills it. While a tool is on, the whole original picture shows faintly behind the outline, so parts the detection missed can be added. Removed areas are outlined in red, added ones in green; **Undo** (or Ctrl+Z) and **Clear all** take edits back, and Escape puts the tool down before it closes the dialog.

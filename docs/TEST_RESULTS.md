@@ -1,7 +1,114 @@
 # Test results
 
+## 2026-12-14 · V7 coupon files and recess solid fix
+
+- The V7 recess cut a compound of unfused ramp and stop blocks. That left an internal face where each ramp met its stop, which became non-manifold edges in CadQuery STL exports. The blocks are now fused before the cut. Recompiled `v7Parts.json`: volumes unchanged and the CAD audit passes. Twist-lock and text tests: 22 of 22. Export validation: 47 passed, 0 failed, and the v7 stamp and handle are watertight.
+- Coupon set (`docs/research/v7/coupons/`): all four STLs are watertight single bodies. The handle is 15.00 × 15.00 × 17.22, identical to the app part. Receivers are Ø23 × 4.00.
+- Interference with the handle at the locks: 0.010 / 0.040 / 0.109 mm³ for the loose / nominal / tight receivers, all on the ribs. Zero interference at entry and at 30° except 0.002 mm³ on the tight receiver.
+- PrusaSlicer stand-in (not a release slice): receiver about 11 min, handle about 18 min, no supports.
+- **Not verified:** no Bambu Studio slice, nothing printed.
+
+
+## 2026-12-14 · V7 WedgeLock handle
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 473 of 474 tests. The one failure is the Node 22 persistence test `duplicated tab … seeded from the original`, which fails only in this container and passes in CI.
+- The cookie, text and printing browser tests passed: 10 of 10.
+
+**New and updated tests.**
+- V7, V6.1 and V6.0 sets each build after a save and reload: V7 handle 1346.03 mm³, base 2.22; V7 coupon 4491.509 mm³. V6.1 and V6.0 values are unchanged.
+- The V7 handle is 15.00 wide and 17.22 tall and has fixed dimensions.
+- A thin strip grows its backing to the Ø19 V7 clear area (Ø34 for V6.1). Lopsided artwork places V7 on the balance point. A fixed 66 × 14 rectangle is refused for V7 with the balance-point message.
+- "Bánh quy" text builds with V7 on the automatic and pill backings, and with V6.1.
+- Print planning reports a 2.22 V7 base.
+
+**Export validation.** 47 passed, 0 failed, 42 STEP checks not run (no FreeCAD). The V7 STL handle and stamp are watertight single bodies. CadQuery reopened the STEP exports as valid single solids: handle 15.00 × 15.00 × 17.22, 1346.029 mm³, identical to the generator.
+
+**CAD.** The [V7 audit](research/v7/wedge-audit.json) passed: recess Ø15.00 × 2.50, web 1.50, zero interference at entry and 30°, lock interference only on the ribs, lug and rib faces on layer boundaries, clamp rising with angle.
+
+**Not verified.** No Bambu Studio slice, no print, no physical fit, torque, pull-off, wear or creep. The PrusaSlicer stand-in timing (handle 18 min vs 48 min for V6.1) is indicative only.
+
+
+## 2026-12-14 · V6.1 handle placement (balance point, horizontal lock)
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 467 of 468 tests. The one failure is the same Node 22 persistence test as on 2026-12-13, which is unrelated.
+- The cookie, text and printing browser tests passed: 10 of 10.
+
+**New and updated tests** in `packages/kernel/test/twistLock.test.ts`:
+- Lopsided deboss artwork (a 20 mm and a 4 mm square, 22 mm apart). The mount is cut at the hand-computed balance point x = 7808 / 416 = 18.769 mm, y = 0. The automatic backing grows there, and the Ø34 clear area fits.
+- Embossed lopsided artwork. The mount settles on the centroid of the grown stamp face (backing minus engravings) and fits.
+- A fitted circle backing grows around the balance point. A fixed 52 × 30 mm rectangle is refused with the balance-point message instead of moving the handle.
+- A saved manual pose (x 18, 45°) is ignored for V6.1. The mount stays at 0, 0 and 0°, and the coupon volume is unchanged. V6.0 still uses and refuses that pose as before.
+- The thin strip grows symmetrically about its balance point.
+
+**Not verified:** the even-force claim rests on the rigid-stamp, uniform-pressure model. Pressing has not been measured on printed parts.
+
+## 2026-12-13 · V6.1 TwistLock redesign
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 463 of 464 tests in 46 files in 111 s.
+- The one failure is persistence `duplicated tab … seeded from the original`. It fails identically on the unchanged base commit in this container, so it is unrelated to V6.1.
+
+**New and updated tests.**
+- V6.1 and V6.0 sets each build their reviewed upright handle and circular mount after a save and reload. Handle 4256.93 mm³ for V6.1 and 4417.832 mm³ for V6.0; 35 mm coupon 3332.358 and 3332.831 mm³.
+- Each revision keeps its own fixed dimensions.
+- A thin strip builds under V6.1 by growing the backing to the Ø34 clear area, and the cutter follows it. V6.0 still refuses it unchanged.
+- The default "Bánh quy" text set builds with V6.1 on the automatic and pill backings.
+- Print planning reports a 5.66 V6.1 base and keeps 5.98 for V6.0.
+
+**Export validation.** The fixture generator and Python validator ran: 45 passed, 0 failed, 40 STEP checks not run because FreeCAD is unavailable. The V6.1 and V6.0 STL handles and stamps are watertight single bodies. CadQuery reopened all four STEP exports as valid single solids:
+- V6.1 handle 30.00 × 30.00 × 20.66 mm, 4256.929 mm³. This is identical to the CadQuery generator, so the app exports the audited solid.
+- V6.0 handle unchanged at 29.92 × 29.92 × 20.98 mm.
+
+**CAD.** The [V6.1 audit](research/v6/click61-audit.json) passed. The exact filleted boss deviates 0.0008 mm (mean) from the design sections. The [exact interference sweep](research/v6/click61-sweep.json) agrees with the contact model within 0.021 mm.
+
+**Stand-in slicing.** PrusaSlicer with the review's PETG 0.20/0.16 and PLA 0.24 settings, supports off:
+- the seat prints at 1.96 as designed;
+- leaf-to-wall gap 0.656, pad tip r 3.94, dimples about 0.17–0.19 deep;
+- every overhang is anchored.
+
+A first pass found the 1.90 seat printing at 1.96. The insert was moved onto the layer boundary before release.
+
+**Not run.** Bambu Studio slicing, browser suite, 3MF printer validation, physical coupons, torque, pull, cycle and creep tests. Keep printing on hold.
+
+## 2026-12-13 · V6.0 matched sets
+
+Typecheck, lint and production build passed. Vitest passed 460 tests in 46 files in 91.42 s. Coverage includes the new-set evaluator, serialization, fixed seat, misplaced receiver, deboss and engraved web, upright planning, and preservation of earlier settings. Narrow text fixtures still exercise the earlier socket explicitly. A V6 set with insufficient footprint requires a backing change or omission of the mount.
+
+The first validation fixture assumed a 44 mm square and omitted draft and fillet travel. Set the fixture fillet to zero and calculated the drafted dimension analytically. Reran the generator and Python geometry validator. 43 passed, 0 failed and 38 STEP checks skipped because FreeCAD was unavailable. Both V6 STL files are watertight single bodies. CadQuery separately reopened both STEP exports as valid single solids. Handle 29.92 × 29.92 × 20.98 mm, stamp 44.525 × 44.525 × 7 mm. This is a same-kernel cross-check. No browser suite, full printer validation, V6 slicing, independent engineering approval or physical tests in this milestone. Keep printing on hold.
+
+## 2026-12-13 · Pending V6 research branch
+
+[Dimple audit](research/v6/click-audit.json) ran in 26.92 s. Free handle, loaded proxy and stamp passed solid checks. Nine centered fit cases seated in CAD. Corrected pocket transform and reran contact bracket checks and motion estimates. The assumed material and friction range includes insufficient retention, excessive release torque and high bending stress. See [limitations](research/v6/CLICK.md). Self-review only. No slicing, physical validation or application suite run for this offline revision.
+
+[Concealed seat](research/v6/flush-audit.json) passed nominal OCCT checks in 7.98 s and passed a separate 0.80 mm seat-depth trial. Common surface 97.74 mm², nine angular positions, seven additional insertion heights and four captured lift checks. Both solids passed topology and tessellation checks. A 0.05 or 0.10 mm radial undersize blocked rotation and oversize left clearance at the seam. The previous upright study reran with unchanged geometry results. CAD self-review only. No slicer, physical or application tests for this change.
+
+[Upright audit](research/v6/upright-audit.json) ran in 9.29 s. Solid, mesh, sampled insertion, rotation, lift interference, bore and section checks passed. A 3.60 bridge and 0.15 lead variant passed basic validity. A 10 mm bridge was rejected. The previous conical model passed its checks again. Self-review only. Actual perimeter overlap at the 0.35 step, printing, retention and strength remain unverified. No application changes or application suite run for this iteration.
+
+[Print orientation comparison](research/v6/cone-print.png) from cone_print.py measured 214.84 mm² nominal socket-down contact and no planar contact sideways. Section checks confirm 18.95 mm upright height, 9 mm maximum roof width and 1.55 mm flange step. No slicing or physical validation.
+
+[Cone audit](research/v6/cone-audit.json) from conical.py passed both solid checks, wide-axis sections at root, middle and top (5.6, 7.0, 8.4 mm), seven insertion heights and nine angular positions. A 0.05 mm axial lift caused interference at all four intended indices. No angular lock, physical or slicing verification. Self-review only.
+
+At 2.50 mm depth, OCCT planar sections confirmed 4.00 backing, 2.50 flush boss and 1.50 web. A 2.51 depth trial was rejected. Both solids and sampled path checks passed. Nominal predicted bridge stress 25.46 MPa exceeds the 25 MPa screening target. See the updated [audit](research/v6/soft-audit.json). Slicing and physical testing remain open.
+
+[Rounded spring study](research/v6/SOFT.md) passed free solid and sampled contact checks. Nine analytical load cases include excessive lift with low stiffness and insufficient reverse torque in all cases. Self-review only. Application unchanged. No slicing or physical qualification.
+
+Follow-up [round study](research/v6/ROUND.md) passed two solid checks, 1,448 analytic path samples, selected OCCT intersections, axial capture and forward stop checks. Reverse locking and preload are absent. Self-review only. No slicing, production changes or physical tests.
+
+[Design review and limitations](research/v6/README.md) · [audit](research/v6/audit.json). Self-review only. Python 3.12 offline OCCT checks ran in 23.62 s on the recorded run. Five valid single solids, positive volume, one shell, self-intersection and tessellation checks passed. Grip self-intersection analysis required NURBS conversion after the mixed-surface check aborted. The analytic path study covered 1,464 samples with selected OCCT common-volume checks. A 0.24 mm prescribed deflection leaves 0.28 mm toe clearance at crest. Only 20 of 6,480 combinations cleared the simplified parameter filters. Low stiffness with wear can violate the gap target. Support-free full handles and the slide latch remain unresolved.
+
+Typecheck and lint passed. Vitest passed 457 tests in 45 files in 140.37 s. No application changes. Build, browser tests, independent verification, manufacturing exports, P1 static audit, native round trip, slicing and physical tests were not run for this study.
+
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
+
+## R23.5 reference checks (2026-12-12)
+
+Self-review of the [V5 reference meshes](../reference/charm-cookie-cutter/R23.5/mesh_audit.json) found one closed body per file, consistent winding and zero self-intersecting faces. The local A1 Generic PETG coupon slice used a 0.4 mm nozzle with supports off. Estimated time was 30 min 58 s. Bridge paths remain at the socket peak and recess ceiling. Independent review, hardware fit, bond strength and physical printing remain open. This reference update does not change the application generator.
 
 ## 1.1.8: area edits after outline detection (2026-12-11)
 
@@ -722,3 +829,110 @@ box had been added (adding waits for exact bounds). The test now waits for both 
 5 / 5 repeats and both full runs. The fix in the app was not needed.
 
 The second-round fixes are self-reviewed only; no third independent review has been run.
+
+## Charm foundation (2026-12-12)
+Baseline npm test 435/435 in 102.37 s. Schema 9 document stamp suite 14/14 in 563 ms. Self-review only. See CHARM_TRACE.md.
+
+## Charm P1 geometry update (2026-12-12)
+
+Self-review on Windows, Node 26.15. npm test 441/441 in 102.40 s after updating legacy expectations. OCCT cutter and handle suites 26/26 including two edges and three socket volumes. Typecheck and lint clean, build 2.44 s. npm run validate first reported five obsolete dimension expectations. Updated independent formulas and reran with 41 passed, zero failed, 36 STEP checks not run (FreeCAD absent). The subsequent catalog stage failed because installed Bambu Studio 02.09.01.70 lacks resources/info/multi_nozzle_rules.json. No native release evidence.
+
+## R23.3 coupons
+
+The default and --jaw standard --fit 0.10 --ear 5.10 --ring 330_7.7 --lever 5_B5.15 trial archives each passed ZIP integrity and had seven original STL files plus one manifest. Checked the source SHA-256, Trimesh volume and face connectivity. No assembly sweep or physical test.
+
+## Charm P1 workflow
+
+Edge passed both the legacy 3MF export test and a real P1 ZIP download with one X2D and two A1 objects, no project settings and NOT RUN slice status. Build 3.32 s. The stamp, cutter and handle build took 1294 ms in the rerun. Memory fixture across six rounds reported a constant 100 MiB worker WASM heap.
+
+## Local Wattson regression (2026-12-12)
+
+Run `python tools/charm_audit.py A1 file.3mf` or use X2D. This partial check cannot verify complete native inheritance, toolpaths or physical fit. The local R3 A1 project failed with 40 fields, GFG00, rectilinear, missing temperatures and machine settings. Do not print.
+
+Installed Bambu Studio 02.09.01.70, x2d_mixed_slice.py SHA256 76bcc46122fd1418b1890d108f2e2ed98b6fd6ac861668ce5b9d6df8cb32fc19. Input Wattson_R4_X2D_MixedNozzle_Fixed.3mf SHA256 554232ed74354fc4ba1144f65989ef00c4345fb399bc99f29c0740dc208619bb. Used fresh directories with `python -I x2d_mixed_slice.py INPUT --filaments 0.4,0.2 --main 0.2 --aux 0.4 --layer-height 0.16 --first-layer 0.16 --prime-tower off --plate 1 --cli "C:/Program Files/Bambu Studio/bambu-studio.exe" --out audit.gcode.3mf --work work`. The helper flattens system filament presets, calculates first-layer correction from a trial slice and checks mapped widths. No manual scaling.
+
+Both local runs exited 0 with validator pass. First layer 0.16, AUX 0.41 average width and 0.24 typical layer, MAIN 0.22 and 0.12 mm. Original estimated 3h23m55s (MD5 74509ff6cd1a7c8accb6d276cf120748). A separate input copy replaced only filament_multi_colour with filament_colour (white/yellow), all non-config entries byte-identical. Second estimate 3h23m54s (9429c5ed26f857f53a2f389866ec8e6a). Both checksums matched. Colour mismatch resolved in second slice. Historical R3 sliced archive header 6h55m30s. No comparison of equivalent speed strategies implied.
+
+These are benchmark slices, not exports of the new geometry. Full profile provenance, native round trip, active temperatures, bridge/crown coverage, physical fit and print quality remain unverified. No printer dispatch.
+
+## Assistant tests
+
+Seven Vitest checks passed for mock provider envelopes, interrupted replies, unauthorized fields, stale revisions, invalid dimensions and undo. No live provider credentials were available. Production Edge with intercepted companion responses tested a real teddy import and exact rebuild from 7 to 6 to 6.5 mm, followed by undo and redo. Both preview tests passed in 17.9 s. This verifies the UI and worker separately from provider transport.
+
+Node 26 `node tools/test-charm-mcp.mjs` passed with a real preview listener and stdio child. Checked modern discovery, legacy initialization, invalid origin, wrong credential, absent selection, stale ticket, unauthorized field, proposal delivery and replay refusal.
+
+Assistant suite 8/8 including rejection of reviewer tool calls. Production Edge verified a read-only second opinion received nonzero draft volume and the original height remained unchanged until Apply. Mocked responses only.
+
+## Pause checkpoint 2026-12-12
+
+Typecheck and lint exited 0. npm test 450/450 in 105.13 s including the new engraving suggestion. Production Edge smoke and assistant tests passed in 18.3 s before the engraving change. The isolated Edge rerun passed 17/17 after correcting the old minimum thickness assertion and rerunning two cases interrupted by hot reload. Final complete Edge rerun still in progress at checkpoint. Headless 50-object benchmark measured 709 ms cold evaluation, 60.05 FPS orbit, median 33 ms move and 490 ms parameter edit to frame. Initial sandbox browser launches failed.
+
+`node --import tsx tools/validate/charm-benchmark.ts` parsed the native mirrored R21 BOY crown in 149 ms, 18 regions, 71.1354 × 75 mm. OCCT validity passed on the cutter, 15 mm height, measured minimum clearance 0.352967 mm, 9017.06 mm³ volume, 4.34 s total. Concave lip limitation and blade thickening reported. Full profile and integrated assembly NOT VERIFIED.
+
+## 2026-12-12 · Imported region editing
+
+25 focused document and assistant tests passed. Typecheck, lint and node tools/test-charm-mcp.mjs passed, including rejection of a stamp field for a region ticket. Production preview passed 3/3 in 25.3 s with mocked provider replies and real kernel regeneration. The region case took 5.4 s including import, manual move, reviewed move and undo/redo. An earlier attempt requested a proposal during import settlement and was cancelled by the revision guard. The regression now waits for computed dimensions. Separate pre-region Edge run in .charm-finaledge.log completed 47 passed and one skipped in 5.7 min. No live provider or physical test.
+
+## 2026-12-12 · P1 blade and pressing lip
+
+The original clamped draft reduced overall width on the native R21 BOY crown to 81.73 mm. P1 now generates the edge, wall and pressing rim independently from the straight bore. The kernel joins adjacent elevations with planar faces, refining shared edges against perpendicular bore distance. Tight recesses may close as offsets grow. Topology or refinement failures stop construction. Legacy blade drafting stays unchanged.
+
+- node --import tsx tools/validate/charm-benchmark.ts read the 75 × 71.1354 mm reference with 18 details. Measured cutter 83.8433 × 87.7068 × 15 mm. OCCT analyzer accepted the solid, volume 10585.295 mm³. Total through analysis 5.16 s with concurrent preview tests. Ten sampled levels passed 0.01 mm radial tolerance. The first unrefined slope had up to 0.76 mm error at mid-lip.
+- tools/validate/.venv/Scripts/python.exe tools/validate/charm_sections.py checked one connected watertight manufacturing STL against GEOS offsets at 12 elevations. Minimum gap 0.352967 mm. Maximum sampled bore deviation 0.005094 mm and section deviation 0.009030 mm. This validates the reference perimeter only. Full assembly motion, physical clearance and other artwork remain unqualified.
+- 455 tests passed across 45 files, including 4 and 16 mm notches with modified clearance and lip. Lint and typecheck clean. Production preview 3/3 in 27.5 s. npm run validate passed 41 geometry checks, 0 failures and 36 STEP checks unavailable without FreeCAD. Subsequent catalog verification failed on missing multi_nozzle_rules.json. No new slicing or printing.
+
+## 2026-12-12 · Installed Bambu catalog diagnostics
+
+python -I tools/validate/test_catalog.py passed with synthetic absent, malformed, valid and missing-preset cases. Running python -I tools/validate/catalog.py packages/catalog/data/bambu.json returned 1 as expected for this mismatch. 18 checks passed and 28 failed. Bundled profiles 02.09.00.89 differ from installed 02.09.00.74. A1 and X2D machine fields checked here match. Missing mixed-nozzle rules, missing P3C presets and differing filament and process data prevent catalog verification. No compatibility was inferred from missing files. Keep geometry-only output.
+
+## 2026-12-12 · Straight DuoLock reference joint
+
+- Inverse print transforms from the supplied R23_3/DuoLock.scad, with two unscaled pin halves and ring. Checked 41 fixed Z levels and 361 positions from 0° to 90°. Intersected closed planar sections of verified coupon STLs. Shared mesh edges are intersected once. Dimple contact below the bearing face with the jaw or rim is reported separately as candidate cam interference. Peak values are areas in mm². They do not measure force.
+- Default firm 0.05 jaw, 7 mm extension, B5.10 lever, 5.05 ear and 315° 7.1 ring. Also tested standard 0.10 jaw, 9 mm extension, B5.10 lever, 5.10 ear and 330° 7.7 ring. Both had no sampled unexpected area over 0.000001 mm². Default peak dimple areas 5.357 mm² at 20.5° on the jaw and 5.830 mm² at 63.5° on the rim. Default locked and parked sections had zero sampled overlap.
+- tools/test_charm_sweep.py passed 2/2, including an obstruction missed by both endpoints and detected during rotation. tools/test-charm-joint.mjs passed with local Edge, seven visibility controls, full playback, park, explode and reset, without HTTP requests. ESLint --no-ignore passed on the browser harness.
+- Scope limited to straight coupons. No curved assembly, access or insertion validation, no continuous solid intersection proof, no print or physical fit qualification.
+## 2026-12-13 · Local assistant
+
+Production build, typecheck, lint and 456 Vitest checks passed. Edge and the local stdio harness passed selection sharing, draft review, Apply and Undo in 10.35 s with `node tools/test-charm-mcp.mjs --browser`. Live Claude and Codex sessions were not exercised.
+
+## 2026-12-12 • R23.5 Handle V5.1 and flat lip reference review
+
+Local mesh review using the V5 blank and the reference DuoLock lever. The revised handle was one closed volume with a 4.00 × 4.00 mm projected opening. Five cutter variants showed two isolated seats per cutter. The difference in material area between sections at Z0.001 and Z0.501 was 27.034 mm² per cutter, consistent with two Ø4.15 mm polygonal recesses. Both seats had a floor. Dimple center paths sampled every 0.25° crossed the full-height face on all ten sites. Nominal tip lift was 0.35 mm. This review used project-specific geometry outside the application. The application generator, physical force, wear, printer validation and slicing were not qualified by this review.
+
+## 2026-12-12 • 17 mm cutter profile
+
+Five local review meshes outside the application had Z bounds 0 to 17 mm, one closed volume per cutter, unchanged top bore and no stamp passage overlap. A two-section taper initially produced extra coplanar triangles at concave transitions. Intermediate normal offsets and trimming the extended taper at Z17 removed these patches. Sampling the outer cutting perimeter at intervals up to 0.025 mm gave distances of 0.4993–0.5000 mm to the bore. Mid-height wall checks at Z10.50 measured 1.2498–1.2500 mm at the Y extents. Slicing, print tests and application generator migration were outside this review.
+
+## 2026-12-12 • A1 PETG cutter height ranges
+
+Bambu Studio 02.09.01.70, A1 0.4 mm, 0.16mm Optimal, Generic PETG at 255°C and Textured PEI at 80°C, 8 mm³/s, Arachne, three walls, solid fill. Separate single-coupon slices with the same placement, 60 mm circular bore, 17 mm tall and 0.50 mm edge. Times below are slicer estimates including startup.
+
+| Coupon | Former | Section 4.1 |
+|---|---:|---:|
+| Plain ring | 47m 19s | 39m 14s |
+| Ring with two representative ears and seats | 50m 09s | 41m 16s |
+
+The second coupon changed from 106 to 91 layers and 9.56 to 9.43 g. Estimated model-only time changed from 43m 18s to 34m 25s. Both embedded G-code MD5 values matched. Candidate G-code had the specified layer sequence, bridge at Z0.75 and a final wall at Z17 with 0.50572 mm reported width. Sampled exterior feeds were 65 mm/s at Z6, 30 at Z12.12 and 20 at Z17. Peak calculated extrusion demand on the candidate coupon was 7.986 mm³/s. These coupons did not include handles or production artwork. Full plate timing, native round trip, physical finish, wear and fit remain unverified.
+
+## 2026-12-12 • Regional infill trials and through-hole coupons (sparse settings superseded)
+
+Bambu Studio 02.09.01.70 slicer estimates include startup. These are comparison fixtures. No physical print, full order, native GUI round trip or application migration was tested.
+
+- Five local review meshes had ten clear parking holes. Minimum face ligament 1.423 mm. No parked or locked body overlap above 0.000001 mm³. Each cutter measured 17 mm with edge 0.4993–0.5000 mm.
+- A1 PETG 60 mm circular cutter coupon with two through-hole pads. Existing solid process 9.33 g and 41m12s. Three bottom and top shells plus 40% cubic below Z10 with two solid ear modifiers 8.52 g and 39m39s. At 30% the result was 8.38 g and 39m12s. The trial model retained 91 layers and its full edge loop. Clip and ear strength are unqualified.
+- Sideways V5.1 fixture at 100% took 26m54s and 1.52 g. At 40% it took 26m49s and 1.44 g. Retain solid.
+- Two synthetic 60 mm X2D stamps with tapered recess, Ø6 boss, simplified rail pockets, thin rings and dots. Solid control and candidate both had three bottom layers. Solid 26.45 g Basic plus 1.48 g Tough+ in 81m01s. Trial 40% rectilinear core with six local modifiers, solid cap and 55 mm/s first infill and cap bridge targets used 20.73 g plus 1.48 g in 84m55s. Bridging adds time. The mixed-nozzle validator and G-code MD5 passed. Ironing was confined to Z4. Each used 28 physical relief layers, 71498 extrusion moves and the same relief mass. Eight XY endpoints differed at Z5, so this is not an exact toolpath match. Test full artwork, printed texture and fit before release.
+
+## 2026-12-12 • Time-priority decision at 100% infill
+
+Bambu Studio 02.09.01.70 coupon estimates including startup. No physical print. Use the current ranges in sections 4.1 and 5. Historical sparse trials are comparisons only.
+
+- A1, one circular through-hole coupon and one solid V5.1 handle inside the ring. Former solid recipe 59m45s. Aligned handle layers with original solid cutter 48m17s. With aligned layers, 20% cutter core and reinforced ears 45m40s. Selected solid 0.56 mm interior fill 47m08s. A 0.60 mm trial saved only four additional seconds. The 0.56 mm choice preserves a narrower width and matches the AUX fill target. The nominal last edge loop was about 190 mm long. Actual designs require sufficient separation for travel.
+- X2D, two synthetic ring and dot stamps. Original solid 81m01s. Solid with faster initial fill 79m08s. Sparse 20% variant 81m57s. Solid 0.56 mm internal paths with Z2.00 boundary took 75m06s but exceeded 2 mm³/s calculated MAIN demand. Selected 58 mm/s middle relief limit took 77m08s. Peak commanded volume averaged over continuous paths of at least 1 mm measured 1.893 mm³/s or less on MAIN, 20.605 on AUX and 7.616 on A1. A 74m33s trial missed the exact Z2 boundary. The chosen mixed job passed the utility validator and checksum. One change, 18 AUX and 28 MAIN physical layers, Z4 ironing only. The same 71498 XY extrusion moves by count as the original, with eight different endpoints at Z5. Check full design transfer independently.
+- No full order estimate or strength claim. Confirm effective flow, seams, all interface dimensions and top coverage in each approved job. Instantaneous flow inferred from rounded sub-0.1 mm moves can exceed nominal values. Verify using path lengths, speeds, extrusion precision and machine limits before release.
+
+## 2026-12-13 · R23.5 cutter wall and MCP review
+
+Typecheck, lint, build and 457 Vitest checks passed in the shared checkout (Vitest 106.40 s). Edge passed four cookie workflows in 41.5 s, including the 17 mm height and 0.50 mm slider, a custom cutter, import and height editing. Two production assistant tests passed with intercepted provider replies in 23.8 s. The stdio harness and Edge passed review, Apply and Undo in 10.84 s. Verified the preview launcher status and client configuration output. Live third-party clients were not tested.
+
+The crown benchmark built a valid OCCT solid in 4.80 s with volume 10906.955 mm³. An independent GEOS check initially found 0.016728 mm section error at Z13.75. Refining the new profile reduced that error to 0.002161 mm. All 12 STL sections passed at 0.01 mm tolerance, with 0.352967 mm minimum clearance and maximum section error 0.006716 mm. Self-review only. Native profile audit, round trip, slicing and physical qualification for this cutter were not run.

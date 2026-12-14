@@ -1,9 +1,11 @@
 /** Debossing stamp (Phase 3): one exact solid of backing + tapered detail + handle recess. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, makeBox, measureVolume } from 'replicad';
-import { debossStamp, intersection, placeRecess, regionArea, offset, pocketProfile, rect, recessRing, type DebossParams, type Region } from '@webcad/contours';
-import { stampDefaults } from '@webcad/defaults';
+import { debossStamp, intersection, placeRecess, regionArea, offset, pocketProfile, rect, recessRing, type DebossParams, type Region } from '@charm-studio/contours';
+import { stampDefaults } from '@charm-studio/defaults';
 import { buildPolySolid } from '../src/occt/faceted';
+import { commands, createProject, DocumentStore } from '@charm-studio/document';
+import { buildStampNode } from '../src/occt/stampNodes';
 import { setupOCCT } from './helpers';
 
 beforeAll(setupOCCT);
@@ -200,7 +202,7 @@ describe('debossing stamp', () => {
 describe('debossing stamp from real artwork', () => {
   it('teddy (thickened, defaults): one valid solid, 7 mm tall, recess placed, details never merged', async () => {
     const { readFileSync } = await import('node:fs');
-    const { defaultContourOptions, importSvgArtwork, thicken } = await import('@webcad/contours');
+    const { defaultContourOptions, importSvgArtwork, thicken } = await import('@charm-studio/contours');
     const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
     const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const r = debossStamp(t.regions, art.silhouette, params());
@@ -297,7 +299,7 @@ describe('embossing stamp', () => {
 describe('embossing stamp from real artwork', () => {
   it('teddy (thickened, defaults): one valid 6.5 mm solid, ≥ 1.5 mm left under the engravings (2.0 mm socket)', async () => {
     const { readFileSync } = await import('node:fs');
-    const { defaultContourOptions, importSvgArtwork, thicken } = await import('@webcad/contours');
+    const { defaultContourOptions, importSvgArtwork, thicken } = await import('@charm-studio/contours');
     const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
     const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const e = stampDefaults.embossing;
@@ -338,4 +340,16 @@ describe('display mesh and volume from the faces', () => {
     }
     expect(sv).toBeCloseTo(measureVolume(s), 1);
   });
+});
+
+it('offers a bounded shallow engraving for thin details without changing dimensions', () => {
+  const store = new DocumentStore(createProject());
+  const { stampId } = commands.addCookieSet(store, { name: 'Thin', mode: 'emboss',
+    artwork: { detail: [rect(-0.2, -8, 0.2, 8)], silhouette: [rect(-20, -20, 20, 20)], source: null } });
+  const n = store.project.nodes[stampId]!;
+  if (n.kind !== 'stamp') throw new Error('Expected stamp');
+  const built = buildStampNode(n);
+  expect(built.info.delicateDepthMm).toBe(1);
+  expect(n.settings.detailMm).toBe(3);
+  expect(built.issues.some((i) => i.code === 'delicate-engraving')).toBe(true);
 });

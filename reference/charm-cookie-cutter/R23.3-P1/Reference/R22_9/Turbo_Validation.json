@@ -1,0 +1,49 @@
+{
+  "source": "R22_9_Plate2_Fast_Precision_Locks.3mf",
+  "cutter_solid_model_volume_mm3": 19732.226421973308,
+  "approximate_available_core_volume_mm3": 2849.2374433427212,
+  "approximate_idealized_material_saving_mm3": 1567.0805938384967,
+  "notes": "Geometric approximation only; actual Arachne paths, shell enforcement and minimum sparse areas may reduce savings. No live Bambu Studio slicing or print validation. Flow12 only after calibration with actual PETG and aux nozzle. Flow setting applies to entire project, including locks, whose object speeds and widths remain unchanged. Original nozzle metadata preserved, not a new live compatibility test.",
+  "files": [
+    {
+      "file": "R22_9_Plate2_Turbo_Flow8.3mf",
+      "zip_integrity": true,
+      "unchanged_meshes_and_layout": true,
+      "unchanged_lock_object_overrides": true,
+      "nozzle_metadata_preserved": true,
+      "flow_array": [
+        "12",
+        "12",
+        "12",
+        "8",
+        "8",
+        "8"
+      ],
+      "sparse_cutter_range_mm": [
+        4.12,
+        13.92
+      ],
+      "sha256": "85a29cddeb83cedf9f6295b98ab8306e8fdfd322f5e59b8906cc9f52eac25373"
+    },
+    {
+      "file": "R22_9_Plate2_Turbo_Flow12_Calibrated.3mf",
+      "zip_integrity": true,
+      "unchanged_meshes_and_layout": true,
+      "unchanged_lock_object_overrides": true,
+      "nozzle_metadata_preserved": true,
+      "flow_array": [
+        "12",
+        "12",
+        "12",
+        "12",
+        "12",
+        "12"
+      ],
+      "sparse_cutter_range_mm": [
+        4.12,
+        13.92
+      ],
+      "sha256": "e4deb99b1ea06720f91e33e8676fe1fd7c9763a6dee8ee6ec6d7368384444af1"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FilamentSlot } from '@webcad/document';
+import type { FilamentSlot } from '@charm-studio/document';
 import { bambuCatalog as cat } from '../src/bambu';
 import { checkFilament, checkSetup, compatibleFilaments, filamentById, makeSetup, plateTypesFor, printerById, slotFor } from '../src/catalog';
 

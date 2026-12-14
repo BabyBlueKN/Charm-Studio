@@ -11,9 +11,11 @@
  * the socket's locating pin. Built standing (mounting face on z = 0, body up +Z), then laid down
  * for the fin.
  */
-import { draw, drawRectangle, makeBox, type Shape3D, type Sketch } from 'replicad';
+import { twistLockParts } from './twistLockParts';
+import { isTwistLock, charm } from '@charm-studio/defaults';
+import { deserializeShape, makeCylinder, draw, drawRectangle, makeBox, type Shape3D, type Sketch } from 'replicad';
 
-import { handleBaseInsetMm, validateHandleSettings, type HandleSettings } from '@webcad/document';
+import { handleBaseInsetMm, validateHandleSettings, type HandleSettings } from '@charm-studio/document';
 
 /** Same fields as the document's handle settings. */
 export type HandleParams = HandleSettings;
@@ -85,8 +87,13 @@ function pinHole(p: HandleParams): Shape3D {
 export function buildStandingHandle(p: HandleParams): Shape3D {
   const err = validateHandle(p);
   if (err) throw new Error(err);
+  if (isTwistLock(p.standard)) return deserializeShape(twistLockParts(p.standard).handle) as Shape3D;
   const t = p.baseThicknessMm;
   let s = buildBase(p, t).fuse(p.style === 'fin' ? buildFin(p, t) : buildKnob(p, t)) as Shape3D;
+  if (p.style === 'fin' && p.standard === charm.revision) {
+    const drill = makeCylinder(charm.gripHoleMm / 2, 2 * p.baseLengthMm, [0, -p.baseLengthMm, t + p.fin.heightMm / 2], [0, 1, 0]);
+    s = s.cut(drill) as Shape3D;
+  }
   if (p.pinHole.enabled) s = s.cut(pinHole(p)) as Shape3D;
   return s;
 }
@@ -97,6 +104,7 @@ export function buildStandingHandle(p: HandleParams): Shape3D {
  */
 export function buildHandle(p: HandleParams): Shape3D {
   let s = buildStandingHandle(p);
+  if (isTwistLock(p.standard)) return s;
   if (p.style === 'fin') s = s.rotate(90, [0, 0, 0], [1, 0, 0]) as Shape3D;
   const bb = s.boundingBox.bounds;
   return s.translate([-(bb[0][0] + bb[1][0]) / 2, -(bb[0][1] + bb[1][1]) / 2, -bb[0][2]]) as Shape3D;

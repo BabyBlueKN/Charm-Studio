@@ -1,4 +1,4 @@
-import type { FilamentSlot, PrinterSetup } from '@webcad/document';
+import type { FilamentSlot, PrinterSetup } from '@charm-studio/document';
 import type { BambuCatalog, FilamentColour, FilamentPreset, FilamentProduct, MachinePreset, PrinterModel } from './types';
 
 export interface CatalogIssue {

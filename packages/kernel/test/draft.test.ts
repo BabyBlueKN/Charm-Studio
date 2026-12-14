@@ -1,7 +1,7 @@
 /** Tapered raised detail with root fillet (Phase 3): exact facet solids. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, measureVolume } from 'replicad';
-import { boundaryGrid, draftProfile, draftRegion, intersection, offset, rect } from '@webcad/contours';
+import { boundaryGrid, draftProfile, draftRegion, intersection, offset, rect } from '@charm-studio/contours';
 import { buildFacetSolid } from '../src/occt/faceted';
 import { setupOCCT } from './helpers';
 
@@ -63,7 +63,7 @@ describe('tapered detail', () => {
 describe('tapered detail on real artwork', () => {
   it('every thickened teddy region drafts into a valid closed solid (fillet 0.6 mm)', async () => {
     const { readFileSync } = await import('node:fs');
-    const { defaultContourOptions, importSvgArtwork, thicken } = await import('@webcad/contours');
+    const { defaultContourOptions, importSvgArtwork, thicken } = await import('@charm-studio/contours');
     const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
     const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const grid = boundaryGrid(t.regions);

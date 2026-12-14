@@ -2,8 +2,8 @@
  * Area edits in the import dialog: mapping between the preview's millimetres and the picture's
  * pixels, and what a click picks (a piece to remove, a hole to fill).
  */
-import { contourDefaults } from '@webcad/defaults';
-import { offset, pointInRing, regionArea, type AreaEdit, type Artwork, type Region, type Vec2 } from '@webcad/contours';
+import { contourDefaults } from '@charm-studio/defaults';
+import { offset, pointInRing, regionArea, type AreaEdit, type Artwork, type Region, type Vec2 } from '@charm-studio/contours';
 
 export type EditTool = AreaEdit['mode'];
 

@@ -1,8 +1,8 @@
 /** Phase 8: sketch solids, lofts, sweeps and the feature history — exact volumes against analytic values. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, measureArea, measureVolume, type Shape3D } from 'replicad';
-import { addEntity, addPoint, addRectangle, emptySketch, type SketchData } from '@webcad/sketch';
-import type { Feature, LoftNode, SketchNode, SweepNode } from '@webcad/document';
+import { addEntity, addPoint, addRectangle, emptySketch, type SketchData } from '@charm-studio/sketch';
+import type { Feature, LoftNode, SketchNode, SweepNode } from '@charm-studio/document';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep } from '../src/occt/advanced';
 import { buildPrimitive } from '../src/occt/primitives';
 import { setupOCCT } from './helpers';
@@ -209,7 +209,7 @@ describe('feature history', () => {
 describe('evaluator: sketches, features and measurement', () => {
   it('evaluates a sketch object with features; suppressing a feature restores the volume', async () => {
     const { Evaluator } = await import('../src/occt/evaluator');
-    const { commands, createProject, defaultFeature, DocumentStore, workplaneTransform } = await import('@webcad/document');
+    const { commands, createProject, defaultFeature, DocumentStore, workplaneTransform } = await import('@charm-studio/document');
     const ev = new Evaluator();
     const s = new DocumentStore(createProject());
     const id = commands.addSketchNode(s, { sketch: rectSketch(0, 0, 30, 20), operation: { kind: 'extrude', depthMm: 10, draftDeg: 0, symmetric: false }, transform: workplaneTransform(null) });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { bambuCatalog as cat } from '@webcad/catalog/bambu';
-import { makeSetup, printerById } from '@webcad/catalog';
-import { commands, createProject, DocumentStore, type Project } from '@webcad/document';
-import { rect } from '@webcad/contours';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { makeSetup, printerById } from '@charm-studio/catalog';
+import { defaultCutterSettings, commands, createProject, DocumentStore, type Project } from '@charm-studio/document';
+import { rect } from '@charm-studio/contours';
 import { featuresOf, planPrint, type ObjectFeatures, type PlanObject } from '../src';
 
 const a1 = printerById(cat, 'N2S')!;
@@ -10,7 +10,7 @@ const x2d = printerById(cat, 'N6')!;
 
 function cookieSet(mode: 'deboss' | 'emboss' = 'deboss') {
   const s = new DocumentStore(createProject('t'));
-  const ids = commands.addCookieSet(s, { name: 'Set', mode, artwork: { detail: [rect(-5, -5, 5, 5)], silhouette: [rect(-20, -20, 20, 20)], source: null } });
+  const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', cutterSettings: defaultCutterSettings(), name: 'Set', mode, artwork: { detail: [rect(-5, -5, 5, 5)], silhouette: [rect(-20, -20, 20, 20)], source: null } });
   return { s, ids };
 }
 const heightOf = (p: Project, id: string): number => {
@@ -24,6 +24,21 @@ const feats = (p: Project): ObjectFeatures[] => p.rootIds.map((id) => featuresOf
 const zones = (f: ObjectFeatures) => f.regions.map((r) => [r.kind, r.cls, +r.minZ.toFixed(4), +r.maxZ.toFixed(4)]);
 
 describe('feature regions', () => {
+  it('keeps the upright V7 and V6 bases dimensional and identifies the print hold', () => {
+    const s = new DocumentStore(createProject());
+    commands.addCookieSet(s, { name: 'V6', artwork: { detail: [rect(-5,-5,5,5)], silhouette: [rect(-20,-20,20,20)], source: null } });
+    const [stamp,,handle] = feats(s.project);
+    expect(zones(stamp!)[0]).toEqual(['handle-recess','dimensional',0,2.5]);
+    expect(zones(handle!)[0]).toEqual(['handle-base','dimensional',0,2.22]);
+    expect(handle!.note).toContain('V7');
+    expect(handle!.note).toContain('Geometry only');
+    const old = new DocumentStore(createProject());
+    commands.addCookieSet(old, { name: 'V6.0', standard: 'V6.0', artwork: { detail: [rect(-5,-5,5,5)], silhouette: [rect(-20,-20,20,20)], source: null } });
+    expect(zones(feats(old.project)[2]!)[0]).toEqual(['handle-base','dimensional',0,5.98]);
+    const v61 = new DocumentStore(createProject());
+    commands.addCookieSet(v61, { name: 'V6.1', standard: 'V6.1', artwork: { detail: [rect(-5,-5,5,5)], silhouette: [rect(-20,-20,20,20)], source: null } });
+    expect(zones(feats(v61.project)[2]!)[0]).toEqual(['handle-base','dimensional',0,5.66]);
+  });
   it('splits a debossing stamp at the recess, the transition and the detail, from its own settings', () => {
     const { s, ids } = cookieSet();
     const [stamp, cutter, handle] = feats(s.project);
@@ -33,11 +48,11 @@ describe('feature regions', () => {
       ['backing-transition', 'precision', 3.8, 4],
       ['raised-detail', 'precision', 4, 7],
     ]);
-    // Blade: the wall thins from 3.0 mm at the lip (3 mm) to 1.0 mm at the top (20 mm); the top 0.5 mm of thickness is blade.
+    // The final 5 mm of an R23.5 cutter use the precision zone.
     expect(zones(cutter!)).toEqual([
-      ['cutter-lip', 'structural', 0, 3],
-      ['cutter-wall', 'structural', 3, 15.75],
-      ['cutter-blade', 'precision', 15.75, 20],
+      ['cutter-lip', 'structural', 0, 4],
+      ['cutter-wall', 'structural', 4, 12],
+      ['cutter-blade', 'precision', 12, 17],
     ]);
     // The V3 fin handle prints on its side: one dimensional region (its height is the base length).
     expect(zones(handle!)).toEqual([['handle', 'dimensional', 0, 30]]);

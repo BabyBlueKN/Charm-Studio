@@ -1,4 +1,4 @@
-Third-party software shipped in the Web CAD browser bundle
+Third-party software shipped in the Charm Studio browser bundle
 ==========================================================
 
 Versions and licence identifiers are taken from each package's package.json in node_modules
@@ -17,7 +17,7 @@ Versions and licence identifiers are taken from each package's package.json in n
 | comlink                 | 4.4.2   | Apache-2.0       | |
 | lucide-react            | 1.89.0  | ISC              | Icons |
 | clipper2-ts             | 3.0.0   | BSL-1.0          | TypeScript port of Angus Johnson's Clipper2 (2D booleans and offsets). Source: https://github.com/countertype/clipper2-ts |
-| earcut                  | 3.2.4   | ISC              | Polygon triangulation for display meshes of planar faces (kernel worker). Source: https://github.com/mapbox/earcut |
+| earcut                  | 3.2.4   | ISC              | Planar display meshes and sloped B-rep facets from independent contour offsets. Source: https://github.com/mapbox/earcut |
 | fflate                  | 0.8.4   | MIT              | ZIP compression for Bambu 3MF projects. Source: https://github.com/101arrowz/fflate |
 | harfbuzzjs              | 1.6.4   | MIT              | HarfBuzz text shaping compiled to WebAssembly (text worker); HarfBuzz itself is under the MIT-style "Old MIT" licence. Source: https://github.com/harfbuzz/harfbuzzjs |
 
@@ -35,3 +35,9 @@ rather than summarised. The Bambu project format and the prime tower rules were 
 
 Fonts: Bút Lụa (SIL OFL 1.1) and DejaVu Sans (Bitstream Vera licence), each shipped with its licence file. Details in docs/FONT_LICENSES.md.
 Development-only: dejavu-fonts-ttf 2.37.3 (source of the bundled DejaVu Sans file).
+
+V6 offline engineering study, optional local tools, no binaries redistributed.
+CadQuery 2.8.0 and cadquery-ocp 7.9.3.1.1 bindings (Apache-2.0), OCCT
+(LGPL-2.1 with Open CASCADE exception), Trimesh 5.2.5 (MIT), NumPy
+(BSD-3-Clause with bundled notices), SciPy (BSD-3-Clause), Pillow 13 (MIT-CMU).
+Review drawings use system Arial on Windows. No font files are included.

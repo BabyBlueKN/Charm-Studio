@@ -1,0 +1,86 @@
+{
+  "stamp_backing_mm": 4,
+  "groove_depth_mm": 2.05,
+  "remaining_backing_mm": 1.6,
+  "rail_mouth_mm": 2.7,
+  "rail_max_width_mm": 3.8,
+  "rail_length_mm": 7.4,
+  "receiver_slide_direction": "+X, from stamp edge",
+  "receiver_integral_detent_base_mm": [
+    2.5,
+    2.3
+  ],
+  "receiver_integral_detent_height_mm": 0.25,
+  "lever_boss_diameter_mm": 3.8,
+  "lever_boss_height_mm": 1.5,
+  "boss_engagement_below_rim_mm": 0.35,
+  "lever_underbody_height_above_rim_mm": 1.15,
+  "lever_thickness_mm": 2.4,
+  "park_center": [
+    -2.7,
+    10.8
+  ],
+  "stamp_z": -0.95,
+  "pivot_x": -2.7,
+  "keeper_neck_mm": 2.9,
+  "keeper_inner_diameter_mm": 3.08,
+  "keeper_throat_mm": 2.2,
+  "keeper_trim_extent_mm": 1.1,
+  "pivot_flat_y_mm": -1.0,
+  "sites": [
+    {
+      "o": [
+        -27.44598590869127,
+        -9.35645332192578
+      ],
+      "n": [
+        0.7977418551994923,
+        0.6029991148110189
+      ],
+      "edge_point": [
+        -23.45727663269381,
+        -6.3414577478706855
+      ],
+      "rail_inner_ligament_mm": 2.934524147992726,
+      "park_gap_mm": 4.549467333278886,
+      "edge_local_x": 4.999999999999997,
+      "inward_solid_depth_mm": 17.7
+    },
+    {
+      "o": [
+        39.43252816561495,
+        0.9241164639699525
+      ],
+      "n": [
+        -0.9999999911089456,
+        0.00013334957374767293
+      ],
+      "edge_point": [
+        34.43252821007022,
+        0.9247832118386908
+      ],
+      "rail_inner_ligament_mm": 3.295809170823052,
+      "park_gap_mm": 4.549999999999992,
+      "edge_local_x": 4.999999999999995,
+      "inward_solid_depth_mm": 17.7
+    }
+  ],
+  "detent_max_depth_mm": 2.4,
+  "rail_neck_width_mm": 2.36,
+  "rail_width_mm": 3.44,
+  "rail_depth_mm": 1.9,
+  "shoulder_depth_mm": 0.95,
+  "nominal_detent_slide_interference_mm": 0.1,
+  "receiver_flange_bottom_above_rim_mm": 0.1,
+  "receiver_top_mm": 0.99,
+  "receiver_width_mm": 8.7,
+  "receiver_cam_floor_mm": 0.02,
+  "nominal_cam_tip_lift_mm": 0.37,
+  "design": "one-piece C-jaw receiver, continuous edge-slide rail, lower jaw dimple seat; no external saddle or spring wing",
+  "groove_flat_ceiling_span_mm": 3.8,
+  "receiver_roof_bottom_mm": 4.25,
+  "receiver_roof_top_mm": 6.55,
+  "receiver_backwall_thickness_mm": 2.1,
+  "receiver_axial_capture_clearance_top_mm": 0.7,
+  "paddle_nose_extension_mm": 1.5
+}

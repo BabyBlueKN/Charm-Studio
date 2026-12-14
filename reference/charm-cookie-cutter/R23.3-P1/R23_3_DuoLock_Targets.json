@@ -1,0 +1,134 @@
+{
+  "revision": "R23.3",
+  "status": "design baseline / coupon candidate; variant selection pending",
+  "units": "mm unless specified",
+  "mount": {
+    "height": 15,
+    "wall_base": 2,
+    "taper_start_z": 4,
+    "cutting_edge_default": 0.75,
+    "cutting_edge_range": [
+      0.5,
+      0.75
+    ],
+    "lip_outward_width": 4,
+    "lip_outer_thickness": 2.5,
+    "lip_root_thickness": 4,
+    "stamp_clearance_per_side": 0.35,
+    "opposite_wall_total_clearance": 0.7,
+    "mount_ear_outer_diameter": 10.6,
+    "mount_ear_thickness": 4,
+    "mount_ear_hole_trial_default": 5.05,
+    "mount_ear_hole_variants": [
+      5,
+      5.05,
+      5.1
+    ],
+    "parking_pad_diameter_coupon": 7,
+    "parking_seat_depth": 0.5,
+    "parking_track_depth": 0.25,
+    "parking_cam_tool_diameter": 4.15
+  },
+  "pin": {
+    "shaft_d": 5,
+    "retaining_neck_d": 4,
+    "neck_length": 1.4,
+    "tip_shoulder_d": 4.85,
+    "head_d": 7.4,
+    "head_thickness": 1.25,
+    "assembled_length": 11.15,
+    "construction": "two longitudinal halves"
+  },
+  "ring": {
+    "id": 4.1,
+    "od": 7.1,
+    "thickness": 1.25,
+    "wrap_deg": [
+      315,
+      330,
+      345
+    ],
+    "wide_variant": {
+      "wrap_deg": 330,
+      "od": 7.7
+    }
+  },
+  "lever": {
+    "width": 5,
+    "hub_d": 7.8,
+    "thickness": 2.4,
+    "bore_d": [
+      5.05,
+      5.1,
+      5.15
+    ],
+    "extensions_beyond_dimple_edge": [
+      5,
+      7,
+      9
+    ],
+    "pivot_to_dimple": 9.8,
+    "dimple_d": 3.8,
+    "dimple_height": 1.5
+  },
+  "receiver": {
+    "width": 11.1,
+    "roof": 2.4,
+    "backwall": 2.2,
+    "standard": {
+      "upper_clearance": 0.24,
+      "cam_interference": 0.1
+    },
+    "firm": {
+      "upper_clearance": 0.13,
+      "cam_interference": 0.2
+    }
+  },
+  "groove": {
+    "mouth": 2.7,
+    "internal_width": 3.8,
+    "depth": 2.05,
+    "length": 7.7,
+    "remaining_backing": 1.95,
+    "detent": false,
+    "rail_length": 7.4,
+    "side_fit_variants": [
+      0,
+      0.05,
+      0.1
+    ],
+    "rail_neck_formula": "2.70-2*f",
+    "rail_head_formula": "3.80-2*f",
+    "rail_depth_formula": "2.025-f"
+  },
+  "first_trial_not_final": {
+    "ear_bore": 5.05,
+    "lever_bore": 5.1,
+    "lever_extension": 7,
+    "ring_wrap_first": 315,
+    "ring_wrap_next": 330,
+    "ring_od": 7.1,
+    "receiver": "firm",
+    "rail_fit": 0.05
+  },
+  "lock_process": {
+    "source_project": "R23_3_Quick_Comparison_1h_Target.3mf",
+    "source_settings_snapshot": "Presets/R23_3_Quick_Comparison_1h_Target/project_settings.config",
+    "physical_nozzle_mm": 0.2,
+    "physical_nozzle": "main",
+    "filament": "Bambu PLA Tough+ (test only)",
+    "layer_height": 0.12,
+    "initial_layer": 0.1,
+    "walls": 3,
+    "infill_percent": 100
+  },
+  "validation": {
+    "coupon_meshes": "prior computational checks passed",
+    "coupon_rigid_sweep": "prior sampled checks passed excluding intentional dimple overlap",
+    "full_cutter_assembly": "not run",
+    "physical_variant_selection": "pending",
+    "support_free_slicing": "pending",
+    "live_bambu_slicing": "pending",
+    "food_contact": "not approved"
+  }
+}

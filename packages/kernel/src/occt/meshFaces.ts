@@ -6,7 +6,7 @@
  * on them matching OCCT's own face numbering.
  */
 import earcut from 'earcut';
-import type { P3, PolyFace } from '@webcad/contours';
+import type { P3, PolyFace } from '@charm-studio/contours';
 import type { MeshData } from '../types';
 
 type V3 = [number, number, number];

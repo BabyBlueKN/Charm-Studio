@@ -1,9 +1,9 @@
 import { create } from 'zustand';
-import { createProject, DocumentStore, type NodeId, type Project } from '@webcad/document';
-import { KernelClient, type KernelSnapshot, type KernelStatus, type MeshData, type NodeResult } from '@webcad/kernel/browser';
-import { ProjectStorage, type RecoveryInfo } from '@webcad/persistence';
-import type { GizmoMode, RenderMode, Viewport } from '@webcad/render';
-import { modelingDefaults } from '@webcad/defaults';
+import { createProject, DocumentStore, type NodeId, type Project } from '@charm-studio/document';
+import { KernelClient, type KernelSnapshot, type KernelStatus, type MeshData, type NodeResult } from '@charm-studio/kernel/browser';
+import { ProjectStorage, type RecoveryInfo } from '@charm-studio/persistence';
+import type { GizmoMode, RenderMode, Viewport } from '@charm-studio/render';
+import { modelingDefaults } from '@charm-studio/defaults';
 
 export type Tool = 'select' | 'workplane' | 'placeOnFace' | 'measure';
 

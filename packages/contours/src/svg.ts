@@ -10,7 +10,7 @@
  * before them, as they would on screen.
  *
  * Refused: DOCTYPE internal subsets and custom entities (XML entity expansion attacks), files and
- * element counts beyond the limits in @webcad/defaults.
+ * element counts beyond the limits in @charm-studio/defaults.
  */
 import { FillRule } from 'clipper2-ts';
 import { difference, ringsToRegions, strokePolylines, union, mapRegions, totalArea, bounds as regionBounds } from './clip';

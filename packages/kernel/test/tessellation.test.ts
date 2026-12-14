@@ -1,6 +1,6 @@
 /** Phase 9: adaptive display tessellation. Deviation is measured on the mesh against the exact sphere. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { modelingDefaults } from '@webcad/defaults';
+import { modelingDefaults } from '@charm-studio/defaults';
 import { displayTessellationFor } from '../src/occt/evaluator';
 import { buildPrimitive } from '../src/occt/primitives';
 import { setupOCCT } from './helpers';

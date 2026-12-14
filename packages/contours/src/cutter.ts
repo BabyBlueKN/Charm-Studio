@@ -8,18 +8,21 @@
  *               then a fillet blends it into the lip flange
  *   lip         flat flange out to I offset by (main wall + lip extension)
  *
- * The outer taper is built by moving each edge of the outer contour parallel to itself, which
+ * P1 joins independent normal offsets at each specified height.
+ * The legacy outer taper is built by moving each edge of the outer contour parallel to itself, which
  * cannot follow an inside curve tighter than the taper's outward travel. The outer contour is
  * therefore the edge contour closed (rounded) by that travel: in tight inside corners the blade
  * top is thicker than the cutting edge. The inner cutting wall is never changed.
  */
-import { cutterDefaults } from '@webcad/defaults';
+import { cutterDefaults, cutterRevision, cutterTaperToleranceMm } from '@charm-studio/defaults';
 import { bounds, difference, intersection, offset, regionArea, simplify, union } from './clip';
-import { draftProfile, draftRegion } from './draft';
+import { slopingRim } from './rim';
+import { boundaryGrid, draftProfile, draftRegion } from './draft';
 import type { P3, PolyFace } from './stamp';
 import type { Issue, Region, Ring } from './types';
 
 export interface CutterParams {
+  standard?: import('@charm-studio/defaults').CutterStandard;
   clearanceMm: number;
   heightMm: number;
   baseWallMm: number;
@@ -62,16 +65,26 @@ export function cutterValidate(p: CutterParams): Issue[] {
   return issues;
 }
 
+// Relative to the flange top. Share this section with the inspector.
+export function cutterProfile(p: CutterParams) {
+  const rise = p.heightMm - p.lipHeightMm;
+  const run = p.baseWallMm - p.cuttingEdgeMm;
+  const h = p.heightMm - p.lipFlangeMm;
+  if (p.standard === 'R23.3-P1' || p.standard === cutterRevision) return [
+    { z: h, s: 0 }, { z: h - rise, s: run }, { z: 0, s: run + p.lipExtensionMm },
+  ];
+  return draftProfile(h, Math.atan2(run, rise) * 180 / Math.PI, p.lipFilletMm, p.arcTolMm ?? 0.01);
+}
+
 /** Cutter around `stamp` (the stamp's outline, in the stamp's print coordinates). */
 export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult {
   const issues = cutterValidate(p);
   if (issues.length) throw new Error(issues.map((i) => i.message).join(' '));
   const H = p.heightMm, zf = p.lipFlangeMm;
-  // Taper: edge thickness at the top to the main wall at the lip height.
-  const draftDeg = (Math.atan2(p.baseWallMm - p.cuttingEdgeMm, H - p.lipHeightMm) * 180) / Math.PI;
-  // Fillet between the blade and the flange top; its tangent point on the wall must stay at or below the lip height.
-  const levels = draftProfile(H - zf, draftDeg, p.lipFilletMm, p.arcTolMm ?? 0.01);
-  const sBase = levels[levels.length - 1]!.s;
+  const slim = p.standard === 'R23.3-P1' || p.standard === cutterRevision;
+  const taperTolerance = p.standard === cutterRevision ? cutterTaperToleranceMm : undefined;
+  const levels = cutterProfile(p);
+  const sBase = levels[slim ? 1 : levels.length - 1]!.s;
   const lipWidth = p.baseWallMm + p.lipExtensionMm;
   if (p.cuttingEdgeMm + sBase >= lipWidth - 0.05)
     throw new Error(`The lip (${lipWidth} mm from the inner wall) is too narrow for the blade and its fillet (${(p.cuttingEdgeMm + sBase).toFixed(2)} mm). Make the lip extension larger or the fillet smaller.`);
@@ -94,10 +107,10 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
     return union(rs.map((g) => ({ outer: g.outer, holes: [] })), []);
   };
   const inner = solid(simplify(offset(outline, p.clearanceMm + 2 * sag + eps, sag), eps));
-  const edge = solid(simplify(offset(inner, p.cuttingEdgeMm, 0.005), eps));
+  const edge = solid(simplify(offset(inner, p.cuttingEdgeMm, taperTolerance ?? 0.005), eps));
   // Closing by the outward travel: offsets up to that travel then never self-intersect.
   const R = sBase + 1e-3;
-  const outer = solid(simplify(offset(offset(edge, R, 0.005), -R, 0.005), eps));
+  const outer = slim ? edge : solid(simplify(offset(offset(edge, R, 0.005), -R, 0.005), eps));
   const lip = solid(simplify(offset(inner, lipWidth, 0.005), eps));
   const thickened = area(difference(outer, edge));
 
@@ -113,11 +126,21 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
     new Error(
       `Two parts of the outline are too close for separate cutting blades and too far apart for one shared blade. Move them about ${BLADE_GAP_MM} mm closer together or further apart, or join them in the design.`,
     );
+  const bore = slim ? boundaryGrid(inner, p.baseWallMm) : undefined;
+  const walls = slim && sBase > 0 ? solid(simplify(offset(inner, p.baseWallMm, taperTolerance ?? 0.005), eps)) : [];
+  const bladeZ = slim ? p.lipHeightMm : zf;
   const solids = lip.map((L) => {
     const group = pieces.filter((x) => x.L === L);
     // Pieces close enough for their blade tops to merge share one blade (a thicker wall between them).
     const blades = [...new Set(group.map((x) => x.O))].map((O) => ({ O, openings: group.filter((x) => x.O === O).map((x) => x.I) }));
-    const drafted = blades.map(({ O }) => draftRegion({ outer: O.outer, holes: [] }, levels, null, { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: 0.05 }));
+    const drafted = blades.map(({ O }) => {
+      if (!slim || sBase === 0) return draftRegion({ outer: O.outer, holes: [] },
+        slim ? [{ z: H - bladeZ, s: 0 }, { z: 0, s: 0 }] : levels,
+        null, { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: 0.05 });
+      const base = walls.find((w) => contains(w.outer, O.outer[0]!));
+      if (!base || blades.some((other) => other.O !== O && contains(base.outer, other.O.outer[0]!))) throw tooClose();
+      return { base, walls: slopingRim(base.outer, [O.outer], 0, H - bladeZ, bore!, p.baseWallMm, p.cuttingEdgeMm, taperTolerance).map((f) => f.outer) };
+    });
     const bases = drafted.map((d) => [{ outer: d.base.outer, holes: [] }]);
     for (let a = 0; a < bases.length; a++)
       for (let b = a + 1; b < bases.length; b++) if (area(intersection(offset(bases[a]!, BLADE_GAP_MM + 0.01, 0.01), bases[b]!)) > 1e-9) throw tooClose(); // + the arc tolerance: never less than the gap
@@ -127,7 +150,7 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
       // Top (cutting edge) face.
       faces.push({ outer: at(O.outer, H), holes: cw.map((r) => at(r, H)) });
       // Blade outer walls and fillet.
-      for (const f of drafted[k]!.walls) faces.push({ outer: f.map(([x, y, z]) => [x, y, z + zf] as P3), holes: [] });
+      for (const f of drafted[k]!.walls) faces.push({ outer: f.map(([x, y, z]) => [x, y, z + bladeZ] as P3), holes: [] });
       // Inner (cutting) walls: vertical, facing the cavity.
       for (const iCW of cw)
         for (let i = 0; i < iCW.length; i++) {
@@ -136,7 +159,8 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
         }
     });
     // Lip top (around every blade), lip outer wall(s) and bottom (around every opening), once.
-    faces.push({ outer: at(L.outer, zf), holes: [...drafted.map((d) => rev(at(d.base.outer, zf))), ...L.holes.map((h) => at(h, zf))] });
+    if (slim) faces.push(...slopingRim(L.outer, drafted.map((d) => d.base.outer), zf, bladeZ, bore!, lipWidth, p.baseWallMm));
+    else faces.push({ outer: at(L.outer, zf), holes: [...drafted.map((d) => rev(at(d.base.outer, zf))), ...L.holes.map((h) => at(h, zf))] });
     for (const ring of [L.outer, ...L.holes])
       for (let i = 0; i < ring.length; i++) {
         const a = ring[i]!, b = ring[(i + 1) % ring.length]!;

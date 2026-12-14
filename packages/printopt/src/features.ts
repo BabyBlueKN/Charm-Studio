@@ -3,8 +3,8 @@
  * object's own frame (Z = 0 on the build plate). Derived from the document's settings, never from
  * fixed heights, so they follow every change of backing, detail, engraving, cutter or handle size.
  */
-import { printOptDefaults } from '@webcad/defaults';
-import type { Project, SceneNode } from '@webcad/document';
+import { isTwistLock, cutterRevision, printOptDefaults } from '@charm-studio/defaults';
+import type { Project, SceneNode } from '@charm-studio/document';
 
 export type FeatureKind =
   | 'stamp-backing'
@@ -135,7 +135,8 @@ export function featuresOf(project: Project, node: SceneNode, heightMm: number):
       const run = Math.max(0, c.heightMm - c.lipHeightMm);
       const taper = c.baseWallMm - c.cuttingEdgeMm;
       // Wall thickness falls linearly from the main wall at the lip height to the cutting edge at the top.
-      const blade = taper > EPS ? Math.min(run, (run * printOptDefaults.bladeMarginMm) / taper) : run;
+      const thicknessZone = taper > EPS ? (run * printOptDefaults.bladeMarginMm) / taper : run;
+      const blade = Math.min(run, c.standard === cutterRevision ? printOptDefaults.cutterPrecisionHeightMm : thicknessZone);
       return {
         ...base,
         role: 'cutter',
@@ -149,6 +150,10 @@ export function featuresOf(project: Project, node: SceneNode, heightMm: number):
     }
     case 'handle': {
       if (!upright(node)) return notUpright('handle', 'handle');
+      if (isTwistLock(node.settings.standard))
+        return { ...base, role: 'handle', note: `${node.settings.standard} upright PETG (0.20 first layer, then 0.16). Geometry only. Coupon fit testing pending.`,
+          regions: stack([{ kind: 'handle-base', cls: 'dimensional', top: node.settings.baseThicknessMm },
+            { kind: 'handle', cls: 'structural', top: heightMm }]) };
       if (node.settings.style === 'fin')
         // Printed on its side: the base's length is the print height, and it must fit the socket.
         return { ...base, role: 'handle', note: 'Prints on its side: its height is the base length, which has to fit the socket.', regions: stack([{ kind: 'handle', cls: 'dimensional', top: heightMm }]) };

@@ -1,5 +1,5 @@
 {
-    "name": "@webcad/document",
+    "name": "@charm-studio/document",
     "version": "1.0.0",
     "private": true,
     "type": "module",
@@ -9,9 +9,9 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
-        "@webcad/core": "*",
-        "@webcad/defaults": "*",
-        "@webcad/sketch": "*",
+        "@charm-studio/core": "*",
+        "@charm-studio/defaults": "*",
+        "@charm-studio/sketch": "*",
         "immer": "^11.2.14"
     }
 }

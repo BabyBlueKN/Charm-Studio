@@ -1,5 +1,5 @@
-import type { Aabb } from '@webcad/core';
-import type { NodeId, SceneNode } from '@webcad/document';
+import type { Aabb } from '@charm-studio/core';
+import type { NodeId, SceneNode } from '@charm-studio/document';
 
 export type RenderQuality = 'performance' | 'quality';
 

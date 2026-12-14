@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { textDefaults } from '@webcad/defaults';
+import { textDefaults } from '@charm-studio/defaults';
 import { commands, createProject, CURRENT_SCHEMA_VERSION, defaultBackingSettings, defaultTextSpec, DocumentStore, migrations, parseProject, serializeProject, type ProfileRegion } from './index';
 
 const sq = (x: number, h: number): ProfileRegion => ({ outer: [[x - h, -h], [x + h, -h], [x + h, h], [x - h, h]], holes: [] });
 const letters = [sq(0, 3), sq(10, 3)];
 
 describe('text objects and text stamps (schema 4)', () => {
-  it('defaults come from @webcad/defaults: Bút Lụa, 10 mm capitals', () => {
+  it('defaults come from @charm-studio/defaults: Bút Lụa, 10 mm capitals', () => {
     const t = defaultTextSpec('Bánh');
     expect(t.fontId).toBe(textDefaults.defaultFontId);
     expect(t.fontName).toBe('Bút Lụa');

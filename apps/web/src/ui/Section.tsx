@@ -2,10 +2,12 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 
-const KEY = 'webcad.collapsedSections';
+const KEY = 'charm-studio.collapsedSections';
+/** Key used before the rename to Charm Studio; read once so folded sections survive the update. */
+const LEGACY_KEY = 'webcad.collapsedSections';
 function load(): Set<string> {
   try {
-    return new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[]);
+    return new Set(JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY) ?? '[]') as string[]);
   } catch {
     return new Set();
   }

@@ -1,4 +1,4 @@
-"""Independent check of Bambu Studio projects exported by Web CAD (Phase 7).
+"""Independent check of Bambu Studio projects exported by Charm Studio (Phase 7).
 
 tools/bambu/check-export.ts exports projects exactly as the app does, has the installed Bambu
 Studio load them, slice every plate and save them again. This script, written separately from the

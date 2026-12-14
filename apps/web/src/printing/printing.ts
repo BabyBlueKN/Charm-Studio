@@ -4,7 +4,7 @@
  * actions on the document.
  */
 import { create } from 'zustand';
-import { newId } from '@webcad/core';
+import { newId } from '@charm-studio/core';
 import {
   arrange,
   makeRoom,
@@ -20,15 +20,15 @@ import {
   type PartFootprint,
   type PlacementIssue,
   type PlateGeometry,
-} from '@webcad/catalog';
-import { modelingDefaults, printingDefaults } from '@webcad/defaults';
-import { commands, type ChangeKind, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@webcad/document';
-import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@webcad/persistence';
-import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@webcad/printopt';
-import type { BambuExportSummary, ExportIssue, PartMesh } from '@webcad/bambu3mf';
-import { downloadBytes, safeFileName } from '@webcad/io';
-import { buildInWorker } from '../export/client';
-import type { NodeResult } from '@webcad/kernel/browser';
+} from '@charm-studio/catalog';
+import { modelingDefaults, printingDefaults } from '@charm-studio/defaults';
+import { commands, type ChangeKind, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@charm-studio/document';
+import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
+import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
+import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
+import { downloadBytes, safeFileName } from '@charm-studio/io';
+import { buildInWorker, geometryInWorker } from '../export/client';
+import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
 
 export interface PrintingUiState {
@@ -64,7 +64,7 @@ export const library = new PrintingLibrary();
 let loading: Promise<BambuCatalog | null> | null = null;
 /** Load the bundled catalog (once). */
 export function loadCatalog(): Promise<BambuCatalog | null> {
-  loading ??= import('@webcad/catalog/bambu')
+  loading ??= import('@charm-studio/catalog/bambu')
     .then((m) => {
       usePrinting.setState({ catalog: m.bambuCatalog, catalogError: null });
       return m.bambuCatalog;
@@ -214,12 +214,33 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
   return { ready: current && !issues.some((i) => i.severity === 'error'), waiting: !current, issues, plan, parts };
 }
 
+export function requiresGeometryOnly(p: Project) {
+  return Object.values(p.nodes).some((n) => (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && n.settings.standard !== 'legacy');
+}
+
+async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>) {
+  usePrinting.setState({ exporting: true, lastExport: null });
+  try {
+    const parts = printedParts(p, results);
+    const meshes = await kernel.exportMeshes(p, parts.map((q) => q.id));
+    const bytes = await geometryInWorker(p, meshes.map((m) => [m.id, m]));
+    const file = safeFileName(p.name + '-GeometryOnly', '.zip');
+    downloadBytes(bytes, file, 'application/zip');
+    toast('Saved ' + file + '. Select native presets and verify placement before slicing.', 'success');
+  } catch (e) {
+    toast('Geometry export failed. ' + (e instanceof Error ? e.message : String(e)), 'error', 8000);
+  } finally {
+    usePrinting.setState({ exporting: false });
+  }
+}
+
 /** Build the Bambu Studio project from the exact geometry (in workers) and download it. */
 export async function exportBambu(): Promise<void> {
   const cat = await loadCatalog();
   const snap = await currentSnapshot('Bambu export');
   if (!snap) return;
   const { project: p, results } = snap;
+  if (requiresGeometryOnly(p)) return exportGeometry(p, results);
   const rep = exportReport(p, results, true, cat);
   if (!cat || !rep.ready || !rep.plan?.ok) {
     toast(`Bambu export: ${rep.issues.find((i) => i.severity === 'error')?.message ?? 'not ready'}`, 'error', 8000);

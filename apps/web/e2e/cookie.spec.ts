@@ -32,31 +32,31 @@ interface Part {
 /** Remember the current document, so the next `parts()` waits until an edit has replaced it. */
 async function mark(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const w = window as unknown as { __webcad: { docStore: { project: unknown } }; __marked?: unknown };
-    w.__marked = w.__webcad.docStore.project;
+    const w = window as unknown as { __charmStudio: { docStore: { project: unknown } }; __marked?: unknown };
+    w.__marked = w.__charmStudio.docStore.project;
   });
 }
 
 async function parts(page: Page): Promise<Part[]> {
   return page.evaluate(async () => {
-    type W = { __webcad: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; name: string }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, Omit<Part, 'id' | 'kind' | 'name'>> } } } };
+    type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; name: string }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, Omit<Part, 'id' | 'kind' | 'name'>> } } } };
     const w = window as unknown as W & { __marked?: unknown };
     // After a marked edit, first wait for the edit to reach the document (UI updates are async).
-    for (let k = 0; k < 100 && w.__marked !== undefined && w.__webcad.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
-    if (w.__marked !== undefined && w.__webcad.docStore.project === w.__marked) throw new Error('The edit never reached the document.');
+    for (let k = 0; k < 100 && w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
+    if (w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked) throw new Error('The edit never reached the document.');
     w.__marked = undefined;
     // Wait until the evaluation for the current document has been published for every part.
     for (let k = 0; k < 600; k++) {
-      await w.__webcad.kernel.whenIdle();
-      const st = w.__webcad.useApp.getState() as unknown as { resultsProject: unknown; project: unknown; results: Map<string, unknown> };
+      await w.__charmStudio.kernel.whenIdle();
+      const st = w.__charmStudio.useApp.getState() as unknown as { resultsProject: unknown; project: unknown; results: Map<string, unknown> };
       // Hidden parts are not evaluated.
-      const pj = w.__webcad.docStore.project as unknown as { rootIds: string[]; nodes: Record<string, { visible: boolean }> };
+      const pj = w.__charmStudio.docStore.project as unknown as { rootIds: string[]; nodes: Record<string, { visible: boolean }> };
       if (st.resultsProject === st.project && pj.rootIds.every((id) => !pj.nodes[id]!.visible || st.results.has(id))) break;
       await new Promise((r) => setTimeout(r, 100));
     }
-    const p = w.__webcad.docStore.project;
+    const p = w.__charmStudio.docStore.project;
     return p.rootIds.map((id) => {
-      const r = w.__webcad.useApp.getState().results.get(id);
+      const r = w.__charmStudio.useApp.getState().results.get(id);
       return { id, kind: p.nodes[id]!.kind, name: p.nodes[id]!.name, bounds: r?.bounds ?? null, error: r?.error, issues: r?.issues, info: r?.info };
     });
   });
@@ -85,10 +85,10 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   for (const p of ps) expect(p.error, p.name).toBeUndefined();
   const [stamp, cutter, handle] = ps as [Part, Part, Part];
   expect(height(stamp)).toBeCloseTo(7, 6);
-  expect(height(cutter)).toBeCloseTo(20, 6);
+  expect(height(cutter)).toBeCloseTo(17, 6);
   expect(height(handle)).toBeGreaterThan(1.5);
-  expect(cutter.info!.clearanceMm).toBeGreaterThanOrEqual(1.0);
-  expect(cutter.info!.clearanceMm).toBeLessThanOrEqual(1.01); // ±0.01 mm tolerance, never below 1.0
+  expect(cutter.info!.clearanceMm).toBeGreaterThanOrEqual(0.35);
+  expect(cutter.info!.clearanceMm).toBeLessThanOrEqual(0.36); // ±0.01 mm tolerance, never below 0.35
   expect(stamp.info!.recessX).toBeDefined();
   // Nothing overlaps on the plate.
   const sorted = [handle, stamp, cutter].map((p) => p.bounds!);
@@ -101,12 +101,12 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   await expect(page.getByTestId('recess-info')).toBeVisible();
   await page.screenshot({ path: 'test-results/cookie-stamp.png' });
 
-  // Embossing: 6.5 mm slab, engravings leave 1.5 mm above the 2.0 mm V3 socket (1.9 with the 1.0 recess).
+  // Embossing: 7.0 mm slab, so 3.0 mm engravings leave the 1.5 mm web above the 2.5 mm V7 recess.
   await mark(page);
   await page.getByTestId('stamp-mode-emboss').click();
   let after = await parts(page);
   expect(after[0]!.error).toBeUndefined();
-  expect(height(after[0]!)).toBeCloseTo(6.5, 6);
+  expect(height(after[0]!)).toBeCloseTo(7, 6);
   expect(after[0]!.info!.minRemainingMm).toBeGreaterThanOrEqual(1.5 - 1e-6);
   await expect(page.getByTestId('stamp-info')).toContainText('left under the engravings');
   // A configuration that leaves too little material is refused, with the reason shown.
@@ -114,7 +114,7 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   await setField(page, 'stamp-backingMm', '5.5');
   after = await parts(page);
   expect(after[0]!.error).toMatch(/remain/);
-  await expect(page.getByTestId('part-issues')).toContainText('1.2 mm');
+  await expect(page.getByTestId('part-issues')).toContainText('1.5 mm');
   await mark(page);
   await page.getByTestId('undo').click();
   after = await parts(page);
@@ -123,12 +123,12 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   // Cutter: cross-section shown, height edit rebuilds, the cutter follows its stamp.
   await page.getByText(cutter.name, { exact: true }).click();
   await expect(page.getByTestId('cutter-section')).toBeVisible();
-  await expect(page.getByTestId('cutter-clearance-measured')).toContainText('1.00');
+  await expect(page.getByTestId('cutter-clearance-measured')).toContainText('0.35');
   await page.screenshot({ path: 'test-results/cookie-cutter.png' });
   await mark(page);
-  await setField(page, 'cutter-heightMm', '15');
+  await setField(page, 'cutter-heightMm', '19');
   after = await parts(page);
-  expect(height(after[1]!)).toBeCloseTo(15, 6);
+  expect(height(after[1]!)).toBeCloseTo(19, 6);
 });
 
 test('a stamp given a larger backing shape no longer overlaps its neighbours (moved or re-packed); one undo restores everything', async ({ page }) => {
@@ -174,6 +174,8 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   await page.getByTestId('studio-shape').click();
   await page.getByTestId('studio-shape-heart').click();
   // Non-default size, height and cutting edge.
+  await expect(page.getByTestId('studio-height')).toHaveValue('17');
+  await expect(page.getByTestId('studio-edge')).toHaveValue('0.5');
   await page.getByTestId('studio-size').fill('90');
   await page.getByTestId('studio-height').fill('15');
   await page.getByTestId('studio-edge').fill('0.8');
@@ -184,9 +186,9 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   for (const p of after) expect(p.error, p.name).toBeUndefined();
   const cutter = after[1]!;
   expect(height(cutter)).toBeCloseTo(15, 6);
-  // Heart box 90 × 83.33 (aspect 1.08); inside = shape + 1.0 clearance per side; lip 3 + 4 beyond it.
+  // Heart box 90 × 83.33 (aspect 1.08); inside = shape + 0.35 clearance per side; lip 2 + 4 beyond it.
   const w = cutter.bounds!.max[0] - cutter.bounds!.min[0];
-  expect(w).toBeCloseTo(90 + 2 * (1 + 3 + 4), 1);
+  expect(w).toBeCloseTo(90 + 2 * (0.35 + 2 + 4), 1);
   // The stamp's backing is the heart at exactly the chosen size.
   const stampW = after[0]!.bounds!.max[0] - after[0]!.bounds!.min[0];
   expect(Math.abs(stampW - 90)).toBeLessThan(0.05); // the heart's sides are smooth: no flare rounding there
@@ -194,16 +196,16 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   // Cookie preview: on by default (1.1.1), not a document node, not in the exported meshes.
   await expect(page.getByTestId('cookie-preview-toggle')).toHaveAttribute('aria-pressed', 'true');
   const cookies = await page.evaluate(async () => {
-    const w = window as unknown as { __webcad: { viewport?: { cookieCount: () => number }; docStore: { project: { nodes: Record<string, unknown> } }; kernel: { exportMeshes: (p: unknown) => Promise<unknown[]> } } };
-    for (let k = 0; k < 50 && (w.__webcad.viewport?.cookieCount() ?? 0) === 0; k++) await new Promise((r) => setTimeout(r, 100));
-    const exported = await w.__webcad.kernel.exportMeshes(w.__webcad.docStore.project);
-    return { shown: w.__webcad.viewport?.cookieCount() ?? 0, nodes: Object.keys(w.__webcad.docStore.project.nodes).length, exported: exported.length };
+    const w = window as unknown as { __charmStudio: { viewport?: { cookieCount: () => number }; docStore: { project: { nodes: Record<string, unknown> } }; kernel: { exportMeshes: (p: unknown) => Promise<unknown[]> } } };
+    for (let k = 0; k < 50 && (w.__charmStudio.viewport?.cookieCount() ?? 0) === 0; k++) await new Promise((r) => setTimeout(r, 100));
+    const exported = await w.__charmStudio.kernel.exportMeshes(w.__charmStudio.docStore.project);
+    return { shown: w.__charmStudio.viewport?.cookieCount() ?? 0, nodes: Object.keys(w.__charmStudio.docStore.project.nodes).length, exported: exported.length };
   });
   expect(cookies).toEqual({ shown: 1, nodes: 3, exported: 3 });
   await page.screenshot({ path: 'test-results/studio-heart-cookie.png' });
   await page.getByTestId('cookie-preview-toggle').click();
   await expect(page.getByTestId('cookie-preview-toggle')).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __webcad: { viewport?: { cookieCount: () => number } } }).__webcad.viewport?.cookieCount())).toBe(0);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __charmStudio: { viewport?: { cookieCount: () => number } } }).__charmStudio.viewport?.cookieCount())).toBe(0);
 });
 
 test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a dough stamp from a picture has no cutter', async ({ page }) => {
@@ -214,7 +216,7 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   await page.getByTestId('studio-create').click();
   let after = await parts(page);
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
-  const hidden = await page.evaluate(() => Object.values((window as unknown as { __webcad: { docStore: { project: { nodes: Record<string, { kind: string; visible: boolean }> } } } }).__webcad.docStore.project.nodes).map((n) => [n.kind, n.visible]));
+  const hidden = await page.evaluate(() => Object.values((window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; visible: boolean }> } } } }).__charmStudio.docStore.project.nodes).map((n) => [n.kind, n.visible]));
   expect(hidden).toEqual([['stamp', false], ['cutter', true]]);
   expect(after[1]!.error).toBeUndefined();
 

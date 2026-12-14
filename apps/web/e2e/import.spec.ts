@@ -19,15 +19,15 @@ test.afterEach(() => {
   expect(errors, 'console errors').toEqual([]);
 });
 
-type W = { __webcad: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; height: number; regions: unknown[]; source: { fileName: string } }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, { bounds?: { min: number[]; max: number[] }; volume?: number; error?: string }> } } } };
+type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; height: number; regions: unknown[]; source: { fileName: string } }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, { bounds?: { min: number[]; max: number[] }; volume?: number; error?: string }> } } } };
 
 async function measured(page: Page) {
   return page.evaluate(async () => {
     const w = window as unknown as W;
-    await w.__webcad.kernel.whenIdle();
-    const id = w.__webcad.docStore.project.rootIds.at(-1)!;
-    const n = w.__webcad.docStore.project.nodes[id]!;
-    const r = w.__webcad.useApp.getState().results.get(id)!;
+    await w.__charmStudio.kernel.whenIdle();
+    const id = w.__charmStudio.docStore.project.rootIds.at(-1)!;
+    const n = w.__charmStudio.docStore.project.nodes[id]!;
+    const r = w.__charmStudio.useApp.getState().results.get(id)!;
     return { kind: n.kind, height: n.height, regions: n.regions.length, file: n.source.fileName, bounds: r.bounds!, volume: r.volume!, error: r.error };
   });
 }
@@ -166,9 +166,9 @@ test('PNG area edits: drag to remove an area, undo, click to fill a hole, then a
   const edited = await regionsOf();
   await page.getByTestId('import-add').click();
   const stampRegions = await page.evaluate(async () => {
-    const w = window as unknown as { __webcad: { docStore: { project: { nodes: Record<string, { kind: string; artwork?: { detail: unknown[] } }> } }; kernel: { whenIdle: () => Promise<void> } } };
-    await w.__webcad.kernel.whenIdle();
-    return Object.values(w.__webcad.docStore.project.nodes).find((n) => n.kind === 'stamp')!.artwork!.detail.length;
+    const w = window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; artwork?: { detail: unknown[] } }> } }; kernel: { whenIdle: () => Promise<void> } } };
+    await w.__charmStudio.kernel.whenIdle();
+    return Object.values(w.__charmStudio.docStore.project.nodes).find((n) => n.kind === 'stamp')!.artwork!.detail.length;
   });
   expect(stampRegions).toBe(edited);
 });

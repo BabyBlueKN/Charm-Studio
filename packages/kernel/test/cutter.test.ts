@@ -1,8 +1,9 @@
 /** Silhouette cutter (Phase 3): exact solid, every default dimension checked on the geometry. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, measureVolume } from 'replicad';
-import { rect, silhouetteCutter, type CutterParams } from '@webcad/contours';
-import { cutterDefaults } from '@webcad/defaults';
+import { rect, silhouetteCutter, type CutterParams } from '@charm-studio/contours';
+import { defaultCutterSettings } from '@charm-studio/document';
+import { legacyCutterDefaults as cutterDefaults } from '@charm-studio/defaults';
 import { buildPolySolid } from '../src/occt/faceted';
 import { setupOCCT } from './helpers';
 
@@ -49,7 +50,31 @@ function xAt(faces: { outer: [number, number, number][] }[], z: number): number 
 describe('silhouette cutter', () => {
   const stamp = [rect(-20, -20, 20, 20)];
 
-  it('defaults: valid solid; 1.0 mm clearance, 20 mm tall, 1.0 mm edge, 3.0 mm wall at 3 mm, 7.0 mm lip', () => {
+  it.each([0.5, 0.75])('slim profile, edge %f, measured on the shell', (edge) => {
+    const r = silhouetteCutter(stamp, { ...defaultCutterSettings(), cuttingEdgeMm: edge });
+    const faces = r.solids[0]!.faces;
+    expect(valid(buildPolySolid(faces))).toBe(true);
+    expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(0.35);
+    expect(r.clearanceMeasuredMm).toBeLessThan(0.36);
+    for (const [z, run] of [[1, 6], [3.25, 4], [4.001, 2], [10.5, (2 + edge) / 2], [16.999, edge]] as const)
+      expect(Math.abs(xAt(faces, z) - 20.355 - run)).toBeLessThan(0.01);
+  });
+
+  it.each([4, 16])('keeps the slim rim at the specified offset around a %f mm notch', (w) => {
+    const outline = { outer: [[-20, -20], [20, -20], [20, 20], [w/2, 20], [w/2, 5], [-w/2, 5], [-w/2, 20], [-20, 20]] as [number, number][], holes: [] };
+    const r = silhouetteCutter([outline], { ...defaultCutterSettings(), lipExtensionMm: 3.5, clearanceMm: 0.45 });
+    const faces = r.solids[0]!.faces;
+    const solid = buildPolySolid(faces);
+    try {
+      expect(valid(solid)).toBe(true);
+      expect(Math.abs(r.sizeMm.width - 51.9)).toBeLessThanOrEqual(0.01);
+      for (const [z, run] of [[1, 5.5], [3.25, 3.75], [4.001, 2], [10.5, 1.25], [16.999, 0.5]] as const)
+        expect(Math.abs(xAt(faces, z) - 20.455 - run)).toBeLessThan(0.01);
+      expect(faces.some(({ outer }) => outer.length === 3 && outer.every((p) => p[2] === outer[0]![2]))).toBe(false);
+    } finally { solid.delete(); }
+  });
+
+  it('legacy defaults: valid solid; 1.0 mm clearance, 20 mm tall, 1.0 mm edge, 3.0 mm wall at 3 mm, 7.0 mm lip', () => {
     const r = silhouetteCutter(stamp, params());
     expect(r.issues.filter((i) => i.severity !== 'info')).toEqual([]);
     const s = buildPolySolid(r.solids[0]!.faces);
@@ -141,7 +166,7 @@ describe('silhouette cutter', () => {
   // Regression (review round 2, 2026-12-11): a pocket whose mouth the clearance closes left lip
   // holes inside the cutting opening, an invalid face.
   it('a C shape whose narrow mouth the clearance closes: valid solid, pocket filled, reported', async () => {
-    const { difference: diff, union: uni } = await import('@webcad/contours');
+    const { difference: diff, union: uni } = await import('@charm-studio/contours');
     const c = diff([rect(-30, -30, 30, 30)], uni([rect(-20, -20, 20, 20)], [rect(18, -2, 31, 2)]));
     expect(c).toHaveLength(1);
     for (const clearanceMm of [1, 3]) {
@@ -154,7 +179,7 @@ describe('silhouette cutter', () => {
   });
 
   it('an island inside the pocket of another piece is covered, not given a nested opening', async () => {
-    const { difference: diff, union: uni } = await import('@webcad/contours');
+    const { difference: diff, union: uni } = await import('@charm-studio/contours');
     const c = diff([rect(-30, -30, 30, 30)], uni([rect(-20, -20, 20, 20)], [rect(18, -2, 31, 2)]));
     const r = silhouetteCutter([...c, rect(-5, -5, 5, 5)], params({ clearanceMm: 3 }));
     for (const x of r.solids) expect(valid(buildPolySolid(x.faces))).toBe(true);
@@ -174,7 +199,7 @@ describe('silhouette cutter', () => {
 describe('silhouette cutter from real artwork', () => {
   it('fits the teddy debossing stamp: valid solid, clearance ≥ 1.0 mm all round', async () => {
     const { readFileSync } = await import('node:fs');
-    const { debossStamp, defaultContourOptions, importSvgArtwork, thicken } = await import('@webcad/contours');
+    const { debossStamp, defaultContourOptions, importSvgArtwork, thicken } = await import('@charm-studio/contours');
     const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
     const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const st = debossStamp(t.regions, art.silhouette, { backingMm: 4, detailMm: 3, draftDeg: 3, filletMm: 0.6, backingClearanceMm: 2, mirror: true, recess: null });

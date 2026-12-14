@@ -1,4 +1,4 @@
-import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@webcad/core';
+import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
   commands,
   createProject,
@@ -22,11 +22,11 @@ import {
   defaultFeature,
   FEATURE_LABELS,
   type FeatureKind,
-} from '@webcad/document';
-import type { PropertiesResult } from '@webcad/kernel/browser';
-import { faceXDir, primitiveLocalBounds, restOnFace, type Transform } from '@webcad/document';
-import { downloadBytes, safeFileName } from '@webcad/io';
-import type { GizmoResult, RenderMode } from '@webcad/render';
+} from '@charm-studio/document';
+import type { PropertiesResult } from '@charm-studio/kernel/browser';
+import { faceXDir, primitiveLocalBounds, restOnFace, type Transform } from '@charm-studio/document';
+import { downloadBytes, safeFileName } from '@charm-studio/io';
+import type { GizmoResult, RenderMode } from '@charm-studio/render';
 import { boundsOf, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 
 const sel = () => useApp.getState().selection;
@@ -449,7 +449,7 @@ async function saveNow(saveAs: boolean): Promise<void> {
     if (window.showSaveFilePicker && (saveAs || !handle)) {
       handle = await window.showSaveFilePicker({
         suggestedName: name,
-        types: [{ description: 'Web CAD project', accept: { 'application/json': [FILE_EXTENSION] } }],
+        types: [{ description: 'Charm Studio project', accept: { 'application/json': [FILE_EXTENSION] } }],
       });
     }
     if (handle) {

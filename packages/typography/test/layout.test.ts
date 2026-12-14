@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { bounds, countHoles, regionArea, validateRegions, type Region } from '@webcad/contours';
+import { bounds, countHoles, regionArea, validateRegions, type Region } from '@charm-studio/contours';
 import { defaultTextStyle, layoutText, loadFont, missingCharacters, sniffFont, vietnameseGaps, VIETNAMESE_LETTERS, type TextStyle } from '../src';
 
 const require = createRequire(import.meta.url);

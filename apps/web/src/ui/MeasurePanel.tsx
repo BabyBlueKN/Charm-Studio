@@ -1,5 +1,5 @@
 /** Result of the Measure tool: two exact face points, their distance and the angle between the faces. */
-import { vec3 } from '@webcad/core';
+import { vec3 } from '@charm-studio/core';
 import { X } from 'lucide-react';
 import { useApp } from '../state/app';
 import { fmt } from './expr';

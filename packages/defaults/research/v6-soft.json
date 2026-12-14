@@ -1,0 +1,9 @@
+{
+  "back": 4.00, "depth": 2.50,
+  "coupon": 28, "opening": 23, "floor": 18.6, "seatR": 12.75, "plate": 1.65,
+  "head": 0.96, "bossD": 8.4, "flats": 5.4, "rounding": 0.60, "waistBottom": 5.2,
+  "clearance": 0.30, "endGap": 0.41, "chamber": 8.4,
+  "jawWidth": 3.8, "jawRelief": 0.06,
+  "buttonAt": 3.4, "buttonR": 1.45, "pocketR": 2.15,
+  "preload": 0.13, "drop": 0.13, "stopOffset": 3.0, "stopR": 0.80
+}

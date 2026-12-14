@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRectangle, emptySketch, addPoint, addEntity } from '@webcad/sketch';
+import { addRectangle, emptySketch, addPoint, addEntity } from '@charm-studio/sketch';
 import { commands, createProject, CURRENT_SCHEMA_VERSION, defaultFeature, DocumentStore, migrations, parseProject, serializeProject, workplaneTransform } from './index';
 
 const T = () => workplaneTransform(null);

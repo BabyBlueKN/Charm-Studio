@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { quatFromEulerDeg, mat4 } from '@webcad/core';
-import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@webcad/document';
-import { Viewport, finishFromFilament, type ViewItem } from '@webcad/render';
+import { quatFromEulerDeg, mat4 } from '@charm-studio/core';
+import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
+import { Viewport, finishFromFilament, type ViewItem } from '@charm-studio/render';
 import { PhotorealPanel } from './PhotorealPanel';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
@@ -83,7 +83,7 @@ export function ViewportPanel() {
       const id = hit ? rootOf(docStore.project, hit.id) : null;
       if (useApp.getState().hoverId !== id) useApp.setState({ hoverId: id });
     };
-    (window.__webcad ??= {}).viewport = vp;
+    (window.__charmStudio ??= {}).viewport = vp;
     return () => {
       vp.dispose();
       viewportRef.current = null;
@@ -176,7 +176,7 @@ export function ViewportPanel() {
   }, [project, selection, gizmoMode, tool]);
 
   const onDrop = (e: React.DragEvent) => {
-    const kind = e.dataTransfer.getData('application/x-webcad-primitive') as PrimitiveKind;
+    const kind = e.dataTransfer.getData('application/x-charm-studio-primitive') as PrimitiveKind;
     if (!kind) return;
     e.preventDefault();
     const vp = viewportRef.current;
@@ -199,7 +199,7 @@ export function ViewportPanel() {
       ref={host}
       data-testid="viewport"
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('application/x-webcad-primitive')) e.preventDefault();
+        if (e.dataTransfer.types.includes('application/x-charm-studio-primitive')) e.preventDefault();
       }}
       onDrop={onDrop}
       onContextMenu={(e) => e.preventDefault()}

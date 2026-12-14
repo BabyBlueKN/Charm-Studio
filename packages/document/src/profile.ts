@@ -2,7 +2,7 @@
  * Profile: closed 2D regions (from imported artwork) extruded along local Z. The regions are
  * stored in the node's local XY plane in millimetres; holes are kept as holes.
  */
-import type { Aabb, Vec3 } from '@webcad/core';
+import type { Aabb, Vec3 } from '@charm-studio/core';
 
 export type Point2 = [number, number];
 
@@ -83,6 +83,16 @@ export function profileBounds(regions: readonly ProfileRegion[], height: number)
     }
   if (!(minX <= maxX)) return { min: [0, 0, 0], max: [0, 0, height] };
   return { min: [minX, minY, 0], max: [maxX, maxY, height] };
+}
+
+// Imported details keep their order across translation and scaling. The parent stamp ID
+// plus this ordinal identifies a region. Shaped text can reflow and is excluded.
+export const REGION_EDIT_POINT_LIMIT = 10_000;
+
+export function regionCenter(region: ProfileRegion): Point2 {
+  if (profilePointCount([region]) > REGION_EDIT_POINT_LIMIT) throw new Error('This region exceeds the interactive edit limit');
+  const b = profileBounds([region], 1);
+  return [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2];
 }
 
 export function profileSize(regions: readonly ProfileRegion[], height: number): Vec3 {

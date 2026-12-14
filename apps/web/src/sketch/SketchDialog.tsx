@@ -4,9 +4,9 @@
  */
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { featureDefaults } from '@webcad/defaults';
-import { commands, workplaneTransform, type LoftSection, type SketchOperation } from '@webcad/document';
-import { addRectangle, emptySketch, sketchProfile, solveSketch, type SketchData } from '@webcad/sketch';
+import { featureDefaults } from '@charm-studio/defaults';
+import { commands, workplaneTransform, type LoftSection, type SketchOperation } from '@charm-studio/document';
+import { addRectangle, emptySketch, sketchProfile, solveSketch, type SketchData } from '@charm-studio/sketch';
 import { docStore, toast, useApp } from '../state/app';
 import { NumberField } from '../ui/NumberField';
 import { SketchCanvas } from './SketchCanvas';

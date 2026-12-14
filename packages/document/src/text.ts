@@ -3,7 +3,7 @@
  * the truth; the outlines generated from them are stored next to them (so a project opens and
  * builds even where its font is not installed), and are regenerated whenever a setting changes.
  */
-import { backingDefaults, contourDefaults, textDefaults } from '@webcad/defaults';
+import { backingDefaults, contourDefaults, textDefaults } from '@charm-studio/defaults';
 import type { ProfileRegion } from './profile';
 
 export interface TextCurveSettings {

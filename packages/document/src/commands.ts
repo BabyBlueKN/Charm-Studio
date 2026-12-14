@@ -8,11 +8,11 @@ import {
   vec3,
   type Aabb,
   type Vec3,
-} from '@webcad/core';
-import { modelingDefaults, stampDefaults } from '@webcad/defaults';
+} from '@charm-studio/core';
+import { isTwistLock, twistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
-import { profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
+import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import {
   defaultCutterSettings,
   defaultHandleSettings,
@@ -258,6 +258,27 @@ export const commands = {
     }, coalesceKey ? { coalesceKey } : {});
   },
 
+  /** Translate in readable artwork space. The manufacturing mirror is applied later by the kernel. */
+  moveStampRegion(store: DocumentStore, id: NodeId, index: number, x: number, y: number): void {
+    const n = store.project.nodes[id];
+    if (n?.kind !== 'stamp' || n.artwork.text) throw new Error('Select an imported stamp');
+    assertEditable(store.project, [id]);
+    const region = n.artwork.detail[index];
+    if (!Number.isSafeInteger(index) || !region) throw new Error('Unknown artwork region');
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('Invalid region coordinates');
+    const [cx, cy] = regionCenter(region);
+    const dx = x - cx, dy = y - cy;
+    if (!dx && !dy) return;
+    const shift = (ring: Point2[]): Point2[] => ring.map(([a, b]) => [a + dx, b + dy]);
+    const moved = { outer: shift(region.outer), holes: region.holes.map(shift) };
+    const error = validateProfile([moved], 1);
+    if (error) throw new Error(error);
+    store.transact(`Move artwork region ${index + 1}`, (draft) => {
+      const stamp = draft.nodes[id];
+      if (stamp?.kind === 'stamp') stamp.artwork.detail[index] = moved;
+    });
+  },
+
   /** Change a text object's extrusion height. */
   setTextHeight(store: DocumentStore, id: NodeId, heightMm: number, coalesceKey?: string): void {
     const n = store.project.nodes[id];
@@ -276,7 +297,7 @@ export const commands = {
    */
   addCookieSet(
     store: DocumentStore,
-    opts: { name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
+    opts: { standard?: ManufacturingStandard; name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
   ): { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null } {
     const artwork: StampArtwork = {
       detail: copyRegions(opts.artwork.detail),
@@ -288,15 +309,16 @@ export const commands = {
     if (err) throw new Error(err);
     const p = store.project;
     const base = opts.name.trim().slice(0, 100) || 'Cookie';
-    const settings = defaultStampSettings(opts.mode ?? 'deboss');
+    const revision = opts.standard ?? (opts.handle === false ? undefined : twistLock.revision);
+    const settings = defaultStampSettings(opts.mode ?? 'deboss', revision);
     if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
     if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
     const serr = validateStampSettings(settings);
     if (serr) throw new Error(serr);
-    const cutter = { ...defaultCutterSettings(), ...opts.cutterSettings };
+    const cutter = { ...defaultCutterSettings(isTwistLock(opts.standard) ? undefined : opts.standard), ...opts.cutterSettings };
     const cerr = validateCutterSettings(cutter);
     if (cerr) throw new Error(cerr);
-    const handle = defaultHandleSettings();
+    const handle = defaultHandleSettings(revision);
     // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
     const b = profileBounds(artwork.silhouette, 1);
     const w = b.max[0] - b.min[0];
@@ -339,7 +361,7 @@ export const commands = {
     assertEditable(store.project, [id]);
     let next: StampSettings = { ...n.settings, ...patch, recess: { ...n.settings.recess, ...(patch.recess ?? {}) }, backing: { ...n.settings.backing, ...(patch.backing ?? {}) } };
     if (patch.mode && patch.mode !== n.settings.mode) {
-      const from = defaultStampSettings(n.settings.mode), to = defaultStampSettings(patch.mode);
+      const from = defaultStampSettings(n.settings.mode, n.settings.standard), to = defaultStampSettings(patch.mode, n.settings.standard);
       for (const k of ['backingMm', 'detailMm', 'draftDeg', 'filletMm'] as const) if (n.settings[k] === from[k] && !(k in patch)) next = { ...next, [k]: to[k] };
     }
     const err = validateStampSettings(next);

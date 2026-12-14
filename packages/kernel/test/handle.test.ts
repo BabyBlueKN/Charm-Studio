@@ -1,8 +1,8 @@
 /** Detachable handle: V3 fin (default) and the 1.0 knob. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { getOC, makeBox, measureVolume, type Shape3D } from 'replicad';
-import { handleDefaults, stampDefaults } from '@webcad/defaults';
-import { defaultHandleSettings, handleBaseInsetMm, recessInsetMm } from '@webcad/document';
+import { handleDefaults, stampDefaults } from '@charm-studio/defaults';
+import { defaultHandleSettings, handleBaseInsetMm, recessInsetMm } from '@charm-studio/document';
 import { buildHandle, buildStandingHandle, handleHeight, validateHandle, type HandleParams } from '../src/occt/handle';
 import { setupOCCT } from './helpers';
 
@@ -19,7 +19,7 @@ const slab = (s: Shape3D, lo: number, hi: number) => s.intersect(makeBox([-100, 
 const width = (b: number[][]) => b[1]![0]! - b[0]![0]!;
 const length = (b: number[][]) => b[1]![1]! - b[0]![1]!;
 
-const fin = (): HandleParams => defaultHandleSettings();
+const fin = (): HandleParams => defaultHandleSettings('legacy');
 const knob = (): HandleParams => ({
   ...defaultHandleSettings(),
   style: 'knob',
@@ -31,7 +31,19 @@ const knob = (): HandleParams => ({
   pinHole: { ...handleDefaults.pinHole, enabled: false },
 });
 
-describe('fin handle (V3 default)', () => {
+it.each([2.2, 2.25, 2.3])('straight V3 socket %f and grip bore', (d) => {
+  const p = defaultHandleSettings();
+  p.pinHole.diameterMm = p.pinHole.bottomDiameterMm = d;
+  const s = buildStandingHandle(p);
+  expect(valid(s)).toBe(true);
+  expect(width(slab(s, 0, 0.01))).toBeCloseTo(14.8, 5);
+  const filled = buildStandingHandle({ ...p, pinHole: { ...p.pinHole, enabled: false } });
+  expect(measureVolume(filled) - measureVolume(s)).toBeCloseTo(Math.PI * d * d * 2.15 / 4, 3);
+  const plain = buildStandingHandle({ ...p, standard: 'legacy' });
+  expect(measureVolume(plain) - measureVolume(s)).toBeCloseTo(Math.PI * 1.5 ** 2 * 14.8, 3);
+});
+
+describe('legacy chamfered fin handle', () => {
   it('lies on its side on the plate: 14.8 wide, 16.9 long, 14.8 tall, one valid solid', () => {
     const s = buildHandle(fin());
     expect(valid(s)).toBe(true);

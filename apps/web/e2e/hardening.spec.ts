@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 type W = {
-  __webcad: {
+  __charmStudio: {
     docStore: { project: { rootIds: string[] } };
     commands: Record<string, (...a: unknown[]) => unknown>;
     kernel: { whenIdle: () => Promise<boolean>; stats: () => Promise<{ shapes: number; meshes: number; wasmHeapBytes: number }>; crashForTest: () => Promise<void>; stallForTest: (stallMs: number, hangMs: number) => Promise<void> };
@@ -27,7 +27,7 @@ type W = {
 /** One round of typical work: 20 distinct parts, every render mode, then delete everything. */
 async function churn(page: Page, round: number) {
   return page.evaluate(async (round) => {
-    const w = (window as unknown as W).__webcad;
+    const w = (window as unknown as W).__charmStudio;
     const kinds = ['box', 'cylinder', 'sphere', 'torus', 'cone'];
     for (let i = 0; i < 20; i++) {
       w.commands.addPrimitive!(w.docStore, kinds[i % 5], { offset: [(i % 5) * 30 - 60, Math.floor(i / 5) * 30 - 45, 0] });
@@ -63,7 +63,7 @@ test('memory stays bounded over repeated modelling rounds', async ({ page, brows
     return ((await cdp.send('Runtime.getHeapUsage')) as { usedSize: number }).usedSize;
   };
   const baseline = await page.evaluate(() => {
-    const m = (window as unknown as W).__webcad.viewport.renderer.info.memory;
+    const m = (window as unknown as W).__charmStudio.viewport.renderer.info.memory;
     return { geometries: m.geometries, textures: m.textures };
   });
   const rounds: Awaited<ReturnType<typeof churn>>[] = [];
@@ -94,14 +94,14 @@ test('memory stays bounded over repeated modelling rounds', async ({ page, brows
 
 test('a kernel crash restarts it and rebuilds the design without losing anything', async ({ page }) => {
   await page.getByTestId('add-box').click();
-  await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle());
-  await page.evaluate(() => (window as unknown as W).__webcad.kernel.crashForTest());
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.crashForTest());
   await expect(page.getByText('The geometry kernel stopped unexpectedly and was restarted')).toBeVisible();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   // Editing still works, and results come from the new worker.
   await page.getByTestId('add-cylinder').click();
   const r = await page.evaluate(async () => {
-    const w = (window as unknown as W).__webcad;
+    const w = (window as unknown as W).__charmStudio;
     const ok = await w.kernel.whenIdle();
     const vols = w.docStore.project.rootIds.map((id) => w.useApp.getState().results.get(id)?.volume ?? null);
     return { ok, vols };
@@ -115,7 +115,7 @@ test('a kernel crash restarts it and rebuilds the design without losing anything
 
 test('broken and future project files are refused without touching the open design', async ({ page }) => {
   await page.getByTestId('add-box').click();
-  await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle());
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   const files = [
     { name: 'broken.wcad', body: '{"format":"web-cad-project", "schemaVersion": 7, "project": {', message: /./ },
     { name: 'future.wcad', body: JSON.stringify({ format: 'web-cad-project', schemaVersion: 999, project: {} }), message: /newer/i },
@@ -124,7 +124,7 @@ test('broken and future project files are refused without touching the open desi
   for (const f of files) {
     await page.getByTestId('open-input').setInputFiles({ name: f.name, mimeType: 'application/json', buffer: Buffer.from(f.body) });
     await expect(page.locator('.toast-error').last()).toContainText(f.message);
-    expect(await page.evaluate(() => (window as unknown as W).__webcad.docStore.project.rootIds.length)).toBe(1);
+    expect(await page.evaluate(() => (window as unknown as W).__charmStudio.docStore.project.rootIds.length)).toBe(1);
   }
   expect(errors).toEqual([]);
 });
@@ -145,23 +145,23 @@ test('a corrupt autosave never blocks startup', async ({ page }) => {
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await expect(page.getByTestId('recover')).toHaveCount(0);
   await page.getByTestId('add-box').click();
-  expect(await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle())).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle())).toBe(true);
   expect(errors).toEqual([]);
 });
 
 test('a design that keeps timing out shows how to continue, and undo recovers without a reload (regression)', async ({ page }) => {
   await page.getByTestId('add-box').click();
-  await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle());
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   // Every evaluation now takes 4 s against a 1.5 s deadline: the next edit times out twice.
-  await page.evaluate(() => (window as unknown as W).__webcad.kernel.stallForTest(4000, 1500));
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.stallForTest(4000, 1500));
   await page.getByTestId('add-cylinder').click();
   await expect(page.getByTestId('kernel-status')).toContainText('Undo the last change to continue', { timeout: 60_000 });
   // The slow design is undone: the kernel restarts on its own and the box is computed again.
-  await page.evaluate(() => (window as unknown as W).__webcad.kernel.stallForTest(0, 60000));
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.stallForTest(0, 60000));
   await page.getByTestId('undo').click();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   const r = await page.evaluate(async () => {
-    const w = (window as unknown as W).__webcad;
+    const w = (window as unknown as W).__charmStudio;
     const ok = await w.kernel.whenIdle();
     return { ok, n: w.docStore.project.rootIds.length, vol: w.useApp.getState().results.get(w.docStore.project.rootIds[0]!)?.volume ?? null };
   });
@@ -173,22 +173,22 @@ test('a design that keeps timing out shows how to continue, and undo recovers wi
 test('an undo made while a timed-out design is being retried is evaluated, not lost (review 2026-12-11)', async ({ page }) => {
   type K = { timedOutGeneration: number; running: boolean; pending: unknown; status: string; stallMs: number };
   await page.getByTestId('add-box').click();
-  await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle());
-  await page.evaluate(() => (window as unknown as W).__webcad.kernel.stallForTest(4000, 1500));
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.stallForTest(4000, 1500));
   await page.getByTestId('add-cylinder').click();
   // Wait until the first deadline has passed and the retry of the slow design is running.
   await page.waitForFunction(() => {
-    const k = (window as unknown as W).__webcad.kernel as unknown as K;
+    const k = (window as unknown as W).__charmStudio.kernel as unknown as K;
     return k.timedOutGeneration >= 0 && k.running && k.pending === null && k.status === 'busy';
   }, undefined, { timeout: 30_000 });
   // The next worker is not slowed down; the undo arrives while the retry is still blocked.
   await page.evaluate(() => {
-    ((window as unknown as W).__webcad.kernel as unknown as K).stallMs = 0;
+    ((window as unknown as W).__charmStudio.kernel as unknown as K).stallMs = 0;
   });
   await page.getByTestId('undo').click();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   const r = await page.evaluate(async () => {
-    const w = (window as unknown as W).__webcad;
+    const w = (window as unknown as W).__charmStudio;
     const ok = await w.kernel.whenIdle();
     return { ok, n: w.docStore.project.rootIds.length, vol: w.useApp.getState().results.get(w.docStore.project.rootIds[0]!)?.volume ?? null };
   });
@@ -202,9 +202,9 @@ test('an undo made while a timed-out design is being retried is evaluated, not l
 test('a crash while the kernel restarts after a timeout does not stall evaluation', async ({ page }) => {
   type K = { stallMs: number; crashNextInitForTest: () => void };
   await page.getByTestId('add-box').click();
-  await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle());
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   await page.evaluate(async () => {
-    const k = (window as unknown as W).__webcad.kernel;
+    const k = (window as unknown as W).__charmStudio.kernel;
     await k.stallForTest(4000, 1500);
     // Only the current worker is slow; the worker started at the timeout crashes while it loads.
     (k as unknown as K).stallMs = 0;
@@ -212,7 +212,7 @@ test('a crash while the kernel restarts after a timeout does not stall evaluatio
   });
   await page.getByTestId('add-cylinder').click();
   const r = await page.evaluate(async () => {
-    const w = (window as unknown as W).__webcad;
+    const w = (window as unknown as W).__charmStudio;
     const ok = await Promise.race([w.kernel.whenIdle(), new Promise<string>((res) => setTimeout(() => res('stalled'), 30_000))]);
     return { ok, n: w.docStore.project.rootIds.length, results: w.useApp.getState().results.size };
   });

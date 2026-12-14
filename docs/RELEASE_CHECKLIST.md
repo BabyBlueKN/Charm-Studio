@@ -19,3 +19,7 @@ State on 2026-12-10, after Phase 10. "Done" items were checked in that run (docs
 | Licence question: bundled Bambu Studio preset files (AGPL-3.0 data) | **open, owner decision** before any public distribution |
 | Version tag `v1.0.0` and GitHub release | done (approved by the owner 2026-12-10) |
 | Public deployment | **not done**; needs the owner's approval and the licence decision |
+
+## Charm P1 workflow
+
+[ ] P1 release remains blocked. Geometry-only fallback tested. Require full native profiles, native reimport and diff, verified toolpaths, integrated fit and physical testing. Legacy benchmark results do not qualify new exports.

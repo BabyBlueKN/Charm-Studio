@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { commands, createProject, DocumentStore } from '@webcad/document';
-import { defaultContourOptions, importSvgArtwork, totalArea } from '@webcad/contours';
+import { commands, createProject, DocumentStore } from '@charm-studio/document';
+import { defaultContourOptions, importSvgArtwork, totalArea } from '@charm-studio/contours';
 import { Evaluator } from '../src/occt/evaluator';
 import { setupOCCT } from './helpers';
 

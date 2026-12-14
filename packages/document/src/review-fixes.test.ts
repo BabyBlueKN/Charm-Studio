@@ -3,7 +3,7 @@
  * finding it pins down. Non-default parameters are used deliberately.
  */
 import { describe, expect, it } from 'vitest';
-import { aabb, mat4, type Aabb, type Vec3 } from '@webcad/core';
+import { aabb, mat4, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
   commands,
   createProject,

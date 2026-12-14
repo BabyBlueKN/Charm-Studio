@@ -4,8 +4,8 @@
  * as base + combining marks, and sample words. Usage: npx tsx tools/validate/vietnamese-sheet.ts <font.ttf> <out.svg>
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { bounds } from '@webcad/contours';
-import { defaultTextStyle, layoutText, loadFont, VIETNAMESE_LETTERS } from '@webcad/typography';
+import { bounds } from '@charm-studio/contours';
+import { defaultTextStyle, layoutText, loadFont, VIETNAMESE_LETTERS } from '@charm-studio/typography';
 
 const [fontPath, out] = process.argv.slice(2);
 if (!fontPath || !out) throw new Error('usage: vietnamese-sheet.ts <font.ttf> <out.svg>');

@@ -1,5 +1,5 @@
 import { Cookie, ImagePlus, Type } from 'lucide-react';
-import { primitiveDefs, primitiveKinds } from '@webcad/document';
+import { primitiveDefs, primitiveKinds } from '@charm-studio/document';
 import { addPrimitive } from '../state/actions';
 import { useApp } from '../state/app';
 import { PrimitiveIcon } from './icons';
@@ -16,7 +16,7 @@ export function Library() {
         </button>
         <button type="button" className="create-card" data-testid="create-cookie-picture" onClick={() => useApp.setState({ importOpen: true })}>
           <span className="cc-icon warm"><ImagePlus size={19} /></span>
-          <span><strong>Cookie cutter from a picture</strong><small>PNG or SVG → cutter, stamp and handle</small></span>
+          <span><strong>Cookie cutter from a picture</strong><small>PNG, JPEG or SVG → cutter, stamp and handle</small></span>
         </button>
         <button type="button" className="create-card" data-testid="create-text" onClick={() => useApp.setState({ textEditor: { id: null } })}>
           <span className="cc-icon"><Type size={19} /></span>
@@ -34,7 +34,7 @@ export function Library() {
             draggable
             data-testid={`add-${k}`}
             onDragStart={(e) => {
-              e.dataTransfer.setData('application/x-webcad-primitive', k);
+              e.dataTransfer.setData('application/x-charm-studio-primitive', k);
               e.dataTransfer.effectAllowed = 'copy';
             }}
             onClick={() => void addPrimitive(k)}

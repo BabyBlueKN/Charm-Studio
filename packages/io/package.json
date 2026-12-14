@@ -1,5 +1,5 @@
 {
-    "name":  "@webcad/io",
+    "name":  "@charm-studio/io",
     "version": "1.0.0",
     "private":  true,
     "type":  "module",
@@ -9,6 +9,6 @@
                     ".":  "./src/index.ts"
                 },
     "dependencies":  {
-                         "@webcad/core":  "*"
+                         "@charm-studio/core":  "*"
                      }
 }

@@ -1,7 +1,7 @@
 ﻿/** Kernel regression tests for the whole-repository review (Codex, 2026-12-11). */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Shape3D } from 'replicad';
-import { commands, createProject, defaultFeature, defaultTextSpec, DocumentStore, type ProfileRegion } from '@webcad/document';
+import { commands, createProject, defaultFeature, defaultTextSpec, DocumentStore, type ProfileRegion } from '@charm-studio/document';
 import { Evaluator } from '../src/occt/evaluator';
 import { setupOCCT } from './helpers';
 
@@ -135,7 +135,7 @@ describe('cached results belong to their own node (review 2026-12-11)', () => {
     const ids = commands.addCookieSet(s, { name: 'Box', artwork: { detail: sq, silhouette: sq, source: null }, handle: false });
     const key = (r: Awaited<ReturnType<typeof evaluate>>, id: string) => r.results.find((x) => x.id === id)!.geomKey;
     const r0 = await evaluate(ev, s);
-    commands.setStampSettings(s, ids.stampId, { minRemainingMm: 1.3, minFaceWallMm: 0.9 });
+    commands.setStampSettings(s, ids.stampId, { minRemainingMm: 1.6, minFaceWallMm: 0.9 });
     const r1 = await evaluate(ev, s);
     expect(key(r1, ids.stampId)).not.toBe(key(r0, ids.stampId));
     expect(key(r1, ids.cutterId!)).toBe(key(r0, ids.cutterId!));

@@ -1,10 +1,10 @@
-import type { Vec3 } from '@webcad/core';
+import type { Vec3 } from '@charm-studio/core';
 import type { ProfileRegion, ProfileSource } from './profile';
 import type { CutterSettings, HandleSettings, StampArtwork, StampSettings } from './stamp';
 import type { TextNote, TextSpec } from './text';
 import type { PrintingSettings } from './printing';
 import type { Feature, LoftSection, SketchOperation } from './features';
-import type { SketchData } from '@webcad/sketch';
+import type { SketchData } from '@charm-studio/sketch';
 
 export type NodeId = string;
 

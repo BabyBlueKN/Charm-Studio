@@ -1,11 +1,13 @@
 /**
  * Exact solids for cookie-set nodes (stamp, cutter, handle), with the issues and measurements
- * the UI shows. Geometry comes from @webcad/contours (2D/3D face construction) and is turned into
+ * the UI shows. Geometry comes from @charm-studio/contours (2D/3D face construction) and is turned into
  * OCCT solids here.
  */
-import { makeCompound, type Shape3D } from 'replicad';
-import { debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@webcad/contours';
-import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@webcad/document';
+import { twistLockParts } from './twistLockParts';
+import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
+import { isBalancedMount, isTwistLock, twistLockSpec, charm, type TwistLockRevision } from '@charm-studio/defaults';
+import { balancePoint, placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
 
@@ -39,7 +41,7 @@ export function stampParams(s: StampSettings): StampParams {
     mirror: s.mirror,
     minFaceWallMm: s.minFaceWallMm,
     minRemainingMm: s.minRemainingMm,
-    recess: s.recess.enabled
+    recess: s.recess.enabled && !isTwistLock(s.standard)
       ? {
           widthMm: s.recess.widthMm,
           lengthMm: s.recess.lengthMm,
@@ -47,12 +49,20 @@ export function stampParams(s: StampSettings): StampParams {
           marginMm: s.recess.marginMm,
           straightMm: s.recess.straightMm,
           chamferDeg: s.recess.chamferDeg,
-          pin: s.recess.pin.enabled ? { rootDiameterMm: s.recess.pin.rootDiameterMm, tipDiameterMm: s.recess.pin.tipDiameterMm } : null,
+          pin: s.recess.pin.enabled ? { chamferMm: s.standard === charm.revision ? charm.pinChamferMm : 0, rootDiameterMm: s.recess.pin.rootDiameterMm, tipDiameterMm: s.recess.pin.tipDiameterMm } : null,
         }
       : null,
-    recessPose: s.recess.manual ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
+    // V6.1 and V7 handles always sit on the pressing balance point and lock horizontally: a saved manual pose is ignored.
+    recessPose: s.recess.manual && !isBalancedMount(s.standard) ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
+    // V6.1 and V7 grow the backing for their mount, centred on the balance point. V6.0 is left as released.
+    mount: s.recess.enabled && isBalancedMount(s.standard) ? twistLockMount(s) : null,
     backingShape: s.backing.shape === 'auto' ? null : { ...s.backing, custom: s.backing.custom },
   };
+}
+
+function twistLockMount(s: StampSettings) {
+  const t = twistLockSpec(s.standard as TwistLockRevision);
+  return { circular: true, widthMm: t.diameter, lengthMm: t.diameter, depthMm: t.depth, marginMm: s.recess.marginMm };
 }
 
 const solidOf = (faceSets: { faces: Parameters<typeof buildPolySolid>[0] }[]): Shape3D => {
@@ -69,6 +79,16 @@ export function buildStampNode(n: StampNode): NodeBuild {
     heightMm: r.sizeMm.height,
     draftReduced: r.reducedDraft.length,
   };
+  if (n.settings.standard !== 'legacy' && p.mode === 'emboss') {
+    const { depthMm, widthThresholdMm } = charm.delicateEngraving;
+    const available = p.backingMm - (n.settings.recess.enabled ? n.settings.recess.depthMm : 0) - n.settings.minRemainingMm;
+    const trial = Math.floor(100 * Math.min(depthMm, available) + 1e-8) / 100;
+    if (trial >= 0.1 && trial < p.detailMm && thinParts(n.artwork.detail, widthThresholdMm).length) {
+      info.delicateDepthMm = trial;
+      r.issues.push({ severity: 'warning', code: 'delicate-engraving',
+        message: `Artwork has features below ${widthThresholdMm} mm. Try a ${trial} mm engraving and check release on a sample. The current depth has been kept.` });
+    }
+  }
   if (p.backingShape) {
     // The smallest backing of this shape that holds the design (for "too small" options and the inspector).
     const fit = stampBackingFit(n.artwork.detail, n.artwork.silhouette, { ...p, backingShape: { ...p.backingShape, sizing: 'auto' }, recess: null });
@@ -84,6 +104,34 @@ export function buildStampNode(n: StampNode): NodeBuild {
     // Distance from the recess to the backing edge is at least the margin by construction.
     const ring = recessRing(r.recess, n.settings.recess.widthMm, n.settings.recess.lengthMm);
     info.recessWidthMm = Math.hypot(ring[1]![0] - ring[0]![0], ring[1]![1] - ring[0]![1]);
+  }
+  if (isTwistLock(n.settings.standard) && n.settings.recess.enabled) {
+    const t = twistLockSpec(n.settings.standard);
+    const backing = stampBacking(n.artwork.detail, n.artwork.silhouette, p);
+    const spec = twistLockMount(n.settings);
+    const balanced = isBalancedMount(t.revision);
+    const center = balanced ? balancePoint(n.artwork.detail, backing, p) : null;
+    if (center) [info.balanceX, info.balanceY] = center;
+    // V6.1: on the pressing balance point, never searched away from it, and never turned: at 0° the
+    // locked grip lies along the artwork's X axis (horizontal). V6.0 keeps its released placement.
+    const pose = balanced ? (center ? { center, angleDeg: 0 } : null) : (p.recessPose ?? placeRecess(backing, backing, spec));
+    const remaining = p.backingMm - t.depth - (p.mode === 'emboss' ? p.detailMm : 0);
+    const clear = (spec.widthMm + 2 * spec.marginMm).toFixed(2);
+    if (!pose || !recessFits(backing, pose, spec)) {
+      throw new BuildIssuesError([{ severity: 'error', code: 'v6-fit',
+        message: balanced
+          ? `The ${t.revision} handle must sit on the stamp's pressing balance point${center ? ` (${center[0].toFixed(1)}, ${center[1].toFixed(1)} mm)` : ''}, and a clear Ø${clear} mm area does not fit there. Enlarge the backing or let it fit the design; the handle is never moved off the balance point.`
+          : `V6 needs a clear Ø${clear} mm area on the backing for the handle in both orientations. Move or disable the recess, or enlarge the backing.` }], info);
+    }
+    if (remaining < n.settings.minRemainingMm) {
+      const what = p.mode === 'emboss' ? 'under the engravings above the handle recess' : 'under the handle recess';
+      throw new BuildIssuesError([{ severity: 'error', code: 'v6-remaining',
+        message: `Only ${Math.max(0, remaining).toFixed(2)} mm would remain ${what}; at least ${n.settings.minRemainingMm} mm must remain. Increase the backing${p.mode === 'emboss' ? ' or reduce the engraving depth' : ''}.` }], info);
+    }
+    const [x,y] = pose.center;
+    Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: t.opening, minRemainingMm: remaining });
+    const tool = (deserializeShape(twistLockParts(t.revision).tool) as Shape3D).rotate(pose.angleDeg).translate([x,y,0]);
+    return { shape: solidOf(r.solids).cut(tool), issues: r.issues, info };
   }
   return { makeShape: () => solidOf(r.solids), faces: r.solids.flatMap((x) => x.faces), issues: r.issues, info };
 }

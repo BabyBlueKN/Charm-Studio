@@ -7,7 +7,7 @@ export interface StlBody {
   indices: Uint32Array | readonly number[];
 }
 
-export function writeBinaryStl(bodies: readonly StlBody[], header = 'Web CAD binary STL, units: mm'): Uint8Array {
+export function writeBinaryStl(bodies: readonly StlBody[], header = 'Charm Studio binary STL, units: mm'): Uint8Array {
   const triCount = bodies.reduce((s, b) => s + b.indices.length / 3, 0);
   const buf = new ArrayBuffer(84 + triCount * 50);
   const view = new DataView(buf);

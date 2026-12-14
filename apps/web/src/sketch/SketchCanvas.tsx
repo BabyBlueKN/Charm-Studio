@@ -4,7 +4,7 @@
  * constraint. Conflicting constraints are refused with a message instead of distorting the sketch.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { featureDefaults } from '@webcad/defaults';
+import { featureDefaults } from '@charm-studio/defaults';
 import {
   addConstraint,
   addEntity,
@@ -23,7 +23,7 @@ import {
   type SketchData,
   type SketchEntity,
   type SolveResult,
-} from '@webcad/sketch';
+} from '@charm-studio/sketch';
 import { useApp } from '../state/app';
 import type { SolveReply, SolveRequest } from './solve.worker';
 import { NumberField } from '../ui/NumberField';

@@ -103,7 +103,7 @@ describe('drafting artwork whose outline touches itself', () => {
 
 describe('1.1.4 default draft (5°, owner decision)', () => {
   it('a 0.5 mm top over 3 mm reaches at least 1.0 mm at the wall foot; embossing keeps 3°', async () => {
-    const { stampDefaults } = await import('@webcad/defaults');
+    const { stampDefaults } = await import('@charm-studio/defaults');
     const d = stampDefaults.debossing;
     expect(d.draftDeg).toBe(5);
     expect(stampDefaults.embossing.draftDeg).toBe(3);

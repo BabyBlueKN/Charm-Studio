@@ -36,7 +36,7 @@ async function clearProject(page: Page) {
 }
 
 function rootCount(page: Page): Promise<number> {
-  return page.evaluate(() => (window as unknown as { __webcad: { docStore: { project: { rootIds: string[] } } } }).__webcad.docStore.project.rootIds.length);
+  return page.evaluate(() => (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } } } }).__charmStudio.docStore.project.rootIds.length);
 }
 
 async function setField(page: Page, testId: string, value: string) {
@@ -47,7 +47,7 @@ async function setField(page: Page, testId: string, value: string) {
 }
 
 async function idle(page: Page) {
-  await page.evaluate(() => (window as unknown as { __webcad: { kernel: { whenIdle: () => Promise<void> } } }).__webcad.kernel.whenIdle());
+  await page.evaluate(() => (window as unknown as { __charmStudio: { kernel: { whenIdle: () => Promise<void> } } }).__charmStudio.kernel.whenIdle());
 }
 
 /** Signed volume of a binary STL (mm³) and its triangle count. */
@@ -85,7 +85,7 @@ test('adds primitives and edits dimensions numerically with expressions', async 
 });
 
 function selectionCount(page: Page): Promise<number> {
-  return page.evaluate(() => (window as unknown as { __webcad: { useApp: { getState: () => { selection: string[] } } } }).__webcad.useApp.getState().selection.length);
+  return page.evaluate(() => (window as unknown as { __charmStudio: { useApp: { getState: () => { selection: string[] } } } }).__charmStudio.useApp.getState().selection.length);
 }
 
 test('viewport click, shift-click, Escape and box selection', async ({ page }) => {
@@ -95,13 +95,13 @@ test('viewport click, shift-click, Escape and box selection', async ({ page }) =
   // to exist before waiting for the kernel, or the view may be fitted to the first box only.
   await expect.poll(() => rootCount(page)).toBe(2);
   await idle(page);
-  await page.evaluate(() => (window as unknown as { __webcad: { actions: { viewFrom: (d: number[]) => void } } }).__webcad.actions.viewFrom([0, 0, 1]));
+  await page.evaluate(() => (window as unknown as { __charmStudio: { actions: { viewFrom: (d: number[]) => void } } }).__charmStudio.actions.viewFrom([0, 0, 1]));
   await page.keyboard.press('Escape');
   await expect.poll(() => selectionCount(page)).toBe(0);
 
   // Project each box centre to screen space to click it.
   const pts = await page.evaluate(() => {
-    const w = (window as unknown as { __webcad: { docStore: { project: { rootIds: string[]; nodes: Record<string, { transform: { position: number[] } }> } }; viewport: { camera: { matrixWorldInverse: unknown }; } } }).__webcad;
+    const w = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { transform: { position: number[] } }> } }; viewport: { camera: { matrixWorldInverse: unknown }; } } }).__charmStudio;
     const vp = w.viewport as unknown as { camera: { updateMatrixWorld: () => void; projectionMatrix: { elements: number[] }; matrixWorldInverse: { elements: number[] } } };
     vp.camera.updateMatrixWorld();
     const canvas = document.querySelector('[data-testid="viewport"] canvas')!.getBoundingClientRect();
@@ -268,7 +268,7 @@ test('reload reopens the autosave; an unclean exit offers recovery', async ({ pa
   await setField(page, 'param-width', '34');
   await page.waitForTimeout(1500);
   await page.evaluate(() => {
-    (window as unknown as { __webcad: { storage: { endSession: () => void } } }).__webcad.storage.endSession = () => {};
+    (window as unknown as { __charmStudio: { storage: { endSession: () => void } } }).__charmStudio.storage.endSession = () => {};
   });
   await page.addInitScript(() => {
     sessionStorage.removeItem('web-cad:session-id');
@@ -284,9 +284,9 @@ test('reload reopens the autosave; an unclean exit offers recovery', async ({ pa
 });
 
 test('numeric fields keep full precision, Escape discards, and locked objects are read-only', async ({ page }) => {
-  type W = { __webcad: { docStore: { revision: number; project: { rootIds: string[]; nodes: Record<string, { params: Record<string, number> }> } } } };
-  const width = () => page.evaluate(() => { const p = (window as unknown as W).__webcad.docStore.project; return p.nodes[p.rootIds[0]!]!.params.width; });
-  const revision = () => page.evaluate(() => (window as unknown as W).__webcad.docStore.revision);
+  type W = { __charmStudio: { docStore: { revision: number; project: { rootIds: string[]; nodes: Record<string, { params: Record<string, number> }> } } } };
+  const width = () => page.evaluate(() => { const p = (window as unknown as W).__charmStudio.docStore.project; return p.nodes[p.rootIds[0]!]!.params.width; });
+  const revision = () => page.evaluate(() => (window as unknown as W).__charmStudio.docStore.revision);
   await page.getByTestId('add-box').click();
   // More decimals than the 4-decimal display format: must be stored and shown exactly.
   await setField(page, 'param-width', '12.3456789');
@@ -369,8 +369,8 @@ test('a save that finishes after another design was opened never links that desi
   await expect.poll(async () => (await saveLog(page)).includes('closing A.wcad')).toBe(true);
   // Open a copy of the same project (same project id) while that save is still running.
   const copy = await page.evaluate(() => {
-    const w = window as unknown as { __webcad: { docStore: { project: unknown } } };
-    return JSON.stringify({ format: 'web-cad-project', schemaVersion: 1, project: { ...(w.__webcad.docStore.project as object), name: 'Opened copy' } });
+    const w = window as unknown as { __charmStudio: { docStore: { project: unknown } } };
+    return JSON.stringify({ format: 'web-cad-project', schemaVersion: 1, project: { ...(w.__charmStudio.docStore.project as object), name: 'Opened copy' } });
   });
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByTestId('open-input').setInputFiles({ name: 'copy.wcad', mimeType: 'application/json', buffer: Buffer.from(copy) });
@@ -413,15 +413,15 @@ test('a duplicated tab gets its own autosave and never overwrites the original t
   await page.getByTestId('add-box').click();
   await setField(page, 'param-width', '31');
   await page.waitForTimeout(1500); // autosave debounce
-  type S = { __webcad: { storage: { sessionId: string } } };
-  const sid = await page.evaluate(() => (window as unknown as S).__webcad.storage.sessionId);
+  type S = { __charmStudio: { storage: { sessionId: string } } };
+  const sid = await page.evaluate(() => (window as unknown as S).__charmStudio.storage.sessionId);
 
   // A duplicated tab inherits sessionStorage, including the session id.
   const dup = await context.newPage();
   await dup.addInitScript((id) => sessionStorage.setItem('web-cad:session-id', id), sid);
   await dup.goto('/');
   await kernelReady(dup);
-  expect(await dup.evaluate(() => (window as unknown as S).__webcad.storage.sessionId)).not.toBe(sid);
+  expect(await dup.evaluate(() => (window as unknown as S).__charmStudio.storage.sessionId)).not.toBe(sid);
   await expect.poll(() => rootCount(dup)).toBe(1); // starts as a copy of the original
   await dup.getByTestId('tree-Box').click();
   await setField(dup, 'param-width', '45');
@@ -474,7 +474,7 @@ test('reloading a tab reopens its own design even when another tab crashed (Phas
   await other.getByTestId('add-cylinder').click();
   await other.waitForTimeout(1500);
   await other.evaluate(() => {
-    (window as unknown as { __webcad: { storage: { endSession: () => void } } }).__webcad.storage.endSession = () => {};
+    (window as unknown as { __charmStudio: { storage: { endSession: () => void } } }).__charmStudio.storage.endSession = () => {};
   });
   await other.close(); // looks like a crash: no clean shutdown
 
@@ -510,8 +510,8 @@ test('after opening an empty project, a reload does not bring back the previous 
   await expect(page.getByText(/Autosaved/)).toBeVisible();
   await page.waitForTimeout(1500);
   const empty = await page.evaluate(() => {
-    const w = window as unknown as { __webcad: { docStore: { project: Record<string, unknown> } } };
-    return JSON.stringify({ format: 'web-cad-project', schemaVersion: 1, project: { ...w.__webcad.docStore.project, name: 'Empty', nodes: {}, rootIds: [] } });
+    const w = window as unknown as { __charmStudio: { docStore: { project: Record<string, unknown> } } };
+    return JSON.stringify({ format: 'web-cad-project', schemaVersion: 1, project: { ...w.__charmStudio.docStore.project, name: 'Empty', nodes: {}, rootIds: [] } });
   });
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByTestId('open-input').setInputFiles({ name: 'empty.wcad', mimeType: 'application/json', buffer: Buffer.from(empty) });
@@ -520,7 +520,7 @@ test('after opening an empty project, a reload does not bring back the previous 
   await page.waitForTimeout(300);
   // No clean shutdown: whatever autosave this tab holds is what the reload reopens.
   await page.evaluate(() => {
-    (window as unknown as { __webcad: { storage: { endSession: () => void } } }).__webcad.storage.endSession = () => {};
+    (window as unknown as { __charmStudio: { storage: { endSession: () => void } } }).__charmStudio.storage.endSession = () => {};
   });
   await page.reload();
   await kernelReady(page);

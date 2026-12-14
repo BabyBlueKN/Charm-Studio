@@ -19,7 +19,7 @@ test.afterEach(() => {
 });
 
 type W = {
-  __webcad: {
+  __charmStudio: {
     docStore: unknown;
     commands: Record<string, (...a: unknown[]) => unknown>;
     kernel: { whenIdle: () => Promise<void> };
@@ -30,14 +30,14 @@ type W = {
 
 async function scene(page: Page): Promise<void> {
   await page.evaluate(async () => {
-    const w = (window as unknown as W).__webcad;
+    const w = (window as unknown as W).__charmStudio;
     ['torus', 'sphere', 'roundedBox', 'cylinder'].forEach((k, i) => w.commands.addPrimitive!(w.docStore, k, { offset: [i * 30 - 45, 0, 0] }));
     await w.kernel.whenIdle();
     w.actions.viewFrom([1, -1.4, 0.8]);
   });
 }
 
-const photo = (page: Page) => page.evaluate(() => (window as unknown as W).__webcad.viewport.photoreal);
+const photo = (page: Page) => page.evaluate(() => (window as unknown as W).__charmStudio.viewport.photoreal);
 
 /** Decode a PNG in the page: size, a corner pixel and the number of distinct grey levels. */
 async function analyse(page: Page, png: Buffer) {
@@ -61,7 +61,7 @@ test('render modes switch, and the photorealistic image refines, stops and saves
   for (const mode of ['performance', 'quality']) {
     await page.getByTestId('render-mode').click();
     await page.getByTestId(`render-${mode}`).click();
-    await page.evaluate(() => (window as unknown as W).__webcad.kernel.whenIdle());
+    await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   }
   await expect(page.getByTestId('photoreal-panel')).toHaveCount(0);
 
@@ -89,7 +89,7 @@ test('render modes switch, and the photorealistic image refines, stops and saves
   expect(light.levels).toBeGreaterThan(60);
 
   // Moving the camera restarts the render.
-  await page.evaluate(() => (window as unknown as W).__webcad.actions.viewFrom([-1, -1, 0.6]));
+  await page.evaluate(() => (window as unknown as W).__charmStudio.actions.viewFrom([-1, -1, 0.6]));
   await expect.poll(async () => (await photo(page)).done).toBe(false);
   await expect(page.getByTestId('photoreal-progress')).toContainText('Render complete', { timeout: 60_000 });
 

@@ -1,4 +1,4 @@
-import type { PrimitiveKind } from '@webcad/document';
+import type { PrimitiveKind } from '@charm-studio/document';
 
 /** Simple isometric primitive icons (original artwork). */
 const paths: Record<PrimitiveKind, React.ReactNode> = {

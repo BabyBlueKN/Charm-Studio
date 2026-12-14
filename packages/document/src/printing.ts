@@ -1,5 +1,5 @@
-import { newId } from '@webcad/core';
-import { printingDefaults, printOptDefaults } from '@webcad/defaults';
+import { newId } from '@charm-studio/core';
+import { printingDefaults, printOptDefaults } from '@charm-studio/defaults';
 
 /** One installed nozzle (one per extruder). */
 export interface NozzleSetup {

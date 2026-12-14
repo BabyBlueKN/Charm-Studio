@@ -1,10 +1,11 @@
-import { aabb, type Vec3 } from '@webcad/core';
-import { commands, isEffectivelyLocked, primitiveDefs, profileSize, PALETTE, type NodeId, type SceneNode } from '@webcad/document';
+import { aabb, type Vec3 } from '@charm-studio/core';
+import { commands, isEffectivelyLocked, primitiveDefs, profileSize, PALETTE, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { usePrinting } from '../printing/printing';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
+import { PartTools } from './PartTools';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 import { Section } from './Section';
@@ -124,6 +125,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
 
       {result?.error && !result.issues?.length && <div className="alert alert-error">{result.error}</div>}
       <Issues result={result} />
+      {!locked && (n.kind === 'stamp' || n.kind === 'cutter') && <PartTools key={n.id} node={n} />}
       {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} />}
       {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} />}
       {n.kind === 'handle' && <HandleSection n={n} locked={locked} />}

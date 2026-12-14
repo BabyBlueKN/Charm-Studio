@@ -6,7 +6,7 @@
  * chosen by rule (all, vertical, top, bottom…) rather than by picking individual edges, so a
  * feature keeps working when earlier parameters change (no topological naming problem).
  */
-import { checkSketch, SKETCH_LIMITS, type SketchData } from '@webcad/sketch';
+import { checkSketch, SKETCH_LIMITS, type SketchData } from '@charm-studio/sketch';
 
 export type EdgeSelector = 'all' | 'vertical' | 'top' | 'bottom' | 'topAndBottom';
 export const EDGE_SELECTORS: readonly EdgeSelector[] = ['all', 'vertical', 'top', 'bottom', 'topAndBottom'];

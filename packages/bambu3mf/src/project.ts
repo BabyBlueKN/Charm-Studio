@@ -1,11 +1,11 @@
 /**
- * A complete Bambu Studio project from a Web CAD project (spec §16): the chosen printer, process
+ * A complete Bambu Studio project from a Charm Studio project (spec §16): the chosen printer, process
  * and filament presets resolved from Bambu Studio's own preset files, every printed part as an
  * object on its plate, the print plan's per-object settings and height ranges, and the plates.
  */
-import { genericFilamentFor, presetFor, printerById, resolvePreset, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData } from '@webcad/catalog';
-import type { FilamentSlot, Project } from '@webcad/document';
-import type { PrintPlan } from '@webcad/printopt';
+import { genericFilamentFor, presetFor, printerById, resolvePreset, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
+import type { FilamentSlot, Project } from '@charm-studio/document';
+import type { PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
 import { writeBambu3mf, type Config, type ObjectInput, type PlateInput } from './writer';
 

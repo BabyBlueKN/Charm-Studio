@@ -4,8 +4,8 @@
  * to superseded requests are dropped.
  */
 import * as Comlink from 'comlink';
-import type { ContourOptions } from '@webcad/contours';
-import { contourDefaults } from '@webcad/defaults';
+import type { ContourOptions } from '@charm-studio/contours';
+import { contourDefaults } from '@charm-studio/defaults';
 import type { ContourWorkerApi, LoadedFile, ProcessResult, WidthOptions } from './worker';
 
 export type { LoadedFile, ProcessResult, WidthOptions };
@@ -39,7 +39,7 @@ export class ContourClient {
     try {
       bmp = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     } catch {
-      throw new Error('This file could not be read as an image. Use a PNG or SVG file.');
+      throw new Error('This file could not be read as an image. Use a PNG, JPEG or SVG file.');
     }
     const { width, height } = bmp;
     if (width * height > 16_000_000) {

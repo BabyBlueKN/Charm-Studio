@@ -1,8 +1,8 @@
 /** A teddy cookie set through the evaluator, meshing included, rebuilt repeatedly (regression: OCCT crash). */
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
-import { defaultContourOptions, importSvgArtwork, thicken } from '@webcad/contours';
-import { commands, createProject, DocumentStore } from '@webcad/document';
+import { defaultContourOptions, importSvgArtwork, thicken } from '@charm-studio/contours';
+import { commands, createProject, DocumentStore } from '@charm-studio/document';
 import { Evaluator } from '../src/occt/evaluator';
 import { setupOCCT } from './helpers';
 beforeAll(setupOCCT);
@@ -22,8 +22,8 @@ it('eval cookie set', async () => {
       expect(r.mesh!.indices.length).toBeGreaterThan(0);
     }
     expect(stamp!.bounds!.max[2] - stamp!.bounds!.min[2]).toBeCloseTo(g > 1 ? 4 + g / 10 + 3 : 7, 6);
-    expect(cutter!.bounds!.max[2] - cutter!.bounds!.min[2]).toBeCloseTo(g > 1 ? 20 + g : 20, 6);
-    expect(cutter!.info!.clearanceMm).toBeGreaterThanOrEqual(1);
+    expect(cutter!.bounds!.max[2] - cutter!.bounds!.min[2]).toBeCloseTo(g > 1 ? 20 + g : 17, 6);
+    expect(cutter!.info!.clearanceMm).toBeGreaterThanOrEqual(0.35);
     expect(handle!.bounds!.min[2]).toBeCloseTo(0, 6);
   }
 }, 600000);

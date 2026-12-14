@@ -4,9 +4,9 @@
  * layout run in the text worker; previews in lists use the browser's FontFace API.
  */
 import * as Comlink from 'comlink';
-import { textDefaults } from '@webcad/defaults';
-import { FontLibrary } from '@webcad/persistence';
-import type { TextArtwork, TextSettings } from '@webcad/typography';
+import { textDefaults } from '@charm-studio/defaults';
+import { FontLibrary } from '@charm-studio/persistence';
+import type { TextArtwork, TextSettings } from '@charm-studio/typography';
 import type { FontReport, TextWorkerApi } from './worker';
 
 export interface FontEntry {
@@ -45,7 +45,7 @@ export class FontService {
     const w = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'text' });
     this.ready = new Promise((resolve, reject) => {
       const onMsg = (e: MessageEvent) => {
-        if (e.data !== 'webcad-text-ready') return;
+        if (e.data !== 'charm-studio-text-ready') return;
         w.removeEventListener('message', onMsg);
         resolve();
       };
@@ -74,7 +74,7 @@ export class FontService {
 
   /** CSS family name for previews (the font is registered with the browser on first use). */
   previewFamily(id: string): string {
-    const family = `webcad-${id.replace(/[^a-z0-9-]/gi, '_')}`;
+    const family = `charm-studio-${id.replace(/[^a-z0-9-]/gi, '_')}`;
     if (!this.faces.has(id)) {
       this.faces.add(id);
       void this.bytes(id)

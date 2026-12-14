@@ -1,13 +1,13 @@
 /**
- * Import artwork (PNG or SVG) as an outline: background removal, tracing, smoothing, width
+ * Import artwork (PNG, JPEG or SVG) as an outline: background removal, tracing, smoothing, width
  * analysis and intelligent thickening run in a worker; this dialog shows the before/after, marks
  * problem areas, and adds the result to the scene as an exact extruded outline.
  */
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { contourDefaults, stampDefaults } from '@webcad/defaults';
-import { commands } from '@webcad/document';
-import type { AreaEdit, ContourOptions, Region, Vec2 } from '@webcad/contours';
+import { contourDefaults, stampDefaults, twistLock } from '@charm-studio/defaults';
+import { commands } from '@charm-studio/document';
+import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -435,11 +435,11 @@ function ImportArtworkBody() {
         </div>
 
         <div className="import-file">
-          <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose PNG or SVG…</button>
+          <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose PNG, JPEG or SVG…</button>
           <input
             ref={fileInput}
             type="file"
-            accept=".png,.svg,image/png,image/svg+xml"
+            accept=".png,.jpg,.jpeg,.svg,image/jpeg,image/png,image/svg+xml"
             hidden
             data-testid="import-file"
             onChange={(e) => {
@@ -573,7 +573,7 @@ function ImportArtworkBody() {
                 {s.create !== 'outline' && (
                   <>
                     <label className="check"><input type="checkbox" checked={s.withCutter} onChange={(e) => set('withCutter', e.target.checked)} data-testid="import-with-cutter" /> Include cutter</label>
-                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle</label>
+                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle · {twistLock.revision} {twistLock.name} (geometry only, print on hold)</label>
                   </>
                 )}
               </fieldset>

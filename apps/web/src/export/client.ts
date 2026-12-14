@@ -1,12 +1,20 @@
 /** UI-side client for the export worker (created on first use). */
 import * as Comlink from 'comlink';
-import type { BambuExportResult } from '@webcad/bambu3mf';
+import type { BambuExportResult } from '@charm-studio/bambu3mf';
 import type { ExportJob, ExportWorkerApi } from './worker';
 
 let api: Comlink.Remote<ExportWorkerApi> | null = null;
 
-export function buildInWorker(job: ExportJob): Promise<BambuExportResult> {
+function exportWorker() {
   api ??= Comlink.wrap<ExportWorkerApi>(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'export' }));
+  return api;
+}
+
+export function geometryInWorker(project: ExportJob['project'], meshes: ExportJob['meshes']) {
+  return exportWorker().geometry(project, meshes);
+}
+
+export function buildInWorker(job: ExportJob): Promise<BambuExportResult> {
   const buffers = job.meshes.flatMap(([, m]) => [(m.positions as Float32Array).buffer, (m.indices as Uint32Array).buffer]) as ArrayBuffer[];
-  return api.build(Comlink.transfer(job, buffers));
+  return exportWorker().build(Comlink.transfer(job, buffers));
 }

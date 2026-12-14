@@ -1,0 +1,235 @@
+{
+  "parameters": {
+    "stamp_backing_mm": 4,
+    "groove_depth_mm": 2.05,
+    "remaining_backing_mm": 1.6,
+    "rail_mouth_mm": 2.7,
+    "rail_max_width_mm": 3.8,
+    "rail_length_mm": 7.4,
+    "receiver_slide_direction": "+X, from stamp edge",
+    "receiver_integral_detent_base_mm": [
+      2.5,
+      2.3
+    ],
+    "receiver_integral_detent_height_mm": 0.25,
+    "lever_boss_diameter_mm": 3.8,
+    "lever_boss_height_mm": 1.5,
+    "boss_engagement_below_rim_mm": 0.35,
+    "lever_underbody_height_above_rim_mm": 1.15,
+    "lever_thickness_mm": 2.4,
+    "park_center": [
+      -2.7,
+      10.8
+    ],
+    "stamp_z": -0.95,
+    "pivot_x": -2.7,
+    "keeper_neck_mm": 2.9,
+    "keeper_inner_diameter_mm": 3.08,
+    "keeper_throat_mm": 2.2,
+    "keeper_trim_extent_mm": 1.1,
+    "pivot_flat_y_mm": -1.0,
+    "sites": [
+      {
+        "o": [
+          -27.44598590869127,
+          -9.35645332192578
+        ],
+        "n": [
+          0.7977418551994923,
+          0.6029991148110189
+        ],
+        "edge_point": [
+          -23.45727663269381,
+          -6.3414577478706855
+        ],
+        "rail_inner_ligament_mm": 2.934524147992726,
+        "park_gap_mm": 4.549467333278886,
+        "edge_local_x": 4.999999999999997,
+        "inward_solid_depth_mm": 17.7
+      },
+      {
+        "o": [
+          39.43252816561495,
+          0.9241164639699525
+        ],
+        "n": [
+          -0.9999999911089456,
+          0.00013334957374767293
+        ],
+        "edge_point": [
+          34.43252821007022,
+          0.9247832118386908
+        ],
+        "rail_inner_ligament_mm": 3.295809170823052,
+        "park_gap_mm": 4.549999999999992,
+        "edge_local_x": 4.999999999999995,
+        "inward_solid_depth_mm": 17.7
+      }
+    ],
+    "detent_max_depth_mm": 2.4,
+    "rail_neck_width_mm": 2.36,
+    "rail_width_mm": 3.44,
+    "rail_depth_mm": 1.9,
+    "shoulder_depth_mm": 0.95,
+    "nominal_detent_slide_interference_mm": 0.1,
+    "receiver_flange_bottom_above_rim_mm": 0.1,
+    "receiver_top_mm": 0.99,
+    "receiver_width_mm": 8.7,
+    "receiver_cam_floor_mm": 0.02,
+    "nominal_cam_tip_lift_mm": 0.37,
+    "design": "one-piece C-jaw receiver, continuous edge-slide rail, lower jaw dimple seat; no external saddle or spring wing",
+    "groove_flat_ceiling_span_mm": 3.8,
+    "receiver_roof_bottom_mm": 4.25,
+    "receiver_roof_top_mm": 6.55,
+    "receiver_backwall_thickness_mm": 2.1,
+    "receiver_axial_capture_clearance_top_mm": 0.7,
+    "paddle_nose_extension_mm": 1.5
+  },
+  "mesh_checks": {
+    "Stamp": {
+      "watertight": true,
+      "winding": true,
+      "bodies": 1,
+      "downward_steep_face_area_mm2": 70.19247442869003,
+      "bounds_mm": [
+        71.53980255126953,
+        75.0,
+        7.0
+      ]
+    },
+    "Cutter": {
+      "watertight": true,
+      "winding": true,
+      "bodies": 1,
+      "downward_steep_face_area_mm2": 1.8614259142250376,
+      "bounds_mm": [
+        89.34980010986328,
+        90.99819946289062,
+        20.0
+      ]
+    },
+    "Receiver": {
+      "watertight": true,
+      "winding": true,
+      "bodies": 1,
+      "downward_steep_face_area_mm2": 0.0,
+      "bounds_mm": [
+        9.64999008178711,
+        8.699999809265137,
+        7.400000095367432
+      ]
+    },
+    "Lever": {
+      "watertight": true,
+      "winding": true,
+      "bodies": 1,
+      "downward_steep_face_area_mm2": 0.0,
+      "bounds_mm": [
+        18.199899673461914,
+        6.300000190734863,
+        3.899998903274536
+      ]
+    },
+    "Pivot": {
+      "watertight": true,
+      "winding": true,
+      "bodies": 1,
+      "downward_steep_face_area_mm2": 0.0,
+      "bounds_mm": [
+        5.3000006675720215,
+        10.050000190734863,
+        3.6500000953674316
+      ]
+    },
+    "Pivot_keeper": {
+      "watertight": true,
+      "winding": true,
+      "bodies": 1,
+      "downward_steep_face_area_mm2": 0.0,
+      "bounds_mm": [
+        3.950000047683716,
+        5.699979782104492,
+        1.25
+      ]
+    },
+    "Backing_coupon": {
+      "watertight": true,
+      "winding": true,
+      "bodies": 1,
+      "downward_steep_face_area_mm2": 35.234587661375414,
+      "bounds_mm": [
+        11.0,
+        12.0,
+        4.0
+      ]
+    },
+    "Rim_coupon": {
+      "watertight": true,
+      "winding": true,
+      "bodies": 1,
+      "downward_steep_face_area_mm2": 0.0,
+      "bounds_mm": [
+        6.949999809265137,
+        17.299999237060547,
+        2.700000047683716
+      ]
+    },
+    "Handle": {
+      "watertight": true,
+      "winding": true,
+      "bodies": 1,
+      "downward_steep_face_area_mm2": 3.2976194472924742,
+      "bounds_mm": [
+        14.800000190734863,
+        16.899999618530273,
+        14.800000190734863
+      ]
+    }
+  },
+  "sites": [
+    {
+      "rigid_lever_sweep_overlap_mm2": 0,
+      "cam_contact_max_mm2": 5.772399654521071,
+      "locked_overlap_mm2": 0,
+      "parked_overlap_mm2": 0,
+      "receiver_cutter_overlap_mm2": 0,
+      "keeper_cutter_overlap_mm2": 0,
+      "rigid_rail_insertion_overlap_mm2": 0,
+      "detent_intentional_slide_contact_mm2": 3.6673461054568013,
+      "rail_final_overlap_mm2": 0,
+      "upper_jaw_projected_bearing_area_mm2": 28.758679672764007,
+      "lower_jaw_projected_bearing_area_mm2": 12.398259508657413,
+      "receiver_projected_passage_overlap_mm2": 0,
+      "parked_lever_receiver_overlap_mm2": 0
+    },
+    {
+      "rigid_lever_sweep_overlap_mm2": 0,
+      "cam_contact_max_mm2": 5.772399654521073,
+      "locked_overlap_mm2": 0,
+      "parked_overlap_mm2": 0,
+      "receiver_cutter_overlap_mm2": 0,
+      "keeper_cutter_overlap_mm2": 0,
+      "rigid_rail_insertion_overlap_mm2": 0,
+      "detent_intentional_slide_contact_mm2": 3.6673461054568013,
+      "rail_final_overlap_mm2": 0,
+      "upper_jaw_projected_bearing_area_mm2": 28.758679672764007,
+      "lower_jaw_projected_bearing_area_mm2": 12.398259508657413,
+      "receiver_projected_passage_overlap_mm2": 0,
+      "parked_lever_receiver_overlap_mm2": 0
+    }
+  ],
+  "R21_raised_artwork_max_vertex_deviation_mm": 2.1310387021195723e-06,
+  "bare_stamp_passage": {
+    "samples": 81,
+    "minimum_gap_mm": 0.9958954647596964,
+    "maximum_overlap_mm2": 0
+  },
+  "limitations": [
+    "Nominal sampled geometry, not force, fatigue, fit or actual slicing validation.",
+    "3.8 mm flat groove roof requires a short bridge; pocket roof locally bridges ~2.1 mm.",
+    "Integral rail bump nominally interferes 0.10 mm during insertion: actual force unknown; avoid forcing.",
+    "C receiver captures paddle between upper and lower jaw. Dimple resists rotation; axial load is carried by jaw surfaces. Remove all locking hardware for cookie use during testing.",
+    "Parked lever remains elevated, not flush; no hard 90-degree stop.",
+    "No food-contact certification."
+  ]
+}

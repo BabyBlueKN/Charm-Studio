@@ -1,13 +1,13 @@
 {
-  "name": "@webcad/printopt",
+  "name": "@charm-studio/printopt",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "dependencies": {
-    "@webcad/catalog": "*",
-    "@webcad/defaults": "*",
-    "@webcad/document": "*"
+    "@charm-studio/catalog": "*",
+    "@charm-studio/defaults": "*",
+    "@charm-studio/document": "*"
   }
 }

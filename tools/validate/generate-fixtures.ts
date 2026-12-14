@@ -7,12 +7,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { commands, createProject, defaultHandleSettings, defaultStampSettings, defaultTextSpec, DocumentStore, workplaneTransform, type NodeId, type StampMode } from '@webcad/document';
-import { addEntity, addPoint, addRectangle, emptySketch } from '@webcad/sketch';
-import { loadFont, textArtwork } from '@webcad/typography';
-import { Evaluator, initOCCT } from '@webcad/kernel';
-import { writeBinaryStl } from '@webcad/io';
-import { defaultContourOptions, importSvgArtwork, rect, thicken, traceRaster, type Region } from '@webcad/contours';
+import { commands, createProject, defaultHandleSettings, defaultStampSettings, defaultTextSpec, DocumentStore, workplaneTransform, type NodeId, type StampMode } from '@charm-studio/document';
+import { addEntity, addPoint, addRectangle, emptySketch } from '@charm-studio/sketch';
+import { loadFont, textArtwork } from '@charm-studio/typography';
+import { Evaluator, initOCCT } from '@charm-studio/kernel';
+import { writeBinaryStl } from '@charm-studio/io';
+import { defaultContourOptions, importSvgArtwork, rect, thicken, traceRaster, type Region } from '@charm-studio/contours';
 import { readFileSync } from 'node:fs';
 import { decodePng } from '../../packages/contours/test/png';
 
@@ -195,27 +195,34 @@ await fixture(
     cases.push({ name: `${file} (STL)`, file: `${file}.stl`, kind: 'stl', expect: { watertight: true, bodies: 1, ...stl } });
     cases.push({ name: `${file} (STEP)`, file: `${file}.step`, kind: 'step', expect: { bodies: 1, ...step } });
   }
+  // Handle mounts: V7 WedgeLock for new sets; V6.1 and V6.0 as saved projects still rebuild theirs.
+  for (const [file, standard, size] of [
+    ['v7', undefined, [15, 15, 17.22]],
+    ['v61', 'V6.1', [30, 30, 20.66]],
+    ['v6', 'V6.0', [29.92, 29.92, 20.98]],
+  ] as const) {
+    const s = new DocumentStore(createProject('TwistLock'));
+    const ids = commands.addCookieSet(s, { name: file, standard, cutter: false, stampSettings: { filletMm: 0 },
+      artwork: { detail: [rect(-6,-6,6,6)], silhouette: [rect(-20,-20,20,20)], source: null } });
+    await exportPart(`${file}_handle`, s, ids.handleId!, { size: [...size] }, { size: [...size], sizeTol: 0.02 });
+    const side = 40 + 2 * (2 + 3 * Math.tan(5 * PI / 180));
+    await exportPart(`${file}_stamp`, s, ids.stampId, { size: [side,side,7] }, { size: [side,side,7] });
+  }
   function cookieSet(mode: StampMode, detail: Region[], silhouette: Region[]) {
     const s = new DocumentStore(createProject(mode));
-    const ids = commands.addCookieSet(s, { name: mode, mode, artwork: { detail, silhouette, source: null } });
+    const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: mode, mode, artwork: { detail, silhouette, source: null } });
     // No root fillet, so the wall is a pure draft (5° debossing, 3° embossing); recess centred so its position is known.
     commands.setStampSettings(s, ids.stampId, { filletMm: 0, recess: { ...defaultStampSettings(mode).recess, manual: { x: 0, y: 0, angleDeg: 0 } } });
     return { s, ids };
   }
-  // V3 socket (owner's design): 15 × 15, 2.0 deep, straight 0.7 mm, then 40° to an 11.90 ceiling;
-  // a 64-sided pin from Ø2.24 at the ceiling to Ø2.0 at the rear face. Closed-form, from the spec numbers.
-  const t40 = Math.tan((40 * PI) / 180);
-  const inset = 1.3 / t40;
-  const socketW = (z: number) => (z <= 0.7 ? 15 : 15 - (2 * inset * (z - 0.7)) / 1.3);
-  const pinD = (z: number) => 2.0 + (0.24 * z) / 2.0;
+  // Straight socket minus the 64-sided pin and its 45 degree tip frustum.
   const k64 = (64 / (2 * PI)) * Math.sin((2 * PI) / 64);
-  const pinVol = k64 * ((PI * 2.0) / 3) * (1.12 * 1.12 + 1.12 * 1.0 + 1.0 * 1.0);
-  const a1 = 15 * 15, a2 = (15 - 2 * inset) ** 2;
-  const recessVol = a1 * 0.7 + (1.3 / 3) * (a1 + a2 + Math.sqrt(a1 * a2)) - pinVol;
+  const pinVol = k64 * PI * (1.85 * 1.1 ** 2 + 0.15 / 3 * (1.1 ** 2 + 1.1 * 0.95 + 0.95 ** 2));
+  const recessVol = 15 * 15 * 2 - pinVol;
   const socket = (outer: number[]) => [
-    { z: 0.35, wires: [outer, [15, 15], [pinD(0.35), pinD(0.35)]], label: 'socket 15 × 15 straight to 0.7, pin Ø2.04' },
-    { z: 1.35, wires: [outer, [socketW(1.35), socketW(1.35)], [pinD(1.35), pinD(1.35)]], label: 'socket wall at 40°' },
-    { z: 1.995, wires: [outer, [socketW(1.995), socketW(1.995)], [pinD(1.995), pinD(1.995)]], label: 'ceiling 11.90 at 2.0, pin root Ø2.24' },
+    { z: 0.075, wires: [outer, [15, 15], [2.05, 2.05]], label: 'pin tip chamfer' },
+    { z: 0.35, wires: [outer, [15, 15], [2.2, 2.2]], label: 'straight pin' },
+    { z: 1.995, wires: [outer, [15, 15], [2.2, 2.2]], label: 'straight recess' },
   ];
 
   // Debossing: a 1 mm × 30 mm strip on a 30 × 40 silhouette. Raised top 1.0 mm, base 1 + 2·3·tan 5°
@@ -240,31 +247,22 @@ await fixture(
         ...socket([W, L]),
       ],
     }, { size: [W, L, 7], volume, volumeRelTol: 0.002 });
-    // Cutter around this stamp: 1.0 mm clearance, 20 mm, 1.0 mm edge, 3.0 mm wall at 3 mm, 7.0 mm lip.
-    // Widths carry two sides, so the ±0.01 mm per-side tolerance is 0.02 on a width.
-    const I = [W + 2, L + 2];
-    const out = (z: number) => 1 + (20 - z) * (2 / 17);
+    // R23.3 section evaluated independently of the contour implementation.
+    const I = [W + 0.7, L + 0.7];
+    const out = (z: number) => z > 4 ? 2 - 1.25 * (z - 4) / 11 : 2 + 4 * Math.min(1, (4 - z) / 1.5);
     const ring = (z: number) => [[I[0]! + 2 * out(z), I[1]! + 2 * out(z)], I];
+    const size = [I[0]! + 12, I[1]! + 12, 15];
     await exportPart('cutter_deboss_strip', s, ids.cutterId!, {
-      size: [I[0]! + 14, I[1]! + 14, 20], sizeTol: 0.02,
+      size, sizeTol: 0.02,
       sections: [
-        { z: 20.005, wires: [], label: 'height 20.0' },
-        { z: 19.995, wires: ring(19.995), tol: 0.02, label: 'cutting edge 1.0, clearance 1.0' },
-        { z: 10, wires: ring(10), tol: 0.02, label: 'outside taper only, inner wall vertical' },
-        { z: 3, wires: ring(3), tol: 0.02, label: 'wall 3.0 at 3 mm' },
-        { z: 0.5, wires: [[I[0]! + 14, I[1]! + 14], I], tol: 0.02, label: 'lip 4.0 beyond the 3.0 wall' },
+        { z: 15.005, wires: [], label: 'height 15' },
+        ...[14.995, 10, 4.001, 3.25, 0.5].map((z) => ({ z, wires: ring(z), tol: 0.02, label: 'slim section' })),
       ],
-    }, { size: [I[0]! + 14, I[1]! + 14, 20], sizeTol: 0.02 });
-    // Handle (V3 fin, default), lying on its side: base 14.8 × 14.8 × 1.9, fin 15 high, so the
-    // profile is 14.8 × 16.9 and the print height is the 14.8 base length. Near either end the
-    // mounting face is chamfered at 40° over 1.2 mm: at z = 0.6 the base starts (1.43 − 0.6)·tan 40° later.
-    const hInset = 1.2 / t40;
+    }, { size, sizeTol: 0.02 });
     await exportPart('handle_default', s, ids.handleId!, {
       size: [14.8, 16.9, 14.8],
       sections: [
-        { z: 7.4, wires: [[14.8, 16.9]], label: 'fin profile 14.8 × 16.9 mid-depth' },
-        { z: 1.5, wires: [[14.8, 16.9]], label: 'full base beyond the 1.43 chamfer' },
-        { z: 0.6, wires: [[14.8, 16.9 - (hInset - 0.6) * t40]], label: 'mounting face chamfered at 40°' },
+        ...[0.6, 1.5, 7.4].map((z) => ({ z, wires: [[14.8, 16.9], [3, 3]], label: 'square base and grip hole' })),
       ],
     }, { size: [14.8, 16.9, 14.8], sizeTol: 0.02 });
     // The 1.0 knob (still available): 15 × 15 × 1.5 square base, knob from the body defaults.
@@ -307,9 +305,9 @@ await fixture(
     const art = importSvgArtwork(readFileSync(join(fileURLToPath(new URL('../../', import.meta.url)), 'fixtures/artwork/teddy-bear.svg'), 'utf8'), o);
     const thick = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const s = new DocumentStore(createProject('teddy set'));
-    const ids = commands.addCookieSet(s, { name: 'Teddy', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
+    const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: 'Teddy', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
     await exportPart('teddy_stamp', s, ids.stampId, { size: [null, null, 7] }, { size: [null, null, 7] });
-    await exportPart('teddy_cutter', s, ids.cutterId!, { size: [null, null, 20] }, { size: [null, null, 20] });
+    await exportPart('teddy_cutter', s, ids.cutterId!, { size: [null, null, 15] }, { size: [null, null, 15] });
   }
 }
 
@@ -343,23 +341,23 @@ await fixture(
     const text = defaultTextSpec('Bánh quy');
     const art = textArtwork(butLua, text);
     const s = new DocumentStore(createProject('text stamp'));
-    const ids = commands.addCookieSet(s, { name: 'Bánh quy', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'pill', sizing: 'manual', widthMm: 70, heightMm: 30 } });
+    const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: 'Bánh quy', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'pill', sizing: 'manual', widthMm: 70, heightMm: 30 } });
     await exportNode('text_stamp_pill_70x30', s, ids.stampId, {
       size: [70, 30, 7], bodies: 1,
       sections: [
         { z: 7.005, wires: [], label: 'nothing above 7.0 total' },
         { z: 3.995, wires: [[70, 30]], label: 'manual pill backing 70 × 30' },
-        { z: 0.35, wires: [[70, 30], [15, 15], [2.042, 2.042]], label: 'handle socket 15 × 15 with its pin' },
+        { z: 0.35, wires: [[70, 30], [15, 15], [2.2, 2.2]], label: 'handle socket 15 × 15 with its pin' },
       ],
     });
-    await exportNode('text_cutter_pill_70x30', s, ids.cutterId!, { size: [70 + 2 + 14, 30 + 2 + 14, 20], sizeTol: 0.02, bodies: 1 });
+    await exportNode('text_cutter_pill_70x30', s, ids.cutterId!, { size: [70 + 0.7 + 12, 30 + 0.7 + 12, 15], sizeTol: 0.02, bodies: 1 });
   }
   // Vietnamese text on an arc, circle backing fitted automatically: a valid single solid.
   {
     const text = { ...defaultTextSpec('Chúc mừng'), curve: { ...defaultTextSpec().curve, mode: 'arc' as const, radiusMm: 30 } };
     const art = textArtwork(butLua, text);
     const s = new DocumentStore(createProject('arc stamp'));
-    const ids = commands.addCookieSet(s, { name: 'Chúc mừng', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'circle' } });
+    const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: 'Chúc mừng', artwork: { detail: art.regions, silhouette: art.regions, source: null, text }, backing: { shape: 'circle' } });
     await exportNode('text_stamp_arc_circle', s, ids.stampId, { size: [null, null, 7], bodies: 1 });
   }
 }

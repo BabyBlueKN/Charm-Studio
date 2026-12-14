@@ -78,7 +78,7 @@ export const studioDefaults = {
   borderInsetMm: 4.0,
   borderWidthMm: 1.2,
   cutterHeightRangeMm: [12, 30] as const,
-  cuttingEdgeRangeMm: [0.6, 1.6] as const,
+  cuttingEdgeRangeMm: [0.5, 1.6] as const,
 } as const;
 
 export const stampDefaults = {
@@ -149,7 +149,7 @@ export const handleDefaults = {
   legacyBase: { widthMm: 15.0, lengthMm: 15.0, thicknessMm: 1.5 },
 } as const;
 
-export const cutterDefaults = {
+export const legacyCutterDefaults = {
   clearancePerSideMm: 1.0,
   heightMm: 20.0,
   baseWallMm: 3.0,
@@ -162,6 +162,75 @@ export const cutterDefaults = {
   /** Least flat flange between the feet of two blades on one lip (mm); closer pieces are refused. */
   minBladeGapMm: 0.5,
 } as const;
+
+export const p1CutterDefaults = {
+  clearancePerSideMm: 0.35, heightMm: 15, baseWallMm: 2, cuttingEdgeMm: 0.75,
+  lipExtensionMm: 4, lipHeightMm: 4, lipFlangeMm: 2.5, lipFilletMm: 0, minBladeGapMm: 0.5,
+} as const;
+
+export const cutterRevision = 'R23.5';
+export const cutterTaperToleranceMm = 0.002;
+export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm: 0.5 } as const;
+
+export const charmProcessTargets = {
+  common: { infillPercent: 100, supports: false, wallGenerator: 'Arachne', xyCompensationMm: 0 },
+  X2D: { backing: 'White PLA Basic GFA00 AUX 0.4', artwork: 'Yellow PLA Tough+ GFA10 MAIN 0.2',
+    bulkLayerMm: 0.24, transitionLayerMm: [0.1, 0.16], reliefLayerMm: 0.12, crownLayerMaxMm: 0.08 },
+  A1: { material: 'White Generic PETG GFG99 0.4', layerMm: 0.16, firstLayerMm: 0.2, hardwareLayerMm: 0.12 },
+} as const;
+
+export const charm = {
+  revision: 'R23.3-P1',
+  minimumBackingMm: 1.5,
+  delicateEngraving: { widthThresholdMm: 1, depthMm: 1 },
+  recess: {
+    ...stampDefaults.handleRecess, straightMm: 2, chamferDeg: 0,
+    pin: { enabled: true, rootDiameterMm: 2.2, tipDiameterMm: 2.2 },
+  },
+  pinChamferMm: 0.15,
+  handle: {
+    ...handleDefaults,
+    base: { ...handleDefaults.base, straightMm: 1.9, chamferDeg: 0 },
+    pinHole: { enabled: true, diameterMm: 2.25, bottomDiameterMm: 2.25, depthMm: 2.15, entranceChamferMm: 0 },
+  },
+  gripHoleMm: 3,
+  socketTrialsMm: [2.2, 2.25, 2.3],
+  cutter: p1CutterDefaults,
+} as const;
+import cone from '../research/v6-cone.json';
+import click from '../research/v6-click.json';
+import click61 from '../research/v6.1-click.json';
+import grip from '../research/v6.json';
+import wedge from '../research/v7-wedge.json';
+const twistLockOf = <R extends string>(revision: R, c: { land: number; endGap: number }) => ({
+  revision, name: 'TwistLock', diameter: click.opening + 2 * c.land, opening: click.opening,
+  depth: cone.depth, base: click.plate + cone.depth - c.endGap,
+  height: grip.height, hole: grip.hole, boss: click.bossD,
+} as const);
+/** V6.0 TwistLock: kept unchanged so saved V6.0 projects rebuild the same parts. */
+export const twistLock60 = twistLockOf('V6.0', click);
+/** V6.1 TwistLock: kept unchanged so saved V6.1 projects rebuild the same parts. */
+export const twistLock61 = twistLockOf('V6.1', click61);
+/**
+ * Current detachable handle mount for new matched sets: V7 WedgeLock. A Ø15 × 2.5 recess with two
+ * ramped tabs and a solid handle with two ribbed lugs; it tightens all the way to a 45° stop. (The
+ * `twistLock` names cover every detachable handle revision: all of them are pushed in and turned.)
+ */
+export const twistLock = {
+  revision: 'V7', name: 'WedgeLock', diameter: 2 * wedge.radius, opening: 2 * wedge.radius, depth: wedge.depth,
+  base: wedge.edge - wedge.lugBottom, height: wedge.grip.height, hole: wedge.grip.hole, boss: 0,
+} as const;
+export const twistLockRevisions = [twistLock60, twistLock61, twistLock] as const;
+export type TwistLockRevision = (typeof twistLockRevisions)[number]['revision'];
+export type TwistLockSpec = (typeof twistLockRevisions)[number];
+export const isTwistLock = (standard: unknown): standard is TwistLockRevision =>
+  twistLockRevisions.some((t) => t.revision === standard);
+export const twistLockSpec = (standard: TwistLockRevision): TwistLockSpec =>
+  twistLockRevisions.find((t) => t.revision === standard)!;
+/** Revisions whose mount sits on the pressing balance point at 0° (V6.1 handle placement rules, kept by V7). */
+export const isBalancedMount = (standard: unknown): boolean => standard === twistLock61.revision || standard === twistLock.revision;
+export type ManufacturingStandard = typeof charm.revision | 'legacy' | TwistLockRevision;
+export type CutterStandard = Exclude<ManufacturingStandard, TwistLockRevision> | typeof cutterRevision;
 
 export const textDefaults = {
   fontFamily: 'Bút Lụa',
@@ -315,6 +384,7 @@ export const printOptDefaults = {
   backingTransitionMm: 0.2,
   /** The top of a cutter counts as blade where its wall is at most this much thicker than the cutting edge (mm). */
   bladeMarginMm: 0.5,
+  cutterPrecisionHeightMm: 5,
   /** Structural layers: the coarsest preset with layer height ≤ this × nozzle (Intelligent strategy). */
   structuralLayerMaxRatio: 0.6,
   /** Precision layers: the finest "High Quality" preset with layer height ≥ this × nozzle (Intelligent strategy). */

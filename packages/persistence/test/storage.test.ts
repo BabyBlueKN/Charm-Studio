@@ -5,7 +5,7 @@
  */
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commands, createProject, DocumentStore, type Project } from '@webcad/document';
+import { commands, createProject, DocumentStore, type Project } from '@charm-studio/document';
 import { ProjectStorage } from '../src/index';
 
 class MemStorage {
