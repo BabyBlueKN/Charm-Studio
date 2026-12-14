@@ -100,4 +100,7 @@ Known limitations
 Deviations from assignment
 Unresolved issues
 Git branch, commits and PR
+Recommended memory updates (docs/memory file and one-line fact each)
 ```
+
+Keep the report concise. Claude ingests the report and diff, not the session transcript, and records verified results in [docs/memory](../memory/INDEX.md).

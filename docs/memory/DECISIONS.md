@@ -1,0 +1,35 @@
+# Decisions
+
+Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · [S] superseded. Full rationale for older product decisions: [PROJECT_VISION §Decisions](../handover/PROJECT_VISION.md), [ARCHITECTURE §2](../ARCHITECTURE.md).
+
+## Roles and process
+
+- **2026-12-14 [O]** Claude is project lead (planning, architecture, standards, prioritization, delegation, review, releases, memory). Codex implements assigned or owner-authorized tasks and returns a structured completion report. Owner keeps final authority on vision, major architecture, standards, distribution, destructive actions. Source: AGENTS.md, CLAUDE.md, LEAD-01.
+- **2026-12-14 [L]** Repository memory lives in `docs/memory/`; native Claude memory holds only machine-specific and private facts. Codex completion reports add a "Recommended memory updates" line.
+- **2026-12-14 [L]** CX-01..04 issued (base `7cb53b3`); no printing, merging to main or standard changes under them. PR #9 held for an owner decision.
+- **2026-12-11 [O]** No approval needed to fix, commit, push, merge or open PRs once typecheck, lint and tests pass (AGENTS.md rule 13). Never force-push or rewrite pushed history. Release, printing and standard changes still need their gates.
+- **2026-12-10 [O]** Keep working through queued work without stopping; pause only for issues that need the owner. Report only real, measured results.
+- **2026-12-09 [O]** Delegate to Codex where it helps (implementation or independent review). Self-review must be labelled as such.
+
+## Manufacturing standard
+
+- **2026-12-14 [O]** Handle **V7 WedgeLock** (Ø15 × 2.5 recess, quarter-turn wedge, no springs/boss) is default for new sets; V6.1 placement rules carry over (balance point, horizontal lock, vertical optional). V6.0/V6.1 saved sets keep and rebuild their revision; revisions never interchange. Why: simpler install, no springs, keeps balance. Source: [V7/STANDARD](../../reference/charm-cookie-cutter/V7/STANDARD.md).
+- **2026-12-12 [O]** R23.5 + P1 gates are the shared standard for Claude and Codex ([CURRENT_STANDARD](../../reference/charm-cookie-cutter/CURRENT_STANDARD.md)). 17 mm cutter, 0.50 edge, 100 % infill on every part, DuoLock Ø4.15 parking through-holes. A standard change ships with program, migration and tests in the same PR.
+- **2026-12-12 [O]** Unverified exports stay geometry-only; never claim a 3MF is verified or a fit qualified without slicing/physical evidence.
+- [S] V6.1 (2026-12-13), V6.0 (2026-12-13), V5.1, V3 socket/fin (2026-12-10), 1.0 knob: superseded for new sets; V3 dims remain documented in AGENTS.md legacy table and GEOMETRY_SPECIFICATIONS.
+- [S] Legacy cutter 20 mm / 1.0 edge, sparse-infill trials: historical only.
+- **2026-12-10 [O]** Deboss draft 5°/side (was 3°); min raised top width 0.5 mm (was 1.0).
+
+## Architecture and stack
+
+- **2026-12-09 [O]** React + TS + Vite npm-workspace monorepo; OCCT WASM via replicad behind own kernel interface, in a worker; Clipper2 for 2D offsets; Three.js WebGL2 + three-mesh-bvh; IndexedDB; Vitest + Playwright (system Edge). Manifold dropped. Why: exact B-rep + STEP needs OCCT; mesh-only cannot meet spec.
+- **2026-12-10 [L]** Progressive accumulation (shadows + AO) instead of full path tracing (REQUIREMENTS I-31).
+- **2026-12-13 [O]** Rename to Charm Studio; browser storage keeps legacy `web-cad` names on purpose for continuity.
+- Text thickening is opt-in (it blobs script fonts). Bút Lụa font bundled under OFL after licence check.
+
+## Pending owner decisions
+
+- PR #9: adopt schema 16 relief/text-run contract and V6.1 vs V7 — Claude to write options.
+- Bambu preset (AGPL) redistribution; public deployment.
+- V7 supplement "one plate" wording vs coupon README two-printer assignment (CX-02 will propose wording).
+- Embossing 6.5 mm backing leaves 1.5 mm under a 2.0 recess (open since 2026-12-10).

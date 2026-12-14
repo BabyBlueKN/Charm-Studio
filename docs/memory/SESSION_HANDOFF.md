@@ -1,0 +1,26 @@
+# Session handoff
+
+**Session 2026-12-14 (Claude, lead)** — memory consolidation. Branch `claude/compassionate-fermat-ugoogk`; no application code changed.
+
+## Done
+
+- Consolidated project memory into `docs/memory/` (this folder); CLAUDE.md now points here with a startup protocol; AGENT_COLLABORATION completion report gains "Recommended memory updates".
+- Reconciled native Claude memory: removed stale facts (private repo, no lint script, V3 as current handle), kept only machine-specific notes.
+- Earlier the same day (previous Claude session, `3a32483`): issued CX-01..04 to Codex in TASK_QUEUE.
+
+## In flight
+
+- CX-01 (Codex): uncommitted edits in the `Charm-Studio-cx01` worktree; no completion report yet. Do not edit those paths.
+- LEAD-01: Claude acknowledgement still pending (PR #17 draft at `de45d8a`, mergeable).
+
+## Next actions (recommended order)
+
+1. Collect CX-01's report, review the diff and repeat-run evidence, get CI green on main (P0).
+2. Review PR #17 and record the LEAD-01 acknowledgement (reviewer, date, SHA, decision, first priority) in TASK_QUEUE; this branch's commits ride with it.
+3. Write the PR #9 options memo for the owner (schema 16 vs 13, V6.1 vs V7).
+4. Dispatch CX-02 when Bambu Studio access on the owner machine is available; CX-03 can run in parallel.
+5. Docs drift pass (KNOWN_ISSUES §Documentation drift); track dispatch.ps1 (commit after fixing its stale reference) or remove it.
+
+## Open questions for the owner
+
+See DECISIONS §Pending owner decisions. Nothing new asked this session.

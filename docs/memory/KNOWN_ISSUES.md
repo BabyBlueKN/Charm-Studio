@@ -1,0 +1,40 @@
+# Known issues, drift and lessons
+
+## Open defects and gaps (2026-12-14)
+
+- **Main CI red** — import.spec.ts:122 PNG area edit times out waiting for `import-summary` (run 49214816706). App code unchanged since last green run, so timing/environment suspected [?]. Owner: CX-01.
+- Unsaved-work protection on Open/reload incomplete — issue #5, PR #6 (CX-03).
+- Validation uses a hard-coded Bambu Studio path — issue #3, PR #4.
+- Not done: Handle V5.1 historical integration, integrated DuoLock mounts, native three-plate process schedules (CHARM_TRACE).
+- Firefox untested (Playwright Firefox cannot launch on the dev machine; do not work around it). WebKit lacks OffscreenCanvas in workers.
+- X2D mixed 0.2/0.4 nozzle not supported by Bambu Studio 02.09; recheck each release.
+- REQUIREMENTS P8 limitations: user variables and edge picking not implemented.
+
+## Documentation drift (fix in a docs pass; do not trust these sections)
+
+- GEOMETRY_SPECIFICATIONS, ARCHITECTURE, REQUIREMENTS, README never mention V7; GEOMETRY_SPECIFICATIONS still calls V3 the default socket.
+- CHARM_TRACE "R23.5 implementation status" says stamps/handles keep R23.3-P1 — superseded by V6.0→V7 sections above it.
+- TASK_QUEUE header says "no new engineering assignments" but CX-01..04 are assigned below it.
+- `tools/agents/dispatch.ps1` (untracked) cites a "Team routine" section in AGENT_COLLABORATION that does not exist; its lock dir has never been created, so the script has not run [V 2026-12-14].
+- ROADMAP risk register is from 2026-12-09 (e.g. "no FreeCAD") and is stale.
+
+## Gotchas (cost real time before)
+
+- **E2E port 5173** is fixed with `reuseExistingServer`: a stale vite (or another worktree's) silently serves old code. Kill the vite child by PID; only one worktree runs e2e at a time.
+- In-app browser pane throttles timers/rAF when hidden: never take perf numbers there; use `PERF=1 npx playwright test perf --headed`. It answers `confirm()` with Cancel.
+- Vitest hides console output here: write probe output to a file. Run long suites with a timeout so hangs show.
+- OCCT WASM: free every wrapper or meshing later crashes ("memory access out of bounds"); points < 1e-4 mm apart break meshing; build many planar faces as one shell (sewing ~15× slower).
+- replicad: `pointOnSurface(u,v)` takes normalised UV but `uvCoordinates` returns raw; `EdgeFinder.inBox` keeps touching edges (use inPlane); `Shape.draft` fails on full cylinders; `shell(+t)` thickens inward.
+- `clip.offset()` must not simplify its input by arc tolerance (hung OCCT on the teddy set). Keep artwork vertices exact when thickening.
+- Text worker must handshake ready (HarfBuzz top-level await drops early messages).
+- Bambu CLI: `--slice 0 --outputdir <dir> <abs.3mf>` writes result.json only; needs project_settings.config with filament_colour; 2+ filaments on a plate need identical layer heights (error -51); write wipe_tower_x/y per plate; GUI logs are encrypted.
+- Python text-mode writes on Windows produce CRLF; write with `newline=''`.
+
+## Failed or rejected approaches
+
+- Mesh-only modeling (cannot meet exact/STEP requirements). Manifold (not needed).
+- Sewing faces for large faceted solids (too slow) → shared-edge shell.
+- Simplifying the whole thickened outline each step (broke a drafted teddy solid).
+- Raising Playwright timeouts without measuring (CX-01 is told not to).
+- V6 spring/dimple/cone seat studies → V6.0/V6.1 → V7 wedge; do not revive springs without new justification.
+- Readable-face onesie withdrawn in R23.5 (impression reverses).

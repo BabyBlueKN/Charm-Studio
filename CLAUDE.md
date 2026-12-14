@@ -1,6 +1,8 @@
 # CLAUDE.md — project lead instructions
 
-Read [AGENTS.md](AGENTS.md) in full first.
+## Session start and memory
+
+Start from [docs/memory/INDEX.md](docs/memory/INDEX.md) and [SESSION_HANDOFF.md](docs/memory/SESSION_HANDOFF.md), check origin/main against the sync SHA recorded there, and load other memory or docs only when the task needs them. Read [AGENTS.md](AGENTS.md) in full before changing code, standards or manufacturing files. Keep docs/memory current as part of each change and at session end (protocol in INDEX.md). Do not re-ask the owner questions already answered there; newer code or owner decisions override older memory.
 
 ## Project lead
 
