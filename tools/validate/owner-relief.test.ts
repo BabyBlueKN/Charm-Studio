@@ -17,6 +17,17 @@ for (const name of ['teddy-jumpsuit','baby-goat']) test(name, () => {
   const prepared = prepareTrace(artwork,stampDefaults.nominalLongestMm);
   expect(artwork).toEqual(before);
   expect(prepared.artwork.entities.map(e=>e.id)).toEqual(artwork.entities.map(e=>e.id));
+  if (process.env.PROFILE_TRAVEL) {
+    const r = {projectId:name,revision:1,artwork:prepared.artwork,reviewLocalDraft:true,pressMm:reliefTargets.travelMm};
+    const begin = performance.now();
+    const cold = reliefPreview(r);
+    const built = performance.now();
+    const repeat = reliefPreview({...r,pressMm:r.pressMm/2});
+    console.log(name,{firstMs:built-begin,travelMs:performance.now()-built});
+    expect(cold.issues).toEqual([]);
+    expect(repeat.volumeMm3).toEqual(cold.volumeMm3);
+    expect(repeat.contacts[0]?.penetrationMm).not.toEqual(cold.contacts[0]?.penetrationMm);
+  }
   const result = reliefPreview({projectId:name, revision:1, pressMm:reliefTargets.travelMm,
     artwork:prepared.artwork, reviewMount:twistLock.revision, reviewLocalDraft:true, cutter:{mode:'regenerate'}});
   expect(result.issues).toEqual([]);

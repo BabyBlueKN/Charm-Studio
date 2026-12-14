@@ -13,6 +13,11 @@ import { buildFacetSolid, buildPolySolid } from './faceted';
 const at = (ring: Ring, z: number): P3[] => ring.map(([x,y]) => [x,y,z]);
 const ringOf = (c: ReliefContour) => c.segments.map(s => s.start);
 
+// One successful review per worker. The exact document payload (including
+// excluded items, treatments and all vertices) avoids revision-only hits
+// for uncommitted proposals. Never retain OCCT objects or transferred buffers.
+let lastReview: { key: string; value: ReliefPreview } | undefined;
+
 /** Worker-only proof for disjoint root material, including artwork inside counters. The readable master is mirrored once. */
 export function reliefPreview(req: ReliefRequest): ReliefPreview {
   const { projectId, revision, artwork, pressMm } = req;
@@ -34,6 +39,20 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
     return fail('Invalid sheet thickness or nominal penetration through the sheet.');
   if (tallest > 0 && pressMm === tallest) return fail('Travel reaches backing contact.');
   try {
+    // Pressure changes contact depth only. Revalidate travel and the document
+    // above, then reuse a proof only for identical geometry and review mode.
+    const key = req.reviewLocalDraft === true && req.cutter === undefined && req.reviewMount === undefined
+      ? JSON.stringify([projectId,B,artwork]) : undefined;
+    if (key && lastReview?.key === key) {
+      const cached = structuredClone(lastReview.value);
+      cached.revision = revision;
+      cached.contacts.forEach((contact,i) => {
+        const {t} = features[i]!;
+        contact.penetrationMm = t.mode === 'recessed' ? 0 : Math.max(0,pressMm-tallest+t.heightMm);
+        if (contact.transfer) contact.transfer.signedOverlapMm = pressMm-contact.transfer.contactTravelMm;
+      });
+      return cached;
+    }
     const roots: Region[] = [];
     const crowns: Region[] = [];
     const draftReview: NonNullable<ReliefPreview['draftReview']> = [];
@@ -254,9 +273,12 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         const start = faceGroups[j]! / 3;
         if (owner !== undefined) faceGeometry.fill(owner,start,start + faceGroups[j+1]! / 3);
       }
-      return { ...reply, backing: rim, ...(draftReview.length ? { draftReview, draftRuns: runs } : {}), ...(gap === undefined ? {} : {otherRootGapMm: gap}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
+      const value = { ...reply, backing: rim, ...(draftReview.length ? { draftReview, draftRuns: runs } : {}), ...(gap === undefined ? {} : {otherRootGapMm: gap}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
         positions, indices, faceGeometry,
       } };
+      if (key) lastReview = key.length <= 8_000_000 && positions.byteLength + indices.byteLength + faceGeometry.byteLength <= 32_000_000
+        ? {key,value:structuredClone(value)} : undefined;
+      return value;
     } finally { solid.delete(); }
   } catch (error) {
     return fail(error instanceof Error ? error.message : 'Relief construction failed.');

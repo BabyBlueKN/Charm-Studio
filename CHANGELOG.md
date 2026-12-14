@@ -1,5 +1,9 @@
 # Changelog
 
+## Review travel
+
+Reuse the last successful worker proof for pressure changes on identical review geometry. Validate travel and update contact depths on each request. Strict checks and cutter requests always rebuild.
+
 ## Matched relief review
 
 An optional V6.1 mount check uses the mirrored pressing balance point, grows the backing if needed and rechecks the cutter. The preview leaves the rear face uncut. The V6.1 manufacturing cut preserves distinct faces because merging adjacent planes invalidated the composed jumpsuit.
