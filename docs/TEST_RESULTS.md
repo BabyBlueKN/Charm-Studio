@@ -126,6 +126,14 @@ Owner request: exclude or include areas of a PNG after outline detection. Self-r
 | Playwright: import, cookie, smoke specs | 9 passed | pass |
 | Full Playwright suite, `npm run validate` | not run for this change (no export or solid code changed) | not run |
 
+## Project recovery #5 (2026-12-12)
+
+On dbf7077, Edge silently replaced a box and unsaved sphere with a saved box and disabled Undo. After adding another sphere and reloading, both objects returned with no unsaved indicator. New then cleared them without confirmation and retained the previous autosave time.
+
+After the patch, all 28 Edge tests across app, advanced and hardening passed in 2.6 minutes. The new Open test verified cancellation, Undo, Redo and confirmed replacement (2.0 s). The new reload test verified the unsaved indicator, cancellation of New and timestamp reset after confirmation (4.9 s). Opening an empty file also cleared the old timestamp.
+
+Typecheck, lint and production build passed (Vite build 3.27 s). All 435 Vitest tests passed in 110.36 s. Self-review only. No independent slicer validation or full browser matrix run for this change. Restored snapshots are conservatively treated as unsaved because the file state is unknown.
+
 ## 1.1.7: second review fixes (2026-12-11)
 
 Findings from a second read-only Codex review, mostly of the 1.1.6 fixes; fixes and tests by Claude. Codex also checked, and found correct, the sparse solver's indexing and pivoting, the cutter cache inputs (`backingInputs`), the cached text and feature keys, the OCCT cleanup, and the batched export.
@@ -970,3 +978,14 @@ The worker uses the backing and cutter generators for each trial. The measured c
 ### CX-06 lead review (Claude, 2026-12-14)
 
 Edge on this worktree's own dev server (port 5573): `import.spec.ts` + `cookie.spec.ts` 10/10 pass. Browser timing of the sizing solve (debounce included): teddy SVG first solve 2954 ms, re-solve to 70 mm 2917 ms; teddy PNG 3468 ms and 2381 ms. Readout: stamp footprint 65.00 mm, cutter inside 65.71 mm (70.00 / 70.71 at 70 mm). Accepted; follow-up: seed re-solves from the last scale ratio to cut the repeated traces.
+## 2026-12-14 · CX-03 unsaved-work protection (PR #6)
+
+Windows PowerShell, Node 26.15.0, workspace baseline `5642853`. Implemented by Codex; independently reviewed and re-run by Claude (lead).
+
+- `npm run typecheck` passed.
+- `npm run lint` passed.
+- `npm test` passed, 478 tests across 47 files in 122.64 s. The targeted state and persistence run passed all 21 tests.
+- `npm run build` passed. Vite reported browser externalization warnings for the HarfBuzz and OCCT dependencies.
+- Claude's rerun in this worktree, on a dedicated dev server (port 5273, temporary untracked config, because the Playwright configuration does not yet read `CHARM_DEV_PORT`), headless Edge: typecheck and lint passed; 478 Vitest tests in 47 files passed; the full dev e2e suite had 47 passed, 4 configured skips, 0 failed; `e2e/app.spec.ts --repeat-each=3` had 51 passed, including the Open cancellation and crash recovery checks.
+
+With the original state logic, the new Save regression failed because the timestamp stayed visible after the file write. With the fix, the test verifies that Save clears the timestamp, a late autosave callback leaves it clear, and a subsequent edit can publish a fresh timestamp. The invalid Open test confirms that parsing failure leaves the dirty 37 mm box and its IndexedDB snapshot intact. The persistence suite saves, recovers, and adopts a schema-13 V7 matched set with custom stamp backing, cutter height, and cutter clearance using both Web Locks and the heartbeat fallback.
