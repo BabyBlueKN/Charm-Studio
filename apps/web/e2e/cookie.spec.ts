@@ -233,10 +233,11 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   expect(after[2]!.error).toBeUndefined();
 });
 
-test('artwork pieces: each piece gets its own height on the exact stamp, the cookie keeps its size, and edits undo', async ({ page }) => {
+test('artwork pieces (owner\'s goat): each piece gets its own height on the exact stamp, the cookie keeps its size, and edits undo', async ({ page }) => {
+  test.setTimeout(180_000);
   await page.getByTestId('import-artwork').click();
-  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
-  await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
+  await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
+  await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   await mark(page);
   await page.getByTestId('import-add').click();
   const before = await parts(page);
