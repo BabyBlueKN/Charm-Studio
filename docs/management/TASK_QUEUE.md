@@ -44,9 +44,9 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 
 | ID | Status | Account | Worktree | Branch | Dev port | Shared locks |
 |---|---|---|---|---|---|---|
-| CX-01 | In review: revision 1 accepted on review; Claude rerunning e2e and the 10× import repeat before commit | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | 5373 (e2e blocked until CX-05) | — |
+| CX-01 | Accepted by Claude: `47da6c6`, draft [PR #18](https://github.com/BabyBlueKN/Charm-Studio/pull/18) (474 unit, import x10 50/50, full e2e rerun 46/0 failed; one earlier unidentified failure under load). Waiting for branch CI | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | — | — |
 | CX-03 | Accepted by Claude: `cef960e` pushed and [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) ready (478 unit, e2e 47/0 failed, app.spec x3 51/51). Merge after CX-01 turns CI green | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | — | — |
-| CX-02 | Ready: worktree prepared (`npm ci`, validator venv); dispatch after the browser verifications finish, on the account with usage room | 1 or 2 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | — | bambu |
+| CX-02 | In progress: dispatched on astra (low) after the verifications | 1 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | 5473 | bambu |
 | CX-04 | Waiting for CX-01 | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Waiting for CX-01 | — | — | see below | — | — |
 
@@ -57,7 +57,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Acceptance — two worktrees run `npm run test:e2e` at the same time on 5173 and 5273, each against its own code (verified by a marker in the served source); the default workflow is unchanged.
 - Owner — Claude implements as part of the routine; a Codex agent cross-reviews read-only.
 
-### CX-01 • P0 • In review • restore green CI on main
+### CX-01 • P0 • Accepted, PR #18 awaiting CI • restore green CI on main
 
 - Requirement — AGENTS.md rule 13 (checks pass before merge); [CI run 49214816706](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49214816706).
 - Objective and context — main CI has failed since `80a72ed`: `apps/web/e2e/import.spec.ts:122` (PNG area edits) times out after 60 s because `open()` at line 38 never sees `import-summary`. Run 49203509889 on `4e5caf5` passed the same test, and `80a72ed`/`7cb53b3` changed only reference and coupon files, no app code. Treat this as a probable timing or environment fault until shown otherwise.
@@ -69,7 +69,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Validation — `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:e2e`, then the repeated import spec.
 - Deliverables — fix and regression coverage, CHANGELOG.md entry, TEST_RESULTS.md entry with the repeat counts, draft PR to main.
 
-### CX-02 • P1 • Ready, worktree prepared • slice the V7 coupon set (no printing)
+### CX-02 • P1 • In progress • slice the V7 coupon set (no printing)
 
 - Requirement — [V7 supplement, Review before printing](../../reference/charm-cookie-cutter/V7/STANDARD.md) and [P1 release gates](../../reference/charm-cookie-cutter/R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md).
 - Objective and context — the coupon check is the open V7 release gate. Only the owner's Windows machine has Bambu Studio 02.09.02.65, so this task needs Codex there. The [coupon README](../research/v7/coupons/README.md) assigns the three receivers to X2D PLA and the handle to A1 PETG, while the supplement says "one plate". Those are two printers, so they are two jobs.
