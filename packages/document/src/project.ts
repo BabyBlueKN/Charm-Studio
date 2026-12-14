@@ -1,5 +1,5 @@
 import { newId } from '@charm-studio/core';
-import { modelingDefaults, printingDefaults } from '@charm-studio/defaults';
+import { manufacturingProfile, modelingDefaults, printingDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type PrintingSettings } from './printing';
 import { primitiveDefs } from './primitives';
 import { identityTransform } from './transform';
@@ -9,15 +9,21 @@ import type { NodeId, PrimitiveKind, PrimitiveNode, Project, SceneNode } from '.
  * 2: adds the 'profile' node kind (imported outlines). 3: adds 'stamp', 'cutter' and 'handle'.
  * 4: text nodes and stamp backing shapes. 5: printer, filaments and plates (`printing`).
  */
-export const CURRENT_SCHEMA_VERSION = 12;
+export const CURRENT_SCHEMA_VERSION = 16;
 
 export const PALETTE = ['#4f8cff', '#f2994a', '#27ae60', '#eb5757', '#9b51e0', '#2d9cdb', '#f2c94c', '#6fcf97'];
 export const HOLE_COLOR = '#8a94a6';
+
+export function installedManufacturing() {
+  const { revision, sourceCommit, profileVersion } = manufacturingProfile;
+  return { revision, sourceCommit, profileVersion };
+}
 
 export function createProject(name = 'Untitled project'): Project {
   const now = new Date().toISOString();
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
+    manufacturing: installedManufacturing(),
     id: newId('p'),
     name,
     units: 'mm',

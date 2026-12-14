@@ -4,7 +4,7 @@ Read this file fully before changing anything. It preserves the non-negotiable r
 Full spec: `docs/SPEC_ORIGINAL.md` (verbatim, never edit). Numbered requirements: `docs/REQUIREMENTS.md`.
 
 ## Shared Charm manufacturing standard (effective 2026-12-12)
-For any cookie-cutter, stamp, handle, DuoLock, printer-profile or 3MF task, first read [reference/charm-cookie-cutter/CURRENT_STANDARD.md](reference/charm-cookie-cutter/CURRENT_STANDARD.md) and the linked R23.5 + Handle V5.1 standard and P1 release gates in full. This is the current owner-approved manufacturing authority for Claude and Codex. The legacy geometry and priority printer rows below and older docs/code may conflict; use the new standard as the target and migrate defaults/tests explicitly rather than silently changing saved projects. P1 requires complete native printer-specific profiles and actual slicing validation; unverified exports must be geometry-only with documented settings. Read the reference package status before assuming binary CAD/3MF files exist. Do not claim physical qualification or print readiness without evidence.
+For any cookie-cutter, stamp, handle, DuoLock, printer-profile or 3MF task, first read [reference/charm-cookie-cutter/CURRENT_STANDARD.md](reference/charm-cookie-cutter/CURRENT_STANDARD.md) and the linked R23.5 + Handle V6.1 standard and P1 release gates in full. This is the current owner-approved manufacturing authority for Claude and Codex. The legacy geometry and priority printer rows below and older docs/code may conflict; use the new standard as the target and migrate defaults/tests explicitly rather than silently changing saved projects. P1 requires complete native printer-specific profiles and actual slicing validation; unverified exports must be geometry-only with documented settings. Read the reference package status before assuming binary CAD/3MF files exist. Do not claim physical qualification or print readiness without evidence.
 
 ## Standard changes must ship in the program
 
@@ -62,4 +62,4 @@ Mandatory functionality implemented · automated tests pass · geometry validati
 
 ## Charm P1 workflow
 
-Consult docs/CHARM_TRACE.md for implemented scope. Schema 10 tags each part. Keep legacy saved geometry stable and preserve geometry-only export until native gates pass.
+Consult docs/CHARM_TRACE.md for implemented scope. Schema 15 preserves earlier part tags and versioned manufacturing settings. Keep legacy saved geometry stable and preserve geometry-only export until native gates pass.

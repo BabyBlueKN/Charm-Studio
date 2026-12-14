@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from 'react';
 import { Cookie, ImagePlus, Shapes, Stamp, Type, X } from 'lucide-react';
-import { cutterDefaults, cutterRevision, studioDefaults } from '@charm-studio/defaults';
+import { cutterDefaults, cutterRevision, studioDefaults, twistLock } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, difference, draftProfile, offset, type CookieShape, type Region } from '@charm-studio/contours';
 import { commands, defaultStampSettings } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
@@ -44,6 +44,7 @@ export function CookieStudio() {
   const [start, setStart] = useState<Start>('menu');
   const [shape, setShape] = useState<CookieShape>('circle');
   const [longest, setLongest] = useState<number>(studioDefaults.shapeLongestMm);
+  const [changed, setChanged] = useState({ size: false, height: false, edge: false });
   const [height, setHeight] = useState<number>(cutterDefaults.heightMm);
   const [edge, setEdge] = useState<number>(cutterDefaults.cuttingEdgeMm);
   const [make, setMake] = useState<Make>('cutter+stamp');
@@ -78,11 +79,10 @@ export function CookieStudio() {
       const detail = border.length ? border : borderRegions(outline);
       const ids = commands.addCookieSet(docStore, {
         name,
-        artwork: { detail, silhouette, source: null },
+        artwork: { detail, silhouette, source: null, sizing: { basis: 'stamp', longestMm: longest, explicit: changed.size } },
         handle: make === 'cutter+stamp' && handle,
-        backing: { shape: 'auto' },
         stampSettings: { backingClearanceMm: 0 },
-        cutterSettings: { heightMm: height, cuttingEdgeMm: edge },
+        cutterSettings: { ...(changed.height ? { heightMm: height } : {}), ...(changed.edge ? { cuttingEdgeMm: edge } : {}) },
         // Cutter only: the stamp stays as the cutter's outline source, hidden (hidden parts are never exported).
         hideStamp: make === 'cutter',
       });
@@ -119,7 +119,7 @@ export function CookieStudio() {
             <button type="button" className="studio-start" data-testid="studio-picture" onClick={() => go({ importOpen: true })}>
               <span className="cc-icon warm"><ImagePlus size={22} /></span>
               <strong>From a picture</strong>
-              <small>A PNG, JPEG or SVG becomes a stamp, a fitting cutter and a handle.</small>
+              <small>A PNG, JPEG, WebP or SVG becomes a stamp, a fitting cutter and a handle.</small>
             </button>
             <button type="button" className="studio-start" data-testid="studio-name" onClick={() => go({ textEditor: { id: null } })}>
               <span className="cc-icon"><Type size={22} /></span>
@@ -151,7 +151,7 @@ export function CookieStudio() {
                 <legend>Size</legend>
                 <label className="slider">
                   <span>Longest side <b>{fmt(longest)} mm</b></span>
-                  <input type="range" min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} step={1} value={longest} onChange={(e) => setLongest(Number(e.target.value))} data-testid="studio-size" />
+                  <input type="range" min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} step={1} value={longest} onChange={(e) => { setChanged({ ...changed, size: true }); setLongest(Number(e.target.value)); }} data-testid="studio-size" />
                   <small>Most cookie cutters are 50–90 mm. The cookie is this size plus {fmt(c.clearancePerSideMm)} mm per side.</small>
                 </label>
               </fieldset>
@@ -159,12 +159,12 @@ export function CookieStudio() {
                 <legend>Cutter · {cutterRevision} profile</legend>
                 <label className="slider">
                   <span>Height <b>{fmt(height)} mm</b></span>
-                  <input type="range" min={studioDefaults.cutterHeightRangeMm[0]} max={studioDefaults.cutterHeightRangeMm[1]} step={1} value={height} onChange={(e) => setHeight(Number(e.target.value))} data-testid="studio-height" />
+                  <input type="range" min={studioDefaults.cutterHeightRangeMm[0]} max={studioDefaults.cutterHeightRangeMm[1]} step={1} value={height} onChange={(e) => { setChanged({ ...changed, height: true }); setHeight(Number(e.target.value)); }} data-testid="studio-height" />
                   <small>Choose a height above the rolled dough thickness.</small>
                 </label>
                 <label className="slider">
                   <span>Cutting edge <b>{fmt(edge)} mm</b></span>
-                  <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.05} value={edge} onChange={(e) => setEdge(Number(e.target.value))} data-testid="studio-edge" />
+                  <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.05} value={edge} onChange={(e) => { setChanged({ ...changed, edge: true }); setEdge(Number(e.target.value)); }} data-testid="studio-edge" />
                   <small>Check edge continuity in the slicer and test strength on a sample.</small>
                 </label>
               </fieldset>
@@ -175,7 +175,7 @@ export function CookieStudio() {
                   <button type="button" role="radio" aria-checked={make === 'cutter'} className={make === 'cutter' ? 'on' : ''} onClick={() => setMake('cutter')} data-testid="studio-make-cutter">Cutter only</button>
                 </div>
                 {make === 'cutter+stamp' && (
-                  <label className="check"><input type="checkbox" checked={handle} onChange={(e) => setHandle(e.target.checked)} /> Include a handle</label>
+                  <label className="check"><input type="checkbox" checked={handle} onChange={(e) => setHandle(e.target.checked)} /> Include a handle · {twistLock.revision} TwistLock (geometry only, print on hold)</label>
                 )}
                 <p className="hint">
                   {make === 'cutter+stamp'

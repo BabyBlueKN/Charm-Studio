@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cutterDefaults, handleDefaults, stampDefaults } from '@charm-studio/defaults';
+import { cutterDefaults, twistLock, stampDefaults } from '@charm-studio/defaults';
 import { commands, createProject, DocumentStore, migrations, parseProject, serializeProject, type ProfileRegion, type StampArtwork } from './index';
 
 const sq = (h: number): ProfileRegion => ({ outer: [[-h, -h], [h, -h], [h, h], [-h, h]], holes: [] });
@@ -11,10 +11,10 @@ describe('cookie set nodes', () => {
     const ids = commands.addCookieSet(s, { name: 'Frame', artwork: art() });
     const st = s.project.nodes[ids.stampId]!, cu = s.project.nodes[ids.cutterId!]!, ha = s.project.nodes[ids.handleId!]!;
     expect(st.kind === 'stamp' && st.settings).toMatchObject({ mode: 'deboss', backingMm: 4, detailMm: 3, draftDeg: 5, filletMm: 0.6, backingClearanceMm: 2, mirror: true });
-    expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 15, lengthMm: 15, depthMm: 2, marginMm: 2, manual: null });
+    expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 29.6, lengthMm: 29.6, depthMm: 2.5, marginMm: 2, manual: null });
     expect(cu.kind === 'cutter' && cu.stampId).toBe(ids.stampId);
     expect(cu.kind === 'cutter' && cu.settings).toMatchObject({ clearanceMm: cutterDefaults.clearancePerSideMm, standard: 'R23.5', heightMm: 17, baseWallMm: 2, cuttingEdgeMm: 0.5, lipExtensionMm: 4, lipHeightMm: 4 });
-    expect(ha.kind === 'handle' && ha.settings).toMatchObject({ style: 'fin', baseWidthMm: handleDefaults.base.widthMm, baseLengthMm: handleDefaults.base.lengthMm, baseThicknessMm: handleDefaults.base.thicknessMm });
+    expect(ha.kind === 'handle' && ha.settings).toMatchObject({ style: 'fin', baseWidthMm: twistLock.diameter, baseLengthMm: twistLock.diameter, baseThicknessMm: twistLock.base });
     expect(new Set([st.name, cu.name, ha.name]).size).toBe(3);
     // Side by side, not overlapping: cutter to the right, handle to the left.
     expect(cu.transform.position[0]).toBeGreaterThan(20 + 2 + 3 + 1 + 3 + 4);
@@ -117,9 +117,12 @@ describe('cookie set nodes', () => {
     expect(() => parseProject(JSON.stringify(raw))).toThrow(/standard/);
   });
 
-  it('new cookie sets get the V3 socket and fin handle', () => {
+  it('schema 10 retains the P1 socket and fin handle', () => {
     const s = new DocumentStore(createProject());
-    const { stampId, handleId } = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    const { stampId, handleId } = commands.addCookieSet(s, { name: 'A', artwork: art(), standard: 'R23.3-P1', stampSettings: { backingMm: 4.3 } });
+    const raw = JSON.parse(serializeProject(s.project));
+    raw.schemaVersion = raw.project.schemaVersion = 10;
+    expect(parseProject(JSON.stringify(raw)).nodes).toEqual(s.project.nodes);
     const st = s.project.nodes[stampId]!, h = s.project.nodes[handleId!]!;
     if (st.kind !== 'stamp' || h.kind !== 'handle') throw new Error('kinds');
     expect(st.settings.recess).toMatchObject({ widthMm: 15, lengthMm: 15, depthMm: 2, straightMm: 2, chamferDeg: 0, pin: { enabled: true, rootDiameterMm: 2.2, tipDiameterMm: 2.2 } });
@@ -233,4 +236,72 @@ describe('readable region edits', () => {
     commands.setLocked(store, [stampId], true);
     expect(() => commands.moveStampRegion(store, stampId, 0, 1, 1)).toThrow(/locked/i);
   });
+});
+
+it('pins effective part revisions and explicit settings through edits, history and reload', () => {
+  const s = new DocumentStore(createProject());
+  const { stampId, cutterId } = commands.addCookieSet(s, { name: 'A', artwork: art(),
+    stampSettings: { draftDeg: 5 }, cutterSettings: { heightMm: 19 } });
+  commands.setStampSettings(s, stampId, { detailMm: 3.25 });
+  s.undo();
+  expect(s.project.nodes[stampId]).toMatchObject({ overrideKeys: ['draftDeg'] });
+  s.redo();
+  const p = parseProject(serializeProject(s.project));
+  expect(p.manufacturing).toMatchObject({ revision: 'R23.5', profileVersion: 3 });
+  expect(p.nodes[stampId]).toMatchObject({ settings: { standard: 'V6.1', detailMm: 3.25 },
+    overrideKeys: ['draftDeg','detailMm'] });
+  expect(p.nodes[cutterId!]).toMatchObject({ settings: { standard: 'R23.5', heightMm: 19 }, overrideKeys: ['heightMm'] });
+  const old = JSON.parse(serializeProject(p));
+  old.schemaVersion = old.project.schemaVersion = 12;
+  delete old.project.manufacturing;
+  const migrated = parseProject(JSON.stringify(old));
+  expect(migrated.manufacturing).toBeNull();
+  expect(migrated.nodes).toEqual(p.nodes);
+  p.manufacturing!.revision = 'R24.0';
+  expect(() => parseProject(serializeProject(p))).toThrow(/manufacturing/);
+});
+
+it('keeps explicitly selected draft on a mode change even at the old default', () => {
+  const s = new DocumentStore(createProject());
+  const { stampId } = commands.addCookieSet(s, { name: 'A', artwork: art(), stampSettings: { draftDeg: 5 } });
+  commands.setStampSettings(s, stampId, { mode: 'emboss' });
+  expect(s.project.nodes[stampId]).toMatchObject({ settings: { mode: 'emboss', draftDeg: 5, backingMm: 7 } });
+});
+
+it('migrates schema 13 without guessing intent and preserves explicit bore overrides', () => {
+  const s = new DocumentStore(createProject());
+  const sizing = { basis: 'bore', longestMm: 82, explicit: true } as const;
+  const { stampId } = commands.addCookieSet(s,{ name: 'Job', artwork: { ...art(), sizing } });
+  const p = parseProject(serializeProject(s.project));
+  expect(p.nodes[stampId]).toMatchObject({ artwork: { sizing } });
+  const old = JSON.parse(serializeProject(p));
+  old.schemaVersion = old.project.schemaVersion = 13;
+  delete old.project.nodes[stampId].artwork.sizing;
+  expect(parseProject(JSON.stringify(old)).nodes).toEqual(old.project.nodes);
+  old.project.nodes[stampId].artwork.sizing = { ...sizing, longestMm: -1 };
+  expect(() => parseProject(JSON.stringify(old))).toThrow();
+});
+
+it('opens schema 14 with the original profile pin and preserves pre-V6 geometry', () => {
+  const s = new DocumentStore(createProject());
+  commands.addCookieSet(s,{name:'Pre-V6', artwork:art(), standard:'R23.3-P1'});
+  const raw = JSON.parse(serializeProject(s.project));
+  raw.schemaVersion = raw.project.schemaVersion = 14;
+  raw.project.manufacturing = {revision:'R23.5',profileVersion:1,sourceCommit:'b5ad53c4aba6183cbddc5fd51bcfc454dbcf5c41'};
+  const migrated = parseProject(JSON.stringify(raw));
+  expect(migrated.nodes).toEqual(s.project.nodes);
+  expect(migrated.manufacturing).toEqual(raw.project.manufacturing);
+  raw.project.manufacturing.sourceCommit='bad';
+  expect(()=>parseProject(JSON.stringify(raw))).toThrow(/manufacturing profile/);
+});
+
+it('retains schema 15 V6.0 profile and matched parts when V6.1 is installed', () => {
+  const s = new DocumentStore(createProject());
+  commands.addCookieSet(s,{name:'Original', artwork:art(), standard:'V6.0'});
+  const raw = JSON.parse(serializeProject(s.project));
+  raw.schemaVersion = raw.project.schemaVersion = 15;
+  raw.project.manufacturing = {revision:'R23.5',profileVersion:2,sourceCommit:'eabb3f250c3b50b35477ad36df5f5523f69c172f'};
+  const migrated = parseProject(JSON.stringify(raw));
+  expect(migrated.nodes).toEqual(s.project.nodes);
+  expect(migrated.manufacturing).toEqual(raw.project.manufacturing);
 });

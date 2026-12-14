@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@charm-studio/core';
-import { modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
+import { isTwistLock, twistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -300,6 +300,7 @@ export const commands = {
     opts: { standard?: ManufacturingStandard; name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
   ): { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null } {
     const artwork: StampArtwork = {
+      ...(opts.artwork.sizing ? { sizing: { ...opts.artwork.sizing } } : {}),
       detail: copyRegions(opts.artwork.detail),
       silhouette: copyRegions(opts.artwork.silhouette),
       source: opts.artwork.source ? { ...opts.artwork.source } : null,
@@ -309,15 +310,16 @@ export const commands = {
     if (err) throw new Error(err);
     const p = store.project;
     const base = opts.name.trim().slice(0, 100) || 'Cookie';
-    const settings = defaultStampSettings(opts.mode ?? 'deboss', opts.standard);
+    const revision = opts.standard ?? (opts.handle === false ? undefined : twistLock.revision);
+    const settings = defaultStampSettings(opts.mode ?? 'deboss', revision);
     if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
     if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
     const serr = validateStampSettings(settings);
     if (serr) throw new Error(serr);
-    const cutter = { ...defaultCutterSettings(opts.standard), ...opts.cutterSettings };
+    const cutter = { ...defaultCutterSettings(isTwistLock(opts.standard) ? undefined : opts.standard), ...opts.cutterSettings };
     const cerr = validateCutterSettings(cutter);
     if (cerr) throw new Error(cerr);
-    const handle = defaultHandleSettings(opts.standard);
+    const handle = defaultHandleSettings(revision);
     // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
     const b = profileBounds(artwork.silhouette, 1);
     const w = b.max[0] - b.min[0];
@@ -339,6 +341,10 @@ export const commands = {
     const stamp: StampNode = { ...common(name(`${base} stamp`), nextColor(p), at(0)), kind: 'stamp', artwork, settings, ...(opts.hideStamp ? { visible: false } : {}) };
     const cutterNode: CutterNode | null = opts.cutter === false ? null : { ...common(name(`${base} cutter`), '#f2994a', at(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId: stamp.id, settings: cutter };
     const handleNode: HandleNode | null = opts.handle === false ? null : { ...common(name(`${base} handle`), '#27ae60', at(-(stampHalf + gap + (handle.style === 'fin' ? handle.baseWidthMm : handle.gripDiameterMm) / 2))), kind: 'handle', settings: handle };
+    stamp.overrideKeys = Object.keys({ ...opts.stampSettings, ...(opts.backing ? { backing: true } : {}),
+      ...(opts.mode ? { mode: true } : {}), ...(opts.standard ? { standard: true } : {}) });
+    if (cutterNode) cutterNode.overrideKeys = Object.keys({ ...opts.cutterSettings, ...(opts.standard ? { standard: true } : {}) });
+    if (handleNode) handleNode.overrideKeys = opts.standard ? ['standard'] : [];
     store.transact(`Add ${base} cookie set`, (d) => {
       for (const n of [stamp, cutterNode, handleNode]) {
         if (!n) continue;
@@ -361,13 +367,16 @@ export const commands = {
     let next: StampSettings = { ...n.settings, ...patch, recess: { ...n.settings.recess, ...(patch.recess ?? {}) }, backing: { ...n.settings.backing, ...(patch.backing ?? {}) } };
     if (patch.mode && patch.mode !== n.settings.mode) {
       const from = defaultStampSettings(n.settings.mode, n.settings.standard), to = defaultStampSettings(patch.mode, n.settings.standard);
-      for (const k of ['backingMm', 'detailMm', 'draftDeg', 'filletMm'] as const) if (n.settings[k] === from[k] && !(k in patch)) next = { ...next, [k]: to[k] };
+      for (const k of ['backingMm', 'detailMm', 'draftDeg', 'filletMm'] as const) if (!n.overrideKeys?.includes(k) && n.settings[k] === from[k] && !(k in patch)) next = { ...next, [k]: to[k] };
     }
     const err = validateStampSettings(next);
     if (err) throw new Error(err);
     store.transact(`Edit ${n.name}`, (d) => {
       const dn = d.nodes[id];
-      if (dn && dn.kind === 'stamp') dn.settings = next;
+      if (dn && dn.kind === 'stamp') {
+        dn.settings = next;
+        dn.overrideKeys = [...new Set([...(dn.overrideKeys ?? []), ...Object.keys(patch)])];
+      }
     }, coalesceKey ? { coalesceKey } : {});
   },
 
@@ -380,7 +389,10 @@ export const commands = {
     if (err) throw new Error(err);
     store.transact(`Edit ${n.name}`, (d) => {
       const dn = d.nodes[id];
-      if (dn && dn.kind === 'cutter') dn.settings = next;
+      if (dn && dn.kind === 'cutter') {
+        dn.settings = next;
+        dn.overrideKeys = [...new Set([...(dn.overrideKeys ?? []), ...Object.keys(patch)])];
+      }
     }, coalesceKey ? { coalesceKey } : {});
   },
 
@@ -393,7 +405,10 @@ export const commands = {
     if (err) throw new Error(err);
     store.transact(`Edit ${n.name}`, (d) => {
       const dn = d.nodes[id];
-      if (dn && dn.kind === 'handle') dn.settings = next;
+      if (dn && dn.kind === 'handle') {
+        dn.settings = next;
+        dn.overrideKeys = [...new Set([...(dn.overrideKeys ?? []), ...Object.keys(patch)])];
+      }
     }, coalesceKey ? { coalesceKey } : {});
   },
 

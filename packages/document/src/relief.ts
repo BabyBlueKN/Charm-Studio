@@ -1,7 +1,16 @@
+import { validateTextSpec, type TextSpec } from './text';
 import { stableStringify } from '@charm-studio/core';
 import type { DocumentStore } from './store';
 
+export interface TransferFill {
+  /** Current preview only supports a cavity down to the backing plane. */
+  floorMm: 0;
+  fillThicknessMm: number;
+  colour: string;
+}
+
 export interface Treatment {
+  transfer?: TransferFill;
   id: string;
   mode: 'raised' | 'recessed' | 'hollow';
   heightMm: number;
@@ -14,7 +23,20 @@ export interface ReliefContour {
   /** Closed implicitly. Each segment starts at its vertex. */
   segments: { id: string; start: [number, number]; treatmentId?: string }[];
 }
+/** One editable text run can produce several glyphs and disconnected islands.
+ * Store identical metadata on every island. Coordinates are in readable
+ * artwork space: scale, rotate CCW, then translate the layout origin.
+ * Contours remain authoritative until an explicit replacement edit. */
+export interface ReliefText {
+  version: 1;
+  runId: string;
+  spec: TextSpec;
+  originMm: [number, number];
+  rotationDeg: number;
+  scale: number;
+}
 export interface ReliefEntity {
+  text?: ReliefText;
   id: string;
   glyphId?: string;
   excluded?: boolean;
@@ -30,6 +52,8 @@ export interface ReliefEntity {
   holes: ReliefContour[];
 }
 export interface ReliefArtwork {
+  /** Last requested size, checked again on the generated backing. */
+  sizing?: {basis:'stamp';longestMm:number;explicit:boolean};
   version: 1;
   treatments: Treatment[];
   entities: ReliefEntity[];
@@ -40,6 +64,8 @@ export type ReliefCommand = ReliefRevision & { version: 1 } & (
   | { op: 'clear' | 'undo' | 'redo' }
 );
 export interface ReliefIssue {
+  /** Readable artwork coordinates, in mm. Preview only. */
+  corners?: [number, number][];
   code: 'invalid' | 'locked' | 'stale' | 'history' | 'geometry' | 'unsupported';
   message: string;
   entityId?: string;
@@ -48,11 +74,39 @@ export type ReliefReply = ReliefRevision & { issues: ReliefIssue[] };
 export interface ReliefRequest extends ReliefRevision {
   artwork: ReliefArtwork;
   pressMm: number;
+  /** Preview only. Inspect positive local angle changes, never authorize export. */
+  reviewLocalDraft?: boolean;
+  /** Opt in to a balanced backing and matching cutter. No rear cut in this preview. */
+  reviewMount?: 'V6.1';
+  backingMm?: number;
+  sheetThicknessMm?: number;
   cutter?: { mode: 'regenerate' } | { mode: 'locked'; bore: [number,number][] };
 }
+/**
+ * One run of consecutive wall facets whose draft differs from nominal (review mode only).
+ * `reduced` runs are below the nominal draft, `over` runs above it. `localGapMm` is the
+ * measured distance from the run's root to the nearest other root (absent when over 1 mm).
+ * `decision` marks a reduced run below the review threshold: a design decision is needed
+ * before export (R23.5 §2.4).
+ */
+export interface DraftRun {
+  entityId: string; kind: 'reduced' | 'over'; fromFace: number; toFace: number; faces: number;
+  minDeg: number; maxDeg: number; at: [number,number]; cause: string; localGapMm?: number; decision: boolean;
+}
 export interface ReliefPreview extends ReliefReply {
-  mesh?: { positions: Float32Array; indices: Uint32Array };
-  contacts: { entityId: string; geometryId: string; penetrationMm: number }[];
+  draftReview?: { entityId: string; face: number; at: [number,number]; actualDeg: number; nominalDeg: number; reason: string }[];
+  /** The same facets grouped into runs along the wall, with cause and local gap. */
+  draftRuns?: DraftRun[];
+  otherRootGapMm?: number;
+  /** CAD backing perimeter in the working-face frame. */
+  backing?: [number,number][];
+  mountReview?: { center: [number,number]; grew: boolean; angleDeg: 0 };
+  /** Local display triangles map to contacts by index. 0xffffffff denotes backing. */
+  mesh?: { positions: Float32Array; indices: Uint32Array; faceGeometry: Uint32Array };
+  contacts: { entityId: string; geometryId: string; penetrationMm: number; transfer?: {
+    contactTravelMm: number; signedOverlapMm: number; capacityMm3: number;
+    opening: [number,number][]; floor: [number,number][];
+  } }[];
   volumeMm3?: number;
   cutter?: { bore: [number,number][]; mesh?: { positions: Float32Array; indices: Uint32Array } };
 }
@@ -66,7 +120,13 @@ export function validateRelief(raw: unknown): ReliefIssue[] {
   const invalid: ReliefIssue[] = [{ code: 'invalid', message: 'Check artwork version, IDs, references and dimensions.' }];
   if (a?.version !== 1 || !Array.isArray(a.treatments) || !Array.isArray(a.entities)
       || !a.entities.length || a.entities.length > 1000 || a.treatments.length > 10000) return invalid;
+  if (a.sizing !== undefined && (a.sizing?.basis !== 'stamp' || !finite(a.sizing.longestMm) ||
+      a.sizing.longestMm <= 0 || a.sizing.longestMm > 300 || typeof a.sizing.explicit !== 'boolean')) return invalid;
   for (const t of a.treatments) {
+    const fill = t?.transfer;
+    if (fill !== undefined && (!fill || t.mode !== 'hollow' || fill.floorMm !== 0 ||
+        !finite(fill.fillThicknessMm) || fill.fillThicknessMm <= 0 ||
+        typeof fill.colour !== 'string' || !fill.colour.trim() || fill.colour.length > 64)) return invalid;
     if (!claim(t?.id) || !['raised','recessed','hollow'].includes(t.mode)
         || !finite(t.heightMm) || t.heightMm <= 0 || !finite(t.crownMm) || t.crownMm <= 0
         || !finite(t.draftDeg) || t.draftDeg <= 0 || t.draftDeg >= 90) return invalid;
@@ -80,6 +140,7 @@ export function validateRelief(raw: unknown): ReliefIssue[] {
       && Array.isArray(s.start) && s.start.length === 2 && finite(s.start[0]) && finite(s.start[1])
       && (s.treatmentId === undefined || treatments.has(s.treatmentId)));
   }
+  const runs = new Map<string,string>();
   const glyphs = new Set<string>();
   for (const e of a.entities) {
     if (e?.glyphId !== undefined && !glyphs.has(e.glyphId)) {
@@ -89,6 +150,20 @@ export function validateRelief(raw: unknown): ReliefIssue[] {
     if (e?.locked !== undefined && typeof e.locked !== 'boolean') return invalid;
     if (e?.excluded !== undefined && typeof e.excluded !== 'boolean') return invalid;
     const source = e?.source;
+    const text = e?.text;
+    if (text !== undefined) {
+      if (source?.origin !== 'text' || text?.version !== 1 || validateTextSpec(text.spec)
+          || !text.spec.content.trim() || !finite(text.rotationDeg) || !finite(text.scale) || text.scale <= 0
+          || !Array.isArray(text.originMm) || text.originMm.length !== 2
+          || !finite(text.originMm[0]) || !finite(text.originMm[1])) return invalid;
+      const value = stableStringify(text);
+      if (runs.has(text.runId)) {
+        if (runs.get(text.runId) !== value) return invalid;
+      } else {
+        if (!claim(text.runId)) return invalid;
+        runs.set(text.runId,value);
+      }
+    }
     if (source !== undefined && (!source || !['trace','svg','text','shape','ai'].includes(source.origin)
       || (source.label !== undefined && (typeof source.label !== 'string' || source.label.length > 256))
       || (source.colour !== undefined && (typeof source.colour !== 'string' || source.colour.length > 64))

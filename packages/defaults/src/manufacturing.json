@@ -1,0 +1,66 @@
+{
+  "revision": "R23.5",
+  "sourceCommit": "71de03491e29aa3d9e943dbc4472d6bf9ac1580a",
+  "profileVersion": 3,
+  "geometry": {
+    "stampLongestMm": 65,
+    "backingMm": 4,
+    "raisedMm": 3,
+    "draftDeg": 5,
+    "crownMm": 0.5,
+    "minimumBackingMm": 1.5,
+    "cutter": {
+      "clearancePerSideMm": 0.35,
+      "heightMm": 17,
+      "baseWallMm": 2,
+      "cuttingEdgeMm": 0.5,
+      "lipExtensionMm": 4,
+      "lipHeightMm": 4,
+      "lipFlangeMm": 2.5
+    }
+  },
+  "process": {
+    "infillPercent": 100,
+    "supports": false,
+    "wallGenerator": "Arachne",
+    "xyCompensationMm": 0
+  },
+  "capabilities": {
+    "handleTarget": "V6.1",
+    "handleImplemented": true,
+    "duoLockImplemented": false,
+    "transferPreviewOnly": true
+  },
+  "plates": {
+    "X2D": {
+      "backing": "White PLA Basic GFA00 AUX 0.4",
+      "artwork": "Yellow PLA Tough+ GFA10 MAIN 0.2",
+      "orientation": "rear face down",
+      "schedule": "R23.5/STANDARD.md#5-ironed-two-stamp-recipe"
+    },
+    "A1": {
+      "material": "White Generic PETG GFG99 0.4",
+      "orientation": "cutters rim down, V6 handles upright on insertion end",
+      "schedule": "R23.5/STANDARD.md#41-a1-cutter-printing--17-mm-profile"
+    },
+    "hardware": {
+      "printer": "X2D MAIN 0.2",
+      "material": "Yellow PLA Tough+ GFA10",
+      "firstLayerMm": 0.1,
+      "layerMm": 0.08,
+      "walls": 5
+    }
+  },
+  "previousPins": [
+    {
+      "revision": "R23.5",
+      "profileVersion": 2,
+      "sourceCommit": "eabb3f250c3b50b35477ad36df5f5523f69c172f"
+    },
+    {
+      "revision": "R23.5",
+      "sourceCommit": "b5ad53c4aba6183cbddc5fd51bcfc454dbcf5c41",
+      "profileVersion": 1
+    }
+  ]
+}

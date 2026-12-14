@@ -1,5 +1,6 @@
 import * as Comlink from 'comlink';
-import type { Project, StampNode, ReliefRequest, ReliefPreview } from '@charm-studio/document';
+import type { Project, CutterNode, StampNode, ReliefRequest, ReliefPreview } from '@charm-studio/document';
+import type { SizeArtworkRequest, sizeArtwork } from './occt/sizeArtwork';
 import type { CookiePreviewRegions } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
 import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, PropertiesResult, RenderQuality } from './types';
@@ -318,7 +319,20 @@ export class KernelClient {
     return this.call('STEP export', (api) => api.exportStep({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2);
   }
 
-  /** Display-only cookie outlines (what the cutter cuts and the stamp presses); never exported. */
+  contactProof(stamp: StampNode, cutters: CutterNode[]) {
+    return this.call('Contact proof', api => api.contactProof(stamp,cutters), this.hangTimeoutMs);
+  }
+
+  private sizingGeneration = 0;
+  async sizeArtwork(req: SizeArtworkRequest): Promise<ReturnType<typeof sizeArtwork>> {
+    const generation = ++this.sizingGeneration;
+    await this.initialised();
+    if (generation !== this.sizingGeneration) throw new Error('Superseded artwork size.');
+    const result = await this.call('Artwork size', api => api.sizeArtwork(req), this.hangTimeoutMs);
+    if (generation !== this.sizingGeneration) throw new Error('Superseded artwork size.');
+    return result;
+  }
+
   private reliefGeneration = 0;
   async reliefPreview(req: ReliefRequest): Promise<ReliefPreview> {
     const generation = ++this.reliefGeneration;

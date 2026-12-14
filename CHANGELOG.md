@@ -1,5 +1,118 @@
 # Changelog
 
+## Review travel
+
+Reuse the last successful worker proof for pressure changes on identical review geometry. Validate travel and update contact depths on each request. Strict checks and cutter requests always rebuild.
+
+## Matched relief review
+
+An optional V6.1 mount check uses the mirrored pressing balance point, grows the backing if needed and rechecks the cutter. The preview leaves the rear face uncut. The V6.1 manufacturing cut preserves distinct faces because merging adjacent planes invalidated the composed jumpsuit.
+
+## Local draft and review performance
+
+Use the positive corner diagonal within nominal draft and stop on unresolved raised over-draft. Bound the gap search spatially, skip redundant outer drafts and reuse the planar cutter faces for display after OCCT validation.
+
+## Editable relief text
+
+Schema 16 stores optional TextSpec and placement for whole text runs. Older outlines retain their geometry.
+
+## Multilevel review
+
+Adopt the reviewed neck trim and grouped draft diagnostics from Claude update 12. Check neighbouring root segments including the first run. Keep 1° provisional.
+
+## 2026-12-14 — V6.1 handle placement
+
+V6.1 handles now sit on the stamp's pressing balance point, which is the centroid of the face that touches the dough, so pressing spreads force evenly. The mount is never turned, so the handle locks horizontally along the artwork, with the vertical lock still available as an option. The backing grows around that point when needed. A fixed backing size that cannot hold the handle there is refused, and the handle is never moved. The V6.1 position and angle controls were removed. Older standards keep their placement.
+
+## 2026-12-13 — V6.1 TwistLock
+
+New matched sets use V6.1, the redesign recommended by the independent V6.0 review:
+- 0.54 floor clearance with the seat on a print-layer boundary;
+- softer, rounded 21.8 × 1.40 leaves;
+- deeper blended dimples and rounded followers;
+- a wider 0.20 land.
+
+V6.1 backings grow to hold the Ø34 mount, so text and thin artwork keep the handle. Saved V6.0 projects keep and rebuild their V6.0 parts. Schema 12. Geometry only; printing stays on hold for coupon tests.
+
+## Unreleased - perspective correction
+
+Keep the picker stable while the image loads and use the final pointer position when a corner drag ends.
+
+
+## Unreleased - PR 9 artwork and manufacturing review
+
+Add draft text and shape composition, reviewed cleanup and worker-based tracing tools. Check V6 fit on shaped backings. Bound MCP frames before decoding and expire label tickets at the deadline. Report closing gaps and local draft changes. R23.5 + Handle V6.0 stays active.
+
+
+## Unreleased - finished size and Handle V6.0 checks
+
+Review finished backing size and root clearance before applying trace edits. Keep the requested size and explicit override through save and undo. Verify the upright V6 handle and seat in exported sections.
+
+## Unreleased - local relief checks
+
+Handle disappearing short edges in simple concave outlines at full draft. Check one included feature against its own backing without changing the saved draft. Whole-design clearance and approval remain separate.
+
+
+## Unreleased - owner reference images
+
+Accept WebP in regular cookie import. Preserve original counters lost during spacing repair. Test the jumpsuit and goat through import, review and STL download. Highlight draft conflicts in readable artwork coordinates without reducing draft.
+
+
+## Unreleased - full draft through short counter edges
+
+Integrated the experimental offline colour editor and imaging worker. Use intersecting draft planes for short convex counter edges, display transfer capacity and contact, and map preview triangles to stable feature identities. Remains draft-only behind ?relief.
+
+## Unreleased - design approval for cookie exports
+
+Review working-face and impression sections plus cutter dimensions before STL, STEP and 3MF export. Reject stale approvals and failed local mirror checks. Report reviewed spans alongside the geometry-only process targets.
+
+## Unreleased - paired import proposals
+
+Allow a paired local MCP client or configured assistant to propose size and extra outline for an imported image. Only a reviewed proposal updates the preview. The source artwork remains local.
+
+## Unreleased - measured image import
+
+Use the finished stamp footprint for default PNG, JPEG and SVG cookie jobs. Offer inside-bore and source sizing, repeat width checks at the final scale and record sizing intent in schema 14. Keep flat extrusions and dimensioned text independent.
+
+## Unreleased - nested relief review
+
+Integrate Claude's colour layers and selection model. Support artwork in open counters and explicit per-colour transfer fills. Keep transfer interiors reserved and pass backing thickness to the trial worker and height planner.
+
+## Unreleased - shared manufacturing profile and transfer preview
+
+Bundle the R23.5 target, use the shared stamp size for shapes, retain component revisions and command overrides in schema 13 and geometry-only reports, and measure explicit trial transfer cavities in the worker. R24.0 remains pending.
+
+Added a worker sizing proposal for new artwork against the finished footprint or requested bore. Import dialog integration remains pending.
+## 2026-12-13 — V6.0 TwistLock
+
+New matched sets use the upright handle, flush circular seat and reversible detent. Schema 11 preserves older attachments. Inspectors show fixed dimensions and the print hold.
+
+## 2026-12-13 — Pending V6 engineering study
+
+Modeled a reversible four-pocket boss with two integral springs, a flat seating lip and spring travel limits. Recorded the geometry envelope and unresolved torque and printing risks.
+
+Replaced the exposed flange bevel with a recessed 45° seat on the V6 research pair. Added CAD sections and mouth tolerance checks.
+
+Added three dimensioned views of the upright V6 seat and checked the nominal bearing footprint.
+
+Added an upright conical handle variant with a sloped socket roof, beveled flange, inlet lead and thicker neck. Seat overlap and retention remain open.
+
+Compared bed contact for the conical handle upright and sideways.
+
+Corrected the current preview to show the continuous reverse cone and matching socket. Earlier stepped models remain separate research variants.
+
+Added installed and exploded CAD previews of the 2.50 mm mount.
+
+Set the V6 research recess and flush boss to 2.50 mm on 4.00 mm backing. Preserve 0.41 mm floor clearance and reject cuts below the minimum web.
+
+Evaluated a larger rounded boss and two compliant bridges. Reverse torque falls short in the analytical screen.
+
+Added a circular tapered double-flat boss study with one diagonal entry and two opposed turns. Axial capture and hard stops modeled. Reverse retention and preload remain open.
+
+Added offline OCCT handle, slide alternative and coupon models with motion, tolerance and clearance checks. No manufacturing standard, application or saved project changes.
+
+Recorded the V6 coupon decision, dimensioned CAD views, mechanical limits, manufacturing risks and qualification sequence.
+
 ## 2026-12-12 — R23.5 parking through-holes and solid printing
 
 Replaced blind parking seats with through-holes. Retained 100% infill everywhere. Aligned cutter and handle layers and tuned backing widths and heights while retaining the final cutter and stamp precision schedules.

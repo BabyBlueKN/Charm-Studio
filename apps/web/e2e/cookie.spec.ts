@@ -2,7 +2,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
-const fixture = (n: string) => fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
+const fixture = (n: string) => n === 'benchmark-baby-goat.webp' && process.env.OWNER_GOAT_PNG
+  ? process.env.OWNER_GOAT_PNG : fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
 const errors: string[] = [];
 
 test.beforeEach(async ({ page }) => {
@@ -84,6 +85,7 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
   for (const p of ps) expect(p.error, p.name).toBeUndefined();
   const [stamp, cutter, handle] = ps as [Part, Part, Part];
+  expect(Math.max(...stamp.bounds!.max.slice(0,2).map((v,i) => v - stamp.bounds!.min[i]!))).toBeCloseTo(65,1);
   expect(height(stamp)).toBeCloseTo(7, 6);
   expect(height(cutter)).toBeCloseTo(17, 6);
   expect(height(handle)).toBeGreaterThan(1.5);
@@ -101,12 +103,12 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   await expect(page.getByTestId('recess-info')).toBeVisible();
   await page.screenshot({ path: 'test-results/cookie-stamp.png' });
 
-  // Embossing: 6.5 mm slab, engravings leave 1.5 mm above the 2.0 mm V3 socket (1.9 with the 1.0 recess).
+  // Embossing: 7.0 mm slab, so 3.0 mm engravings leave the 1.5 mm web above the 2.5 mm V6.1 recess.
   await mark(page);
   await page.getByTestId('stamp-mode-emboss').click();
   let after = await parts(page);
   expect(after[0]!.error).toBeUndefined();
-  expect(height(after[0]!)).toBeCloseTo(6.5, 6);
+  expect(height(after[0]!)).toBeCloseTo(7, 6);
   expect(after[0]!.info!.minRemainingMm).toBeGreaterThanOrEqual(1.5 - 1e-6);
   await expect(page.getByTestId('stamp-info')).toContainText('left under the engravings');
   // A configuration that leaves too little material is refused, with the reason shown.
@@ -232,3 +234,83 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'stamp']);
   expect(after[2]!.error).toBeUndefined();
 });
+
+test('explicit bore sizing uses the measured cutter once and records the request', async ({ page }) => {
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await page.getByTestId('import-basis').selectOption('bore');
+  const input = page.getByTestId('import-longest');
+  await input.fill('81');
+  await input.press('Enter');
+  await expect(page.getByTestId('import-size-proof')).toContainText(/Inside bore 8(1|0\.99)/);
+  await page.getByTestId('import-add').click();
+  const ps = await parts(page);
+  expect(ps[1]!.error).toBeUndefined();
+  expect(Math.max(...ps[1]!.bounds!.max.slice(0,2).map((v,i) => v-ps[1]!.bounds!.min[i]!))).toBeCloseTo(93,1);
+  const size = await page.evaluate(() => {
+    const p = (window as unknown as { __charmStudio: { docStore: { project: import('@charm-studio/document').Project } } }).__charmStudio.docStore.project;
+    const stamp = p.nodes[p.rootIds[0]!]!;
+    return stamp.kind === 'stamp' && stamp.artwork.sizing;
+  });
+  expect(size).toEqual({ basis: 'bore', longestMm: 81, explicit: true });
+});
+
+test('image cookie export requires current approval and cancels review on edits', async ({ page }) => {
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await page.getByTestId('import-add').click();
+  await parts(page);
+  const review = page.getByRole('dialog', { name: 'Review cookie design' });
+  async function request() {
+    await page.getByTestId('export-menu').click();
+    await page.getByTestId('export-stl').click();
+    await expect(review).toBeVisible();
+    await expect(page.getByTestId('approve-design')).toBeEnabled({ timeout: 30000 });
+  }
+  await request();
+  await page.getByText('Back to design').click();
+  await expect(review).toHaveCount(0);
+  await request();
+  await page.evaluate(() => {
+    const w = (window as unknown as { __charmStudio: { docStore: import('@charm-studio/document').DocumentStore } }).__charmStudio;
+    w.docStore.transact('Change after proof', p => { p.name += ' edited'; });
+  });
+  await expect(review).toHaveCount(0);
+  await request();
+  const download = page.waitForEvent('download');
+  await page.getByTestId('approve-design').click();
+  expect((await download).suggestedFilename()).toMatch(/\.stl$/);
+});
+
+for (const file of ['benchmark-teddy-jumpsuit.png', 'benchmark-baby-goat.webp']) {
+  test('owner benchmark cookie export ' + file, async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.getByTestId('import-artwork').click();
+    await page.getByTestId('import-file').setInputFiles(fixture(file));
+    await expect(page.getByTestId('import-size-proof')).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 3000 });
+    await mark(page);
+    await page.getByTestId('import-add').click();
+    const result = await parts(page);
+    expect(result.map(p => p.error).filter(Boolean)).toEqual([]);
+    expect(result).toHaveLength(3);
+    const revisions = await page.evaluate(() => {
+      const p = (window as unknown as { __charmStudio: { docStore: { project: import('@charm-studio/document').Project } } }).__charmStudio.docStore.project;
+      return p.rootIds.map(id => p.nodes[id]!).map(n => 'settings' in n && 'standard' in n.settings ? n.settings.standard : null);
+    });
+    expect(revisions).toEqual(['V6.1','R23.5','V6.1']);
+    console.log(file, 'CAD ready', result[0]!.info?.minRemainingMm);
+    expect(result[0]!.info?.minRemainingMm).toBeGreaterThanOrEqual(1.5);
+    await page.getByTestId('export-menu').click();
+    await page.getByTestId('export-stl').click();
+    const approve = page.getByTestId('approve-design');
+    await expect(approve).toBeEnabled({ timeout: 60_000 });
+    const download = page.waitForEvent('download');
+    await approve.click();
+    const stl = await Promise.race([download, page.getByText(/^STL export failed/).waitFor({timeout:125000}).then(async () => {
+      throw new Error(await page.getByText(/^STL export failed/).innerText());
+    })]);
+    expect(await stl.failure()).toBeNull();
+    await stl.saveAs(test.info().outputPath(file + '.stl'));
+  });
+}

@@ -86,6 +86,8 @@ export type Facet = [number, number, number][];
 export interface DraftResult {
   /** Wall facets (top and bottom faces excluded). */
   walls: Facet[];
+  /** Hole walls follow the outer walls, in contour order. */
+  outerWallCount: number;
   /** The top face (the artwork), at z = H. */
   top: Region;
   /** The base outline at z = 0. */
@@ -93,6 +95,8 @@ export interface DraftResult {
   /** Largest outward flare actually used, and the fraction of corners whose flare was clamped. */
   maxFlareMm: number;
   clampedFraction: number;
+  /** Optional locations in input coordinates, for preview diagnostics. */
+  limitedCorners?: Vec2[];
   /** Mean share of the full flare actually used: 1 = full draft and fillet all round. */
   draftScale: number;
   /** Crossing-repair rounds used (diagnostic; at most 40). */
@@ -192,6 +196,9 @@ class SegmentGrid {
 }
 
 export type BoundaryIndex = SegmentGrid;
+
+/** Maximum supported miter motion per unit of draft run. */
+export const sweepLimits = { expanding: 2, shrinking: 100 } as const;
 
 /** Ring points of one boundary loop; `first[i]` is the index of vertex i's first ring point. */
 function loopPoints(loop: Ring, sMax: number, fanTol: number): { pts: RingPoint[]; first: number[] } {
@@ -387,11 +394,27 @@ function markCrossings(f: FlatRings, flags: Uint8Array): void {
  * Tapered, filleted walls for one region. `ctx` gives every detail's boundary (this region is
  * `index`), used to keep flares inside the local free space.
  */
-export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number }): DraftResult {
+export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number; wallAngle?: (f: Facet) => number }): DraftResult {
   const H = levels[0]!.z;
   const sMax = levels[levels.length - 1]!.s;
   const loops = [region.outer, ...region.holes];
   const built = loops.map((loop) => loopPoints(loop, sMax, opts.fanTolMm));
+  // In relief review the sweep refuses near-reversals. A runaway concave
+  // miter can put its foot at the far lip of a notch, collapsing the short
+  // edge in OCCT. Limit only that tip to the supported projection envelope.
+  if (opts.wallAngle) for (const { pts } of built) {
+    for (const [i,p] of pts.entries()) {
+      const velocity = len(p.w);
+      if (velocity <= sweepLimits.shrinking) continue;
+      // Keep the two faces planar. Moving just one end can twist a side
+      // across its neighbour even when both root edges are individually valid.
+      const run = Math.min(p.sMax, sweepLimits.expanding * sMax / velocity);
+      for (const j of [i-1,i,i+1]) {
+        const q = pts[(j+pts.length)%pts.length]!;
+        q.sMax = Math.min(q.sMax, run);
+      }
+    }
+  }
   let clamped = 0, total = 0;
   // Local clamp. Against other details: every flare point stays nearer its own detail than any
   // other, by a margin (so two flares can never meet). Within the detail (a slot or notch, or
@@ -442,6 +465,8 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
   // once every point left in a crossing has no flare, nothing more can change, so stop (1.1.1: a
   // thickened picture spent all 40 rounds here, 6 s per region). After 8 halvings (1/256 of the
   // flare) a point that still crosses gets no flare at all.
+  // In measured relief previews, preserve a positive run instead of forcing
+  // a vertical wall during late repair. Verify every resulting CAD plane.
   let repairRounds = 0;
   // Every ring point of every loop, end to end (the same order as `built`), reused by every round.
   const all = built.flatMap(({ pts }) => pts);
@@ -465,29 +490,32 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
       if (!bad[k]) continue;
       const p = all[k]!;
       if (p.sMax <= 0) continue;
-      p.sMax = round >= 8 ? 0 : Math.min(p.sMax, sMax) / 2;
+      p.sMax = round >= (opts.wallAngle ? 20 : 8) ? 0 : Math.min(p.sMax, sMax) / 2;
       changed = true;
     }
     if (!changed) break;
     for (const { pts } of built) smoothFlare(pts, FLARE_SLOPE);
   }
   const walls: Facet[] = [];
+  let outerEnd = 0;
   const baseRings: Ring[] = [];
   let maxFlare = 0;
   built.forEach(({ pts, first }, li) => {
     const loop = loops[li]!;
     const n = loop.length;
     const m = pts.length;
-    // Points closer than 1e-4 mm become the same point (OCCT meshes edges that short badly), in the ring itself,
+    // Use a finer weld in measured relief previews to avoid reversing shallow walls.
+    // Close points become the same point in the ring itself,
     // so every facet that shares them stays consistent.
     const rings = levels.map((l) => {
+      const mergeDistance = opts.wallAngle ? 1e-6 : 1e-4;
       const ring = pts.map((p) => [...pos(p, l.s), l.z] as [number, number, number]);
       for (let j = 1; j < ring.length; j++) {
         const a = ring[j - 1]!, b = ring[j]!;
-        if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4) ring[j] = a;
+        if (Math.hypot(a[0] - b[0], a[1] - b[1]) < mergeDistance) ring[j] = a;
       }
       const a = ring[ring.length - 1]!, b = ring[0]!;
-      if (ring.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-4) ring[ring.length - 1] = b;
+      if (ring.length > 1 && Math.hypot(a[0] - b[0], a[1] - b[1]) < mergeDistance) ring[ring.length - 1] = b;
       return ring;
     });
     const top3 = (i: number): [number, number, number] => [loop[i % n]![0], loop[i % n]![1], H];
@@ -509,29 +537,52 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
       if (!q || q[0] !== p[0] || q[1] !== p[1]) base.push([p[0], p[1]]);
     }
     while (base.length > 1 && base[0]![0] === base[base.length - 1]![0] && base[0]![1] === base[base.length - 1]![1]) base.pop();
+    if (li === 0) outerEnd = walls.length;
     baseRings.push(base);
     for (const p of pts) maxFlare = Math.max(maxFlare, Math.min(sMax, p.sMax) * len(p.w));
   });
   // Facets may be degenerate (repeated points where the flare is 0): drop repeated points / slivers.
   // They were built "edge forward, then down", which faces into the material: reverse to face out.
   // Where the clamp acts, a quad's corners are no longer coplanar: split it into two triangles.
-  const clean = walls
+  const cleanWalls = (facets: Facet[]) => facets
     .map((f) => dedupe(f).reverse())
-    .flatMap((f) => (f.length === 4 && !planar(f) ? [[f[0]!, f[1]!, f[2]!], [f[0]!, f[2]!, f[3]!]] : [f]))
+    .flatMap((f) => {
+      if (f.length !== 4 || planar(f)) return [f];
+      const primary = [[f[0]!, f[1]!, f[2]!], [f[0]!, f[2]!, f[3]!]];
+      if (!opts.wallAngle) return primary;
+      // A twisted strip has two possible diagonals. Prefer the one with the
+      // largest positive minimum subject to the nominal upper bound.
+      // Both choices preserve the exact crown and root.
+      const alternate = [[f[0]!, f[1]!, f[3]!], [f[1]!, f[2]!, f[3]!]];
+      const limit = Math.atan2(sMax,H)*180/Math.PI + 1e-7;
+      const score = (pair: Facet[]) => {
+        const angles = pair.map(opts.wallAngle!);
+        const low = Math.min(...angles), high = Math.max(...angles);
+        if (low <= 0) return -Infinity;
+        return high <= limit ? low : limit-high;
+      };
+      return score(alternate) > score(primary) ? alternate : primary;
+    })
     .filter((f) => f.length >= 3 && facetArea(f) > 1e-12);
+  const clean = cleanWalls(walls.slice(0,outerEnd));
+  const outerWallCount = clean.length;
+  for (const wall of cleanWalls(walls.slice(outerEnd))) clean.push(wall);
   // Mean share of the full flare actually used (1 = full draft and fillet everywhere).
+  const limitedCorners: Vec2[] = [];
   let used = 0, possible = 0;
   for (const { pts } of built)
     for (const p of pts) {
       const wl = len(p.w);
+      if (wl && p.sMax < sMax) limitedCorners.push(p.o);
       used += Math.min(sMax, p.sMax) * wl;
       possible += sMax * wl;
     }
   return {
-    walls: clean,
+    walls: clean, outerWallCount,
     top: region,
     base: { outer: baseRings[0]!, holes: baseRings.slice(1) },
     maxFlareMm: maxFlare,
+    limitedCorners,
     clampedFraction: total ? clamped / total : 0,
     draftScale: possible > 0 ? used / possible : 1,
     repairRounds,

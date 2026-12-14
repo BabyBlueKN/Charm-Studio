@@ -1,5 +1,78 @@
 # Test results
 
+## 2026-12-14 · V6.1 handle placement (balance point, horizontal lock)
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 467 of 468 tests. The one failure is the same Node 22 persistence test as on 2026-12-13, which is unrelated.
+- The cookie, text and printing browser tests passed: 10 of 10.
+
+**New and updated tests** in `packages/kernel/test/twistLock.test.ts`:
+- Lopsided deboss artwork (a 20 mm and a 4 mm square, 22 mm apart). The mount is cut at the hand-computed balance point x = 7808 / 416 = 18.769 mm, y = 0. The automatic backing grows there, and the Ø34 clear area fits.
+- Embossed lopsided artwork. The mount settles on the centroid of the grown stamp face (backing minus engravings) and fits.
+- A fitted circle backing grows around the balance point. A fixed 52 × 30 mm rectangle is refused with the balance-point message instead of moving the handle.
+- A saved manual pose (x 18, 45°) is ignored for V6.1. The mount stays at 0, 0 and 0°, and the coupon volume is unchanged. V6.0 still uses and refuses that pose as before.
+- The thin strip grows symmetrically about its balance point.
+
+**Not verified:** the even-force claim rests on the rigid-stamp, uniform-pressure model. Pressing has not been measured on printed parts.
+
+## 2026-12-13 · V6.1 TwistLock redesign
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 463 of 464 tests in 46 files in 111 s.
+- The one failure is persistence `duplicated tab … seeded from the original`. It fails identically on the unchanged base commit in this container, so it is unrelated to V6.1.
+
+**New and updated tests.**
+- V6.1 and V6.0 sets each build their reviewed upright handle and circular mount after a save and reload. Handle 4256.93 mm³ for V6.1 and 4417.832 mm³ for V6.0; 35 mm coupon 3332.358 and 3332.831 mm³.
+- Each revision keeps its own fixed dimensions.
+- A thin strip builds under V6.1 by growing the backing to the Ø34 clear area, and the cutter follows it. V6.0 still refuses it unchanged.
+- The default "Bánh quy" text set builds with V6.1 on the automatic and pill backings.
+- Print planning reports a 5.66 V6.1 base and keeps 5.98 for V6.0.
+
+**Export validation.** The fixture generator and Python validator ran: 45 passed, 0 failed, 40 STEP checks not run because FreeCAD is unavailable. The V6.1 and V6.0 STL handles and stamps are watertight single bodies. CadQuery reopened all four STEP exports as valid single solids:
+- V6.1 handle 30.00 × 30.00 × 20.66 mm, 4256.929 mm³. This is identical to the CadQuery generator, so the app exports the audited solid.
+- V6.0 handle unchanged at 29.92 × 29.92 × 20.98 mm.
+
+**CAD.** The [V6.1 audit](research/v6/click61-audit.json) passed. The exact filleted boss deviates 0.0008 mm (mean) from the design sections. The [exact interference sweep](research/v6/click61-sweep.json) agrees with the contact model within 0.021 mm.
+
+**Stand-in slicing.** PrusaSlicer with the review's PETG 0.20/0.16 and PLA 0.24 settings, supports off:
+- the seat prints at 1.96 as designed;
+- leaf-to-wall gap 0.656, pad tip r 3.94, dimples about 0.17–0.19 deep;
+- every overhang is anchored.
+
+A first pass found the 1.90 seat printing at 1.96. The insert was moved onto the layer boundary before release.
+
+**Not run.** Bambu Studio slicing, browser suite, 3MF printer validation, physical coupons, torque, pull, cycle and creep tests. Keep printing on hold.
+
+## 2026-12-13 · V6.0 matched sets
+
+Typecheck, lint and production build passed. Vitest passed 460 tests in 46 files in 91.42 s. Coverage includes the new-set evaluator, serialization, fixed seat, misplaced receiver, deboss and engraved web, upright planning, and preservation of earlier settings. Narrow text fixtures still exercise the earlier socket explicitly. A V6 set with insufficient footprint requires a backing change or omission of the mount.
+
+The first validation fixture assumed a 44 mm square and omitted draft and fillet travel. Set the fixture fillet to zero and calculated the drafted dimension analytically. Reran the generator and Python geometry validator. 43 passed, 0 failed and 38 STEP checks skipped because FreeCAD was unavailable. Both V6 STL files are watertight single bodies. CadQuery separately reopened both STEP exports as valid single solids. Handle 29.92 × 29.92 × 20.98 mm, stamp 44.525 × 44.525 × 7 mm. This is a same-kernel cross-check. No browser suite, full printer validation, V6 slicing, independent engineering approval or physical tests in this milestone. Keep printing on hold.
+
+## 2026-12-13 · Pending V6 research branch
+
+[Dimple audit](research/v6/click-audit.json) ran in 26.92 s. Free handle, loaded proxy and stamp passed solid checks. Nine centered fit cases seated in CAD. Corrected pocket transform and reran contact bracket checks and motion estimates. The assumed material and friction range includes insufficient retention, excessive release torque and high bending stress. See [limitations](research/v6/CLICK.md). Self-review only. No slicing, physical validation or application suite run for this offline revision.
+
+[Concealed seat](research/v6/flush-audit.json) passed nominal OCCT checks in 7.98 s and passed a separate 0.80 mm seat-depth trial. Common surface 97.74 mm², nine angular positions, seven additional insertion heights and four captured lift checks. Both solids passed topology and tessellation checks. A 0.05 or 0.10 mm radial undersize blocked rotation and oversize left clearance at the seam. The previous upright study reran with unchanged geometry results. CAD self-review only. No slicer, physical or application tests for this change.
+
+[Upright audit](research/v6/upright-audit.json) ran in 9.29 s. Solid, mesh, sampled insertion, rotation, lift interference, bore and section checks passed. A 3.60 bridge and 0.15 lead variant passed basic validity. A 10 mm bridge was rejected. The previous conical model passed its checks again. Self-review only. Actual perimeter overlap at the 0.35 step, printing, retention and strength remain unverified. No application changes or application suite run for this iteration.
+
+[Print orientation comparison](research/v6/cone-print.png) from cone_print.py measured 214.84 mm² nominal socket-down contact and no planar contact sideways. Section checks confirm 18.95 mm upright height, 9 mm maximum roof width and 1.55 mm flange step. No slicing or physical validation.
+
+[Cone audit](research/v6/cone-audit.json) from conical.py passed both solid checks, wide-axis sections at root, middle and top (5.6, 7.0, 8.4 mm), seven insertion heights and nine angular positions. A 0.05 mm axial lift caused interference at all four intended indices. No angular lock, physical or slicing verification. Self-review only.
+
+At 2.50 mm depth, OCCT planar sections confirmed 4.00 backing, 2.50 flush boss and 1.50 web. A 2.51 depth trial was rejected. Both solids and sampled path checks passed. Nominal predicted bridge stress 25.46 MPa exceeds the 25 MPa screening target. See the updated [audit](research/v6/soft-audit.json). Slicing and physical testing remain open.
+
+[Rounded spring study](research/v6/SOFT.md) passed free solid and sampled contact checks. Nine analytical load cases include excessive lift with low stiffness and insufficient reverse torque in all cases. Self-review only. Application unchanged. No slicing or physical qualification.
+
+Follow-up [round study](research/v6/ROUND.md) passed two solid checks, 1,448 analytic path samples, selected OCCT intersections, axial capture and forward stop checks. Reverse locking and preload are absent. Self-review only. No slicing, production changes or physical tests.
+
+[Design review and limitations](research/v6/README.md) · [audit](research/v6/audit.json). Self-review only. Python 3.12 offline OCCT checks ran in 23.62 s on the recorded run. Five valid single solids, positive volume, one shell, self-intersection and tessellation checks passed. Grip self-intersection analysis required NURBS conversion after the mixed-surface check aborted. The analytic path study covered 1,464 samples with selected OCCT common-volume checks. A 0.24 mm prescribed deflection leaves 0.28 mm toe clearance at crest. Only 20 of 6,480 combinations cleared the simplified parameter filters. Low stiffness with wear can violate the gap target. Support-free full handles and the slide latch remain unresolved.
+
+Typecheck and lint passed. Vitest passed 457 tests in 45 files in 140.37 s. No application changes. Build, browser tests, independent verification, manufacturing exports, P1 static audit, native round trip, slicing and physical tests were not run for this study.
+
 Only results that were actually produced are recorded here. "Not run" means not run.
 Machine: Windows 11 Pro, Intel UHD Graphics (ANGLE / Direct3D 11), Node 26.15.0, Microsoft Edge 158.0.4370.61.
 
@@ -848,3 +921,91 @@ Installed Bambu Studio 02.09.01.70, target 02.09.02.65. Ran tools/bambu/check-ex
 Checked relative positive E on outer wall XY moves at the Z17 layer, retaining modal feature comments. A1 0.2 fixtures each had 105 moves, X2D 0.2 each had 659 and X2D 0.4 had 1023. The observed nozzle commands at first such move were 240 and 245 degrees C respectively for A1 and X2D. These are generic legacy fixtures. This check does not establish continuity, wall thickness, material qualification or compliance with the three R23.5 jobs. No physical printing.
 
 Integration 4238cdc on Windows Node 26. Typecheck, lint and build passed. 474 tests passed in 98.34 s. Playwright using the repository Edge config with baseURL overridden to port 5175 passed 45 and skipped four (two preview-only and two performance tests) in 4.1 minutes. Earlier Codex production checks passed three with mocked assistant calls. The later 40f8bbf validator change was run on actual CLI fixtures and verified to reject the version mismatch. Codex typecheck, lint and 466 unit tests passed. Native release remains blocked.
+
+## PR 8 engineering candidate, 2026-12-13
+
+Codex self-review on the PR 8 base cd099ef. Independent human or Claude review pending. The worker coupon compares OCCT capacity of the square transfer void with an analytical frustum, verifies flush and underfilled contact, and rejects premature contact and through-sheet penetration. With 4 mm primary, 2 mm fill and 2.5 mm travel the planar overlap is 0.5 mm. The identical canonical coupon with five source tags produced matching volume, mirrored transfer rings, contact results and regenerated bore. This does not test independent image interpretation or end-to-end MCP generation.
+
+Independent Python validation passed 77/77 existing STL/STEP fixture cases. These exclude the new preview-only transfer solid. npm run validate then failed the installed catalog comparison (18 passed, 28 failed, 02.09.00.89 vs 02.09.00.74, mixed nozzle rules missing). P1 native round trip and three-job slicing NOT RUN for this candidate. Printed fit, physical transfer, filling, release, adhesion, repeatability and cleaning NOT RUN.
+
+Production browser build and all three Edge checks passed in 24.6 s on the combined base. A prior run under parallel load timed out at the 5 s kernel-ready assertion. No timeouts were relaxed. The assistant tests use simulated provider responses.
+
+Sizing diagnostics in Edge. Rejected evidence from a stale port 5173 server showing a 70 mm shape. On isolated port 15873 the default shape field read 65 mm, kernel stamp bounds were 64.999 by 64.999 by 7 mm and cutter height was 17 mm. A standard SVG cookie job using fixtures/artwork/teddy-bear.svg still had a 70.6246 mm longest backing. Calling sizeArtwork directly in that browser worker returned 65.0000 mm stamp, 65.7099 mm bore and 77.7087 mm outer span. A requested 81 mm bore gave 80.9999 mm, with 80.29 mm stamp and 92.9997 mm outer span. These are proposed construction outlines, not reimported manufactured solids. Automated sizing also covers a non-default clearance, uniform scale, unchanged source and invalid target.
+
+Final combined candidate with sizing worker. Typecheck, lint, 483 tests across 53 files (85.54 s), production build and three production Edge checks (25.2 s) passed. The isolated development suite during implementation passed 44 and skipped four. One execution context was destroyed during the memory test when code changed. That test passed separately in 21.4 s. This is not a single uninterrupted full browser run. Native catalog and independent review holds remain.
+
+PR 9 follow-up. Claude reviewed the earlier worker in docs/claude/REVIEW_RELIEF_ENGINE.md. Codex reviewed c628efd, integrated both handoffs, and exercised three-level nested counters in both orders, a blocked transfer interior and root clearance conflict. Initial targeted engine, colour and planning run passed 17 tests. No production or physical qualification.
+
+PR 9 import milestone. Nine isolated Edge cookie and image tests passed on port 15873 in 1.2 minutes, including default stamp bounds, 81 mm bore with matching outer span, SVG outline, raster edits and shape creation. This run preceded the shape and text override provenance follow-up.
+
+Production Edge on PR 9 passed six checks in 1.3 min. Two provider simulation tests and a real ephemeral loopback MCP session proposed the same 81 mm cutter during SVG import, checked the unchanged original size before review, rebuilt the measured preview and created a stamp. MCP used the stdio adapter and refused replay. No live provider or owner credentials used.
+
+PR 9 contact review milestone. Typecheck, lint, 502 tests (129.02 seconds) and six production Edge checks (1.3 minutes) passed before integrating Claude f359d61. Development Edge checks for cancellation, stale approval, re-review and STL download, plus legacy and geometry-only exports, passed. Full development run still under review.
+
+Generated the teddy-bear.svg test fixture through the import UI with an 81 mm bore. Automated UI acknowledgement is test data only. Worker proof measured 80.29 mm stamp, 81 mm bore, 93 mm outside span, 17 mm height and 0.354 mm minimum gap. Independently checked the exported STL with tools/validate/check_cookie_set.py <file.stl> --bore 81. Three positive closed parts. At Z1, Z10.50 and Z16.99 the section bore spans measured 81.000000 mm, with outside spans 93.000000, 83.499950 and 82.002208 mm respectively. These are longest-axis checks of the conventional fixture only. No native slicing, physical testing or independent human approval.
+
+After Claude f359d61, the three offline relief browser tests and a rerun of the unrelated rectangle constraint test passed in 14.0 s. The latter had failed in the initial development run (46 passed, 7 skipped, 1 failed). The full unit run passed 506 tests in 78.26 s and the production browser suite passed six in 1.0 min. Subsequent triangle mapping passed ten focused geometry tests plus TypeScript and lint. In the analytical counter test, each clipped wall retained 5 degrees to seven decimal places and a 0.1 mm chamfer ended before the root. This is self-review with automated checks.
+
+PR 9 integrated validation. The independent file checks passed 77 of 77 fixtures. The printer catalog stage failed 28 checks and passed 18. Profile versions 02.09.00.89 and 02.09.00.74 differ and the installation lacks multi_nozzle_rules.json. The validation command therefore failed before slicing. Keep P1 blocked and preserve geometry-only output. This evidence does not qualify the transfer process.
+
+Final integrated rerun on cb7d7c0. All 507 tests in 56 files passed in 102.50 seconds. Development Edge on an isolated port passed 50 with seven skipped in 4.7 minutes, including the previously failing constraint scenario. Skipped cases are not evidence of conformance. Independent review of this revision remains open.
+
+### Owner reference regression on PR 9
+
+Claude d50a866 integrated. TypeScript and lint checked separately. 510 unit and geometry tests passed in 102.67 s. Edge passed four focused cases in 1.2 min using both repository references. The regular imports reached STL download (26.5 s jumpsuit and 19.1 s goat). The two editor cases verified treatment assignments and visible failure locations. Both experimental previews rejected the draft at the full wall angle. No transfer solid was approved.
+
+Independent check_cookie_set.py with nominal bore 65.71 mm and 0.01 mm tolerance found three closed positive volumes per conventional set and a 17 mm cutter. At Z 1, 10.5 and 16.99 mm the jumpsuit bore stayed 65.714802 mm with outside spans 77.713799, 68.214600 and 66.717006 mm. Goat bore stayed 65.709900 mm with outside spans 77.709599, 68.209850 and 66.712208 mm. The separate attached goat PNG gave the same measured sections as WebP. Jumpsuit PNG matched by SHA-256. The goat files have identical decoded alpha and mean absolute channel difference 0.553/255 across RGBA in Edge. Measurements cover volumes and spans only. Fine line fidelity, minimum printable widths, native slicing and physical performance remain unqualified.
+
+The production build and nine Edge tests passed in 2.4 minutes of browser time. Each owner picture was re-traced for an 81 mm bore through simulated OpenAI and Claude replies and the real local stdio MCP adapter. Each test checked the measured preview and added a stamp. MCP rejected ticket replay. No live model calls or semantic edits were tested. These cases do not replace independent section checks on the default conventional exports.
+
+### Full-angle local sweep and feature inspection
+
+Typecheck, lint and production build passed. 512 tests in 57 files passed in 96.53 s. A 3.7 mm test notch retained its specified 6° slope at every emitted face vertex within eight decimal places of the expected normal displacement, including the chamfer ending before the root. Closing slots, collapsed openings and reversals were rejected.
+
+All 13 Edge cases across benchmarks, cookie and relief passed in 2.1 min. On the two owner traces, separate pocket, button and both horn checks reached valid solid previews. Transfers reported capacity. Returning to the full design preserved draft data. Full designs still fail at the garment outline and near the eye, respectively. Regular STL downloads took 17.8 and 18.5 s for the two end-to-end tests and matched the previous files byte for byte. Independent volume and three-section checks reproduced the values above. This is automated regression evidence with self-review. Independent review and physical qualification remain open.
+
+### V6 integration and Claude 781710e
+
+Schema 15 migration, contact proof and the merged editor passed typecheck, lint, build and 551 unit and geometry tests in 92.12 s. Original mode-change assertions used the earlier 6.5 mm backing. New V6 engraving defaults require 7 mm to retain a 1.5 mm web. The Boolean seat build had no faceted contact list. The review path now uses the terminal faces of the validated blank, above the rear cut. Both asymmetric impression tests pass. No independent approval or physical retention claim.
+
+Both conventional V6 sets and both opt-in trace reviews passed in a clean Edge run (4/4, 1.9 minutes). Earlier runs included a timed-out STL download and an import losing the open dialog during source edits. The clean run used untouched sources. Both conventional sets retained a 1.5 mm web. check_cookie_set.py reproduced three closed volumes and bores of 65.714802 mm and 65.709900 mm at all three heights. The new opt-in owner-relief.config.ts replay checks actual cavity opening containment, positive capacity and signed draft, root gap, cutter containment, and V6 placement against the two CAD outlines. It found space for the seat on both pre-sizing proposals. This placement check does not create a seat in the experimental draft. No slicing or release approval.
+
+## PR 9 — finished size before outline cleaning
+
+553 unit tests passed. Edge owner and relief checks passed 8/8. OCCT replay passed 2/2. Jumpsuit and goat finished backing lengths were 65.0002 and 65.0017 mm. Bore lengths were 65.7102 and 65.7112 mm. Minimum local angles of 0.00026° and 0.03351° require review. These experimental results cannot certify release. Conventional owner exports had three closed positive volumes each and a 1.5 mm web.
+
+## PR 9 — Claude 3ef3c8c with Codex 48fc3fa
+
+Windows, Node 26.15.0 and Edge. Typecheck and lint passed. Vitest passed 564 tests across 62 files. The focused Edge run passed 10/10 before the extreme-notch patch. Both owner cases also passed within the full development run after that patch. Production and full browser totals will be recorded separately. The first production run had an assertion timeout while the stamp was still computing. The retry checks the explicit 81 mm bore intent separately.
+
+The independent STL and STEP fixture run passed 81/81. The separate installed printer catalog comparison failed 28 checks and passed 18. The bundled version is 02.09.00.89, the installed resources are 02.09.00.74 and multi_nozzle_rules.json is unavailable. No native slice or physical qualification is claimed.
+
+### Measured image-only relief after explicit cleaning and size review
+
+Both owner CAD replays passed. The tests use the proposed geometry before adding text or shapes. They verify contact count, positive volume, transfer containment, matching cutter clearance and available V6 placement. These experimental solids do not include the final seat cut.
+
+| Design | Backing mm | Bore mm | Minimum gap mm | Minimum changed facet ° | Volume mm³ | Replay s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Teddy jumpsuit | 65.0010 | 65.7108 | 0.056449 | 2.687158 | 10453.06 | 23.15 |
+| Baby goat | 65.0020 | 65.7120 | 0.059954 | 0.000009561 | 12957.07 | 30.40 |
+
+The largest reported changed facets reached 5.122° and 5.289°. Do not infer nominal draft, release, printable channels or physical transfer from a valid review solid. Undo restores the unsized master before the separate composition test. The jumpsuit with Bé and a cleaned heart measured 11359 mm³. The goat composition on the original master still reports overlapping transfer volumes.
+
+### Final local regression runs for code at 48fc3fa
+
+- Full Edge development suite passed 57 tests in 9.1 minutes. Production-only cases and optional performance cases accounted for 12 skips. Separate production preview passed 11/11 in 4.9 minutes, including both images through simulated OpenAI, simulated Claude and paired MCP. All six rebuilt the bore preview and showed the explicit 81 mm target after creation. Standalone MCP transport and one-shot permission checks passed. No live provider account was used.
+- PERF=1 ran both skipped performance tests in 1.4 minutes. The 50-object scene evaluated cold in 707 ms with 353 ms median parameter edit latency. Quality mode sustained 60.1 fps with 500 objects at 1600 × 900. Large-scene rendering does not measure relief build time.
+- Python section checks on the fresh conventional STL sets passed at Z 1, 10.5 and 16.99 mm. Jumpsuit stamp 65.004902 mm, inside bore 65.714802 mm. Goat stamp 65.000000 mm, inside bore 65.709900 mm. Both had a 29.598751 mm pilot, 29.200926 mm near the seat floor and 20.980000 mm upright handle height. Both CAD builds reported 1.5 mm backing web.
+- All results above are software tests. Outstanding printer catalog failures, independent engineering review, native slicing and physical transfer qualification remain distinct.
+
+### Perspective picker CI follow-up
+
+GitHub run 49172770887 failed only the four-corner test (0.064782 normalized error, tolerance 0.03). Reserve the image aspect ratio before the first paint, keep drag identity across renders and use pointer release coordinates. The test scrolls the picker into view and checks each handle before checking the corrected raster with the original tolerance. Edge passed five consecutive targeted runs, then 10/10 with both owner benchmarks, relief and text. Typecheck, lint and all 564 units passed again. Check the new GitHub run for Linux Chromium evidence.
+
+## Multilevel engine · PR 11 and update 12 · 13 December 2026
+
+Windows / Node 26.15.0 / system Edge. Typecheck and lint passed. Vitest 579/579 in 63 files (140.00 s). Development Edge on PW_PORT=5231 with two workers passed 57, skipped 12 (8 assistant, 2 labels and 2 opt-in performance) in 5.4 min on 901bfd6. Earlier development runs during edits had 6 then 2 failures, including Vite navigation and an import timeout. All passed on the clean rerun. Production build and preview on 850c31b passed 11/11 in 6.9 min including assistant and labels, before the travel-only cache. Raw trace tests with PROFILE_TRAVEL=1 passed 2/2. The strict composed check passed separately in 28.23 s. CAD proof committed in 8effdb3.
+
+npm run validate on the revised seat cut passed 85 geometry fixtures including V6.0 and V6.1. Overall exit 1 at the catalog check, 18 passed and 28 failed. Native validation downstream of that check did not run. This is engineering evidence only. No manufacturing or main release.
+
+See [RELIEF_HANDOFF](RELIEF_HANDOFF.md) for measurements, benchmark inputs, the pending R9 trial and release holds.

@@ -1,0 +1,9 @@
+{
+  "revision": "V6.1",
+  "endGap": 0.54, "outerGap": 0.12, "land": 0.20,
+  "halfSpan": 10.9, "springY": 5.86, "springWidth": 1.40,
+  "channelY": 5.10, "channelEnd": 7.92, "corner": 0.38, "vault": 0.36,
+  "rootRoundIn": 0.38, "rootRoundOut": 0.28,
+  "noseR": 0.90, "cupR": 1.00, "drop": 0.20, "bias": 0.165,
+  "blend": 0.30, "padEdge": 0.30
+}

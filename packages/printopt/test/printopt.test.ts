@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { makeSetup, printerById } from '@charm-studio/catalog';
-import { commands, createProject, DocumentStore, type Project } from '@charm-studio/document';
+import { defaultCutterSettings, commands, createProject, DocumentStore, type Project } from '@charm-studio/document';
 import { rect } from '@charm-studio/contours';
 import { featuresOf, planPrint, type ObjectFeatures, type PlanObject } from '../src';
 
@@ -10,7 +10,7 @@ const x2d = printerById(cat, 'N6')!;
 
 function cookieSet(mode: 'deboss' | 'emboss' = 'deboss') {
   const s = new DocumentStore(createProject('t'));
-  const ids = commands.addCookieSet(s, { name: 'Set', mode, artwork: { detail: [rect(-5, -5, 5, 5)], silhouette: [rect(-20, -20, 20, 20)], source: null } });
+  const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', cutterSettings: defaultCutterSettings(), name: 'Set', mode, artwork: { detail: [rect(-5, -5, 5, 5)], silhouette: [rect(-20, -20, 20, 20)], source: null } });
   return { s, ids };
 }
 const heightOf = (p: Project, id: string): number => {
@@ -24,6 +24,18 @@ const feats = (p: Project): ObjectFeatures[] => p.rootIds.map((id) => featuresOf
 const zones = (f: ObjectFeatures) => f.regions.map((r) => [r.kind, r.cls, +r.minZ.toFixed(4), +r.maxZ.toFixed(4)]);
 
 describe('feature regions', () => {
+  it('keeps the upright V6 base dimensional and identifies the print hold', () => {
+    const s = new DocumentStore(createProject());
+    commands.addCookieSet(s, { name: 'V6', artwork: { detail: [rect(-5,-5,5,5)], silhouette: [rect(-20,-20,20,20)], source: null } });
+    const [stamp,,handle] = feats(s.project);
+    expect(zones(stamp!)[0]).toEqual(['handle-recess','dimensional',0,2.5]);
+    expect(zones(handle!)[0]).toEqual(['handle-base','dimensional',0,5.66]);
+    expect(handle!.note).toContain('V6.1');
+    expect(handle!.note).toContain('Geometry only');
+    const old = new DocumentStore(createProject());
+    commands.addCookieSet(old, { name: 'V6.0', standard: 'V6.0', artwork: { detail: [rect(-5,-5,5,5)], silhouette: [rect(-20,-20,20,20)], source: null } });
+    expect(zones(feats(old.project)[2]!)[0]).toEqual(['handle-base','dimensional',0,5.98]);
+  });
   it('splits a debossing stamp at the recess, the transition and the detail, from its own settings', () => {
     const { s, ids } = cookieSet();
     const [stamp, cutter, handle] = feats(s.project);

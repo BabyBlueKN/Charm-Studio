@@ -1,4 +1,6 @@
 import { mcpBridge } from './mcpBridge.ts';
+import { labelRoute } from './labelServer.ts';
+import { labelBridge } from './labelBridge.ts';
 import type { Plugin } from 'vite';
 import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
 
@@ -55,10 +57,18 @@ export function assistantServer(): Plugin {
       if (client) {
         if (client === secret || !/^[a-zA-Z0-9_-]{32,128}$/.test(client)) throw new Error('Use a separate random MCP token');
         server.middlewares.use('/__charm_mcp', mcpBridge(secret, client));
+        server.middlewares.use('/__charm_mcp_label', labelBridge(secret, client));
       }
       let remaining = Number(process.env.CHARM_REQUEST_LIMIT ?? 10);
       if (!Number.isSafeInteger(remaining) || remaining < 1 || remaining > 100) throw new Error('Invalid request limit');
       let next = 0;
+      // One limit for every provider request this server makes (dimensions, reviews and labels).
+      const take = () => {
+        if (remaining <= 0 || Date.now() < next) return false;
+        remaining--;
+        next = Date.now() + 2000;
+        return true;
+      };
       const host = '127.0.0.1:4173';
       console.info('Open http://' + host + '/ and enter the local pairing code.');
       server.middlewares.use('/__charm_status', (req, res) => {
@@ -70,6 +80,7 @@ export function assistantServer(): Plugin {
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ mcp: !!client, providers: Object.keys(models).filter(name => models[name as Provider]) }));
       });
+      server.middlewares.use('/__charm_label', labelRoute({ host, secret, models, take, remaining: () => remaining }));
       server.middlewares.use('/__charm', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Content-Type', 'application/json');
@@ -85,13 +96,11 @@ export function assistantServer(): Plugin {
             if (text.length > 6000) return fail(413);
           }
           const data: RequestData = JSON.parse(text);
-          if (!['OpenAI', 'Claude'].includes(data.provider) || !['stamp', 'cutter', 'region'].includes(data.kind) ||
+          if (!['OpenAI', 'Claude'].includes(data.provider) || !['stamp', 'cutter', 'region', 'artwork'].includes(data.kind) ||
               typeof data.model !== 'string' || !data.model || !models[data.provider]?.split(',').includes(data.model) ||
               typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 2000 ||
               typeof data.summary !== 'string' || data.summary.length > 1000) return fail(400);
-          if (remaining <= 0 || Date.now() < next) return fail(429);
-          remaining--;
-          next = Date.now() + 2000;
+          if (!take()) return fail(429);
           const abort = new AbortController();
           res.on('close', () => abort.abort());
           const key = data.provider === 'OpenAI' ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY;

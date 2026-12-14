@@ -62,6 +62,9 @@ test('Bambu Studio export: blocked without parts and when a part is off the plat
   await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 30_000 });
   const download = page.waitForEvent('download');
   await page.getByTestId('export-3mf').click();
+  await expect(page.getByRole('img',{ name: 'Working face' })).toBeVisible();
+  await expect(page.getByRole('img',{ name: 'Impression' })).toBeVisible();
+  await page.getByTestId('approve-design').click();
   const d = await download;
   expect(d.suggestedFilename()).toMatch(/\.3mf$/);
   const dir = fileURLToPath(new URL('../../../tools/bambu/out/', import.meta.url));
@@ -94,6 +97,9 @@ test('P1 exports only geometry and native preset instructions', async ({ page })
   await expect(page.getByTestId('export-dialog')).toContainText('Native preset required');
   const next = page.waitForEvent('download');
   await page.getByTestId('export-3mf').click();
+  await expect(page.getByRole('img',{ name: 'Working face' })).toBeVisible();
+  await expect(page.getByRole('img',{ name: 'Impression' })).toBeVisible();
+  await page.getByTestId('approve-design').click();
   const file = await next;
   expect(file.suggestedFilename()).toMatch(/GeometryOnly\.zip$/);
   const { readFileSync } = await import('node:fs');
@@ -105,5 +111,8 @@ test('P1 exports only geometry and native preset instructions', async ({ page })
     expect(model.match(/<object id=/g)).toHaveLength(count);
     expect(model).toContain('<triangle v1=');
   }
-  expect(JSON.parse(strFromU8(zip['Targets.json']!)).gates.slicing).toBe('NOT RUN');
+  const report = JSON.parse(strFromU8(zip['Targets.json']!));
+  expect(report.gates.slicing).toBe('NOT RUN');
+  expect(report.reviewedContacts[0].localMirrorVerified).toBe(true);
+  expect(report.reviewedContacts[0].cutters[0].boreMm).toBeGreaterThan(report.reviewedContacts[0].stampLongestMm);
 });

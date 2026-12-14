@@ -5,6 +5,12 @@ import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { preview } from 'vite';
 import { chromium, expect } from '@playwright/test';
+import { mcpLines } from './mcp-lines.mjs';
+const frames = await Array.fromAsync(mcpLines([
+  Buffer.from('a'.repeat(131072)), Buffer.from('\n' + 'é'.repeat(65537)),
+  Buffer.from('tail\nvalid\n'), Buffer.alloc(131073),
+]));
+assert.deepEqual(frames, ['a'.repeat(131072), null, 'valid', null]);
 const token = randomBytes(32).toString('hex');
 const pair = randomBytes(32).toString('hex');
 Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair });
@@ -29,7 +35,9 @@ try {
   assert.equal((await post(pair, {}, 'https://example.com')).status, 403);
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
   assert.equal((await rpc('server/discover', { _meta: meta })).result.resultType, 'complete');
-  assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 2);
+  assert.deepEqual((await rpc('tools/list', { _meta: meta })).result.tools.map((t) => t.name), ['inspect_selection', 'set_dimensions', 'inspect_relief', 'label_features']);
+  // Label tools without a shared relief draft are refused like the dimension tools.
+  assert.equal((await rpc('tools/call', { name: 'inspect_relief', arguments: {}, _meta: meta })).result.isError, true);
   await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   const inspect = () => rpc('tools/call', { name: 'inspect_selection', arguments: {} });
   assert.equal((await inspect()).result.isError, true);

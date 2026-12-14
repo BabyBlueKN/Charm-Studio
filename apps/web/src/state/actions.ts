@@ -1,3 +1,4 @@
+import { reviewExport } from './review';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
   commands,
@@ -498,9 +499,11 @@ export async function openProjectFile(file: File): Promise<void> {
 export async function exportStl(onlySelection: boolean): Promise<void> {
   const p = project();
   const ids = onlySelection ? topLevelSelection(p, sel()) : undefined;
+  if (!await reviewExport(p, ids) || docStore.project !== p) return;
   try {
     toast('Exporting STL…', 'info', 1500);
     const r = await kernel.exportStl(p, ids);
+    if (docStore.project !== p) return;
     downloadBytes(r.bytes, safeFileName(p.name, '.stl'), 'model/stl');
     toast(`Exported STL: ${r.objects} object(s), ${r.triangles.toLocaleString()} triangles`, 'success');
   } catch (e) {
@@ -511,9 +514,11 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
 export async function exportStep(onlySelection: boolean): Promise<void> {
   const p = project();
   const ids = onlySelection ? topLevelSelection(p, sel()) : undefined;
+  if (!await reviewExport(p, ids) || docStore.project !== p) return;
   try {
     toast('Exporting STEP…', 'info', 1500);
     const bytes = await kernel.exportStep(p, ids);
+    if (docStore.project !== p) return;
     downloadBytes(bytes, safeFileName(p.name, '.step'), 'model/step');
     toast('Exported STEP (exact B-rep, mm)', 'success');
   } catch (e) {

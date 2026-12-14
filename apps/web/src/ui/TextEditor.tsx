@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2, Upload, X } from 'lucide-react';
-import { stampDefaults, textDefaults } from '@charm-studio/defaults';
+import { stampDefaults, textDefaults, twistLock } from '@charm-studio/defaults';
 import { BACKING_SHAPE_NAMES, commands, defaultTextSpec, type BackingSettings, type StampMode, type TextSpec } from '@charm-studio/document';
 import type { Issue, Region } from '@charm-studio/contours';
 import { docStore, toast, useApp } from '../state/app';
@@ -122,6 +122,7 @@ function TextEditor({ id }: { id: string | null }) {
   const [g, setG] = useState<Generated | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [modeExplicit, setModeExplicit] = useState(false);
   const [create, setCreate] = useState<Create>('deboss');
   const [extrudeMm, setExtrudeMm] = useState<number>(node?.kind === 'text' ? node.heightMm : stampDefaults.debossing.detailHeightMm);
   const [shape, setShape] = useState<BackingSettings['shape']>('pill');
@@ -174,7 +175,7 @@ function TextEditor({ id }: { id: string | null }) {
         A.setSelection([nid]);
       } else {
         const name = t.content.split('\n')[0]!.trim().slice(0, 40) || 'Text';
-        const ids = commands.addCookieSet(docStore, { name, mode: create, artwork: { detail: g.regions, silhouette: g.regions, source: null, text: t }, cutter: withCutter, handle: withHandle, backing: { shape } });
+        const ids = commands.addCookieSet(docStore, { name, ...(modeExplicit || create !== 'deboss' ? { mode: create } : {}), artwork: { detail: g.regions, silhouette: g.regions, source: null, text: t }, cutter: withCutter, handle: withHandle, backing: { shape } });
         A.setSelection([ids.stampId]);
       }
       close();
@@ -250,7 +251,7 @@ function TextEditor({ id }: { id: string | null }) {
                 <legend>Create</legend>
                 <label className="field">
                   <span className="field-label">Make</span>
-                  <select value={create} onChange={(e) => setCreate(e.target.value as Create)} data-testid="text-create">
+                  <select value={create} onChange={(e) => { setModeExplicit(true); setCreate(e.target.value as Create); }} data-testid="text-create">
                     <option value="deboss">Text stamp: debossing</option>
                     <option value="emboss">Text stamp: embossing</option>
                     <option value="text">3D text (extruded letters)</option>
@@ -269,7 +270,7 @@ function TextEditor({ id }: { id: string | null }) {
                       </select>
                     </label>
                     <label className="check"><input type="checkbox" checked={withCutter} onChange={(e) => setWithCutter(e.target.checked)} /> Cookie cutter around the backing</label>
-                    <label className="check"><input type="checkbox" checked={withHandle} onChange={(e) => setWithHandle(e.target.checked)} /> Handle</label>
+                    <label className="check"><input type="checkbox" checked={withHandle} onChange={(e) => setWithHandle(e.target.checked)} /> Handle · {twistLock.revision} TwistLock (geometry only, print on hold)</label>
                     <p className="hint">The backing is sized to the text automatically; shape, size and sizing can be changed after adding.</p>
                   </>
                 )}

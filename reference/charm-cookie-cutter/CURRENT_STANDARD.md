@@ -1,6 +1,9 @@
 # Current Charm cookie-cutter manufacturing standard
 
-**R23.5 with Handle V5.1 and the flat DuoLock lip** is the current manufacturing target. Read both documents before design and export.
+**R23.5 with Handle V6.1 TwistLock and the flat DuoLock lip** is the current design standard for new matched sets. The V6.1 supplement takes precedence for the handle, seat, backing and orientation. Geometry only. **Hold printing:** the coupon fit tests and owner print approval remain open.
+
+- [V6.1 handle and seat supplement](V6.1/STANDARD.md): current for new sets. It redesigns V6.0 after the [independent review](../../docs/review/v6-twistlock/REVIEW.md). Its [handle placement rules](V6.1/STANDARD.md#handle-placement--14-december-2026) take precedence over other layout choices. The handle sits on the stamp's pressing balance point so force is spread evenly. Its standard lock is horizontal, and the vertical lock remains an option.
+- [V6.0 handle and seat supplement](V6.0/STANDARD.md): superseded for new sets. Saved V6.0 projects keep and rebuild their V6.0 parts. V6.0 and V6.1 parts do not interchange.
 
 - [R23.5 manufacturing instructions](R23.5/STANDARD.md)
 - [P1 printer-profile and 3MF release gates](R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md)
@@ -15,17 +18,17 @@ Use the 17.00 mm overall cutter height and 0.50 mm cutting edge from section 2 o
 
 ## Print time and infill
 
-Use **100% infill on every part**. Optimize total plate time with the section 4.1 cutter and handle schedules and section 5 stamp backing ranges. Preserve surface finish, fit and precision. Sparse trial settings in test records are historical comparisons.
+Use **100% infill on every part**. Optimize total plate time with the section 4.1 cutter schedule and section 5 stamp backing ranges. Preserve surface finish, fit and precision. Sparse trial settings in test records are historical comparisons.
 
 ## A1 cutter printing
 
-Apply the [section 4.1 cutter recipe](R23.5/STANDARD.md#41-a1-cutter-printing--17-mm-profile) to 17 mm cutters only. The final 5 mm uses finer layers and slower walls. Use the separate sideways handle schedule and retain P1 checks.
+Apply the [section 4.1 cutter recipe](R23.5/STANDARD.md#41-a1-cutter-printing--17-mm-profile) to 17 mm cutters only. The final 5 mm uses finer layers and slower walls. The sideways handle schedule applies only to historical handles. Retain P1 checks.
 
 ## DuoLock lip revision
 
 Use the [Ø4.15 parking through-holes](R23.5/DuoLock_through.png) in section 3. Blind seats and swept channels are superseded.
 
-## Handle V5.1 reference
+## Historical Handle V5.1 reference
 
 Use the [V5.1 through-hole detail](R23.5/Handle_V5_1.png) and section 2 of the current standard. The V5 mesh below supplies the uncut body only. Apply the new bore before review. V5 and V5.1 share the same stamp mount.
 

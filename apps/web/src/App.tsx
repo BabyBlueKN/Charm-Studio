@@ -5,6 +5,7 @@ import * as A from './state/actions';
 import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
 import { SceneTree } from './ui/SceneTree';
+import { ReliefPanel, reliefEditorEnabled } from './ui/ReliefPanel';
 import { Inspector } from './ui/Inspector';
 import { ViewportPanel } from './ui/ViewportPanel';
 import { StatusBar } from './ui/StatusBar';
@@ -13,6 +14,7 @@ import { useShortcuts } from './ui/shortcuts';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
 import { PrintingDialog } from './ui/PrintingDialog';
+import { DesignReview } from './ui/DesignReview';
 import { ExportDialog } from './ui/ExportDialog';
 import { SketchDialog } from './sketch/SketchDialog';
 import { MeasurePanel } from './ui/MeasurePanel';
@@ -82,6 +84,7 @@ export function App() {
       <aside className="sidebar sidebar-left">
         <Library />
         <SceneTree />
+        {reliefEditorEnabled() && <ReliefPanel />}
       </aside>
       <main className="center">
         <ViewportPanel />
@@ -98,6 +101,7 @@ export function App() {
       <TextEditorDialog />
       <PrintingDialog />
       <ExportDialog />
+      <DesignReview />
       <SketchDialog />
       <MeasurePanel />
       <RecoveryDialog />

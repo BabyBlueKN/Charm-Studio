@@ -7,7 +7,7 @@
 import { textDefaults } from '@charm-studio/defaults';
 import { analyzeWidths, bounds, thicken, type Issue, type Region } from '@charm-studio/contours';
 import type { TypeFont } from './font';
-import { layoutText, type TextStyle } from './layout';
+import { layoutText, type TextCluster, type TextStyle } from './layout';
 
 /** The document's text settings (structurally the same as @charm-studio/document's TextSpec). */
 export interface TextSettings extends TextStyle {
@@ -25,6 +25,8 @@ export interface TextArtwork {
   thinnestMm: number | null;
   /** Capital height at which the thinnest stroke would reach the minimum (rounded up to 0.5 mm). */
   suggestCapHeightMm: number | null;
+  /** Each grapheme cluster's own placed outlines (see TextLayout.clusters), for glyph identity only. */
+  clusters: TextCluster[];
 }
 
 export interface TextArtworkOptions {
@@ -59,7 +61,7 @@ export function textArtwork(font: TypeFont, t: TextSettings, o: TextArtworkOptio
   }
   const suggestCapHeightMm = thinnestMm && thinnestMm > 0 ? Math.ceil(((t.capHeightMm * t.thicken.minStrokeMm) / thinnestMm) * 2) / 2 : null;
   const b = regions.length ? bounds(regions)! : null;
-  return { regions, notes, widthMm: b ? b.max[0] - b.min[0] : 0, heightMm: b ? b.max[1] - b.min[1] : 0, thinnestMm, suggestCapHeightMm };
+  return { regions, notes, widthMm: b ? b.max[0] - b.min[0] : 0, heightMm: b ? b.max[1] - b.min[1] : 0, thinnestMm, suggestCapHeightMm, clusters: layout.clusters };
 }
 
 const fmt = (x: number) => (Math.round(x * 100) / 100).toString();
