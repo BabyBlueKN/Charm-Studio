@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — V7 coupon print instructions (CX-02)
+
+- The V7 supplement's coupon check now says to print the coupon set as two jobs: the PETG handle upright on the A1, and the three PLA receivers together on one X2D plate. The old wording put all four on one plate, which two printers and two materials can't share. Wording only: no geometry, default, schedule or program behavior changes (owner approval, 14 December 2026).
+
 ## 2026-12-14 — Repository public; V7 coupon gate
 
 The repository is now public, and the standard index says so. The V7 standard's coupon check now points to the three-receiver coupon set.
