@@ -49,11 +49,13 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 | CX-01 | Done: merged in [PR #18](https://github.com/BabyBlueKN/Charm-Studio/pull/18) (`635a41d`); main CI green | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | — | — |
 | CX-03 | Done: merged in [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) (`06664c5`) | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | — | — |
 | CX-02 | Done: merged in [PR #19](https://github.com/BabyBlueKN/Charm-Studio/pull/19) (`afe8a6f`). Owner decided: recess floor 2.48 accepted and measured; two-job wording applied. Printing is the owner's call | 1 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | — | — |
-| CX-06 | Accepted by Claude: `e0af13b`, [PR #21](https://github.com/BabyBlueKN/Charm-Studio/pull/21) (teddy 70.62 → 65.00 mm; e2e import+cookie 10/10 on its own port) | 1 | `../Charm-Studio-cx06` | `codex/cx-06-stamp-footprint` | 5573 (no e2e) | — |
-| CX-07 | Accepted by Claude: [PR #22](https://github.com/BabyBlueKN/Charm-Studio/pull/22) (all critical dims within 0.05 mm; STL 1:1 within 0.0047 mm; perf gap recorded) | 2 | `../Charm-Studio-cx07` | `codex/cx-07-accuracy-baseline` | 5673 (no e2e) | — |
+| CX-06 | Merged: `e0af13b` + lead accuracy follow-up `96152dd`, [PR #21](https://github.com/BabyBlueKN/Charm-Studio/pull/21) (teddy 70.62 → 65.00 mm; e2e import+cookie 10/10 on its own port) | 1 | `../Charm-Studio-cx06` | `codex/cx-06-stamp-footprint` | 5573 (no e2e) | — |
+| CX-07 | Merged: [PR #22](https://github.com/BabyBlueKN/Charm-Studio/pull/22) (all critical dims within 0.05 mm; STL 1:1 within 0.0047 mm; perf gap recorded) | 2 | `../Charm-Studio-cx07` | `codex/cx-07-accuracy-baseline` | 5673 (no e2e) | — |
 | CX-04 | Ready (CX-01 landed) | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Ready (CX-01 landed) | — | — | see below | — | — |
-| CX-08 | Ready: diagnose the intermittent `advanced.spec.ts:162` failure | — | to create | `codex/cx-08-feature-history-flake` | — | — |
+| CX-08 | Done by lead: Open race in `advanced.spec.ts:162` (test waited too little after the async Open from PR #6) | Claude | — | `claude/fix-open-race` | [PR #24](https://github.com/BabyBlueKN/Charm-Studio/pull/24) merged | main green |
+| CX-09 | Revision 1 in progress: thin traced lines → editable strokes; jumpsuit region 23 must convert, < 4 s total | Codex (account 2) | `cx-09.txt`, `cx-09-r1.txt` | `codex/cx-09-centrelines` from 4f6fb23 | — | Claude |
+| CX-10 | In progress (P0): thickening closes holes on the jumpsuit, Add disabled | Codex (account 1) | `cx-10.txt` | `codex/cx-10-thicken-holes` from 125012a | — | Claude |
 
 ### CX-05 • P1 • Ready • per-worktree dev ports for the team routine
 
@@ -94,7 +96,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Acceptance — every case above has an automated test with a non-default project, all checks pass, and the PR is marked ready with the completion report in its body.
 - Validation — typecheck, lint, unit, e2e.
 
-### CX-08 • P1 • Ready • fix the intermittent feature-history e2e failure
+### CX-08 • P1 • Done (lead, PR #24) • fix the intermittent feature-history e2e failure
 
 `apps/web/e2e/advanced.spec.ts:162` ("feature history on a box ... save and reload") fails now and then in CI: after Select all, Delete and Open of the just-saved file (confirm dialog accepted), `results(page)` returns no object, so `r!.volume` throws at line 202. Seen in run 49175929651 and in PR #17 run 49365570271 (passed on re-run, identical code to a passing PR #6 run); probably also the unidentified local failure during CX-01 verification. Find the race (the Open confirmation, the post-Open evaluation, or the test waiting on stale results) with a deterministic reproduction, fix the cause in the app or the test's wait as appropriate, and prove it with `--repeat-each=20` on that spec. Do not weaken the volume assertion. Reserved paths: `apps/web/e2e/advanced.spec.ts`, plus the Open/load path in `apps/web/src/state` only if the cause is there (coordinate with any active task touching it). Browser tests need CX-05 or a lead run.
 

@@ -1131,3 +1131,13 @@ Windows, Node 26.15.0. Repeat with `node_modules/.bin/vitest.cmd run packages/co
 The initial fit had large local errors near the strap and pocket joins. The retry cuts strokes back around boundary errors, restores clipped source patches and repeats the component, hole and distance checks. Region 23 retained 10 holes and 24 patches covering 4.38% of the source area. A cut between two interior picks on the cross seam produced two paths. The outline retained its hole count without residual. Region 17 still falls back unchanged. The test checks every reconstruction or unchanged fallback. Self-review only, Claude review pending.
 
 Revision checks passed. `npm run typecheck` and `npm run lint` exited 0. `npm test` passed 538 tests in 55 files in 86.59 s. e2e NOT RUN, lead to run.
+## 2026-12-14 — Fill holes on pieces; main merged with CX-06 (Claude, self-tested, Chrome)
+
+New e2e "a hollow button is filled solid in one undoable step" (hole count 1 → 0, exact stamp rebuilt without errors, Ctrl+Z restores). First run found a real defect: the row height field overflowed onto the buttons (`field-unit intercepts pointer events`); fixed in CSS and checked on a Chrome screenshot. After merging main (CX-06, CX-07, PR #24): Chrome `cookie` + `import` + `app` specs 29/29; unit 529/529; typecheck, lint, build pass. PR #21 follow-up: `ACCURACY=1` accuracy matrix 7/7 at the 65 mm default.
+
+## 2026-12-14 — Jumpsuit and goat in Chrome; CX-09 on the jumpsuit (Claude)
+
+- Jumpsuit import (Chrome, 65 mm footprint): trace 9.2 s, 25 regions, narrowest 0.09 mm; `thicken-holes` error, Add disabled. Node repro from `jumpsuit-decoded.png`: same 25 regions / 24 holes / same issues; thicken 3.4 s; holes 24 → 12 after centre-line growth.
+- Goat import (Chrome): trace 8.2 s, 5 regions, Add enabled. Pieces e2e on the goat: pass in 1.5 min (each edit rebuilds the set); fill-holes e2e pass.
+- CX-09 centrelines on the 25 jumpsuit regions (Node, maxWidth 1.5 mm): 22 converted within 0.05 mm; region 23 (inner line art, 10 holes) falls back at 0.1128 mm after 16.65 s; outline converts in 4.69 s; total 22.5 s. Returned as CX-09 revision 1.
+

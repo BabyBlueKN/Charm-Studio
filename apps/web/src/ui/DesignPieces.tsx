@@ -4,9 +4,9 @@
  * one undo step through state/design.
  */
 import { useState } from 'react';
-import { Eye, EyeOff, Trash2 } from 'lucide-react';
+import { CircleDot, Eye, EyeOff, Trash2 } from 'lucide-react';
 import type { StampNode } from '@charm-studio/document';
-import { editDesign, makePiecesEditable, setPieceHeight, type DesignResult } from '../state/design';
+import { editDesign, fillPieceHoles, makePiecesEditable, setPieceHeight, type DesignResult } from '../state/design';
 import { toast } from '../state/app';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
@@ -48,6 +48,12 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
                 <span className={e.excluded ? 'muted' : ''}>{e.name ?? `Piece ${i + 1}`}{e.kind === 'stroke' ? ' (line)' : ''}{t.mode === 'hollow' ? ' (hollow)' : ''}</span>
               </label>
               <NumberField label="Height" value={t.heightMm} unit="mm" min={0.1} step={0.1} disabled={locked || e.locked === true} testId={`design-height-${i}`} onCommit={(v) => setHeight([e.id], v)} />
+              {e.kind !== 'stroke' && e.holes.length > 0 ? (
+                <button type="button" className="icon-btn" disabled={locked || e.locked === true} title="Fill its holes (make it solid)" data-testid={`design-fill-${i}`}
+                  onClick={() => report(editDesign(n, `Fill ${e.name ?? 'piece'}`, (x) => void fillPieceHoles(x, [e.id])))}>
+                  <CircleDot size={14} />
+                </button>
+              ) : <span />}
               <button type="button" className="icon-btn" disabled={locked || e.locked === true} title={e.excluded ? 'Build this piece' : 'Leave this piece out'} data-testid={`design-visible-${i}`}
                 onClick={() => report(editDesign(n, e.excluded ? 'Include piece' : 'Leave piece out', (x) => {
                   const y = x.entities.find((z) => z.id === e.id)!;

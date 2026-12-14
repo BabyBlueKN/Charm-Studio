@@ -3,6 +3,13 @@
 ## 2026-12-14 — Editable centrelines for traced artwork (CX-09)
 
 The contours package can recover round strokes from thin filled artwork, split them at junctions and keep broad areas as regions. It checks the widened result before accepting conversion. Spatial indexing speeds up complex drawings, and small patches of original artwork preserve difficult joins while keeping nearby seams editable. Editor integration is pending.
+## 2026-12-14 — Jumpsuit fixture for Node; piece tests use the owner's goat
+
+Added `fixtures/artwork/jumpsuit-decoded.png`, a lossless PNG of the owner's jumpsuit as Chrome decodes it, so Node tests trace the same pixels as the app. It reproduces the import blocker on the jumpsuit (thickening closes holes, Add disabled; CX-10). The artwork-pieces browser test now uses the owner's goat instead of the teddy.
+
+## 2026-12-14 — Fill a hollow piece; piece rows fit the panel
+
+An artwork piece with holes (a traced ring or hollow button) has a "Fill its holes" button that makes it solid in one undoable step; the exact stamp is rebuilt. Fixed: in the Artwork pieces list the height field's label and unit overflowed into the row's buttons and blocked clicks; rows now line up with fixed icon columns. The accuracy baseline (CX-07) now builds shapes at the 65 mm footprint default from CX-06 (full `ACCURACY=1` matrix 7/7, no skips).
 
 ## 2026-12-14 — Artwork pieces in the stamp inspector; Chrome is the test browser
 
