@@ -5,7 +5,7 @@
  */
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
-import { isTwistLock, twistLock, twistLockSpec, charm, type TwistLockRevision } from '@charm-studio/defaults';
+import { isBalancedMount, isTwistLock, twistLockSpec, charm, type TwistLockRevision } from '@charm-studio/defaults';
 import { balancePoint, placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
 import { buildPolySolid } from './faceted';
@@ -52,10 +52,10 @@ export function stampParams(s: StampSettings): StampParams {
           pin: s.recess.pin.enabled ? { chamferMm: s.standard === charm.revision ? charm.pinChamferMm : 0, rootDiameterMm: s.recess.pin.rootDiameterMm, tipDiameterMm: s.recess.pin.tipDiameterMm } : null,
         }
       : null,
-    // V6.1 handles always sit on the pressing balance point and lock horizontally: a saved manual pose is ignored.
-    recessPose: s.recess.manual && s.standard !== twistLock.revision ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
-    // V6.1 grows the backing for its Ø30 mount like the R23.5 recess. V6.0 is left as released.
-    mount: s.recess.enabled && s.standard === twistLock.revision ? twistLockMount(s) : null,
+    // V6.1 and V7 handles always sit on the pressing balance point and lock horizontally: a saved manual pose is ignored.
+    recessPose: s.recess.manual && !isBalancedMount(s.standard) ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
+    // V6.1 and V7 grow the backing for their mount, centred on the balance point. V6.0 is left as released.
+    mount: s.recess.enabled && isBalancedMount(s.standard) ? twistLockMount(s) : null,
     backingShape: s.backing.shape === 'auto' ? null : { ...s.backing, custom: s.backing.custom },
   };
 }
@@ -109,7 +109,7 @@ export function buildStampNode(n: StampNode): NodeBuild {
     const t = twistLockSpec(n.settings.standard);
     const backing = stampBacking(n.artwork.detail, n.artwork.silhouette, p);
     const spec = twistLockMount(n.settings);
-    const balanced = t.revision === twistLock.revision;
+    const balanced = isBalancedMount(t.revision);
     const center = balanced ? balancePoint(n.artwork.detail, backing, p) : null;
     if (center) [info.balanceX, info.balanceY] = center;
     // V6.1: on the pressing balance point, never searched away from it, and never turned: at 0° the

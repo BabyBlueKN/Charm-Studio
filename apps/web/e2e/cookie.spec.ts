@@ -101,7 +101,7 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
   await expect(page.getByTestId('recess-info')).toBeVisible();
   await page.screenshot({ path: 'test-results/cookie-stamp.png' });
 
-  // Embossing: 7.0 mm slab, so 3.0 mm engravings leave the 1.5 mm web above the 2.5 mm V6.1 recess.
+  // Embossing: 7.0 mm slab, so 3.0 mm engravings leave the 1.5 mm web above the 2.5 mm V7 recess.
   await mark(page);
   await page.getByTestId('stamp-mode-emboss').click();
   let after = await parts(page);

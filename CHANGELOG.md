@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — V7 WedgeLock handle
+
+New matched sets use the V7 WedgeLock: a Ø15 × 2.5 mm recess and a small solid handle that drops in on the diagonal and turns 45° to a stop, tightening as it turns. The base sits flush with the backing and tapers into the grip, 15.1 mm above the stamp instead of 18.7. No springs, relief channels or boss. It still sits on the pressing balance point and locks horizontal, with vertical as an option. Saved V6.1 and V6.0 projects keep their parts. Schema 13. Geometry only; printing stays on hold for the coupon check.
+
 ## 2026-12-14 — V6.1 handle placement
 
 V6.1 handles now sit on the stamp's pressing balance point, which is the centroid of the face that touches the dough, so pressing spreads force evenly. The mount is never turned, so the handle locks horizontally along the artwork, with the vertical lock still available as an option. The backing grows around that point when needed. A fixed backing size that cannot hold the handle there is refused, and the handle is never moved. The V6.1 position and angle controls were removed. Older standards keep their placement.

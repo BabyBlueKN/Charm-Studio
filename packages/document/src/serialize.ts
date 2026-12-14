@@ -174,6 +174,8 @@ export const migrations: Record<number, Migration> = {
   10: (raw) => ({ ...raw, schemaVersion: 11 }),
   // V6.1 TwistLock becomes the default for new sets. Saved V6.0 parts keep 'V6.0' and rebuild the V6.0 solids.
   11: (raw) => ({ ...raw, schemaVersion: 12 }),
+  // V7 WedgeLock becomes the default for new sets. Saved V6.0 and V6.1 parts keep their revision and rebuild their solids.
+  12: (raw) => ({ ...raw, schemaVersion: 13 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

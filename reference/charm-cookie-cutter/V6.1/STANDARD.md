@@ -1,5 +1,7 @@
 # Handle V6.1 TwistLock · 13 December 2026
 
+> **Superseded for new sets by [V7 WedgeLock](../V7/STANDARD.md) on 14 December 2026.** Saved V6.1 projects keep and rebuild their V6.1 parts. The handle placement rules below still apply to V7.
+
 V6.1 is the redesign of V6.0 that the owner requested after the [independent V6.0 review](../../../docs/review/v6-twistlock/REVIEW.md), which concluded "redesign required before printing". It keeps the V6.0 mechanism and stamp envelope and changes the handle seat, springs and dimples. **Geometry only. Hold printing until the coupon set in section 9.1 of the review passes and the owner approves a print.** Retain [R23.5](../R23.5/STANDARD.md) for the cutter and other unaffected requirements, and all [P1 release gates](../R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md). Never mix revisions: a V6.1 handle does not fit a V6.0 stamp, and the reverse. Never resize the mechanism to fit artwork.
 
 ## Dimensions in mm

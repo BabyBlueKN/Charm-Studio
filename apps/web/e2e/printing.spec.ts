@@ -171,7 +171,7 @@ test('print optimisation: Intelligent by default, height ranges follow the stamp
   const stamp = page.getByTestId('plan-object').filter({ hasText: 'Cross stamp' });
   await expect(stamp).toContainText('4–7 mm');
   await expect(stamp).toContainText('Raised detail');
-  await expect(stamp).toContainText('0–2.5 mm'); // the V6.1 TwistLock recess
+  await expect(stamp).toContainText('0–2.5 mm'); // the V7 WedgeLock recess
   await expect(stamp).toContainText('outer wall 60 mm/s');
   await expect(page.getByTestId('plan-object').filter({ hasText: 'Cross cutter' })).toContainText('Cutter blade');
   await expect(page.getByTestId('nozzle-plan')).toHaveCount(0); // one nozzle
