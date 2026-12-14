@@ -46,7 +46,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 |---|---|---|---|---|---|---|
 | CX-01 | Accepted by Claude: `47da6c6`, draft [PR #18](https://github.com/BabyBlueKN/Charm-Studio/pull/18) (474 unit, import x10 50/50, full e2e rerun 46/0 failed; one earlier unidentified failure under load). Waiting for branch CI | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | — | — |
 | CX-03 | Accepted by Claude: `cef960e` pushed and [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) ready (478 unit, e2e 47/0 failed, app.spec x3 51/51). Merge after CX-01 turns CI green | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | — | — |
-| CX-02 | In progress: dispatched on astra (low) after the verifications | 1 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | 5473 | bambu |
+| CX-02 | Accepted by Claude: `5641be3`, draft [PR #19](https://github.com/BabyBlueKN/Charm-Studio/pull/19) (both jobs sliced, bambu_export 26/26; P1 static and slice gates FAIL, physical NOT RUN). Owner decisions: recess floor 2.48 vs 2.50, one-plate wording, printing | 1 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | — | — |
 | CX-04 | Waiting for CX-01 | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Waiting for CX-01 | — | — | see below | — | — |
 
@@ -69,7 +69,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Validation — `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:e2e`, then the repeated import spec.
 - Deliverables — fix and regression coverage, CHANGELOG.md entry, TEST_RESULTS.md entry with the repeat counts, draft PR to main.
 
-### CX-02 • P1 • In progress • slice the V7 coupon set (no printing)
+### CX-02 • P1 • Accepted, PR #19, owner decisions open • slice the V7 coupon set (no printing)
 
 - Requirement — [V7 supplement, Review before printing](../../reference/charm-cookie-cutter/V7/STANDARD.md) and [P1 release gates](../../reference/charm-cookie-cutter/R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md).
 - Objective and context — the coupon check is the open V7 release gate. Only the owner's Windows machine has Bambu Studio 02.09.02.65, so this task needs Codex there. The [coupon README](../research/v7/coupons/README.md) assigns the three receivers to X2D PLA and the handle to A1 PETG, while the supplement says "one plate". Those are two printers, so they are two jobs.
