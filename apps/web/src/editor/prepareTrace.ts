@@ -78,12 +78,23 @@ export function prepareTrace(source: ReliefArtwork, targetMm?: number, explicit 
         const avoid = offset([other],distance);
         if (intersection(result,avoid).length) result = difference(result,avoid);
       }
-      if (result.length !== 1 || result[0]!.holes.length) throw new Error('Clearance would split or remove a transfer region. Review its outline.');
-      const outer = simplifyRing(result[0]!.outer,tol);
+      if (result.length !== 1 || result[0]!.holes.length) throw new Error(`Clearance would split or remove the transfer region ${e.source?.label ?? 'feature ' + (artwork.entities.indexOf(e) + 1)}. Review its outline.`);
+      let outer = simplifyRing(result[0]!.outer,tol);
+      const crown = treatment(e).crownMm;
+      // A narrow neck left by the clearance inset can split the fill opening (the region
+      // eroded by the rim). Keep the largest opening and the rim around it, trimming the
+      // sliver beyond the neck; the proposal reports the area change for review.
+      const openings = offset([{outer,holes:[]}],-crown);
+      let trimmed = false;
+      if (openings.length > 1) {
+        const keep = openings.reduce((a,b) => area(b) > area(a) ? b : a);
+        const rebuilt = intersection(offset([keep],crown),[{outer,holes:[]}]);
+        if (rebuilt.length === 1 && !rebuilt[0]!.holes.length) { outer = simplifyRing(rebuilt[0]!.outer,tol); trimmed = true; }
+      }
       const next = {outer,holes:[]};
-      if (!validateRegions([next]).valid || offset([next],-treatment(e).crownMm).length !== 1)
-        throw new Error('Clearance would close or split a transfer opening.');
-      inset = area(region(e)) - area(result[0]!) > 1e-6;
+      if (!validateRegions([next]).valid || offset([next],-crown).length !== 1)
+        throw new Error(`Clearance would close or split the transfer opening of ${e.source?.label ?? 'feature ' + (artwork.entities.indexOf(e) + 1)}.`);
+      inset = trimmed || area(region(e)) - area(result[0]!) > 1e-6;
       if (inset) e.outer.segments = outer.map(start => ({id:newId('s'),start}));
     }
     const after = region(e);

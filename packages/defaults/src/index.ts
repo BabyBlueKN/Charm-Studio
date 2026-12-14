@@ -413,4 +413,10 @@ export const reliefTargets = {
   traceCleanMm: 0.05,
   primaryMm: 4, transferMm: 2, travelMm: 2.5, crownMm: stampDefaults.debossing.minTopWidthMm,
   draftDeg: stampDefaults.debossing.draftDeg, fanToleranceMm: 0.005, rootGapMm: 0.05,
+  /**
+   * Review threshold, provisional until the owner approves a value: a locally reduced wall
+   * below this angle is flagged as needing a design decision before export (R23.5 §2.4),
+   * rather than listed as an ordinary reduction. It does not change any geometry.
+   */
+  reviewDecisionBelowDeg: 1,
 } as const;

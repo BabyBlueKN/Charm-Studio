@@ -66,8 +66,21 @@ export interface ReliefRequest extends ReliefRevision {
   sheetThicknessMm?: number;
   cutter?: { mode: 'regenerate' } | { mode: 'locked'; bore: [number,number][] };
 }
+/**
+ * One run of consecutive wall facets whose draft differs from nominal (review mode only).
+ * `reduced` runs are below the nominal draft, `over` runs above it. `localGapMm` is the
+ * measured distance from the run's root to the nearest other root (absent when over 1 mm).
+ * `decision` marks a reduced run below the review threshold: a design decision is needed
+ * before export (R23.5 §2.4).
+ */
+export interface DraftRun {
+  entityId: string; kind: 'reduced' | 'over'; fromFace: number; toFace: number; faces: number;
+  minDeg: number; maxDeg: number; at: [number,number]; cause: string; localGapMm?: number; decision: boolean;
+}
 export interface ReliefPreview extends ReliefReply {
   draftReview?: { entityId: string; face: number; at: [number,number]; actualDeg: number; nominalDeg: number; reason: string }[];
+  /** The same facets grouped into runs along the wall, with cause and local gap. */
+  draftRuns?: DraftRun[];
   otherRootGapMm?: number;
   /** CAD backing perimeter in the working-face frame. */
   backing?: [number,number][];

@@ -7,6 +7,7 @@ import { minimumRootGap } from './minimumRootGap';
 import { wallDraft } from './wallDraft';
 import { sweepRing } from './sweepRing';
 import { convexCounter } from './convexCounter';
+import { draftRuns } from './draftRuns';
 import { buildFacetSolid, buildPolySolid } from './faceted';
 
 const at = (ring: Ring, z: number): P3[] => ring.map(([x,y]) => [x,y,z]);
@@ -35,6 +36,8 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
   try {
     const roots: Region[] = [];
     const draftReview: NonNullable<ReliefPreview['draftReview']> = [];
+    const runs: NonNullable<ReliefPreview['draftRuns']> = [];
+    const pendingRuns: { own: number; input: Parameters<typeof draftRuns>[0] }[] = [];
     const floors: { ring: Ring; area: number; children: Ring[] }[] = [];
     const faces: PolyFace[] = [];
     const owners: number[] = [];
@@ -103,8 +106,12 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
           const wall = d.walls[face]!;
           const point = wall.find(p => p[2] === t.heightMm) ?? wall[0]!;
           draftReview.push({entityId:e.id, face, actualDeg, nominalDeg:t.draftDeg, at:[-point[0],point[1]],
-            reason:d.repairRounds ? 'Contour crossing or edge collapse' : 'Short edge or corner transition'});
+            reason:actualDeg > t.draftDeg ? 'Over-draft at a corner transition'
+              : d.repairRounds > 1 ? 'Contour crossing or edge collapse' : 'Short edge or corner transition'});
         });
+        // Grouped after every root is known, so the local gap also sees later features.
+        pendingRuns.push({ own:roots.length, input:{ entityId:e.id, walls:d.walls, angles, nominalDeg:t.draftDeg, heightMm:t.heightMm,
+          collisions, repaired:d.repairRounds > 1, others:[], decisionBelowDeg:reliefTargets.reviewDecisionBelowDeg } });
       }
       // Reserve the full transfer volume until interior decoration and release can be verified.
       const reserved = t.transfer ? { outer: d.base.outer, holes: [] } : d.base;
@@ -148,6 +155,8 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
       contacts.push({ ...(transfer ? { transfer } : {}), entityId: e.id, geometryId: 'relief/' + e.id,
         penetrationMm: pocket ? 0 : Math.max(0, pressMm - tallest + t.heightMm) });
     }
+    for (const { own, input } of pendingRuns)
+      for (const run of draftRuns({ ...input, others:roots.filter((_,i) => i !== own) })) runs.push({ ...run, at:[-run.at[0],run.at[1]] });
     const gap = req.reviewLocalDraft || draftReview.length ? minimumRootGap(roots) : undefined;
     if (gap !== undefined && gap < reliefTargets.rootGapMm) return fail('Measured inter-feature gap is too small.');
     // Nest only in the immediate counter. Keep original CAD edges for exact shared vertices.
@@ -218,7 +227,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         const start = faceGroups[j]! / 3;
         if (owner !== undefined) faceGeometry.fill(owner,start,start + faceGroups[j+1]! / 3);
       }
-      return { ...reply, backing: rim, ...(draftReview.length ? { draftReview } : {}), ...(gap === undefined ? {} : {otherRootGapMm: gap}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
+      return { ...reply, backing: rim, ...(draftReview.length ? { draftReview, draftRuns: runs } : {}), ...(gap === undefined ? {} : {otherRootGapMm: gap}), ...(cutter ? { cutter } : {}), contacts, volumeMm3, mesh: {
         positions, indices, faceGeometry,
       } };
     } finally { solid.delete(); }
