@@ -1,5 +1,9 @@
 # Changelog
 
+## Editable relief text
+
+Schema 16 stores optional TextSpec and placement for whole text runs. Older outlines retain their geometry.
+
 ## Multilevel review
 
 Adopt the reviewed neck trim and grouped draft diagnostics from Claude update 12. Check neighbouring root segments including the first run. Keep 1° provisional.

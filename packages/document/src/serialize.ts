@@ -178,6 +178,9 @@ export const migrations: Record<number, Migration> = {
   13: (raw) => ({ ...raw, schemaVersion: 14 }),
   // Existing geometry and attachment revisions are immutable across the V6 integration.
   14: (raw) => ({ ...raw, schemaVersion: 15 }),
+  // Earlier text labels contain neither font identity nor layout. Keep
+  // their outlines exactly and leave editable text absent.
+  15: (raw) => ({ ...raw, schemaVersion: 16 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
