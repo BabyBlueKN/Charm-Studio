@@ -18,16 +18,56 @@ When Claude has an authorized terminal in the assigned checkout, use [Codex noni
 
 Require exit zero and the exact final marker. This explicit model worked on the audit machine. Recheck availability elsewhere. For an actual assignment Claude prepares only the reviewed task text in a private file outside the repository and sets CHARM_TASK_FILE to its path. Verify the working directory and read the file before dispatch.
 
+For assignments use `tools/agents/dispatch.ps1` (see [Team routine](#team-routine)), which runs the equivalent of:
+
 ```powershell
-$task = Get-Content -LiteralPath $env:CHARM_TASK_FILE -Raw -ErrorAction Stop
-if ([string]::IsNullOrWhiteSpace($task)) { throw 'Empty assignment' }
-$task | codex exec --ephemeral --sandbox read-only -m gpt-6.2-sol -
-if ($LASTEXITCODE -ne 0) { throw 'Dispatch failed. Check status before retrying.' }
+$task | codex exec --ephemeral --sandbox workspace-write -c 'approval_policy="never"' -m gpt-6.2-sol -C <worktree> -o <report> -
 ```
 
-Use workspace-write in place of read-only only for authorized implementation in the isolated checkout. Preserve sandbox and approval restrictions. Keep output private, inspect status and diff even on failure, and collect the report before closing the session. Never pass secrets, private transcripts or unrelated assets. A successful exit does not accept work.
+`approval_policy="never"` is required: `codex exec` cannot answer approval prompts, and with the default `on-request` policy every file edit and build is silently declined (observed on CX-03, 14 December 2026). Use workspace-write in place of read-only only for authorized implementation in the isolated checkout. Preserve sandbox and approval restrictions. Keep output private, inspect status and diff even on failure, and collect the report before closing the session. Never pass secrets, private transcripts or unrelated assets. A successful exit does not accept work.
 
 Codex CLI 0.175.0 answered the marker from PowerShell. Claude Desktop was installed, but no Claude CLI was found on PATH. Claude-originated invocation and write dispatch remain unverified. [Claude MCP](https://code.claude.com/docs/en/mcp) is a client integration option. The [former Codex MCP server](https://developers.openai.com/codex/guides/agents-sdk/) was removed. No SDK service, remote agent connection or persistent daemon was configured. The experimental app-server would require separate lifecycle, authentication and permission review. Charm's own MCP is for reviewed CAD edits only.
+
+## Team routine
+
+Adopted 14 December 2026 at the owner's request. Claude leads; two Codex agents implement and review. The owner keeps final authority.
+
+### Roles and communication
+
+- **Hub and spoke.** Every assignment, revision and result passes through Claude. Codex agents never message each other, share a branch or edit the queue. Claude relays anything one needs from the other.
+- **Single writer for coordination.** Only Claude edits `docs/management/TASK_QUEUE.md`. Each entry records task ID, Codex account, worktree, branch, dev port, shared resources and reserved paths.
+- **Escalation.** Claude escalates architecture, manufacturing-standard, release, distribution and destructive decisions to the owner with options and a recommendation.
+
+### Isolation
+
+| Resource | Rule |
+|---|---|
+| Worktree and branch | One task, one linked worktree (`git worktree add`), one branch. Never the main checkout. |
+| Codex account | One running task per account. Account 1 uses the default `~\.codex`; account 2 uses `CODEX_HOME=~\.codex-account2`. Separate logins, never shared tokens. |
+| Reserved paths | Tasks whose reserved paths overlap never run at the same time. The later one waits, as CX-04 waits for CX-01. |
+| Git | Codex cannot write `.git` (shared by all worktrees). Claude prepares merges before dispatch, reviews the diff and commits it with the task ID. Only Claude pushes and opens PRs. |
+| Dev server | Each worktree uses its own port through `CHARM_DEV_PORT` (5173, 5273, 5373 …). A listener on that port must belong to the same worktree, or browser tests silently exercise another checkout. |
+| Production preview, 127.0.0.1:4173 | Fixed by the MCP bridge security check. One task at a time, locked as `-Uses preview`. |
+| Bambu Studio CLI | One task at a time, owner's machine only, locked as `-Uses bambu`. No printing. |
+| GitHub CI | Runs only on Claude's pushes, so runs never overlap. |
+
+### Dispatch
+
+1. Claude writes the assignment from the template below in a private file outside the repository. It names the task ID, base SHA, branch and reserved paths. No secrets, private transcripts or unrelated assets.
+2. Claude creates the worktree, installs dependencies (`npm ci`) and, if the task resolves a merge, starts the merge.
+3. Claude runs `tools/agents/dispatch.ps1`. It refuses when the worktree is the main checkout, on the wrong branch or unexpectedly dirty; when the task file is inside the repository, empty, missing the task ID or matches a secret pattern; when the account is not logged in; when another running dispatch holds the same worktree, account, port or shared resource; or when a foreign process holds the port. It appends an environment contract (port, locks, no Git writes, no push, no printing) to the task, runs Codex with `approval_policy="never"`, and keeps the log and final report in `~\.charm-agents\logs`. Add `-DryRun` to check without starting Codex.
+
+```powershell
+.\tools\agents\dispatch.ps1 -TaskId CX-03 -TaskFile <private task file> -Worktree C:\Projects\Charm-Studio-cx03 `
+    -Branch codex/project-recovery -Account 2 -DevPort 5273
+```
+
+### Review and integration
+
+- A successful exit is not acceptance. Claude reads the report, reviews the actual diff and reruns typecheck, lint, unit, browser and relevant geometry checks before committing.
+- Revisions return to the same agent under the same ID and branch.
+- **Cross-review.** Claude's own significant changes, including process changes such as this routine, get a read-only review (`-Mode review`) from a Codex agent that did not write them, labelled as such in the PR. Codex work is reviewed by Claude.
+- Nothing reaches main without passing checks and CI. No printing, standard changes or merges to main under a CX ID unless the owner says so.
 
 ## Repository fallback
 

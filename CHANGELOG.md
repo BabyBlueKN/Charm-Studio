@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Agent team routine
+
+Claude leads two Codex agents on separate accounts. Added `tools/agents/dispatch.ps1`, which checks the worktree, branch, task file, account, locks and ports before running Codex with `approval_policy="never"`, and documented the team routine (roles, isolation, dispatch, cross-review) in the collaboration protocol and the queue's dispatch board. Per-worktree dev ports follow as CX-05 after CX-01. No application or manufacturing changes.
+
 ## 2026-12-14 — LEAD-01 leadership handover
 
 Document the owner → Claude → Codex workflow, preserve existing technical authorities, and index the current implementation, branch conflicts, release holds and review procedure. Claude acknowledgement pending. No application or manufacturing changes.

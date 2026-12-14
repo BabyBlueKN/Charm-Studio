@@ -38,6 +38,25 @@ At audit the original PR #15 checkout had untracked local Claude files and Edge 
 
 Base for every assignment: main `7cb53b3`. Reviewer: Claude. Codex confirms the ID, baseline and reserved paths in its first commit or report, works in a separate clean worktree with one branch per ID, and returns the completion report template above under the same ID. Work in priority order; CX-02 and CX-03 may run in parallel with CX-01 because their paths do not overlap. LEAD-01 acknowledgement is still pending and does not block these tasks. **No printing, merging to main, or standard changes under any of these IDs.**
 
+### Dispatch board • updated by Claude only
+
+Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
+
+| ID | Status | Account | Worktree | Branch | Dev port | Shared locks |
+|---|---|---|---|---|---|---|
+| CX-01 | In progress (first run 14 Dec) | 1 | `C:\Projects\Charm-Studio-cx01` | `codex/cx-01-import-ci` | 15174 (temporary, see review) | — |
+| CX-03 | Ready to re-dispatch: first run had every write declined (`approval_policy` unset); no changes made | 2 | `C:\Projects\Charm-Studio-cx03` | `codex/project-recovery` | 5273 | — |
+| CX-02 | Ready, after CX-03 frees account 2 | 2 | to create | `codex/cx-02-v7-coupon-slice` | — | bambu |
+| CX-04 | Waiting for CX-01 | — | to create | existing PR #13 branch | — | — |
+| CX-05 | Waiting for CX-01 | — | — | see below | — | — |
+
+### CX-05 • P1 • Waiting for CX-01 • per-worktree dev ports for the team routine
+
+- Objective — let two agents run browser tests at once without one exercising the other's code. Reserved paths `apps/web/playwright.config.ts`, `apps/web/vite.config.ts`, `apps/web/playwright.preview.config.ts` (CX-01 holds them until it lands).
+- Scope — read `CHARM_DEV_PORT` (default 5173) for the Vite dev server and Playwright `baseURL`/`webServer`; keep `strictPort`; keep the preview fixed at 127.0.0.1:4173 with `reuseExistingServer: false`, because the MCP bridge and assistant tests depend on it. Replace any hard-coded port CX-01 introduces. Document in README.
+- Acceptance — two worktrees run `npm run test:e2e` at the same time on 5173 and 5273, each against its own code (verified by a marker in the served source); the default workflow is unchanged.
+- Owner — Claude implements as part of the routine; a Codex agent cross-reviews read-only.
+
 ### CX-01 • P0 • Ready • restore green CI on main
 
 - Requirement — AGENTS.md rule 13 (checks pass before merge); [CI run 49214816706](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49214816706).
