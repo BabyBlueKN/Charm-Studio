@@ -3,8 +3,8 @@
  * the UI shows. Geometry comes from @charm-studio/contours (2D/3D face construction) and is turned into
  * OCCT solids here.
  */
-import { twistLockParts } from './twistLockParts';
-import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
+import { cutTwistLock } from './twistLockParts';
+import { makeCompound, type Shape3D } from 'replicad';
 import { isTwistLock, twistLock, twistLockSpec, charm, type TwistLockRevision } from '@charm-studio/defaults';
 import { balancePoint, placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
@@ -142,8 +142,10 @@ function constructStamp(n: StampNode, contactOnly: boolean): NodeBuild {
     const [x,y] = pose.center;
     Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: t.opening, minRemainingMm: remaining });
     if (contactOnly) return { faces: r.solids.flatMap(s => s.faces), issues: r.issues, info };
-    const tool = (deserializeShape(twistLockParts(t.revision).tool) as Shape3D).rotate(pose.angleDeg).translate([x,y,0]);
-    return { shape: solidOf(r.solids).cut(tool), issues: r.issues, info };
+    const blank = solidOf(r.solids);
+    try {
+      return { shape: cutTwistLock(blank,t.revision,pose.center,pose.angleDeg), issues: r.issues, info };
+    } finally { blank.delete(); }
   }
   return { makeShape: () => solidOf(r.solids), faces: r.solids.flatMap((x) => x.faces), issues: r.issues, info };
 }
