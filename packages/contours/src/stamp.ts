@@ -172,7 +172,7 @@ function mountFitsAtBalance(detail: Region[], backing: Region[], mode: StampPara
 }
 
 /** Round pad holding the recess or mount plus margin at a centre (rounded so it prints without sharp corners). */
-function recessPad(room: RecessSpec, center: Vec2): Region[] {
+export function recessPad(room: RecessSpec, center: Vec2): Region[] {
   const sq = room.circular
     ? circleRing(center, (room.widthMm / 2 + room.marginMm) / Math.cos(Math.PI / 128), 128)
     : recessRing({ center, angleDeg: 0 }, room.widthMm + 2 * room.marginMm, room.lengthMm + 2 * room.marginMm);

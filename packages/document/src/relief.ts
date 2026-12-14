@@ -76,6 +76,8 @@ export interface ReliefRequest extends ReliefRevision {
   pressMm: number;
   /** Preview only. Inspect positive local angle changes, never authorize export. */
   reviewLocalDraft?: boolean;
+  /** Opt in to a balanced backing and matching cutter. No rear cut in this preview. */
+  reviewMount?: 'V6.1';
   backingMm?: number;
   sheetThicknessMm?: number;
   cutter?: { mode: 'regenerate' } | { mode: 'locked'; bore: [number,number][] };
@@ -98,6 +100,7 @@ export interface ReliefPreview extends ReliefReply {
   otherRootGapMm?: number;
   /** CAD backing perimeter in the working-face frame. */
   backing?: [number,number][];
+  mountReview?: { center: [number,number]; grew: boolean; angleDeg: 0 };
   /** Local display triangles map to contacts by index. 0xffffffff denotes backing. */
   mesh?: { positions: Float32Array; indices: Uint32Array; faceGeometry: Uint32Array };
   contacts: { entityId: string; geometryId: string; penetrationMm: number; transfer?: {

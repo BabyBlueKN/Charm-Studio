@@ -1,5 +1,9 @@
 # Changelog
 
+## Matched relief review
+
+An optional V6.1 mount check uses the mirrored pressing balance point, grows the backing if needed and rechecks the cutter. The preview leaves the rear face uncut. The V6.1 manufacturing cut preserves distinct faces because merging adjacent planes invalidated the composed jumpsuit.
+
 ## Local draft and review performance
 
 Use the positive corner diagonal within nominal draft and stop on unresolved raised over-draft. Bound the gap search spatially, skip redundant outer drafts and reuse the planar cutter faces for display after OCCT validation.

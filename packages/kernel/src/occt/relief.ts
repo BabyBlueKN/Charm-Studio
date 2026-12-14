@@ -1,7 +1,7 @@
 import { getOC, measureShapeVolumeProperties } from 'replicad';
-import { charm, reliefTargets, stampDefaults } from '@charm-studio/defaults';
-import { defaultCutterSettings, validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
-import { pointInRing, ringArea, type Region, difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
+import { twistLock, charm, reliefTargets, stampDefaults } from '@charm-studio/defaults';
+import { defaultStampSettings, defaultCutterSettings, validateRelief, type ReliefContour, type ReliefPreview, type ReliefRequest } from '@charm-studio/document';
+import { balancePoint, recessFits, recessPad, union, pointInRing, ringArea, type Region, difference, silhouetteCutter, draftProfile, draftRegion, intersection, mapRegions, offset, validateRegions, type PolyFace, type P3, type Ring } from '@charm-studio/contours';
 import { polyMesh } from './meshFaces';
 import { minimumRootGap } from './minimumRootGap';
 import { wallDraft } from './wallDraft';
@@ -35,6 +35,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
   if (tallest > 0 && pressMm === tallest) return fail('Travel reaches backing contact.');
   try {
     const roots: Region[] = [];
+    const crowns: Region[] = [];
     const draftReview: NonNullable<ReliefPreview['draftReview']> = [];
     const runs: NonNullable<ReliefPreview['draftRuns']> = [];
     const pendingRuns: { own: number; input: Parameters<typeof draftRuns>[0] }[] = [];
@@ -127,6 +128,7 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
         return fail(`Root clearance or transfer volume conflict. Features ${conflict+1} and ${roots.length+1} need ${reliefTargets.rootGapMm} mm clearance (${overlaps ? 'overlapping volumes' : 'measured gap ' + gap?.toFixed(4) + ' mm'}).`, e.id);
       }
       roots.push(reserved);
+      if (req.reviewMount) crowns.push(d.top);
       const Z = (z: number) => B + (pocket ? -z : z);
       for (const wall of d.walls) faces.push({ outer: wall.map(([x,y,z]) => [x,y,Z(z)] as P3), holes: [] });
       faces.push({ outer: at(d.top.outer,Z(t.heightMm)), holes: d.top.holes.map(h => at(h,Z(t.heightMm))) });
@@ -176,7 +178,28 @@ export function reliefPreview(req: ReliefRequest): ReliefPreview {
     for (const f of floors) faces.push(top(f.ring.slice().reverse(), f.children));
     const pads = offset(exterior.map(outer => ({ outer, holes: [] })), stampDefaults.backingEdgeClearanceMm);
     if (pads.length !== 1) return fail('Disconnected backing. Review spacing or add a silhouette.');
-    const rim = pads[0]!.outer;
+    let rim = pads[0]!.outer;
+    if (req.reviewMount !== undefined) {
+      if (req.reviewMount !== twistLock.revision || features.some(({t}) => t.mode === 'recessed'))
+        return fail('Mount review requires raised V6.1 artwork.', undefined, 'unsupported');
+      const settings = defaultStampSettings('deboss', twistLock.revision);
+      if (B - twistLock.depth < settings.minRemainingMm) return fail('Insufficient web above the handle seat.');
+      const seat = { circular:true, widthMm:twistLock.diameter, lengthMm:twistLock.diameter,
+        depthMm:twistLock.depth, marginMm:settings.recess.marginMm };
+      // The terminal faces are already in mirrored CAD coordinates.
+      const backing = [{outer:rim,holes:[]}];
+      const center = balancePoint(crowns,backing,{mirror:false,mode:'deboss'});
+      if (!center) return fail('No pressing balance point.');
+      const pose = {center, angleDeg:0 as const};
+      const grew = !recessFits(backing,pose,seat);
+      if (grew) {
+        const grown = union(backing,recessPad(seat,center));
+        if (grown.length !== 1 || !recessFits(grown,pose,seat))
+          return fail('Review the backing at the pressing balance point.');
+        rim = grown[0]!.outer;
+      }
+      reply.mountReview = {...pose,grew};
+    }
     faces.push({ outer: at(rim,0).reverse(), holes: [] },
       top(rim,exterior));
     rim.forEach(([x,y],i) => {
