@@ -130,3 +130,7 @@ PR 9 — prepareTrace estimates finished size in the imaging worker. Apply requi
 The shared contour sweep limits apply to relief review. R11 filters by a conservative horizontal reach before the exact moving-point test. R12 limits near-reversal motion and reports changed facet angles. R13 returns the original width and midpoint for the first classified closing gap. The sharp-notch coupon is refused by strict mode. A review solid does not authorize export. The conventional fitted backing now reserves the V6 seat envelope without cutting a second recess. That envelope participates in backing cache keys and cutter sizing.
 
 The label bridge checks expiry on access and consumes authorization before delivery. Test production preview with simulated providers and the local stdio transport. The MCP adapter counts 128 KiB of input bytes before decoding. The approved settings and migrations remain in the versioned profile and document modules.
+
+## Multilevel integration · 13 December 2026
+
+PR 11 (71de034) → d38d92f profile 3, schema 16 editable text f182409, measured draft checks 73e9f80 and 7b5302d, balance-point backing review c314340, V6.1 unsimplified seat 850c31b, repeat-travel proof reuse 901bfd6. See [handoff](RELIEF_HANDOFF.md) and [contact proof](review/multilevel/composed-review.svg). The 1° threshold remains provisional. Catalog mismatch and missing mixed-nozzle rules block P1. No job approval, qualified slices or physical tests.

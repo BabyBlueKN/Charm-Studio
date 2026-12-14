@@ -1001,3 +1001,11 @@ The largest reported changed facets reached 5.122° and 5.289°. Do not infer no
 ### Perspective picker CI follow-up
 
 GitHub run 49172770887 failed only the four-corner test (0.064782 normalized error, tolerance 0.03). Reserve the image aspect ratio before the first paint, keep drag identity across renders and use pointer release coordinates. The test scrolls the picker into view and checks each handle before checking the corrected raster with the original tolerance. Edge passed five consecutive targeted runs, then 10/10 with both owner benchmarks, relief and text. Typecheck, lint and all 564 units passed again. Check the new GitHub run for Linux Chromium evidence.
+
+## Multilevel engine · PR 11 and update 12 · 13 December 2026
+
+Windows / Node 26.15.0 / system Edge. Typecheck and lint passed. Vitest 579/579 in 63 files (140.00 s). Development Edge on PW_PORT=5231 with two workers passed 57, skipped 12 (8 assistant, 2 labels and 2 opt-in performance) in 5.4 min on 901bfd6. Earlier development runs during edits had 6 then 2 failures, including Vite navigation and an import timeout. All passed on the clean rerun. Production build and preview on 850c31b passed 11/11 in 6.9 min including assistant and labels, before the travel-only cache. Raw trace tests with PROFILE_TRAVEL=1 passed 2/2. The strict composed check passed separately in 28.23 s. CAD proof committed in 8effdb3.
+
+npm run validate on the revised seat cut passed 85 geometry fixtures including V6.0 and V6.1. Overall exit 1 at the catalog check, 18 passed and 28 failed. Native validation downstream of that check did not run. This is engineering evidence only. No manufacturing or main release.
+
+See [RELIEF_HANDOFF](RELIEF_HANDOFF.md) for measurements, benchmark inputs, the pending R9 trial and release holds.

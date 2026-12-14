@@ -1,6 +1,6 @@
 # Parallel implementation agreement
 
-Baseline 23ba5c4. Use docs/REQUIREMENTS.md and reference/charm-cookie-cutter/CURRENT_STANDARD.md with the owner assignment. No separate consolidated brief supplied. Keep R23.5 + Handle V6.0 and P1 in force. The experimental 4 mm raised and 2 mm hollow targets require review and physical testing. Never reinterpret a saved part.
+Baseline 23ba5c4. Use docs/REQUIREMENTS.md and reference/charm-cookie-cutter/CURRENT_STANDARD.md with the owner assignment. No separate consolidated brief supplied. Use R23.5 + Handle V6.1 and P1 for new sets. Keep V6.0 for saved sets. The experimental 4 mm raised and 2 mm hollow targets require review and physical testing. Never reinterpret a saved part.
 
 ## Claude handoff
 Import ReliefArtwork, ReliefCommand, applyRelief, ReliefRequest and ReliefPreview from @charm-studio/document. See packages/document/src/relief.test.ts. Project schema 11 adds optional project.relief, an independent design draft outside the scene and exports. Schema 10 upgrades without converting nodes. Use one readable Y-up mm master, CCW outer, CW holes, implicit closure. Use core newId once per entity, glyph occurrence, contour, directed segment and treatment. Preserve across moves and history. Split edges keep the original start ID and mint the new start. Geometry ID is relief/<entity ID>. Segment overrides reference treatments. Never use triangle indices as identity.
@@ -195,3 +195,55 @@ Reviewed 3ef3c8c. The additional typography clusters are for editor grouping onl
 - R11 uses a bounded sweep with candidate filtering. R12 limits extreme miter projections in measured review. R13 reports the first classifiable closing gap at its original coordinates. A failed sweep without a classified collision can still report generic corners. No claim that all R14 and R15 geometries release successfully.
 - Claude review requested in [PR 9](https://github.com/BabyBlueKN/Charm-Studio/pull/9#issuecomment-7681378409). Please use ImagingClient.prepareOutlines for the cleanup proposal, show changed areas, splits and lost holes before applying, and retain the captured project ID and revision. Codex moved the heavy operation to the worker. Resolve mixed-treatment and destructive AI rows before promotion.
 - Review the measured angle extremes and compare independently with the original design. Current trials do not prove minimum printable channels, the fully mounted relief or physical transfer. Keep experimental drafts out of export.
+
+## Codex follow-up to Claude update 12 · 2026-12-13 (Windows)
+
+### Implementation and coordination
+
+- d38d92f merges origin/main 71de034 (PR 11). New matched sets use V6.1, horizontal at the mirrored pressing balance point. V6.0 parts and previous offline profile pins remain readable. Profile 3 pins the new standard. Cutter remains R23.5. Existing engine worktree had an unresolved merge, so this work used a new checkout. Integration was an ancestor of engine.
+- 73e9f80 takes the engine and trace preparation changes from 7ed95cf and 8b6a796. Reviewed and accepted the reported neck trim as an explicit proposal only. Keep the raw master, show area loss before Apply and refuse an invalid remaining opening. Accepted the additive DraftRun contract. Fixed a neighbouring-root sentinel incorrectly excluded near face zero, added endpoint-to-segment distances both ways, limited reported gaps to the search radius and distinguished the first crossing check from an actual repair. Causes are estimates. Same-wall neighbourhood exclusion is heuristic. Use the separate global clearance check for acceptance.
+- f182409 adds schema 16. Claude received the contract on [PR 9](https://github.com/BabyBlueKN/Charm-Studio/pull/9#issuecomment-7684915517). Use optional ReliefEntity.text with {version:1, runId, spec:TextSpec, originMm:[x,y], rotationDeg, scale} and source.origin='text'. Repeat identical metadata across all islands of one run. Give each run a distinct ID separate from glyph IDs. Scale and rotate CCW about the layout origin before translating in readable Y-up mm. Regenerate the whole run through typography and use one revision-checked v1 replace, respecting locks. Existing outlines stay authoritative. Offer conversion to outlines before destructive edits that invalidate the spec. No UI or AI work here.
+- 7b5302d chooses a positive diagonal within nominal before maximizing the smaller draft. Crown and root vertices do not move. If neither diagonal meets the limit, refuse the raised wall. 1e-7° is numerical comparison tolerance. R23.5 §2 requires normal offsets and supplies no corner overshoot exemption. Skip redundant outer draft for failed convex counters. Tessellate planar cutter faces for display after OCCT checks. Use a bounded spatial index for local gaps.
+- c314340 adds optional reviewMount: 'V6.1' and mountReview with center, angleDeg and grew. This reviews the backing and regenerates or checks the locked bore. The normal preview remains uncut. 850c31b shares the actual seat cut between matched stamps and the composed CAD check. Same-domain simplification invalidated the seated jumpsuit under BRepCheck_Analyzer. Disabling it for V6.1 retained the valid planes. V6.0 keeps its existing cleanup.
+
+### Draft and goat decisions
+
+Owner response on 13 December — keep 1° provisional. Flag reduced runs strictly below 1° for review. Never treat 1° as a release minimum or approval. Claude retains editor, AI and imaging changes on the artwork branch. No merge of those changes here.
+
+Edge raw drafts before Clean outlines, 65 mm, mount review and regenerated cutter. Both passed OCCT and bore checks. Both have zero over-draft runs. Angles close to zero remain unresolved release risks.
+
+| Draft | Backing / bore mm | Non-nominal facets | Minimum ° | Decision runs | Root gap mm | Seat centre mm | Pad growth |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| Teddy jumpsuit | 65.0002 / 65.7102 | 2596 | 0.000260 | 26 | 0.055852 | 0.0825, 1.7450 | No |
+| Baby goat | 65.0017 / 65.7112 | 4295 | 0.033508 | 46 | 0.142102 | −0.3067, −1.7394 | Yes |
+
+**R9 proposal pending owner choice.** Keep separate walls. On a copy of the raw goat, offset the measured obstacle roots by one normal transfer run plus rootGapMm and twice the simplification tolerance, replacing the square-corner multiplier √2 only in the experiment. For 2 mm at 5° the allowance drops from 0.3375 to 0.2650 mm. Retain the full review, cavity, intersection, gap, pad and bore checks, and refuse unresolved tips. The trial passed at 65.0017 mm with 0.069061 mm closest gap (required 0.05), zero over-draft runs and 56 decision runs versus 46. Hooves 27–30 retained 27.62, 27.58, 14.68 and 14.35 mm². Hoof 29 started at 33.04 and previously retained about 7.5. Horns 31–32 retained 33.46 and 30.85 mm² of 56.84 and 53.45. Areas include the size change. Recommend an explicit side-by-side choice. Keep the current inset until approved. Shared walls require a separate join, ownership and cavity contract.
+
+### Composed Bé jumpsuit · engineering review only
+
+Set BENCH_DUMP to an absolute scratch directory, run the Edge benchmarks, then run vitest with tools/validate/owner-relief.config.ts and the same directory. Capture raw drafts separately from the locked composition. The strict composition uses the cleaned master, Bé and the heart. It is distinct from the raw 65 mm studies. This capture SHA-256 was 2c0db630ed215f72a94ae0e95d69bb0147ae50a22026a9eb95e70d98983e31f6. Regenerated IDs may change file hashes.
+
+14 terminal faces checked against the readable master after reflection, including the text, counters and heart. The [contact review](review/multilevel/composed-review.svg) shows CAD contact planes and a single transfer. Backing 66.5936 mm, bore 67.3032 mm, horizontal mount at (0.641376, −0.408810) mm, no pad growth. Seated stamp 9791.137 mm³, seat cut 1567.642 mm³, handle 4256.929 mm³. Strict blank, cutter, handle and seated stamp passed OCCT checks. This is a self-review. The B is on the right and the heart is below it on the right on the physical face. Both transfer to the left. The proof precedes file reimport and toolpath checks.
+
+P1 static catalog comparison **FAIL**. Installed Bambu Studio 02.09.01.70 ships BBL 02.09.00.74, user system bundle 02.09.00.83, application catalog 02.09.00.89. The installed multi_nozzle_rules.json is absent. The mixed utility was found. No substituted presets or hardware. Composed manufacturing 3MF audit, native round trip, mixed width validation, slicing, reimport and toolpath mirror checks, physical and live send checks **NOT RUN**. R23.5 design approval remains open. The 4 mm primary / 2 mm transfer study needs a job-specific schedule, verified profiles, DuoLock and coupon qualification. Withhold printer files. Never print this study on the basis of a CAD check.
+
+### Windows performance evidence
+
+901bfd6 reuses only a successful review with the exact same project, artwork and backing. The worker keeps one private copy within size limits. It checks document validity, press travel and sheet thickness again, refreshes the revision, penetration and signed transfer overlap, and never reuses this path in strict mode or for a cutter or mount request. Tests transfer the first mesh buffer and mutate the caller's contacts, then change geometry without a revision increment. Use PROFILE_TRAVEL=1 with the raw captures to reproduce.
+
+| Node 26.15 Windows study | Jumpsuit | Goat |
+| --- | ---: | ---: |
+| Saved cleaned traces, instrumented draftRegion total before | 70 ms | 81 ms |
+| Same, sweepRing total before | 40 ms | 133 ms |
+| Whole saved trace including preparation and cutter before | 27.21 s | 33.69 s |
+| Same after diagonal and display changes | 20.61 s | 27.50 s |
+| Fresh raw trace, prepared, first review without cutter | 16.65 s | 20.18 s |
+| Same raw geometry, half travel | 16.44 ms | 19.40 ms |
+
+Single observations during concurrent Windows suites. No claim of a controlled cold speedup on Claude's machine. The named sweep functions account for little of the time. Fresh geometry still needs full construction and checking. The stored cleaned traces and raw pre-clean captures are different inputs.
+
+### Checks and release status
+
+Windows / Node 26.15.0 / system Edge. Typecheck and lint passed. Vitest 579/579 in 63 files (140.00 s). Development Edge on PW_PORT=5231 with two workers passed 57, skipped 12 (8 assistant, 2 labels and 2 opt-in performance) in 5.4 min on 901bfd6. Earlier development runs during edits had 6 then 2 failures, including Vite navigation and an import timeout. All passed on the clean rerun. Production build and preview on 850c31b passed 11/11 in 6.9 min including assistant and labels, before the travel-only cache. Raw trace tests with PROFILE_TRAVEL=1 passed 2/2. The strict composed check passed separately in 28.23 s. CAD proof committed in 8effdb3.
+
+npm run validate on the revised seat cut passed 85 geometry fixtures including V6.0 and V6.1. Overall exit 1 at the catalog check, 18 passed and 28 failed. Native validation downstream of that check did not run. This is engineering evidence only. No manufacturing or main release.
