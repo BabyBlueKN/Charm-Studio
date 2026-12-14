@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-14 — Editable centrelines for traced artwork (CX-09)
+
+The contours package can recover round strokes from thin filled artwork, split them at junctions and keep broad areas as regions. It checks the widened result before accepting conversion. Spatial indexing speeds up complex drawings, and small patches of original artwork preserve difficult joins while keeping nearby seams editable. Editor integration is pending.
 ## 2026-12-14 — Preserve nested holes during automatic thickening (CX-10)
 
 Fixed a pocket detection error that filled the jumpsuit body and its enclosed details, blocking cookie set import. Thickening now distinguishes a large inner hole from the surrounding hole even when their areas overlap by more than half.
