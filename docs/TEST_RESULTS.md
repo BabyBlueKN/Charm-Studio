@@ -1,5 +1,14 @@
 # Test results
 
+## 2026-12-14 — LEAD-01 handover baseline
+
+Codex self-check in a clean Windows worktree of main 7cb53b3, Node 26.15.0. Documentation changes only. No independent acceptance yet.
+
+- npm ci --prefer-offline --no-audit, npm run typecheck, npm run lint, npm test and npm run build passed. Vitest 474/474 across 46 files in 102.50 s. Vite build 1.78 s. npm warned about esbuild install script coverage.
+- From apps/web, npm exec -- playwright test -c playwright.preview.config.ts --trace off passed 3/3 in Edge (mock assistant and smoke). npm exec -- playwright test e2e/import.spec.ts --trace off passed 4/4 in Edge. [Main CI](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49214816706) failed waiting for import-summary in the PNG area edit test. Root cause unresolved.
+- Codex CLI 0.175.0 ephemeral read-only probe failed with the configured model, then returned CHARM-PROBE-OK and exit 0 using gpt-6.2-sol per invocation. No persistent settings changed. See [protocol](development/AGENT_COLLABORATION.md).
+- Full local browser matrix, npm run validate, live provider CAD requests, Claude-originated dispatch, native P1 checks, physical trials and new performance benchmarks were not run for this documentation change.
+
 ## 2026-12-14 · V7 coupon files and recess solid fix
 
 - The V7 recess cut a compound of unfused ramp and stop blocks. That left an internal face where each ramp met its stop, which became non-manifold edges in CadQuery STL exports. The blocks are now fused before the cut. Recompiled `v7Parts.json`: volumes unchanged and the CAD audit passes. Twist-lock and text tests: 22 of 22. Export validation: 47 passed, 0 failed, and the v7 stamp and handle are watertight.
@@ -7,7 +16,6 @@
 - Interference with the handle at the locks: 0.010 / 0.040 / 0.109 mm³ for the loose / nominal / tight receivers, all on the ribs. Zero interference at entry and at 30° except 0.002 mm³ on the tight receiver.
 - PrusaSlicer stand-in (not a release slice): receiver about 11 min, handle about 18 min, no supports.
 - **Not verified:** no Bambu Studio slice, nothing printed.
-
 
 ## 2026-12-14 · V7 WedgeLock handle
 
@@ -28,7 +36,6 @@
 **CAD.** The [V7 audit](research/v7/wedge-audit.json) passed: recess Ø15.00 × 2.50, web 1.50, zero interference at entry and 30°, lock interference only on the ribs, lug and rib faces on layer boundaries, clamp rising with angle.
 
 **Not verified.** No Bambu Studio slice, no print, no physical fit, torque, pull-off, wear or creep. The PrusaSlicer stand-in timing (handle 18 min vs 48 min for V6.1) is indicative only.
-
 
 ## 2026-12-14 · V6.1 handle placement (balance point, horizontal lock)
 
@@ -125,6 +132,14 @@ Owner request: exclude or include areas of a PNG after outline detection. Self-r
 | typecheck, lint, build | clean | pass |
 | Playwright: import, cookie, smoke specs | 9 passed | pass |
 | Full Playwright suite, `npm run validate` | not run for this change (no export or solid code changed) | not run |
+
+## Project recovery #5 (2026-12-12)
+
+On dbf7077, Edge silently replaced a box and unsaved sphere with a saved box and disabled Undo. After adding another sphere and reloading, both objects returned with no unsaved indicator. New then cleared them without confirmation and retained the previous autosave time.
+
+After the patch, all 28 Edge tests across app, advanced and hardening passed in 2.6 minutes. The new Open test verified cancellation, Undo, Redo and confirmed replacement (2.0 s). The new reload test verified the unsaved indicator, cancellation of New and timestamp reset after confirmation (4.9 s). Opening an empty file also cleared the old timestamp.
+
+Typecheck, lint and production build passed (Vite build 3.27 s). All 435 Vitest tests passed in 110.36 s. Self-review only. No independent slicer validation or full browser matrix run for this change. Restored snapshots are conservatively treated as unsaved because the file state is unknown.
 
 ## 1.1.7: second review fixes (2026-12-11)
 
@@ -929,6 +944,15 @@ Typecheck, lint, build and 457 Vitest checks passed in the shared checkout (Vite
 
 The crown benchmark built a valid OCCT solid in 4.80 s with volume 10906.955 mm³. An independent GEOS check initially found 0.016728 mm section error at Z13.75. Refining the new profile reduced that error to 0.002161 mm. All 12 STL sections passed at 0.01 mm tolerance, with 0.352967 mm minimum clearance and maximum section error 0.006716 mm. Self-review only. Native profile audit, round trip, slicing and physical qualification for this cutter were not run.
 
+## 2026-12-14 · Detail level (view overlays)
+
+Claude, self-review only, on branch `claude/detail-level` (base main `7cb53b3`). Typecheck, lint and build passed, and 483 Vitest checks passed (87 s). The 483 include the new `packages/render/src/detail.test.ts`, which covers level nesting, the default (Standard), custom mixes, bad stored data, dimension sizes, offsets, a zero-extent axis and gap limits. The full Edge e2e suite ran on its own port (5373, because another checkout's dev server held 5173): 48 passed and 4 skipped (perf specs and other opt-in tests), in 5.2 min. The new `e2e/detail.spec.ts` covers three things:
+- Levels and switches, exact `20 mm` labels on a default box, the gizmo detached at Model only, and the choice kept across a reload.
+- Labels following a width edit to 32.5 mm and following the selection, and hidden in photorealistic mode.
+- Hold V, which is ignored while typing in a text field.
+
+Screenshots were checked by eye at close and default zoom. Overlay rendering cost was not measured separately: the overlays add a few line segments and at most 7 HTML labels, and the perf specs were skipped. No independent review yet.
+
 ## 2026-12-14 · CX-01 artwork import worker lifecycle
 
 Windows build 26300, Intel Family 6 Model 141 with 16 logical processors, Node 26.15.0, npm 11.21.3, Playwright 1.65.2 and headless Edge 159.0.4402.55. Bundled Chromium failed before test execution with `browserType.launch: spawn UNKNOWN`. Verified the remote timeout at `import.spec.ts:38` on Ubuntu 26.04.1 in [run 49214816706](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49214816706/job/151402675592). The previous [run 49203509889](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49203509889/job/151366290551) passed the same case in 21.8 s.
@@ -941,6 +965,18 @@ Windows build 26300, Intel Family 6 Model 141 with 16 logical processors, Node 2
 - The build passed and all 3 production smoke tests passed. CI on the branch is pending.
 
 Independent review and rerun by Claude (lead), headless Edge on a dedicated dev server (port 5373, temporary untracked config): typecheck and lint passed; 474 Vitest tests in 46 files passed; `e2e/import.spec.ts --repeat-each=10` had 50 passed (area edits 10/10, replacement 10/10). The first full dev e2e run, made while two Codex tasks were running on the same machine, had 45 passed, 1 failed and 4 skipped; the failing test's name was not captured. A second full run had 46 passed, 0 failed and 4 skipped. The single failure is unexplained and is recorded as such. Branch CI is pending.
+
+## 2026-12-14 · CX-03 unsaved-work protection (PR #6)
+
+Windows PowerShell, Node 26.15.0, workspace baseline `5642853`. Implemented by Codex; independently reviewed and re-run by Claude (lead).
+
+- `npm run typecheck` passed.
+- `npm run lint` passed.
+- `npm test` passed, 478 tests across 47 files in 122.64 s. The targeted state and persistence run passed all 21 tests.
+- `npm run build` passed. Vite reported browser externalization warnings for the HarfBuzz and OCCT dependencies.
+- Claude's rerun in this worktree, on a dedicated dev server (port 5273, temporary untracked config, because the Playwright configuration does not yet read `CHARM_DEV_PORT`), headless Edge: typecheck and lint passed; 478 Vitest tests in 47 files passed; the full dev e2e suite had 47 passed, 4 configured skips, 0 failed; `e2e/app.spec.ts --repeat-each=3` had 51 passed, including the Open cancellation and crash recovery checks.
+
+With the original state logic, the new Save regression failed because the timestamp stayed visible after the file write. With the fix, the test verifies that Save clears the timestamp, a late autosave callback leaves it clear, and a subsequent edit can publish a fresh timestamp. The invalid Open test confirms that parsing failure leaves the dirty 37 mm box and its IndexedDB snapshot intact. The persistence suite saves, recovers, and adopts a schema-13 V7 matched set with custom stamp backing, cutter height, and cutter clearance using both Web Locks and the heartbeat fallback.
 
 ## 2026-12-14 · CX-02 · V7 coupon slicing
 

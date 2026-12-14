@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createProject, DocumentStore, type NodeId, type Project } from '@charm-studio/document';
 import { KernelClient, type KernelSnapshot, type KernelStatus, type MeshData, type NodeResult } from '@charm-studio/kernel/browser';
 import { ProjectStorage, type RecoveryInfo } from '@charm-studio/persistence';
-import type { GizmoMode, RenderMode, Viewport } from '@charm-studio/render';
+import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
 import { modelingDefaults } from '@charm-studio/defaults';
 
 export type Tool = 'select' | 'workplane' | 'placeOnFace' | 'measure';
@@ -58,6 +58,22 @@ export interface AppState {
   measure: MeasureState;
   /** Photorealistic render progress (samples so far of the total). */
   photoreal: { samples: number; total: number };
+  /** Detail level: which view overlays are drawn (a view preference, kept in this browser). */
+  detail: DetailFlags;
+  detailOpen: boolean;
+  /** V held down: show every overlay for a moment. */
+  detailPeek: boolean;
+}
+
+/** Browser storage key of the detail level (a view preference, not part of any project). */
+export const DETAIL_STORAGE_KEY = 'charm-studio:detail-level';
+
+function storedDetail(): DetailFlags {
+  try {
+    return parseDetail(globalThis.localStorage?.getItem(DETAIL_STORAGE_KEY));
+  } catch {
+    return parseDetail(null);
+  }
 }
 
 /** Tessellation the kernel uses for a render mode (photorealistic uses the fine one). */
@@ -101,6 +117,9 @@ export const useApp = create<AppState>(() => ({
   sketchDialog: null,
   measure: { a: null, b: null },
   photoreal: { samples: 0, total: 0 },
+  detail: storedDetail(),
+  detailOpen: false,
+  detailPeek: false,
 }));
 
 let toastSeq = 0;
@@ -114,17 +133,23 @@ let shownWorkplane: Project['settings']['workplane'] = docStore.project.settings
 
 /** Document revision last written to a project file (dirty = current revision differs). */
 let savedRevision = docStore.revision;
+let fileSaveGeneration = 0;
 export function markSaved(revision: number): void {
   savedRevision = revision;
-  useApp.setState({ dirty: docStore.revision !== savedRevision });
+  const dirty = docStore.revision !== savedRevision;
+  if (!dirty) fileSaveGeneration++;
+  useApp.setState(dirty ? { dirty } : { dirty, autosavedAt: null });
 }
 
 // ---- Wire document → React state, kernel and autosave.
 docStore.subscribe((project, kind) => {
   if (kind === 'load') savedRevision = docStore.revision;
+  const epoch = docStore.loadEpoch;
+  const saveGeneration = fileSaveGeneration;
   const sel = useApp.getState().selection.filter((id) => project.nodes[id]);
   useApp.setState({
     project,
+    ...(kind === 'load' ? { autosavedAt: null } : {}),
     selection: sel,
     canUndo: docStore.canUndo(),
     canRedo: docStore.canRedo(),
@@ -142,7 +167,12 @@ docStore.subscribe((project, kind) => {
   // (review 2026-12-11: New Project could otherwise save the old design after the switch).
   if (kind === 'load') storage.cancelAutosave();
   if (kind !== 'load' || project.rootIds.length > 0) {
-    storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => useApp.setState({ autosavedAt: at }));
+    storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => {
+      // A file save can supersede the status of a pending browser snapshot.
+      if (docStore.loadEpoch === epoch && fileSaveGeneration === saveGeneration) {
+        useApp.setState({ autosavedAt: at });
+      }
+    });
   }
 });
 

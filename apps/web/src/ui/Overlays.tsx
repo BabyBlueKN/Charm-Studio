@@ -30,6 +30,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ['D', 'Drop to build plate'],
   ['W', 'Workplane tool'],
   ['F / Home', 'Fit selection / fit all'],
+  ['Hold V', 'Show every view detail (dimensions, arrows, grid…) for a moment'],
   ['Ctrl+A', 'Select all'],
   ['Delete', 'Delete selection'],
   ['Esc', 'Clear selection / cancel tool'],

@@ -26,8 +26,8 @@ import {
 import type { PropertiesResult } from '@charm-studio/kernel/browser';
 import { faceXDir, primitiveLocalBounds, restOnFace, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
-import type { GizmoResult, RenderMode } from '@charm-studio/render';
-import { boundsOf, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
+import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
+import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -422,7 +422,7 @@ function releaseFileHandle(): void {
 let saveQueue: Promise<void> = Promise.resolve();
 
 export function newProject(): void {
-  if (useApp.getState().dirty && project().rootIds.length > 0 && !confirm('Discard unsaved changes and start a new project?')) return;
+  if (useApp.getState().dirty && !confirm('Discard unsaved changes and start a new project?')) return;
   releaseFileHandle();
   docStore.load(createProject());
   // The previous design's snapshot is not this tab's design any more: recovery must not reopen it.
@@ -477,10 +477,14 @@ async function saveNow(saveAs: boolean): Promise<void> {
 }
 
 export async function openProjectFile(file: File): Promise<void> {
+  const epoch = docStore.loadEpoch;
   try {
     // Refuse oversized files before reading them (the parser checks the exact limit).
     if (file.size > MAX_PROJECT_BYTES * 2) throw new Error(`Project files are limited to ${Math.round(MAX_PROJECT_BYTES / 2 ** 20)} MB; this one is ${(file.size / 2 ** 20).toFixed(0)} MB.`);
     const p = parseProject(await file.text());
+    // Validate first, then protect edits made while the file was being read.
+    if (docStore.loadEpoch !== epoch) return;
+    if (useApp.getState().dirty && !confirm('Discard unsaved changes and open the selected project?')) return;
     releaseFileHandle();
     docStore.load(p);
     // An empty project schedules no autosave, so the previous design's snapshot would stay this
@@ -543,6 +547,16 @@ export function renameProject(name: string): void {
   if (name.trim() && name.trim() !== project().name) run('Rename', () => commands.setProjectName(docStore, name));
 }
 
+/** Change which overlays the view draws and remember it in this browser. Not undoable: only the view changes. */
+export function setDetail(flags: DetailFlags): void {
+  useApp.setState({ detail: { ...flags } });
+  try {
+    localStorage.setItem(DETAIL_STORAGE_KEY, JSON.stringify(flags));
+  } catch {
+    // Storage full or blocked: the setting still applies for this session.
+  }
+}
+
 export function setRenderMode(mode: RenderMode): void {
   useApp.setState({ renderMode: mode });
   kernel.update(project(), tessellationFor(mode));
@@ -584,12 +598,16 @@ export async function recover(accept: boolean): Promise<void> {
     toast(`Could not move the recovered design into this tab${storage.error ? ` (${storage.error})` : ''}. It was opened, and the original snapshot was kept.`, 'warning', 8000);
   }
   releaseFileHandle();
-  docStore.load(r.project);
-  // A recovered session has never been written to a file.
-  markSaved(-1);
+  restoreSnapshot(r.project);
   await kernel.whenIdle();
   fitAll();
   toast('Recovered your previous session', 'success');
+}
+
+/** Browser snapshots have no verified link to a saved project file. */
+export function restoreSnapshot(snapshot: typeof docStore.project): void {
+  docStore.load(snapshot);
+  markSaved(-1);
 }
 
 /** True if the user changed the document since this page opened. */
