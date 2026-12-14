@@ -24,17 +24,20 @@ const feats = (p: Project): ObjectFeatures[] => p.rootIds.map((id) => featuresOf
 const zones = (f: ObjectFeatures) => f.regions.map((r) => [r.kind, r.cls, +r.minZ.toFixed(4), +r.maxZ.toFixed(4)]);
 
 describe('feature regions', () => {
-  it('keeps the upright V6 base dimensional and identifies the print hold', () => {
+  it('keeps the upright V7 and V6 bases dimensional and identifies the print hold', () => {
     const s = new DocumentStore(createProject());
     commands.addCookieSet(s, { name: 'V6', artwork: { detail: [rect(-5,-5,5,5)], silhouette: [rect(-20,-20,20,20)], source: null } });
     const [stamp,,handle] = feats(s.project);
     expect(zones(stamp!)[0]).toEqual(['handle-recess','dimensional',0,2.5]);
-    expect(zones(handle!)[0]).toEqual(['handle-base','dimensional',0,5.66]);
-    expect(handle!.note).toContain('V6.1');
+    expect(zones(handle!)[0]).toEqual(['handle-base','dimensional',0,2.22]);
+    expect(handle!.note).toContain('V7');
     expect(handle!.note).toContain('Geometry only');
     const old = new DocumentStore(createProject());
     commands.addCookieSet(old, { name: 'V6.0', standard: 'V6.0', artwork: { detail: [rect(-5,-5,5,5)], silhouette: [rect(-20,-20,20,20)], source: null } });
     expect(zones(feats(old.project)[2]!)[0]).toEqual(['handle-base','dimensional',0,5.98]);
+    const v61 = new DocumentStore(createProject());
+    commands.addCookieSet(v61, { name: 'V6.1', standard: 'V6.1', artwork: { detail: [rect(-5,-5,5,5)], silhouette: [rect(-20,-20,20,20)], source: null } });
+    expect(zones(feats(v61.project)[2]!)[0]).toEqual(['handle-base','dimensional',0,5.66]);
   });
   it('splits a debossing stamp at the recess, the transition and the detail, from its own settings', () => {
     const { s, ids } = cookieSet();

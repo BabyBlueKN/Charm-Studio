@@ -201,22 +201,34 @@ import cone from '../research/v6-cone.json';
 import click from '../research/v6-click.json';
 import click61 from '../research/v6.1-click.json';
 import grip from '../research/v6.json';
+import wedge from '../research/v7-wedge.json';
 const twistLockOf = <R extends string>(revision: R, c: { land: number; endGap: number }) => ({
-  revision, diameter: click.opening + 2 * c.land, opening: click.opening,
+  revision, name: 'TwistLock', diameter: click.opening + 2 * c.land, opening: click.opening,
   depth: cone.depth, base: click.plate + cone.depth - c.endGap,
   height: grip.height, hole: grip.hole, boss: click.bossD,
 } as const);
 /** V6.0 TwistLock: kept unchanged so saved V6.0 projects rebuild the same parts. */
 export const twistLock60 = twistLockOf('V6.0', click);
-/** Current TwistLock for new matched sets (V6.1: 0.54 mm floor gap on a layer boundary, retuned leaves and dimples). */
-export const twistLock = twistLockOf('V6.1', click61);
-export const twistLockRevisions = [twistLock60, twistLock] as const;
+/** V6.1 TwistLock: kept unchanged so saved V6.1 projects rebuild the same parts. */
+export const twistLock61 = twistLockOf('V6.1', click61);
+/**
+ * Current detachable handle mount for new matched sets: V7 WedgeLock. A Ø15 × 2.5 recess with two
+ * ramped tabs and a solid handle with two ribbed lugs; it tightens all the way to a 45° stop. (The
+ * `twistLock` names cover every detachable handle revision: all of them are pushed in and turned.)
+ */
+export const twistLock = {
+  revision: 'V7', name: 'WedgeLock', diameter: 2 * wedge.radius, opening: 2 * wedge.radius, depth: wedge.depth,
+  base: wedge.edge - wedge.lugBottom, height: wedge.grip.height, hole: wedge.grip.hole, boss: 0,
+} as const;
+export const twistLockRevisions = [twistLock60, twistLock61, twistLock] as const;
 export type TwistLockRevision = (typeof twistLockRevisions)[number]['revision'];
 export type TwistLockSpec = (typeof twistLockRevisions)[number];
 export const isTwistLock = (standard: unknown): standard is TwistLockRevision =>
   twistLockRevisions.some((t) => t.revision === standard);
 export const twistLockSpec = (standard: TwistLockRevision): TwistLockSpec =>
   twistLockRevisions.find((t) => t.revision === standard)!;
+/** Revisions whose mount sits on the pressing balance point at 0° (V6.1 handle placement rules, kept by V7). */
+export const isBalancedMount = (standard: unknown): boolean => standard === twistLock61.revision || standard === twistLock.revision;
 export type ManufacturingStandard = typeof charm.revision | 'legacy' | TwistLockRevision;
 export type CutterStandard = Exclude<ManufacturingStandard, TwistLockRevision> | typeof cutterRevision;
 

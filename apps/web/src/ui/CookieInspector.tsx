@@ -1,6 +1,6 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
 import { useState } from 'react';
-import { isTwistLock, twistLock, twistLockSpec, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
+import { isBalancedMount, isTwistLock, twistLockSpec, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
 import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } from '@charm-studio/document';
 import { cutterProfile } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
@@ -133,7 +133,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
           <>
             <NumberField label="Margin to edge" value={s.recess.marginMm} min={0} step={0.5} disabled={locked} onCommit={(v) => setRecess({ marginMm: v })} />
             {isTwistLock(s.standard) ? (
-              <p className="hint">{s.standard} TwistLock · Ø{twistLockSpec(s.standard).opening} × {twistLockSpec(s.standard).depth} mm recess · Ø{twistLockSpec(s.standard).boss} mm tapered boss. Geometry only. Hold printing for coupon fit testing.</p>
+              <p className="hint">{s.standard} {twistLockSpec(s.standard).name} · Ø{twistLockSpec(s.standard).opening} × {twistLockSpec(s.standard).depth} mm recess · {twistLockSpec(s.standard).boss ? `Ø${twistLockSpec(s.standard).boss} mm tapered boss` : 'two ramped tabs, no boss'}. Geometry only. Hold printing for coupon fit testing.</p>
             ) : <>
             <div className="xyz">
               <NumberField label="Width" value={s.recess.widthMm} min={1} step={0.1} disabled={locked} onCommit={(v) => setRecess({ widthMm: v })} />
@@ -152,7 +152,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
               </>
             )}
             </>}
-            {s.standard === twistLock.revision ? (
+            {isBalancedMount(s.standard) ? (
               <>
                 {info?.recessX !== undefined && (
                   <p className="readout" data-testid="recess-info">
@@ -281,9 +281,9 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
   if (isTwistLock(s.standard)) {
     const t = twistLockSpec(s.standard);
     return (
-    <Section title={`${t.revision} TwistLock`}>
+    <Section title={`${t.revision} ${t.name}`}>
       <p>Fixed Ø{t.diameter.toFixed(2)} mm base · {t.height} mm grip · Ø{t.hole} mm hole</p>
-      <p className="hint">Upright PETG. Insert diagonally and turn 45° to engage. Reverse to release. Geometry only. Hold printing for coupon fit testing.</p>
+      <p className="hint">Upright PETG. Insert diagonally and turn 45° to engage{t.name === 'WedgeLock' ? ': it tightens until it stops' : ''}. Reverse to release. Geometry only. Hold printing for coupon fit testing.</p>
     </Section>
     );
   }

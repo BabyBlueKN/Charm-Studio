@@ -1,5 +1,26 @@
 # Test results
 
+## 2026-12-14 · V7 WedgeLock handle
+
+**Application.**
+- Typecheck, lint and production build passed.
+- Vitest passed 473 of 474 tests. The one failure is the Node 22 persistence test `duplicated tab … seeded from the original`, which fails only in this container and passes in CI.
+- The cookie, text and printing browser tests passed: 10 of 10.
+
+**New and updated tests.**
+- V7, V6.1 and V6.0 sets each build after a save and reload: V7 handle 1346.03 mm³, base 2.22; V7 coupon 4491.509 mm³. V6.1 and V6.0 values are unchanged.
+- The V7 handle is 15.00 wide and 17.22 tall and has fixed dimensions.
+- A thin strip grows its backing to the Ø19 V7 clear area (Ø34 for V6.1). Lopsided artwork places V7 on the balance point. A fixed 66 × 14 rectangle is refused for V7 with the balance-point message.
+- "Bánh quy" text builds with V7 on the automatic and pill backings, and with V6.1.
+- Print planning reports a 2.22 V7 base.
+
+**Export validation.** 47 passed, 0 failed, 42 STEP checks not run (no FreeCAD). The V7 STL handle and stamp are watertight single bodies. CadQuery reopened the STEP exports as valid single solids: handle 15.00 × 15.00 × 17.22, 1346.029 mm³, identical to the generator.
+
+**CAD.** The [V7 audit](research/v7/wedge-audit.json) passed: recess Ø15.00 × 2.50, web 1.50, zero interference at entry and 30°, lock interference only on the ribs, lug and rib faces on layer boundaries, clamp rising with angle.
+
+**Not verified.** No Bambu Studio slice, no print, no physical fit, torque, pull-off, wear or creep. The PrusaSlicer stand-in timing (handle 18 min vs 48 min for V6.1) is indicative only.
+
+
 ## 2026-12-14 · V6.1 handle placement (balance point, horizontal lock)
 
 **Application.**

@@ -151,7 +151,7 @@ export function featuresOf(project: Project, node: SceneNode, heightMm: number):
     case 'handle': {
       if (!upright(node)) return notUpright('handle', 'handle');
       if (isTwistLock(node.settings.standard))
-        return { ...base, role: 'handle', note: `${node.settings.standard} upright PETG. Geometry only. Coupon fit testing pending.`,
+        return { ...base, role: 'handle', note: `${node.settings.standard} upright PETG (0.20 first layer, then 0.16). Geometry only. Coupon fit testing pending.`,
           regions: stack([{ kind: 'handle-base', cls: 'dimensional', top: node.settings.baseThicknessMm },
             { kind: 'handle', cls: 'structural', top: heightMm }]) };
       if (node.settings.style === 'fin')

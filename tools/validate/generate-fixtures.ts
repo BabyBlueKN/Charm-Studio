@@ -195,9 +195,10 @@ await fixture(
     cases.push({ name: `${file} (STL)`, file: `${file}.stl`, kind: 'stl', expect: { watertight: true, bodies: 1, ...stl } });
     cases.push({ name: `${file} (STEP)`, file: `${file}.step`, kind: 'step', expect: { bodies: 1, ...step } });
   }
-  // TwistLock: V6.1 for new sets, and V6.0 as a saved project still rebuilds it.
+  // Handle mounts: V7 WedgeLock for new sets; V6.1 and V6.0 as saved projects still rebuild theirs.
   for (const [file, standard, size] of [
-    ['v61', undefined, [30, 30, 20.66]],
+    ['v7', undefined, [15, 15, 17.22]],
+    ['v61', 'V6.1', [30, 30, 20.66]],
     ['v6', 'V6.0', [29.92, 29.92, 20.98]],
   ] as const) {
     const s = new DocumentStore(createProject('TwistLock'));

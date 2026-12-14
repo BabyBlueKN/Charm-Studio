@@ -199,7 +199,7 @@ export function validateStampSettings(s: unknown): string | null {
   if (isTwistLock(v.standard)) {
     const t = twistLockSpec(v.standard);
     if (r.widthMm !== t.opening || r.lengthMm !== t.opening || r.depthMm !== t.depth || pin.enabled ||
-      r.chamferDeg !== 0 || r.straightMm !== t.depth) return 'V6 uses a fixed circular mount';
+      r.chamferDeg !== 0 || r.straightMm !== t.depth) return `${v.standard} uses a fixed circular mount`;
   }
   if (v.standard === charm.revision || isTwistLock(v.standard)) {
     if ((v.minRemainingMm as number) < charm.minimumBackingMm || (v.backingMm as number) - (r.enabled ? r.depthMm as number : 0) < (v.minRemainingMm as number))
@@ -301,7 +301,7 @@ export function validateHandleSettings(s: unknown): string | null {
     const fixed = defaultHandleSettings(o.standard);
     const matches = (a: unknown, b: unknown): boolean => typeof b === 'object' && b !== null
       ? Object.entries(b).every(([k,value]) => matches((a as Record<string,unknown>)?.[k],value)) : a === b;
-    if (!matches(s,fixed)) return 'V6 has fixed dimensions including the stem and grip';
+    if (!matches(s,fixed)) return `${o.standard} has fixed dimensions including the stem and grip`;
   }
   if (v.stemDiameterMm! > Math.min(v.baseWidthMm!, v.baseLengthMm!)) return 'The handle stem must not be wider than its base';
   if (v.gripDiameterMm! < v.stemDiameterMm!) return 'The handle grip must be at least as wide as the stem';

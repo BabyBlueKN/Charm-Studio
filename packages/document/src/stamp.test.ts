@@ -11,7 +11,7 @@ describe('cookie set nodes', () => {
     const ids = commands.addCookieSet(s, { name: 'Frame', artwork: art() });
     const st = s.project.nodes[ids.stampId]!, cu = s.project.nodes[ids.cutterId!]!, ha = s.project.nodes[ids.handleId!]!;
     expect(st.kind === 'stamp' && st.settings).toMatchObject({ mode: 'deboss', backingMm: 4, detailMm: 3, draftDeg: 5, filletMm: 0.6, backingClearanceMm: 2, mirror: true });
-    expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 29.6, lengthMm: 29.6, depthMm: 2.5, marginMm: 2, manual: null });
+    expect(st.kind === 'stamp' && st.settings.recess).toMatchObject({ enabled: true, widthMm: 15, lengthMm: 15, depthMm: 2.5, marginMm: 2, manual: null });
     expect(cu.kind === 'cutter' && cu.stampId).toBe(ids.stampId);
     expect(cu.kind === 'cutter' && cu.settings).toMatchObject({ clearanceMm: cutterDefaults.clearancePerSideMm, standard: 'R23.5', heightMm: 17, baseWallMm: 2, cuttingEdgeMm: 0.5, lipExtensionMm: 4, lipHeightMm: 4 });
     expect(ha.kind === 'handle' && ha.settings).toMatchObject({ style: 'fin', baseWidthMm: twistLock.diameter, baseLengthMm: twistLock.diameter, baseThicknessMm: twistLock.base });
