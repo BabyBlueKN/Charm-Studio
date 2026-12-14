@@ -44,6 +44,7 @@ Adopted 14 December 2026 at the owner's request. Claude leads; two Codex agents 
 |---|---|
 | Worktree and branch | One task, one linked worktree (`git worktree add`), one branch. Never the main checkout. |
 | Codex account | One running task per account. Account 1 uses the default `~\.codex`; account 2 uses `CODEX_HOME=~\.codex-account2`. Separate logins, never shared tokens. |
+| Windows sandbox | Codex's elevated Windows sandbox runs commands as machine-wide `CodexSandbox*` users whose credentials each `CODEX_HOME` stores separately. Every account's home carries account 1's sandbox setup unchanged (`.sandbox-secrets` and `.sandbox\setup_marker.json`); otherwise its failed logons lock the sandbox user out for every agent (error 1909, 14 December 2026). The dispatch script refuses a mismatched setup or a locked sandbox user. Both accounts ran in parallel without lockout after the copy. |
 | Reserved paths | Tasks whose reserved paths overlap never run at the same time. The later one waits, as CX-04 waits for CX-01. |
 | Git | Codex cannot write `.git` (shared by all worktrees). Claude prepares merges before dispatch, reviews the diff and commits it with the task ID. Only Claude pushes and opens PRs. |
 | Dev server | Each worktree uses its own port through `CHARM_DEV_PORT` (5173, 5273, 5373 …). A listener on that port must belong to the same worktree, or browser tests silently exercise another checkout. |

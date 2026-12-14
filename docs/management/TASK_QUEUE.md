@@ -44,8 +44,8 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 
 | ID | Status | Account | Worktree | Branch | Dev port | Shared locks |
 |---|---|---|---|---|---|---|
-| CX-01 | Changes requested (revision 1 in progress): fix accepted in substance; revert port hard-code, CHANGELOG placement, same-file guard, final results. Claude reruns e2e | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | 5373 (e2e blocked until CX-05) | — |
-| CX-03 | In progress (second dispatch via script). First run declined every write (`approval_policy` unset). Claude merged main cleanly (`5642853`) | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | 5273 (e2e blocked until CX-05) | — |
+| CX-01 | Changes requested (revision 1 re-dispatched after the sandbox fix): fix accepted in substance; revert port hard-code, CHANGELOG placement, same-file guard, final results. Claude reruns e2e | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | 5373 (e2e blocked until CX-05) | — |
+| CX-03 | In progress (third dispatch, after the sandbox fix). First run declined every write (`approval_policy` unset). Claude merged main cleanly (`5642853`) | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | 5273 (e2e blocked until CX-05) | — |
 | CX-02 | Ready, after CX-01 frees account 1 | 2 | to create | `codex/cx-02-v7-coupon-slice` | — | bambu |
 | CX-04 | Waiting for CX-01 | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Waiting for CX-01 | — | — | see below | — | — |

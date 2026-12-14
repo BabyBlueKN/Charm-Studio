@@ -97,6 +97,22 @@ foreach ($p in $secretPatterns) { if ($task -match $p) { Stop-Dispatch "task fil
 $codexHome = $Homes[$Account]
 if (-not (Test-Path -LiteralPath (Join-Path $codexHome 'auth.json'))) { Stop-Dispatch "account $Account is not logged in ($codexHome)" }
 
+# The Windows "elevated" sandbox runs commands as machine-wide CodexSandbox* users, but each
+# CODEX_HOME stores its own copy of their credentials. A home without account 1's setup re-runs
+# setup or logs on with stale credentials, and the failed logons lock the sandbox user out for every
+# agent (CreateProcessWithLogonW 1909). Every home must carry account 1's setup unchanged.
+$setupFiles = @('.sandbox-secrets\sandbox_users.json', '.sandbox\setup_marker.json')
+foreach ($rel in $setupFiles) {
+  $ref = Join-Path $Homes['1'] $rel
+  if (-not (Test-Path -LiteralPath $ref)) { Stop-Dispatch "account 1 has no Windows sandbox setup ($rel); run one Codex command on account 1 first" }
+  $mine = Join-Path $codexHome $rel
+  if (-not (Test-Path -LiteralPath $mine) -or (Get-FileHash -LiteralPath $mine).Hash -ne (Get-FileHash -LiteralPath $ref).Hash) {
+    Stop-Dispatch "account $Account's sandbox setup ($rel) differs from account 1's; copy account 1's .sandbox-secrets and .sandbox\setup_marker.json into $codexHome (see Team routine)"
+  }
+}
+$locked = @(Get-CimInstance Win32_UserAccount -Filter "LocalAccount=True AND Name LIKE 'CodexSandbox%'" -ErrorAction SilentlyContinue | Where-Object { $_.Lockout })
+if ($locked.Count) { Stop-Dispatch "Windows sandbox user $($locked.Name -join ', ') is locked out; wait for the lockout to expire before dispatching" }
+
 # --- Locks --------------------------------------------------------------------------------------
 New-Item -ItemType Directory -Force -Path $LockDir, $LogDir | Out-Null
 $resources = @("worktree:$($Worktree.ToLowerInvariant())", "account:$Account", "devport:$DevPort") + ($Uses | ForEach-Object { "shared:$_" })
