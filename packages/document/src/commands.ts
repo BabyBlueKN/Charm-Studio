@@ -30,6 +30,7 @@ import {
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
+import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { printingCommands } from './printingCommands';
 import { featureCommands } from './featureCommands';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
@@ -370,6 +371,31 @@ export const commands = {
       const dn = d.nodes[id];
       if (dn && dn.kind === 'stamp') dn.settings = next;
     }, coalesceKey ? { coalesceKey } : {});
+  },
+
+  /**
+   * Replace a stamp's editable design in one undo step (null removes it). Manual tools, AI and MCP
+   * all go through here. Returns issues instead of throwing so callers can show them; nothing is
+   * changed when any issue is returned. `expectRevision` rejects edits computed from a stale store.
+   */
+  setStampDesign(store: DocumentStore, id: NodeId, design: CookieDesign | null, opts: { label?: string; expectRevision?: number; coalesceKey?: string } = {}): DesignIssue[] {
+    if (opts.expectRevision !== undefined && opts.expectRevision !== store.revision) return [{ code: 'stale', message: 'The project changed since this edit was prepared.' }];
+    const n = store.project.nodes[id];
+    if (!n || n.kind !== 'stamp') return [{ code: 'invalid', message: 'Not a stamp.' }];
+    if (isEffectivelyLocked(store.project, id)) return [{ code: 'locked', message: `${n.name} is locked.` }];
+    if (design) {
+      const issues = validateDesign(design);
+      if (issues.length) return issues;
+    }
+    if (violatesLocks(n.artwork.design, design ?? undefined)) return [{ code: 'locked', message: 'Unlock protected artwork in a separate edit first.' }];
+    const next = design ? structuredClone(design) : undefined;
+    store.transact(opts.label ?? (design ? `Edit ${n.name} artwork` : `Remove ${n.name} design`), (d) => {
+      const dn = d.nodes[id];
+      if (dn?.kind !== 'stamp') return;
+      if (next) dn.artwork.design = next;
+      else delete dn.artwork.design;
+    }, opts.coalesceKey ? { coalesceKey: opts.coalesceKey } : {});
+    return [];
   },
 
   setCutterSettings(store: DocumentStore, id: NodeId, patch: Partial<CutterSettings>, coalesceKey?: string): void {

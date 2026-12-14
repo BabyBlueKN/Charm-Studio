@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Editable cookie design model (schema 14)
+
+Owner approved building the unified cookie editor on the PR #9 relief model. Stamps can now carry `artwork.design`: entities with persistent IDs (regions with holes, or strokes with a centreline and width), per-entity treatments (raised, recessed or hollow, each with its own height and draft), names, groups, locks and provenance. `commands.setStampDesign` validates, protects locked artwork, rejects stale edits and records one undo step; manual, AI and MCP edits will all use it. Schema 13 files open unchanged (no design). Generation from the design and the editor UI follow.
+
 ## 2026-12-14 — Path editing operations (cookie P1 groundwork)
 
 `@charm-studio/contours` gains `paths.ts`: pick any position along a polyline (not only vertices), split there, delete the span between two picks (choosing which side on closed paths), preview that span, join ends within a tolerance and close open paths. Pure functions with 11 tests; not yet wired into the UI, which waits for the unified artwork model (see docs/management/COOKIE_PRODUCTION_PLAN.md).

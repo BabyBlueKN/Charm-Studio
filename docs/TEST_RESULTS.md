@@ -954,3 +954,7 @@ Independent review and rerun by Claude (lead), headless Edge on a dedicated dev 
 ## 2026-12-14 — Path editing operations (Claude, self-tested)
 
 Branch `claude/compassionate-fermat-ugoogk`. `packages/contours/test/paths.test.ts` 11/11: mid-segment picks, open-path span removal with exact remainders (40 − 28.75 mm to 1e-12), pick-order independence, no duplicate points at vertex picks, input immutability, closed-path side choice (50/30 mm) with preview matching deletion, split/join/close round trips. Full suite: typecheck, lint, 485/485 unit, build pass. Self-review only; independent review pending. No UI yet.
+
+## 2026-12-14 — Cookie design model, schema 14 (Claude, self-tested)
+
+`packages/document/src/design.test.ts` 11/11: regions and strokes with per-entity heights validate; six malformed inputs rejected; one undo step with redo; invalid and stale edits change nothing; locked entities and their treatments protected while others stay editable; save/reopen round trip exact; schema 13 → 14 migration and load; malformed design in a file rejected. Full suite: typecheck, lint, 497/497 unit pass. Self-review only.
