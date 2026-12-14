@@ -2,3 +2,4 @@
 export { KernelClient, type KernelSnapshot, type KernelStatus } from './client';
 export * from './types';
 export type { CookiePreviewRegions } from './occt/stampNodes';
+export { solveSize, type FinishedSize } from './sizing';

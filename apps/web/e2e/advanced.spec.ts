@@ -198,6 +198,9 @@ test('feature history on a box: fillet, suppress, reorder with a pattern, delete
   await page.keyboard.press('Delete');
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByTestId('open-input').setInputFiles({ name: 'features.wcad', mimeType: 'application/json', buffer: file });
+  // Open confirms and then reads the file asynchronously (unsaved-work protection): wait for the
+  // opened box before measuring, or the still-empty project is measured.
+  await expect(page.getByTestId('tree-Box')).toBeVisible();
   [r] = await results(page);
   expect(r!.volume).toBeCloseTo(3 * (8000 - 4 * (4 - Math.PI) * 20), 4);
   await page.getByTestId('tree-Box').click();
