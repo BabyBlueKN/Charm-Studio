@@ -26,6 +26,10 @@ Charm Studio (formerly Claude-Web-CAD; renamed 2026-12-13): local-first web CAD 
 | Bambu preset redistribution licence | Owner decision open ([RELEASE_CHECKLIST](../RELEASE_CHECKLIST.md)) |
 | Public deployment | Not approved |
 
+## Priority
+
+Owner directive 2026-12-14: cookie cutter production readiness first. See [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md). CX-01 merged to main (`635a41d`, PR #18); main CI rerun pending at that time.
+
 ## Coordination (live source: [TASK_QUEUE](../management/TASK_QUEUE.md))
 
 | ID | Owner | State 2026-12-14 |

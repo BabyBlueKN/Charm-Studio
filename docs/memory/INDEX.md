@@ -19,6 +19,7 @@ Memory is a navigation layer: it records conclusions and points to the canonical
 | [DECISIONS.md](DECISIONS.md) | Dated decisions with status (owner-approved / lead / proposed / superseded) and rationale | Before changing direction, re-proposing an approach, or answering "why" |
 | [STANDARDS.md](STANDARDS.md) | Where each standard lives, key invariants, code map | Writing or reviewing code; manufacturing tasks |
 | [LAYERLING.md](LAYERLING.md) | Layerling (AGPL) investigation: pinned commit, upstream files, licensing stance, proposed CX-L tasks | General-CAD work: mirror, split, shapes, engine choice |
+| [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md) | **Current top priority (owner 2026-12-14):** cookie cutter audit, gap table, P0–P4 backlog | Any cookie cutter, editor or AI-editing work |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Open bugs, debt, doc drift, gotchas, failed approaches | Debugging, before trying a "new" approach, test runs |
 
 No separate memory ARCHITECTURE or ROADMAP: they would duplicate [docs/ARCHITECTURE.md](../ARCHITECTURE.md) (stable design), [docs/handover/CURRENT_STATE.md](../handover/CURRENT_STATE.md) (code entry points) and [docs/management/TASK_QUEUE.md](../management/TASK_QUEUE.md) (live priorities and assignments).

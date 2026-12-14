@@ -1,5 +1,7 @@
 # Coordination queue • 14 December 2026
 
+**Priority (owner, 2026-12-14): cookie cutter production readiness comes first.** Ordered backlog and audit: [COOKIE_PRODUCTION_PLAN](COOKIE_PRODUCTION_PLAN.md). Work that does not serve it waits.
+
 Use [the protocol](../development/AGENT_COLLABORATION.md) for claims and reports. Claude owns prioritization. Active Codex assignments (CX-01 to CX-05) and the dispatch board are below. Recheck [issues](https://github.com/BabyBlueKN/Charm-Studio/issues) and [PRs](https://github.com/BabyBlueKN/Charm-Studio/pulls) live. Prefer one shared issue per significant task.
 
 ## LEAD-01 • owner assignment • Codex → Claude • accepted with follow-ups
@@ -47,6 +49,8 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 | CX-01 | Accepted by Claude: `47da6c6`, draft [PR #18](https://github.com/BabyBlueKN/Charm-Studio/pull/18) (474 unit, import x10 50/50, full e2e rerun 46/0 failed; one earlier unidentified failure under load). Waiting for branch CI | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | — | — |
 | CX-03 | Accepted by Claude: `cef960e` pushed and [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) ready (478 unit, e2e 47/0 failed, app.spec x3 51/51). Merge after CX-01 turns CI green | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | — | — |
 | CX-02 | Accepted by Claude: `5641be3`, draft [PR #19](https://github.com/BabyBlueKN/Charm-Studio/pull/19) (both jobs sliced, bambu_export 26/26; P1 static and slice gates FAIL, physical NOT RUN). Owner decisions: recess floor 2.48 vs 2.50, one-plate wording, printing | 1 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | — | — |
+| CX-06 | Dispatched 2026-12-14 (P0 cookie production): stamp footprint / bore sizing per R23.5 §1, measured on the B-rep. Brief in [COOKIE_PRODUCTION_PLAN](COOKIE_PRODUCTION_PLAN.md) | 1 | `../Charm-Studio-cx06` | `codex/cx-06-stamp-footprint` | 5573 (no e2e) | — |
+| CX-07 | Dispatched 2026-12-14 (P0 cookie production): accuracy and worker-timing baseline, measurement only | 2 | `../Charm-Studio-cx07` | `codex/cx-07-accuracy-baseline` | 5673 (no e2e) | — |
 | CX-04 | Waiting for CX-01 | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Waiting for CX-01 | — | — | see below | — | — |
 

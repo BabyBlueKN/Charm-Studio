@@ -4,6 +4,7 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 
 ## Roles and process
 
+- **2026-12-14 [O]** Cookie cutter production readiness is the primary focus (text, image, shape modes into one editable model; per-object heights; partial path deletion; standards-aware AI on the same commands; measured accuracy and performance). Plan and audit: [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md).
 - **2026-12-14 [O]** Claude is project lead (planning, architecture, standards, prioritization, delegation, review, releases, memory). Codex implements assigned or owner-authorized tasks and returns a structured completion report. Owner keeps final authority on vision, major architecture, standards, distribution, destructive actions. Source: AGENTS.md, CLAUDE.md, LEAD-01.
 - **2026-12-14 [O]** Team routine (TEAM-01, `bf9a326`): hub and spoke through Claude, two Codex accounts, one task = one worktree = one branch, Codex cannot write `.git` (Claude commits/pushes), per-worktree dev ports, machine locks for preview 4173 and Bambu CLI, only Claude edits TASK_QUEUE, Claude's process changes get a Codex read-only cross-review. Source: AGENT_COLLABORATION §Team routine.
 - **2026-12-14 [L]** Repository memory lives in `docs/memory/`; native Claude memory holds only machine-specific and private facts. Codex completion reports add a "Recommended memory updates" line.
@@ -36,6 +37,6 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 
 - General-purpose CAD strategy from the Layerling study ([report](../research/LAYERLING_INVESTIGATION.md), 2026-12-14 [P]): engine option B (OCCT stays the truth), no Layerling code reuse (AGPL), Manifold re-admitted only as validator, CX-L1..L5 queue. Also: Charm Studio's own licence (repo has no LICENSE).
 
-- PR #9: adopt schema 16 relief/text-run contract and V6.1 vs V7 — Claude to write options.
+- PR #9: now framed as "adopt the relief model as the unified editor foundation, ported to schema 14 + V7" — options and recommendation in [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md). Blocks cookie P1.
 - Bambu preset (AGPL) redistribution; public deployment.
 - Embossing 6.5 mm backing leaves 1.5 mm under a 2.0 recess (open since 2026-12-10).

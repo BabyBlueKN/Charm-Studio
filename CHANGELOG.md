@@ -7,6 +7,7 @@ Claude leads two Codex agents on separate accounts. Added `tools/agents/dispatch
 ## 2026-12-14 — LEAD-01 leadership handover
 
 Document the owner → Claude → Codex workflow, preserve existing technical authorities, and index the current implementation, branch conflicts, release holds and review procedure. Claude acknowledgement pending. No application or manufacturing changes.
+
 ## 2026-12-14 — Artwork import race (CX-01)
 
 Choosing a file before the contour worker client existed silently dropped the selection, so the import summary never appeared in intermittent CI failures at `import.spec.ts:122` and `:79`. Each selection now creates and owns its worker, which is terminated when the file is replaced or the dialog closes, and superseded results are ignored. A regression test replaces an in-flight PNG with an SVG and verifies that the PNG worker terminates and the SVG imports successfully.

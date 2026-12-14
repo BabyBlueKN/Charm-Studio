@@ -1,31 +1,26 @@
 # Session handoff
 
-**Session 2026-12-14 (Claude, lead)** — memory consolidation. Branch `claude/compassionate-fermat-ugoogk`; no application code changed.
+**Session 2026-12-14 (Claude, lead), cookie directive** — branch `claude/compassionate-fermat-ugoogk`. Owner made cookie cutter production readiness the top priority.
 
 ## Done
 
-- Consolidated project memory into `docs/memory/` (this folder); CLAUDE.md now points here with a startup protocol; AGENT_COLLABORATION completion report gains "Recommended memory updates".
-- Reconciled native Claude memory: removed stale facts (private repo, no lint script, V3 as current handle), kept only machine-specific notes.
-- Earlier the same day (previous Claude session, `3a32483`): issued CX-01..04 to Codex in TASK_QUEUE.
-
-## Later the same day
-
-- Split with the dispatch-board session ("Compassionate Fermat", same checkout): it owns CX-01, CX-03 dispatch/review and TASK_QUEUE. This session reviewed PR #17 (accept with follow-ups) and sent the LEAD-01 acknowledgement text plus CX-01 review notes for it to record. The peer recorded it in `dd84c7a`. All Codex dispatch is now blocked by a Windows sandbox-user lockout (KNOWN_ISSUES); the peer has asked the owner how to share one sandbox setup between the two Codex homes.
+- Audited main `635a41d` against the directive; gap table and P0–P4 backlog in [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md). Core gap: committed artwork is one flat region list with one height (no object identity, per-object heights or path editing). PR #9's relief model already has most of that.
+- Merged main (CX-01) into this branch.
+- Dispatched CX-06 (account 1, sizing to R23.5 §1) and CX-07 (account 2, accuracy and timing baseline). Briefs in the private task folder; neither may run e2e (5173 is held by another checkout's vite, 5373 by the `Charm-Studio-detail` worktree).
 
 ## In flight
 
-- CX-01 (Codex): draft fix uncommitted in the `Charm-Studio-cx01` worktree. Revision 1 is blocked by the sandbox lockout. Do not edit those paths.
-- Codex dispatch: blocked pending the owner's answer on sharing one sandbox setup between the two Codex homes.
-- LEAD-01: accepted (`dd84c7a`). PR #17 merges after CX-01 makes CI green.
+- CX-06 in `../Charm-Studio-cx06`, CX-07 in `../Charm-Studio-cx07`: review reports and diffs, run e2e yourself with 5173 free, commit, open PRs.
+- Main CI run 49359168849 (CX-01 merge): if green, merge PR #6, then PR #17.
+- A peer session is editing the Layerling memory (`docs/memory/LAYERLING.md`, research report, DECISIONS lines); leave those uncommitted hunks alone.
 
-## Next actions (recommended order)
+## Next actions
 
-1. Collect CX-01's report, review the diff and repeat-run evidence, get CI green on main (P0).
-2. Review PR #17 and record the LEAD-01 acknowledgement (reviewer, date, SHA, decision, first priority) in TASK_QUEUE; this branch's commits ride with it.
-3. Write the PR #9 options memo for the owner (schema 16 vs 13, V6.1 vs V7).
-4. Dispatch CX-02 when Bambu Studio access on the owner machine is available; CX-03 can run in parallel.
-5. Docs drift pass (KNOWN_ISSUES §Documentation drift); track dispatch.ps1 (commit after fixing its stale reference) or remove it.
+1. Review CX-06 and CX-07; fix any CX-07 discrepancies (next Codex wave).
+2. Owner decision on the PR #9 foundation (plan §PR #9); on yes, issue the schema-14 port and R1/R2b fixes to Codex and start the object panel and selection UI.
+3. Browser perf baseline once ports are free (CX-05).
+4. Ask the owner for the jumpsuit image for the acceptance test.
 
 ## Open questions for the owner
 
-See DECISIONS §Pending owner decisions. Nothing new asked this session.
+PR #9 foundation; jumpsuit fixture. See DECISIONS §Pending.
