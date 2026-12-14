@@ -49,8 +49,8 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 | CX-01 | Accepted by Claude: `47da6c6`, draft [PR #18](https://github.com/BabyBlueKN/Charm-Studio/pull/18) (474 unit, import x10 50/50, full e2e rerun 46/0 failed; one earlier unidentified failure under load). Waiting for branch CI | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | — | — |
 | CX-03 | Accepted by Claude: `cef960e` pushed and [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) ready (478 unit, e2e 47/0 failed, app.spec x3 51/51). Merge after CX-01 turns CI green | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | — | — |
 | CX-02 | Accepted by Claude: `5641be3`, draft [PR #19](https://github.com/BabyBlueKN/Charm-Studio/pull/19) (both jobs sliced, bambu_export 26/26; P1 static and slice gates FAIL, physical NOT RUN). Owner decisions: recess floor 2.48 vs 2.50, one-plate wording, printing | 1 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | — | — |
-| CX-06 | Dispatched 2026-12-14 (P0 cookie production): stamp footprint / bore sizing per R23.5 §1, measured on the B-rep. Brief in [COOKIE_PRODUCTION_PLAN](COOKIE_PRODUCTION_PLAN.md) | 1 | `../Charm-Studio-cx06` | `codex/cx-06-stamp-footprint` | 5573 (no e2e) | — |
-| CX-07 | Dispatched 2026-12-14 (P0 cookie production): accuracy and worker-timing baseline, measurement only | 2 | `../Charm-Studio-cx07` | `codex/cx-07-accuracy-baseline` | 5673 (no e2e) | — |
+| CX-06 | Accepted by Claude: `e0af13b`, [PR #21](https://github.com/BabyBlueKN/Charm-Studio/pull/21) (teddy 70.62 → 65.00 mm; e2e import+cookie 10/10 on its own port) | 1 | `../Charm-Studio-cx06` | `codex/cx-06-stamp-footprint` | 5573 (no e2e) | — |
+| CX-07 | Accepted by Claude: [PR #22](https://github.com/BabyBlueKN/Charm-Studio/pull/22) (all critical dims within 0.05 mm; STL 1:1 within 0.0047 mm; perf gap recorded) | 2 | `../Charm-Studio-cx07` | `codex/cx-07-accuracy-baseline` | 5673 (no e2e) | — |
 | CX-04 | Waiting for CX-01 | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Waiting for CX-01 | — | — | see below | — | — |
 

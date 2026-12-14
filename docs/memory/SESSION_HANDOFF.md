@@ -1,27 +1,27 @@
 # Session handoff
 
-**Session 2026-12-14 (Claude, lead), cookie directive** — branch `claude/compassionate-fermat-ugoogk`. Owner made cookie cutter production readiness the top priority.
+**Session 2026-12-14 (Claude, lead), cookie directive** — branch `claude/compassionate-fermat-ugoogk`. Owner made cookie cutter production readiness the top priority and approved PR #9's relief model as the editor foundation.
 
 ## Done
 
-- Audited main `635a41d` against the directive; gap table and P0–P4 backlog in [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md). Core gap: committed artwork is one flat region list with one height (no object identity, per-object heights or path editing). PR #9's relief model already has most of that.
-- Merged main (CX-01) into this branch.
-- Added `contours/src/paths.ts` (split, span deletion with closed-path side choice, preview, join, close; 11 tests; `927a9e8`), not yet in the UI.
-- Dispatched CX-06 (account 1, sizing to R23.5 §1) and CX-07 (account 2, accuracy and timing baseline). Briefs in the private task folder; neither may run e2e (5173 is held by another checkout's vite, 5373 by the `Charm-Studio-detail` worktree).
+- Audit and P0–P4 backlog: [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md).
+- PR #23 (this branch): path ops (`contours/src/paths.ts`), schema 14 design model (`document/src/design.ts`, `commands.setStampDesign`), memory. 497/497 unit.
+- CX-06 accepted → PR #21 (65 mm stamp footprint per R23.5 §1, measured). CX-07 accepted → PR #22 (accuracy baseline: all critical dims within 0.05 mm).
+- Main CI green after CX-01 (PR #18).
 
 ## In flight
 
-- CX-06 in `../Charm-Studio-cx06`, CX-07 in `../Charm-Studio-cx07`: review reports and diffs, run e2e yourself with 5173 free, commit, open PRs.
-- Main CI run 49359168849 (CX-01 merge) passed: main is green. PR #6 conflicted with main; another session merged main into it locally (`bb3ddbe`, 10:37) and owns finishing it. PR #17 next.
-- A peer session is editing the Layerling memory (`docs/memory/LAYERLING.md`, research report, DECISIONS lines); leave those uncommitted hunks alone.
+- PRs #21, #22, #23 waiting for CI; merge when green (CHANGELOG/TEST_RESULTS conflicts likely, resolve by keeping both).
+- PR #6 is with another session (`bb3ddbe` merge of main, not pushed at 10:37).
+- Codex: account 1 at 91 % of 5 h (resets 13:05), account 2 at 92 % weekly (resets 12-18). Owner: if both run out, Claude codes the tasks.
 
 ## Next actions
 
-1. Review CX-06 and CX-07; fix any CX-07 discrepancies (next Codex wave).
-2. Owner decision on the PR #9 foundation (plan §PR #9); on yes, issue the schema-14 port and R1/R2b fixes to Codex and start the object panel and selection UI.
-3. Browser perf baseline once ports are free (CX-05).
-4. Ask the owner for the jumpsuit image for the acceptance test.
+1. Merge #21, #22, #23; then convert CX-07 footprint skips into assertions.
+2. Port the PR #9 kernel relief preview onto `CookieDesign` (Claude now, or Codex account 1 after 13:05).
+3. Performance: teddy stamp build ~10 s and export 6–9 s vs 5 s targets; profile and optimise.
+4. Object panel and selection UI on the design model; jumpsuit acceptance test (owner to supply the image).
 
 ## Open questions for the owner
 
-PR #9 foundation; jumpsuit fixture. See DECISIONS §Pending.
+Jumpsuit image for `fixtures/artwork/`.
