@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — LEAD-01 leadership handover
+
+Document the owner → Claude → Codex workflow, preserve existing technical authorities, and index the current implementation, branch conflicts, release holds and review procedure. Claude acknowledgement pending. No application or manufacturing changes.
+
 ## 2026-12-14 — Repository public; V7 coupon gate
 
 The repository is now public, and the standard index says so. The V7 standard's coupon check now points to the three-receiver coupon set.

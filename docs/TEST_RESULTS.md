@@ -1,5 +1,14 @@
 # Test results
 
+## 2026-12-14 — LEAD-01 handover baseline
+
+Codex self-check in a clean Windows worktree of main 7cb53b3, Node 26.15.0. Documentation changes only. No independent acceptance yet.
+
+- npm ci --prefer-offline --no-audit, npm run typecheck, npm run lint, npm test and npm run build passed. Vitest 474/474 across 46 files in 102.50 s. Vite build 1.78 s. npm warned about esbuild install script coverage.
+- From apps/web, npm exec -- playwright test -c playwright.preview.config.ts --trace off passed 3/3 in Edge (mock assistant and smoke). npm exec -- playwright test e2e/import.spec.ts --trace off passed 4/4 in Edge. [Main CI](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49214816706) failed waiting for import-summary in the PNG area edit test. Root cause unresolved.
+- Codex CLI 0.175.0 ephemeral read-only probe failed with the configured model, then returned CHARM-PROBE-OK and exit 0 using gpt-6.2-sol per invocation. No persistent settings changed. See [protocol](development/AGENT_COLLABORATION.md).
+- Full local browser matrix, npm run validate, live provider CAD requests, Claude-originated dispatch, native P1 checks, physical trials and new performance benchmarks were not run for this documentation change.
+
 ## 2026-12-14 · V7 coupon files and recess solid fix
 
 - The V7 recess cut a compound of unfused ramp and stop blocks. That left an internal face where each ramp met its stop, which became non-manifold edges in CadQuery STL exports. The blocks are now fused before the cut. Recompiled `v7Parts.json`: volumes unchanged and the CAD audit passes. Twist-lock and text tests: 22 of 22. Export validation: 47 passed, 0 failed, and the v7 stamp and handle are watertight.

@@ -1,5 +1,7 @@
 # Charm CAD development checkpoint · 2026-12-12
 
+> Historical checkpoint. Start with the [leadership handover](handover/PROJECT_HANDOVER.md) for current work. Preserve the procedures below as dated evidence.
+
 Branch `codex/charm-r23-p1` starts at synchronized main `5066966`. Local work only. The pre-existing untracked .claude directory belongs to the owner. See [traceability](CHARM_TRACE.md), [evidence](TEST_RESULTS.md) and [assistant setup](CHARM_ASSISTANT.md). Read AGENTS.md and its linked standards before resuming. The master assignment is in the original Codex chat attachment.
 
 ## Resume here
