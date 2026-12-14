@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Stamps built from the design, one height per piece
+
+A stamp with an editable design now builds from it: `contours.designArtwork` flattens regions, strokes (centreline widened by its width) and hollow pieces (a rim `crownMm` wide) into detail outlines with one height each, and `debossStamp` drafts each piece to its own height. Overlapping pieces of different heights are refused rather than merged; the backing and cutter allow for the tallest piece. `setStampDesign` now writes the design and its generated outlines and heights in one undo step; moving a single outline of a design stamp is refused. Recessed pieces are reported as not yet buildable.
+
 ## 2026-12-14 — Editable cookie design model (schema 14)
 
 Owner approved building the unified cookie editor on the PR #9 relief model. Stamps can now carry `artwork.design`: entities with persistent IDs (regions with holes, or strokes with a centreline and width), per-entity treatments (raised, recessed or hollow, each with its own height and draft), names, groups, locks and provenance. `commands.setStampDesign` validates, protects locked artwork, rejects stale edits and records one undo step; manual, AI and MCP edits will all use it. Schema 13 files open unchanged (no design). Generation from the design and the editor UI follow.

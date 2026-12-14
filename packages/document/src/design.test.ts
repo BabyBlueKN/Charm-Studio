@@ -4,6 +4,7 @@ import { commands, createProject, CURRENT_SCHEMA_VERSION, DocumentStore, migrati
 const sq = (h: number): ProfileRegion => ({ outer: [[-h, -h], [h, -h], [h, h], [-h, h]], holes: [] });
 const art = (): StampArtwork => ({ detail: [sq(20)], silhouette: [sq(20)], source: { kind: 'svg', fileName: 'suit.svg' }, text: null });
 
+const gen = { detail: [sq(20)], silhouette: [sq(20)], detailHeights: [4] };
 const contour = (id: string, pts: [number, number][]) => ({ id, segments: pts.map((start, i) => ({ id: `${id}-s${i}`, start })) });
 
 /** A jumpsuit-like design: an outline at 4 mm, a hollow button at 2.5 mm, and the pouch line as a 1.5 mm stroke. */
@@ -52,14 +53,27 @@ describe('setStampDesign', () => {
 
   it('stores the design in one undo step and leaves the generated outlines alone', () => {
     const { s, stampId } = setup();
-    expect(commands.setStampDesign(s, stampId, design())).toEqual([]);
+    expect(commands.setStampDesign(s, stampId, design(), { generated: gen })).toEqual([]);
     expect(designOf(s, stampId)?.entities).toHaveLength(3);
     const n = s.project.nodes[stampId]!;
-    expect(n.kind === 'stamp' && n.artwork.detail).toEqual([sq(20)]);
+    expect(n.kind === 'stamp' && n.artwork.detailHeights).toEqual([4]);
     s.undo();
     expect(designOf(s, stampId)).toBeUndefined();
     s.redo();
     expect(designOf(s, stampId)?.treatments.map((t) => t.heightMm)).toEqual([4, 2.5, 1.5]);
+  });
+
+  it('refuses a design without generated outlines, or with misaligned heights', () => {
+    const { s, stampId } = setup();
+    expect(commands.setStampDesign(s, stampId, design())[0]?.code).toBe('invalid');
+    expect(commands.setStampDesign(s, stampId, design(), { generated: { ...gen, detailHeights: [4, 2] } })[0]?.code).toBe('geometry');
+    expect(designOf(s, stampId)).toBeUndefined();
+  });
+
+  it('refuses moving a single outline of a stamp that has a design', () => {
+    const { s, stampId } = setup();
+    commands.setStampDesign(s, stampId, design(), { generated: gen });
+    expect(() => commands.moveStampRegion(s, stampId, 0, 1, 1)).toThrow(/design/);
   });
 
   it('changes nothing for invalid or stale edits', () => {
@@ -67,8 +81,8 @@ describe('setStampDesign', () => {
     const bad = design();
     bad.treatments[0]!.heightMm = -1;
     const rev = s.revision;
-    expect(commands.setStampDesign(s, stampId, bad)[0]?.code).toBe('invalid');
-    expect(commands.setStampDesign(s, stampId, design(), { expectRevision: rev - 1 })[0]?.code).toBe('stale');
+    expect(commands.setStampDesign(s, stampId, bad, { generated: gen })[0]?.code).toBe('invalid');
+    expect(commands.setStampDesign(s, stampId, design(), { expectRevision: rev - 1, generated: gen })[0]?.code).toBe('stale');
     expect(s.revision).toBe(rev);
     expect(designOf(s, stampId)).toBeUndefined();
   });
@@ -77,22 +91,22 @@ describe('setStampDesign', () => {
     const { s, stampId } = setup();
     const d = design();
     d.entities[1]!.locked = true;
-    expect(commands.setStampDesign(s, stampId, d)).toEqual([]);
+    expect(commands.setStampDesign(s, stampId, d, { generated: gen })).toEqual([]);
     const moved = structuredClone(d);
     moved.treatments[1]!.heightMm = 3; // the locked button's treatment
-    expect(commands.setStampDesign(s, stampId, moved)[0]?.code).toBe('locked');
+    expect(commands.setStampDesign(s, stampId, moved, { generated: gen })[0]?.code).toBe('locked');
     const removed = structuredClone(d);
     removed.entities.splice(1, 1);
-    expect(commands.setStampDesign(s, stampId, removed)[0]?.code).toBe('locked');
+    expect(commands.setStampDesign(s, stampId, removed, { generated: gen })[0]?.code).toBe('locked');
     // Unrelated entities stay editable.
     const other = structuredClone(d);
     other.treatments[2]!.heightMm = 2;
-    expect(commands.setStampDesign(s, stampId, other)).toEqual([]);
+    expect(commands.setStampDesign(s, stampId, other, { generated: gen })).toEqual([]);
   });
 
   it('survives save and reopen exactly, and old files open without a design', () => {
     const { s, stampId } = setup();
-    commands.setStampDesign(s, stampId, design());
+    commands.setStampDesign(s, stampId, design(), { generated: gen });
     const reopened = parseProject(serializeProject(s.project));
     const n = reopened.nodes[stampId]!;
     expect(n.kind === 'stamp' && n.artwork.design).toEqual(design());
@@ -108,7 +122,7 @@ describe('setStampDesign', () => {
 
   it('rejects a file whose design is malformed', () => {
     const { s, stampId } = setup();
-    commands.setStampDesign(s, stampId, design());
+    commands.setStampDesign(s, stampId, design(), { generated: gen });
     const raw = JSON.parse(serializeProject(s.project));
     raw.project.nodes[stampId].artwork.design.entities[0].treatmentId = 'missing';
     expect(() => parseProject(JSON.stringify(raw))).toThrow(/design/i);

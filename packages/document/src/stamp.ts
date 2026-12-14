@@ -24,6 +24,8 @@ export interface StampArtwork {
    * generated outlines so older readers and exports keep working.
    */
   design?: CookieDesign;
+  /** Schema 14: height of each detail region (mm), aligned with `detail`. Absent: all use settings.detailMm. */
+  detailHeights?: number[];
 }
 
 export interface RecessSettings {
@@ -324,6 +326,10 @@ export function validateStampArtwork(a: unknown): string | null {
   if (e) return e;
   const src = v.source as Record<string, unknown> | null;
   if (src !== null && !(typeof src === 'object' && (src.kind === 'png' || src.kind === 'svg') && typeof src.fileName === 'string' && src.fileName.length <= 260)) return 'Stamp artwork source is invalid';
+  if (v.detailHeights !== undefined) {
+    const h = v.detailHeights, d = v.detail as unknown[];
+    if (!Array.isArray(h) || h.length !== d.length || !h.every((x) => typeof x === 'number' && Number.isFinite(x) && x > 0 && x <= 50)) return 'Stamp detail heights are invalid';
+  }
   if (v.design !== undefined) {
     const issue = validateDesign(v.design)[0];
     if (issue) return `Stamp design: ${issue.message}`;
