@@ -1,6 +1,6 @@
 import * as Comlink from 'comlink';
 import type { Project, StampNode } from '@charm-studio/document';
-import type { CookiePreviewRegions } from './occt/stampNodes';
+import type { CookiePreviewRegions, StudioInput, studioPreview } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
 import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, PropertiesResult, RenderQuality } from './types';
 
@@ -319,6 +319,10 @@ export class KernelClient {
   }
 
   /** Display-only cookie outlines (what the cutter cuts and the stamp presses); never exported. */
+  studioPreview(input: StudioInput): Promise<ReturnType<typeof studioPreview>> {
+    return this.call('Cutter dimensions', (api) => api.studioPreview(input), this.hangTimeoutMs);
+  }
+
   cookiePreview(stamp: StampNode, clearanceMm: number): Promise<CookiePreviewRegions> {
     return this.call('Cookie preview', (api) => api.cookiePreview(stamp, clearanceMm), this.hangTimeoutMs);
   }

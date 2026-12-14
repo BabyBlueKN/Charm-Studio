@@ -7,7 +7,7 @@ import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
 import { isBalancedMount, isTwistLock, twistLockSpec, charm, type TwistLockRevision } from '@charm-studio/defaults';
 import { balancePoint, placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
-import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
+import { profileSize, type CutterNode, type HandleSettings, type SceneNode, type StampNode, type StampSettings } from '@charm-studio/document';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
 
@@ -136,11 +136,29 @@ export function buildStampNode(n: StampNode): NodeBuild {
   return { makeShape: () => solidOf(r.solids), faces: r.solids.flatMap((x) => x.faces), issues: r.issues, info };
 }
 
+export interface StudioInput {
+  detail: Region[];
+  silhouette: Region[];
+  stamp: StampSettings;
+  cutter: CutterNode['settings'];
+}
+
+function fittedCutter({ detail, silhouette, stamp, cutter }: StudioInput) {
+  return silhouetteCutter(stampBacking(detail, silhouette, stampParams(stamp)), cutter);
+}
+
+/** Use the manufacturing contours, including mount clearance, in readable artwork coordinates. */
+export function studioPreview(input: StudioInput) {
+  const { inner, edge, lip, sizeMm } = fittedCutter(input);
+  const readable = (rs: Region[]) => input.stamp.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs;
+  const [width, depth] = profileSize(inner, 1);
+  return { inner: readable(inner), edge: readable(edge), lip: readable(lip), bore: { width, depth }, sizeMm };
+}
+
 export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>): NodeBuild {
   const st = n.stampId ? nodes[n.stampId] : undefined;
   if (!st || st.kind !== 'stamp') throw new Error('This cutter has no stamp to fit: its stamp was deleted.');
-  const backing = stampBacking(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings));
-  const r = silhouetteCutter(backing, n.settings);
+  const r = fittedCutter({ ...st.artwork, stamp: st.settings, cutter: n.settings });
   return {
     makeShape: () => solidOf(r.solids),
     faces: r.solids.flatMap((x) => x.faces),

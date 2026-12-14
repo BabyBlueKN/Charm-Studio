@@ -1,5 +1,9 @@
 # Test results
 
+## Studio shape preview and duplicate names
+
+Local self-review on Windows, based on 4e5caf5. Typecheck, lint, build and 476 Vitest tests passed (47 files, 110.58 s). Three Studio scenarios passed in Edge (21.9 s), covering the small circle, a 90 mm heart with changed height and edge, and the cutter-only workflow. The 30 mm circle regression measures a 35.72 mm bore for V6.1 and 30.71 mm for V7. Edge verified the V7 summary against the built cutter's outside width within 0.005 mm. No change to manufacturing geometry. Independent review, native slicing and physical tests were not run.
+
 ## Duplicate names
 
 Local Vitest passed 17 document tests. The new regression starts at 120 characters, duplicates the newest copy 24 times and adds a sibling. All 26 names remain distinct and the serialized document reopens unchanged.

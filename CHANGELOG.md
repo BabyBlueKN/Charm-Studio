@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show the fitted cutting bore and outside dimensions in Cookie Cutter Studio. Refresh the drawing when the backing grows to accommodate the handle.
+
 - Keep duplicate names unique and within the project file limit, even after repeated copies.
 
 ## 2026-12-14 — V7 WedgeLock handle

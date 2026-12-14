@@ -169,6 +169,19 @@ test('a stamp given a larger backing shape no longer overlaps its neighbours (mo
   });
 });
 
+test('Cookie Cutter Studio: a small circle shows the fitted bore and built cutter dimensions', async ({ page }) => {
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-shape').click();
+  await page.getByTestId('studio-size').fill('30');
+  const summary = page.getByTestId('studio-summary');
+  await expect(summary).toContainText('30.71 × 30.71 mm');
+  const displayed = parseFloat(await summary.locator('dd').nth(1).innerText());
+  await page.getByTestId('studio-create').click();
+  const cutter = (await parts(page)).find((p) => p.kind === 'cutter')!;
+  expect(cutter.error).toBeUndefined();
+  expect(displayed).toBeCloseTo(cutter.bounds!.max[0] - cutter.bounds!.min[0], 2);
+});
+
 test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact size, and a cookie preview that is never exported', async ({ page }) => {
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-shape').click();

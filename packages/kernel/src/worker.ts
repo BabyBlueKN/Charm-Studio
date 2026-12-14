@@ -4,7 +4,7 @@ import { getOC } from 'replicad';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
 import { initOCCT } from './occt/init';
 import { Evaluator } from './occt/evaluator';
-import { cookiePreviewRegions, type CookiePreviewRegions } from './occt/stampNodes';
+import { cookiePreviewRegions, studioPreview, type CookiePreviewRegions } from './occt/stampNodes';
 import type { StampNode } from '@charm-studio/document';
 import type { EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
 
@@ -13,6 +13,7 @@ const evaluator = new Evaluator();
 let stallMs = 0;
 
 const api = {
+  studioPreview,
   async init(): Promise<{ ms: number }> {
     const t0 = performance.now();
     await initOCCT(wasmUrl);
