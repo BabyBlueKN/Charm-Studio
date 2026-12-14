@@ -54,7 +54,8 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 | CX-04 | Ready (CX-01 landed) | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Ready (CX-01 landed) | — | — | see below | — | — |
 | CX-08 | Done by lead: Open race in `advanced.spec.ts:162` (test waited too little after the async Open from PR #6) | Claude | — | `claude/fix-open-race` | [PR #24](https://github.com/BabyBlueKN/Charm-Studio/pull/24) merged | main green |
-| CX-09 | In progress: thin traced lines → editable strokes (centreline + width) for partial line deletion | Codex (account 2) | `cx-09.txt` | `codex/cx-09-centrelines` from 4f6fb23 | — | Claude |
+| CX-09 | Revision 1 in progress: thin traced lines → editable strokes; jumpsuit region 23 must convert, < 4 s total | Codex (account 2) | `cx-09.txt`, `cx-09-r1.txt` | `codex/cx-09-centrelines` from 4f6fb23 | — | Claude |
+| CX-10 | In progress (P0): thickening closes holes on the jumpsuit, Add disabled | Codex (account 1) | `cx-10.txt` | `codex/cx-10-thicken-holes` from 125012a | — | Claude |
 
 ### CX-05 • P1 • Ready • per-worktree dev ports for the team routine
 

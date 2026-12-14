@@ -33,7 +33,7 @@ Status words: **Implemented** (code on main) · **Tested** (automated tests) · 
 **P0 — production readiness (now)**
 1. CX-06 stamp footprint / cutter bore sizing to R23.5 §1. *Accepted, PR #21*: teddy 70.62 → 65.00 mm; requested 80 mm bore 80.00 mm; browser solve 2.4–3.5 s (follow-up: seed from last ratio).
 2. CX-07 accuracy + timing baseline. *Accepted, PR #22*: every cutter, stamp and V7 dimension within 0.05 mm; STL watertight, 1:1 within 0.0047 mm. Turn footprint skips into assertions after #21.
-2b. **Performance gap (measured):** teddy stamp solid 7.9–13.3 s, export 6.1–9.0 s (loaded machine); target < 5 s each. Profile and optimise (Codex when an account frees).
+2b. **Performance gap (measured):** teddy stamp solid 7.9–13.3 s, export 6.1–9.0 s (loaded machine); target < 5 s each. Profile and optimise (Codex when an account frees). Lead rerun 2026-12-14 (Node, `ACCURACY=1`, machine busy with Codex): teddy SVG stamp 12.2 s (first case, may include kernel warm-up), PNG stamp 5.0 s; cutter 3.6 / 2.7 s; export 5.8 / 3.5 s at 0.005 mm tessellation; text stamp 2.5 s; heart/star stamps 0.5–1.8 s. Leads: stamp time scales with traced detail (draft/fillet per region), export with the very fine tessellation tolerance; check whether a coarser preview tessellation plus exact export only on demand meets 1:1 within 0.05 mm.
 3. Green CI on main after CX-01 (run 49359168849), then merge PR #6 (unsaved-work protection). *Claude.*
 4. Browser perf baseline against §8 targets (`PERF=1 npx playwright test perf --headed`). *Claude, after CX-05 ports or with 5173 free.*
 5. Fix whatever CX-07 finds outside tolerance. *Next Codex wave.*
