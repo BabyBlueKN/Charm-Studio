@@ -15,6 +15,7 @@ import { Section } from './Section';
 export function ArtworkSelection() {
   const stamp = useApp((s) => activeStamp(s.project, s.selection));
   const sel = useWorkspace((s) => s.pieceSel);
+  const view = useWorkspace((s) => s.view);
   const d = stamp?.artwork.design;
   const ids = livePieces(stamp, sel);
   // "Rotate by" shows the total turned by this field for exactly this selection and this state of
@@ -25,7 +26,8 @@ export function ArtworkSelection() {
   useEffect(() => {
     setTurn((t) => (t.key === key ? t : { key, deg: 0, design: null }));
   }, [key]);
-  if (!stamp || !d || !ids.length) return null;
+  // In the 3D-only view the stamp's "Artwork pieces" section has these fields next to its map.
+  if (!stamp || !d || !ids.length || view === '3d') return null;
   const b = piecesBounds(d, ids);
   if (!b) return null;
   const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2, w = b.max[0] - b.min[0], h = b.max[1] - b.min[1];

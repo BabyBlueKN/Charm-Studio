@@ -3,13 +3,14 @@
  * click to add it at the middle of the active stamp. The shape becomes a separately editable
  * raised piece on the stamp's artwork base.
  */
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { Image, Type } from 'lucide-react';
+import { textDefaults } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape } from '@charm-studio/contours';
 import { toast, useApp } from '../state/app';
-import { addShapePiece } from '../state/artwork';
-import { designBounds } from '../state/design';
+import { addArtwork, artworkCentre, type ArtworkPayload } from '../state/artwork';
 import { activeStamp } from '../state/workspace';
-import { ART_SHAPE_MIME } from './ArtworkView';
+import { ART_SHAPE_MIME, ART_TEXT_MIME } from './ArtworkView';
 
 function ShapeIcon({ id }: { id: CookieShape }) {
   const path = useMemo(() => {
@@ -21,10 +22,11 @@ function ShapeIcon({ id }: { id: CookieShape }) {
 
 export function ArtworkPalette() {
   const stamp = useApp((s) => activeStamp(s.project, s.selection));
-  const add = (id: CookieShape) => {
-    if (!stamp) return toast('Select a stamp first, or drag the shape onto one.', 'info');
-    const b = stamp.artwork.design ? designBounds(stamp.artwork.design) : null;
-    addShapePiece(stamp.id, id, b ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2] : [0, 0]);
+  const [text, setText] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const add = (what: ArtworkPayload) => {
+    if (!stamp) return toast('Select a stamp first, or drag the artwork onto one.', 'info');
+    void addArtwork(stamp.id, what, artworkCentre(stamp));
   };
   return (
     <>
@@ -43,11 +45,33 @@ export function ArtworkPalette() {
               e.dataTransfer.setData(ART_SHAPE_MIME, s.id);
               e.dataTransfer.effectAllowed = 'copy';
             }}
-            onClick={() => add(s.id)}
+            onClick={() => add({ kind: 'shape', shape: s.id })}
           >
             <ShapeIcon id={s.id} />
           </button>
         ))}
+      </div>
+      <div className="art-palette-row">
+        <input type="text" className="text-input" value={text} placeholder="Text" aria-label="Artwork text" maxLength={textDefaults.limits.maxChars} data-testid="art-text"
+          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && text.trim() && add({ kind: 'text', text })} />
+        <button type="button" className="icon-btn" disabled={!text.trim()} draggable={!!text.trim()} data-testid="art-text-add"
+          title="Add this text as raised artwork: drag onto a stamp (3D or 2D view), or click to add to the selected one" aria-label="Add text artwork"
+          onDragStart={(e) => {
+            e.dataTransfer.setData(ART_TEXT_MIME, text.trim());
+            e.dataTransfer.effectAllowed = 'copy';
+          }}
+          onClick={() => add({ kind: 'text', text })}>
+          <Type size={15} />
+        </button>
+        <button type="button" className="icon-btn" title="Add a picture (PNG, JPEG, WebP, SVG) as raised artwork; picture files can also be dropped onto a stamp" aria-label="Add picture artwork" onClick={() => file.current?.click()}>
+          <Image size={15} />
+        </button>
+        <input ref={file} type="file" hidden accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" data-testid="art-picture"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) add({ kind: 'picture', file: f });
+          }} />
       </div>
     </>
   );

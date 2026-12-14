@@ -6,13 +6,13 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { CircleDot, Copy, Eye, EyeOff, Trash2 } from 'lucide-react';
-import { COOKIE_SHAPES, cookieShape, cookieShapeBox, defaultContourOptions, type CookieShape, type Region } from '@charm-studio/contours';
-import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/defaults';
-import { defaultTextSpec, type CookieDesign, type DesignEntity, type StampNode } from '@charm-studio/document';
-import { addPieces, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, makePiecesEditable, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { COOKIE_SHAPES, type CookieShape } from '@charm-studio/contours';
+import { studioDefaults, textDefaults } from '@charm-studio/defaults';
+import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
+import { addArtwork, artworkCentre, showStamp, type ArtworkPayload } from '../state/artwork';
+import { livePieces, useWorkspace } from '../state/workspace';
+import { deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, makePiecesEditable, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
 import { toast } from '../state/app';
-import { ContourClient } from '../contours/client';
-import { fonts } from '../text/fonts';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
@@ -32,31 +32,6 @@ function pathData(e: DesignEntity): string {
 }
 
 const ADD_SHAPES = COOKIE_SHAPES.filter((s) => ['heart', 'circle', 'star', 'square', 'ellipse', 'roundedRect', 'cloud'].includes(s.id));
-
-/** Outlines for text, from the text worker (letters thickened to the minimum stroke). */
-function textRegions(content: string): Promise<Region[]> {
-  const spec = { ...defaultTextSpec(content), capHeightMm: studioDefaults.addPieceTextCapMm };
-  return new Promise((resolve, reject) => {
-    fonts().generate(spec.fontId, spec, (r) => {
-      if (r.stage === 'final') resolve(r.regions);
-    }, reject);
-  });
-}
-
-/** Outlines of a picture, traced and thickened in the contour worker like an import. */
-async function pictureRegions(file: File): Promise<Region[]> {
-  const client = new ContourClient();
-  try {
-    await client.load(file);
-    const r = await client.process({ ...defaultContourOptions(), size: { mode: 'fit', longestMm: studioDefaults.addPiecePictureMm } }, {
-      minFeatureWidthMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm, autoThicken: true, extraOutlineMm: 0, stepMm: contourDefaults.thickenStepMm,
-    });
-    if (!r?.detail.length) throw new Error('No artwork was found in this picture.');
-    return r.detail;
-  } finally {
-    client.dispose();
-  }
-}
 
 function DesignMap({ d, picked, onPick }: { d: CookieDesign; picked: string[]; onPick: (id: string | null, add: boolean) => void }) {
   // Large pieces first, so smaller pieces inside them stay clickable on top.
@@ -87,10 +62,12 @@ function DesignMap({ d, picked, onPick }: { d: CookieDesign; picked: string[]; o
 
 export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   const d = n.artwork.design;
-  const [picked, setPicked] = useState<string[]>([]);
+  // The selection is the application's piece selection, shared with the 2D artwork view.
+  const pieceSel = useWorkspace((s) => s.pieceSel);
+  const view = useWorkspace((s) => s.view);
+  const artBusy = useWorkspace((s) => s.artBusy);
   const [shape, setShape] = useState<CookieShape>('heart');
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   if (!d) {
     return (
@@ -103,36 +80,27 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
     );
   }
   const heightOf = new Map(d.treatments.map((t) => [t.id, t]));
-  const live = picked.filter((id) => d.entities.some((e) => e.id === id));
+  const live = livePieces(n, pieceSel);
+  const busy = artBusy > 0;
+  const setPicked = (ids: string[]) => {
+    useWorkspace.setState({ pieceSel: { stampId: n.id, ids } });
+    if (ids.length) showStamp(n.id);
+  };
   const sel = live.length ? piecesBounds(d, live) : null;
   const all = designBounds(d);
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const toggle = (id: string) => setPicked(live.includes(id) ? live.filter((x) => x !== id) : [...live, id]);
   const pick = (id: string | null, add: boolean) => {
     if (!id) return setPicked([]);
     const group = d.entities.find((e) => e.id === id)?.groupId;
     const ids = group ? d.entities.filter((e) => e.groupId === group).map((e) => e.id) : [id];
-    setPicked((p) => (add ? (ids.every((x) => p.includes(x)) ? p.filter((x) => !ids.includes(x)) : [...new Set([...p, ...ids])]) : ids));
+    setPicked(add ? (ids.every((x) => live.includes(x)) ? live.filter((x) => !ids.includes(x)) : [...new Set([...live, ...ids])]) : ids);
   };
   const setHeight = (ids: string[], h: number) => report(editDesign(n, ids.length > 1 ? `Set ${ids.length} pieces to ${fmt(h)} mm` : `Set piece height ${fmt(h)} mm`, (x) => setPieceHeight(x, ids, h)));
   const place = (p: Placement, label: string) => report(editDesign(n, label, (x) => void placePieces(x, live, p)));
-  const centre = (): [number, number] => {
+  // New artwork goes to the middle of the selection, else of the design; it becomes the selection.
+  const add = (what: ArtworkPayload) => {
     const b = sel ?? all;
-    return b ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2] : [0, 0];
-  };
-  const add = (regions: Region[], name: string, origin: 'shape' | 'text' | 'trace' | 'svg') => {
-    let made: string[] = [];
-    const at = centre();
-    if (report(editDesign(n, `Add ${name}`, (x) => { made = addPieces(x, regions, { name, origin, heightMm: x.treatments[0]?.heightMm ?? n.settings.detailMm, centre: at }); }))) setPicked(made);
-  };
-  const run = async (f: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await f();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBusy(false);
-    }
+    void addArtwork(n.id, what, b ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2] : artworkCentre(n));
   };
   const firstHeight = live.length ? heightOf.get(d.entities.find((e) => e.id === live[0])!.treatmentId)!.heightMm : 0;
   const anyHoles = live.some((id) => {
@@ -142,8 +110,9 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   const lockedSel = locked || live.some((id) => d.entities.find((e) => e.id === id)!.locked === true);
   return (
     <Section title={`Artwork pieces (${d.entities.length})`}>
-      <DesignMap d={d} picked={live} onPick={pick} />
-      {sel ? (
+      {/* In the 2D and split views the artwork view is the map and "Selected artwork" has the fields. */}
+      {view === '3d' && <DesignMap d={d} picked={live} onPick={pick} />}
+      {view !== '3d' ? null : sel ? (
         <div className="design-selection" data-testid="design-selection">
           <p className="hint" data-testid="design-sel-size">
             {live.length} selected · {fmt(sel.max[0] - sel.min[0])} × {fmt(sel.max[1] - sel.min[1])} mm{' '}
@@ -183,14 +152,14 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             {ADD_SHAPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
           <button type="button" className="btn" disabled={locked || busy} data-testid="design-add-shape"
-            onClick={() => add(cookieShape(shape, ...cookieShapeBox(shape, studioDefaults.addPieceShapeMm)), COOKIE_SHAPES.find((s) => s.id === shape)!.label.toLowerCase(), 'shape')}>
+            onClick={() => add({ kind: 'shape', shape })}>
             Add shape
           </button>
         </div>
         <div className="row-buttons">
           <input type="text" value={text} placeholder="Text to add" onChange={(e) => setText(e.target.value)} aria-label="Text to add" data-testid="design-add-text" disabled={locked} maxLength={textDefaults.limits.maxChars} />
           <button type="button" className="btn" disabled={locked || busy || !text.trim()} data-testid="design-add-text-btn"
-            onClick={() => void run(async () => add(await textRegions(text.trim()), `"${text.trim()}"`, 'text'))}>
+            onClick={() => add({ kind: 'text', text })}>
             Add text
           </button>
         </div>
@@ -200,7 +169,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
-              if (f) void run(async () => add(await pictureRegions(f), f.name.replace(/\.[^.]+$/, ''), f.name.toLowerCase().endsWith('.svg') ? 'svg' : 'trace'));
+              if (f) add({ kind: 'picture', file: f });
             }} />
           {busy && <span className="hint" data-testid="design-busy">Working…</span>}
         </div>

@@ -248,3 +248,5 @@ select { background: var(--field); border: 1px solid var(--border-strong); borde
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+.art-palette-row { display: flex; align-items: center; gap: 4px; padding: 4px 8px 8px; }
+.art-palette-row .text-input { flex: 1; min-width: 0; }

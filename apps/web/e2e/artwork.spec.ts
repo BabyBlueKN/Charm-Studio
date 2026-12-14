@@ -2,10 +2,14 @@
  * Workspace redesign: the 2D artwork view, the shared piece selection and face-aware drops. Every
  * check follows a user action through to the document and, where it matters, to the exact B-rep.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 const errors: string[] = [];
 const ART_SHAPE = 'application/x-charm-studio-artshape';
+const ART_TEXT = 'application/x-charm-studio-arttext';
+const fixture = (n: string) => fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
 /** studioDefaults.addPieceShapeMm: the longest side of a shape added to a design. */
 const ADDED_SHAPE_MM = 8;
 
@@ -113,12 +117,14 @@ async function openPieces(page: Page): Promise<string> {
   return stampId;
 }
 
-async function drop(page: Page, target: string, shape: string, x: number, y: number): Promise<void> {
-  const dataTransfer = await page.evaluateHandle(([mime, s]) => {
+/** Deliver a drop: a palette shape (default), palette text (`mime` ART_TEXT) or a file (`file` = its name, `shape` = its text). */
+async function drop(page: Page, target: string, shape: string, x: number, y: number, o: { mime?: string; file?: string } = {}): Promise<void> {
+  const dataTransfer = await page.evaluateHandle(([mime, s, file]) => {
     const d = new DataTransfer();
-    d.setData(mime!, s!);
+    if (file) d.items.add(new File([s!], file, { type: 'image/svg+xml' }));
+    else d.setData(mime!, s!);
     return d;
-  }, [ART_SHAPE, shape]);
+  }, [o.mime ?? ART_SHAPE, shape, o.file ?? '']);
   await page.dispatchEvent(`[data-testid="${target}"]`, 'drop', { dataTransfer, clientX: x, clientY: y, bubbles: true });
 }
 
@@ -409,6 +415,185 @@ test('drops: a shape lands where it is dropped in 2D, and on the artwork base in
   expect(three.size![2]).toBeCloseTo(three.backingMm + 3, 2);
   // The 2D view shows the same new piece, selected.
   await expect(page.getByTestId('artwork-piece-5')).toHaveClass(/on/);
+});
+
+test('text and pictures: typed text and a dropped picture become pieces where they are put', async ({ page }) => {
+  const stampId = await openPieces(page);
+  const start = await snap(page, stampId);
+  const union = (ps: Piece[]) => {
+    const x0 = Math.min(...ps.map((p) => p.min[0])), x1 = Math.max(...ps.map((p) => p.max[0])), y0 = Math.min(...ps.map((p) => p.min[1])), y1 = Math.max(...ps.map((p) => p.max[1]));
+    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+  };
+  const added = (now: Snapshot, before: Snapshot) => now.pieces.filter((p) => !before.pieces.some((q) => q.id === p.id));
+
+  // Text dropped on the 2D view at (-6.3, 18.4) mm lands centred on the grid point (-6, 18).
+  const v = await view2d(page);
+  await drop(page, 'artwork-view', 'Hi', ...toPx(v, -6.3, 18.4), { mime: ART_TEXT });
+  await expect(page.getByTestId('art-busy')).toHaveCount(0, { timeout: 60_000 });
+  await expect.poll(async () => (await snap(page, stampId)).pieces.length).toBeGreaterThan(4);
+  const withText = await snap(page, stampId);
+  const letters = added(withText, start);
+  expect(letters.length).toBeGreaterThanOrEqual(2);
+  expect(union(letters).cx).toBeCloseTo(-6, 6);
+  expect(union(letters).cy).toBeCloseTo(18, 6);
+  expect(letters.every((p) => p.heightMm === 3)).toBe(true);
+  expect(withText.error).toBeUndefined();
+  // The new letters are the selection, in the 2D view and the properties panel.
+  await expect(page.getByTestId('piece-size')).toContainText(`${letters.length} pieces`);
+
+  // Typed in the palette and added with the button: lands in the middle of the artwork, one undo step.
+  await page.getByTestId('art-text').fill('A');
+  await page.getByTestId('art-text-add').click();
+  await expect.poll(async () => (await snap(page, stampId)).pieces.length).toBe(withText.pieces.length + 1);
+  const withA = await snap(page, stampId);
+  expect(union(added(withA, withText)).cx).toBeCloseTo(0, 6);
+  expect(union(added(withA, withText)).cy).toBeCloseTo(0, 6);
+  await page.getByTestId('undo').click();
+  expect((await snap(page, stampId)).pieces.map((p) => p.id)).toEqual(withText.pieces.map((p) => p.id));
+
+  // A picture file dropped on the stamp in 3D, on top of raised artwork, lands on the artwork base
+  // at the picked point: the stamp stays backing + 3 mm tall.
+  const hit = await page.evaluate(async (id) => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    await cs.kernel.whenIdle();
+    cs.actions.setSelection([id]);
+    cs.actions.fitSelection();
+    await new Promise((r) => setTimeout(r, 600));
+    const el = document.querySelector('[data-testid="viewport"]')!.getBoundingClientRect();
+    for (let y = el.top + 20; y < el.bottom - 20; y += 6) {
+      for (let x = el.left + 20; x < el.right - 20; x += 6) {
+        const h = cs.viewport.pick({ clientX: x, clientY: y }, false);
+        if (h && h.id === id && Math.abs(h.normal[2]) > 0.99) return { x, y, point: h.point };
+      }
+    }
+    return null;
+  }, stampId);
+  expect(hit).not.toBeNull();
+  const before = await snap(page, stampId);
+  const at = { x: (before.mirror ? -1 : 1) * (hit!.point[0]! - before.position[0]!), y: hit!.point[1]! - before.position[1]! };
+  await drop(page, 'viewport', readFileSync(fixture('cow-face.svg'), 'utf8'), hit!.x, hit!.y, { file: 'cow-face.svg' });
+  await expect.poll(async () => (await snap(page, stampId)).pieces.length, { timeout: 60_000 }).toBeGreaterThan(before.pieces.length);
+  await expect(page.getByTestId('art-busy')).toHaveCount(0, { timeout: 60_000 });
+  const withCow = await snap(page, stampId);
+  const cow = added(withCow, before);
+  expect(cow.length).toBeGreaterThan(2);
+  expect(union(cow).cx).toBeCloseTo(at.x, 4);
+  expect(union(cow).cy).toBeCloseTo(at.y, 4);
+  expect(cow.every((p) => p.heightMm === 3)).toBe(true);
+  expect(withCow.error).toBeUndefined();
+  expect(withCow.size![2]).toBeCloseTo(withCow.backingMm + 3, 2);
+});
+
+test('jumpsuit in the 2D view: box-select and delete the bear face, drop a cow face there, size it, fill a button', async ({ page }) => {
+  test.setTimeout(15 * 60_000);
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit.jpg'));
+  await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
+  await expect(page.getByTestId('import-add')).toBeEnabled();
+  await page.getByTestId('import-add').click();
+  const stampId = await page.evaluate(async () => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    await cs.kernel.whenIdle();
+    return Object.entries(cs.docStore.project.nodes).find(([, n]) => (n as unknown as { kind: string }).kind === 'stamp')![0];
+  });
+  await page.getByTestId('view-split').click();
+  await page.getByTestId('artwork-make-pieces').click();
+  await expect(page.getByTestId('artwork-piece-0')).toBeVisible({ timeout: 120_000 });
+  const start = await snap(page, stampId);
+  expect(start.error).toBeUndefined();
+  const tall = start.size![2]!;
+
+  // The bear face: an 11 × 9 mm ring; its box (with a margin) holds the face and its details only.
+  const face = start.pieces.find((p) => p.holes === 1 && p.w > 9 && p.w < 13 && p.h > 7 && p.h < 11)!;
+  expect(face, 'bear face outline').toBeDefined();
+  const m = 0.4;
+  const within = (p: Piece) => p.min[0] >= face.min[0] - m && p.min[1] >= face.min[1] - m && p.max[0] <= face.max[0] + m && p.max[1] <= face.max[1] + m;
+  const faceIds = start.pieces.filter(within).map((p) => p.id);
+  expect(faceIds.length).toBeGreaterThanOrEqual(3);
+  expect(faceIds.length).toBeLessThan(start.pieces.length / 2);
+
+  // Box-select it in the 2D view (the body outline around it is not taken) and press Delete.
+  // The press starts on empty space or on a piece that is not selected: use the box corner only if
+  // no piece is under it, else the test would start a move.
+  const v = await view2d(page);
+  const a = toPx(v, face.min[0] - m, face.max[1] + m), b = toPx(v, face.max[0] + m, face.min[1] - m);
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.getAttribute('data-piece') ?? null, a), 'box corner is on empty space').toBeNull();
+  await page.mouse.move(...a);
+  await page.mouse.down();
+  await page.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, { steps: 3 });
+  await page.mouse.move(...b, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.getByTestId('piece-size')).toContainText(`${faceIds.length} pieces`);
+  await page.keyboard.press('Delete');
+  const noFace = await snap(page, stampId);
+  expect(noFace.error).toBeUndefined();
+  expect(noFace.pieces.map((p) => p.id)).toEqual(start.pieces.filter((p) => !faceIds.includes(p.id)).map((p) => p.id));
+  // Everything else is untouched.
+  for (const p of noFace.pieces) expect(p).toEqual(start.pieces.find((q) => q.id === p.id));
+
+  // Drop the cow face picture where the bear face was (Alt held would skip the 1 mm grid; here the
+  // grid applies), then give it the old face's width by typing it.
+  const cx = Math.round(face.cx), cy = Math.round(face.cy);
+  await drop(page, 'artwork-view', readFileSync(fixture('cow-face.svg'), 'utf8'), ...toPx(v, cx + 0.2, cy - 0.2), { file: 'cow-face.svg' });
+  await expect.poll(async () => (await snap(page, stampId)).pieces.length, { timeout: 120_000 }).toBeGreaterThan(noFace.pieces.length);
+  await expect(page.getByTestId('art-busy')).toHaveCount(0, { timeout: 60_000 });
+  let now = await snap(page, stampId);
+  const cowIds = now.pieces.filter((p) => !noFace.pieces.some((q) => q.id === p.id)).map((p) => p.id);
+  const cowBox = (s: Snapshot) => {
+    const ps = s.pieces.filter((p) => cowIds.includes(p.id));
+    const x0 = Math.min(...ps.map((p) => p.min[0])), x1 = Math.max(...ps.map((p) => p.max[0])), y0 = Math.min(...ps.map((p) => p.min[1])), y1 = Math.max(...ps.map((p) => p.max[1]));
+    return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0 };
+  };
+  expect(cowIds.length).toBeGreaterThan(2);
+  expect(cowBox(now).cx).toBeCloseTo(cx, 6);
+  expect(cowBox(now).cy).toBeCloseTo(cy, 6);
+  await expect(page.getByTestId('piece-size')).toContainText(`${cowIds.length} pieces`);
+  // Type the old face's exact centre and width (0.01 mm), so the cow face sits where the bear was.
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  await setField(page, 'piece-x', String(r2(face.cx)));
+  await setField(page, 'piece-y', String(r2(face.cy)));
+  await setField(page, 'piece-w', String(r2(face.w)));
+  now = await snap(page, stampId);
+  expect(cowBox(now).w).toBeCloseTo(r2(face.w), 6);
+  expect(cowBox(now).cx).toBeCloseTo(r2(face.cx), 6);
+  expect(cowBox(now).cy).toBeCloseTo(r2(face.cy), 6);
+  expect(now.error).toBeUndefined();
+  // The cow face is 2 mm high; the rest keeps its height and the stamp its overall height.
+  await setField(page, 'piece-height', '2');
+  now = await snap(page, stampId);
+  expect(now.pieces.filter((p) => cowIds.includes(p.id)).every((p) => p.heightMm === 2)).toBe(true);
+  expect(now.pieces.filter((p) => !cowIds.includes(p.id)).every((p) => p.heightMm === start.pieces[0]!.heightMm)).toBe(true);
+  expect(now.error).toBeUndefined();
+  expect(now.size![2]).toBeCloseTo(tall, 2);
+  await expect(page.locator('.statusbar')).toContainText('Geometry valid');
+  await expect(page.getByRole('alert').filter({ hasText: /overlap/i })).toHaveCount(0);
+
+  // A hollow button: click its ring in the 2D view, then "Make solid".
+  const button = now.pieces.find((p) => !cowIds.includes(p.id) && p.holes === 1 && p.w > 2.4 && p.w < 3.6 && p.h > 2.4 && p.h < 3.6 && Math.abs(p.cx) > 5)!;
+  expect(button, 'a hollow button').toBeDefined();
+  const onRing = await page.evaluate((id) => {
+    const el = document.querySelector(`[data-piece="${id}"]`)!;
+    const r = el.getBoundingClientRect();
+    // A pixel well inside the ring's band: its neighbours are on the ring too.
+    const on = (x: number, y: number) => document.elementFromPoint(x, y) === el;
+    for (let y = Math.ceil(r.top); y < r.bottom; y++) for (let x = Math.ceil(r.left); x < r.right; x++) if (on(x, y) && on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1)) return [x, y] as [number, number];
+    return null;
+  }, button.id);
+  expect(onRing).not.toBeNull();
+  await page.mouse.click(...onRing!);
+  await expect(page.getByTestId('piece-size')).toContainText('1 piece');
+  expect(await page.locator('.art-piece.on').getAttribute('data-piece')).toBe(button.id);
+  await page.getByTestId('artwork-solid').click();
+  await expect(page.getByRole('alert').filter({ hasText: /overlap|could not|invalid/i })).toHaveCount(0);
+  const solid = await snap(page, stampId);
+  expect(solid.pieces.find((p) => p.id === button.id)!.holes).toBe(0);
+  expect(solid.error).toBeUndefined();
+
+  // One undo brings the hole back; the 3D solid follows.
+  await page.getByTestId('undo').click();
+  const back = await snap(page, stampId);
+  expect(back.pieces.find((p) => p.id === button.id)!.holes).toBe(1);
+  expect(back.error).toBeUndefined();
 });
 
 test('shell: views, panels and theme are remembered', async ({ page }) => {

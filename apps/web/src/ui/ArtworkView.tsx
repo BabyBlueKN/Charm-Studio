@@ -4,7 +4,7 @@
  * both views, undo/redo and the panels always agree. Coordinates are artwork millimetres as the
  * cookie reads (Y up); the view only pans and zooms them.
  *
- * Mouse: click selects (Shift or Ctrl adds), drag moves, drag on empty space box-selects, corner
+ * Mouse: click selects (Shift or Ctrl adds), drag moves, drag on empty space box-selects (pieces wholly inside the box), corner
  * handles resize, the round handle rotates (Shift: steps), wheel zooms, middle or right drag pans.
  * Alt turns snapping off while dragging. Keys: arrows nudge, Delete, Ctrl+D, Ctrl+A, Esc, F fits.
  */
@@ -14,15 +14,29 @@ import type { CookieShape } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { addShapePiece, showStamp, copyPieces, movePieces, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
+import { addArtwork, type ArtworkPayload, showStamp, copyPieces, movePieces, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
 import { designBounds, makePiecesEditable, piecesBounds } from '../state/design';
-import { boxesTouch, snapMove, type Box, type XY } from '../state/snap';
+import { snapMove, type Box, type XY } from '../state/snap';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { toast } from '../state/app';
 import { fmt } from './expr';
 import { NumberField } from './NumberField';
 
 export const ART_SHAPE_MIME = 'application/x-charm-studio-artshape';
+export const ART_TEXT_MIME = 'application/x-charm-studio-arttext';
+
+/** True when a drag carries something that can become artwork (a palette shape or text, or files). */
+export const carriesArtwork = (dt: DataTransfer): boolean => dt.types.includes(ART_SHAPE_MIME) || dt.types.includes(ART_TEXT_MIME) || dt.types.includes('Files');
+
+/** What a drop carries: a palette shape, palette text or the first dropped file. */
+export function artworkPayload(dt: DataTransfer): ArtworkPayload | null {
+  const shape = dt.getData(ART_SHAPE_MIME) as CookieShape;
+  if (shape) return { kind: 'shape', shape };
+  const text = dt.getData(ART_TEXT_MIME);
+  if (text) return { kind: 'text', text };
+  const file = dt.files[0];
+  return file ? { kind: 'picture', file } : null;
+}
 
 type Pt = readonly [number, number];
 const ringPath = (pts: readonly Pt[], close: boolean) => pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(4)} ${y.toFixed(4)}`).join('') + (close ? 'Z' : '');
@@ -258,7 +272,9 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       if (!g.add) clearPieces();
     } else if (d) {
       const box: Box = { min: [Math.min(g.a[0], g.b[0]), Math.min(g.a[1], g.b[1])], max: [Math.max(g.a[0], g.b[0]), Math.max(g.a[1], g.b[1])] };
-      const hit = pieces.filter((p) => p.box && boxesTouch(p.box, box)).map((p) => p.e.id);
+      // The box selects the pieces that lie wholly inside it, so details inside a large outline can
+      // be picked without the outline around them.
+      const hit = pieces.filter((p) => p.box && p.box.min[0] >= box.min[0] && p.box.min[1] >= box.min[1] && p.box.max[0] <= box.max[0] && p.box.max[1] <= box.max[1]).map((p) => p.e.id);
       if (hit.length) choose(g.add ? [...new Set([...ids, ...hit])] : hit, false);
       else if (!g.add) clearPieces();
     }
@@ -288,13 +304,13 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   };
 
   const onDrop = (ev: React.DragEvent) => {
-    const shape = ev.dataTransfer.getData(ART_SHAPE_MIME) as CookieShape;
-    if (!shape || !view) return;
+    const what = artworkPayload(ev.dataTransfer);
+    if (!what || !view) return;
     ev.preventDefault();
     if (locked) return void toast(`${stamp.name} is locked.`, 'warning');
     const at = toMm(ev);
     const g = settings.snapEnabled && !ev.altKey ? settings.snapMm : 0;
-    addShapePiece(stamp.id, shape, g ? [Math.round(at[0] / g) * g, Math.round(at[1] / g) * g] : at);
+    void addArtwork(stamp.id, what, g ? [Math.round(at[0] / g) * g, Math.round(at[1] / g) * g] : at);
     svg.current?.focus();
   };
 
@@ -351,7 +367,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
 
   return (
-    <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => e.dataTransfer.types.includes(ART_SHAPE_MIME) && e.preventDefault()} onDrop={onDrop} onContextMenu={(e) => e.preventDefault()} onKeyDown={onKeyDown}>
+    <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => carriesArtwork(e.dataTransfer) && e.preventDefault()} onDrop={onDrop} onContextMenu={(e) => e.preventDefault()} onKeyDown={onKeyDown}>
       <svg
         ref={svg}
         className={`art-canvas${drag?.kind === 'pan' ? ' panning' : ''}`}
