@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Unsaved-work protection (CX-03)
+
+Saving the project to a file now clears the browser autosave timestamp for the saved revision, and an autosave that finishes after the save can no longer bring it back; recovery snapshots are still written. Added tests for an invalid Open leaving the project and autosave untouched, for recovering a schema-13 V7 matched set with edited dimensions, and stronger browser checks for cancelling Open and crash recovery. No manufacturing changes.
+
 ## 2026-12-14 — Repository public; V7 coupon gate
 
 The repository is now public, and the standard index says so. The V7 standard's coupon check now points to the three-receiver coupon set.

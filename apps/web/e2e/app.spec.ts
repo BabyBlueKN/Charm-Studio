@@ -208,6 +208,7 @@ test('save then open round-trips the project', async ({ page }) => {
 
 test('cancelling Open keeps unsaved changes and Undo, accepting replaces the design', async ({ page }) => {
   await page.getByTestId('add-box').click();
+  await setField(page, 'param-width', '42');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save').click()]);
   const file = { name: 'box.wcad', mimeType: 'application/json', buffer: await readFile(await download.path()) };
   await page.getByTestId('add-sphere').click();
@@ -219,6 +220,7 @@ test('cancelling Open keeps unsaved changes and Undo, accepting replaces the des
   await open.setInputFiles(file);
   expect(await prompt).toMatch(/Discard unsaved changes.*open/);
   await expect(page.getByTestId('tree-Sphere')).toBeVisible();
+  await expect.poll(() => rootCount(page)).toBe(2);
   await expect(page.locator('.dirty-dot')).toHaveCount(1);
   await page.getByTestId('undo').click();
   await expect.poll(() => rootCount(page)).toBe(1);
@@ -278,6 +280,7 @@ test('reload reopens the autosave; an unclean exit offers recovery', async ({ pa
   await kernelReady(page);
   await page.getByTestId('recover').click();
   await expect.poll(() => rootCount(page)).toBe(1);
+  await expect(page.locator('.dirty-dot')).toHaveCount(1);
   await page.getByTestId('tree-Box').click();
   await idle(page);
   await expect(page.getByTestId('measured-size')).toHaveText('34 × 20 × 20 mm');

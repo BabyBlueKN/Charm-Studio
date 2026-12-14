@@ -936,3 +936,15 @@ Bambu Studio 02.09.01.70 coupon estimates including startup. No physical print. 
 Typecheck, lint, build and 457 Vitest checks passed in the shared checkout (Vitest 106.40 s). Edge passed four cookie workflows in 41.5 s, including the 17 mm height and 0.50 mm slider, a custom cutter, import and height editing. Two production assistant tests passed with intercepted provider replies in 23.8 s. The stdio harness and Edge passed review, Apply and Undo in 10.84 s. Verified the preview launcher status and client configuration output. Live third-party clients were not tested.
 
 The crown benchmark built a valid OCCT solid in 4.80 s with volume 10906.955 mm³. An independent GEOS check initially found 0.016728 mm section error at Z13.75. Refining the new profile reduced that error to 0.002161 mm. All 12 STL sections passed at 0.01 mm tolerance, with 0.352967 mm minimum clearance and maximum section error 0.006716 mm. Self-review only. Native profile audit, round trip, slicing and physical qualification for this cutter were not run.
+
+## 2026-12-14 · CX-03 unsaved-work protection (PR #6)
+
+Windows PowerShell, Node 26.15.0, workspace baseline `5642853`. Implemented by Codex; independently reviewed and re-run by Claude (lead).
+
+- `npm run typecheck` passed.
+- `npm run lint` passed.
+- `npm test` passed, 478 tests across 47 files in 122.64 s. The targeted state and persistence run passed all 21 tests.
+- `npm run build` passed. Vite reported browser externalization warnings for the HarfBuzz and OCCT dependencies.
+- Claude's rerun in this worktree, on a dedicated dev server (port 5273, temporary untracked config, because the Playwright configuration does not yet read `CHARM_DEV_PORT`), headless Edge: typecheck and lint passed; 478 Vitest tests in 47 files passed; the full dev e2e suite had 47 passed, 4 configured skips, 0 failed; `e2e/app.spec.ts --repeat-each=3` had 51 passed, including the Open cancellation and crash recovery checks.
+
+With the original state logic, the new Save regression failed because the timestamp stayed visible after the file write. With the fix, the test verifies that Save clears the timestamp, a late autosave callback leaves it clear, and a subsequent edit can publish a fresh timestamp. The invalid Open test confirms that parsing failure leaves the dirty 37 mm box and its IndexedDB snapshot intact. The persistence suite saves, recovers, and adopts a schema-13 V7 matched set with custom stamp backing, cutter height, and cutter clearance using both Web Locks and the heartbeat fallback.

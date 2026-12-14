@@ -5,7 +5,7 @@
  */
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commands, createProject, DocumentStore, type Project } from '@charm-studio/document';
+import { commands, createProject, DocumentStore, type ProfileRegion, type Project } from '@charm-studio/document';
 import { ProjectStorage } from '../src/index';
 
 class MemStorage {
@@ -127,6 +127,33 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
       // This tab owns a durable copy before any autosave of its own has run.
       expect(width((await me.loadAutosave())!.project)).toBe(55);
       expect(await open('Z', name).beginSession()).toBeNull(); // the source is not offered again
+    });
+
+    it('recovers and adopts a schema-13 V7 matched set with custom dimensions', async () => {
+      const store = new DocumentStore(createProject('Custom matched set'));
+      const outline: ProfileRegion = { outer: [[-22, -17], [22, -17], [22, 17], [-22, 17]], holes: [] };
+      const { stampId, cutterId, handleId } = commands.addCookieSet(store, {
+        name: 'Rectangle',
+        artwork: { detail: [outline], silhouette: [outline], source: null },
+        stampSettings: { backingMm: 4.7 },
+        cutterSettings: { heightMm: 19.3, clearanceMm: 1.37 },
+      });
+      const name = dbName();
+      const source = open('matched-set-source', name);
+      await source.beginSession();
+      expect(await source.saveNow(store.project)).toBeTruthy();
+      crash(source);
+
+      const destination = open('matched-set-destination', name);
+      const recovery = await destination.beginSession();
+      expect(recovery?.project).toEqual(store.project);
+      if (!recovery || !cutterId || !handleId) throw new Error('Expected a complete recovered matched set');
+      expect(recovery.project.schemaVersion).toBe(13);
+      expect(recovery.project.nodes[stampId]).toMatchObject({ settings: { backingMm: 4.7, standard: 'V7' } });
+      expect(recovery.project.nodes[cutterId]).toMatchObject({ stampId, settings: { heightMm: 19.3, clearanceMm: 1.37 } });
+      expect(recovery.project.nodes[handleId]).toMatchObject({ settings: { standard: 'V7' } });
+      expect(await destination.adopt(recovery)).toBe(true);
+      expect((await destination.loadAutosave())?.project).toEqual(store.project);
     });
 
     it('adoption and discard keep the source if it changed after it was read (round 2)', async () => {
