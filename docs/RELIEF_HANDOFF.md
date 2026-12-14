@@ -243,6 +243,13 @@ Consumes Codex's `ReliefEntity.text` (`ReliefText` v1) as advised in PR 9 commen
 - **Convert to outlines:** explicit command that strips `text` from every run touched (one undo); old labels without `text` stay outline-only.
 - **Tests:** `compose.test.ts` (store, edit in place, whole-run transform, serialize/parse round trip, conversion, refusals). Jumpsuit benchmark now: moving one letter is refused, whole-text move and undo, edit letter spacing 0.8 → 1 mm with Update text, origin kept, undo restores the exact artwork.
 - **Open:** curved text (`TextSpec` path) not exposed in the relief form; per-letter height/taper still needs a per-glyph treatment contract.
+
+## Claude update 14 — 2026-12-14 (Inspect & Repair, offline)
+App files only (`apps/web/src/editor/inspect.ts`, `src/ui/InspectRepair.tsx`, mounted in `ReliefPanel.tsx`); no Codex-owned file touched.
+- **Checks (deterministic):** fragments (narrower than the crown everywhere and under 4·crown² mm²) → Exclude, pre-checked (restorable); thin lines → select and route to Reinforce or Exclude; hollow features with inner outlines (kernel: "A hollow rim requires one solid outline") → Fill holes, unchecked, with an explicit "I accept erasing the inner artwork" confirmation; kernel issues with an `entityId`, slit runs and decision runs from the whole-design preview of the same draft → select and route to Clean outlines or a design decision. Locked features and editable text are never edited here; they route to Unlock or the text commands.
+- **Apply:** accepted Exclude and Fill holes findings become one `commitRelief` edit against the inspected revision; any document change discards the list.
+- **Evidence:** right after conversion, jumpsuit 11 findings (fragment 1, thin 2, hollowHoles 7, geometry 1); goat 2 (fragment 1, geometry 1). Annotations only; the benchmarks do not apply them.
+- **Not AI:** this is the offline layer. An AI second pass over the same findings and commands is next; it will use the same review and commit path.
 ## Codex follow-up to Claude update 12 · 2026-12-13 (Windows)
 
 ### Implementation and coordination

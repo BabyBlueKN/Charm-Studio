@@ -247,3 +247,43 @@ test('corrects perspective from four dragged corners before segmentation', async
   const a11y = await new AxeBuilder({ page }).include('[data-testid="relief-panel"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
 });
+
+test('inspect & repair proposes fixes and applies only confirmed ones as one undoable edit', async ({ page }) => {
+  const panel = page.getByTestId('relief-panel');
+  await upload(page, 'frame');
+  // The red frame (with its counter) as a fill cavity: a hollow rim needs one solid outline.
+  await page.getByLabel(/^Role of #/).nth(0).selectOption('transfer');
+  await page.getByTestId('relief-convert').click();
+  await expect.poll(async () => (await relief(page))?.entities.length).toBe(3);
+  const before = (await relief(page))!;
+  const box = panel.getByTestId('inspect-repair');
+  await box.locator('summary').click();
+  await box.getByRole('button', { name: 'Inspect design' }).click();
+  const fill = box.locator('li[data-kind="hollowHoles"]');
+  await expect(fill).toHaveCount(1);
+  await expect(fill).toContainText(/hollow cavity with 1 inner outline .* erases the inner artwork/);
+  // Destructive: unchecked; once checked, Apply waits for the explicit confirmation.
+  const apply = box.getByRole('button', { name: /^Apply \d+ repairs?$/ });
+  await expect(apply).toBeDisabled();
+  await fill.getByRole('checkbox').first().check();
+  await expect(apply).toBeDisabled();
+  await fill.getByLabel('I accept erasing the inner artwork').check();
+  await expect(apply).toBeEnabled();
+  const a11y = await new AxeBuilder({ page }).include('[data-testid="inspect-repair"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(a11y.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
+  // Select highlights the finding's feature without changing anything.
+  await fill.getByRole('button', { name: 'Select' }).click();
+  await expect(panel).toContainText('1 selected');
+  await apply.click();
+  await expect(page.getByText(/Applied 1 repair: 0 features excluded, 1 cavity filled/)).toBeVisible();
+  const after = (await relief(page))!;
+  expect(after.entities.filter((e) => before.treatments.find((t) => t.id === e.treatmentId)?.mode === 'hollow').length).toBe(1);
+  // The list belongs to the inspected revision: the edit discarded it.
+  await expect(fill).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as W).__charmStudio.docStore.undo());
+  await expect.poll(() => relief(page)).toEqual(before);
+  // With the geometry check of this draft available, a re-inspection finds nothing new to fill.
+  await expect(panel).toContainText(/Relief solid valid|A hollow rim requires one solid outline/, { timeout: 60_000 });
+  await box.getByRole('button', { name: 'Inspect design' }).click();
+  await expect(box.locator('li[data-kind="hollowHoles"]')).toHaveCount(1);
+});

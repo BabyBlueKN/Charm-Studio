@@ -13,6 +13,7 @@ import type { PrepareResult } from '../editor/artworkTree';
 import { PerspectivePicker, type Quad } from './PerspectivePicker';
 import { AiLabels } from './AiLabels';
 import { ComposePanel } from './ComposePanel';
+import { InspectRepair } from './InspectRepair';
 import { deleteEntities, transformEntities } from '../editor/compose';
 import { SELECTED, useReliefView } from '../editor/reliefView';
 import { fondantGuideHtml, fondantSummary, paintFeatures, type MapMode } from '../editor/reliefMaps';
@@ -438,6 +439,7 @@ function DraftEditor({ draft }: { draft: ReliefArtwork }) {
         <button type="button" title={`Select included features narrower than the ${minCrownMm} mm minimum crown everywhere`}
           onClick={() => { const s = selectTooThin(draft, minCrownMm); setSel(s); toast(s.keys.length ? `${s.keys.length} features are thinner than ${minCrownMm} mm everywhere.` : `No feature is thinner than ${minCrownMm} mm everywhere.`, 'info'); }}>Too thin</button>
       </div>
+      <InspectRepair draft={draft} preview={preview && preview !== 'pending' && !isolated ? preview : undefined} minCrownMm={minCrownMm} select={setSel} />
       <AiLabels draft={draft} />
       <ComposePanel draft={draft} selected={live.keys} />
       {live.keys.length > 0 && <div className="row wrap" aria-label="Edit selection">

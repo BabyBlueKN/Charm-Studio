@@ -209,6 +209,20 @@ const select = async (page: Page, es: E[]) => {
  * heart through the shared typography and shape engines, select one letter with Whole glyph and
  * move it. The locked artwork must not change. Returns the kernel verdict (recorded, not asserted).
  */
+/** Run Inspect & Repair on the fresh conversion and record what it finds (no edit is applied). */
+async function inspectFindings(page: Page) {
+  const box = page.getByTestId('inspect-repair');
+  await box.locator('summary').click();
+  await box.getByRole('button', { name: 'Inspect design' }).click();
+  await expect(box.getByRole('status')).toBeVisible();
+  const kinds = await box.locator('li[data-kind]').evaluateAll((ls) => ls.map((l) => l.getAttribute('data-kind')));
+  const count = (k: string) => kinds.filter((x) => x === k).length;
+  const summary = ['fragment', 'thin', 'hollowHoles', 'geometry', 'slit', 'decision'].map((k) => `${k} ${count(k)}`).join(', ');
+  test.info().annotations.push({ type: 'inspect after conversion', description: `${await box.getByRole('status').innerText()} (${summary})` });
+  await box.locator('summary').click();
+  return kinds;
+}
+
 async function composeDemo(page: Page, o: { text: string; textAt: [number, number]; heartAt: [number, number]; heartMm: number; clear: boolean }) {
   const panel = page.getByTestId('relief-panel');
   const before = await relief(page);
@@ -311,6 +325,7 @@ test('teddy jumpsuit: outlines primary, bear face and buttons transfer, crosses 
   test.setTimeout(300_000);
   const OUTLINE = [110, 116, 92], TAN = [247, 214, 178], BROWN = [117, 88, 57], INK = [24, 24, 23];
   const { palette } = await convert(page, 'benchmark-teddy-jumpsuit.png', 'border', [[OUTLINE, 'primary'], [TAN, 'transfer'], [BROWN, 'excluded'], [INK, 'skip']]);
+  await inspectFindings(page);
   expect(palette).toBeGreaterThanOrEqual(4);
   let r = await relief(page);
   // Buttons: transfer features with holes (the crosses), smaller than the bear face. Multi-select, fill.
@@ -383,6 +398,7 @@ test('baby goat: outlines kept, horns, hooves, eyes and nose transfer, cheeks an
   test.setTimeout(300_000);
   const OUTLINE = [63, 28, 2], HORN = [170, 92, 42], HOOF = [122, 71, 37], PINK = [252, 156, 145];
   await convert(page, 'benchmark-baby-goat.webp', 'alpha', [[OUTLINE, 'primary'], [HORN, 'transfer'], [HOOF, 'transfer'], [PINK, 'excluded']]);
+  await inspectFindings(page);
   let r = await relief(page);
   expect(r.entities.filter((e) => near(e, HORN) && isHollow(r, e)).length).toBeGreaterThanOrEqual(2);
   expect(r.entities.filter((e) => near(e, HOOF) && isHollow(r, e)).length).toBeGreaterThanOrEqual(4);
