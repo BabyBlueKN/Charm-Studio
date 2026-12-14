@@ -1,6 +1,6 @@
 # Memory index
 
-Compact entry point to project memory. Last sync: **2026-12-14** at branch `claude/compassionate-fermat-ugoogk` @ `3a32483` (main `7cb53b3`).
+Compact entry point to project memory. Last sync: **2026-12-14** at branch `claude/compassionate-fermat-ugoogk` @ `2cbdb19` (main `7cb53b3`).
 Memory is a navigation layer: it records conclusions and points to the canonical source. When code or a newer owner decision contradicts memory, trust the source and fix the memory.
 
 ## Startup protocol (every session)
@@ -26,4 +26,5 @@ No separate memory ARCHITECTURE or ROADMAP: they would duplicate [docs/ARCHITECT
 
 Update incrementally, in the same commit as the work, when: a decision is made or rejected, an owner requirement changes, a feature lands or changes, a bug is fixed or found, Codex completes a task (ingest its completion report, not its transcript), priorities change, a milestone is reached, or a session ends. Always refresh SESSION_HANDOFF and the sync line above at session end.
 Tag claims: **[V]** verified against code/CI/tests (with SHA or date) · **[O]** owner decision · **[L]** lead decision within owner scope · **[P]** proposal · **[?]** unverified · **[S]** superseded (keep one line + pointer, delete detail).
+More than one Claude session may share this checkout: check `git status` and recent commits before editing shared docs, and leave TASK_QUEUE to the session that holds the dispatch board (team routine: single coordination writer).
 Never store secrets, account emails, workstation paths, owner assets or private transcripts here: this repository is public. Machine-specific facts live in Claude's native memory only.

@@ -5,6 +5,7 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 ## Roles and process
 
 - **2026-12-14 [O]** Claude is project lead (planning, architecture, standards, prioritization, delegation, review, releases, memory). Codex implements assigned or owner-authorized tasks and returns a structured completion report. Owner keeps final authority on vision, major architecture, standards, distribution, destructive actions. Source: AGENTS.md, CLAUDE.md, LEAD-01.
+- **2026-12-14 [O]** Team routine (TEAM-01, `bf9a326`): hub and spoke through Claude, two Codex accounts, one task = one worktree = one branch, Codex cannot write `.git` (Claude commits/pushes), per-worktree dev ports, machine locks for preview 4173 and Bambu CLI, only Claude edits TASK_QUEUE, Claude's process changes get a Codex read-only cross-review. Source: AGENT_COLLABORATION §Team routine.
 - **2026-12-14 [L]** Repository memory lives in `docs/memory/`; native Claude memory holds only machine-specific and private facts. Codex completion reports add a "Recommended memory updates" line.
 - **2026-12-14 [L]** CX-01..04 issued (base `7cb53b3`); no printing, merging to main or standard changes under them. PR #9 held for an owner decision.
 - **2026-12-11 [O]** No approval needed to fix, commit, push, merge or open PRs once typecheck, lint and tests pass (AGENTS.md rule 13). Never force-push or rewrite pushed history. Release, printing and standard changes still need their gates.

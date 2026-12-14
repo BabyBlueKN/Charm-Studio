@@ -2,7 +2,7 @@
 
 ## Open defects and gaps (2026-12-14)
 
-- **Main CI red** — import.spec.ts:122 PNG area edit times out waiting for `import-summary` (run 49214816706). App code unchanged since last green run, so timing/environment suspected [?]. Owner: CX-01.
+- **Main CI red** — PNG imports intermittently never show `import-summary` on the CI runner (main run 49214816706 at :122; PR #17 run 49332700995 at :79). Likely cause [P, CX-01]: `choose()` in ImportArtwork.tsx returns before the worker client exists, so the file is never loaded. Fix in progress under CX-01.
 - Unsaved-work protection on Open/reload incomplete — issue #5, PR #6 (CX-03).
 - Validation uses a hard-coded Bambu Studio path — issue #3, PR #4.
 - Not done: Handle V5.1 historical integration, integrated DuoLock mounts, native three-plate process schedules (CHARM_TRACE).
@@ -15,12 +15,12 @@
 - GEOMETRY_SPECIFICATIONS, ARCHITECTURE, REQUIREMENTS, README never mention V7; GEOMETRY_SPECIFICATIONS still calls V3 the default socket.
 - CHARM_TRACE "R23.5 implementation status" says stamps/handles keep R23.3-P1 — superseded by V6.0→V7 sections above it.
 - TASK_QUEUE header says "no new engineering assignments" but CX-01..04 are assigned below it.
-- `tools/agents/dispatch.ps1` (untracked) cites a "Team routine" section in AGENT_COLLABORATION that does not exist; its lock dir has never been created, so the script has not run [V 2026-12-14].
 - ROADMAP risk register is from 2026-12-09 (e.g. "no FreeCAD") and is stale.
 
 ## Gotchas (cost real time before)
 
 - **E2E port 5173** is fixed with `reuseExistingServer`: a stale vite (or another worktree's) silently serves old code. Kill the vite child by PID; only one worktree runs e2e at a time.
+- `codex exec` needs `-c approval_policy="never"` or it silently declines every edit (CX-03's first run changed nothing). The Codex sandbox cannot write a linked worktree's `.git`, so the lead does all Git work (dispatch.ps1 handles both).
 - In-app browser pane throttles timers/rAF when hidden: never take perf numbers there; use `PERF=1 npx playwright test perf --headed`. It answers `confirm()` with Cancel.
 - Vitest hides console output here: write probe output to a file. Run long suites with a timeout so hangs show.
 - OCCT WASM: free every wrapper or meshing later crashes ("memory access out of bounds"); points < 1e-4 mm apart break meshing; build many planar faces as one shell (sewing ~15× slower).
