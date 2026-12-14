@@ -22,6 +22,7 @@ import { backingInputs, type Issue, type PolyFace } from '@charm-studio/contours
 import { polyMesh, polyVolume } from './meshFaces';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';
+import { isWasmFault } from './fault';
 
 interface CacheEntry {
   shape: Shape3D | null;
@@ -439,6 +440,8 @@ export class Evaluator {
       stats.built++;
     } catch (e) {
       if (e instanceof CancelledError) throw e;
+      // A WebAssembly fault is not this part's result: the kernel itself is broken (see fault.ts).
+      if (isWasmFault(e)) throw e;
       entry = { shape: null, volume: null, localBounds: null, error: e instanceof Error ? e.message : String(e), ...(e instanceof BuildIssuesError ? { issues: e.issues, info: e.info } : {}) };
     }
     this.shapes.set(key, entry);
