@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-14 — Workspace W-05: one piece editor; text and picture drops; jumpsuit in the 2D view
+
+- The stamp's "Artwork pieces" panel and the 2D artwork view now share one selection. In the 2D and split views the artwork view is the map and "Selected artwork" has the position, size and height fields; the panel keeps its own map and fields in the 3D-only view.
+- **Text and pictures as artwork**: type text in the "Stamp artwork" palette and click or drag it onto a stamp; add a picture with the palette button, or drop a PNG, JPEG, WebP or SVG file onto the 2D view or onto a stamp in 3D. Like shapes, they land on the artwork base at the drop point and become the selection.
+- Box-select in the 2D view takes the pieces wholly inside the box, so details inside a large outline can be selected without it.
+- Acceptance: on the owner's jumpsuit in the 2D view, the bear face is box-selected and deleted, the cow face is dropped in its place, sized and set 2 mm high, and a hollow button is made solid, with the exact stamp rebuilt after each step.
+
 ## 2026-12-14 — Workspace redesign, first increment: 2D artwork view, split view, themes
 
 Owner directive (workspace redesign). Audit, architecture and roadmap: `docs/management/WORKSPACE_REDESIGN.md`.
@@ -14,6 +21,10 @@ Owner directive (workspace redesign). Audit, architecture and roadmap: `docs/man
 Revision after the independent Codex review (WS-01, 12 findings, all addressed or recorded): the artwork editor owns the keyboard after it is used, so Delete or an arrow key can no longer remove or move the whole stamp (also after Escape or a toolbar click); a drag keeps the pieces it started on and ignores commands, a second pointer and cancelled pointers; the edited stamp is never guessed when two could be meant; "Rotate by" steps correctly; Fit shows pieces outside the outline; the sketch editor stays readable in the dark theme; Playwright and Vite resolve the dev port identically. New benchmark `e2e/artwork.perf.spec.ts` (`PERF=1`). A second review (WS-02) found eight more points, also fixed: keys follow the surface used last, including by keyboard focus; choosing an object in the tree or 3D view lets the artwork pieces go; editing artwork selects its stamp alone; "Rotate by" starts from 0 after an undo; a drag ends only for its own pointer and is abandoned if the document changes under it; holding V still peeks from the 2D view.
 
 Not in this increment: text and picture drops, path and node editing, 3D highlight of selected pieces, ghost preview while dragging over 3D, restyling of older dialogs for the dark theme (see the roadmap W-05 to W-12).
+
+## 2026-12-14 — Editable centrelines for traced artwork (CX-09)
+
+The contours package can recover round strokes from thin filled artwork, split them at junctions and keep broad areas as regions. It checks the widened result before accepting conversion. Spatial indexing speeds up complex drawings, and small patches of original artwork preserve difficult joins while keeping nearby seams editable. Editor integration is pending.
 
 ## 2026-12-14 — Jumpsuit fixture for Node; piece tests use the owner's goat
 
