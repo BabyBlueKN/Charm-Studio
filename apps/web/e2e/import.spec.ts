@@ -41,6 +41,15 @@ async function open(page: Page, file: string) {
 
 test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes an exact solid', async ({ page }) => {
   await open(page, 'teddy-bear.svg');
+  await expect(page.getByTestId('import-summary')).toContainText('Stamp footprint 65.00 mm');
+  await page.getByTestId('import-basis').selectOption('bore');
+  await page.getByTestId('import-longest').fill('80');
+  await page.getByTestId('import-longest').press('Enter');
+  await expect(page.getByTestId('import-summary')).toContainText('Cutter inside 80.00 mm', { timeout: 60_000 });
+  await page.getByTestId('import-create').selectOption('outline');
+  await page.getByTestId('import-longest').fill('65');
+  await page.getByTestId('import-longest').press('Enter');
+  await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
   // The default minimum width is 0.5 mm since 1.1.4: the teddy's 0.53 mm strokes pass, nothing grows.
   await page.getByText('More options').click(); // "Use" and the printability fields are under More options since 1.1.1
   await expect(page.getByTestId('import-min-width')).toHaveValue('0.5');
@@ -62,7 +71,6 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
   await expect(page.getByTestId('import-issues')).not.toContainText('thinner');
   await page.getByTestId('import-use').selectOption('detail');
   await page.screenshot({ path: 'test-results/import-svg.png' });
-  await page.getByTestId('import-create').selectOption('outline');
   await page.getByTestId('import-add').click();
   const m = await measured(page);
   expect(m.kind).toBe('profile');
@@ -74,6 +82,20 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
   expect(Math.max(w, d)).toBeLessThan(66.1);
   expect(m.bounds.max[2] - m.bounds.min[2]).toBeCloseTo(3, 6);
   expect(m.volume).toBeGreaterThan(0);
+});
+
+test('shape preview distinguishes the finished footprint and requested bore', async ({ page }) => {
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-shape').click();
+  await page.getByTestId('studio-shape-star').click();
+  const summary = page.getByTestId('studio-summary');
+  await expect(summary).toContainText('65.00 mm');
+  await expect(summary).toContainText('65.71 mm');
+  await page.getByTestId('studio-basis').selectOption('bore');
+  await page.getByTestId('studio-size').fill('80');
+  await expect(summary).toContainText('79.29 mm');
+  await expect(summary).toContainText('80.00 mm');
+  await expect(page.getByTestId('studio-create')).toBeEnabled();
 });
 
 test('PNG artwork with non-default size and extrusion', async ({ page }) => {

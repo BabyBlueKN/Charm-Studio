@@ -1,0 +1,121 @@
+import { readFileSync } from 'node:fs';
+import { beforeAll, expect, it } from 'vitest';
+import { getOC, Face, type Shape3D } from 'replicad';
+import { cookieShape, defaultContourOptions, importSvgArtwork, thicken, traceRaster, type Region } from '@charm-studio/contours';
+import { contourDefaults as d, studioDefaults, twistLock } from '@charm-studio/defaults';
+import { commands, createProject, defaultStampSettings, defaultTextSpec, DocumentStore, type CutterNode, type StampNode } from '@charm-studio/document';
+import { loadFont, textArtwork } from '@charm-studio/typography';
+import { decodePng } from '../../contours/test/png';
+import { buildCutterNode, buildStampNode } from '../src/occt/stampNodes';
+import { measureSet, shapeTrial } from '../src/occt/sizing';
+import { solveSize } from '../src/sizing';
+import { setupOCCT } from './helpers';
+
+beforeAll(setupOCCT);
+const svg = readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8');
+const png = decodePng(readFileSync('fixtures/artwork/teddy-bear.png'));
+
+function teddy(kind: string, longestMm: number) {
+  const opts = defaultContourOptions();
+  opts.size = { mode: 'fit', longestMm };
+  const art = kind === 'svg' ? importSvgArtwork(svg, opts) : traceRaster(png, opts);
+  const detail = thicken(art.detail, { minFeatureWidthMm: d.minFeatureWidthMm, minGapMm: d.minGapMm, stepMm: d.thickenStepMm, longestMm }).regions;
+  return { detail, silhouette: art.silhouette };
+}
+
+// The cutter builder emits the cutting plane first. Walk OCCT directly because
+// replicad's solid.faces deduplicates all face pairs on large faceted solids.
+function cutterDimensions(solid: Shape3D) {
+  const oc = getOC();
+  const t = oc.TopAbs_ShapeEnum;
+  const explorer = new oc.TopExp_Explorer(solid.wrapped, t.TopAbs_FACE, t.TopAbs_SHAPE);
+  const raw = explorer.Current();
+  const face = new Face(oc.TopoDS.Face(raw));
+  const box = solid.boundingBox;
+  const [lo, hi] = box.bounds;
+  try {
+    const wires = face.innerWires(); // consumes face
+    expect(wires).toHaveLength(1);
+    const wire = wires[0]!;
+    const b = wire.boundingBox;
+    const [min, max] = b.bounds;
+    b.delete();
+    wire.delete();
+    expect(min[2]).toBeCloseTo(hi[2], 5);
+    return [Math.max(hi[0] - lo[0], hi[1] - lo[1]), Math.max(max[0] - min[0], max[1] - min[1])] as const;
+  } finally {
+    box.delete();
+    raw.delete();
+    explorer.delete();
+    solid.delete();
+  }
+}
+
+function measure(name: string, art: { detail: Region[]; silhouette: Region[] }, clearance?: number) {
+  const store = new DocumentStore(createProject());
+  const ids = commands.addCookieSet(store, {
+    name, artwork: { ...art, source: null },
+    backing: name === 'text' ? { shape: 'pill' } : {},
+    stampSettings: clearance == null ? {} : { backingClearanceMm: clearance },
+  });
+  const nodes = store.project.nodes;
+  const st = buildStampNode(nodes[ids.stampId] as StampNode);
+  const solid = st.shape ?? st.makeShape!();
+  const box = solid.boundingBox;
+  const [lo, hi] = box.bounds;
+  const stamp = Math.max(hi[0] - lo[0], hi[1] - lo[1]);
+  box.delete();
+  solid.delete();
+  const [outer, bore] = cutterDimensions(buildCutterNode(nodes[ids.cutterId!] as CutterNode, nodes).makeShape!());
+  return { stamp, bore, outer };
+}
+
+it.each([
+  ['svg', 'stamp', studioDefaults.stampFootprintMm, undefined],
+  ['png', 'stamp', studioDefaults.stampFootprintMm, undefined],
+  ['svg', 'bore', 80, undefined],
+  ['svg', 'bore', 80, 3.25],
+] as const)('teddy %s, %s target %i mm, clearance %s', async (kind, basis, target, clearance) => {
+  const settings = defaultStampSettings('deboss', twistLock.revision);
+  if (clearance != null) settings.backingClearanceMm = clearance;
+  const trial = await solveSize(basis, target, async (mm) => {
+    const art = teddy(kind, mm);
+    return { art, size: measureSet(art, settings) };
+  });
+  const actual = measure(kind, trial!.art, clearance);
+  expect(actual[basis]).toBeCloseTo(basis === 'stamp' ? 65 : 80, 2);
+  expect(actual.stamp).toBeCloseTo(trial!.size.stamp, 4);
+  expect(actual.bore).toBeCloseTo(trial!.size.bore, 4);
+  expect(actual.outer).toBeCloseTo(trial!.size.outer, 4);
+}, 300000);
+
+it.each(['circle', 'heart', 'star'] as const)('shape %s', async (id) => {
+  const trial = await solveSize('stamp', studioDefaults.stampFootprintMm, async (mm) => shapeTrial(id, mm, true));
+  const actual = measure(id, trial!.artwork, 0);
+  expect(actual.stamp).toBeCloseTo(65, 2);
+  expect(actual.bore).toBeCloseTo(trial!.size.bore, 4);
+  expect(actual.outer).toBeCloseTo(trial!.size.outer, 4);
+}, 300000);
+
+it('sizes the star by the bore even with rounded tips', async () => {
+  const trial = await solveSize('bore', 80, async (mm) => shapeTrial('star', mm, true));
+  expect(measure('star', trial!.artwork, 0).bore).toBeCloseTo(80, 2);
+}, 300000);
+
+it('refuses an impossible target instead of accepting an oversized mount', async () => {
+  const settings = defaultStampSettings('deboss', twistLock.revision);
+  await expect(solveSize('stamp', 10, async (mm) => {
+    const detail = cookieShape('circle', mm, mm);
+    return { size: measureSet({ detail, silhouette: detail }, settings) };
+  })).rejects.toThrow(/larger size/);
+});
+
+it('preserves explicit text capital height and pill dimensions', () => {
+  const font = loadFont(new Uint8Array(readFileSync('apps/web/public/fonts/but-lua/ButLua-Regular.ttf')));
+  const text = { ...defaultTextSpec('Banh quy'), capHeightMm: 10 };
+  const { regions } = textArtwork(font, text);
+  const art = { detail: regions, silhouette: regions, text };
+  const actual = measure('text', art);
+  expect(actual.stamp).toBeCloseTo(79.0198, 2);
+  expect(actual.bore).toBeCloseTo(79.7294, 2);
+}, 300000);

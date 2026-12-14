@@ -36,7 +36,7 @@ function design(name: Fixture) {
   }
   // CookieStudio's inset border and flare compensation, before inspector edits.
   const shape = name === 'custom' ? 'heart' : name;
-  const outline = cookieShape(shape, ...cookieShapeBox(shape, studioDefaults.shapeLongestMm));
+  const outline = cookieShape(shape, ...cookieShapeBox(shape, studioDefaults.stampFootprintMm));
   const outer = offset(outline, -studioDefaults.borderInsetMm, 0.01);
   const detail = difference(outer, offset(outer, -studioDefaults.borderWidthMm, 0.01));
   const s = defaultStampSettings('deboss');
@@ -51,8 +51,9 @@ it('retains hundredths through numeric input and display', () => {
   for (const v of [17.01, 0.51, 4.01, 3.01]) expect(evaluateExpression(fmt(v))).toBe(v);
 });
 
-it.skip('CX-06 footprint vs 65 mm — SVG 70.6246, PNG 70.6239 mm');
-it.skip('Star footprint vs 70 mm shape input — 67.604 mm');
+// Footprint sizing (R23.5 §1) is asserted on the creation path in sizing.test.ts (CX-06): finished
+// stamp 65.00 ± 0.05 mm for the teddy SVG/PNG and shapes, requested bores 80.00 ± 0.05 mm. The sets
+// below are built directly, so their footprint is recorded, not asserted.
 
 it.each(fixtures.filter(name => name === 'star' || process.env.ACCURACY === '1'))('%s matched set', async name => {
   const times: Record<string, number> = {};
@@ -110,7 +111,7 @@ it.each(fixtures.filter(name => name === 'star' || process.env.ACCURACY === '1')
       for (const v of [values[k]].flat()) expect(Math.abs(v - targets[k]), k).toBeLessThanOrEqual(0.05);
     }
     expect(values.stamp).toBeGreaterThan(0);
-    if (name === 'heart' || custom) expect(Math.abs(values.stamp - 70)).toBeLessThanOrEqual(0.05);
+    if (name === 'heart' || custom) expect(Math.abs(values.stamp - studioDefaults.stampFootprintMm)).toBeLessThanOrEqual(0.05);
     expect(values.bore).toBeGreaterThan(values.stamp);
     for (const audit of audits) {
       expect(audit.error).toBeLessThanOrEqual(0.05);

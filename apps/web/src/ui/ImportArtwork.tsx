@@ -5,8 +5,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { contourDefaults, stampDefaults, twistLock } from '@charm-studio/defaults';
-import { commands } from '@charm-studio/document';
+import { contourDefaults, stampDefaults, studioDefaults, twistLock } from '@charm-studio/defaults';
+import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
+import { commands, defaultStampSettings } from '@charm-studio/document';
 import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp } from '../state/app';
@@ -29,6 +30,7 @@ interface Settings {
   smoothing: number;
   noiseAreaMm2: number;
   keepAspect: boolean;
+  basis: 'stamp' | 'bore';
   longestMm: number;
   widthMm: number;
   heightMm: number;
@@ -53,7 +55,8 @@ function initialSettings(): Settings {
     smoothing: d.smoothing,
     noiseAreaMm2: d.noiseAreaMm2,
     keepAspect: true,
-    longestMm: d.targetLongestMm,
+    basis: 'stamp',
+    longestMm: studioDefaults.stampFootprintMm,
     widthMm: d.targetLongestMm,
     heightMm: d.targetLongestMm,
     minFeatureWidthMm: d.minFeatureWidthMm,
@@ -270,6 +273,7 @@ function ImportArtworkBody() {
   const loaded = source?.loaded;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [s, setS] = useState<Settings>(initialSettings);
+  const [size, setSize] = useState<FinishedSize | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -328,24 +332,42 @@ function ImportArtworkBody() {
     if (!source) return;
     let active = true;
     setBusy(true);
+    let latest: ProcessResult | null = null;
     const timer = setTimeout(() => {
-      source.client
-        .process({ ...toOptions(s), edits }, {
-          minFeatureWidthMm: s.minFeatureWidthMm,
-          minGapMm: s.minGapMm,
-          autoThicken: s.autoThicken,
-          extraOutlineMm: s.extraOutlineMm,
-          stepMm: contourDefaults.thickenStepMm,
-        })
+      const trace = (longestMm: number) => source.client.process({ ...toOptions({ ...s, longestMm }), edits }, {
+        minFeatureWidthMm: s.minFeatureWidthMm,
+        minGapMm: s.minGapMm,
+        autoThicken: s.autoThicken,
+        extraOutlineMm: s.extraOutlineMm,
+        stepMm: contourDefaults.thickenStepMm,
+      });
+      const process = async () => {
+        if (s.create === 'outline') return { result: await trace(s.longestMm), size: null };
+        const settings = defaultStampSettings(s.create, s.withHandle ? twistLock.revision : undefined);
+        const trial = async (mm: number) => {
+          const r = await trace(mm);
+          if (!active || !r) return null;
+          latest = r;
+          const silhouette = r.artwork.silhouette;
+          const detail = s.use === 'detail' ? r.detail : silhouette;
+          if (!detail.length) throw new Error(r.issues[0]?.message ?? 'No artwork found. Check the image settings.');
+          const size = await kernel.measureSet({ detail, silhouette }, settings);
+          return active ? { result: r, size } : null;
+        };
+        return s.keepAspect ? solveSize(s.basis, s.longestMm, trial) : trial(s.longestMm);
+      };
+      void process()
         .then((r) => {
           if (!active || !r) return;
-          setResult(r);
+          setSize(r.size);
+          setResult(r.result);
           setError(null);
           setBusy(false);
         })
         .catch((e: unknown) => {
           if (!active) return;
-          setResult(null);
+          setSize(null);
+          setResult(latest);
           setError(e instanceof Error ? e.message : String(e));
           setBusy(false);
         });
@@ -377,7 +399,7 @@ function ImportArtworkBody() {
   // Width analysis and thickening concern the artwork's lines; the silhouette is not thickened.
   const WIDTH_CODES = /^(thin|narrow-gap|nozzle|thicken-)/;
   const issues = result ? (s.use === 'detail' ? result.issues : result.issues.filter((i) => !WIDTH_CODES.test(i.code) && !i.message.startsWith('Detail:'))) : [];
-  const blocking = issues.some((i) => i.severity === 'error');
+  const blocking = (s.create !== 'outline' && !size) || issues.some((i) => i.severity === 'error');
   // The size of what will be added (thickening at the outer edge can make it larger than drawn).
   const finalSize = (() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -527,7 +549,10 @@ function ImportArtworkBody() {
               {result && (
                 <>
                   <p className="readout" data-testid="import-summary">
-                    {fmt(finalSize[0]!)} × {fmt(finalSize[1]!)} mm · {regions.length} region{regions.length === 1 ? '' : 's'}
+                    {!busy && size && s.create !== 'outline' && (
+                      <>Stamp footprint {size.stamp.toFixed(2)} mm · {s.withCutter ? 'Cutter inside' : 'Matching cutter inside'} {size.bore.toFixed(2)} mm · </>
+                    )}
+                    Artwork {fmt(finalSize[0]!)} × {fmt(finalSize[1]!)} mm · {regions.length} region{regions.length === 1 ? '' : 's'}
                     {s.use === 'detail' && ` · narrowest ${result.minWidthMm != null ? `${fmt(result.minWidthMm)} mm` : '—'}`}
                     {busy ? ' · updating…' : ''}
                   </p>
@@ -548,7 +573,7 @@ function ImportArtworkBody() {
                       {result.alternatives.map((a, k) => (
                         <div key={k} className="alt">
                           <span>{a.message}</span>
-                          {a.code === 'enlarge' && a.longestMm != null && (
+                          {s.create === 'outline' && a.code === 'enlarge' && a.longestMm != null && (
                             <button type="button" className="btn" onClick={() => setS((o) => ({ ...o, keepAspect: true, longestMm: Math.ceil(a.longestMm! * 10) / 10 }))}>
                               Use {fmt(Math.ceil(a.longestMm * 10) / 10)} mm
                             </button>
@@ -600,11 +625,22 @@ function ImportArtworkBody() {
                   <input type="checkbox" checked={s.keepAspect} onChange={(e) => set('keepAspect', e.target.checked)} data-testid="import-keep-aspect" /> Keep proportions
                 </label>
                 {s.keepAspect ? (
-                  <NumberField label="Longest side" value={s.longestMm} unit="mm" min={1} max={2000} step={1} testId="import-longest" onCommit={(v) => set('longestMm', v)} />
+                  <>
+                    {s.create !== 'outline' && (
+                      <label className="field">
+                        <span className="field-label">Longest side</span>
+                        <select data-testid="import-basis" value={s.basis} onChange={(e) => set('basis', e.target.value as Settings['basis'])}>
+                          <option value="stamp">Stamp footprint</option>
+                          <option value="bore">Cutter inside (before baking)</option>
+                        </select>
+                      </label>
+                    )}
+                    <NumberField label={s.create === 'outline' ? 'Artwork longest side' : s.basis === 'stamp' ? 'Stamp footprint' : 'Cutter inside'} value={s.longestMm} unit="mm" min={1} max={2000} step={1} testId="import-longest" onCommit={(v) => set('longestMm', v)} />
+                  </>
                 ) : (
                   <div className="xyz">
-                    <NumberField label="Width" value={s.widthMm} unit="mm" min={1} max={2000} step={1} onCommit={(v) => set('widthMm', v)} />
-                    <NumberField label="Height" value={s.heightMm} unit="mm" min={1} max={2000} step={1} onCommit={(v) => set('heightMm', v)} />
+                    <NumberField label="Artwork width" value={s.widthMm} unit="mm" min={1} max={2000} step={1} onCommit={(v) => set('widthMm', v)} />
+                    <NumberField label="Artwork height" value={s.heightMm} unit="mm" min={1} max={2000} step={1} onCommit={(v) => set('heightMm', v)} />
                   </div>
                 )}
               </fieldset>

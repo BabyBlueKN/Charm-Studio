@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-14 | Finished cookie set sizing (CX-06)
+
+New image and shape sets default to a 65 mm finished stamp footprint. Select Cutter inside to request the longest opening before baking. Both dialogs show the resulting stamp and bore before creation and block sizes that cannot be met. Existing projects, explicit text heights and flat outlines keep their dimensions.
 ## 2026-12-14 — Digital accuracy baseline (CX-07)
 
 Added OCCT measurements and independent binary STL checks for matched R23.5 and V7 sets. The star runs by default. ACCURACY=1 includes teddy SVG and PNG imports, heart, text and a custom heart. TEST_RESULTS records timings and known footprint differences.
