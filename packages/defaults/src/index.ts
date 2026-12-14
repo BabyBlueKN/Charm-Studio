@@ -76,6 +76,15 @@ export const studioDefaults = {
   /** Shape silhouettes already include the backing allowance. */
   shapeBackingClearanceMm: 0,
   shapeLongestRangeMm: [30, 150] as const,
+  /**
+   * Starting sizes for artwork added to an editable stamp design (lead, 2026-12-14; placement only,
+   * not a manufacturing value: the user sets the size right after adding). Longest side in mm for
+   * shapes and pictures; capital height for text. Duplicates are offset by `addOffsetMm` in x.
+   */
+  addPieceShapeMm: 8,
+  addPiecePictureMm: 15,
+  addPieceTextCapMm: 5,
+  addOffsetMm: 5,
   /** The stamp's outline imprint: a raised rim this far inside the edge, this wide. */
   borderInsetMm: 4.0,
   borderWidthMm: 1.2,

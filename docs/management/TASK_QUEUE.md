@@ -54,8 +54,9 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 | CX-04 | Ready (CX-01 landed) | — | to create | existing PR #13 branch | — | — |
 | CX-05 | Ready (CX-01 landed) | — | — | see below | — | — |
 | CX-08 | Done by lead: Open race in `advanced.spec.ts:162` (test waited too little after the async Open from PR #6) | Claude | — | `claude/fix-open-race` | [PR #24](https://github.com/BabyBlueKN/Charm-Studio/pull/24) merged | main green |
-| CX-09 | Revision 1 in progress: thin traced lines → editable strokes; jumpsuit region 23 must convert, < 4 s total | Codex (account 2) | `cx-09.txt`, `cx-09-r1.txt` | `codex/cx-09-centrelines` from 4f6fb23 | — | Claude |
-| CX-10 | In progress (P0): thickening closes holes on the jumpsuit, Add disabled | Codex (account 1) | `cx-10.txt` | `codex/cx-10-thicken-holes` from 125012a | — | Claude |
+| CX-09 | Accepted by Claude (r1): 24/25 jumpsuit regions convert, inner line art 43 paths at 0.039 mm, 0.82 s total (lead rerun) | Codex (account 2) | `cx-09.txt`, `cx-09-r1.txt` | `codex/cx-09-centrelines` | [PR #27](https://github.com/BabyBlueKN/Charm-Studio/pull/27) | Claude |
+| CX-10 | Accepted by Claude: nested counter filled by `extraHoles`; jumpsuit keeps 24/24 holes, Add enabled, set builds in Chrome | Codex (account 1) | `cx-10.txt` | `codex/cx-10-thicken-holes` | [PR #26](https://github.com/BabyBlueKN/Charm-Studio/pull/26) | Claude |
+| CX-11 | Ready: intermittent CI timeout in `assistant.spec.ts:48` (preview smoke, 3 min, no step named; PR #21 and PR #26 runs). Lead added `actionTimeout: 30 s` to the preview config so the next failure names the step | — | to create | — | — | — |
 
 ### CX-05 • P1 • Ready • per-worktree dev ports for the team routine
 

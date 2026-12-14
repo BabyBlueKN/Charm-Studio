@@ -5,8 +5,7 @@
  */
 import { designArtwork } from '@charm-studio/contours';
 import { stampDefaults } from '@charm-studio/defaults';
-import { commands, designFromOutlines, type CookieDesign, type DesignIssue, type StampNode, type Treatment } from '@charm-studio/document';
-import { newId } from '@charm-studio/core';
+import { commands, designFromOutlines, type CookieDesign, type DesignIssue, type StampNode } from '@charm-studio/document';
 import { docStore } from './app';
 
 export type DesignResult = { ok: true } | { ok: false; message: string };
@@ -42,35 +41,4 @@ export function editDesign(n: StampNode, label: string, edit: (d: CookieDesign) 
   return commitDesign(n.id, d, label);
 }
 
-/** Give `ids` their own treatment with this height (other pieces sharing a treatment keep theirs). */
-export function setPieceHeight(d: CookieDesign, ids: readonly string[], heightMm: number): void {
-  const pick = new Set(ids);
-  const made = new Map<string, string>();
-  for (const e of d.entities) {
-    if (!pick.has(e.id)) continue;
-    const t = d.treatments.find((x) => x.id === e.treatmentId)!;
-    if (t.heightMm === heightMm) continue;
-    let id = made.get(t.id);
-    if (!id) {
-      const next: Treatment = { ...structuredClone(t), id: newId('t'), heightMm };
-      d.treatments.push(next);
-      id = next.id;
-      made.set(t.id, id);
-    }
-    e.treatmentId = id;
-  }
-  // Drop treatments nothing uses any more.
-  const used = new Set(d.entities.map((e) => e.treatmentId));
-  d.treatments = d.treatments.filter((t) => used.has(t.id));
-}
-
-/** Fill every hole of the chosen region pieces (a traced ring becomes a solid disc). Strokes are skipped. */
-export function fillPieceHoles(d: CookieDesign, ids: readonly string[]): number {
-  let filled = 0;
-  for (const e of d.entities) {
-    if (!ids.includes(e.id) || e.kind === 'stroke' || !e.holes.length) continue;
-    filled += e.holes.length;
-    e.holes = [];
-  }
-  return filled;
-}
+export * from './designOps';
