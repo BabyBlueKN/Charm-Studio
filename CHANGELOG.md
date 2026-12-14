@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Path editing operations (cookie P1 groundwork)
+
+`@charm-studio/contours` gains `paths.ts`: pick any position along a polyline (not only vertices), split there, delete the span between two picks (choosing which side on closed paths), preview that span, join ends within a tolerance and close open paths. Pure functions with 11 tests; not yet wired into the UI, which waits for the unified artwork model (see docs/management/COOKIE_PRODUCTION_PLAN.md).
+
 ## 2026-12-14 — Agent team routine
 
 Claude leads two Codex agents on separate accounts. Added `tools/agents/dispatch.ps1`, which checks the worktree, branch, task file, account, locks and ports before running Codex with `approval_policy="never"`, and documented the team routine (roles, isolation, dispatch, cross-review) in the collaboration protocol and the queue's dispatch board. Per-worktree dev ports follow as CX-05 after CX-01. No application or manufacturing changes.

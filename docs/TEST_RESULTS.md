@@ -950,3 +950,7 @@ Windows build 26300, Intel Family 6 Model 141 with 16 logical processors, Node 2
 - The build passed and all 3 production smoke tests passed. CI on the branch is pending.
 
 Independent review and rerun by Claude (lead), headless Edge on a dedicated dev server (port 5373, temporary untracked config): typecheck and lint passed; 474 Vitest tests in 46 files passed; `e2e/import.spec.ts --repeat-each=10` had 50 passed (area edits 10/10, replacement 10/10). The first full dev e2e run, made while two Codex tasks were running on the same machine, had 45 passed, 1 failed and 4 skipped; the failing test's name was not captured. A second full run had 46 passed, 0 failed and 4 skipped. The single failure is unexplained and is recorded as such. Branch CI is pending.
+
+## 2026-12-14 — Path editing operations (Claude, self-tested)
+
+Branch `claude/compassionate-fermat-ugoogk`. `packages/contours/test/paths.test.ts` 11/11: mid-segment picks, open-path span removal with exact remainders (40 − 28.75 mm to 1e-12), pick-order independence, no duplicate points at vertex picks, input immutability, closed-path side choice (50/30 mm) with preview matching deletion, split/join/close round trips. Full suite: typecheck, lint, 485/485 unit, build pass. Self-review only; independent review pending. No UI yet.
