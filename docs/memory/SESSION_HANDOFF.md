@@ -14,8 +14,9 @@
 
 ## In flight
 
-- CX-01 (Codex): uncommitted edits in the `Charm-Studio-cx01` worktree; no completion report yet. Do not edit those paths.
-- LEAD-01: Claude acknowledgement still pending (PR #17 draft at `de45d8a`, mergeable).
+- CX-01 (Codex): draft fix uncommitted in the `Charm-Studio-cx01` worktree. Revision 1 is blocked by the sandbox lockout. Do not edit those paths.
+- Codex dispatch: blocked pending the owner's answer on sharing one sandbox setup between the two Codex homes.
+- LEAD-01: accepted (`dd84c7a`). PR #17 merges after CX-01 makes CI green.
 
 ## Next actions (recommended order)
 
