@@ -46,22 +46,23 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 
 | ID | Status | Account | Worktree | Branch | Dev port | Shared locks |
 |---|---|---|---|---|---|---|
-| CX-01 | Accepted by Claude: `47da6c6`, draft [PR #18](https://github.com/BabyBlueKN/Charm-Studio/pull/18) (474 unit, import x10 50/50, full e2e rerun 46/0 failed; one earlier unidentified failure under load). Waiting for branch CI | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | — | — |
-| CX-03 | Accepted by Claude: `cef960e` pushed and [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) ready (478 unit, e2e 47/0 failed, app.spec x3 51/51). Merge after CX-01 turns CI green | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | — | — |
-| CX-02 | Accepted by Claude: `5641be3`, draft [PR #19](https://github.com/BabyBlueKN/Charm-Studio/pull/19) (both jobs sliced, bambu_export 26/26; P1 static and slice gates FAIL, physical NOT RUN). Owner decisions: recess floor 2.48 vs 2.50, one-plate wording, printing | 1 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | — | — |
+| CX-01 | Done: merged in [PR #18](https://github.com/BabyBlueKN/Charm-Studio/pull/18) (`635a41d`); main CI green | 1 | `../Charm-Studio-cx01` | `codex/cx-01-import-ci` | — | — |
+| CX-03 | Done: merged in [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) (`06664c5`) | 2 | `../Charm-Studio-cx03` | `codex/project-recovery` | — | — |
+| CX-02 | Done: merged in [PR #19](https://github.com/BabyBlueKN/Charm-Studio/pull/19) (`afe8a6f`). Owner decided: recess floor 2.48 accepted and measured; two-job wording applied. Printing is the owner's call | 1 | `../Charm-Studio-cx02` | `codex/cx-02-v7-coupon-slice` | — | — |
 | CX-06 | Accepted by Claude: `e0af13b`, [PR #21](https://github.com/BabyBlueKN/Charm-Studio/pull/21) (teddy 70.62 → 65.00 mm; e2e import+cookie 10/10 on its own port) | 1 | `../Charm-Studio-cx06` | `codex/cx-06-stamp-footprint` | 5573 (no e2e) | — |
 | CX-07 | Accepted by Claude: [PR #22](https://github.com/BabyBlueKN/Charm-Studio/pull/22) (all critical dims within 0.05 mm; STL 1:1 within 0.0047 mm; perf gap recorded) | 2 | `../Charm-Studio-cx07` | `codex/cx-07-accuracy-baseline` | 5673 (no e2e) | — |
-| CX-04 | Waiting for CX-01 | — | to create | existing PR #13 branch | — | — |
-| CX-05 | Waiting for CX-01 | — | — | see below | — | — |
+| CX-04 | Ready (CX-01 landed) | — | to create | existing PR #13 branch | — | — |
+| CX-05 | Ready (CX-01 landed) | — | — | see below | — | — |
+| CX-08 | Ready: diagnose the intermittent `advanced.spec.ts:162` failure | — | to create | `codex/cx-08-feature-history-flake` | — | — |
 
-### CX-05 • P1 • Waiting for CX-01 • per-worktree dev ports for the team routine
+### CX-05 • P1 • Ready • per-worktree dev ports for the team routine
 
 - Objective — let two agents run browser tests at once without one exercising the other's code. Reserved paths `apps/web/playwright.config.ts`, `apps/web/vite.config.ts`, `apps/web/playwright.preview.config.ts` (CX-01 holds them until it lands).
 - Scope — read `CHARM_DEV_PORT` (default 5173) for the Vite dev server and Playwright `baseURL`/`webServer`; keep `strictPort`; keep the preview fixed at 127.0.0.1:4173 with `reuseExistingServer: false`, because the MCP bridge and assistant tests depend on it. Replace any hard-coded port CX-01 introduces. Document in README.
 - Acceptance — two worktrees run `npm run test:e2e` at the same time on 5173 and 5273, each against its own code (verified by a marker in the served source); the default workflow is unchanged.
 - Owner — Claude implements as part of the routine; a Codex agent cross-reviews read-only.
 
-### CX-01 • P0 • Accepted, PR #18 awaiting CI • restore green CI on main
+### CX-01 • P0 • Done, PR #18 merged • restore green CI on main
 
 - Requirement — AGENTS.md rule 13 (checks pass before merge); [CI run 49214816706](https://github.com/BabyBlueKN/Charm-Studio/actions/runs/49214816706).
 - Objective and context — main CI has failed since `80a72ed`: `apps/web/e2e/import.spec.ts:122` (PNG area edits) times out after 60 s because `open()` at line 38 never sees `import-summary`. Run 49203509889 on `4e5caf5` passed the same test, and `80a72ed`/`7cb53b3` changed only reference and coupon files, no app code. Treat this as a probable timing or environment fault until shown otherwise.
@@ -73,7 +74,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Validation — `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:e2e`, then the repeated import spec.
 - Deliverables — fix and regression coverage, CHANGELOG.md entry, TEST_RESULTS.md entry with the repeat counts, draft PR to main.
 
-### CX-02 • P1 • Accepted, PR #19, owner decisions open • slice the V7 coupon set (no printing)
+### CX-02 • P1 • Done, PR #19 merged • slice the V7 coupon set (no printing)
 
 - Requirement — [V7 supplement, Review before printing](../../reference/charm-cookie-cutter/V7/STANDARD.md) and [P1 release gates](../../reference/charm-cookie-cutter/R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md).
 - Objective and context — the coupon check is the open V7 release gate. Only the owner's Windows machine has Bambu Studio 02.09.02.65, so this task needs Codex there. The [coupon README](../research/v7/coupons/README.md) assigns the three receivers to X2D PLA and the handle to A1 PETG, while the supplement says "one plate". Those are two printers, so they are two jobs.
@@ -84,7 +85,7 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Acceptance — both jobs slice without errors or warnings that the report leaves unexplained; layer-boundary check stated with measured Z values; print time and filament use reported; P1 gate table filled in honestly.
 - Deliverables — a results section in `docs/research/v7/coupons/README.md` and TEST_RESULTS.md, the proposed wording fix, and a draft PR. The owner, not Codex, decides whether to print.
 
-### CX-03 • P2 • Accepted, PR #6 ready • finish unsaved-work protection (PR #6)
+### CX-03 • P2 • Done, PR #6 merged • finish unsaved-work protection (PR #6)
 
 - Requirement — PR #5 / [PR #6](https://github.com/BabyBlueKN/Charm-Studio/pull/6) on `codex/project-recovery` (draft, mergeable).
 - Objective — bring PR #6 to review-ready against current main.
@@ -93,7 +94,11 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Acceptance — every case above has an automated test with a non-default project, all checks pass, and the PR is marked ready with the completion report in its body.
 - Validation — typecheck, lint, unit, e2e.
 
-### CX-04 • P3 • Ready after CX-01 • rebase PR #13 studio sizing onto main
+### CX-08 • P1 • Ready • fix the intermittent feature-history e2e failure
+
+`apps/web/e2e/advanced.spec.ts:162` ("feature history on a box ... save and reload") fails now and then in CI: after Select all, Delete and Open of the just-saved file (confirm dialog accepted), `results(page)` returns no object, so `r!.volume` throws at line 202. Seen in run 49175929651 and in PR #17 run 49365570271 (passed on re-run, identical code to a passing PR #6 run); probably also the unidentified local failure during CX-01 verification. Find the race (the Open confirmation, the post-Open evaluation, or the test waiting on stale results) with a deterministic reproduction, fix the cause in the app or the test's wait as appropriate, and prove it with `--repeat-each=20` on that spec. Do not weaken the volume assertion. Reserved paths: `apps/web/e2e/advanced.spec.ts`, plus the Open/load path in `apps/web/src/state` only if the cause is there (coordinate with any active task touching it). Browser tests need CX-05 or a lead run.
+
+### CX-04 • P3 • Ready • rebase PR #13 studio sizing onto main
 
 - Requirement — [PR #13](https://github.com/BabyBlueKN/Charm-Studio/pull/13) on `codex/studio-sizing-and-copy-names` (draft, conflicting).
 - Objective — resolve conflicts with main by merging (no force-push), so V7, schema 13 and the balance-point backing growth win wherever they overlap with fitted-contour sizing.
