@@ -689,8 +689,14 @@ export const commands = {
       if (!src) continue;
       const nid = copySubtree(id, src.parentId);
       const root = copies.find((c) => c.id === nid)!;
-      let name = `${src.name} copy`;
-      for (let i = 2; names.has(name); i++) name = `${src.name} copy ${i}`;
+      // Keep the suffix within the project loader's 200-character name limit (PR 13, Codex).
+      let name: string;
+      let i = 1;
+      do {
+        const suffix = i === 1 ? ' copy' : ' copy ' + i;
+        name = src.name.slice(0, 200 - suffix.length).replace(/[\uD800-\uDBFF]$/, '') + suffix;
+        i++;
+      } while (names.has(name));
       names.add(name);
       root.name = name;
       created.push(nid);
