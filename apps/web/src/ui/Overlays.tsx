@@ -31,6 +31,7 @@ export function Toasts() {
             <Icon size={18} aria-hidden="true" />
             <div>
               {text}
+              {t.action && <button type="button" className="toast-action" data-testid="toast-action" onClick={() => { t.action!.run(); close(t.id); }}>{t.action.label}</button>}
               {details && <Details text={details} onToggle={(open) => setHeld((h) => [...h.filter((x) => x.id !== t.id), ...(open ? [t] : [])])} />}
             </div>
             <button type="button" className="icon-btn tiny" aria-label="Close this message" title="Close" onClick={() => close(t.id)}><X size={14} /></button>

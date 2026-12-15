@@ -13,6 +13,7 @@ import { activeStamp } from '../state/workspace';
 import { useSimple } from '../state/uiMode';
 import { ART_SHAPE_MIME, ART_TEXT_MIME } from './ArtworkView';
 import { setArtDrag, shapeDrag } from '../state/artDrag';
+import { artItem, clickToCarry } from '../state/carry';
 
 /** The shapes people ask for first; the rest are one click away in simple mode. */
 const FIRST: readonly CookieShape[] = ['heart', 'star', 'circle', 'cloud', 'egg', 'gingerbread'];
@@ -32,6 +33,8 @@ export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
   const simple = useSimple();
   const [all, setAll] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  /** How the picture button was pressed: a mouse click carries the picture, the keyboard adds it. */
+  const pictureClick = useRef(0);
   const add = (what: ArtworkPayload) => {
     if (!stamp) return toast('Select a stamp first, or drag the artwork onto one.', 'info');
     void addArtwork(stamp.id, what, artworkCentre(stamp));
@@ -41,7 +44,7 @@ export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
   return (
     <>
       <h2 className="panel-title" title="Raised artwork for a stamp: drag onto the stamp, or click to add to the selected one">{simple ? `Put on ${stamp ? stamp.name : 'a stamp'}` : 'Stamp artwork'}</h2>
-      {simple && <p className="add-hint">{stamp ? 'Click to add it, or drag it where you want it.' : 'Drag it onto the stamp you want.'}</p>}
+      {simple && <p className="add-hint">Click one, then click where it should go.</p>}
       <div className="library-grid art-palette" data-testid="art-palette">
         {list.map((s) => (
           <button
@@ -58,7 +61,7 @@ export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
               e.dataTransfer.effectAllowed = 'copy';
             }}
             onDragEnd={() => { setArtDrag(null); onAdded?.(); }}
-            onClick={() => add({ kind: 'shape', shape: s.id })}
+            onClick={(e) => clickToCarry(e, artItem({ kind: 'shape', shape: s.id }, s.label), () => add({ kind: 'shape', shape: s.id }))}
           >
             <ShapeIcon id={s.id} size={simple ? 34 : 22} />
             {simple && <span>{s.label.replace('Gingerbread', 'Cookie')}</span>}
@@ -77,17 +80,17 @@ export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
             setArtDrag({ label: `"${text.trim()}"`, outlines: [] });
           }}
           onDragEnd={() => setArtDrag(null)}
-          onClick={() => add({ kind: 'text', text })}>
+          onClick={(e) => clickToCarry(e, artItem({ kind: 'text', text }, `"${text.trim()}"`), () => add({ kind: 'text', text }))}>
           <Type size={15} aria-hidden />{simple && ' Add'}
         </button>
-        <button type="button" className={simple ? 'btn add-picture' : 'icon-btn'} title={simple ? 'Choose a picture file. You can also drop one onto the stamp.' : 'Add a picture (PNG, JPEG, WebP, SVG) as raised artwork; picture files can also be dropped onto a stamp'} aria-label={simple ? undefined : 'Add picture artwork'} onClick={() => file.current?.click()}>
+        <button type="button" className={simple ? 'btn add-picture' : 'icon-btn'} title={simple ? 'Choose a picture file. You can also drop one onto the stamp.' : 'Add a picture (PNG, JPEG, WebP, SVG) as raised artwork; picture files can also be dropped onto a stamp'} aria-label={simple ? undefined : 'Add picture artwork'} onClick={(e) => { pictureClick.current = e.detail; file.current?.click(); }}>
           <Image size={15} aria-hidden />{simple && ' Add a picture'}
         </button>
         <input ref={file} type="file" hidden accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml" data-testid="art-picture"
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
-            if (f) add({ kind: 'picture', file: f });
+            if (f) clickToCarry({ detail: pictureClick.current }, artItem({ kind: 'picture', file: f }, f.name), () => add({ kind: 'picture', file: f }));
           }} />
       </div>
     </>

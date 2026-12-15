@@ -17,9 +17,11 @@ import type { CookieShape } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { addArtwork, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
+import { addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
 import { designBounds, makePiecesEditable, piecesBounds } from '../state/design';
-import { featurePoints, gridPoint, NO_GUIDES, snapMove, snapScale, sortPoints, type Box, type SnapGuides, type SnapOptions, type SnapScene, type XY } from '../state/snapping';
+import { entityFeatures } from '../state/artSnap';
+import { dragEnd, dragTo, dropAt } from '../state/carry';
+import { NO_GUIDES, snapMove, snapScale, sortPoints, type Box, type SnapGuides, type SnapOptions, type SnapScene, type XY } from '../state/snapping';
 import { activeStamp, clearPieces, livePieces, selectPieces, setPrefs, useWorkspace } from '../state/workspace';
 import { toast } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
@@ -60,12 +62,6 @@ const entityPath = (e: DesignEntity) => (e.kind === 'stroke' ? ringPath(e.path.p
 const regionPath = (g: ProfileRegion) => [g.outer, ...g.holes].map((r) => ringPath(r as unknown as Pt[], true)).join('');
 const area = (b: Box | null) => (b ? (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) : 0);
 const centre = (b: Box): XY => [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2];
-
-/** Corners and straight-segment midpoints of a piece, including its holes. */
-const entityFeatures = (e: DesignEntity): XY[] =>
-  e.kind === 'stroke'
-    ? featurePoints(e.path.points.map((q) => q.at), e.path.closed, workspaceDefaults.snapCornerDeg)
-    : [e.outer, ...e.holes].flatMap((c) => featurePoints(c.segments.map((s) => s.start), true, workspaceDefaults.snapCornerDeg));
 
 function regionsBounds(rs: readonly ProfileRegion[]): Box | null {
   let b: Box | null = null;
@@ -482,9 +478,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const what = artworkPayload(ev.dataTransfer);
     if (!what || !view) return;
     ev.preventDefault();
-    if (locked) return void toast(`${stamp.name} is locked.`, 'warning');
-    const at = toMm(ev);
-    void addArtwork(stamp.id, what, settings.snapEnabled && !ev.altKey ? gridPoint(at, settings.snapMm) : at);
+    void dropAt(ev, '2d', what);
     svg.current?.focus();
   };
 
@@ -543,7 +537,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
 
   return (
-    <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => carriesArtwork(e.dataTransfer) && e.preventDefault()} onDrop={onDrop} onContextMenu={onMenu} onKeyDown={onKeyDown}>
+    <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => { if (carriesArtwork(e.dataTransfer)) { e.preventDefault(); dragTo(e, '2d'); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragEnd(); }} onDrop={onDrop} onContextMenu={onMenu} onKeyDown={onKeyDown}>
       <svg
         ref={svg}
         className={`art-canvas${drag?.kind === 'pan' ? ' panning' : ''}${cut ? ' cutting' : ''}`}

@@ -7,6 +7,7 @@ import { commands, type NodeId } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
 import { setSelection } from '../state/actions';
 import * as A from '../state/actions';
+import { pickUpSelection } from '../state/carry';
 import { stampOf } from '../state/workspace';
 import { useUiMode } from '../state/uiMode';
 import { keyLabel } from '../state/keyBindings';
@@ -39,6 +40,7 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
     stamp && 'separator',
     opts.rename && ids.length === 1 && { label: 'Rename', keys: keyLabel('rename'), testId: 'menu-rename', run: opts.rename },
     { label: simple ? 'Copy' : 'Duplicate', keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
+    ids.length === 1 && { label: 'Pick up and place', keys: keyLabel('pickUp'), disabled: locked, testId: 'menu-pick-up', run: on(() => void pickUpSelection()) },
     ids.length > 1 && !simple && { label: 'Group', keys: keyLabel('group'), disabled: locked, testId: 'menu-group', run: on(() => void A.groupSelection()) },
     nodes.some((x) => x.kind === 'group') && { label: simple ? 'Take apart' : 'Ungroup', keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
     'separator',

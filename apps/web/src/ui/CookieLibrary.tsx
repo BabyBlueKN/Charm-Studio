@@ -10,6 +10,7 @@ import { contourDefaults } from '@charm-studio/defaults';
 import { toast } from '../state/app';
 import { artDrag, setArtDrag } from '../state/artDrag';
 import { ART_LIBRARY_MIME, findShapes, libraryFile, libraryGroups, libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
+import { artItem, clickToCarry } from '../state/carry';
 import { openImport } from '../state/pages';
 import { useSimple } from '../state/uiMode';
 
@@ -35,7 +36,7 @@ export function CookieLibrary({ onPicked }: { onPicked?: () => void } = {}) {
   const present = new Set(findShapes(query, null).map((s) => s.group));
   return (
     <div className="cookie-library" data-testid="cookie-library">
-      <h2 className="panel-title" title="Ready-made cookie designs: click one for a new cookie set, or drag it onto a stamp">{simple ? 'New cookie' : 'Cookie library'}</h2>
+      <h2 className="panel-title" title="Ready-made cookie designs: click one for a new cookie, or put it on a stamp">{simple ? 'New cookie' : 'Cookie library'}</h2>
       {!few && <><label className="library-search">
         <Search size={13} aria-hidden />
         <input type="search" className="text-input" value={query} placeholder="Search shapes" aria-label="Search the cookie library" data-testid="library-search"
@@ -53,7 +54,7 @@ export function CookieLibrary({ onPicked }: { onPicked?: () => void } = {}) {
         <div className="library-grid library-shapes" data-testid="library-shapes">
           {shapes.map((s) => (
             <button key={s.id} type="button" className="library-item library-shape" draggable data-testid={`library-${s.id}`}
-              title={simple ? `Click to make a ${s.name.toLowerCase()} cookie, or drag it onto a stamp` : `${s.name}: click for a new cookie set, or drag onto a stamp to add it there`} aria-label={`${s.name} cookie`}
+              title={simple ? `Click to make a ${s.name.toLowerCase()} cookie, or drag it onto a stamp` : `${s.name}: click to pick it up, or drag it to where it should go`} aria-label={`${s.name} cookie`}
               onPointerEnter={() => void loadLoops(s.id)}
               onDragStart={(e) => {
                 e.dataTransfer.setData(ART_LIBRARY_MIME, s.id);
@@ -63,7 +64,7 @@ export function CookieLibrary({ onPicked }: { onPicked?: () => void } = {}) {
                 if (!drag.outlines.length) void loadLoops(s.id).then((outlines) => { if (artDrag() === drag) setArtDrag({ ...drag, outlines }); });
               }}
               onDragEnd={() => { setArtDrag(null); onPicked?.(); }}
-              onClick={() => { void newSetFromLibrary(s); onPicked?.(); }}>
+              onClick={(e) => simple ? (void newSetFromLibrary(s), onPicked?.()) : clickToCarry(e, artItem({ kind: 'library', id: s.id }, s.name, { text: 'New cookie set instead', run: () => void newSetFromLibrary(s) }), () => { void newSetFromLibrary(s); onPicked?.(); })}>
               <img src={libraryUrl(s.id)} alt="" loading="lazy" draggable={false} />
               <span>{s.name}</span>
             </button>

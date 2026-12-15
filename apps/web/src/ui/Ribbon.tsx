@@ -12,6 +12,7 @@ import { isEffectivelyLocked, topLevelSelection, type AlignMode, type Axis, type
 import type { RenderMode } from '@charm-studio/render';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
+import { clickToCarry, solidItem } from '../state/carry';
 import { useKeyLabels } from '../state/keyBindings';
 import { openPage } from '../state/pages';
 import { RIBBON_GROUPS, useRibbon, type RibbonGroup } from '../state/ribbon';
@@ -36,7 +37,7 @@ const BEVEL = <Sign><path d="M4 20V10l6-6h10" /><path d="M20 4v16H4" strokeOpaci
 const HOLLOW = <Sign><path d="M4 4v16h16V4" /><path d="M8 4v12h8V4" /><path d="M4 4h4M16 4h4" /></Sign>;
 const ROW = <Sign><rect x="2" y="9" width="5" height="6" rx="1" /><rect x="9.5" y="9" width="5" height="6" rx="1" /><rect x="17" y="9" width="5" height="6" rx="1" /></Sign>;
 
-function Tool({ icon, word, title, why, onClick, on, testId }: { icon: React.ReactNode; word: string; title: string; /** Why it cannot be used now; nothing when it can. */ why?: string | false; onClick: () => void; on?: boolean; testId: string }) {
+function Tool({ icon, word, title, why, onClick, on, testId }: { icon: React.ReactNode; word: string; title: string; /** Why it cannot be used now; nothing when it can. */ why?: string | false; onClick: (e: React.MouseEvent) => void; on?: boolean; testId: string }) {
   return (
     <button type="button" className={`rb-btn${on ? ' on' : ''}`} title={why ? `${title}. ${why}` : title} aria-pressed={on} disabled={!!why} data-testid={testId} onClick={onClick}>
       {icon}<span>{word}</span>
@@ -72,7 +73,7 @@ function GroupTools({ id, done }: { id: RibbonGroup; done: () => void }) {
     case 'shapes':
       return (
         <>
-          {SHAPES.map((s) => <Tool key={s.kind} icon={<PrimitiveIcon kind={s.kind} size={20} />} word={s.word} title={`Add a ${s.word.toLowerCase()}`} testId={`rb-${s.kind}`} onClick={run(() => A.addPrimitive(s.kind))} />)}
+          {SHAPES.map((s) => <Tool key={s.kind} icon={<PrimitiveIcon kind={s.kind} size={20} />} word={s.word} title={`Pick up a ${s.word.toLowerCase()}, then click where it should go`} testId={`rb-${s.kind}`} onClick={(e) => { clickToCarry(e, solidItem(s.kind), () => void A.addPrimitive(s.kind)); done(); }} />)}
           <Tool icon={<Type />} word="Text" title="Add text: 3D letters or a text stamp" testId="rb-text" onClick={run(() => openPage('text'))} />
           <Tool icon={<ShapesIcon />} word="More" title="All shapes, and artwork for stamps" testId="rb-more" onClick={run(() => { setPrefs({ leftOpen: true }); openAddPanel(); })} />
         </>

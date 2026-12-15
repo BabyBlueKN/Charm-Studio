@@ -146,7 +146,7 @@ test('3D view: right click acts on the object under the pointer; a right drag an
 
   // An unrelated object never offers someone else's artwork, though the project has one stamp.
   await openAdd(page);
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   await expect.poll(async () => (await nodes(page)).length).toBe(before.length + 1);
   // Adding moves the camera; take a pixel over the box only once the view has settled.
   // The box is drawn once the kernel has built it.

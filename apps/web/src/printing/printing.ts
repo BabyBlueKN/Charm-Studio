@@ -9,7 +9,6 @@ import {
   arrange,
   catalogFor,
   isVendorId,
-  makeRoom,
   mergeVendors,
   placeParts,
   checkFilament,
@@ -33,6 +32,8 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import { buildInWorker, geometryInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
+import { handPlaced } from '../state/placement';
+import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
 
 export interface PrintingUiState {
@@ -505,7 +506,8 @@ async function settleAndMakeRoom(): Promise<void> {
         // happened (a rename before the first evaluation settled) they become a step of their own, so
         // undoing the later change never moves the parts back (review 2026-12-11).
         const own = docStore.stepsSince(base?.mark) === 1 ? undefined : true;
-        if (added.length) placeAdded(p, results, new Set(added), own);
+        const loose = added.filter((id) => !handPlaced.has(id));
+        if (loose.length) placeAdded(p, results, new Set(loose), own);
         else if (base) makeRoomAfterEdit(base, p, results, own);
       }
     } while (recheck);
@@ -531,7 +533,9 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
   const fps: PartFootprint[] = parts.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex }));
   const locked = new Set(parts.filter((q) => p.nodes[q.id]!.locked).map((q) => q.id));
-  const r = makeRoom(g, fps, anchors, locked, { spacingMm: printingDefaults.arrangeSpacingMm, edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: p.printing.plates.length });
+  // What stands on a part stays on it, and moves with it.
+  const groups = pilesBefore(fps, (id) => before.results.get(id)?.bounds ?? undefined);
+  const r = makeRoomForPiles(g, groups, anchors, locked, { spacingMm: printingDefaults.arrangeSpacingMm, edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: p.printing.plates.length });
   const name = (id: NodeId) => `"${p.nodes[id]!.name}"`;
   if (!r.noRoom.length) {
     if (!r.moves.length) return;
@@ -541,8 +545,8 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   }
   // No free spot nearby for some part: re-pack every unlocked part (the grown one included),
   // adding plates if needed, still folded into the same undo step.
-  const movable = fps.filter((f) => !locked.has(f.id));
-  const a = arrange(g, movable, fps.filter((f) => locked.has(f.id)), {
+  const free = groups.filter((q) => !q.some((f) => locked.has(f.id)));
+  const a = arrange(g, free.map(around), groups.filter((q) => !free.includes(q)).flat(), {
     spacingMm: printingDefaults.arrangeSpacingMm,
     edgeMarginMm: printingDefaults.arrangeEdgeMarginMm,
     maxPlates: printingDefaults.maxPlates,
@@ -554,7 +558,7 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   }
   const plates = [...p.printing.plates];
   for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
-  const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
+  const moves = together(a.moves, free).map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
   if (run('Make room', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Make room' })))
     toast(plates.length > p.printing.plates.length ? `The parts no longer fit on one plate, so they are now on ${a.plateCount} plates.` : 'Moved the parts to make room.', 'info', 5000);
 }

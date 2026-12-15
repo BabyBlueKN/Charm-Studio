@@ -1,7 +1,7 @@
-import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Shape3D } from 'replicad';
+import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Face, type Shape3D } from 'replicad';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { modelingDefaults } from '@charm-studio/defaults';
-import { transformToMatrix, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
+import { faceAxes, matrixToTransform, transformToMatrix, type FaceInfo, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import {
   CancelledError,
@@ -195,6 +195,49 @@ function distanceToFace(p: Vec3, face: { wrapped: unknown }): number {
     mv.delete();
     pnt.delete();
   }
+}
+
+/**
+ * A face's middle, axes and size in world space, from its exact edges and exact bounds (a round
+ * face's middle is not the middle of its display polygon).
+ */
+function describeFace(face: Face, normal: Vec3, point: Vec3, world: readonly number[]): FaceInfo {
+  const planar = face.geomType === 'PLANE';
+  const boundsIn = (m: readonly number[]): Aabb => {
+    const c = applyTransform(face.clone() as unknown as Shape3D, matrixToTransform(m));
+    try {
+      return boundsOf(c);
+    } finally {
+      safeDelete(c);
+    }
+  };
+  if (!planar) {
+    const b = boundsIn(mat4.identity());
+    const mid: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+    return { planar, origin: mat4.transformPoint(world, mid), axes: faceAxes(normal), half: [0, 0] };
+  }
+  const lines: [Vec3, Vec3][] = [];
+  for (const e of face.edges) {
+    try {
+      if (e.geomType !== 'LINE') continue;
+      const a = e.startPoint, b = e.endPoint;
+      lines.push([mat4.transformPoint(world, a.toTuple()), mat4.transformPoint(world, b.toTuple())]);
+      a.delete();
+      b.delete();
+    } finally {
+      e.delete();
+    }
+  }
+  const axes = faceAxes(normal, lines);
+  const { x, y, n } = axes;
+  // The face seen from its own frame, with the resolved point at the origin.
+  const frame = [x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, n[0], n[1], n[2], 0, point[0], point[1], point[2], 1];
+  const b = boundsIn(mat4.multiply(mat4.invertRigid(frame), world));
+  return {
+    planar, axes,
+    origin: mat4.transformPoint(frame, [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, 0]),
+    half: [(b.max[0] - b.min[0]) / 2, (b.max[1] - b.min[1]) / 2],
+  };
 }
 
 const BOUNDS_MEMO_MAX = 2000;
@@ -760,7 +803,9 @@ export class Evaluator {
     const dn = vec3.normalize(mat4.transformDirection(inv, q.normal));
     const slack = 0.25 + modelingDefaults.displayTessellation.performance.maxTolerance;
     let best: { d: number; point: Vec3; normal: Vec3 } | null = null;
+    let bestFace: Face | null = null;
     for (const face of entry.shape.faces) {
+      let keep = false;
       try {
         const bb = face.boundingBox;
         const [mn, mx] = bb.bounds;
@@ -781,17 +826,33 @@ export class Evaluator {
         if (best && d >= best.d) continue;
         if (distanceToFace(qp, face) > 1e-6) continue; // outside the face's trimming boundary
         best = { d, point: qp, normal: nn };
+        if (q.describe) {
+          safeDelete(bestFace);
+          bestFace = face;
+          keep = true;
+        }
       } catch {
         /* a face whose surface cannot be projected onto is skipped */
       } finally {
-        face.delete();
+        if (!keep) face.delete();
       }
     }
-    if (!best || best.d > 0.5) return null;
+    if (!best || best.d > 0.5) {
+      safeDelete(bestFace);
+      return null;
+    }
     const wn = vec3.normalize(mat4.transformDirection(world, best.normal));
     const wp = mat4.transformPoint(world, best.point);
     const r = (x: number) => cleanNumber(x, 9);
-    return { point: [r(wp[0]), r(wp[1]), r(wp[2])], normal: [r(wn[0]), r(wn[1]), r(wn[2])], correctionMm: best.d };
+    const hit: ExactFaceHit = { point: [r(wp[0]), r(wp[1]), r(wp[2])], normal: [r(wn[0]), r(wn[1]), r(wn[2])], correctionMm: best.d };
+    if (bestFace) {
+      try {
+        hit.face = describeFace(bestFace, hit.normal, hit.point, world);
+      } finally {
+        safeDelete(bestFace);
+      }
+    }
+    return hit;
   }
 
   /**

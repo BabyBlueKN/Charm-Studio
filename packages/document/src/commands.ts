@@ -204,7 +204,7 @@ export const commands = {
    * Add a text object (extruded letters). `regions` are the outlines generated from `text` by the
    * typography engine; both are stored so the text stays editable.
    */
-  addText(store: DocumentStore, opts: { name?: string; text: TextSpec; regions: ProfileRegion[]; notes?: TextNote[]; heightMm?: number; offset?: Vec3; color?: string }): NodeId {
+  addText(store: DocumentStore, opts: { name?: string; text: TextSpec; regions: ProfileRegion[]; notes?: TextNote[]; heightMm?: number; offset?: Vec3; transform?: Transform; color?: string }): NodeId {
     const notes = opts.notes ?? [];
     const heightMm = opts.heightMm ?? stampDefaults.debossing.detailHeightMm;
     const err = validateTextSpec(opts.text) ?? (opts.regions.length ? validateProfile(opts.regions, heightMm) : null) ?? validateTextNotes(notes) ?? (heightMm > 0 && heightMm <= 1000 ? null : 'Text height must be between 0 and 1000 mm');
@@ -216,7 +216,9 @@ export const commands = {
       kind: 'text',
       name: uniqueName(p, label),
       parentId: null,
-      transform: workplaneTransform(p.settings.workplane, opts.offset),
+      transform: opts.transform
+        ? { position: fixVec(opts.transform.position), rotation: fixVec(opts.transform.rotation), mirror: [...opts.transform.mirror] }
+        : workplaneTransform(p.settings.workplane, opts.offset),
       visible: true,
       locked: false,
       role: 'solid',

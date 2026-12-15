@@ -85,7 +85,7 @@ test('the status bar holds its fields, and the shortcuts list stays below its se
   await page.goto('/');
   // The project name gives way before anything reaches the New button.
   await page.getByTestId('add-panel-open').click();
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   // Also with a wider font: the fallback differs per system, and Linux runs wider than Windows.
   for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
     if (font) await page.addStyleTag({ content: `.toolbar, .toolbar * { font-family: ${font} !important; }` });

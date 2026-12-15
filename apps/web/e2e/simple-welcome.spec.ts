@@ -136,7 +136,7 @@ test('3D Editor: the welcome card steps aside for a drag and leaves the 3D view 
   await page.locator('body').dispatchEvent('dragend', { dataTransfer: data });
   await expect(card).toBeVisible();
   await page.getByTestId('add-panel-open').click();
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   await expect(card).toHaveCount(0);
 });
 

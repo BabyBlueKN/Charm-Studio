@@ -17,7 +17,7 @@ test('kernel, modelling, STL export, text and photorealistic rendering work with
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 90_000 });
   await openAdd(page);
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
   await page.getByTestId('export-menu').click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-stl').click()]);

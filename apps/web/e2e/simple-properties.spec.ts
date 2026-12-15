@@ -184,7 +184,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('add-box')).toHaveCount(0);
     await plainWords(page, 'add panel');
     await fitsAndReads(page, 'add panel');
-    await page.getByTestId('art-shape-heart').click();
+    await page.getByTestId('art-shape-heart').press('Enter');
     await expect.poll(() => pieces(page)).toBe(before + 1);
     await idle(page);
     if (await page.getByTestId('add-panel').isVisible()) await page.getByTestId('add-panel-close').click();

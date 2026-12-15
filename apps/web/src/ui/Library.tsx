@@ -7,6 +7,7 @@
 import { Image, Pin, PinOff, Shapes, Type, X } from 'lucide-react';
 import { primitiveDefs, primitiveKinds } from '@charm-studio/document';
 import { addPrimitive } from '../state/actions';
+import { clickToCarry, solidItem } from '../state/carry';
 import { useApp } from '../state/app';
 import { openPage, type PageId } from '../state/pages';
 import { useSimple } from '../state/uiMode';
@@ -54,7 +55,7 @@ export function Library() {
             key={k}
             type="button"
             className="library-item"
-            title={`${primitiveDefs[k].label}: ${primitiveDefs[k].description}. Click to add, or drag into the viewport.`}
+            title={`${primitiveDefs[k].label}: ${primitiveDefs[k].description}. Click to pick it up, or drag it into the view.`}
             draggable
             data-testid={`add-${k}`}
             onDragStart={(e) => {
@@ -63,7 +64,7 @@ export function Library() {
               e.dataTransfer.effectAllowed = 'copy';
             }}
             onDragEnd={() => { setArtDrag(null); addDone(); }}
-            onClick={() => { void addPrimitive(k); addDone(); }}
+            onClick={(e) => clickToCarry(e, solidItem(k), () => { void addPrimitive(k); addDone(); })}
           >
             <PrimitiveIcon kind={k} />
             <span>{primitiveDefs[k].label}</span>

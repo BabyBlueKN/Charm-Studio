@@ -32,7 +32,7 @@ const violations = async (page: Page) => (await new AxeBuilder({ page }).withTag
 
 test('shortcuts panel: ? opens it, search, change a key, use it, resolve a conflict, reset', async ({ page }) => {
   await openAdd(page);
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   await page.keyboard.press('Control+a');
 
   const panel = page.getByTestId('shortcuts-panel');

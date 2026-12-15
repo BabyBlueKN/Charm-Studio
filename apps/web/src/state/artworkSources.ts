@@ -8,9 +8,12 @@ import { defaultTextSpec } from '@charm-studio/document';
 import { ContourClient } from '../contours/client';
 import { fonts } from '../text/fonts';
 
+/** The settings of text added as a piece or a raised shape. */
+export const addedTextSpec = (content: string, capHeightMm: number = studioDefaults.addPieceTextCapMm) => ({ ...defaultTextSpec(content), capHeightMm });
+
 /** Outlines for text, from the text worker (letters thickened to the minimum stroke). */
 export function textRegions(content: string, capHeightMm: number = studioDefaults.addPieceTextCapMm): Promise<Region[]> {
-  const spec = { ...defaultTextSpec(content), capHeightMm };
+  const spec = addedTextSpec(content, capHeightMm);
   return new Promise((resolve, reject) => {
     fonts().generate(spec.fontId, spec, (r) => {
       if (r.stage === 'final') resolve(r.regions);

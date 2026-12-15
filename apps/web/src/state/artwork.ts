@@ -7,7 +7,6 @@
  * stamp's working face (the top of its backing), never world Z: artwork always sits on that face,
  * whatever was under the cursor.
  */
-import type { ArtTarget } from './placement';
 import { libraryFile } from './cookieLibrary';
 import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type Region } from '@charm-studio/contours';
 import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
@@ -229,15 +228,6 @@ export async function addArtwork(stampId: NodeId, what: ArtworkPayload, at: XY):
 export function artworkCentre(n: StampNode): XY {
   const b = n.artwork.design ? designBounds(n.artwork.design) : null;
   return b ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2] : [0, 0];
-}
-
-/** Face-aware drop in 3D: artwork dropped on a stamp becomes pieces on its artwork base. */
-export function dropOnStamp(target: ArtTarget, what: ArtworkPayload): Promise<boolean> {
-  if (!target.ok) {
-    toast(`${target.reason}.`, 'warning');
-    return Promise.resolve(false);
-  }
-  return addArtwork(target.stamp.id, what, target.at);
 }
 
 /**

@@ -6,7 +6,7 @@ const tab = (page: Page, id: 'cookie' | 'sketch' | 'editor') => page.getByTestId
 const design = (page: Page) => page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project));
 const addShape = async (page: Page, kind: string) => {
   if (await page.getByTestId('rb-fold-shapes').count()) await page.getByTestId('rb-fold-shapes').click();
-  await page.getByTestId(`rb-${kind}`).click();
+  await page.getByTestId(`rb-${kind}`).press('Enter');
 };
 /** The bars cut nothing off, and neighbours in the top bar do not touch. */
 const misfits = (page: Page) => page.evaluate(() => {

@@ -13,7 +13,7 @@ test('view cube: sides, edges, dragging and home turn the view; the design and t
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await page.getByTestId('add-panel-open').click();
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   await expect(page.getByTestId('view-cube')).toBeVisible();
   const start = await view(page);
 
