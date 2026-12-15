@@ -3,7 +3,7 @@
  * the UI shows. Geometry comes from @charm-studio/contours (2D/3D face construction) and is turned into
  * OCCT solids here.
  */
-import { seatDisplay, withSeat } from './seat';
+import { seatDisplay, seatRemoved, withSeat } from './seat';
 import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
@@ -21,7 +21,8 @@ export interface NodeBuild {
   /** Planar blank faces in shell order. A V7 seat contributes separately to volume and display. */
   faces?: PolyFace[];
   removedVolume?: number;
-  display?: (tessellate: (s: Shape3D) => MeshData) => MeshData;
+  /** `key` names the tessellation settings, so results that depend only on them can be cached. */
+  display?: (tessellate: (s: Shape3D) => MeshData, key: string) => MeshData;
   issues: Issue[];
   /** Measured values for display (mm, degrees, ratios). */
   info: Record<string, number>;
@@ -149,8 +150,8 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
       if (!lazy) return { shape: makeShape(), issues: r.issues, info };
       return {
         makeShape, faces, issues: r.issues, info,
-        removedVolume: withSeat(x, y, t.diameter, seat => seat.removed),
-        display: tessellate => withSeat(x, y, t.diameter, seat => seatDisplay(faces, seat.walls, x, y, tessellate)),
+        removedVolume: seatRemoved(t.diameter),
+        display: (tessellate, key) => seatDisplay(faces, x, y, t.diameter, tessellate, key),
       };
     }
     const tool = (deserializeShape(twistLockParts(t.revision).tool) as Shape3D).rotate(pose.angleDeg).translate([x,y,0]);

@@ -1,5 +1,16 @@
 # Test results
 
+## 2026-12-15 · Assistant typed-text race (lead, branch `claude/move-speed-2`)
+
+- CI failed `assistant.spec.ts:48` twice (Send to OpenAI disabled) after the module-level typed-text fix; not reproducible locally (12/12 alone, 12/12 whole file). Likely cause: a panel instance that began rendering before the model was typed committed an empty field. Typed text is now an external store read with `useSyncExternalStore`, so a stale render re-reads it at commit. Local preview build: assistant spec 9/9 (repeat 3). The test prints the field values if it fails again.
+
+## 2026-12-15 · Handle seat cache (lead, branch `claude/move-speed-2`)
+
+- New `packages/kernel/test/seat-cache.test.ts`: at three positions, the cached seat's removed volume matches a seat cut in place (6 decimals), and its display walls match vertex by vertex within 1e-4 mm.
+- Kernel with `ACCURACY=1 MEMORY=1`: 175 of 175. Vitest 582 passed. Typecheck and lint clean. Chrome jumpsuit, cookie and export 9 of 9.
+- Chrome `cookie-edit.perf.spec.ts` (total / worker, ms): height 470 / 195, 428 / 195, 454 / 174; move 1189 / 937; build 2001 / 1774.
+- Remaining move cost: the line-art piece (2,669 points) is redrafted at margins 0.05, 0.1, 0.2 and 0.4 mm when a neighbour moves (about 570 ms). The rounds are kept so that cached and fresh builds stay identical.
+
 ## 2026-12-15 · Faster moves (lead, branch `claude/move-speed`)
 
 - Typecheck and lint clean. Vitest 580 passed. `ACCURACY=1 MEMORY=1` 11 of 11. The jumpsuit stamp after the five draft-cache edits has the same digest and volume as the original code.

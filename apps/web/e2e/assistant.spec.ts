@@ -73,7 +73,10 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await page.getByText('Charm design assistant').click();
   await page.getByLabel('Model', { exact: true }).fill('mock');
   await page.getByLabel('Request', { exact: true }).fill('Move right another quarter millimetre');
-  await expect(page.getByText('Send to OpenAI')).toBeEnabled();
+  await expect(page.getByText('Send to OpenAI')).toBeEnabled().catch(async (e) => {
+    console.log('DIAG model=', JSON.stringify(await page.getByLabel('Model', { exact: true }).inputValue()), 'prompt=', JSON.stringify(await page.getByLabel('Request', { exact: true }).inputValue()), 'count=', await page.getByLabel('Model', { exact: true }).count());
+    throw e;
+  });
   await page.getByText('Send to OpenAI').click();
   await expect(page.getByText(/Draft rebuilt/)).toBeVisible({ timeout: 45000 });
   await expect(x).toHaveValue('0.25');
