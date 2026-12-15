@@ -28,9 +28,12 @@ export function marchingSquares(field: ArrayLike<number>, w: number, h: number, 
   };
 
   for (let j = -1; j < h; j++) {
+    let leftTop = -Infinity, leftBottom = -Infinity;
     for (let i = -1; i < w; i++) {
       // Corners clockwise on screen: tl, tr, br, bl.
-      const v0 = at(i, j), v1 = at(i + 1, j), v2 = at(i + 1, j + 1), v3 = at(i, j + 1);
+      // Reuse the previous cell's right pair as the left pair.
+      const v0 = leftTop, v3 = leftBottom;
+      const v1 = leftTop = at(i + 1, j), v2 = leftBottom = at(i + 1, j + 1);
       const b0 = v0 > iso, b1 = v1 > iso, b2 = v2 > iso, b3 = v3 > iso;
       const c = (b0 ? 1 : 0) | (b1 ? 2 : 0) | (b2 ? 4 : 0) | (b3 ? 8 : 0);
       if (c === 0 || c === 15) continue;
@@ -44,12 +47,12 @@ export function marchingSquares(field: ArrayLike<number>, w: number, h: number, 
         order.push({ e, enter: !a && b });
       }
       // Interpolated crossing points.
-      cross(keys[0]!, i, j, v0, i + 1, j, v1);
-      cross(keys[1]!, i + 1, j, v1, i + 1, j + 1, v2);
+      if (b0 !== b1) cross(keys[0]!, i, j, v0, i + 1, j, v1);
+      if (b1 !== b2) cross(keys[1]!, i + 1, j, v1, i + 1, j + 1, v2);
       // Bottom and left edges share their key with the neighbouring cell's top/right edge, so they
       // are interpolated in the same (left→right, top→bottom) direction.
-      cross(keys[2]!, i, j + 1, v3, i + 1, j + 1, v2);
-      cross(keys[3]!, i, j, v0, i, j + 1, v3);
+      if (b2 !== b3) cross(keys[2]!, i, j + 1, v3, i + 1, j + 1, v2);
+      if (b3 !== b0) cross(keys[3]!, i, j, v0, i, j + 1, v3);
       if (order.length === 2) {
         const enter = order.find((o) => o.enter)!, exit = order.find((o) => !o.enter)!;
         next.set(keys[enter.e]!, keys[exit.e]!);

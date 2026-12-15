@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-15 - CX-13 image import
+
+- Reduced repeated clipping and raster work during automatic thickening. The goat meets the three-second Node budget. The jumpsuit still exceeds it.
 ## 2026-12-15 — Faster moves: clamp early exit, cached face triangles
 
 - The flare clamp skips neighbouring segments whose bounding box is already far enough away, and stops at the first one that is too close. The answer is the same, so the stamp is still bit-identical to the original code.
