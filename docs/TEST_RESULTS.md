@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-15 · Custom shape library (lead, branch `claude/shape-library`)
+
+- New `apps/web/src/state/shapeLibrary.test.ts` (3 tests): real size centred on the origin, replace by name, delete, persisted JSON, overlapping parts merged, malformed storage ignored, lines saved at their width and hidden pieces left out. Assistant `add_saved_shape` placed and sized exactly, unknown names refused.
+- Chrome `e2e/shapes.spec.ts`: save a cow-face piece, add it back at the same width, still stored after a reload. Vitest 596 passed; lint clean; MCP adapter test passes.
+
 ## 2026-12-15 · Assistant design edits (lead, branch `claude/ai-design-edits`)
 
 - Typecheck and lint clean. Vitest 588 passed (7 new in `src/ai/designCommands.test.ts`: piece context, every operation, malformed proposals, draft/commit/undo/stale, schema, shape-list sync, both providers through the server).

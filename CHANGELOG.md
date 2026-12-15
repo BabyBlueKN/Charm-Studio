@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 — Your own shapes
+
+- Mode C custom shapes: choose pieces and use Save as shape (bookmark button), then name it. Lines are saved at their printed width; overlapping parts are merged. The shape is stored in this browser at its real size, so it can be added to any design. It appears under My shapes in the Add shape menu, is added at its saved size, and can be deleted there.
+- The assistant sees the saved shape names and can place one by name (`add_saved_shape`, optional width), for example a saved cow face where the bear face was.
+- Fix: the Add shape menu offered only 5 presets because two ids were misspelt; Oval and Rounded square now appear.
+
 ## 2026-12-15 — Assistant edits design pieces from a request
 
 - When the stamp's pieces are editable, the design assistant proposes structured piece edits instead of dimension changes. It can delete, set heights, move, place (centre, size, rotation), duplicate, make solid (fill holes), resize the whole design and add shapes, up to 20 operations per request.

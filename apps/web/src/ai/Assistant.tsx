@@ -4,6 +4,7 @@ import { docStore, useApp } from '../state/app';
 import { context, draftEdit } from './tools';
 import { designContext, draftDesignEdit } from './designCommands';
 import { useWorkspace } from '../state/workspace';
+import { useShapeLibrary } from '../state/shapeLibrary';
 
 type DimensionDraft = ReturnType<typeof draftEdit>;
 type DesignDraft = ReturnType<typeof draftDesignEdit>;
@@ -56,7 +57,8 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
   const node = project.nodes[id];
   // A stamp with editable pieces gets piece edits (delete, heights, move, solid, add shapes, ...).
   const designMode = region === undefined && node?.kind === 'stamp' && !!node.artwork.design;
-  const pieces = designMode ? designContext(project, id, pieceSel.stampId === id ? pieceSel.ids : []) : null;
+  const library = useShapeLibrary((s) => s.shapes);
+  const pieces = designMode ? designContext(project, id, pieceSel.stampId === id ? pieceSel.ids : [], library) : null;
   const selected = context(project, id, region);
   const kind = pieces ? 'design' : selected.kind;
   useEffect(() => {
@@ -99,7 +101,7 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
       if (!external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       if (review) throw new Error('Reviewer cannot edit');
-      const proposal: Draft = pieces ? draftDesignEdit(docStore, rev, id, result.args) : draftEdit(docStore, rev, id, result.args, region);
+      const proposal: Draft = pieces ? draftDesignEdit(docStore, rev, id, result.args, library) : draftEdit(docStore, rev, id, result.args, region);
       setStatus('Checking the draft in OpenCASCADE…');
       worker = new KernelClient();
       const validation = new Promise<KernelSnapshot>((resolve, reject) => {

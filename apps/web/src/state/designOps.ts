@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, difference, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
+import { centrelines, designArtwork, difference, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
 import type { CookieDesign, DesignContour, DesignEntity, DesignSource, Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -206,6 +206,11 @@ export function addPieces(d: CookieDesign, regions: readonly Region[], o: { name
 }
 
 const ringOf = (c: DesignContour): XY[] => c.segments.map((q) => [q.start[0], q.start[1]]);
+
+/** The chosen pieces as plain regions, as they would be raised (lines at their width; hidden pieces left out). */
+export function piecesRegions(d: CookieDesign, ids: readonly string[]): Region[] {
+  return designArtwork({ ...d, entities: d.entities.filter((e) => ids.includes(e.id)) }).detail.map((g) => ({ outer: g.outer, holes: g.holes }));
+}
 
 export type Combine = 'union' | 'subtract' | 'intersect';
 

@@ -10,6 +10,7 @@ import { cookieShape, cookieShapeBox, designArtwork, COOKIE_SHAPES, type CookieS
 import { contourDefaults, studioDefaults } from '@charm-studio/defaults';
 import { DESIGN_MAX_OPS, DESIGN_OPS as OPS, DESIGN_SHAPES, type DesignOp, type DesignOpName } from './designContract';
 import { commands, DocumentStore, type CookieDesign, type Project, type StampNode } from '@charm-studio/document';
+import type { Region } from '@charm-studio/contours';
 import { addPieces, combinePieces, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
 
 const MAX_OPS = DESIGN_MAX_OPS;
@@ -17,8 +18,11 @@ const SHAPES = DESIGN_SHAPES as readonly CookieShape[];
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-/** What the model sees: every piece, the selection, the design size and the standard. */
-export function designContext(p: Project, stampId: string, selected: readonly string[] = []) {
+/** A shape from the user's library, as the assistant may add it. */
+export interface LibraryShape { name: string; regions: Region[] }
+
+/** What the model sees: every piece, the selection, the design size, the standard and the saved shape names. */
+export function designContext(p: Project, stampId: string, selected: readonly string[] = [], library: readonly LibraryShape[] = []) {
   const n = p.nodes[stampId];
   if (!n || n.kind !== 'stamp' || !n.artwork.design) throw new Error('Select a stamp whose pieces are editable');
   const d = n.artwork.design;
@@ -47,6 +51,7 @@ export function designContext(p: Project, stampId: string, selected: readonly st
     designSize: b ? [r2(b.max[0] - b.min[0]), r2(b.max[1] - b.min[1])] : null,
     standard: { name: n.settings.standard, minFeatureWidthMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm, defaultRaisedMm: n.settings.detailMm, newShapeMm: studioDefaults.addPieceShapeMm },
     pieces,
+    ...(library.length ? { savedShapes: library.slice(0, 40).map((s) => s.name) } : {}),
   };
 }
 
@@ -88,10 +93,12 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
       rotateDeg: num('rotateDeg'), raisedMm: num('raisedMm'), longestMm: num('longestMm'),
       x1Mm: num('x1Mm'), y1Mm: num('y1Mm'), x2Mm: num('x2Mm'), y2Mm: num('y2Mm'),
       axis: o.axis === 'horizontal' || o.axis === 'vertical' ? o.axis : o.axis === null || o.axis === undefined ? null : (() => { throw new Error('axis must be horizontal or vertical'); })(),
+      savedShape: o.savedShape === null || o.savedShape === undefined ? null : typeof o.savedShape === 'string' ? o.savedShape : (() => { throw new Error('savedShape must be a name'); })(),
       side: o.side === 'forward' || o.side === 'backward' ? o.side : o.side === null || o.side === undefined ? null : (() => { throw new Error('side must be forward or backward'); })(),
       shape: o.shape === null || o.shape === undefined ? null : SHAPES.includes(o.shape as CookieShape) ? (o.shape as CookieShape) : (() => { throw new Error(`Unknown shape ${String(o.shape)}`); })(),
     };
-    const needsPieces = !['resize_design', 'add_shape'].includes(op.op);
+    const needsPieces = !['resize_design', 'add_shape', 'add_saved_shape'].includes(op.op);
+    if (op.op === 'add_saved_shape' && (!op.savedShape || op.centerXMm === null || op.centerYMm === null)) throw new Error('add_saved_shape needs savedShape and a centre');
     if (needsPieces && !ids.length) throw new Error(`${op.op} needs pieces`);
     if (op.op === 'set_height' && !(op.raisedMm! > 0)) throw new Error('set_height needs raisedMm above 0');
     if ((op.op === 'move' || op.op === 'duplicate') && op.dxMm === null && op.dyMm === null) throw new Error(`${op.op} needs dxMm or dyMm`);
@@ -113,7 +120,7 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
 const f = (v: number) => String(Math.round(v * 100) / 100);
 
 /** Apply parsed operations to a copy of the design. Returns the new design and one line per operation. */
-export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & { ids: string[] })[], defaultRaisedMm: number): { design: CookieDesign; lines: string[] } {
+export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & { ids: string[] })[], defaultRaisedMm: number, library: readonly LibraryShape[] = []): { design: CookieDesign; lines: string[] } {
   const d = structuredClone(design);
   const lines: string[] = [];
   const refs = (o: DesignOp) => o.pieces.join(', ');
@@ -181,6 +188,13 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
         resizeDesign(d, o.longestMm!);
         lines.push(`Resize the design to ${f(o.longestMm!)} mm on its longest side`);
         break;
+      case 'add_saved_shape': {
+        const s = library.find((x) => x.name === o.savedShape);
+        if (!s) throw new Error(`No saved shape named "${o.savedShape}"`);
+        addPieces(d, s.regions, { name: s.name, origin: 'shape', heightMm: o.raisedMm ?? defaultRaisedMm, centre: [o.centerXMm!, o.centerYMm!], ...(o.widthMm ? { longestMm: o.widthMm } : {}) });
+        lines.push(`Add your shape "${s.name}" at ${f(o.centerXMm!)}, ${f(o.centerYMm!)}${o.widthMm ? `, ${f(o.widthMm)} mm` : ''}`);
+        break;
+      }
       case 'add_shape': {
         const shape = o.shape!;
         const [w, h] = cookieShapeBox(shape, o.widthMm!);
@@ -197,7 +211,7 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
  * Check a proposal and build it on a copy of the project. `commit` applies it to the real document
  * as one undo step, only if nothing changed meanwhile.
  */
-export function draftDesignEdit(store: DocumentStore, revision: number, stampId: string, input: unknown) {
+export function draftDesignEdit(store: DocumentStore, revision: number, stampId: string, input: unknown, library: readonly LibraryShape[] = []) {
   const check = () => {
     if (store.revision !== revision) throw new Error('Design changed. Request a new edit.');
   };
@@ -205,7 +219,7 @@ export function draftDesignEdit(store: DocumentStore, revision: number, stampId:
   const n = store.project.nodes[stampId] as StampNode | undefined;
   if (!n || n.kind !== 'stamp' || !n.artwork.design) throw new Error('Select a stamp whose pieces are editable');
   const ops = parseDesignOps(n.artwork.design, input);
-  const { design, lines } = applyDesignOps(n.artwork.design, ops, n.settings.detailMm);
+  const { design, lines } = applyDesignOps(n.artwork.design, ops, n.settings.detailMm, library);
   const gen = designArtwork(design);
   const errors = gen.issues.filter((i) => i.severity === 'error');
   if (errors.length) throw new Error(errors.map((e) => e.message).join(' '));
