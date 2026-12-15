@@ -31,7 +31,7 @@ import {
   type StampSettings,
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
-import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, subtreeIds, uniqueName } from './project';
+import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, setPartsOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { printingCommands } from './printingCommands';
@@ -374,7 +374,7 @@ export const commands = {
     };
     const stamp: StampNode = { ...common(name(`${base} stamp`), nextColor(p), at(0)), kind: 'stamp', artwork, settings, ...(opts.hideStamp ? { visible: false } : {}) };
     const cutterNode: CutterNode | null = opts.cutter === false ? null : { ...common(name(`${base} cutter`), '#f2994a', at(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId: stamp.id, settings: cutter };
-    const handleNode: HandleNode | null = opts.handle === false ? null : { ...common(name(`${base} handle`), '#27ae60', at(-(stampHalf + gap + (handle.style === 'fin' ? handle.baseWidthMm : handle.gripDiameterMm) / 2))), kind: 'handle', settings: handle };
+    const handleNode: HandleNode | null = opts.handle === false ? null : { ...common(name(`${base} handle`), '#27ae60', at(-(stampHalf + gap + (handle.style === 'fin' ? handle.baseWidthMm : handle.gripDiameterMm) / 2))), kind: 'handle', settings: handle, stampId: stamp.id };
     store.transact(`Add ${base} cookie set`, (d) => {
       for (const n of [stamp, cutterNode, handleNode]) {
         if (!n) continue;
@@ -383,6 +383,81 @@ export const commands = {
       }
     });
     return { stampId: stamp.id, cutterId: cutterNode?.id ?? null, handleId: handleNode?.id ?? null };
+  },
+
+  /**
+   * Add or remove a set's cutter and handle, or switch its handle between the V7 WedgeLock twist
+   * lock and the R23.3-P1 pin, in one undo step. No handle means no recess in the stamp; a handle
+   * brings back the recess of its kind; changing the lock changes the stamp's standard, its recess
+   * and the handle together, and keeps every other stamp setting the user chose. New parts are put
+   * beside the stamp. Returns the set's parts afterwards.
+   */
+  setSetParts(store: DocumentStore, stampId: NodeId, want: { cutter?: boolean; handle?: boolean; lock?: boolean }): { cutterIds: NodeId[]; handleIds: NodeId[] } {
+    const p = store.project;
+    const stamp = p.nodes[stampId];
+    if (!stamp || stamp.kind !== 'stamp') throw new Error('Not a stamp');
+    const now = setPartsOf(p, stampId);
+    const hasCutter = now.cutterIds.length > 0, hasHandle = now.handleIds.length > 0;
+    const isLock = isTwistLock(stamp.settings.standard);
+    const cutterOn = want.cutter ?? hasCutter;
+    const handleOn = want.handle ?? (hasHandle || stamp.settings.recess.enabled);
+    const lockOn = want.lock ?? isLock;
+    const mount: HandleMount = !handleOn ? 'none' : lockOn ? 'lock' : 'pin';
+    // The standard follows the handle kind; without a handle the stamp keeps its current one.
+    const revision = mount === 'none' ? stamp.settings.standard : mountRevision(mount);
+    const fresh = stampSettingsForMount(stamp.settings.mode, mount, revision);
+    const settings: StampSettings = { ...stamp.settings, standard: revision, recess: fresh.recess, backingMm: stamp.settings.backingMm };
+    // An engraved stamp needs room under the engraving for the twist-lock socket (as for new sets).
+    if (mount === 'lock' && settings.mode === 'emboss') settings.backingMm = Math.max(settings.backingMm, fresh.backingMm);
+    const serr = validateStampSettings(settings);
+    if (serr) throw new Error(serr);
+    const removeIds = [...(cutterOn ? [] : now.cutterIds), ...(handleOn ? [] : now.handleIds)];
+    // Switching the lock with the handle kept: its settings become the other kind's.
+    const retune = handleOn && hasHandle && revision !== stamp.settings.standard ? now.handleIds : [];
+    assertEditable(p, [stampId, ...removeIds, ...retune]);
+    const addCutter = cutterOn && !hasCutter, addHandle = handleOn && !hasHandle;
+    const settingsChanged = JSON.stringify(settings) !== JSON.stringify(stamp.settings);
+    if (!removeIds.length && !retune.length && !addCutter && !addHandle && !settingsChanged) return now;
+
+    const b = profileBounds(stamp.artwork.silhouette, 1);
+    const stampHalf = (b.max[0] - b.min[0]) / 2 + settings.backingClearanceMm + settings.detailMm;
+    const gap = 10;
+    const beside = (dx: number): Transform => ({ ...stamp.transform, position: [stamp.transform.position[0] + dx, stamp.transform.position[1], stamp.transform.position[2]] });
+    const base = stamp.name.replace(/\s*stamp$/i, '') || 'Cookie';
+    const common = (name: string, color: string, t: Transform) => ({ id: newId(), name: uniqueName(p, name), parentId: stamp.parentId, transform: t, visible: true, locked: false, role: 'solid' as const, color });
+    const added: SceneNode[] = [];
+    if (addCutter) {
+      const cutter = defaultCutterSettings(isTwistLock(revision) ? undefined : revision);
+      const cutterHalf = stampHalf + cutter.clearanceMm + cutter.baseWallMm + cutter.lipExtensionMm;
+      added.push({ ...common(`${base} cutter`, '#f2994a', beside(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId, settings: cutter });
+    }
+    const handleSettings = defaultHandleSettings(revision);
+    if (addHandle) {
+      const half = (handleSettings.style === 'fin' ? handleSettings.baseWidthMm : handleSettings.gripDiameterMm) / 2;
+      added.push({ ...common(`${base} handle`, '#27ae60', beside(-(stampHalf + gap + half))), kind: 'handle', settings: handleSettings, stampId });
+    }
+    const what = [addCutter && 'add cutter', addHandle && 'add handle', now.cutterIds.some((id) => removeIds.includes(id)) && 'remove cutter', now.handleIds.some((id) => removeIds.includes(id)) && 'remove handle',
+      retune.length && (lockOn ? 'twist lock on' : 'twist lock off')].filter(Boolean).join(', ');
+    store.transact(`${stamp.name}: ${what || 'handle recess'}`, (d) => {
+      const ds = d.nodes[stampId];
+      if (ds?.kind === 'stamp') ds.settings = settings;
+      for (const id of removeIds) {
+        removeFromParent(d, id);
+        delete d.nodes[id];
+      }
+      for (const id of retune) {
+        const h = d.nodes[id];
+        if (h?.kind === 'handle') { h.settings = structuredClone(handleSettings); h.stampId = stampId; }
+      }
+      for (const n of added) {
+        d.nodes[n.id] = n;
+        if (n.parentId) {
+          const parent = d.nodes[n.parentId];
+          if (parent?.kind === 'group') parent.childIds.push(n.id);
+        } else d.rootIds.push(n.id);
+      }
+    });
+    return setPartsOf(store.project, stampId);
   },
 
   /**
