@@ -27,6 +27,20 @@ export function thinParts(rs: Region[], w: number, arcToleranceMm?: number): Reg
   return touching(t, sig, 1e-5);
 }
 
+/**
+ * The artwork without its parts thinner than `w` (as `thinParts` finds them): what cannot be
+ * printed is taken out, everything at full width is kept exactly. Crumbs left detached from any
+ * full-width part are dropped too. Removes artwork: only on request, never by default.
+ */
+export function removeThinParts(rs: Region[], w: number, arcToleranceMm?: number): { regions: Region[]; removed: Region[] } {
+  const thin = thinParts(rs, w, arcToleranceMm);
+  if (!thin.length) return { regions: rs, removed: [] };
+  const open = opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm);
+  // A hair wider than the thin parts, so no zero-width seam of them is left on the cut edge.
+  const regions = touching(difference(rs, offset(thin, 0.001)), open, 1e-5);
+  return { regions, removed: difference(rs, regions) };
+}
+
 export function narrowGaps(rs: Region[], g: number, arcToleranceMm?: number): Region[] {
   if (rs.length === 0 || g <= 0) return [];
   const r = Math.max(0, g / 2 - EPS);
