@@ -4,9 +4,16 @@
 
 - W-16a to W-16d, W-18, W-20a, W-20b and W-21 work together: tabs, welcome screen, start pages, properties panel, simple check and export pages, Settings window, true colours and the view cube. Each has its own change record.
 - The name page now follows the twist lock switch. Before, switching it off changed nothing and the set still got the twist-lock handle.
+- The top bar no longer overflows by one pixel at 1024 pixels wide.
 
 ## Test results
 
 ### Combined redesign, 2026-12-15
 
 - Walked as a first-time user in Chrome at 1440 x 900: welcome, shape, finished set, settings, export, 3D Editor, Sketch. No console errors.
+- Typecheck and ESLint clean; Vitest 746 passed, 5 skipped.
+- Full Chrome suite at 818d008, with other suites sharing the computer: 125 passed, 5 failed, 14 skipped.
+  - `import.spec.ts:264` hit its time limit and passed when repeated (1.2 min).
+  - `visual.spec.ts:83` found the one-pixel overflow above; passes after the fix.
+  - `simple-finish.spec.ts:204` (light and dark) and `simple-properties.spec.ts:223` expected behaviour another part of the redesign had changed: later steps wait until there is a cookie, and the Cookie Cutter tab always shows the properties panel. Tests updated; they pass.
+- The full suite was not repeated locally after these changes; the affected files were.

@@ -222,11 +222,17 @@ for (const theme of ['light', 'dark'] as const) {
 
 test('the section cards: one colour each, in both modes, and selecting opens the panel', async ({ page }) => {
   await makeBunny(page, 'dark');
-  // A closed panel opens when something is selected, and starts at its top.
+  // In the 3D Editor a closed panel opens when something is selected; the Cookie Cutter tab always shows it.
+  await page.getByTestId('tab-editor').click();
   await select(page, null);
-  await page.getByTestId('toggle-right').click();
+  // In this narrow window the panel buttons are in the Layouts menu.
+  await page.getByTestId('layouts').click();
+  await page.getByTestId('panel-rightOpen').click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.sidebar-right')).toHaveCount(0);
   await select(page, 'stamp');
+  await expect(page.locator('.sidebar-right')).toBeVisible();
+  await page.getByTestId('tab-cookie').click();
   await expect(page.getByTestId('section-simple-size')).toBeVisible();
   const tint = (id: string) => page.getByTestId(id).evaluate((el) => getComputedStyle(el.closest('.section')!).backgroundColor);
   const simple = { size: await tint('section-simple-size'), parts: await tint('section-set-parts') };

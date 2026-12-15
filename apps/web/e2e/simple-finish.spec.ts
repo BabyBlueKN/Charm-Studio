@@ -203,11 +203,16 @@ test('a problem is told in plain words, with the technical text one click away',
 for (const theme of ['light', 'dark'] as const) {
   test(`${theme} theme: the finishing pages fit 1024 × 768 and pass WCAG contrast`, async ({ page }) => {
     test.setTimeout(180_000);
-    await page.evaluate((t) => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })), theme);
+    await page.evaluate((t) => {
+      localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t }));
+      localStorage.setItem('charm-studio:shortcuts', JSON.stringify({ export: ['Ctrl+Shift+E'] }));
+    }, theme);
     await open(page);
     const bad: string[] = [];
-    await openExport(page);
-    // Nothing to save yet: the page offers to make a cookie cutter instead.
+    // Nothing to save yet: the steps wait, and the page, opened by a shortcut the user chose, offers to make a cookie cutter.
+    await expect(page.getByTestId('flow-export')).toBeDisabled();
+    await page.keyboard.press('Control+Shift+E');
+    await expect(page.getByTestId('export-dialog')).toBeVisible();
     await expect(page.getByTestId('export-3mf')).toHaveCount(0);
     await expectFits(page, 'export-make');
     bad.push(...(await scan(page, 'empty')));
