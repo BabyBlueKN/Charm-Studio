@@ -37,6 +37,8 @@ interface Settings {
   minFeatureWidthMm: number;
   minGapMm: number;
   autoThicken: boolean;
+  /** Leave out the parts that stay thinner than the minimum width (off by default: it removes artwork). */
+  removeThin: boolean;
   extraOutlineMm: number;
   extrudeMm: number;
   use: Use;
@@ -62,6 +64,7 @@ function initialSettings(): Settings {
     minFeatureWidthMm: d.minFeatureWidthMm,
     minGapMm: d.minGapMm,
     autoThicken: true,
+    removeThin: false,
     extraOutlineMm: 0,
     extrudeMm: stampDefaults.debossing.detailHeightMm,
     use: 'detail',
@@ -338,6 +341,7 @@ function ImportArtworkBody() {
         minFeatureWidthMm: s.minFeatureWidthMm,
         minGapMm: s.minGapMm,
         autoThicken: s.autoThicken,
+        removeThin: s.removeThin,
         extraOutlineMm: s.extraOutlineMm,
         stepMm: contourDefaults.thickenStepMm,
         traceOnly,
@@ -589,6 +593,11 @@ function ImportArtworkBody() {
                               Use {fmt(Math.ceil(a.longestMm * 10) / 10)} mm
                             </button>
                           )}
+                          {a.code === 'remove-thin' && (
+                            <button type="button" className="btn" onClick={() => set('removeThin', true)} data-testid="import-alt-remove-thin">
+                              Leave them out
+                            </button>
+                          )}
                           {a.code === 'reduce-minimum' && a.minFeatureWidthMm != null && (
                             <button type="button" className="btn" onClick={() => set('minFeatureWidthMm', Math.floor(a.minFeatureWidthMm! * 100) / 100)}>
                               Use {fmt(Math.floor(a.minFeatureWidthMm * 100) / 100)} mm minimum
@@ -705,6 +714,9 @@ function ImportArtworkBody() {
                 <NumberField label="Minimum gap" value={s.minGapMm} unit="mm" min={0} max={20} step={0.1} onCommit={(v) => set('minGapMm', v)} />
                 <label className="check">
                   <input type="checkbox" checked={s.autoThicken} onChange={(e) => set('autoThicken', e.target.checked)} data-testid="import-thicken" /> Thicken thin parts automatically
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={s.removeThin} onChange={(e) => set('removeThin', e.target.checked)} data-testid="import-remove-thin" /> Leave out parts that cannot be printed
                 </label>
                 <NumberField label="Extra outline" value={s.extraOutlineMm} unit="mm" min={0} max={10} step={0.1} onCommit={(v) => set('extraOutlineMm', v)} />
                 <p className="hint">Thickening only adds material around thin parts and never merges separate shapes or fills counters. Parts that cannot reach the minimum are marked in red.</p>

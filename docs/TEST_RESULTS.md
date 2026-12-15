@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-15 · Leave out parts that cannot be printed (lead, branch `claude/remove-thin`)
+
+- `contours/test/jumpsuit.test.ts`: on the thickened jumpsuit `removeThinParts` removes 11.23 mm² (31 parts; the remaining thin parts were 11.21 mm²). Every full-width part is kept to within the 0.001 mm cut margin. Nothing thinner than 0.5 mm remains, and the regions are valid. Detail count goes from 25 to 20 and holes from 24 to 11, because thin rings open. A synthetic thin tail is removed while the body is kept.
+- Chrome `import.spec.ts` "parts that cannot be printed can be left out" (53.5 s): "Leave them out" clears the thickening warning, keeps the 65.00 mm footprint, untick restores the parts, and the set builds with no errors.
+
 ## 2026-12-15 · Faster piece edits (lead, branch `claude/edit-speed`)
 
 Windows, Google Chrome, dev server. Same code as main `07da9e5` plus the draft cache, incremental repair, cutter key and mesh edge changes.

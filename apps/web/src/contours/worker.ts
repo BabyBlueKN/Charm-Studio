@@ -7,7 +7,9 @@ import * as Comlink from 'comlink';
 import {
   analyzeWidths,
   importSvgArtwork,
+  removeThinParts,
   thicken,
+  totalArea,
   traceRaster,
   type Alternative,
   type Artwork,
@@ -33,6 +35,8 @@ export interface WidthOptions {
   nozzleMm?: number;
   /** Trace only: no thickening and no width analysis (a quick preview while the full result is made). */
   traceOnly?: boolean;
+  /** Leave out the parts thinner than the minimum feature width that thickening could not widen. */
+  removeThin?: boolean;
 }
 
 export interface ProcessResult {
@@ -122,6 +126,17 @@ const api = {
       issues.push(...r.issues);
       // Thickening ends with the same width analysis: reuse it (it costs as much as a few growth steps).
       if (w.autoThicken && !w.nozzleMm) analysis = r.analysis;
+    }
+    if (!w.traceOnly && w.removeThin && w.minFeatureWidthMm > 0 && detail.length) {
+      const before = totalArea(detail);
+      const cut = removeThinParts(detail, w.minFeatureWidthMm);
+      if (cut.removed.length) {
+        detail = cut.regions;
+        analysis = null;
+        alternatives = alternatives.filter((x) => x.code !== 'remove-thin');
+        issues.splice(0, issues.length, ...issues.filter((i) => i.code !== 'thicken-conflict'));
+        issues.push({ severity: 'warning', code: 'thin-removed', message: `Left out ${cut.removed.length} part${cut.removed.length === 1 ? '' : 's'} thinner than ${w.minFeatureWidthMm} mm that could not be printed (${(before - totalArea(detail)).toFixed(2)} mm² of artwork). Rings with a thin section are now open there; check the preview.` });
+      }
     }
     const t2 = performance.now();
     const a = analysis ?? (!w.traceOnly && detail.length ? analyzeWidths(detail, { minFeatureWidthMm: w.minFeatureWidthMm, minGapMm: w.minGapMm, ...(w.nozzleMm ? { nozzleMm: w.nozzleMm } : {}) }) : null);

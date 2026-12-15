@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-15 — Leave out parts that cannot be printed
+
+- Picture import: when thickening cannot bring some parts to the minimum width without merging details or closing a gap, the options now include "Leave them out". It removes only those parts and keeps everything at full width exactly. The setting is "Leave out parts that cannot be printed" under More options; it is off by default because it removes artwork, and unticking it brings the parts back. A ring with a thin section is opened there; the import warns about this.
+- On the owner's jumpsuit at the 65 mm footprint: 31 thin parts, 11.23 mm² of artwork, are left out (button crosses, strap buckles, stitch marks; 5 details entirely, 13 rings opened). Nothing thinner than 0.5 mm remains, and the set still builds at 65.00 mm.
+
 ## 2026-12-15 — Faster piece edits: per-piece draft cache, incremental repair, cutter kept
 
 - Editing one artwork piece no longer redrafts the whole stamp. Drafted walls are cached per piece, keyed by its own outline, height profile and margin, and only the outlines that come within its reach. A height change or a deleted piece redrafts only the pieces it touches.

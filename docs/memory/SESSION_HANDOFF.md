@@ -30,7 +30,7 @@
 
 1. Import speed: the outline shows at 0.9 s, the finished result at 11.9 s (two thickenings of 4.4-5 s for the size solve). Needs a faster thickening algorithm (growth steps redo booleans on the whole drawing); exactness-preserving crops gave nothing and rounded crops changed results (TEST_RESULTS 2026-12-15).
 2. Moves near large regions (1.3-1.6 s): the redo margin rounds redraft the whole region.
-3. The 32 jumpsuit details below 0.5 mm: auto-remove or widen per the standard (owner input may be needed: removal changes artwork).
+3. Sub-0.5 mm details: an opt-in "Leave them out" was added (PR, branch `claude/remove-thin`). Kept off by default because it removes artwork; on the jumpsuit it also opens 13 rings. A finer option would be to widen a thin ring section by narrowing its gap locally, but the standard has no rule for that.
 4. Editor: zoom on the design map and numeric cut points; box selection; trim, extend and join in the UI; viewport highlight of selected pieces.
 
 ## Open questions for the owner
