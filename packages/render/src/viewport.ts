@@ -99,6 +99,11 @@ interface Entry {
 }
 
 const EDGE_COLOR = new THREE.Color('#1d2330');
+/**
+ * Working light, set so that a surface facing up shows its own colour (checked by the "true colour"
+ * test in render.spec.ts) and sides are evenly darker. White light only, so hues never shift.
+ */
+const CAD_LIGHT = { sky: 1.9, skyPerformance: 1.95, key: 1.35, fill: 0.3, head: 0.1, environment: 0.04 };
 const SELECT_COLOR = new THREE.Color('#ffb020');
 const OVERLAY_COLOR = '#33415c';
 const AXIS_COLORS = ['#e5484d', '#30a46c', '#2f6fed'] as const;
@@ -223,13 +228,13 @@ export class Viewport {
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(180, -260, 200);
 
-    const hemi = new THREE.HemisphereLight('#ffffff', '#8a93a6', 1.6);
+    const hemi = new THREE.HemisphereLight('#ffffff', '#9a9a9a', CAD_LIGHT.sky);
     hemi.position.set(0, 0, 1);
-    const key = new THREE.DirectionalLight('#ffffff', 1.5);
+    const key = new THREE.DirectionalLight('#ffffff', CAD_LIGHT.key);
     key.position.set(150, -200, 300);
-    const fill = new THREE.DirectionalLight('#dfe8ff', 0.5);
+    const fill = new THREE.DirectionalLight('#ffffff', CAD_LIGHT.fill);
     fill.position.set(-200, 150, 100);
-    this.camera.add(new THREE.DirectionalLight('#ffffff', 0.35));
+    this.camera.add(new THREE.DirectionalLight('#ffffff', CAD_LIGHT.head));
     this.cadLights.add(hemi, key, fill);
     this.scene.add(this.cadLights, this.camera, this.objects, this.cookies);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -378,10 +383,19 @@ export class Viewport {
       });
     }
     this.scene.environment = mode === 'performance' ? null : this.envMap;
-    this.scene.environmentIntensity = photo ? 0.4 : 0.5;
+    this.scene.environmentIntensity = photo ? 0.4 : CAD_LIGHT.environment;
+    // Film-style tone mapping is for the photorealistic picture only: it washes colours out, and in
+    // the working view a surface must show the colour that was chosen.
+    const tone = photo ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    if (this.renderer.toneMapping !== tone) {
+      this.renderer.toneMapping = tone;
+      this.scene.traverse((o) => {
+        for (const m of [(o as THREE.Mesh).material].flat()) if (m) m.needsUpdate = true;
+      });
+    }
     this.cadLights.visible = !photo;
     const hemi = this.cadLights.children[0] as THREE.HemisphereLight;
-    hemi.intensity = mode === 'performance' ? 1.6 : 1.1;
+    hemi.intensity = mode === 'performance' ? CAD_LIGHT.skyPerformance : CAD_LIGHT.sky;
     this.photo.lights.visible = false;
     this.plate.traverse((o) => (o.receiveShadow = true));
   }
@@ -506,7 +520,10 @@ export class Viewport {
     this.plate.traverse(apply);
     this.workplaneGrid?.traverse(apply);
     this.overlays.traverse(apply);
-    for (const e of this.entries.values()) e.edges.visible = this.renderMode !== 'photoreal' && this.detail.edges;
+    for (const e of this.entries.values()) {
+      e.edges.visible = this.renderMode !== 'photoreal' && this.detail.edges;
+      this.tintEntry(e);
+    }
     this.syncGizmo();
     this.requestRender();
   }
@@ -886,7 +903,11 @@ export class Viewport {
     const f = FINISHES[item.finish ?? 'basic'];
     const common = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
     if (this.renderMode === 'performance') return new THREE.MeshLambertMaterial(common);
-    if (this.renderMode === 'quality') return new THREE.MeshStandardMaterial({ ...common, roughness: f.roughness, metalness: f.metalness });
+    if (this.renderMode === 'quality') {
+      // A plain plastic sheen would lay white over the chosen colour; shiny finishes keep theirs.
+      const shiny = f.metalness > 0 || f.sheen > 0 || f.clearcoat > 0.2;
+      return new THREE.MeshPhysicalMaterial({ ...common, roughness: f.roughness, metalness: f.metalness, specularIntensity: shiny ? 1 : 0.1 });
+    }
     return new THREE.MeshPhysicalMaterial({
       ...common,
       roughness: f.roughness,
@@ -899,6 +920,15 @@ export class Viewport {
       thickness: f.transmission > 0 ? 2 : 0,
       ior: 1.5,
     });
+  }
+
+  /**
+   * Errors are red. The outline shows the selection, so the colour being chosen stays true; a
+   * selected object is tinted only while outlines are off.
+   */
+  private tintEntry(e: Entry): void {
+    const tint = e.item.selected && this.renderMode !== 'photoreal' && !this.detail.edges;
+    (e.mesh.material as THREE.MeshStandardMaterial).emissive.set(e.item.error ? '#7a0000' : tint ? '#4a3200' : '#000000');
   }
 
   private styleEntry(e: Entry): void {
@@ -929,7 +959,7 @@ export class Viewport {
     e.mesh.castShadow = item.role !== 'hole';
     e.edges.visible = !photo && this.detail.edges;
     // A clean image in photorealistic mode: only errors are tinted (the gizmo shows the selection).
-    m.emissive.set(item.error ? '#7a0000' : item.selected && !photo ? '#4a3200' : '#000000');
+    this.tintEntry(e);
     lm.color.copy(item.selected ? SELECT_COLOR : EDGE_COLOR);
     lm.linewidth = 1;
     m.needsUpdate = true;

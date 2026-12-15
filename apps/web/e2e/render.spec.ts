@@ -105,3 +105,48 @@ test('render modes switch, and the photorealistic image refines, stops and saves
   await page.getByTestId('render-quality').click();
   await expect(page.getByTestId('photoreal-panel')).toHaveCount(0);
 });
+
+test('true colour: a surface facing up shows the colour that was chosen, also while selected', async ({ page }) => {
+  const id = await page.evaluate(async () => {
+    const w = (window as unknown as W).__charmStudio;
+    const made = w.commands.addPrimitive!(w.docStore, 'box', {}) as string;
+    await w.kernel.whenIdle();
+    (w.actions as unknown as { setSelection: (ids: string[]) => void }).setSelection([made]);
+    w.actions.viewFrom([0.5, -1, 1.2]);
+    return made;
+  });
+  const worst: Record<string, number> = {};
+  for (const mode of ['quality', 'performance']) {
+    await page.getByTestId('render-mode').click();
+    await page.getByTestId(`render-${mode}`).click();
+    for (const hex of ['#FF6250', '#7DEFFF', '#3157E0', '#F2C94C', '#27AE60', '#8E44AD', '#FFFFFF', '#808080', '#202020']) {
+      const at = await page.evaluate(async ([node, colour]) => {
+        const w = (window as unknown as W).__charmStudio;
+        w.commands.setColor!(w.docStore, [node], colour);
+        await w.kernel.whenIdle();
+        // A point of the top face that no handle covers: a quarter of the way from a corner.
+        const vp = (w.viewport as unknown as { camera: { matrixWorldInverse: unknown }; renderer: { domElement: HTMLCanvasElement }; entries: Map<string, { mesh: { geometry: { computeBoundingBox: () => void; boundingBox: { min: { x: number; y: number }; max: { x: number; y: number; z: number; clone: () => { set: (x: number, y: number, z: number) => { applyMatrix4: (m: unknown) => { project: (c: unknown) => { x: number; y: number } } } } } } }; matrixWorld: unknown } }> });
+        const mesh = vp.entries.get(node!)!.mesh;
+        mesh.geometry.computeBoundingBox();
+        const b = mesh.geometry.boundingBox;
+        const v = b.max.clone().set(b.min.x * 0.8 + b.max.x * 0.2, b.min.y * 0.8 + b.max.y * 0.2, b.max.z).applyMatrix4(mesh.matrixWorld).project(vp.camera);
+        const r = vp.renderer.domElement.getBoundingClientRect();
+        return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+      }, [id, hex] as const);
+      await page.waitForTimeout(150);
+      const png = await page.screenshot({ clip: { x: Math.round(at.x) - 2, y: Math.round(at.y) - 2, width: 4, height: 4 } });
+      const rgb = await page.evaluate(async (b64) => {
+        const img = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], { type: 'image/png' }));
+        const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+        c.getContext('2d')!.drawImage(img, 0, 0);
+        return Array.from(c.getContext('2d')!.getImageData(1, 1, 1, 1).data.slice(0, 3));
+      }, png.toString('base64'));
+      const want = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      const off = Math.max(...want.map((c, i) => Math.abs(c - rgb[i]!)));
+      if (process.env.COLOUR_LOG) console.log(mode, hex, rgb.join(','), 'off', off);
+      worst[mode] = Math.max(worst[mode] ?? 0, off);
+    }
+  }
+  expect(worst.quality).toBeLessThanOrEqual(8);
+  expect(worst.performance).toBeLessThanOrEqual(8);
+});

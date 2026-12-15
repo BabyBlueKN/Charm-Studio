@@ -117,6 +117,8 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-16b | P0 | Start pages: shape, picture, photo, text | Planned |
 | W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | Planned |
 | W-16d | P0 | Check, printing, export, messages | Planned |
+| W-18 | P0 | True colours in 3D (owner, 2026-12-15): a surface facing up shows the chosen hex, also while selected; white light, no film filter outside photorealistic mode | Built; see change record |
+| W-19 | P0 | Feels instant: shape ghost at the cursor at once, Add panel stays open for several shapes, first shape of a session as quick as later ones (compared with Layerling, see [LAYERLING](../memory/LAYERLING.md)) | Ghost in W-17; rest planned |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 
