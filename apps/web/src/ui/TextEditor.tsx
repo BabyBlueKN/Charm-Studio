@@ -4,7 +4,7 @@
  * text objects and text stamps. Shaping and outline generation run in the text worker.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Trash2, Upload, X } from 'lucide-react';
+import { Cookie, Trash2, Type, Upload, X } from 'lucide-react';
 import { stampDefaults, textDefaults } from '@charm-studio/defaults';
 import { BACKING_SHAPE_NAMES, commands, defaultTextSpec, type BackingSettings, type StampMode, type TextSpec } from '@charm-studio/document';
 import type { Issue, Region } from '@charm-studio/contours';
@@ -45,7 +45,7 @@ function TextPreview({ g, family, empty }: { g: Generated | null; family: string
     .join('');
   return (
     <svg className="text-preview" viewBox={`${minX - pad} ${-maxY - pad} ${maxX - minX + 2 * pad} ${maxY - minY + 2 * pad}`} role="img" aria-label="Text outline preview" data-testid="text-preview">
-      <path d={d} fill="#1f2937" fillRule="evenodd" />
+      <path d={d} fill="currentColor" fillRule="evenodd" />
     </svg>
   );
 }
@@ -191,7 +191,7 @@ function TextEditor({ id }: { id: string | null }) {
     <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label={id ? 'Edit text' : 'Add text'} data-testid="text-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
         <div className="modal-head">
-          <h2>{id ? `Edit text · ${node?.name ?? ''}` : 'Cookie Cutter Studio'}</h2>
+          <h2>{id ? <Type size={18} /> : <Cookie size={18} />} {id ? `Edit text · ${node?.name ?? ''}` : 'Cookie Cutter Studio'}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
         {!id && <StudioTabs active="name" />}
@@ -214,7 +214,7 @@ function TextEditor({ id }: { id: string | null }) {
             {err && <div className="alert alert-error" role="alert" data-testid="text-error">{err}</div>}
             {g && (
               <p className="readout" data-testid="text-summary">
-                {hasLetters ? `${fmt(g.widthMm)} × ${fmt(g.heightMm)} mm ink` : 'No visible letters'} · capitals {fmt(t.capHeightMm)} mm · {t.fontName}
+                {hasLetters ? `${fmt(g.widthMm, 2)} × ${fmt(g.heightMm, 2)} mm ink` : 'No visible letters'} · capitals {fmt(t.capHeightMm, 2)} mm · {t.fontName}
                 {busy ? (g.stage === 'layout' ? (t.thicken.enabled ? ' · thickening thin strokes…' : ' · checking strokes…') : ' · updating…') : ` · ${Math.round(g.ms)} ms`}
               </p>
             )}

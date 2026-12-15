@@ -4,7 +4,7 @@
  * problem areas, and adds the result to the scene as an exact extruded outline.
  */
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Cookie, ImageUp, X } from 'lucide-react';
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { commands, stampSettingsForMount } from '@charm-studio/document';
@@ -570,13 +570,19 @@ function ImportArtworkBody() {
         }}
       >
         <div className="modal-head">
-          <h2 id="import-title">{replacing && !target ? 'Replace artwork' : target ? `Replace artwork · ${target.name}` : 'Cookie Cutter Studio'}</h2>
+          <h2 id="import-title">{replacing ? <ImageUp size={18} /> : <Cookie size={18} />} {replacing && !target ? 'Replace artwork' : target ? `Replace artwork · ${target.name}` : 'Cookie Cutter Studio'}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
         {!replacing && <StudioTabs active="picture" />}
 
-        <div className="import-file">
-          <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose PNG, JPEG or SVG…</button>
+        <div className={`import-file${!file && !replacing ? ' start-choice' : ''}`}>
+          {!file && !replacing && (
+            <div className="choice-text">
+              <strong>A drawing, logo or line art</strong>
+              <span className="hint">PNG, JPEG or SVG with clear outlines. Drop the file anywhere on this page.</span>
+            </div>
+          )}
+          <button type="button" className={`btn${!file && !replacing ? ' btn-primary' : ''}`} onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose PNG, JPEG or SVG…</button>
           <input
             ref={fileInput}
             type="file"
@@ -589,12 +595,18 @@ function ImportArtworkBody() {
               e.target.value = '';
             }}
           />
-          <span className="hint">{file ? `${file.name}${loaded?.pixelWidth ? ` · ${loaded.pixelWidth} × ${loaded.pixelHeight} px` : ''}` : 'or drop a file here'}</span>
+          {(file || replacing) && <span className="hint">{file ? `${file.name}${loaded?.pixelWidth ? ` · ${loaded.pixelWidth} × ${loaded.pixelHeight} px` : ''}` : 'or drop a file here'}</span>}
         </div>
 
         {!file && !replacing && (
-          <details className="section redraw-disclosure" data-testid="redraw-disclosure">
-            <summary>Redraw a photo with ChatGPT</summary>
+          <details className="section redraw-disclosure start-choice" data-testid="redraw-disclosure">
+            <summary>
+              <span className="choice-text">
+                <strong>A photo of a cookie</strong>
+                <span className="hint">ChatGPT redraws it as clean line art, checks it against the photo, then it is built like a drawing.</span>
+              </span>
+              <span className="btn">Redraw a photo with ChatGPT…</span>
+            </summary>
             <RedrawPhoto />
           </details>
         )}
