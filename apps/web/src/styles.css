@@ -113,6 +113,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .statusbar { grid-area: status; display: flex; align-items: center; min-width: 0; border-top: 1px solid var(--border); background: var(--panel); color: var(--text-2); white-space: nowrap; overflow: hidden; }
 .sb-item { display: inline-flex; align-items: center; gap: 6px; border-right: 1px solid var(--border); }
 .sb-item select { height: 18px; padding: 0 18px 0 6px; border-color: var(--border); font-size: var(--fs-xs); }
+.sb-item .check { align-items: center; gap: 6px; margin: 0; padding: 0; font-size: inherit; }
+.sb-item .sb-num { height: 18px; padding: 0 4px; border-color: var(--border); font-size: var(--fs-xs); }
 .sb-spacer { flex: 1; }
 .sb-ok { color: var(--ok); }
 .sb-error { color: var(--error); font-weight: 600; }
