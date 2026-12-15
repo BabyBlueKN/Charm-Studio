@@ -27,7 +27,8 @@ test.afterEach(() => {
 
 interface Node { id: string; kind: string; visible: boolean; locked: boolean; artwork?: { design?: { entities: { id: string; excluded?: boolean }[] } } }
 interface Hook {
-  docStore: { project: { nodes: Record<string, Node> } };
+  commands: { delete: (s: unknown, ids: string[]) => unknown; setVisible: (s: unknown, ids: string[], v: boolean) => void };
+  docStore: { undo: () => void; project: { rootIds: string[]; nodes: Record<string, Node> } };
   useApp: { getState: () => { selection: string[] } };
   viewport: { pick: (ev: { clientX: number; clientY: number }, includeHoles: boolean) => { id: string } | null };
 }
@@ -47,7 +48,7 @@ async function pixelOver(page: Page, kind: string | null): Promise<[number, numb
       if (document.elementFromPoint(x, y)?.tagName !== 'CANVAS') continue;
       const hit = cs.viewport.pick({ clientX: x, clientY: y }, true);
       const k = hit ? cs.docStore.project.nodes[hit.id]?.kind ?? 'other' : null;
-      if (k === want) return [x, y];
+      if (k === want || (want === 'other' && k !== null && !['stamp', 'cutter', 'handle'].includes(k))) return [x, y];
     }
     return null;
   }, kind);
@@ -108,6 +109,36 @@ test('3D view: right click acts on the object under the pointer; a right drag an
   expect(await selected(page)).toEqual(['stamp']);
   await page.getByTestId('view-3d').click();
 
+  // A menu is for one moment: a change to the document behind it (here an undo and redo from
+  // outside) closes it, so a stale Delete cannot be pressed.
+  await page.mouse.click(x, y, { button: 'right' });
+  await expect(menu).toBeVisible();
+  await page.evaluate(() => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    cs.commands.setVisible(cs.docStore, [cs.useApp.getState().selection[0]!], false);
+    cs.docStore.undo();
+  });
+  await expect(menu).toHaveCount(0);
+
+  // An unrelated object never offers someone else's artwork, though the project has one stamp.
+  await page.getByTestId('add-box').click();
+  await expect.poll(async () => (await nodes(page)).length).toBe(before.length + 1);
+  const [bx, by] = await pixelOver(page, 'other');
+  await page.mouse.click(bx, by, { button: 'right' });
+  await expect(page.getByTestId('menu-duplicate')).toBeFocused();
+  await expect(page.getByTestId('menu-edit-artwork')).toHaveCount(0);
+  await page.getByTestId('menu-delete').click();
+  await expect.poll(async () => (await nodes(page)).map((n) => n.kind).sort()).toEqual(['cutter', 'handle', 'stamp']);
+
+  // The keyboard goes back to where it was when the menu is dismissed with Escape.
+  await page.getByTestId('toggle-right').focus();
+  const [fx, fy] = await pixelOver(page, 'cutter');
+  await page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: px, clientY: py, button: 2 })), [fx, fy]);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId('toggle-right')).toBeFocused();
+
   // Empty space: the view's own menu, and a press elsewhere closes it.
   const [ex, ey] = await pixelOver(page, null);
   await page.mouse.click(ex, ey, { button: 'right' });
@@ -146,6 +177,27 @@ test('2D view: right click on a piece duplicates, leaves out and deletes it', as
   await page.getByTestId('menu-duplicate').click();
   await expect.poll(count).toBe(n0 + 1);
 
+  // Leave out and Build again change that one piece's flag and nothing else.
+  const flags = () => page.evaluate(() => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    const st = Object.values(cs.docStore.project.nodes).find((n) => n.kind === 'stamp')!;
+    return st.artwork!.design!.entities.map((e) => `${e.id}:${e.excluded ? 'out' : 'in'}`);
+  });
+  const f0 = await flags();
+  expect(f0).toHaveLength(n0 + 1);
+  expect(f0.every((f) => f.endsWith(':in'))).toBe(true);
+  // The copy is the selection now (a stamp's last built piece cannot be left out, so use two).
+  [x, y] = await onPiece(true);
+  const pid = await page.evaluate(([px, py]) => document.elementFromPoint(px!, py!)!.getAttribute('data-piece'), [x, y]);
+  await page.mouse.click(x, y, { button: 'right' });
+  await expect(page.getByTestId('menu-hide')).toHaveText('Leave out of the stamp');
+  await page.getByTestId('menu-hide').click();
+  await expect.poll(flags).toEqual(f0.map((f) => (f.startsWith(`${pid}:`) ? `${pid}:out` : f)));
+  await page.mouse.click(x, y, { button: 'right' });
+  await expect(page.getByTestId('menu-hide')).toHaveText('Build again');
+  await page.getByTestId('menu-hide').click();
+  await expect.poll(flags).toEqual(f0);
+
   // The copy is the selection now; delete it from its own menu.
   [x, y] = await onPiece(true);
   await page.mouse.click(x, y, { button: 'right' });
@@ -157,6 +209,25 @@ test('2D view: right click on a piece duplicates, leaves out and deletes it', as
   const box = (await page.getByTestId('artwork-canvas').boundingBox())!;
   await page.mouse.click(box.x + 6, box.y + box.height - 6, { button: 'right' });
   await expect(page.getByTestId('menu-fit')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+});
+
+test('an empty project: the menu has nothing enabled, still takes Escape, and lets no shortcut through', async ({ page }) => {
+  const menu = page.getByTestId('context-menu');
+  await page.evaluate(() => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    cs.commands.delete(cs.docStore, [...cs.docStore.project.rootIds]);
+  });
+  await expect.poll(async () => (await nodes(page)).length).toBe(0);
+  const [x, y] = await pixelOver(page, null);
+  await page.mouse.click(x, y, { button: 'right' });
+  await expect(menu).toBeVisible();
+  await expect(page.getByTestId('menu-fit-all')).toBeDisabled();
+  await expect(menu).toBeFocused();
+  // "2" would switch the workspace to the 2D view if it reached the shortcuts.
+  await page.keyboard.press('2');
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '3d');
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 });

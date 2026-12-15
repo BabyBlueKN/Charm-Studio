@@ -5,6 +5,9 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { useApp } from '../state/app';
+import { usePage } from '../state/pages';
+import { useWorkspace } from '../state/workspace';
 
 export interface MenuItem {
   label: string;
@@ -19,6 +22,8 @@ export type MenuEntry = MenuItem | 'separator';
 
 interface MenuState { at: { x: number; y: number } | null; entries: MenuEntry[]; label: string }
 const useMenu = create<MenuState>(() => ({ at: null, entries: [], label: '' }));
+/** What had the keyboard when the menu opened: it gets it back when the menu is dismissed by key or by a choice. */
+let opener: HTMLElement | null = null;
 
 /** Show a menu at a window position. Separators at the ends or doubled are dropped. */
 export function showMenu(x: number, y: number, label: string, entries: readonly (MenuEntry | false | null | undefined)[]): void {
@@ -29,11 +34,24 @@ export function showMenu(x: number, y: number, label: string, entries: readonly 
     kept.push(e);
   }
   while (kept.at(-1) === 'separator') kept.pop();
-  if (kept.length) useMenu.setState({ at: { x, y }, entries: kept, label });
+  if (!kept.length) return;
+  if (!useMenu.getState().at) opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+  useMenu.setState({ at: { x, y }, entries: kept, label });
 }
 
 export function closeMenu(): void {
   if (useMenu.getState().at) useMenu.setState({ at: null, entries: [] });
+}
+
+/** Close and hand the keyboard back to where it was (Escape, Tab, or after a choice). */
+function closeAndReturnFocus(): void {
+  const to = opener;
+  // Only when the focus is still ours to give (in the menu, or nowhere): an action may have moved
+  // it on purpose. Checked before closing, as the menu is still on the page until React renders.
+  const a = document.activeElement;
+  const ours = !a || a === document.body || !!a.closest('.ctx-menu');
+  closeMenu();
+  if (ours && to?.isConnected) to.focus({ preventScroll: true });
 }
 
 /**
@@ -69,9 +87,21 @@ export function ContextMenu() {
     setPos({ left: Math.max(4, Math.min(at.x, window.innerWidth - r.width - 4)), top: Math.max(4, Math.min(at.y, window.innerHeight - r.height - 4)) });
   }, [at]);
   // Focus once the menu is placed and visible (a hidden element cannot take it).
+  // With nothing enabled the menu itself takes it, so its keys (Escape) still work and none leak.
   useLayoutEffect(() => {
-    if (pos) host.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    if (pos) (host.current?.querySelector<HTMLElement>('button:not(:disabled)') ?? host.current)?.focus({ preventScroll: true });
   }, [pos]);
+
+  // The menu describes one moment: any change to the document, the selection, the pieces, the view
+  // or the open page makes it stale, so it closes rather than act on something else.
+  const page = usePage();
+  useEffect(() => closeMenu, [page]);
+  useEffect(() => {
+    if (!at) return;
+    const offApp = useApp.subscribe((s, o) => { if (s.project !== o.project || s.selection !== o.selection) closeMenu(); });
+    const offWs = useWorkspace.subscribe((s, o) => { if (s.view !== o.view || s.pieceSel !== o.pieceSel) closeMenu(); });
+    return () => { offApp(); offWs(); };
+  }, [at]);
 
   useEffect(() => {
     if (!at) return;
@@ -101,14 +131,24 @@ export function ContextMenu() {
       ref={host}
       className="ctx-menu"
       role="menu"
+      tabIndex={-1}
       aria-label={label}
       data-testid="context-menu"
       style={pos ? { left: pos.left, top: pos.top } : { left: at.x, top: at.y, visibility: 'hidden' }}
       onContextMenu={(e) => e.preventDefault()}
+      // The menu keeps the keyboard while it is open: if something else takes the focus (a press
+      // elsewhere closes the menu first, so this is never the user's choice), it comes back.
+      onBlur={(e) => {
+        if (host.current?.contains(e.relatedTarget as Node | null)) return;
+        requestAnimationFrame(() => {
+          const el = host.current;
+          if (el?.isConnected && !el.contains(document.activeElement)) (el.querySelector<HTMLElement>('button:not(:disabled)') ?? el).focus({ preventScroll: true });
+        });
+      }}
       onKeyDown={(e) => {
         // The menu keeps its keys to itself: nothing behind it reacts while it is open.
         e.stopPropagation();
-        if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeMenu(); }
+        if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeAndReturnFocus(); }
         else if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
         else if (e.key === 'Home') { e.preventDefault(); move('first'); }
@@ -118,8 +158,8 @@ export function ContextMenu() {
       {entries.map((e, i) => e === 'separator'
         ? <div key={i} className="ctx-sep" role="separator" />
         : (
-          <button key={i} type="button" role="menuitem" className={`ctx-item${e.danger ? ' danger' : ''}`} disabled={e.disabled} data-testid={e.testId}
-            onClick={() => { closeMenu(); e.run(); }}>
+          <button key={i} type="button" role="menuitem" tabIndex={-1} className={`ctx-item${e.danger ? ' danger' : ''}`} disabled={e.disabled} data-testid={e.testId}
+            onClick={() => { closeAndReturnFocus(); e.run(); }}>
             <span>{e.label}</span>
             {e.keys && <kbd>{e.keys}</kbd>}
           </button>

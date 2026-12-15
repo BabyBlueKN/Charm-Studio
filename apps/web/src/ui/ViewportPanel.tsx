@@ -11,7 +11,7 @@ import { PlateBar } from './PlateBar';
 import { artworkPayload, carriesArtwork } from './ArtworkView';
 import { dropOnStamp, showStamp } from '../state/artwork';
 import * as A from '../state/actions';
-import { activeStamp, setPrefs, useWorkspace } from '../state/workspace';
+import { setPrefs, stampOf, useWorkspace } from '../state/workspace';
 import { rightClickTracker, showMenu } from './ContextMenu';
 import { useCookiePreview } from './cookiePreview';
 import {
@@ -259,22 +259,31 @@ export function ViewportPanel() {
     const nodes = ids.map((k) => p.nodes[k]!).filter(Boolean);
     const n = p.nodes[id]!;
     const locked = nodes.some((x) => x.locked);
-    const stamp = ids.length === 1 ? activeStamp(p, ids) : null;
+    const stamp = ids.length === 1 ? stampOf(p, id) : null;
+    // Every action works on the objects this menu was opened for: they are made the selection
+    // again first, and nothing happens if one of them is gone.
+    const on = (act: () => void) => () => {
+      const now = docStore.project;
+      if (!ids.every((k) => now.nodes[k])) return;
+      const sel = useApp.getState().selection;
+      if (sel.length !== ids.length || !ids.every((k) => sel.includes(k))) setSelection(ids);
+      act();
+    };
     showMenu(e.clientX, e.clientY, n.name, [
-      stamp && { label: 'Edit artwork', testId: 'menu-edit-artwork', run: () => {
+      stamp && { label: 'Edit artwork', testId: 'menu-edit-artwork', run: on(() => {
         if (useWorkspace.getState().view === '3d') setPrefs({ view: 'split' });
         showStamp(stamp.id);
-      } },
+      }) },
       stamp && 'separator',
-      { label: 'Duplicate', keys: 'Ctrl+D', disabled: locked, testId: 'menu-duplicate', run: () => A.duplicateSelection() },
-      ids.length > 1 && { label: 'Group', keys: 'Ctrl+G', disabled: locked, testId: 'menu-group', run: () => void A.groupSelection() },
-      nodes.some((x) => x.kind === 'group') && { label: 'Ungroup', keys: 'Ctrl+Shift+G', disabled: locked, testId: 'menu-ungroup', run: () => A.ungroupSelection() },
+      { label: 'Duplicate', keys: 'Ctrl+D', disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
+      ids.length > 1 && { label: 'Group', keys: 'Ctrl+G', disabled: locked, testId: 'menu-group', run: on(() => void A.groupSelection()) },
+      nodes.some((x) => x.kind === 'group') && { label: 'Ungroup', keys: 'Ctrl+Shift+G', disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
       'separator',
-      { label: 'Fit to view', testId: 'menu-fit', run: () => A.fitSelection() },
-      { label: 'Hide', keys: 'H', testId: 'menu-hide', run: () => commands.setVisible(docStore, ids, false) },
-      { label: locked ? 'Unlock' : 'Lock', testId: 'menu-lock', run: () => commands.setLocked(docStore, ids, !locked) },
+      { label: 'Fit to view', testId: 'menu-fit', run: on(() => A.fitSelection()) },
+      { label: 'Hide', keys: 'H', testId: 'menu-hide', run: on(() => commands.setVisible(docStore, ids, false)) },
+      { label: locked ? 'Unlock' : 'Lock', testId: 'menu-lock', run: on(() => commands.setLocked(docStore, ids, !locked)) },
       'separator',
-      { label: ids.length > 1 ? `Delete ${ids.length} objects` : 'Delete', keys: 'Del', danger: true, disabled: locked, testId: 'menu-delete', run: () => A.deleteSelection() },
+      { label: ids.length > 1 ? `Delete ${ids.length} objects` : 'Delete', keys: 'Del', danger: true, disabled: locked, testId: 'menu-delete', run: on(() => A.deleteSelection()) },
     ]);
   };
 

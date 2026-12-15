@@ -308,3 +308,4 @@ select { background: var(--field); border: 1px solid var(--border-strong); borde
 .ctx-item.danger { color: var(--danger, #c62828); }
 .ctx-item kbd { font: inherit; font-size: 11px; color: var(--text-2); }
 .ctx-sep { height: 1px; margin: 4px 2px; background: var(--border); }
+.ctx-menu:focus { outline: none; }
