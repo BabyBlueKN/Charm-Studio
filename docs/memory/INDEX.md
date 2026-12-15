@@ -1,6 +1,6 @@
 # Memory index
 
-Compact entry point to project memory. Last sync: **2026-12-14** at branch `claude/compassionate-fermat-ugoogk` @ `2cbdb19` (main `7cb53b3`).
+Compact entry point to project memory. Last sync: **2026-12-14** at branch `claude/workspace-redesign` (workspace redesign increment 1; main `2f2809e`).
 Memory is a navigation layer: it records conclusions and points to the canonical source. When code or a newer owner decision contradicts memory, trust the source and fix the memory.
 
 ## Startup protocol (every session)
@@ -19,6 +19,7 @@ Memory is a navigation layer: it records conclusions and points to the canonical
 | [DECISIONS.md](DECISIONS.md) | Dated decisions with status (owner-approved / lead / proposed / superseded) and rationale | Before changing direction, re-proposing an approach, or answering "why" |
 | [STANDARDS.md](STANDARDS.md) | Where each standard lives, key invariants, code map | Writing or reviewing code; manufacturing tasks |
 | [LAYERLING.md](LAYERLING.md) | Layerling (AGPL) investigation: pinned commit, upstream files, licensing stance, proposed CX-L tasks | General-CAD work: mirror, split, shapes, engine choice |
+| [WORKSPACE_REDESIGN](../management/WORKSPACE_REDESIGN.md) | **Owner directive 2026-12-14 (UI/UX):** audit, layout, unified 2D/3D architecture, face-aware placement, roadmap W-01..W-12 and what is built | Any UI, shell, theme, 2D view, selection, snapping or drag-and-drop work |
 | [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md) | **Current top priority (owner 2026-12-14):** cookie cutter audit, gap table, P0–P4 backlog | Any cookie cutter, editor or AI-editing work |
 | [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Open bugs, debt, doc drift, gotchas, failed approaches | Debugging, before trying a "new" approach, test runs |
 

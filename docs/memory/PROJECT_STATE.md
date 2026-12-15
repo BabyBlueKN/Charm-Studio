@@ -40,7 +40,8 @@ Owner directive 2026-12-14: cookie cutter production readiness first. See [COOKI
 | CX-02 V7 coupon slice | Codex acct 2 | Ready after CX-03 frees account 2 (needs Bambu Studio lock). |
 | CX-03 recovery (PR #6) | Codex acct 2 | Main merged in cleanly. Neither dispatch changed anything: the first had writes declined, the second hit the sandbox lockout. Blocked. |
 | CX-04 PR #13 rebase | Codex | Waiting for CX-01. |
-| CX-05 per-worktree dev ports | Claude | Waiting for CX-01 (`CHARM_DEV_PORT`; preview stays 127.0.0.1:4173). |
+| CX-05 per-worktree dev ports | Claude | Built on `claude/workspace-redesign` (`CHARM_DEV_PORT` for dev server and Playwright; preview stays 127.0.0.1:4173); lands with that PR. |
+| W-01..W-04 workspace redesign | Claude | First increment built on `claude/workspace-redesign` (worktree `../Charm-Studio-ws`): see [WORKSPACE_REDESIGN](../management/WORKSPACE_REDESIGN.md). Next: W-05 merge the piece-editor branch. |
 | PR #9 multilevel relief | held | Needs owner decision: schema 16 vs 13, V6.1 vs V7. Claude owes options memo. |
 | PR #15 CAD MCP | held | After CX-01..04. |
 | PR #2, #4 | open | #2 overlaps CX-01 (import fix + handoff docs); #4 Bambu path selection (issue #3). |

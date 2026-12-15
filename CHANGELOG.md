@@ -1,14 +1,30 @@
 # Changelog
 
+## 2026-12-14 — Workspace redesign, first increment: 2D artwork view, split view, themes
+
+Owner directive (workspace redesign). Audit, architecture and roadmap: `docs/management/WORKSPACE_REDESIGN.md`.
+
+- **2D artwork view** (`ui/ArtworkView.tsx`): the stamp's artwork face as a vector workspace. Click, Shift-click or box-select pieces; drag to move with smart guides and grid snapping (Alt: none); corner handles resize; a handle rotates; arrows nudge; Delete, Ctrl+D, Ctrl+A. A floating bar on the selection sets the raised height, duplicates, fills holes, leaves out or deletes. It edits the same schema 14 design through the same commands as every other tool, so undo and redo are shared.
+- **3D, 2D and split views** (top bar, keys 1/2/3): the split is resizable; the 3D viewport stays mounted, so switching never rebuilds or loses the camera.
+- **Shared selection and properties**: the selected pieces are application state; the properties panel shows "Selected artwork" with X, Y, W, H, rotation and raised height typed in millimetres; the status bar shows the mode, the selection's size and the cursor position in artwork millimetres.
+- **Face-aware drops**: a "Stamp artwork" palette of shapes; drop one on the 2D view, or on a stamp in the 3D view. A drop anywhere on a stamp lands on its artwork base (the working face), including on top of existing raised artwork; one mapping (`state/artworkFrame.ts`) converts between artwork and world coordinates, mirror included.
+- **Shell and themes**: design tokens with light and dark themes (the 3D background and build plate follow), docked tool rail, 44 px top bar, one-line create rows, resizable and hideable side panels, all remembered in the browser. No change to project files or manufacturing values.
+- **Dev ports (CX-05)**: the dev server and browser tests read `CHARM_DEV_PORT`, so two worktrees can test at once.
+
+Revision after the independent Codex review (WS-01, 12 findings, all addressed or recorded): the artwork editor owns the keyboard after it is used, so Delete or an arrow key can no longer remove or move the whole stamp (also after Escape or a toolbar click); a drag keeps the pieces it started on and ignores commands, a second pointer and cancelled pointers; the edited stamp is never guessed when two could be meant; "Rotate by" steps correctly; Fit shows pieces outside the outline; the sketch editor stays readable in the dark theme; Playwright and Vite resolve the dev port identically. New benchmark `e2e/artwork.perf.spec.ts` (`PERF=1`). A second review (WS-02) found eight more points, also fixed: keys follow the surface used last, including by keyboard focus; choosing an object in the tree or 3D view lets the artwork pieces go; editing artwork selects its stamp alone; "Rotate by" starts from 0 after an undo; a drag ends only for its own pointer and is abandoned if the document changes under it; holding V still peeks from the 2D view.
+
+Not in this increment: text and picture drops, path and node editing, 3D highlight of selected pieces, ghost preview while dragging over 3D, restyling of older dialogs for the dark theme (see the roadmap W-05 to W-12).
+
 ## 2026-12-14 — Editable centrelines for traced artwork (CX-09)
 
 The contours package can recover round strokes from thin filled artwork, split them at junctions and keep broad areas as regions. It checks the widened result before accepting conversion. Spatial indexing speeds up complex drawings, and small patches of original artwork preserve difficult joins while keeping nearby seams editable. Editor integration is pending.
-## 2026-12-14 — Preserve nested holes during automatic thickening (CX-10)
 
-Fixed a pocket detection error that filled the jumpsuit body and its enclosed details, blocking cookie set import. Thickening now distinguishes a large inner hole from the surrounding hole even when their areas overlap by more than half.
 ## 2026-12-14 — Jumpsuit fixture for Node; piece tests use the owner's goat
 
 Added `fixtures/artwork/jumpsuit-decoded.png`, a lossless PNG of the owner's jumpsuit as Chrome decodes it, so Node tests trace the same pixels as the app. It reproduces the import blocker on the jumpsuit (thickening closes holes, Add disabled; CX-10). The artwork-pieces browser test now uses the owner's goat instead of the teddy.
+## 2026-12-14 — Preserve nested holes during automatic thickening (CX-10)
+
+Fixed a pocket detection error that filled the jumpsuit body and its enclosed details, blocking cookie set import. Thickening now distinguishes a large inner hole from the surrounding hole even when their areas overlap by more than half.
 
 ## 2026-12-14 — Fill a hollow piece; piece rows fit the panel
 

@@ -1,5 +1,17 @@
 # Test results
 
+## 2026-12-14 · Workspace redesign, first increment (W-01 to W-04) after the WS-01 review
+
+Branch `claude/workspace-redesign`, Windows, Node as installed, Google Chrome, dev server on its own port (`CHARM_DEV_PORT`). Measured by the lead on the revised code.
+
+- Typecheck, lint (0 errors) and production build (1.90 s) passed. Vitest 548 of 548 in 57 files (103 s).
+- Full Playwright suite in Chrome: 59 passed, 5 skipped (assistant ×2 and the three `PERF=1` benchmarks), 6.8 min. Accessibility test: no WCAG A/AA violations.
+- `artwork.spec.ts` (5 tests): typed X 3.25, Y 7.01, W 6.5 land within 1e-9 mm; an Alt-drag moves by pointer distance ÷ zoom within 1e-6 mm; one piece at 5 mm makes the exact solid backing + 5 mm (0.01 mm); a corner resize of 1.5× leaves the opposite corner within 1e-9 mm and is one undo step; a Shift-rotate of two pieces lands on the expected quarter turn within 1e-6 mm; "Rotate by" stepped twice gives 30°; a shape dropped on raised artwork in 3D lands on the base within 1e-4 mm of the picked point and the stamp stays backing + 3 mm; Escape then Delete and arrows leave the stamp in place; Ctrl+A during a drag moves only the dragged piece; wheel zoom keeps the point under the cursor (1e-6 mm).
+- Benchmark `PERF=1 npx playwright test artwork.perf` on the owner's goat (5 pieces): animation-frame intervals during a 2D drag median 16.7 ms, worst 23.5 ms over 61 frames; a successful exact stamp result 13.69 s after the release. One run, one machine; the benchmark fails if the stamp does not build.
+- Independent review: Codex WS-01 (static, read-only) returned REVISE with 12 findings on the first commit. Its re-review WS-02 of the fixes returned REVISE again: 5 fixed, 7 partly, 8 new or remaining findings (keyboard-only route to deleting the stamp, piece keys after reselecting the stamp in the tree, multi-object selection after adding artwork, Rotate by after undo, second-pointer cancellation, V peek swallowed, benchmark not verifying the build, document change during a drag). All 8 are fixed in the third commit with tests for the first four; the third commit has not been reviewed.
+- Added checks: Rotate by after undo turns 15° (not −15°); choosing the stamp in the tree lets the pieces go; with stamp and handle selected, picking a piece shows its properties; focus into the editor by keyboard, Ctrl+A, focus to a toolbar button, Escape, Delete and arrow leave the stamp in place.
+- **Not verified:** the jumpsuit acceptance scenario in the new views; Edge, Firefox and WebKit; divider dragging, cursor readout, leave-out from the floating bar and a real mouse drag from the palette (no automated test); export and slicer behaviour are unchanged and were not re-measured beyond the existing suite.
+
 ## 2026-12-14 — LEAD-01 handover baseline
 
 Codex self-check in a clean Windows worktree of main 7cb53b3, Node 26.15.0. Documentation changes only. No independent acceptance yet.
@@ -1135,6 +1147,12 @@ Revision checks passed. `npm run typecheck` and `npm run lint` exited 0. `npm te
 
 New e2e "a hollow button is filled solid in one undoable step" (hole count 1 → 0, exact stamp rebuilt without errors, Ctrl+Z restores). First run found a real defect: the row height field overflowed onto the buttons (`field-unit intercepts pointer events`); fixed in CSS and checked on a Chrome screenshot. After merging main (CX-06, CX-07, PR #24): Chrome `cookie` + `import` + `app` specs 29/29; unit 529/529; typecheck, lint, build pass. PR #21 follow-up: `ACCURACY=1` accuracy matrix 7/7 at the 65 mm default.
 
+## 2026-12-14 — Jumpsuit and goat in Chrome; CX-09 on the jumpsuit (Claude)
+
+- Jumpsuit import (Chrome, 65 mm footprint): trace 9.2 s, 25 regions, narrowest 0.09 mm; `thicken-holes` error, Add disabled. Node repro from `jumpsuit-decoded.png`: same 25 regions / 24 holes / same issues; thicken 3.4 s; holes 24 → 12 after centre-line growth.
+- Goat import (Chrome): trace 8.2 s, 5 regions, Add enabled. Pieces e2e on the goat: pass in 1.5 min (each edit rebuilds the set); fill-holes e2e pass.
+- CX-09 centrelines on the 25 jumpsuit regions (Node, maxWidth 1.5 mm): 22 converted within 0.05 mm; region 23 (inner line art, 10 holes) falls back at 0.1128 mm after 16.65 s; outline converts in 4.69 s; total 22.5 s. Returned as CX-09 revision 1.
+
 ## 2026-12-14 — CX-10 nested counters (Codex self-test, Claude review pending)
 
 Windows, Node v26.15.0, Vitest 5.1.2, base 125012a. Ran the jumpsuit test alone with the decoded PNG at 59.1107 mm, minimum width 0.5 mm, minimum gap 0.6 mm, default step and zero extra outline. Single-run timings cover thicken only.
@@ -1142,9 +1160,3 @@ Windows, Node v26.15.0, Vitest 5.1.2, base 125012a. Ran the jumpsuit test alone 
 - Before (4,366 ms), 25 regions and 24 holes entered pocket cleanup. The 1,125.06 mm² body counter covered most of its 1,673.80 mm² parent. Both matched the smaller original counter by majority overlap. Filling the smaller remainder left 6 regions and 12 holes. The final thicken-holes check rejected the result and restored the drawing. Two nested square rings reproduced the same error.
 - After (9,153 ms), all 25 regions reached the result with valid geometry, 24 individually matched holes, 280.86 mm² added, 0.00001307 mm² original minus result and no error issues. All 31 remaining thin parts matched an independent call to thinParts and triggered thicken-conflict. The slower path processes all enclosed details. Both regressions passed.
 - npm run typecheck and npm run lint passed. npm test passed 531/531 in 54 files (107.90 s), including unchanged teddy tests. e2e NOT RUN, lead to run. Chrome Add button verification pending.
-## 2026-12-14 — Jumpsuit and goat in Chrome; CX-09 on the jumpsuit (Claude)
-
-- Jumpsuit import (Chrome, 65 mm footprint): trace 9.2 s, 25 regions, narrowest 0.09 mm; `thicken-holes` error, Add disabled. Node repro from `jumpsuit-decoded.png`: same 25 regions / 24 holes / same issues; thicken 3.4 s; holes 24 → 12 after centre-line growth.
-- Goat import (Chrome): trace 8.2 s, 5 regions, Add enabled. Pieces e2e on the goat: pass in 1.5 min (each edit rebuilds the set); fill-holes e2e pass.
-- CX-09 centrelines on the 25 jumpsuit regions (Node, maxWidth 1.5 mm): 22 converted within 0.05 mm; region 23 (inner line art, 10 holes) falls back at 0.1128 mm after 16.65 s; outline converts in 4.69 s; total 22.5 s. Returned as CX-09 revision 1.
-

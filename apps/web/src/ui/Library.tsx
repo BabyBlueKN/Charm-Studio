@@ -3,6 +3,7 @@ import { primitiveDefs, primitiveKinds } from '@charm-studio/document';
 import { addPrimitive } from '../state/actions';
 import { useApp } from '../state/app';
 import { PrimitiveIcon } from './icons';
+import { ArtworkPalette } from './ArtworkPalette';
 
 /** Left sidebar: quick starts for cookie sets and text, then the parametric shape library. */
 export function Library() {
@@ -23,6 +24,7 @@ export function Library() {
           <span><strong>Text or name stamp</strong><small>3D letters or a stamp with a cutter</small></span>
         </button>
       </div>
+      <ArtworkPalette />
       <h2 className="panel-title">Basic shapes</h2>
       <div className="library-grid">
         {primitiveKinds.map((k) => (

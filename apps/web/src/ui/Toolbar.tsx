@@ -30,7 +30,15 @@ import {
   AlignCenter,
   Cookie,
   SlidersHorizontal,
+  Box,
+  Columns2,
+  Moon,
+  PanelLeft,
+  PanelRight,
+  SquareDashedMousePointer,
 } from 'lucide-react';
+import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../state/workspace';
+import { useSystemDark } from './theme';
 import type { RenderMode } from '@charm-studio/render';
 
 const RENDER_MODES: { mode: RenderMode; label: string; hint: string }[] = [
@@ -103,6 +111,12 @@ function menuItems(el: HTMLDivElement | null): void {
   el?.querySelectorAll('button:not([role])').forEach((b) => b.setAttribute('role', 'menuitem'));
 }
 
+const VIEWS: { view: WorkspaceView; label: string; hint: string; icon: React.ReactNode }[] = [
+  { view: '3d', label: '3D', hint: '3D model view (1)', icon: <Box size={15} /> },
+  { view: '2d', label: '2D', hint: '2D artwork view: edit the stamp artwork piece by piece (2)', icon: <SquareDashedMousePointer size={15} /> },
+  { view: 'split', label: 'Split', hint: '2D artwork and 3D model side by side (3)', icon: <Columns2 size={15} /> },
+];
+
 const AXES: Axis[] = [0, 1, 2];
 const MODES: AlignMode[] = ['min', 'center', 'max'];
 
@@ -117,9 +131,15 @@ export function Toolbar() {
   const projectName = useApp((s) => s.project.name);
   const dirty = useApp((s) => s.dirty);
   const fileInput = useRef<HTMLInputElement>(null);
+  const view = useWorkspace((s) => s.view);
+  const leftOpen = useWorkspace((s) => s.leftOpen);
+  const rightOpen = useWorkspace((s) => s.rightOpen);
+  const theme = useWorkspace((s) => s.theme);
+  const dark = resolveTheme(theme, useSystemDark()) === 'dark';
 
   return (
     <header className="toolbar" role="toolbar" aria-label="Main toolbar">
+      <Btn title={leftOpen ? 'Hide the left panel' : 'Show the left panel (create and objects)'} onClick={() => setPrefs({ leftOpen: !leftOpen })} active={leftOpen} testId="toggle-left"><PanelLeft size={17} /></Btn>
       <div className="brand">
         <span className="brand-mark" aria-hidden="true" />
         <input
@@ -170,6 +190,14 @@ export function Toolbar() {
 
       <div className="tb-spacer" />
 
+      <div className="view-switch" role="radiogroup" aria-label="Workspace view" data-testid="view-switch">
+        {VIEWS.map((v) => (
+          <button key={v.view} type="button" role="radio" aria-checked={view === v.view} className={view === v.view ? 'on' : ''} title={v.hint} data-testid={`view-${v.view}`} onClick={() => setPrefs({ view: v.view })}>
+            {v.icon} <span>{v.label}</span>
+          </button>
+        ))}
+      </div>
+
       <div className="tb-group">
         <Menu title="View" label={<Maximize size={17} />}>
           {(close) => (
@@ -206,6 +234,7 @@ export function Toolbar() {
         </Menu>
         <Btn title="Detail level: what the view shows (dimensions, grid, arrows…)" onClick={() => useApp.setState((s) => ({ detailOpen: !s.detailOpen }))} testId="detail-level" active={detailOpen}><SlidersHorizontal size={17} /></Btn>
         <Btn title="Printer, filaments and plates" onClick={() => usePrinting.setState({ dialog: 'printer' })} testId="open-printing" label="Printer"><Printer size={17} /></Btn>
+        <Btn title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'} onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })} testId="theme-toggle" active={dark}>{dark ? <Sun size={17} /> : <Moon size={17} />}</Btn>
         <Btn title="Help and keyboard shortcuts (?)" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard size={17} /></Btn>
         <Menu title="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu">
           {(close) => (
@@ -221,6 +250,7 @@ export function Toolbar() {
           )}
         </Menu>
       </div>
+      <Btn title={rightOpen ? 'Hide the properties panel' : 'Show the properties panel'} onClick={() => setPrefs({ rightOpen: !rightOpen })} active={rightOpen} testId="toggle-right"><PanelRight size={17} /></Btn>
     </header>
   );
 }

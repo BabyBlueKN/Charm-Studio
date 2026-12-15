@@ -3,6 +3,10 @@ import { commands } from '@charm-studio/document';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { docStore, useApp } from '../state/app';
 import { fmt } from './expr';
+import { piecesBounds } from '../state/design';
+import { activeStamp, livePieces, useWorkspace } from '../state/workspace';
+
+const MODE = { '3d': '3D model', '2d': '2D artwork', split: '2D + 3D' } as const;
 
 export function StatusBar() {
   const selection = useApp((s) => s.selection);
@@ -17,9 +21,16 @@ export function StatusBar() {
   const errors = [...results.values()].filter((r) => r.error);
   const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
   const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
+  const view = useWorkspace((s) => s.view);
+  const cursor = useWorkspace((s) => s.cursorMm);
+  const pieceSel = useWorkspace((s) => s.pieceSel);
+  const stamp = useApp((s) => activeStamp(s.project, s.selection));
+  const pieces = livePieces(stamp, pieceSel);
+  const pb = pieces.length && stamp?.artwork.design ? piecesBounds(stamp.artwork.design, pieces) : null;
 
   return (
     <footer className="statusbar" aria-label="Status">
+      <span className="sb-item" data-testid="status-mode">{MODE[view]}</span>
       <span className="sb-item">Units: mm</span>
       <span className="sb-item">
         <label className="check">
@@ -40,6 +51,12 @@ export function StatusBar() {
       <span className="sb-item" data-testid="selection-size">
         {size ? `Selection: ${fmt(size[0])} × ${fmt(size[1])} × ${fmt(size[2])} mm` : selection.length ? 'Selection: measuring…' : 'No selection'}
       </span>
+      {pb && (
+        <span className="sb-item" data-testid="piece-size">
+          {pieces.length} piece{pieces.length > 1 ? 's' : ''}: {fmt(pb.max[0] - pb.min[0])} × {fmt(pb.max[1] - pb.min[1])} mm
+        </span>
+      )}
+      {view !== '3d' && cursor && <span className="sb-item sb-cursor" data-testid="cursor-mm">X {fmt(cursor[0])} · Y {fmt(cursor[1])}</span>}
       <span className={`sb-item ${errors.length ? 'sb-error' : 'sb-ok'}`} title={errors.map((e) => e.error).join('\n')}>
         {errors.length ? `${errors.length} geometry problem${errors.length > 1 ? 's' : ''}` : 'Geometry valid'}
       </span>

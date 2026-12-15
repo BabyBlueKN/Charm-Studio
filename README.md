@@ -22,7 +22,7 @@ state of the 1.0 release.
 npm install
 npm run dev
 ```
-Open http://localhost:5173. Projects autosave to the browser; use Save (Ctrl+S) for a `.wcad` file.
+Open http://localhost:5173 (set `CHARM_DEV_PORT` to run a second worktree on another port; `npm run test:e2e` follows it). Projects autosave to the browser; use Save (Ctrl+S) for a `.wcad` file.
 
 ## Scripts
 | Command | What it does |

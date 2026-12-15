@@ -36,6 +36,10 @@ const SHORTCUTS: Array<[string, string]> = [
   ['Esc', 'Clear selection / cancel tool'],
   ['Ctrl+S / Ctrl+Shift+S', 'Save / save as'],
   ['Ctrl+O', 'Open project'],
+  ['1 / 2 / 3', '3D view / 2D artwork view / both side by side'],
+  ['2D view: drag', 'Move pieces; corner handles resize, the round handle rotates (Shift: 15° steps)'],
+  ['2D view: Alt while dragging', 'No snapping'],
+  ['2D view: wheel, middle or right drag', 'Zoom at cursor, pan'],
   ['Numeric fields', 'Type arithmetic such as 65/2 or 20+0.5'],
 ];
 

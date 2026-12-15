@@ -6,6 +6,29 @@
 
 export const DEFAULTS_VERSION = 1;
 
+/**
+ * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
+ * is a manufacturing dimension, and none is stored in a project.
+ */
+export const workspaceDefaults = {
+  leftWidthPx: 244,
+  rightWidthPx: 300,
+  panelWidthRangePx: [200, 460] as const,
+  /** Share of the split view given to the 2D side, and how far the divider can go. */
+  split: 0.5,
+  splitRange: [0.25, 0.75] as const,
+  /** Smart guides: an edge or centre snaps to another piece within this many screen pixels. */
+  guideSnapPx: 6,
+  /** A press becomes a drag after the pointer moves this many pixels. */
+  dragStartPx: 3,
+  /** 2D view zoom limits, screen pixels per millimetre. */
+  zoomRangePxPerMm: [0.5, 400] as const,
+  /** Empty margin around the artwork when the 2D view fits it (share of the view). */
+  fitMargin: 0.12,
+  /** Rotation handle: angle step while Shift is held, degrees. */
+  rotateStepDeg: 15,
+} as const;
+
 export const modelingDefaults = {
   /** Build plate shown when no printer is selected (Bambu A1/X1/X2D class: 256 mm). */
   buildPlate: { width: 256, depth: 256 },
@@ -76,6 +99,15 @@ export const studioDefaults = {
   /** Shape silhouettes already include the backing allowance. */
   shapeBackingClearanceMm: 0,
   shapeLongestRangeMm: [30, 150] as const,
+  /**
+   * Starting sizes for artwork added to an editable stamp design (lead, 2026-12-14; placement only,
+   * not a manufacturing value: the user sets the size right after adding). Longest side in mm for
+   * shapes and pictures; capital height for text. Duplicates are offset by `addOffsetMm` in x.
+   */
+  addPieceShapeMm: 8,
+  addPiecePictureMm: 15,
+  addPieceTextCapMm: 5,
+  addOffsetMm: 5,
   /** The stamp's outline imprint: a raised rim this far inside the edge, this wide. */
   borderInsetMm: 4.0,
   borderWidthMm: 1.2,

@@ -148,6 +148,8 @@ export class Viewport {
   private needsRender = true;
   private disposed = false;
   private resizeObserver: ResizeObserver;
+  private dark = false;
+  private plateLayout: PlateLayout | null = null;
   private gizmoStart: { pivot: THREE.Matrix4; objects: Map<string, THREE.Matrix4> } | null = null;
   private frameTimes: number[] = [];
   private lastFrame = 0;
@@ -321,6 +323,14 @@ export class Viewport {
     }
   }
 
+  /** Background behind the model for the light or dark interface theme (display only). */
+  setTheme(theme: 'light' | 'dark'): void {
+    this.dark = theme === 'dark';
+    this.scene.background = new THREE.Color(this.dark ? '#171a20' : '#e9edf3');
+    if (this.plateLayout) this.setPlates(this.plateLayout);
+    this.requestRender();
+  }
+
   setRenderMode(mode: RenderMode): void {
     if (mode === this.renderMode) return;
     this.renderMode = mode;
@@ -409,7 +419,9 @@ export class Viewport {
   }
 
   /** Draw the project's plates (size from the printer, one per project plate). */
-  setPlates(layout: PlateLayout): void {
+  setPlates(layoutIn: PlateLayout): void {
+    this.plateLayout = layoutIn;
+    const layout: PlateLayout = { ...layoutIn, dark: this.dark };
     const key = JSON.stringify(layout);
     if (key === this.plateKey) return;
     this.plateKey = key;

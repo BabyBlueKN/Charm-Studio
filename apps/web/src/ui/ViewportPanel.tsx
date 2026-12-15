@@ -5,9 +5,12 @@ import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@
 import { PhotorealPanel } from './PhotorealPanel';
 import { DetailPanel } from './DetailPanel';
 import { fmt } from './expr';
-import { docStore, useApp, viewportRef } from '../state/app';
+import { docStore, toast, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { PlateBar } from './PlateBar';
+import { ART_SHAPE_MIME } from './ArtworkView';
+import { dropShapeOnStamp } from '../state/artwork';
+import type { CookieShape } from '@charm-studio/contours';
 import { useCookiePreview } from './cookiePreview';
 import {
   addPrimitive,
@@ -203,6 +206,16 @@ export function ViewportPanel() {
   }, [project, selection, gizmoMode, tool]);
 
   const onDrop = (e: React.DragEvent) => {
+    // Artwork shape: lands on the artwork base of the stamp under the cursor (its height on the
+    // model is ignored, so existing raised artwork never lifts it).
+    const art = e.dataTransfer.getData(ART_SHAPE_MIME) as CookieShape;
+    if (art) {
+      e.preventDefault();
+      const hit = viewportRef.current?.pick(e, false);
+      if (hit) dropShapeOnStamp(hit, art);
+      else toast('Drop artwork shapes onto a stamp.', 'info');
+      return;
+    }
     const kind = e.dataTransfer.getData('application/x-charm-studio-primitive') as PrimitiveKind;
     if (!kind) return;
     e.preventDefault();
@@ -226,7 +239,7 @@ export function ViewportPanel() {
       ref={host}
       data-testid="viewport"
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('application/x-charm-studio-primitive')) e.preventDefault();
+        if (e.dataTransfer.types.includes('application/x-charm-studio-primitive') || e.dataTransfer.types.includes(ART_SHAPE_MIME)) e.preventDefault();
       }}
       onDrop={onDrop}
       onContextMenu={(e) => e.preventDefault()}
