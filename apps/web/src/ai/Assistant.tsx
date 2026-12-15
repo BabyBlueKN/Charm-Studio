@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { KernelClient, type KernelSnapshot } from '@charm-studio/kernel/browser';
 import { docStore, useApp } from '../state/app';
 import { context, draftEdit } from './tools';
@@ -15,9 +15,16 @@ const isDesignDraft = (d: Draft): d is DesignDraft => 'lines' in d;
  * inspector, notably while the kernel re-evaluates); kept for the session only.
  */
 const typed = { model: '', prompt: '', reviewModel: '' };
+const typedListeners = new Set<() => void>();
+const subscribeTyped = (f: () => void) => { typedListeners.add(f); return () => { typedListeners.delete(f); }; };
+/**
+ * An external store, not component state: a panel instance that started rendering before the user
+ * typed (a remount racing a keystroke on a slow machine) re-reads the value when it commits instead
+ * of showing an empty field.
+ */
 function useTyped(k: keyof typeof typed) {
-  const [v, set] = useState(typed[k]);
-  return [v, (x: string) => { typed[k] = x; set(x); }] as const;
+  const v = useSyncExternalStore(subscribeTyped, () => typed[k]);
+  return [v, (x: string) => { typed[k] = x; for (const f of typedListeners) f(); }] as const;
 }
 export function Assistant({ id, region }: { id: string; region?: number }) {
   const [connection, setConnection] = useState<{ mcp: boolean; providers: string[] }>();

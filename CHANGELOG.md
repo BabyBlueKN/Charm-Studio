@@ -12,6 +12,14 @@
 - The assistant sees the saved shape names and can place one by name (`add_saved_shape`, optional width), for example a saved cow face where the bear face was.
 - Fix: the Add shape menu offered only 5 presets because two ids were misspelt; Oval and Rounded square now appear.
 
+## 2026-12-15 — Handle seat computed once per diameter
+
+- The V7 seat's shape does not depend on where it sits, and it follows the pressing balance point, which moves with the artwork. Its removed volume and its tessellated walls are now computed once per diameter at the origin and moved into place, so an artwork edit no longer repeats the OCCT seat cut for the preview (about 0.2 s). The exported solid still cuts the seat at its real position.
+- Jumpsuit in Chrome (total / worker): piece-height edits 0.43-0.47 s / 0.17-0.20 s (were 0.62-0.70 s); move 0.5 mm 1.19 s / 0.94 s (was 1.35 s).
+
+## 2026-12-15 - CX-13 image import
+
+- Reduced repeated clipping and raster work during automatic thickening. The goat meets the three-second Node budget. The jumpsuit still exceeds it.
 ## 2026-12-15 — Faster moves: clamp early exit, cached face triangles
 
 - The flare clamp skips neighbouring segments whose bounding box is already far enough away, and stops at the first one that is too close. The answer is the same, so the stamp is still bit-identical to the original code.
