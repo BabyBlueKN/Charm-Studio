@@ -1034,10 +1034,11 @@ export class Viewport {
     return new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   }
 
-  pick(ev: { clientX: number; clientY: number }, includeHoles = true): PickHit | null {
+  /** `only`: hit this object alone, through anything in front of it. */
+  pick(ev: { clientX: number; clientY: number }, includeHoles = true, only: string | null = null): PickHit | null {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
     (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = false;
-    const meshes = [...this.entries.values()].filter((e) => includeHoles || e.item.role !== 'hole').map((e) => e.mesh);
+    const meshes = [...this.entries.values()].filter((e) => (includeHoles || e.item.role !== 'hole') && (only === null || e.mesh.userData.id === only)).map((e) => e.mesh);
     const hits = this.raycaster.intersectObjects(meshes, false);
     // Prefer solids over translucent holes when both are hit at nearly the same depth.
     const hit = hits[0];
@@ -1051,6 +1052,15 @@ export class Viewport {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
     const p = new THREE.Vector3();
     const hit = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), p);
+    return hit ? [p.x, p.y, p.z] : null;
+  }
+
+  /** Point under the cursor on any plane, or null when the view ray does not reach it. */
+  pickPlane(ev: { clientX: number; clientY: number }, origin: Vec3, normal: Vec3): Vec3 | null {
+    this.raycaster.setFromCamera(this.ndc(ev), this.camera);
+    const n = new THREE.Vector3(...normal).normalize();
+    const p = new THREE.Vector3();
+    const hit = this.raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, new THREE.Vector3(...origin)), p);
     return hit ? [p.x, p.y, p.z] : null;
   }
 

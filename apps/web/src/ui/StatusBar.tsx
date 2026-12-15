@@ -5,6 +5,7 @@ import { docStore, useApp } from '../state/app';
 import { fmt } from './expr';
 import { piecesBounds } from '../state/design';
 import { activeStamp, livePieces, useWorkspace } from '../state/workspace';
+import { PLACE_MODES, type PlaceMode } from '../state/placement';
 
 const MODE = { '3d': '3D model', '2d': '2D artwork', split: '2D + 3D' } as const;
 
@@ -29,6 +30,8 @@ export function StatusBar() {
   const pb = pieces.length && stamp?.artwork.design ? piecesBounds(stamp.artwork.design, pieces) : null;
 
   const artBusy = useWorkspace((w) => w.artBusy);
+  const placeMode = useWorkspace((w) => w.placeMode);
+  const placeOffset = useWorkspace((w) => w.placeOffsetMm);
   return (
     <footer className="statusbar" aria-label="Status">
       <span className="sb-item" data-testid="status-mode">{MODE[view]}</span>
@@ -49,6 +52,20 @@ export function StatusBar() {
             <option key={v} value={v}>{v} mm</option>
           ))}
         </select>
+      </span>
+      <span className="sb-item">
+        <label className="check" title={PLACE_MODES.find((m) => m.id === placeMode)!.hint + '. Hold Alt while dropping to ignore the grid.'}>
+          Drop on
+          <select aria-label="Where dropped shapes and artwork attach" value={placeMode} data-testid="place-mode" onChange={(e) => useWorkspace.setState({ placeMode: e.target.value as PlaceMode })}>
+            {PLACE_MODES.map((m) => <option key={m.id} value={m.id} title={m.hint}>{m.label}</option>)}
+          </select>
+        </label>
+        <label className="check" title="Gap between the surface and a dropped basic shape. Stamp artwork always sits on the stamp.">
+          Offset
+          <input type="number" className="sb-num" step={0.1} value={placeOffset} aria-label="Placement offset in millimetres" data-testid="place-offset"
+            onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) useWorkspace.setState({ placeOffsetMm: v }); }} />
+          mm
+        </label>
       </span>
       <span className="sb-item" data-testid="selection-size">
         {size ? `Selection: ${fmt(size[0])} × ${fmt(size[1])} × ${fmt(size[2])} mm` : selection.length ? 'Selection: measuring…' : 'No selection'}

@@ -6,9 +6,10 @@
  */
 import { cookieShape, cookieShapeBox, type CookieShape } from '@charm-studio/contours';
 import { studioDefaults } from '@charm-studio/defaults';
+import type { PrimitiveKind } from '@charm-studio/document';
 import type { XY } from './artworkFrame';
 
-export interface ArtDrag { label: string; outlines: XY[][] }
+export interface ArtDrag { label: string; outlines: XY[][]; /** A basic 3D shape instead of stamp artwork. */ primitive?: PrimitiveKind }
 
 let current: ArtDrag | null = null;
 
