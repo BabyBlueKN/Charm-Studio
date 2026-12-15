@@ -15,6 +15,7 @@ import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
+import { RedrawPhoto } from './RedrawPhoto';
 import { StudioTabs } from './StudioTabs';
 import { SetParts } from './SetParts';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
@@ -590,6 +591,13 @@ function ImportArtworkBody() {
           />
           <span className="hint">{file ? `${file.name}${loaded?.pixelWidth ? ` · ${loaded.pixelWidth} × ${loaded.pixelHeight} px` : ''}` : 'or drop a file here'}</span>
         </div>
+
+        {!file && !replacing && (
+          <details className="section redraw-disclosure" data-testid="redraw-disclosure">
+            <summary>Redraw a photo with ChatGPT</summary>
+            <RedrawPhoto />
+          </details>
+        )}
 
         {error && <div className="alert alert-error" role="alert">{error}</div>}
 

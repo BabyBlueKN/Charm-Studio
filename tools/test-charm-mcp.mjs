@@ -7,7 +7,21 @@ import { preview } from 'vite';
 import { chromium, expect } from '@playwright/test';
 const token = randomBytes(32).toString('hex');
 const pair = randomBytes(32).toString('hex');
-Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair });
+// A stand-in for Codex in the redraw test: checks it got the house style and the photo, then
+// "redraws" with a fixture and reports a rotation. Kept results go to a temporary profile.
+const { mkdtempSync, writeFileSync, readdirSync, rmSync } = await import('node:fs');
+const { tmpdir } = await import('node:os');
+const { join, resolve } = await import('node:path');
+const scratch = mkdtempSync(join(tmpdir(), 'charm-mcp-test-'));
+const fakeCodex = join(scratch, 'codex.js');
+writeFileSync(fakeCodex, `const fs = require('node:fs');
+let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () => {
+  const i = process.argv.indexOf('-i');
+  if (!input.includes('Never thinner than 0.5 mm') || !input.includes('ignore the bag') || !fs.existsSync(process.argv[i + 1])) process.exit(3);
+  fs.copyFileSync(${JSON.stringify(resolve('fixtures/artwork/teddy-bear.png'))}, 'redraw.png');
+  fs.writeFileSync('angle.txt', '-10');
+});`);
+Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair, CHARM_CODEX: fakeCodex, CHARM_HOME: scratch });
 const server = await preview({ root: 'apps/web', preview: { host: '127.0.0.1', port: 4173, strictPort: true } });
 const child = spawn(process.execPath, ['tools/charm-mcp.mjs'], { env: { CHARM_MCP_TOKEN: token, SystemRoot: process.env.SystemRoot }, stdio: ['pipe', 'pipe', 'inherit'] });
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -40,7 +54,7 @@ try {
   const status = await fetch('http://127.0.0.1:4173/__charm_status');
   const capabilities = await status.json();
   assert.equal(capabilities.mcp, true);
-  assert.deepEqual(Object.keys(capabilities).sort(), ['mcp', 'providers']);
+  assert.deepEqual(Object.keys(capabilities).sort(), ['mcp', 'providers', 'redraw']);
   assert.equal((await post(token, {})).status, 403);
   assert.equal((await post(pair, {}, 'https://example.com')).status, 403);
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
@@ -152,6 +166,30 @@ try {
       assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.connected')), null);
       await expect.poll(async () => (await inspect()).result.isError, { timeout: 10000 }).toBe(true);
       console.log('Stay connected: two edits in a row, auto-applied, undo, and disconnect passed');
+
+      // Redraw with ChatGPT (stand-in Codex): photo and sentence, redrawn, straightened by the
+      // reported angle, previewed in the picture import at the chosen size, then built.
+      await page.goto('http://127.0.0.1:4173/');
+      await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
+      await page.getByTestId('import-artwork').click();
+      await page.getByTestId('redraw-disclosure').locator('summary').click();
+      await page.getByTestId('redraw-photo').setInputFiles('fixtures/artwork/jumpsuit.jpg');
+      await page.getByTestId('redraw-request').fill('the jumpsuit, ignore the bag');
+      await page.getByTestId('redraw-size').fill('70');
+      await page.getByTestId('redraw-run').click();
+      await expect(page.getByTestId('redraw-result')).toBeVisible({ timeout: 60000 });
+      await expect(page.getByTestId('redraw-angle')).toHaveValue('-10');
+      assert.equal(readdirSync(join(scratch, 'redraws')).length, 1);
+      await page.getByTestId('redraw-use').click();
+      await expect(page.getByTestId('redraw-disclosure')).toHaveCount(0);
+      await expect(page.getByTestId('import-summary')).toContainText('Stamp footprint 70.00 mm', { timeout: 60000 });
+      await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60000 });
+      await page.getByTestId('import-add').click();
+      await expect(page.getByTestId('stamp-info')).toContainText('× 7 mm', { timeout: 60000 });
+      // Footprint 70 mm on its longest side (mesh bounds: a curve's extreme may read a few µm short).
+      const dims = (await page.getByTestId('stamp-info').innerText()).match(/Stamp ([\d.]+) × ([\d.]+) × 7 mm/);
+      assert.ok(dims && Math.abs(Math.max(Number(dims[1]), Number(dims[2])) - 70) < 0.01, 'stamp footprint ' + dims?.[0]);
+      console.log('Redraw with ChatGPT: redrawn, straightened, previewed at 70 mm and built');
     } finally {
       await browser.close();
     }
@@ -159,4 +197,5 @@ try {
 } finally {
   child.stdin.end();
   await server.close();
+  rmSync(scratch, { recursive: true, force: true });
 }
