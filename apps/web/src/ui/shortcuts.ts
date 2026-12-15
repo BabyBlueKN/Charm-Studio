@@ -1,3 +1,4 @@
+import { lineCutKey } from '../state/lineCut';
 import { useEffect } from 'react';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -60,6 +61,11 @@ export function useShortcuts(): void {
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       const step = useApp.getState().project.settings.snapMm * (e.shiftKey ? 10 : 1);
+      // A line cut in progress takes Escape, Enter, Delete and O first (W-09).
+      if (lineCutKey(e)) {
+        e.preventDefault();
+        return;
+      }
       // Selected artwork pieces take Delete, arrows, Ctrl+D and Escape before the 3D objects do.
       if (pieceKey(e)) {
         e.preventDefault();

@@ -38,6 +38,8 @@ export interface WorkspaceState extends WorkspacePrefs {
   /** The Add panel over the left panel (W-14 S2), and whether it stays open after an add. */
   addOpen: boolean;
   addPinned: boolean;
+  /** Deleting part of a line (W-09), shared by the 2D view, the 3D view and the panel. */
+  lineCut: import('./lineCut').LineCut | null;
 }
 
 export const WORKSPACE_STORAGE_KEY = 'charm-studio:workspace';
@@ -76,7 +78,7 @@ function stored(): WorkspacePrefs {
   }
 }
 
-export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null, keysTo: 'app', artBusy: 0, addOpen: false, addPinned: false }));
+export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null, keysTo: 'app', artBusy: 0, addOpen: false, addPinned: false, lineCut: null }));
 
 /** Change view preferences and remember them. */
 export function setPrefs(patch: Partial<WorkspacePrefs>): void {

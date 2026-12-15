@@ -118,6 +118,29 @@ async function openPieces(page: Page): Promise<string> {
   return stampId;
 }
 
+/**
+ * A set with a thin ring (1 mm wide, radius 5 to 6 around (-12, 10)), thin enough to become a
+ * line, and a dot, in the split view with editable pieces.
+ */
+async function thinRingSet(page: Page): Promise<string> {
+  const stampId = await page.evaluate(async () => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    const circle = (cx: number, cy: number, r: number, n = 72, cw = false) => Array.from({ length: n }, (_, i) => {
+      const a = ((cw ? -1 : 1) * 2 * Math.PI * i) / n;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    });
+    const detail = [{ outer: circle(-12, 10, 6), holes: [circle(-12, 10, 5, 72, true)] }, { outer: circle(10, -4, 3, 48), holes: [] }];
+    const ids = cs.commands.addCookieSet(cs.docStore, { name: 'Probe', mode: 'deboss', cutter: true, handle: true, artwork: { detail, silhouette: [{ outer: circle(0, 0, 30, 96), holes: [] }], source: null } });
+    await cs.kernel.whenIdle();
+    cs.actions.fitAll();
+    return ids.stampId;
+  });
+  await page.getByTestId('view-split').click();
+  await page.getByTestId('artwork-make-pieces').click();
+  await expect(page.getByTestId('artwork-piece-1')).toBeVisible();
+  return stampId;
+}
+
 /** Deliver a drop: a palette shape (default), palette text (`mime` ART_TEXT) or a file (`file` = its name, `shape` = its text). */
 async function drop(page: Page, target: string, shape: string, x: number, y: number, o: { mime?: string; file?: string } = {}): Promise<void> {
   const dataTransfer = await page.evaluateHandle(([mime, s, file]) => {
@@ -356,6 +379,184 @@ test('2D view: box select, duplicate, make solid, delete with the keyboard', asy
   // Selecting another object lets the piece selection go; Delete then means that object.
   await page.getByTestId('tree-Probe handle').click();
   await expect(page.getByTestId('piece-size')).toHaveCount(0);
+});
+
+test('2D view: cut part of a line with two clicks, shared with the panel; Enter deletes it in one undo step', async ({ page }) => {
+  const stampId = await thinRingSet(page);
+  const v = await view2d(page);
+  await page.mouse.click(...toPx(v, -6.5, 10));
+  await expect(page.getByTestId('piece-size')).toContainText('1 piece');
+  await page.getByTestId('design-make-lines').click();
+  const lined = await snap(page, stampId);
+  const ring = lined.pieces.find((p) => Math.abs(p.cx + 12) < 0.5 && Math.abs(p.cy - 10) < 0.5)!;
+  expect(ring, 'the ring became a line').toBeDefined();
+  const r = ring.w / 2;
+  await expect(page.getByTestId('artwork-cut-start')).toBeVisible();
+
+  // K starts cutting; a click away from the line picks nothing.
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('k');
+  await expect(page.getByTestId('artwork-cut-hint')).toHaveText('Click the first point');
+  await page.mouse.click(...toPx(v, 10, 18));
+  await expect(page.getByTestId('artwork-cut-point-0')).toHaveCount(0);
+  await expect(page.getByTestId('artwork-cut-hint')).toHaveText('Click the first point');
+  // Two clicks just off the line snap onto it: the right-hand point, then the top one.
+  await page.mouse.click(...toPx(v, -12 + r + 0.3, 10));
+  await page.mouse.click(...toPx(v, -12, 10 + r - 0.3));
+  await expect(page.getByTestId('artwork-cut-preview')).toBeVisible();
+  await expect(page.getByTestId('artwork-cut-hint')).toHaveText('Highlighted part goes');
+  for (const [k, q] of [[-12 + r, 10], [-12, 10 + r]].entries()) {
+    const m = page.getByTestId(`artwork-cut-point-${k}`);
+    const at = [Number(await m.getAttribute('cx')), Number(await m.getAttribute('cy'))];
+    expect(Math.hypot(at[0]! - q[0]!, at[1]! - q[1]!), `point ${k} is on the line`).toBeLessThan(0.15);
+  }
+  // The panel shows the same cut, with its exact length.
+  await expect(page.getByTestId('design-cut')).toBeVisible();
+  const quarter = (2 * Math.PI * r) / 4;
+  const removedText = async () => Number(/Removes ([\d.]+) mm/.exec((await page.getByTestId('design-cut-length').textContent()) ?? '')![1]);
+  const first = await removedText();
+  // O takes the other part of the loop: a quarter or three quarters of it.
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('o');
+  const other = await removedText();
+  expect(Math.min(first, other)).toBeCloseTo(quarter, 0);
+  expect(first + other).toBeCloseTo(2 * Math.PI * r, 0);
+  if (other > first) await page.keyboard.press('o');
+  // Delete keys do not remove the line while cutting; Enter removes the highlighted part only.
+  const before = await snap(page, stampId);
+  await page.keyboard.press('Enter');
+  const after = await snap(page, stampId);
+  expect(after.error).toBeUndefined();
+  expect(after.pieces).toHaveLength(before.pieces.length);
+  const left = after.pieces.find((p) => !before.pieces.some((b) => b.id === p.id))!;
+  expect(left, 'the rest of the line is a new piece').toBeDefined();
+  // Three quarters stay: the open arc still reaches the left and bottom of the circle.
+  expect(left.min[0]).toBeCloseTo(-12 - r, 0);
+  expect(left.min[1]).toBeCloseTo(10 - r, 0);
+  await expect(page.getByTestId('artwork-cut-preview')).toHaveCount(0);
+  await expect(page.getByTestId('design-cut')).toHaveCount(0);
+  // Everything else is exactly as it was.
+  for (const p of before.pieces.filter((x) => x.id !== ring.id)) expect(after.pieces.find((x) => x.id === p.id)).toEqual(p);
+  // One undo brings the whole loop back.
+  await page.keyboard.press('Control+z');
+  const undone = await snap(page, stampId);
+  expect(undone.pieces.map((p) => p.id)).toEqual(before.pieces.map((p) => p.id));
+
+  // The right-click menu starts a cut too, and Escape stops it without changing anything.
+  await page.mouse.click(...toPx(v, -12 + r, 10));
+  await page.mouse.click(...toPx(v, -12 + r, 10), { button: 'right' });
+  await page.getByTestId('menu-cut-line').click();
+  await expect(page.getByTestId('artwork-cut-hint')).toBeVisible();
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('artwork-cut-hint')).toHaveCount(0);
+  expect((await snap(page, stampId)).pieces).toEqual(undone.pieces);
+});
+
+test('3D view: the same cut picks its points on the stamp, is drawn there, and Enter deletes the part', async ({ page }) => {
+  const stampId = await thinRingSet(page);
+  const v = await view2d(page);
+  await page.mouse.click(...toPx(v, -6.5, 10));
+  await page.getByTestId('design-make-lines').click();
+  const lined = await snap(page, stampId);
+  const ring = lined.pieces.find((p) => Math.abs(p.cx + 12) < 0.5 && Math.abs(p.cy - 10) < 0.5)!;
+  const r = ring.w / 2;
+  await page.getByTestId('artwork-cut-start').click();
+
+  // Screen points on the stamp whose artwork position is within 0.8 mm of the line's right-hand
+  // and top points, found with the app's own 3D pick.
+  const targets: [number, number][] = [[-12 + r, 10], [-12, 10 + r]];
+  const found = await page.evaluate(async ({ id, targets, mirror, position }) => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    await cs.kernel.whenIdle();
+    await new Promise((res) => setTimeout(res, 300));
+    const el = document.querySelector('[data-testid="viewport"]')!.getBoundingClientRect();
+    const best: ({ x: number; y: number; d: number } | null)[] = targets.map(() => null);
+    for (let y = el.top + 10; y < el.bottom - 10; y += 2) {
+      for (let x = el.left + 10; x < el.right - 10; x += 2) {
+        const h = cs.viewport.pick({ clientX: x, clientY: y }, false);
+        // Only where the 3D canvas itself is under the pointer (not a panel or bar over it).
+        if (!h || h.id !== id || document.elementFromPoint(x, y)?.tagName !== 'CANVAS') continue;
+        const ax = (mirror ? -1 : 1) * (h.point[0]! - position[0]!), ay = h.point[1]! - position[1]!;
+        targets.forEach((t, k) => {
+          const d = Math.hypot(ax - t[0], ay - t[1]);
+          if (!best[k] || d < best[k]!.d) best[k] = { x, y, d };
+        });
+      }
+    }
+    return best;
+  }, { id: stampId, targets, mirror: lined.mirror, position: lined.position });
+  // (The split view shows the stamp at a few pixels per mm, so the nearest pixel can be ~0.5 mm off.)
+  for (const f of found) expect(f && f.d, 'a screen point on the stamp near the line').toBeLessThan(0.8);
+
+  await page.mouse.click(found[0]!.x, found[0]!.y);
+  await page.mouse.click(found[1]!.x, found[1]!.y);
+  // The clicks kept the stamp selected and set both points: the 2D view and the panel show the cut,
+  // and the 3D view draws it on the stamp.
+  await expect(page.getByTestId('artwork-cut-preview')).toBeVisible();
+  await expect(page.getByTestId('design-cut')).toBeVisible();
+  for (const [k, q] of targets.entries()) {
+    const m = page.getByTestId(`artwork-cut-point-${k}`);
+    const at = [Number(await m.getAttribute('cx')), Number(await m.getAttribute('cy'))];
+    expect(Math.hypot(at[0]! - q[0]!, at[1]! - q[1]!), `point ${k} is on the line near its target`).toBeLessThan(found[k]!.d + 0.01);
+  }
+  const marks = () => page.evaluate(() => (window as unknown as { __charmStudio: { viewport: { marksDrawn: () => { lines: number; points: number } } } }).__charmStudio.viewport.marksDrawn());
+  expect(await marks()).toEqual({ lines: 1, points: 2 });
+
+  // Enter, with the 3D view used last, removes the smaller part (a quarter of the loop).
+  const removed = Number(/Removes ([\d.]+) mm/.exec((await page.getByTestId('design-cut-length').textContent()) ?? '')![1]);
+  if (removed > Math.PI * r) await page.keyboard.press('o');
+  const before = await snap(page, stampId);
+  await page.keyboard.press('Enter');
+  const after = await snap(page, stampId);
+  expect(after.error).toBeUndefined();
+  const left = after.pieces.find((p) => !before.pieces.some((b) => b.id === p.id))!;
+  expect(left).toBeDefined();
+  expect(left.min[0]).toBeCloseTo(-12 - r, 0);
+  expect(left.min[1]).toBeCloseTo(10 - r, 0);
+  expect(await marks()).toEqual({ lines: 0, points: 0 });
+  await expect(page.getByTestId('tree-Probe stamp')).toBeVisible();
+});
+
+test('object list: artwork pieces under their stamp; select, rename, lock and leave out from the list', async ({ page }) => {
+  const stampId = await openPieces(page);
+  // The stamp row opens on a piece selection and lists every piece with its height.
+  await page.getByTestId('artwork-piece-1').click();
+  await expect(page.getByTestId('tree-piece-3')).toBeVisible();
+  await expect(page.getByTestId('tree-piece-1')).toHaveAttribute('aria-selected', 'true');
+  // Clicking a row selects that piece, shared with the 2D view.
+  await page.getByTestId('tree-piece-2').click();
+  await expect(page.getByTestId('artwork-piece-2')).toHaveClass(/\bon\b/);
+  await expect(page.getByTestId('tree-piece-1')).toHaveAttribute('aria-selected', 'false');
+  // Rename: the name is stored on the piece and shown.
+  await page.getByTestId('tree-piece-2').dblclick();
+  await page.getByTestId('tree-piece-rename').fill('Bar');
+  await page.getByTestId('tree-piece-rename').press('Enter');
+  await expect(page.getByTestId('tree-piece-2')).toContainText('Bar');
+  expect((await snap(page, stampId)).pieces[2]!.name).toBe('Bar');
+  // Lock: a locked piece does not move with the arrow keys or delete; the others still do.
+  const before = (await snap(page, stampId)).pieces;
+  await page.getByTestId('tree-piece-lock-2').click();
+  await page.getByTestId('tree-piece-2').click();
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.toast').last()).toContainText('locked');
+  let now = (await snap(page, stampId)).pieces;
+  expect(now).toHaveLength(4);
+  expect(now[2]!.cx).toBeCloseTo(before[2]!.cx, 6);
+  await page.getByTestId('tree-piece-lock-2').click();
+  // Leave out: the piece stays listed and editable but is not built.
+  await page.getByTestId('tree-piece-hide-3').click();
+  await expect(page.getByTestId('tree-piece-3')).toHaveClass(/hidden-node/);
+  now = (await snap(page, stampId)).pieces;
+  expect(now).toHaveLength(4);
+  const excluded = await page.evaluate((id) => (window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes[id]!.artwork.design!.entities.map((e) => !!(e as { excluded?: boolean }).excluded), stampId);
+  expect(excluded).toEqual([false, false, false, true]);
+  expect((await snap(page, stampId)).error).toBeUndefined();
+  // Folding the stamp row hides the pieces and clears the piece selection.
+  await page.getByTestId('tree-pieces-toggle-Probe stamp').click();
+  await expect(page.getByTestId('tree-piece-0')).toHaveCount(0);
 });
 
 test('2D view: handles, keys stay in the editor, fit, zoom and pan', async ({ page }) => {

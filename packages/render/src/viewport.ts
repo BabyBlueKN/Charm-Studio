@@ -170,6 +170,8 @@ export class Viewport {
   private labels: OverlayLabel[] = [];
   private dimensionLinesObj: THREE.Object3D | null = null;
   private measureObj: THREE.Object3D | null = null;
+  private marksObj: THREE.Object3D | null = null;
+  private marksKey = '';
   private highlightObj: THREE.Object3D | null = null;
   private axisArrows: THREE.Group | null = null;
 
@@ -615,6 +617,43 @@ export class Viewport {
   }
 
   /**
+   * Edit marks drawn over the model (always on top): polylines and points in world space, for an
+   * edit in progress such as the part of an artwork line a cut will remove. Empty clears them.
+   */
+  setMarks(lines: readonly (readonly Vec3[])[], points: readonly Vec3[] = [], colour = '#d43b3b'): void {
+    const key = JSON.stringify([lines, points, colour]);
+    if (key === this.marksKey) return;
+    this.marksKey = key;
+    if (this.marksObj) {
+      this.overlays.remove(this.marksObj);
+      disposeObject(this.marksObj);
+      this.marksObj = null;
+    }
+    if (lines.length || points.length) {
+      const g = new THREE.Group();
+      g.name = 'edit-marks';
+      for (const l of lines) {
+        if (l.length < 2) continue;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(l.flat()), 3));
+        const line = new THREE.Line(geo, overlayMaterial(new THREE.LineBasicMaterial({ color: colour })));
+        line.renderOrder = 12;
+        g.add(line);
+      }
+      if (points.length) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(points.flat()), 3));
+        const dots = new THREE.Points(geo, overlayMaterial(new THREE.PointsMaterial({ color: colour, size: 9, sizeAttenuation: false })));
+        dots.renderOrder = 12;
+        g.add(dots);
+      }
+      this.marksObj = g;
+      this.overlays.add(g);
+    }
+    this.requestRender();
+  }
+
+  /**
    * Outlines of the artwork pieces selected in the 2D view, drawn over the model (world-space
    * closed loops; null or empty clears them). A view aid only.
    */
@@ -640,6 +679,16 @@ export class Viewport {
       this.overlays.add(line);
     }
     this.requestRender();
+  }
+
+  /** The edit marks now drawn (for tests): polyline and point counts. */
+  marksDrawn(): { lines: number; points: number } {
+    let lines = 0, points = 0;
+    this.marksObj?.traverse((o) => {
+      if ((o as THREE.Line).isLine) lines++;
+      if ((o as THREE.Points).isPoints) points += ((o as THREE.Points).geometry.getAttribute('position')?.count ?? 0);
+    });
+    return { lines, points };
   }
 
   // ---------------------------------------------------------------- scene sync

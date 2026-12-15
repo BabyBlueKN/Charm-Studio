@@ -6,14 +6,15 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookmarkPlus, CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Link2, RefreshCcw, Scissors, Spline, Trash2 } from 'lucide-react';
-import { COOKIE_SHAPES, cookieShape, cookieShapeBox, pathLength, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
+import { COOKIE_SHAPES, cookieShape, cookieShapeBox, pathLength, type CookieShape, type Region } from '@charm-studio/contours';
 import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
-import { addPieces, closeLines, convertToLines, cutLine, joinLines, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, commitDesign, lineSpan, makePiecesEditable, piecesRegions, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { addPieces, closeLines, convertToLines, joinLines, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, commitDesign, makePiecesEditable, piecesRegions, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
 import { docStore, toast } from '../state/app';
 import { designChecks, pictureRegions, textRegions } from '../state/artworkSources';
 import { showStamp } from '../state/artwork';
 import { useWorkspace } from '../state/workspace';
+import { applyLineCut, cancelLineCut, complete, cutSpan, flipCutSide, putCutPoint, startLineCut, type LineCut, type XY } from '../state/lineCut';
 import { deleteShape, saveShape, useShapeLibrary } from '../state/shapeLibrary';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
@@ -35,10 +36,7 @@ function pathData(e: DesignEntity): string {
 
 const ADD_SHAPES = COOKIE_SHAPES.filter((s) => ['heart', 'circle', 'star', 'square', 'oval', 'roundedSquare', 'cloud'].includes(s.id));
 
-type XY = [number, number];
-/** Cutting part of a line: the line, the points picked on it so far, and which part of a closed line goes. */
-interface Cut { id: string; pts: Partial<XY>[]; side: ClosedSide }
-const complete = (q?: Partial<XY>): q is XY => q?.[0] !== undefined && q[1] !== undefined;
+type Cut = LineCut;
 
 function DesignMap({ d, picked, onPick, cut, onPoint }: { d: CookieDesign; picked: string[]; onPick: (id: string | null, add: boolean) => void; cut?: (Cut & { span: XY[] | null }) | null; onPoint?: (at: XY) => void }) {
   // Large pieces first, so smaller pieces inside them stay clickable on top.
@@ -111,13 +109,14 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   const [saving, setSaving] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [cut, setCut] = useState<Cut | null>(null);
+  // The cut in progress is shared with the 2D and 3D views (W-09).
+  const cut = useWorkspace((s) => s.lineCut);
   const file = useRef<HTMLInputElement>(null);
   // A cut ends for good when its line leaves the selection (which the 2D view can change too), so
   // selecting the line again starts with no points.
-  const cutGone = !!cut && !picked.includes(cut.id);
+  const cutGone = !!cut && cut.stampId === n.id && !picked.includes(cut.id);
   useEffect(() => {
-    if (cutGone) setCut(null);
+    if (cutGone) cancelLineCut();
   }, [cutGone]);
   if (!d) {
     return (
@@ -171,27 +170,15 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   const oneLine = live.length === 1 ? d.entities.find((e) => e.id === live[0] && e.kind === 'stroke') : undefined;
   const openLines = live.filter((id) => d.entities.some((e) => e.id === id && e.kind === 'stroke' && !e.path.closed));
   // Cutting ends when its line is deleted or is no longer selected (the selection is shared with the 2D view).
-  const cutLive = cut && live.includes(cut.id) ? cut : null;
+  const cutLive = cut && cut.stampId === n.id && live.includes(cut.id) ? cut : null;
   const line = cutLive && d.entities.find((e) => e.id === cutLive.id);
   const path = line?.kind === 'stroke' ? line.path : null;
-  const [from, to] = cutLive?.pts ?? [];
-  const span = cutLive && complete(from) && complete(to) ? lineSpan(d, cutLive.id, from, to, cutLive.side) : null;
+  const span = cutLive ? cutSpan(d, cutLive) : null;
   const removed = span && pathLength({ points: span, closed: false });
   const total = span && path && pathLength({ points: path.points.map((q) => q.at), closed: path.closed });
 
-  // A lone coordinate stays a draft until the other axis is entered.
   const cutPoint = (at: Partial<XY>, row?: number) => {
-    if (!cutLive) return;
-    const pts = row === undefined && span ? [] : [...cutLive.pts];
-    const index = row ?? (complete(pts[0]) ? 1 : 0);
-    if (complete(at)) {
-      const near = nearestLine(d, at, [cutLive.id]);
-      if (!near) return;
-      pts[index] = near.point;
-    } else {
-      pts[index] = at;
-    }
-    setCut({ ...cutLive, pts });
+    if (cutLive) putCutPoint(d, cutLive, at, row);
   };
   return (
     <Section title={`Artwork pieces (${d.entities.length})`}>
@@ -220,21 +207,15 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
           )}
           <div className="row-buttons">
             <button type="button" className="btn" disabled={locked || !span} data-testid="design-cut-apply"
-              onClick={() => {
-                let rest: string[] = [];
-                if (report(editDesign(n, 'Delete part of a line', (x) => { rest = cutLine(x, cutLive.id, from as XY, to as XY, cutLive.side); }))) {
-                  setCut(null);
-                  setPicked(rest);
-                }
-              }}>
+              onClick={() => void applyLineCut(n, cutLive)}>
               <Scissors size={14} /> Delete part
             </button>
             {path?.closed && (
-              <button type="button" className="btn" data-testid="design-cut-side" onClick={() => setCut({ ...cutLive, side: cutLive.side === 'forward' ? 'backward' : 'forward' })}>
+              <button type="button" className="btn" data-testid="design-cut-side" onClick={() => flipCutSide(cutLive)}>
                 Other part
               </button>
             )}
-            <button type="button" className="btn" data-testid="design-cut-cancel" onClick={() => setCut(null)}>Cancel</button>
+            <button type="button" className="btn" data-testid="design-cut-cancel" onClick={cancelLineCut}>Cancel</button>
           </div>
         </div>
       ) : sel ? (
@@ -326,7 +307,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
               </button>
             )}
             {oneLine && (
-              <button type="button" className="btn" disabled={lockedSel} data-testid="design-cut-start" onClick={() => setCut({ id: oneLine.id, pts: [], side: 'forward' })}>
+              <button type="button" className="btn" disabled={lockedSel} data-testid="design-cut-start" onClick={() => startLineCut(n.id, oneLine.id)}>
                 <Scissors size={14} /> Cut part
               </button>
             )}
