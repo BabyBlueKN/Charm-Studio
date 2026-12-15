@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@charm-studio/core';
-import { isTwistLock, twistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
+import { isTwistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -17,6 +17,9 @@ import {
   defaultCutterSettings,
   defaultHandleSettings,
   defaultStampSettings,
+  mountRevision,
+  stampSettingsForMount,
+  type HandleMount,
   validateCutterSettings,
   validateHandleSettings,
   validateStampArtwork,
@@ -327,7 +330,7 @@ export const commands = {
    */
   addCookieSet(
     store: DocumentStore,
-    opts: { standard?: ManufacturingStandard; name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
+    opts: { standard?: ManufacturingStandard; name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; /** With a handle: false makes the R23.3-P1 pin handle instead of the V7 twist lock. */ lock?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
   ): { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null } {
     const artwork: StampArtwork = {
       detail: copyRegions(opts.artwork.detail),
@@ -339,8 +342,10 @@ export const commands = {
     if (err) throw new Error(err);
     const p = store.project;
     const base = opts.name.trim().slice(0, 100) || 'Cookie';
-    const revision = opts.standard ?? (opts.handle === false ? undefined : twistLock.revision);
-    const settings = defaultStampSettings(opts.mode ?? 'deboss', revision);
+    // No handle means no recess; without the lock the handle is the R23.3-P1 pin handle.
+    const mount: HandleMount = opts.handle === false ? 'none' : opts.lock === false ? 'pin' : 'lock';
+    const revision = opts.standard ?? mountRevision(mount);
+    const settings = stampSettingsForMount(opts.mode ?? 'deboss', mount, revision);
     if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
     if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
     const serr = validateStampSettings(settings);

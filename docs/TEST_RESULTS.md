@@ -1,5 +1,17 @@
 # Test results
 
+## 2026-12-15 · Cutter, handle and twist-lock toggles (lead, branch `claude/set-toggles`)
+
+- Typecheck and lint clean. Vitest 605 passed, 5 skipped (new: the three handle mounts and the cutter toggle in `stamp.test.ts`). Full Chrome suite 76 passed, 0 failed, 14 skipped (8.3 min).
+- New browser test (`cookie.spec.ts`, owner's goat): handle off shows "no recess", hides the lock toggle, and builds a stamp with the recess off and no handle; lock off builds the R23.3-P1 stamp seat and pin handle; both build without errors.
+- Not checked: browsers other than Chrome; printing (on hold).
+
+## 2026-12-15 · W-14 redesign slice 1: part card, folded sections, one studio entry (lead, branch `claude/w14-inspector`)
+
+- Typecheck and lint clean. Vitest 604 passed, 5 skipped. Full Chrome suite 74 passed, 0 failed, 14 skipped (7.7 min).
+- New checks: the part card's Edit artwork switches the 3D view to split and shows the artwork canvas (`cookie.spec.ts`); folded sections show their value and open on click (recess, cutter wall, backing shape in `cookie.spec.ts` and `text.spec.ts`). The picture page is reached through the studio's Picture tab in every test that imports a picture.
+- Manual (Chrome preview): goat set and owner's pram at 60 mm (stamp 60.00 mm, cutter clearance 0.354 mm, no errors). Not checked: browsers other than Chrome.
+
 ## 2026-12-15 · 2D view outline (lead)
 
 Reported by the cookie-cutter session (owner noticed it). Reproduced in Chrome with `goat.png` at 75 mm: zoomed in, the outer edge of the outer line showed dashes, the inner edge was smooth. After the change the computed stroke-dasharray is `none` and the zoomed outer edge is smooth. CSS only; no automated test (visual).

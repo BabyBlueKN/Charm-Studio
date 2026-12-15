@@ -6,7 +6,6 @@ import { cutterProfile } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel';
 import { docStore, useApp } from '../state/app';
-import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
@@ -83,22 +82,29 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
   );
   const info = result?.info;
   const emboss = s.mode === 'emboss';
+  // Everyday settings first; the stamp's technical settings (standard, draft, fillets, clearances,
+  // backing shape, handle recess) fold away below, each with its current value in the title.
   return (
     <>
-      <BackingSection n={n} result={result} locked={locked} />
-      <Section title="Stamp">
-        <StandardSelector key={n.id} n={n} locked={locked} />
+      <Section title="Stamp" id="stamp-main">
         <div className="segmented" role="radiogroup" aria-label="Stamp type">
-          <button type="button" role="radio" aria-checked={!emboss} className={!emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-deboss" onClick={() => void set({ mode: 'deboss' })}>Debossing</button>
-          <button type="button" role="radio" aria-checked={emboss} className={emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-emboss" onClick={() => void set({ mode: 'emboss' })}>Embossing</button>
+          <button type="button" role="radio" aria-checked={!emboss} className={!emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-deboss" title="Debossing stamp: the artwork stands up and presses into the dough" onClick={() => void set({ mode: 'deboss' })}>Raised</button>
+          <button type="button" role="radio" aria-checked={emboss} className={emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-emboss" title="Embossing stamp: the artwork is cut into the face and stands up on the cookie" onClick={() => void set({ mode: 'emboss' })}>Engraved</button>
         </div>
-        {field('Backing', 'backingMm')}
         {n.artwork.design ? <p className="hint">Each artwork piece has its own {emboss ? 'depth' : 'height'}: see Artwork pieces.</p> : field(emboss ? 'Engraving depth' : 'Raised height', 'detailMm')}
+        {field('Backing', 'backingMm')}
         {emboss && info?.delicateDepthMm !== undefined && (
           <button className="btn" disabled={locked} onClick={() => void set({ detailMm: info.delicateDepthMm })}>
             Use {fmt(info.delicateDepthMm)} mm depth for delicate strokes
           </button>
         )}
+        <label className="check">
+          <input type="checkbox" checked={s.mirror} disabled={locked} onChange={(e) => void set({ mirror: e.target.checked })} data-testid="stamp-mirror" /> Mirror so the imprint reads correctly
+        </label>
+      </Section>
+      <DesignPieces n={n} locked={locked} />
+      <Section title="Shape details" id="stamp-advanced" defaultOpen={false} hint={`${s.standard} · draft ${fmt(s.draftDeg)}°`}>
+        <StandardSelector key={n.id} n={n} locked={locked} />
         {field('Draft per side', 'draftDeg', 'deg', 0.5)}
         <label className="check">
           <input type="checkbox" checked={s.filletAuto} disabled={locked} onChange={(e) => void set({ filletAuto: e.target.checked })} /> {emboss ? 'Floor fillet' : 'Root fillet'}: automatic
@@ -107,31 +113,13 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
         {field('Backing edge clearance', 'backingClearanceMm', 'mm', 0.5)}
         {emboss && field('Wall between engravings', 'minFaceWallMm')}
         {emboss && field('Minimum remaining', 'minRemainingMm')}
-        <label className="check">
-          <input type="checkbox" checked={s.mirror} disabled={locked} onChange={(e) => void set({ mirror: e.target.checked })} data-testid="stamp-mirror" /> Mirror so the imprint reads correctly
-        </label>
-        {info && !result?.error && (
-          <p className="readout" data-testid="stamp-info">
-            Stamp {fmt(info.widthMm!)} × {fmt(info.depthMm!)} × {fmt(info.heightMm!)} mm
-            {info.minRemainingMm !== undefined && <> · {fmt(info.minRemainingMm)} mm left under the engravings</>}
-          </p>
-        )}
-        {!n.artwork.text && (
-          <button type="button" className="btn" disabled={locked} data-testid="stamp-replace-artwork" title="Put another picture on this stamp; its settings, cutter and handle stay" onClick={() => openPage('picture', n.id)}>Replace picture…</button>
-        )}
-        {n.artwork.text && (
-          <div className="text-summary-row">
-            <span className="readout">“{n.artwork.text.content.length > 40 ? n.artwork.text.content.slice(0, 40) + '…' : n.artwork.text.content}” · {n.artwork.text.fontName}, capitals {fmt(n.artwork.text.capHeightMm)} mm</span>
-            <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => openPage('text', n.id)}>Edit text…</button>
-          </div>
-        )}
         <p className="hint">
           {n.artwork.detail.length} detail region{n.artwork.detail.length === 1 ? '' : 's'}
           {n.artwork.source ? ` · from ${n.artwork.source.fileName}` : ''}. The {emboss ? 'engraving floors are' : 'raised tops are'} the artwork exactly; the draft{s.filletMm > 0 ? ' and fillet' : ''} widen{s.filletMm > 0 ? '' : 's'} it toward the {emboss ? 'stamp face' : 'backing'}.
         </p>
       </Section>
-      <DesignPieces n={n} locked={locked} />
-      <Section title="Handle recess">
+      <BackingSection n={n} result={result} locked={locked} />
+      <Section title="Handle recess" id="stamp-recess" defaultOpen={false} hint={s.recess.enabled ? (isTwistLock(s.standard) ? twistLockSpec(s.standard).name : 'on') : 'off'}>
         <label className="check">
           <input type="checkbox" checked={s.recess.enabled} disabled={locked} onChange={(e) => void setRecess({ enabled: e.target.checked })} data-testid="recess-enabled" /> Recess for the detachable handle
         </label>
@@ -202,28 +190,24 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
 }
 
 export function CutterSection({ n, result, locked }: { n: CutterNode; result: NodeResult | undefined; locked: boolean }) {
-  const project = useApp((s) => s.project);
   const s = n.settings;
   const set = (key: Exclude<keyof CutterSettings, 'standard'>) => (v: number) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { [key]: v }));
-  const stamp = n.stampId ? project.nodes[n.stampId] : undefined;
   const f = (label: string, key: Exclude<keyof CutterSettings, 'standard'>, step = 0.5) => (
     <NumberField label={label} value={s[key]} min={0} step={step} disabled={locked} testId={`cutter-${key}`} onCommit={set(key)} />
   );
   return (
-    <Section title="Cutter">
-        <StandardSelector key={n.id} n={n} locked={locked} />
-      <p className="hint">
-        Fits around{' '}
-        {stamp ? (
-          <button type="button" className="link-btn" onClick={() => A.setSelection([stamp.id])}>{stamp.name}</button>
-        ) : (
-          'a stamp that was deleted'
-        )}
-        . The inner wall is vertical; the outside tapers to the cutting edge.
-      </p>
-      <CutterSectionView s={s} />
-      {f('Clearance per side', 'clearanceMm', 0.1)}
+    <>
+    <Section title="Cutter" id="cutter-main">
       {f('Height', 'heightMm', 1)}
+      {f('Clearance per side', 'clearanceMm', 0.1)}
+      {result?.info?.clearanceMm !== undefined && (
+        <p className="readout" data-testid="cutter-clearance-measured">Measured clearance to the stamp: {fmt(result.info.clearanceMm, 3)} mm</p>
+      )}
+    </Section>
+    <Section title="Wall and lip" id="cutter-advanced" defaultOpen={false} hint={`${s.standard} · edge ${fmt(s.cuttingEdgeMm)} mm`}>
+      <StandardSelector key={n.id} n={n} locked={locked} />
+      <p className="hint">The inner wall is vertical; the outside tapers to the cutting edge.</p>
+      <CutterSectionView s={s} />
       <div className="xyz">
         {f('Wall at base', 'baseWallMm', 0.1)}
         {f('Cutting edge', 'cuttingEdgeMm', 0.1)}
@@ -236,10 +220,8 @@ export function CutterSection({ n, result, locked }: { n: CutterNode; result: No
         {f('Lip flange', 'lipFlangeMm', 0.1)}
         {s.standard === 'legacy' && f('Lip fillet', 'lipFilletMm', 0.1)}
       </div>
-      {result?.info?.clearanceMm !== undefined && (
-        <p className="readout" data-testid="cutter-clearance-measured">Measured clearance to the stamp: {fmt(result.info.clearanceMm, 3)} mm</p>
-      )}
     </Section>
+    </>
   );
 }
 
@@ -370,7 +352,7 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
   const up = (v: number) => Math.ceil(v * 10) / 10;
   const shapes = (Object.keys(BACKING_SHAPE_NAMES) as BackingSettings['shape'][]).filter((k) => k !== 'custom' || profiles.length > 0 || b.shape === 'custom');
   return (
-    <Section title="Backing shape">
+    <Section title="Backing shape" id="stamp-backing" defaultOpen={false} hint={BACKING_SHAPE_NAMES[b.shape]}>
       <label className="field">
         <span className="field-label">Shape</span>
         <select

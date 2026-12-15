@@ -5,9 +5,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { contourDefaults, stampDefaults, studioDefaults, twistLock } from '@charm-studio/defaults';
+import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
-import { commands, defaultStampSettings } from '@charm-studio/document';
+import { commands, stampSettingsForMount } from '@charm-studio/document';
 import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
@@ -16,6 +16,8 @@ import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
 import { RedrawPhoto } from './RedrawPhoto';
+import { StudioTabs } from './StudioTabs';
+import { SetParts } from './SetParts';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
 
 type PreviewView = 'before' | 'after' | 'both';
@@ -46,6 +48,8 @@ interface Settings {
   create: Create;
   withCutter: boolean;
   withHandle: boolean;
+  /** With a handle: the V7 twist lock (true) or the R23.3-P1 pin handle. */
+  withLock: boolean;
 }
 
 function initialSettings(): Settings {
@@ -72,6 +76,7 @@ function initialSettings(): Settings {
     create: 'deboss',
     withCutter: true,
     withHandle: true,
+    withLock: true,
   };
 }
 
@@ -415,7 +420,7 @@ function ImportArtworkBody() {
         }
         if (s.create === 'outline') return { result: await trace(s.longestMm), size: null };
         // A replaced stamp is measured with its own settings, so the size shown is the size it will have.
-        const settings = targetSettings ?? defaultStampSettings(s.create, s.withHandle ? twistLock.revision : undefined);
+        const settings = targetSettings ?? stampSettingsForMount(s.create, !s.withHandle ? 'none' : s.withLock ? 'lock' : 'pin');
         const trial = async (mm: number) => {
           const r = await trace(mm);
           if (!active || !r) return null;
@@ -503,7 +508,7 @@ function ImportArtworkBody() {
         return;
       }
       if (s.create !== 'outline') {
-        const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, handle: s.withHandle, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
+        const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, handle: s.withHandle, lock: s.withLock, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
         A.setSelection([ids.stampId]);
         await kernel.whenIdle();
@@ -565,9 +570,10 @@ function ImportArtworkBody() {
         }}
       >
         <div className="modal-head">
-          <h2 id="import-title">{replacing && !target ? 'Replace artwork' : target ? `Replace artwork · ${target.name}` : 'Import artwork'}</h2>
+          <h2 id="import-title">{replacing && !target ? 'Replace artwork' : target ? `Replace artwork · ${target.name}` : 'Cookie Cutter Studio'}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
+        {!replacing && <StudioTabs active="picture" />}
 
         <div className="import-file">
           <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose PNG, JPEG or SVG…</button>
@@ -737,8 +743,7 @@ function ImportArtworkBody() {
                 )}
                 {s.create !== 'outline' && (
                   <>
-                    <label className="check"><input type="checkbox" checked={s.withCutter} onChange={(e) => set('withCutter', e.target.checked)} data-testid="import-with-cutter" /> Include cutter</label>
-                    <label className="check"><input type="checkbox" checked={s.withHandle} onChange={(e) => set('withHandle', e.target.checked)} data-testid="import-with-handle" /> Include handle · {twistLock.revision} {twistLock.name} (geometry only, print on hold)</label>
+                    <SetParts prefix="import" value={{ cutter: s.withCutter, handle: s.withHandle, lock: s.withLock }} onChange={(v) => { set('withCutter', v.cutter); set('withHandle', v.handle); set('withLock', v.lock); }} />
                   </>
                 )}
               </fieldset>

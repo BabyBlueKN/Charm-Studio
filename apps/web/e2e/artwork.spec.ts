@@ -486,7 +486,8 @@ test('text and pictures: typed text and a dropped picture become pieces where th
 
 test('jumpsuit in the 2D view: box-select and delete the bear face, drop a cow face there, size it, fill a button', async ({ page }) => {
   test.setTimeout(15 * 60_000);
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit.jpg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   await expect(page.getByTestId('import-add')).toBeEnabled();

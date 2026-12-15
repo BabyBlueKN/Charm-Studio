@@ -72,7 +72,8 @@ for (const text of ['Mia', 'Happy Birthday Emma'] as const) {
 test('a library shape and a text stamp added next to an existing jumpsuit set still show within 10 s', async ({ page }) => {
   test.setTimeout(5 * 60_000);
   const { fileURLToPath } = await import('node:url');
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/jumpsuit.jpg', import.meta.url)));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   let n = await roots(page);

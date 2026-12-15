@@ -140,7 +140,8 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
 
   // Import at the standard 65 mm stamp footprint and build the set.
   let t0 = Date.now();
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit.jpg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   await expect(page.getByTestId('import-add')).toBeEnabled();
