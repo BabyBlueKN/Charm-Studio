@@ -14,7 +14,7 @@ export interface PresetData {
   machine: Record<string, Record<string, unknown>>;
   process: Record<string, Record<string, unknown>>;
   filament: Record<string, Record<string, unknown>>;
-  /** Generic PLA/PETG presets, the base for custom filaments. */
+  /** Bambu Studio's general presets per material, the base for custom filaments. */
   genericFilaments: string[];
 }
 
@@ -56,9 +56,13 @@ export function resolvePreset(data: PresetData, kind: PresetKind, name: string):
   return out;
 }
 
-/** The generic preset a custom filament of this type is based on, for a machine preset. */
+/**
+ * Bambu Studio's general preset for a material on a printer preset, or null when it has none. The
+ * material must match exactly: ABS, ASA or TPU never get PLA settings, and a filled material never
+ * gets the plain one.
+ */
 export function genericFilamentFor(data: PresetData, type: string, machinePreset: string): string | null {
-  const want = type.toUpperCase().startsWith('PETG') ? 'Generic PETG' : 'Generic PLA';
-  const fits = data.genericFilaments.filter((n) => n.startsWith(`${want} @`) && ((resolvePreset(data, 'filament', n).compatible_printers as string[] | undefined) ?? []).includes(machinePreset));
+  const want = `Generic ${type.trim()}`.toUpperCase();
+  const fits = data.genericFilaments.filter((n) => n.replace(/ @.*$/, '').toUpperCase() === want && ((resolvePreset(data, 'filament', n).compatible_printers as string[] | undefined) ?? []).includes(machinePreset));
   return fits.sort((a, b) => a.length - b.length)[0] ?? null;
 }

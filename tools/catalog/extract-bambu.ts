@@ -281,7 +281,7 @@ const catalog: BambuCatalog = {
 // them (each inherits from its parent), which is far smaller than resolved copies.
 const genericFilaments = filaments.names.filter((n) => {
   const own = filaments.raw.get(n)!;
-  if (own.instantiation !== 'true' || !/^Generic (PLA|PETG)( HF)? @/.test(n)) return false;
+  if (own.instantiation !== 'true' || !/^Generic (PLA|PETG|PETG HF|PLA-CF|PETG-CF|TPU|ABS|ASA)( @|$)/.test(n)) return false;
   return ((filaments.resolve(n).compatible_printers as string[] | undefined) ?? []).some((m) => machineNames.has(m));
 });
 function closure(r: ReturnType<typeof resolver>, names: Iterable<string>): Record<string, Raw> {
