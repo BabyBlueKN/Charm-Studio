@@ -12,7 +12,7 @@ function design(): CookieDesign {
     { heightMm: 3, draftDeg: 5, crownMm: 0.5, silhouette: [{ outer: [[-2, -2], [28, -2], [28, 11], [-2, 11]], holes: [] }] },
   );
 }
-const op = (o: Record<string, unknown>) => ({ pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, ...o });
+const op = (o: Record<string, unknown>) => ({ pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, ...o });
 function store() {
   const s = new DocumentStore(createProject());
   const d = design();
@@ -57,6 +57,28 @@ describe('assistant design commands', () => {
     const heart = piecesBounds(out, [out.entities[4]!.id])!;
     expect(heart.max[0] - heart.min[0]).toBeCloseTo(6, 6);
     expect(d.entities).toHaveLength(3); // input not mutated
+  });
+
+  it('mirrors pieces and cuts part of a line the model located from its path', () => {
+    const d = design();
+    d.entities.push({ id: 'bar', kind: 'stroke', treatmentId: d.treatments[0]!.id, widthMm: 0.8, cap: 'round', name: 'Seam',
+      path: { id: 'bp', closed: false, points: [[0, -6], [10, -6], [20, -6], [30, -6]].map(([x, y], k) => ({ id: `bq${k}`, at: [x!, y!] as [number, number] })) } });
+    const c = designContext({ nodes: { s: { kind: 'stamp', name: 'S', settings: { mode: 'deboss', standard: 'R23.5', detailMm: 3 }, artwork: { design: d } } } } as never, 's');
+    expect(c.pieces[3]).toMatchObject({ kind: 'line', name: 'Seam', closed: false, path: [[0, -6], [10, -6], [20, -6], [30, -6]] });
+    const ops = parseDesignOps(d, { operations: [
+      op({ op: 'cut_line', pieces: ['p4'], x1Mm: 12, y1Mm: -5.8, x2Mm: 18, y2Mm: -6.1 }),
+      op({ op: 'mirror', pieces: ['p2', 'p3'], axis: 'vertical' }),
+    ] });
+    const { design: out, lines } = applyDesignOps(d, ops, 2);
+    expect(lines[0]).toBe('Cut p4 between 12, -5.8 and 18, -6.1 (2 parts left)');
+    const parts = out.entities.filter((e) => e.kind === 'stroke');
+    expect(parts).toHaveLength(2);
+    expect(parts.map((e) => piecesBounds(out, [e.id])!.max[0] - 0.4)).toEqual([expect.closeTo(12, 6), expect.closeTo(30, 6)]);
+    const [, a, b] = d.entities.map((e) => e.id);
+    expect(piecesBounds(out, [a!, b!])).toEqual(piecesBounds(d, [a!, b!])); // a symmetric pair mirrors onto itself
+    expect(piecesBounds(out, [a!])).toEqual(piecesBounds(d, [b!])); // but the pieces swap places
+    expect(() => parseDesignOps(d, { operations: [op({ op: 'cut_line', pieces: ['p1'], x1Mm: 0, y1Mm: 0, x2Mm: 1, y2Mm: 1 })] })).toThrow('not a line piece');
+    expect(() => parseDesignOps(d, { operations: [op({ op: 'mirror', pieces: ['p1'] })] })).toThrow('mirror needs axis');
   });
 
   it('rejects malformed proposals before touching the design', () => {

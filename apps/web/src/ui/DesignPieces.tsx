@@ -5,11 +5,11 @@
  * can be added; the whole design can be resized. Every change is one undo step through state/design.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CircleDot, Copy, Eye, EyeOff, Scissors, Spline, Trash2 } from 'lucide-react';
+import { CircleDot, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Scissors, Spline, Trash2 } from 'lucide-react';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
 import { studioDefaults, textDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
-import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, lineSpan, makePiecesEditable, nearestLine, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, lineSpan, makePiecesEditable, mirrorPieces, nearestLine, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
 import { toast } from '../state/app';
 import { pictureRegions, textRegions } from '../state/artworkSources';
 import { showStamp } from '../state/artwork';
@@ -210,6 +210,14 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
                 if (report(editDesign(n, 'Duplicate pieces', (x) => { made = duplicatePieces(x, live, studioDefaults.addOffsetMm, 0); }))) setPicked(made);
               }}>
               <Copy size={14} /> Duplicate
+            </button>
+            <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-mirror-h" title="Mirror left to right" aria-label="Mirror left to right"
+              onClick={() => report(editDesign(n, 'Mirror pieces', (x) => void mirrorPieces(x, live, 'horizontal')))}>
+              <FlipHorizontal2 size={14} />
+            </button>
+            <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-mirror-v" title="Mirror top to bottom" aria-label="Mirror top to bottom"
+              onClick={() => report(editDesign(n, 'Mirror pieces', (x) => void mirrorPieces(x, live, 'vertical')))}>
+              <FlipVertical2 size={14} />
             </button>
             {anyShapes && (
               <button type="button" className="btn" disabled={lockedSel || busy} data-testid="design-make-lines" title="Turn drawn lines into editable lines (centre line and width); wider parts stay shapes"

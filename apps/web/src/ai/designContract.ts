@@ -3,7 +3,7 @@
  * packages), so the preview server and the MCP adapter can load it in Node.
  */
 export const designToolName = 'edit_design';
-export const DESIGN_OPS = ['delete', 'set_height', 'move', 'place', 'duplicate', 'make_solid', 'resize_design', 'add_shape'] as const;
+export const DESIGN_OPS = ['delete', 'set_height', 'move', 'place', 'duplicate', 'mirror', 'make_solid', 'cut_line', 'resize_design', 'add_shape'] as const;
 export type DesignOpName = (typeof DESIGN_OPS)[number];
 /** Same ids as COOKIE_SHAPES in @charm-studio/contours (a unit test keeps them equal). */
 export const DESIGN_SHAPES = ['circle', 'flutedCircle', 'square', 'roundedSquare', 'heart', 'star', 'egg', 'oval', 'hexagon', 'plaque', 'cloud', 'gingerbread'] as const;
@@ -22,6 +22,12 @@ export interface DesignOp {
   raisedMm: number | null;
   longestMm: number | null;
   shape: (typeof DESIGN_SHAPES)[number] | null;
+  axis: 'horizontal' | 'vertical' | null;
+  x1Mm: number | null;
+  y1Mm: number | null;
+  x2Mm: number | null;
+  y2Mm: number | null;
+  side: 'forward' | 'backward' | null;
 }
 
 export const designInstructions = [
@@ -30,7 +36,7 @@ export const designInstructions = [
   'Propose one edit_design call whose operations do exactly what was asked and nothing else: never change pieces the request does not concern. When the request says "this", "these" or "selected", use the selected pieces.',
   'Apply the standard: raised parts at least minFeatureWidthMm wide, gaps at least minGapMm, heights as given. Prefer standard defaults over asking. If a request conflicts with the standard, propose the closest compliant edit and say so in your reply.',
   'Identify pieces from their size, position, holes and neighbours (a ring with one hole is a hollow shape; pieces inside another piece\'s bounds belong to it). If the request is truly ambiguous, ask instead of guessing. Never claim the edit was applied.',
-  'Operations: delete(pieces); set_height(pieces, raisedMm); move(pieces, dxMm, dyMm); place(pieces, centerXMm/centerYMm/widthMm/heightMm/rotateDeg of the group\'s bounds, others null; widthMm or heightMm scales uniformly); duplicate(pieces, dxMm, dyMm offset of the copy); make_solid(pieces) fills their holes; resize_design(longestMm) scales the whole design; add_shape(shape, centerXMm, centerYMm, widthMm, raisedMm or null for the default). Unused fields are null, pieces [] when not used.',
+  'Operations: delete(pieces); set_height(pieces, raisedMm); move(pieces, dxMm, dyMm); place(pieces, centerXMm/centerYMm/widthMm/heightMm/rotateDeg of the group\'s bounds, others null; widthMm or heightMm scales uniformly); duplicate(pieces, dxMm, dyMm offset of the copy); make_solid(pieces) fills their holes; resize_design(longestMm) scales the whole design; add_shape(shape, centerXMm, centerYMm, widthMm, raisedMm or null for the default); mirror(pieces, axis: horizontal flips left-right, vertical flips top-bottom, about the group\'s centre); cut_line(one line piece, x1Mm/y1Mm and x2Mm/y2Mm: two points on or near its path; the part of the line between them is removed and the rest kept; on a closed line side forward or backward picks which part goes, else null). Line pieces list their centre-line path. Unused fields are null, pieces [] when not used.',
 ].join(' ');
 
 export function designSchema() {
@@ -42,12 +48,15 @@ export function designSchema() {
         type: 'array', minItems: 1, maxItems: DESIGN_MAX_OPS,
         items: {
           type: 'object', additionalProperties: false,
-          required: ['op', 'pieces', 'dxMm', 'dyMm', 'centerXMm', 'centerYMm', 'widthMm', 'heightMm', 'rotateDeg', 'raisedMm', 'longestMm', 'shape'],
+          required: ['op', 'pieces', 'dxMm', 'dyMm', 'centerXMm', 'centerYMm', 'widthMm', 'heightMm', 'rotateDeg', 'raisedMm', 'longestMm', 'shape', 'axis', 'x1Mm', 'y1Mm', 'x2Mm', 'y2Mm', 'side'],
           properties: {
             op: { type: 'string', enum: [...DESIGN_OPS] },
             pieces: { type: 'array', items: { type: 'string' } },
             dxMm: num, dyMm: num, centerXMm: num, centerYMm: num, widthMm: num, heightMm: num, rotateDeg: num, raisedMm: num, longestMm: num,
             shape: { type: ['string', 'null'], enum: [...DESIGN_SHAPES, null] },
+            axis: { type: ['string', 'null'], enum: ['horizontal', 'vertical', null] },
+            x1Mm: num, y1Mm: num, x2Mm: num, y2Mm: num,
+            side: { type: ['string', 'null'], enum: ['forward', 'backward', null] },
           },
         },
       },

@@ -106,6 +106,33 @@ export function placePieces(d: CookieDesign, ids: readonly string[], p: Placemen
   return true;
 }
 
+/** Reverse a contour's direction, keeping each edge's own id and treatment. */
+function reverseContour(c: DesignContour): void {
+  const s = c.segments, n = s.length;
+  // Edge i runs from s[i].start to s[i + 1].start; reversed, it runs the other way.
+  c.segments = s.map((_, k) => {
+    const i = n - 1 - k;
+    return { ...s[i]!, start: s[(i + 1) % n]!.start };
+  });
+}
+
+/**
+ * Mirror the chosen pieces in place about their group's centre: 'horizontal' flips left and right,
+ * 'vertical' flips top and bottom. Outlines keep their winding direction. Returns false when nothing is chosen.
+ */
+export function mirrorPieces(d: CookieDesign, ids: readonly string[], axis: 'horizontal' | 'vertical'): boolean {
+  const b = piecesBounds(d, ids);
+  if (!b) return false;
+  const cx = b.min[0] + b.max[0], cy = b.min[1] + b.max[1];
+  for (const e of d.entities) {
+    if (!ids.includes(e.id)) continue;
+    mapPoints(e, ([x, y]) => (axis === 'horizontal' ? [cx - x, y] : [x, cy - y]));
+    if (e.kind === 'stroke') e.path.points.reverse();
+    else for (const c of [e.outer, ...e.holes]) reverseContour(c);
+  }
+  return true;
+}
+
 /** Scale the whole design (pieces, strokes and cookie outline) so its longest side is `longestMm`. */
 export function resizeDesign(d: CookieDesign, longestMm: number): void {
   const b = designBounds(d);

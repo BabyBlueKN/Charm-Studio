@@ -4,7 +4,8 @@
 
 - Typecheck and lint clean. Vitest 588 passed (7 new in `src/ai/designCommands.test.ts`: piece context, every operation, malformed proposals, draft/commit/undo/stale, schema, shape-list sync, both providers through the server).
 - `node tools/test-charm-mcp.mjs`: passes, now including a design ticket, a refused dimension edit and an `edit_design` delivery.
-- Chrome preview `e2e/assistant.spec.ts` 3 of 3, including the new design test (cow face, a canned model answer: raise the selected piece and add a heart; the draft lists both, Apply adds one piece and sets 1.5 mm, Undo and Redo restore). The model itself is mocked; no live provider call was made.
+- Mirror and cut_line: 2 more unit tests (mirror in place keeps area and other pieces, twice restores; cut by points near a listed path leaves the two outer parts).
+- Chrome preview `e2e/assistant.spec.ts` 3 of 3, including the new design test (plus a manual mirror step); Chrome `cookie.spec.ts` and `artwork.spec.ts` 13 of 13 (cow face, a canned model answer: raise the selected piece and add a heart; the draft lists both, Apply adds one piece and sets 1.5 mm, Undo and Redo restore). The model itself is mocked; no live provider call was made.
 
 ## 2026-12-15 · Faster piece edits (lead, branch `claude/edit-speed`)
 

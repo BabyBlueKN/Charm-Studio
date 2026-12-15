@@ -10,7 +10,7 @@ import { cookieShape, cookieShapeBox, designArtwork, COOKIE_SHAPES, type CookieS
 import { contourDefaults, studioDefaults } from '@charm-studio/defaults';
 import { DESIGN_MAX_OPS, DESIGN_OPS as OPS, DESIGN_SHAPES, type DesignOp, type DesignOpName } from './designContract';
 import { commands, DocumentStore, type CookieDesign, type Project, type StampNode } from '@charm-studio/document';
-import { addPieces, deletePieces, designBounds, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
+import { addPieces, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
 
 const MAX_OPS = DESIGN_MAX_OPS;
 const SHAPES = DESIGN_SHAPES as readonly CookieShape[];
@@ -36,6 +36,7 @@ export function designContext(p: Project, stampId: string, selected: readonly st
       ...(e.locked ? { locked: true } : {}),
       ...(e.excluded ? { hidden: true } : {}),
       ...(e.name ? { name: e.name } : {}),
+      ...(e.kind === 'stroke' ? { widthMm: r2(e.widthMm), closed: e.path.closed, path: samplePath(e.path.points.map((q) => q.at)) } : {}),
     };
   });
   const b = designBounds(d);
@@ -47,6 +48,15 @@ export function designContext(p: Project, stampId: string, selected: readonly st
     standard: { name: n.settings.standard, minFeatureWidthMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm, defaultRaisedMm: n.settings.detailMm, newShapeMm: studioDefaults.addPieceShapeMm },
     pieces,
   };
+}
+
+/** A line's centre line as at most 32 points (evenly picked), rounded to 0.01 mm. */
+function samplePath(pts: readonly (readonly [number, number])[]): [number, number][] {
+  const n = pts.length, keep = Math.min(n, 32);
+  return Array.from({ length: keep }, (_, k) => {
+    const p = pts[keep === 1 ? 0 : Math.round((k * (n - 1)) / (keep - 1))]!;
+    return [r2(p[0]), r2(p[1])];
+  });
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -76,6 +86,9 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
       op: o.op as DesignOpName, pieces: pieces as string[], ids,
       dxMm: num('dxMm'), dyMm: num('dyMm'), centerXMm: num('centerXMm'), centerYMm: num('centerYMm'), widthMm: num('widthMm'), heightMm: num('heightMm'),
       rotateDeg: num('rotateDeg'), raisedMm: num('raisedMm'), longestMm: num('longestMm'),
+      x1Mm: num('x1Mm'), y1Mm: num('y1Mm'), x2Mm: num('x2Mm'), y2Mm: num('y2Mm'),
+      axis: o.axis === 'horizontal' || o.axis === 'vertical' ? o.axis : o.axis === null || o.axis === undefined ? null : (() => { throw new Error('axis must be horizontal or vertical'); })(),
+      side: o.side === 'forward' || o.side === 'backward' ? o.side : o.side === null || o.side === undefined ? null : (() => { throw new Error('side must be forward or backward'); })(),
       shape: o.shape === null || o.shape === undefined ? null : SHAPES.includes(o.shape as CookieShape) ? (o.shape as CookieShape) : (() => { throw new Error(`Unknown shape ${String(o.shape)}`); })(),
     };
     const needsPieces = !['resize_design', 'add_shape'].includes(op.op);
@@ -84,6 +97,12 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
     if ((op.op === 'move' || op.op === 'duplicate') && op.dxMm === null && op.dyMm === null) throw new Error(`${op.op} needs dxMm or dyMm`);
     if (op.op === 'resize_design' && !(op.longestMm! > 0)) throw new Error('resize_design needs longestMm above 0');
     if (op.op === 'add_shape' && (!op.shape || op.centerXMm === null || op.centerYMm === null || !(op.widthMm! > 0))) throw new Error('add_shape needs shape, centre and widthMm');
+    if (op.op === 'mirror' && !op.axis) throw new Error('mirror needs axis');
+    if (op.op === 'cut_line') {
+      if (ids.length !== 1) throw new Error('cut_line needs exactly one line piece');
+      if (d.entities.find((e) => e.id === ids[0])!.kind !== 'stroke') throw new Error(`cut_line: ${op.pieces[0]} is not a line piece`);
+      if (op.x1Mm === null || op.y1Mm === null || op.x2Mm === null || op.y2Mm === null) throw new Error('cut_line needs two points');
+    }
     if (op.widthMm !== null && !(op.widthMm > 0)) throw new Error('widthMm must be above 0');
     if (op.heightMm !== null && !(op.heightMm > 0)) throw new Error('heightMm must be above 0');
     return op;
@@ -127,6 +146,15 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
         duplicatePieces(d, live, o.dxMm ?? 0, o.dyMm ?? 0);
         lines.push(`Duplicate ${refs(o)}, offset ${f(o.dxMm ?? 0)}, ${f(o.dyMm ?? 0)} mm`);
         break;
+      case 'mirror':
+        mirrorPieces(d, live, o.axis!);
+        lines.push(`Mirror ${refs(o)} ${o.axis === 'horizontal' ? 'left to right' : 'top to bottom'}`);
+        break;
+      case 'cut_line': {
+        const rest = cutLine(d, live[0]!, [o.x1Mm!, o.y1Mm!], [o.x2Mm!, o.y2Mm!], o.side ?? 'forward');
+        lines.push(`Cut ${refs(o)} between ${f(o.x1Mm!)}, ${f(o.y1Mm!)} and ${f(o.x2Mm!)}, ${f(o.y2Mm!)} (${rest.length} part${rest.length === 1 ? '' : 's'} left)`);
+        break;
+      }
       case 'make_solid': {
         const n = fillPieceHoles(d, live);
         if (!n) throw new Error(`make_solid: ${refs(o)} have no holes`);

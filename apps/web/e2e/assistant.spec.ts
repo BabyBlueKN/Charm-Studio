@@ -91,7 +91,7 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
     const body = route.request().postDataJSON();
     expect(body.kind).toBe('design');
     seen = JSON.parse(body.summary);
-    const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null };
+    const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null };
     const chosen = seen!.pieces.filter((p) => p.selected).map((p) => p.ref);
     // A canned model answer: raise the selected piece, add a heart beside the design.
     await route.fulfill({ json: { usage: { input: 900, output: 120 }, remaining: 4, args: { operations: [
@@ -129,5 +129,11 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await expect(list).toHaveCount(count);
   await expect(page.getByTestId('design-height-0')).not.toHaveValue('1.5');
   await page.getByTestId('redo').click();
+  await expect(list).toHaveCount(count + 1);
+  // Manual mirror on the same selection: in place, one undo step.
+  const x = await page.getByTestId('design-sel-x').inputValue();
+  await page.getByTestId('design-mirror-h').click();
+  await expect(page.getByText('Applied. Use Undo')).toBeHidden();
+  await expect(page.getByTestId('design-sel-x')).toHaveValue(x);
   await expect(list).toHaveCount(count + 1);
 });

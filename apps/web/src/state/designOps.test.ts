@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cookieShape } from '@charm-studio/contours';
 import { designFromOutlines, validateDesign, type CookieDesign } from '@charm-studio/document';
-import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, nearestLine, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
+import { designArtwork, totalArea } from '@charm-studio/contours';
+import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
 
 const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 /** Two pieces: a 10 mm ring at the origin and a 2 mm square at (20, 0); the outline is 30 × 10 mm. */
@@ -119,6 +120,26 @@ describe('design piece operations', () => {
     expect(xs.some((x) => Math.abs(x[0]! - 5) < 0.01)).toBe(true);
     expect(geom(d, other)).toBe(keep);
     expect(validateDesign(d)).toEqual([]);
+  });
+
+  it('mirrors the selection in place, keeping outline direction, area and other pieces', () => {
+    const d = design();
+    const [a, b] = ids(d) as [string, string];
+    // Make the ring lopsided so a mirror is visible: move its hole to the right.
+    const ring = d.entities[0]!;
+    if (ring.kind === 'stroke') throw new Error('expected a shape');
+    for (const s of ring.holes[0]!.segments) s.start = [s.start[0] + 2, s.start[1]];
+    const other = geom(d, b), area = totalArea(designArtwork(d).detail), box = piecesBounds(d, [a]);
+    expect(mirrorPieces(d, [a], 'horizontal')).toBe(true);
+    expect(piecesBounds(d, [a])).toEqual(box); // in place
+    const xs = ring.holes[0]!.segments.map((s) => s.start[0]);
+    expect(Math.min(...xs)).toBeCloseTo(1, 9); // hole now left of centre (was 5..9, mirrored about 5)
+    expect(geom(d, b)).toBe(other);
+    expect(totalArea(designArtwork(d).detail)).toBeCloseTo(area, 6);
+    expect(validateDesign(d)).toEqual([]);
+    mirrorPieces(d, [a], 'horizontal');
+    expect(Math.min(...ring.holes[0]!.segments.map((s) => s.start[0]))).toBeCloseTo(5, 9); // twice = back
+    expect(mirrorPieces(d, [], 'vertical')).toBe(false);
   });
 
   it('cuts either side of a closed line', () => {
