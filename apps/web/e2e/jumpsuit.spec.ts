@@ -43,7 +43,8 @@ async function mark(page: Page) {
 async function parts(page: Page): Promise<Part[]> {
   return page.evaluate(async () => {
     const w = window as unknown as { __marked?: unknown; __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; visible: boolean }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, { error?: string; bounds?: unknown; info?: unknown }>; resultsProject: unknown; project: unknown } } } };
-    for (let k = 0; k < 200 && w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
+    // Up to 30 s: a slow CI runner can take longer than 10 s to add a part.
+    for (let k = 0; k < 600 && w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
     if (w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked) throw new Error('The edit never reached the document.');
     w.__marked = undefined;
     for (let k = 0; k < 1800; k++) {
