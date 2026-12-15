@@ -122,6 +122,10 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-20a | P0 | Tabs at the top: Cookie Cutter, Sketch, 3D Editor; coloured, labelled tool groups in the 3D Editor (owner, 2026-12-15) | Shared state built; with W-16a |
 | W-20b | P0 | One Settings window with search, plain words and a choice of tool groups (owner, 2026-12-15) | Shared state built; with W-16d |
 | W-21 | P0 | View cube (owner, 2026-12-15): turns with the view; click a side, edge or corner; drag; home. Adapted from Layerling, credited in THIRD_PARTY_LICENSES | Built; perspective/flat switch and corner setting open |
+| W-23 | P0 | Choose the filament you will print with as the part's colour, in all tabs (owner, 2026-12-15) | Planned; slot colours already show in 3D; design in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-24 | P1 | Automatic position and supports: no support, least support, strongest (owner, 2026-12-15) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-25 | P1 | Split a part by hand, to fit the printer or with AI, with joints to put it back together (owner, 2026-12-15; ends the hold on split from 2026-12-14) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-26 | P1 | Import STL and 3MF models, so a ready-made model can be split | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 
