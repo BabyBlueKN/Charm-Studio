@@ -105,6 +105,7 @@ test('dragging a rectangle corner moves it with its constraints kept (solved in 
   await expect(page.getByTestId('sk-status')).toContainText('1 closed shape');
   await expect(page.getByTestId('sk-status')).toContainText('2 degrees of freedom left');
   await page.getByTestId('sketch-save').click();
+  await expect(page.getByTestId('sketch-error')).toHaveCount(0);
   await expect(page.getByTestId('sketch-dialog')).toBeHidden();
   const [r] = await results(page);
   const b = r!.bounds!;
