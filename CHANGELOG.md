@@ -5,6 +5,12 @@
 - The flare clamp skips neighbouring segments whose bounding box is already far enough away, and stops at the first one that is too close. The answer is the same, so the stamp is still bit-identical to the original code.
 - The display mesh reuses the triangles of faces whose points have not changed, keyed by their exact coordinates.
 - Jumpsuit, Chrome, from edit to rebuilt set: moving a piece 0.5 mm takes 1.35 s (was 1.6 s); a piece-height edit 0.62-0.70 s. Fresh stamp build in Node: 0.6 s.
+## 2026-12-14 — Workspace W-13, slice 2: export and printer settings as pages; flow bar can be hidden
+
+- The export and the printer, filaments, plates and optimise settings open as pages like the start, picture and text pages: nothing dimmed, one page at a time, the workspace behind them inert. All five go through `openPage` (`state/pages.ts`). The flow bar marks Export while either is open.
+- The flow bar can be hidden and shown from the top bar ("cookie cutter steps"); the choice is remembered with the other layout preferences.
+- A Check issue leads to where it is put right: an artwork issue opens the stamp in the 2D editor, any other issue selects the part and frames it in 3D.
+- Not done: a separate Check page with automatic fixes (the kernel reports issues but offers no fix actions for a built set); replacing a set's starting artwork in place (slice 3).
 
 ## 2026-12-15 — Faster piece edits: per-piece draft cache, incremental repair, cutter kept
 

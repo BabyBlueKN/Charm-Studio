@@ -4,6 +4,14 @@
 
 - Typecheck and lint clean. Vitest 580 passed. `ACCURACY=1 MEMORY=1` 11 of 11. The jumpsuit stamp after the five draft-cache edits has the same digest and volume as the original code.
 - Chrome `cookie-edit.perf.spec.ts` (total / worker, ms): piece height 702 / 337, 618 / 332, 638 / 304; move 0.5 mm 1352 / 1091. Node, move evaluate: 1.0 s (was 1.2 s); display mesh 133 ms (was 251 ms).
+## 2026-12-14 · Workspace W-13, slice 2: export and printer pages, flow bar toggle (lead)
+
+Branch `claude/w13-slice2` on main `54e965b`, Windows, Google Chrome, dev server on its own port. One pass on the final code.
+
+- Typecheck, lint (0 errors) and build passed. Vitest 580 passed, 3 skipped.
+- Full Chrome suite: 67 passed, 6 skipped (assistant ×2 and `PERF=1` benchmarks), 0 failed, 6.6 min. Production-preview suite: 3 of 3.
+- `flow.spec.ts` now 5 tests. New: printer settings and the export open as pages (full width, under the flow bar, no blur, `aria-modal="false"`); going from printer settings to Export to the start page leaves exactly one page each time; hiding the flow bar gives its row back to the workspace (top edge moves up by more than 20 px), a page then starts within 1 px of the top bar, and the bar stays hidden after a reload until shown again.
+- **Not verified:** a Check issue leading to the 2D editor or framing a part (no failing set in the browser tests); other browsers; no independent review of this slice.
 
 ## 2026-12-15 · Faster piece edits (lead, branch `claude/edit-speed`)
 
