@@ -93,6 +93,19 @@ One document, one history, one selection, one coordinate mapping. Nothing is cop
 
 ## 5. Roadmap
 
+### First: cookie cutters in real use (owner, 2026-12-15)
+
+The owner's top priority is the UI and the cookie cutter generator. Everything else waits until the owner makes real cutters with the app. Order:
+
+| Step | What | Done when |
+|---|---|---|
+| C1 | Redesigned screens combined and merged: W-16 to W-16d, W-17, W-18, W-20a, W-20b, W-21 | Full checks green; the lead walks every screen as a first-time user |
+| C2 | One clean run for each way to start (shape, picture, photo, name) from start to saved files | Files open in Bambu Studio and slice without errors; problems found are fixed first |
+| C3 | V7 fit test: three receivers (X2D, PLA) and one handle (A1, PETG) | Owner prints and reports which receiver fits; the standard's hold is lifted or the size corrected |
+| C4 | First real cookie set | Owner prints, bakes and reports; release gates updated with the result |
+
+Waiting until C4: W-22 (filament library, paused with work kept), W-23 to W-26 (filament colours, position and supports, splitting, import), the full Sketch workspace, new 3D Editor tools. Exception: fixes that could spoil a print, such as a custom TPU, ABS or ASA filament getting PLA settings.
+
 IDs are W-nn (workspace). Order within a priority is the build order.
 
 | ID | P | Item | Status |

@@ -56,3 +56,4 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - PR #9: now framed as "adopt the relief model as the unified editor foundation, ported to schema 14 + V7" — options and recommendation in [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md). Blocks cookie P1.
 - Public deployment: not planned (owner is the only user, 2026-12-14). Bambu preset redistribution is settled by AGPL-3.0-only.
 - Embossing 6.5 mm backing leaves 1.5 mm under a 2.0 recess (open since 2026-12-10).
+- 2026-12-15 (owner): top priority is UI/UX and the cookie cutter generator until the owner makes real cutters with the app; other ideas wait. Steps C1 to C4 in docs/management/WORKSPACE_REDESIGN.md, section 5.
