@@ -86,9 +86,14 @@ test('the status bar holds its fields, and the shortcuts list stays below its se
   // The project name gives way before anything reaches the New button.
   await page.getByTestId('add-panel-open').click();
   await page.getByTestId('add-box').click();
-  const dot = (await page.locator('.dirty-dot').boundingBox())!;
-  const next = (await page.locator('.toolbar .brand + *').boundingBox())!;
-  expect(dot.x + dot.width).toBeLessThanOrEqual(next.x);
+  // Also with a wider font: the fallback differs per system, and Linux runs wider than Windows.
+  for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
+    if (font) await page.addStyleTag({ content: `.toolbar, .toolbar * { font-family: ${font} !important; }` });
+    const dot = (await page.locator('.dirty-dot').boundingBox())!;
+    const next = (await page.locator('.toolbar .brand + *').boundingBox())!;
+    expect(dot.x + dot.width, font || 'default font').toBeLessThanOrEqual(next.x);
+    expect(await page.locator('.toolbar').evaluate((e) => e.scrollWidth - e.clientWidth), font || 'default font').toBeLessThanOrEqual(0);
+  }
   const bar = (await page.locator('.statusbar').boundingBox())!;
   for (const id of ['place-mode', 'place-offset']) {
     const b = (await page.getByTestId(id).boundingBox())!;
