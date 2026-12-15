@@ -22,6 +22,8 @@ export interface WorkspacePrefs {
   split: number;
   /** The cookie-cutter flow bar under the top bar. */
   flowOpen: boolean;
+  /** The print strip over the viewport shown in full (W-14 S4); folded to one chip otherwise. */
+  printOpen: boolean;
 }
 
 export interface WorkspaceState extends WorkspacePrefs {
@@ -45,7 +47,7 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 /** Read stored preferences; anything missing or invalid falls back to the default. */
 export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
   const d = workspaceDefaults;
-  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, split: d.split, flowOpen: true };
+  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, split: d.split, flowOpen: true, printOpen: false };
   if (!raw) return base;
   try {
     const p = JSON.parse(raw) as Partial<WorkspacePrefs>;
@@ -59,6 +61,7 @@ export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
       rightWidth: num(p.rightWidth, d.panelWidthRangePx, base.rightWidth),
       split: num(p.split, d.splitRange, base.split),
       flowOpen: p.flowOpen !== false,
+      printOpen: p.printOpen === true,
     };
   } catch {
     return base;

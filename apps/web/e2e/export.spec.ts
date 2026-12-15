@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { unzipSync, strFromU8 } from 'fflate';
+const unfoldPrint = async (p: import('@playwright/test').Page) => { const b = p.getByTestId('print-unfold'); if (await b.isVisible()) await b.click(); };
 
 const errors: string[] = [];
 
@@ -52,6 +53,7 @@ test('Bambu Studio export: blocked without parts and when a part is off the plat
   await expect(page.getByTestId('export-report')).toContainText('Cross handle');
   await expect(page.getByTestId('export-3mf')).toBeDisabled();
   await page.keyboard.press('Escape');
+  await unfoldPrint(page);
   await page.getByTestId('arrange').click();
   await expect(page.getByTestId('placement-ok').or(page.getByTestId('plate-bar'))).toBeVisible();
 

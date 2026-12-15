@@ -1,5 +1,6 @@
 /** Phase 5: printer setups, filaments (catalog and custom), plates and automatic arrangement. */
 import { expect, test, type Page } from '@playwright/test';
+const unfoldPrint = async (p: import('@playwright/test').Page) => { const b = p.getByTestId('print-unfold'); if (await b.isVisible()) await b.click(); };
 
 const errors: string[] = [];
 
@@ -66,6 +67,7 @@ async function placement(page: Page): Promise<{ plates: number[]; issues: string
 }
 
 test('printer setups: A1 0.2 by default, X2D 0.2 + 0.4 refused with alternatives, saved setups persist', async ({ page }) => {
+  await unfoldPrint(page);
   await expect(page.getByTestId('printer-chip')).toContainText('A1 · 0.2 mm');
   await page.getByTestId('printer-chip').click();
   await expect(page.getByTestId('printer-facts')).toContainText('Bambu Lab A1 0.2 nozzle');
@@ -80,6 +82,7 @@ test('printer setups: A1 0.2 by default, X2D 0.2 + 0.4 refused with alternatives
   await page.getByTestId('printer-alternatives').getByRole('button', { name: 'Use 0.2 mm on every nozzle' }).click();
   await expect(page.getByTestId('printer-issues')).toHaveCount(0);
   await page.getByTestId('printer-apply').click();
+  await unfoldPrint(page);
   await expect(page.getByTestId('printer-chip')).toContainText('X2D · 0.2 mm');
   expect((await printing(page)).printer).toMatchObject({ modelId: 'N6', nozzles: [{ diameterMm: 0.2 }, { diameterMm: 0.2 }] });
 
@@ -94,6 +97,7 @@ test('printer setups: A1 0.2 by default, X2D 0.2 + 0.4 refused with alternatives
 
 test('filaments from the catalog and custom; plates, arrangement, printer change and its placement checks', async ({ page }) => {
   const ids = await boxes(page, 6, 100);
+  await unfoldPrint(page);
   await page.getByTestId('filament-chip').click();
   await page.getByTestId('filament-product').selectOption({ label: 'Bambu PLA Basic' });
   await expect(page.getByTestId('filament-facts')).toContainText('2 mm³/s with Bambu Lab A1 0.2 nozzle');
@@ -119,6 +123,7 @@ test('filaments from the catalog and custom; plates, arrangement, printer change
   expect(await page.evaluate((id) => (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { filamentId?: string }> } } } }).__charmStudio.docStore.project.nodes[id]!.filamentId, ids[0]!)).toBe(petg.id);
 
   // Six 100 mm boxes: four fit on one A1 plate (2 × 2), so arrangement adds a second plate.
+  await unfoldPrint(page);
   await page.getByTestId('arrange').click();
   await expect(page.getByTestId('plate-chip-1')).toBeVisible();
   let pl = await placement(page);
@@ -127,6 +132,7 @@ test('filaments from the catalog and custom; plates, arrangement, printer change
   expect(pl.plates.filter((k) => k === 1)).toHaveLength(2);
 
   // Removing a plate with parts on it is refused; undo restores the previous layout in one step.
+  await unfoldPrint(page);
   await page.getByTestId('plate-chip-1').click();
   await page.getByTestId('print-problems').waitFor({ state: 'detached' });
   await page.getByTestId('open-printing').click();
@@ -137,14 +143,17 @@ test('filaments from the catalog and custom; plates, arrangement, printer change
   await page.keyboard.press('Escape');
 
   // A smaller printer: parts keep their place on each plate, and the check reports what no longer fits.
+  await unfoldPrint(page);
   await page.getByTestId('printer-chip').click();
   await page.getByTestId('printer-model').selectOption({ label: 'Bambu Lab A1 mini' });
   await page.getByTestId('printer-apply').click();
   await page.keyboard.press('Escape');
+  await unfoldPrint(page);
   await expect(page.getByTestId('print-problems')).toBeVisible();
   pl = await placement(page);
   expect(pl.issues.length).toBeGreaterThan(0);
   expect(pl.plates.filter((k) => k === 1).length).toBeGreaterThan(0); // the second plate moved with the new plate pitch
+  await unfoldPrint(page);
   await page.getByTestId('arrange').click();
   await expect(page.getByTestId('print-problems')).toHaveCount(0);
   pl = await placement(page);
@@ -164,6 +173,7 @@ test('print optimisation: Intelligent by default, height ranges follow the stamp
     w.commands.addCookieSet(w.docStore, { name: 'Cross', artwork: { detail: [r(-1, -15, 1, 15), r(-12, -1, 12, 1)], silhouette: [r(-20, -25, 20, 25)], source: null } });
     await w.kernel.whenIdle();
   });
+  await unfoldPrint(page);
   await expect(page.getByTestId('strategy-chip')).toContainText('Intelligent Cookie Cutter');
   await page.getByTestId('strategy-chip').click();
   const plan = page.getByTestId('plan');
@@ -179,6 +189,7 @@ test('print optimisation: Intelligent by default, height ranges follow the stamp
   await page.getByTestId('strategy-max-detail').click();
   await expect(plan).toContainText('0.06mm High Quality @BBL A1 0.2 nozzle');
   await expect(plan).toContainText('resolution 0.004');
+  await unfoldPrint(page);
   await expect(page.getByTestId('strategy-chip')).toContainText('Maximum Detail');
 
   await page.getByTestId('strategy-custom').click();
