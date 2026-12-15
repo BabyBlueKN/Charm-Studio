@@ -10,6 +10,7 @@ import { useWorkspace } from '../state/workspace';
 import { setArtDrag } from '../state/artDrag';
 import { PrimitiveIcon } from './icons';
 import { ArtworkPalette } from './ArtworkPalette';
+import { CookieLibrary } from './CookieLibrary';
 
 export const openAddPanel = (): void => useWorkspace.setState({ addOpen: true });
 export const closeAddPanel = (): void => useWorkspace.setState({ addOpen: false });
@@ -29,6 +30,7 @@ export function Library() {
         </button>
         <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" data-testid="add-panel-close" onClick={closeAddPanel}><X size={15} /></button>
       </div>
+      <CookieLibrary onPicked={addDone} />
       <ArtworkPalette onAdded={addDone} />
       <h2 className="panel-title">Basic shapes</h2>
       <div className="library-grid">

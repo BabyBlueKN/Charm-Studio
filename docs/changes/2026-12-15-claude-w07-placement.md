@@ -11,6 +11,7 @@
 - Holding Alt while dropping a basic shape ignores the grid for that drop.
 - Stamp artwork always sits on a stamp's artwork base, whatever the mode; the offset does not apply to it.
 - Basic shapes now have the drop preview too: their footprint where they will land, and the target's name.
+- Cookie library shapes show their ghost while dragged too.
 - The preview and the drop use one plan (`state/placement.ts`), so they agree. The mode and the offset last for the session; they are not saved in the project.
 
 ## Test results
@@ -20,3 +21,4 @@
 - `state/placement.test.ts` (5 tests): auto face and snapped plate point with an offset, and the exact point with the grid off; selected object through an object in front; a turned and raised workplane; free on a sloped face; artwork under the pointer and on the selected stamp, outside its outline, and locked.
 - `e2e/artwork.spec.ts` "placement modes…": a box dropped Free with 2.5 mm offset stands 2.5 mm up and its preview sits over the pointer's exact plate point (1e-3 mm); artwork is refused with no stamp selected; the selected stamp takes a heart.
 - Full run on the branch: typecheck and lint clean; Vitest 639 passed, 5 skipped; Chrome 84 passed (12.5 min).
+- The reload test no longer fails when a slow machine reads the design before the autosave has loaded (one CI run on main failed that way).
