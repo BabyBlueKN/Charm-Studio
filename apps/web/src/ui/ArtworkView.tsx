@@ -22,6 +22,7 @@ import { designBounds, makePiecesEditable, piecesBounds } from '../state/design'
 import { featurePoints, gridPoint, NO_GUIDES, snapMove, snapScale, sortPoints, type Box, type SnapGuides, type SnapOptions, type SnapScene, type XY } from '../state/snapping';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { toast } from '../state/app';
+import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { fmt } from './expr';
 import { openPage } from '../state/pages';
 import { rightClickTracker, showMenu } from './ContextMenu';
@@ -147,6 +148,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   /** What the gesture in progress snaps to, and the moved pieces' own path points. */
   const snapTo = useRef<{ scene: SnapScene; own: XY[] } | null>(null);
   const snapPrefs = useWorkspace((s) => s.snap);
+  const { tip } = useKeyLabels();
   const choose = (ids: readonly string[], add: boolean) => {
     selectPieces(stamp, ids, add);
     showStamp(stamp.id);
@@ -257,19 +259,19 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const hidden = es.length > 0 && es.every((e) => e.excluded);
     const n = ids.length;
     showMenu(ev.clientX, ev.clientY, n ? 'Artwork piece' : 'Artwork view', n ? [
-      { label: 'Duplicate', keys: 'Ctrl+D', disabled: locked, testId: 'menu-duplicate', run: () => void copyPieces(stamp.id, ids) },
+      { label: 'Duplicate', keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: () => void copyPieces(stamp.id, ids) },
       holes && { label: 'Make solid', disabled: locked, testId: 'menu-solid', run: () => void solidPieces(stamp.id, ids) },
-      n === 1 && es[0]?.kind === 'stroke' && { label: 'Delete part of the line', keys: 'K', disabled: locked, testId: 'menu-cut-line', run: () => startLineCut(stamp.id, ids[0]!) },
+      n === 1 && es[0]?.kind === 'stroke' && { label: 'Delete part of the line', keys: keyLabel('cutLine'), disabled: locked, testId: 'menu-cut-line', run: () => startLineCut(stamp.id, ids[0]!) },
       n === 1 && es[0]?.kind === 'stroke' && { label: 'Split line here', disabled: locked, testId: 'menu-split-line', run: () => { const made = splitLineAt(stamp.id, ids[0]!, toMm(ev)); if (made.length) choose(made, false); } },
       { label: hidden ? 'Build again' : 'Leave out of the stamp', disabled: locked, testId: 'menu-hide', run: () => void setPiecesHidden(stamp.id, ids, !hidden) },
       'separator',
-      { label: 'Select all pieces', keys: 'Ctrl+A', testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) },
-      { label: 'Fit artwork', keys: 'F', run: fit },
+      { label: 'Select all pieces', keys: keyLabel('selectAll'), testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) },
+      { label: 'Fit artwork', keys: keyLabel('fit'), run: fit },
       'separator',
-      { label: n > 1 ? `Delete ${n} pieces` : 'Delete', keys: 'Del', danger: true, disabled: locked, testId: 'menu-delete', run: () => void removePieces(stamp.id, ids) },
+      { label: n > 1 ? `Delete ${n} pieces` : 'Delete', keys: keyLabel('delete'), danger: true, disabled: locked, testId: 'menu-delete', run: () => void removePieces(stamp.id, ids) },
     ] : [
-      { label: 'Select all pieces', keys: 'Ctrl+A', testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) },
-      { label: 'Fit artwork', keys: 'F', testId: 'menu-fit', run: fit },
+      { label: 'Select all pieces', keys: keyLabel('selectAll'), testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) },
+      { label: 'Fit artwork', keys: keyLabel('fit'), testId: 'menu-fit', run: fit },
     ]);
   };
 
@@ -599,7 +601,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
       <div className="art-bar" role="toolbar" aria-label="2D artwork view">
         <span className="art-title" title="Artwork as the cookie reads; heights are measured from the stamp's working face">{stamp.name}</span>
-        <button type="button" className="icon-btn" title="Fit the artwork in the view (F)" aria-label="Fit artwork" data-testid="artwork-fit" onClick={fit}><Maximize size={14} /></button>
+        <button type="button" className="icon-btn" title={tip('Fit the artwork in the view', 'fit')} aria-label="Fit artwork" data-testid="artwork-fit" onClick={fit}><Maximize size={14} /></button>
         {v && <span className="art-zoom" data-testid="artwork-zoom">{fmt(v.s, 1)} px/mm · grid {step} mm</span>}
         <SnapSettings />
       </div>
@@ -634,13 +636,13 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           ) : (
             <>
             <NumberField label="Raised height" value={heightOf!.get(first.treatmentId) ?? 0} min={0.1} step={0.1} disabled={locked} testId="artwork-height" onCommit={(h) => void setPiecesHeight(stamp.id, picked, h)} />
-            <button type="button" className="icon-btn" disabled={locked} title="Duplicate (Ctrl+D)" aria-label="Duplicate" data-testid="artwork-duplicate" onClick={() => copyPieces(stamp.id, picked)}><Copy size={15} /></button>
+            <button type="button" className="icon-btn" disabled={locked} title={tip('Duplicate', 'duplicate')} aria-label="Duplicate" data-testid="artwork-duplicate" onClick={() => copyPieces(stamp.id, picked)}><Copy size={15} /></button>
             {anyHoles && <button type="button" className="icon-btn" disabled={locked} title="Fill its holes (make it solid)" aria-label="Make solid" data-testid="artwork-solid" onClick={() => solidPieces(stamp.id, picked)}><CircleDot size={15} /></button>}
             <button type="button" className="icon-btn" disabled={locked} title={allHidden ? 'Build these pieces again' : 'Leave these pieces out of the stamp (kept in the design)'} aria-label={allHidden ? 'Build pieces' : 'Leave pieces out'} data-testid="artwork-hide" onClick={() => setPiecesHidden(stamp.id, picked, !allHidden)}>
               {allHidden ? <EyeOff size={15} /> : <Eye size={15} />}
             </button>
-            <button type="button" className="icon-btn danger" disabled={locked} title="Delete (Del)" aria-label="Delete" data-testid="artwork-delete" onClick={() => removePieces(stamp.id, picked)}><Trash2 size={15} /></button>
-              {oneLine && <button type="button" className="icon-btn" disabled={locked} title="Delete part of this line (K)" aria-label="Cut line" data-testid="artwork-cut-start" onClick={() => startLineCut(stamp.id, oneLine.id)}><Scissors size={15} /></button>}
+            <button type="button" className="icon-btn danger" disabled={locked} title={tip('Delete', 'delete')} aria-label="Delete" data-testid="artwork-delete" onClick={() => removePieces(stamp.id, picked)}><Trash2 size={15} /></button>
+              {oneLine && <button type="button" className="icon-btn" disabled={locked} title={tip('Delete part of this line', 'cutLine')} aria-label="Cut line" data-testid="artwork-cut-start" onClick={() => startLineCut(stamp.id, oneLine.id)}><Scissors size={15} /></button>}
             </>
           )}
         </div>

@@ -3,10 +3,12 @@ import { X } from 'lucide-react';
 import { DETAIL_ITEMS, DETAIL_LEVELS, detailLevelOf, nearestDetailLevel } from '@charm-studio/render';
 import { useApp } from '../state/app';
 import { setDetail } from '../state/actions';
+import { useKeyLabels } from '../state/keyBindings';
 
 export function DetailPanel() {
   const open = useApp((s) => s.detailOpen);
   const detail = useApp((s) => s.detail);
+  const peek = useKeyLabels().key('peek');
   if (!open) return null;
   const level = detailLevelOf(detail);
   const position = level ?? nearestDetailLevel(detail);
@@ -57,7 +59,7 @@ export function DetailPanel() {
           </label>
         ))}
       </div>
-      <p className="hint">Changes only what the view shows, never the model or exports. Hold V to show everything.</p>
+      <p className="hint">Changes only what the view shows, never the model or exports.{peek && ` Hold ${peek} to show everything.`}</p>
     </section>
   );
 }

@@ -13,8 +13,9 @@ import { openImport, usePage } from './state/pages';
 import { setPrefs, useWorkspace } from './state/workspace';
 import { useTheme } from './ui/theme';
 import { StatusBar } from './ui/StatusBar';
-import { HelpDialog, RecoveryDialog, Toasts } from './ui/Overlays';
+import { RecoveryDialog, Toasts } from './ui/Overlays';
 import { useShortcuts } from './ui/shortcuts';
+import { ShortcutsPanel } from './ui/ShortcutsPanel';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
 import { PrintingDialog } from './ui/PrintingDialog';
@@ -118,7 +119,7 @@ export function App() {
       <StatusBar />
       <Toasts />
       <ContextMenu />
-      <HelpDialog />
+      <ShortcutsPanel />
       <CookieStudio />
       <ImportArtworkDialog />
       <TextEditorDialog />

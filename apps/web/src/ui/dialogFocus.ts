@@ -14,3 +14,17 @@ export function dialogFocus(el: HTMLElement | null): void {
     if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
   }
 }
+
+/** For a modal dialog's onKeyDown: Tab and Shift+Tab go round inside `el` instead of leaving it. */
+export function trapTab(e: React.KeyboardEvent, el: HTMLElement): void {
+  if (e.key !== 'Tab') return;
+  const stops = [...el.querySelectorAll<HTMLElement>('button, input, select, textarea, summary, a[href], [tabindex]')].filter((x) => x.tabIndex >= 0 && !x.matches(':disabled') && x.getClientRects().length > 0);
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  if (!first || !last) return;
+  const at = document.activeElement;
+  if (e.shiftKey ? at === first || at === el : at === last) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+}
