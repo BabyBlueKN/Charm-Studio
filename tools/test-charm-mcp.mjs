@@ -119,7 +119,8 @@ try {
       assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.pairing')), pair);
       await page.reload();
       await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
-      await page.getByTestId('import-artwork').click();
+      await page.getByTestId('open-studio').click();
+      await page.getByTestId('studio-picture').click();
       await page.getByTestId('import-file').setInputFiles('fixtures/artwork/teddy-bear.svg');
       await page.getByTestId('import-add').click();
       const info = page.getByTestId('stamp-info');
@@ -180,7 +181,8 @@ try {
       // reported angle, previewed in the picture import at the chosen size, then built.
       await page.goto('http://127.0.0.1:4173/');
       await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
-      await page.getByTestId('import-artwork').click();
+      await page.getByTestId('open-studio').click();
+      await page.getByTestId('studio-picture').click();
       await page.getByTestId('redraw-disclosure').locator('summary').click();
       await page.getByTestId('redraw-photo').setInputFiles('fixtures/artwork/jumpsuit.jpg');
       await page.getByTestId('redraw-request').fill('the jumpsuit, ignore the bag');
@@ -188,8 +190,11 @@ try {
       await page.getByTestId('redraw-run').click();
       await expect(page.getByTestId('redraw-status')).toContainText('Round', { timeout: 10000 });
       await expect(page.getByTestId('redraw-result')).toBeVisible({ timeout: 60000 });
-      await expect(page.getByTestId('redraw-report')).toContainText('Checked against the photo: every part present, nothing extra, separate parts apart (after 2 rounds)');
-      await expect(page.getByTestId('redraw-report')).toContainText('Style notes (1)');
+      // The stand-in's drawing (the teddy fixture) has lines closer than 0.6 mm at 70 mm: the
+      // import's measurement keeps it a hard problem through all 3 rounds, and the panel says where.
+      await expect(page.getByTestId('redraw-report')).toContainText('Still not right after 3 rounds');
+      await expect(page.getByTestId('redraw-report')).toContainText(/Measured at 70 mm: \d+ places where separate lines are closer than 0\.6 mm/);
+      await expect(page.getByTestId('redraw-report')).toContainText(/Style notes \(2\)/);
       await expect(page.getByTestId('redraw-angle')).toHaveValue('-10');
       assert.equal(readdirSync(join(scratch, 'redraws')).length, 1);
       await page.getByTestId('redraw-use').click();
@@ -201,7 +206,7 @@ try {
       // Footprint 70 mm on its longest side (mesh bounds: a curve's extreme may read a few µm short).
       const dims = (await page.getByTestId('stamp-info').innerText()).match(/Stamp ([\d.]+) × ([\d.]+) × 7 mm/);
       assert.ok(dims && Math.abs(Math.max(Number(dims[1]), Number(dims[2])) - 70) < 0.01, 'stamp footprint ' + dims?.[0]);
-      console.log('Redraw with ChatGPT: redrawn, checked, redrawn with the fix, straightened, previewed at 70 mm and built');
+      console.log('Redraw with ChatGPT: redrawn, checked and measured over 3 rounds, straightened, previewed at 70 mm and built');
     } finally {
       await browser.close();
     }

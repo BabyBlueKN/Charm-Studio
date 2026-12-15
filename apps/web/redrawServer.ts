@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
 import {
   checkPrompt, checkSpec, parseAngle, parseCheck, redrawAngleFile, redrawCheckSchema, redrawLimits, redrawOutput, redrawPrompt,
-  styleRules, type RedrawCheck, type RedrawSpec,
+  measuredProblems, styleRules, type LineArtMeasure, type RedrawCheck, type RedrawSpec,
 } from './src/ai/redrawPrompt.ts';
 
 /**
@@ -19,6 +19,8 @@ import {
  * result is also kept in ~/.charm-studio/redraws as the design's source file.
  */
 const STYLE = fileURLToPath(new URL('../../docs/ARTWORK_STYLE.md', import.meta.url));
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const MEASURE = fileURLToPath(new URL('./redrawMeasure.mts', import.meta.url));
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 export const redrawStepTimeoutMs = 6 * 60_000;
@@ -62,6 +64,19 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
     child.stdin!.end(prompt);
   });
 
+  const measure = (png: string, angle: number, spec: RedrawSpec) => new Promise<LineArtMeasure | null>((done) => {
+    const child = spawn(process.execPath, ['--import', 'tsx', MEASURE, png, String(angle), String(spec.longestMm), String(spec.minLineMm), String(spec.minGapMm)],
+      { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    let out = '';
+    child.stdout!.on('data', (d) => { out += d; });
+    const timer = setTimeout(() => child.kill(), 60_000);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      try { done(code === 0 ? JSON.parse(out) : null); } catch { done(null); }
+    });
+    child.on('error', () => { clearTimeout(timer); done(null); });
+  });
+
   const reason = (err: string) => /usage limit|rate limit|quota/i.test(err) ? 'Codex usage limit reached. Try again later.'
     : /log ?in|auth/i.test(err) ? 'Sign in to Codex first (codex login).' : 'The redraw failed. Try again or reword the request.';
 
@@ -99,6 +114,13 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
           checkPrompt(spec, { reference }));
         if (job.cancelled) throw new Stop();
         check = parseCheck(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''));
+        // The import's own measurement at the final size: gaps under the minimum are hard problems
+        // (the checker misses near-touching lines; owner's pram 2026-12-15), thin lines a note.
+        const measured = await measure(join(dir, best), angle, spec);
+        if (measured && check) {
+          const gaps = measuredProblems(measured, spec);
+          check = { ...check, hard: [...check.hard, ...gaps.hard], soft: [...check.soft, ...gaps.soft], fixes: [...check.fixes, ...gaps.fixes] };
+        }
         if (!check || !check.hard.length || round === redrawRounds) break;
         fixes = check.fixes.length ? check.fixes : check.hard;
         await copyFile(join(dir, best), join(dir, 'previous.png'));
