@@ -10,6 +10,7 @@ import { FEATURE_LABELS, STRATEGIES, type PlanObject, type PlanRange, type Setti
 import { docStore, useApp } from '../state/app';
 import { planFor, runPrinting } from '../printing/printing';
 import { NumberField } from './NumberField';
+import { Problem } from './Problem';
 
 const fmtMm = (x: number) => `${Math.round(x * 1000) / 1000}`;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -149,7 +150,7 @@ export function OptimiseTab({ cat }: { cat: BambuCatalog }) {
                 ))}
               </tbody>
             </table>
-            <div className="issue issue-warning">{p.nozzle.message}</div>
+            <Problem severity="warning" message={p.nozzle.message} />
             <ul className="hint">
               {p.nozzle.alternatives.map((a) => (
                 <li key={a}>{a}</li>
@@ -162,9 +163,7 @@ export function OptimiseTab({ cat }: { cat: BambuCatalog }) {
         <h3 className="section-title">Plan</h3>
         {!project.printing.printer && <p className="hint">Choose a printer to see the plan.</p>}
         {plan && !plan.ok && (
-          <div className="issue issue-error" data-testid="plan-error">
-            {plan.error}
-          </div>
+          <Problem severity="error" message={plan.error} testId="plan-error" />
         )}
         {p && (
           <div data-testid="plan">
@@ -177,10 +176,10 @@ export function OptimiseTab({ cat }: { cat: BambuCatalog }) {
                 {n}
               </p>
             ))}
-            {!current && <p className="hint" data-testid="plan-waiting">Updating as the exact geometry is computed…</p>}
+            {!current && <p className="hint" data-testid="plan-waiting">Updating while your parts are being built…</p>}
             {current && failed.length > 0 && (
               <div className="issue issue-warning" data-testid="plan-skipped">
-                Not in the plan until their geometry problem is fixed: {failed.join(', ')}.
+                Left out of the plan until their problem is fixed: {failed.join(', ')}.
               </div>
             )}
             {current && p.objects.length === 0 && <p className="hint">No printable parts yet.</p>}

@@ -1,1 +1,103 @@
 /* Check, printing, export, messages (W-16). Tokens only; loaded after visual.css. */
+
+/* ---- The two pages at the end of the path: the printer, and save for printing. */
+.page > .finish-page > .finish-body { flex: 1 0 auto; }
+.finish-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-content: start; align-items: start; gap: var(--sp-5); width: min(1120px, 100%); margin: 0 auto; padding: var(--sp-4) 0; }
+.finish-body.finish-single { grid-template-columns: minmax(0, 1fr); width: min(880px, 100%); }
+.finish-main { min-width: 0; }
+.finish-title { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-xl); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
+.finish-title .lucide { color: var(--ok); }
+.modal .finish-lead { margin: var(--sp-1) 0 var(--sp-4); color: var(--text-2); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.finish-lead strong { color: var(--text); }
+
+.part-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: var(--sp-3); margin: 0 0 var(--sp-3); padding: 0; list-style: none; }
+.part-cards li { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 260px; padding: 0 var(--sp-3) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+.part-picture { align-self: stretch; aspect-ratio: 220 / 150; margin: 0 calc(-1 * var(--sp-3)) var(--sp-2); border-bottom: 1px solid var(--border); background: var(--bg); }
+.part-cards strong { font-size: var(--fs-md); font-weight: 600; }
+.part-cards span { overflow: hidden; color: var(--text-2); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
+.part-cards span:last-child { white-space: normal; }
+
+.finish-side { display: flex; flex-direction: column; gap: var(--sp-3); }
+.finish-card { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); font-size: var(--fs-sm); }
+.finish-card h4 { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); font-size: var(--fs-md); font-weight: 600; }
+.finish-card p { margin: var(--sp-2) 0 0; line-height: 1.45; }
+.finish-printer { display: flex; align-items: center; gap: var(--sp-3); }
+.finish-printer > div { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.finish-printer span { color: var(--text-2); }
+.finish-printer .printer-picture { width: 48px; height: 42px; margin: 0; }
+.finish-untested { border-color: transparent; background: var(--warn-bg); color: var(--warn-text); }
+.finish-untested p { margin: 0; }
+.gate-list { margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
+.gate-list li { display: flex; align-items: center; gap: var(--sp-2); padding: 3px 0; line-height: 1.35; }
+.gate-list span { flex: 1; }
+.gate-list em { font-style: normal; font-weight: 600; white-space: nowrap; }
+
+.finish-steps { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.finish-steps li { display: flex; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); counter-increment: step; }
+.finish-steps li::before { content: counter(step); display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-2); color: var(--accent); font-weight: 600; }
+.finish-steps strong { font-size: var(--fs-md); font-weight: 600; line-height: 28px; }
+.modal .finish-steps p { margin: 0; color: var(--text-2); font-size: var(--fs-md); overflow-wrap: anywhere; }
+
+.finish-problems { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+.finish-problems:not(:empty) { margin-bottom: var(--sp-4); }
+.finish-more + .finish-more { margin-top: 0; border-top: none; }
+.finish-problems > .problem { align-self: stretch; margin: 0; }
+.finish-more { margin-top: var(--sp-3); border-bottom: 1px solid var(--border); }
+.finish-more > summary { height: 40px; }
+.more-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-2) 0; font-size: var(--fs-sm); }
+.more-text { display: flex; flex-direction: column; min-width: 0; }
+.more-text strong { font-weight: 600; }
+.more-text span { color: var(--text-2); }
+.more-row select { max-width: 280px; }
+.more-row .btn { flex: none; }
+
+.modal-actions.finish-actions { min-height: 68px; gap: var(--sp-3); }
+.finish-actions .hint { margin-right: auto; }
+.finish-actions .btn { flex: none; min-height: var(--ctl-h-lg); padding: 0 var(--sp-4); font-size: var(--fs-md); }
+.finish-actions .btn-primary { padding: 0 var(--sp-5); font-weight: 600; }
+.finish-actions .btn > .lucide { width: var(--icon-lg); height: var(--icon-lg); }
+
+/* ---- Choosing the printer. */
+.printer-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.printer-card { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 132px; padding: var(--sp-3) var(--sp-2); border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); text-align: center; cursor: pointer; transition: border-color 0.14s, background 0.14s; }
+.printer-card:hover { border-color: var(--text-3); background: var(--hover); }
+.printer-card.on { border-color: var(--accent); background: var(--accent-2); box-shadow: inset 0 0 0 1px var(--accent); }
+.printer-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.printer-card strong { font-size: var(--fs-md); font-weight: 600; }
+.printer-card span { color: var(--text-2); font-size: var(--fs-xs); }
+.printer-other { gap: var(--sp-2); cursor: default; }
+.printer-other select { width: 100%; max-width: 160px; }
+.printer-picture { flex: none; width: 64px; height: 56px; margin-bottom: var(--sp-1); fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.printer-picture .pp-fill { fill: var(--text-2); }
+.printer-picture .pp-soft { fill: var(--bg); }
+.printer-picture .pp-bed { stroke: var(--accent); stroke-width: 3; }
+.finish-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-3) 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.finish-row > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 440px; line-height: 1.4; }
+.finish-row > div:first-child span { color: var(--text-2); }
+.finish-row strong { font-size: var(--fs-md); font-weight: 600; }
+.finish-row .segmented { flex: none; margin: 0; }
+.finish-row .segmented button { min-width: 72px; height: var(--ctl-h); }
+
+/* ---- Messages. */
+.problem { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.problem > .lucide { width: var(--icon-md); height: var(--icon-md); margin-top: 1px; }
+.problem > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.problem-fix { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.problem-details { margin-top: 2px; font-size: var(--fs-xs); }
+.problem-details > summary { width: fit-content; min-height: 20px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.modal .problem-details p, .problem-details p { margin: 2px 0 0; overflow-wrap: anywhere; user-select: text; }
+
+.toast { display: flex; align-items: flex-start; gap: var(--sp-2); padding: 10px 10px 10px 12px; border-left: 1px solid var(--border); border-radius: var(--radius); font-size: var(--fs-md); }
+.toast > .lucide { width: var(--icon-lg); height: var(--icon-lg); margin-top: 1px; color: var(--tone); }
+.toast > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast .problem-details { color: var(--text-2); }
+.recover-text { margin: var(--sp-4) 0; }
+.modal .recover-text p { font-size: var(--fs-md); }
+
+/* ---- Over the 3D view. */
+.plate-bar.simple .plate-chip { padding: 0 var(--sp-3); }
+
+@media (max-width: 860px) {
+  .finish-body { grid-template-columns: minmax(0, 1fr); }
+  .printer-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

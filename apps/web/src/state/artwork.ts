@@ -45,7 +45,7 @@ export function designOf(n: StampNode): CookieDesign {
 function edit(stampId: NodeId, label: string, change: (d: CookieDesign) => void): boolean {
   const n = stampNode(stampId);
   if (!n) return false;
-  if (n.locked) return report({ ok: false, message: `${n.name} is locked.` });
+  if (n.locked) return report({ ok: false, message: `${n.name} is locked. Unlock it to change it.` });
   const d = designOf(n);
   try {
     change(d);
@@ -65,7 +65,7 @@ function free(stampId: NodeId, ids: readonly string[]): string[] {
   const d = stampNode(stampId)?.artwork.design;
   if (!d) return [...ids];
   const out = ids.filter((id) => !d.entities.find((e) => e.id === id)?.locked);
-  if (ids.length && !out.length) report({ ok: false, message: ids.length > 1 ? 'Those pieces are locked.' : 'That piece is locked.' });
+  if (ids.length && !out.length) report({ ok: false, message: ids.length > 1 ? 'Those pieces are locked. Unlock them to change them.' : 'That piece is locked. Unlock it to change it.' });
   return out;
 }
 
@@ -210,9 +210,9 @@ export async function addArtwork(stampId: NodeId, what: ArtworkPayload, at: XY):
   }
   const n = stampNode(stampId);
   if (!n) return false;
-  if (n.locked) return report({ ok: false, message: `${n.name} is locked.` });
+  if (n.locked) return report({ ok: false, message: `${n.name} is locked. Unlock it to change it.` });
   if (what.kind === 'text' && !what.text.trim()) return false;
-  if (what.kind === 'picture' && !isPictureFile(what.file)) return report({ ok: false, message: 'Drop a PNG, JPEG, WebP or SVG picture.' });
+  if (what.kind === 'picture' && !isPictureFile(what.file)) return report({ ok: false, message: 'This file is not a picture the app can read. Use a PNG, JPEG, WebP or SVG file.' });
   useWorkspace.setState((s) => ({ artBusy: s.artBusy + 1 }));
   try {
     if (what.kind === 'text') return addRegionsPiece(stampId, await textRegions(what.text.trim()), `"${what.text.trim()}"`, 'text', at);

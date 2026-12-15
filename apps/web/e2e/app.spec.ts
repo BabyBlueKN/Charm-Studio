@@ -232,7 +232,7 @@ test('cancelling Open keeps unsaved changes and Undo, accepting replaces the des
     return dialog.message();
   });
   await open.setInputFiles(file);
-  expect(await prompt).toMatch(/Discard unsaved changes.*open/);
+  expect(await prompt).toMatch(/not saved and will be lost/);
   await expect(page.getByTestId('tree-Sphere')).toBeVisible();
   await expect.poll(() => rootCount(page)).toBe(2);
   await expect(page.locator('.dirty-dot')).toHaveCount(1);
@@ -509,7 +509,7 @@ test('reloading a tab reopens its own design even when another tab crashed (Phas
   await kernelReady(page);
   await expect(page.getByTestId('recover')).toBeVisible();
   await expect.poll(() => rootCount(page)).toBe(1);
-  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('button', { name: 'Delete the copy' }).click();
   await page.getByTestId('tree-Box').click();
   await idle(page);
   await expect(page.getByTestId('measured-size')).toHaveText('29 × 20 × 20 mm');
@@ -527,7 +527,7 @@ test('reloading a tab reopens its own design even when another tab crashed (Phas
 async function dismissClosedTabOffer(page: Page): Promise<void> {
   if (page.context().browser()?.browserType().name() !== 'webkit') return;
   await expect(page.getByTestId('recover')).toBeVisible();
-  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('button', { name: 'Delete the copy' }).click();
 }
 
 // Regression (review round 2, 2026-12-11): opening an empty project left the previous design as

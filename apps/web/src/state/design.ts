@@ -35,7 +35,7 @@ export function makePiecesEditable(n: StampNode): DesignResult {
 
 /** Copy the stamp's design, apply `edit`, and commit it. */
 export function editDesign(n: StampNode, label: string, edit: (d: CookieDesign) => void): DesignResult {
-  if (!n.artwork.design) return { ok: false, message: 'Make the pieces editable first.' };
+  if (!n.artwork.design) return { ok: false, message: 'Press “Edit pieces separately” for this stamp first.' };
   const d = structuredClone(n.artwork.design);
   try {
     edit(d);

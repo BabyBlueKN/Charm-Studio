@@ -59,7 +59,7 @@ export function DetailPanel() {
           </label>
         ))}
       </div>
-      <p className="hint">Changes only what the view shows, never the model or exports.{peek && ` Hold ${peek} to show everything.`}</p>
+      <p className="hint">This only changes what you see, never your design or the files you save.{peek && ` Hold ${peek} to show everything.`}</p>
     </section>
   );
 }
