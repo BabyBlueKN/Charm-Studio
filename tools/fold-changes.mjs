@@ -18,21 +18,25 @@ export function parseChange(name, text) {
     if (!(title in targets)) throw new Error(`${name}: unknown section "${title}" (use "Changelog" or "Test results")`);
     if (title in sections) throw new Error(`${name}: "${title}" appears twice`);
     if (!body) continue;
-    if (!/^### /.test(body)) throw new Error(`${name}: "${title}" must start with a ### heading`);
-    sections[title] = body.replace(/^### /gm, '## ');
+    if (!/^### \S/.test(body)) throw new Error(`${name}: "${title}" must start with a ### heading`);
+    // One level up for the whole entry, so its own subsections keep their place under it.
+    sections[title] = body.replace(/^(#{3,}) /gm, (_, h) => h.slice(1) + ' ');
   }
   if (!Object.keys(sections).length) throw new Error(`${name}: no entries`);
   return sections;
 }
 
-/** `entries` newest first; inserted under the file's title, above the older entries. */
+/**
+ * `entries` newest first, inserted under the file's title and above the older entries. Only the
+ * seams are normalised: the title and every older entry are kept byte for byte, line endings too.
+ */
 export function fold(target, entries) {
   const nl = target.includes('\r\n') ? '\r\n' : '\n';
-  const t = target.replace(/\r\n/g, '\n');
-  const at = t.indexOf('\n## ');
-  const head = at < 0 ? t.trimEnd() + '\n' : t.slice(0, at + 1);
-  const rest = at < 0 ? '' : t.slice(at + 1);
-  return (head + '\n' + entries.map((e) => e + '\n\n').join('') + rest).replace(/\n{3,}/g, '\n\n').replace(/\n/g, nl);
+  const at = target.indexOf('\n## ');
+  const head = (at < 0 ? target : target.slice(0, at + 1)).replace(/\s+$/, '');
+  const rest = at < 0 ? '' : target.slice(at + 1);
+  const added = entries.map((e) => e.trim().replace(/\r?\n/g, nl)).join(nl + nl);
+  return head + nl + nl + added + nl + (rest ? nl + rest : '');
 }
 
 const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop());
@@ -42,10 +46,12 @@ if (isMain) {
   if (check) {
     console.log(`${parsed.length} change file(s) valid.`);
   } else {
-    for (const [title, path] of Object.entries(targets)) {
+    // Everything is parsed and computed before anything is written, then both files, then deletion.
+    const out = Object.entries(targets).map(([title, path]) => {
       const entries = parsed.map((p) => p.s[title]).filter(Boolean);
-      if (entries.length) writeFileSync(path, fold(readFileSync(path, 'utf8'), entries));
-    }
+      return entries.length ? [path, fold(readFileSync(path, 'utf8'), entries)] : null;
+    }).filter(Boolean);
+    for (const [path, text] of out) writeFileSync(path, text);
     for (const { f } of parsed) unlinkSync(join(dir, f));
     console.log(`Folded ${parsed.length} change file(s).`);
   }
