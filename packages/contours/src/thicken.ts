@@ -11,7 +11,7 @@
  * never eroded or destroyed to satisfy the constraint. Parts that cannot reach the minimum width
  * without breaking the spacing rule are reported with alternatives instead of being forced.
  */
-import { bounds, closing, opening, regionBounds, countHoles, simplify, difference, intersection, offset, rect, ringArea, totalArea, touching, union } from './clip';
+import { mayIntersect, overlapsArea, bounds, closing, opening, regionBounds, countHoles, simplify, difference, intersection, offset, rect, ringArea, totalArea, touching, union } from './clip';
 import { analyzeWidths, fmt, narrowGaps, thinParts } from './analysis';
 import { medialEnvelope } from './medial';
 import { contourDefaults } from '@charm-studio/defaults';
@@ -94,7 +94,7 @@ function growStep(r: Region[], seeds: Region[], step: number, gap: number): Regi
     for (let i = 0; i < r.length; i++) if (hit(rb[i]!, sb)) cand.push(i);
     let own = -1;
     if (cand.length === 1) own = cand[0]!;
-    else for (const i of cand) if (totalArea(intersection([seed], [r[i]!])) > 1e-9) { own = i; break; }
+    else for (const i of cand) if (overlapsArea(seed, [r[i]!], 1e-9)) { own = i; break; }
     if (own < 0) continue;
     let gs = groups.get(own);
     if (!gs) groups.set(own, (gs = []));
@@ -108,7 +108,7 @@ function growStep(r: Region[], seeds: Region[], step: number, gap: number): Regi
     // Window per seed: its growth (seed + step) plus room for the protected space.
     const zbs = gs.map((x) => pad(bb(x), step + gap + 2 * step + 0.01));
     const zone = union(zbs.map(box), []);
-    const others = r.filter((_, j) => j !== own && zbs.some((zb) => hit(rb[j]!, zb)));
+    const others = r.filter((_, j) => j !== own && zbs.some((zb) => hit(rb[j]!, zb) && mayIntersect(r[j]!, zb)));
     const near = others.length ? intersection(others, zone) : [];
     // The detail's own geometry around the windows (a margin wider than the gap, so the cut edges
     // of this local copy cannot create false narrow spaces inside the windows).
@@ -314,7 +314,11 @@ function closesHole(r: Region[], f: Region): boolean {
 function extraHoles(r: Region[], a: Region[]): Region[] {
   const asRegion = (h: Region['outer']): Region => ({ outer: [...h].reverse(), holes: [] });
   const orig = a.flatMap((g) => g.holes.map(asRegion));
-  const ob = orig.map(regionBounds);
+  // Test the smallest possible owner first. A successful match rules
+  // out every larger enclosing counter, including a complex outer frame.
+  const candidates = orig.map((hole, i) => ({
+    hole, i, bounds: regionBounds(hole), area: Math.abs(ringArea(hole.outer)),
+  })).sort((a, b) => a.area - b.area);
   const best = new Map<number, { area: number; hole: Region }>();
   const extra: Region[] = [];
   for (const g of r)
@@ -325,18 +329,16 @@ function extraHoles(r: Region[], a: Region[]): Region[] {
       // The owner is the smallest original hole that contains its bounds and holds most of it: an island inside a counter
       // has holes of its own, which also lie inside the surrounding counter.
       let owner = -1;
-      let ownerArea = Infinity;
-      for (let i = 0; i < orig.length; i++) {
-        const b = ob[i]!;
+      for (const candidate of candidates) {
+        const b = candidate.bounds;
         // Growth can only shrink a counter. A large nested counter may cover most of
         // its parent, so majority overlap alone can assign both to the child.
         // Allow for rounding when the original trace first enters the clipping grid.
         if (b.min[0] > hb.min[0] + SEAM || b.min[1] > hb.min[1] + SEAM ||
             b.max[0] < hb.max[0] - SEAM || b.max[1] < hb.max[1] - SEAM) continue;
-        const oa = Math.abs(ringArea(orig[i]!.outer));
-        if (oa < ownerArea && totalArea(intersection([hr], [orig[i]!])) > 0.5 * area) {
-          owner = i;
-          ownerArea = oa;
+        if (totalArea(intersection([hr], [candidate.hole])) > 0.5 * area) {
+          owner = candidate.i;
+          break;
         }
       }
       if (owner < 0) {

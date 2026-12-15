@@ -607,7 +607,7 @@ export class Evaluator {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
           const tess = displayTessellationFor(req.quality, entry.localBounds);
-          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance)) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance);
+          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance), `${tess.tolerance}:${tess.angularTolerance}`) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance);
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
         }
@@ -718,7 +718,7 @@ export class Evaluator {
           raw = { positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles) };
         } else {
           // Planar faces triangulate exactly; only curved seat walls are tessellated (export tolerance).
-          const m = display ? display((s) => toMeshData(s, tolerance, angularTolerance)) : polyMesh(faces!);
+          const m = display ? display((s) => toMeshData(s, tolerance, angularTolerance), `${tolerance}:${angularTolerance}`) : polyMesh(faces!);
           raw = placeMesh(m.positions, m.indices, matrix!);
           let far = 0;
           for (const v of raw.positions) far = Math.max(far, Math.abs(v));

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { KernelClient, type KernelSnapshot } from '@charm-studio/kernel/browser';
 import { docStore, useApp } from '../state/app';
 import { context, draftEdit } from './tools';
 import { designContext, draftDesignEdit } from './designCommands';
 import { useWorkspace } from '../state/workspace';
+import { useShapeLibrary } from '../state/shapeLibrary';
 
 type DimensionDraft = ReturnType<typeof draftEdit>;
 type DesignDraft = ReturnType<typeof draftDesignEdit>;
@@ -14,9 +15,16 @@ const isDesignDraft = (d: Draft): d is DesignDraft => 'lines' in d;
  * inspector, notably while the kernel re-evaluates); kept for the session only.
  */
 const typed = { model: '', prompt: '', reviewModel: '' };
+const typedListeners = new Set<() => void>();
+const subscribeTyped = (f: () => void) => { typedListeners.add(f); return () => { typedListeners.delete(f); }; };
+/**
+ * An external store, not component state: a panel instance that started rendering before the user
+ * typed (a remount racing a keystroke on a slow machine) re-reads the value when it commits instead
+ * of showing an empty field.
+ */
 function useTyped(k: keyof typeof typed) {
-  const [v, set] = useState(typed[k]);
-  return [v, (x: string) => { typed[k] = x; set(x); }] as const;
+  const v = useSyncExternalStore(subscribeTyped, () => typed[k]);
+  return [v, (x: string) => { typed[k] = x; for (const f of typedListeners) f(); }] as const;
 }
 export function Assistant({ id, region }: { id: string; region?: number }) {
   const [connection, setConnection] = useState<{ mcp: boolean; providers: string[] }>();
@@ -56,7 +64,8 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
   const node = project.nodes[id];
   // A stamp with editable pieces gets piece edits (delete, heights, move, solid, add shapes, ...).
   const designMode = region === undefined && node?.kind === 'stamp' && !!node.artwork.design;
-  const pieces = designMode ? designContext(project, id, pieceSel.stampId === id ? pieceSel.ids : []) : null;
+  const library = useShapeLibrary((s) => s.shapes);
+  const pieces = designMode ? designContext(project, id, pieceSel.stampId === id ? pieceSel.ids : [], library) : null;
   const selected = context(project, id, region);
   const kind = pieces ? 'design' : selected.kind;
   useEffect(() => {
@@ -99,7 +108,7 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
       if (!external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       if (review) throw new Error('Reviewer cannot edit');
-      const proposal: Draft = pieces ? draftDesignEdit(docStore, rev, id, result.args) : draftEdit(docStore, rev, id, result.args, region);
+      const proposal: Draft = pieces ? draftDesignEdit(docStore, rev, id, result.args, library) : draftEdit(docStore, rev, id, result.args, region);
       setStatus('Checking the draft in OpenCASCADE…');
       worker = new KernelClient();
       const validation = new Promise<KernelSnapshot>((resolve, reject) => {

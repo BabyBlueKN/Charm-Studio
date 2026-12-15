@@ -4,6 +4,31 @@
 
 - Typecheck and lint clean. Vitest 593 passed, 3 skipped. Chrome on port 6014 passed 1/1 in `jumpsuit.spec.ts`. Steps 11–12 covered map picks, cancel, numeric entry, snapped endpoints within 0.01 mm, both preview lengths, deletion (1.51 s), undo and redo.
 
+## 2026-12-15 · Printability check (lead, branch `claude/shape-library`)
+
+- Unit: thin detection (a shape with a 0.3 mm tail and a 0.3 mm line), thickening keeps neighbours untouched and reports the tail tip still thin where the 0.6 mm gap wins, leaving out removes 0.9 mm², lines only thickened; assistant `thicken_thin` / `remove_thin`. Vitest 597 passed; lint clean; MCP test passes.
+- Chrome `e2e/printability.spec.ts` (jumpsuit): notice shown after making pieces editable, Leave out clears it, Undo restores it (22.6 s). Chrome jumpsuit acceptance passes (1.6 min); cookie, shapes, artwork, printability and import 22 of 22. The acceptance test now scrolls the design map into view before clicking cut points (the longer panel had scrolled it away).
+- Jumpsuit timings (Node): detection 95 ms; leave out 215 ms; thicken all in one pass 3.5 s (was 32 s piece by piece).
+
+## 2026-12-15 · Custom shape library (lead, branch `claude/shape-library`)
+
+- New `apps/web/src/state/shapeLibrary.test.ts` (3 tests): real size centred on the origin, replace by name, delete, persisted JSON, overlapping parts merged, malformed storage ignored, lines saved at their width and hidden pieces left out. Assistant `add_saved_shape` placed and sized exactly, unknown names refused.
+- Chrome `e2e/shapes.spec.ts`: save a cow-face piece, add it back at the same width, still stored after a reload. Vitest 596 passed; lint clean; MCP adapter test passes.
+## 2026-12-15 · Assistant typed-text race (lead, branch `claude/move-speed-2`)
+
+- CI failed `assistant.spec.ts:48` twice (Send to OpenAI disabled) after the module-level typed-text fix; not reproducible locally (12/12 alone, 12/12 whole file). Likely cause: a panel instance that began rendering before the model was typed committed an empty field. Typed text is now an external store read with `useSyncExternalStore`, so a stale render re-reads it at commit. Local preview build: assistant spec 9/9 (repeat 3). The test prints the field values if it fails again.
+
+## 2026-12-15 · Handle seat cache (lead, branch `claude/move-speed-2`)
+
+- New `packages/kernel/test/seat-cache.test.ts`: at three positions, the cached seat's removed volume matches a seat cut in place (6 decimals), and its display walls match vertex by vertex within 1e-4 mm.
+- Kernel with `ACCURACY=1 MEMORY=1`: 175 of 175. Vitest 582 passed. Typecheck and lint clean. Chrome jumpsuit, cookie and export 9 of 9.
+- Chrome `cookie-edit.perf.spec.ts` (total / worker, ms): height 470 / 195, 428 / 195, 454 / 174; move 1189 / 937; build 2001 / 1774.
+- Remaining move cost: the line-art piece (2,669 points) is redrafted at margins 0.05, 0.1, 0.2 and 0.4 mm when a neighbour moves (about 570 ms). The rounds are kept so that cached and fresh builds stay identical.
+
+## 2026-12-15 · Faster moves (lead, branch `claude/move-speed`)
+
+- Typecheck and lint clean. Vitest 580 passed. `ACCURACY=1 MEMORY=1` 11 of 11. The jumpsuit stamp after the five draft-cache edits has the same digest and volume as the original code.
+- Chrome `cookie-edit.perf.spec.ts` (total / worker, ms): piece height 702 / 337, 618 / 332, 638 / 304; move 0.5 mm 1352 / 1091. Node, move evaluate: 1.0 s (was 1.2 s); display mesh 133 ms (was 251 ms).
 ## 2026-12-15 · Assistant design edits (lead, branch `claude/ai-design-edits`)
 
 - Typecheck and lint clean. Vitest 588 passed (7 new in `src/ai/designCommands.test.ts`: piece context, every operation, malformed proposals, draft/commit/undo/stale, schema, shape-list sync, both providers through the server).
@@ -1289,3 +1314,18 @@ Windows, Node 26.15.0, Vitest 5.1.2. Self-check on c6d7bce plus working changes.
 - After retry, region 23 gave 46 paths in 528 ms, sampled maximum deviation 0.02972 mm, one rebuilt component and all 10 holes. About 59% of the source area remains as patches. 21/25 regions converted in 1,057 ms total. Indices 2, 3, 12 and 14 remained unchanged. A concurrent run during the full suite took 1,034 ms for region 23.
 - Region 8 is a single closed pocket path through (0, 1.592) mm. Removing the forward span between projections of (-5, 2.6) and (5, 2.6) mm cleared the bottom centre. Raw region 23 retained 43 paths and 0.03918 mm deviation in 360 ms, all raw regions in 809 ms.
 - Typecheck and lint passed. Default `npm test` timed out in the kernel cutter gap sweep (540/541 passed). `npm test -- --maxWorkers=3` passed 541/541 in 56 files, 137.11 s. e2e NOT RUN, lead to run.
+
+## 2026-12-15 - CX-13 raster import (partial, self-check)
+
+Windows, Node 26.15.0, Vitest 5.1.2. Base 54e965b vs working tree. Single unprofiled runs, jumpsuit first. In PowerShell run `$env:PERF='1'` then `node_modules/.bin/vitest.cmd run packages/contours/test/import-speed.test.ts --silent=false --reporter=verbose`. Both use decodePng before timing, fit 59.1107 mm, minimum feature 0.5 mm, gap 0.6 mm, default step and no extra outline. Includes one trace, one thicken with width and spacing checks, then validateRegions. Excludes browser size solving, decoding and test assertions.
+
+| Fixture (ms) | Trace before / after | Thicken before / after | Validate before / after | Total before / after | <3000 ms |
+|---|---:|---:|---:|---:|---|
+| jumpsuit-decoded.png | 618.9 / 544.1 | 5932.1 / 4703.1 | 8.7 / 9.6 | 6559.6 / 5256.8 | FAIL |
+| goat.png | 542.5 / 479.4 | 1497.2 / 964.9 | 3.5 / 2.7 | 2043.2 / 1447.0 | PASS |
+
+Baseline Node CPU samples placed 2452 of 4713 inclusive jumpsuit thicken samples in growLoop, versus 49 of 1079 for goat. Goat spent 493 in medialEnvelope. Avoided a second offset union, rejected separated neighbours and certified overlap with interior squares, tested smaller counter owners first and reduced distance transform and marching squares work. Both serialized ThickenResult hashes match baseline, including coordinates, analyses and issues. Valid, zero error issues. Jumpsuit 25 regions / 24 holes / 31 thin, as in CX-10 at this fixed size. Chrome's reported 32 remains for lead verification. Goat 5 / 17 / 0.
+
+Rejected experiment, removed: deriving open empty space by subtracting the closed artwork from the frame saved 55.4 to 39.4 ms on the raw jumpsuit gap check (0.6 mm gap, 0.01 mm search tolerance) but changed 47 gaps to 49 (+0.10677 mm^2). Goat changed 45 to 43 (-0.07645 mm^2). On thickened inputs the counts changed 35 to 36 and 33 to 31 respectively. Stopped optimization at this discrepancy.
+
+npm run typecheck and npm run lint passed. npm test passed 582, skipped 5 in 88.15 s. PERF=1 passed goat and failed jumpsuit on time only. No browser run or independent review.

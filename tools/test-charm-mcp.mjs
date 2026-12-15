@@ -66,7 +66,7 @@ try {
   assert.equal((await edit(shared.ticket, 'detailMm')).result.isError, true);
   const designEdit = (operations) => rpc('tools/call', { name: 'edit_design', arguments: { ticket: shared.ticket, operations } });
   assert.equal((await designEdit([])).result.isError, true);
-  const ops = [{ op: 'delete', pieces: ['p2'], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null }];
+  const ops = [{ op: 'delete', pieces: ['p2'], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null }];
   assert.equal((await designEdit(ops)).result.isError, false);
   assert.deepEqual((await (await designWait).json()).args.operations, ops);
   console.log('MCP transport and one-shot permission checks passed');
