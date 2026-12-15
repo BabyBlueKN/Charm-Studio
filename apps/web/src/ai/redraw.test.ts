@@ -54,11 +54,13 @@ describe('redraw instruction', () => {
   it('turns the import\'s measurement into hard problems with places, and thin lines into a note', () => {
     const m = { gaps: [{ widthMm: 0.12, x: 0.1, y: 0.1 }, { widthMm: 0.3, x: 0.9, y: 0.9 }], thin: [{ widthMm: 0.4, x: 0.5, y: 0.5 }], longestMm: 60 };
     const p = measuredProblems(m, spec);
-    expect(p.hard).toEqual([`Measured at ${spec.longestMm} mm: 2 places where separate lines, or the inside of a small loop, are narrower than ${spec.minGapMm} mm (narrowest 0.12 mm), at the upper left, lower right. They would fill in when printed.`]);
+    expect(p.hard).toEqual([`Measured at ${spec.longestMm} mm: 2 places where separate parts, or the inside of a small loop, are narrower than ${spec.minGapMm} mm (narrowest 0.12 mm), at the upper left, lower right. They would fill in when printed.`]);
     expect(p.fixes[0]).toContain('At the upper left, lower right of the drawing');
     expect(p.fixes[0]).toContain('as solid dots');
     expect(p.soft).toEqual([`1 line is thinner than ${spec.minLineMm} mm (at the centre); the import thickens it.`]);
     expect(measuredProblems({ gaps: [], thin: [], longestMm: 60 }, spec)).toEqual({ hard: [], soft: [], fixes: [] });
+    expect(measuredProblems({ gaps: [], nearJoins: [{ widthMm: 0.1, x: 0.5, y: 0.5 }, { widthMm: 0.2, x: 0.1, y: 0.1 }], thin: [], longestMm: 60 }, spec))
+      .toEqual({ hard: [], fixes: [], soft: ['2 places where a line ends just short of the line it meets, or two lines meet at a sharp angle; they join when printed, as drawn.'] });
   });
 
   it('reads the checker\'s answer, and nothing else', () => {
@@ -200,7 +202,7 @@ describe('redraw server', () => {
       expect(s.state).toBe('done');
       expect(s.items[0].report.rounds).toBe(3);
       expect(s.items[0].report.pass).toBe(false);
-      expect(s.items[0].report.hard).toEqual([expect.stringMatching(/^Measured at 70 mm: 1 place where separate lines, or the inside of a small loop, are narrower than 0\.6 mm/)]);
+      expect(s.items[0].report.hard).toEqual([expect.stringMatching(/^Measured at 70 mm: 1 place where separate parts, or the inside of a small loop, are narrower than 0\.6 mm/)]);
       expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.fixes)).toHaveLength(2);
     } finally {
       delete process.env.CHARM_FAKE_PNG;

@@ -1,4 +1,6 @@
 import { analyzeWidths } from './analysis';
+import { intersection, offset, regionArea, regionBounds, ringArea, totalArea } from './clip';
+import { pointInRing } from './stamp';
 import { defaultContourOptions, traceRaster } from './pipeline';
 import type { Raster, Region } from './types';
 
@@ -11,8 +13,16 @@ export interface LineArtSpot {
 }
 
 export interface LineArtMeasure {
-  /** Gaps and counters narrower than the minimum gap (separate lines too close, or touching). */
+  /**
+   * Narrow places that print badly: the inside of a small loop or ring (it fills in), or two
+   * separate lines running close together over a length (they merge).
+   */
   gaps: LineArtSpot[];
+  /**
+   * Line ends that stop just short of the line they meet: they join when printed, which is what a
+   * drawing usually means there (owner's sleigh 2026-12-15: most measured places were these).
+   */
+  nearJoins: LineArtSpot[];
   /** Lines thinner than the minimum feature width (the import thickens these). */
   thin: LineArtSpot[];
   /** Longest side of the traced drawing in mm, before the rotation (the rotated drawing is the requested size). */
@@ -46,7 +56,7 @@ export function measureLineArt(img: Raster, o: { angleDeg: number; longestMm: nu
       if (v > v1) v1 = v;
     }
   }
-  if (x1 < 0) return { gaps: [], thin: [], longestMm: 0 };
+  if (x1 < 0) return { gaps: [], nearJoins: [], thin: [], longestMm: 0 };
   const straight = Math.max(x1 - x0, y1 - y0) + 1, turned = Math.max(u1 - u0, v1 - v0) + 1;
   const fit = (o.longestMm * straight) / turned;
   const art = traceRaster(img, { ...defaultContourOptions(), size: { mode: 'fit', longestMm: fit } });
@@ -71,12 +81,48 @@ export function measureLineArt(img: Raster, o: { angleDeg: number; longestMm: nu
     // y is up in mm: 0 at the top of the drawing.
     return { widthMm: Math.round(widthMm * 100) / 100, x: round((sx / n - bx0) / Math.max(1e-9, bx1 - bx0)), y: round((by1 - sy / n) / Math.max(1e-9, by1 - by0)) };
   };
+  // A filled narrow place that is a whole hole of the drawing is a small loop's inside (it fills
+  // in). Otherwise it matters only between two separate pieces of the drawing, over a length: a
+  // short one is a line end meeting a line, and one bounded by a single piece is the wedge where
+  // its lines meet at a sharp angle. Both join when printed, as drawn.
+  const holes = art.detail.flatMap((g) => g.holes);
+  const boxes = art.detail.map(regionBounds);
+  const pieces = (r: Region) => {
+    const near = offset([r], 0.05);
+    const b = regionBounds(r);
+    let n = 0;
+    art.detail.forEach((g, k) => {
+      const q = boxes[k]!;
+      if (q.max[0] < b.min[0] - 0.1 || q.min[0] > b.max[0] + 0.1 || q.max[1] < b.min[1] - 0.1 || q.min[1] > b.max[1] + 0.1) return;
+      if (totalArea(intersection(near, [g])) > 1e-6) n++;
+    });
+    return n;
+  };
+  const gaps: LineArtSpot[] = [], nearJoins: LineArtSpot[] = [];
+  a.narrowGaps.forEach((r, i) => {
+    const at = spot(r, a.gapWidthsMm[i]!);
+    const area = Math.abs(regionArea(r));
+    let cx = 0, cy = 0;
+    for (const [x, y] of r.outer) { cx += x; cy += y; }
+    const c: [number, number] = [cx / r.outer.length, cy / r.outer.length];
+    const loop = holes.some((h) => Math.abs(ringArea(h)) <= area * 1.3 && pointInRing(c, h));
+    let per = 0;
+    for (let k = 0; k < r.outer.length; k++) {
+      const p = r.outer[k]!, q = r.outer[(k + 1) % r.outer.length]!;
+      per += Math.hypot(q[0] - p[0], q[1] - p[1]);
+    }
+    (loop || (per / 2 > nearJoinMm(o) && pieces(r) >= 2) ? gaps : nearJoins).push(at);
+  });
   return {
-    gaps: a.narrowGaps.map((r, i) => spot(r, a.gapWidthsMm[i]!)),
+    gaps,
+    nearJoins,
     thin: a.thin.map((r, i) => spot(r, a.thinWidthsMm[i]!)),
     longestMm: Math.max(bx1 - bx0, by1 - by0),
   };
 }
+
+/** Longest a narrow place may run and still be a line end meeting a line: four minimum gaps (a line end of about 0.8 mm plus the filled corners beside it). */
+export const nearJoinMm = (o: { minGapMm: number }) => 4 * o.minGapMm;
 
 /** Plain words for a spot, for the redraw instruction: "upper left", "centre", "lower right". */
 export function spotWords(p: { x: number; y: number }): string {
