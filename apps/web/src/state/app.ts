@@ -50,6 +50,8 @@ export interface AppState {
   /** Cookie Cutter Studio dialog open. */
   studioOpen: boolean;
   importOpen: boolean;
+  /** The stamp whose artwork the picture page replaces; null adds a new set. */
+  importTarget: NodeId | null;
   /** Text editor: adding (id null) or editing a text object / text stamp. */
   textEditor: { id: NodeId | null } | null;
   recovery: RecoveryInfo | null;
@@ -111,6 +113,7 @@ export const useApp = create<AppState>(() => ({
   helpOpen: false,
   studioOpen: false,
   importOpen: false,
+  importTarget: null,
   textEditor: null,
   recovery: null,
   hoverId: null,

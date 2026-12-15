@@ -261,6 +261,32 @@ export const commands = {
     }, coalesceKey ? { coalesceKey } : {});
   },
 
+  /**
+   * Replace a stamp's artwork with other outlines (another picture) in one undo step. The stamp
+   * keeps its identity, position and settings, so its cutter (which follows the stamp's outline)
+   * and every size the user set stay. The old editable design, per-piece heights and text belong
+   * to the old artwork and go with it. Throws and changes nothing when the artwork is invalid or
+   * the stamp is locked.
+   */
+  replaceStampArtwork(store: DocumentStore, id: NodeId, next: Pick<StampArtwork, 'detail' | 'silhouette' | 'source'>): void {
+    const n = store.project.nodes[id];
+    if (n?.kind !== 'stamp') throw new Error('Not a stamp');
+    assertEditable(store.project, [id]);
+    if (violatesLocks(n.artwork.design, undefined)) throw new Error('Unlock protected artwork in a separate edit first.');
+    const artwork: StampArtwork = {
+      detail: copyRegions(next.detail),
+      silhouette: copyRegions(next.silhouette),
+      source: next.source ? { ...next.source } : null,
+      text: null,
+    };
+    const err = validateStampArtwork(artwork);
+    if (err) throw new Error(err);
+    store.transact(`Replace artwork of ${n.name}`, (draft) => {
+      const stamp = draft.nodes[id];
+      if (stamp?.kind === 'stamp') stamp.artwork = artwork;
+    });
+  },
+
   /** Translate in readable artwork space. The manufacturing mirror is applied later by the kernel. */
   moveStampRegion(store: DocumentStore, id: NodeId, index: number, x: number, y: number): void {
     const n = store.project.nodes[id];
