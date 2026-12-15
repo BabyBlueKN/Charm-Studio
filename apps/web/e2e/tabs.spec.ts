@@ -90,6 +90,8 @@ test('Sketch: each tool opens, and what was drawn is shown in the 3D Editor', as
 });
 
 test('ribbon: tools work, say why when they cannot be used, and a hidden group leaves only the bar', async ({ page }) => {
+  // Wide enough for every group in any font; folding is tested with the widths below.
+  await page.setViewportSize({ width: 1920, height: 900 });
   await expect(page.getByTestId('rb-hole')).toBeDisabled();
   await expect(page.getByTestId('rb-hole')).toHaveAttribute('title', /Select an object first/);
   await addShape(page, 'box');

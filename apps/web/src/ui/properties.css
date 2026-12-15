@@ -195,7 +195,7 @@
 .art-bar.simple .snap-panel { top: 46px; left: auto; right: 0; width: min(250px, 100%); box-shadow: var(--shadow-pop); }
 .art-bar.simple .snap-panel .simple-sub { margin-bottom: 4px; }
 @container art (max-width: 440px) { .art-bar.simple .art-title { display: none; } .art-bar.simple { justify-content: space-between; padding-left: 6px; } }
-@container art (max-width: 330px) { .art-show-all, .art-bar.simple .btn-primary > svg { display: none; } .art-bar.simple .btn, .art-context > .btn { gap: 4px; padding: 1px 6px; } }
+@container art (max-width: 330px) { .art-show-all, .art-bar.simple .btn-primary > svg, .art-context > .btn > svg { display: none; } .art-bar.simple .btn, .art-context > .btn { gap: 4px; padding: 1px 6px; } }
 .art-context { max-width: calc(100% - 16px); }
 .art-context:has(> .btn) { gap: 4px; height: 38px; padding: 0 5px; }
 .art-banner { max-width: calc(100% - 16px); font-size: var(--fs-sm); }

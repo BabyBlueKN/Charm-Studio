@@ -37,11 +37,6 @@ jobs:
       - name: Install Google Chrome for the browser tests (the owner's browser)
         run: npx playwright install --with-deps chrome
         working-directory: apps/web
-      - name: Browser tests (development server)
-        run: npx playwright test --trace off
-        working-directory: apps/web
-        env:
-          PW_CHANNEL: chrome
       - name: Smoke test of the production build (strict CSP)
         run: npx playwright test -c playwright.preview.config.ts --trace off
         working-directory: apps/web
@@ -54,3 +49,34 @@ jobs:
           name: charm-studio-${{ github.ref_name }}
           path: apps/web/dist
           retention-days: 90
+
+  # The browser tests take over half an hour on one machine, so three share them.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Install Google Chrome for the browser tests (the owner's browser)
+        run: npx playwright install --with-deps chrome
+        working-directory: apps/web
+      - name: Browser tests (development server)
+        run: npx playwright test --trace off --shard=${{ matrix.part }}/3
+        working-directory: apps/web
+        env:
+          PW_CHANNEL: chrome
+      - name: Keep what the page showed when a test failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures-${{ matrix.part }}
+          path: apps/web/test-results
+          retention-days: 7

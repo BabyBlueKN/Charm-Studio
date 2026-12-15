@@ -76,7 +76,7 @@
 .finish-row > div:first-child span { color: var(--text-2); }
 .finish-row strong { font-size: var(--fs-md); font-weight: 600; }
 .finish-row .segmented { flex: none; margin: 0; }
-.finish-row .segmented button { min-width: 72px; height: var(--ctl-h); }
+.finish-row .segmented button { flex: 1 0 auto; min-width: 72px; height: var(--ctl-h); }
 
 /* ---- Messages. */
 .problem { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
@@ -128,7 +128,7 @@
 .set-control { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
 .set-control > span { font-size: var(--fs-md); font-weight: 500; text-align: right; }
 .set-control .segmented { margin: 0; }
-.set-control .segmented button { min-width: 80px; height: var(--ctl-h); }
+.set-control .segmented button { flex: 1 0 auto; min-width: 80px; height: var(--ctl-h); }
 .set-control select { min-width: 148px; }
 .set-control .field { display: block; width: 112px; margin: 0; }
 .set-control .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

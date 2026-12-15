@@ -190,8 +190,6 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
     <Panel label="Properties">
       <Head n={n} locked={locked} />
       {locked && <Locked n={n} />}
-      <Issues result={result} stamp={stamp} only="problems" />
-      {n.kind === 'stamp' && <ThinNotice n={n} locked={locked} simple />}
       {stamp && (
         <Section kind="picture" title="Picture" id="simple-picture">
           <div className="simple-stack">
@@ -209,6 +207,9 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
           {n.kind === 'cutter' && <NumberField label="Cutter height" value={n.settings.heightMm} min={0} slider={[5, 40]} disabled={locked} testId="cutter-heightMm" onCommit={(v) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { heightMm: v }))} />}
         </Section>
       )}
+      {/* Under the sliders that cause them: these come and go after a change and must not push a slider away from the pointer. */}
+      <Issues result={result} stamp={stamp} only="problems" />
+      {n.kind === 'stamp' && <ThinNotice n={n} locked={locked} simple />}
       {n.kind === 'cutter' && !stamp && <p className="hint">Its stamp was deleted, so this cutter keeps the shape it had.</p>}
       {stamp && <SetRows stamp={stamp} selected={n.id} locked={stampLocked} />}
       {n.kind === 'handle' && <HandleNote standard={n.settings.standard} />}

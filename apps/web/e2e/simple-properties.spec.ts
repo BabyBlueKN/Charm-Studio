@@ -120,10 +120,15 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('part-changed')).toHaveCount(0);
 
     // A share of the present size, and the slider: each is one undo step.
-    const size = page.getByTestId('cookie-size');
+    // The message about thin lines that a small size brings must not push the slider away.
+    const size = page.getByTestId('cookie-size'), slider = page.getByTestId('cookie-size-slider');
+    await slider.scrollIntoViewIfNeeded();
+    const place = (await slider.boundingBox())!;
     await size.fill('50%');
     await size.press('Enter');
     await expect(size).toHaveValue('40');
+    await expect(page.getByTestId('design-thin')).toBeVisible();
+    expect((await slider.boundingBox())!.y).toBeCloseTo(place.y, 0);
     await page.keyboard.press('Escape');
     await idle(page);
     const track = (await page.getByTestId('cookie-size-slider').boundingBox())!;
