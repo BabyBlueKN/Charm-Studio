@@ -1,6 +1,7 @@
 /**
  * Draws the built-in library shapes with ChatGPT's image model through Codex (the owner's ChatGPT
- * sign-in; no API key), one `codex exec` per shape, in the house style of docs/ARTWORK_STYLE.md.
+ * sign-in; no API key), one `codex exec` per shape, in the house style of docs/ARTWORK_STYLE.md, drawn cute
+ * for babies and young children (owner, 2026-12-15).
  * Drawings go to a local folder outside the repository (default ~/.charm-studio/library-src); shapes
  * already drawn are skipped, so the run can stop and resume. Before each shape the Codex usage is
  * read (tools/agents/usage.ps1) and the run stops when the 5-hour or weekly limit is close.
@@ -29,7 +30,9 @@ const rules = body.split('\n').map((l) => /^\s*[-*]\s+(.*\S)\s*$/.exec(l)?.[1]).
 export function libraryPrompt(id, draw) {
   return [
     'Use your image generation tool.',
-    `Draw original cookie-cutter line art of ${draw}. A classic, friendly cookie shape that bakes well: a compact outline without thin protruding parts.`,
+    `Draw original cookie-cutter line art of ${draw}. A classic cookie shape that bakes well: a compact outline without thin protruding parts.`,
+    'The cookies are for babies, toddlers and young children, so make it cute: soft rounded chunky shapes, slightly big head and short limbs for animals and characters, a small happy face (two dot eyes, a small smile, optional round cheeks) on animals, characters and objects where a face suits them (a pumpkin, a ghost, a cloud, the sun), nothing scary, sharp or spiky. Halloween shapes are friendly and sweet, not spooky.',
+    'Keep the inner detail simple and large enough to stamp clearly into dough: a few bold lines, no fine hatching or texture.',
     'Make it your own design; do not copy any existing cookie cutter, brand or character.',
     "The cookie's longest side will be 75 mm. Follow every rule below exactly; they are the owner's standard.",
     ...rules.map((r) => '- ' + r),

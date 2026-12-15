@@ -38,19 +38,8 @@
     "rabbit",
     "easter"
    ],
-   "widthMm": 60.47,
-   "heightMm": 74.95
-  },
-  {
-   "id": "butterfly",
-   "name": "Butterfly",
-   "group": "animals",
-   "tags": [
-    "insect",
-    "spring"
-   ],
-   "widthMm": 74.95,
-   "heightMm": 69.61
+   "widthMm": 58.88,
+   "heightMm": 74.97
   },
   {
    "id": "pumpkin",
@@ -61,8 +50,8 @@
     "autumn",
     "thanksgiving"
    ],
-   "widthMm": 74.38,
-   "heightMm": 74.87
+   "widthMm": 71.29,
+   "heightMm": 75
   }
  ]
 }
