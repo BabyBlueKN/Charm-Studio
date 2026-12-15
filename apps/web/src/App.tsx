@@ -8,6 +8,7 @@ import { SceneTree } from './ui/SceneTree';
 import { Inspector } from './ui/Inspector';
 import { Divider, Workspace } from './ui/Workspace';
 import { FlowBar } from './ui/FlowBar';
+import { ContextMenu } from './ui/ContextMenu';
 import { usePage } from './state/pages';
 import { setPrefs, useWorkspace } from './state/workspace';
 import { useTheme } from './ui/theme';
@@ -116,6 +117,7 @@ export function App() {
       </div>
       <StatusBar />
       <Toasts />
+      <ContextMenu />
       <HelpDialog />
       <CookieStudio />
       <ImportArtworkDialog />
