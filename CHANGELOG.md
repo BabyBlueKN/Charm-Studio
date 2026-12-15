@@ -6,6 +6,23 @@
 - New document command `commands.replaceStampArtwork` (one undo step; refuses locked stamps, protected design pieces and invalid outlines). The old editable design and per-piece heights belong to the old artwork and are replaced with it.
 - The flow bar marks Artwork as the current step while a picture is being replaced. No manufacturing default changed.
 
+## 2026-12-15 — Printability check in the pieces panel
+
+- After each edit settles, the contour worker checks every piece against the standard's 0.5 mm minimum feature width. When some are thinner, the panel says how many, with two fixes. **Thicken** grows thin parts to the minimum without coming closer than the 0.6 mm minimum gap to other pieces; lines get exactly 0.5 mm. **Leave out thin parts** removes only what cannot print. Both act on the chosen thin pieces, or all of them when none are chosen; both run in the worker and are one undo step. Parts blocked by the gap rule are reported.
+- The assistant has the same fixes (`thicken_thin`, `remove_thin`; no pieces means all), for requests like "fix everything that violates my standards".
+- Jumpsuit (Node): detection 95 ms, leaving out 215 ms (11.23 mm², none left thin), thickening all thin pieces in one pass 3.5 s (19 of 20 stay thin: the import's thickening already did what the gap rule allows).
+
+## 2026-12-15 — Your own shapes
+
+- Mode C custom shapes: choose pieces and use Save as shape (bookmark button), then name it. Lines are saved at their printed width; overlapping parts are merged. The shape is stored in this browser at its real size, so it can be added to any design. It appears under My shapes in the Add shape menu, is added at its saved size, and can be deleted there.
+- The assistant sees the saved shape names and can place one by name (`add_saved_shape`, optional width), for example a saved cow face where the bear face was.
+- Fix: the Add shape menu offered only 5 presets because two ids were misspelt; Oval and Rounded square now appear.
+
+## 2026-12-15 — Handle seat computed once per diameter
+
+- The V7 seat's shape does not depend on where it sits, and it follows the pressing balance point, which moves with the artwork. Its removed volume and its tessellated walls are now computed once per diameter at the origin and moved into place, so an artwork edit no longer repeats the OCCT seat cut for the preview (about 0.2 s). The exported solid still cuts the seat at its real position.
+- Jumpsuit in Chrome (total / worker): piece-height edits 0.43-0.47 s / 0.17-0.20 s (were 0.62-0.70 s); move 0.5 mm 1.19 s / 0.94 s (was 1.35 s).
+
 ## 2026-12-15 - CX-13 image import
 
 - Reduced repeated clipping and raster work during automatic thickening. The goat meets the three-second Node budget. The jumpsuit still exceeds it.

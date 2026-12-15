@@ -11,6 +11,27 @@ Branch `claude/w13-slice3` on main `e37327c`, Windows, Google Chrome.
 - **Revision after Codex review WS-04 (REVISE, findings 1 to 4 and 9).** The size is now measured with the stamp's own cutter settings and per-piece heights (`measureSet` takes both); a page opened to replace never adds a new set when its stamp is gone or locked (button disabled, notice shown, checked again on apply); the starting size no longer overwrites a size typed meanwhile, the page waits for it, and a failed measurement is shown; without exactly one cutter of its own the stamp is sized by footprint only. New kernel test (`sizing.test.ts`, 11 passed): with cutter clearance 1.2 mm and a 6 mm piece, measured stamp, cutter opening and cutter outside equal the built solids to 0.01 mm, and differ from the new-set measurement by more than 0.5 mm (opening) and 0.05 mm (stamp). `flow.spec.ts` 6 of 6: the replace test now throws on missing or stale geometry, uses clearance 1.2 mm, and checks that deleting the stamp with the page open leaves the node count unchanged and the button disabled. Full run after the revision: typecheck, lint, build pass; Vitest 584 passed, 3 skipped; full Chrome suite 69 passed, 0 failed (8.1 min), jumpsuit included. The fixes were not re-reviewed.
 - **Not verified:** replacing with a PNG/JPG (same code path after tracing), a stamp that had an edited design or locked pieces in the browser (unit-level refusal only), exported file dimensions after replacement, other browsers; no independent review.
 
+## 2026-12-15 · Printability check (lead, branch `claude/shape-library`)
+
+- Unit: thin detection (a shape with a 0.3 mm tail and a 0.3 mm line), thickening keeps neighbours untouched and reports the tail tip still thin where the 0.6 mm gap wins, leaving out removes 0.9 mm², lines only thickened; assistant `thicken_thin` / `remove_thin`. Vitest 597 passed; lint clean; MCP test passes.
+- Chrome `e2e/printability.spec.ts` (jumpsuit): notice shown after making pieces editable, Leave out clears it, Undo restores it (22.6 s). Chrome jumpsuit acceptance passes (1.6 min); cookie, shapes, artwork, printability and import 22 of 22. The acceptance test now scrolls the design map into view before clicking cut points (the longer panel had scrolled it away).
+- Jumpsuit timings (Node): detection 95 ms; leave out 215 ms; thicken all in one pass 3.5 s (was 32 s piece by piece).
+
+## 2026-12-15 · Custom shape library (lead, branch `claude/shape-library`)
+
+- New `apps/web/src/state/shapeLibrary.test.ts` (3 tests): real size centred on the origin, replace by name, delete, persisted JSON, overlapping parts merged, malformed storage ignored, lines saved at their width and hidden pieces left out. Assistant `add_saved_shape` placed and sized exactly, unknown names refused.
+- Chrome `e2e/shapes.spec.ts`: save a cow-face piece, add it back at the same width, still stored after a reload. Vitest 596 passed; lint clean; MCP adapter test passes.
+## 2026-12-15 · Assistant typed-text race (lead, branch `claude/move-speed-2`)
+
+- CI failed `assistant.spec.ts:48` twice (Send to OpenAI disabled) after the module-level typed-text fix; not reproducible locally (12/12 alone, 12/12 whole file). Likely cause: a panel instance that began rendering before the model was typed committed an empty field. Typed text is now an external store read with `useSyncExternalStore`, so a stale render re-reads it at commit. Local preview build: assistant spec 9/9 (repeat 3). The test prints the field values if it fails again.
+
+## 2026-12-15 · Handle seat cache (lead, branch `claude/move-speed-2`)
+
+- New `packages/kernel/test/seat-cache.test.ts`: at three positions, the cached seat's removed volume matches a seat cut in place (6 decimals), and its display walls match vertex by vertex within 1e-4 mm.
+- Kernel with `ACCURACY=1 MEMORY=1`: 175 of 175. Vitest 582 passed. Typecheck and lint clean. Chrome jumpsuit, cookie and export 9 of 9.
+- Chrome `cookie-edit.perf.spec.ts` (total / worker, ms): height 470 / 195, 428 / 195, 454 / 174; move 1189 / 937; build 2001 / 1774.
+- Remaining move cost: the line-art piece (2,669 points) is redrafted at margins 0.05, 0.1, 0.2 and 0.4 mm when a neighbour moves (about 570 ms). The rounds are kept so that cached and fresh builds stay identical.
+
 ## 2026-12-15 · Faster moves (lead, branch `claude/move-speed`)
 
 - Typecheck and lint clean. Vitest 580 passed. `ACCURACY=1 MEMORY=1` 11 of 11. The jumpsuit stamp after the five draft-cache edits has the same digest and volume as the original code.

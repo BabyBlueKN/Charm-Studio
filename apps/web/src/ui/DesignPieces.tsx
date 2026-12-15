@@ -5,15 +5,16 @@
  * can be added; the whole design can be resized. Every change is one undo step through state/design.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Scissors, Spline, Trash2 } from 'lucide-react';
+import { BookmarkPlus, CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Scissors, Spline, Trash2 } from 'lucide-react';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
-import { studioDefaults, textDefaults } from '@charm-studio/defaults';
+import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
-import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, lineSpan, makePiecesEditable, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
-import { toast } from '../state/app';
-import { pictureRegions, textRegions } from '../state/artworkSources';
+import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, commitDesign, lineSpan, makePiecesEditable, piecesRegions, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { docStore, toast } from '../state/app';
+import { designChecks, pictureRegions, textRegions } from '../state/artworkSources';
 import { showStamp } from '../state/artwork';
 import { useWorkspace } from '../state/workspace';
+import { deleteShape, saveShape, useShapeLibrary } from '../state/shapeLibrary';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
@@ -32,7 +33,7 @@ function pathData(e: DesignEntity): string {
   return [e.outer, ...e.holes].map((c) => ringPath(c.segments.map((s) => s.start), true)).join('');
 }
 
-const ADD_SHAPES = COOKIE_SHAPES.filter((s) => ['heart', 'circle', 'star', 'square', 'ellipse', 'roundedRect', 'cloud'].includes(s.id));
+const ADD_SHAPES = COOKIE_SHAPES.filter((s) => ['heart', 'circle', 'star', 'square', 'oval', 'roundedSquare', 'cloud'].includes(s.id));
 
 type XY = [number, number];
 /** Cutting part of a line: the line, the points picked on it so far, and which part of a closed line goes. */
@@ -93,7 +94,20 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
     useWorkspace.setState({ pieceSel: { stampId: n.id, ids } });
     if (ids.length) showStamp(n.id);
   };
-  const [shape, setShape] = useState<CookieShape>('heart');
+  // A preset id, or `my:<name>` for a shape from the user's library.
+  const [shape, setShape] = useState<string>('heart');
+  const library = useShapeLibrary((st) => st.shapes);
+  // Pieces thinner than the standard's minimum, checked in the worker once an edit has settled.
+  const [thin, setThin] = useState<{ design: CookieDesign; ids: string[] } | null>(null);
+  useEffect(() => {
+    if (!d) return;
+    let live = true;
+    const t = setTimeout(() => {
+      designChecks().thinPieces(d).then((ids) => { if (live) setThin({ design: d, ids }); }, () => {});
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [d]);
+  const [saving, setSaving] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [cut, setCut] = useState<Cut | null>(null);
@@ -197,6 +211,23 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             {live.length} selected · {fmt(sel.max[0] - sel.min[0])} × {fmt(sel.max[1] - sel.min[1])} mm{' '}
             <button type="button" className="link-btn" onClick={() => setPicked([])} data-testid="design-select-none">Clear</button>
           </p>
+          {saving !== null && (
+            <form className="row-buttons" data-testid="design-save-shape-form"
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                try {
+                  const saved = saveShape(saving, piecesRegions(d, live));
+                  toast(`Saved "${saved.name}" to your shapes.`, 'info');
+                  setSaving(null);
+                  setShape(`my:${saved.name}`);
+                } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
+              }}>
+              <input type="text" value={saving} maxLength={60} onChange={(e) => setSaving(e.target.value)} aria-label="Name of the saved shape" data-testid="design-save-shape-name" autoFocus
+                onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') setSaving(null); }} />
+              <button type="submit" className="btn" disabled={!saving.trim()} data-testid="design-save-shape-confirm">Save shape</button>
+              <button type="button" className="btn" onClick={() => setSaving(null)}>Cancel</button>
+            </form>
+          )}
           <NumberField label="Centre X" value={(sel.min[0] + sel.max[0]) / 2} step={0.1} disabled={lockedSel} testId="design-sel-x" onCommit={(v) => void place({ cx: v }, 'Move pieces')} />
           <NumberField label="Centre Y" value={(sel.min[1] + sel.max[1]) / 2} step={0.1} disabled={lockedSel} testId="design-sel-y" onCommit={(v) => void place({ cy: v }, 'Move pieces')} />
           <NumberField label="Width" value={sel.max[0] - sel.min[0]} min={0.1} step={0.1} disabled={lockedSel} testId="design-sel-width" onCommit={(v) => void place({ width: v }, 'Resize pieces')} />
@@ -218,6 +249,10 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-mirror-v" title="Mirror top to bottom" aria-label="Mirror top to bottom"
               onClick={() => report(editDesign(n, 'Mirror pieces', (x) => void mirrorPieces(x, live, 'vertical')))}>
               <FlipVertical2 size={14} />
+            </button>
+            <button type="button" className="icon-btn" data-testid="design-save-shape" title="Save the selection as a shape you can add to any design" aria-label="Save as shape"
+              onClick={() => setSaving(saving === null ? (d.entities.find((x) => x.id === live[0])?.name ?? 'My shape') : null)}>
+              <BookmarkPlus size={14} />
             </button>
             {anyShapes && (
               <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-outline" title={`Make an outline ${studioDefaults.borderWidthMm} mm wide (keeps the outer size)`} aria-label="Make an outline"
@@ -277,15 +312,64 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       ) : (
         <p className="hint">Click a piece on the map to select it; Shift-click adds more.</p>
       )}
+      {thin && thin.design === d && thin.ids.length > 0 && (() => {
+        const chosen = live.filter((id) => thin.ids.includes(id));
+        const scope = chosen.length ? chosen : null;
+        const count = scope ? chosen.length : thin.ids.length;
+        const fix = (mode: 'thicken' | 'remove') => void run(async () => {
+          const rev = docStore.revision;
+          const r = await designChecks().fixThin(d, scope, mode);
+          if (docStore.revision !== rev) throw new Error('The design changed while this ran. Try again.');
+          if (!r.changed.length && !r.removedMm2) {
+            toast(mode === 'thicken' ? 'These parts cannot grow without coming closer than the minimum gap to other pieces. Leave them out, move pieces apart, or enlarge the design.' : 'Nothing could be left out.', 'info');
+            return;
+          }
+          if (!report(commitDesign(n.id, r.design, mode === 'thicken' ? 'Thicken thin pieces' : 'Leave out thin parts'))) return;
+          if (r.stillThin.length) toast(`${r.stillThin.length} piece${r.stillThin.length === 1 ? ' is' : 's are'} still thin where growing would close a gap. Leave those parts out, move pieces apart, or enlarge the design.`, 'info');
+          else if (mode === 'remove') toast(`Left out ${r.removedMm2.toFixed(2)} mm² that could not print.`, 'info');
+        });
+        return (
+          <div className="issue issue-warning design-thin" data-testid="design-thin">
+            <p>{count} {scope ? 'selected ' : ''}piece{count === 1 ? ' has' : 's have'} parts thinner than {contourDefaults.minFeatureWidthMm} mm and may not print.</p>
+            <div className="row-buttons">
+              <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-thicken" title="Grow thin parts to the minimum width, keeping the minimum gap to other pieces" onClick={() => fix('thicken')}>Thicken</button>
+              <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-remove" title="Remove only the parts that are too thin to print" onClick={() => fix('remove')}>Leave out thin parts</button>
+            </div>
+          </div>
+        );
+      })()}
       <div className="design-add">
         <div className="row-buttons">
-          <select value={shape} onChange={(e) => setShape(e.target.value as CookieShape)} aria-label="Shape to add" data-testid="design-add-shape-kind" disabled={locked}>
+          <select value={shape} onChange={(e) => setShape(e.target.value)} aria-label="Shape to add" data-testid="design-add-shape-kind" disabled={locked}>
             {ADD_SHAPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+            {library.length > 0 && (
+              <optgroup label="My shapes">
+                {library.map((s) => <option key={s.name} value={`my:${s.name}`}>{s.name}</option>)}
+              </optgroup>
+            )}
           </select>
-          <button type="button" className="btn" disabled={locked || busy} data-testid="design-add-shape"
-            onClick={() => add(cookieShape(shape, ...cookieShapeBox(shape, studioDefaults.addPieceShapeMm)), COOKIE_SHAPES.find((s) => s.id === shape)!.label.toLowerCase(), 'shape')}>
+          <button type="button" className="btn" disabled={locked || busy || (shape.startsWith('my:') && !library.some((s) => `my:${s.name}` === shape))} data-testid="design-add-shape"
+            onClick={() => {
+              const mine = shape.startsWith('my:') ? library.find((s) => `my:${s.name}` === shape) : undefined;
+              if (mine) add(mine.regions, mine.name, 'shape');
+              else {
+                const id = shape as CookieShape;
+                add(cookieShape(id, ...cookieShapeBox(id, studioDefaults.addPieceShapeMm)), COOKIE_SHAPES.find((s) => s.id === id)!.label.toLowerCase(), 'shape');
+              }
+            }}>
             Add shape
           </button>
+          {shape.startsWith('my:') && (
+            <button type="button" className="icon-btn" data-testid="design-delete-saved-shape" title="Delete this saved shape from your library" aria-label="Delete saved shape"
+              onClick={() => {
+                try {
+                  deleteShape(shape.slice(3));
+                  setShape('heart');
+                } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); }
+              }}>
+              <Trash2 size={14} />
+            </button>
+          )}
         </div>
         <div className="row-buttons">
           <input type="text" value={text} placeholder="Text to add" onChange={(e) => setText(e.target.value)} aria-label="Text to add" data-testid="design-add-text" disabled={locked} maxLength={textDefaults.limits.maxChars} />

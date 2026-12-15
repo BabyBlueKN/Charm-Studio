@@ -35,3 +35,9 @@ export async function pictureRegions(file: File): Promise<Region[]> {
 
 /** True for files the picture tracer reads. */
 export const isPictureFile = (f: File): boolean => /\.(png|jpe?g|webp|svg)$/i.test(f.name) || /^image\/(png|jpeg|webp|svg\+xml)$/.test(f.type);
+
+/** One long-lived contour worker for design checks and fixes (printability), started on first use. */
+let designWorker: ContourClient | null = null;
+export function designChecks(): ContourClient {
+  return (designWorker ??= new ContourClient());
+}
