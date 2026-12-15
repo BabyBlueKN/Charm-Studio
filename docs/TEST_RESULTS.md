@@ -1,5 +1,14 @@
 # Test results
 
+## 2026-12-14 · Workspace W-14, first part: right-click menu (lead)
+
+Branch `claude/w14-context-menu` on main `fe02057`, Windows, Google Chrome. One pass on the final code.
+
+- Typecheck, lint (0 errors) and build passed. Vitest 580 passed, 3 skipped. Full Chrome suite 69 passed, 6 skipped, 0 failed (7.6 min). Production-preview suite 3 of 3.
+- `menu.spec.ts` (new, 2 tests). 3D: a right drag over the cutter opens no menu; a right click selects the cutter and opens its menu with focus on the first action; Delete and H pressed with the menu open leave the document unchanged; Escape closes it; Lock locks, after which the menu offers Unlock and Delete is disabled; Hide hides and Undo restores; Edit artwork opens the split view on the cutter's stamp; right click on empty space offers Fit all and a press elsewhere closes it. 2D: right click on a piece selects it; Duplicate adds one piece; Delete on the copy removes it and leaves the stamp, cutter and handle; empty space offers Fit artwork; Escape closes.
+- Found by these tests and fixed: the menu asked for focus while still hidden, so its keys did not work.
+- **Not verified:** Group and Ungroup from the menu, Make solid and Leave out from the menu (the same functions as the floating bar, which is tested), the menu key on the keyboard, touch long-press, other browsers; no independent review.
+
 ## 2026-12-14 · Workspace W-13, slice 2: export and printer pages, flow bar toggle (lead)
 
 Branch `claude/w13-slice2` on main `54e965b`, Windows, Google Chrome, dev server on its own port. One pass on the final code.

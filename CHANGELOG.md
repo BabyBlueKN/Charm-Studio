@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-14 — Workspace W-14, first part: right-click menu in the 3D and 2D views
+
+- **3D view**: right click on an object selects it (if it was not) and offers Edit artwork (a stamp or its cutter), Duplicate, Group, Ungroup, Fit to view, Hide, Lock or Unlock, and Delete; on empty space, Select all and Fit all. A right drag still moves the camera and opens nothing.
+- **2D artwork view**: right click on a piece offers Duplicate, Make solid (when it has holes), Leave out or Build again, Select all pieces, Fit artwork and Delete; on empty space, Select all pieces and Fit artwork.
+- One menu component (`ui/ContextMenu.tsx`): stays inside the window, takes the keyboard while open (arrows, Home, End, Enter, Escape), closes on a press elsewhere, a scroll, a resize or losing the window.
+- Not in this part: menus in the object list and on the plate; align, mirror and boolean entries; the selection-driven properties panel and the grouped tool rail (rest of W-14).
+
 ## 2026-12-14 — Workspace W-13, slice 2: export and printer settings as pages; flow bar can be hidden
 
 - The export and the printer, filaments, plates and optimise settings open as pages like the start, picture and text pages: nothing dimmed, one page at a time, the workspace behind them inert. All five go through `openPage` (`state/pages.ts`). The flow bar marks Export while either is open.

@@ -21,6 +21,9 @@ import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from
 import { toast } from '../state/app';
 import { fmt } from './expr';
 import { openPage } from '../state/pages';
+import { rightClickTracker, showMenu } from './ContextMenu';
+
+const rightClick = rightClickTracker();
 import { NumberField } from './NumberField';
 
 export const ART_SHAPE_MIME = 'application/x-charm-studio-artshape';
@@ -196,9 +199,37 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     if (dragRef.current && gesture.current?.pointer === ev.pointerId) endGesture();
   };
 
+  // Right click (not a right drag, which pans): the actions for the piece under the pointer, or
+  // for the view on empty space. A piece that was not selected becomes the selection first.
+  const onMenu = (ev: React.MouseEvent) => {
+    ev.preventDefault();
+    if (!rightClick.isClick(ev) || !stamp || !d) return;
+    const id = document.elementFromPoint(ev.clientX, ev.clientY)?.getAttribute('data-piece') ?? null;
+    const ids = id && !picked.includes(id) ? [id] : id ? picked : [];
+    if (id && !picked.includes(id)) choose([id], false);
+    const es = d.entities.filter((e) => ids.includes(e.id));
+    const holes = es.some((e) => e.kind !== 'stroke' && (e.holes?.length ?? 0) > 0);
+    const hidden = es.length > 0 && es.every((e) => e.excluded);
+    const n = ids.length;
+    showMenu(ev.clientX, ev.clientY, n ? 'Artwork piece' : 'Artwork view', n ? [
+      { label: 'Duplicate', keys: 'Ctrl+D', disabled: locked, testId: 'menu-duplicate', run: () => void copyPieces(stamp.id, ids) },
+      holes && { label: 'Make solid', disabled: locked, testId: 'menu-solid', run: () => void solidPieces(stamp.id, ids) },
+      { label: hidden ? 'Build again' : 'Leave out of the stamp', disabled: locked, testId: 'menu-hide', run: () => void setPiecesHidden(stamp.id, ids, !hidden) },
+      'separator',
+      { label: 'Select all pieces', keys: 'Ctrl+A', testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) },
+      { label: 'Fit artwork', keys: 'F', run: fit },
+      'separator',
+      { label: n > 1 ? `Delete ${n} pieces` : 'Delete', keys: 'Del', danger: true, disabled: locked, testId: 'menu-delete', run: () => void removePieces(stamp.id, ids) },
+    ] : [
+      { label: 'Select all pieces', keys: 'Ctrl+A', testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) },
+      { label: 'Fit artwork', keys: 'F', testId: 'menu-fit', run: fit },
+    ]);
+  };
+
   const onPointerDown = (ev: React.PointerEvent) => {
     // One gesture at a time: a second pointer never takes over a drag in progress.
     if (!view || dragRef.current || ev.button > 2) return;
+    rightClick.down(ev);
     svg.current!.focus();
     svg.current!.setPointerCapture(ev.pointerId);
     gesture.current = { pointer: ev.pointerId, ids: picked, project: docStore.project };
@@ -368,7 +399,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
 
   return (
-    <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => carriesArtwork(e.dataTransfer) && e.preventDefault()} onDrop={onDrop} onContextMenu={(e) => e.preventDefault()} onKeyDown={onKeyDown}>
+    <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => carriesArtwork(e.dataTransfer) && e.preventDefault()} onDrop={onDrop} onContextMenu={onMenu} onKeyDown={onKeyDown}>
       <svg
         ref={svg}
         className={`art-canvas${drag?.kind === 'pan' ? ' panning' : ''}`}
