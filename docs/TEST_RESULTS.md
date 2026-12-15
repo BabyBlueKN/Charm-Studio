@@ -1,5 +1,15 @@
 # Test results
 
+## 2026-12-14 · Workspace W-05: one piece editor, text and picture drops (lead)
+
+Branch `claude/w05-piece-editor` (workspace redesign plus the pieces-editor branch through `c467dba`), Windows, Google Chrome, dev server on its own port.
+
+- Lint (0 errors) and production build (1.85 s) passed. Vitest 568 passed, 2 skipped, in 62 files (88 s).
+- Browser tests in Chrome: `artwork.spec.ts` 7 of 7 (1.3 min), including text and picture drops landing on the artwork base and the jumpsuit scenario in the 2D view (box-select and delete the bear face, drop the cow face there, size it, 2 mm height, make a hollow button solid, undo). The rest of the suite (a11y, advanced, app, cookie, detail, export, hardening, import, printing, render, smoke, text): 54 of 54 (4.6 min).
+- `jumpsuit.spec.ts` (the panel-based acceptance from the pieces-editor branch, now on the shared selection): passed, 3.3 min, every step from deleting the bear face to the STL export; each edit took 5.6 to 10.0 s to reach the exact stamp.
+- The lint, unit, build and the two suites above ran one merge before the final commit of the pieces-editor branch, which changed only `jumpsuit.spec.ts` and documents; typecheck and `jumpsuit.spec.ts` were run after it.
+- **Not verified:** Edge, Firefox and WebKit; a real mouse drag of a file from the desktop (drops are dispatched events); the production-preview suite on this branch after the last merge (3 of 3 earlier); no independent review of W-05 yet.
+
 ## 2026-12-14 · Workspace redesign, first increment (W-01 to W-04) after the WS-01 review
 
 Branch `claude/workspace-redesign`, Windows, Node as installed, Google Chrome, dev server on its own port (`CHARM_DEV_PORT`). Measured by the lead on the revised code.
