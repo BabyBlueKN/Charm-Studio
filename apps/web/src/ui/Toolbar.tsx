@@ -53,6 +53,7 @@ import { isEffectivelyLocked, topLevelSelection, type Axis, type AlignMode } fro
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { usePrinting } from '../printing/printing';
+import { openPage } from '../state/pages';
 import { MirrorIcon } from './icons';
 
 function Btn(props: { title: string; onClick: () => void; disabled?: boolean; active?: boolean; children: React.ReactNode; testId?: string; label?: string }) {
@@ -183,9 +184,9 @@ export function Toolbar() {
       <div className="tb-spacer" />
 
       <div className="tb-group tb-create">
-        <Btn title="Cookie Cutter Studio: shape, picture, name or dough stamp" onClick={() => useApp.setState({ studioOpen: true })} testId="open-studio" label="Cookie Studio"><Cookie size={17} /></Btn>
-        <Btn title="Make a cookie cutter and stamp from a picture (PNG, JPEG or SVG)" onClick={() => useApp.setState({ importOpen: true })} testId="import-artwork" label="From picture"><ImagePlus size={17} /></Btn>
-        <Btn title="Add text: 3D letters or a text stamp" onClick={() => useApp.setState({ textEditor: { id: null } })} testId="add-text" label="Text"><Type size={17} /></Btn>
+        <Btn title="Cookie Cutter Studio: shape, picture, name or dough stamp" onClick={() => openPage('studio')} testId="open-studio" label="Cookie Studio"><Cookie size={17} /></Btn>
+        <Btn title="Make a cookie cutter and stamp from a picture (PNG, JPEG or SVG)" onClick={() => openPage('picture')} testId="import-artwork" label="From picture"><ImagePlus size={17} /></Btn>
+        <Btn title="Add text: 3D letters or a text stamp" onClick={() => openPage('text')} testId="add-text" label="Text"><Type size={17} /></Btn>
       </div>
 
       <div className="tb-spacer" />

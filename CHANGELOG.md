@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-14 — Workspace W-13, slice 1: the cookie-cutter flow bar; start, picture and text as pages
+
+- **Flow bar** under the top bar: Start · Artwork · Cutter and handle · Check · Export. Each step shows its state from the document and the kernel results (to do, done, building, warnings, errors, left out) and goes where that step is done: Artwork opens the split view with the stamp selected, Cutter and handle selects the cutter, Check lists the errors and warnings of the set (a click selects the part), Export opens the export. Nothing is stored, so undo, redo and opening a file always show the right state (`state/flow.ts`, `ui/FlowBar.tsx`).
+- **Pages instead of dialogs**: Cookie Cutter Studio, picture import and the text editor fill the workspace under the bars; nothing is dimmed and the top bar and flow bar stay in reach. A step of the flow bar leaves an open page.
+- **Start page without a menu step**: the shape form is there at once, with Picture and Name or text as tabs. The "Dough stamp" card (the picture import with the cutter unticked) is gone; `cookie.spec.ts` reaches that case through the Picture tab.
+- After review (WS-03): an open page shields the workspace (no keys, pointer or Tab reach what is behind it; one page at a time; undo and opening a file leave the page first); the Artwork step keeps the pieces being edited; Check uses only results for the current document, counts a visible part without geometry as an error, leaves hidden parts out and does not count another set's handle.
+- Not in this slice: collapsing the flow bar, a Check page with fixes, export and printer settings as pages, changing the starting artwork of an existing set in place.
+
 ## 2026-12-14 — Workspace W-05: one piece editor; text and picture drops; jumpsuit in the 2D view
 
 - The stamp's "Artwork pieces" panel and the 2D artwork view now share one selection. In the 2D and split views the artwork view is the map and "Selected artwork" has the position, size and height fields; the panel keeps its own map and fields in the 3D-only view.

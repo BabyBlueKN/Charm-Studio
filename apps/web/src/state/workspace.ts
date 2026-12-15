@@ -106,11 +106,21 @@ export function activeStamp(project: Project, selection: readonly NodeId[]): Sta
   };
   const direct = one(selection.map((id) => stampOf(id)));
   if (direct !== undefined) return direct;
-  const viaCutter = one(selection.map((id) => {
-    const n = project.nodes[id];
-    return n?.kind === 'cutter' ? stampOf(n.stampId) : null;
-  }));
+  const cutters = selection.map((id) => project.nodes[id]).filter((n) => n?.kind === 'cutter');
+  const viaCutter = one(cutters.map((n) => stampOf(n.stampId)));
   if (viaCutter !== undefined) return viaCutter;
+  // A selected cutter whose stamp is gone names no set; the only stamp left is not its stamp.
+  if (cutters.length) return null;
+  // A selected group stands for the one stamp inside it; with several inside, nothing is decided.
+  const inGroups = selection.filter((id) => project.nodes[id]?.kind === 'group');
+  if (inGroups.length) {
+    const within = (n: { parentId: NodeId | null }): boolean => {
+      for (let p = n.parentId; p; p = project.nodes[p]?.parentId ?? null) if (inGroups.includes(p)) return true;
+      return false;
+    };
+    const inside = Object.values(project.nodes).filter((n): n is StampNode => n.kind === 'stamp' && within(n));
+    if (inside.length) return inside.length === 1 ? inside[0]! : null;
+  }
   const stamps = Object.values(project.nodes).filter((n): n is StampNode => n.kind === 'stamp');
   return stamps.length === 1 ? stamps[0]! : null;
 }

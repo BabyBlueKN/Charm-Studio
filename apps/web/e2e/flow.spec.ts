@@ -1,0 +1,235 @@
+/**
+ * W-13, slice 1: the cookie-cutter flow bar and the start, picture and text pages. A set is made
+ * from each starting point without a dimmed modal, and every step of the bar lands where it says.
+ */
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Page } from '@playwright/test';
+
+const errors: string[] = [];
+const fixture = (n: string) => fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
+
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+});
+
+test.afterEach(() => {
+  expect(errors, 'console errors').toEqual([]);
+});
+
+interface Hook {
+  docStore: { project: { nodes: Record<string, { id: string; kind: string }> } };
+  kernel: { whenIdle: () => Promise<unknown> };
+  useApp: { getState: () => { selection: string[] } };
+}
+
+const states = (page: Page) => Promise.all(['start', 'artwork', 'cutter', 'check', 'export'].map((s) => page.getByTestId(`flow-${s}`).getAttribute('data-state')));
+const idle = (page: Page) => page.evaluate(() => (window as unknown as { __charmStudio: Hook }).__charmStudio.kernel.whenIdle());
+const kinds = (page: Page) => page.evaluate(() => Object.values((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes).map((n) => n.kind));
+const selectedKinds = (page: Page) => page.evaluate(() => {
+  const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+  return cs.useApp.getState().selection.map((id) => cs.docStore.project.nodes[id]!.kind);
+});
+
+/** A page fills the workspace under the bars and dims nothing: the top bar stays in reach. */
+async function expectPage(page: Page, dialog: ReturnType<Page['locator']>) {
+  await expect(dialog).toBeVisible();
+  const backdrop = dialog.locator('xpath=..');
+  await expect(backdrop).toHaveClass(/\bpage\b/);
+  const look = await backdrop.evaluate((el) => {
+    const c = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const bar = document.querySelector('[data-testid="flowbar"]')!.getBoundingClientRect();
+    return { blur: c.backdropFilter, top: r.top, barBottom: bar.bottom, width: r.width, window: window.innerWidth };
+  });
+  expect(look.blur === 'none' || look.blur === '').toBe(true);
+  expect(look.top).toBeGreaterThanOrEqual(look.barBottom - 0.5);
+  expect(look.width).toBe(look.window);
+  await expect(dialog).toHaveAttribute('aria-modal', 'false');
+}
+
+test('shape set: the start page needs no menu step, and the flow bar follows the set', async ({ page }) => {
+  expect(await states(page)).toEqual(['todo', 'todo', 'todo', 'todo', 'todo']);
+  for (const s of ['artwork', 'cutter', 'check']) await expect(page.getByTestId(`flow-${s}`)).toBeDisabled();
+
+  await page.getByTestId('flow-start').click();
+  const studio = page.getByRole('dialog', { name: /Cookie Cutter Studio/ });
+  await expectPage(page, studio);
+  await expect(page.getByTestId('flow-start')).toHaveAttribute('aria-current', 'step');
+  // The shape form is there at once.
+  await page.getByTestId('studio-shape-heart').click();
+  await expect(page.getByTestId('studio-create')).toBeEnabled({ timeout: 30_000 });
+  await page.getByTestId('studio-create').click();
+  await expect(studio).toHaveCount(0);
+  await idle(page);
+  expect((await kinds(page)).sort()).toEqual(['cutter', 'handle', 'stamp']);
+  await expect.poll(() => states(page), { timeout: 60_000 }).toEqual(['done', 'done', 'done', 'done', 'todo']);
+  await expect(page.getByTestId('flow-export')).toContainText('Ready');
+
+  // Artwork: the split view with the stamp selected.
+  await page.getByTestId('flow-artwork').click();
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', 'split');
+  expect(await selectedKinds(page)).toEqual(['stamp']);
+  await expect(page.getByTestId('flow-artwork')).toHaveAttribute('aria-current', 'step');
+
+  // Cutter and handle: the cutter selected, 3D still on screen.
+  await page.getByTestId('flow-cutter').click();
+  expect(await selectedKinds(page)).toEqual(['cutter']);
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', 'split');
+  await expect(page.getByTestId('flow-cutter')).toHaveAttribute('aria-current', 'step');
+
+  // Check: a list, closed again by Escape.
+  await page.getByTestId('flow-check').click();
+  await expect(page.getByTestId('flow-check-list')).toContainText('No problems found');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('flow-check-list')).toHaveCount(0);
+
+  // Export opens the export for this project.
+  await page.getByTestId('flow-export').click();
+  await expect(page.getByTestId('export-dialog')).toBeVisible();
+  await expect(page.getByTestId('flow-export')).toHaveAttribute('aria-current', 'step');
+  await page.keyboard.press('Escape');
+
+  // Undo takes the set away and the bar goes back with it.
+  await page.getByTestId('undo').click();
+  await expect.poll(() => states(page)).toEqual(['todo', 'todo', 'todo', 'todo', 'todo']);
+});
+
+test('picture and text sets are made on pages, switching between starting points in place', async ({ page }) => {
+  await page.getByTestId('flow-start').click();
+  await page.getByTestId('studio-picture').click();
+  const importer = page.getByRole('dialog', { name: 'Import artwork' });
+  await expectPage(page, importer);
+  await expect(page.getByTestId('flow-start')).toHaveAttribute('aria-current', 'step');
+  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  await page.getByTestId('import-add').click();
+  await expect(importer).toHaveCount(0);
+  await idle(page);
+  expect((await kinds(page)).sort()).toEqual(['cutter', 'handle', 'stamp']);
+  await expect.poll(async () => (await states(page)).slice(0, 3), { timeout: 90_000 }).toEqual(['done', 'done', 'done']);
+
+  // Text, from the start page again: a second set.
+  await page.getByTestId('flow-start').click();
+  await page.getByTestId('studio-name').click();
+  const text = page.getByTestId('text-dialog');
+  await expectPage(page, text);
+  await page.getByTestId('text-content').fill('Mai');
+  await expect(page.getByTestId('text-apply')).toBeEnabled({ timeout: 30_000 });
+  await page.getByTestId('text-apply').click();
+  await expect(text).toHaveCount(0);
+  await idle(page);
+  expect((await kinds(page)).filter((k) => k === 'stamp')).toHaveLength(2);
+
+  // A step of the bar leaves an open page instead of stacking on it.
+  await page.getByTestId('flow-start').click();
+  await expect(page.getByRole('dialog', { name: /Cookie Cutter Studio/ })).toBeVisible();
+  await page.getByTestId('flow-export').click();
+  await expect(page.getByRole('dialog', { name: /Cookie Cutter Studio/ })).toHaveCount(0);
+  await expect(page.getByTestId('export-dialog')).toBeVisible();
+});
+
+/** A heart set made through the start page; resolves when it is built. */
+async function heartSet(page: Page) {
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-shape-heart').click();
+  await expect(page.getByTestId('studio-create')).toBeEnabled({ timeout: 30_000 });
+  await page.getByTestId('studio-create').click();
+  await idle(page);
+  await expect.poll(() => states(page), { timeout: 60_000 }).toEqual(['done', 'done', 'done', 'done', 'todo']);
+}
+const pages = (page: Page) => page.locator('.modal-backdrop.page');
+const nodesJson = (page: Page) => page.evaluate(() => JSON.stringify((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes));
+
+test('an open page shields the workspace: keys, one page at a time, undo leaves the page', async ({ page }) => {
+  await heartSet(page);
+  // The cutter is chosen as an object, so without the page Delete would remove it.
+  await page.getByTestId('flow-cutter').click();
+  expect(await selectedKinds(page)).toEqual(['cutter']);
+  const before = await nodesJson(page);
+
+  // Keys with the focus on the page, on one of its buttons and on the top bar.
+  await page.getByTestId('open-studio').click();
+  await expect(pages(page)).toHaveCount(1);
+  for (const focus of [null, 'studio-shape-star', 'view-3d']) {
+    if (focus) await page.getByTestId(focus).focus();
+    for (const key of ['Delete', 'Backspace', 'ArrowLeft', 'Control+d', 'h', '2']) await page.keyboard.press(key);
+  }
+  expect(await nodesJson(page)).toBe(before);
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '3d');
+  expect(await selectedKinds(page)).toEqual(['cutter']);
+  // The workspace behind the page is out of reach of pointer and Tab.
+  expect(await page.getByTestId('workspace').evaluate((el) => !!el.closest('[inert]'))).toBe(true);
+
+  // Every launcher swaps the page instead of stacking another on it.
+  await page.getByTestId('import-artwork').click();
+  await expect(pages(page)).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: 'Import artwork' })).toBeVisible();
+  await page.getByTestId('add-text').click();
+  await expect(pages(page)).toHaveCount(1);
+  await expect(page.getByTestId('text-dialog')).toBeVisible();
+  await page.getByTestId('open-studio').click();
+  await expect(pages(page)).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: /Cookie Cutter Studio/ })).toBeVisible();
+
+  // Escape from the top bar closes the page and nothing else.
+  await page.getByTestId('view-3d').focus();
+  await page.keyboard.press('Escape');
+  await expect(pages(page)).toHaveCount(0);
+  expect(await selectedKinds(page)).toEqual(['cutter']);
+  expect(await page.getByTestId('workspace').evaluate((el) => !!el.closest('[inert]'))).toBe(false);
+
+  // Undo with a page open leaves the page, then undoes.
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('undo').click();
+  await expect(pages(page)).toHaveCount(0);
+  await expect.poll(() => kinds(page)).toEqual([]);
+});
+
+test('the Artwork step keeps the pieces being edited; Escape on the check list keeps the selection', async ({ page }) => {
+  await heartSet(page);
+  await page.getByTestId('flow-artwork').click();
+  const make = page.getByTestId('artwork-make-pieces');
+  if (await make.isVisible()) await make.click();
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('Control+a');
+  await expect(page.getByTestId('artwork-context')).toBeVisible();
+
+  // Going to Artwork again changes nothing: the pieces stay selected and still own Delete.
+  await page.getByTestId('flow-artwork').click();
+  await expect(page.getByTestId('artwork-context')).toBeVisible();
+  expect(await selectedKinds(page)).toEqual(['stamp']);
+
+  // The check list takes Escape for itself.
+  await page.getByTestId('flow-check').click();
+  await expect(page.getByTestId('flow-check-list')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('flow-check-list')).toHaveCount(0);
+  await expect(page.getByTestId('flow-check')).toBeFocused();
+  await expect(page.getByTestId('artwork-context')).toBeVisible();
+  expect(await selectedKinds(page)).toEqual(['stamp']);
+
+  // With the focus on the flow bar the arrow still moves the pieces, not the stamp, and Delete
+  // never removes the stamp.
+  const stampNow = () => page.evaluate(() => {
+    const n = Object.values((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes).find((x) => x.kind === 'stamp') as unknown as { transform: unknown; artwork: unknown };
+    return { transform: JSON.stringify(n.transform), artwork: JSON.stringify(n.artwork) };
+  });
+  const was = await stampNow();
+  await page.getByTestId('flow-artwork').click();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await stampNow()).artwork !== was.artwork).toBe(true);
+  expect((await stampNow()).transform).toBe(was.transform);
+  await page.keyboard.press('Delete');
+  expect((await kinds(page)).sort()).toEqual(['cutter', 'handle', 'stamp']);
+
+  // The Cutter step chooses an object, so the cutter is selected and 3D stays on screen.
+  await page.getByTestId('flow-cutter').click();
+  expect(await selectedKinds(page)).toEqual(['cutter']);
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', 'split');
+});

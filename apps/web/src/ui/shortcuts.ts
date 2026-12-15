@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { setPrefs, useWorkspace } from '../state/workspace';
+import { closePages, openedPage } from '../state/pages';
 import { artOwnsKeys, pieceKey } from '../state/artwork';
 
 function isTyping(t: EventTarget | null): boolean {
@@ -24,7 +25,7 @@ function usePeekKey(): void {
       if (useApp.getState().detailPeek !== on) useApp.setState({ detailPeek: on });
     };
     const down = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'v' || e.ctrlKey || e.metaKey || e.altKey || isTextEntry(e.target)) return;
+      if (e.key.toLowerCase() !== 'v' || e.ctrlKey || e.metaKey || e.altKey || isTextEntry(e.target) || openedPage()) return;
       set(true);
     };
     const up = (e: KeyboardEvent) => {
@@ -46,6 +47,15 @@ export function useShortcuts(): void {
   usePeekKey();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A page covers the workspace: no key acts on what is behind it. Escape closes the page from
+      // anywhere (the page handles it itself while focus is inside).
+      if (openedPage()) {
+        if (e.key === 'Escape') {
+          closePages();
+          e.preventDefault();
+        }
+        return;
+      }
       if (isTyping(e.target)) return;
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
