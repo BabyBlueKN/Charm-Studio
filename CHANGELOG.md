@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14 — Picture page: open with a file handed over by code (`openImport`)
+
+- `openImport({ file, longestMm?, basis?: 'stamp' | 'bore', name?, autoAdd? })` in `state/pages.ts` opens the picture page with that file loaded as if the user had picked it, proportions kept at the given longest side, and the new set named `name`. With `autoAdd` the set is added once the preview is ready and nothing blocks it; otherwise the page waits for Add cookie set. It only makes new sets (never replaces a stamp's artwork). For the assistant's photo-to-cookie-set over MCP (requested by the cookie-cutter session, which owns the MCP side).
+
 ## 2026-12-14 — Workspace W-13, slice 3: replace a set's picture in place
 
 - **Replace picture…** on a picture stamp (stamp section of the inspector) opens the picture page for that stamp. The new picture becomes the stamp's artwork; the stamp keeps its identity, position and every setting, so its cutter and handle stay and the cutter follows the new outline. The page starts at the stamp's current footprint and measures with the stamp's own settings. One undo restores the old artwork.

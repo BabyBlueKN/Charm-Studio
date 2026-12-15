@@ -1,5 +1,9 @@
 # Test results
 
+## 2026-12-14 · Picture page entry point `openImport` (lead)
+
+Branch `claude/import-entry` on main, Windows, Google Chrome. Typecheck and lint passed. `flow.spec.ts` 7 of 7, new test: `cow-face.svg` handed over with 64 mm and name "Daisy" shows the file and 64 mm and adds nothing until Add (then one stamp "Daisy stamp" from `cow-face.svg`); with `autoAdd` a second set is added and the page closes without a click. **Not verified:** a PNG or JPEG handed over, a preset whose preview has blocking errors with `autoAdd` (code keeps the page open), the stamp's built size (the field value only); no independent review.
+
 ## 2026-12-14 · Workspace W-13, slice 3: replace a set's picture in place (lead)
 
 Branch `claude/w13-slice3` on main `e37327c`, Windows, Google Chrome. 
