@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cookieShape } from '@charm-studio/contours';
 import { designFromOutlines, validateDesign, type CookieDesign } from '@charm-studio/document';
 import { designArtwork, totalArea } from '@charm-studio/contours';
-import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
+import { addPieces, combinePieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
 
 const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 /** Two pieces: a 10 mm ring at the origin and a 2 mm square at (20, 0); the outline is 30 × 10 mm. */
@@ -162,6 +162,38 @@ describe('design piece operations', () => {
     expect(d.entities.some((x) => x.id === sqId)).toBe(true);
     expect(validateDesign(d)).toEqual([]);
     expect(() => outlinePieces(d, r.made, 0.2)).toThrow('at least');
+  });
+
+  it('merges, subtracts and intersects shape pieces exactly, the first chosen piece being the target', () => {
+    const mk = () => {
+      const d = design();
+      const [ring, sq] = ids(d) as [string, string];
+      // Fill the ring (10 mm square) and move the 2 mm square onto its right edge: half inside.
+      fillPieceHoles(d, [ring]);
+      placePieces(d, [sq], { cx: 10, cy: 5 });
+      return { d, ring, sq };
+    };
+    const area = (d: CookieDesign) => totalArea(designArtwork(d).detail);
+    let { d, ring, sq } = mk();
+    const u = combinePieces(d, [ring, sq], 'union');
+    expect(d.entities.map((e) => e.id)).toEqual(u);
+    expect(area(d)).toBeCloseTo(100 + 2, 6);
+    expect(piecesBounds(d, u)).toEqual({ min: [0, 0], max: [11, 10] });
+    ({ d, ring, sq } = mk());
+    combinePieces(d, [ring, sq], 'subtract');
+    expect(area(d)).toBeCloseTo(100 - 2, 6);
+    expect(d.entities).toHaveLength(1);
+    ({ d, ring, sq } = mk());
+    const t = d.entities.find((e) => e.id === ring)!.treatmentId;
+    const x = combinePieces(d, [sq, ring], 'intersect'); // the square is the target this time
+    expect(area(d)).toBeCloseTo(2, 6);
+    expect(d.entities.find((e) => e.id === x[0])!.treatmentId).not.toBe(undefined);
+    expect(d.treatments.some((tr) => tr.id === t)).toBe(d.entities.some((e) => e.treatmentId === t));
+    expect(validateDesign(d)).toEqual([]);
+    ({ d, ring, sq } = mk());
+    expect(() => combinePieces(d, [ring], 'union')).toThrow('at least two');
+    placePieces(d, [sq], { cx: 30, cy: 5 });
+    expect(() => combinePieces(d, [ring, sq], 'intersect')).toThrow('do not overlap');
   });
 
   it('cuts either side of a closed line', () => {

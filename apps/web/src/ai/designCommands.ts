@@ -10,7 +10,7 @@ import { cookieShape, cookieShapeBox, designArtwork, COOKIE_SHAPES, type CookieS
 import { contourDefaults, studioDefaults } from '@charm-studio/defaults';
 import { DESIGN_MAX_OPS, DESIGN_OPS as OPS, DESIGN_SHAPES, type DesignOp, type DesignOpName } from './designContract';
 import { commands, DocumentStore, type CookieDesign, type Project, type StampNode } from '@charm-studio/document';
-import { addPieces, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
+import { addPieces, combinePieces, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
 
 const MAX_OPS = DESIGN_MAX_OPS;
 const SHAPES = DESIGN_SHAPES as readonly CookieShape[];
@@ -98,6 +98,7 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
     if (op.op === 'resize_design' && !(op.longestMm! > 0)) throw new Error('resize_design needs longestMm above 0');
     if (op.op === 'add_shape' && (!op.shape || op.centerXMm === null || op.centerYMm === null || !(op.widthMm! > 0))) throw new Error('add_shape needs shape, centre and widthMm');
     if (op.op === 'mirror' && !op.axis) throw new Error('mirror needs axis');
+    if ((op.op === 'merge' || op.op === 'subtract' || op.op === 'intersect') && ids.length < 2) throw new Error(`${op.op} needs at least two pieces`);
     if (op.op === 'cut_line') {
       if (ids.length !== 1) throw new Error('cut_line needs exactly one line piece');
       if (d.entities.find((e) => e.id === ids[0])!.kind !== 'stroke') throw new Error(`cut_line: ${op.pieces[0]} is not a line piece`);
@@ -150,6 +151,15 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
         mirrorPieces(d, live, o.axis!);
         lines.push(`Mirror ${refs(o)} ${o.axis === 'horizontal' ? 'left to right' : 'top to bottom'}`);
         break;
+      case 'merge':
+      case 'subtract':
+      case 'intersect': {
+        const made = combinePieces(d, live, o.op === 'merge' ? 'union' : o.op);
+        const [first, ...rest] = o.pieces;
+        lines.push(o.op === 'merge' ? `Merge ${refs(o)} into one piece` : o.op === 'subtract' ? `Cut ${rest.join(', ')} out of ${first}` : `Keep only where ${first} overlaps ${rest.join(', ')}`);
+        if (made.length > 1) lines[lines.length - 1] += ` (${made.length} pieces)`;
+        break;
+      }
       case 'make_outline': {
         const r = outlinePieces(d, live, o.widthMm ?? studioDefaults.borderWidthMm);
         if (!r.made.length) throw new Error(`make_outline: ${refs(o)} are too narrow for a ${f(o.widthMm ?? studioDefaults.borderWidthMm)} mm outline`);

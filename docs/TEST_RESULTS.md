@@ -5,6 +5,7 @@
 - Typecheck and lint clean. Vitest 588 passed (7 new in `src/ai/designCommands.test.ts`: piece context, every operation, malformed proposals, draft/commit/undo/stale, schema, shape-list sync, both providers through the server).
 - `node tools/test-charm-mcp.mjs`: passes, now including a design ticket, a refused dimension edit and an `edit_design` delivery.
 - Mirror and cut_line: 2 more unit tests (mirror in place keeps area and other pieces, twice restores; cut by points near a listed path leaves the two outer parts).
+- Booleans: exact areas on a 10 mm square and a half-overlapping 2 mm square (union 102, subtract 98, intersect 2 mm²; union bounds 11 × 10 mm); errors for one piece and for no overlap; assistant merge. Chrome: duplicate an outline, merge the two, undo. Vitest 593 passed; Chrome cookie, artwork and jumpsuit 14 of 14.
 - Outline: unit tests for exact 1.2 mm inset with the outer size kept, too-narrow pieces skipped, a below-minimum wall refused, and the assistant op (a ring with a hole gives two bands). Vitest 593 passed.
 - Chrome preview `e2e/assistant.spec.ts` 3 of 3 (repeat-each 3: 9 of 9), including the new design test (plus a manual mirror step); Chrome `cookie.spec.ts` and `artwork.spec.ts` 13 of 13 (cow face, a canned model answer: raise the selected piece and add a heart; the draft lists both, Apply adds one piece and sets 1.5 mm, Undo and Redo restore). The model itself is mocked; no live provider call was made.
 ## 2026-12-15 · Leave out parts that cannot be printed (lead, branch `claude/remove-thin`)

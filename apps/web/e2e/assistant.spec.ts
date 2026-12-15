@@ -145,4 +145,13 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await page.getByTestId('design-outline').click();
   await expect(page.getByTestId(`design-piece-${count}`)).toContainText('heart outline');
   await expect(page.getByTestId('design-sel-width')).toHaveValue(w);
+  // Duplicate it (the copy overlaps, 5 mm over), choose both, merge into one piece.
+  await page.getByTestId('design-duplicate').click();
+  await expect(list).toHaveCount(count + 2);
+  await page.getByTestId(`design-piece-${count}`).locator('input[type=checkbox]').check();
+  await expect(page.getByTestId('design-sel-size')).toContainText('2 selected');
+  await page.getByTestId('design-union').click();
+  await expect(list).toHaveCount(count + 1);
+  await page.getByTestId('undo').click();
+  await expect(list).toHaveCount(count + 2);
 });

@@ -5,11 +5,11 @@
  * can be added; the whole design can be resized. Every change is one undo step through state/design.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CircleDashed, CircleDot, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Scissors, Spline, Trash2 } from 'lucide-react';
+import { CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Scissors, Spline, Trash2 } from 'lucide-react';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
 import { studioDefaults, textDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
-import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, lineSpan, makePiecesEditable, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, lineSpan, makePiecesEditable, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
 import { toast } from '../state/app';
 import { pictureRegions, textRegions } from '../state/artworkSources';
 import { showStamp } from '../state/artwork';
@@ -234,6 +234,19 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
                 <CircleDashed size={14} />
               </button>
             )}
+            {live.length > 1 && live.every((id) => d.entities.find((x) => x.id === id)!.kind !== 'stroke') && ([
+              ['union', 'Merge into one piece', SquaresUnite, 'Merge pieces'],
+              ['subtract', 'Cut the others out of the first chosen piece', SquaresSubtract, 'Cut out pieces'],
+              ['intersect', 'Keep only where the first chosen piece overlaps the others', SquaresIntersect, 'Intersect pieces'],
+            ] as const).map(([mode, title, Icon, label]) => (
+              <button key={mode} type="button" className="icon-btn" disabled={lockedSel} data-testid={`design-${mode}`} title={title} aria-label={title}
+                onClick={() => {
+                  let made: string[] = [];
+                  if (report(editDesign(n, label, (x) => { made = combinePieces(x, live, mode); }))) setPicked(made);
+                }}>
+                <Icon size={14} />
+              </button>
+            ))}
             {anyShapes && (
               <button type="button" className="btn" disabled={lockedSel || busy} data-testid="design-make-lines" title="Turn drawn lines into editable lines (centre line and width); wider parts stay shapes"
                 onClick={() => {

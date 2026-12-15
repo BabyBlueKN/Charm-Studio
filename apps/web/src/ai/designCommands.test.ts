@@ -77,6 +77,11 @@ describe('assistant design commands', () => {
     const [, a, b] = d.entities.map((e) => e.id);
     expect(piecesBounds(out, [a!, b!])).toEqual(piecesBounds(d, [a!, b!])); // a symmetric pair mirrors onto itself
     expect(piecesBounds(out, [a!])).toEqual(piecesBounds(d, [b!])); // but the pieces swap places
+    const b1 = design();
+    const merged = applyDesignOps(b1, parseDesignOps(b1, { operations: [op({ op: 'move', pieces: ['p3'], dyMm: -3 }), op({ op: 'merge', pieces: ['p2', 'p3'] })] }), 2);
+    expect(merged.lines[1]).toBe('Merge p2, p3 into one piece');
+    expect(merged.design.entities).toHaveLength(2);
+    expect(() => parseDesignOps(b1, { operations: [op({ op: 'subtract', pieces: ['p1'] })] })).toThrow('at least two');
     const o1 = design(), o2 = design();
     const outlined = applyDesignOps(o1, parseDesignOps(o1, { operations: [op({ op: 'make_outline', pieces: ['p1', 'p2'], widthMm: 1 })] }), 2);
     expect(outlined.lines).toEqual(['Make p1, p2 an outline 1 mm wide']);
