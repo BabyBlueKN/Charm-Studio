@@ -18,9 +18,12 @@ function productionCsp(): Plugin {
   };
 }
 
+/** Dev port: each worktree can run its own server (`CHARM_DEV_PORT`, or the `PORT` a preview tool assigns), so agents never test each other's code. */
+const devPort = Number(process.env.CHARM_DEV_PORT ?? process.env.PORT) || 5173;
+
 export default defineConfig({
   plugins: [react(), productionCsp(), assistantServer()],
-  server: { port: 5173, strictPort: true },
+  server: { port: devPort, strictPort: true },
   preview: { port: 4173, strictPort: true },
   worker: { format: 'es' },
   build: {

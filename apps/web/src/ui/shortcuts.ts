@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
+import { setPrefs, useWorkspace } from '../state/workspace';
+import { artOwnsKeys, pieceKey } from '../state/artwork';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -48,6 +50,15 @@ export function useShortcuts(): void {
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.toLowerCase();
       const step = useApp.getState().project.settings.snapMm * (e.shiftKey ? 10 : 1);
+      // Selected artwork pieces take Delete, arrows, Ctrl+D and Escape before the 3D objects do.
+      if (pieceKey(e)) {
+        e.preventDefault();
+        return;
+      }
+      // After working in the artwork editor the object keys stay off the 3D objects, until the
+      // 3D view or the object list is used again.
+      const objectKey = ctrl ? k === 'd' || k === 'g' : ['delete', 'backspace', 'h', 's', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'pageup', 'pagedown'].includes(k);
+      if (objectKey && artOwnsKeys()) return;
       let handled = true;
       if (ctrl && k === 'z' && !e.shiftKey) A.undo();
       else if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) A.redo();
@@ -73,6 +84,9 @@ export function useShortcuts(): void {
       else if (k === 'f') A.fitSelection();
       else if (k === 'home') A.fitAll();
       else if (k === '?') useApp.setState({ helpOpen: true });
+      else if (k === '1') setPrefs({ view: '3d' });
+      else if (k === '2') setPrefs({ view: '2d' });
+      else if (k === '3') setPrefs({ view: 'split' });
       else if (k === 'arrowleft') A.nudge([-step, 0, 0]);
       else if (k === 'arrowright') A.nudge([step, 0, 0]);
       else if (k === 'arrowup') A.nudge([0, step, 0]);
@@ -82,7 +96,23 @@ export function useShortcuts(): void {
       else handled = false;
       if (handled) e.preventDefault();
     };
+    // The surface used last owns the object keys. A press or keyboard focus in the 2D artwork
+    // editor gives them to it. They return to the 3D objects when an object is chosen (see
+    // objectsChosen), or on a press in the 3D view or left panel while no piece is selected, so
+    // orbiting the model keeps the pieces being edited. Presses elsewhere change nothing.
+    const onPress = (e: Event) => {
+      const t = e.target instanceof Element ? e.target : null;
+      const w = useWorkspace.getState();
+      const keysTo = t?.closest('.ws-2d') ? 'art' : e.type === 'pointerdown' && !w.pieceSel.ids.length && t?.closest('.ws-3d, .sidebar-left') ? 'app' : null;
+      if (keysTo && w.keysTo !== keysTo) useWorkspace.setState({ keysTo });
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPress, true);
+    window.addEventListener('focusin', onPress, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPress, true);
+      window.removeEventListener('focusin', onPress, true);
+    };
   }, []);
 }

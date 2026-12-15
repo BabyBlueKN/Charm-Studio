@@ -1,5 +1,11 @@
 # Session handoff
 
+**Session 2026-12-14 (Claude, lead), workspace redesign directive** — branch `claude/workspace-redesign` (own worktree, own dev port). Record: [WORKSPACE_REDESIGN](../management/WORKSPACE_REDESIGN.md).
+
+- Done: W-01 to W-04 (shell, themes, 2D artwork view, split view, shared piece selection, shape drops onto the artwork base), Codex reviews WS-01 (REVISE, 12 findings) and WS-02 (REVISE, 8 findings) addressed, results in TEST_RESULTS. The WS-02 fixes (third commit) are not yet reviewed; PR #28 waits on the owner.
+- Next: W-05 merge the piece-editor branch (its `state/design.ts` wins; move `DesignPieces` selection to `pieceSel`), then text and picture drops and the jumpsuit/cow-face acceptance test; W-06 3D highlight and ghost; stamp rebuild time (11.8 s on the goat) is the main limit on the split view.
+- Rule added: the surface used last owns the object keys (`keysTo` in `state/workspace.ts`; `objectsChosen` in `actions.setSelection`, `showStamp` in `state/artwork.ts`). Details in WORKSPACE_REDESIGN §7.
+
 **Session 2026-12-14 (Claude, lead), cookie directive** — branch `claude/compassionate-fermat-ugoogk` (PR #23). Owner made cookie cutter production readiness the top priority, approved PR #9's relief model as the editor foundation, and asked for Chrome-first browser testing.
 
 ## Done

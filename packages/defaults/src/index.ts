@@ -6,6 +6,29 @@
 
 export const DEFAULTS_VERSION = 1;
 
+/**
+ * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
+ * is a manufacturing dimension, and none is stored in a project.
+ */
+export const workspaceDefaults = {
+  leftWidthPx: 244,
+  rightWidthPx: 300,
+  panelWidthRangePx: [200, 460] as const,
+  /** Share of the split view given to the 2D side, and how far the divider can go. */
+  split: 0.5,
+  splitRange: [0.25, 0.75] as const,
+  /** Smart guides: an edge or centre snaps to another piece within this many screen pixels. */
+  guideSnapPx: 6,
+  /** A press becomes a drag after the pointer moves this many pixels. */
+  dragStartPx: 3,
+  /** 2D view zoom limits, screen pixels per millimetre. */
+  zoomRangePxPerMm: [0.5, 400] as const,
+  /** Empty margin around the artwork when the 2D view fits it (share of the view). */
+  fitMargin: 0.12,
+  /** Rotation handle: angle step while Shift is held, degrees. */
+  rotateStepDeg: 15,
+} as const;
+
 export const modelingDefaults = {
   /** Build plate shown when no printer is selected (Bambu A1/X1/X2D class: 256 mm). */
   buildPlate: { width: 256, depth: 256 },

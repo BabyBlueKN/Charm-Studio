@@ -5,6 +5,9 @@ import { defineConfig, devices } from '@playwright/test';
 // Edge, Firefox and WebKit: `PW_BROWSERS=all npx playwright test` (Firefox and WebKit need
 // `npx playwright install firefox webkit` once). PW_CHANNEL overrides the default channel.
 const all = process.env.PW_BROWSERS === 'all';
+// The dev server of this worktree, resolved exactly as vite.config.ts does (CHARM_DEV_PORT, else
+// a tool-assigned PORT, else 5173), so the tests never run against another checkout's server.
+const devUrl = `http://localhost:${Number(process.env.CHARM_DEV_PORT ?? process.env.PORT) || 5173}`;
 const common = { viewport: { width: 1600, height: 900 } };
 
 export default defineConfig({
@@ -15,7 +18,7 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: devUrl,
     acceptDownloads: true,
   },
   projects: [
@@ -30,7 +33,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run dev',
-    url: 'http://localhost:5173',
+    url: devUrl,
     reuseExistingServer: true,
     timeout: 120_000,
   },

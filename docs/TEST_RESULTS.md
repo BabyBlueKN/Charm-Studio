@@ -23,6 +23,17 @@ Against the directive's targets: export (< 5 s) and final model (< 5 s) met; pie
 Node (lead): `npm test` 550 passed, 2 skipped; `ACCURACY=1` 7/7 (every STL watertight, 0 degenerate); `MEMORY=1` jumpsuit set 4.6 s first evaluation, 3.1-3.4 s per edit, 105 MB WASM; jumpsuit stamp STL 2.5-3.2 s (was ~40 s), passes BRepCheck (the old boolean result did not), volume 10,775.025 mm³ unchanged. Chrome e2e: cookie, import, app, hardening 36 passed; export, printing, render, smoke 8 passed. Typecheck, lint, build clean.
 
 Not covered: physical printing (none), slicer import of the exported files.
+## 2026-12-14 · Workspace redesign, first increment (W-01 to W-04) after the WS-01 review
+
+Branch `claude/workspace-redesign`, Windows, Node as installed, Google Chrome, dev server on its own port (`CHARM_DEV_PORT`). Measured by the lead on the revised code.
+
+- Typecheck, lint (0 errors) and production build (1.90 s) passed. Vitest 548 of 548 in 57 files (103 s).
+- Full Playwright suite in Chrome: 59 passed, 5 skipped (assistant ×2 and the three `PERF=1` benchmarks), 6.8 min. Accessibility test: no WCAG A/AA violations.
+- `artwork.spec.ts` (5 tests): typed X 3.25, Y 7.01, W 6.5 land within 1e-9 mm; an Alt-drag moves by pointer distance ÷ zoom within 1e-6 mm; one piece at 5 mm makes the exact solid backing + 5 mm (0.01 mm); a corner resize of 1.5× leaves the opposite corner within 1e-9 mm and is one undo step; a Shift-rotate of two pieces lands on the expected quarter turn within 1e-6 mm; "Rotate by" stepped twice gives 30°; a shape dropped on raised artwork in 3D lands on the base within 1e-4 mm of the picked point and the stamp stays backing + 3 mm; Escape then Delete and arrows leave the stamp in place; Ctrl+A during a drag moves only the dragged piece; wheel zoom keeps the point under the cursor (1e-6 mm).
+- Benchmark `PERF=1 npx playwright test artwork.perf` on the owner's goat (5 pieces): animation-frame intervals during a 2D drag median 16.7 ms, worst 23.5 ms over 61 frames; a successful exact stamp result 13.69 s after the release. One run, one machine; the benchmark fails if the stamp does not build.
+- Independent review: Codex WS-01 (static, read-only) returned REVISE with 12 findings on the first commit. Its re-review WS-02 of the fixes returned REVISE again: 5 fixed, 7 partly, 8 new or remaining findings (keyboard-only route to deleting the stamp, piece keys after reselecting the stamp in the tree, multi-object selection after adding artwork, Rotate by after undo, second-pointer cancellation, V peek swallowed, benchmark not verifying the build, document change during a drag). All 8 are fixed in the third commit with tests for the first four; the third commit has not been reviewed.
+- Added checks: Rotate by after undo turns 15° (not −15°); choosing the stamp in the tree lets the pieces go; with stamp and handle selected, picking a piece shows its properties; focus into the editor by keyboard, Ctrl+A, focus to a toolbar button, Escape, Delete and arrow leave the stamp in place.
+- **Not verified:** the jumpsuit acceptance scenario in the new views; Edge, Firefox and WebKit; divider dragging, cursor readout, leave-out from the floating bar and a real mouse drag from the palette (no automated test); export and slicer behaviour are unchanged and were not re-measured beyond the existing suite.
 
 ## 2026-12-14 — LEAD-01 handover baseline
 

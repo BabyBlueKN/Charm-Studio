@@ -29,6 +29,9 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 
 ## Architecture and stack
 
+- **2026-12-14 [O]** Workspace redesign directive: modern compact shell, light/dark themes, a real 2D artwork editor, synchronised 2D/3D split view, face-aware drag and drop, per-piece properties; no engine or framework migration for looks; cookie workflow must not regress or wait. Claude may make reasonable UI/UX and technical decisions without asking. Record: [WORKSPACE_REDESIGN](../management/WORKSPACE_REDESIGN.md).
+- **2026-12-14 [L]** One document, one history, one piece selection (`state/workspace.ts` `pieceSel`), one artwork⇄world mapping (`state/artworkFrame.ts`); all artwork edits go through `state/artwork.ts` → `state/design.ts editDesign` → `commands.setStampDesign`. The 2D view shows artwork as the cookie reads; any artwork drop on a stamp targets the working face (stacking is a taller piece, never placement). View preferences are browser state, not project state. Colours only through tokens in `workspace.css`.
+
 - **2026-12-09 [O]** React + TS + Vite npm-workspace monorepo; OCCT WASM via replicad behind own kernel interface, in a worker; Clipper2 for 2D offsets; Three.js WebGL2 + three-mesh-bvh; IndexedDB; Vitest + Playwright (system Edge). Manifold dropped. Why: exact B-rep + STEP needs OCCT; mesh-only cannot meet spec.
 - **2026-12-10 [L]** Progressive accumulation (shadows + AO) instead of full path tracing (REQUIREMENTS I-31).
 - **2026-12-13 [O]** Rename to Charm Studio; browser storage keeps legacy `web-cad` names on purpose for continuity.

@@ -1,0 +1,148 @@
+/**
+ * Workspace state shared by the 3D view, the 2D artwork view and the panels: which view is shown,
+ * the theme, panel sizes, and the artwork piece selection. View preferences are kept in this
+ * browser; none of this is part of a project file. The selection lives here (not inside one
+ * panel) so every view shows and edits the same pieces.
+ */
+import { create } from 'zustand';
+import type { NodeId, Project, StampNode } from '@charm-studio/document';
+import { workspaceDefaults } from '@charm-studio/defaults';
+
+export type WorkspaceView = '3d' | '2d' | 'split';
+export type ThemeChoice = 'system' | 'light' | 'dark';
+
+export interface WorkspacePrefs {
+  view: WorkspaceView;
+  theme: ThemeChoice;
+  leftOpen: boolean;
+  rightOpen: boolean;
+  leftWidth: number;
+  rightWidth: number;
+  /** Share of the split view's width given to the 2D side (0..1). */
+  split: number;
+}
+
+export interface WorkspaceState extends WorkspacePrefs {
+  /** Selected artwork pieces of one stamp (design entity IDs). */
+  pieceSel: { stampId: NodeId | null; ids: string[] };
+  /** Cursor position in the 2D view, artwork millimetres; null outside it. */
+  cursorMm: [number, number] | null;
+  /** Where object-editing keys go: the artwork editor (last used) or the 3D objects. */
+  keysTo: 'art' | 'app';
+}
+
+export const WORKSPACE_STORAGE_KEY = 'charm-studio:workspace';
+
+const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+
+/** Read stored preferences; anything missing or invalid falls back to the default. */
+export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
+  const d = workspaceDefaults;
+  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, split: d.split };
+  if (!raw) return base;
+  try {
+    const p = JSON.parse(raw) as Partial<WorkspacePrefs>;
+    const num = (v: unknown, range: readonly [number, number], fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, range) : fallback);
+    return {
+      view: p.view === '2d' || p.view === 'split' ? p.view : '3d',
+      theme: p.theme === 'light' || p.theme === 'dark' ? p.theme : 'system',
+      leftOpen: p.leftOpen !== false,
+      rightOpen: p.rightOpen !== false,
+      leftWidth: num(p.leftWidth, d.panelWidthRangePx, base.leftWidth),
+      rightWidth: num(p.rightWidth, d.panelWidthRangePx, base.rightWidth),
+      split: num(p.split, d.splitRange, base.split),
+    };
+  } catch {
+    return base;
+  }
+}
+
+function stored(): WorkspacePrefs {
+  try {
+    return parsePrefs(globalThis.localStorage?.getItem(WORKSPACE_STORAGE_KEY));
+  } catch {
+    return parsePrefs(null);
+  }
+}
+
+export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null, keysTo: 'app' }));
+
+/** Change view preferences and remember them. */
+export function setPrefs(patch: Partial<WorkspacePrefs>): void {
+  const d = workspaceDefaults;
+  const next = { ...patch };
+  if (next.leftWidth !== undefined) next.leftWidth = clamp(next.leftWidth, d.panelWidthRangePx);
+  if (next.rightWidth !== undefined) next.rightWidth = clamp(next.rightWidth, d.panelWidthRangePx);
+  if (next.split !== undefined) next.split = clamp(next.split, d.splitRange);
+  useWorkspace.setState(next);
+  const { view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split } = useWorkspace.getState();
+  try {
+    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split }));
+  } catch {
+    /* private mode: the layout just isn't remembered */
+  }
+}
+
+/** The theme actually shown for a choice. */
+export function resolveTheme(choice: ThemeChoice, systemDark: boolean): 'light' | 'dark' {
+  return choice === 'system' ? (systemDark ? 'dark' : 'light') : choice;
+}
+
+/**
+ * The stamp the 2D artwork view edits: the one selected stamp, else the one stamp the selected
+ * cutters belong to, else the only stamp in the project. null when that is ambiguous (two stamps
+ * selected, cutters of different stamps): the user then selects one, nothing is edited by guess.
+ */
+export function activeStamp(project: Project, selection: readonly NodeId[]): StampNode | null {
+  const stampOf = (id: NodeId | null | undefined): StampNode | null => {
+    const n = id ? project.nodes[id] : undefined;
+    return n?.kind === 'stamp' ? n : null;
+  };
+  const one = (found: (StampNode | null)[]): StampNode | null | undefined => {
+    const ids = [...new Set(found.filter((n): n is StampNode => !!n).map((n) => n.id))];
+    return ids.length === 0 ? undefined : ids.length === 1 ? stampOf(ids[0]) : null;
+  };
+  const direct = one(selection.map((id) => stampOf(id)));
+  if (direct !== undefined) return direct;
+  const viaCutter = one(selection.map((id) => {
+    const n = project.nodes[id];
+    return n?.kind === 'cutter' ? stampOf(n.stampId) : null;
+  }));
+  if (viaCutter !== undefined) return viaCutter;
+  const stamps = Object.values(project.nodes).filter((n): n is StampNode => n.kind === 'stamp');
+  return stamps.length === 1 ? stamps[0]! : null;
+}
+
+/**
+ * The user chose objects (tree, 3D view, select all): object keys act on them again and the
+ * artwork piece selection is let go, so a key never acts on a piece nobody is looking at.
+ */
+export function objectsChosen(): void {
+  const { keysTo, pieceSel } = useWorkspace.getState();
+  if (keysTo !== 'app' || pieceSel.ids.length) useWorkspace.setState({ keysTo: 'app', pieceSel: { stampId: null, ids: [] } });
+}
+
+/** Selected piece IDs of `stamp` that still exist in its design. */
+export function livePieces(stamp: StampNode | null, sel: WorkspaceState['pieceSel']): string[] {
+  const d = stamp?.artwork.design;
+  if (!d || sel.stampId !== stamp.id) return [];
+  return sel.ids.filter((id) => d.entities.some((e) => e.id === id));
+}
+
+/**
+ * Select pieces of a stamp. Pieces in one group select together. `add` toggles them in the current
+ * selection (Shift or Ctrl click).
+ */
+export function selectPieces(stamp: StampNode, ids: readonly string[], add = false): void {
+  const d = stamp.artwork.design;
+  if (!d) return;
+  const groups = new Set(d.entities.filter((e) => ids.includes(e.id) && e.groupId).map((e) => e.groupId));
+  const full = d.entities.filter((e) => ids.includes(e.id) || (e.groupId && groups.has(e.groupId))).map((e) => e.id);
+  const cur = livePieces(stamp, useWorkspace.getState().pieceSel);
+  const next = !add ? full : full.every((id) => cur.includes(id)) ? cur.filter((id) => !full.includes(id)) : [...new Set([...cur, ...full])];
+  useWorkspace.setState({ pieceSel: { stampId: stamp.id, ids: next } });
+}
+
+export function clearPieces(): void {
+  if (useWorkspace.getState().pieceSel.ids.length) useWorkspace.setState({ pieceSel: { stampId: null, ids: [] } });
+}
