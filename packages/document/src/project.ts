@@ -120,3 +120,20 @@ export function uniqueName(project: Project, base: string): string {
 export function nextColor(project: Project): string {
   return PALETTE[Object.keys(project.nodes).length % PALETTE.length]!;
 }
+
+/**
+ * The parts of a cookie set: the cutters that follow the stamp, and its handles. A handle made
+ * since 2026-12-15 names its stamp. An older one carries no reference: beside the only stamp at
+ * its level it belongs to that set; beside several stamps nobody can say whose it is.
+ */
+export function setPartsOf(project: Project, stampId: NodeId): { cutterIds: NodeId[]; handleIds: NodeId[] } {
+  const stamp = project.nodes[stampId];
+  if (!stamp || stamp.kind !== 'stamp') return { cutterIds: [], handleIds: [] };
+  const nodes = Object.values(project.nodes);
+  const cutterIds = nodes.filter((n) => n.kind === 'cutter' && n.stampId === stampId).map((n) => n.id);
+  const linked = nodes.filter((n) => n.kind === 'handle' && n.stampId === stampId).map((n) => n.id);
+  if (linked.length) return { cutterIds, handleIds: linked };
+  const alone = nodes.filter((n) => n.kind === 'stamp' && n.parentId === stamp.parentId).length === 1;
+  const handleIds = alone ? nodes.filter((n) => n.kind === 'handle' && !n.stampId && n.parentId === stamp.parentId).map((n) => n.id) : [];
+  return { cutterIds, handleIds };
+}

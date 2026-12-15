@@ -375,3 +375,5 @@ details.start-choice > summary::-webkit-details-marker { display: none; }
 details.start-choice[open] > summary { margin-bottom: 12px; }
 details.start-choice[open] > summary .btn { display: none; }
 .text-preview { color: var(--text); }
+.set-switches { border: none; margin: 8px 0 4px; padding: 8px 0 0; border-top: 1px solid var(--border); min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

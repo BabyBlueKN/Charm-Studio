@@ -114,9 +114,24 @@ describe('cookie flow', () => {
     expect(f.steps[4]!.hint).toBe('Ready');
   });
 
-  it('does not give one set the handle of another', () => {
+  it('a handle that names its stamp belongs to that set, even beside other stamps', () => {
     const s = new DocumentStore(createProject());
     const a = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    const b = commands.addCookieSet(s, { name: 'B', artwork: art(), cutter: false, handle: false });
+    const results = new Map([ok(a.stampId), ok(a.cutterId!), ok(a.handleId!, { bounds: null, error: 'Bad handle.' }), ok(b.stampId)]);
+    const fb = cookieFlow(s.project, [b.stampId], results, true);
+    expect(fb.handleIds).toEqual([]);
+    expect(fb.steps[2]!.hint).toBe('Stamp only');
+    const fa = cookieFlow(s.project, [a.stampId], results, true);
+    expect(fa.handleIds).toEqual([a.handleId]);
+    expect(fa.steps[2]!.hint).toBe('Cutter and handle');
+    expect(states(fa)).toBe('done done error error todo');
+  });
+
+  it('does not give one set the handle of another (older handles without a stamp link)', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    s.transact('older file', (d) => { const h = d.nodes[a.handleId!]; if (h?.kind === 'handle') delete h.stampId; });
     const b = commands.addCookieSet(s, { name: 'B', artwork: art(), cutter: false, handle: false });
     // A's handle failed; B is a stamp on its own.
     const results = new Map([ok(a.stampId), ok(a.cutterId!), ok(a.handleId!, { bounds: null, error: 'Bad handle.' }), ok(b.stampId)]);
