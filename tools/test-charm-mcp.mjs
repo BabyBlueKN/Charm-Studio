@@ -18,6 +18,11 @@ writeFileSync(fakeCodex, `const fs = require('node:fs');
 let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () => {
   const a = process.argv, i = a.indexOf('-i');
   if (!input.includes('ignore the bag') || !fs.existsSync(a[i + 1])) process.exit(3);
+  // Planning (read-only, items schema): one cookie.
+  if (a.includes('items-schema.json')) {
+    fs.writeFileSync(a[a.indexOf('-o') + 1], JSON.stringify({ items: [{ name: 'Jumpsuit', request: 'the jumpsuit, ignore the bag' }] }));
+    return;
+  }
   // The check (read-only): the first finds a hard problem, the second passes.
   if (a.includes('read-only')) {
     const n = (globalThis.n = fs.existsSync('checks') ? Number(fs.readFileSync('checks', 'utf8')) + 1 : 1);
@@ -195,7 +200,7 @@ try {
       // The stand-in's drawing (the teddy fixture) has lines closer than 0.6 mm at 70 mm: the
       // import's measurement keeps it a hard problem through all 3 rounds, and the panel says where.
       await expect(page.getByTestId('redraw-report')).toContainText('Still not right after 3 rounds');
-      await expect(page.getByTestId('redraw-report')).toContainText(/Measured at 70 mm: \d+ places where separate lines are closer than 0\.6 mm/);
+      await expect(page.getByTestId('redraw-report')).toContainText(/Measured at 70 mm: \d+ places where separate lines, or the inside of a small loop, are narrower than 0\.6 mm/);
       await expect(page.getByTestId('redraw-report')).toContainText(/Style notes \(2\)/);
       await expect(page.getByTestId('redraw-angle')).toHaveValue('-10');
       assert.equal(readdirSync(join(scratch, 'redraws')).length, 1);
