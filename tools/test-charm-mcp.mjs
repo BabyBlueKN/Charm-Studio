@@ -118,6 +118,8 @@ try {
     const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' });
     try {
       const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+      // A first visit shows the simple cookie tab; these checks use the tools of the 3D Editor tab.
+      await page.addInitScript(() => localStorage.setItem('charm-studio:mode', 'full'));
       // Paired by the address `npm run mcp` opens: the code is kept and removed from the address.
       await page.goto('http://127.0.0.1:4173/#charm-pair=' + pair);
       await expect.poll(() => page.evaluate(() => location.hash)).toBe('');

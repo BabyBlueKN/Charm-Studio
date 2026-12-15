@@ -198,7 +198,7 @@ function TextEditor({ id }: { id: string | null }) {
         A.setSelection([nid]);
       } else {
         const name = t.content.split('\n')[0]!.trim().slice(0, 40) || 'Text';
-        const ids = commands.addCookieSet(docStore, { name, mode: create, artwork: { detail: g.regions, silhouette: g.regions, source: null, text: t }, cutter: withCutter, handle: withHandle, backing: { shape } });
+        const ids = commands.addCookieSet(docStore, { name, mode: create, artwork: { detail: g.regions, silhouette: g.regions, source: null, text: t }, cutter: withCutter, handle: withHandle, lock: withLock, backing: { shape } });
         A.setSelection([ids.stampId]);
       }
       close();
@@ -211,12 +211,11 @@ function TextEditor({ id }: { id: string | null }) {
   // The cookie these letters make: the words on the dough, inside the cutter.
   const isStamp = id ? node?.kind === 'stamp' : create !== 'text';
   const nodeSettings = node?.kind === 'stamp' ? node.settings : null;
-  // `apply` adds text sets with the twist lock, so that is what is drawn and what the footer says.
   const stampSettings = useMemo(() => {
     if (nodeSettings) return nodeSettings;
-    const d = stampSettingsForMount(create === 'emboss' ? 'emboss' : 'deboss', mountOf(withHandle, true));
+    const d = stampSettingsForMount(create === 'emboss' ? 'emboss' : 'deboss', mountOf(withHandle, withLock));
     return { ...d, backing: { ...d.backing, shape } };
-  }, [nodeSettings, create, withHandle, shape]);
+  }, [nodeSettings, create, withHandle, withLock, shape]);
   const letters = simple && isStamp && g?.stage === 'final' ? g.regions : null;
   const cookieArt = useMemo(() => (letters ? { detail: letters, silhouette: letters } : null), [letters]);
   const outline = useCookieOutline(cookieArt, stampSettings);
@@ -476,7 +475,7 @@ function TextEditor({ id }: { id: string | null }) {
           </div>
         </div>}
         <div className="modal-actions">
-          {simple && !id && create !== 'text' && <YouGet cutter={withCutter} handle={withHandle} lock />}
+          {simple && !id && create !== 'text' && <YouGet cutter={withCutter} handle={withHandle} lock={withLock} />}
           <button type="button" className="btn" onClick={close}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={!g || busy || g.stage !== 'final' || blocking || !hasLetters} onClick={apply} data-testid="text-apply">
             {simple
