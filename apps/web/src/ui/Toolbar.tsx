@@ -33,6 +33,7 @@ import {
   Box,
   Columns2,
   Moon,
+  ListChecks,
   PanelLeft,
   PanelRight,
   SquareDashedMousePointer,
@@ -52,7 +53,6 @@ import { openSketchDialog } from '../sketch/SketchDialog';
 import { isEffectivelyLocked, topLevelSelection, type Axis, type AlignMode } from '@charm-studio/document';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
-import { usePrinting } from '../printing/printing';
 import { openPage } from '../state/pages';
 import { MirrorIcon } from './icons';
 
@@ -134,6 +134,7 @@ export function Toolbar() {
   const fileInput = useRef<HTMLInputElement>(null);
   const view = useWorkspace((s) => s.view);
   const leftOpen = useWorkspace((s) => s.leftOpen);
+  const flowOpen = useWorkspace((s) => s.flowOpen);
   const rightOpen = useWorkspace((s) => s.rightOpen);
   const theme = useWorkspace((s) => s.theme);
   const dark = resolveTheme(theme, useSystemDark()) === 'dark';
@@ -141,6 +142,7 @@ export function Toolbar() {
   return (
     <header className="toolbar" role="toolbar" aria-label="Main toolbar">
       <Btn title={leftOpen ? 'Hide the left panel' : 'Show the left panel (create and objects)'} onClick={() => setPrefs({ leftOpen: !leftOpen })} active={leftOpen} testId="toggle-left"><PanelLeft size={17} /></Btn>
+      <Btn title={flowOpen ? 'Hide the cookie cutter steps' : 'Show the cookie cutter steps (Start, Artwork, Cutter, Check, Export)'} onClick={() => setPrefs({ flowOpen: !flowOpen })} active={flowOpen} testId="toggle-flow"><ListChecks size={17} /></Btn>
       <div className="brand">
         <span className="brand-mark" aria-hidden="true" />
         <input
@@ -234,13 +236,13 @@ export function Toolbar() {
           )}
         </Menu>
         <Btn title="Detail level: what the view shows (dimensions, grid, arrows…)" onClick={() => useApp.setState((s) => ({ detailOpen: !s.detailOpen }))} testId="detail-level" active={detailOpen}><SlidersHorizontal size={17} /></Btn>
-        <Btn title="Printer, filaments and plates" onClick={() => usePrinting.setState({ dialog: 'printer' })} testId="open-printing" label="Printer"><Printer size={17} /></Btn>
+        <Btn title="Printer, filaments and plates" onClick={() => openPage('printing')} testId="open-printing" label="Printer"><Printer size={17} /></Btn>
         <Btn title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'} onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })} testId="theme-toggle" active={dark}>{dark ? <Sun size={17} /> : <Moon size={17} />}</Btn>
         <Btn title="Help and keyboard shortcuts (?)" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard size={17} /></Btn>
         <Menu title="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu">
           {(close) => (
             <>
-              <button type="button" className="menu-btn" data-testid="export-bambu" onClick={() => { usePrinting.setState({ exportOpen: true }); close(); }}>Bambu Studio project (.3mf)…</button>
+              <button type="button" className="menu-btn" data-testid="export-bambu" onClick={() => { openPage('export'); close(); }}>Bambu Studio project (.3mf)…</button>
               <div className="menu-sep" />
               <button type="button" className="menu-btn" data-testid="export-stl" onClick={() => { void A.exportStl(false); close(); }}>STL — all visible solids</button>
               <button type="button" className="menu-btn" disabled={!has} onClick={() => { void A.exportStl(true); close(); }}>STL — selection</button>

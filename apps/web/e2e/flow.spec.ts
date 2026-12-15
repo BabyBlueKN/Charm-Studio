@@ -233,3 +233,38 @@ test('the Artwork step keeps the pieces being edited; Escape on the check list k
   expect(await selectedKinds(page)).toEqual(['cutter']);
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', 'split');
 });
+
+test('printer settings and the export are pages too; the flow bar can be hidden and stays hidden', async ({ page }) => {
+  await heartSet(page);
+  await page.getByTestId('open-printing').click();
+  await expectPage(page, page.getByTestId('printing-dialog'));
+  await expect(page.getByTestId('flow-export')).toHaveAttribute('aria-current', 'step');
+  // Moving on to the export swaps the page.
+  await page.getByTestId('flow-export').click();
+  await expect(pages(page)).toHaveCount(1);
+  await expectPage(page, page.getByTestId('export-dialog'));
+  // The start page from the top bar swaps it again; Escape closes it.
+  await page.getByTestId('open-studio').click();
+  await expect(pages(page)).toHaveCount(1);
+  await expect(page.getByTestId('export-dialog')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(pages(page)).toHaveCount(0);
+
+  // Hide the steps: the row is given back to the workspace, and a page starts under the top bar.
+  const top = () => page.getByTestId('workspace').evaluate((el) => el.getBoundingClientRect().top);
+  const withBar = await top();
+  await page.getByTestId('toggle-flow').click();
+  await expect(page.getByTestId('flowbar')).toHaveCount(0);
+  expect(await top()).toBeLessThan(withBar - 20);
+  await page.getByTestId('open-printing').click();
+  const gap = await pages(page).evaluate((el) => el.getBoundingClientRect().top - document.querySelector('.toolbar')!.getBoundingClientRect().bottom);
+  expect(Math.abs(gap)).toBeLessThan(1);
+  await page.keyboard.press('Escape');
+
+  // Remembered across a reload; shown again on request.
+  await page.reload();
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await expect(page.getByTestId('flowbar')).toHaveCount(0);
+  await page.getByTestId('toggle-flow').click();
+  await expect(page.getByTestId('flowbar')).toBeVisible();
+});

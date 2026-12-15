@@ -35,8 +35,8 @@ export function ExportDialog() {
     const solids = project.rootIds.filter((id) => project.nodes[id]!.visible && project.nodes[id]!.role === 'solid');
     const failed = solids.some((id) => results.get(id)?.error);
     const ready = current && !failed && solids.length > 0 && solids.length === rep.parts;
-    return <div className="modal-backdrop">
-      <div ref={dialogFocus} tabIndex={-1} aria-modal="true" className="modal" role="dialog" aria-label="Geometry only" data-testid="export-dialog">
+    return <div className="modal-backdrop page">
+      <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal" role="dialog" aria-label="Geometry only" data-testid="export-dialog">
         <h2>Geometry only · Native preset required</h2>
         <p>Download a ZIP with separate 3MF files for X2D stamps and A1 cutters and handles. Other solids are grouped separately.</p>
         <p>Choose native presets and arrange parts in Bambu Studio. Targets.json describes process targets. Stamps are single solids without material assignments.</p>
@@ -58,8 +58,8 @@ export function ExportDialog() {
   const strategy = STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
   const errors = rep.issues.filter((i) => i.severity === 'error');
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div ref={dialogFocus} tabIndex={-1} aria-modal="true" className="modal modal-wide" role="dialog" aria-label="Export for Bambu Studio" data-testid="export-dialog">
+    <div className="modal-backdrop page">
+      <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label="Export for Bambu Studio" data-testid="export-dialog">
         <div className="modal-head">
           <h2>Export for Bambu Studio</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>

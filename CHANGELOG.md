@@ -4,6 +4,12 @@
 
 - Picture import: when thickening cannot bring some parts to the minimum width without merging details or closing a gap, the options now include "Leave them out". It removes only those parts and keeps everything at full width exactly. The setting is "Leave out parts that cannot be printed" under More options; it is off by default because it removes artwork, and unticking it brings the parts back. A ring with a thin section is opened there; the import warns about this.
 - On the owner's jumpsuit at the 65 mm footprint: 31 thin parts, 11.23 mm² of artwork, are left out (button crosses, strap buckles, stitch marks; 5 details entirely, 13 rings opened). Nothing thinner than 0.5 mm remains, and the set still builds at 65.00 mm.
+## 2026-12-14 — Workspace W-13, slice 2: export and printer settings as pages; flow bar can be hidden
+
+- The export and the printer, filaments, plates and optimise settings open as pages like the start, picture and text pages: nothing dimmed, one page at a time, the workspace behind them inert. All five go through `openPage` (`state/pages.ts`). The flow bar marks Export while either is open.
+- The flow bar can be hidden and shown from the top bar ("cookie cutter steps"); the choice is remembered with the other layout preferences.
+- A Check issue leads to where it is put right: an artwork issue opens the stamp in the 2D editor, any other issue selects the part and frames it in 3D.
+- Not done: a separate Check page with automatic fixes (the kernel reports issues but offers no fix actions for a built set); replacing a set's starting artwork in place (slice 3).
 
 ## 2026-12-15 — Faster piece edits: per-piece draft cache, incremental repair, cutter kept
 

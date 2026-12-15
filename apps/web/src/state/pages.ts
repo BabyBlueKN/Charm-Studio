@@ -1,24 +1,45 @@
 /**
- * Pages (W-13): Cookie Cutter Studio, picture import and the text editor fill the workspace one at
- * a time. Every way of opening one goes through `openPage`, so two are never open together, and
- * the workspace behind an open page takes no keys (see `ui/shortcuts.ts`).
+ * Pages (W-13): Cookie Cutter Studio, picture import, the text editor, printer settings and the
+ * export fill the workspace one at a time. Every way of opening one goes through `openPage`, so
+ * two are never open together, and the workspace behind an open page takes no keys (see
+ * `ui/shortcuts.ts`).
  */
 import type { NodeId } from '@charm-studio/document';
+import { usePrinting } from '../printing/printing';
 import { useApp } from './app';
 
-export type PageId = 'studio' | 'picture' | 'text';
+export type PageId = 'studio' | 'picture' | 'text' | 'printing' | 'export';
+export type PrintingTab = 'printer' | 'filaments' | 'plates' | 'optimise';
+type AppPages = Pick<ReturnType<typeof useApp.getState>, 'studioOpen' | 'importOpen' | 'textEditor'>;
+type PrintPages = Pick<ReturnType<typeof usePrinting.getState>, 'dialog' | 'exportOpen'>;
 
-/** Open one page and close the others. `textId` edits an existing text or text stamp. */
-export function openPage(page: PageId, textId: NodeId | null = null): void {
-  useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', textEditor: page === 'text' ? { id: textId } : null });
+/**
+ * Open one page and close the others. `arg` is the text to edit for 'text' (none: new text) and
+ * the tab for 'printing' (none: the printer).
+ */
+export function openPage(page: PageId, arg: NodeId | PrintingTab | null = null): void {
+  useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', textEditor: page === 'text' ? { id: arg } : null });
+  usePrinting.setState({ exportOpen: page === 'export', dialog: page === 'printing' ? ((arg as PrintingTab | null) ?? 'printer') : null });
 }
 
 export function closePages(): void {
-  const s = useApp.getState();
-  if (s.studioOpen || s.importOpen || s.textEditor) useApp.setState({ studioOpen: false, importOpen: false, textEditor: null });
+  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, textEditor: null });
+  const p = usePrinting.getState();
+  if (p.dialog || p.exportOpen) usePrinting.setState({ dialog: null, exportOpen: false });
+}
+
+function pageOf(a: AppPages, p: PrintPages): PageId | null {
+  return a.studioOpen ? 'studio' : a.importOpen ? 'picture' : a.textEditor ? 'text' : p.dialog ? 'printing' : p.exportOpen ? 'export' : null;
 }
 
 /** The page that is open, if any. */
-export function openedPage(s: Pick<ReturnType<typeof useApp.getState>, 'studioOpen' | 'importOpen' | 'textEditor'> = useApp.getState()): PageId | null {
-  return s.studioOpen ? 'studio' : s.importOpen ? 'picture' : s.textEditor ? 'text' : null;
+export function openedPage(): PageId | null {
+  return pageOf(useApp.getState(), usePrinting.getState());
+}
+
+/** The open page, as a hook. */
+export function usePage(): PageId | null {
+  const a = useApp((s) => pageOf(s, { dialog: null, exportOpen: false }));
+  const p = usePrinting((s) => (s.dialog ? 'printing' : s.exportOpen ? 'export' : null));
+  return a ?? p;
 }
