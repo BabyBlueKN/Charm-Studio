@@ -17,11 +17,12 @@ import {
   type PropertiesResult,
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
-import { BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
+import { type NodeBuild, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
 import { backingInputs, type Issue, type PolyFace } from '@charm-studio/contours';
 import { polyMesh, polyVolume } from './meshFaces';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';
+import { isWasmFault } from './fault';
 
 interface CacheEntry {
   shape: Shape3D | null;
@@ -31,6 +32,7 @@ interface CacheEntry {
   info?: Record<string, number>;
   /** Faceted parts: the planar faces of the solid, used for the display mesh. */
   faces?: PolyFace[];
+  display?: NodeBuild['display'];
   volume: number | null;
   /** Local bounds (exact) used to short-cut translations. */
   localBounds: Aabb | null;
@@ -71,11 +73,19 @@ class ShapeCache {
     return v;
   }
   set(key: string, v: CacheEntry): void {
+    const prior = this.map.get(key);
+    if (prior && prior !== v) freeShape(prior);
     this.map.set(key, v);
     while (this.map.size > this.max) {
       const [k, old] = this.map.entries().next().value as [string, CacheEntry];
       this.map.delete(k);
       freeShape(old);
+    }
+  }
+  retain(keys: Set<string>): void {
+    for (const [k, v] of this.map) if (!keys.has(k)) {
+      this.map.delete(k);
+      freeShape(v);
     }
   }
   clear(): void {
@@ -113,6 +123,36 @@ export function applyTransform(shape: Shape3D, t: Transform): Shape3D {
   }
 }
 
+interface ExportItem {
+  id: NodeId;
+  name: string;
+  color: string;
+  shape?: Shape3D;
+  faces?: PolyFace[];
+  display?: NodeBuild['display'];
+  matrix?: readonly number[];
+}
+
+/** Local mesh to world space (float64 maths); a mirroring placement reverses the triangles. */
+function placeMesh(positions: Float32Array, indices: Uint32Array, m: readonly number[]): { positions: Float32Array; indices: Uint32Array } {
+  const out = new Float32Array(positions.length);
+  for (let i = 0; i < positions.length; i += 3) {
+    const q = mat4.transformPoint(m as never, [positions[i]!, positions[i + 1]!, positions[i + 2]!]);
+    out[i] = q[0];
+    out[i + 1] = q[1];
+    out[i + 2] = q[2];
+  }
+  const det = m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!);
+  if (det >= 0) return { positions: out, indices };
+  const flipped = new Uint32Array(indices.length);
+  for (let i = 0; i < indices.length; i += 3) {
+    flipped[i] = indices[i]!;
+    flipped[i + 1] = indices[i + 2]!;
+    flipped[i + 2] = indices[i + 1]!;
+  }
+  return { positions: out, indices: flipped };
+}
+
 function safeDelete(s: { delete(): void } | null | undefined): void {
   try {
     s?.delete();
@@ -143,13 +183,15 @@ function distanceToFace(p: Vec3, face: { wrapped: unknown }): number {
   const pnt = new oc.gp_Pnt(p[0], p[1], p[2]);
   const mv = new oc.BRepBuilderAPI_MakeVertex(pnt);
   const dist = new oc.BRepExtrema_DistShapeShape();
+  const vertex = mv.Vertex();
   try {
-    dist.LoadS1(mv.Vertex());
+    dist.LoadS1(vertex);
     dist.LoadS2(face.wrapped as Parameters<typeof dist.LoadS2>[0]);
     if (!dist.Perform() || !dist.IsDone()) return Infinity;
     return dist.Value();
   } finally {
     dist.delete();
+    vertex.delete();
     mv.delete();
     pnt.delete();
   }
@@ -244,6 +286,12 @@ const CHILD_REF = /\uE000([\d/]+)\uE000/g; // a private-use character, never in 
 const childRef = (path: string) => `\uE000${path}\uE000`;
 
 export class Evaluator {
+  private drafts = new Map<NodeId, NonNullable<Parameters<typeof buildStampNode>[2]>>();
+  private draftsFor(id: NodeId) {
+    let cache = this.drafts.get(id);
+    if (!cache) this.drafts.set(id, cache = { pieces: new Map() });
+    return cache;
+  }
   private shapes = new ShapeCache(400);
   private meshes = new Map<string, MeshData>();
   /** World bounds of rotated/mirrored placements, keyed by geometry key + transform chain. */
@@ -325,7 +373,7 @@ export class Evaluator {
     }
     const n = nodes[id]!;
     let entry: CacheEntry;
-    let extra: Pick<CacheEntry, 'issues' | 'info' | 'faces'> = {};
+    let extra: Pick<CacheEntry, 'issues' | 'info' | 'faces' | 'display'> = {};
     let knownVolume: number | null = null;
     let lazyMake: (() => Shape3D) | null = null;
     try {
@@ -339,12 +387,12 @@ export class Evaluator {
         shape = buildProfile(n.regions, n.heightMm);
       } else if (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') {
         await cp();
-        const b = n.kind === 'stamp' ? buildStampNode(n) : n.kind === 'cutter' ? buildCutterNode(n, nodes) : buildHandleNode(n.settings);
+        const b = n.kind === 'stamp' ? buildStampNode(n, true, this.draftsFor(id)) : n.kind === 'cutter' ? buildCutterNode(n, nodes) : buildHandleNode(n.settings);
         if (b.shape) shape = b.shape;
         else lazyMake = b.makeShape!;
-        extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces } : {}) };
-        // Exact: the solid is exactly these planar faces.
-        if (b.faces) knownVolume = polyVolume(b.faces);
+        extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces, display: b.display } : {}) };
+        // Exact blank volume minus the local OCCT cut, if present.
+        if (b.faces) knownVolume = polyVolume(b.faces) - (b.removedVolume ?? 0);
       } else if (n.kind === 'sketch') {
         shape = buildSketchSolid(n);
       } else if (n.kind === 'loft') {
@@ -428,6 +476,7 @@ export class Evaluator {
         shape = applyFeatures(shape, n.features);
         knownVolume = null;
         delete extra.faces;
+        delete extra.display;
       }
       try {
         const volume = knownVolume ?? volumeOf(shape);
@@ -439,6 +488,8 @@ export class Evaluator {
       stats.built++;
     } catch (e) {
       if (e instanceof CancelledError) throw e;
+      // A WebAssembly fault is not this part's result: the kernel itself is broken (see fault.ts).
+      if (isWasmFault(e)) throw e;
       entry = { shape: null, volume: null, localBounds: null, error: e instanceof Error ? e.message : String(e), ...(e instanceof BuildIssuesError ? { issues: e.issues, info: e.info } : {}) };
     }
     this.shapes.set(key, entry);
@@ -537,7 +588,7 @@ export class Evaluator {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
           const tess = displayTessellationFor(req.quality, entry.localBounds);
-          mesh = entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance);
+          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance)) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance);
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
         }
@@ -561,6 +612,10 @@ export class Evaluator {
     }
     // A newer state may have been requested during the last step: never report this one as current.
     if (superseded()) return cancelled();
+    const live = new Set(results.map(r => r.geomKey ?? ''));
+    this.shapes.retain(live);
+    for (const k of this.meshes.keys()) if (!live.has(k.slice(0, k.lastIndexOf(':')))) this.meshes.delete(k);
+    for (const id of this.drafts.keys()) if (!memo.has(id)) this.drafts.delete(id);
     return { generation: req.generation, results, timings: { totalMs: performance.now() - t0, built: stats.built, cacheHits: stats.hits } };
   }
 
@@ -578,10 +633,19 @@ export class Evaluator {
    * failed boolean is reported by name instead of producing an empty file.
    */
   private async exportShapes(req: ExportRequest): Promise<Array<{ id: NodeId; name: string; color: string; shape: Shape3D }>> {
+    return (await this.exportItems(req, false)).map((x) => ({ ...x, shape: x.shape! }));
+  }
+
+  /**
+   * The parts to export. With `faceted`, a part whose exact solid is its planar faces (stamps,
+   * cutters; CX-12 V7 seats included) is returned as those faces instead of a B-rep: building and
+   * re-tessellating a 45k-face solid took ~40 s, while the faces are already its exact boundary.
+   */
+  private async exportItems(req: ExportRequest, faceted: boolean): Promise<ExportItem[]> {
     const memo = new Map<NodeId, string | null>();
     const stats = { built: 0, hits: 0 };
     const ids = req.only ?? req.rootIds;
-    const out: Array<{ id: NodeId; name: string; color: string; shape: Shape3D }> = [];
+    const out: ExportItem[] = [];
     try {
       for (const id of ids) {
         const n = req.nodes[id];
@@ -589,6 +653,11 @@ export class Evaluator {
         const key = this.geomKey(req.nodes, id, memo);
         if (!key) continue;
         const entry = await this.build(req.nodes, id, key, memo, stats);
+        // Checked before `shape`, which would build a lazy exact solid.
+        if (faceted && entry.faces && !entry.error && entry.volume !== null && entry.volume > 1e-9) {
+          out.push({ id, name: n.name, color: n.color, faces: entry.faces, display: entry.display, matrix: transformToMatrix(n.transform) });
+          continue;
+        }
         if (!entry.shape || entry.error || !(entry.volume !== null && entry.volume > 1e-9)) {
           throw new Error(`Cannot export "${n.name}": ${entry.error ? this.childNames(req.nodes, id, memo, entry.error) : 'it has no solid volume'}`);
         }
@@ -608,26 +677,40 @@ export class Evaluator {
    * `maxExportCoordinateMm` are rejected with a message rather than exported inaccurately.
    */
   async exportMeshes(req: ExportRequest, tolerance: number = modelingDefaults.exportTessellation.tolerance, angularTolerance: number = modelingDefaults.exportTessellation.angularTolerance): Promise<ExportMesh[]> {
-    const shapes = await this.exportShapes(req);
+    const items = await this.exportItems(req, true);
     try {
       const limit = modelingDefaults.maxExportCoordinateMm;
-      for (const { name, shape } of shapes) {
-        const b = boundsOf(shape);
-        const far = Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs));
+      const tooFar = (name: string, far: number) => {
         if (far > limit) {
           throw new Error(
             `Cannot export "${name}" accurately: it lies ${Math.round(far)} mm from the origin. Mesh files store 32-bit coordinates, so move it within ${limit} mm of the origin first.`,
           );
         }
+      };
+      for (const { name, shape } of items) {
+        if (!shape) continue;
+        const b = boundsOf(shape);
+        tooFar(name, Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs)));
       }
-      return shapes.map(({ id, name, color, shape }) => {
-        const m = shape.mesh({ tolerance, angularTolerance });
-        const welded = weldMesh(new Float32Array(m.vertices), new Uint32Array(m.triangles));
+      return items.map(({ id, name, color, shape, faces, display, matrix }) => {
+        let raw: { positions: Float32Array; indices: Uint32Array };
+        if (shape) {
+          const m = shape.mesh({ tolerance, angularTolerance });
+          raw = { positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles) };
+        } else {
+          // Planar faces triangulate exactly; only curved seat walls are tessellated (export tolerance).
+          const m = display ? display((s) => toMeshData(s, tolerance, angularTolerance)) : polyMesh(faces!);
+          raw = placeMesh(m.positions, m.indices, matrix!);
+          let far = 0;
+          for (const v of raw.positions) far = Math.max(far, Math.abs(v));
+          tooFar(name, far);
+        }
+        const welded = weldMesh(raw.positions, raw.indices);
         if (welded.indices.length === 0) throw new Error(`Cannot export "${name}": tessellation produced no triangles`);
         return { id, name, color, positions: welded.positions, indices: welded.indices };
       });
     } finally {
-      for (const s of shapes) safeDelete(s.shape);
+      for (const s of items) safeDelete(s.shape);
     }
   }
 
@@ -759,6 +842,7 @@ export class Evaluator {
 
   /** Release all cached OCCT memory. */
   reset(): void {
+    this.drafts.clear();
     this.shapes.clear();
     this.meshes.clear();
     this.boundsMemo.clear();

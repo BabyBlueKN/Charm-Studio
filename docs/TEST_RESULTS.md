@@ -1,5 +1,15 @@
 # Test results
 
+## 2026-12-14 · Workspace W-05: one piece editor, text and picture drops (lead)
+
+Branch `claude/w05-piece-editor` (workspace redesign plus the pieces-editor branch through `c467dba`), Windows, Google Chrome, dev server on its own port.
+
+- Lint (0 errors) and production build (1.85 s) passed. Vitest 568 passed, 2 skipped, in 62 files (88 s).
+- Browser tests in Chrome: `artwork.spec.ts` 7 of 7 (1.3 min), including text and picture drops landing on the artwork base and the jumpsuit scenario in the 2D view (box-select and delete the bear face, drop the cow face there, size it, 2 mm height, make a hollow button solid, undo). The rest of the suite (a11y, advanced, app, cookie, detail, export, hardening, import, printing, render, smoke, text): 54 of 54 (4.6 min).
+- `jumpsuit.spec.ts` (the panel-based acceptance from the pieces-editor branch, now on the shared selection): passed, 3.3 min, every step from deleting the bear face to the STL export; each edit took 5.6 to 10.0 s to reach the exact stamp.
+- The lint, unit, build and the two suites above ran one merge before the final commit of the pieces-editor branch, which changed only `jumpsuit.spec.ts` and documents; typecheck and `jumpsuit.spec.ts` were run after it.
+- **Not verified:** Edge, Firefox and WebKit; a real mouse drag of a file from the desktop (drops are dispatched events); the production-preview suite on this branch after the last merge (3 of 3 earlier); no independent review of W-05 yet.
+
 ## 2026-12-14 · Workspace redesign, first increment (W-01 to W-04) after the WS-01 review
 
 Branch `claude/workspace-redesign`, Windows, Node as installed, Google Chrome, dev server on its own port (`CHARM_DEV_PORT`). Measured by the lead on the revised code.
@@ -11,6 +21,30 @@ Branch `claude/workspace-redesign`, Windows, Node as installed, Google Chrome, d
 - Independent review: Codex WS-01 (static, read-only) returned REVISE with 12 findings on the first commit. Its re-review WS-02 of the fixes returned REVISE again: 5 fixed, 7 partly, 8 new or remaining findings (keyboard-only route to deleting the stamp, piece keys after reselecting the stamp in the tree, multi-object selection after adding artwork, Rotate by after undo, second-pointer cancellation, V peek swallowed, benchmark not verifying the build, document change during a drag). All 8 are fixed in the third commit with tests for the first four; the third commit has not been reviewed.
 - Added checks: Rotate by after undo turns 15° (not −15°); choosing the stamp in the tree lets the pieces go; with stamp and handle selected, picking a piece shows its properties; focus into the editor by keyboard, Ctrl+A, focus to a toolbar button, Escape, Delete and arrow leave the stamp in place.
 - **Not verified:** the jumpsuit acceptance scenario in the new views; Edge, Firefox and WebKit; divider dragging, cursor readout, leave-out from the floating bar and a real mouse drag from the palette (no automated test); export and slicer behaviour are unchanged and were not re-measured beyond the existing suite.
+
+## 2026-12-14 · Jumpsuit acceptance scenario passes in Chrome (lead)
+
+Branch `claude/compassionate-fermat-ugoogk` with CX-09 r2, CX-10 and CX-12 merged. Windows 11, Chrome (Playwright channel `chrome`), dev server.
+
+`e2e/jumpsuit.spec.ts`: **passed, 3.0 min.** Steps 1-18 of the owner's scenario on `fixtures/artwork/jumpsuit.jpg`; every step checks that pieces it should not touch keep identical geometry; undo/redo restores the design exactly.
+
+| Step | Chrome wall time (ms) |
+|---|---:|
+| Import and trace | 13,360 |
+| Build cookie set | 3,553 |
+| Make pieces editable | 1,184 |
+| Typical piece edit (delete, add, move, resize, height; 26 edits) | 4,867-6,667 |
+| 11 Make lines (pocket) | 6,402 |
+| 12 Delete part of the pocket line | 6,298 |
+| 18 Export STL (stamp, cutter, handle) | 826 |
+
+Result: stamp 45.12 × 65.93 × 8 mm after resizing the design to 60 mm and raising the outline to 4 mm; cutter 17 mm, clearance 0.354 mm; STL 128,042 triangles, every edge shared by exactly two triangles (exact float32 coordinates). The earlier "10 open edges" came from the check rounding coordinates to 0.0001 mm.
+
+Against the directive's targets: export (< 5 s) and final model (< 5 s) met; piece edits (< 250 ms modification, < 1 s preview) and vectorization (< 3 s) **not met**.
+
+Node (lead): `npm test` 550 passed, 2 skipped; `ACCURACY=1` 7/7 (every STL watertight, 0 degenerate); `MEMORY=1` jumpsuit set 4.6 s first evaluation, 3.1-3.4 s per edit, 105 MB WASM; jumpsuit stamp STL 2.5-3.2 s (was ~40 s), passes BRepCheck (the old boolean result did not), volume 10,775.025 mm³ unchanged. Chrome e2e: cookie, import, app, hardening 36 passed; export, printing, render, smoke 8 passed. Typecheck, lint, build clean.
+
+Not covered: physical printing (none), slicer import of the exported files.
 
 ## 2026-12-14 — LEAD-01 handover baseline
 
@@ -1160,3 +1194,47 @@ Windows, Node v26.15.0, Vitest 5.1.2, base 125012a. Ran the jumpsuit test alone 
 - Before (4,366 ms), 25 regions and 24 holes entered pocket cleanup. The 1,125.06 mm² body counter covered most of its 1,673.80 mm² parent. Both matched the smaller original counter by majority overlap. Filling the smaller remainder left 6 regions and 12 holes. The final thicken-holes check rejected the result and restored the drawing. Two nested square rings reproduced the same error.
 - After (9,153 ms), all 25 regions reached the result with valid geometry, 24 individually matched holes, 280.86 mm² added, 0.00001307 mm² original minus result and no error issues. All 31 remaining thin parts matched an independent call to thinParts and triggered thicken-conflict. The slower path processes all enclosed details. Both regressions passed.
 - npm run typecheck and npm run lint passed. npm test passed 531/531 in 54 files (107.90 s), including unchanged teddy tests. e2e NOT RUN, lead to run. Chrome Add button verification pending.
+## 2026-12-14 — Jumpsuit and goat in Chrome; CX-09 on the jumpsuit (Claude)
+
+- Jumpsuit import (Chrome, 65 mm footprint): trace 9.2 s, 25 regions, narrowest 0.09 mm; `thicken-holes` error, Add disabled. Node repro from `jumpsuit-decoded.png`: same 25 regions / 24 holes / same issues; thicken 3.4 s; holes 24 → 12 after centre-line growth.
+- Goat import (Chrome): trace 8.2 s, 5 regions, Add enabled. Pieces e2e on the goat: pass in 1.5 min (each edit rebuilds the set); fill-holes e2e pass.
+- CX-09 centrelines on the 25 jumpsuit regions (Node, maxWidth 1.5 mm): 22 converted within 0.05 mm; region 23 (inner line art, 10 holes) falls back at 0.1128 mm after 16.65 s; outline converts in 4.69 s; total 22.5 s. Returned as CX-09 revision 1.
+
+## CX-12 — jumpsuit stamp edit performance, 2026-12-14
+
+Windows, Node 26.15.0, base 23abd9a. Temporary performance.now probes around the same performance-quality evaluator request in memory.test.ts. Each column is one run in ms, rounded. Edits change the largest piece from 3.1 to 3.2 mm. Tracing, thickening, design generation and document commands precede the measured request. Small unlisted costs include traversal, hashing and yields.
+
+| Stage | Base cold | Base edit | Local seat cold | Local seat edit |
+| --- | ---: | ---: | ---: | ---: |
+| Contours including backing, drafts and crossings | 3086 | 2602 | 2767 | 1886 |
+| Fit and tool preparation outside cut | 42 | 12 | 8 | 6 |
+| Full blank B-rep | 4127 | 3409 | deferred | deferred |
+| Cut including tool preparation for local seat | 18770 | 15942 | 255 | 47 |
+| Volume and bounds after cut | 438 | 447 | 20 | 20 |
+| Recreate seat for display | — | — | 66 | 49 |
+| OCCT display tessellation (local includes edges) | 3295 | 2534 | 29 | 8 |
+| Remaining stamp display | 119 | 133 | 231 | 211 |
+| Cutter build / display | 430 / 64 | 422 / 60 | 389 / 72 | 386 / 58 |
+| Handle build / display | 22 / 27 | cached | 27 / 49 | cached |
+| Whole request | 30450 | 25592 | 3926 | 2678 |
+
+Cold blank had 44,834 polygon faces, 46,806 shared vertices, 91,589 shared edges and 820,713 builder/geometry wrappers registered for deletion. WASM capacity in decimal MB went from 105 to 181 building the blank, 376 after cut, 2934 after display triangulation, 3202 on edit. Lead's eight-build baseline reached 3471 MB. The old cut left both operands to GC and the 400-entry caches retained historical results. The local cut keeps 23 recess faces and one mouth wire during assembly. Preview triangulates only those curved and planar recess surfaces through OCCT. Exact construction shares the mouth wire with the rear plane. No display data enters measurements or exports. The regression checks both interactive values and separately forced stamp B-reps against the first two full-cut baselines (0.01 mm bounds, 0.1% volume).
+
+Final standalone test after releasing temporary builders per face. Run with MEMORY=1 and vitest run packages/kernel/test/memory.test.ts --silent=false --reporter=verbose (2 passed, 44.35 s). The fixed input uses 59.1107 mm, with the largest piece edited each time.
+
+| Piece height (mm) | 3.1 | 3.2 | 3.3 | 3.4 | 3.5 | 3.6 | 3.7 | 3.8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Set evaluation (ms) | 4292 | 2606 | 2674 | 2702 | 2512 | 2547 | 2546 | 2469 |
+| WASM capacity (MB rounded) | 105 | 105 | 105 | 105 | 105 | 105 | 105 | 105 |
+
+Three current shape entries and three meshes throughout. WASM linear memory stayed at 104,857,600 bytes (0% growth), including the two subsequent exact builds. These are capacity measurements, not total process memory or live allocation counts. Separately rebuilding from scratch and measuring the exact stamps took 6728 / 6496 ms. Bounds matched within 0.000001 mm. Volumes in mm³ were 10810.592093 vs 10810.598191 and 10846.303021 vs 10846.294416. The sub-five-second result applies to evaluation. Full jumpsuit export tessellation still uses OCCT and its peak was not measured.
+
+Self-review. npm run typecheck and npm run lint passed. npm test passed 539 with one opt-in skip across 57 files including design.test.ts. ACCURACY=1 vitest run packages/kernel/test/accuracy.test.ts passed all 7 tests unchanged. Chrome e2e NOT RUN, lead to run. No slicer, print or standard changes.
+## 2026-12-14 — CX-09 revision 2, thickened jumpsuit
+
+Windows, Node 26.15.0, Vitest 5.1.2. Self-check on c6d7bce plus working changes. `vitest run centreline-jumpsuit --reporter verbose` passed both cases. Timings cover centreline conversion only, excluding trace, thickening and document setup.
+
+- Traced the decoded PNG at 59.1107 mm, thickened at 0.5 mm minimum feature and 0.6 mm gap, then used addCookieSet and designFromOutlines. With a 1.5 mm width cap, region 23 (664 outer points) originally produced one stroke union plus retained fill that left two detached fragments. The component check returned Infinity before recording any trim locations.
+- After retry, region 23 gave 46 paths in 528 ms, sampled maximum deviation 0.02972 mm, one rebuilt component and all 10 holes. About 59% of the source area remains as patches. 21/25 regions converted in 1,057 ms total. Indices 2, 3, 12 and 14 remained unchanged. A concurrent run during the full suite took 1,034 ms for region 23.
+- Region 8 is a single closed pocket path through (0, 1.592) mm. Removing the forward span between projections of (-5, 2.6) and (5, 2.6) mm cleared the bottom centre. Raw region 23 retained 43 paths and 0.03918 mm deviation in 360 ms, all raw regions in 809 ms.
+- Typecheck and lint passed. Default `npm test` timed out in the kernel cutter gap sweep (540/541 passed). `npm test -- --maxWorkers=3` passed 541/541 in 56 files, 137.11 s. e2e NOT RUN, lead to run.

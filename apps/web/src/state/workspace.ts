@@ -29,6 +29,8 @@ export interface WorkspaceState extends WorkspacePrefs {
   cursorMm: [number, number] | null;
   /** Where object-editing keys go: the artwork editor (last used) or the 3D objects. */
   keysTo: 'art' | 'app';
+  /** Text or pictures being outlined for new artwork pieces (count). */
+  artBusy: number;
 }
 
 export const WORKSPACE_STORAGE_KEY = 'charm-studio:workspace';
@@ -65,7 +67,7 @@ function stored(): WorkspacePrefs {
   }
 }
 
-export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null, keysTo: 'app' }));
+export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null, keysTo: 'app', artBusy: 0 }));
 
 /** Change view preferences and remember them. */
 export function setPrefs(patch: Partial<WorkspacePrefs>): void {

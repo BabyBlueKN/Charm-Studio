@@ -24,9 +24,13 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - [S] Legacy cutter 20 mm / 1.0 edge, sparse-infill trials: historical only.
 - **2026-12-10 [O]** Deboss draft 5°/side (was 3°); min raised top width 0.5 mm (was 1.0).
 
+- [L] 2026-12-14 Artwork pieces editing UI: a 2D design map (click, Shift adds) plus numeric centre/size/rotate fields for the selection, inside the stamp inspector; added shapes, text and pictures become pieces at the selection's centre with starting sizes from `studioDefaults.addPiece*` (placement only, not manufacturing values). Pure operations live in `apps/web/src/state/designOps.ts`.
+- [L] 2026-12-14 A WebAssembly fault inside OCCT is never cached as a part's error: the worker crashes on purpose and the client restarts the kernel and rebuilds from the document (`packages/kernel/src/occt/fault.ts`).
+
 ## Architecture and stack
 
 - **2026-12-14 [O]** Workspace redesign directive: modern compact shell, light/dark themes, a real 2D artwork editor, synchronised 2D/3D split view, face-aware drag and drop, per-piece properties; no engine or framework migration for looks; cookie workflow must not regress or wait. Claude may make reasonable UI/UX and technical decisions without asking. Record: [WORKSPACE_REDESIGN](../management/WORKSPACE_REDESIGN.md).
+- **2026-12-14 [O]** The redesign must be a complete overhaul with a seamless flow, not only new editing tools: roadmap gains W-13 (one cookie-cutter workspace from input to export, no modal dialogs), W-14 (inspector, tool rail, right-click menu) and W-15 (visual system on every screen). W-13 starts after W-05, ahead of W-06 to W-12.
 - **2026-12-14 [L]** One document, one history, one piece selection (`state/workspace.ts` `pieceSel`), one artwork⇄world mapping (`state/artworkFrame.ts`); all artwork edits go through `state/artwork.ts` → `state/design.ts editDesign` → `commands.setStampDesign`. The 2D view shows artwork as the cookie reads; any artwork drop on a stamp targets the working face (stacking is a taller piece, never placement). View preferences are browser state, not project state. Colours only through tokens in `workspace.css`.
 
 - **2026-12-09 [O]** React + TS + Vite npm-workspace monorepo; OCCT WASM via replicad behind own kernel interface, in a worker; Clipper2 for 2D offsets; Three.js WebGL2 + three-mesh-bvh; IndexedDB; Vitest + Playwright (system Edge). Manifold dropped. Why: exact B-rep + STEP needs OCCT; mesh-only cannot meet spec.

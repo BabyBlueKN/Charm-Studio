@@ -8,11 +8,12 @@
  * whatever was under the cursor.
  */
 import type { Vec3 } from '@charm-studio/core';
-import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape } from '@charm-studio/contours';
+import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type Region } from '@charm-studio/contours';
 import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { designFromOutlines, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from './app';
-import { addPieces, commitDesign, deletePieces, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type DesignResult } from './design';
+import { isPictureFile, pictureRegions, textRegions } from './artworkSources';
+import { addPieces, commitDesign, designBounds, deletePieces, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, useWorkspace } from './workspace';
 import { artworkPointFromWorld, type XY } from './artworkFrame';
 
@@ -128,15 +129,15 @@ export function showStamp(stampId: NodeId): void {
   if (useWorkspace.getState().keysTo !== 'art') useWorkspace.setState({ keysTo: 'art' });
 }
 
-/** Add a library shape as a new raised piece centred on `at`, and select it. */
-export function addShapePiece(stampId: NodeId, shape: CookieShape, at: XY): boolean {
-  const label = COOKIE_SHAPES.find((s) => s.id === shape)?.label.toLowerCase() ?? shape;
+/** Something that can become artwork on a stamp: a library shape, typed text or a picture file. */
+export type ArtworkPayload = { kind: 'shape'; shape: CookieShape } | { kind: 'text'; text: string } | { kind: 'picture'; file: File };
+
+/** Add outlines as new raised pieces centred on `at` (one undo step), and select them. */
+export function addRegionsPiece(stampId: NodeId, regions: readonly Region[], name: string, origin: 'shape' | 'text' | 'trace' | 'svg', at: XY): boolean {
   let made: string[] = [];
-  const ok = edit(stampId, `Add ${label}`, (d) => {
+  const ok = edit(stampId, `Add ${name}`, (d) => {
     const n = stampNode(stampId)!;
-    made = addPieces(d, cookieShape(shape, ...cookieShapeBox(shape, studioDefaults.addPieceShapeMm)), {
-      name: label, origin: 'shape', heightMm: d.treatments[0]?.heightMm ?? n.settings.detailMm, centre: at,
-    });
+    made = addPieces(d, regions, { name, origin, heightMm: d.treatments[0]?.heightMm ?? n.settings.detailMm, centre: at });
   });
   if (ok) {
     useWorkspace.setState({ pieceSel: { stampId, ids: made } });
@@ -145,14 +146,50 @@ export function addShapePiece(stampId: NodeId, shape: CookieShape, at: XY): bool
   return ok;
 }
 
-/** Face-aware drop in 3D: a shape dropped on a stamp becomes a piece on its artwork base. */
-export function dropShapeOnStamp(hit: { id: NodeId; point: Vec3 }, shape: CookieShape): boolean {
-  const target = artworkPointFromWorld(docStore.project, hit.id, hit.point);
-  if (!target) {
-    toast('Drop artwork shapes onto a stamp.', 'warning');
-    return false;
+/** Add a library shape as a new raised piece centred on `at`, and select it. */
+export function addShapePiece(stampId: NodeId, shape: CookieShape, at: XY): boolean {
+  const label = COOKIE_SHAPES.find((s) => s.id === shape)?.label.toLowerCase() ?? shape;
+  return addRegionsPiece(stampId, cookieShape(shape, ...cookieShapeBox(shape, studioDefaults.addPieceShapeMm)), label, 'shape', at);
+}
+
+/**
+ * Add a shape, text or picture as artwork centred on `at`. Text and pictures are outlined in a
+ * worker first (the status bar shows it); the piece is added when the outlines are ready, to the
+ * stamp as it is then.
+ */
+export async function addArtwork(stampId: NodeId, what: ArtworkPayload, at: XY): Promise<boolean> {
+  if (what.kind === 'shape') return addShapePiece(stampId, what.shape, at);
+  const n = stampNode(stampId);
+  if (!n) return false;
+  if (n.locked) return report({ ok: false, message: `${n.name} is locked.` });
+  if (what.kind === 'text' && !what.text.trim()) return false;
+  if (what.kind === 'picture' && !isPictureFile(what.file)) return report({ ok: false, message: 'Drop a PNG, JPEG, WebP or SVG picture.' });
+  useWorkspace.setState((s) => ({ artBusy: s.artBusy + 1 }));
+  try {
+    if (what.kind === 'text') return addRegionsPiece(stampId, await textRegions(what.text.trim()), `"${what.text.trim()}"`, 'text', at);
+    const name = what.file.name.replace(/\.[^.]+$/, '');
+    return addRegionsPiece(stampId, await pictureRegions(what.file), name, what.file.name.toLowerCase().endsWith('.svg') ? 'svg' : 'trace', at);
+  } catch (e) {
+    return report({ ok: false, message: e instanceof Error ? e.message : String(e) });
+  } finally {
+    useWorkspace.setState((s) => ({ artBusy: s.artBusy - 1 }));
   }
-  return addShapePiece(target.stamp.id, shape, target.at);
+}
+
+/** The middle of the stamp's artwork (its outline, else its pieces), where clicked additions go. */
+export function artworkCentre(n: StampNode): XY {
+  const b = n.artwork.design ? designBounds(n.artwork.design) : null;
+  return b ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2] : [0, 0];
+}
+
+/** Face-aware drop in 3D: artwork dropped on a stamp becomes pieces on its artwork base. */
+export function dropOnStamp(hit: { id: NodeId; point: Vec3 } | null, what: ArtworkPayload): Promise<boolean> {
+  const target = hit ? artworkPointFromWorld(docStore.project, hit.id, hit.point) : null;
+  if (!target) {
+    toast('Drop artwork onto a stamp.', 'warning');
+    return Promise.resolve(false);
+  }
+  return addArtwork(target.stamp.id, what, target.at);
 }
 
 /**

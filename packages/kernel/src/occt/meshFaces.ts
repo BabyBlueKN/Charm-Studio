@@ -42,6 +42,142 @@ export function polyVolume(faces: readonly PolyFace[]): number {
  * the edges between faces meeting at more than `sharpDeg` (the facets of a draft or fillet are
  * not drawn as lines).
  */
+/**
+ * earcut drops boundary vertices that are exactly collinear with their neighbours, but the adjacent
+ * wall faces still end at them: the mesh would have T-junctions (open edges). Put each dropped
+ * vertex back by splitting the triangle on the edge that skipped it: (p, n, x) becomes (p, v, x)
+ * and (v, n, x). Rings are consecutive vertex runs from `base` with the given lengths.
+ */
+function restoreDropped(tri: number[], ringSizes: number[], base: number): void {
+  const used = new Set(tri);
+  let start = base;
+  for (const size of ringSizes) {
+    const ring = Array.from({ length: size }, (_, k) => start + k);
+    start += size;
+    if (ring.every((v) => used.has(v)) || !ring.some((v) => used.has(v))) continue;
+    for (let k = 0; k < size; k++) {
+      const v = ring[k]!;
+      if (used.has(v)) continue;
+      let pk = (k - 1 + size) % size, nk = (k + 1) % size;
+      while (!used.has(ring[pk]!)) pk = (pk - 1 + size) % size;
+      while (!used.has(ring[nk]!)) nk = (nk + 1) % size;
+      const p = ring[pk]!, n = ring[nk]!;
+      for (let t = 0; t < tri.length; t += 3) {
+        const q = [tri[t]!, tri[t + 1]!, tri[t + 2]!];
+        const j = [0, 1, 2].find((i) => (q[i] === p && q[(i + 1) % 3] === n) || (q[i] === n && q[(i + 1) % 3] === p));
+        if (j === undefined) continue;
+        const a = q[j]!, b = q[(j + 1) % 3]!, x = q[(j + 2) % 3]!;
+        tri.splice(t, 3, a, v, x);
+        tri.push(v, b, x);
+        used.add(v);
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * earcut may join two vertices with an edge that runs straight through a third (collinear outline
+ * points): the triangles on either side then meet at a T-junction. Every interior edge must appear
+ * once each way within the face; an edge that does not is split at the vertex lying on it, which
+ * splits its triangle (p, n, x) into (p, v, x) and (v, n, x).
+ */
+function splitTJunctions(tri: number[], ringSizes: number[], base: number, at: (i: number) => P3): void {
+  const ring = new Set<string>();
+  let start = base;
+  for (const size of ringSizes) {
+    for (let k = 0; k < size; k++) {
+      const a = start + k, b = start + ((k + 1) % size);
+      ring.add(`${a}>${b}`).add(`${b}>${a}`);
+    }
+    start += size;
+  }
+  for (let pass = 0; pass < 8; pass++) {
+    const edges = new Set<string>();
+    for (let t = 0; t < tri.length; t += 3) for (let k = 0; k < 3; k++) edges.add(`${tri[t + k]}>${tri[t + ((k + 1) % 3)]}`);
+    const open: [number, number][] = [];
+    for (const e of edges) {
+      const [p, n] = e.split('>').map(Number) as [number, number];
+      if (!ring.has(e) && !edges.has(`${n}>${p}`)) open.push([p, n]);
+    }
+    if (!open.length) return;
+    const candidates = [...new Set(open.flat())];
+    let split = false;
+    for (const [p, n] of open) {
+      const P = at(p), N = at(n);
+      const d = sub(N, P);
+      const L = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      const v = candidates.find((c) => {
+        if (c === p || c === n) return false;
+        const w = sub(at(c), P);
+        const t = (w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / L;
+        if (!(t > 1e-9 && t < 1 - 1e-9)) return false;
+        const off: P3 = [w[0] - t * d[0], w[1] - t * d[1], w[2] - t * d[2]];
+        return off[0] * off[0] + off[1] * off[1] + off[2] * off[2] <= 1e-10 * L;
+      });
+      if (v === undefined) continue;
+      for (let t = 0; t < tri.length; t += 3) {
+        const q = [tri[t]!, tri[t + 1]!, tri[t + 2]!];
+        const j = [0, 1, 2].find((i) => q[i] === p && q[(i + 1) % 3] === n);
+        if (j === undefined) continue;
+        const x = q[(j + 2) % 3]!;
+        tri.splice(t, 3, p, v, x);
+        tri.push(v, n, x);
+        split = true;
+        break;
+      }
+    }
+    if (!split) return;
+  }
+}
+
+/**
+ * Replace zero-area triangles (three collinear boundary points, which earcut emits as an ear) by
+ * flipping the long edge with the neighbouring triangle: (a,b,c) with b on a-c and its neighbour
+ * (a,c,x) become (a,b,x) and (b,c,x). Every vertex and boundary edge is kept, so the mesh stays
+ * closed; only the face's interior diagonals change.
+ */
+function removeSlivers(tri: number[], at: (i: number) => P3): void {
+  const len2 = (p: P3, q: P3) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
+  const isSliver = (t: number) => {
+    const a = at(tri[t]!), b = at(tri[t + 1]!), c = at(tri[t + 2]!);
+    const e1 = sub(b, a), e2 = sub(c, a);
+    const cx = e1[1] * e2[2] - e1[2] * e2[1], cy = e1[2] * e2[0] - e1[0] * e2[2], cz = e1[0] * e2[1] - e1[1] * e2[0];
+    // Height of the triangle under 0.00001 mm: it collapses to zero area in a float32 STL.
+    const longest = Math.max(len2(a, b), len2(a, c), len2(b, c));
+    return cx * cx + cy * cy + cz * cz <= 1e-10 * longest;
+  };
+  for (let pass = 0; pass < 4; pass++) {
+    const slivers: number[] = [];
+    for (let t = 0; t < tri.length; t += 3) if (isSliver(t)) slivers.push(t);
+    if (!slivers.length) return;
+    const edgeOf = new Map<string, number>();
+    for (let t = 0; t < tri.length; t += 3) for (let k = 0; k < 3; k++) edgeOf.set(`${tri[t + k]}>${tri[t + ((k + 1) % 3)]}`, t);
+    let changed = false;
+    for (const t of slivers) {
+      if (!isSliver(t)) continue;
+      // The vertex between the other two is opposite the longest edge.
+      const v = [tri[t]!, tri[t + 1]!, tri[t + 2]!];
+      let k = 0, best = -1;
+      for (let j = 0; j < 3; j++) {
+        const d = len2(at(v[(j + 1) % 3]!), at(v[(j + 2) % 3]!));
+        if (d > best) [best, k] = [d, j];
+      }
+      const b = v[k]!, c = v[(k + 1) % 3]!, a = v[(k + 2) % 3]!; // triangle (a, b, c) in order, b in the middle
+      const n = edgeOf.get(`${a}>${c}`); // the neighbour across the long edge runs a -> c
+      if (n === undefined || n === t) continue;
+      const w = [tri[n]!, tri[n + 1]!, tri[n + 2]!];
+      const x = w.find((q) => q !== a && q !== c);
+      if (x === undefined) continue;
+      tri.splice(t, 3, a, b, x);
+      tri.splice(n, 3, b, c, x);
+      for (const s of [t, n]) for (let j = 0; j < 3; j++) edgeOf.set(`${tri[s + j]}>${tri[s + ((j + 1) % 3)]}`, s);
+      changed = true;
+    }
+    if (!changed) return;
+  }
+}
+
 export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
   const pos: number[] = [], nrm: number[] = [], idx: number[] = [], groups: number[] = [];
   const unitNormals: V3[] = [];
@@ -69,16 +205,29 @@ export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
         if (r !== f.outer) holes.push(flat.length / 2);
         for (const p of r) flat.push(p[i0 as 0 | 1 | 2], p[i1 as 0 | 1 | 2]);
       }
-      const tri = earcut(flat, holes, 2);
-      for (let t = 0; t < tri.length; t += 3) {
-        const a = base + tri[t]!, b = base + tri[t + 1]!, c = base + tri[t + 2]!;
-        // earcut's winding is arbitrary: orient every triangle like the face.
-        const pa = pos.slice(a * 3, a * 3 + 3) as unknown as P3, pb = pos.slice(b * 3, b * 3 + 3) as unknown as P3, pc = pos.slice(c * 3, c * 3 + 3) as unknown as P3;
-        const e1 = sub(pb, pa), e2 = sub(pc, pa);
-        const d = (e1[1] * e2[2] - e1[2] * e2[1]) * u[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * u[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * u[2];
-        if (d >= 0) idx.push(a, b, c);
-        else idx.push(a, c, b);
+      let tri = Array.from(earcut(flat, holes, 2), (t) => base + t);
+      // earcut skips polygons it finds degenerate (draft slivers under 0.002 mm wide): a face with
+      // no triangles leaves its neighbours' edges unpaired. A hole-free face then gets a fan, whose
+      // thin triangles keep every edge paired; slivers are flipped away below where possible.
+      const expected = f.outer.length - 2 + f.holes.reduce((n, h) => n + h.length + 2, 0);
+      if (tri.length / 3 < expected && f.holes.length === 0) {
+        tri = [];
+        for (let i = 1; i + 1 < f.outer.length; i++) tri.push(base, base + i, base + i + 1);
       }
+      const at = (i: number) => pos.slice(i * 3, i * 3 + 3) as unknown as P3;
+      const area = (a: number, b: number, c: number) => {
+        const e1 = sub(at(b), at(a)), e2 = sub(at(c), at(a));
+        return (e1[1] * e2[2] - e1[2] * e2[1]) * u[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * u[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * u[2];
+      };
+      // earcut winds one face consistently, either way round: orient the whole face like its normal.
+      // (Per triangle, a zero-area triangle's sign is noise and broke the mesh's edge pairing.)
+      let total = 0;
+      for (let t = 0; t < tri.length; t += 3) total += area(tri[t]!, tri[t + 1]!, tri[t + 2]!);
+      if (total < 0) for (let t = 0; t < tri.length; t += 3) [tri[t + 1], tri[t + 2]] = [tri[t + 2]!, tri[t + 1]!];
+      restoreDropped(tri, rings.map((r) => r.length), base);
+      splitTJunctions(tri, rings.map((r) => r.length), base, at);
+      removeSlivers(tri, at);
+      idx.push(...tri);
     }
     groups.push(start, idx.length - start, faceId);
   });

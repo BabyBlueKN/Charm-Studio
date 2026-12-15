@@ -28,9 +28,11 @@ export function StatusBar() {
   const pieces = livePieces(stamp, pieceSel);
   const pb = pieces.length && stamp?.artwork.design ? piecesBounds(stamp.artwork.design, pieces) : null;
 
+  const artBusy = useWorkspace((w) => w.artBusy);
   return (
     <footer className="statusbar" aria-label="Status">
       <span className="sb-item" data-testid="status-mode">{MODE[view]}</span>
+      {artBusy > 0 && <span className="sb-item" role="status" data-testid="art-busy">Outlining artwork…</span>}
       <span className="sb-item">Units: mm</span>
       <span className="sb-item">
         <label className="check">

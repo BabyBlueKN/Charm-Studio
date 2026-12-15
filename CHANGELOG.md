@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-14 — Workspace W-05: one piece editor; text and picture drops; jumpsuit in the 2D view
+
+- The stamp's "Artwork pieces" panel and the 2D artwork view now share one selection. In the 2D and split views the artwork view is the map and "Selected artwork" has the position, size and height fields; the panel keeps its own map and fields in the 3D-only view.
+- **Text and pictures as artwork**: type text in the "Stamp artwork" palette and click or drag it onto a stamp; add a picture with the palette button, or drop a PNG, JPEG, WebP or SVG file onto the 2D view or onto a stamp in 3D. Like shapes, they land on the artwork base at the drop point and become the selection.
+- Box-select in the 2D view takes the pieces wholly inside the box, so details inside a large outline can be selected without it.
+- Acceptance: on the owner's jumpsuit in the 2D view, the bear face is box-selected and deleted, the cow face is dropped in its place, sized and set 2 mm high, and a hollow button is made solid, with the exact stamp rebuilt after each step.
+
 ## 2026-12-14 — Workspace redesign, first increment: 2D artwork view, split view, themes
 
 Owner directive (workspace redesign). Audit, architecture and roadmap: `docs/management/WORKSPACE_REDESIGN.md`.
@@ -15,16 +22,40 @@ Revision after the independent Codex review (WS-01, 12 findings, all addressed o
 
 Not in this increment: text and picture drops, path and node editing, 3D highlight of selected pieces, ghost preview while dragging over 3D, restyling of older dialogs for the dark theme (see the roadmap W-05 to W-12).
 
-## 2026-12-14 — Editable centrelines for traced artwork (CX-09)
+## 2026-12-14 — Artwork pieces editor, partial line delete, fast exact export
 
-The contours package can recover round strokes from thin filled artwork, split them at junctions and keep broad areas as regions. It checks the widened result before accepting conversion. Spatial indexing speeds up complex drawings, and small patches of original artwork preserve difficult joins while keeping nearby seams editable. Editor integration is pending.
+- Artwork pieces: select pieces on a design map (Shift adds); move, resize and rotate the selection with numeric fields; duplicate, make solid, delete; add a shape, text or picture as new pieces; resize the whole design; set one height for several pieces.
+- Make lines turns drawn artwork into editable lines (centre line and width, CX-09); Cut part removes only the stretch of a line between two clicked points, with a preview and a choice of side on closed lines.
+- STL and 3MF exports are built from the stamp's exact planar faces: the jumpsuit stamp exports in about 3 s instead of about 40 s, watertight with no zero-area triangles. The display mesh gets the same triangulation fixes.
+- The kernel restarts itself after a WebAssembly fault instead of keeping the error; overlapping pieces of different heights are reported with their location.
+
+## 2026-12-14 — Jumpsuit stamp edit performance (CX-12)
+
+Single-body V7 stamps now use a local OCCT recess cut and defer full shell assembly until an exact solid is needed. Height edits reuse unchanged drafts, and completed evaluations release obsolete geometry and display meshes.
 
 ## 2026-12-14 — Jumpsuit fixture for Node; piece tests use the owner's goat
 
 Added `fixtures/artwork/jumpsuit-decoded.png`, a lossless PNG of the owner's jumpsuit as Chrome decodes it, so Node tests trace the same pixels as the app. It reproduces the import blocker on the jumpsuit (thickening closes holes, Add disabled; CX-10). The artwork-pieces browser test now uses the owner's goat instead of the teddy.
+
 ## 2026-12-14 — Preserve nested holes during automatic thickening (CX-10)
 
 Fixed a pocket detection error that filled the jumpsuit body and its enclosed details, blocking cookie set import. Thickening now distinguishes a large inner hole from the surrounding hole even when their areas overlap by more than half.
+
+## 2026-12-14 — Recover editable lines after thickening (CX-09 revision 2)
+
+When retained artwork leaves detached fragments around joined strokes, centreline extraction now retries with shorter strokes and preserves difficult joins as original artwork. The rebuilt shape must still pass the component, hole and boundary checks.
+
+## 2026-12-14 — Editable centrelines for traced artwork (CX-09)
+
+The contours package can recover round strokes from thin filled artwork, split them at junctions and keep broad areas as regions. It checks the widened result before accepting conversion. Spatial indexing speeds up complex drawings, and small patches of original artwork preserve difficult joins while keeping nearby seams editable. Editor integration is pending.
+
+## 2026-12-14 — Preserve nested holes during automatic thickening (CX-10)
+
+Fixed a pocket detection error that filled the jumpsuit body and its enclosed details, blocking cookie set import. Thickening now distinguishes a large inner hole from the surrounding hole even when their areas overlap by more than half.
+
+## 2026-12-14 — Jumpsuit fixture for Node; piece tests use the owner's goat
+
+Added `fixtures/artwork/jumpsuit-decoded.png`, a lossless PNG of the owner's jumpsuit as Chrome decodes it, so Node tests trace the same pixels as the app. It reproduces the import blocker on the jumpsuit (thickening closes holes, Add disabled; CX-10). The artwork-pieces browser test now uses the owner's goat instead of the teddy.
 
 ## 2026-12-14 — Fill a hollow piece; piece rows fit the panel
 
@@ -53,12 +84,15 @@ Claude leads two Codex agents on separate accounts. Added `tools/agents/dispatch
 ## 2026-12-14 — LEAD-01 leadership handover
 
 Document the owner → Claude → Codex workflow, preserve existing technical authorities, and index the current implementation, branch conflicts, release holds and review procedure. Claude acknowledgement pending. No application or manufacturing changes.
+
 ## 2026-12-14 | Finished cookie set sizing (CX-06)
 
 New image and shape sets default to a 65 mm finished stamp footprint. Select Cutter inside to request the longest opening before baking. Both dialogs show the resulting stamp and bore before creation and block sizes that cannot be met. Existing projects, explicit text heights and flat outlines keep their dimensions.
+
 ## 2026-12-14 — Digital accuracy baseline (CX-07)
 
 Added OCCT measurements and independent binary STL checks for matched R23.5 and V7 sets. The star runs by default. ACCURACY=1 includes teddy SVG and PNG imports, heart, text and a custom heart. TEST_RESULTS records timings and known footprint differences.
+
 ## 2026-12-14 — Detail level
 
 A new Detail level panel (toolbar, sliders icon) chooses what the view draws:

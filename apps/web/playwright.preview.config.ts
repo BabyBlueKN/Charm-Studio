@@ -12,7 +12,7 @@ export default defineConfig({
   reporter: [['list']],
   use: { baseURL: 'http://127.0.0.1:4173', channel: process.env.PW_CHANNEL ?? 'chrome', viewport: { width: 1600, height: 900 }, acceptDownloads: true,
     // A stuck click or fill fails with its call log instead of consuming the whole test timeout
-    // (assistant.spec.ts:48 timed out in CI with no step named, 2026-12-14).
+    // (assistant.spec.ts:48 timed out twice in CI with no step named, 2026-12-14).
     actionTimeout: 30_000 },
   webServer: { command: 'npm run preview -- --host 127.0.0.1', url: 'http://127.0.0.1:4173', reuseExistingServer: false, timeout: 120_000 },
 });
