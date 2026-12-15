@@ -7,6 +7,10 @@
 - `tools/bambu/fine-stamp.ts` writes such a file from an SVG with the app's own kernel.
 - Not in the app's screens yet: the export button comes with the combined redesign.
 
+### V7 fit test on the A1
+
+- `tools/bambu/fit-test-a1.ts` writes the three V7 receivers as an A1 0.4 mm PLA job with the backing layer heights of the standard.
+
 ## Test results
 
 ### Two-nozzle stamps, 2026-12-15
@@ -17,3 +21,8 @@
 - AUX layers are 0.24, 0.26, 0.27, 0.20, 0.28 and 0.10 as in the standard, with one extra half-height step (0.12 and 0.13 mm) where the first two zones end.
 - Found by test slices: without `extruder_nozzle_count`, `extruder_nozzle_slot` and `extruder_nozzle_volume_type` the first layer came out at 0.12 instead of 0.24 mm. The export writes them, with a regression test.
 - NOT RUN: flow check against 2 mm³/s on MAIN, opening the file in the Bambu Studio window, any print. Real sets stay on hold until the V7 fit test is in.
+
+### V7 receivers on the A1, 2026-12-15
+
+- Bambu Studio 02.09.01.70: slices without errors, supports off, 13 min 14 s printing and 19 min 28 s in total, 4.77 g. The 18 layer heights equal those of the X2D job. Studio reports the traditional timelapse notice only.
+- NOT RUN: the print. An A1 result shows how the handle fits; stamps print on the X2D, so the first X2D stamp confirms it.
