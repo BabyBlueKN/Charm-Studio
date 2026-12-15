@@ -17,6 +17,7 @@ import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
 import { RedrawPhoto } from './RedrawPhoto';
 import { StudioTabs } from './StudioTabs';
+import { useShownTheme } from './theme';
 import { SetParts } from './SetParts';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
 
@@ -132,9 +133,13 @@ function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: Canv
   const art = result.artwork;
   const raster = art.pixelOrigin != null;
   const showImage = !!(tool && raster && image);
+  const theme = useShownTheme();
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
+    // Colours come from the theme's tokens, the same ones the legend under the preview uses.
+    const css = getComputedStyle(c);
+    const token = (name: string) => css.getPropertyValue(name).trim();
     const dpr = window.devicePixelRatio || 1;
     const W = c.clientWidth, H = c.clientHeight;
     c.width = Math.round(W * dpr);
@@ -164,22 +169,24 @@ function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: Canv
       ctx.drawImage(image!, tx(p0[0]), ty(p0[1]), image!.naturalWidth * art.scale[0] * k, image!.naturalHeight * art.scale[1] * k);
       ctx.globalAlpha = 1;
     }
-    ctx.fillStyle = showImage ? 'rgba(31, 41, 55, 0.8)' : '#1f2937';
+    ctx.globalAlpha = showImage ? 0.8 : 1;
+    ctx.fillStyle = token('--ink');
     ctx.fill(pathOf(shown, tx, ty), 'evenodd');
+    ctx.globalAlpha = 1;
     if (use === 'detail') {
       if (result.added.length) {
-        ctx.fillStyle = 'rgba(39, 174, 96, 0.9)';
+        ctx.fillStyle = token('--ink-added');
         ctx.fill(pathOf(result.added, tx, ty), 'evenodd');
       }
       if (result.narrowGaps.length) {
-        ctx.fillStyle = 'rgba(242, 153, 74, 0.95)';
+        ctx.fillStyle = token('--ink-gap');
         ctx.fill(pathOf(result.narrowGaps, tx, ty), 'evenodd');
       }
       if (result.thin.length) {
-        ctx.fillStyle = 'rgba(235, 87, 87, 0.95)';
+        ctx.fillStyle = token('--ink-thin');
         ctx.fill(pathOf(result.thin, tx, ty), 'evenodd');
         // Small problem areas get a ring so they can be found at preview scale.
-        ctx.strokeStyle = 'rgba(235, 87, 87, 0.9)';
+        ctx.strokeStyle = token('--ink-thin');
         ctx.lineWidth = 1.5;
         for (const g of result.thin) {
           let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -200,14 +207,15 @@ function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: Canv
       for (const e of edits) {
         const rings = [e.points, ...(e.holes ?? [])].map((r) => r.map((p) => pxToMm(art, p)));
         const path = pathOf([{ outer: rings[0]!, holes: rings.slice(1) }], tx, ty);
-        ctx.fillStyle = e.mode === 'remove' ? 'rgba(220, 38, 38, 0.12)' : 'rgba(22, 163, 74, 0.15)';
+        ctx.fillStyle = ctx.strokeStyle = token(e.mode === 'remove' ? '--error' : '--ok');
+        ctx.globalAlpha = 0.14;
         ctx.fill(path, 'evenodd');
-        ctx.strokeStyle = e.mode === 'remove' ? 'rgba(220, 38, 38, 0.9)' : 'rgba(22, 163, 74, 0.95)';
+        ctx.globalAlpha = 1;
         ctx.stroke(path);
       }
       ctx.setLineDash([]);
     }
-  }, [result, use, image, edits, showImage, art, raster]);
+  }, [result, use, image, edits, showImage, art, raster, theme]);
 
   const at = (e: React.PointerEvent): Vec2 => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -571,9 +579,9 @@ function ImportArtworkBody() {
       >
         <div className="modal-head">
           <h2 id="import-title">{replacing ? <ImageUp size={18} /> : <Cookie size={18} />} {replacing && !target ? 'Replace artwork' : target ? `Replace artwork · ${target.name}` : 'Cookie Cutter Studio'}</h2>
+          {!replacing && <StudioTabs active="picture" />}
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
-        {!replacing && <StudioTabs active="picture" />}
 
         <div className={`import-file${!file && !replacing ? ' start-choice' : ''}`}>
           {!file && !replacing && (
@@ -599,7 +607,7 @@ function ImportArtworkBody() {
         </div>
 
         {!file && !replacing && (
-          <details className="section redraw-disclosure start-choice" data-testid="redraw-disclosure">
+          <details className="redraw-disclosure start-choice" data-testid="redraw-disclosure">
             <summary>
               <span className="choice-text">
                 <strong>A photo of a cookie</strong>
@@ -813,7 +821,7 @@ function ImportArtworkBody() {
                   </label>
                 </fieldset>
               )}
-              <details className="more-options">
+              <details className="more-options disclosure">
                 <summary>More options</summary>
               <fieldset className="section">
                 <legend>Artwork</legend>

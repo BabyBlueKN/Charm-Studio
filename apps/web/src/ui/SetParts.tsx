@@ -24,7 +24,7 @@ export function SetParts({ value, onChange, prefix, cutterLabel = 'Cutter', show
       {value.handle ? (
         <label className="check sub" title={value.lock ? `${twistLock.revision} ${twistLock.name}: push in and turn a quarter turn to lock` : `${charm.revision} handle: pushed onto a locating pin, no lock`}>
           <input type="checkbox" checked={value.lock} onChange={(e) => set({ lock: e.target.checked })} data-testid={`${prefix}-with-lock`} />
-          {value.lock ? <> Twist lock · {twistLock.revision} {twistLock.name} <small>(geometry only, print on hold)</small></> : <> Twist lock off: push-fit handle on a pin ({charm.revision})</>}
+          <span>{value.lock ? <>Twist lock · {twistLock.revision} {twistLock.name} <small>(geometry only, print on hold)</small></> : <>Twist lock off: push-fit handle on a pin ({charm.revision})</>}</span>
         </label>
       ) : (
         <p className="hint sub" data-testid={`${prefix}-no-handle`}>No handle: the stamp has no recess.</p>

@@ -26,12 +26,11 @@ export function PartTools({ node }: { node: StampNode | CutterNode }) {
   };
 
   return <>
-    {detail && <details onToggle={(e) => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) choose(undefined); }}>
+    {detail && <details className="disclosure" onToggle={(e) => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) choose(undefined); }}>
       <summary>Artwork regions · {detail.length}</summary>
       <p className="hint">Select a shape in the readable impression. Positive X moves right and positive Y moves up. The dashed original silhouette stays fixed. Overlapping details can merge.</p>
-      {open && drawing && drawing.source === detail && <svg width="100%" height="180" viewBox={drawing.viewBox} aria-label="Readable artwork">
-        {drawing.paths.map((path, i) => <path key={i} fillRule="evenodd" d={path} fill={i === selection ? '#e18b36' : 'currentColor'}
-          style={{ cursor: 'pointer' }} onClick={() => choose(i)} />)}
+      {open && drawing && drawing.source === detail && <svg className="region-map" width="100%" height="180" viewBox={drawing.viewBox} aria-label="Readable artwork">
+        {drawing.paths.map((path, i) => <path key={i} fillRule="evenodd" d={path} className={`region-piece${i === selection ? ' on' : ''}`} onClick={() => choose(i)} />)}
         <path d={drawing.outline} stroke="currentColor" fill="none" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" pointerEvents="none" />
       </svg>}
       <select style={{ maxWidth: '100%' }} value={selection ?? ''} aria-label="Artwork region" onChange={(e) => choose(e.target.value ? Number(e.target.value) : undefined)}>
