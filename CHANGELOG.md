@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 — 2D view: the outer edge of picture artwork no longer looks serrated
+
+- The stamp's outer outline in the 2D artwork view is now a faint solid line instead of a dashed one. Where it ran along the artwork's outer edge, half of each dash showed past the fill, so the edge looked like a fine sawtooth although the geometry is smooth. Display only.
+
 ## 2026-12-14 — Picture page: open with a file handed over by code (`openImport`)
 
 - `openImport({ file, longestMm?, basis?: 'stamp' | 'bore', name?, autoAdd? })` in `state/pages.ts` opens the picture page with that file loaded as if the user had picked it, proportions kept at the given longest side, and the new set named `name`. With `autoAdd` the set is added once the preview is ready and nothing blocks it; otherwise the page waits for Add cookie set. It only makes new sets (never replaces a stamp's artwork). For the assistant's photo-to-cookie-set over MCP (requested by the cookie-cutter session, which owns the MCP side).
