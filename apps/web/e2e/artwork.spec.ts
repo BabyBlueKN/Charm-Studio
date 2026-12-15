@@ -256,6 +256,34 @@ test('2D view: edit a line point by point, then split it', async ({ page }) => {
   await expect.poll(async () => JSON.stringify(await line())).toBe(JSON.stringify([bar]));
 });
 
+test('pieces selected in 2D are outlined on the stamp in 3D', async ({ page }) => {
+  const stampId = await openPieces(page);
+  const highlight = () => page.evaluate(() => {
+    const vp = (window as unknown as { __charmStudio: { viewport: { highlightObj: { geometry: { attributes: { position: { array: Float32Array } } } } | null } } }).__charmStudio.viewport;
+    const a = vp.highlightObj?.geometry.attributes.position.array;
+    if (!a) return null;
+    const xs: number[] = [], ys: number[] = [], zs: number[] = [];
+    for (let i = 0; i < a.length; i += 3) { xs.push(a[i]!); ys.push(a[i + 1]!); zs.push(a[i + 2]!); }
+    return { segs: a.length / 6, w: Math.max(...xs) - Math.min(...xs), d: Math.max(...ys) - Math.min(...ys), z: [Math.min(...zs), Math.max(...zs)] };
+  });
+  await page.getByTestId('view-split').click();
+  const v = await view2d(page);
+  // The 12 × 10 mm rectangle: one 4-segment outline of that size, at the top of its 3 mm artwork.
+  await page.mouse.click(...toPx(v, 10, 9));
+  await expect.poll(highlight).not.toBeNull();
+  const h = (await highlight())!;
+  expect(h.segs).toBe(4);
+  expect(h.w).toBeCloseTo(12, 4);
+  expect(h.d).toBeCloseTo(10, 4);
+  const s0 = await snap(page, stampId);
+  expect(h.z[0]).toBeCloseTo(h.z[1], 6);
+  expect(h.z[0]).toBeCloseTo(s0.position[2]! + s0.backingMm + 3, 4);
+  // Clearing the selection clears the outline.
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('Escape');
+  await expect.poll(highlight).toBeNull();
+});
+
 test('an edited design survives a reload exactly and stays editable', async ({ page }) => {
   const stampId = await openPieces(page);
   const v = await view2d(page);
