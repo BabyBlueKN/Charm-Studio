@@ -7,9 +7,12 @@
  * Mouse: click selects (Shift or Ctrl adds), drag moves, drag on empty space box-selects (pieces wholly inside the box), corner
  * handles resize, the round handle rotates (Shift: steps), wheel zooms, middle or right drag pans.
  * Alt turns snapping off while dragging. Keys: arrows nudge, Delete, Ctrl+D, Ctrl+A, Esc, F fits.
+ * Cutting a line (W-09, K with one line selected): clicks pick two points on the line, the part
+ * between them is highlighted, Enter or Delete removes it, O picks the other part of a closed
+ * line, Esc stops. The same cut shows in the 3D view and the properties panel.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CircleDot, Copy, Eye, EyeOff, Maximize, Trash2 } from 'lucide-react';
+import { CircleDot, Copy, Eye, EyeOff, Maximize, Repeat2, Scissors, Trash2, X } from 'lucide-react';
 import type { CookieShape } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
@@ -22,6 +25,7 @@ import { toast } from '../state/app';
 import { fmt } from './expr';
 import { openPage } from '../state/pages';
 import { rightClickTracker, showMenu } from './ContextMenu';
+import { activeLineCut, applyLineCut, cancelLineCut, cutSpan, flipCutSide, putCutPoint, startLineCut } from '../state/lineCut';
 
 const rightClick = rightClickTracker();
 import { NumberField } from './NumberField';
@@ -113,6 +117,11 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const settings = useApp((s) => s.project.settings);
   const picked = useMemo(() => livePieces(stamp, pieceSel), [stamp, pieceSel]);
   const locked = stamp.locked;
+  const lineCut = useWorkspace((s) => s.lineCut);
+  const cut = d ? activeLineCut(stamp, lineCut, pieceSel) : null;
+  const span = cut && d ? cutSpan(d, cut) : null;
+  const cutLine = cut && d ? d.entities.find((e) => e.id === cut.id) : undefined;
+  const oneLine = d && picked.length === 1 ? d.entities.find((e) => e.id === picked[0] && e.kind === 'stroke') : undefined;
   const host = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState<[number, number]>([0, 0]);
@@ -219,6 +228,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     showMenu(ev.clientX, ev.clientY, n ? 'Artwork piece' : 'Artwork view', n ? [
       { label: 'Duplicate', keys: 'Ctrl+D', disabled: locked, testId: 'menu-duplicate', run: () => void copyPieces(stamp.id, ids) },
       holes && { label: 'Make solid', disabled: locked, testId: 'menu-solid', run: () => void solidPieces(stamp.id, ids) },
+      n === 1 && es[0]?.kind === 'stroke' && { label: 'Delete part of the line', keys: 'K', disabled: locked, testId: 'menu-cut-line', run: () => startLineCut(stamp.id, ids[0]!) },
       { label: hidden ? 'Build again' : 'Leave out of the stamp', disabled: locked, testId: 'menu-hide', run: () => void setPiecesHidden(stamp.id, ids, !hidden) },
       'separator',
       { label: 'Select all pieces', keys: 'Ctrl+A', testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) },
@@ -241,6 +251,13 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     if (ev.button === 1 || ev.button === 2) return setDragBoth({ kind: 'pan', at: [ev.clientX, ev.clientY], view });
     if (ev.button !== 0) return;
     const at = toMm(ev);
+    if (cut && d) {
+      // Cutting: a click picks a point on the line (snapped onto it); a click far from it does nothing.
+      endGesture();
+      const reach = (cutLine?.kind === 'stroke' ? cutLine.widthMm / 2 : 0) + workspaceDefaults.guideSnapPx * 2 / view.s;
+      if (!locked && !putCutPoint(d, cut, at, undefined, reach)) toast('Click on the line to pick a point.', 'info');
+      return;
+    }
     const add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
     const handle = (ev.target as Element).getAttribute?.('data-handle');
     if (handle && selBox && !locked) {
@@ -334,7 +351,17 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     // shortcuts (Delete, arrows, H, S, D...) never reach the stamp from here.
     ev.stopPropagation();
     let handled = true;
-    if (k === 'f' || k === 'home') fit();
+    if (cut && d && !ctrl) {
+      if (k === 'escape') cancelLineCut();
+      else if ((k === 'enter' || k === 'delete' || k === 'backspace') && span && !locked) void applyLineCut(stamp, cut);
+      else if (k === 'o' && cutLine?.kind === 'stroke' && cutLine.path.closed) flipCutSide(cut);
+      else if (k === 'f' || k === 'home') fit();
+      // Other keys do nothing while cutting, so the line is not moved or deleted by accident.
+      ev.preventDefault();
+      return;
+    }
+    if (k === 'k' && !ctrl && oneLine && !locked) startLineCut(stamp.id, oneLine.id);
+    else if (k === 'f' || k === 'home') fit();
     else if (d && ctrl && k === 'a') choose(d.entities.map((e) => e.id), false);
     else handled = pieceKey(ev) || ['delete', 'backspace', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k) || (ctrl && (k === 'd' || k === 'g'));
     if (handled) ev.preventDefault();
@@ -407,7 +434,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => carriesArtwork(e.dataTransfer) && e.preventDefault()} onDrop={onDrop} onContextMenu={onMenu} onKeyDown={onKeyDown}>
       <svg
         ref={svg}
-        className={`art-canvas${drag?.kind === 'pan' ? ' panning' : ''}`}
+        className={`art-canvas${drag?.kind === 'pan' ? ' panning' : ''}${cut ? ' cutting' : ''}`}
         width={size[0]}
         height={size[1]}
         tabIndex={0}
@@ -436,6 +463,10 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             <g transform={previewTransform}>
               {pieces.filter((p) => picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={p.path} on />)}
             </g>
+            {span && <polyline className="art-cut" data-testid="artwork-cut-preview" points={span.map((q) => `${q[0]},${q[1]}`).join(' ')} style={{ strokeWidth: (cutLine?.kind === 'stroke' ? cutLine.widthMm : 1) + 4 / v.s }} />}
+            {cut?.pts.map((q, k) => q[0] !== undefined && q[1] !== undefined && (
+              <circle key={k} className="art-cut-point" data-testid={`artwork-cut-point-${k}`} cx={q[0]} cy={q[1]} r={5 / v.s} style={{ strokeWidth: 1.5 / v.s }} />
+            ))}
             {drag?.kind === 'move' && drag.guideX !== null && <path className="art-guide" d={`M${drag.guideX} ${v.cy - size[1] / v.s}V${v.cy + size[1] / v.s}`} />}
             {drag?.kind === 'move' && drag.guideY !== null && <path className="art-guide" d={`M${v.cx - size[0] / v.s} ${drag.guideY}H${v.cx + size[0] / v.s}`} />}
             {drag?.kind === 'box' && drag.moved && (
@@ -446,7 +477,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         {frame && liveBox && (
           <g className="art-frame" data-testid="artwork-frame">
             <rect x={frame.a[0]} y={frame.a[1]} width={Math.max(0, frame.b[0] - frame.a[0])} height={Math.max(0, frame.b[1] - frame.a[1])} />
-            {!locked && !preview && (
+            {!locked && !preview && !cut && (
               <>
                 <line x1={(frame.a[0] + frame.b[0]) / 2} y1={frame.a[1]} x2={(frame.a[0] + frame.b[0]) / 2} y2={frame.a[1] - 18} />
                 <circle className="art-handle rotate" data-handle="rotate" data-testid="artwork-handle-rotate" cx={(frame.a[0] + frame.b[0]) / 2} cy={frame.a[1] - 18} r={5} />
@@ -487,13 +518,29 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       {d && frame && first && !preview && (
         <div className="art-context" role="toolbar" aria-label="Selected pieces" data-testid="artwork-context"
           style={{ left: Math.min(Math.max(8, (frame.a[0] + frame.b[0]) / 2 - 150), Math.max(8, size[0] - 308)), top: frame.a[1] - 74 > 40 ? frame.a[1] - 74 : Math.min(size[1] - 44, frame.b[1] + 26) }}>
-          <NumberField label="Raised height" value={heightOf!.get(first.treatmentId) ?? 0} min={0.1} step={0.1} disabled={locked} testId="artwork-height" onCommit={(h) => void setPiecesHeight(stamp.id, picked, h)} />
-          <button type="button" className="icon-btn" disabled={locked} title="Duplicate (Ctrl+D)" aria-label="Duplicate" data-testid="artwork-duplicate" onClick={() => copyPieces(stamp.id, picked)}><Copy size={15} /></button>
-          {anyHoles && <button type="button" className="icon-btn" disabled={locked} title="Fill its holes (make it solid)" aria-label="Make solid" data-testid="artwork-solid" onClick={() => solidPieces(stamp.id, picked)}><CircleDot size={15} /></button>}
-          <button type="button" className="icon-btn" disabled={locked} title={allHidden ? 'Build these pieces again' : 'Leave these pieces out of the stamp (kept in the design)'} aria-label={allHidden ? 'Build pieces' : 'Leave pieces out'} data-testid="artwork-hide" onClick={() => setPiecesHidden(stamp.id, picked, !allHidden)}>
-            {allHidden ? <EyeOff size={15} /> : <Eye size={15} />}
-          </button>
-          <button type="button" className="icon-btn danger" disabled={locked} title="Delete (Del)" aria-label="Delete" data-testid="artwork-delete" onClick={() => removePieces(stamp.id, picked)}><Trash2 size={15} /></button>
+          {cut ? (
+            <>
+              <span className="art-cut-hint" data-testid="artwork-cut-hint">{span ? 'Highlighted part goes' : cut.pts.length && cut.pts[0]?.[1] !== undefined ? 'Click the second point' : 'Click the first point'}</span>
+              <button type="button" className="btn btn-small btn-primary" disabled={locked || !span} title="Delete the highlighted part (Enter)" data-testid="artwork-cut-apply" onClick={() => void applyLineCut(stamp, cut)}>
+                <Scissors size={14} /> Delete part
+              </button>
+              {cutLine?.kind === 'stroke' && cutLine.path.closed && (
+                <button type="button" className="icon-btn" disabled={!span} title="Remove the other part of the loop (O)" aria-label="Other part" data-testid="artwork-cut-side" onClick={() => flipCutSide(cut)}><Repeat2 size={15} /></button>
+              )}
+              <button type="button" className="icon-btn" title="Stop cutting (Esc)" aria-label="Stop cutting" data-testid="artwork-cut-cancel" onClick={cancelLineCut}><X size={15} /></button>
+            </>
+          ) : (
+            <>
+            <NumberField label="Raised height" value={heightOf!.get(first.treatmentId) ?? 0} min={0.1} step={0.1} disabled={locked} testId="artwork-height" onCommit={(h) => void setPiecesHeight(stamp.id, picked, h)} />
+            <button type="button" className="icon-btn" disabled={locked} title="Duplicate (Ctrl+D)" aria-label="Duplicate" data-testid="artwork-duplicate" onClick={() => copyPieces(stamp.id, picked)}><Copy size={15} /></button>
+            {anyHoles && <button type="button" className="icon-btn" disabled={locked} title="Fill its holes (make it solid)" aria-label="Make solid" data-testid="artwork-solid" onClick={() => solidPieces(stamp.id, picked)}><CircleDot size={15} /></button>}
+            <button type="button" className="icon-btn" disabled={locked} title={allHidden ? 'Build these pieces again' : 'Leave these pieces out of the stamp (kept in the design)'} aria-label={allHidden ? 'Build pieces' : 'Leave pieces out'} data-testid="artwork-hide" onClick={() => setPiecesHidden(stamp.id, picked, !allHidden)}>
+              {allHidden ? <EyeOff size={15} /> : <Eye size={15} />}
+            </button>
+            <button type="button" className="icon-btn danger" disabled={locked} title="Delete (Del)" aria-label="Delete" data-testid="artwork-delete" onClick={() => removePieces(stamp.id, picked)}><Trash2 size={15} /></button>
+              {oneLine && <button type="button" className="icon-btn" disabled={locked} title="Delete part of this line (K)" aria-label="Cut line" data-testid="artwork-cut-start" onClick={() => startLineCut(stamp.id, oneLine.id)}><Scissors size={15} /></button>}
+            </>
+          )}
         </div>
       )}
     </div>

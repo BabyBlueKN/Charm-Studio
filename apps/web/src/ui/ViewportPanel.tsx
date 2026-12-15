@@ -10,6 +10,9 @@ import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { PlateBar } from './PlateBar';
 import { artworkPayload, carriesArtwork } from './ArtworkView';
 import { dropOnStamp } from '../state/artwork';
+import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFrame';
+import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
+import { useWorkspace } from '../state/workspace';
 import * as A from '../state/actions';
 import { rightClickTracker, showMenu } from './ContextMenu';
 import { showObjectMenu } from './objectMenu';
@@ -47,6 +50,9 @@ export function ViewportPanel() {
   const detailPeek = useApp((s) => s.detailPeek);
   const resultsProject = useApp((s) => s.resultsProject);
   const measure = useApp((s) => s.measure);
+  const lineCut = useWorkspace((s) => s.lineCut);
+  const pieceSel = useWorkspace((s) => s.pieceSel);
+  const cutting = !!lineCut;
   useCookiePreview();
 
   useEffect(() => {
@@ -69,6 +75,8 @@ export function ViewportPanel() {
         else useApp.setState({ tool: 'select' });
         return;
       }
+      // Cutting a line (W-09): clicks on the stamp pick the cut's points and keep the selection.
+      if (useWorkspace.getState().lineCut && lineCutPick(hit ? artworkPointFromWorld(docStore.project, hit.id, hit.point) : null)) return;
       const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
       if (!hit) {
         if (!additive) setSelection([]);
@@ -121,6 +129,22 @@ export function ViewportPanel() {
     const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
     vp.setDimensions(boxes.length ? aabb.unionAll(boxes) : null, (mm) => `${fmt(mm)} mm`);
   }, [project, results, resultsProject, selection]);
+
+  // A line cut in progress (W-09): its points and the part it removes, drawn on the stamp's artwork
+  // at the line's top (raised) or on the working face (engraved), the same marks as in 2D.
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const stamp = lineCut ? project.nodes[lineCut.stampId] : undefined;
+    const d = stamp?.kind === 'stamp' ? stamp.artwork.design : undefined;
+    const cut = stamp?.kind === 'stamp' && d ? activeLineCut(stamp, lineCut, pieceSel) : null;
+    if (!cut || !d || stamp?.kind !== 'stamp') return void vp.setMarks([]);
+    const line = d.entities.find((e) => e.id === cut.id);
+    const lift = stamp.settings.mode === 'emboss' ? (d.treatments.find((t) => t.id === line?.treatmentId)?.heightMm ?? 0) : 0;
+    const w = (at: readonly [number, number]) => worldPointFromArtwork(project, stamp, [at[0], at[1]], lift);
+    const span = cutSpan(d, cut);
+    vp.setMarks(span ? [span.map(w)] : [], cut.pts.filter(complete).map(w));
+  }, [project, lineCut, pieceSel]);
 
   // Measure tool: the picked exact points and the distance between them.
   useEffect(() => {
@@ -195,7 +219,8 @@ export function ViewportPanel() {
       const n = project.nodes[id];
       return n && n.visible && !n.locked;
     });
-    if (tool !== 'select' || roots.length === 0) {
+    // While a line is being cut the clicks on the stamp pick points, so the move handles are hidden.
+    if (tool !== 'select' || roots.length === 0 || cutting) {
       vp.setGizmo([], gizmoMode, null, { move: null, rotateDeg: null });
       return;
     }
@@ -207,7 +232,7 @@ export function ViewportPanel() {
       move: s.snapEnabled ? s.snapMm : null,
       rotateDeg: s.snapEnabled ? s.rotationSnapDeg : null,
     });
-  }, [project, selection, gizmoMode, tool]);
+  }, [project, selection, gizmoMode, tool, cutting]);
 
   const onDrop = (e: React.DragEvent) => {
     // Artwork (shape, text or picture): lands on the artwork base of the stamp under the cursor
