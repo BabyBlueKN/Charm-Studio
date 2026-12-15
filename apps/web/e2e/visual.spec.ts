@@ -42,7 +42,7 @@ test('dark theme: pages are legible, fit 1024 px and pass WCAG contrast', async 
   bad.push(...(await scan(page, 'text')));
   // Dropdowns and number fields share one height; the text box shows more than one line.
   const h = async (id: string) => (await page.getByTestId(id).boundingBox())!.height;
-  expect(await h('text-create')).toBe(26);
+  expect(await h('text-create')).toBe(32);
   expect(await h('text-content')).toBeGreaterThan(55);
 
   await page.getByTestId('studio-picture').click();

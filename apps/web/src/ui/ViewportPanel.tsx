@@ -18,6 +18,8 @@ import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFr
 import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
 import { piecesRegions } from '../state/design';
 import { livePieces, useWorkspace } from '../state/workspace';
+import { useSimple } from '../state/uiMode';
+import { openAddPanel } from './Library';
 import * as A from '../state/actions';
 import { rightClickTracker, showMenu } from './ContextMenu';
 import { showObjectMenu } from './objectMenu';
@@ -60,6 +62,7 @@ export function ViewportPanel() {
   const lineCut = useWorkspace((s) => s.lineCut);
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const cutting = !!lineCut;
+  const simple = useSimple();
   useCookiePreview();
 
   useEffect(() => {
@@ -291,7 +294,7 @@ export function ViewportPanel() {
           ghost: (drag?.outlines ?? []).map((r) => r.map(([x, y]) => world(x + t.at[0], y + t.at[1]))),
           at: world(t.at[0], t.at[1]),
         });
-        return hint(true, `${from}${t.stamp.name}, artwork base`);
+        return hint(true, `${from}${t.stamp.name}${simple ? '' : ', artwork base'}`);
       }
       const kind = drag?.primitive;
       if (!kind) return;
@@ -353,8 +356,9 @@ export function ViewportPanel() {
     const id = hit ? rootOf(p, hit.id) : null;
     if (!id) {
       showMenu(e.clientX, e.clientY, '3D view', [
-        { label: 'Select all', keys: keyLabel('selectAll'), disabled: !p.rootIds.length, testId: 'menu-select-all', run: () => A.selectAll() },
-        { label: 'Fit all', keys: keyLabel('fitAll'), disabled: !p.rootIds.length, testId: 'menu-fit-all', run: () => A.fitAll() },
+        simple && { label: 'Add something', testId: 'menu-add', run: openAddPanel },
+        { label: simple ? 'Select everything' : 'Select all', keys: keyLabel('selectAll'), disabled: !p.rootIds.length, testId: 'menu-select-all', run: () => A.selectAll() },
+        { label: simple ? 'See everything' : 'Fit all', keys: keyLabel('fitAll'), disabled: !p.rootIds.length, testId: 'menu-fit-all', run: () => A.fitAll() },
       ]);
       return;
     }
@@ -386,7 +390,9 @@ export function ViewportPanel() {
       <DetailPanel />
       {tool !== 'select' && (
         <div className="viewport-hint">
-          {tool === 'workplane' ? 'Click a face to set the workplane · click empty space to reset · Esc to cancel' : 'Click a face to place the selected object on it · Esc to cancel'}
+          {tool === 'workplane'
+            ? simple ? 'Click the surface you want to build on · Esc to stop' : 'Click a face to set the workplane · click empty space to reset · Esc to cancel'
+            : simple ? 'Click a surface to put the part on it · Esc to stop' : 'Click a face to place the selected object on it · Esc to cancel'}
         </div>
       )}
     </div>

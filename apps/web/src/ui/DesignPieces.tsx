@@ -12,7 +12,7 @@ import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/docume
 import { addPieces, closeLines, convertToLines, joinLines, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, commitDesign, makePiecesEditable, piecesRegions, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
 import { docStore, toast } from '../state/app';
 import { designChecks, pictureRegions, textRegions } from '../state/artworkSources';
-import { showStamp } from '../state/artwork';
+import { designOf, showStamp } from '../state/artwork';
 import { useWorkspace } from '../state/workspace';
 import { applyLineCut, cancelLineCut, complete, cutSpan, flipCutSide, putCutPoint, startLineCut, type LineCut, type XY } from '../state/lineCut';
 import { deleteShape, saveShape, useShapeLibrary } from '../state/shapeLibrary';
@@ -96,16 +96,6 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   // A preset id, or `my:<name>` for a shape from the user's library.
   const [shape, setShape] = useState<string>('heart');
   const library = useShapeLibrary((st) => st.shapes);
-  // Pieces thinner than the standard's minimum, checked in the worker once an edit has settled.
-  const [thin, setThin] = useState<{ design: CookieDesign; ids: string[] } | null>(null);
-  useEffect(() => {
-    if (!d) return;
-    let live = true;
-    const t = setTimeout(() => {
-      designChecks().thinPieces(d).then((ids) => { if (live) setThin({ design: d, ids }); }, () => {});
-    }, 300);
-    return () => { live = false; clearTimeout(t); };
-  }, [d]);
   const [saving, setSaving] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -120,7 +110,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   }, [cutGone]);
   if (!d) {
     return (
-      <Section title="Artwork pieces">
+      <Section kind="picture" title="Artwork pieces">
         <p className="hint">Edit each piece of the artwork on its own: select it on a map, move, resize, duplicate or delete it, change its height, and add shapes, text or pictures. The cookie keeps its size.</p>
         <button type="button" className="btn" disabled={locked} data-testid="design-make-pieces" onClick={() => report(makePiecesEditable(n))}>
           Edit pieces separately
@@ -181,7 +171,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
     if (cutLive) putCutPoint(d, cutLive, at, row);
   };
   return (
-    <Section title={`Artwork pieces (${d.entities.length})`}>
+    <Section kind="picture" title={`Artwork pieces (${d.entities.length})`}>
       {/* In the 2D and split views the artwork view is the map and "Selected artwork" has the fields;
           the panel map stays for cutting a line until that moves to the 2D view (W-09). */}
       {(view === '3d' || cutLive) && <DesignMap d={d} picked={live} onPick={pick} cut={cutLive && { ...cutLive, span }} onPoint={cutPoint} />}
@@ -337,32 +327,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       ) : (
         <p className="hint">Click a piece on the map to select it; Shift-click adds more.</p>
       )}
-      {thin && thin.design === d && thin.ids.length > 0 && (() => {
-        const chosen = live.filter((id) => thin.ids.includes(id));
-        const scope = chosen.length ? chosen : null;
-        const count = scope ? chosen.length : thin.ids.length;
-        const fix = (mode: 'thicken' | 'remove') => void run(async () => {
-          const rev = docStore.revision;
-          const r = await designChecks().fixThin(d, scope, mode);
-          if (docStore.revision !== rev) throw new Error('The design changed while this ran. Try again.');
-          if (!r.changed.length && !r.removedMm2) {
-            toast(mode === 'thicken' ? 'These parts cannot grow without coming closer than the minimum gap to other pieces. Leave them out, move pieces apart, or enlarge the design.' : 'Nothing could be left out.', 'info');
-            return;
-          }
-          if (!report(commitDesign(n.id, r.design, mode === 'thicken' ? 'Thicken thin pieces' : 'Leave out thin parts'))) return;
-          if (r.stillThin.length) toast(`${r.stillThin.length} piece${r.stillThin.length === 1 ? ' is' : 's are'} still thin where growing would close a gap. Leave those parts out, move pieces apart, or enlarge the design.`, 'info');
-          else if (mode === 'remove') toast(`Left out ${r.removedMm2.toFixed(2)} mm² that could not print.`, 'info');
-        });
-        return (
-          <div className="issue issue-warning design-thin" data-testid="design-thin">
-            <p>{count} {scope ? 'selected ' : ''}piece{count === 1 ? ' has' : 's have'} parts thinner than {contourDefaults.minFeatureWidthMm} mm and may not print.</p>
-            <div className="row-buttons">
-              <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-thicken" title="Grow thin parts to the minimum width, keeping the minimum gap to other pieces" onClick={() => fix('thicken')}>Thicken</button>
-              <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-remove" title="Remove only the parts that are too thin to print" onClick={() => fix('remove')}>Leave out thin parts</button>
-            </div>
-          </div>
-        );
-      })()}
+      <ThinNotice n={n} picked={live} locked={locked} />
       <div className="design-add">
         <div className="row-buttons">
           <select value={shape} onChange={(e) => setShape(e.target.value)} aria-label="Shape to add" data-testid="design-add-shape-kind" disabled={locked}>
@@ -452,5 +417,62 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       </ul>
       <p className="hint">Heights are measured from the top of the backing. Pieces of different heights must not overlap.</p>
     </Section>
+  );
+}
+
+/**
+ * Pieces thinner than the standard's minimum, checked in the worker once an edit has settled, with
+ * the two fixes the app can make. Simple mode checks a picture that is still one block as well,
+ * because there the cookie size is the main control and making it smaller thins every line.
+ */
+export function ThinNotice({ n, picked = [], locked, simple = false }: { n: StampNode; picked?: readonly string[]; locked: boolean; simple?: boolean }) {
+  const [thin, setThin] = useState<{ art: StampNode['artwork']; design: CookieDesign; ids: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const art = n.artwork;
+  const { draftDeg, detailMm } = n.settings;
+  useEffect(() => {
+    const now = docStore.project.nodes[n.id];
+    if ((!art.design && !simple) || now?.kind !== 'stamp') return;
+    let live = true;
+    const t = setTimeout(() => {
+      const design = art.design ?? designOf(now);
+      designChecks().thinPieces(design).then((ids) => { if (live) setThin({ art, design, ids }); }, () => {});
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [art, n.id, simple, draftDeg, detailMm]);
+  if (!thin || thin.art !== art || !thin.ids.length) return null;
+  const chosen = picked.filter((id) => thin.ids.includes(id));
+  const scope = chosen.length ? chosen : null;
+  const count = scope ? chosen.length : thin.ids.length;
+  const fix = async (mode: 'thicken' | 'remove') => {
+    setBusy(true);
+    try {
+      const rev = docStore.revision;
+      const r = await designChecks().fixThin(thin.design, scope, mode);
+      if (docStore.revision !== rev) throw new Error('The design changed while this ran. Try again.');
+      if (!r.changed.length && !r.removedMm2) {
+        toast(mode === 'thicken' ? 'These parts cannot grow without touching the pieces beside them. Leave them out, move pieces apart, or make the cookie bigger.' : 'Nothing could be left out.', 'info');
+        return;
+      }
+      if (!report(commitDesign(n.id, r.design, mode === 'thicken' ? 'Thicken thin pieces' : 'Leave out thin parts'))) return;
+      if (r.stillThin.length) toast(`${r.stillThin.length} piece${r.stillThin.length === 1 ? ' is' : 's are'} still thin where growing would close a gap. Leave those parts out, move pieces apart, or make the cookie bigger.`, 'info');
+      else if (mode === 'remove') toast(`Left out ${r.removedMm2.toFixed(2)} mm² that could not print.`, 'info');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="notice issue issue-warning design-thin" data-testid="design-thin">
+      <p>{simple
+        ? `${count === 1 ? 'One piece of the picture has lines' : `${count} pieces of the picture have lines`} too thin to print. Make them thicker, or make the cookie bigger.`
+        : `${count} ${scope ? 'selected ' : ''}piece${count === 1 ? ' has' : 's have'} parts thinner than ${contourDefaults.minFeatureWidthMm} mm and may not print.`}</p>
+      <div className="row-buttons">
+        <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-thicken" title="Grow thin parts to the minimum width, keeping the minimum gap to other pieces" onClick={() => void fix('thicken')}>{simple ? 'Make thicker' : 'Thicken'}</button>
+        <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-remove" title="Remove only the parts that are too thin to print" onClick={() => void fix('remove')}>{simple ? 'Leave them out' : 'Leave out thin parts'}</button>
+      </div>
+      {simple && <details><summary>Details</summary><p>Thinner than {contourDefaults.minFeatureWidthMm} mm.</p></details>}
+    </div>
   );
 }

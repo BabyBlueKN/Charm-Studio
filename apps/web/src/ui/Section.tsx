@@ -1,6 +1,14 @@
-/** A titled inspector section that folds away; which sections are folded is remembered in this browser. */
+/**
+ * A section of the properties panel: a tinted card with an icon and a large title that folds away.
+ * Its colour says what it is about and is the same wherever that subject appears. Which sections
+ * are folded is remembered in this browser.
+ */
 import { useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Image, Move, Palette, Puzzle, RotateCw, Ruler, Shapes, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+
+/** What a section is about. The colours are the --sec-* tokens in workspace.css. */
+export type SectionKind = 'picture' | 'size' | 'shape' | 'parts' | 'colour' | 'position' | 'turn' | 'more';
+const ICONS: Record<SectionKind, LucideIcon> = { picture: Image, size: Ruler, shape: Shapes, parts: Puzzle, colour: Palette, position: Move, turn: RotateCw, more: SlidersHorizontal };
 
 const KEY = 'charm-studio.collapsedSections';
 /** Key used before the rename to Charm Studio; read once so folded sections survive the update. */
@@ -24,7 +32,7 @@ function save(s: Set<string>): void {
  * `defaultOpen={false}` starts folded (for settings most people never change); opening it is then
  * remembered as "+key" in the same store. `id` is also the toggle's test id (`section-<id>`).
  */
-export function Section({ title, children, id, defaultOpen = true, hint }: { title: string; children: ReactNode; id?: string; defaultOpen?: boolean; hint?: string }) {
+export function Section({ title, children, id, defaultOpen = true, hint, kind = 'more', icon }: { title: string; children: ReactNode; id?: string; defaultOpen?: boolean; hint?: string; kind?: SectionKind; icon?: LucideIcon }) {
   const key = id ?? title;
   const mark = defaultOpen ? key : `+${key}`;
   const [open, setOpen] = useState(() => (defaultOpen ? !load().has(mark) : load().has(mark)));
@@ -37,16 +45,17 @@ export function Section({ title, children, id, defaultOpen = true, hint }: { tit
     save(s);
     setOpen(now);
   };
+  const Icon = icon ?? ICONS[kind];
   return (
-    <fieldset className={`section${open ? '' : ' collapsed'}`}>
-      <legend>
+    <div className={`section${open ? '' : ' collapsed'}`} role="group" aria-label={title} data-kind={kind}>
+      <h3 className="section-head">
         <button type="button" className="section-toggle" aria-expanded={open} onClick={toggle} data-testid={`section-${key}`}>
-          <ChevronDown size={14} className="section-chevron" aria-hidden />
-          {title}
-          {!open && hint && <span className="section-hint">{hint}</span>}
+          <Icon className="section-icon" aria-hidden />
+          <span className="section-name">{title}{!open && hint && <small className="section-hint">{hint}</small>}</span>
+          <ChevronDown className="section-chevron" aria-hidden />
         </button>
-      </legend>
-      {open && children}
-    </fieldset>
+      </h3>
+      {open && <div className="section-body">{children}</div>}
+    </div>
   );
 }

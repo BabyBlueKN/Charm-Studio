@@ -1,1 +1,205 @@
 /* Properties panel, object list, Add panel and the 2D artwork bar (W-16). Tokens only; loaded after visual.css. */
+
+/* ---------------------------------------------------------------- shared by both modes */
+/* Notes about a part: one sentence, at most one button, and the engine's own words under Details. */
+.notices { display: grid; gap: 6px; margin: 8px 0; }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 8px 10px; }
+.inspector .notice p { flex: 1 1 160px; margin: 0; }
+.notice details { flex: 1 1 100%; }
+.notice summary { width: max-content; font-size: var(--fs-xs); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.notice details p { margin-top: 4px; font-size: var(--fs-xs); }
+.notice.design-thin { margin: 8px 0; }
+
+/* The panel's sections: one tinted card per subject. The colour repeats what the icon and the title
+   already say, and is the same wherever that subject appears. */
+.inspector { --sec: var(--sec-more); --sec-bg: var(--sec-more-bg); --sec-line: var(--sec-more-line); }
+.inspector [data-kind='picture'] { --sec: var(--sec-picture); --sec-bg: var(--sec-picture-bg); --sec-line: var(--sec-picture-line); }
+.inspector [data-kind='size'] { --sec: var(--sec-size); --sec-bg: var(--sec-size-bg); --sec-line: var(--sec-size-line); }
+.inspector [data-kind='shape'] { --sec: var(--sec-shape); --sec-bg: var(--sec-shape-bg); --sec-line: var(--sec-shape-line); }
+.inspector [data-kind='parts'] { --sec: var(--sec-parts); --sec-bg: var(--sec-parts-bg); --sec-line: var(--sec-parts-line); }
+.inspector [data-kind='colour'] { --sec: var(--sec-colour); --sec-bg: var(--sec-colour-bg); --sec-line: var(--sec-colour-line); }
+.inspector [data-kind='position'] { --sec: var(--sec-position); --sec-bg: var(--sec-position-bg); --sec-line: var(--sec-position-line); }
+.inspector [data-kind='turn'] { --sec: var(--sec-turn); --sec-bg: var(--sec-turn-bg); --sec-line: var(--sec-turn-line); }
+.inspector .section, .inspector > .disclosure { margin: 8px 0; padding: 0; border: 1px solid var(--sec-line); border-radius: var(--radius); background: var(--sec-bg); }
+.inspector .section-head { margin: 0; }
+.inspector .section-toggle, .inspector > .disclosure > summary { display: flex; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 52px; padding: 8px 12px; border-radius: var(--radius); color: var(--sec); font-size: 18px; font-weight: 700; line-height: 1.25; white-space: normal; }
+.inspector .section-toggle:hover .section-name, .inspector > .disclosure > summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.inspector .section-icon { flex: none; width: 22px; height: 22px; stroke-width: 2; }
+.inspector .section-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.inspector .section-hint { display: block; margin: 1px 0 0; padding: 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
+.inspector .section-chevron, .inspector .section-toggle:hover .section-chevron { flex: none; width: 24px; height: 24px; color: var(--sec); stroke-width: 2; }
+.inspector .section-body { padding: 0 12px 12px; }
+.inspector > .disclosure[open] { padding: 0 12px 12px; }
+.inspector > .disclosure[open] > summary { margin: 0 -12px; width: auto; }
+
+/* Inside a card: labels that are easy to read, tall white boxes and switches in the card's colour. */
+.inspector .field { gap: 4px 10px; min-height: 38px; margin: 6px 0; }
+.inspector .field-label { color: var(--text); font-size: 15px; font-weight: 600; }
+.inspector .field :where(.field-input, select, .text-input), .inspector .colour-code :where(.text-input, .btn, input[type='color']) { height: 38px; }
+.inspector .field-input input, .inspector .field select, .inspector .field .text-input { font-size: 15px; }
+.inspector .field-unit { color: var(--text-2); font-size: var(--fs-sm); }
+.inspector .hint, .inspector .readout { color: var(--text-2); font-size: var(--fs-sm); }
+.inspector .axes, .inspector .xyz { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.inspector .axes .field { grid-template-columns: minmax(0, 1fr) var(--field-w, 112px); }
+.inspector .cut-row { grid-template-columns: 36px repeat(2, minmax(0, 1fr)); gap: 6px; }
+.inspector .cut-row .field, .inspector .grid-2 .field { grid-template-columns: 16px minmax(0, 1fr); gap: 4px; }
+.inspector > .field { grid-template-columns: auto minmax(0, 1fr); gap: 14px; }
+.inspector .section .segmented { border-color: var(--sec-line); background: var(--panel); }
+.inspector .segmented button { height: 34px; font-size: 15px; }
+.inspector .section .segmented button.on { background: var(--sec-bg); color: var(--sec); box-shadow: 0 0 0 1px var(--sec); }
+.inspector .check { gap: 10px; min-height: 30px; align-items: center; font-size: 15px; line-height: 1.35; }
+.inspector .check > input { margin-top: 0; }
+.inspector .check small { color: var(--text-2); font-size: var(--fs-sm); }
+.inspector .mirror-flags > span { flex: 1 1 100%; }
+.inspector .mirror-flags { flex-wrap: wrap; gap: 4px 14px; color: var(--text); font-size: 15px; font-weight: 600; }
+/* The list of pieces keeps its compact rows. */
+.inspector .design-pieces .field { grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; margin: 0; }
+.inspector .design-pieces :where(.field) .field-input { height: 28px; }
+.inspector .design-pieces .field-input input { font-size: var(--fs-sm); }
+.inspector .design-pieces .check { min-height: 0; gap: 8px; font-size: var(--fs-sm); }
+.number-hint { margin: 10px 2px 4px; }
+
+.field-slider { --fill: 0%; grid-column: 1 / -1; appearance: none; height: 24px; background: transparent; cursor: pointer; }
+.field-slider::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--sec) var(--fill), var(--sec-line) var(--fill)); }
+.field-slider::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--sec) var(--fill), var(--sec-line) var(--fill)); }
+.field-slider::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border: 3px solid var(--sec); border-radius: 50%; background: var(--field); }
+.field-slider::-moz-range-thumb { box-sizing: border-box; width: 20px; height: 20px; border: 3px solid var(--sec); border-radius: 50%; background: var(--field); }
+.field-slider:disabled { opacity: 0.45; cursor: default; }
+
+/* Colour: ready-made, used lately, and the exact code. */
+.colour-row { display: grid; gap: 10px; }
+.inspector .colour-mixed { margin: 0; font-size: 15px; font-weight: 600; }
+.colour-row .swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.colour-row .swatch-btn { width: 100%; height: 28px; }
+.colour-row .swatch-btn.on { outline-color: var(--sec); outline-width: 3px; }
+.colour-recent { display: grid; gap: 6px; }
+.colour-code { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; }
+.colour-code input[type='color'] { width: 44px; padding: 3px; }
+.inspector .colour-code .text-input { padding: 0 10px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.colour-code .text-input[aria-invalid='true'] { border-color: var(--error); }
+.inspector .colour-row .field-message { margin: 0; font-size: var(--fs-sm); line-height: 1.4; }
+
+/* Pictures of parts and pieces. The cookie colours are the same in both themes. */
+.part-picture { display: block; flex: none; }
+.pp-dough { fill: var(--cookie-dough); stroke: var(--cookie-line); }
+.pp-line { fill: var(--cookie-line); }
+.pp-piece { fill: currentColor; stroke: currentColor; stroke-linejoin: round; }
+.pp-stroke { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------------------------------------------------------------- simple mode: properties */
+.inspector.simple { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); }
+.inspector.simple :where(p, h2, h3) { margin: 0; }
+.inspector.simple .notices { margin: 0; }
+.inspector.simple .notice.design-thin { margin: 0; }
+.simple-title { font-size: var(--fs-lg); font-weight: 600; line-height: 1.25; }
+.simple-lead { margin-top: -8px !important; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
+.simple-sub { margin: 0; color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
+.simple-stack { display: grid; gap: var(--sp-2); }
+.simple-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.inspector.simple .btn-main { min-height: var(--ctl-h-lg); font-size: var(--fs-md); font-weight: 600; }
+.inspector.simple .btn-main > .lucide { width: var(--icon-lg); height: var(--icon-lg); }
+.simple-back { justify-self: start; align-self: flex-start; max-width: 100%; margin: -4px 0 -4px -8px; border-color: transparent; color: var(--accent); }
+
+.part-head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.part-frame { flex: none; display: grid; place-items: center; width: 88px; height: 88px; border-radius: var(--radius); background: var(--panel-2); color: var(--accent); }
+.part-title { min-width: 0; flex: 1; }
+.part-title h2 { color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; }
+.part-title p { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.35; }
+.part-title .piece-name { color: var(--text); font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; }
+.name-input { width: calc(100% + 6px); height: 30px; margin-left: -6px; padding: 0 5px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: var(--fs-lg); font-weight: 600; text-overflow: ellipsis; }
+.name-input:hover:not(:disabled) { border-color: var(--border-strong); background: var(--field); }
+.name-input:focus { border-color: var(--accent); outline: none; background: var(--field); box-shadow: 0 0 0 2px var(--accent-ring); }
+
+.simple-fact > span { color: var(--text); font-weight: 600; }
+.simple-setting .hint { margin-top: 4px; }
+.simple-fact { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: 38px; font-size: 15px; }
+.simple-fact > b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.simple-changed { padding-left: 10px; border-left: 2px solid var(--border-strong); color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
+.inspector.simple .section { margin: 0; }
+.inspector.simple .section-body { display: grid; gap: var(--sp-2); }
+.inspector.simple .section-body .field, .inspector.simple .section-body .segmented { margin: 0; }
+.simple-foot { display: grid; gap: var(--sp-2); padding: 0 2px; }
+.simple-foot .number-hint { margin: 0; }
+
+/* A list of parts: the picture, the name, and a switch where the part is optional. */
+.part-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.part-list li { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; border-radius: var(--radius-sm); }
+.part-list li:has(button:hover) { background: var(--hover); }
+.part-list li.on { background: var(--panel); box-shadow: 0 0 0 1px var(--sec); }
+.part-list li.on .part-words { color: var(--sec); font-weight: 600; }
+.part-pick { flex: 1; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; padding: 6px 8px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.part-pick.off { color: var(--text-2); cursor: default; }
+.part-thumb { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--radius-sm); background: var(--panel-2); color: var(--text-2); }
+.part-thumb.small { width: 32px; height: 32px; }
+.part-list.rows .part-pick { padding: 4px; gap: 10px; font-size: 15px; }
+.part-list.rows li { padding-right: 4px; }
+.part-list.rows li:not(.on):has(button:hover) { background: var(--panel); }
+.part-words { min-width: 0; overflow-wrap: anywhere; }
+.part-words b { display: block; font-size: var(--fs-md); font-weight: 600; }
+.part-words small { display: block; color: var(--text-2); font-size: var(--fs-xs); line-height: 1.35; }
+.simple-set { display: grid; gap: 6px; }
+
+/* Every on/off setting in the panel is a switch; ticking rows of a list stays a tick box. */
+.inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)) { appearance: none; position: relative; width: 44px; height: 24px; border: 2px solid var(--text-3); border-radius: 12px; background: var(--field); cursor: pointer; transition: background 0.14s, border-color 0.14s; }
+.inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *))::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-3); transition: transform 0.14s, background 0.14s; }
+.inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)):checked { border-color: var(--sec); background: var(--sec); }
+.inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)):checked::after { transform: translateX(20px); background: var(--panel); }
+.inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)):disabled { opacity: 0.5; cursor: default; }
+
+/* ---------------------------------------------------------------- simple mode: list of parts */
+.tree.simple .tree-head { margin-bottom: 6px; }
+.tree.simple .tree-body { margin: 0 -6px; }
+.tree.simple .tree-row { flex-wrap: wrap; height: auto; min-height: 42px; gap: 4px 8px; padding-top: 4px; padding-bottom: 4px; margin-bottom: 2px; border: 1px solid transparent; border-radius: var(--radius-sm); }
+.tree.simple .tree-row.selected { border-color: var(--accent); }
+.tree.simple .tree-row.selected .tree-label { color: var(--accent); font-weight: 600; }
+.tree.simple .piece-row { min-height: 34px; }
+.tree.simple .tree-icon { width: 32px; }
+.tree.simple .tree-icon.picture { display: grid; place-items: center; height: 32px; border-radius: var(--radius-sm); background: var(--panel-2); color: var(--text-2); }
+.tree.simple .selected > .tree-icon.picture { background: var(--panel); color: var(--accent); }
+.tree.simple .tree-row > .tree-name { flex: 1 1 60px; }
+.tree.simple .tree-row.hidden-node .tree-name { opacity: 1; }
+.tree.simple .tree-row.hidden-node .tree-label { color: var(--text-2); }
+.tree.simple .tree-row.hidden-node > .tree-icon { opacity: 0.45; }
+.tree.simple .tree-row > .tree-rename { height: 28px; }
+.tree-count { gap: 2px; padding: 0 6px; border-color: transparent; background: transparent; color: var(--text-2); font-weight: 400; }
+.tree-actions { flex: 1 1 100% !important; display: flex; flex-wrap: wrap; gap: 4px; cursor: default; }
+.tree-actions .btn { gap: 3px; padding: 1px 5px; }
+.tree.simple .piece-row .tree-actions { margin-left: -14px; }
+.tree.simple .tree-empty { display: grid; gap: var(--sp-2); padding: 0 6px; }
+
+/* ---------------------------------------------------------------- simple mode: Add panel */
+.sidebar-left > .add-panel.simple { display: flex; flex-direction: column; gap: 10px; padding: var(--sp-3); }
+.add-panel.simple .add-head .panel-title { font-size: var(--fs-lg); }
+.add-panel.simple .panel-title { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.add-panel.simple .library-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.add-panel.simple .library-shapes { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: none; overflow: visible; }
+.add-panel.simple .library-item { gap: 6px; padding: 10px 4px 8px; border-color: var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font-size: var(--fs-sm); }
+.add-panel.simple .library-item:hover { border-color: var(--accent); background: var(--accent-2); }
+.add-panel.simple .library-shape img { height: 76px; }
+.add-panel.simple .art-palette svg { color: var(--art); }
+.add-panel.simple .art-palette .library-item:hover svg { color: var(--accent); }
+.add-hint { margin: -6px 0 0; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.4; }
+.add-ways { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border); }
+.add-more { align-self: center; border-color: transparent; color: var(--accent); }
+.add-panel.simple .art-palette-row { flex-wrap: wrap; gap: 6px; padding: 0; }
+.add-panel.simple .art-palette-row .text-input { flex: 1 1 100px; }
+.add-panel.simple .add-picture { flex: 1 1 100%; }
+
+/* ---------------------------------------------------------------- 2D artwork view */
+/* `clip`, not `hidden`: giving the canvas the keyboard must never scroll the view sideways. */
+.art-view { overflow: clip; container: art / inline-size; }
+.art-bar.simple { right: 8px; gap: 6px; height: auto; min-height: 40px; padding: 4px 6px 4px 12px; box-shadow: var(--shadow-float); }
+.art-bar.simple .art-title { flex: 1 1 0; min-width: 0; max-width: none; font-size: var(--fs-sm); }
+.art-bar.simple .btn { flex: none; }
+.art-bar.simple .snap-menu { margin: 0; }
+.art-bar.simple .snap-panel { top: 46px; left: auto; right: 0; width: min(250px, 100%); box-shadow: var(--shadow-pop); }
+.art-bar.simple .snap-panel .simple-sub { margin-bottom: 4px; }
+@container art (max-width: 440px) { .art-bar.simple .art-title { display: none; } .art-bar.simple { justify-content: space-between; padding-left: 6px; } }
+@container art (max-width: 330px) { .art-show-all, .art-bar.simple .btn-primary > svg { display: none; } .art-bar.simple .btn, .art-context > .btn { gap: 4px; padding: 1px 6px; } }
+.art-context { max-width: calc(100% - 16px); }
+.art-context:has(> .btn) { gap: 4px; height: 38px; padding: 0 5px; }
+.art-banner { max-width: calc(100% - 16px); font-size: var(--fs-sm); }
+@container art (max-width: 560px) { .art-banner { width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; padding: 10px; white-space: normal; text-align: center; } }
+.art-empty-title { font-size: var(--fs-lg); }
+
+@media (prefers-reduced-motion: reduce) { .inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)), .inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *))::after, .section-chevron { transition: none; } }

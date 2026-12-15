@@ -9,6 +9,7 @@ import { commands } from '@charm-studio/document';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import { docStore, useApp } from '../state/app';
 import { setPrefs, useWorkspace, type SnapPrefs } from '../state/workspace';
+import { useSimple } from '../state/uiMode';
 import { NumberField } from './NumberField';
 
 const KINDS = [
@@ -25,6 +26,7 @@ export function SnapSettings() {
   const settings = useApp((s) => s.project.settings);
   const snap = useWorkspace((s) => s.snap);
   const set = (patch: Partial<SnapPrefs>) => setPrefs({ snap: { ...snap, ...patch } });
+  const simple = useSimple();
   const any = settings.snapEnabled || KINDS.some((k) => snap[k.id]);
 
   // A press anywhere else closes the menu, and still does what it would have done.
@@ -47,8 +49,18 @@ export function SnapSettings() {
         setOpen(false);
         button.current?.focus();
       }}>
-      <button ref={button} type="button" className={`icon-btn${any ? ' on' : ''}`} title="Snapping" aria-label="Snapping" aria-expanded={open} data-testid="snap-menu" onClick={() => setOpen(!open)}><Magnet size={14} /></button>
-      {open && (
+      <button ref={button} type="button" className={simple ? `btn btn-small${open ? ' on' : ''}` : `icon-btn${any ? ' on' : ''}`} title={simple ? 'Help pieces line up while you drag them' : 'Snapping'} aria-label={simple ? undefined : 'Snapping'} aria-expanded={open} data-testid="snap-menu" onClick={() => setOpen(!open)}><Magnet size={14} aria-hidden />{simple && ' Line up'}</button>
+      {open && simple && (
+        <div className="snap-panel" role="group" aria-label="Line pieces up with" data-testid="snap-panel">
+          <p className="simple-sub">While you drag, line up with</p>
+          <label className="check"><input type="checkbox" checked={snap.edges || snap.points} data-testid="snap-edges" onChange={(e) => set({ edges: e.target.checked, points: e.target.checked })} /> Other pieces</label>
+          <label className="check"><input type="checkbox" checked={snap.spacing} data-testid="snap-spacing" onChange={(e) => set({ spacing: e.target.checked })} /> Even gaps between pieces</label>
+          <label className="check"><input type="checkbox" checked={snap.inset} data-testid="snap-inset" onChange={(e) => set({ inset: e.target.checked })} /> The edge of the cookie</label>
+          <label className="check"><input type="checkbox" checked={settings.snapEnabled} data-testid="snap-grid" onChange={(e) => commands.setSettings(docStore, { snapEnabled: e.target.checked })} /> The squares in the background</label>
+          <p className="hint">Hold Alt while you drag to place a piece freely.</p>
+        </div>
+      )}
+      {open && !simple && (
         <div className="snap-panel" role="group" aria-label="Snap to" data-testid="snap-panel">
           <label className="check" title="The project's grid snap, also used in the 3D view">
             <input type="checkbox" checked={settings.snapEnabled} data-testid="snap-grid" onChange={(e) => commands.setSettings(docStore, { snapEnabled: e.target.checked })} />
