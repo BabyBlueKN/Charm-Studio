@@ -4,7 +4,7 @@
 ## Jumpsuit status (2026-12-14, evening)
 
 - Import blocker fixed (CX-10, PR #26): thickening keeps all 24 holes; the set adds and builds.
-- Still open: 32 jumpsuit details stay below 0.5 mm after thickening (as narrow as 0.04 mm; warnings only). They would not print; decide auto-remove vs widen with the owner's standard.
+- 31 jumpsuit details stay below 0.5 mm after thickening (warning). An opt-in "Leave them out" now removes them (11.23 mm², opens 13 rings); the default keeps them.
 - Speed (2026-12-15, `claude/edit-speed`): piece-height edit 0.66-0.73 s in Chrome, a move near the large line-art region 1.3-1.6 s (its draft runs four margin rounds); stamp STL 2.5-3.2 s; 105 MB kernel memory. Import (trace + thicken) is still ~12 s in Chrome (directive: vectorization < 3 s).
 - "Make lines" converts 21 of 25 thickened regions (CX-09 r2); the rest stay shapes. About 59 % of the inner line art's area stays filled patches.
 - Picking points on the design map is pixel-precise (~0.15 mm at panel size): no zoom or numeric entry for cut points yet.
