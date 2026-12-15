@@ -123,6 +123,36 @@ export function applyTransform(shape: Shape3D, t: Transform): Shape3D {
   }
 }
 
+interface ExportItem {
+  id: NodeId;
+  name: string;
+  color: string;
+  shape?: Shape3D;
+  faces?: PolyFace[];
+  display?: NodeBuild['display'];
+  matrix?: readonly number[];
+}
+
+/** Local mesh to world space (float64 maths); a mirroring placement reverses the triangles. */
+function placeMesh(positions: Float32Array, indices: Uint32Array, m: readonly number[]): { positions: Float32Array; indices: Uint32Array } {
+  const out = new Float32Array(positions.length);
+  for (let i = 0; i < positions.length; i += 3) {
+    const q = mat4.transformPoint(m as never, [positions[i]!, positions[i + 1]!, positions[i + 2]!]);
+    out[i] = q[0];
+    out[i + 1] = q[1];
+    out[i + 2] = q[2];
+  }
+  const det = m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!);
+  if (det >= 0) return { positions: out, indices };
+  const flipped = new Uint32Array(indices.length);
+  for (let i = 0; i < indices.length; i += 3) {
+    flipped[i] = indices[i]!;
+    flipped[i + 1] = indices[i + 2]!;
+    flipped[i + 2] = indices[i + 1]!;
+  }
+  return { positions: out, indices: flipped };
+}
+
 function safeDelete(s: { delete(): void } | null | undefined): void {
   try {
     s?.delete();
@@ -603,10 +633,19 @@ export class Evaluator {
    * failed boolean is reported by name instead of producing an empty file.
    */
   private async exportShapes(req: ExportRequest): Promise<Array<{ id: NodeId; name: string; color: string; shape: Shape3D }>> {
+    return (await this.exportItems(req, false)).map((x) => ({ ...x, shape: x.shape! }));
+  }
+
+  /**
+   * The parts to export. With `faceted`, a part whose exact solid is its planar faces (stamps,
+   * cutters; CX-12 V7 seats included) is returned as those faces instead of a B-rep: building and
+   * re-tessellating a 45k-face solid took ~40 s, while the faces are already its exact boundary.
+   */
+  private async exportItems(req: ExportRequest, faceted: boolean): Promise<ExportItem[]> {
     const memo = new Map<NodeId, string | null>();
     const stats = { built: 0, hits: 0 };
     const ids = req.only ?? req.rootIds;
-    const out: Array<{ id: NodeId; name: string; color: string; shape: Shape3D }> = [];
+    const out: ExportItem[] = [];
     try {
       for (const id of ids) {
         const n = req.nodes[id];
@@ -614,6 +653,11 @@ export class Evaluator {
         const key = this.geomKey(req.nodes, id, memo);
         if (!key) continue;
         const entry = await this.build(req.nodes, id, key, memo, stats);
+        // Checked before `shape`, which would build a lazy exact solid.
+        if (faceted && entry.faces && !entry.error && entry.volume !== null && entry.volume > 1e-9) {
+          out.push({ id, name: n.name, color: n.color, faces: entry.faces, display: entry.display, matrix: transformToMatrix(n.transform) });
+          continue;
+        }
         if (!entry.shape || entry.error || !(entry.volume !== null && entry.volume > 1e-9)) {
           throw new Error(`Cannot export "${n.name}": ${entry.error ? this.childNames(req.nodes, id, memo, entry.error) : 'it has no solid volume'}`);
         }
@@ -633,26 +677,40 @@ export class Evaluator {
    * `maxExportCoordinateMm` are rejected with a message rather than exported inaccurately.
    */
   async exportMeshes(req: ExportRequest, tolerance: number = modelingDefaults.exportTessellation.tolerance, angularTolerance: number = modelingDefaults.exportTessellation.angularTolerance): Promise<ExportMesh[]> {
-    const shapes = await this.exportShapes(req);
+    const items = await this.exportItems(req, true);
     try {
       const limit = modelingDefaults.maxExportCoordinateMm;
-      for (const { name, shape } of shapes) {
-        const b = boundsOf(shape);
-        const far = Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs));
+      const tooFar = (name: string, far: number) => {
         if (far > limit) {
           throw new Error(
             `Cannot export "${name}" accurately: it lies ${Math.round(far)} mm from the origin. Mesh files store 32-bit coordinates, so move it within ${limit} mm of the origin first.`,
           );
         }
+      };
+      for (const { name, shape } of items) {
+        if (!shape) continue;
+        const b = boundsOf(shape);
+        tooFar(name, Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs)));
       }
-      return shapes.map(({ id, name, color, shape }) => {
-        const m = shape.mesh({ tolerance, angularTolerance });
-        const welded = weldMesh(new Float32Array(m.vertices), new Uint32Array(m.triangles));
+      return items.map(({ id, name, color, shape, faces, display, matrix }) => {
+        let raw: { positions: Float32Array; indices: Uint32Array };
+        if (shape) {
+          const m = shape.mesh({ tolerance, angularTolerance });
+          raw = { positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles) };
+        } else {
+          // Planar faces triangulate exactly; only curved seat walls are tessellated (export tolerance).
+          const m = display ? display((s) => toMeshData(s, tolerance, angularTolerance)) : polyMesh(faces!);
+          raw = placeMesh(m.positions, m.indices, matrix!);
+          let far = 0;
+          for (const v of raw.positions) far = Math.max(far, Math.abs(v));
+          tooFar(name, far);
+        }
+        const welded = weldMesh(raw.positions, raw.indices);
         if (welded.indices.length === 0) throw new Error(`Cannot export "${name}": tessellation produced no triangles`);
         return { id, name, color, positions: welded.positions, indices: welded.indices };
       });
     } finally {
-      for (const s of shapes) safeDelete(s.shape);
+      for (const s of items) safeDelete(s.shape);
     }
   }
 

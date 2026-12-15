@@ -1,7 +1,8 @@
 /**
  * Opt-in (MEMORY=1, ~45 s): the owner's jumpsuit stamp with the V7 recess built locally (CX-12,
  * `occt/seat.ts`) is a valid OCCT solid and exports a watertight STL. Lead review 2026-12-14:
- * the earlier boolean cut gave the same volume (10775.025 mm³) but failed BRepCheck.
+ * the earlier boolean cut gave the same volume (10775.025 mm³) but failed BRepCheck. The STL comes
+ * from the exact planar faces (no re-tessellation) and must be watertight with no zero-area triangles.
  */
 import { beforeAll, expect, it } from 'vitest';
 import { getOC, measureShapeVolumeProperties, type Shape3D } from 'replicad';
@@ -32,7 +33,12 @@ it.runIf(process.env.MEMORY === '1')('builds the jumpsuit V7 stamp as a valid so
   const vp = measureShapeVolumeProperties(shape);
   expect(vp.volume).toBeCloseTo(10775.025, 2);
   vp.delete();
+  const t0 = performance.now();
   const stl = await new Evaluator().exportStl({ nodes: s.project.nodes, rootIds: [ids.stampId] });
+  const exportMs = performance.now() - t0;
+  console.log(`jumpsuit stamp STL: ${Math.round(exportMs)} ms, ${stl.triangles} triangles`);
   const audit = auditStl(stl.bytes, shape);
   expect(audit).toMatchObject({ badEdges: 0, badVertices: 0, degenerate: 0, reversed: 0, positive: true });
+  // Faceted export (exact planar faces, lead 2026-12-14): 2.5-2.8 s here, was ~40 s through OCCT tessellation.
+  expect(exportMs).toBeLessThan(10_000);
 }, 600_000);

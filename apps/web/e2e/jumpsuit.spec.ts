@@ -203,16 +203,17 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   for (const b of buttons) expect(all.find((p) => p.id === b.id)!.holes, 'button filled').toBe(0);
   unchanged(before, all, buttons.map((b) => b.id));
 
-  // 6. Rearrange: the two left side buttons (and their crosses) move up 1.5 mm.
+  // 6. Rearrange: the two left side buttons (and their crosses) move up 0.5 mm. (1.5 mm pushes the
+  // upper one into the bib side seam, which the stamp rightly refuses once the heights differ.)
   const left = buttons.filter((b) => b.cx < -10).sort((a, b) => b.cy - a.cy);
   expect(left).toHaveLength(2);
   const leftIds = left.flatMap((b) => [b.id, crossOf(b)?.id].filter(Boolean) as string[]);
   before = all;
   await select(page, leftIds);
   const selY = Number(await page.getByTestId('design-sel-y').inputValue());
-  await step(page, '6 move buttons up', () => setField(page, 'design-sel-y', String(selY + 1.5)));
+  await step(page, '6 move buttons up', () => setField(page, 'design-sel-y', String(selY + 0.5)));
   all = await pieces(page);
-  for (const b of left) expect(all.find((p) => p.id === b.id)!.cy).toBeCloseTo(b.cy + 1.5, 3);
+  for (const b of left) expect(all.find((p) => p.id === b.id)!.cy).toBeCloseTo(b.cy + 0.5, 3);
   unchanged(before, all, leftIds);
 
   // 8. Delete one button (lower right, with its cross).
@@ -274,90 +275,77 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   unchanged(before, all, heartIds);
 
   // 11–12. Not yet possible: deleting only part of the pouch line (needs CX-09 strokes).
-  // 11. Turn the drawn line art into editable lines, then pick two points on the pouch's bottom
-  // edge (the line between the pocket and the lower jumpsuit) and preview the part between them.
+  // 11. The pouch is the bib pocket, a ring around the face. Turn it into an editable line, then
+  // pick two points on its bottom edge (the line between the pocket and the lower jumpsuit).
   all = await pieces(page);
-  const biggest = all.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a));
-  const lineArt = all.filter((p) => p.id !== biggest.id && p.geom.startsWith('[')).reduce((a, b) => (b.holes > a.holes ? b : a));
-  expect(lineArt.holes).toBeGreaterThanOrEqual(5);
+  const pocket = all
+    .filter((p) => p.holes >= 1 && p.w > face.w + 1 && Math.abs(p.cx - face.cx) < p.w / 2 && Math.abs(p.cy - face.cy) < p.h / 2)
+    .reduce((a, b) => (b.w * b.h < a.w * a.h ? b : a));
+  console.log(`pocket ${pocket.w.toFixed(2)} x ${pocket.h.toFixed(2)} mm at (${pocket.cx.toFixed(2)}, ${pocket.cy.toFixed(2)})`);
   before = all;
-  await select(page, [lineArt.id]);
+  await select(page, [pocket.id]);
   await step(page, '11 make lines', () => page.getByTestId('design-make-lines').click());
   all = await pieces(page);
   const lineIds = all.filter((p) => !before.some((b) => b.id === p.id)).map((p) => p.id);
-  // Steps 11-12 report a failure without stopping the run, so steps 13-18 are still checked.
-  expect.soft(lineIds.length, 'step 11: Make lines turned the line art into lines').toBeGreaterThan(1);
-  if (lineIds.length > 1) {
-  unchanged(before, all, [lineArt.id]);
+  unchanged(before, all, [pocket.id]);
   type Pts = [number, number][];
   const strokePts = (p: Piece): { closed: boolean; pts: Pts } | null => {
     const g = JSON.parse(p.geom) as { closed?: boolean; points?: { at: [number, number] }[] } | unknown[];
     return Array.isArray(g) || !g.points ? null : { closed: !!g.closed, pts: g.points.map((q) => q.at) };
   };
-  // The pouch's bottom edge: the first line below the pocket's centre (where the face was).
-  const pouchX = face.cx + 1.5, faceBottom = face.cy - face.h / 2;
-  let pouch: { p: Piece; y: number; pts: Pts } | null = null;
-  for (const p of all.filter((q) => lineIds.includes(q.id))) {
-    const s = strokePts(p);
-    if (!s) continue;
-    const ring = s.closed ? [...s.pts, s.pts[0]!] : s.pts;
-    for (let k = 1; k < ring.length; k++) {
-      const [a, b] = [ring[k - 1]!, ring[k]!];
-      if ((a[0] - pouchX) * (b[0] - pouchX) > 0 || a[0] === b[0]) continue;
-      const y = a[1] + ((pouchX - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
-      if (y < faceBottom && (!pouch || y > pouch.y)) pouch = { p, y, pts: s.pts };
-    }
-  }
-  expect(pouch, 'a line below the pocket').not.toBeNull();
-  // Two points on that edge, 1 mm and 4 mm right of the centre (not necessarily nodes).
-  const onEdge = (x: number): [number, number] => {
-    const ring = pouch!.pts;
-    let best: [number, number] = ring[0]!;
-    for (let k = 1; k < ring.length; k++) {
-      const [a, b] = [ring[k - 1]!, ring[k]!];
-      if ((a[0] - x) * (b[0] - x) > 0 || a[0] === b[0]) continue;
-      const y = a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
-      if (Math.abs(y - pouch!.y) < 1.5) best = [x, y];
-    }
-    return best;
-  };
-  const cutA = onEdge(face.cx + 0.5), cutB = onEdge(face.cx + 3.5);
-  console.log(`pouch edge y ${pouch!.y.toFixed(2)} mm; cut from (${cutA.map((v) => v.toFixed(2))}) to (${cutB.map((v) => v.toFixed(2))})`);
-  await select(page, [pouch!.p.id]);
-  await page.getByTestId('design-cut-start').click();
-  const clickMap = async (at: [number, number]) => {
-    const xy = await page.getByTestId('design-map').evaluate((svg, q) => {
-      const m = (svg as SVGSVGElement).getScreenCTM()!;
-      const r = new DOMPoint(q[0], -q[1]).matrixTransform(m);
-      return [r.x, r.y];
-    }, at);
-    await page.mouse.click(xy[0]!, xy[1]!);
-  };
-  await clickMap(cutA);
-  await clickMap(cutB);
-  await expect(page.getByTestId('design-cut-preview')).toBeVisible();
+  const ring = all.filter((p) => lineIds.includes(p.id) && strokePts(p)?.closed).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  // Steps 11-12 report a failure without stopping the run, so steps 13-18 are still checked.
+  expect.soft(ring, 'step 11: the pocket became one closed line').toBeDefined();
+  if (ring) {
+    const pts = strokePts(ring)!.pts;
+    /** The lowest point of the pocket line at this x (its bottom edge). */
+    const bottomAt = (x: number): [number, number] => {
+      let y = Infinity;
+      const loop = [...pts, pts[0]!];
+      for (let k = 1; k < loop.length; k++) {
+        const [a, b] = [loop[k - 1]!, loop[k]!];
+        if ((a[0] - x) * (b[0] - x) > 0 || a[0] === b[0]) continue;
+        y = Math.min(y, a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]));
+      }
+      return [x, y];
+    };
+    const cutA = bottomAt(ring.cx - ring.w / 4), cutB = bottomAt(ring.cx + ring.w / 4);
+    console.log(`cut the pocket bottom from (${cutA.map((v) => v.toFixed(2))}) to (${cutB.map((v) => v.toFixed(2))})`);
+    await select(page, [ring.id]);
+    await page.getByTestId('design-cut-start').click();
+    const clickMap = async (at: [number, number]) => {
+      const xy = await page.getByTestId('design-map').evaluate((svg, q) => {
+        const m = (svg as SVGSVGElement).getScreenCTM()!;
+        const r = new DOMPoint(q[0], -q[1]).matrixTransform(m);
+        return [r.x, r.y];
+      }, at);
+      await page.mouse.click(xy[0]!, xy[1]!);
+    };
+    await clickMap(cutA);
+    await clickMap(cutB);
+    const preview = page.getByTestId('design-cut-preview');
+    await expect(preview).toBeVisible();
+    const previewYs = async () => ((await preview.getAttribute('points')) ?? '').trim().split(/\s+/).map((q) => Number(q.split(',')[1]));
+    // A closed line has two parts between the points: keep the one along the bottom edge.
+    if ((await previewYs()).some((y) => y > ring.cy)) await page.getByTestId('design-cut-side').click();
+    expect(Math.max(...(await previewYs()))).toBeLessThan(ring.cy);
 
-  // 12. Delete only that part of the line; everything else stays exactly as it was.
-  before = await pieces(page);
-  await step(page, '12 delete part of the pouch line', () => page.getByTestId('design-cut-apply').click());
-  all = await pieces(page);
-  unchanged(before, all, [pouch!.p.id]);
-  expect(all.some((p) => p.id === pouch!.p.id)).toBe(false);
-  const rest = all.filter((p) => !before.some((b) => b.id === p.id));
-  expect(rest.length).toBeGreaterThanOrEqual(1);
-  // No remaining line of that edge passes through the middle of the removed part.
-  const mid: [number, number] = [(cutA[0] + cutB[0]) / 2, (cutA[1] + cutB[1]) / 2];
-  for (const p of rest) {
-    const sp = strokePts(p)!;
-    const ring = sp.closed ? [...sp.pts, sp.pts[0]!] : sp.pts;
-    for (let k = 1; k < ring.length; k++) {
-      const [a, b] = [ring[k - 1]!, ring[k]!];
-      const t = Math.max(0, Math.min(1, ((mid[0] - a[0]) * (b[0] - a[0]) + (mid[1] - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1)));
-      expect(Math.hypot(a[0] + t * (b[0] - a[0]) - mid[0], a[1] + t * (b[1] - a[1]) - mid[1])).toBeGreaterThan(0.5);
-    }
-  }
+    // 12. Delete only that part of the line; everything else stays exactly as it was.
+    before = await pieces(page);
+    await step(page, '12 delete part of the pouch line', () => page.getByTestId('design-cut-apply').click());
+    all = await pieces(page);
+    unchanged(before, all, [ring.id]);
+    const rest = all.filter((p) => !before.some((b) => b.id === p.id));
+    expect(rest).toHaveLength(1);
+    const left = strokePts(rest[0]!)!;
+    expect(left.closed).toBe(false);
+    // The pocket line now ends at the two picked points (mouse clicks: within 0.2 mm) and is open between them.
+    const ends = [left.pts[0]!, left.pts.at(-1)!];
+    for (const q of [cutA, cutB]) expect(Math.min(...ends.map((e) => Math.hypot(e[0] - q[0], e[1] - q[1])))).toBeLessThan(0.2);
+    const mid = bottomAt(ring.cx);
+    expect(Math.min(...left.pts.map((e) => Math.hypot(e[0] - mid[0], e[1] - mid[1])))).toBeGreaterThan(1);
   } else {
-    console.log('NOT COVERED: steps 11-12, Make lines converted nothing on the thickened line art (CX-09 r2).');
+    console.log('NOT COVERED: steps 11-12, the pocket did not convert to a closed line.');
   }
 
   // 14. Heights: outline 4 mm, text 2 mm, buttons 2.5 mm, heart 3.5 mm; the rest stays 3 mm.
