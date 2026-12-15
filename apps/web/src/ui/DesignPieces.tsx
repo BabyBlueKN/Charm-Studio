@@ -5,11 +5,11 @@
  * can be added; the whole design can be resized. Every change is one undo step through state/design.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CircleDot, Copy, Eye, EyeOff, Scissors, Spline, Trash2 } from 'lucide-react';
+import { CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Scissors, Spline, Trash2 } from 'lucide-react';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
 import { studioDefaults, textDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
-import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, lineSpan, makePiecesEditable, nearestLine, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, lineSpan, makePiecesEditable, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
 import { toast } from '../state/app';
 import { pictureRegions, textRegions } from '../state/artworkSources';
 import { showStamp } from '../state/artwork';
@@ -211,6 +211,42 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
               }}>
               <Copy size={14} /> Duplicate
             </button>
+            <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-mirror-h" title="Mirror left to right" aria-label="Mirror left to right"
+              onClick={() => report(editDesign(n, 'Mirror pieces', (x) => void mirrorPieces(x, live, 'horizontal')))}>
+              <FlipHorizontal2 size={14} />
+            </button>
+            <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-mirror-v" title="Mirror top to bottom" aria-label="Mirror top to bottom"
+              onClick={() => report(editDesign(n, 'Mirror pieces', (x) => void mirrorPieces(x, live, 'vertical')))}>
+              <FlipVertical2 size={14} />
+            </button>
+            {anyShapes && (
+              <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-outline" title={`Make an outline ${studioDefaults.borderWidthMm} mm wide (keeps the outer size)`} aria-label="Make an outline"
+                onClick={() => {
+                  if (!outlinePieces(structuredClone(d), live).made.length) {
+                    toast('These pieces are too narrow for an outline; they stay solid.', 'info');
+                    return;
+                  }
+                  let r = { made: [] as string[], skipped: 0 };
+                  if (!report(editDesign(n, 'Make outline', (x) => { r = outlinePieces(x, live); }))) return;
+                  if (r.made.length) setPicked(r.made);
+                  if (r.skipped) toast(`${r.skipped} piece${r.skipped === 1 ? ' is' : 's are'} too narrow for an outline and stayed solid.`, 'info');
+                }}>
+                <CircleDashed size={14} />
+              </button>
+            )}
+            {live.length > 1 && live.every((id) => d.entities.find((x) => x.id === id)!.kind !== 'stroke') && ([
+              ['union', 'Merge into one piece', SquaresUnite, 'Merge pieces'],
+              ['subtract', 'Cut the others out of the first chosen piece', SquaresSubtract, 'Cut out pieces'],
+              ['intersect', 'Keep only where the first chosen piece overlaps the others', SquaresIntersect, 'Intersect pieces'],
+            ] as const).map(([mode, title, Icon, label]) => (
+              <button key={mode} type="button" className="icon-btn" disabled={lockedSel} data-testid={`design-${mode}`} title={title} aria-label={title}
+                onClick={() => {
+                  let made: string[] = [];
+                  if (report(editDesign(n, label, (x) => { made = combinePieces(x, live, mode); }))) setPicked(made);
+                }}>
+                <Icon size={14} />
+              </button>
+            ))}
             {anyShapes && (
               <button type="button" className="btn" disabled={lockedSel || busy} data-testid="design-make-lines" title="Turn drawn lines into editable lines (centre line and width); wider parts stay shapes"
                 onClick={() => {
