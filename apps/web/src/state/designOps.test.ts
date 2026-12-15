@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cookieShape } from '@charm-studio/contours';
 import { designFromOutlines, validateDesign, type CookieDesign } from '@charm-studio/document';
-import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, nearestLine, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
+import { designArtwork, totalArea } from '@charm-studio/contours';
+import { addPieces, combinePieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
 
 const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 /** Two pieces: a 10 mm ring at the origin and a 2 mm square at (20, 0); the outline is 30 × 10 mm. */
@@ -119,6 +120,80 @@ describe('design piece operations', () => {
     expect(xs.some((x) => Math.abs(x[0]! - 5) < 0.01)).toBe(true);
     expect(geom(d, other)).toBe(keep);
     expect(validateDesign(d)).toEqual([]);
+  });
+
+  it('mirrors the selection in place, keeping outline direction, area and other pieces', () => {
+    const d = design();
+    const [a, b] = ids(d) as [string, string];
+    // Make the ring lopsided so a mirror is visible: move its hole to the right.
+    const ring = d.entities[0]!;
+    if (ring.kind === 'stroke') throw new Error('expected a shape');
+    for (const s of ring.holes[0]!.segments) s.start = [s.start[0] + 2, s.start[1]];
+    const other = geom(d, b), area = totalArea(designArtwork(d).detail), box = piecesBounds(d, [a]);
+    expect(mirrorPieces(d, [a], 'horizontal')).toBe(true);
+    expect(piecesBounds(d, [a])).toEqual(box); // in place
+    const xs = ring.holes[0]!.segments.map((s) => s.start[0]);
+    expect(Math.min(...xs)).toBeCloseTo(1, 9); // hole now left of centre (was 5..9, mirrored about 5)
+    expect(geom(d, b)).toBe(other);
+    expect(totalArea(designArtwork(d).detail)).toBeCloseTo(area, 6);
+    expect(validateDesign(d)).toEqual([]);
+    mirrorPieces(d, [a], 'horizontal');
+    expect(Math.min(...ring.holes[0]!.segments.map((s) => s.start[0]))).toBeCloseTo(5, 9); // twice = back
+    expect(mirrorPieces(d, [], 'vertical')).toBe(false);
+  });
+
+  it('turns a solid piece into an outline of an exact width, keeping its outer size', () => {
+    const d = design();
+    const [ring, sqId] = ids(d) as [string, string];
+    // The 2 mm square cannot hold a 1.2 mm wall on both sides: skipped. The 10 mm ring gets one.
+    fillPieceHoles(d, [ring]);
+    const before = piecesBounds(d, [ring]);
+    const r = outlinePieces(d, [ring, sqId], 1.2);
+    expect(r.skipped).toBe(1);
+    expect(r.made).toHaveLength(1);
+    const e = d.entities.find((x) => x.id === r.made[0])!;
+    if (e.kind === 'stroke') throw new Error('expected a shape');
+    expect(e.holes).toHaveLength(1);
+    expect(piecesBounds(d, r.made)).toEqual(before);
+    const hole = e.holes[0]!.segments.map((s) => s.start);
+    expect(Math.min(...hole.map((q) => q[0]))).toBeCloseTo(1.2, 3); // inset by the wall (corners stay square)
+    expect(Math.max(...hole.map((q) => q[0]))).toBeCloseTo(8.8, 3);
+    expect(totalArea(designArtwork(d).detail) - 4).toBeCloseTo(100 - 7.6 * 7.6, 2); // + the untouched square
+    expect(d.entities.some((x) => x.id === sqId)).toBe(true);
+    expect(validateDesign(d)).toEqual([]);
+    expect(() => outlinePieces(d, r.made, 0.2)).toThrow('at least');
+  });
+
+  it('merges, subtracts and intersects shape pieces exactly, the first chosen piece being the target', () => {
+    const mk = () => {
+      const d = design();
+      const [ring, sq] = ids(d) as [string, string];
+      // Fill the ring (10 mm square) and move the 2 mm square onto its right edge: half inside.
+      fillPieceHoles(d, [ring]);
+      placePieces(d, [sq], { cx: 10, cy: 5 });
+      return { d, ring, sq };
+    };
+    const area = (d: CookieDesign) => totalArea(designArtwork(d).detail);
+    let { d, ring, sq } = mk();
+    const u = combinePieces(d, [ring, sq], 'union');
+    expect(d.entities.map((e) => e.id)).toEqual(u);
+    expect(area(d)).toBeCloseTo(100 + 2, 6);
+    expect(piecesBounds(d, u)).toEqual({ min: [0, 0], max: [11, 10] });
+    ({ d, ring, sq } = mk());
+    combinePieces(d, [ring, sq], 'subtract');
+    expect(area(d)).toBeCloseTo(100 - 2, 6);
+    expect(d.entities).toHaveLength(1);
+    ({ d, ring, sq } = mk());
+    const t = d.entities.find((e) => e.id === ring)!.treatmentId;
+    const x = combinePieces(d, [sq, ring], 'intersect'); // the square is the target this time
+    expect(area(d)).toBeCloseTo(2, 6);
+    expect(d.entities.find((e) => e.id === x[0])!.treatmentId).not.toBe(undefined);
+    expect(d.treatments.some((tr) => tr.id === t)).toBe(d.entities.some((e) => e.treatmentId === t));
+    expect(validateDesign(d)).toEqual([]);
+    ({ d, ring, sq } = mk());
+    expect(() => combinePieces(d, [ring], 'union')).toThrow('at least two');
+    placePieces(d, [sq], { cx: 30, cy: 5 });
+    expect(() => combinePieces(d, [ring, sq], 'intersect')).toThrow('do not overlap');
   });
 
   it('cuts either side of a closed line', () => {

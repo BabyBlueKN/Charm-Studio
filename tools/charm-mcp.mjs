@@ -1,6 +1,7 @@
 // Local MCP stdio adapter. No provider key, file access, or arbitrary URL.
 import { createInterface } from 'node:readline';
 import { fields, schema } from '../apps/web/src/ai/contract.ts';
+import { designInstructions, designSchema } from '../apps/web/src/ai/designContract.ts';
 
 const token = process.env.CHARM_MCP_TOKEN;
 if (!token || !/^[a-zA-Z0-9_-]{32,128}$/.test(token)) throw new Error('Missing local MCP credential');
@@ -11,9 +12,13 @@ const spec = schema('stamp');
 spec.properties.changes.items.properties.field.enum = [...fields.stamp, ...fields.cutter, ...fields.region];
 spec.properties.ticket = { type: 'string' };
 spec.required.push('ticket');
+const design = designSchema();
+design.properties.ticket = { type: 'string' };
+design.required.push('ticket');
 const tools = [
   { name: 'inspect_selection', description: 'Read the currently shared dimensions and one-use ticket.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'set_dimensions', description: 'Submit one dimension proposal for manual review using the inspected ticket. Millimetres and degrees.', inputSchema: spec },
+  { name: 'edit_design', description: 'When the shared selection has kind "design": submit one set of artwork piece edits using the inspected ticket. ' + designInstructions, inputSchema: design },
 ];
 let initialized = false;
 const input = createInterface({ input: process.stdin });
@@ -46,7 +51,7 @@ for await (const line of input) {
         response = await fetch('http://127.0.0.1:4173/__charm_mcp', {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(3000),
           headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: params.name, ticket: params.arguments?.ticket, changes: params.arguments?.changes }),
+          body: JSON.stringify({ name: params.name, ticket: params.arguments?.ticket, changes: params.arguments?.changes, operations: params.arguments?.operations }),
         });
       } catch { /* Offline */ }
       result({ isError: !response?.ok, content: [{ type: 'text', text: response?.ok ? await response.text() : 'No authorized selection or invalid proposal.' }] });

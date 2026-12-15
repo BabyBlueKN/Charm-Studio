@@ -2,8 +2,8 @@
  * Pure edits of a stamp's editable design (schema 14), in design millimetres and the drawing's own
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
-import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, nearestOnPath, removeSpan, spanBetween, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
+import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
+import { centrelines, difference, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
 import type { CookieDesign, DesignContour, DesignEntity, DesignSource, Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -106,6 +106,33 @@ export function placePieces(d: CookieDesign, ids: readonly string[], p: Placemen
   return true;
 }
 
+/** Reverse a contour's direction, keeping each edge's own id and treatment. */
+function reverseContour(c: DesignContour): void {
+  const s = c.segments, n = s.length;
+  // Edge i runs from s[i].start to s[i + 1].start; reversed, it runs the other way.
+  c.segments = s.map((_, k) => {
+    const i = n - 1 - k;
+    return { ...s[i]!, start: s[(i + 1) % n]!.start };
+  });
+}
+
+/**
+ * Mirror the chosen pieces in place about their group's centre: 'horizontal' flips left and right,
+ * 'vertical' flips top and bottom. Outlines keep their winding direction. Returns false when nothing is chosen.
+ */
+export function mirrorPieces(d: CookieDesign, ids: readonly string[], axis: 'horizontal' | 'vertical'): boolean {
+  const b = piecesBounds(d, ids);
+  if (!b) return false;
+  const cx = b.min[0] + b.max[0], cy = b.min[1] + b.max[1];
+  for (const e of d.entities) {
+    if (!ids.includes(e.id)) continue;
+    mapPoints(e, ([x, y]) => (axis === 'horizontal' ? [cx - x, y] : [x, cy - y]));
+    if (e.kind === 'stroke') e.path.points.reverse();
+    else for (const c of [e.outer, ...e.holes]) reverseContour(c);
+  }
+  return true;
+}
+
 /** Scale the whole design (pieces, strokes and cookie outline) so its longest side is `longestMm`. */
 export function resizeDesign(d: CookieDesign, longestMm: number): void {
   const b = designBounds(d);
@@ -179,6 +206,74 @@ export function addPieces(d: CookieDesign, regions: readonly Region[], o: { name
 }
 
 const ringOf = (c: DesignContour): XY[] => c.segments.map((q) => [q.start[0], q.start[1]]);
+
+export type Combine = 'union' | 'subtract' | 'intersect';
+
+/**
+ * Boolean of shape pieces, in pick order: the first is the target. 'union' merges all of them,
+ * 'subtract' cuts the others out of the target (they are used up, as in vector editors), 'intersect'
+ * keeps only where the target overlaps the others. The result replaces the target with its height,
+ * name and group; the other pieces are removed. Lines (strokes) are not accepted. Returns the new
+ * pieces' IDs.
+ */
+export function combinePieces(d: CookieDesign, ids: readonly string[], mode: Combine): string[] {
+  const picked = ids.map((id) => d.entities.find((e) => e.id === id)).filter((e): e is DesignEntity => !!e);
+  if (picked.length < 2) throw new Error('Choose at least two pieces.');
+  if (picked.some((e) => e.kind === 'stroke')) throw new Error('Lines cannot be combined; choose shapes only.');
+  const reg = (e: DesignEntity): Region => (e.kind === 'stroke' ? { outer: [], holes: [] } : { outer: ringOf(e.outer), holes: e.holes.map(ringOf) });
+  const [target, ...rest] = picked as [DesignEntity, ...DesignEntity[]];
+  const others = union(rest.map(reg), []);
+  const out = mode === 'union' ? union([reg(target), ...rest.map(reg)], []) : mode === 'subtract' ? difference([reg(target)], others) : intersection([reg(target)], others);
+  if (!out.length || totalArea(out) < 1e-6) throw new Error(mode === 'intersect' ? 'The pieces do not overlap.' : 'Nothing would be left.');
+  const group = out.length > 1 ? (target.groupId ?? newId('g')) : target.groupId;
+  const next: DesignEntity[] = out.map((g, k) => ({
+    treatmentId: target.treatmentId, ...(group ? { groupId: group } : {}), ...(target.source ? { source: target.source } : {}),
+    id: newId('e'), name: out.length > 1 ? `${target.name ?? 'Piece'} ${k + 1}` : (target.name ?? 'Piece'),
+    outer: { id: newId('c'), segments: g.outer.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) },
+    holes: g.holes.map((h) => ({ id: newId('c'), segments: h.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) })),
+  }));
+  const drop = new Set(rest.map((e) => e.id));
+  const i = d.entities.indexOf(target);
+  d.entities.splice(i, 1, ...next);
+  d.entities = d.entities.filter((e) => !drop.has(e.id));
+  const used = new Set(d.entities.map((e) => e.treatmentId));
+  d.treatments = d.treatments.filter((t) => used.has(t.id));
+  return next.map((x) => x.id);
+}
+
+/**
+ * Turn solid region pieces into outlines: keep a band `wallMm` wide inside each piece's edge (and
+ * around its holes) and remove the rest. The outer size does not change. Pieces too narrow to leave
+ * anything inside are skipped. The wall may not be below the standard's minimum feature width.
+ * Returns the IDs of the pieces that replaced the converted ones (one group per converted piece).
+ */
+export function outlinePieces(d: CookieDesign, ids: readonly string[], wallMm: number = studioDefaults.borderWidthMm): { made: string[]; skipped: number } {
+  if (!(wallMm >= contourDefaults.minFeatureWidthMm)) throw new Error(`The outline must be at least ${contourDefaults.minFeatureWidthMm} mm wide to print.`);
+  const made: string[] = [];
+  let skipped = 0;
+  for (const id of ids) {
+    const i = d.entities.findIndex((e) => e.id === id);
+    const e = d.entities[i];
+    if (!e || e.kind === 'stroke') continue;
+    const r: Region = { outer: ringOf(e.outer), holes: e.holes.map(ringOf) };
+    const inner = offset([r], -wallMm);
+    if (!inner.length || totalArea(inner) < 1e-6) {
+      skipped++;
+      continue;
+    }
+    const band = difference([r], inner);
+    const group = band.length > 1 ? (e.groupId ?? newId('g')) : e.groupId;
+    const next: DesignEntity[] = band.map((g, k) => ({
+      treatmentId: e.treatmentId, ...(group ? { groupId: group } : {}), ...(e.source ? { source: e.source } : {}),
+      id: newId('e'), name: band.length > 1 ? `${e.name ?? 'Piece'} outline ${k + 1}` : `${e.name ?? 'Piece'} outline`,
+      outer: { id: newId('c'), segments: g.outer.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) },
+      holes: g.holes.map((h) => ({ id: newId('c'), segments: h.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) })),
+    }));
+    d.entities.splice(i, 1, ...next);
+    made.push(...next.map((x) => x.id));
+  }
+  return { made, skipped };
+}
 
 /**
  * Turn region pieces into editable lines: each drawn line becomes a stroke piece (centreline and
