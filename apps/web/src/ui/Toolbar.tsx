@@ -54,6 +54,9 @@ import { openPage } from '../state/pages';
 import { MirrorIcon } from './icons';
 import { showMenu } from './ContextMenu';
 import { openAddPanel } from './Library';
+import { LayoutMenu } from './LayoutMenu';
+import { useKeyLabels } from '../state/keyBindings';
+import type { ActionId } from '../state/shortcutRegistry';
 
 function Btn(props: { title: string; onClick: () => void; disabled?: boolean; active?: boolean; children: React.ReactNode; testId?: string; label?: string }) {
   return (
@@ -111,16 +114,17 @@ function menuItems(el: HTMLDivElement | null): void {
   el?.querySelectorAll('button:not([role])').forEach((b) => b.setAttribute('role', 'menuitem'));
 }
 
-const VIEWS: { view: WorkspaceView; label: string; hint: string; icon: React.ReactNode }[] = [
-  { view: '3d', label: '3D', hint: '3D model view (1)', icon: <Box size={15} /> },
-  { view: '2d', label: '2D', hint: '2D artwork view: edit the stamp artwork piece by piece (2)', icon: <SquareDashedMousePointer size={15} /> },
-  { view: 'split', label: 'Split', hint: '2D artwork and 3D model side by side (3)', icon: <Columns2 size={15} /> },
+const VIEWS: { view: WorkspaceView; label: string; hint: string; action: ActionId; icon: React.ReactNode }[] = [
+  { view: '3d', label: '3D', hint: '3D model view', action: 'view3d', icon: <Box size={15} /> },
+  { view: '2d', label: '2D', hint: '2D artwork view: edit the stamp artwork piece by piece', action: 'view2d', icon: <SquareDashedMousePointer size={15} /> },
+  { view: 'split', label: 'Split', hint: '2D artwork and 3D model side by side', action: 'viewSplit', icon: <Columns2 size={15} /> },
 ];
 
 const AXES: Axis[] = [0, 1, 2];
 const MODES: AlignMode[] = ['min', 'center', 'max'];
 
 export function Toolbar() {
+  const { tip } = useKeyLabels();
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
   const undoLabel = useApp((s) => s.undoLabel);
@@ -140,7 +144,7 @@ export function Toolbar() {
 
   return (
     <header className="toolbar" role="toolbar" aria-label="Main toolbar">
-      <Btn title={leftOpen ? 'Hide the left panel' : 'Show the left panel (create and objects)'} onClick={() => setPrefs({ leftOpen: !leftOpen })} active={leftOpen} testId="toggle-left"><PanelLeft size={17} /></Btn>
+      <Btn title={tip(leftOpen ? 'Hide the left panel' : 'Show the left panel (create and objects)', 'toggleLeft')} onClick={() => setPrefs({ leftOpen: !leftOpen })} active={leftOpen} testId="toggle-left"><PanelLeft size={17} /></Btn>
       <Btn title={flowOpen ? 'Hide the cookie cutter steps' : 'Show the cookie cutter steps (Start, Artwork, Cutter, Check, Export)'} onClick={() => setPrefs({ flowOpen: !flowOpen })} active={flowOpen} testId="toggle-flow"><ListChecks size={17} /></Btn>
       <div className="brand">
         <span className="brand-mark" aria-hidden="true" />
@@ -160,9 +164,9 @@ export function Toolbar() {
       </div>
 
       <div className="tb-group">
-        <Btn title="New project" onClick={A.newProject}><FilePlus size={17} /></Btn>
-        <Btn title="Open project… (Ctrl+O)" onClick={() => fileInput.current?.click()} testId="open"><FolderOpen size={17} /></Btn>
-        <Btn title="Save project (Ctrl+S)" onClick={() => void A.saveProject()} testId="save"><Save size={17} /></Btn>
+        <Btn title={tip('New project', 'newProject')} onClick={A.newProject}><FilePlus size={17} /></Btn>
+        <Btn title={tip('Open project…', 'open')} onClick={() => fileInput.current?.click()} testId="open"><FolderOpen size={17} /></Btn>
+        <Btn title={tip('Save project', 'save')} onClick={() => void A.saveProject()} testId="save"><Save size={17} /></Btn>
         <input
           ref={fileInput}
           type="file"
@@ -178,8 +182,8 @@ export function Toolbar() {
       </div>
 
       <div className="tb-group">
-        <Btn title={`Undo ${undoLabel ?? ''} (Ctrl+Z)`} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 size={17} /></Btn>
-        <Btn title={`Redo ${redoLabel ?? ''} (Ctrl+Y)`} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 size={17} /></Btn>
+        <Btn title={tip(`Undo ${undoLabel ?? ''}`, 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 size={17} /></Btn>
+        <Btn title={tip(`Redo ${redoLabel ?? ''}`, 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 size={17} /></Btn>
       </div>
 
       <div className="tb-spacer" />
@@ -202,23 +206,24 @@ export function Toolbar() {
 
       <div className="view-switch" role="radiogroup" aria-label="Workspace view" data-testid="view-switch">
         {VIEWS.map((v) => (
-          <button key={v.view} type="button" role="radio" aria-checked={view === v.view} className={view === v.view ? 'on' : ''} title={v.hint} data-testid={`view-${v.view}`} onClick={() => setPrefs({ view: v.view })}>
+          <button key={v.view} type="button" role="radio" aria-checked={view === v.view} className={view === v.view ? 'on' : ''} title={tip(v.hint, v.action)} data-testid={`view-${v.view}`} onClick={() => setPrefs({ view: v.view })}>
             {v.icon} <span>{v.label}</span>
           </button>
         ))}
       </div>
 
       <div className="tb-group">
+        <LayoutMenu />
         <Menu title="View" label={<Maximize size={17} />}>
           {(close) => (
             <>
-              <button type="button" className="menu-btn" onClick={() => { A.fitAll(); close(); }}>Fit all (Home)</button>
-              <button type="button" className="menu-btn" onClick={() => { A.fitSelection(); close(); }}>Fit selection (F)</button>
+              <button type="button" className="menu-btn" onClick={() => { A.fitAll(); close(); }}>{tip('Fit all', 'fitAll')}</button>
+              <button type="button" className="menu-btn" onClick={() => { A.fitSelection(); close(); }}>{tip('Fit selection', 'fit')}</button>
               <div className="menu-sep" />
-              <button type="button" className="menu-btn" onClick={() => { A.viewFrom([0, 0, 1]); close(); }}>Top</button>
-              <button type="button" className="menu-btn" onClick={() => { A.viewFrom([0, -1, 0]); close(); }}>Front</button>
-              <button type="button" className="menu-btn" onClick={() => { A.viewFrom([1, 0, 0]); close(); }}>Right</button>
-              <button type="button" className="menu-btn" onClick={() => { A.viewFrom([1, -1.4, 1]); close(); }}>Isometric</button>
+              <button type="button" className="menu-btn" onClick={() => { A.viewFrom([0, 0, 1]); close(); }}>{tip('Top', 'viewTop')}</button>
+              <button type="button" className="menu-btn" onClick={() => { A.viewFrom([0, -1, 0]); close(); }}>{tip('Front', 'viewFront')}</button>
+              <button type="button" className="menu-btn" onClick={() => { A.viewFrom([1, 0, 0]); close(); }}>{tip('Right', 'viewRight')}</button>
+              <button type="button" className="menu-btn" onClick={() => { A.viewFrom([1, -1.4, 1]); close(); }}>{tip('Isometric', 'viewIso')}</button>
             </>
           )}
         </Menu>
@@ -245,7 +250,7 @@ export function Toolbar() {
         <Btn title="Detail level: what the view shows (dimensions, grid, arrows…)" onClick={() => useApp.setState((s) => ({ detailOpen: !s.detailOpen }))} testId="detail-level" active={detailOpen}><SlidersHorizontal size={17} /></Btn>
         <Btn title="Printer, filaments and plates" onClick={() => openPage('printing')} testId="open-printing" label="Printer"><Printer size={17} /></Btn>
         <Btn title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'} onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })} testId="theme-toggle" active={dark}>{dark ? <Sun size={17} /> : <Moon size={17} />}</Btn>
-        <Btn title="Help and keyboard shortcuts (?)" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard size={17} /></Btn>
+        <Btn title={tip('Help and keyboard shortcuts', 'help')} onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard size={17} /></Btn>
         <Menu title="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu">
           {(close) => (
             <>
@@ -260,13 +265,14 @@ export function Toolbar() {
           )}
         </Menu>
       </div>
-      <Btn title={rightOpen ? 'Hide the properties panel' : 'Show the properties panel'} onClick={() => setPrefs({ rightOpen: !rightOpen })} active={rightOpen} testId="toggle-right"><PanelRight size={17} /></Btn>
+      <Btn title={tip(rightOpen ? 'Hide the properties panel' : 'Show the properties panel', 'toggleRight')} onClick={() => setPrefs({ rightOpen: !rightOpen })} active={rightOpen} testId="toggle-right"><PanelRight size={17} /></Btn>
     </header>
   );
 }
 
 /** Modelling tools: a floating rail on the left edge of the viewport. */
 export function ToolRail() {
+  const { key, tip } = useKeyLabels();
   const selection = useApp((s) => s.selection);
   const gizmoMode = useApp((s) => s.gizmoMode);
   const tool = useApp((s) => s.tool);
@@ -285,10 +291,10 @@ export function ToolRail() {
   const effectiveMode = gizmoMode === 'scale' && has && !resizable ? 'translate' : gizmoMode;
   return (
     <nav className="tool-rail" role="toolbar" aria-orientation="vertical" aria-label="Modelling tools" data-testid="tool-rail">
-      <Btn title="Move (M)" onClick={() => useApp.setState({ gizmoMode: 'translate', tool: 'select' })} active={effectiveMode === 'translate'}><Move size={18} /></Btn>
-      <Btn title="Rotate (R)" onClick={() => useApp.setState({ gizmoMode: 'rotate', tool: 'select' })} active={effectiveMode === 'rotate'}><Rotate3d size={18} /></Btn>
+      <Btn title={tip('Move', 'move')} onClick={() => useApp.setState({ gizmoMode: 'translate', tool: 'select' })} active={effectiveMode === 'translate'}><Move size={18} /></Btn>
+      <Btn title={tip('Rotate', 'rotate')} onClick={() => useApp.setState({ gizmoMode: 'rotate', tool: 'select' })} active={effectiveMode === 'rotate'}><Rotate3d size={18} /></Btn>
       <Btn
-        title={resizable ? "Resize (E) — changes the object's dimensions" : 'Resize (E) — select a single unlocked shape; groups cannot be resized yet'}
+        title={`${tip('Resize', 'resize')} — ${resizable ? "changes the object's dimensions" : 'select a single unlocked shape; groups cannot be resized yet'}`}
         onClick={() => useApp.setState({ gizmoMode: 'scale', tool: 'select' })}
         active={effectiveMode === 'scale'}
         disabled={has && !resizable}
@@ -296,18 +302,18 @@ export function ToolRail() {
         <Scaling size={18} />
       </Btn>
       <span className="rail-sep" />
-      <Btn title="Duplicate (Ctrl+D)" onClick={A.duplicateSelection} disabled={!canEdit}><Copy size={18} /></Btn>
-      <Btn title="Delete (Del)" onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash size={18} /></Btn>
+      <Btn title={tip('Duplicate', 'duplicate')} onClick={A.duplicateSelection} disabled={!canEdit}><Copy size={18} /></Btn>
+      <Btn title={tip('Delete', 'delete')} onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash size={18} /></Btn>
       <span className="rail-sep" />
       <Menu title="Combine: group, ungroup, solid or hole" side="right" className="tb-btn has-flyout" label={<Group size={18} />} testId="combine-menu">
         {(close) => (
           <div className="rail-flyout">
             <div className="menu-head">Combine</div>
-            <button type="button" className="menu-btn menu-row" disabled={editable < 2} data-testid="group" onClick={() => { void A.groupSelection(); close(); }}><Group size={15} /> Group <small>holes are subtracted</small><kbd>Ctrl+G</kbd></button>
-            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="ungroup" onClick={() => { A.ungroupSelection(); close(); }}><Ungroup size={15} /> Ungroup <kbd>Ctrl+Shift+G</kbd></button>
+            <button type="button" className="menu-btn menu-row" disabled={editable < 2} data-testid="group" onClick={() => { void A.groupSelection(); close(); }}><Group size={15} /> Group <small>holes are subtracted</small>{key('group') && <kbd>{key('group')}</kbd>}</button>
+            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="ungroup" onClick={() => { A.ungroupSelection(); close(); }}><Ungroup size={15} /> Ungroup {key('ungroup') && <kbd>{key('ungroup')}</kbd>}</button>
             <div className="menu-sep" />
-            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="solid" onClick={() => { A.setRole('solid'); close(); }}><span className="swatch swatch-solid" /> Make solid <kbd>S</kbd></button>
-            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="hole" onClick={() => { A.setRole('hole'); close(); }}><span className="swatch swatch-hole" /> Make hole <kbd>H</kbd></button>
+            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="solid" onClick={() => { A.setRole('solid'); close(); }}><span className="swatch swatch-solid" /> Make solid {key('solid') && <kbd>{key('solid')}</kbd>}</button>
+            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="hole" onClick={() => { A.setRole('hole'); close(); }}><span className="swatch swatch-hole" /> Make hole {key('hole') && <kbd>{key('hole')}</kbd>}</button>
           </div>
         )}
       </Menu>
@@ -347,7 +353,7 @@ export function ToolRail() {
               ))}
             </div>
             <div className="menu-sep" />
-            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="drop" onClick={() => { void A.dropSelection(); close(); }}><ArrowDownToLine size={15} /> Drop to build plate <kbd>D</kbd></button>
+            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="drop" onClick={() => { void A.dropSelection(); close(); }}><ArrowDownToLine size={15} /> Drop to build plate {key('drop') && <kbd>{key('drop')}</kbd>}</button>
           </div>
         )}
       </Menu>
@@ -369,9 +375,9 @@ export function ToolRail() {
         )}
       </Menu>
       <span className="rail-sep" />
-      <Btn title="Measure — click two faces for the exact distance and angle" onClick={() => { A.setTool(tool === 'measure' ? 'select' : 'measure'); useApp.setState({ measure: { a: null, b: null } }); }} active={tool === 'measure'} testId="measure-tool"><Ruler size={18} /></Btn>
-      <Btn title="Workplane (W) — click a face to model on it" onClick={() => A.setTool(tool === 'workplane' ? 'select' : 'workplane')} active={tool === 'workplane'}><Crosshair size={18} /></Btn>
-      <Btn title="Place on face — move the selected object onto a face" onClick={() => A.setTool(tool === 'placeOnFace' ? 'select' : 'placeOnFace')} active={tool === 'placeOnFace'} disabled={!canEdit}><Focus size={18} /></Btn>
+      <Btn title={`${tip('Measure', 'measure')} — click two faces for the exact distance and angle`} onClick={A.toggleMeasure} active={tool === 'measure'} testId="measure-tool"><Ruler size={18} /></Btn>
+      <Btn title={`${tip('Workplane', 'workplane')} — click a face to model on it`} onClick={() => A.setTool(tool === 'workplane' ? 'select' : 'workplane')} active={tool === 'workplane'}><Crosshair size={18} /></Btn>
+      <Btn title={`${tip('Place on face', 'placeOnFace')} — move the selected object onto a face`} onClick={() => A.setTool(tool === 'placeOnFace' ? 'select' : 'placeOnFace')} active={tool === 'placeOnFace'} disabled={!canEdit}><Focus size={18} /></Btn>
     </nav>
   );
 }

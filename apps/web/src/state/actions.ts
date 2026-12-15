@@ -278,6 +278,12 @@ export function setTool(tool: Tool): void {
   useApp.setState({ tool });
 }
 
+/** Start measuring from nothing, or stop. */
+export function toggleMeasure(): void {
+  setTool(useApp.getState().tool === 'measure' ? 'select' : 'measure');
+  useApp.setState({ measure: { a: null, b: null } });
+}
+
 /** Set the workplane on a picked face, using the exact B-rep point and normal (undoable). */
 export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
   useApp.setState({ tool: 'select' });

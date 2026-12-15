@@ -1,0 +1,199 @@
+/**
+ * Help and keyboard shortcuts (W-12): every shortcut by group, searchable, with the user's own
+ * keys. Opened with `?` and from the top bar. A modal dialog: Tab stays inside, Escape closes it.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { RotateCcw, X } from 'lucide-react';
+import { useApp } from '../state/app';
+import { resetAllKeys, resetKey, setKey, useKeyBindings } from '../state/keyBindings';
+import {
+  actionOf, alsoUsedBy, chordLabel, chordOf, conflictOf, CONTEXT_LABELS, GESTURES, keysFor, refuseChord, SHORTCUTS,
+  type ActionId, type KeyOverrides, type ShortcutAction,
+} from '../state/shortcutRegistry';
+import { dialogFocus, trapTab } from './dialogFocus';
+
+export function ShortcutsPanel() {
+  const open = useApp((s) => s.helpOpen);
+  return open ? <Panel /> : null;
+}
+
+const ALL: readonly (ShortcutAction & { id: ActionId })[] = SHORTCUTS;
+const GROUPS = [...new Set(ALL.map((a) => a.group))];
+
+/** Every typed word must appear in the label, group, place or keys. */
+function matches(query: string, ...texts: string[]): boolean {
+  const hay = texts.join(' ').toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
+}
+
+const keysText = (o: KeyOverrides, id: ActionId) => keysFor(o, id).map(chordLabel).join(' or ');
+// The button that was pressed may be gone after a change; the key button of the row always stays.
+const focusRow = (id: ActionId) => document.querySelector<HTMLElement>(`[data-testid="key-${id}"]`)?.focus();
+
+/** The action waiting for a key press, and a pressed key that another action already has. */
+interface Capture { id: ActionId; clash?: { chord: string; with: ActionId }; refused?: string }
+
+function Panel() {
+  const overrides = useKeyBindings((s) => s.overrides);
+  const [query, setQuery] = useState('');
+  const [capture, setCapture] = useState<Capture | null>(null);
+  const [status, setStatus] = useState('');
+  const [sure, setSure] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => search.current?.focus(), []);
+
+  const close = () => useApp.setState({ helpOpen: false });
+
+  const assign = (id: ActionId, chord: string) => {
+    const lost = conflictOf(overrides, id, chord);
+    const elsewhere = alsoUsedBy(overrides, id, chord);
+    setKey(id, chord);
+    setCapture(null);
+    setStatus([
+      `${actionOf(id).label}: ${chordLabel(chord)}.`,
+      lost && `${actionOf(lost).label} no longer uses it.`,
+      ...elsewhere.map((x) => `${CONTEXT_LABELS[actionOf(x).context]}: ${chordLabel(chord)} is “${actionOf(x).label}”.`),
+    ].filter(Boolean).join(' '));
+    focusRow(id);
+  };
+  const reset = (id: ActionId) => {
+    const lost = actionOf(id).keys.map((c) => conflictOf(overrides, id, c)).filter((x) => x !== null);
+    resetKey(id);
+    setCapture(null);
+    setStatus([`${actionOf(id).label}: default key restored.`, ...lost.map((x) => `${actionOf(x).label} no longer uses it.`)].join(' '));
+    focusRow(id);
+  };
+  const clear = (id: ActionId) => {
+    setKey(id, null);
+    setCapture(null);
+    setStatus(`${actionOf(id).label} has no key.`);
+    focusRow(id);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // Nothing typed here reaches the model behind.
+    e.stopPropagation();
+    if (capture && !capture.clash) {
+      if (e.key === 'Tab') {
+        setCapture(null);
+      } else {
+        e.preventDefault();
+        if (e.key === 'Escape') return setCapture(null);
+        const chord = chordOf(e);
+        if (!chord) return;
+        const { id } = capture;
+        const refused = refuseChord(id, chord);
+        const taken = conflictOf(overrides, id, chord);
+        if (refused) setCapture({ id, refused });
+        else if (taken) setCapture({ id, clash: { chord, with: taken } });
+        else assign(id, chord);
+        return;
+      }
+    } else if (e.key === 'Escape') {
+      if (!capture) return close();
+      setCapture(null);
+      return focusRow(capture.id);
+    }
+    trapTab(e, e.currentTarget);
+  };
+
+  const groups = GROUPS.map((g) => ({
+    g,
+    rows: ALL.filter((a) => a.group === g && matches(query, a.label, g, CONTEXT_LABELS[a.context], keysText(overrides, a.id))),
+  })).filter((x) => x.rows.length);
+  const gestures = GESTURES.filter((x) => matches(query, x.keys, x.label, 'mouse'));
+  const changed = Object.keys(overrides).length;
+
+  const row = (a: (typeof ALL)[number]) => {
+    const keys = keysFor(overrides, a.id);
+    const at = capture?.id === a.id ? capture : null;
+    const waiting = !!at && !at.clash;
+    const shown = keys.length ? keys.map((c, i) => <span key={c}>{i > 0 && ' or '}<kbd>{chordLabel(c)}</kbd></span>) : <span>No key</span>;
+    return (
+      <li key={a.id} className="sc-row" data-testid={`shortcut-${a.id}`}>
+        <span className="sc-label">{a.label}{a.context !== 'app' && a.group !== CONTEXT_LABELS[a.context] && <small>{CONTEXT_LABELS[a.context]}</small>}</span>
+        {a.fixed ? (
+          <span className="sc-keys" title="This key cannot be changed">{shown}</span>
+        ) : (
+          <>
+            <button type="button" className={`sc-keys sc-change${waiting ? ' waiting' : ''}`} data-testid={`key-${a.id}`} title={waiting ? undefined : 'Click, then press the new key'}
+              aria-label={waiting ? `Press the new key for ${a.label}, or Escape to keep the old one` : `${a.label}: ${keysText(overrides, a.id) || 'No key'}. Change`}
+              onClick={() => { setStatus(''); setCapture({ id: a.id }); }}
+              onBlur={() => setCapture((c) => (c?.id === a.id && !c.clash ? null : c))}>
+              {waiting ? 'Press a key…' : shown}
+            </button>
+            <span className="sc-tools">
+              {overrides[a.id] && <button type="button" className="icon-btn" title="Reset to the default key" aria-label={`Reset ${a.label} to its default key`} data-testid={`key-reset-${a.id}`} onClick={() => reset(a.id)}><RotateCcw size={13} /></button>}
+              {keys.length > 0 && <button type="button" className="icon-btn" title="Remove the key" aria-label={`Remove the key from ${a.label}`} data-testid={`key-clear-${a.id}`} onClick={() => clear(a.id)}><X size={13} /></button>}
+            </span>
+          </>
+        )}
+        {at?.refused && <p className="sc-note" role="alert">{at.refused}</p>}
+        {at?.clash && (
+          <div className="sc-note" role="alert" data-testid="key-conflict">
+            <span><kbd>{chordLabel(at.clash.chord)}</kbd> is already “{actionOf(at.clash.with).label}”.</span>
+            <button type="button" className="btn btn-small" data-testid="key-replace" onClick={() => assign(a.id, at.clash!.chord)}>Use it here instead</button>
+            <button type="button" className="btn btn-small" onClick={() => { setCapture(null); focusRow(a.id); }}>Keep as it is</button>
+          </div>
+        )}
+      </li>
+    );
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={close}>
+      <div ref={dialogFocus} tabIndex={-1} className="modal shortcuts-panel" role="dialog" aria-modal="true" aria-labelledby="help-title" data-testid="shortcuts-panel" onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
+        <div className="modal-head sc-head">
+          <h2 id="help-title">Help and keyboard shortcuts</h2>
+          <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={close}><X size={18} /></button>
+          <div className="sc-bar">
+            <input ref={search} type="search" className="text-input" placeholder="Search by action or key" aria-label="Search shortcuts" value={query} data-testid="shortcuts-search"
+              onChange={(e) => { setCapture(null); setQuery(e.target.value); }} />
+            <button type="button" className="btn" disabled={!changed} data-testid="keys-reset-all" onBlur={() => setSure(false)}
+              onClick={() => {
+                if (!sure) return setSure(true);
+                resetAllKeys();
+                setSure(false);
+                setCapture(null);
+                setStatus('All keys are back to their defaults.');
+                search.current?.focus();
+              }}>{sure ? `Reset ${changed} changed?` : 'Reset all'}</button>
+          </div>
+          <p className="sc-status" role="status" data-testid="shortcuts-status">{status || 'Click a key to change it. Your keys are kept in this browser.'}</p>
+        </div>
+        {groups.map(({ g, rows }) => (
+          <section key={g} aria-label={g}>
+            <h3 className="panel-title">{g}</h3>
+            <ul className="sc-list">{rows.map(row)}</ul>
+          </section>
+        ))}
+        {gestures.length > 0 && (
+          <section aria-label="Mouse and typing">
+            <h3 className="panel-title">Mouse and typing</h3>
+            <ul className="sc-list">
+              {gestures.map((x) => <li key={x.keys} className="sc-row sc-gesture"><span className="sc-label">{x.label}</span><span className="sc-keys">{x.keys}</span></li>)}
+            </ul>
+          </section>
+        )}
+        {!groups.length && !gestures.length && <p className="hint" data-testid="shortcuts-none">No shortcut matches “{query}”.</p>}
+        {!query.trim() && (
+          <section aria-label="Good to know">
+            <h3 className="panel-title">Good to know</h3>
+            <p className="hint">
+              All dimensions are millimetres. Geometry is computed with an exact solid-modelling kernel (OpenCascade); the
+              measured sizes in the inspector come from that exact geometry, not from the display mesh. Groups combine their
+              solids and subtract their holes, and stay editable.
+            </p>
+            <p className="hint">
+              Build → New sketch draws a constrained profile to extrude (with draft) or revolve; Loft and Sweep build from
+              several sketches. Fillets, chamfers, shells and patterns are added to the selected object’s feature history,
+              which you can edit, suppress and reorder in the properties panel. The ruler tool measures between two exact faces.
+              The rendering menu switches between Performance, High-quality CAD and Photorealistic; the photorealistic
+              image refines while the view is still and can be saved as a PNG.
+            </p>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

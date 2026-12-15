@@ -1,0 +1,240 @@
+/**
+ * W-12: the shortcuts panel, the user's own keys and saved layouts. Keys are pressed for real and
+ * followed to the document or the workspace.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+const openAdd = async (p: Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
+
+const errors: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+});
+
+test.afterEach(() => {
+  expect(errors, 'console errors').toEqual([]);
+});
+
+interface Hook {
+  commands: { addCookieSet: (store: unknown, opts: unknown) => { stampId: string } };
+  actions: { setSelection: (ids: string[]) => void };
+  docStore: { project: { nodes: Record<string, { visible: boolean; role: string; transform: { position: number[] }; artwork?: { design?: { entities: unknown[] } } }> } };
+}
+const nodes = (page: Page) => page.evaluate(() => Object.values((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes).map((n) => ({ visible: n.visible, role: n.role, x: n.transform.position[0]!, pieces: n.artwork?.design?.entities.length ?? 0 })));
+const violations = async (page: Page) => (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
+
+test('shortcuts panel: ? opens it, search, change a key, use it, resolve a conflict, reset', async ({ page }) => {
+  await openAdd(page);
+  await page.getByTestId('add-box').click();
+  await page.keyboard.press('Control+a');
+
+  const panel = page.getByTestId('shortcuts-panel');
+  const status = page.getByTestId('shortcuts-status');
+  await page.keyboard.press('?');
+  await expect(panel).toBeVisible();
+  const search = page.getByTestId('shortcuts-search');
+  await expect(search).toBeFocused();
+  await expect(page.getByTestId('shortcut-undo')).toContainText('Ctrl+Z');
+  await expect(page.getByTestId('shortcut-rename')).toContainText('F2');
+
+  // Tab stays inside, in both directions.
+  for (const back of [true, false]) {
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press(back ? 'Shift+Tab' : 'Tab');
+      expect(await panel.evaluate((el) => el.contains(document.activeElement) && el !== document.activeElement)).toBe(true);
+    }
+  }
+
+  // Search by words or by key.
+  await search.fill('zzz');
+  await expect(page.getByTestId('shortcuts-none')).toBeVisible();
+  await search.fill('ctrl+g');
+  await expect(page.getByTestId('shortcut-group')).toBeVisible();
+  await expect(page.getByTestId('shortcut-move')).toHaveCount(0);
+  await search.fill('rotate');
+  await expect(page.getByTestId('shortcut-rotate')).toBeVisible();
+  await expect(page.getByTestId('shortcut-group')).toHaveCount(0);
+
+  // Escape while waiting for a key only stops waiting. Enter cannot be used.
+  await page.getByTestId('key-rotate').click();
+  await expect(page.getByTestId('key-rotate')).toHaveText('Press a key…');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('key-rotate')).toHaveText('R');
+  await page.getByTestId('key-rotate').click();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('shortcut-rotate')).toContainText('cannot be used');
+  await page.keyboard.press('q');
+  await expect(page.getByTestId('key-rotate')).toHaveText('Q');
+  await expect(page.getByTestId('key-rotate')).toBeFocused();
+  expect(await violations(page)).toEqual([]);
+
+  // Escape closes; the new key works, the old one does nothing, and the tooltip says the new one.
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  const rotate = page.getByTestId('tool-rail').getByTitle('Rotate (Q)');
+  await expect(rotate).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('r');
+  await expect(rotate).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('q');
+  await expect(rotate).toHaveAttribute('aria-pressed', 'true');
+
+  // A key in use is taken over only when the user says so.
+  await page.getByTestId('help').click();
+  await page.getByTestId('key-drop').click();
+  await page.keyboard.press('h');
+  await expect(page.getByTestId('key-conflict')).toContainText('Make hole');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('key-drop')).toHaveText('D');
+  await expect(panel).toBeVisible();
+  await page.getByTestId('key-hide').click();
+  await page.keyboard.press('h');
+  await page.getByTestId('key-replace').click();
+  await expect(status).toContainText('Make hole no longer uses it');
+  await expect(page.getByTestId('key-hole')).toHaveText('No key');
+  await page.keyboard.press('Escape');
+
+  // The keys survive a reload, and the object menu shows them.
+  await page.reload();
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  const row = page.locator('[role="treeitem"]').first();
+  await row.click();
+  await page.keyboard.press('h');
+  await expect.poll(() => nodes(page)).toMatchObject([{ visible: false, role: 'solid' }]);
+  await row.click({ button: 'right' });
+  await expect(page.getByTestId('menu-hide')).toHaveText(/Show\s*H$/);
+  await page.keyboard.press('Escape');
+
+  // Reset one, then all.
+  await page.getByTestId('help').click();
+  await page.getByTestId('key-reset-hole').click();
+  await expect(page.getByTestId('key-hole')).toHaveText('H');
+  await expect(page.getByTestId('key-hide')).toHaveText('No key');
+  await page.getByTestId('keys-reset-all').click();
+  await page.getByTestId('keys-reset-all').click();
+  await expect(page.getByTestId('key-hide')).toHaveText('Shift+H');
+  await expect(page.getByTestId('key-rotate')).toHaveText('R');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('r');
+  await expect(page.getByTestId('tool-rail').getByTitle('Rotate (R)')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('changed keys work in the 2D artwork view, on pieces, and never on the stamp', async ({ page }) => {
+  await page.evaluate(() => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    const rect = (x0: number, y0: number, x1: number, y1: number) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+    const { stampId } = cs.commands.addCookieSet(cs.docStore, { name: 'Probe', artwork: { detail: [{ outer: rect(-8, -8, -2, -2), holes: [] }, { outer: rect(3, 3, 9, 8), holes: [] }], silhouette: [{ outer: rect(-20, -20, 20, 20), holes: [] }], source: null }, cutter: false, handle: false });
+    cs.actions.setSelection([stampId]);
+  });
+  await page.keyboard.press('3');
+  await page.getByTestId('artwork-make-pieces').click();
+  await expect.poll(async () => (await nodes(page))[0]!.pieces).toBe(2);
+  const x = (await nodes(page))[0]!.x;
+
+  // Duplicate moves to J; Delete takes over Ctrl+D; the left panel gets a key of its own.
+  await page.getByTestId('help').click();
+  await page.getByTestId('key-duplicate').click();
+  await page.keyboard.press('j');
+  await page.getByTestId('key-delete').click();
+  await page.keyboard.press('Control+d');
+  await page.getByTestId('key-toggleLeft').click();
+  await page.keyboard.press('Control+b');
+  await page.getByTestId('key-undo').click();
+  await page.keyboard.press('u');
+  await page.keyboard.press('Escape');
+
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('Control+a');
+  await expect(page.getByTestId('piece-size')).toContainText('2 pieces');
+  await page.keyboard.press('j');
+  await expect.poll(async () => (await nodes(page))[0]!.pieces).toBe(4);
+  await page.keyboard.press('u');
+  await expect.poll(async () => (await nodes(page))[0]!.pieces).toBe(2);
+  // The old keys mean nothing now.
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Delete');
+  expect((await nodes(page))[0]!.pieces).toBe(2);
+  // Focus outside the editor with pieces selected: the same.
+  await page.keyboard.press('Control+a');
+  await page.getByTestId('toggle-flow').focus();
+  await page.keyboard.press('j');
+  await expect.poll(async () => (await nodes(page))[0]!.pieces).toBe(4);
+  // Delete with its new key removes the copies, not the stamp.
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('Control+d');
+  await expect.poll(async () => (await nodes(page))[0]!.pieces).toBe(2);
+  await page.keyboard.press('Control+d');
+  expect(await nodes(page)).toHaveLength(1);
+  expect((await nodes(page))[0]!.x).toBe(x);
+  // A workspace command works from inside the editor too.
+  await page.keyboard.press('Control+b');
+  await expect(page.locator('.sidebar-left')).toHaveCount(0);
+});
+
+test('layouts: save the arrangement, switch to a built-in one and back, also after a reload', async ({ page }) => {
+  const ws = page.getByTestId('workspace');
+  const left = page.locator('.sidebar-left');
+  const right = page.locator('.sidebar-right');
+  const width = async () => Math.round((await left.boundingBox())!.width);
+  const usual = await width();
+
+  // Arrange by hand: a wider left panel, no properties, split view with the divider moved.
+  const d = (await page.getByTestId('left-divider').boundingBox())!;
+  // Its left half: the 3D view covers the right one.
+  await page.mouse.move(d.x + 2, d.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(d.x + 80, d.y + 200, { steps: 4 });
+  await page.mouse.up();
+  const wide = await width();
+  expect(wide).toBeGreaterThan(usual + 50);
+  await page.getByTestId('toggle-right').click();
+  await page.getByTestId('view-split').click();
+
+  await page.getByTestId('layouts').click();
+  const menu = page.getByTestId('layout-menu');
+  expect(await violations(page)).toEqual([]);
+  await page.getByTestId('layout-name').fill('Default');
+  await page.getByTestId('layout-save').click();
+  await expect(menu.getByRole('alert')).toContainText('built-in');
+  // Letters typed here are a name, not shortcuts.
+  await page.getByTestId('layout-name').fill('');
+  await page.getByTestId('layout-name').pressSequentially('My 2 desk');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('layout-My 2 desk')).toHaveAttribute('aria-pressed', 'true');
+  await expect(ws).toHaveAttribute('data-view', 'split');
+
+  await page.getByTestId('layout-Default').click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId('layouts')).toBeFocused();
+  await expect(ws).toHaveAttribute('data-view', '3d');
+  await expect(right).toBeVisible();
+  expect(await width()).toBe(usual);
+
+  await page.reload();
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await page.getByTestId('layouts').click();
+  await expect(page.getByTestId('layout-Default')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('layout-My 2 desk').click();
+  await expect(ws).toHaveAttribute('data-view', 'split');
+  await expect(right).toHaveCount(0);
+  expect(await width()).toBe(wide);
+
+  await page.getByTestId('layouts').click();
+  await page.getByTestId('layout-Artwork editing').click();
+  await expect(ws).toHaveAttribute('data-view', 'split');
+  await expect(left).toBeVisible();
+  await expect(right).toBeVisible();
+
+  await page.getByTestId('layouts').click();
+  await page.getByTestId('layout-delete-My 2 desk').click();
+  await expect(page.getByTestId('layout-My 2 desk')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByTestId('layouts')).toBeFocused();
+});
