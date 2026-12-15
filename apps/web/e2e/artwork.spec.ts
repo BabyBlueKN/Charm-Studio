@@ -518,6 +518,47 @@ test('3D view: the same cut picks its points on the stamp, is drawn there, and E
   await expect(page.getByTestId('tree-Probe stamp')).toBeVisible();
 });
 
+test('object list: artwork pieces under their stamp; select, rename, lock and leave out from the list', async ({ page }) => {
+  const stampId = await openPieces(page);
+  // The stamp row opens on a piece selection and lists every piece with its height.
+  await page.getByTestId('artwork-piece-1').click();
+  await expect(page.getByTestId('tree-piece-3')).toBeVisible();
+  await expect(page.getByTestId('tree-piece-1')).toHaveAttribute('aria-selected', 'true');
+  // Clicking a row selects that piece, shared with the 2D view.
+  await page.getByTestId('tree-piece-2').click();
+  await expect(page.getByTestId('artwork-piece-2')).toHaveClass(/\bon\b/);
+  await expect(page.getByTestId('tree-piece-1')).toHaveAttribute('aria-selected', 'false');
+  // Rename: the name is stored on the piece and shown.
+  await page.getByTestId('tree-piece-2').dblclick();
+  await page.getByTestId('tree-piece-rename').fill('Bar');
+  await page.getByTestId('tree-piece-rename').press('Enter');
+  await expect(page.getByTestId('tree-piece-2')).toContainText('Bar');
+  expect((await snap(page, stampId)).pieces[2]!.name).toBe('Bar');
+  // Lock: a locked piece does not move with the arrow keys or delete; the others still do.
+  const before = (await snap(page, stampId)).pieces;
+  await page.getByTestId('tree-piece-lock-2').click();
+  await page.getByTestId('tree-piece-2').click();
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.toast').last()).toContainText('locked');
+  let now = (await snap(page, stampId)).pieces;
+  expect(now).toHaveLength(4);
+  expect(now[2]!.cx).toBeCloseTo(before[2]!.cx, 6);
+  await page.getByTestId('tree-piece-lock-2').click();
+  // Leave out: the piece stays listed and editable but is not built.
+  await page.getByTestId('tree-piece-hide-3').click();
+  await expect(page.getByTestId('tree-piece-3')).toHaveClass(/hidden-node/);
+  now = (await snap(page, stampId)).pieces;
+  expect(now).toHaveLength(4);
+  const excluded = await page.evaluate((id) => (window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes[id]!.artwork.design!.entities.map((e) => !!(e as { excluded?: boolean }).excluded), stampId);
+  expect(excluded).toEqual([false, false, false, true]);
+  expect((await snap(page, stampId)).error).toBeUndefined();
+  // Folding the stamp row hides the pieces and clears the piece selection.
+  await page.getByTestId('tree-pieces-toggle-Probe stamp').click();
+  await expect(page.getByTestId('tree-piece-0')).toHaveCount(0);
+});
+
 test('2D view: handles, keys stay in the editor, fit, zoom and pan', async ({ page }) => {
   const stampId = await openPieces(page);
   const start = await snap(page, stampId);

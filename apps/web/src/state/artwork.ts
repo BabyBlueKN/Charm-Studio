@@ -56,7 +56,20 @@ function edit(stampId: NodeId, label: string, change: (d: CookieDesign) => void)
 
 const count = (ids: readonly string[], one: string) => (ids.length > 1 ? `${ids.length} pieces` : one);
 
+/**
+ * The pieces an edit may change: locked pieces are left as they are (W-10). When every one is
+ * locked the user is told, and nothing is edited.
+ */
+function free(stampId: NodeId, ids: readonly string[]): string[] {
+  const d = stampNode(stampId)?.artwork.design;
+  if (!d) return [...ids];
+  const out = ids.filter((id) => !d.entities.find((e) => e.id === id)?.locked);
+  if (ids.length && !out.length) report({ ok: false, message: ids.length > 1 ? 'Those pieces are locked.' : 'That piece is locked.' });
+  return out;
+}
+
 export function movePieces(stampId: NodeId, ids: readonly string[], dx: number, dy: number): boolean {
+  ids = free(stampId, ids);
   if (!ids.length || (dx === 0 && dy === 0)) return false;
   return edit(stampId, `Move ${count(ids, 'piece')}`, (d) => {
     const b = piecesBounds(d, ids);
@@ -66,6 +79,7 @@ export function movePieces(stampId: NodeId, ids: readonly string[], dx: number, 
 
 /** Scale the pieces by `k` (same in x and y) keeping `anchor` where it is. */
 export function scalePieces(stampId: NodeId, ids: readonly string[], k: number, anchor: XY): boolean {
+  ids = free(stampId, ids);
   if (!ids.length || !(k > 0) || k === 1) return false;
   return edit(stampId, `Resize ${count(ids, 'piece')}`, (d) => {
     const b = piecesBounds(d, ids);
@@ -78,11 +92,13 @@ export function scalePieces(stampId: NodeId, ids: readonly string[], k: number, 
 
 /** Rotate the pieces counter-clockwise about the centre of their bounds. */
 export function rotatePieces(stampId: NodeId, ids: readonly string[], deg: number): boolean {
+  ids = free(stampId, ids);
   if (!ids.length || deg === 0) return false;
   return edit(stampId, `Rotate ${count(ids, 'piece')}`, (d) => void placePieces(d, ids, { rotateDeg: deg }));
 }
 
 export function removePieces(stampId: NodeId, ids: readonly string[]): boolean {
+  ids = free(stampId, ids);
   if (!ids.length) return false;
   const ok = edit(stampId, `Delete ${count(ids, 'piece')}`, (d) => deletePieces(d, ids));
   if (ok) clearPieces();
@@ -98,11 +114,13 @@ export function copyPieces(stampId: NodeId, ids: readonly string[]): boolean {
 }
 
 export function setPiecesHeight(stampId: NodeId, ids: readonly string[], heightMm: number): boolean {
+  ids = free(stampId, ids);
   if (!ids.length) return false;
   return edit(stampId, `Set ${count(ids, 'piece')} to ${heightMm} mm high`, (d) => setPieceHeight(d, ids, heightMm));
 }
 
 export function solidPieces(stampId: NodeId, ids: readonly string[]): boolean {
+  ids = free(stampId, ids);
   if (!ids.length) return false;
   return edit(stampId, `Make ${count(ids, 'piece')} solid`, (d) => void fillPieceHoles(d, ids));
 }
@@ -114,6 +132,28 @@ export function setPiecesHidden(stampId: NodeId, ids: readonly string[], hidden:
       if (!ids.includes(e.id)) continue;
       if (hidden) e.excluded = true;
       else delete e.excluded;
+    }
+  });
+}
+
+/** Rename one piece (the name shows in the object list and the panels). Empty keeps the old name. */
+export function renamePiece(stampId: NodeId, id: string, name: string): boolean {
+  const v = name.trim().slice(0, 60);
+  if (!v) return false;
+  return edit(stampId, `Rename piece to ${v}`, (d) => {
+    const e = d.entities.find((x) => x.id === id);
+    if (e) e.name = v;
+  });
+}
+
+/** Lock or unlock pieces: a locked piece keeps its place, size and height until unlocked. */
+export function setPiecesLocked(stampId: NodeId, ids: readonly string[], locked: boolean): boolean {
+  if (!ids.length) return false;
+  return edit(stampId, `${locked ? 'Lock' : 'Unlock'} ${count(ids, 'piece')}`, (d) => {
+    for (const e of d.entities) {
+      if (!ids.includes(e.id)) continue;
+      if (locked) e.locked = true;
+      else delete e.locked;
     }
   });
 }
