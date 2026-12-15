@@ -12,7 +12,7 @@ function design(): CookieDesign {
     { heightMm: 3, draftDeg: 5, crownMm: 0.5, silhouette: [{ outer: [[-2, -2], [28, -2], [28, 11], [-2, 11]], holes: [] }] },
   );
 }
-const op = (o: Record<string, unknown>) => ({ pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null, ...o });
+const op = (o: Record<string, unknown>) => ({ pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null, text: null, ...o });
 function store() {
   const s = new DocumentStore(createProject());
   const d = design();
@@ -115,11 +115,11 @@ describe('assistant design commands', () => {
     expect(() => applyDesignOps(d, parseDesignOps(d, { operations: [op({ op: 'make_solid', pieces: ['p2'] })] }), 2)).toThrow('no holes');
   });
 
-  it('drafts on a copy, commits as one undo step, and refuses once the document changed', () => {
+  it('drafts on a copy, commits as one undo step, and refuses once the document changed', async () => {
     const { s, stampId } = store();
     const rev = s.revision;
     const before = JSON.stringify(s.project);
-    const draft = draftDesignEdit(s, rev, stampId, { operations: [op({ op: 'delete', pieces: ['p3'] }), op({ op: 'resize_design', longestMm: 60 })] });
+    const draft = await draftDesignEdit(s, rev, stampId, { operations: [op({ op: 'delete', pieces: ['p3'] }), op({ op: 'resize_design', longestMm: 60 })] });
     expect(JSON.stringify(s.project)).toBe(before); // draft only
     expect(draft.lines).toEqual(['Delete p3', 'Resize the design to 60 mm on its longest side']);
     draft.commit();
@@ -127,9 +127,35 @@ describe('assistant design commands', () => {
     expect(d.entities).toHaveLength(2);
     s.undo();
     expect(JSON.stringify(s.project)).toBe(before);
-    const stale = draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'delete', pieces: ['p1'] })] });
+    const stale = await draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'delete', pieces: ['p1'] })] });
     commands.setStampSettings(s, stampId, { detailMm: 2.5 });
     expect(() => stale.commit()).toThrow('Design changed');
+  });
+
+  it('adds lettering at its letter height through the text maker, as editable pieces', async () => {
+    const { s, stampId } = store();
+    const asked: [string, number][] = [];
+    // A stand-in for the text worker: one 1 mm wide block per letter, cap height tall.
+    const makeText = async (text: string, cap: number) => {
+      asked.push([text, cap]);
+      return [...text].map((_, i) => ({ outer: [[i * 2, 0], [i * 2 + 1, 0], [i * 2 + 1, cap], [i * 2, cap]] as [number, number][], holes: [] }));
+    };
+    const draft = await draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'add_text', text: ' Mia ', centerXMm: 5, centerYMm: -3, heightMm: 6, raisedMm: 1.5 })] }, [], makeText);
+    expect(asked).toEqual([['Mia', 6]]);
+    expect(draft.lines).toEqual(['Add the text "Mia" (6 mm letters) at 5, -3, 1.5 mm high']);
+    draft.commit();
+    const d = (s.project.nodes[stampId] as { artwork: { design: CookieDesign } }).artwork.design;
+    const added = d.entities.filter((e) => e.name?.startsWith('"Mia" '));
+    expect(added).toHaveLength(3);
+    expect(new Set(added.map((e) => e.groupId)).size).toBe(1); // one group, moved together
+    const ys = added.flatMap((e) => (e.kind === 'stroke' ? [] : e.outer.segments.map((q) => q.start[1])));
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(6, 9); // made at the letter height, not scaled
+    expect((Math.max(...ys) + Math.min(...ys)) / 2).toBeCloseTo(-3, 9);
+    expect(d.treatments.find((t) => t.id === added[0]!.treatmentId)!.heightMm).toBe(1.5);
+    await expect(draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'add_text', text: 'A', centerXMm: 0, centerYMm: 0 })] })).rejects.toThrow('not available');
+    const d0 = design();
+    expect(() => parseDesignOps(d0, { operations: [op({ op: 'add_text', text: '  ', centerXMm: 0, centerYMm: 0 })] })).toThrow('needs text');
+    expect(() => parseDesignOps(d0, { operations: [op({ op: 'add_text', text: 'A', centerXMm: 0, centerYMm: 0, heightMm: 0.5 })] })).toThrow('1 to 200');
   });
 
   it('offers a strict schema every operation fits', () => {
