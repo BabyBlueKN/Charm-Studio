@@ -31,11 +31,14 @@ describe('extracted Bambu catalog', () => {
     expect(x2d.presets.every((p) => p.extruderNozzlesMm.every((d) => d === p.nozzleMm))).toBe(true);
   });
 
-  it('lists Bambu PLA and PETG products with official colours, and no support materials', () => {
+  it('lists every Bambu Lab material with official colours, and marks support materials', () => {
     const names = cat.filaments.map((f) => f.name);
     expect(names).toEqual(expect.arrayContaining(['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PETG HF', 'Bambu PETG Basic']));
-    expect(names.some((n) => /Support/.test(n))).toBe(false);
-    expect(cat.filaments.every((f) => /^(PLA|PETG)/.test(f.type))).toBe(true);
+    expect(names).toEqual(expect.arrayContaining(['Bambu ABS', 'Bambu ASA', 'Bambu PC', 'Bambu PA6-CF', 'Bambu TPU 95A HF', 'Bambu TPU for AMS', 'Bambu PVA']));
+    expect(cat.filaments.length).toBeGreaterThanOrEqual(51);
+    for (const f of cat.filaments) expect(f.support === true, f.name).toBe(/Support|PVA/.test(f.name));
+    expect(new Set(cat.filaments.map((f) => f.id)).size).toBe(cat.filaments.length);
+    expect(filamentById(cat, 'GFA00')!.presets.some((p) => p.printerPresets.includes('Bambu Lab P1P 0.4 nozzle'))).toBe(true); // kept in a subfolder
     const basic = filamentById(cat, 'GFA00')!;
     expect(basic.colours.find((c) => c.code === '10100')).toEqual({ code: '10100', name: 'Jade White', hex: ['#FFFFFF'], kind: 'single' });
     expect(basic.densityGcm3).toBe(1.26);

@@ -3,7 +3,7 @@
  * and filament presets resolved from Bambu Studio's own preset files, every printed part as an
  * object on its plate, the print plan's per-object settings and height ranges, and the plates.
  */
-import { genericFilamentFor, presetFor, printerById, resolvePreset, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData } from '@charm-studio/catalog';
+import { genericFilamentFor, presetFor, printerById, resolvePreset, settingOverrides, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
 import type { FilamentSlot, Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
@@ -38,6 +38,8 @@ export interface BambuExportInput {
   project: Project;
   catalog: BambuCatalog;
   presets: PresetData;
+  /** Values of the presets vendors publish; needed when the project uses one. */
+  vendorPresets?: VendorPresetData | null;
   plan: PrintPlan;
   geometry: PlateGeometry;
   /** Plate index of every printed part (-1: on no plate). */
@@ -52,6 +54,8 @@ export interface FilamentUse {
   preset: string;
   extruder: number | 'auto';
   custom: boolean;
+  /** Where the settings come from, in one sentence. */
+  settings: string;
 }
 
 export interface BambuExportSummary {
@@ -79,48 +83,50 @@ export function bambuPlateOrigin(index: number, count: number, widthMm: number, 
 
 const BED_TEMP_KEYS = ['cool_plate_temp', 'eng_plate_temp', 'hot_plate_temp', 'textured_plate_temp', 'supertack_plate_temp'];
 
-function filamentInput(cat: BambuCatalog, presets: PresetData, machinePreset: string, slot: FilamentSlot, issues: ExportIssue[]): { input: FilamentInput; use: Omit<FilamentUse, 'slot'> } | null {
-  const product = slot.productId ? cat.filaments.find((f) => f.id === slot.productId) : undefined;
-  const own = product ? presetFor(product, machinePreset) : undefined;
-  let presetName = own?.name ?? null;
-  const overrides: Config = {};
-  if (!presetName) {
-    presetName = genericFilamentFor(presets, slot.type, machinePreset);
-    if (!presetName) {
-      issues.push({ severity: 'error', message: `${slot.name} ${slot.colourName}: Bambu Studio has no ${slot.type} profile for ${machinePreset}.` });
+function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: VendorPresetData | null, machinePreset: string, slot: FilamentSlot, issues: ExportIssue[]): { input: FilamentInput; use: Omit<FilamentUse, 'slot'> } | null {
+  const colour = slot.hex.toUpperCase();
+  const extruder = slot.extruder === 'auto' ? 1 : slot.extruder + 1;
+  const label = `${slot.name} ${slot.colourName}`.trim();
+  if (!slot.custom) {
+    // A filament without settings for this printer stops the export: another material's settings are never put in its place.
+    const product = cat.filaments.find((f) => f.id === slot.productId);
+    const own = product && presetFor(product, machinePreset);
+    if (!own) {
+      issues.push({ severity: 'error', message: product ? `${label}: there are no settings for ${machinePreset}.` : `${label} is not in the filament catalogue.` });
       return null;
     }
-    if (product) issues.push({ severity: 'warning', message: `${slot.name} has no profile for ${machinePreset}; exported with "${presetName}". Check its temperatures in Bambu Studio.` });
+    const s = own.settings;
+    const use = { name: label, preset: own.name, extruder: slot.extruder, custom: false, settings: s?.sentence ?? 'Uses Bambu Lab\'s own settings for this filament.' };
+    const base = resolvePreset(presets, 'filament', s?.base ?? own.name);
+    // Bambu Studio has no system preset of this name, so it makes one for the project from the values in the file.
+    if (s && s.kind !== 'studio')
+      return { input: { preset: { ...base, ...settingOverrides(presets, vendorPresets, s) }, presetName: own.name, filamentId: '', colour, extruder, overrides: {} }, use };
+    return { input: { preset: base, presetName: own.name, filamentId: String(base.filament_id ?? ''), colour, extruder, overrides: {} }, use };
   }
-  if (slot.custom) {
-    const c = slot.custom;
-    const mid = Math.round((c.nozzleTempC.min + c.nozzleTempC.max) / 2 / 5) * 5;
-    overrides.filament_vendor = [slot.vendor];
-    overrides.filament_type = [slot.type];
-    overrides.filament_density = [String(c.densityGcm3)];
-    overrides.filament_max_volumetric_speed = [String(c.maxVolumetricSpeedMm3S)];
-    overrides.nozzle_temperature_range_low = [String(c.nozzleTempC.min)];
-    overrides.nozzle_temperature_range_high = [String(c.nozzleTempC.max)];
-    overrides.nozzle_temperature = [String(mid)];
-    overrides.nozzle_temperature_initial_layer = [String(mid)];
-    for (const k of BED_TEMP_KEYS) {
-      overrides[k] = [String(c.bedTempC)];
-      overrides[`${k}_initial_layer`] = [String(c.bedTempC)];
-    }
-    issues.push({ severity: 'info', message: `${slot.vendor} ${slot.name} (custom) is exported as "${presetName}" with its own temperatures (${mid} °C nozzle, ${c.bedTempC} °C bed), density and flow.` });
+  const presetName = genericFilamentFor(presets, slot.type, machinePreset);
+  if (!presetName) {
+    issues.push({ severity: 'error', message: `${label}: Bambu Studio has no ${slot.type} profile for ${machinePreset}.` });
+    return null;
   }
-  const preset = resolvePreset(presets, 'filament', presetName);
-  // Keep only overrides of keys the preset knows, plus vendor/type.
+  const overrides: Config = {};
+  const c = slot.custom;
+  const mid = Math.round((c.nozzleTempC.min + c.nozzleTempC.max) / 2 / 5) * 5;
+  overrides.filament_vendor = [slot.vendor];
+  overrides.filament_type = [slot.type];
+  overrides.filament_density = [String(c.densityGcm3)];
+  overrides.filament_max_volumetric_speed = [String(c.maxVolumetricSpeedMm3S)];
+  overrides.nozzle_temperature_range_low = [String(c.nozzleTempC.min)];
+  overrides.nozzle_temperature_range_high = [String(c.nozzleTempC.max)];
+  overrides.nozzle_temperature = [String(mid)];
+  overrides.nozzle_temperature_initial_layer = [String(mid)];
+  for (const k of BED_TEMP_KEYS) {
+    overrides[k] = [String(c.bedTempC)];
+    overrides[`${k}_initial_layer`] = [String(c.bedTempC)];
+  }
+  issues.push({ severity: 'info', message: `${slot.vendor} ${slot.name} (custom) is exported as "${presetName}" with its own temperatures (${mid} °C nozzle, ${c.bedTempC} °C bed), density and flow.` });
   return {
-    input: {
-      preset,
-      presetName,
-      filamentId: slot.custom ? '' : String(preset.filament_id ?? ''),
-      colour: slot.hex.toUpperCase(),
-      extruder: slot.extruder === 'auto' ? 1 : slot.extruder + 1,
-      overrides,
-    },
-    use: { name: `${slot.name} ${slot.colourName}`.trim(), preset: presetName, extruder: slot.extruder, custom: !!slot.custom },
+    input: { preset: resolvePreset(presets, 'filament', presetName), presetName, filamentId: '', colour, extruder, overrides },
+    use: { name: label, preset: presetName, extruder: slot.extruder, custom: true, settings: `Uses Bambu Studio's general ${slot.type} settings with your own temperatures and flow.` },
   };
 }
 
@@ -142,7 +148,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const fil: FilamentInput[] = [];
   const uses: FilamentUse[] = [];
   for (const s of slots) {
-    const r = filamentInput(catalog, presets, machineName, s, issues);
+    const r = filamentInput(catalog, presets, inp.vendorPresets ?? null, machineName, s, issues);
     if (r) {
       fil.push(r.input);
       uses.push({ slot: fil.length, ...r.use });

@@ -242,7 +242,7 @@ function ProductFacts({ p, cat }: { p: FilamentProduct; cat: BambuCatalog }) {
       <dt>Nozzle</dt><dd>{p.nozzleTempC.min}–{p.nozzleTempC.max} °C{preset ? ` (profile ${preset.nozzleTempC} °C)` : ''}</dd>
       <dt>Bed</dt><dd>{plate ? (bed !== null ? `${bed} °C on the ${plate.name}` : `not recommended on the ${plate.name}`) : '—'}</dd>
       <dt>Max flow</dt><dd>{preset ? `${preset.maxVolumetricSpeedMm3S} mm³/s with ${machine!.name}` : 'no profile for this printer'}</dd>
-      <dt>Cooling</dt><dd>fan {p.cooling.fanMinPct}–{p.cooling.fanMaxPct} %, off for the first {p.cooling.noFanFirstLayers} layers</dd>
+      {p.cooling && <><dt>Cooling</dt><dd>fan {p.cooling.fanMinPct}–{p.cooling.fanMaxPct} %, off for the first {p.cooling.noFanFirstLayers} layers</dd></>}
       <dt>Density</dt><dd>{p.densityGcm3} g/cm³</dd>
       <dt>Drying</dt><dd>{p.drying.tempC !== null ? `${p.drying.tempC} °C for ${p.drying.hours} h (AMS drying)` : '—'}</dd>
       <dt>Nozzle hardness</dt><dd>{p.minNozzleHrc >= 40 ? `abrasive: needs ${p.minNozzleHrc}+ HRC (hardened steel)` : 'any'}</dd>

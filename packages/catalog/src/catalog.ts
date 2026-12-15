@@ -1,4 +1,5 @@
 import type { FilamentSlot, PrinterSetup } from '@charm-studio/document';
+import { genericPresetFor } from './presets';
 import type { BambuCatalog, FilamentColour, FilamentPreset, FilamentProduct, MachinePreset, PrinterModel } from './types';
 
 export interface CatalogIssue {
@@ -133,6 +134,19 @@ export interface FilamentCheck {
   issues: CatalogIssue[];
 }
 
+/** Materials that shrink as they cool; vendors ask for a closed printer. */
+const ENCLOSED_TYPES = /^(ABS|ASA|PC|PA|PPA|PPS)(\d*|-.*)$/;
+export const needsEnclosure = (product: FilamentProduct): boolean => product.enclosure === true || (ENCLOSED_TYPES.test(product.type.toUpperCase()) && !product.support);
+
+/** Why a vendor filament has no settings on a printer preset, and what to do. */
+export function noSettingsReason(product: FilamentProduct, machine: MachinePreset): string {
+  const v = product.vendorData;
+  const start = `No safe settings found for ${product.name} with ${machine.name}.`;
+  if (machine.nozzleMm < 0.4 && v?.particles) return `${start} It contains particles that can block a ${machine.nozzleMm} mm nozzle. Use a 0.4 mm nozzle.`;
+  if (v?.noSettings && product.presets.length === 0) return `${start} ${v.noSettings}`;
+  return `${start} Choose another filament${machine.nozzleMm !== 0.4 ? ' or a 0.4 mm nozzle' : ''}.`;
+}
+
 /** Check one filament slot against a printer setup. */
 export function checkFilament(cat: BambuCatalog, setup: PrinterSetup, slot: FilamentSlot): FilamentCheck {
   const issues: CatalogIssue[] = [];
@@ -146,7 +160,9 @@ export function checkFilament(cat: BambuCatalog, setup: PrinterSetup, slot: Fila
       issues.push({ severity: 'error', code: 'filament-too-hot', message: `${slot.name} needs at least ${c.nozzleTempC.min} °C; ${model.name} nozzles reach ${model.nozzleTempMaxC} °C.` });
     if (model?.bedTempMaxC && c.bedTempC > model.bedTempMaxC)
       issues.push({ severity: 'error', code: 'filament-bed-too-hot', message: `${slot.name} needs a ${c.bedTempC} °C bed; ${model.name} reaches ${model.bedTempMaxC} °C.` });
-    issues.push({ severity: 'info', code: 'filament-custom', message: `${slot.name} is a custom filament: it will use Bambu Studio's generic ${slot.type} profile with your temperatures and flow.` });
+    if (machine && !genericPresetFor(cat, slot.type, machine.name))
+      issues.push({ severity: 'error', code: 'filament-no-profile', message: `Bambu Studio has no general ${slot.type} settings for ${machine.name}, so ${slot.name} cannot be used with it. Choose another filament${machine.nozzleMm < 0.4 ? ' or a 0.4 mm nozzle' : ''}.` });
+    else issues.push({ severity: 'info', code: 'filament-custom', message: `${slot.name} is a custom filament: it will use Bambu Studio's generic ${slot.type} profile with your temperatures and flow.` });
     return { preset: null, issues };
   }
   const product = filamentById(cat, slot.productId);
@@ -155,8 +171,16 @@ export function checkFilament(cat: BambuCatalog, setup: PrinterSetup, slot: Fila
     return { preset: null, issues };
   }
   const preset = machine ? presetFor(product, machine.name) ?? null : null;
-  if (machine && !preset)
-    issues.push({ severity: 'error', code: 'filament-no-profile', message: `Bambu Studio has no ${product.name} profile for ${machine.name}.` });
+  if (machine && !preset) issues.push({ severity: 'error', code: 'filament-no-profile', message: product.vendorData ? noSettingsReason(product, machine) : `Bambu Studio has no ${product.name} profile for ${machine.name}.` });
+  if (model && preset) {
+    if (model.nozzleTempMaxC && preset.nozzleTempC > model.nozzleTempMaxC)
+      issues.push({ severity: 'error', code: 'filament-too-hot', message: `${product.name} prints at ${preset.nozzleTempC} °C; ${model.name} nozzles reach ${model.nozzleTempMaxC} °C.` });
+    const bed = Math.max(...Object.values(preset.bedTempC).map((t) => t ?? 0));
+    if (model.bedTempMaxC && bed > model.bedTempMaxC)
+      issues.push({ severity: 'error', code: 'filament-bed-too-hot', message: `${product.name} needs a ${bed} °C bed; ${model.name} reaches ${model.bedTempMaxC} °C.` });
+  }
+  if (model?.enclosed === false && needsEnclosure(product))
+    issues.push({ severity: 'warning', code: 'filament-enclosure', message: `${product.name} is usually printed in a closed printer, and ${model.name} is open: parts can warp or crack.` });
   for (const i of extruders) {
     const n = setup.nozzles[i];
     if (!n) continue;
@@ -171,8 +195,8 @@ export function checkFilament(cat: BambuCatalog, setup: PrinterSetup, slot: Fila
   if (model?.amsType && product.amsCompatible === false)
     issues.push({ severity: 'warning', code: 'filament-ams', message: `${product.name} cannot be fed from the ${model.amsType}; load it on the external spool holder.` });
   const plate = PLATE_TYPES.find((p) => p.name === setup.bedType);
-  if (plate && product.bedTempC[plate.temp] === null)
-    issues.push({ severity: 'warning', code: 'filament-plate', message: `Bambu Studio does not recommend ${product.name} on the ${setup.bedType}.` });
+  if (plate && (preset ?? product).bedTempC[plate.temp] === null && (preset || !product.vendorData))
+    issues.push({ severity: 'warning', code: 'filament-plate', message: product.vendorData ? `The settings for ${product.name} do not allow the ${setup.bedType}. Choose another plate.` : `Bambu Studio does not recommend ${product.name} on the ${setup.bedType}.` });
   return { preset, issues };
 }
 
@@ -184,7 +208,7 @@ export function slotFor(product: FilamentProduct, colour: FilamentColour | null)
     type: product.type,
     productId: product.id,
     colourName: colour?.name ?? 'Unspecified',
-    colourCode: colour?.code ?? null,
+    colourCode: colour?.code || null,
     hex: colour?.hex[0] ?? '#CCCCCC',
     custom: null,
     extruder: 'auto',
