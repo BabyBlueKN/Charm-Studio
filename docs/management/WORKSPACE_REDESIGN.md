@@ -109,8 +109,28 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-10 | P1 | Object tree: artwork pieces as children of their stamp, rename, group, lock, hide; align/distribute for pieces | Planned |
 | W-11 | P1 | Restyle remaining dialogs on tokens; custom shape library | Planned |
 | W-12 | P2 | Rulers, saved layouts, shortcut editor, artwork presets, accessibility pass, incremental kernel rebuild per piece | Planned |
+| W-13 | P0 | **Flow**: one cookie-cutter workspace that carries text, picture or shape input through editing, validation and export without modal dialogs; replaces Cookie Studio and the picture import dialog as separate screens. Built after W-05, ahead of W-06 to W-12 [O 2026-12-14] | Planned, next |
+| W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | Planned |
+| W-15 | P1 | **Visual system**: icon set, type scale, spacing and component styles applied to every screen, including the dialogs that remain (supersedes the restyle half of W-11) | Planned |
+
+Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 
 Dependencies: W-05 before W-04 text/pictures, W-09 and W-10. Performance work (stamp rebuild 5–12 s on detailed artwork, COOKIE_PRODUCTION_PLAN 2b) limits how fast the 3D side of the split view follows an edit; the 2D side is immediate.
+
+## 5b. W-13: one cookie-cutter flow (design)
+
+Audit of today's path (2026-12-14): toolbar or empty state → **Cookie Studio** modal (menu of four cards) → for a shape, a second modal page; for a picture, a different modal (`ImportArtwork`, 715 lines); for text, a third (`TextEditor`) → the set appears → properties in six stacked sections (`CookieInspector`) → **Export** modal → **Printer and filaments** modal. Each modal dims and blocks the model; nothing shows where the user is in the job or what is still wrong; going back to change the start means starting again.
+
+Design [L]:
+
+- **Flow bar** across the top of the centre: *Start · Artwork · Cutter and handle · Check · Export*. It reads the document (the active stamp, its cutter and handle, the kernel results) and shows each step as to do, done or needing attention. Clicking a step goes there: it switches the view (Artwork → split with the stamp selected; Cutter → 3D with the cutter selected), selects the right object and, for Check, lists what is wrong with a button that selects the offending part. It can be collapsed; the choice is remembered.
+- **Pages, not dialogs**: Start (shape, picture, text), picture import and text setup open as pages inside the workspace, under the top bar and flow bar, with no dimmed backdrop. The same components and test IDs are kept; only their presentation changes in the first slice. Export and printer settings become pages in the second slice.
+- **One start page**: the three starting points on one page with the shape form inline (no menu-then-form step); the fourth card ("Dough stamp", a duplicate of picture import) goes.
+- **Nothing is re-entered**: every step edits the same document through the existing commands, so going back to a step never rebuilds the set from scratch.
+
+Slices: (1) flow bar with navigation and status, docked pages for Start, picture and text, start page without the menu step; (2) Check page with per-issue fixes, export and printer as pages; (3) change the starting artwork of an existing set in place (replace picture or text, keep sizes and pieces where possible).
+
+Acceptance for slice 1: from an empty project, a shape set, a picture set and a text set are each made without a modal backdrop appearing; the flow bar shows the right step states before and after; each step button lands on the stated view and selection; all existing cookie, import and text browser tests pass unchanged.
 
 ## 6. Precision
 
