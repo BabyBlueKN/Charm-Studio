@@ -197,11 +197,10 @@ try {
       await page.getByTestId('redraw-run').click();
       await expect(page.getByTestId('redraw-status')).toContainText('Round', { timeout: 10000 });
       await expect(page.getByTestId('redraw-result')).toBeVisible({ timeout: 60000 });
-      // The stand-in's drawing (the teddy fixture) has lines closer than 0.6 mm at 70 mm: the
-      // import's measurement keeps it a hard problem through all 3 rounds, and the panel says where.
-      await expect(page.getByTestId('redraw-report')).toContainText('Still not right after 3 rounds');
-      await expect(page.getByTestId('redraw-report')).toContainText(/Measured at 70 mm: \d+ places where separate lines, or the inside of a small loop, are narrower than 0\.6 mm/);
-      await expect(page.getByTestId('redraw-report')).toContainText(/Style notes \(2\)/);
+      // The stand-in checker fails the first drawing and passes the second; the teddy's narrow
+      // places are all line ends meeting lines, so the measurement adds only a note.
+      await expect(page.getByTestId('redraw-report')).toContainText('Checked against the photo: every part present, nothing extra, separate parts apart (after 2 rounds)');
+      await expect(page.getByTestId('redraw-report')).toContainText(/Style notes \(3\)/);
       await expect(page.getByTestId('redraw-angle')).toHaveValue('-10');
       assert.equal(readdirSync(join(scratch, 'redraws')).length, 1);
       await page.getByTestId('redraw-use').click();
@@ -213,7 +212,7 @@ try {
       // Footprint 70 mm on its longest side (mesh bounds: a curve's extreme may read a few µm short).
       const dims = (await page.getByTestId('stamp-info').innerText()).match(/Stamp ([\d.]+) × ([\d.]+) × 7 mm/);
       assert.ok(dims && Math.abs(Math.max(Number(dims[1]), Number(dims[2])) - 70) < 0.01, 'stamp footprint ' + dims?.[0]);
-      console.log('Redraw with ChatGPT: redrawn, checked and measured over 3 rounds, straightened, previewed at 70 mm and built');
+      console.log('Redraw with ChatGPT: planned, redrawn, checked and measured, fixed in round 2, straightened, previewed at 70 mm and built');
     } finally {
       await browser.close();
     }
