@@ -10,6 +10,17 @@ Branch `claude/w14-context-menu` on main `fe02057`, Windows, Google Chrome. One 
 - **Revision after Codex review WS-04 (REVISE, findings 5 to 8 and 10).** Edit artwork is offered only for a stamp, its cutter or a group with exactly one stamp (`stampOf`, no fallback to the project's only stamp); every action re-selects the objects the menu was opened for and does nothing if one is gone; the menu closes when the document, selection, pieces, view or open page changes; a menu with nothing enabled takes the focus itself; Escape and a choice give the focus back to where it was; focus taken from the open menu comes back to it (found intermittently on first open in the test, source not identified). Full run after the revision: typecheck, lint, build pass; Vitest 581 passed, 3 skipped; full Chrome suite 71 passed, 0 failed (9.0 min). CI on Linux then failed `menu.spec.ts`: Linux and macOS send the contextmenu event on press, so a right drag opened a menu. The menu now waits for the release there and opens only if the pointer stayed within 4 px; the test sends that event order by hand (a 40 px drag opens nothing, a still release opens the menu). The test also waits for the camera to settle after adding a box before clicking it. `menu.spec.ts` 18 of 18 runs passed. `menu.spec.ts` now 3 tests, passed 3 times each (9 of 9): adds an undo/redo closing an open menu, a box in a project with one stamp offering no Edit artwork and Delete removing only the box, Escape returning focus, Leave out and Build again changing exactly one piece's flag, and an empty project where the disabled menu keeps the focus and key 2 does not switch the view. Not re-reviewed.
 - **Not verified:** Group and Ungroup from the menu, Make solid and Leave out from the menu (the same functions as the floating bar, which is tested), the menu key on the keyboard, touch long-press, other browsers; no independent review.
 
+## 2026-12-15 · Assistant typed-text race (lead, branch `claude/move-speed-2`)
+
+- CI failed `assistant.spec.ts:48` twice (Send to OpenAI disabled) after the module-level typed-text fix; not reproducible locally (12/12 alone, 12/12 whole file). Likely cause: a panel instance that began rendering before the model was typed committed an empty field. Typed text is now an external store read with `useSyncExternalStore`, so a stale render re-reads it at commit. Local preview build: assistant spec 9/9 (repeat 3). The test prints the field values if it fails again.
+
+## 2026-12-15 · Handle seat cache (lead, branch `claude/move-speed-2`)
+
+- New `packages/kernel/test/seat-cache.test.ts`: at three positions, the cached seat's removed volume matches a seat cut in place (6 decimals), and its display walls match vertex by vertex within 1e-4 mm.
+- Kernel with `ACCURACY=1 MEMORY=1`: 175 of 175. Vitest 582 passed. Typecheck and lint clean. Chrome jumpsuit, cookie and export 9 of 9.
+- Chrome `cookie-edit.perf.spec.ts` (total / worker, ms): height 470 / 195, 428 / 195, 454 / 174; move 1189 / 937; build 2001 / 1774.
+- Remaining move cost: the line-art piece (2,669 points) is redrafted at margins 0.05, 0.1, 0.2 and 0.4 mm when a neighbour moves (about 570 ms). The rounds are kept so that cached and fresh builds stay identical.
+
 ## 2026-12-15 · Faster moves (lead, branch `claude/move-speed`)
 
 - Typecheck and lint clean. Vitest 580 passed. `ACCURACY=1 MEMORY=1` 11 of 11. The jumpsuit stamp after the five draft-cache edits has the same digest and volume as the original code.
