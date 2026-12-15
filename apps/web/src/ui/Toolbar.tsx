@@ -1,3 +1,4 @@
+/** The bars around the workspace: the top bar and the tool rail, each with a simple and an all-tools form (W-16a). */
 import { useRef, useState } from 'react';
 import {
   ArrowDownToLine,
@@ -7,6 +8,7 @@ import {
   FilePlus,
   FolderOpen,
   Gauge,
+  CircleHelp,
   Group,
   Keyboard,
   Maximize,
@@ -36,7 +38,9 @@ import {
   SquareDashedMousePointer,
 } from 'lucide-react';
 import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../state/workspace';
+import { setUiMode, useSimple } from '../state/uiMode';
 import { useSystemDark } from './theme';
+import { STARTS, useOpenProject, useWelcome } from './Welcome';
 import type { RenderMode } from '@charm-studio/render';
 
 const RENDER_MODES: { mode: RenderMode; label: string; hint: string }[] = [
@@ -114,16 +118,124 @@ function menuItems(el: HTMLDivElement | null): void {
   el?.querySelectorAll('button:not([role])').forEach((b) => b.setAttribute('role', 'menuitem'));
 }
 
-const VIEWS: { view: WorkspaceView; label: string; hint: string; action: ActionId; icon: React.ReactNode }[] = [
-  { view: '3d', label: '3D', hint: '3D model view', action: 'view3d', icon: <Box size={15} /> },
-  { view: '2d', label: '2D', hint: '2D artwork view: edit the stamp artwork piece by piece', action: 'view2d', icon: <SquareDashedMousePointer size={15} /> },
-  { view: 'split', label: 'Split', hint: '2D artwork and 3D model side by side', action: 'viewSplit', icon: <Columns2 size={15} /> },
+const VIEWS: { view: WorkspaceView; label: string; hint: string; plain: string; action: ActionId; icon: React.ReactNode }[] = [
+  { view: '3d', label: '3D', hint: '3D model view', plain: 'See the cutter and stamp', action: 'view3d', icon: <Box size={15} /> },
+  { view: '2d', label: '2D', hint: '2D artwork view: edit the stamp artwork piece by piece', plain: 'Change the picture on the stamp', action: 'view2d', icon: <SquareDashedMousePointer size={15} /> },
+  { view: 'split', label: 'Split', hint: '2D artwork and 3D model side by side', plain: 'The picture next to the cutter and stamp', action: 'viewSplit', icon: <Columns2 size={15} /> },
 ];
 
 const AXES: Axis[] = [0, 1, 2];
 const MODES: AlignMode[] = ['min', 'center', 'max'];
 
+/** Simple or all tools. Going back to simple also ends what only all tools can end. */
+function ModeSwitch() {
+  const simple = useSimple();
+  return (
+    <button type="button" role="switch" aria-checked={!simple} className="mode-switch" data-testid="mode-switch"
+      title={simple ? 'Show every modelling tool and setting. Your design stays the same.' : 'Show only what you need for a cookie cutter. Your design stays the same.'}
+      onClick={() => {
+        if (!simple) {
+          useApp.setState({ tool: 'select', detailOpen: false });
+          if (useApp.getState().renderMode === 'photoreal') A.setRenderMode('quality');
+        }
+        setUiMode(simple ? 'full' : 'simple');
+      }}>
+      <span className="switch-track" aria-hidden="true" /> All tools
+    </button>
+  );
+}
+
+function ProjectName() {
+  const projectName = useApp((s) => s.project.name);
+  return (
+    <input
+      className="project-name"
+      aria-label="Project name"
+      title="Project name: click to change it"
+      defaultValue={projectName}
+      key={projectName}
+      onBlur={(e) => A.renameProject(e.target.value)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+      }}
+    />
+  );
+}
+
+/** 3D, 2D or both. */
+function ViewSwitch() {
+  const simple = useSimple();
+  const { tip } = useKeyLabels();
+  const view = useWorkspace((s) => s.view);
+  return (
+    <div className="view-switch" role="radiogroup" aria-label="Workspace view" data-testid="view-switch">
+      {VIEWS.map((v) => (
+        <button key={v.view} type="button" role="radio" aria-checked={view === v.view} className={view === v.view ? 'on' : ''} title={tip(simple ? v.plain : v.hint, v.action)} data-testid={`view-${v.view}`} onClick={() => setPrefs({ view: v.view })}>
+          {v.icon} <span>{simple && v.view === 'split' ? 'Both' : v.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Toolbar() {
+  return useSimple() ? <SimpleToolbar /> : <FullToolbar />;
+}
+
+/** The top bar for everyone: words on the buttons, and one main action, which changes with the design. */
+function SimpleToolbar() {
+  const { tip } = useKeyLabels();
+  const canUndo = useApp((s) => s.canUndo);
+  const canRedo = useApp((s) => s.canRedo);
+  const undoLabel = useApp((s) => s.undoLabel);
+  const redoLabel = useApp((s) => s.redoLabel);
+  const empty = useApp((s) => s.project.rootIds.length === 0);
+  const welcome = useWelcome();
+  const [input, openProject] = useOpenProject('open-input');
+  return (
+    <header className="toolbar simple" role="toolbar" aria-label="Main toolbar">
+      <div className="brand">
+        <span className="brand-mark" aria-hidden="true" />
+        <ProjectName />
+      </div>
+      <div className="tb-group">
+        <Btn title={tip('Start a new project', 'newProject')} label="New" onClick={A.newProject} testId="new-project"><FilePlus /></Btn>
+        <Btn title={tip('Open a project you saved', 'open')} label="Open" onClick={openProject} testId="open"><FolderOpen /></Btn>
+        <Btn title={tip('Save the project as a file', 'save')} label="Save" onClick={() => void A.saveProject()} testId="save"><Save /></Btn>
+        {input}
+      </div>
+      <div className="tb-group">
+        <Btn title={tip(canUndo ? `Undo: ${undoLabel ?? ''}` : 'Nothing to undo', 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
+        <Btn title={tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
+      </div>
+      <div className="tb-spacer" />
+      {/* Switching views changes nothing on the welcome screen. */}
+      {!welcome && <ViewSwitch />}
+      <div className="tb-spacer" />
+      <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
+      <ModeSwitch />
+      <button type="button" className={`btn tb-main${empty && !welcome ? ' btn-primary' : ''}`} data-testid="new-menu" aria-haspopup="menu" title="Make a cookie cutter, or add something to this project"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          showMenu(r.left, r.bottom + 4, 'Create', [
+            ...STARTS.map((s) => ({ label: s.title, testId: s.id === 'shape' ? 'open-studio' : s.id === 'name' ? 'add-text' : `create-${s.id}`, run: s.run })),
+            'separator',
+            { label: 'Add something to this project', testId: 'new-shape', run: openAddPanel },
+          ]);
+        }}>
+        <Plus aria-hidden /> Create
+      </button>
+      {!empty && (
+        <button type="button" className="btn btn-primary tb-main" title="Choose your printer and save a file for it" data-testid="export-menu" onClick={() => openPage('export')}>
+          <Download aria-hidden /> Save for printing
+        </button>
+      )}
+    </header>
+  );
+}
+
+function FullToolbar() {
   const { tip } = useKeyLabels();
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
@@ -132,10 +244,8 @@ export function Toolbar() {
   const has = useApp((s) => s.selection.length > 0);
   const renderMode = useApp((s) => s.renderMode);
   const detailOpen = useApp((s) => s.detailOpen);
-  const projectName = useApp((s) => s.project.name);
   const dirty = useApp((s) => s.dirty);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const view = useWorkspace((s) => s.view);
+  const [input, openProject] = useOpenProject('open-input');
   const leftOpen = useWorkspace((s) => s.leftOpen);
   const flowOpen = useWorkspace((s) => s.flowOpen);
   const rightOpen = useWorkspace((s) => s.rightOpen);
@@ -148,37 +258,15 @@ export function Toolbar() {
       <Btn title={flowOpen ? 'Hide the cookie cutter steps' : 'Show the cookie cutter steps (Start, Artwork, Cutter, Check, Export)'} onClick={() => setPrefs({ flowOpen: !flowOpen })} active={flowOpen} testId="toggle-flow"><ListChecks size={17} /></Btn>
       <div className="brand">
         <span className="brand-mark" aria-hidden="true" />
-        <input
-          className="project-name"
-          aria-label="Project name"
-          title="Project name"
-          defaultValue={projectName}
-          key={projectName}
-          onBlur={(e) => A.renameProject(e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          }}
-        />
+        <ProjectName />
         {dirty && <span className="dirty-dot" title="Unsaved changes (autosaved locally)" />}
       </div>
 
       <div className="tb-group">
         <Btn title={tip('New project', 'newProject')} onClick={A.newProject}><FilePlus size={17} /></Btn>
-        <Btn title={tip('Open project…', 'open')} onClick={() => fileInput.current?.click()} testId="open"><FolderOpen size={17} /></Btn>
+        <Btn title={tip('Open project…', 'open')} onClick={openProject} testId="open"><FolderOpen size={17} /></Btn>
         <Btn title={tip('Save project', 'save')} onClick={() => void A.saveProject()} testId="save"><Save size={17} /></Btn>
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".wcad,application/json"
-          hidden
-          data-testid="open-input"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void A.openProjectFile(f);
-            e.target.value = '';
-          }}
-        />
+        {input}
       </div>
 
       <div className="tb-group">
@@ -204,13 +292,7 @@ export function Toolbar() {
 
       <div className="tb-spacer" />
 
-      <div className="view-switch" role="radiogroup" aria-label="Workspace view" data-testid="view-switch">
-        {VIEWS.map((v) => (
-          <button key={v.view} type="button" role="radio" aria-checked={view === v.view} className={view === v.view ? 'on' : ''} title={tip(v.hint, v.action)} data-testid={`view-${v.view}`} onClick={() => setPrefs({ view: v.view })}>
-            {v.icon} <span>{v.label}</span>
-          </button>
-        ))}
-      </div>
+      <ViewSwitch />
 
       <div className="tb-group">
         <LayoutMenu />
@@ -251,6 +333,7 @@ export function Toolbar() {
         <Btn title="Printer, filaments and plates" onClick={() => openPage('printing')} testId="open-printing" label="Printer"><Printer size={17} /></Btn>
         <Btn title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'} onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })} testId="theme-toggle" active={dark}>{dark ? <Sun size={17} /> : <Moon size={17} />}</Btn>
         <Btn title={tip('Help and keyboard shortcuts', 'help')} onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard size={17} /></Btn>
+        <ModeSwitch />
         <Menu title="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu">
           {(close) => (
             <>
@@ -270,8 +353,9 @@ export function Toolbar() {
   );
 }
 
-/** Modelling tools: a floating rail on the left edge of the viewport. */
+/** Modelling tools, in a rail down the left side. */
 export function ToolRail() {
+  const simple = useSimple();
   const { key, tip } = useKeyLabels();
   const selection = useApp((s) => s.selection);
   const gizmoMode = useApp((s) => s.gizmoMode);
@@ -289,6 +373,19 @@ export function ToolRail() {
   });
   // The viewport shows the Move gizmo when Resize does not apply; the buttons say so too.
   const effectiveMode = gizmoMode === 'scale' && has && !resizable ? 'translate' : gizmoMode;
+  if (simple) {
+    const pick = 'Click a part first';
+    return (
+      <nav className="tool-rail simple" role="toolbar" aria-orientation="vertical" aria-label="Tools" data-testid="tool-rail">
+        <Btn title={tip('Move: drag the arrows', 'move')} label="Move" onClick={() => useApp.setState({ gizmoMode: 'translate', tool: 'select' })} active={effectiveMode === 'translate'} testId="tool-move"><Move /></Btn>
+        <Btn title={tip('Turn: drag the rings', 'rotate')} label="Turn" onClick={() => useApp.setState({ gizmoMode: 'rotate', tool: 'select' })} active={effectiveMode === 'rotate'} testId="tool-turn"><Rotate3d /></Btn>
+        <Btn title={has && !resizable ? 'Change the size of this part in the panel on the right' : tip('Resize: drag the handles', 'resize')} label="Resize" onClick={() => useApp.setState({ gizmoMode: 'scale', tool: 'select' })} active={effectiveMode === 'scale'} disabled={has && !resizable} testId="tool-resize"><Scaling /></Btn>
+        <span className="rail-sep" />
+        <Btn title={canEdit ? tip('Make a copy', 'duplicate') : pick} label="Copy" onClick={A.duplicateSelection} disabled={!canEdit} testId="tool-copy"><Copy /></Btn>
+        <Btn title={canEdit ? tip('Delete. Undo brings it back', 'delete') : pick} label="Delete" onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash /></Btn>
+      </nav>
+    );
+  }
   return (
     <nav className="tool-rail" role="toolbar" aria-orientation="vertical" aria-label="Modelling tools" data-testid="tool-rail">
       <Btn title={tip('Move', 'move')} onClick={() => useApp.setState({ gizmoMode: 'translate', tool: 'select' })} active={effectiveMode === 'translate'}><Move size={18} /></Btn>

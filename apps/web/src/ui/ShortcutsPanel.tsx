@@ -1,10 +1,12 @@
 /**
  * Help and keyboard shortcuts (W-12): every shortcut by group, searchable, with the user's own
  * keys. Opened with `?` and from the top bar. A modal dialog: Tab stays inside, Escape closes it.
+ * In simple mode it is a short guide instead (W-16a); the whole list is one click away.
  */
 import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, X } from 'lucide-react';
 import { useApp } from '../state/app';
+import { setUiMode, useSimple } from '../state/uiMode';
 import { resetAllKeys, resetKey, setKey, useKeyBindings } from '../state/keyBindings';
 import {
   actionOf, alsoUsedBy, chordLabel, chordOf, conflictOf, CONTEXT_LABELS, GESTURES, keysFor, refuseChord, SHORTCUTS,
@@ -14,7 +16,52 @@ import { dialogFocus, trapTab } from './dialogFocus';
 
 export function ShortcutsPanel() {
   const open = useApp((s) => s.helpOpen);
-  return open ? <Panel /> : null;
+  const simple = useSimple();
+  return !open ? null : simple ? <Guide /> : <Panel />;
+}
+
+const STEPS = [
+  ['Choose a cookie', 'Press Create. Pick a shape, use a picture or a photo, or write a name.'],
+  ['Make it yours', 'Click the stamp or the cutter. Its size and parts are in the panel on the right.'],
+  ['Check it', 'Press Check in the steps at the top. It lists anything that needs a fix.'],
+  ['Print it', 'Press Save for printing, then open the file in the app of your 3D printer.'],
+] as const;
+const MOUSE = [
+  ['Look around', 'Drag with the right button'],
+  ['Slide the view', 'Drag with the wheel pressed'],
+  ['Closer or further', 'Turn the wheel'],
+  ['Choose a part', 'Click it'],
+] as const;
+const HANDY: readonly [string, ActionId][] = [['Undo', 'undo'], ['Redo', 'redo'], ['Save', 'save'], ['Copy a part', 'duplicate'], ['Delete a part', 'delete'], ['Show everything', 'fitAll']];
+
+/** Help for a first-time user: the way to a printed cutter, the mouse, and a few keys. */
+function Guide() {
+  const overrides = useKeyBindings((s) => s.overrides);
+  const close = () => useApp.setState({ helpOpen: false });
+  return (
+    <div className="modal-backdrop" onClick={close}>
+      <div ref={dialogFocus} tabIndex={-1} className="modal shortcuts-panel help-guide" role="dialog" aria-modal="true" aria-labelledby="help-title" data-testid="shortcuts-panel" onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); else trapTab(e, e.currentTarget); }}>
+        <div className="modal-head">
+          <h2 id="help-title">Help</h2>
+          <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={close}><X size={18} /></button>
+        </div>
+        <h3 className="panel-title">From idea to cookie</h3>
+        <ol className="help-steps">{STEPS.map(([t, d]) => <li key={t}><strong>{t}</strong><span>{d}</span></li>)}</ol>
+        <div className="help-columns">
+          <section>
+            <h3 className="panel-title">With the mouse</h3>
+            <dl className="help-list">{MOUSE.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>
+          </section>
+          <section>
+            <h3 className="panel-title">Handy keys</h3>
+            <dl className="help-list help-keys">{HANDY.map(([t, id]) => <div key={id}><dt>{t}</dt><dd>{keysFor(overrides, id).length ? <kbd>{chordLabel(keysFor(overrides, id)[0]!)}</kbd> : 'No key'}</dd></div>)}</dl>
+          </section>
+        </div>
+        <p className="hint">Feel free to try things: Undo takes back your last steps. <button type="button" className="link-btn" data-testid="help-all" onClick={() => setUiMode('full')}>Switch to all tools to see and change every key</button></p>
+      </div>
+    </div>
+  );
 }
 
 const ALL: readonly (ShortcutAction & { id: ActionId })[] = SHORTCUTS;

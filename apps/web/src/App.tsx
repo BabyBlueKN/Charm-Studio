@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
+import { useSimple } from './state/uiMode';
+import { useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
 import { SceneTree } from './ui/SceneTree';
@@ -30,11 +32,17 @@ export function App() {
   useTheme();
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const page = usePage() !== null;
-  const leftOpen = useWorkspace((s) => s.leftOpen);
-  const flowOpen = useWorkspace((s) => s.flowOpen);
-  const rightOpen = useWorkspace((s) => s.rightOpen);
+  const simple = useSimple();
+  // Simple mode has no buttons to bring a hidden panel back, so all of them show there.
+  const leftOpen = useWorkspace((s) => s.leftOpen) || simple;
+  const flowOpen = useWorkspace((s) => s.flowOpen) || simple;
+  const rightOpen = useWorkspace((s) => s.rightOpen) || simple;
+  const welcome = useWelcome();
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
+
+  // The rail is wider when its buttons have words under them.
+  const railWidth = simple ? 68 : 44;
 
   useEffect(() => {
     let cancelled = false;
@@ -70,6 +78,8 @@ export function App() {
         }
       } catch (e) {
         toast(`Local storage unavailable: ${e instanceof Error ? e.message : String(e)}. Autosave is disabled.`, 'warning', 8000);
+      } finally {
+        if (!cancelled) welcomeReady();
       }
     })();
     const onHide = () => storage.endSession(docStore.project);
@@ -92,22 +102,22 @@ export function App() {
 
   return (
     <div
-      className={`app${leftOpen ? '' : ' left-closed'}${rightOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
-      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px` } as React.CSSProperties}
+      className={`app${simple ? ' simple' : ''}${leftOpen ? '' : ' left-closed'}${rightOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
+      style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `${railWidth}px` } as React.CSSProperties}
     >
       <Toolbar />
       {flowOpen && <FlowBar />}
-      <div className="behind-page" inert={page}>
+      <div className="behind-page" inert={page || (welcome && simple)}>
       <ToolRail />
       {leftOpen && (
         <aside className="sidebar sidebar-left">
           <SceneTree />
           <Library />
-          <Divider className="edge-right" label="Resize the left panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - 44 })} />
+          <Divider className="edge-right" label="Resize the left panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth })} />
         </aside>
       )}
       <main className="center">
-        <Workspace />
+        <Workspace>{welcome && !simple && <Welcome />}</Workspace>
       </main>
       {rightOpen && (
         <aside className="sidebar sidebar-right">
@@ -116,6 +126,7 @@ export function App() {
         </aside>
       )}
       </div>
+      {welcome && simple && <Welcome />}
       <StatusBar />
       <Toasts />
       <ContextMenu />
