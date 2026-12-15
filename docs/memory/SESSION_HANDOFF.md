@@ -33,8 +33,8 @@
 
 ## In flight (updated 2026-12-15)
 
-- Redraw with ChatGPT on main (PR 54 panel, PR 56 check loop, branch `claude/redraw-gaps`: the import's gap measurement as a hard problem). Pairing kept (PR 49). Next for the redraw: several cookies from one request.
-- Intermittent CI failure `e2e/advanced.spec.ts:83` (rectangle corner drag): after the drag the status read 4 degrees of freedom (the corner's fixed constraint lost), on PR 56's first run; passed on re-run. Not reproduced locally (27 runs, also at 6x CPU slowdown). Code paths traced keep the constraint; cause open.
+- Redraw with ChatGPT on main: PR 54 panel, PR 56 check loop, PR 57 gap measurement, PR 59 several cookies per request, PR 61 near-joins as notes (re-measured: pram 0, sleigh 0, plaque 3 real ring gaps). Pairing kept (PR 49). The redesign session owns RedrawPhoto.tsx for its S5 restyle.
+- Flaky `e2e/advanced.spec.ts` rectangle-corner test (two symptoms: 4 DOF left; dialog open after Save). Fixed in PR 64: drag read from a ref, Save disabled and status "Moving a point…" until the last solve commits. 15/15 locally; watch CI for recurrence.
 
 - PR #29 (workspace W-05, includes the whole pieces-editor branch) merged; PR #30 closed as included.
 - Branch `claude/edit-speed`: per-piece draft cache, incremental draft repair, cutter keyed on the backing outline, faster mesh edges. Same geometry bit for bit; Chrome height edit 0.7 s, move 1.3-1.6 s.
