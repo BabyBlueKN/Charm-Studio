@@ -316,7 +316,7 @@ test('an edited design survives a reload exactly and stays editable', async ({ p
   await setField(page, 'piece-x', '6.37');
   await page.mouse.click(...toPx(v, -12, 15.5));
   await page.getByTestId('artwork-solid').click();
-  const design = () => page.evaluate((id) => JSON.stringify((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes[id]!.artwork.design), stampId);
+  const design = () => page.evaluate((id) => JSON.stringify((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes[id]?.artwork.design), stampId);
   await expect.poll(async () => (await snap(page, stampId)).pieces[0]!.holes).toBe(0);
   const before = await snap(page, stampId);
   const json = await design();
@@ -708,6 +708,10 @@ test('drops: a shape lands where it is dropped in 2D, and on the artwork base in
   expect(Math.max(two.pieces[4]!.w, two.pieces[4]!.h)).toBeCloseTo(ADDED_SHAPE_MM, 6);
   expect(two.pieces[4]!.heightMm).toBe(3);
 
+  // The drag starts on a palette shape, so the 3D view can show its ghost.
+  await openAdd(page);
+  await page.getByTestId('art-shape-heart').dispatchEvent('dragstart', { dataTransfer: await page.evaluateHandle(() => new DataTransfer()) });
+
   // 3D: find a screen point on top of raised artwork and one on the bare working face.
   const hits = await page.evaluate(async (id) => {
     const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
@@ -737,11 +741,35 @@ test('drops: a shape lands where it is dropped in 2D, and on the artwork base in
 
   // Drop on top of raised artwork: the new piece sits on the base, at the base height.
   const onTop = top[Math.floor(top.length / 2)]!;
+  // While dragging over it (W-06): the stamp's face lights up and a ghost sits on the base under the
+  // pointer, not on the raised artwork; away from any stamp there is no preview and the label says so.
+  const over = async (x: number, y: number) => page.dispatchEvent('[data-testid="viewport"]', 'dragover', {
+    dataTransfer: await page.evaluateHandle((mime) => { const d = new DataTransfer(); d.setData(mime, 'heart'); return d; }, ART_SHAPE), clientX: x, clientY: y, bubbles: true,
+  });
+  const preview = () => page.evaluate(() => (window as unknown as { __charmStudio: { viewport: { dropPreviewDrawn: () => { at: number[]; face: number; ghost: number } | null } } }).__charmStudio.viewport.dropPreviewDrawn());
+  await over(onTop.h.x, onTop.h.y);
+  await expect(page.getByTestId('drop-hint')).toHaveText(/Heart → Probe.*artwork base/);
+  const shown = (await preview())!;
+  expect(shown.face).toBeGreaterThan(50);
+  expect(shown.ghost).toBeGreaterThan(10);
+  const at = local(shown.at);
+  expect(at.z).toBeCloseTo(two.backingMm, 4);
+  const vb = (await page.getByTestId('viewport').boundingBox())!;
+  await over(vb.x + vb.width - 4, vb.y + vb.height - 4);
+  await expect(page.getByTestId('drop-hint')).toHaveText('Drop on a stamp');
+  expect(await preview()).toBeNull();
+  await over(onTop.h.x, onTop.h.y);
+  await expect.poll(preview).not.toBeNull();
   await drop(page, 'viewport', 'heart', onTop.h.x, onTop.h.y);
+  await expect(page.getByTestId('drop-hint')).toHaveCount(0);
+  expect(await preview()).toBeNull();
   const three = await snap(page, stampId);
   expect(three.pieces).toHaveLength(6);
   expect(three.pieces[5]!.cx).toBeCloseTo(onTop.l.x, 4);
   expect(three.pieces[5]!.cy).toBeCloseTo(onTop.l.y, 4);
+  // The piece landed exactly where the ghost was drawn.
+  expect(three.pieces[5]!.cx).toBeCloseTo(at.x, 4);
+  expect(three.pieces[5]!.cy).toBeCloseTo(at.y, 4);
   expect(three.pieces[5]!.heightMm).toBe(3);
   expect(three.error).toBeUndefined();
   // Not stacked on the artwork it was dropped on: the stamp is still backing + 3 mm tall.
@@ -958,4 +986,76 @@ test('shell: views, panels and theme are remembered', async ({ page }) => {
   await openAdd(page);
   await page.getByTestId('add-box').click();
   await expect(page.getByTestId('selection-size')).toContainText('mm');
+});
+
+test('placement modes: the preview and the drop agree for auto, free with an offset, and the selected stamp behind another object', async ({ page }) => {
+  type V = { pickPlate: (e: { clientX: number; clientY: number }) => number[] | null; dropPreviewDrawn: () => { at: number[]; face: number; ghost: number } | null };
+  const stampId = await addSet(page);
+  await openAdd(page);
+  const PRIM = 'application/x-charm-studio-primitive';
+  const fire = async (type: string, mime: string, value: string, x: number, y: number, altKey = false) => page.dispatchEvent('[data-testid="viewport"]', type, {
+    dataTransfer: await page.evaluateHandle(([m, v]) => { const d = new DataTransfer(); d.setData(m!, v!); return d; }, [mime, value]), clientX: x, clientY: y, altKey, bubbles: true,
+  });
+  const grab = async (id: string) => page.getByTestId(id).dispatchEvent('dragstart', { dataTransfer: await page.evaluateHandle(() => new DataTransfer()) });
+  const preview = () => page.evaluate(() => (window as unknown as { __charmStudio: { viewport: V } }).__charmStudio.viewport.dropPreviewDrawn());
+  const last = () => page.evaluate(() => {
+    const p = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; transform: { position: number[] } }> } } } }).__charmStudio.docStore.project;
+    const n = p.nodes[p.rootIds[p.rootIds.length - 1]!]!;
+    return { count: p.rootIds.length, kind: n.kind, position: n.transform.position };
+  });
+  // A screen point over empty plate, and the exact plate point under it.
+  const empty = await page.evaluate(() => {
+    const vp = (window as unknown as { __charmStudio: { viewport: V & { pick: (e: object, h: boolean) => unknown } } }).__charmStudio.viewport;
+    const el = document.querySelector('[data-testid="viewport"]')!.getBoundingClientRect();
+    for (let y = el.bottom - 150; y > el.top + 120; y -= 7) for (let x = el.left + 60; x < el.right - 60; x += 11) {
+      const e = { clientX: x, clientY: y };
+      if (document.elementFromPoint(x, y)?.tagName !== 'CANVAS' || vp.pick(e, true)) continue;
+      const at = vp.pickPlate(e);
+      if (at && Math.abs(at[0]!) < 100 && Math.abs(at[1]!) < 100) return { x, y, at };
+    }
+    return null;
+  });
+  expect(empty).not.toBeNull();
+  const before = (await last()).count;
+
+  // Free, 2.5 mm off: the exact point under the pointer, not the grid.
+  await page.getByTestId('place-mode').selectOption('free');
+  await page.getByTestId('place-offset').fill('2.5');
+  await grab('add-box');
+  await fire('dragover', PRIM, 'box', empty!.x, empty!.y);
+  await expect(page.getByTestId('drop-hint')).toHaveText(/Box → free, 2\.5 mm off/);
+  const shown = (await preview())!;
+  await fire('drop', PRIM, 'box', empty!.x, empty!.y);
+  await expect.poll(async () => (await last()).count).toBe(before + 1);
+  const free = await last();
+  expect(free.position[2]).toBeCloseTo(2.5, 4);
+  expect(shown.at[0]).toBeCloseTo(empty!.at[0]!, 3);
+  expect(shown.at[1]).toBeCloseTo(empty!.at[1]!, 3);
+  expect(shown.at[2]).toBeCloseTo(2.5, 3);
+
+  // Selected, with the cutter selected: artwork has no stamp to go to, and nothing is added.
+  await page.getByTestId('place-mode').selectOption('selected');
+  await page.evaluate(() => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    const nodes = cs.docStore.project.nodes as unknown as Record<string, { id: string; kind: string }>;
+    cs.actions.setSelection([Object.values(nodes).find((n) => n.kind === 'cutter')!.id]);
+  });
+  await openAdd(page);
+  await grab('art-shape-heart');
+  await fire('dragover', ART_SHAPE, 'heart', empty!.x, empty!.y);
+  await expect(page.getByTestId('drop-hint')).toHaveText(/Select a stamp first/);
+  expect(await preview()).toBeNull();
+
+  // Selected, with the stamp selected: artwork lands on it through the pointer.
+  await page.evaluate((id) => (window as unknown as { __charmStudio: Hook }).__charmStudio.actions.setSelection([id]), stampId);
+  await page.evaluate(() => (window as unknown as { __charmStudio: Hook }).__charmStudio.actions.fitSelection());
+  await page.waitForTimeout(600);
+  const vb = (await page.getByTestId('viewport').boundingBox())!;
+  const [cx, cy] = [vb.x + vb.width / 2, vb.y + vb.height / 2];
+  await fire('dragover', ART_SHAPE, 'heart', cx, cy);
+  await expect(page.getByTestId('drop-hint')).toHaveText(/Heart → Probe stamp, artwork base/);
+  const pieces = (await snap(page, stampId)).pieces.length;
+  await fire('drop', ART_SHAPE, 'heart', cx, cy);
+  await expect.poll(async () => (await snap(page, stampId)).pieces.length).toBeGreaterThan(pieces);
+  expect((await snap(page, stampId)).error).toBeUndefined();
 });

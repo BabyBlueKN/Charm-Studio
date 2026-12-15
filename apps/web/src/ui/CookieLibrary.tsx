@@ -8,7 +8,8 @@ import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { contourDefaults } from '@charm-studio/defaults';
 import { toast } from '../state/app';
-import { ART_LIBRARY_MIME, findShapes, libraryFile, libraryGroups, libraryUrl, type LibraryShape } from '../state/cookieLibrary';
+import { artDrag, setArtDrag } from '../state/artDrag';
+import { ART_LIBRARY_MIME, findShapes, libraryFile, libraryGroups, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { openImport } from '../state/pages';
 
 /** Open the import preview with a library shape, ready to become a cookie set. */
@@ -47,11 +48,15 @@ export function CookieLibrary({ onPicked }: { onPicked?: () => void } = {}) {
           {shapes.map((s) => (
             <button key={s.id} type="button" className="library-item library-shape" draggable data-testid={`library-${s.id}`}
               title={`${s.name}: click for a new cookie set, or drag onto a stamp to add it there`} aria-label={`${s.name} cookie`}
+              onPointerEnter={() => void loadLoops(s.id)}
               onDragStart={(e) => {
                 e.dataTransfer.setData(ART_LIBRARY_MIME, s.id);
                 e.dataTransfer.effectAllowed = 'copy';
+                const drag = { label: s.name, outlines: loadedLoops(s.id) ?? [] };
+                setArtDrag(drag);
+                if (!drag.outlines.length) void loadLoops(s.id).then((outlines) => { if (artDrag() === drag) setArtDrag({ ...drag, outlines }); });
               }}
-              onDragEnd={onPicked}
+              onDragEnd={() => { setArtDrag(null); onPicked?.(); }}
               onClick={() => { void newSetFromLibrary(s); onPicked?.(); }}>
               <img src={libraryUrl(s.id)} alt="" loading="lazy" draggable={false} />
               <span>{s.name}</span>

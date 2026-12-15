@@ -11,6 +11,7 @@ import { toast, useApp } from '../state/app';
 import { addArtwork, artworkCentre, type ArtworkPayload } from '../state/artwork';
 import { activeStamp } from '../state/workspace';
 import { ART_SHAPE_MIME, ART_TEXT_MIME } from './ArtworkView';
+import { setArtDrag, shapeDrag } from '../state/artDrag';
 
 function ShapeIcon({ id }: { id: CookieShape }) {
   const path = useMemo(() => {
@@ -44,9 +45,10 @@ export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
             data-testid={`art-shape-${s.id}`}
             onDragStart={(e) => {
               e.dataTransfer.setData(ART_SHAPE_MIME, s.id);
+              setArtDrag(shapeDrag(s.id, s.label));
               e.dataTransfer.effectAllowed = 'copy';
             }}
-            onDragEnd={onAdded}
+            onDragEnd={() => { setArtDrag(null); onAdded?.(); }}
             onClick={() => add({ kind: 'shape', shape: s.id })}
           >
             <ShapeIcon id={s.id} />
@@ -61,7 +63,9 @@ export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
           onDragStart={(e) => {
             e.dataTransfer.setData(ART_TEXT_MIME, text.trim());
             e.dataTransfer.effectAllowed = 'copy';
+            setArtDrag({ label: `"${text.trim()}"`, outlines: [] });
           }}
+          onDragEnd={() => setArtDrag(null)}
           onClick={() => add({ kind: 'text', text })}>
           <Type size={15} />
         </button>
