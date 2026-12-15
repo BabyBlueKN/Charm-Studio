@@ -19,6 +19,12 @@ export function printerShape(modelId: string | undefined): PrinterShape {
   return { shape: 'box', dual: modelId === 'N6' || modelId === 'O1D' };
 }
 
+/** The space of a printer, from the catalog: width, depth, and the height every nozzle can reach (mm). */
+export function plateSize(m: PrinterModel): { width: number; depth: number; height: number } {
+  const span = (i: 0 | 1) => Math.max(...m.bed.area.map((p) => p[i])) - Math.min(...m.bed.area.map((p) => p[i]));
+  return { width: span(0), depth: span(1), height: Math.min(...m.extruders.map((e) => e.printableHeightMm)) };
+}
+
 /** A printer with the nozzle size in use when it takes that size, else 0.4 mm, else its first size. */
 export function setupForModel(m: PrinterModel, nozzleMm: number | undefined): PrinterSetup {
   const sizes = m.nozzleDiametersMm;

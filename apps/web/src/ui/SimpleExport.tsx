@@ -178,8 +178,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                   <button type="button" className="btn" disabled={!ready} onClick={() => void A.exportStep(false)} data-testid="simple-step">Save STEP</button>
                 </div>
                 <div className="more-row">
-                  <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In all tools. You can switch back to simple at any time.</span></span>
-                  <button type="button" className="btn" onClick={allTools} data-testid="export-all-tools">Show all tools</button>
+                  <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the 3D Editor tab. Your design stays the same.</span></span>
+                  <button type="button" className="btn" onClick={allTools} data-testid="export-all-tools">Open 3D Editor</button>
                 </div>
               </details>
             )}
@@ -202,7 +202,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               {chosen.length > 0 && (
                 <p className="hint" data-testid="export-hidden-values">
                   {shapesOnly ? `Not in this file: your ${list(chosen)}.` : `Also in this file: ${list(chosen)}.`}{' '}
-                  <button type="button" className="link-btn" onClick={allTools}>See all tools</button>
+                  <button type="button" className="link-btn" onClick={allTools}>Open 3D Editor</button>
                 </p>
               )}
             </section>

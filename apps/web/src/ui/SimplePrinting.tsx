@@ -1,6 +1,6 @@
 /**
  * "Which printer do you have?" (W-16d): the printing page in simple mode. A choice applies at once
- * and can be undone. Filaments, plates and print quality keep their values and stay in all tools.
+ * and can be undone. Filaments, plates and print quality keep their values and stay in the 3D Editor tab.
  */
 import { useMemo, useState } from 'react';
 import { ArrowRight, Printer, X } from 'lucide-react';
@@ -12,14 +12,14 @@ import { setUiMode } from '../state/uiMode';
 import { requiresGeometryOnly, arrangeAll, checkProject, setPrinter, usePrinting } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
 import { PrinterPicture } from './PrinterPicture';
-import { COMMON_PRINTERS, printerShape, setupForModel } from './printerChoice';
+import { COMMON_PRINTERS, plateSize, printerShape, setupForModel } from './printerChoice';
 import { Problem } from './Problem';
 
 const shortName = (name: string) => name.replace('Bambu Lab ', '');
 
 function bedSize(m: PrinterModel): string {
-  const span = (i: 0 | 1) => Math.max(...m.bed.area.map((p) => p[i])) - Math.min(...m.bed.area.map((p) => p[i]));
-  return `Prints up to ${span(0) / 10} × ${span(1) / 10} cm`;
+  const { width, depth } = plateSize(m);
+  return `Prints up to ${width / 10} × ${depth / 10} cm`;
 }
 
 function Choices({ cat }: { cat: BambuCatalog }) {
@@ -108,8 +108,8 @@ function Choices({ cat }: { cat: BambuCatalog }) {
           </label>
         )}
         <div className="more-row">
-          <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In all tools. You can switch back to simple at any time.</span></span>
-          <button type="button" className="btn" onClick={() => setUiMode('full')} data-testid="printing-all-tools">Show all tools</button>
+          <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the 3D Editor tab. Your design stays the same.</span></span>
+          <button type="button" className="btn" onClick={() => setUiMode('full')} data-testid="printing-all-tools">Open 3D Editor</button>
         </div>
       </details>
     </>
