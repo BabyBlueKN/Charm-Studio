@@ -26,3 +26,4 @@
   - search by tag and group, and an empty result;
   - clicking the pumpkin opens the import preview, and adding it builds stamp, cutter and handle with no kernel errors;
   - dragging the bunny onto the stamp in the 2D view adds pieces, and the stamp still builds.
+- Full run on the branch: typecheck and lint clean; Vitest 636 passed, 5 skipped; Chrome 82 passed (9.5 min). Shipped so far: 2 of the 95 catalogued shapes (bunny, pumpkin); the rest are drawn after the image model's weekly limit resets.
