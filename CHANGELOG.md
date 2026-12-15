@@ -7,6 +7,7 @@
 - The cutter is keyed on the stamp's backing outline instead of its artwork, so a height or interior edit keeps the cutter.
 - The display mesh's feature-edge pass uses numeric vertex ids instead of string keys.
 - Clamp distance queries gather each flare point's neighbouring segments once and skip `Math.hypot` except for the nearest (same answer bit for bit).
+- Picture import shows the plain trace about 0.9 s after the file is chosen (marked as updating), then the thickened, exactly sized result (jumpsuit: 11.9 s, unchanged).
 - Measured on the jumpsuit (lead machine). Node: a fresh stamp build 0.8 s (was 2.1 s); a piece-height edit evaluates in 0.5-0.65 s (was 3.5 s). Chrome, edit to rebuilt set: piece height 0.66-0.73 s, move 1.3-1.6 s (were 5-6.7 s). New benchmark `e2e/cookie-edit.perf.spec.ts` (`PERF=1`).
 
 ## 2026-12-14 — Workspace W-05: one piece editor; text and picture drops; jumpsuit in the 2D view

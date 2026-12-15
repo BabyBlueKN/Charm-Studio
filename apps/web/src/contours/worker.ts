@@ -31,6 +31,8 @@ export interface WidthOptions {
   extraOutlineMm: number;
   stepMm: number;
   nozzleMm?: number;
+  /** Trace only: no thickening and no width analysis (a quick preview while the full result is made). */
+  traceOnly?: boolean;
 }
 
 export interface ProcessResult {
@@ -106,7 +108,7 @@ const api = {
     let alternatives: Alternative[] = [];
     const issues: Issue[] = [...artwork.issues];
     let analysis: ReturnType<typeof analyzeWidths> | null = null;
-    if (detail.length && (w.autoThicken || w.extraOutlineMm > 0)) {
+    if (!w.traceOnly && detail.length && (w.autoThicken || w.extraOutlineMm > 0)) {
       const r = thicken(detail, {
         minFeatureWidthMm: w.autoThicken ? w.minFeatureWidthMm : 0,
         minGapMm: w.minGapMm,
@@ -122,7 +124,7 @@ const api = {
       if (w.autoThicken && !w.nozzleMm) analysis = r.analysis;
     }
     const t2 = performance.now();
-    const a = analysis ?? (detail.length ? analyzeWidths(detail, { minFeatureWidthMm: w.minFeatureWidthMm, minGapMm: w.minGapMm, ...(w.nozzleMm ? { nozzleMm: w.nozzleMm } : {}) }) : null);
+    const a = analysis ?? (!w.traceOnly && detail.length ? analyzeWidths(detail, { minFeatureWidthMm: w.minFeatureWidthMm, minGapMm: w.minGapMm, ...(w.nozzleMm ? { nozzleMm: w.nozzleMm } : {}) }) : null);
     const t3 = performance.now();
     if (a) {
       // When thickening ran, its own conflict message already covers the remaining thin parts.

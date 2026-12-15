@@ -334,14 +334,25 @@ function ImportArtworkBody() {
     setBusy(true);
     let latest: ProcessResult | null = null;
     const timer = setTimeout(() => {
-      const trace = (longestMm: number) => source.client.process({ ...toOptions({ ...s, longestMm }), edits }, {
+      const trace = (longestMm: number, traceOnly = false) => source.client.process({ ...toOptions({ ...s, longestMm }), edits }, {
         minFeatureWidthMm: s.minFeatureWidthMm,
         minGapMm: s.minGapMm,
         autoThicken: s.autoThicken,
         extraOutlineMm: s.extraOutlineMm,
         stepMm: contourDefaults.thickenStepMm,
+        traceOnly,
       });
       const process = async () => {
+        // Thickening a detailed picture takes seconds (twice when the size is solved): show the
+        // plain trace first, marked as updating, so the outline appears within about a second.
+        if (s.autoThicken || s.extraOutlineMm > 0) {
+          const quick = await trace(s.longestMm, true);
+          if (!active) return null;
+          if (quick) {
+            setResult(quick);
+            setSize(null);
+          }
+        }
         if (s.create === 'outline') return { result: await trace(s.longestMm), size: null };
         const settings = defaultStampSettings(s.create, s.withHandle ? twistLock.revision : undefined);
         const trial = async (mm: number) => {
