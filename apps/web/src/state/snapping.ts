@@ -226,37 +226,39 @@ function marginStop(outline: SnapScene['outline'], axis: Axis, dir: 1 | -1, from
   return best === Infinity ? null : best * dir;
 }
 
-/** Shortest distance from a solid box to the outline's line (0 when they cross). */
-export function outlineClearance(b: Box, outline: SnapScene['outline']): number {
-  let best = Infinity;
-  const corners: XY[] = [b.min, [b.max[0], b.min[1]], b.max, [b.min[0], b.max[1]]];
-  for (const ring of outline) {
-    for (let i = 0; i < ring.length; i++) {
-      const p = ring[i]!, q = ring[(i + 1) % ring.length]!;
-      const ux = q[0] - p[0], uy = q[1] - p[1];
-      // Clip the edge to the box: anything left means they cross.
-      let t0 = 0, t1 = 1;
-      for (const a of [0, 1] as const) {
-        const d = q[a] - p[a];
-        if (d === 0) {
-          if (p[a] < b.min[a] || p[a] > b.max[a]) t1 = -1;
-          continue;
-        }
-        const s = (b.min[a] - p[a]) / d, e = (b.max[a] - p[a]) / d;
-        t0 = Math.max(t0, Math.min(s, e));
-        t1 = Math.min(t1, Math.max(s, e));
-      }
-      if (t0 <= t1) return 0;
-      best = Math.min(best, Math.hypot(Math.max(b.min[0] - p[0], 0, p[0] - b.max[0]), Math.max(b.min[1] - p[1], 0, p[1] - b.max[1])));
-      const len2 = ux * ux + uy * uy;
-      for (const c of corners) {
-        const t = len2 > 0 ? Math.min(1, Math.max(0, ((c[0] - p[0]) * ux + (c[1] - p[1]) * uy) / len2)) : 0;
-        best = Math.min(best, Math.hypot(c[0] - p[0] - t * ux, c[1] - p[1] - t * uy));
+/** Shortest distance from a solid box to the straight edge p–q (0 when they touch or cross). */
+function edgeDistance(b: Box, p: XY, q: XY): number {
+  // Clip the edge to the box: anything left means they cross.
+  let t0 = 0, t1 = 1;
+  for (const a of [0, 1] as const) {
+    const d = q[a] - p[a];
+    if (d === 0) {
+      if (p[a] < b.min[a] || p[a] > b.max[a]) t1 = -1;
+      continue;
+    }
+    const s = (b.min[a] - p[a]) / d, e = (b.max[a] - p[a]) / d;
+    t0 = Math.max(t0, Math.min(s, e));
+    t1 = Math.min(t1, Math.max(s, e));
+  }
+  if (t0 <= t1) return 0;
+  const toBox = (c: XY) => Math.hypot(Math.max(b.min[0] - c[0], 0, c[0] - b.max[0]), Math.max(b.min[1] - c[1], 0, c[1] - b.max[1]));
+  let best = Math.min(toBox(p), toBox(q));
+  const ux = q[0] - p[0], uy = q[1] - p[1], len2 = ux * ux + uy * uy;
+  if (len2 > 0) {
+    for (const x of [b.min[0], b.max[0]]) {
+      for (const y of [b.min[1], b.max[1]]) {
+        const t = Math.min(1, Math.max(0, ((x - p[0]) * ux + (y - p[1]) * uy) / len2));
+        best = Math.min(best, Math.hypot(x - p[0] - t * ux, y - p[1] - t * uy));
       }
     }
   }
   return best;
 }
+
+const outlineEdges = (outline: SnapScene['outline']): (readonly [XY, XY])[] => outline.flatMap((ring) => ring.map((p, i) => [p, ring[(i + 1) % ring.length]!] as const));
+
+/** Shortest distance from a solid box to the outline's line (0 when they cross). */
+export const outlineClearance = (b: Box, outline: SnapScene['outline']): number => outlineEdges(outline).reduce((m, [p, q]) => Math.min(m, edgeDistance(b, p, q)), Infinity);
 
 // ---- moving
 
@@ -437,11 +439,17 @@ export function snapScale(box: Box, anchor: XY, k: number, scene: SnapScene, o: 
     // A box growing from a fixed corner only gets closer to the outline: find where the distance
     // passes the margin.
     let lo = Math.max(EPS, k - tol / reach), hi = k + tol / reach;
-    const clear = (s: number) => outlineClearance(sized(s), scene.outline) - o.insetMm;
-    if (clear(lo) > 0 && clear(hi) <= 0) {
+    // Only edges within the margin of the largest size considered can stop the box before it.
+    const big = sized(hi);
+    const close = outlineEdges(scene.outline).filter(([p, q]) => edgeDistance(big, p, q) <= o.insetMm);
+    const clear = (s: number) => {
+      const at = sized(s);
+      return close.every(([p, q]) => edgeDistance(at, p, q) > o.insetMm);
+    };
+    if (close.length && clear(lo)) {
       for (let i = 0; i < 60; i++) {
         const m = (lo + hi) / 2;
-        if (clear(m) > 0) lo = m;
+        if (clear(m)) lo = m;
         else hi = m;
       }
       offer(lo, true);
