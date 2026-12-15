@@ -298,3 +298,4 @@ select { background: var(--field); border: 1px solid var(--border-strong); borde
 .studio-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .flow-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .behind-page { display: contents; }
+.app.flow-closed { --flow-h: 0px; }

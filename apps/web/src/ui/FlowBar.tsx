@@ -9,9 +9,8 @@ import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { cookieFlow, type FlowIssue, type FlowState, type FlowStepId } from '../state/flow';
 import { showStamp } from '../state/artwork';
-import { closePages, openPage, openedPage } from '../state/pages';
+import { closePages, openPage, usePage } from '../state/pages';
 import { setPrefs, useWorkspace } from '../state/workspace';
-import { usePrinting } from '../printing/printing';
 
 function Mark({ state, n }: { state: FlowState; n: number }) {
   if (state === 'done') return <Check size={12} strokeWidth={3} aria-hidden="true" />;
@@ -30,8 +29,9 @@ export function FlowBar() {
   const results = useApp((s) => s.results);
   const current = useApp((s) => s.resultsProject === s.project);
   // An open page is a step too: making something new is Start, editing an existing text is Artwork.
-  const page = useApp((s): FlowStepId | null => (!openedPage(s) ? null : s.textEditor?.id ? 'artwork' : 'start'));
-  const exporting = usePrinting((s) => s.exportOpen);
+  const opened = usePage();
+  const editingText = useApp((s) => !!s.textEditor?.id);
+  const page: FlowStepId | null = !opened ? null : opened === 'export' || opened === 'printing' ? 'export' : editingText ? 'artwork' : 'start';
   const view = useWorkspace((s) => s.view);
   const [checking, setChecking] = useState(false);
   const host = useRef<HTMLElement>(null);
@@ -56,7 +56,7 @@ export function FlowBar() {
 
   const { stamp, cutterId, handleIds } = flow;
   const onParts = selection.some((id) => id === cutterId || handleIds.includes(id));
-  const at: FlowStepId | null = page ?? (exporting ? 'export' : checking ? 'check' : !stamp ? null : onParts ? 'cutter' : view !== '3d' || selection.includes(stamp.id) ? 'artwork' : null);
+  const at: FlowStepId | null = page ?? (checking ? 'check' : !stamp ? null : onParts ? 'cutter' : view !== '3d' || selection.includes(stamp.id) ? 'artwork' : null);
 
   const go = (id: FlowStepId) => {
     if (id !== 'check') setChecking(false);
@@ -65,8 +65,7 @@ export function FlowBar() {
       return;
     }
     if (id === 'export') {
-      closePages();
-      usePrinting.setState({ exportOpen: true });
+      openPage('export');
       return;
     }
     if (!stamp) return;
@@ -85,9 +84,18 @@ export function FlowBar() {
       setChecking((c) => !c);
     }
   };
+  // An issue leads to the part and to the view where it is put right: artwork problems to the 2D
+  // editor, everything else to the part framed in 3D.
   const show = (i: FlowIssue) => {
     setChecking(false);
-    A.setSelection([i.nodeId]);
+    if (stamp && i.nodeId === stamp.id) {
+      if (view === '3d') setPrefs({ view: 'split' });
+      showStamp(stamp.id);
+    } else {
+      if (view === '2d') setPrefs({ view: 'split' });
+      A.setSelection([i.nodeId]);
+      A.fitSelection();
+    }
   };
 
   return (
@@ -129,7 +137,7 @@ export function FlowBar() {
             <ul>
               {flow.issues.map((i, k) => (
                 <li key={k}>
-                  <button type="button" className={`flow-issue is-${i.severity}`} onClick={() => show(i)} title="Select this part">
+                  <button type="button" className={`flow-issue is-${i.severity}`} onClick={() => show(i)} title={stamp && i.nodeId === stamp.id ? 'Open the artwork of this stamp' : 'Select and show this part'}>
                     {i.severity === 'error' ? <CircleAlert size={14} aria-hidden="true" /> : <AlertTriangle size={14} aria-hidden="true" />}
                     <strong>{i.name}</strong>
                     <span>{i.message}</span>
