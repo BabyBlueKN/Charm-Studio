@@ -100,8 +100,8 @@ export function App() {
       <ToolRail />
       {leftOpen && (
         <aside className="sidebar sidebar-left">
-          <Library />
           <SceneTree />
+          <Library />
           <Divider className="edge-right" label="Resize the left panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - 44 })} />
         </aside>
       )}

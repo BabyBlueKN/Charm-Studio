@@ -1,5 +1,6 @@
 /** Detail level: preset levels, per-overlay switches, exact dimension labels, hold V, persistence. */
 import { expect, test, type Page } from '@playwright/test';
+const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
 
@@ -33,6 +34,7 @@ const flags = (page: Page) => page.evaluate(() => (window as unknown as W).__cha
 const gizmoAttached = (page: Page) => page.evaluate(() => !!(window as unknown as W).__charmStudio.viewport.gizmo.object);
 
 test('levels and switches control the overlays, and dimensions show the exact selection size', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await idle(page);
   await expect(page.getByTestId('selection-size')).toHaveText('Selection: 20 × 20 × 20 mm');
@@ -74,6 +76,7 @@ test('levels and switches control the overlays, and dimensions show the exact se
 });
 
 test('dimensions follow parameter edits and selection, and hide in the photorealistic image', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await idle(page);
   await page.getByTestId('detail-level').click();
@@ -98,6 +101,7 @@ test('dimensions follow parameter edits and selection, and hide in the photoreal
 });
 
 test('holding V shows everything for a moment', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await idle(page);
   await expect(page.getByTestId('axis-label-x')).toBeHidden();
