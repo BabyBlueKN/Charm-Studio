@@ -1,5 +1,10 @@
 # Test results
 
+## 2026-12-15 · Assistant lettering (lead, branch `claude/assistant-text`)
+
+- Unit: `add_text` parse limits, text maker called once at the asked cap height, letters added unscaled and centred, one group, raised height; refused without a text maker. Vitest passes; lint clean; MCP adapter test passes.
+- Chrome preview `assistant.spec.ts` 4/4: canned answer adds "MIA" at 6 mm capitals through the real text worker; measured 7.6 mm overall (script swashes and 0.5 mm stroke thickening beyond the cap height), centred to 1e-6 mm; undo removes it. A first placement overlapping the cow face at another height was refused with "overlap near (8.0, -19.6) mm".
+
 ## 2026-12-15 · First live model run through the MCP path (lead)
 
 - Real flow, no canned answer: preview server with the MCP bridge, Chrome, jumpsuit imported and made editable, design shared for 45 s, `charm-mcp.mjs` `inspect_selection`, then a model (Claude, lead session) chose operations from that context alone for: "remove the bear face, make all the buttons solid, outline 4 mm and everything else 2 mm, exactly 65 mm longest side". It identified the face (ring p8, eyes p5/p6, nose p7; kept the pocket p9), the six button rings by size and hole, and the outline p25.
