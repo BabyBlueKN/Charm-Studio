@@ -126,6 +126,24 @@ function overlayMaterial<T extends THREE.Material>(m: T): T {
   return m;
 }
 
+/** Triangles (flat xyz list) filling a planar closed loop, whatever plane it lies in. */
+function fillLoop(loop: readonly Vec3[]): number[] {
+  if (loop.length < 3) return [];
+  const n = new THREE.Vector3();
+  loop.forEach((a, i) => {
+    const b = loop[(i + 1) % loop.length]!;
+    n.x += (a[1] - b[1]) * (a[2] + b[2]);
+    n.y += (a[2] - b[2]) * (a[0] + b[0]);
+    n.z += (a[0] - b[0]) * (a[1] + b[1]);
+  });
+  if (n.length() < 1e-9) return [];
+  n.normalize();
+  const u = new THREE.Vector3(Math.abs(n.x) < 0.9 ? 1 : 0, Math.abs(n.x) < 0.9 ? 0 : 1, 0).cross(n).normalize();
+  const v = new THREE.Vector3().crossVectors(n, u);
+  const flat = loop.map((q) => { const w = new THREE.Vector3(...q); return new THREE.Vector2(w.dot(u), w.dot(v)); });
+  return THREE.ShapeUtils.triangulateShape(flat, []).flatMap((t) => t.flatMap((i) => [...loop[i]!]));
+}
+
 /**
  * Three.js viewport. Renders on demand (idle = no GPU work), owns camera controls, selection
  * highlighting, the transform gizmo and picking. It never touches document or kernel state;
@@ -173,6 +191,7 @@ export class Viewport {
   private marksObj: THREE.Object3D | null = null;
   private marksKey = '';
   private highlightObj: THREE.Object3D | null = null;
+  private dropObj: THREE.Object3D | null = null;
   private axisArrows: THREE.Group | null = null;
 
   onPick: (hit: PickHit | null, ev: PointerEvent) => void = () => {};
@@ -681,6 +700,63 @@ export class Viewport {
     this.requestRender();
   }
 
+  /**
+   * Where a dragged piece would land: `face` is the outline of the surface it attaches to, `ghost`
+   * the piece's own outline there (both world-space closed loops), `at` its centre. null clears it.
+   */
+  setDropPreview(p: { face: readonly (readonly Vec3[])[]; ghost: readonly (readonly Vec3[])[]; at: Vec3 } | null): void {
+    if (this.dropObj) {
+      this.overlays.remove(this.dropObj);
+      disposeObject(this.dropObj);
+      this.dropObj = null;
+    }
+    if (p) {
+      const g = new THREE.Group();
+      g.name = 'drop-preview';
+      const add = (loops: readonly (readonly Vec3[])[], color: string, name: string) => {
+        const segs: number[] = [];
+        for (const loop of loops)
+          for (let i = 0; i < loop.length; i++) segs.push(...loop[i]!, ...loop[(i + 1) % loop.length]!);
+        if (!segs.length) return;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
+        const line = new THREE.LineSegments(geo, overlayMaterial(new THREE.LineBasicMaterial({ color })));
+        line.name = name;
+        line.renderOrder = 12;
+        g.add(line);
+      };
+      const colour = '#0f9d4f';
+      add(p.face, colour, 'drop-face');
+      add(p.ghost, colour, 'drop-ghost');
+      // The ghost is filled, so it reads as a piece against the stamp and its selection outline.
+      const tris = p.ghost.flatMap((loop) => fillLoop(loop));
+      if (tris.length) {
+        const fill = new THREE.BufferGeometry();
+        fill.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris), 3));
+        const mesh = new THREE.Mesh(fill, overlayMaterial(new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.5, side: THREE.DoubleSide })));
+        mesh.renderOrder = 11;
+        g.add(mesh);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p.at), 3));
+      const dot = new THREE.Points(geo, overlayMaterial(new THREE.PointsMaterial({ color: colour, size: 7, sizeAttenuation: false })));
+      dot.renderOrder = 12;
+      g.add(dot);
+      this.dropObj = g;
+      this.overlays.add(g);
+    }
+    this.requestRender();
+  }
+
+  /** The drop preview now drawn (for tests): its centre and how many face and ghost segments. */
+  dropPreviewDrawn(): { at: Vec3; face: number; ghost: number } | null {
+    if (!this.dropObj) return null;
+    const n = (name: string) => ((this.dropObj!.getObjectByName(name) as THREE.LineSegments | undefined)?.geometry.getAttribute('position')?.count ?? 0) / 2;
+    const dot = this.dropObj.children.find((o) => (o as THREE.Points).isPoints) as THREE.Points;
+    const a = dot.geometry.getAttribute('position');
+    return { at: [a.getX(0), a.getY(0), a.getZ(0)], face: n('drop-face'), ghost: n('drop-ghost') };
+  }
+
   /** The edit marks now drawn (for tests): polyline and point counts. */
   marksDrawn(): { lines: number; points: number } {
     let lines = 0, points = 0;
@@ -958,10 +1034,11 @@ export class Viewport {
     return new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   }
 
-  pick(ev: { clientX: number; clientY: number }, includeHoles = true): PickHit | null {
+  /** `only`: hit this object alone, through anything in front of it. */
+  pick(ev: { clientX: number; clientY: number }, includeHoles = true, only: string | null = null): PickHit | null {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
     (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = false;
-    const meshes = [...this.entries.values()].filter((e) => includeHoles || e.item.role !== 'hole').map((e) => e.mesh);
+    const meshes = [...this.entries.values()].filter((e) => (includeHoles || e.item.role !== 'hole') && (only === null || e.mesh.userData.id === only)).map((e) => e.mesh);
     const hits = this.raycaster.intersectObjects(meshes, false);
     // Prefer solids over translucent holes when both are hit at nearly the same depth.
     const hit = hits[0];
@@ -975,6 +1052,15 @@ export class Viewport {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
     const p = new THREE.Vector3();
     const hit = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), p);
+    return hit ? [p.x, p.y, p.z] : null;
+  }
+
+  /** Point under the cursor on any plane, or null when the view ray does not reach it. */
+  pickPlane(ev: { clientX: number; clientY: number }, origin: Vec3, normal: Vec3): Vec3 | null {
+    this.raycaster.setFromCamera(this.ndc(ev), this.camera);
+    const n = new THREE.Vector3(...normal).normalize();
+    const p = new THREE.Vector3();
+    const hit = this.raycaster.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, new THREE.Vector3(...origin)), p);
     return hit ? [p.x, p.y, p.z] : null;
   }
 

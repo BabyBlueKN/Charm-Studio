@@ -40,6 +40,9 @@ export interface WorkspaceState extends WorkspacePrefs {
   addPinned: boolean;
   /** Deleting part of a line (W-09), shared by the 2D view, the 3D view and the panel. */
   lineCut: import('./lineCut').LineCut | null;
+  /** How things dropped on the 3D view attach, and their gap from the surface (W-07); per session. */
+  placeMode: import('./placement').PlaceMode;
+  placeOffsetMm: number;
 }
 
 export const WORKSPACE_STORAGE_KEY = 'charm-studio:workspace';
@@ -78,7 +81,7 @@ function stored(): WorkspacePrefs {
   }
 }
 
-export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null, keysTo: 'app', artBusy: 0, addOpen: false, addPinned: false, lineCut: null }));
+export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null, keysTo: 'app', artBusy: 0, addOpen: false, addPinned: false, lineCut: null, placeMode: 'auto', placeOffsetMm: 0 }));
 
 /** Change view preferences and remember them. */
 export function setPrefs(patch: Partial<WorkspacePrefs>): void {

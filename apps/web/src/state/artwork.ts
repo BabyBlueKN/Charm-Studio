@@ -7,8 +7,8 @@
  * stamp's working face (the top of its backing), never world Z: artwork always sits on that face,
  * whatever was under the cursor.
  */
+import type { ArtTarget } from './placement';
 import { libraryFile } from './cookieLibrary';
-import type { Vec3 } from '@charm-studio/core';
 import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type Region } from '@charm-studio/contours';
 import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { designFromOutlines, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
@@ -16,7 +16,7 @@ import { docStore, toast, useApp } from './app';
 import { isPictureFile, pictureRegions, textRegions } from './artworkSources';
 import { addPieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, useWorkspace } from './workspace';
-import { artworkPointFromWorld, type XY } from './artworkFrame';
+import { type XY } from './artworkFrame';
 
 const report = (r: DesignResult): boolean => {
   if (!r.ok) toast(r.message, 'error');
@@ -232,10 +232,9 @@ export function artworkCentre(n: StampNode): XY {
 }
 
 /** Face-aware drop in 3D: artwork dropped on a stamp becomes pieces on its artwork base. */
-export function dropOnStamp(hit: { id: NodeId; point: Vec3 } | null, what: ArtworkPayload): Promise<boolean> {
-  const target = hit ? artworkPointFromWorld(docStore.project, hit.id, hit.point) : null;
-  if (!target) {
-    toast('Drop artwork onto a stamp.', 'warning');
+export function dropOnStamp(target: ArtTarget, what: ArtworkPayload): Promise<boolean> {
+  if (!target.ok) {
+    toast(`${target.reason}.`, 'warning');
     return Promise.resolve(false);
   }
   return addArtwork(target.stamp.id, what, target.at);

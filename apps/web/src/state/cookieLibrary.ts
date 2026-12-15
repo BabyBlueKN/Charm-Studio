@@ -4,7 +4,9 @@
  * public/library. Picking one opens the picture import preview with that SVG (no tracing in the
  * browser); dragging one onto a stamp adds it as raised pieces.
  */
+import { studioDefaults } from '@charm-studio/defaults';
 import index from '../library/index.json';
+import type { XY } from './artworkFrame';
 
 export interface LibraryShape { id: string; name: string; group: string; tags: string[]; widthMm: number; heightMm: number }
 export interface LibraryGroup { id: string; name: string }
@@ -35,4 +37,36 @@ export async function libraryFile(id: string): Promise<File> {
   const r = await fetch(libraryUrl(id));
   if (!r.ok) throw new Error(`The ${s.name} shape could not be loaded.`);
   return new File([await r.blob()], `${s.name}.svg`, { type: 'image/svg+xml' });
+}
+
+/**
+ * The closed loops of a shipped library SVG (straight `M`/`L` paths, as tools/library writes them),
+ * centred, y up, at the size a shape has when it is dropped on a stamp. For the drop preview only.
+ */
+export function libraryLoops(svg: string): XY[][] {
+  const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
+  if (!box) return [];
+  const w = Number(box[1]), h = Number(box[2]), k = studioDefaults.addPiecePictureMm / Math.max(w, h);
+  const loops: XY[][] = [];
+  for (const d of svg.matchAll(/ d="([^"]+)"/g))
+    for (const ring of d[1]!.split('M').slice(1))
+      loops.push(ring.replace('Z', '').split('L').map((q): XY => { const [x, y] = q.trim().split(/[ ,]+/).map(Number) as [number, number]; return [(x - w / 2) * k, (h / 2 - y) * k]; }));
+  return loops;
+}
+
+const loopCache = new Map<string, XY[][]>();
+/** The preview loops already loaded for a shape, if any. */
+export const loadedLoops = (id: string): XY[][] | undefined => loopCache.get(id);
+/** Load a shape's preview loops (pointing at it starts this, so they are ready when a drag starts). */
+export async function loadLoops(id: string): Promise<XY[][]> {
+  const have = loopCache.get(id);
+  if (have) return have;
+  try {
+    const r = await fetch(libraryUrl(id));
+    const loops = r.ok ? libraryLoops(await r.text()) : [];
+    if (loops.length) loopCache.set(id, loops);
+    return loops;
+  } catch {
+    return []; // Only the ghost is missing; the drop itself reports a load error.
+  }
 }

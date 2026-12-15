@@ -137,24 +137,30 @@ export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void
   });
 }
 
-/** Library drop on empty plate: place at that point on the build plate (world), one undo step. */
-export function addPrimitiveAtPlatePoint(kind: PrimitiveKind, at: Vec3): void {
-  const s = snapVec(at);
+/** Library drop on a plane (build plate, workplane or a free point): one undo step. */
+export function addPrimitiveAt(kind: PrimitiveKind, transform: Transform): void {
   run('Add', () => {
-    const id = commands.addPrimitive(docStore, kind, { transform: { position: [s[0], s[1], 0], rotation: [0, 0, 0], mirror: [false, false, false] } });
+    const id = commands.addPrimitive(docStore, kind, { transform });
     setSelection([id]);
   });
 }
 
 /** Library drop onto a face: create the primitive already resting on that exact face (one undo step). */
-export async function addPrimitiveOnFace(kind: PrimitiveKind, hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+export async function addPrimitiveOnFace(kind: PrimitiveKind, hit: { id: NodeId; point: Vec3; normal: Vec3 }, o: { offsetMm?: number; snap?: boolean } = {}): Promise<void> {
   const exact = await exactHit(hit, 'Add');
   if (!exact) return;
-  const t = placementOnFace(exact.point, exact.normal, primitiveLocalBounds(kind, primitiveDefs[kind].defaults), [false, false, false]);
+  const t = faceTransform(kind, exact.point, exact.normal, o);
   run('Add', () => {
     const id = commands.addPrimitive(docStore, kind, { transform: t });
     setSelection([id]);
   });
+}
+
+/** Where a new shape goes on a face: resting on it, or `offsetMm` off it; `snap` false keeps the exact point. */
+export function faceTransform(kind: PrimitiveKind, point: Vec3, normal: Vec3, o: { offsetMm?: number; snap?: boolean } = {}): Transform {
+  const n = vec3.normalize(normal), bounds = primitiveLocalBounds(kind, primitiveDefs[kind].defaults);
+  const at = o.snap === false ? point : snapOnPlane(point, n);
+  return restOnFace(vec3.add(at, vec3.scale(n, o.offsetMm ?? 0)), normal, bounds, [false, false, false]);
 }
 
 function overlaps(a: Aabb, b: Aabb): boolean {
