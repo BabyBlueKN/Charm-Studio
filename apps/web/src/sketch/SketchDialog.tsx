@@ -3,7 +3,7 @@
  * sections, or a sweep of a profile along a path. Nothing is added until the sketch closes.
  */
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { PencilRuler, X } from 'lucide-react';
 import { featureDefaults } from '@charm-studio/defaults';
 import { commands, workplaneTransform, type LoftSection, type SketchOperation } from '@charm-studio/document';
 import { addRectangle, emptySketch, sketchProfile, solveSketch, type SketchData } from '@charm-studio/sketch';
@@ -99,7 +99,7 @@ function SketchDialogBody() {
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div ref={dialogFocus} tabIndex={-1} aria-modal="true" className="modal modal-wide" role="dialog" aria-label={title} data-testid="sketch-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
         <div className="modal-head">
-          <h2>{title}</h2>
+          <h2><PencilRuler size={18} /> {title}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
         <div className="sketch-layout">

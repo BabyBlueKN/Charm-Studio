@@ -9,6 +9,7 @@ import { setSelection } from '../state/actions';
 import * as A from '../state/actions';
 import { showStamp } from '../state/artwork';
 import { setPrefs, stampOf, useWorkspace } from '../state/workspace';
+import { keyLabel } from '../state/keyBindings';
 import { showMenu } from './ContextMenu';
 
 export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?: () => void } = {}): void {
@@ -37,15 +38,15 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
       showStamp(stamp.id);
     }) },
     stamp && 'separator',
-    opts.rename && ids.length === 1 && { label: 'Rename', keys: 'F2', testId: 'menu-rename', run: opts.rename },
-    { label: 'Duplicate', keys: 'Ctrl+D', disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
-    ids.length > 1 && { label: 'Group', keys: 'Ctrl+G', disabled: locked, testId: 'menu-group', run: on(() => void A.groupSelection()) },
-    nodes.some((x) => x.kind === 'group') && { label: 'Ungroup', keys: 'Ctrl+Shift+G', disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
+    opts.rename && ids.length === 1 && { label: 'Rename', keys: keyLabel('rename'), testId: 'menu-rename', run: opts.rename },
+    { label: 'Duplicate', keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
+    ids.length > 1 && { label: 'Group', keys: keyLabel('group'), disabled: locked, testId: 'menu-group', run: on(() => void A.groupSelection()) },
+    nodes.some((x) => x.kind === 'group') && { label: 'Ungroup', keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
     'separator',
-    { label: 'Fit to view', testId: 'menu-fit', run: on(() => A.fitSelection()) },
-    { label: hidden ? 'Show' : 'Hide', keys: 'H', testId: 'menu-hide', run: on(() => commands.setVisible(docStore, ids, hidden)) },
+    { label: 'Fit to view', keys: keyLabel('fit'), testId: 'menu-fit', run: on(() => A.fitSelection()) },
+    { label: hidden ? 'Show' : 'Hide', keys: keyLabel('hide'), testId: 'menu-hide', run: on(() => commands.setVisible(docStore, ids, hidden)) },
     { label: locked ? 'Unlock' : 'Lock', testId: 'menu-lock', run: on(() => commands.setLocked(docStore, ids, !locked)) },
     'separator',
-    { label: ids.length > 1 ? `Delete ${ids.length} objects` : 'Delete', keys: 'Del', danger: true, disabled: locked, testId: 'menu-delete', run: on(() => A.deleteSelection()) },
+    { label: ids.length > 1 ? `Delete ${ids.length} objects` : 'Delete', keys: keyLabel('delete'), danger: true, disabled: locked, testId: 'menu-delete', run: on(() => A.deleteSelection()) },
   ]);
 }

@@ -1,17 +1,25 @@
-import { lineCutKey } from '../state/lineCut';
+/**
+ * Key dispatch. What a key means comes from the shortcut registry and the user's own keys; this
+ * file decides who may take the key now (page, line cut, artwork pieces, 3D objects) and runs it.
+ */
 import { useEffect } from 'react';
-import { useApp } from '../state/app';
+import { commands } from '@charm-studio/document';
+import { currentLineCut, lineCutKey } from '../state/lineCut';
+import { docStore, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { setPrefs, useWorkspace } from '../state/workspace';
-import { closePages, openedPage } from '../state/pages';
+import { closePages, openedPage, openPage } from '../state/pages';
 import { artOwnsKeys, pieceKey } from '../state/artwork';
+import { keyOverrides } from '../state/keyBindings';
+import { applyLayout, BUILT_IN_LAYOUTS } from '../state/layouts';
+import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type KeyLike, type Resolved, type ShortcutContext } from '../state/shortcutRegistry';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 }
 
-/** Text entry fields, where V types a letter (checkboxes and sliders do not). */
+/** Text entry fields, where the peek key types a letter (checkboxes and sliders do not). */
 function isTextEntry(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
   if (!el) return false;
@@ -19,18 +27,64 @@ function isTextEntry(t: EventTarget | null): boolean {
   return el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable;
 }
 
-/** Hold V: show every overlay while the key is down (detail level peek). */
+/** Key presses rewritten by `rewriteForArtwork`, with the action they stand for. */
+const rewritten = new WeakMap<Event, Resolved>();
+
+/** The action a press means, with the keys of a line cut first while one is in progress. */
+function resolve(e: KeyboardEvent): Resolved | null {
+  const contexts: ShortcutContext[] = currentLineCut() ? ['cut', 'app'] : ['app'];
+  return rewritten.get(e) ?? resolveKey(keyOverrides(), e, contexts);
+}
+
+/** The press of an action's default key: what the piece and line cut handlers understand. */
+function defaultPress({ id, shift }: Resolved): KeyLike | null {
+  const chord = actionOf(id).keys[0];
+  if (!chord) return null;
+  const e = eventOf(chord);
+  return { ...e, shiftKey: e.shiftKey || shift };
+}
+
+/**
+ * The 2D artwork view handles its own keys and knows only the default ones. When the user has
+ * given an action another key, the press is replaced, before the view sees it, by a press of the
+ * default key; a default key that now means nothing is kept from it. The view's own rules (no
+ * command during a drag, cutting, pieces before objects) therefore hold for the user's keys too.
+ */
+function rewriteForArtwork(e: KeyboardEvent, pointerHeld: boolean): void {
+  const overrides = keyOverrides();
+  const t = e.target instanceof Element ? e.target : null;
+  if (rewritten.has(e) || !Object.keys(overrides).length || !t?.closest('.ws-2d') || isTyping(t) || openedPage() || useApp.getState().helpOpen) return;
+  const contexts: ShortcutContext[] = currentLineCut() ? ['cut', 'art', 'app'] : ['art', 'app'];
+  const now = resolveKey(overrides, e, contexts);
+  const was = resolveKey({}, e, contexts);
+  if (now?.id === was?.id && now?.shift === was?.shift) return;
+  e.stopImmediatePropagation();
+  if (!now) return;
+  e.preventDefault();
+  if (actionOf(now.id).direct) {
+    if (!pointerHeld) run(now);
+    return;
+  }
+  const press = defaultPress(now);
+  if (!press) return;
+  const copy = new KeyboardEvent('keydown', { ...press, bubbles: true, cancelable: true, repeat: e.repeat });
+  rewritten.set(copy, now);
+  t.dispatchEvent(copy);
+}
+
+/** Hold the peek key (V): show every overlay while it is down (detail level peek). */
 function usePeekKey(): void {
   useEffect(() => {
     const set = (on: boolean) => {
       if (useApp.getState().detailPeek !== on) useApp.setState({ detailPeek: on });
     };
     const down = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'v' || e.ctrlKey || e.metaKey || e.altKey || isTextEntry(e.target) || openedPage()) return;
+      if (isTextEntry(e.target) || openedPage() || useApp.getState().helpOpen || resolve(e)?.id !== 'peek') return;
       set(true);
     };
     const up = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === 'v') set(false);
+      const k = baseKey(e.key);
+      if (keysFor(keyOverrides(), 'peek').some((c) => c.split('+').pop() === k)) set(false);
     };
     const off = () => set(false);
     window.addEventListener('keydown', down);
@@ -44,10 +98,82 @@ function usePeekKey(): void {
   }, []);
 }
 
+/** Run an application action. False when it is not one (a line cut key) or is held, not pressed (peek). */
+function run({ id, shift }: Resolved): boolean {
+  const step = useApp.getState().project.settings.snapMm * (shift ? 10 : 1);
+  const w = useWorkspace.getState();
+  const actions: Record<Exclude<AppActionId, 'peek'>, () => void> = {
+    open: () => (document.querySelector('[data-testid="open-input"]') as HTMLInputElement | null)?.click(),
+    save: () => void A.saveProject(false),
+    saveAs: () => void A.saveProject(true),
+    newProject: () => void A.newProject(),
+    export: () => openPage('export'),
+    undo: () => A.undo(),
+    redo: () => A.redo(),
+    duplicate: () => A.duplicateSelection(),
+    delete: () => A.deleteSelection(),
+    selectAll: () => A.selectAll(),
+    cancel: () => {
+      if (useApp.getState().tool !== 'select') useApp.setState({ tool: 'select' });
+      else A.setSelection([]);
+      useApp.setState({ detailOpen: false });
+    },
+    move: () => useApp.setState({ gizmoMode: 'translate', tool: 'select' }),
+    rotate: () => useApp.setState({ gizmoMode: 'rotate', tool: 'select' }),
+    resize: () => useApp.setState({ gizmoMode: 'scale', tool: 'select' }),
+    workplane: () => A.setTool(useApp.getState().tool === 'workplane' ? 'select' : 'workplane'),
+    measure: () => A.toggleMeasure(),
+    placeOnFace: () => A.setTool(useApp.getState().tool === 'placeOnFace' ? 'select' : 'placeOnFace'),
+    group: () => void A.groupSelection(),
+    ungroup: () => A.ungroupSelection(),
+    solid: () => A.setRole('solid'),
+    hole: () => A.setRole('hole'),
+    hide: () => {
+      const nodes = useApp.getState().selection.map((i) => docStore.project.nodes[i]).filter((n) => !!n);
+      if (nodes.length) commands.setVisible(docStore, nodes.map((n) => n.id), nodes.every((n) => !n.visible));
+    },
+    drop: () => void A.dropSelection(),
+    nudgeLeft: () => A.nudge([-step, 0, 0]),
+    nudgeRight: () => A.nudge([step, 0, 0]),
+    nudgeBack: () => A.nudge([0, step, 0]),
+    nudgeFront: () => A.nudge([0, -step, 0]),
+    nudgeUp: () => A.nudge([0, 0, step]),
+    nudgeDown: () => A.nudge([0, 0, -step]),
+    view3d: () => setPrefs({ view: '3d' }),
+    view2d: () => setPrefs({ view: '2d' }),
+    viewSplit: () => setPrefs({ view: 'split' }),
+    fit: () => A.fitSelection(),
+    fitAll: () => A.fitAll(),
+    viewTop: () => A.viewFrom([0, 0, 1]),
+    viewFront: () => A.viewFrom([0, -1, 0]),
+    viewRight: () => A.viewFrom([1, 0, 0]),
+    viewIso: () => A.viewFrom([1, -1.4, 1]),
+    toggleLeft: () => setPrefs({ leftOpen: !w.leftOpen }),
+    toggleRight: () => setPrefs({ rightOpen: !w.rightOpen }),
+    layoutDefault: () => applyLayout(BUILT_IN_LAYOUTS[0]!),
+    layoutArtwork: () => applyLayout(BUILT_IN_LAYOUTS[1]!),
+    help: () => useApp.setState({ helpOpen: true }),
+  };
+  if (!(id in actions)) return false;
+  actions[id as keyof typeof actions]();
+  return true;
+}
+
 export function useShortcuts(): void {
   usePeekKey();
   useEffect(() => {
+    let pointerHeld = false;
+    const onPointer = (e: Event) => { pointerHeld = e.type === 'pointerdown'; };
+    const onCapture = (e: KeyboardEvent) => rewriteForArtwork(e, pointerHeld);
     const onKey = (e: KeyboardEvent) => {
+      // The shortcuts panel is on top of everything; it handles its own keys while focus is in it.
+      if (useApp.getState().helpOpen) {
+        if (e.key === 'Escape') {
+          useApp.setState({ helpOpen: false });
+          e.preventDefault();
+        }
+        return;
+      }
       // A page covers the workspace: no key acts on what is behind it. Escape closes the page from
       // anywhere (the page handles it itself while focus is inside).
       if (openedPage()) {
@@ -58,59 +184,19 @@ export function useShortcuts(): void {
         return;
       }
       if (isTyping(e.target)) return;
-      const ctrl = e.ctrlKey || e.metaKey;
-      const k = e.key.toLowerCase();
-      const step = useApp.getState().project.settings.snapMm * (e.shiftKey ? 10 : 1);
-      // A line cut in progress takes Escape, Enter, Delete and O first (W-09).
-      if (lineCutKey(e)) {
-        e.preventDefault();
-        return;
-      }
-      // Selected artwork pieces take Delete, arrows, Ctrl+D and Escape before the 3D objects do.
-      if (pieceKey(e)) {
+      const r = resolve(e);
+      if (!r) return;
+      const press = defaultPress(r);
+      // A line cut in progress takes Escape, Enter, Delete and O first (W-09); then selected
+      // artwork pieces take Delete, arrows, Ctrl+D and Escape before the 3D objects do.
+      if (press && (lineCutKey(press) || pieceKey(press))) {
         e.preventDefault();
         return;
       }
       // After working in the artwork editor the object keys stay off the 3D objects, until the
       // 3D view or the object list is used again.
-      const objectKey = ctrl ? k === 'd' || k === 'g' : ['delete', 'backspace', 'h', 's', 'd', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'pageup', 'pagedown'].includes(k);
-      if (objectKey && artOwnsKeys()) return;
-      let handled = true;
-      if (ctrl && k === 'z' && !e.shiftKey) A.undo();
-      else if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) A.redo();
-      else if (ctrl && k === 'd') A.duplicateSelection();
-      else if (ctrl && k === 'g' && e.shiftKey) A.ungroupSelection();
-      else if (ctrl && k === 'g') void A.groupSelection();
-      else if (ctrl && k === 'a') A.selectAll();
-      else if (ctrl && k === 's') void A.saveProject(e.shiftKey);
-      else if (ctrl && k === 'o') (document.querySelector('[data-testid="open-input"]') as HTMLInputElement | null)?.click();
-      else if (ctrl) handled = false;
-      else if (k === 'delete' || k === 'backspace') A.deleteSelection();
-      else if (k === 'escape') {
-        if (useApp.getState().tool !== 'select') useApp.setState({ tool: 'select' });
-        else A.setSelection([]);
-        useApp.setState({ helpOpen: false, detailOpen: false });
-      } else if (k === 'm') useApp.setState({ gizmoMode: 'translate', tool: 'select' });
-      else if (k === 'r') useApp.setState({ gizmoMode: 'rotate', tool: 'select' });
-      else if (k === 'e') useApp.setState({ gizmoMode: 'scale', tool: 'select' });
-      else if (k === 'h') A.setRole('hole');
-      else if (k === 's') A.setRole('solid');
-      else if (k === 'd') void A.dropSelection();
-      else if (k === 'w') A.setTool(useApp.getState().tool === 'workplane' ? 'select' : 'workplane');
-      else if (k === 'f') A.fitSelection();
-      else if (k === 'home') A.fitAll();
-      else if (k === '?') useApp.setState({ helpOpen: true });
-      else if (k === '1') setPrefs({ view: '3d' });
-      else if (k === '2') setPrefs({ view: '2d' });
-      else if (k === '3') setPrefs({ view: 'split' });
-      else if (k === 'arrowleft') A.nudge([-step, 0, 0]);
-      else if (k === 'arrowright') A.nudge([step, 0, 0]);
-      else if (k === 'arrowup') A.nudge([0, step, 0]);
-      else if (k === 'arrowdown') A.nudge([0, -step, 0]);
-      else if (k === 'pageup') A.nudge([0, 0, step]);
-      else if (k === 'pagedown') A.nudge([0, 0, -step]);
-      else handled = false;
-      if (handled) e.preventDefault();
+      if (actionOf(r.id).objects && artOwnsKeys()) return;
+      if (run(r)) e.preventDefault();
     };
     // The surface used last owns the object keys. A press or keyboard focus in the 2D artwork
     // editor gives them to it. They return to the 3D objects when an object is chosen (see
@@ -122,10 +208,14 @@ export function useShortcuts(): void {
       const keysTo = t?.closest('.ws-2d') ? 'art' : e.type === 'pointerdown' && !w.pieceSel.ids.length && t?.closest('.ws-3d, .sidebar-left') ? 'app' : null;
       if (keysTo && w.keysTo !== keysTo) useWorkspace.setState({ keysTo });
     };
+    for (const t of ['pointerdown', 'pointerup', 'pointercancel']) window.addEventListener(t, onPointer, true);
+    window.addEventListener('keydown', onCapture, true);
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onPress, true);
     window.addEventListener('focusin', onPress, true);
     return () => {
+      for (const t of ['pointerdown', 'pointerup', 'pointercancel']) window.removeEventListener(t, onPointer, true);
+      window.removeEventListener('keydown', onCapture, true);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onPress, true);
       window.removeEventListener('focusin', onPress, true);

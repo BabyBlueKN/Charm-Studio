@@ -11,6 +11,7 @@ import { PlateBar } from './PlateBar';
 import { artworkPayload, carriesArtwork } from './ArtworkView';
 import { dropOnStamp } from '../state/artwork';
 import { artDrag } from '../state/artDrag';
+import { keyLabel } from '../state/keyBindings';
 import { artTarget, footprint, shapePlan, type ShapeOptions } from '../state/placement';
 import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFrame';
 import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
@@ -348,8 +349,8 @@ export function ViewportPanel() {
     const id = hit ? rootOf(p, hit.id) : null;
     if (!id) {
       showMenu(e.clientX, e.clientY, '3D view', [
-        { label: 'Select all', keys: 'Ctrl+A', disabled: !p.rootIds.length, testId: 'menu-select-all', run: () => A.selectAll() },
-        { label: 'Fit all', keys: 'Home', disabled: !p.rootIds.length, testId: 'menu-fit-all', run: () => A.fitAll() },
+        { label: 'Select all', keys: keyLabel('selectAll'), disabled: !p.rootIds.length, testId: 'menu-select-all', run: () => A.selectAll() },
+        { label: 'Fit all', keys: keyLabel('fitAll'), disabled: !p.rootIds.length, testId: 'menu-fit-all', run: () => A.fitAll() },
       ]);
       return;
     }

@@ -168,9 +168,9 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
     }
     finally { worker?.dispose(); if (active.current === abort) active.current = null; setBusy(false); setSharing(false); }
   }
-  return <details onToggle={e => {
+  return <details className="disclosure assistant" onToggle={e => {
     if (e.currentTarget.open && !connection && !checking) void checkConnection();
-  }} style={{ resize: 'vertical', overflow: 'auto', minHeight: 30 }}>
+  }}>
     <summary>Charm design assistant</summary>
     <p className="hint">Claude &amp; Codex · Local MCP</p>
     {checking ? <p role="status">Checking local companion...</p> : !connection ? <>
@@ -180,15 +180,15 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
     </> : <>
     <p className="readout">{pieces ? `${selected.standard} · ${pieces.pieces.length} pieces${pieces.designSize ? ` · ${pieces.designSize[0]} × ${pieces.designSize[1]} mm` : ''}${pieces.pieces.some((p) => 'selected' in p) ? ` · ${pieces.pieces.filter((p) => 'selected' in p).length} selected` : ''}`
       : `${selected.standard} · ${Object.entries(selected.dimensions).map(([k,v]) => k + ' ' + Number(v.toFixed(6))).join(' · ')}`}</p>
-    {connection.mcp && <label className="hint" style={{ display: 'block' }}><input type="checkbox" data-testid="assistant-connect" checked={connected}
+    {connection.mcp && <label><input type="checkbox" data-testid="assistant-connect" checked={connected}
       onChange={(e) => {
         if (e.target.checked && !pairing.current?.value) { setStatus('Enter the local pairing code first.'); return; }
         setConnected(e.target.checked);
         if (!e.target.checked) active.current?.abort();
-      }} /> Stay connected · keeps the current design shared with Claude or Codex, re-shared after every change</label>}
-    {connection.mcp && connected && region === undefined && <label className="hint" style={{ display: 'block' }}><input type="checkbox" data-testid="assistant-auto-apply" checked={live} onChange={(e) => setLive(e.target.checked)} /> Apply proposals automatically when they have no warnings (Undo reverts each one)</label>}
+      }} /> <span>Stay connected · keeps the current design shared with Claude or Codex, re-shared after every change</span></label>}
+    {connection.mcp && connected && region === undefined && <label><input type="checkbox" data-testid="assistant-auto-apply" checked={live} onChange={(e) => setLive(e.target.checked)} /> <span>Apply proposals automatically when they have no warnings (Undo reverts each one)</span></label>}
     {sharing && <p className="hint" data-testid="assistant-connected">Connected · waiting for an edit from Claude or Codex</p>}
-    <fieldset disabled={busy} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
+    <fieldset disabled={busy}>
       <input aria-label="Local pairing code" placeholder="Local pairing code" type="password" autoComplete="off" ref={pairing}
         defaultValue={store?.getItem(PAIR_KEY) ?? ''} onChange={(e) => { if (validPairing(e.target.value)) store?.setItem(PAIR_KEY, e.target.value); }} />
       {connection.mcp ? <>
@@ -216,8 +216,10 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
         <input aria-label="Reviewer model" value={reviewModel} onChange={(e) => setReviewModel(e.target.value)} placeholder={reviewer + ' model ID'} />
         <button className="btn" disabled={!reviewModel} onClick={() => void request(false, true)}>Review with {reviewer}</button>
       </>}
-      <button className="btn" onClick={() => apply(draft)}>Apply</button>
-      <button className="btn" onClick={() => { setDraft(undefined); setStatus('Rejected.'); }}>Reject</button>
+      <div className="button-row">
+        <button className="btn btn-primary" onClick={() => apply(draft)}>Apply</button>
+        <button className="btn" onClick={() => { setDraft(undefined); setStatus('Rejected.'); }}>Reject</button>
+      </div>
     </>}
     </>}
   </details>;

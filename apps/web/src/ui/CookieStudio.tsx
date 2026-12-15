@@ -108,9 +108,9 @@ export function CookieStudio() {
       <div ref={dialogFocus} tabIndex={-1} className="modal modal-wide studio" role="dialog" aria-modal="false" aria-labelledby="studio-title" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }} data-testid="studio">
         <div className="modal-head">
           <h2 id="studio-title"><Cookie size={18} /> Cookie Cutter Studio</h2>
+          <StudioTabs active="shape" />
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
-        <StudioTabs active="shape" />
           <div className="studio-body">
             <div className="studio-side">
               <fieldset className="section">
@@ -183,14 +183,14 @@ export function CookieStudio() {
                 <dt>Printing</dt><dd>designed to print without supports: cutter lip down, stamp face up</dd>
               </dl>
               <p className="hint">The exact sizes are measured on the built solids, in the inspector.</p>
-              <div className="modal-actions">
-                <button type="button" className="btn" onClick={close}>Cancel</button>
-                <button type="button" className="btn btn-primary" disabled={busy || !trial} onClick={() => void build()} data-testid="studio-create">
-                  {make === 'cutter' ? 'Create cutter' : 'Create cutter and stamp'}
-                </button>
-              </div>
             </div>
           </div>
+        <div className="modal-actions">
+          <button type="button" className="btn" onClick={close}>Cancel</button>
+          <button type="button" className="btn btn-primary" disabled={busy || !trial} onClick={() => void build()} data-testid="studio-create">
+            {make === 'cutter' ? 'Create cutter' : 'Create cutter and stamp'}
+          </button>
+        </div>
       </div>
     </div>
   );
