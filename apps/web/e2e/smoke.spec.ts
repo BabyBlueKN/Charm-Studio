@@ -5,6 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 test('kernel, modelling, STL export, text and photorealistic rendering work without console errors', async ({ page }) => {
   test.setTimeout(180_000);
@@ -15,6 +16,7 @@ test('kernel, modelling, STL export, text and photorealistic rendering work with
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 90_000 });
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
   await page.getByTestId('export-menu').click();
@@ -22,6 +24,7 @@ test('kernel, modelling, STL export, text and photorealistic rendering work with
   const stl = await readFile((await download.path())!);
   expect(stl.length).toBe(84 + 50 * stl.readUInt32LE(80));
   // Text uses the HarfBuzz WebAssembly module and a bundled font.
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('add-text').click();
   await expect(page.getByTestId('text-dialog')).toBeVisible();
   await page.keyboard.press('Escape');

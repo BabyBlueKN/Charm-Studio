@@ -20,14 +20,13 @@ import {
   Undo2,
   Ungroup,
   Focus,
-  Type,
+  Plus,
   Printer,
   PenTool,
   Ruler,
   Wrench,
   Sun,
   AlignCenter,
-  Cookie,
   SlidersHorizontal,
   Box,
   Columns2,
@@ -54,6 +53,8 @@ import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { openPage } from '../state/pages';
 import { MirrorIcon } from './icons';
+import { showMenu } from './ContextMenu';
+import { openAddPanel } from './Library';
 
 function Btn(props: { title: string; onClick: () => void; disabled?: boolean; active?: boolean; children: React.ReactNode; testId?: string; label?: string }) {
   return (
@@ -185,8 +186,17 @@ export function Toolbar() {
       <div className="tb-spacer" />
 
       <div className="tb-group tb-create">
-        <Btn title="Cookie Cutter Studio: a cutter, stamp and handle from a shape, picture or name" onClick={() => openPage('studio')} testId="open-studio" label="Cookie Studio"><Cookie size={17} /></Btn>
-        <Btn title="Add text: 3D letters or a text stamp" onClick={() => openPage('text')} testId="add-text" label="Text"><Type size={17} /></Btn>
+        <button type="button" className="btn btn-primary tb-new" data-testid="new-menu" aria-haspopup="menu" title="Create a cookie cutter, text or a shape"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            showMenu(r.left, r.bottom + 4, 'Create', [
+              { label: 'Cookie cutter… (shape, picture or name)', testId: 'open-studio', run: () => openPage('studio') },
+              { label: 'Text… (3D letters or a text stamp)', testId: 'add-text', run: () => openPage('text') },
+              { label: 'Shape or stamp artwork…', testId: 'new-shape', run: openAddPanel },
+            ]);
+          }}>
+          <Plus size={16} aria-hidden /> Create
+        </button>
       </div>
 
       <div className="tb-spacer" />

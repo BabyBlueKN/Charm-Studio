@@ -17,6 +17,7 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['OpenAI', 'Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.svg', import.meta.url)));
@@ -56,6 +57,7 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['OpenAI', 'Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles({ name: 'frame.svg', mimeType: 'image/svg+xml',
@@ -110,6 +112,7 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
@@ -175,6 +178,7 @@ test('assistant adds lettering made by the text worker at the asked letter heigh
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));

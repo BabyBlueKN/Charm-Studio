@@ -33,6 +33,7 @@ async function measured(page: Page) {
 }
 
 async function open(page: Page, file: string) {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture(file));
@@ -86,6 +87,7 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
 });
 
 test('shape preview distinguishes the finished footprint and requested bore', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-shape').click();
   await page.getByTestId('studio-shape-star').click();
@@ -100,6 +102,7 @@ test('shape preview distinguishes the finished footprint and requested bore', as
 });
 
 test('PNG artwork with non-default size and extrusion', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.png'));
@@ -136,6 +139,7 @@ test('PNG artwork with non-default size and extrusion', async ({ page }) => {
 });
 
 test('a file that is not an image is refused with a readable message', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not a png') });
@@ -228,6 +232,7 @@ test('replacing an in-flight PNG with SVG cancels the old load', async ({ page }
     });
   });
 
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   const picker = page.getByTestId('import-file');

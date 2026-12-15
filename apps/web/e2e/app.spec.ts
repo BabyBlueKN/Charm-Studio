@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
 
@@ -69,6 +70,7 @@ test('loads with a ready kernel and no console errors', async ({ page }) => {
 });
 
 test('adds primitives and edits dimensions numerically with expressions', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await expect.poll(() => rootCount(page)).toBe(1);
   await setField(page, 'param-width', '30+2.5');
@@ -80,7 +82,7 @@ test('adds primitives and edits dimensions numerically with expressions', async 
   await page.getByTestId('param-depth').press('Escape');
   await idle(page);
   await expect(page.getByTestId('measured-size')).toHaveText('32.5 × 20 × 20 mm');
-  for (const k of ['cylinder', 'sphere', 'torus'] as const) await page.getByTestId(`add-${k}`).click();
+  for (const k of ['cylinder', 'sphere', 'torus'] as const) { await openAdd(page); await page.getByTestId(`add-${k}`).click(); }
   await expect.poll(() => rootCount(page)).toBe(4);
 });
 
@@ -89,7 +91,9 @@ function selectionCount(page: Page): Promise<number> {
 }
 
 test('viewport click, shift-click, Escape and box selection', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   // Adding is asynchronous (it waits for exact bounds to find free space): wait for both boxes
   // to exist before waiting for the kernel, or the view may be fitted to the first box only.
@@ -141,6 +145,7 @@ test('viewport click, shift-click, Escape and box selection', async ({ page }) =
 });
 
 test('undo and redo restore exact state', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await setField(page, 'param-height', '12');
   await idle(page);
@@ -154,7 +159,9 @@ test('undo and redo restore exact state', async ({ page }) => {
 });
 
 test('a hole in a group is subtracted and the STL volume matches the analytic value', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
+  await openAdd(page);
   await page.getByTestId('add-cylinder').click();
   await setField(page, 'param-width', '10');
   await setField(page, 'param-depth', '10');
@@ -178,6 +185,7 @@ test('a hole in a group is subtracted and the STL volume matches the analytic va
 });
 
 test('STEP export produces an AP214 file in millimetres', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await idle(page);
   await page.getByTestId('export-menu').click();
@@ -189,8 +197,10 @@ test('STEP export produces an AP214 file in millimetres', async ({ page }) => {
 });
 
 test('save then open round-trips the project', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await setField(page, 'param-width', '42');
+  await openAdd(page);
   await page.getByTestId('add-sphere').click();
   await idle(page);
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save').click()]);
@@ -207,10 +217,12 @@ test('save then open round-trips the project', async ({ page }) => {
 });
 
 test('cancelling Open keeps unsaved changes and Undo, accepting replaces the design', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await setField(page, 'param-width', '42');
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save').click()]);
   const file = { name: 'box.wcad', mimeType: 'application/json', buffer: await readFile(await download.path()) };
+  await openAdd(page);
   await page.getByTestId('add-sphere').click();
   const open = page.getByTestId('open-input');
   const prompt = page.waitForEvent('dialog').then(async (dialog) => {
@@ -234,6 +246,7 @@ test('cancelling Open keeps unsaved changes and Undo, accepting replaces the des
 });
 
 test('reloaded autosave remains unsaved and New clears the timestamp only after confirmation', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await expect(page.getByText(/Autosaved/)).toBeVisible();
   await page.reload();
@@ -254,6 +267,7 @@ test('reloaded autosave remains unsaved and New clears the timestamp only after 
 });
 
 test('reload reopens the autosave; an unclean exit offers recovery', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await setField(page, 'param-width', '33');
   await expect(page.getByText(/Autosaved/)).toBeVisible();
@@ -290,6 +304,7 @@ test('numeric fields keep full precision, Escape discards, and locked objects ar
   type W = { __charmStudio: { docStore: { revision: number; project: { rootIds: string[]; nodes: Record<string, { params: Record<string, number> }> } } } };
   const width = () => page.evaluate(() => { const p = (window as unknown as W).__charmStudio.docStore.project; return p.nodes[p.rootIds[0]!]!.params.width; });
   const revision = () => page.evaluate(() => (window as unknown as W).__charmStudio.docStore.revision);
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   // More decimals than the 4-decimal display format: must be stored and shown exactly.
   await setField(page, 'param-width', '12.3456789');
@@ -365,6 +380,7 @@ const releaseClose = (page: Page) => page.evaluate(() => (window as unknown as {
 
 test('a save that finishes after another design was opened never links that design to the old file (round 2, critical)', async ({ page }) => {
   await installFakePicker(page);
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await idle(page);
   // Save the first design; the write stays open.
@@ -393,6 +409,7 @@ test('a save that finishes after another design was opened never links that desi
 
 test('overlapping saves run in order, so an older write never lands last (round 2)', async ({ page }) => {
   await installFakePicker(page);
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await idle(page);
   const firstName = await page.getByLabel('Project name').inputValue();
@@ -413,6 +430,7 @@ test('overlapping saves run in order, so an older write never lands last (round 
 });
 
 test('a duplicated tab gets its own autosave and never overwrites the original tab (round 2, critical)', async ({ page, context }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await setField(page, 'param-width', '31');
   await page.waitForTimeout(1500); // autosave debounce
@@ -441,6 +459,7 @@ test('a duplicated tab gets its own autosave and never overwrites the original t
 });
 
 test('a second tab neither offers recovery for a live tab nor overwrites its autosave', async ({ page, context }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await setField(page, 'param-width', '27');
   await page.waitForTimeout(1500); // autosave debounce
@@ -450,6 +469,7 @@ test('a second tab neither offers recovery for a live tab nor overwrites its aut
   await kernelReady(second);
   await expect(second.getByTestId('recover')).toHaveCount(0);
   await expect.poll(() => rootCount(second)).toBe(0); // the live tab's project stays with that tab
+  await openAdd(second);
   await second.getByTestId('add-cylinder').click();
   await second.waitForTimeout(1500);
   await second.close();
@@ -467,6 +487,7 @@ test('a second tab neither offers recovery for a live tab nor overwrites its aut
 test('reloading a tab reopens its own design even when another tab crashed (Phase 10 regression)', async ({ page, context }) => {
   // Found in WebKit, where closing a tab does not always run its clean shutdown: the reload showed
   // only the other tab's recovery offer, and declining it left this tab empty.
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await setField(page, 'param-width', '29');
   await page.waitForTimeout(1500); // autosave debounce
@@ -474,6 +495,7 @@ test('reloading a tab reopens its own design even when another tab crashed (Phas
   const other = await context.newPage();
   await other.goto('/');
   await kernelReady(other);
+  await openAdd(other);
   await other.getByTestId('add-cylinder').click();
   await other.waitForTimeout(1500);
   await other.evaluate(() => {
@@ -509,6 +531,7 @@ async function dismissClosedTabOffer(page: Page): Promise<void> {
 // Regression (review round 2, 2026-12-11): opening an empty project left the previous design as
 // this tab's autosave, so a reload without a clean shutdown brought it back.
 test('after opening an empty project, a reload does not bring back the previous design', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await expect(page.getByText(/Autosaved/)).toBeVisible();
   await page.waitForTimeout(1500);

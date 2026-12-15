@@ -1,6 +1,7 @@
 /** Phase 10: automated accessibility checks (axe-core, WCAG 2.1 A and AA rules). */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 async function scan(page: Page, label: string) {
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -18,6 +19,7 @@ test('main screen, inspector, menus and dialogs have no WCAG A/AA violations', a
   test.setTimeout(180_000);
   const all = [];
   all.push(...(await scan(page, 'empty')));
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   all.push(...(await scan(page, 'box selected')));
   await page.getByTestId('sketch-menu').click();
@@ -28,11 +30,13 @@ test('main screen, inspector, menus and dialogs have no WCAG A/AA violations', a
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();
   all.push(...(await scan(page, 'photoreal')));
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   all.push(...(await scan(page, 'import dialog')));
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('import-summary')).toHaveCount(0);
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('add-text').click();
   all.push(...(await scan(page, 'text dialog')));
   await page.keyboard.press('Escape');

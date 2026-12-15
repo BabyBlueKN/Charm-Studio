@@ -3,6 +3,7 @@
  * the document.
  */
 import { expect, test, type Page } from '@playwright/test';
+const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
 
@@ -14,6 +15,7 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-shape-heart').click();
   await expect(page.getByTestId('studio-create')).toBeEnabled({ timeout: 30_000 });
@@ -143,6 +145,7 @@ test('3D view: right click acts on the object under the pointer; a right drag an
   await expect(menu).toHaveCount(0);
 
   // An unrelated object never offers someone else's artwork, though the project has one stamp.
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await expect.poll(async () => (await nodes(page)).length).toBe(before.length + 1);
   // Adding moves the camera; take a pixel over the box only once the view has settled.

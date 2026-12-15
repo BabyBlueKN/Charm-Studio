@@ -1,6 +1,7 @@
 /** Phase 8: sketches with constraints, extrude/revolve, loft, feature history and exact measurement. */
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
 
@@ -160,6 +161,7 @@ test('draws a rectangle, dimensions it, and extrudes it with exact size', async 
 });
 
 test('feature history on a box: fillet, suppress, reorder with a pattern, delete, undo, save and reload', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   const [box] = await results(page);
   expect(box!.volume).toBeCloseTo(8000, 6);

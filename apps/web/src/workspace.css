@@ -326,3 +326,18 @@ select { background: var(--field); border: 1px solid var(--border-strong); borde
 .set-parts { display: grid; gap: 4px; }
 .set-parts .sub { margin-left: 22px; }
 .set-parts small { color: var(--text-3); }
+
+/* ---------------------------------------------------------------- left panel by task (W-14 S2) */
+.sidebar-left { position: relative; }
+.sidebar-left > .tree { flex: 1 1 0; min-height: 0; }
+.tree-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tree-head .btn-small { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; font-size: 12px; }
+.tree-empty { display: grid; gap: 8px; justify-items: start; padding: 12px 2px; }
+.tree-empty p { margin: 0; color: var(--text-2); }
+.tree-empty .btn { display: inline-flex; align-items: center; gap: 6px; }
+/* The Add panel covers the object list while open. */
+.sidebar-left > .add-panel { position: absolute; inset: 0; z-index: 5; max-height: none; overflow-y: auto; background: var(--panel); padding: 8px 10px; border-bottom: none; box-shadow: var(--shadow-pop); }
+.add-head { display: flex; align-items: center; gap: 4px; }
+.add-head .panel-title { flex: 1; margin: 0; }
+.add-head .icon-btn.on { color: var(--accent); }
+.tb-new { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; }

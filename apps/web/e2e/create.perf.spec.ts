@@ -39,6 +39,7 @@ const roots = (page: Page) => page.evaluate(() => (window as unknown as { __char
 
 for (const shape of ['heart', 'star', 'circle'] as const) {
   test(`library shape "${shape}" cookie set shows in 3D within 10 s`, async ({ page }) => {
+    await page.getByTestId('new-menu').click();
     await page.getByTestId('open-studio').click();
     await page.getByTestId('studio-shape').click();
     await page.getByTestId(`studio-shape-${shape}`).click();
@@ -54,6 +55,7 @@ for (const shape of ['heart', 'star', 'circle'] as const) {
 
 for (const text of ['Mia', 'Happy Birthday Emma'] as const) {
   test(`text stamp "${text}" (Bút Lụa) shows in 3D within 10 s`, async ({ page }) => {
+    await page.getByTestId('new-menu').click();
     await page.getByTestId('add-text').click();
     const t0 = Date.now();
     await page.getByTestId('text-content').fill(text);
@@ -72,6 +74,7 @@ for (const text of ['Mia', 'Happy Birthday Emma'] as const) {
 test('a library shape and a text stamp added next to an existing jumpsuit set still show within 10 s', async ({ page }) => {
   test.setTimeout(5 * 60_000);
   const { fileURLToPath } = await import('node:url');
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/jumpsuit.jpg', import.meta.url)));
@@ -79,6 +82,7 @@ test('a library shape and a text stamp added next to an existing jumpsuit set st
   let n = await roots(page);
   await page.getByTestId('import-add').click();
   await shown(page, n, Date.now());
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-shape').click();
   await page.getByTestId('studio-shape-heart').click();
@@ -89,6 +93,7 @@ test('a library shape and a text stamp added next to an existing jumpsuit set st
   console.log(`CREATE heart beside the jumpsuit: ${r.ms} ms (${r.kinds.length} parts)`);
   expect(r.errors).toEqual([]);
   expect(r.ms).toBeLessThan(LIMIT_MS);
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('add-text').click();
   t0 = Date.now();
   await page.getByTestId('text-content').fill('Happy Birthday Emma');

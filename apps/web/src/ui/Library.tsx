@@ -1,22 +1,34 @@
-import { Cookie } from 'lucide-react';
+/**
+ * The Add panel (W-14 S2): stamp artwork and basic shapes, opened over the left panel from the
+ * object list's "+ Add" button or the top bar's Create menu. The left panel itself is the object
+ * list. The panel closes after an add unless pinned, so the object list shows the new object.
+ */
+import { Pin, PinOff, X } from 'lucide-react';
 import { primitiveDefs, primitiveKinds } from '@charm-studio/document';
 import { addPrimitive } from '../state/actions';
+import { useWorkspace } from '../state/workspace';
 import { PrimitiveIcon } from './icons';
-import { openPage } from '../state/pages';
 import { ArtworkPalette } from './ArtworkPalette';
 
-/** Left sidebar: quick starts for cookie sets and text, then the parametric shape library. */
+export const openAddPanel = (): void => useWorkspace.setState({ addOpen: true });
+export const closeAddPanel = (): void => useWorkspace.setState({ addOpen: false });
+/** After an add: close unless the panel is pinned open. */
+export const addDone = (): void => { if (!useWorkspace.getState().addPinned) closeAddPanel(); };
+
 export function Library() {
+  const open = useWorkspace((s) => s.addOpen);
+  const pinned = useWorkspace((s) => s.addPinned);
+  if (!open) return null;
   return (
-    <section className="panel library" aria-label="Shapes">
-      <h2 className="panel-title">Create</h2>
-      <div className="create-cards">
-        <button type="button" className="create-card primary" data-testid="create-studio" title="Make a cookie cutter, stamp and handle from a shape, a picture or a name" onClick={() => openPage('studio')}>
-          <span className="cc-icon warm"><Cookie size={19} /></span>
-          <span><strong>Cookie Cutter Studio</strong><small>From a shape, picture or name</small></span>
+    <section className="panel library add-panel" aria-label="Add" data-testid="add-panel" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeAddPanel(); } }}>
+      <div className="add-head">
+        <h2 className="panel-title">Add</h2>
+        <button type="button" className={`icon-btn${pinned ? ' on' : ''}`} aria-pressed={pinned} title={pinned ? 'Unpin: close after each add' : 'Pin: keep open to add several'} data-testid="add-panel-pin" onClick={() => useWorkspace.setState({ addPinned: !pinned })}>
+          {pinned ? <PinOff size={14} /> : <Pin size={14} />}
         </button>
+        <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" data-testid="add-panel-close" onClick={closeAddPanel}><X size={15} /></button>
       </div>
-      <ArtworkPalette />
+      <ArtworkPalette onAdded={addDone} />
       <h2 className="panel-title">Basic shapes</h2>
       <div className="library-grid">
         {primitiveKinds.map((k) => (
@@ -31,7 +43,8 @@ export function Library() {
               e.dataTransfer.setData('application/x-charm-studio-primitive', k);
               e.dataTransfer.effectAllowed = 'copy';
             }}
-            onClick={() => void addPrimitive(k)}
+            onDragEnd={addDone}
+            onClick={() => { void addPrimitive(k); addDone(); }}
           >
             <PrimitiveIcon kind={k} />
             <span>{primitiveDefs[k].label}</span>

@@ -72,6 +72,7 @@ async function setField(page: Page, testId: string, v: string) {
 }
 
 test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, all exact solids', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
@@ -143,6 +144,7 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
 });
 
 test('a stamp given a larger backing shape no longer overlaps its neighbours (moved or re-packed); one undo restores everything', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
@@ -183,6 +185,7 @@ test('a stamp given a larger backing shape no longer overlaps its neighbours (mo
 });
 
 test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact size, and a cookie preview that is never exported', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-shape').click();
   await page.getByTestId('studio-shape-heart').click();
@@ -222,6 +225,7 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
 });
 
 test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a dough stamp from a picture has no cutter', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-shape').click();
   await page.getByTestId('studio-shape-star').click();
@@ -235,6 +239,7 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
 
   // Dough stamp: the picture flow with the cutter and handle unticked.
   await mark(page);
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
@@ -251,6 +256,7 @@ test('set toggles: no handle builds a stamp with no recess; lock off builds the 
     const nodes = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; settings: { standard: string; recess: { enabled: boolean } } }> } } } }).__charmStudio.docStore.project.nodes;
     return Object.values(nodes).filter((n) => n.kind === 'stamp' || n.kind === 'handle').map((n) => [n.kind, n.settings.standard, n.kind === 'stamp' ? n.settings.recess.enabled : null]);
   });
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
@@ -265,6 +271,7 @@ test('set toggles: no handle builds a stamp with no recess; lock off builds the 
   expect(await stampSettings()).toEqual([['stamp', 'R23.3-P1', false]]);
 
   // Handle on, twist lock off: the R23.3-P1 push-fit handle and its pin seat.
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
@@ -279,6 +286,7 @@ test('set toggles: no handle builds a stamp with no recess; lock off builds the 
 
 test('artwork pieces (owner\'s goat): each piece gets its own height on the exact stamp, the cookie keeps its size, and edits undo', async ({ page }) => {
   test.setTimeout(180_000);
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
@@ -321,6 +329,7 @@ test('artwork pieces (owner\'s goat): each piece gets its own height on the exac
 });
 
 test('artwork pieces: a hollow button is filled solid in one undoable step', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles({ name: 'button.svg', mimeType: 'image/svg+xml',
