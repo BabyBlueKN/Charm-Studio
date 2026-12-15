@@ -12,7 +12,7 @@ function design(): CookieDesign {
     { heightMm: 3, draftDeg: 5, crownMm: 0.5, silhouette: [{ outer: [[-2, -2], [28, -2], [28, 11], [-2, 11]], holes: [] }] },
   );
 }
-const op = (o: Record<string, unknown>) => ({ pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, ...o });
+const op = (o: Record<string, unknown>) => ({ pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null, ...o });
 function store() {
   const s = new DocumentStore(createProject());
   const d = design();
@@ -82,6 +82,17 @@ describe('assistant design commands', () => {
     expect(merged.lines[1]).toBe('Merge p2, p3 into one piece');
     expect(merged.design.entities).toHaveLength(2);
     expect(() => parseDesignOps(b1, { operations: [op({ op: 'subtract', pieces: ['p1'] })] })).toThrow('at least two');
+    const lib = [{ name: 'Cow face', regions: [{ outer: sq(-5, -4, 10), holes: [] }] }];
+    const l1 = design();
+    const withCow = applyDesignOps(l1, parseDesignOps(l1, { operations: [op({ op: 'add_saved_shape', savedShape: 'Cow face', centerXMm: 5, centerYMm: 5, widthMm: 6 })] }), 2, lib);
+    expect(withCow.lines).toEqual(['Add your shape "Cow face" at 5, 5, 6 mm']);
+    expect(piecesBounds(withCow.design, [withCow.design.entities[3]!.id])).toEqual({ min: [2, 2], max: [8, 8] });
+    expect(() => applyDesignOps(l1, parseDesignOps(l1, { operations: [op({ op: 'add_saved_shape', savedShape: 'Pig', centerXMm: 0, centerYMm: 0 })] }), 2, lib)).toThrow('No saved shape');
+    const t1 = design();
+    t1.entities.push({ id: 'thin', kind: 'stroke', treatmentId: t1.treatments[0]!.id, widthMm: 0.3, cap: 'round', path: { id: 'tp', closed: false, points: [{ id: 'a', at: [0, -5] }, { id: 'b', at: [8, -5] }] } });
+    const fixed = applyDesignOps(t1, parseDesignOps(t1, { operations: [op({ op: 'thicken_thin' })] }), 2);
+    expect(fixed.lines).toEqual(['Thicken 1 thin piece to the minimum width']);
+    expect(() => applyDesignOps(fixed.design, parseDesignOps(fixed.design, { operations: [op({ op: 'remove_thin' })] }), 2)).toThrow('no parts too thin');
     const o1 = design(), o2 = design();
     const outlined = applyDesignOps(o1, parseDesignOps(o1, { operations: [op({ op: 'make_outline', pieces: ['p1', 'p2'], widthMm: 1 })] }), 2);
     expect(outlined.lines).toEqual(['Make p1, p2 an outline 1 mm wide']);

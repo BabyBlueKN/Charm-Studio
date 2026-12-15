@@ -4,6 +4,8 @@
  * SVG with our own parser, traces, analyses and thickens. Nothing heavy runs on the UI thread.
  */
 import * as Comlink from 'comlink';
+import type { CookieDesign } from '@charm-studio/document';
+import { removeThinFromPieces, thickenThinPieces, thinPieceIds } from '../state/designOps';
 import {
   analyzeWidths,
   importSvgArtwork,
@@ -61,6 +63,25 @@ const MAX_PIXELS = 16_000_000;
 const tooLarge = (w: number, h: number) => new Error(`The image is ${(w * h / 1e6).toFixed(1)} megapixels; the limit is 16. Reduce its resolution first.`);
 
 const api = {
+  /**
+   * Printability fixes on a stamp design (state/designOps.ts), here so a large design does not stall
+   * the page: thicken thin pieces to the minimum width, or leave their thin parts out.
+   */
+  /** Pieces with parts thinner than the standard's minimum feature width. */
+  thinPieces(design: CookieDesign): string[] {
+    return thinPieceIds(design);
+  },
+
+  fixThin(design: CookieDesign, ids: string[] | null, mode: 'thicken' | 'remove'): { design: CookieDesign; changed: string[]; stillThin: string[]; removedMm2: number } {
+    const d = structuredClone(design);
+    if (mode === 'thicken') {
+      const r = thickenThinPieces(d, ids ?? undefined);
+      return { design: d, changed: r.changed, stillThin: r.stillThin, removedMm2: 0 };
+    }
+    const r = removeThinFromPieces(d, ids ?? undefined);
+    return { design: d, changed: r.changed, stillThin: [], removedMm2: r.removedMm2 };
+  },
+
   /** Whether this worker can decode images itself (some browsers lack OffscreenCanvas in workers). */
   canDecode(): boolean {
     return typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap !== 'undefined';

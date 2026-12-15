@@ -1,5 +1,15 @@
 # Test results
 
+## 2026-12-15 · Printability check (lead, branch `claude/shape-library`)
+
+- Unit: thin detection (a shape with a 0.3 mm tail and a 0.3 mm line), thickening keeps neighbours untouched and reports the tail tip still thin where the 0.6 mm gap wins, leaving out removes 0.9 mm², lines only thickened; assistant `thicken_thin` / `remove_thin`. Vitest 597 passed; lint clean; MCP test passes.
+- Chrome `e2e/printability.spec.ts` (jumpsuit): notice shown after making pieces editable, Leave out clears it, Undo restores it (22.6 s). Chrome jumpsuit acceptance passes (1.6 min); cookie, shapes, artwork, printability and import 22 of 22. The acceptance test now scrolls the design map into view before clicking cut points (the longer panel had scrolled it away).
+- Jumpsuit timings (Node): detection 95 ms; leave out 215 ms; thicken all in one pass 3.5 s (was 32 s piece by piece).
+
+## 2026-12-15 · Custom shape library (lead, branch `claude/shape-library`)
+
+- New `apps/web/src/state/shapeLibrary.test.ts` (3 tests): real size centred on the origin, replace by name, delete, persisted JSON, overlapping parts merged, malformed storage ignored, lines saved at their width and hidden pieces left out. Assistant `add_saved_shape` placed and sized exactly, unknown names refused.
+- Chrome `e2e/shapes.spec.ts`: save a cow-face piece, add it back at the same width, still stored after a reload. Vitest 596 passed; lint clean; MCP adapter test passes.
 ## 2026-12-15 · Assistant typed-text race (lead, branch `claude/move-speed-2`)
 
 - CI failed `assistant.spec.ts:48` twice (Send to OpenAI disabled) after the module-level typed-text fix; not reproducible locally (12/12 alone, 12/12 whole file). Likely cause: a panel instance that began rendering before the model was typed committed an empty field. Typed text is now an external store read with `useSyncExternalStore`, so a stale render re-reads it at commit. Local preview build: assistant spec 9/9 (repeat 3). The test prints the field values if it fails again.

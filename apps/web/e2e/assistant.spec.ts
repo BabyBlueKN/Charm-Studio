@@ -95,7 +95,7 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
     const body = route.request().postDataJSON();
     expect(body.kind).toBe('design');
     seen = JSON.parse(body.summary);
-    const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null };
+    const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null };
     const chosen = seen!.pieces.filter((p) => p.selected).map((p) => p.ref);
     // A canned model answer: raise the selected piece, add a heart beside the design.
     await route.fulfill({ json: { usage: { input: 900, output: 120 }, remaining: 4, args: { operations: [
