@@ -99,7 +99,7 @@ The owner's top priority is the UI and the cookie cutter generator. Everything e
 
 | Step | What | Done when |
 |---|---|---|
-| C1 | Redesigned screens combined and merged: W-16 to W-16d, W-17, W-18, W-20a, W-20b, W-21 | Full checks green; the lead walks every screen as a first-time user |
+| C1 | Redesigned screens combined and merged: W-16 to W-16d, W-17, W-18, W-20a, W-20b, W-21 | **Done** (2026-12-15, PR 86): full checks green; the lead walks every screen as a first-time user |
 | C1b | What the [comparison with other programs](../research/FEATURE_COMPARISON.md) says matters first: a copied set is a set (W-30), the "Will it cut?" check (W-29) and more ready-made cookies (W-28) | W-30 and W-29 merged with tests; each library batch looked at before it ships |
 | C2 | One clean run for each way to start (shape, picture, photo, name) from start to saved files | Files open in Bambu Studio and slice without errors; problems found are fixed first |
 | C2b | Stamp files for the owner's production setup: X2D with 0.2 mm on MAIN (raised details) and 0.4 mm on AUX (backing) | **Export built and sliced** (2026-12-15, `fineStamps.ts`): two real stamps pass the owner's slicer check. Left: the export button in the app, the MAIN flow check, the owner's print |
