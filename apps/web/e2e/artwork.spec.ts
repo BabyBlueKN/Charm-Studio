@@ -256,6 +256,39 @@ test('2D view: edit a line point by point, then split it', async ({ page }) => {
   await expect.poll(async () => JSON.stringify(await line())).toBe(JSON.stringify([bar]));
 });
 
+test('an edited design survives a reload exactly and stays editable', async ({ page }) => {
+  const stampId = await openPieces(page);
+  const v = await view2d(page);
+  // Edits: one piece 5 mm high, the rectangle moved, the ring made solid.
+  await page.mouse.click(...toPx(v, 10, 9));
+  await setField(page, 'piece-height', '5');
+  await setField(page, 'piece-x', '6.37');
+  await page.mouse.click(...toPx(v, -12, 15.5));
+  await page.getByTestId('artwork-solid').click();
+  const design = () => page.evaluate((id) => JSON.stringify((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes[id]!.artwork.design), stampId);
+  await expect.poll(async () => (await snap(page, stampId)).pieces[0]!.holes).toBe(0);
+  const before = await snap(page, stampId);
+  const json = await design();
+
+  // The autosave brings back the same design, built to the same exact size.
+  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  await page.waitForTimeout(1500); // autosave debounce
+  await page.reload();
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await expect.poll(design).toBe(json);
+  const after = await snap(page, stampId);
+  expect(after.pieces).toEqual(before.pieces);
+  expect(after.size).toEqual(before.size);
+
+  // Its pieces are still editable: select the rectangle in the 2D view and type a new width.
+  await page.getByTestId('view-split').click();
+  const v2 = await view2d(page);
+  await page.mouse.click(...toPx(v2, 6.37, 9));
+  await expect(page.getByTestId('piece-x')).toHaveValue('6.37');
+  await setField(page, 'piece-w', '9');
+  expect((await snap(page, stampId)).pieces[1]!.w).toBeCloseTo(9, 9);
+});
+
 test('2D view: box select, duplicate, make solid, delete with the keyboard', async ({ page }) => {
   const stampId = await openPieces(page);
   const v = await view2d(page);
