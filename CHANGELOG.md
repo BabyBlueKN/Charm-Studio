@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 - CX-13 image import
+
+- Reduced repeated clipping and raster work during automatic thickening. The goat meets the three-second Node budget. The jumpsuit still exceeds it.
+
 ## 2026-12-15 — Faster piece edits: per-piece draft cache, incremental repair, cutter kept
 
 - Editing one artwork piece no longer redrafts the whole stamp. Drafted walls are cached per piece, keyed by its own outline, height profile and margin, and only the outlines that come within its reach. A height change or a deleted piece redrafts only the pieces it touches.
