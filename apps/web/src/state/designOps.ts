@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, closePath, designArtwork, difference, joinPaths, removeThinParts, thicken, thinParts, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
+import { centrelines, closePath, designArtwork, difference, joinPaths, splitAt, removeThinParts, thicken, thinParts, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
 import type { CookieDesign, DesignContour, DesignEntity, DesignSource, Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -481,4 +481,51 @@ export function closeLines(d: CookieDesign, ids: readonly string[]): number {
     n++;
   }
   return n;
+}
+
+/** The open or closed line piece `id`, or an error a user can act on. */
+function linePiece(d: CookieDesign, id: string) {
+  const e = d.entities.find((x) => x.id === id);
+  if (!e || e.kind !== 'stroke') throw new Error('Select one line.');
+  if (e.locked) throw new Error('That line is locked.');
+  return e;
+}
+
+/** Move point `k` of line `id` to `at`. */
+export function movePathPoint(d: CookieDesign, id: string, k: number, at: XY): void {
+  const q = linePiece(d, id).path.points[k];
+  if (!q) throw new Error('No such point on the line.');
+  q.at = [at[0], at[1]];
+}
+
+/** Add a point on line `id` at the place nearest `at` (between the two points around it). Returns its index. */
+export function insertPathPoint(d: CookieDesign, id: string, at: XY): number {
+  const e = linePiece(d, id);
+  const pos = nearestOnPath(strokePath(e)!, at);
+  if (pos.pos.t <= 1e-9 || pos.pos.t >= 1 - 1e-9) return pos.pos.t <= 1e-9 ? pos.pos.seg : (pos.pos.seg + 1) % e.path.points.length;
+  e.path.points.splice(pos.pos.seg + 1, 0, { id: newId('q'), at: [pos.point[0], pos.point[1]] });
+  return pos.pos.seg + 1;
+}
+
+/** Remove point `k` of line `id`; a line keeps at least 2 points (a closed one 3). */
+export function deletePathPoint(d: CookieDesign, id: string, k: number): void {
+  const e = linePiece(d, id);
+  if (e.path.points.length <= (e.path.closed ? 3 : 2)) throw new Error(e.path.closed ? 'A closed line needs at least 3 points.' : 'A line needs at least 2 points.');
+  if (!e.path.points[k]) throw new Error('No such point on the line.');
+  e.path.points.splice(k, 1);
+}
+
+/**
+ * Split line `id` at the place nearest `at`: an open line becomes two lines meeting there, a closed
+ * line opens there. Returns the ids of the resulting lines.
+ */
+export function splitLine(d: CookieDesign, id: string, at: XY): string[] {
+  const e = linePiece(d, id);
+  const p = strokePath(e)!;
+  const parts = splitAt(p, nearestOnPath(p, at).pos).filter((r) => r.points.length >= 2);
+  if (!parts.length || (parts.length === 1 && !p.closed)) throw new Error('Pick a place along the line, not at its end.');
+  const i = d.entities.indexOf(e);
+  const next: DesignEntity[] = parts.map((r, k) => ({ ...structuredClone(e), id: newId('e'), name: parts.length > 1 ? `${e.name ?? 'Line'} ${k + 1}` : (e.name ?? 'Line'), path: pathPoints(r) } as DesignEntity));
+  d.entities.splice(i, 1, ...next);
+  return next.map((x) => x.id);
 }

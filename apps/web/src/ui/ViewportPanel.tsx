@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { aabb, quatFromEulerDeg, mat4 } from '@charm-studio/core';
+import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
 import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
 import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@charm-studio/render';
 import { PhotorealPanel } from './PhotorealPanel';
@@ -10,6 +10,9 @@ import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { PlateBar } from './PlateBar';
 import { artworkPayload, carriesArtwork } from './ArtworkView';
 import { dropOnStamp } from '../state/artwork';
+import { worldPointFromArtwork } from '../state/artworkFrame';
+import { piecesRegions } from '../state/design';
+import { livePieces, useWorkspace } from '../state/workspace';
 import * as A from '../state/actions';
 import { rightClickTracker, showMenu } from './ContextMenu';
 import { showObjectMenu } from './objectMenu';
@@ -121,6 +124,26 @@ export function ViewportPanel() {
     const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
     vp.setDimensions(boxes.length ? aabb.unionAll(boxes) : null, (mm) => `${fmt(mm)} mm`);
   }, [project, results, resultsProject, selection]);
+
+  // Artwork pieces selected in the 2D view (or the pieces panel): their outlines on the stamp, at
+  // each piece's top, so the same selection shows in 3D.
+  const pieceSel = useWorkspace((st) => st.pieceSel);
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const stamp = pieceSel.stampId ? project.nodes[pieceSel.stampId] : undefined;
+    const d = stamp?.kind === 'stamp' ? stamp.artwork.design : undefined;
+    if (!stamp || stamp.kind !== 'stamp' || !d || !stamp.visible) return vp.setHighlight(null);
+    const height = new Map(d.treatments.map((t) => [t.id, t.heightMm]));
+    const loops: Vec3[][] = [];
+    for (const id of livePieces(stamp, pieceSel)) {
+      const e = d.entities.find((x) => x.id === id);
+      if (!e || e.excluded) continue;
+      const h = height.get(e.treatmentId) ?? 0;
+      for (const g of piecesRegions(d, [id])) for (const ring of [g.outer, ...g.holes]) loops.push(ring.map((q) => worldPointFromArtwork(project, stamp, [q[0], q[1]], h)));
+    }
+    vp.setHighlight(loops);
+  }, [pieceSel, project]);
 
   // Measure tool: the picked exact points and the distance between them.
   useEffect(() => {

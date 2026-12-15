@@ -11,7 +11,7 @@ import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/def
 import { DESIGN_MAX_OPS, DESIGN_OPS as OPS, DESIGN_SHAPES, type DesignOp, type DesignOpName } from './designContract';
 import { commands, DocumentStore, type CookieDesign, type Project, type StampNode } from '@charm-studio/document';
 import type { Region } from '@charm-studio/contours';
-import { addPieces, closeLines, combinePieces, cutLine, joinLines, removeThinFromPieces, thickenThinPieces, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
+import { addPieces, closeLines, combinePieces, cutLine, joinLines, splitLine, removeThinFromPieces, thickenThinPieces, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
 
 const MAX_OPS = DESIGN_MAX_OPS;
 const SHAPES = DESIGN_SHAPES as readonly CookieShape[];
@@ -116,6 +116,10 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
       if (d.entities.find((e) => e.id === ids[0])!.kind !== 'stroke') throw new Error(`cut_line: ${op.pieces[0]} is not a line piece`);
       if (op.x1Mm === null || op.y1Mm === null || op.x2Mm === null || op.y2Mm === null) throw new Error('cut_line needs two points');
     }
+    if (op.op === 'split_line') {
+      if (ids.length !== 1 || d.entities.find((e) => e.id === ids[0])!.kind !== 'stroke') throw new Error('split_line needs exactly one line piece');
+      if (op.x1Mm === null || op.y1Mm === null) throw new Error('split_line needs a point (x1Mm, y1Mm)');
+    }
     if (op.op === 'join_lines' || op.op === 'close_line') {
       if (op.op === 'join_lines' && ids.length < 2) throw new Error('join_lines needs at least two line pieces');
       for (const [k, id] of ids.entries()) {
@@ -188,6 +192,11 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
       case 'cut_line': {
         const rest = cutLine(d, live[0]!, [o.x1Mm!, o.y1Mm!], [o.x2Mm!, o.y2Mm!], o.side ?? 'forward');
         lines.push(`Cut ${refs(o)} between ${f(o.x1Mm!)}, ${f(o.y1Mm!)} and ${f(o.x2Mm!)}, ${f(o.y2Mm!)} (${rest.length} part${rest.length === 1 ? '' : 's'} left)`);
+        break;
+      }
+      case 'split_line': {
+        const parts = splitLine(d, live[0]!, [o.x1Mm!, o.y1Mm!]);
+        lines.push(`Split ${refs(o)} at ${f(o.x1Mm!)}, ${f(o.y1Mm!)}${parts.length > 1 ? ' into two lines' : ' (opened there)'}`);
         break;
       }
       case 'join_lines': {
