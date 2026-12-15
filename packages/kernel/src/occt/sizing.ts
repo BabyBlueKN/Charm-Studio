@@ -1,15 +1,15 @@
 import { bounds, cookieShape, cookieShapeBox, difference, draftProfile, offset, silhouetteCutter, stampBackingFit, type CookieShape, type Region } from '@charm-studio/contours';
 import { studioDefaults, twistLock } from '@charm-studio/defaults';
-import { defaultCutterSettings, defaultStampSettings, type StampSettings } from '@charm-studio/document';
+import { defaultCutterSettings, defaultStampSettings, type CutterSettings, type StampSettings } from '@charm-studio/document';
 import { stampParams } from './stampNodes';
 import type { FinishedSize } from '../sizing';
 
-type Artwork = { detail: Region[]; silhouette: Region[] };
+type Artwork = { detail: Region[]; silhouette: Region[]; detailHeights?: number[] };
 
 /** Use the same planar boundaries as buildStampNode and buildCutterNode, including
  * balance-point growth and the cutter's chord/simplification compensation. */
 function boundaries(art: Artwork, settings: StampSettings, cutterSettings = defaultCutterSettings()) {
-  const fit = stampBackingFit(art.detail, art.silhouette, stampParams(settings));
+  const fit = stampBackingFit(art.detail, art.silhouette, stampParams(settings, art));
   const problem = fit.issues.find((i) => i.severity === 'error');
   if (problem) throw new Error(problem.message);
   const cutter = silhouetteCutter(fit.backing, cutterSettings);
@@ -22,8 +22,13 @@ function boundaries(art: Artwork, settings: StampSettings, cutterSettings = defa
   return { size, cutter };
 }
 
-export function measureSet(art: Artwork, settings: StampSettings): FinishedSize {
-  return boundaries(art, settings).size;
+/**
+ * The finished sizes of a set. Pass the settings of the stamp's own cutter (and the artwork's
+ * per-piece heights) to measure an existing set as it is built; without them a new set's defaults
+ * apply.
+ */
+export function measureSet(art: Artwork, settings: StampSettings, cutterSettings?: CutterSettings): FinishedSize {
+  return boundaries(art, settings, cutterSettings).size;
 }
 
 export function shapeTrial(id: CookieShape, mm: number, handle: boolean, profile?: { heightMm: number; cuttingEdgeMm: number }) {

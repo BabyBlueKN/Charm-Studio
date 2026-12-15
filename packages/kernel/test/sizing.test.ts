@@ -119,3 +119,34 @@ it('preserves explicit text capital height and pill dimensions', () => {
   expect(actual.stamp).toBeCloseTo(79.0198, 2);
   expect(actual.bore).toBeCloseTo(79.7294, 2);
 }, 300000);
+// Replacing a picture measures an existing set as it is built (WS-04 findings 1 and 2).
+it('measureSet with the set\'s own cutter settings and per-piece heights matches the built stamp and cutter', () => {
+  const art = teddy('svg', 70);
+  const store = new DocumentStore(createProject());
+  const ids = commands.addCookieSet(store, { name: 'bear', artwork: { ...art, source: null, text: null } });
+  commands.setCutterSettings(store, ids.cutterId!, { clearanceMm: 1.2 });
+  // Taller pieces than the default detail height: the backing's draft flare grows with the tallest.
+  const heights = art.detail.map((_, i) => (i === 0 ? 6 : 3));
+  const nodes = structuredClone(store.project.nodes);
+  const stNode = nodes[ids.stampId] as StampNode, cuNode = nodes[ids.cutterId!] as CutterNode;
+  stNode.artwork.detailHeights = heights;
+
+  const st = buildStampNode(stNode);
+  const solid = st.shape ?? st.makeShape!();
+  const box = solid.boundingBox;
+  const [lo, hi] = box.bounds;
+  const stamp = Math.max(hi[0] - lo[0], hi[1] - lo[1]);
+  box.delete();
+  solid.delete();
+  const [outer, bore] = cutterDimensions(buildCutterNode(cuNode, nodes).makeShape!());
+
+  const own = measureSet({ ...art, detailHeights: heights }, stNode.settings, cuNode.settings);
+  expect(own.stamp).toBeCloseTo(stamp, 2);
+  expect(own.bore).toBeCloseTo(bore, 2);
+  expect(own.outer).toBeCloseTo(outer, 2);
+  // The same artwork measured as a new set (default cutter, default heights) is a different size,
+  // so these arguments are what makes the figures right.
+  const fresh = measureSet(art, stNode.settings);
+  expect(Math.abs(fresh.bore - bore)).toBeGreaterThan(0.5);
+  expect(Math.abs(fresh.stamp - stamp)).toBeGreaterThan(0.05);
+});
