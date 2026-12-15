@@ -3,6 +3,12 @@
 ## 2026-12-15 — Numeric cut points (CX-14)
 
 - In Artwork pieces, click or enter From and To coordinates to 0.01 mm. The preview shows how much of the line will be removed and how much will remain. Other part swaps those lengths on closed lines.
+## 2026-12-14 — Workspace W-14, first part: right-click menu in the 3D and 2D views
+
+- **3D view**: right click on an object selects it (if it was not) and offers Edit artwork (a stamp or its cutter), Duplicate, Group, Ungroup, Fit to view, Hide, Lock or Unlock, and Delete; on empty space, Select all and Fit all. A right drag still moves the camera and opens nothing.
+- **2D artwork view**: right click on a piece offers Duplicate, Make solid (when it has holes), Leave out or Build again, Select all pieces, Fit artwork and Delete; on empty space, Select all pieces and Fit artwork.
+- One menu component (`ui/ContextMenu.tsx`): stays inside the window, takes the keyboard while open (arrows, Home, End, Enter, Escape), closes on a press elsewhere, a scroll, a resize or losing the window.
+- Not in this part: menus in the object list and on the plate; align, mirror and boolean entries; the selection-driven properties panel and the grouped tool rail (rest of W-14).
 
 ## 2026-12-15 — Printability check in the pieces panel
 
@@ -24,6 +30,7 @@
 ## 2026-12-15 - CX-13 image import
 
 - Reduced repeated clipping and raster work during automatic thickening. The goat meets the three-second Node budget. The jumpsuit still exceeds it.
+
 ## 2026-12-15 — Faster moves: clamp early exit, cached face triangles
 
 - The flare clamp skips neighbouring segments whose bounding box is already far enough away, and stops at the first one that is too close. The answer is the same, so the stamp is still bit-identical to the original code.
@@ -40,10 +47,12 @@
 - Solid to outline (directive §4.5): `outlinePieces` keeps a band inside each piece's edge and around its holes and removes the rest. The outer size stays the same. The default wall is the studio's rim width (1.2 mm), and it is never below the standard's 0.5 mm minimum feature width. Pieces too narrow are left solid and reported. Available as an Outline button on the selection and as the assistant's `make_outline`.
 - Manual editor: Mirror left to right and Mirror top to bottom buttons for the selection (in place, outline direction kept, one undo step).
 - Works through the API proxy (`/__charm`, Claude or OpenAI) and through the local MCP adapter (new `edit_design` tool). Server limits for design requests: summary 12 000 characters, body 16 000.
+
 ## 2026-12-15 — Leave out parts that cannot be printed
 
 - Picture import: when thickening cannot bring some parts to the minimum width without merging details or closing a gap, the options now include "Leave them out". It removes only those parts and keeps everything at full width exactly. The setting is "Leave out parts that cannot be printed" under More options; it is off by default because it removes artwork, and unticking it brings the parts back. A ring with a thin section is opened there; the import warns about this.
 - On the owner's jumpsuit at the 65 mm footprint: 31 thin parts, 11.23 mm² of artwork, are left out (button crosses, strap buckles, stitch marks; 5 details entirely, 13 rings opened). Nothing thinner than 0.5 mm remains, and the set still builds at 65.00 mm.
+
 ## 2026-12-14 — Workspace W-13, slice 2: export and printer settings as pages; flow bar can be hidden
 
 - The export and the printer, filaments, plates and optimise settings open as pages like the start, picture and text pages: nothing dimmed, one page at a time, the workspace behind them inert. All five go through `openPage` (`state/pages.ts`). The flow bar marks Export while either is open.

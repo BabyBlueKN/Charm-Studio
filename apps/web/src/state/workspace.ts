@@ -94,6 +94,28 @@ export function resolveTheme(choice: ThemeChoice, systemDark: boolean): 'light' 
 }
 
 /**
+ * The stamp one object stands for, and nothing looser: the stamp itself, a cutter's stamp, or the
+ * only stamp inside a group. Unlike `activeStamp` it never falls back to the project's only stamp,
+ * so an action offered on an unrelated object cannot reach someone else's artwork.
+ */
+export function stampOf(project: Project, id: NodeId): StampNode | null {
+  const n = project.nodes[id];
+  if (!n) return null;
+  if (n.kind === 'stamp') return n;
+  if (n.kind === 'cutter') {
+    const st = n.stampId ? project.nodes[n.stampId] : undefined;
+    return st?.kind === 'stamp' ? st : null;
+  }
+  if (n.kind !== 'group') return null;
+  const inside = Object.values(project.nodes).filter((x): x is StampNode => {
+    if (x.kind !== 'stamp') return false;
+    for (let p = x.parentId; p; p = project.nodes[p]?.parentId ?? null) if (p === id) return true;
+    return false;
+  });
+  return inside.length === 1 ? inside[0]! : null;
+}
+
+/**
  * The stamp the 2D artwork view edits: the one selected stamp, else the one stamp the selected
  * cutters belong to, else the only stamp in the project. null when that is ambiguous (two stamps
  * selected, cutters of different stamps): the user then selects one, nothing is edited by guess.
