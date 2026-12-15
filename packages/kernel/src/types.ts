@@ -1,5 +1,5 @@
 import type { Aabb } from '@charm-studio/core';
-import type { NodeId, SceneNode } from '@charm-studio/document';
+import type { FaceInfo, NodeId, SceneNode } from '@charm-studio/document';
 
 export type RenderQuality = 'performance' | 'quality';
 
@@ -78,6 +78,8 @@ export interface FaceQuery {
   /** World-space hit point and normal from the display mesh. */
   point: [number, number, number];
   normal: [number, number, number];
+  /** Also measure the face itself (its middle, axes and size), for snapping to it. */
+  describe?: boolean;
 }
 
 /** Exact properties of top-level objects (Phase 8 measurement). */
@@ -109,6 +111,8 @@ export interface ExactFaceHit {
   normal: [number, number, number];
   /** Distance moved from the display hit to the exact surface (mm). */
   correctionMm: number;
+  /** The face in world space, when the query asked for it. */
+  face?: FaceInfo;
 }
 
 export class CancelledError extends Error {

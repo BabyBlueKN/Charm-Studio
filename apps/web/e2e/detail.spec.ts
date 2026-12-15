@@ -35,7 +35,7 @@ const gizmoAttached = (page: Page) => page.evaluate(() => !!(window as unknown a
 
 test('levels and switches control the overlays, and dimensions show the exact selection size', async ({ page }) => {
   await openAdd(page);
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   await idle(page);
   await expect(page.getByTestId('selection-size')).toHaveText('Selection: 20 × 20 × 20 mm');
 
@@ -77,7 +77,7 @@ test('levels and switches control the overlays, and dimensions show the exact se
 
 test('dimensions follow parameter edits and selection, and hide in the photorealistic image', async ({ page }) => {
   await openAdd(page);
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   await idle(page);
   await page.getByTestId('detail-level').click();
   await page.getByTestId('detail-dimensions').check();
@@ -102,7 +102,7 @@ test('dimensions follow parameter edits and selection, and hide in the photoreal
 
 test('holding V shows everything for a moment', async ({ page }) => {
   await openAdd(page);
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   await idle(page);
   await expect(page.getByTestId('axis-label-x')).toBeHidden();
   await page.getByTestId('viewport').locator('canvas').focus();

@@ -61,6 +61,7 @@ export const SHORTCUTS = def([
   { id: 'resize', label: 'Resize', group: 'Tools', context: 'app', keys: ['E'] },
   { id: 'workplane', label: 'Workplane', group: 'Tools', context: 'app', keys: ['W'] },
   { id: 'measure', label: 'Measure', group: 'Tools', context: 'app', keys: [], direct: true },
+  { id: 'pickUp', label: 'Pick up and place', group: 'Tools', context: 'app', keys: ['P'] },
   { id: 'placeOnFace', label: 'Place on face', group: 'Tools', context: 'app', keys: [], objects: true },
 
   { id: 'group', label: 'Group', group: 'Objects', context: 'app', keys: ['Ctrl+G'], objects: true },
@@ -128,6 +129,8 @@ export const GESTURES: readonly { keys: string; label: string }[] = [
   { keys: 'Middle-drag', label: 'Pan' },
   { keys: 'Scroll', label: 'Zoom at the cursor' },
   { keys: 'Click / Shift+Click', label: 'Select / add to the selection' },
+  { keys: 'Click in the Add panel', label: 'Pick a shape up; click to put it down (Shift: several, Alt: no snapping, Esc: cancel)' },
+  { keys: 'H / B while carrying', label: 'Keep the present surface / go to the surface behind it' },
   { keys: 'Drag on empty space', label: 'Box select' },
   { keys: '2D view: drag', label: 'Move pieces; corner handles resize, the round handle rotates (Shift: 15° steps)' },
   { keys: '2D view: Alt while dragging', label: 'No snapping' },

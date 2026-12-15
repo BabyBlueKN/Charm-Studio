@@ -415,3 +415,23 @@
 .tree-row.piece-row { min-height: 24px; }
 .tree-row.piece-row .tree-icon { color: var(--text-3); }
 .tag.tag-height { color: var(--text-3); background: transparent; border: 1px solid var(--border); }
+
+/* Carrying a shape on the pointer (W-17): its label, the help line and the ghost in the 2D view. */
+.carry-label { position: fixed; left: 0; top: 0; z-index: 40; max-width: 320px; padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.carry-label.bad { color: var(--error); }
+.carry-help { position: absolute; left: 50%; top: 14px; z-index: 30; display: flex; width: max-content; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px; max-width: min(640px, calc(100% - 32px)); padding: 9px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text-2); box-shadow: var(--shadow-float); font-size: var(--fs-sm); transform: translateX(-50%); pointer-events: none; }
+.carry-help[hidden] { display: none; }
+[data-view='split'] > .carry-help, [data-view='2d'] > .carry-help { top: 52px; }
+.carry-help strong { color: var(--text); }
+.carry-help kbd { padding: 1px 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); color: var(--text); font: inherit; font-weight: 600; }
+.carry-ghost { position: fixed; z-index: 20; overflow: hidden; pointer-events: none; }
+.carry-ghost-piece { fill: color-mix(in srgb, var(--ok) 45%, transparent); fill-rule: evenodd; stroke: var(--ok); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.carry-guide { fill: none; stroke: var(--guide); stroke-width: 1; }
+.carry-gap { fill: var(--guide); font-size: var(--fs-xs); font-weight: 600; }
+.vp-label-gap { border-color: var(--guide); background: var(--panel); color: var(--guide); }
+.carrying .viewport-canvas, .carrying .art-canvas, .carrying .art-canvas * { cursor: grabbing !important; }
+.carry-help button { pointer-events: auto; }
+.carry-help button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.carry-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; flex-basis: 100%; }
+.carry-warn { display: block; color: var(--warn-text); font-weight: 500; }
+.toast-action { margin-left: 12px; padding: 2px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; pointer-events: auto; }

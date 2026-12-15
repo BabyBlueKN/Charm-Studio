@@ -4,6 +4,7 @@ export * from './transform';
 export * from './project';
 export * from './store';
 export * from './commands';
+export * from './faceFrame';
 export * from './serialize';
 export * from './profile';
 export * from './stamp';

@@ -30,6 +30,7 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import { buildInWorker, geometryInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
+import { handPlaced } from '../state/placement';
 
 export interface PrintingUiState {
   catalog: BambuCatalog | null;
@@ -461,7 +462,8 @@ async function settleAndMakeRoom(): Promise<void> {
         // happened (a rename before the first evaluation settled) they become a step of their own, so
         // undoing the later change never moves the parts back (review 2026-12-11).
         const own = docStore.stepsSince(base?.mark) === 1 ? undefined : true;
-        if (added.length) placeAdded(p, results, new Set(added), own);
+        const loose = added.filter((id) => !handPlaced.has(id));
+        if (loose.length) placeAdded(p, results, new Set(loose), own);
         else if (base) makeRoomAfterEdit(base, p, results, own);
       }
     } while (recheck);

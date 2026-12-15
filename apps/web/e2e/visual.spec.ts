@@ -42,7 +42,7 @@ test('dark theme: pages are legible, fit 1024 px and pass WCAG contrast', async 
   bad.push(...(await scan(page, 'text')));
   // Dropdowns and number fields share one height; the text box shows more than one line.
   const h = async (id: string) => (await page.getByTestId(id).boundingBox())!.height;
-  expect(await h('text-create')).toBe(26);
+  expect(await h('text-create')).toBe(32);
   expect(await h('text-content')).toBeGreaterThan(55);
 
   await page.getByTestId('studio-picture').click();
@@ -85,7 +85,7 @@ test('the status bar holds its fields, and the shortcuts list stays below its se
   await page.goto('/');
   // The project name gives way before anything reaches the New button.
   await page.getByTestId('add-panel-open').click();
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   const dot = (await page.locator('.dirty-dot').boundingBox())!;
   const next = (await page.locator('.toolbar .brand + *').boundingBox())!;
   expect(dot.x + dot.width).toBeLessThanOrEqual(next.x);

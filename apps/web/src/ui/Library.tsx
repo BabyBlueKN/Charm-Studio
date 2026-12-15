@@ -6,6 +6,7 @@
 import { Pin, PinOff, X } from 'lucide-react';
 import { primitiveDefs, primitiveKinds } from '@charm-studio/document';
 import { addPrimitive } from '../state/actions';
+import { clickToCarry, solidItem } from '../state/carry';
 import { useWorkspace } from '../state/workspace';
 import { setArtDrag } from '../state/artDrag';
 import { PrimitiveIcon } from './icons';
@@ -48,7 +49,7 @@ export function Library() {
               e.dataTransfer.effectAllowed = 'copy';
             }}
             onDragEnd={() => { setArtDrag(null); addDone(); }}
-            onClick={() => { void addPrimitive(k); addDone(); }}
+            onClick={(e) => clickToCarry(e, solidItem(k), () => { void addPrimitive(k); addDone(); })}
           >
             <PrimitiveIcon kind={k} />
             <span>{primitiveDefs[k].label}</span>

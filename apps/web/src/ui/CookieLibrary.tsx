@@ -10,6 +10,7 @@ import { contourDefaults } from '@charm-studio/defaults';
 import { toast } from '../state/app';
 import { artDrag, setArtDrag } from '../state/artDrag';
 import { ART_LIBRARY_MIME, findShapes, libraryFile, libraryGroups, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
+import { artItem, clickToCarry } from '../state/carry';
 import { openImport } from '../state/pages';
 
 /** Open the import preview with a library shape, ready to become a cookie set. */
@@ -57,7 +58,7 @@ export function CookieLibrary({ onPicked }: { onPicked?: () => void } = {}) {
                 if (!drag.outlines.length) void loadLoops(s.id).then((outlines) => { if (artDrag() === drag) setArtDrag({ ...drag, outlines }); });
               }}
               onDragEnd={() => { setArtDrag(null); onPicked?.(); }}
-              onClick={() => { void newSetFromLibrary(s); onPicked?.(); }}>
+              onClick={(e) => clickToCarry(e, artItem({ kind: 'library', id: s.id }, s.name, { text: 'New cookie set instead', run: () => void newSetFromLibrary(s) }), () => { void newSetFromLibrary(s); onPicked?.(); })}>
               <img src={libraryUrl(s.id)} alt="" loading="lazy" draggable={false} />
               <span>{s.name}</span>
             </button>

@@ -163,7 +163,7 @@ test('draws a rectangle, dimensions it, and extrudes it with exact size', async 
 
 test('feature history on a box: fillet, suppress, reorder with a pattern, delete, undo, save and reload', async ({ page }) => {
   await openAdd(page);
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   const [box] = await results(page);
   expect(box!.volume).toBeCloseTo(8000, 6);
   await page.getByTestId('build-menu').click();

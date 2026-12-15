@@ -10,6 +10,7 @@ import { ProgressiveRenderer, type PhotorealSettings } from './photoreal';
 import { buildCookie } from './cookieMesh';
 import { defaultDetail, type DetailFlags, type DetailKey } from './detail';
 import { dimensionLines } from './dimensions';
+import { meshFace, vertexFaces, type MeshFace } from './meshFace';
 
 // BVH-accelerated picking for large meshes.
 (THREE.BufferGeometry.prototype as unknown as { computeBoundsTree: typeof computeBoundsTree }).computeBoundsTree = computeBoundsTree;
@@ -22,6 +23,8 @@ export interface ViewMesh {
   normals: Float32Array;
   indices: Uint32Array;
   edges: Float32Array;
+  /** Triangle ranges per exact face ([start, count, id]), for finding the face under the cursor. */
+  faceGroups?: Uint32Array;
 }
 
 export interface ViewItem {
@@ -69,6 +72,53 @@ export interface PickHit {
   point: Vec3;
   /** World-space face normal at the hit. */
   normal: Vec3;
+  /** The surface's own normal there (smooth over the facets of a curved face). */
+  smooth?: Vec3;
+  /** A vertex of the triangle that was hit, for `faceOf`. */
+  vertex?: number;
+}
+
+/** The face under the cursor, from the display mesh, in world space. */
+export interface PickedFace extends MeshFace {
+  /** Same face of the same placed object: same key. */
+  key: string;
+}
+
+/** Plain triangles. */
+export interface GhostMesh {
+  positions: ArrayLike<number>;
+  indices: ArrayLike<number>;
+}
+/** Flat outlines raised from z = 0 to `height`. */
+export interface GhostExtrusion {
+  regions: readonly { outer: readonly (readonly [number, number])[]; holes: readonly (readonly (readonly [number, number])[])[] }[];
+  height: number;
+}
+
+/**
+ * What to draw where a carried or dragged thing would land. `face`, `outline`, `solid` and `grid`
+ * are kept on the graphics card while the same array or object is passed again, so following the
+ * pointer only changes `matrix` and the few guide lines.
+ */
+export interface DropPreview {
+  /** World point of the middle of its base. */
+  at: Vec3;
+  /** Outline of the surface it goes on (world, closed loops). */
+  face: readonly (readonly Vec3[])[];
+  /** A flat piece: its closed loops in its own frame, filled. */
+  outline?: readonly (readonly Vec3[])[];
+  /** A solid: its triangles in its own frame, or the ID of a displayed object to copy. */
+  solid?: GhostMesh | GhostExtrusion | string | null;
+  /** The solid's own colour; green when not given. */
+  colour?: string;
+  /** Places `outline` and `solid` in the world (column-major). */
+  matrix: readonly number[];
+  /** Grid lines on the surface (world, pairs of points). */
+  grid?: readonly Vec3[];
+  /** Alignment guides (world, pairs of points). */
+  guides?: readonly Vec3[];
+  /** Measured gaps, each drawn with its label. */
+  gaps?: readonly { from: Vec3; to: Vec3; text: string }[];
 }
 
 export type GizmoMode = 'translate' | 'rotate' | 'scale';
@@ -111,11 +161,14 @@ const AXIS_ARROW_VIEW_FRACTION = 0.1;
 /** Default label text for overlay lengths: mm with up to two decimals. */
 const formatMm = (mm: number): string => `${Number(mm.toFixed(2))} mm`;
 
+/** Labels of a detail switch, or of the placement preview (always shown). */
+type LabelKey = DetailKey | 'placing';
+
 /** An HTML label pinned to a world point; shown while its detail switch is on. */
 interface OverlayLabel {
   el: HTMLDivElement;
   at: THREE.Vector3;
-  key: DetailKey;
+  key: LabelKey;
 }
 
 /** A line or marker overlay drawn over the model (never hidden behind it). */
@@ -191,7 +244,14 @@ export class Viewport {
   private marksObj: THREE.Object3D | null = null;
   private marksKey = '';
   private highlightObj: THREE.Object3D | null = null;
-  private dropObj: THREE.Object3D | null = null;
+  private dropObj: THREE.Group | null = null;
+  /** The parts of the placement preview that stay while the pointer moves, by what they were made from. */
+  private dropParts = new Map<string, { from: unknown; obj: THREE.Object3D }>();
+  private dropAt: Vec3 = [0, 0, 0];
+  /** The object being carried: not drawn in its old place. */
+  private hiddenId: string | null = null;
+  private placing = false;
+  private faceCache = new Map<string, PickedFace>();
   private axisArrows: THREE.Group | null = null;
 
   onPick: (hit: PickHit | null, ev: PointerEvent) => void = () => {};
@@ -484,9 +544,10 @@ export class Viewport {
     return { ...this.detail };
   }
 
-  private shown(key: DetailKey): boolean {
+  private shown(key: LabelKey): boolean {
+    if (key === 'placing') return true;
     // Dimensions describe committed geometry: hide them while a drag moves the objects.
-    return this.detail[key] && !(key === 'dimensions' && this.gizmoStart);
+    return this.detail[key] && !(key === 'dimensions' && (this.gizmoStart || this.placing));
   }
 
   /** Overlay visibility only (cheap; used around drags). */
@@ -511,7 +572,7 @@ export class Viewport {
     this.requestRender();
   }
 
-  private addLabel(key: DetailKey, text: string, at: Vec3, className: string, testId: string): void {
+  private addLabel(key: LabelKey, text: string, at: Vec3, className: string, testId: string): void {
     const el = document.createElement('div');
     el.className = `vp-label ${className}`;
     el.textContent = text;
@@ -521,7 +582,7 @@ export class Viewport {
     this.labels.push({ el, at: new THREE.Vector3(...at), key });
   }
 
-  private removeLabels(key: DetailKey): void {
+  private removeLabels(key: LabelKey): void {
     for (const l of this.labels) if (l.key === key) l.el.remove();
     this.labels = this.labels.filter((l) => l.key !== key);
   }
@@ -700,61 +761,152 @@ export class Viewport {
     this.requestRender();
   }
 
-  /**
-   * Where a dragged piece would land: `face` is the outline of the surface it attaches to, `ghost`
-   * the piece's own outline there (both world-space closed loops), `at` its centre. null clears it.
-   */
-  setDropPreview(p: { face: readonly (readonly Vec3[])[]; ghost: readonly (readonly Vec3[])[]; at: Vec3 } | null): void {
-    if (this.dropObj) {
-      this.overlays.remove(this.dropObj);
-      disposeObject(this.dropObj);
-      this.dropObj = null;
-    }
-    if (p) {
-      const g = new THREE.Group();
-      g.name = 'drop-preview';
-      const add = (loops: readonly (readonly Vec3[])[], color: string, name: string) => {
-        const segs: number[] = [];
-        for (const loop of loops)
-          for (let i = 0; i < loop.length; i++) segs.push(...loop[i]!, ...loop[(i + 1) % loop.length]!);
-        if (!segs.length) return;
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
-        const line = new THREE.LineSegments(geo, overlayMaterial(new THREE.LineBasicMaterial({ color })));
-        line.name = name;
-        line.renderOrder = 12;
-        g.add(line);
-      };
-      const colour = '#0f9d4f';
-      add(p.face, colour, 'drop-face');
-      add(p.ghost, colour, 'drop-ghost');
-      // The ghost is filled, so it reads as a piece against the stamp and its selection outline.
-      const tris = p.ghost.flatMap((loop) => fillLoop(loop));
-      if (tris.length) {
-        const fill = new THREE.BufferGeometry();
-        fill.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris), 3));
-        const mesh = new THREE.Mesh(fill, overlayMaterial(new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.5, side: THREE.DoubleSide })));
-        mesh.renderOrder = 11;
-        g.add(mesh);
+  /** Show where a carried or dragged thing would land; null clears it. */
+  setDropPreview(p: DropPreview | null): void {
+    this.removeLabels('placing');
+    if (!p) {
+      if (this.dropObj) {
+        for (const k of [...this.dropParts.keys()]) this.dropPart(k, null, null);
+        this.overlays.remove(this.dropObj);
+        this.dropObj = null;
       }
+      return this.requestRender();
+    }
+    if (!this.dropObj) {
+      this.dropObj = new THREE.Group();
+      this.dropObj.name = 'drop-preview';
+      this.overlays.add(this.dropObj);
+    }
+    const colour = '#0f9d4f', guide = '#d6336c';
+    this.dropAt = p.at;
+    const loopSegments = (loops: readonly (readonly Vec3[])[]): Vec3[] => loops.flatMap((l) => l.flatMap((q, i) => [q, l[(i + 1) % l.length]!]));
+    const lines = (pts: readonly Vec3[], color: string, opacity = 1, overlay = true): THREE.LineSegments | null => {
+      if (!pts.length) return null;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts.flat()), 3));
+      const m = new THREE.LineBasicMaterial({ color, opacity, transparent: true, depthWrite: false });
+      const line = new THREE.LineSegments(geo, overlay ? overlayMaterial(m) : m);
+      line.renderOrder = 12;
+      return line;
+    };
+    this.dropPart('face', p.face, () => lines(loopSegments(p.face), colour));
+    this.dropPart('grid', p.grid ?? null, () => lines(p.grid!, this.dark ? '#dfe6f5' : '#2f4a86', 0.28, false));
+    this.dropPart('outline', p.outline ?? null, () => {
+      const g = new THREE.Group();
+      const edge = lines(loopSegments(p.outline!), colour);
+      if (!edge) return null;
+      edge.name = 'ghost-lines';
+      g.add(edge);
+      // Filled, so it reads as a piece against the stamp and its selection outline.
+      const tris = p.outline!.flatMap((l) => fillLoop(l));
+      const fill = new THREE.BufferGeometry();
+      fill.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris), 3));
+      const mesh = new THREE.Mesh(fill, overlayMaterial(new THREE.MeshBasicMaterial({ color: colour, opacity: 0.5, side: THREE.DoubleSide })));
+      mesh.renderOrder = 11;
+      g.add(mesh);
+      return g;
+    });
+    this.dropPart('solid', p.solid ?? null, () => this.solidGhost(p.solid!, p.colour ?? colour));
+    for (const k of ['outline', 'solid']) {
+      const o = this.dropParts.get(k)?.obj;
+      if (!o) continue;
+      o.matrixAutoUpdate = false;
+      o.matrix.fromArray(p.matrix as number[]);
+      o.matrixWorldNeedsUpdate = true;
+    }
+    // New arrays on every move, and only a few points each.
+    this.dropPart('guides', p.guides ?? null, () => lines(p.guides!, guide));
+    this.dropPart('gaps', p.gaps ?? null, () => lines(p.gaps!.flatMap((g) => [g.from, g.to]), guide, 0.7));
+    for (const g of p.gaps ?? []) this.addLabel('placing', g.text, [(g.from[0] + g.to[0]) / 2, (g.from[1] + g.to[1]) / 2, (g.from[2] + g.to[2]) / 2], 'vp-label-gap', 'placing-gap');
+    this.dropPart('at', p.at, () => {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p.at), 3));
       const dot = new THREE.Points(geo, overlayMaterial(new THREE.PointsMaterial({ color: colour, size: 7, sizeAttenuation: false })));
       dot.renderOrder = 12;
-      g.add(dot);
-      this.dropObj = g;
-      this.overlays.add(g);
-    }
+      return dot;
+    });
     this.requestRender();
   }
 
-  /** The drop preview now drawn (for tests): its centre and how many face and ghost segments. */
-  dropPreviewDrawn(): { at: Vec3; face: number; ghost: number } | null {
+  /** Keep, remake or remove one part of the placement preview. */
+  private dropPart(name: string, from: unknown, make: (() => THREE.Object3D | null) | null): void {
+    const old = this.dropParts.get(name);
+    if (old && old.from === from) return;
+    if (old) {
+      this.dropObj!.remove(old.obj);
+      disposeObject(old.obj);
+      this.dropParts.delete(name);
+    }
+    const obj = from === null ? null : make?.();
+    if (!obj) return;
+    obj.name = `drop-${name}`;
+    this.dropObj!.add(obj);
+    this.dropParts.set(name, { from, obj });
+  }
+
+  /** A see-through copy of a solid with its edges. */
+  private solidGhost(solid: GhostMesh | GhostExtrusion | string, colour: string): THREE.Object3D | null {
+    let tri: THREE.BufferGeometry, edges: THREE.BufferGeometry;
+    if (typeof solid === 'string') {
+      const e = this.entries.get(solid);
+      if (!e) return null;
+      // A second geometry over the same buffers: the ghost can be freed without touching the object's.
+      const share = (g: THREE.BufferGeometry) => {
+        const c = new THREE.BufferGeometry();
+        for (const [k, a] of Object.entries(g.attributes)) c.setAttribute(k, (a as THREE.BufferAttribute).clone());
+        if (g.index) c.setIndex(g.index.clone());
+        return c;
+      };
+      tri = share(e.mesh.geometry);
+      edges = share(e.edges.geometry);
+    } else if ('regions' in solid) {
+      const path = (r: readonly (readonly [number, number])[]) => r.map(([x, y]) => new THREE.Vector2(x, y));
+      const shapes = solid.regions.map((g) => {
+        const s = new THREE.Shape(path(g.outer));
+        s.holes = g.holes.map((h) => new THREE.Path(path(h)));
+        return s;
+      });
+      tri = new THREE.ExtrudeGeometry(shapes, { depth: solid.height, bevelEnabled: false, steps: 1 });
+      edges = new THREE.EdgesGeometry(tri, 25);
+    } else {
+      tri = new THREE.BufferGeometry();
+      tri.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(solid.positions), 3));
+      tri.setIndex(new THREE.BufferAttribute(Uint32Array.from(solid.indices), 1));
+      edges = new THREE.EdgesGeometry(tri, 25);
+      // Each triangle gets its own corners, so flat faces are shaded flat.
+      const flat = tri.toNonIndexed();
+      tri.dispose();
+      tri = flat;
+      tri.computeVertexNormals();
+    }
+    const g = new THREE.Group();
+    const mesh = new THREE.Mesh(tri, new THREE.MeshLambertMaterial({ color: colour, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+    mesh.renderOrder = 9;
+    const line = new THREE.LineSegments(edges, overlayMaterial(new THREE.LineBasicMaterial({ color: colour })));
+    line.renderOrder = 11;
+    line.name = 'ghost-lines';
+    g.add(mesh, line);
+    return g;
+  }
+
+  /** The drop preview now drawn (for tests): its centre, the ghost's place and how much of each part. */
+  dropPreviewDrawn(): { at: Vec3; face: number; ghost: number; solid: boolean; matrix: number[]; grid: number; guides: number } | null {
     if (!this.dropObj) return null;
-    const n = (name: string) => ((this.dropObj!.getObjectByName(name) as THREE.LineSegments | undefined)?.geometry.getAttribute('position')?.count ?? 0) / 2;
-    const dot = this.dropObj.children.find((o) => (o as THREE.Points).isPoints) as THREE.Points;
-    const a = dot.geometry.getAttribute('position');
-    return { at: [a.getX(0), a.getY(0), a.getZ(0)], face: n('drop-face'), ghost: n('drop-ghost') };
+    const count = (o: THREE.Object3D | undefined) => ((o as THREE.LineSegments | undefined)?.geometry?.getAttribute('position')?.count ?? 0) / 2;
+    const part = (n: string) => this.dropParts.get(n)?.obj;
+    const ghost = part('solid') ?? part('outline');
+    return { at: this.dropAt, face: count(part('face')), ghost: count(ghost?.getObjectByName('ghost-lines')), solid: !!part('solid'), matrix: ghost ? ghost.matrix.toArray() : [], grid: count(part('grid')), guides: count(part('guides')) };
+  }
+
+  /**
+   * Something is being placed: the move handles and dimensions are put away, and the object being
+   * carried (`hidden`) is not drawn in its old place.
+   */
+  setPlacing(on: boolean, hidden: string | null): void {
+    this.placing = on;
+    this.hiddenId = hidden;
+    for (const [k, e] of this.entries) e.group.visible = k !== hidden;
+    this.applyDetail();
   }
 
   /** The edit marks now drawn (for tests): polyline and point counts. */
@@ -776,6 +928,8 @@ export class Viewport {
       tri.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
       tri.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));
       tri.setIndex(new THREE.BufferAttribute(m.indices, 1));
+      // Before the picking tree reorders the triangles.
+      vertexFaces(m);
       tri.computeBoundingSphere();
       tri.computeBoundingBox();
       (tri as unknown as { computeBoundsTree: () => void }).computeBoundsTree();
@@ -826,6 +980,7 @@ export class Viewport {
         this.entries.set(item.id, e);
       }
       e.item = item;
+      e.group.visible = item.id !== this.hiddenId;
       e.group.matrix.fromArray(item.matrix as number[]);
       e.group.matrixWorldNeedsUpdate = true;
       this.styleEntry(e);
@@ -970,7 +1125,7 @@ export class Viewport {
   private syncGizmo(): void {
     if (this.gizmoStart) return; // never move the pivot mid-drag
     // Hidden handles (detail level) also cannot be dragged: the gizmo is detached.
-    if (!this.detail.handles || this.gizmoTargets.length === 0 || !this.gizmoPivotMatrix || !this.gizmoTargets.every((id) => this.entries.has(id))) {
+    if (this.placing || !this.detail.handles || this.gizmoTargets.length === 0 || !this.gizmoPivotMatrix || !this.gizmoTargets.every((id) => this.entries.has(id))) {
       this.gizmo.detach();
     } else {
       const m = new THREE.Matrix4().fromArray(this.gizmoPivotMatrix);
@@ -1034,17 +1189,68 @@ export class Viewport {
     return new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   }
 
-  /** `only`: hit this object alone, through anything in front of it. */
-  pick(ev: { clientX: number; clientY: number }, includeHoles = true, only: string | null = null): PickHit | null {
+  /** `only`: hit this object alone, through anything in front of it. `except`: look through this one. */
+  pick(ev: { clientX: number; clientY: number }, includeHoles = true, only: string | null = null, except: string | null = null): PickHit | null {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
     (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = false;
-    const meshes = [...this.entries.values()].filter((e) => (includeHoles || e.item.role !== 'hole') && (only === null || e.mesh.userData.id === only)).map((e) => e.mesh);
-    const hits = this.raycaster.intersectObjects(meshes, false);
     // Prefer solids over translucent holes when both are hit at nearly the same depth.
-    const hit = hits[0];
-    if (!hit || !hit.face) return null;
+    const hit = this.raycaster.intersectObjects(this.targets(includeHoles, only, except), false)[0];
+    return hit ? this.pickHit(hit) : null;
+  }
+
+  /** Every surface along the view ray, nearest first, the far sides and undersides too. */
+  pickAll(ev: { clientX: number; clientY: number }, only: string | null = null, except: string | null = null): PickHit[] {
+    this.raycaster.setFromCamera(this.ndc(ev), this.camera);
+    (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = false;
+    const meshes = this.targets(false, only, except);
+    // Surfaces that face away are only hit when both sides count; nothing is drawn in between.
+    const sides = meshes.map((m) => (m.material as THREE.Material).side);
+    meshes.forEach((m) => { (m.material as THREE.Material).side = THREE.DoubleSide; });
+    const hits = this.raycaster.intersectObjects(meshes, false);
+    meshes.forEach((m, i) => { (m.material as THREE.Material).side = sides[i]!; });
+    return hits.map((h) => this.pickHit(h)).filter((h): h is PickHit => !!h);
+  }
+
+  private targets(includeHoles: boolean, only: string | null, except: string | null): THREE.Mesh[] {
+    return [...this.entries.values()].filter((e) => (includeHoles || e.item.role !== 'hole') && (only === null || e.mesh.userData.id === only) && (except === null || e.mesh.userData.id !== except)).map((e) => e.mesh);
+  }
+
+  private pickHit(hit: THREE.Intersection): PickHit | null {
+    if (!hit.face) return null;
     const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize();
-    return { id: hit.object.userData.id as string, point: [hit.point.x, hit.point.y, hit.point.z], normal: [n.x, n.y, n.z] };
+    const mesh = hit.object as THREE.Mesh, { a, b, c } = hit.face, s = new THREE.Vector3();
+    const [va, vb, vc] = [a, b, c].map((i) => mesh.getVertexPosition(i, new THREE.Vector3())) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const bary = THREE.Triangle.getBarycoord(mesh.worldToLocal(hit.point.clone()), va, vb, vc, new THREE.Vector3());
+    const normals = mesh.geometry.getAttribute('normal');
+    if (bary && normals) {
+      [a, b, c].forEach((i, k) => s.addScaledVector(new THREE.Vector3().fromBufferAttribute(normals, i), bary.getComponent(k)));
+      s.transformDirection(mesh.matrixWorld);
+    } else s.copy(n);
+    return { id: mesh.userData.id as string, point: [hit.point.x, hit.point.y, hit.point.z], normal: [n.x, n.y, n.z], smooth: [s.x, s.y, s.z], vertex: a };
+  }
+
+  /** The whole face a pick landed on, from the display mesh; null when the mesh does not say. */
+  faceOf(hit: PickHit): PickedFace | null {
+    const e = this.entries.get(hit.id);
+    const of = e && vertexFaces(e.item.mesh);
+    if (!e || !of || hit.vertex === undefined) return null;
+    const key = `${hit.id}|${e.meshKey}|${of[hit.vertex]}|${e.group.matrix.elements.join()}`;
+    const known = this.faceCache.get(key);
+    if (known) return known;
+    const f = meshFace(e.item.mesh, hit.vertex);
+    if (!f) return null;
+    const w = (q: Vec3): Vec3 => { const v = new THREE.Vector3(...q).applyMatrix4(e.group.matrix); return [v.x, v.y, v.z]; };
+    const n = new THREE.Vector3(...f.normal).transformDirection(e.group.matrix);
+    const out: PickedFace = { key, planar: f.planar, normal: [n.x, n.y, n.z], middle: w(f.middle), loops: f.loops.map((l) => l.map(w)) };
+    if (this.faceCache.size > 64) this.faceCache.clear();
+    this.faceCache.set(key, out);
+    return out;
+  }
+
+  /** Millimetres one screen pixel covers at a world point. */
+  mmPerPixel(at: Vec3): number {
+    const depth = new THREE.Vector3(...at).sub(this.camera.position).dot(this.camera.getWorldDirection(new THREE.Vector3()));
+    return (2 * Math.max(depth, this.camera.near) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / Math.max(1, this.container.clientHeight);
   }
 
   /** Point on the build plate (Z=0) under the cursor, or null if looking away from it. */

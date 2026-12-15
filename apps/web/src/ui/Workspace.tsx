@@ -6,6 +6,7 @@
 import { useRef } from 'react';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { ArtworkView } from './ArtworkView';
+import { CarryLayer } from './CarryLayer';
 import { ViewportPanel } from './ViewportPanel';
 
 export function Workspace({ children }: { children?: React.ReactNode }) {
@@ -29,6 +30,7 @@ export function Workspace({ children }: { children?: React.ReactNode }) {
         <ViewportPanel />
         {children}
       </div>
+      <CarryLayer />
     </div>
   );
 }

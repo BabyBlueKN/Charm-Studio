@@ -8,6 +8,7 @@ import { docStore, useApp } from '../state/app';
 import { setSelection } from '../state/actions';
 import * as A from '../state/actions';
 import { showStamp } from '../state/artwork';
+import { pickUpSelection } from '../state/carry';
 import { setPrefs, stampOf, useWorkspace } from '../state/workspace';
 import { keyLabel } from '../state/keyBindings';
 import { showMenu } from './ContextMenu';
@@ -40,6 +41,7 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
     stamp && 'separator',
     opts.rename && ids.length === 1 && { label: 'Rename', keys: keyLabel('rename'), testId: 'menu-rename', run: opts.rename },
     { label: 'Duplicate', keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
+    ids.length === 1 && { label: 'Pick up and place', keys: keyLabel('pickUp'), disabled: locked, testId: 'menu-pick-up', run: on(() => void pickUpSelection()) },
     ids.length > 1 && { label: 'Group', keys: keyLabel('group'), disabled: locked, testId: 'menu-group', run: on(() => void A.groupSelection()) },
     nodes.some((x) => x.kind === 'group') && { label: 'Ungroup', keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
     'separator',

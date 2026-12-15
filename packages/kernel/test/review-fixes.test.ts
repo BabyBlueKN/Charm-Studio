@@ -149,4 +149,35 @@ describe('local bounds are reported for placement (supports exact place-on-face)
     expect(r.localBounds!.max[2]).toBeCloseTo(6, 6);
     expect(r.localBounds!.max[0]).toBeCloseTo(10, 6);
   });
+
+  it('measures the face for snapping: exact middle, axes and size, flat or round (W-17)', async () => {
+    const ev = new Evaluator();
+    const s = new DocumentStore(createProject());
+    const b = commands.addPrimitive(s, 'box', { params: { width: 20, depth: 10, height: 7.5 } });
+    commands.setTransform(s, b, { rotation: [0, 0, 33], position: [4, 4, 2] });
+    const c = commands.addPrimitive(s, 'cylinder', { params: { width: 30, depth: 30, height: 12 }, offset: [57.3, -3.2, 0] });
+    await evaluate(ev, s);
+    const rad = (33 * Math.PI) / 180;
+    const top = (await ev.resolveFace({ ...req(s), id: b, point: [4.3, 4.1, 9.5], normal: [0, 0, 1], describe: true }))!.face!;
+    expect(top.planar).toBe(true);
+    [4, 4, 9.5].forEach((v, a) => expect(top.origin[a]).toBeCloseTo(v, 6));
+    expect(top.axes.x[0]).toBeCloseTo(Math.cos(rad), 9);
+    expect(top.axes.x[1]).toBeCloseTo(Math.sin(rad), 9);
+    expect(top.half[0]).toBeCloseTo(10, 6);
+    expect(top.half[1]).toBeCloseTo(5, 6);
+    // The side along the box's width: y is up, the middle is halfway up.
+    const n: [number, number, number] = [Math.sin(rad), -Math.cos(rad), 0];
+    const side = (await ev.resolveFace({ ...req(s), id: b, point: [4 + n[0] * 5, 4 + n[1] * 5, 4], normal: n, describe: true }))!.face!;
+    [4 + n[0] * 5, 4 + n[1] * 5, 5.75].forEach((v, a) => expect(side.origin[a]).toBeCloseTo(v, 6));
+    [0, 0, 1].forEach((v, a) => expect(side.axes.y[a]).toBeCloseTo(v, 9));
+    expect(side.half[0]).toBeCloseTo(10, 6);
+    expect(side.half[1]).toBeCloseTo(3.75, 6);
+    // A round face: its exact middle, which the display polygon only comes near.
+    const round = (await ev.resolveFace({ ...req(s), id: c, point: [60, 0, 12], normal: [0, 0, 1], describe: true }))!.face!;
+    [57.3, -3.2, 12].forEach((v, a) => expect(round.origin[a]).toBeCloseTo(v, 6));
+    expect(round.half[0]).toBeCloseTo(15, 6);
+    const wall = (await ev.resolveFace({ ...req(s), id: c, point: [72.3, -3.2, 6], normal: [1, 0, 0], describe: true }))!.face!;
+    expect(wall.planar).toBe(false);
+    expect((await ev.resolveFace({ ...req(s), id: b, point: [4.3, 4.1, 9.5], normal: [0, 0, 1] }))!.face).toBeUndefined();
+  });
 });

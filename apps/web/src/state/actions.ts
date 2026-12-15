@@ -25,8 +25,8 @@ import {
   FEATURE_LABELS,
   type FeatureKind,
 } from '@charm-studio/document';
-import type { PropertiesResult } from '@charm-studio/kernel/browser';
-import { faceXDir, primitiveLocalBounds, restOnFace, type Transform } from '@charm-studio/document';
+import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
+import { faceXDir, restOnFace, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
@@ -73,14 +73,14 @@ function placementOnFace(point: Vec3, normal: Vec3, localBounds: Aabb, mirror: [
 /**
  * Exact face point and normal on the trimmed B-rep face. Returns null (with a message) if the
  * face cannot be resolved exactly, or if the document changed while the kernel was answering:
- * display triangles are never used to define persistent geometry.
+ * display triangles are never used to define persistent geometry. `describe` also measures the face.
  */
-async function exactHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }, label: string): Promise<{ point: Vec3; normal: Vec3 } | null> {
+export async function exactHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }, label: string, describe = false): Promise<ExactFaceHit | null> {
   const p = project();
   const root = rootOf(p, hit.id);
-  let exact: { point: Vec3; normal: Vec3 } | null;
+  let exact: ExactFaceHit | null;
   try {
-    exact = await kernel.resolveFace({ nodes: p.nodes, rootIds: p.rootIds, id: root, point: hit.point, normal: hit.normal });
+    exact = await kernel.resolveFace({ nodes: p.nodes, rootIds: p.rootIds, id: root, point: hit.point, normal: hit.normal, describe });
   } catch (e) {
     toast(`${label}: ${e instanceof Error ? e.message : String(e)}`, 'error');
     return null;
@@ -135,32 +135,6 @@ export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void
     const id = commands.addPrimitive(docStore, kind, { offset });
     setSelection([id]);
   });
-}
-
-/** Library drop on a plane (build plate, workplane or a free point): one undo step. */
-export function addPrimitiveAt(kind: PrimitiveKind, transform: Transform): void {
-  run('Add', () => {
-    const id = commands.addPrimitive(docStore, kind, { transform });
-    setSelection([id]);
-  });
-}
-
-/** Library drop onto a face: create the primitive already resting on that exact face (one undo step). */
-export async function addPrimitiveOnFace(kind: PrimitiveKind, hit: { id: NodeId; point: Vec3; normal: Vec3 }, o: { offsetMm?: number; snap?: boolean } = {}): Promise<void> {
-  const exact = await exactHit(hit, 'Add');
-  if (!exact) return;
-  const t = faceTransform(kind, exact.point, exact.normal, o);
-  run('Add', () => {
-    const id = commands.addPrimitive(docStore, kind, { transform: t });
-    setSelection([id]);
-  });
-}
-
-/** Where a new shape goes on a face: resting on it, or `offsetMm` off it; `snap` false keeps the exact point. */
-export function faceTransform(kind: PrimitiveKind, point: Vec3, normal: Vec3, o: { offsetMm?: number; snap?: boolean } = {}): Transform {
-  const n = vec3.normalize(normal), bounds = primitiveLocalBounds(kind, primitiveDefs[kind].defaults);
-  const at = o.snap === false ? point : snapOnPlane(point, n);
-  return restOnFace(vec3.add(at, vec3.scale(n, o.offsetMm ?? 0)), normal, bounds, [false, false, false]);
 }
 
 function overlaps(a: Aabb, b: Aabb): boolean {

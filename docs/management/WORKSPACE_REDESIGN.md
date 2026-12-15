@@ -117,6 +117,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-16b | P0 | Start pages: shape, picture, photo, text | Planned |
 | W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | Planned |
 | W-16d | P0 | Check, printing, export, messages | Planned |
+| W-17 | P0 | **Pick up and place** (owner, 2026-12-15): one click carries a shape, a click puts it on any surface; snapping on the face, keep a surface (H), surface behind (B), artwork off the stamp face as a separate raised shape | **Built** (2026-12-15): `state/carry.ts`, `carryPlan.ts`, `faceSnap.ts`, `ui/CarryLayer.tsx`; tests in `carry.spec.ts`. Left: touch screens not tried |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 

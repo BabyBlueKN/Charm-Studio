@@ -8,7 +8,10 @@ export function Toasts() {
   return (
     <div className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast toast-${t.kind}`}>{t.text}</div>
+        <div key={t.id} className={`toast toast-${t.kind}`}>
+          {t.text}
+          {t.action && <button type="button" className="toast-action" data-testid="toast-action" onClick={() => { t.action!.run(); useApp.setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) })); }}>{t.action.label}</button>}
+        </div>
       ))}
     </div>
   );

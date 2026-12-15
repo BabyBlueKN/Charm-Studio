@@ -4,3 +4,4 @@ export { FINISHES, finishFromFilament, type FinishParams, type MaterialFinish } 
 export { DEFAULT_PHOTOREAL, PHOTOREAL_BACKGROUNDS, type PhotorealBackground, type PhotorealSettings } from './photoreal';
 export * from './detail';
 export { dimensionLines, dimensionGap, type DimensionLabel, type DimensionLines } from './dimensions';
+export { meshFace, vertexFaces, type FaceMeshSource, type MeshFace } from './meshFace';
