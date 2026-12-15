@@ -1,5 +1,12 @@
 # Test results
 
+## 2026-12-15 · First live model run through the MCP path (lead)
+
+- Real flow, no canned answer: preview server with the MCP bridge, Chrome, jumpsuit imported and made editable, design shared for 45 s, `charm-mcp.mjs` `inspect_selection`, then a model (Claude, lead session) chose operations from that context alone for: "remove the bear face, make all the buttons solid, outline 4 mm and everything else 2 mm, exactly 65 mm longest side". It identified the face (ring p8, eyes p5/p6, nose p7; kept the pocket p9), the six button rings by size and hole, and the outline p25.
+- `edit_design` accepted; preview listed 5 operations in 2.5 s; Apply to rebuilt stamp 4.2 s total. Measured from the saved design: 21 pieces, heights 4 mm ×1 (outline) and 2 mm ×20, 6 buttons with 0 holes, design outline 42.434720 × 65.000000 mm. Check: no problems; geometry valid.
+- Note: the outermost raised line piece extends up to 0.03 mm beyond the design outline (import thickening), so piece bounds read 65.056 mm while the outline that defines size and the cutter is exactly 65.
+- Not covered: a model behind the panel's own OpenAI/Claude provider path (no API key on this machine).
+
 ## 2026-12-15 · Printability check (lead, branch `claude/shape-library`)
 
 - Unit: thin detection (a shape with a 0.3 mm tail and a 0.3 mm line), thickening keeps neighbours untouched and reports the tail tip still thin where the 0.6 mm gap wins, leaving out removes 0.9 mm², lines only thickened; assistant `thicken_thin` / `remove_thin`. Vitest 597 passed; lint clean; MCP test passes.
