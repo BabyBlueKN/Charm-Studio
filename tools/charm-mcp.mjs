@@ -3,7 +3,10 @@ import { createInterface } from 'node:readline';
 import { fields, schema } from '../apps/web/src/ai/contract.ts';
 import { designInstructions, designSchema } from '../apps/web/src/ai/designContract.ts';
 
-const token = process.env.CHARM_MCP_TOKEN;
+import { loadSecrets } from './mcp-secrets.mjs';
+
+// From the client's settings if given, else the kept secrets file (so clients need no token).
+const token = process.env.CHARM_MCP_TOKEN || loadSecrets()?.token;
 if (!token || !/^[a-zA-Z0-9_-]{32,128}$/.test(token)) throw new Error('Missing local MCP credential');
 const version = '2026-07-28';
 const legacy = '2025-11-25';

@@ -1,5 +1,9 @@
 # Test results
 
+## 2026-12-15 · MCP pairing kept (lead, branch `claude/mcp-permanent`)
+
+- `node tools/test-charm-mcp.mjs --browser` (Chrome): secrets made once and kept (temporary profile), transport and one-shot checks, pairing from the address (removed from the address, kept across a reload, field filled), review/Apply/Undo, Stay connected (remembered when ticked, cleared when unticked), two edits in a row, disconnect. All passed. Vitest 601; lint clean.
+
 ## 2026-12-15 · MCP Stay connected (lead, branch `claude/mcp-connected`)
 
 - `node tools/test-charm-mcp.mjs --browser` (Chrome): transport and one-shot checks, review/Apply/Undo, and Stay connected: one pairing, add a heart then delete it with no clicks between (the second inspect sees the heart), auto-applied, undo, disconnect ends sharing. All passed.

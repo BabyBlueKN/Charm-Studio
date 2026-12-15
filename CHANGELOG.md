@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-15 — Pair with Claude or Codex once
+
+- `npm run mcp` keeps its client token and pairing code in a private file in the user profile (`.charm-studio/mcp.json`, never in the repository), made once. The adapter reads the token from it, so Claude Code and Codex are configured once with no token.
+- The launcher opens the app already paired (the code travels after `#`, never sent to the server); the browser keeps it and removes it from the address. "Stay connected" is remembered, so the app reconnects by itself.
+
 ## 2026-12-15 — Stay connected to Claude or Codex (MCP)
 
 - Owner decision: AI runs only through MCP (Claude Code or Codex as the client), no API keys.

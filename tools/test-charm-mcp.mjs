@@ -21,6 +21,22 @@ const post = (credential, body, origin = 'http://127.0.0.1:4173') => fetch('http
   body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
 });
 try {
+  {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const home = mkdtempSync(join(tmpdir(), 'charm-home-'));
+    const load = (create) => new Promise((done, fail) => {
+      const p = spawn(process.execPath, ['--input-type=module', '-e', `import { loadSecrets } from ${JSON.stringify(new URL('./mcp-secrets.mjs', import.meta.url).href)}; console.log(JSON.stringify(loadSecrets({ create: ${create} })))`], { env: { ...process.env, CHARM_HOME: home }, stdio: ['ignore', 'pipe', 'inherit'] });
+      let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', (c) => c ? fail(new Error('secrets ' + c)) : done(JSON.parse(out)));
+    });
+    assert.equal(await load(false), null);
+    const first = await load(true);
+    assert.match(first.token, /^[A-Za-z0-9_-]{43}$/);
+    assert.deepEqual(await load(true), first); // kept, not remade
+    rmSync(home, { recursive: true, force: true });
+    console.log('MCP secrets are made once and kept');
+  }
   const status = await fetch('http://127.0.0.1:4173/__charm_status');
   const capabilities = await status.json();
   assert.equal(capabilities.mcp, true);
@@ -74,7 +90,11 @@ try {
     const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' });
     try {
       const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-      await page.goto('http://127.0.0.1:4173/');
+      // Paired by the address `npm run mcp` opens: the code is kept and removed from the address.
+      await page.goto('http://127.0.0.1:4173/#charm-pair=' + pair);
+      await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+      assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.pairing')), pair);
+      await page.reload();
       await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
       await page.getByTestId('import-artwork').click();
       await page.getByTestId('import-file').setInputFiles('fixtures/artwork/teddy-bear.svg');
@@ -82,7 +102,7 @@ try {
       const info = page.getByTestId('stamp-info');
       await expect(info).toContainText('× 7 mm', { timeout: 60000 });
       await page.getByText('Charm design assistant').click();
-      await page.getByLabel('Local pairing code').fill(pair);
+      await expect(page.getByLabel('Local pairing code')).toHaveValue(pair);
       await page.getByText(/Share dimensions with local MCP/).click();
       let shared;
       await expect.poll(async () => {
@@ -107,6 +127,7 @@ try {
       const count = await list.count();
       await page.getByTestId('assistant-connect').check();
       await page.getByTestId('assistant-auto-apply').check();
+      assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.connected')), '1'); // remembered for next time
       const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null, text: null };
       const designShare = async (pieces) => {
         let s;
@@ -128,6 +149,7 @@ try {
       await page.getByTestId('undo').click();
       await expect(list).toHaveCount(count + 1);
       await page.getByTestId('assistant-connect').uncheck();
+      assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.connected')), null);
       await expect.poll(async () => (await inspect()).result.isError, { timeout: 10000 }).toBe(true);
       console.log('Stay connected: two edits in a row, auto-applied, undo, and disconnect passed');
     } finally {

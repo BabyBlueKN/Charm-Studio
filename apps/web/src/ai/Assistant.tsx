@@ -15,6 +15,19 @@ const isDesignDraft = (d: Draft): d is DesignDraft => 'lines' in d;
  * What the user typed survives the panel remounting (a selection or document change can rebuild the
  * inspector, notably while the kernel re-evaluates); kept for the session only.
  */
+/**
+ * Pairing with the local MCP companion, kept in this browser: `npm run mcp` opens the app with the
+ * code after "#charm-pair=" (never sent to the server); it is stored here and removed from the address.
+ */
+const PAIR_KEY = 'charm.mcp.pairing', CONNECT_KEY = 'charm.mcp.connected';
+const store = (() => { try { return window.localStorage; } catch { return null; } })();
+if (typeof location !== 'undefined') {
+  const m = /^#charm-pair=([A-Za-z0-9_-]{32,128})$/.exec(location.hash);
+  if (m) {
+    store?.setItem(PAIR_KEY, m[1]!);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+}
 const typed = { model: '', prompt: '', reviewModel: '' };
 const typedListeners = new Set<() => void>();
 const subscribeTyped = (f: () => void) => { typedListeners.add(f); return () => { typedListeners.delete(f); }; };
@@ -60,7 +73,9 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
   const [live, setLive] = useState(false);
   // Stay connected: keep the current design shared with the local MCP client, re-shared after every
   // change, proposal or expiry, so Claude or Codex can always read it and send an edit.
-  const [connected, setConnected] = useState(false);
+  const [connected, setConnectedState] = useState(() => store?.getItem(CONNECT_KEY) === '1' && !!store?.getItem(PAIR_KEY));
+  // The choice is remembered, so a paired browser reconnects by itself next time.
+  const setConnected = (on: boolean) => { setConnectedState(on); if (on) store?.setItem(CONNECT_KEY, '1'); else store?.removeItem(CONNECT_KEY); };
   const [sharing, setSharing] = useState(false);
   const [retry, setRetry] = useState(0);
   // Read when a proposal arrives, not when its share began (a share can wait for minutes).
@@ -185,7 +200,8 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
     {connection.mcp && connected && region === undefined && <label className="hint" style={{ display: 'block' }}><input type="checkbox" data-testid="assistant-auto-apply" checked={live} onChange={(e) => setLive(e.target.checked)} /> Apply proposals automatically when they have no warnings (Undo reverts each one)</label>}
     {sharing && <p className="hint" data-testid="assistant-connected">Connected · waiting for an edit from Claude or Codex</p>}
     <fieldset disabled={busy} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
-      <input aria-label="Local pairing code" placeholder="Local pairing code" type="password" autoComplete="off" ref={pairing} />
+      <input aria-label="Local pairing code" placeholder="Local pairing code" type="password" autoComplete="off" ref={pairing}
+        defaultValue={store?.getItem(PAIR_KEY) ?? ''} onChange={(e) => { if (/^[A-Za-z0-9_-]{32,128}$/.test(e.target.value)) store?.setItem(PAIR_KEY, e.target.value); }} />
       {connection.mcp ? <>
         <p className="hint">MCP bridge ready. Any paired client can read the displayed {pieces ? 'design' : 'dimensions'}, mode and standard. Ask Claude or Codex to inspect it and propose an edit. You decide whether to apply it.</p>
         {!connected && <button className="btn" onClick={() => void request(true)}>Share {pieces ? 'design' : 'dimensions'} with local MCP · 45 s</button>}
