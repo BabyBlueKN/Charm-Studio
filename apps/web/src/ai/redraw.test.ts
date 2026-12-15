@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
 import { deflateSync } from 'node:zlib';
-import { checkPrompt, checkSpec, measuredProblems, parseAngle, parseCheck, redrawPrompt, styleRules } from './redrawPrompt';
+import { checkPrompt, checkSpec, itemsPrompt, measuredProblems, parseAngle, parseCheck, parseItems, redrawPrompt, styleRules } from './redrawPrompt';
 import { redrawBridge } from '../../redrawServer';
 
 const style = readFileSync(new URL('../../../../docs/ARTWORK_STYLE.md', import.meta.url), 'utf8');
@@ -47,14 +47,16 @@ describe('redraw instruction', () => {
     expect(check).toContain('Do not create, edit or generate any image');
     expect(check).toContain(`closer than ${contourDefaults.minGapMm} mm at the final size`);
     expect(check).toContain('(3) the line drawing to check');
-    expect(check).toContain('any difference in an element the customer specifically emphasised');
+    expect(check).toContain('if the request stresses nothing, this rule does not apply');
+    expect(check).toContain('Most differences are soft');
   });
 
   it('turns the import\'s measurement into hard problems with places, and thin lines into a note', () => {
     const m = { gaps: [{ widthMm: 0.12, x: 0.1, y: 0.1 }, { widthMm: 0.3, x: 0.9, y: 0.9 }], thin: [{ widthMm: 0.4, x: 0.5, y: 0.5 }], longestMm: 60 };
     const p = measuredProblems(m, spec);
-    expect(p.hard).toEqual([`Measured at ${spec.longestMm} mm: 2 places where separate lines are closer than ${spec.minGapMm} mm (narrowest 0.12 mm), at the upper left, lower right. They would merge when printed.`]);
-    expect(p.fixes[0]).toContain('at the upper left, lower right of the drawing');
+    expect(p.hard).toEqual([`Measured at ${spec.longestMm} mm: 2 places where separate lines, or the inside of a small loop, are narrower than ${spec.minGapMm} mm (narrowest 0.12 mm), at the upper left, lower right. They would fill in when printed.`]);
+    expect(p.fixes[0]).toContain('At the upper left, lower right of the drawing');
+    expect(p.fixes[0]).toContain('as solid dots');
     expect(p.soft).toEqual([`1 line is thinner than ${spec.minLineMm} mm (at the centre); the import thickens it.`]);
     expect(measuredProblems({ gaps: [], thin: [], longestMm: 60 }, spec)).toEqual({ hard: [], soft: [], fixes: [] });
   });
@@ -99,12 +101,21 @@ describe('redraw server', () => {
       const fs = require('node:fs'), path = require('node:path');
       const a = process.argv, imgs = a.flatMap((v, i) => (a[i - 1] === '-i' ? [v] : []));
       let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () => {
-        fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ mode: a[a.indexOf('-s') + 1], imgs, fixes: /make exactly these fixes/.test(input) }) + '\\n');
+        const plan = a.includes('items-schema.json');
+        fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ mode: plan ? 'plan' : a[a.indexOf('-s') + 1], imgs, fixes: /make exactly these fixes/.test(input),
+          request: (input.match(/request \\(which item, and any changes\\): "([^"]*)"/) || [])[1] }) + '\\n');
         if (!imgs.every((f) => fs.existsSync(f))) process.exit(4);
+        // Planning (read-only, items schema): one item, or CHARM_FAKE_ITEMS items.
+        if (plan) {
+          if (!input.includes('separate cookie cutter')) process.exit(6);
+          const k = Number(process.env.CHARM_FAKE_ITEMS || 1);
+          fs.writeFileSync(a[a.indexOf('-o') + 1], JSON.stringify({ items: Array.from({ length: k }, (_, i) => ({ name: 'Item ' + (i + 1), request: 'only item ' + (i + 1) })) }));
+          return;
+        }
         if (a.includes('read-only')) {
           if (!input.includes('hard:') || !fs.existsSync(a[a.indexOf('--output-schema') + 1])) process.exit(5);
-          const n = fs.readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter((l) => l.includes('read-only')).length;
-          const hard = n === 1 ? ['The frame touches the wheels'] : [];
+          const n = fs.readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter((l) => l.includes('"read-only"')).length;
+          const hard = n === 1 || process.env.CHARM_FAKE_STUCK ? ['The frame touches the wheels'] : [];
           fs.writeFileSync(a[a.indexOf('-o') + 1], JSON.stringify({ elements: [{ name: 'frame', present: true, matches: n > 1, note: '' }], extra: [], hard, soft: ['Curl ends a little tighter'], fixes: hard.map((h) => 'Separate: ' + h) }));
           return;
         }
@@ -139,15 +150,19 @@ describe('redraw server', () => {
     expect(r.status).toBe(200);
     const s = await finish((await r.json()).job);
     expect(s.state).toBe('done');
-    expect(Buffer.from(s.image, 'base64').equals(png)).toBe(true);
-    expect(s.angle).toBe(-12.3);
-    expect(s.report).toEqual({ rounds: 2, checked: true, pass: true, hard: [], soft: ['Curl ends a little tighter'] });
-    expect(readFileSync(s.saved).equals(png)).toBe(true);
+    expect(s.items).toHaveLength(1);
+    const it0 = s.items[0];
+    expect(it0.name).toBe('Item 1');
+    expect(Buffer.from(it0.image, 'base64').equals(png)).toBe(true);
+    expect(it0.angle).toBe(-12.3);
+    expect(it0.report).toEqual({ rounds: 2, checked: true, pass: true, hard: [], soft: ['Curl ends a little tighter'] });
+    expect(readFileSync(it0.saved).equals(png)).toBe(true);
     const calls = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-    expect(calls.map((c) => c.mode)).toEqual(['workspace-write', 'read-only', 'workspace-write', 'read-only']);
-    expect(calls[0].imgs).toEqual(['photo.png', 'reference.png']);
-    expect(calls[1].imgs).toEqual(['photo.png', 'reference.png', 'attempt-1.png']);
-    expect(calls[2]).toMatchObject({ imgs: ['photo.png', 'reference.png', 'previous.png'], fixes: true });
+    expect(calls.map((c) => c.mode)).toEqual(['plan', 'workspace-write', 'read-only', 'workspace-write', 'read-only']);
+    expect(calls[0].imgs).toEqual(['photo.png']);
+    expect(calls[1]).toMatchObject({ imgs: ['photo.png', 'reference.png'], request: 'only item 1' });
+    expect(calls[2].imgs).toEqual(['photo.png', 'reference.png', 'attempt-1-1.png']);
+    expect(calls[3]).toMatchObject({ imgs: ['photo.png', 'reference.png', 'previous.png'], fixes: true });
   });
 
   it('refuses unpaired calls, bad input, unknown jobs and a second run at once', async () => {
@@ -183,12 +198,48 @@ describe('redraw server', () => {
       writeFileSync(log, '');
       const s = await finish((await (await post({ ...start, longestMm: 70 })).json()).job);
       expect(s.state).toBe('done');
-      expect(s.report.rounds).toBe(3);
-      expect(s.report.pass).toBe(false);
-      expect(s.report.hard).toEqual([expect.stringMatching(/^Measured at 70 mm: 1 place where separate lines are closer than 0\.6 mm/)]);
+      expect(s.items[0].report.rounds).toBe(3);
+      expect(s.items[0].report.pass).toBe(false);
+      expect(s.items[0].report.hard).toEqual([expect.stringMatching(/^Measured at 70 mm: 1 place where separate lines, or the inside of a small loop, are narrower than 0\.6 mm/)]);
       expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.fixes)).toHaveLength(2);
     } finally {
       delete process.env.CHARM_FAKE_PNG;
+    }
+  }, 60_000);
+
+  it('draws each separate cookie the request asks for', async () => {
+    process.env.CHARM_FAKE_ITEMS = '2';
+    try {
+      writeFileSync(log, '');
+      const s = await finish((await (await post(start)).json()).job);
+      expect(s.state).toBe('done');
+      expect(s.items.map((i: { name: string }) => i.name)).toEqual(['Item 1', 'Item 2']);
+      expect(new Set(s.items.map((i: { saved: string }) => i.saved)).size).toBe(2);
+      const draws = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.mode === 'workspace-write');
+      expect(draws.map((c) => c.request)).toEqual(['only item 1', 'only item 1', 'only item 2']);
+    } finally {
+      delete process.env.CHARM_FAKE_ITEMS;
+    }
+  }, 60_000);
+
+  it('plans the items read-only, and falls back to the whole request', () => {
+    expect(itemsPrompt(spec)).toContain('Do not create, edit or generate any image');
+    expect(parseItems(JSON.stringify({ items: [{ name: 'Sleigh', request: 'the sleigh' }, { name: 'Plaque', request: 'the plaque' }] }), 'x')).toEqual([
+      { name: 'Sleigh', request: 'the sleigh' }, { name: 'Plaque', request: 'the plaque' }]);
+    expect(parseItems(JSON.stringify({ items: Array.from({ length: 9 }, (_, i) => ({ name: 'n', request: 'r' + i })) }), 'x')).toHaveLength(4);
+    expect(parseItems('nonsense', 'the whole request')).toEqual([{ name: '', request: 'the whole request' }]);
+    expect(parseItems(JSON.stringify({ items: [] }), 'all')).toEqual([{ name: '', request: 'all' }]);
+  });
+
+  it('stops when a round does not improve, and returns the best attempt', async () => {
+    process.env.CHARM_FAKE_STUCK = '1';
+    try {
+      writeFileSync(log, '');
+      const s = await finish((await (await post(start)).json()).job);
+      expect(s.items[0].report).toMatchObject({ rounds: 2, pass: false, hard: ['The frame touches the wheels'] });
+      expect(readFileSync(log, 'utf8').trim().split('\n').filter((l) => l.includes('"workspace-write"'))).toHaveLength(2);
+    } finally {
+      delete process.env.CHARM_FAKE_STUCK;
     }
   }, 60_000);
 

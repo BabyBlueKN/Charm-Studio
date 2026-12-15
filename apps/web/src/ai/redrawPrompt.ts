@@ -122,8 +122,8 @@ export function checkPrompt(spec: RedrawSpec, round: { reference?: boolean } = {
     'Step 2: for each element, say whether the drawing has it and whether its shape, count, position and proportion match (allowing for the mirror).',
     'Step 3: list anything in the drawing that is not in the design (extra).',
     'Step 4: sort the problems.',
-    `- hard: an element missing; an extra element; any difference in an element the customer specifically emphasised (its shape, length, curves and position must match); something the customer asked to leave out still present; parts that are separate on the item touching or merging in the drawing, or closer than ${fmt(spec.minGapMm)} mm at the final size (1/${Math.round(spec.longestMm / spec.minGapMm)} of the longest side); a circle or outline left incomplete; the drawing mirrored or rotated wrongly; colour, grey or shading present.`,
-    '- soft: small differences of styling, line weight or exact proportion, in elements the customer did not emphasise, that keep the element recognisable.',
+    `- hard: an element missing; an extra element; a clear difference in an element the customer's request names and stresses (words such as "especially", "exactly" or "make sure"; if the request stresses nothing, this rule does not apply); something the customer asked to leave out still present; parts that are separate on the item touching or merging in the drawing, or closer than ${fmt(spec.minGapMm)} mm at the final size (1/${Math.round(spec.longestMm / spec.minGapMm)} of the longest side); a circle or outline left incomplete; the drawing mirrored or rotated wrongly; colour, grey or shading present.`,
+    '- soft: every other difference of shape, curvature, styling, line weight or proportion that keeps the element recognisable. Most differences are soft: a hand redraw never matches exactly.',
     'Step 5: fixes: one specific instruction for the redraw per hard problem, naming the element and what to change. Do not list fixes for soft notes.',
     'Answer with JSON only, matching the given schema.',
   ].join('\n');
@@ -163,9 +163,48 @@ export function measuredProblems(m: LineArtMeasure, spec: RedrawSpec): { hard: s
   const narrowest = (ps: LineArtMeasure['gaps']) => fmt(Math.min(...ps.map((p) => p.widthMm)));
   const out = { hard: [] as string[], soft: [] as string[], fixes: [] as string[] };
   if (m.gaps.length) {
-    out.hard.push(`Measured at ${fmt(spec.longestMm)} mm: ${m.gaps.length} place${m.gaps.length > 1 ? 's' : ''} where separate lines are closer than ${fmt(spec.minGapMm)} mm (narrowest ${narrowest(m.gaps)} mm), at the ${places(m.gaps)}. They would merge when printed.`);
-    out.fixes.push(`Move separate lines apart where they almost touch, at the ${places(m.gaps)} of the drawing: leave at least 1/${Math.round(spec.longestMm / spec.minGapMm)} of the item's longest side of white between them, or join them cleanly if they are meant to meet.`);
+    out.hard.push(`Measured at ${fmt(spec.longestMm)} mm: ${m.gaps.length} place${m.gaps.length > 1 ? 's' : ''} where separate lines, or the inside of a small loop, are narrower than ${fmt(spec.minGapMm)} mm (narrowest ${narrowest(m.gaps)} mm), at the ${places(m.gaps)}. They would fill in when printed.`);
+    out.fixes.push(`At the ${places(m.gaps)} of the drawing, lines or small loops are too close for printing: leave at least 1/${Math.round(spec.longestMm / spec.minGapMm)} of the item's longest side of white between separate lines, join lines cleanly where they are meant to meet, and draw small rings, loops and dots whose inside is narrower than that as solid dots.`);
   }
   if (m.thin.length) out.soft.push(`${m.thin.length} line${m.thin.length > 1 ? 's are' : ' is'} thinner than ${fmt(spec.minLineMm)} mm (at the ${places(m.thin)}); the import thickens ${m.thin.length > 1 ? 'them' : 'it'}.`);
   return out;
+}
+
+/** Most separate cookies drawn from one request. */
+export const redrawMaxItems = 4;
+
+/** JSON schema for the item list (codex exec --output-schema). */
+export const redrawItemsSchema = {
+  type: 'object', additionalProperties: false, required: ['items'],
+  properties: {
+    items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'request'],
+      properties: { name: { type: 'string' }, request: { type: 'string' } } } },
+  },
+} as const;
+
+/** Read-only: which separate cookies the customer wants made from the photo. */
+export function itemsPrompt(spec: RedrawSpec): string {
+  const ask = spec.request.trim().replace(/\s+/g, ' ').slice(0, redrawLimits.request);
+  return [
+    'You are planning cookie cutters from a photo. Do not create, edit or generate any image or file.',
+    `The customer asked: "${ask}"`,
+    `List each separate cookie cutter the customer wants, at most ${redrawMaxItems}. Most requests want one; list more only when the customer asks for several separate cutters or names several items to make.`,
+    'For each: name, a short name for the item (two to four words); request, the customer\'s instructions rewritten to describe only that item, where it is in the photo, and every change or exclusion that applies to it.',
+    'Answer with JSON only, matching the given schema.',
+  ].join('\n');
+}
+
+/** The planned items; the whole request as one item when the answer is missing or malformed. */
+export function parseItems(text: string, request: string): { name: string; request: string }[] {
+  try {
+    const v = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    const items = Array.isArray(v?.items) ? v.items.filter((i: unknown): i is { name: string; request: string } =>
+      !!i && typeof (i as { name: unknown }).name === 'string' && typeof (i as { request: unknown }).request === 'string' && !!(i as { request: string }).request.trim()) : [];
+    if (items.length) {
+      return items.slice(0, redrawMaxItems).map((i: { name: string; request: string }) => ({
+        name: i.name.trim().slice(0, 60), request: i.request.trim().replace(/\s+/g, ' ').slice(0, redrawLimits.request),
+      }));
+    }
+  } catch { /* fall through */ }
+  return [{ name: '', request }];
 }
