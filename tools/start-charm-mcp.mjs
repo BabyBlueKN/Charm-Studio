@@ -1,19 +1,15 @@
-import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
+import { loadSecrets, secretsFile } from './mcp-secrets.mjs';
 
-const secret = () => randomBytes(32).toString('base64url');
-const pairing = secret();
-const configured = process.env.CHARM_MCP_TOKEN;
-const token = configured || secret();
-Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_PAIRING_CODE: pairing, CHARM_MCP_TOKEN: token });
-await preview({ root: 'apps/web', preview: { host: '127.0.0.1', port: 4173, strictPort: true, open: true } });
-console.log('Browser pairing code (session only)', pairing);
-console.log('Private client settings — use only in your local MCP client');
+// Made once and kept (see mcp-secrets.mjs): clients are configured once, and the browser is paired
+// by the address this opens (the code travels after "#", which is never sent to the server).
+const { token, pairing } = loadSecrets({ create: true });
+Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_PAIRING_CODE: pairing, CHARM_MCP_TOKEN: process.env.CHARM_MCP_TOKEN || token });
+await preview({ root: 'apps/web', preview: { host: '127.0.0.1', port: 4173, strictPort: true, open: '/#charm-pair=' + pairing } });
 const args = [resolve('tools/charm-mcp.mjs')];
-const env = { CHARM_MCP_TOKEN: configured ? '<use your configured token>' : token };
-console.log('Codex · config.toml');
-console.log('[mcp_servers.charm_studio]\ncommand = "node"\nargs = ' + JSON.stringify(args));
-console.log('[mcp_servers.charm_studio.env]\nCHARM_MCP_TOKEN = ' + JSON.stringify(env.CHARM_MCP_TOKEN));
-console.log('Claude · MCP configuration');
-console.log(JSON.stringify({ mcpServers: { charm_studio: { command: 'node', args, env } } }, null, 2));
+console.log('Charm Studio is open and paired. Secrets are kept in ' + secretsFile + ' (private; delete it to make new ones).');
+console.log('One-time client setup (no token needed; the adapter reads it from that file):');
+console.log('  Claude Code:  claude mcp add charm_studio -- node ' + JSON.stringify(args[0]));
+console.log('  Codex config.toml:\n    [mcp_servers.charm_studio]\n    command = "node"\n    args = ' + JSON.stringify(args));
+console.log('If you open the app yourself, use http://127.0.0.1:4173/ in the same browser; it stays paired.');
