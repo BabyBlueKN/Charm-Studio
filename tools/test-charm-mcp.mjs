@@ -71,7 +71,7 @@ try {
   assert.deepEqual((await (await designWait).json()).args.operations, ops);
   console.log('MCP transport and one-shot permission checks passed');
   if (process.argv.includes('--browser')) {
-    const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msedge' });
+    const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' });
     try {
       const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
       await page.goto('http://127.0.0.1:4173/');
@@ -98,6 +98,38 @@ try {
       await page.getByTestId('undo').click();
       await expect(info).toContainText('× 7 mm');
       console.log('Browser review, Apply and Undo passed through the stdio adapter');
+
+      // Stay connected: editable pieces, one pairing, then two edits in a row with no clicks in
+      // between; the second reads the design as the first left it. Auto-apply, one undo step each.
+      await page.getByTestId('design-make-pieces').click();
+      const list = page.getByTestId('design-pieces').locator('li');
+      await expect(list.first()).toBeVisible({ timeout: 60000 });
+      const count = await list.count();
+      await page.getByTestId('assistant-connect').check();
+      await page.getByTestId('assistant-auto-apply').check();
+      const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null, text: null };
+      const designShare = async (pieces) => {
+        let s;
+        await expect.poll(async () => {
+          const { result } = await inspect();
+          s = result.isError ? undefined : JSON.parse(result.content[0].text);
+          return s?.selection.kind === 'design' && s.selection.pieces.length === pieces;
+        }, { timeout: 30000 }).toBe(true);
+        return s;
+      };
+      let d = await designShare(count);
+      let sent = await rpc('tools/call', { name: 'edit_design', arguments: { ticket: d.ticket, operations: [{ ...blank, op: 'add_shape', shape: 'heart', centerXMm: 0, centerYMm: 40, widthMm: 8 }] } });
+      assert.equal(sent.result.isError, false);
+      await expect(list).toHaveCount(count + 1, { timeout: 60000 }).catch(async (e) => { console.log('PANEL', JSON.stringify(await page.locator('[role=status]').allInnerTexts())); throw e; });
+      d = await designShare(count + 1); // re-shared by itself, with the heart
+      sent = await rpc('tools/call', { name: 'edit_design', arguments: { ticket: d.ticket, operations: [{ ...blank, op: 'delete', pieces: [d.selection.pieces.at(-1).ref] }] } });
+      assert.equal(sent.result.isError, false);
+      await expect(list).toHaveCount(count, { timeout: 60000 });
+      await page.getByTestId('undo').click();
+      await expect(list).toHaveCount(count + 1);
+      await page.getByTestId('assistant-connect').uncheck();
+      await expect.poll(async () => (await inspect()).result.isError, { timeout: 10000 }).toBe(true);
+      console.log('Stay connected: two edits in a row, auto-applied, undo, and disconnect passed');
     } finally {
       await browser.close();
     }

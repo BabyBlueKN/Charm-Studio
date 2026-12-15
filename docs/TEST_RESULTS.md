@@ -4,6 +4,28 @@
 
 Branch `claude/import-entry` on main, Windows, Google Chrome. Typecheck and lint passed. `flow.spec.ts` 7 of 7, new test: `cow-face.svg` handed over with 64 mm and name "Daisy" shows the file and 64 mm and adds nothing until Add (then one stamp "Daisy stamp" from `cow-face.svg`); with `autoAdd` a second set is added and the page closes without a click. **Not verified:** a PNG or JPEG handed over, a preset whose preview has blocking errors with `autoAdd` (code keeps the page open), the stamp's built size (the field value only); no independent review.
 
+## 2026-12-15 · MCP Stay connected (lead, branch `claude/mcp-connected`)
+
+- `node tools/test-charm-mcp.mjs --browser` (Chrome): transport and one-shot checks, review/Apply/Undo, and Stay connected: one pairing, add a heart then delete it with no clicks between (the second inspect sees the heart), auto-applied, undo, disconnect ends sharing. All passed.
+- Found and fixed while testing: a share that began before "apply automatically" was ticked kept the old setting; the settings are now read when the proposal arrives.
+- Vitest 601 passed; lint clean; Chrome preview `assistant.spec.ts` 4/4.
+
+## 2026-12-15 · Time to 3D for text stamps and library shapes (lead)
+
+Owner targets (2026-12-15): custom image import under 15 s; a text stamp or library shape visible in the 3D view under 10 s. Chrome, dev server, `PERF=1 e2e/create.perf.spec.ts`, timed from the creating click until every part is evaluated for the new document and a frame is drawn.
+
+| Created | Time to 3D |
+|---|---|
+| Studio heart set (stamp, cutter, handle) | 1.12 s |
+| Studio star set | 0.92 s |
+| Studio circle set | 0.77 s |
+| Text "Mia", Bút Lụa (preview 0.31 s + build 0.84 s) | 1.15 s |
+| Text "Happy Birthday Emma", Bút Lụa (preview 0.95 s + build 1.29 s) | 2.24 s |
+| Heart added beside a jumpsuit set | 0.75 s |
+| "Happy Birthday Emma" added beside jumpsuit and heart (from typing) | 1.68 s |
+
+All under the 10 s limit, which the test asserts. Jumpsuit image import: about 12 s to the finished result (under the 15 s limit); the trace alone is 0.45 s.
+
 ## 2026-12-15 · Assistant lettering (lead, branch `claude/assistant-text`)
 
 - Unit: `add_text` parse limits, text maker called once at the asked cap height, letters added unscaled and centred, one group, raised height; refused without a text maker. Vitest passes; lint clean; MCP adapter test passes.
