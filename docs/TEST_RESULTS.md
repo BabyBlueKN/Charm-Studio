@@ -1,5 +1,15 @@
 # Test results
 
+## 2026-12-14 · Workspace W-14, first part: right-click menu (lead)
+
+Branch `claude/w14-context-menu` on main `fe02057`, Windows, Google Chrome. One pass on the final code.
+
+- Typecheck, lint (0 errors) and build passed. Vitest 580 passed, 3 skipped. Full Chrome suite 69 passed, 6 skipped, 0 failed (7.6 min). Production-preview suite 3 of 3.
+- `menu.spec.ts` (new, 2 tests). 3D: a right drag over the cutter opens no menu; a right click selects the cutter and opens its menu with focus on the first action; Delete and H pressed with the menu open leave the document unchanged; Escape closes it; Lock locks, after which the menu offers Unlock and Delete is disabled; Hide hides and Undo restores; Edit artwork opens the split view on the cutter's stamp; right click on empty space offers Fit all and a press elsewhere closes it. 2D: right click on a piece selects it; Duplicate adds one piece; Delete on the copy removes it and leaves the stamp, cutter and handle; empty space offers Fit artwork; Escape closes.
+- Found by these tests and fixed: the menu asked for focus while still hidden, so its keys did not work.
+- **Revision after Codex review WS-04 (REVISE, findings 5 to 8 and 10).** Edit artwork is offered only for a stamp, its cutter or a group with exactly one stamp (`stampOf`, no fallback to the project's only stamp); every action re-selects the objects the menu was opened for and does nothing if one is gone; the menu closes when the document, selection, pieces, view or open page changes; a menu with nothing enabled takes the focus itself; Escape and a choice give the focus back to where it was; focus taken from the open menu comes back to it (found intermittently on first open in the test, source not identified). Full run after the revision: typecheck, lint, build pass; Vitest 581 passed, 3 skipped; full Chrome suite 71 passed, 0 failed (9.0 min). CI on Linux then failed `menu.spec.ts`: Linux and macOS send the contextmenu event on press, so a right drag opened a menu. The menu now waits for the release there and opens only if the pointer stayed within 4 px; the test sends that event order by hand (a 40 px drag opens nothing, a still release opens the menu). The test also waits for the camera to settle after adding a box before clicking it. `menu.spec.ts` 18 of 18 runs passed. `menu.spec.ts` now 3 tests, passed 3 times each (9 of 9): adds an undo/redo closing an open menu, a box in a project with one stamp offering no Edit artwork and Delete removing only the box, Escape returning focus, Leave out and Build again changing exactly one piece's flag, and an empty project where the disabled menu keeps the focus and key 2 does not switch the view. Not re-reviewed.
+- **Not verified:** Group and Ungroup from the menu, Make solid and Leave out from the menu (the same functions as the floating bar, which is tested), the menu key on the keyboard, touch long-press, other browsers; no independent review.
+
 ## 2026-12-15 · Printability check (lead, branch `claude/shape-library`)
 
 - Unit: thin detection (a shape with a 0.3 mm tail and a 0.3 mm line), thickening keeps neighbours untouched and reports the tail tip still thin where the 0.6 mm gap wins, leaving out removes 0.9 mm², lines only thickened; assistant `thicken_thin` / `remove_thin`. Vitest 597 passed; lint clean; MCP test passes.
@@ -10,6 +20,7 @@
 
 - New `apps/web/src/state/shapeLibrary.test.ts` (3 tests): real size centred on the origin, replace by name, delete, persisted JSON, overlapping parts merged, malformed storage ignored, lines saved at their width and hidden pieces left out. Assistant `add_saved_shape` placed and sized exactly, unknown names refused.
 - Chrome `e2e/shapes.spec.ts`: save a cow-face piece, add it back at the same width, still stored after a reload. Vitest 596 passed; lint clean; MCP adapter test passes.
+
 ## 2026-12-15 · Assistant typed-text race (lead, branch `claude/move-speed-2`)
 
 - CI failed `assistant.spec.ts:48` twice (Send to OpenAI disabled) after the module-level typed-text fix; not reproducible locally (12/12 alone, 12/12 whole file). Likely cause: a panel instance that began rendering before the model was typed committed an empty field. Typed text is now an external store read with `useSyncExternalStore`, so a stale render re-reads it at commit. Local preview build: assistant spec 9/9 (repeat 3). The test prints the field values if it fails again.
@@ -33,10 +44,12 @@
 - Booleans: exact areas on a 10 mm square and a half-overlapping 2 mm square (union 102, subtract 98, intersect 2 mm²; union bounds 11 × 10 mm); errors for one piece and for no overlap; assistant merge. Chrome: duplicate an outline, merge the two, undo. Vitest 593 passed; Chrome cookie, artwork and jumpsuit 14 of 14.
 - Outline: unit tests for exact 1.2 mm inset with the outer size kept, too-narrow pieces skipped, a below-minimum wall refused, and the assistant op (a ring with a hole gives two bands). Vitest 593 passed.
 - Chrome preview `e2e/assistant.spec.ts` 3 of 3 (repeat-each 3: 9 of 9), including the new design test (plus a manual mirror step); Chrome `cookie.spec.ts` and `artwork.spec.ts` 13 of 13 (cow face, a canned model answer: raise the selected piece and add a heart; the draft lists both, Apply adds one piece and sets 1.5 mm, Undo and Redo restore). The model itself is mocked; no live provider call was made.
+
 ## 2026-12-15 · Leave out parts that cannot be printed (lead, branch `claude/remove-thin`)
 
 - `contours/test/jumpsuit.test.ts`: on the thickened jumpsuit `removeThinParts` removes 11.23 mm² (31 parts; the remaining thin parts were 11.21 mm²). Every full-width part is kept to within the 0.001 mm cut margin. Nothing thinner than 0.5 mm remains, and the regions are valid. Detail count goes from 25 to 20 and holes from 24 to 11, because thin rings open. A synthetic thin tail is removed while the body is kept.
 - Chrome `import.spec.ts` "parts that cannot be printed can be left out" (53.5 s): "Leave them out" clears the thickening warning, keeps the 65.00 mm footprint, untick restores the parts, and the set builds with no errors.
+
 ## 2026-12-14 · Workspace W-13, slice 2: export and printer pages, flow bar toggle (lead)
 
 Branch `claude/w13-slice2` on main `54e965b`, Windows, Google Chrome, dev server on its own port. One pass on the final code.
