@@ -115,7 +115,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-16 | P0 | **Friendly for everyone** (owner, 2026-12-15): simple mode by default, plain words, welcome screen, larger modern controls; rules in [FRIENDLY_UI](../design/FRIENDLY_UI.md) | Foundation built; screens in W-16a to W-16d |
 | W-16a | P0 | Welcome screen, top bar, steps, tool rail, status bar | Planned |
 | W-16b | P0 | Start pages: shape, picture, photo, text | Planned |
-| W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | Planned |
+| W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | **Built** (2026-12-15): colour-coded section cards in both modes, colour codes, simple panel, parts list, Add panel and artwork bar, notes in plain words (`simple-properties.spec.ts`). Left: an inch switch; `SetParts` wording in all tools and on the start pages |
 | W-16d | P0 | Check, printing, export, messages | Planned |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.

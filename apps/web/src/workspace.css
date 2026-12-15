@@ -60,6 +60,31 @@
   --brand-2: #ffb020;
   --swatch-line: rgba(0, 0, 0, 0.25);
   --on-mark: #ffffff;
+  /* Sections of the properties panel: tint, title and icon, line. One colour per subject. */
+  --sec-picture-bg: #f3efff;
+  --sec-picture: #5b35b5;
+  --sec-picture-line: #cbbdf5;
+  --sec-size-bg: #fff2e6;
+  --sec-size: #944608;
+  --sec-size-line: #f2c79b;
+  --sec-shape-bg: #fbf5dc;
+  --sec-shape: #6d5700;
+  --sec-shape-line: #dfcf8a;
+  --sec-parts-bg: #e5f6f5;
+  --sec-parts: #0b6662;
+  --sec-parts-line: #9fd5d1;
+  --sec-colour-bg: #ffeef5;
+  --sec-colour: #a02060;
+  --sec-colour-line: #f3b9d2;
+  --sec-position-bg: #e9f1ff;
+  --sec-position: #1f55b5;
+  --sec-position-line: #b0caf7;
+  --sec-turn-bg: #eaf7ec;
+  --sec-turn: #1d6831;
+  --sec-turn-line: #a9d8b1;
+  --sec-more-bg: #f1f3f6;
+  --sec-more: #465064;
+  --sec-more-line: #cdd3dc;
   /* Type: four sizes, two weights (400 and 600; 500 on controls) */
   --fs-xs: 12px;
   --fs-sm: 13px;
@@ -131,6 +156,31 @@
   --axis-y: #5fd19a;
   --axis-z: #8fb4ff;
   --swatch-line: rgba(255, 255, 255, 0.28);
+  /* Sections of the properties panel: tint, title and icon, line. One colour per subject. */
+  --sec-picture-bg: #282140;
+  --sec-picture: #c5b3ff;
+  --sec-picture-line: #54458a;
+  --sec-size-bg: #35261a;
+  --sec-size: #ffbf85;
+  --sec-size-line: #75502e;
+  --sec-shape-bg: #302b17;
+  --sec-shape: #ecd37a;
+  --sec-shape-line: #6b5f2c;
+  --sec-parts-bg: #16302f;
+  --sec-parts: #7fdcd5;
+  --sec-parts-line: #2f6663;
+  --sec-colour-bg: #371f2b;
+  --sec-colour: #ffadcb;
+  --sec-colour-line: #7c4058;
+  --sec-position-bg: #1b2a45;
+  --sec-position: #a3c4ff;
+  --sec-position-line: #3a5c96;
+  --sec-turn-bg: #1b3021;
+  --sec-turn: #93dca4;
+  --sec-turn-line: #3b6b47;
+  --sec-more-bg: #262c35;
+  --sec-more: #c2cad6;
+  --sec-more-line: #465060;
   --on-mark: #10141a;
 }
 

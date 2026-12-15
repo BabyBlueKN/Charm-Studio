@@ -1,8 +1,9 @@
 /**
  * Safe arithmetic for numeric fields: numbers, + - * / ( ), unary minus. No eval.
- * Lets users type "20+0.5" or "65/2". Returns null for anything else.
+ * Lets users type "20+0.5" or "65/2". With `whole` (the field's present value) a percentage is a
+ * share of it: "120%" of 50 is 60 and "100% + 2" is 52. Returns null for anything else.
  */
-export function evaluateExpression(input: string): number | null {
+export function evaluateExpression(input: string, whole: number | null = null): number | null {
   const s = input.replace(/,/g, '.').replace(/\s+/g, '');
   if (!s || s.length > 200) return null;
   let i = 0;
@@ -11,7 +12,9 @@ export function evaluateExpression(input: string): number | null {
     const m = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i));
     if (!m) return null;
     i += m[0].length;
-    return parseFloat(m[0]);
+    if (peek() !== '%') return parseFloat(m[0]);
+    i++;
+    return whole === null ? null : (parseFloat(m[0]) * whole) / 100;
   }
   function factor(): number | null {
     if (peek() === '-') {

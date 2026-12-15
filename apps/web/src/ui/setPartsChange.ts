@@ -1,0 +1,33 @@
+/**
+ * Adding and removing the parts of an existing set (owner 2026-12-15), shared by the switches of
+ * both modes. Each change is one undo step; no handle means no place for one in the stamp.
+ */
+import { isTwistLock } from '@charm-studio/defaults';
+import { commands, setPartsOf, type Project, type StampNode } from '@charm-studio/document';
+import { docStore, useApp } from '../state/app';
+import * as A from '../state/actions';
+
+export interface PartsValue { cutter: boolean; handle: boolean; lock: boolean }
+
+export function partsValue(project: Project, stamp: StampNode): PartsValue {
+  const parts = setPartsOf(project, stamp.id);
+  return {
+    cutter: parts.cutterIds.length > 0,
+    handle: parts.handleIds.length > 0 || stamp.settings.recess.enabled,
+    lock: isTwistLock(stamp.settings.standard),
+  };
+}
+
+/** Returns what went wrong, if anything; the document is then unchanged. */
+export function changeSetParts(stamp: StampNode, want: Partial<PartsValue>): string | undefined {
+  try {
+    commands.setSetParts(docStore, stamp.id, want);
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+  // A removed part leaves the selection.
+  const now = useApp.getState().selection;
+  const sel = now.filter((id) => docStore.project.nodes[id]);
+  if (sel.length !== now.length) A.setSelection(sel.length ? sel : [stamp.id]);
+  return undefined;
+}

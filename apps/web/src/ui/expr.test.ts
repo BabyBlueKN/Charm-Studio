@@ -13,6 +13,12 @@ describe('numeric field expressions', () => {
   it('rejects anything that is not arithmetic', () => {
     for (const bad of ['', 'abc', 'alert(1)', '2+', '1/0', '(1', '1)', 'constructor']) expect(evaluateExpression(bad)).toBeNull();
   });
+  it('takes a percentage as a share of the present value', () => {
+    expect(evaluateExpression('120%', 50)).toBe(60);
+    expect(evaluateExpression('100% + 2', 50)).toBe(52);
+    expect(evaluateExpression('120%')).toBeNull();
+    expect(evaluateExpression('%', 50)).toBeNull();
+  });
   it('formats without float noise', () => {
     expect(fmt(0.1 + 0.2)).toBe('0.3');
     expect(fmt(-0)).toBe('0');
