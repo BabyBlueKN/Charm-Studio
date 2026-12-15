@@ -60,3 +60,4 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - 2026-12-15 (owner): approved printing the V7 fit test (three PLA receivers on the X2D, one PETG handle on the A1, the CX-02 files). This covers the fit test only; real sets stay on hold until the result is in.
 - 2026-12-15 (owner): X2D has 0.4 mm on both nozzles now (used for the V7 fit test); production prints raised details with 0.2 mm, as in R23.5 section 4. App gap tracked as C2b in WORKSPACE_REDESIGN section 5.
 - 2026-12-15 (owner): the V7 fit test may be printed completely on the A1 Combo. Lead: the result counts for the fit; one X2D check follows with the first stamp.
+- 2026-12-15 (owner): a phone version of the Cookie Cutter tab goes on the roadmap (W-27), after the owner makes real cutters.

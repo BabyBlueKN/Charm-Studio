@@ -107,7 +107,7 @@ The owner's top priority is the UI and the cookie cutter generator. Everything e
 
 Continues alongside (owner, 2026-12-15): W-22, the filament library.
 
-Waiting until C4: W-23 to W-26 (filament colours, position and supports, splitting, import), the full Sketch workspace, new 3D Editor tools. Exception: fixes that could spoil a print, such as a custom TPU, ABS or ASA filament getting PLA settings.
+Waiting until C4: W-23 to W-27 (filament colours, position and supports, splitting, import, phone version), the full Sketch workspace, new 3D Editor tools. Exception: fixes that could spoil a print, such as a custom TPU, ABS or ASA filament getting PLA settings.
 
 IDs are W-nn (workspace). Order within a priority is the build order.
 
@@ -142,6 +142,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-24 | P1 | Automatic position and supports: no support, least support, strongest (owner, 2026-12-15) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
 | W-25 | P1 | Split a part by hand, to fit the printer or with AI, with joints to put it back together (owner, 2026-12-15; ends the hold on split from 2026-12-14) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
 | W-26 | P1 | Import STL and 3MF models, so a ready-made model can be split | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-27 | P1 | **Phone version** of the Cookie Cutter tab (owner, 2026-12-15): pick a shape or type a name, choose the size, look at it in 3D, save. Finger-sized controls, one column, touch to turn and zoom. Reached over a private https link to the owner's computer (for example Tailscale), not a public site. The 3D Editor stays for larger screens | Planned, after C4. First: try the app on a real phone (speed, memory, touch), allow the private address in the preview server, and decide how projects move between devices (they stay in each browser today). Photo to cookie works only on the computer until its ChatGPT connection can be reached safely |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 
