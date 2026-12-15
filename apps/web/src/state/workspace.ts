@@ -7,6 +7,7 @@
 import { create } from 'zustand';
 import type { NodeId, Project, StampNode } from '@charm-studio/document';
 import { workspaceDefaults } from '@charm-studio/defaults';
+import type { SnapKinds } from './snapping';
 
 export type WorkspaceView = '3d' | '2d' | 'split';
 export type ThemeChoice = 'system' | 'light' | 'dark';
@@ -24,6 +25,12 @@ export interface WorkspacePrefs {
   flowOpen: boolean;
   /** The print strip over the viewport shown in full (W-14 S4); folded to one chip otherwise. */
   printOpen: boolean;
+  /** What pieces snap to in the 2D view, and the margin kept inside the outline (mm). The grid is a project setting. */
+  snap: SnapPrefs;
+}
+
+export interface SnapPrefs extends SnapKinds {
+  insetMm: number;
 }
 
 export interface WorkspaceState extends WorkspacePrefs {
@@ -49,11 +56,13 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 /** Read stored preferences; anything missing or invalid falls back to the default. */
 export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
   const d = workspaceDefaults;
-  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, split: d.split, flowOpen: true, printOpen: false };
+  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, split: d.split, flowOpen: true, printOpen: false, snap: { ...d.snapKinds, insetMm: d.snapInsetMm } };
   if (!raw) return base;
   try {
     const p = JSON.parse(raw) as Partial<WorkspacePrefs>;
     const num = (v: unknown, range: readonly [number, number], fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, range) : fallback);
+    const s: Partial<SnapPrefs> = p.snap && typeof p.snap === 'object' ? p.snap : {};
+    const on = (k: keyof SnapKinds) => (typeof s[k] === 'boolean' ? s[k] : base.snap[k]);
     return {
       view: p.view === '2d' || p.view === 'split' ? p.view : '3d',
       theme: p.theme === 'light' || p.theme === 'dark' ? p.theme : 'system',
@@ -64,6 +73,7 @@ export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
       split: num(p.split, d.splitRange, base.split),
       flowOpen: p.flowOpen !== false,
       printOpen: p.printOpen === true,
+      snap: { edges: on('edges'), points: on('points'), spacing: on('spacing'), inset: on('inset'), insetMm: num(s.insetMm, d.snapInsetRangeMm, base.snap.insetMm) },
     };
   } catch {
     return base;
@@ -87,10 +97,11 @@ export function setPrefs(patch: Partial<WorkspacePrefs>): void {
   if (next.leftWidth !== undefined) next.leftWidth = clamp(next.leftWidth, d.panelWidthRangePx);
   if (next.rightWidth !== undefined) next.rightWidth = clamp(next.rightWidth, d.panelWidthRangePx);
   if (next.split !== undefined) next.split = clamp(next.split, d.splitRange);
+  if (next.snap) next.snap = { ...next.snap, insetMm: clamp(next.snap.insetMm, d.snapInsetRangeMm) };
   useWorkspace.setState(next);
-  const { view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen } = useWorkspace.getState();
+  const { view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen, snap } = useWorkspace.getState();
   try {
-    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen }));
+    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen, snap }));
   } catch {
     /* private mode: the layout just isn't remembered */
   }

@@ -227,7 +227,13 @@ select { background: var(--field); border: 1px solid var(--border-strong); borde
 .art-piece.line:hover { fill: none; stroke: color-mix(in srgb, var(--art) 60%, var(--accent)); }
 .art-piece.line.on { stroke: var(--accent); }
 .art-piece.line.off { stroke: var(--art-off); }
-.art-guide { fill: none; stroke: var(--guide); stroke-width: 1px; pointer-events: none; }
+.art-guide { fill: none; stroke: var(--guide); stroke-width: 1px; stroke-opacity: 0.7; pointer-events: none; }
+/* The snap margin inside the outline: its width is in millimetres. */
+.art-canvas .art-inset { fill: none; stroke: var(--guide); stroke-opacity: 0.16; stroke-linejoin: round; vector-effect: none; pointer-events: none; }
+.art-snap-point { fill: none; stroke: var(--guide); stroke-width: 1.5px; pointer-events: none; }
+.art-gap { pointer-events: none; }
+.art-gap path { fill: none; stroke: var(--guide); stroke-width: 1px; }
+.art-gap text { fill: var(--guide); font-size: 10.5px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; }
 .art-marquee { fill: var(--accent-ring); stroke: var(--accent); stroke-width: 1px; pointer-events: none; }
 .art-canvas.cutting { cursor: crosshair; }
 /* The part of a line that a cut will remove (W-09): wider than the line, in the danger colour. */
@@ -245,6 +251,13 @@ select { background: var(--field); border: 1px solid var(--border-strong); borde
 
 .art-bar { position: absolute; left: 8px; top: 8px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 10px; background: var(--overlay); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; }
 .art-title { font-weight: 600; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The panel hangs from the whole bar, so it fits a narrow split view. */
+.snap-menu { display: flex; margin-right: 2px; }
+.snap-menu > .icon-btn.on { color: var(--accent); }
+.snap-panel { position: absolute; left: 0; top: 32px; z-index: 3; width: 236px; display: flex; flex-direction: column; padding: 8px 10px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); }
+.snap-panel .check { margin: 3px 0; }
+.snap-panel .field { margin: 2px 0 4px 20px; grid-template-columns: minmax(0, 1fr) 88px; }
+.snap-panel .hint { margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--border); }
 .art-zoom { color: var(--text-2); padding-right: 6px; font-variant-numeric: tabular-nums; }
 .art-banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; background: var(--overlay); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: 12px; white-space: nowrap; }
 .art-context { position: absolute; display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 4px 0 8px; background: var(--overlay); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); }

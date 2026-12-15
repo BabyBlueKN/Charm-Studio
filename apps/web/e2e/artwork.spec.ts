@@ -209,6 +209,108 @@ test('2D view: select, drag, type exact values, change one height, undo', async 
   expect((await snap(page, stampId)).pieces[1]!.heightMm).toBe(5);
 });
 
+test('2D view: a dragged piece snaps exactly to edges, equal gaps and the outline margin, not with Alt, and the menu turns kinds off', async ({ page }) => {
+  const stampId = await openPieces(page);
+  // Put the rectangle off the grid, so landing on its edges cannot be the grid's doing:
+  // x 4.37 to 16.37, y 4.21 to 14.21.
+  const v = await view2d(page);
+  await page.mouse.click(...toPx(v, 10, 9));
+  await setField(page, 'piece-x', '10.37');
+  await setField(page, 'piece-y', '9.21');
+  const base = (await snap(page, stampId)).pieces;
+  expect(base[1]!.min[0]).toBeCloseTo(4.37, 9);
+
+  /** Drag the dot (6 mm wide, centre (10, -4)) so the pointer puts its centre at (x, y), check, undo. */
+  const dragDot = async (x: number, y: number, during?: () => Promise<void>) => {
+    const from = toPx(v, 10, -4), to = toPx(v, x, y);
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 3 });
+    await page.mouse.move(...to, { steps: 3 });
+    await during?.();
+    await page.mouse.up();
+    const after = (await snap(page, stampId)).pieces;
+    expect([after[0], after[1], after[2]]).toEqual([base[0], base[1], base[2]]);
+    await page.getByTestId('undo').click();
+    expect((await snap(page, stampId)).pieces).toEqual(base);
+    return after[3]!;
+  };
+  // Pointer targets are 3 px (half the snap radius) off the place to land on.
+  const off = 3 / v.s;
+
+  // Left edge to the rectangle's left edge, centre to the grid on y.
+  const edge = await dragDot(7.37 + off, -7, () => expect(page.getByTestId('snap-guide-x')).toBeAttached());
+  expect(Math.abs(edge.min[0] - 4.37)).toBeLessThan(1e-6);
+  expect(Math.abs(edge.cy - -7)).toBeLessThan(1e-6);
+  await expect(page.getByTestId('snap-guide-x')).toHaveCount(0);
+
+  // The same drag with Alt goes where the pointer goes.
+  await page.keyboard.down('Alt');
+  const free = await dragDot(7.37 + off, -7 + off, () => expect(page.getByTestId('snap-guide-x')).toHaveCount(0));
+  await page.keyboard.up('Alt');
+  // (Fractional pointer positions reach the page rounded, to about 1e-5 mm here.)
+  expect(free.cx).toBeCloseTo(7.37 + off, 4);
+  expect(free.cy).toBeCloseTo(-7 + off, 4);
+  expect(Math.abs(free.min[0] - 4.37)).toBeGreaterThan(0.1);
+
+  // Only one kind on at a time from here: the menu turns the others off.
+  await page.getByTestId('snap-menu').click();
+  for (const k of ['grid', 'edges', 'points', 'inset']) await page.getByTestId(`snap-${k}`).uncheck();
+  // A key in the menu is not for the selected piece; Escape closes the menu only.
+  await page.getByTestId('snap-spacing').press('Delete');
+  await page.getByTestId('snap-spacing').press('Escape');
+  await expect(page.getByTestId('snap-panel')).toHaveCount(0);
+  expect((await snap(page, stampId)).pieces).toEqual(base);
+
+  // Spacing: in the column of the rectangle and the bar (top at -13) the dot sits with equal gaps,
+  // and both gaps are shown.
+  const middle = (4.21 - 13) / 2;
+  const spaced = await dragDot(9 + off, middle + off, () => expect(page.getByTestId('snap-gap')).toHaveCount(2));
+  expect(Math.abs(base[1]!.min[1] - spaced.max[1] - (spaced.min[1] - base[2]!.max[1]))).toBeLessThan(1e-6);
+  expect(spaced.cx).toBeCloseTo(9 + off, 4);
+
+  // Outline margin of 1.5 mm: the dot's box corner ends exactly that far inside the 30 mm outline.
+  await page.getByTestId('snap-menu').click();
+  await page.getByTestId('snap-spacing').uncheck();
+  await page.getByTestId('snap-inset').check();
+  await setField(page, 'snap-inset-mm', '1.5');
+  const inset = await dragDot(25.1, -4, () => expect(page.getByTestId('snap-inset-band')).toBeAttached());
+  // Distance from the box corner to the outline's 96-sided polygon (edges at 30 cos(pi/96) from the centre).
+  const clearance = Math.min(...Array.from({ length: 96 }, (_, i) => {
+    const a = ((2 * i + 1) * Math.PI) / 96;
+    return 30 * Math.cos(Math.PI / 96) - (inset.max[0] * Math.cos(a) + inset.min[1] * Math.sin(a));
+  }));
+  expect(Math.abs(clearance - 1.5)).toBeLessThan(1e-6);
+
+  // A corner handle snaps too: the dot's right side to the rectangle's right side (16.37).
+  await page.getByTestId('snap-menu').click();
+  await page.getByTestId('snap-edges').check();
+  await page.getByTestId('snap-inset').uncheck();
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...toPx(v, 10, -4));
+  // From (13, -7) outwards along the diagonal of the box, whose opposite corner is (7, -1).
+  const from = toPx(v, 13, -7), reach = 9.37 + off;
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(...toPx(v, 14, -8), { steps: 3 });
+  await page.mouse.move(...toPx(v, 7 + reach, -1 - reach), { steps: 3 });
+  await page.mouse.up();
+  const sized = (await snap(page, stampId)).pieces[3]!;
+  expect(Math.abs(sized.max[0] - 16.37)).toBeLessThan(1e-6);
+  expect(Math.abs(sized.min[0] - 7)).toBeLessThan(1e-6);
+  expect(sized.h).toBeCloseTo(sized.w, 9);
+
+  // The choices are remembered in this browser.
+  await page.waitForTimeout(1500); // autosave debounce
+  await page.reload();
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await expect(page.getByTestId('artwork-canvas')).toBeVisible();
+  await page.getByTestId('snap-menu').click();
+  await expect(page.getByTestId('snap-edges')).toBeChecked();
+  await expect(page.getByTestId('snap-spacing')).not.toBeChecked();
+  await expect(page.getByTestId('snap-inset-mm')).toHaveValue('1.5');
+});
+
 test('2D view: edit a line point by point, then split it', async ({ page }) => {
   // A 1 mm bar (thin enough to become a line) in a round cookie.
   const stampId = await page.evaluate(async () => {
