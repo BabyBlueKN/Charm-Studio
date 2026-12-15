@@ -1,5 +1,13 @@
 # Session handoff
 
+**Session 2026-12-15 (Claude, lead), redesign W-13/W-14 and owner requests** — main at `30eda8a`, CI green (run 49510067896).
+
+- Merged: #38 (W-14 right-click menu), #40 (W-13 slice 3, replace a picture in place, `commands.replaceStampArtwork`), #48 (`openImport(preset)` in `state/pages.ts`), #50 (smooth 2D outline), #52 (W-14 slice 1: part card `ui/SetCard.tsx`, folded technical sections via `Section` `defaultOpen`/`hint`, one Cookie Cutter Studio entry with shared `ui/StudioTabs.tsx`), #53 (cutter, handle and twist-lock toggles `ui/SetParts.tsx`; `HandleMount` 'lock' | 'pin' | 'none' in `document/src/stamp.ts`; no handle = no recess; lock off = R23.3-P1 pin handle). The peer session merged #51: record changes in `docs/changes/<date>-<branch>.md`, not CHANGELOG/TEST_RESULTS.
+- Owner 2026-12-15: "the UI still looks rough"; one studio entry, not three create cards; toggles for handle (off = no recess), cutter, and a lock sub-toggle; photo conversion always through the image model, never a hand redraw; goal: no back-and-forth with AI over the image.
+- Redraw check loop (redraw, read-only codex vision check returning `{elements, extra, pass, fixes}`, redraw with fixes, up to 3 rounds) trialled on the owner's pram: mismatches 6 → 6 → 3. Owned by the peer session "Cookie Cutter feature development" (redrawServer, redrawPrompt), to follow its redraw PR. Hard fails vs soft style notes; import gaps under the minimum count as hard fails.
+- Landing: land from a separate landing worktree (detached checkout, push `HEAD:refs/heads/<branch>`, waits for the CI run of the exact commit). A branch open in another worktree cannot be checked out there; GitHub cancels main runs superseded by a newer merge (not a failure).
+- Next (redesign slices, before W-06..W-12): S2 left panel by task and one "+ New" menu; S3 grouped tool rail; S4 print controls out of the design view; S5 visual system across pages; S6 object-list menu and keys. Also: the same toggles on an existing set's card (add or remove a handle or cutter after creation); Codex re-review of the WS-04 fixes (not done).
+
 **Session 2026-12-14 (Claude, lead), workspace redesign directive** — branch `claude/workspace-redesign` (own worktree, own dev port). Record: [WORKSPACE_REDESIGN](../management/WORKSPACE_REDESIGN.md).
 
 - Done: W-01 to W-04 (shell, themes, 2D artwork view, split view, shared piece selection, shape drops onto the artwork base), Codex reviews WS-01 (REVISE, 12 findings) and WS-02 (REVISE, 8 findings) addressed, results in TEST_RESULTS. The WS-02 fixes (third commit) are not yet reviewed; PR #28 waits on the owner.
