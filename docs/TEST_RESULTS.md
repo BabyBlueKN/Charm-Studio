@@ -6,6 +6,10 @@
 - New checks: the part card's Edit artwork switches the 3D view to split and shows the artwork canvas (`cookie.spec.ts`); folded sections show their value and open on click (recess, cutter wall, backing shape in `cookie.spec.ts` and `text.spec.ts`). The picture page is reached through the studio's Picture tab in every test that imports a picture.
 - Manual (Chrome preview): goat set and owner's pram at 60 mm (stamp 60.00 mm, cutter clearance 0.354 mm, no errors). Not checked: browsers other than Chrome.
 
+## 2026-12-15 · 2D view outline (lead)
+
+Reported by the cookie-cutter session (owner noticed it). Reproduced in Chrome with `goat.png` at 75 mm: zoomed in, the outer edge of the outer line showed dashes, the inner edge was smooth. After the change the computed stroke-dasharray is `none` and the zoomed outer edge is smooth. CSS only; no automated test (visual).
+
 ## 2026-12-14 · Picture page entry point `openImport` (lead)
 
 Branch `claude/import-entry` on main, Windows, Google Chrome. Typecheck and lint passed. `flow.spec.ts` 7 of 7, new test: `cow-face.svg` handed over with 64 mm and name "Daisy" shows the file and 64 mm and adds nothing until Add (then one stamp "Daisy stamp" from `cow-face.svg`); with `autoAdd` a second set is added and the page closes without a click. **Not verified:** a PNG or JPEG handed over, a preset whose preview has blocking errors with `autoAdd` (code keeps the page open), the stamp's built size (the field value only); no independent review.
