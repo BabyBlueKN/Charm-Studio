@@ -3,10 +3,16 @@
 ## 2026-12-15 — Assistant adds lettering
 
 - The assistant can add text (`add_text`: text, centre, capital-letter height or the 5 mm default, raised height). The lettering is made by the text worker at that height, so strokes keep the 0.5 mm minimum, and becomes one group of editable pieces; one undo step. Edits that would overlap other pieces at a different height are refused with the location, as for manual edits.
+## 2026-12-14 — Workspace W-13, slice 3: replace a set's picture in place
+
+- **Replace picture…** on a picture stamp (stamp section of the inspector) opens the picture page for that stamp. The new picture becomes the stamp's artwork; the stamp keeps its identity, position and every setting, so its cutter and handle stay and the cutter follows the new outline. The page starts at the stamp's current footprint and measures with the stamp's own settings. One undo restores the old artwork.
+- New document command `commands.replaceStampArtwork` (one undo step; refuses locked stamps, protected design pieces and invalid outlines). The old editable design and per-piece heights belong to the old artwork and are replaced with it.
+- The flow bar marks Artwork as the current step while a picture is being replaced. No manufacturing default changed.
 
 ## 2026-12-15 — Numeric cut points (CX-14)
 
 - In Artwork pieces, click or enter From and To coordinates to 0.01 mm. The preview shows how much of the line will be removed and how much will remain. Other part swaps those lengths on closed lines.
+
 ## 2026-12-14 — Workspace W-14, first part: right-click menu in the 3D and 2D views
 
 - **3D view**: right click on an object selects it (if it was not) and offers Edit artwork (a stamp or its cutter), Duplicate, Group, Ungroup, Fit to view, Hide, Lock or Unlock, and Delete; on empty space, Select all and Fit all. A right drag still moves the camera and opens nothing.

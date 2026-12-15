@@ -30,7 +30,8 @@ export function FlowBar() {
   const current = useApp((s) => s.resultsProject === s.project);
   // An open page is a step too: making something new is Start, editing an existing text is Artwork.
   const opened = usePage();
-  const editingText = useApp((s) => !!s.textEditor?.id);
+  // Changing what an existing set shows (its text or its picture) is the Artwork step.
+  const editingText = useApp((s) => !!s.textEditor?.id || !!s.importTarget);
   const page: FlowStepId | null = !opened ? null : opened === 'export' || opened === 'printing' ? 'export' : editingText ? 'artwork' : 'start';
   const view = useWorkspace((s) => s.view);
   const [checking, setChecking] = useState(false);

@@ -14,16 +14,17 @@ type AppPages = Pick<ReturnType<typeof useApp.getState>, 'studioOpen' | 'importO
 type PrintPages = Pick<ReturnType<typeof usePrinting.getState>, 'dialog' | 'exportOpen'>;
 
 /**
- * Open one page and close the others. `arg` is the text to edit for 'text' (none: new text) and
- * the tab for 'printing' (none: the printer).
+ * Open one page and close the others. `arg` is the text to edit for 'text' (none: new text), the
+ * stamp whose artwork is replaced for 'picture' (none: a new set), and the tab for 'printing'
+ * (none: the printer).
  */
 export function openPage(page: PageId, arg: NodeId | PrintingTab | null = null): void {
-  useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', textEditor: page === 'text' ? { id: arg } : null });
+  useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', importTarget: page === 'picture' ? arg : null, textEditor: page === 'text' ? { id: arg } : null });
   usePrinting.setState({ exportOpen: page === 'export', dialog: page === 'printing' ? ((arg as PrintingTab | null) ?? 'printer') : null });
 }
 
 export function closePages(): void {
-  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, textEditor: null });
+  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, importTarget: null, textEditor: null });
   const p = usePrinting.getState();
   if (p.dialog || p.exportOpen) usePrinting.setState({ dialog: null, exportOpen: false });
 }

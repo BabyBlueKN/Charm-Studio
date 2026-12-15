@@ -116,6 +116,9 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
             {info.minRemainingMm !== undefined && <> · {fmt(info.minRemainingMm)} mm left under the engravings</>}
           </p>
         )}
+        {!n.artwork.text && (
+          <button type="button" className="btn" disabled={locked} data-testid="stamp-replace-artwork" title="Put another picture on this stamp; its settings, cutter and handle stay" onClick={() => openPage('picture', n.id)}>Replace picture…</button>
+        )}
         {n.artwork.text && (
           <div className="text-summary-row">
             <span className="readout">“{n.artwork.text.content.length > 40 ? n.artwork.text.content.slice(0, 40) + '…' : n.artwork.text.content}” · {n.artwork.text.fontName}, capitals {fmt(n.artwork.text.capHeightMm)} mm</span>
