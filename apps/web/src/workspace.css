@@ -384,3 +384,7 @@ details.start-choice[open] > summary .btn { display: none; }
 .text-preview { color: var(--text); }
 .set-switches { border: none; margin: 8px 0 4px; padding: 8px 0 0; border-top: 1px solid var(--border); min-width: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Label beside the cursor while artwork is dragged over the 3D view (W-06). */
+.drop-hint { position: absolute; z-index: 6; pointer-events: none; max-width: 240px; padding: 3px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--panel); color: var(--text-2); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drop-hint.bad { color: var(--error); }

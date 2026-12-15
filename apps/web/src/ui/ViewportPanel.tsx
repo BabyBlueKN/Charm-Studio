@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
 import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
 import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@charm-studio/render';
@@ -10,6 +10,7 @@ import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { PlateBar } from './PlateBar';
 import { artworkPayload, carriesArtwork } from './ArtworkView';
 import { dropOnStamp } from '../state/artwork';
+import { artDrag } from '../state/artDrag';
 import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFrame';
 import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
 import { piecesRegions } from '../state/design';
@@ -254,7 +255,45 @@ export function ViewportPanel() {
     });
   }, [project, selection, gizmoMode, tool, cutting]);
 
+  // Artwork dragged over the view (W-06): the stamp face it would attach to lights up, with a ghost
+  // of the piece at the exact landing point, and a label names the target.
+  const [dropHint, setDropHint] = useState<{ x: number; y: number; left: boolean; text: string; ok: boolean } | null>(null);
+  const dragFrame = useRef(0);
+  const clearDrop = () => {
+    cancelAnimationFrame(dragFrame.current);
+    viewportRef.current?.setDropPreview(null);
+    setDropHint(null);
+  };
+  const previewDrop = (e: { clientX: number; clientY: number }) => {
+    const { clientX, clientY } = e;
+    cancelAnimationFrame(dragFrame.current);
+    dragFrame.current = requestAnimationFrame(() => {
+      const vp = viewportRef.current, box = host.current?.getBoundingClientRect();
+      if (!vp || !box) return;
+      const p = docStore.project;
+      const hit = vp.pick({ clientX, clientY }, false);
+      const target = hit ? artworkPointFromWorld(p, hit.id, hit.point) : null;
+      // Near the right edge the label goes on the pointer's left, so it is never cut off.
+      const at = { x: clientX - box.left, y: clientY - box.top, left: box.right - clientX < 260 };
+      if (!target || target.stamp.locked) {
+        vp.setDropPreview(null);
+        setDropHint({ ...at, ok: false, text: target ? `${target.stamp.name} is locked` : 'Drop on a stamp' });
+        return;
+      }
+      const { stamp } = target;
+      const world = (x: number, y: number) => worldPointFromArtwork(p, stamp, [x, y]);
+      const drag = artDrag();
+      vp.setDropPreview({
+        face: stamp.artwork.silhouette.flatMap((g) => [g.outer, ...g.holes].map((r) => r.map((q) => world(q[0], q[1])))),
+        ghost: (drag?.outlines ?? []).map((r) => r.map(([x, y]) => world(x + target.at[0], y + target.at[1]))),
+        at: world(target.at[0], target.at[1]),
+      });
+      setDropHint({ ...at, ok: true, text: `${drag ? drag.label + ' → ' : ''}${stamp.name}, artwork base` });
+    });
+  };
+
   const onDrop = (e: React.DragEvent) => {
+    clearDrop();
     // Artwork (shape, text or picture): lands on the artwork base of the stamp under the cursor
     // (its height on the model is ignored, so existing raised artwork never lifts it).
     const art = artworkPayload(e.dataTransfer);
@@ -310,12 +349,16 @@ export function ViewportPanel() {
       ref={host}
       data-testid="viewport"
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('application/x-charm-studio-primitive') || carriesArtwork(e.dataTransfer)) e.preventDefault();
+        const art = carriesArtwork(e.dataTransfer);
+        if (art) previewDrop(e);
+        if (art || e.dataTransfer.types.includes('application/x-charm-studio-primitive')) e.preventDefault();
       }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) clearDrop(); }}
       onDrop={onDrop}
       onPointerDownCapture={(e) => rightClick.down(e)}
       onContextMenu={onMenu}
     >
+      {dropHint && <div className={`drop-hint${dropHint.ok ? '' : ' bad'}`} data-testid="drop-hint" style={{ left: dropHint.x + (dropHint.left ? -14 : 14), top: dropHint.y + 14, transform: dropHint.left ? 'translateX(-100%)' : undefined }}>{dropHint.text}</div>}
       <PlateBar />
       {renderMode === 'photoreal' && <PhotorealPanel />}
       <DetailPanel />

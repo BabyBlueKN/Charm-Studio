@@ -667,6 +667,10 @@ test('drops: a shape lands where it is dropped in 2D, and on the artwork base in
   expect(Math.max(two.pieces[4]!.w, two.pieces[4]!.h)).toBeCloseTo(ADDED_SHAPE_MM, 6);
   expect(two.pieces[4]!.heightMm).toBe(3);
 
+  // The drag starts on a palette shape, so the 3D view can show its ghost.
+  await openAdd(page);
+  await page.getByTestId('art-shape-heart').dispatchEvent('dragstart', { dataTransfer: await page.evaluateHandle(() => new DataTransfer()) });
+
   // 3D: find a screen point on top of raised artwork and one on the bare working face.
   const hits = await page.evaluate(async (id) => {
     const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
@@ -696,11 +700,35 @@ test('drops: a shape lands where it is dropped in 2D, and on the artwork base in
 
   // Drop on top of raised artwork: the new piece sits on the base, at the base height.
   const onTop = top[Math.floor(top.length / 2)]!;
+  // While dragging over it (W-06): the stamp's face lights up and a ghost sits on the base under the
+  // pointer, not on the raised artwork; away from any stamp there is no preview and the label says so.
+  const over = async (x: number, y: number) => page.dispatchEvent('[data-testid="viewport"]', 'dragover', {
+    dataTransfer: await page.evaluateHandle((mime) => { const d = new DataTransfer(); d.setData(mime, 'heart'); return d; }, ART_SHAPE), clientX: x, clientY: y, bubbles: true,
+  });
+  const preview = () => page.evaluate(() => (window as unknown as { __charmStudio: { viewport: { dropPreviewDrawn: () => { at: number[]; face: number; ghost: number } | null } } }).__charmStudio.viewport.dropPreviewDrawn());
+  await over(onTop.h.x, onTop.h.y);
+  await expect(page.getByTestId('drop-hint')).toHaveText(/Heart → Probe.*artwork base/);
+  const shown = (await preview())!;
+  expect(shown.face).toBeGreaterThan(50);
+  expect(shown.ghost).toBeGreaterThan(10);
+  const at = local(shown.at);
+  expect(at.z).toBeCloseTo(two.backingMm, 4);
+  const vb = (await page.getByTestId('viewport').boundingBox())!;
+  await over(vb.x + vb.width - 4, vb.y + vb.height - 4);
+  await expect(page.getByTestId('drop-hint')).toHaveText('Drop on a stamp');
+  expect(await preview()).toBeNull();
+  await over(onTop.h.x, onTop.h.y);
+  await expect.poll(preview).not.toBeNull();
   await drop(page, 'viewport', 'heart', onTop.h.x, onTop.h.y);
+  await expect(page.getByTestId('drop-hint')).toHaveCount(0);
+  expect(await preview()).toBeNull();
   const three = await snap(page, stampId);
   expect(three.pieces).toHaveLength(6);
   expect(three.pieces[5]!.cx).toBeCloseTo(onTop.l.x, 4);
   expect(three.pieces[5]!.cy).toBeCloseTo(onTop.l.y, 4);
+  // The piece landed exactly where the ghost was drawn.
+  expect(three.pieces[5]!.cx).toBeCloseTo(at.x, 4);
+  expect(three.pieces[5]!.cy).toBeCloseTo(at.y, 4);
   expect(three.pieces[5]!.heightMm).toBe(3);
   expect(three.error).toBeUndefined();
   // Not stacked on the artwork it was dropped on: the stamp is still backing + 3 mm tall.
