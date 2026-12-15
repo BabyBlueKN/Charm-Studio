@@ -11,6 +11,10 @@ Branch `claude/w13-slice3` on main `e37327c`, Windows, Google Chrome.
 - **Revision after Codex review WS-04 (REVISE, findings 1 to 4 and 9).** The size is now measured with the stamp's own cutter settings and per-piece heights (`measureSet` takes both); a page opened to replace never adds a new set when its stamp is gone or locked (button disabled, notice shown, checked again on apply); the starting size no longer overwrites a size typed meanwhile, the page waits for it, and a failed measurement is shown; without exactly one cutter of its own the stamp is sized by footprint only. New kernel test (`sizing.test.ts`, 11 passed): with cutter clearance 1.2 mm and a 6 mm piece, measured stamp, cutter opening and cutter outside equal the built solids to 0.01 mm, and differ from the new-set measurement by more than 0.5 mm (opening) and 0.05 mm (stamp). `flow.spec.ts` 6 of 6: the replace test now throws on missing or stale geometry, uses clearance 1.2 mm, and checks that deleting the stamp with the page open leaves the node count unchanged and the button disabled. Full run after the revision: typecheck, lint, build pass; Vitest 584 passed, 3 skipped; full Chrome suite 69 passed, 0 failed (8.1 min), jumpsuit included. The fixes were not re-reviewed.
 - **Not verified:** replacing with a PNG/JPG (same code path after tracing), a stamp that had an edited design or locked pieces in the browser (unit-level refusal only), exported file dimensions after replacement, other browsers; no independent review.
 
+## 2026-12-15 · Numeric cut points (CX-14, self-review)
+
+- Typecheck and lint clean. Vitest 593 passed, 3 skipped. Chrome on port 6014 passed 1/1 in `jumpsuit.spec.ts`. Steps 11–12 covered map picks, cancel, numeric entry, snapped endpoints within 0.01 mm, both preview lengths, deletion (1.51 s), undo and redo.
+
 ## 2026-12-14 · Workspace W-14, first part: right-click menu (lead)
 
 Branch `claude/w14-context-menu` on main `fe02057`, Windows, Google Chrome. One pass on the final code.
