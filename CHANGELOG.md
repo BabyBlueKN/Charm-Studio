@@ -6,6 +6,23 @@
 - New document command `commands.replaceStampArtwork` (one undo step; refuses locked stamps, protected design pieces and invalid outlines). The old editable design and per-piece heights belong to the old artwork and are replaced with it.
 - The flow bar marks Artwork as the current step while a picture is being replaced. No manufacturing default changed.
 
+## 2026-12-15 — Faster moves: clamp early exit, cached face triangles
+
+- The flare clamp skips neighbouring segments whose bounding box is already far enough away, and stops at the first one that is too close. The answer is the same, so the stamp is still bit-identical to the original code.
+- The display mesh reuses the triangles of faces whose points have not changed, keyed by their exact coordinates.
+- Jumpsuit, Chrome, from edit to rebuilt set: moving a piece 0.5 mm takes 1.35 s (was 1.6 s); a piece-height edit 0.62-0.70 s. Fresh stamp build in Node: 0.6 s.
+## 2026-12-15 — Assistant edits design pieces from a request
+
+- When the stamp's pieces are editable, the design assistant proposes structured piece edits instead of dimension changes. It can delete, set heights, move, place (centre, size, rotation), duplicate, make solid (fill holes), resize the whole design and add shapes, up to 20 operations per request.
+- The model sees every piece as p1, p2, … with its centre, size, holes, height and whether you selected it, plus the design size and the standard's minimum feature width and gap. Its instructions tell it to change only what was asked, prefer the standard's defaults, and say when a request conflicts with the standard.
+- Operations run through the same functions as the manual editor (state/designOps.ts) on a copy of the design. The kernel rebuilds the copy and the panel lists each operation before you apply it. Apply commits one undo step; any document change in between voids the proposal.
+- The assistant can also mirror pieces and cut part of a line. Line pieces are listed with their centre-line path (up to 32 points), so the model can choose two points on it, as in "delete the line between the pouch and the bottom".
+- The assistant keeps the model name and request text when its panel is rebuilt (for example while the kernel re-evaluates), so Send is never left disabled with the text gone. This is the likely cause of the intermittent CI failure in `assistant.spec.ts` (CX-11); the specs also wait for Send to be enabled.
+- Shape booleans (Mode C, §4.5): `combinePieces` does union (merge), subtract (cut the others out of the first chosen piece; they are used up) and intersect, in pick order. The result keeps the target's height, name and group. Available as three buttons when two or more shapes are chosen, and as the assistant's `merge`, `subtract` and `intersect`. An edit that cannot apply (pieces that do not overlap) is reported and changes nothing.
+- Solid to outline (directive §4.5): `outlinePieces` keeps a band inside each piece's edge and around its holes and removes the rest. The outer size stays the same. The default wall is the studio's rim width (1.2 mm), and it is never below the standard's 0.5 mm minimum feature width. Pieces too narrow are left solid and reported. Available as an Outline button on the selection and as the assistant's `make_outline`.
+- Manual editor: Mirror left to right and Mirror top to bottom buttons for the selection (in place, outline direction kept, one undo step).
+- Works through the API proxy (`/__charm`, Claude or OpenAI) and through the local MCP adapter (new `edit_design` tool). Server limits for design requests: summary 12 000 characters, body 16 000.
+
 ## 2026-12-15 — Leave out parts that cannot be printed
 
 - Picture import: when thickening cannot bring some parts to the minimum width without merging details or closing a gap, the options now include "Leave them out". It removes only those parts and keeps everything at full width exactly. The setting is "Leave out parts that cannot be printed" under More options; it is off by default because it removes artwork, and unticking it brings the parts back. A ring with a thin section is opened there; the import warns about this.
