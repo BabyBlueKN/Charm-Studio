@@ -1,5 +1,13 @@
 # Test results
 
+## 2026-12-15 · 2D view outline (lead)
+
+Reported by the cookie-cutter session (owner noticed it). Reproduced in Chrome with `goat.png` at 75 mm: zoomed in, the outer edge of the outer line showed dashes, the inner edge was smooth. After the change the computed stroke-dasharray is `none` and the zoomed outer edge is smooth. CSS only; no automated test (visual).
+
+## 2026-12-14 · Picture page entry point `openImport` (lead)
+
+Branch `claude/import-entry` on main, Windows, Google Chrome. Typecheck and lint passed. `flow.spec.ts` 7 of 7, new test: `cow-face.svg` handed over with 64 mm and name "Daisy" shows the file and 64 mm and adds nothing until Add (then one stamp "Daisy stamp" from `cow-face.svg`); with `autoAdd` a second set is added and the page closes without a click. **Not verified:** a PNG or JPEG handed over, a preset whose preview has blocking errors with `autoAdd` (code keeps the page open), the stamp's built size (the field value only); no independent review.
+
 ## 2026-12-15 · MCP Stay connected (lead, branch `claude/mcp-connected`)
 
 - `node tools/test-charm-mcp.mjs --browser` (Chrome): transport and one-shot checks, review/Apply/Undo, and Stay connected: one pairing, add a heart then delete it with no clicks between (the second inspect sees the heart), auto-applied, undo, disconnect ends sharing. All passed.
@@ -21,6 +29,7 @@ Owner targets (2026-12-15): custom image import under 15 s; a text stamp or libr
 | "Happy Birthday Emma" added beside jumpsuit and heart (from typing) | 1.68 s |
 
 All under the 10 s limit, which the test asserts. Jumpsuit image import: about 12 s to the finished result (under the 15 s limit); the trace alone is 0.45 s.
+
 ## 2026-12-15 · Assistant lettering (lead, branch `claude/assistant-text`)
 
 - Unit: `add_text` parse limits, text maker called once at the asked cap height, letters added unscaled and centred, one group, raised height; refused without a text maker. Vitest passes; lint clean; MCP adapter test passes.
@@ -32,6 +41,7 @@ All under the 10 s limit, which the test asserts. Jumpsuit image import: about 1
 - `edit_design` accepted; preview listed 5 operations in 2.5 s; Apply to rebuilt stamp 4.2 s total. Measured from the saved design: 21 pieces, heights 4 mm ×1 (outline) and 2 mm ×20, 6 buttons with 0 holes, design outline 42.434720 × 65.000000 mm. Check: no problems; geometry valid.
 - Note: the outermost raised line piece extends up to 0.03 mm beyond the design outline (import thickening), so piece bounds read 65.056 mm while the outline that defines size and the cutter is exactly 65.
 - Not covered: a model behind the panel's own OpenAI/Claude provider path (no API key on this machine).
+
 ## 2026-12-14 · Workspace W-13, slice 3: replace a set's picture in place (lead)
 
 Branch `claude/w13-slice3` on main `e37327c`, Windows, Google Chrome. 
