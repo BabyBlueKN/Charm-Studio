@@ -1,5 +1,29 @@
 # Test results
 
+## 2026-12-14 · Jumpsuit acceptance scenario passes in Chrome (lead)
+
+Branch `claude/compassionate-fermat-ugoogk` with CX-09 r2, CX-10 and CX-12 merged. Windows 11, Chrome (Playwright channel `chrome`), dev server.
+
+`e2e/jumpsuit.spec.ts`: **passed, 3.0 min.** Steps 1-18 of the owner's scenario on `fixtures/artwork/jumpsuit.jpg`; every step checks that pieces it should not touch keep identical geometry; undo/redo restores the design exactly.
+
+| Step | Chrome wall time (ms) |
+|---|---:|
+| Import and trace | 13,360 |
+| Build cookie set | 3,553 |
+| Make pieces editable | 1,184 |
+| Typical piece edit (delete, add, move, resize, height; 26 edits) | 4,867-6,667 |
+| 11 Make lines (pocket) | 6,402 |
+| 12 Delete part of the pocket line | 6,298 |
+| 18 Export STL (stamp, cutter, handle) | 826 |
+
+Result: stamp 45.12 × 65.93 × 8 mm after resizing the design to 60 mm and raising the outline to 4 mm; cutter 17 mm, clearance 0.354 mm; STL 128,042 triangles, every edge shared by exactly two triangles (exact float32 coordinates). The earlier "10 open edges" came from the check rounding coordinates to 0.0001 mm.
+
+Against the directive's targets: export (< 5 s) and final model (< 5 s) met; piece edits (< 250 ms modification, < 1 s preview) and vectorization (< 3 s) **not met**.
+
+Node (lead): `npm test` 550 passed, 2 skipped; `ACCURACY=1` 7/7 (every STL watertight, 0 degenerate); `MEMORY=1` jumpsuit set 4.6 s first evaluation, 3.1-3.4 s per edit, 105 MB WASM; jumpsuit stamp STL 2.5-3.2 s (was ~40 s), passes BRepCheck (the old boolean result did not), volume 10,775.025 mm³ unchanged. Chrome e2e: cookie, import, app, hardening 36 passed; export, printing, render, smoke 8 passed. Typecheck, lint, build clean.
+
+Not covered: physical printing (none), slicer import of the exported files.
+
 ## 2026-12-14 — LEAD-01 handover baseline
 
 Codex self-check in a clean Windows worktree of main 7cb53b3, Node 26.15.0. Documentation changes only. No independent acceptance yet.

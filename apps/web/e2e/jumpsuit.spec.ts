@@ -323,6 +323,13 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
     };
     await clickMap(cutA);
     await clickMap(cutB);
+    // Where the clicks snapped onto the line (shown as markers): the cut must end exactly there.
+    const snapped = await Promise.all([0, 1].map(async (k) => {
+      const m = page.getByTestId(`design-cut-point-${k}`);
+      return [Number(await m.getAttribute('cx')), Number(await m.getAttribute('cy'))] as [number, number];
+    }));
+    // A click on the map is as precise as a screen pixel (about 0.15 mm at this size).
+    for (const [k, q] of [cutA, cutB].entries()) expect(Math.hypot(snapped[k]![0] - q[0], snapped[k]![1] - q[1])).toBeLessThan(0.5);
     const preview = page.getByTestId('design-cut-preview');
     await expect(preview).toBeVisible();
     const previewYs = async () => ((await preview.getAttribute('points')) ?? '').trim().split(/\s+/).map((q) => Number(q.split(',')[1]));
@@ -339,9 +346,9 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
     expect(rest).toHaveLength(1);
     const left = strokePts(rest[0]!)!;
     expect(left.closed).toBe(false);
-    // The pocket line now ends at the two picked points (mouse clicks: within 0.2 mm) and is open between them.
+    // The pocket line now ends exactly at the two snapped points and is open between them.
     const ends = [left.pts[0]!, left.pts.at(-1)!];
-    for (const q of [cutA, cutB]) expect(Math.min(...ends.map((e) => Math.hypot(e[0] - q[0], e[1] - q[1])))).toBeLessThan(0.2);
+    for (const q of snapped) expect(Math.min(...ends.map((e) => Math.hypot(e[0] - q[0], e[1] - q[1])))).toBeLessThan(0.001);
     const mid = bottomAt(ring.cx);
     expect(Math.min(...left.pts.map((e) => Math.hypot(e[0] - mid[0], e[1] - mid[1])))).toBeGreaterThan(1);
   } else {
@@ -402,7 +409,10 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   const n = stl.readUInt32LE(80);
   expect(stl.length).toBe(84 + 50 * n);
   const edges = new Map<string, number>();
-  const key = (o: number) => `${stl.readFloatLE(o).toFixed(4)},${stl.readFloatLE(o + 4).toFixed(4)},${stl.readFloatLE(o + 8).toFixed(4)}`;
+  // Exact float32 coordinates: rounding would merge distinct vertices closer than the rounding step.
+  fs.mkdirSync('test-results', { recursive: true });
+  fs.writeFileSync('test-results/jumpsuit-export.stl', stl);
+  const key = (o: number) => `${stl.readFloatLE(o)},${stl.readFloatLE(o + 4)},${stl.readFloatLE(o + 8)}`;
   for (let t = 0; t < n; t++) {
     const o = 84 + 50 * t + 12;
     const v = [key(o), key(o + 12), key(o + 24)];

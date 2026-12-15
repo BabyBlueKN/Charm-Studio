@@ -1,9 +1,14 @@
 # Known issues, drift and lessons
 
 
-## Jumpsuit blocked at import (P0, 2026-12-14)
+## Jumpsuit status (2026-12-14, evening)
 
-The owner's jumpsuit (`fixtures/artwork/jumpsuit.jpg`; Node tests use the lossless `jumpsuit-decoded.png`) cannot be added as a cookie set with default settings: thickening reports `thicken-holes` (24 holes before, 12 after centre-line growth), keeps the unthickened artwork, and the import dialog disables "Add cookie set". Fix assigned as CX-10. The goat imports and adds.
+- Import blocker fixed (CX-10, PR #26): thickening keeps all 24 holes; the set adds and builds.
+- Still open: 32 jumpsuit details stay below 0.5 mm after thickening (as narrow as 0.04 mm; warnings only). They would not print; decide auto-remove vs widen with the owner's standard.
+- Speed (Node, CX-12 + faceted export): set evaluation 4.6 s first, 3.1-3.4 s per edit, 105 MB kernel memory; stamp STL 2.5-3.2 s. Import (trace + thicken) is still ~12 s in Chrome (directive: vectorization < 3 s).
+- "Make lines" converts 21 of 25 thickened regions (CX-09 r2); the rest stay shapes. About 59 % of the inner line art's area stays filled patches.
+- Picking points on the design map is pixel-precise (~0.15 mm at panel size): no zoom or numeric entry for cut points yet.
+- Overlapping pieces of different heights are refused (by design); the error now gives the location.
 
 ## Open defects and gaps (2026-12-14)
 
