@@ -1,5 +1,9 @@
 # Test results
 
+## 2026-12-15 · Assistant typed-text race (lead, branch `claude/move-speed-2`)
+
+- CI failed `assistant.spec.ts:48` twice (Send to OpenAI disabled) after the module-level typed-text fix; not reproducible locally (12/12 alone, 12/12 whole file). Likely cause: a panel instance that began rendering before the model was typed committed an empty field. Typed text is now an external store read with `useSyncExternalStore`, so a stale render re-reads it at commit. Local preview build: assistant spec 9/9 (repeat 3). The test prints the field values if it fails again.
+
 ## 2026-12-15 · Handle seat cache (lead, branch `claude/move-speed-2`)
 
 - New `packages/kernel/test/seat-cache.test.ts`: at three positions, the cached seat's removed volume matches a seat cut in place (6 decimals), and its display walls match vertex by vertex within 1e-4 mm.
