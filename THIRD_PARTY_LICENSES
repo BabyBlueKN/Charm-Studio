@@ -37,13 +37,12 @@ rather than summarised; as Charm Studio is AGPL-3.0-only, they ship under their 
 tools/catalog/extract-vendors.ts. Commit, date and licence of every source are recorded in vendors.json:
 - Open Filament Database, https://github.com/SimplyPrint/open-filament-database, MIT. Filament data from Open Filament Database.
   Copyright © 2025 SimplyPrint ApS and the Open Filament Database contributors.
-- SpoolmanDB (Amazon Basics), https://github.com/Donkie/SpoolmanDB, MIT. Copyright (c) 2024 Donkie.
 - Polymaker-Preset (Polymaker's own Bambu Studio presets), https://github.com/Polymaker3D/Polymaker-Preset, MIT. Copyright (c) 2026 Polymaker.
 - OrcaSlicer filament library, https://github.com/OrcaSlicer/OrcaSlicer, AGPL-3.0, as Charm Studio itself.
 - Vendor pages (Polymaker G-Flex, Voxel PLA): temperatures, fan, flow and the profile they name, recorded as facts with the page address.
 Brand and product names belong to their owners and are used only to name the filament.
 
-The MIT terms of the first three sources:
+The MIT terms of the first two sources:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

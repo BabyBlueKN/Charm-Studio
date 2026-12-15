@@ -57,6 +57,8 @@ export interface BrandSource {
   materials?: Record<string, string>;
   /** Colours in another folder that belong to a product of this brand ("folder:name" → shown name). */
   mergeColours?: Record<string, string>;
+  /** Colours to leave out, by shown product name: repeats, and filaments that have a product of their own. */
+  dropColours?: Record<string, string[]>;
   /** Take these products from SpoolmanDB (file name) as well. */
   spoolman?: string;
 }
@@ -83,7 +85,13 @@ const pm = (map: Record<string, string>): Record<string, PresetNames> => Object.
 const VOXEL_PAGE = 'https://voxelpla.com/pages/preset-and-profiles';
 const GFLEX_WIKI = 'https://wiki.polymaker.com/polymaker-products/polymaker-filaments/prime-materials/petg/polymaker-g-flex';
 
-export const BRANDS: BrandSource[] = [
+/**
+ * The brands in the app, in the order shown (owner, 2026-12-15). Add a brand by adding its id here;
+ * `KNOWN_BRANDS` already describes more than these.
+ */
+const OFFERED = ['polymaker', 'esun', 'sunlu', 'overture', 'elegoo', 'hatchbox', '3dfuel', 'creality', 'voxel', 'prusament'];
+
+const KNOWN_BRANDS: BrandSource[] = [
   {
     id: 'polymaker',
     name: 'Polymaker',
@@ -96,13 +104,14 @@ export const BRANDS: BrandSource[] = [
       { folder: 'polysonic', prefix: 'PolySonic' },
       { folder: 'fiberon', prefix: 'Fiberon' },
       {
+        // "Metallic Polylite Silk ABS" is left out: the same two colours are in PolyLite Metallic ABS.
         // The "polymaker" folder repeats the sub-brands; only products that are in none of them are kept.
         folder: 'polymaker',
         prefix: 'Polymaker',
         only: [
           'PC', 'PC-ABS', 'PC-PBT', 'Polymax PC', 'PolyMax PC-FR', 'PETG CF', 'PETG', 'Polymax PETG', 'Creator Special Edition PLA', 'Draft PLA',
           'For Production Matte PLA', 'HT-PLA', 'HT-PLA-GF', 'Muted Panchroma Matte PLA', 'PLA', 'PLA PolyCast', 'Polymaker™ PLA Pro', 'PolyMax™ PLA',
-          'Wood PLA', 'PVA PolyDissolve S1', 'PVA PolySupport for PA12', 'PolySupport for PLA', 'PVA', 'PolySmooth', 'Metallic Polylite Silk ABS', 'Metallic Polylite Silk PLA',
+          'Wood PLA', 'PVA PolyDissolve S1', 'PVA PolySupport for PA12', 'PolySupport for PLA', 'PVA', 'PolySmooth', 'Metallic Polylite Silk PLA',
         ],
       },
     ],
@@ -123,7 +132,6 @@ export const BRANDS: BrandSource[] = [
       'polymaker:PVA PolySupport for PA12': 'PolySupport for PA12',
       'polymaker:PolySupport for PLA': 'PolySupport for PLA',
       'polymaker:PolySmooth': 'PolySmooth',
-      'polymaker:Metallic Polylite Silk ABS': 'PolyLite Metallic Silk ABS',
       'polymaker:Metallic Polylite Silk PLA': 'PolyLite Metallic Silk PLA',
     },
     mergeColours: {
@@ -282,7 +290,16 @@ export const BRANDS: BrandSource[] = [
     ),
   },
   { id: 'hatchbox', name: 'Hatchbox', folders: [{ folder: 'hatchbox', prefix: 'Hatchbox' }] },
-  { id: 'prusament', name: 'Prusament', aliases: ['Prusa'], folders: [{ folder: 'prusament', prefix: 'Prusament' }] },
+  {
+    id: 'prusament',
+    name: 'Prusament',
+    aliases: ['Prusa'],
+    folders: [{ folder: 'prusament', prefix: 'Prusament' }],
+    dropColours: {
+      'Prusament PETG': ['Magnetite 40% Grey', 'Tungsten 75%', 'Prusa Galaxy Black (NFC)', 'Prusa Orange (NFC)'],
+      'Prusament PLA': ['Lime Green', 'Ms. Pink', 'My Silverness', 'Oh My Gold', 'Pearl White', 'Royal Blue', 'Viva La Bronze', 'r Algae Pigment', 'r Corn Pigment', 'r Risotto Pigment', 'r Wine Pigment', 'Recycled'],
+    },
+  },
   { id: 'creality', name: 'Creality', folders: [{ folder: 'creality', prefix: 'Creality' }] },
   { id: 'inland', name: 'Inland', aliases: ['Micro Center'], folders: [{ folder: 'inland', prefix: 'Inland' }] },
   {
@@ -308,6 +325,12 @@ export const BRANDS: BrandSource[] = [
   { id: 'protopasta', name: 'Protopasta', aliases: ['Proto-pasta'], folders: [{ folder: 'protopasta', prefix: 'Protopasta' }] },
   { id: 'tinmorry', name: 'TINMORRY', folders: [{ folder: 'tinmorry', prefix: 'TINMORRY' }] },
 ];
+
+export const BRANDS: BrandSource[] = OFFERED.map((id) => {
+  const b = KNOWN_BRANDS.find((x) => x.id === id);
+  if (!b) throw new Error(`Describe the brand "${id}" in KNOWN_BRANDS first.`);
+  return b;
+});
 
 /** Products that are in no database yet, from the vendor's own pages. */
 export const HAND_PRODUCTS: HandProduct[] = [

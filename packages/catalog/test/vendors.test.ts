@@ -27,9 +27,9 @@ const overridesFor = (f: FilamentProduct, machine: string) => settingOverrides(b
 describe('vendor catalogue data', () => {
   it('has every requested brand with at least this many products and colours', () => {
     const least: Record<string, [number, number]> = {
-      polymaker: [80, 600], esun: [40, 400], sunlu: [55, 550], '3dfuel': [5, 150], voxel: [2, 30], overture: [20, 350], elegoo: [20, 230], hatchbox: [15, 200], prusament: [20, 120],
-      creality: [20, 150], inland: [12, 140], jayo: [8, 80], anycubic: [12, 120], eryone: [50, 350], amazonbasics: [4, 35],
+      polymaker: [80, 600], esun: [40, 400], sunlu: [55, 550], overture: [20, 350], elegoo: [20, 230], hatchbox: [15, 200], '3dfuel': [5, 150], creality: [20, 150], voxel: [2, 30], prusament: [20, 110],
     };
+    expect(vendorData.brands.map((b) => b.id).sort()).toEqual(Object.keys(least).sort());
     for (const [brand, [products, colours]] of Object.entries(least)) {
       const mine = vendorData.products.filter((p) => p.brand === brand);
       expect(mine.length, brand).toBeGreaterThanOrEqual(products);
@@ -61,6 +61,14 @@ describe('vendor catalogue data', () => {
     expect(new Set(cat.filaments.map((f) => f.id)).size).toBe(cat.filaments.length);
   });
 
+  it('keeps glow and wood-filled colours apart from the plain filament, with its nozzle limits', () => {
+    const glow = named('3D-Fuel Standard PLA+ Glow');
+    expect(glow.minNozzleHrc).toBeGreaterThanOrEqual(40);
+    expect(presetFor(glow, A1_02)).toBeUndefined();
+    expect(named('3D-Fuel Standard PLA+').colours.some((c) => /glow/i.test(c.name))).toBe(false);
+    expect(named('Prusament PETG').colours.some((c) => /tungsten|magnetite/i.test(c.name))).toBe(false);
+  });
+
   it('names its sources with version, date and licence', () => {
     expect(vendorData.profilesVersion).toBe(bambuCatalog.source.profilesVersion);
     for (const s of vendorData.sources) {
@@ -73,8 +81,8 @@ describe('vendor catalogue data', () => {
 
   it('keeps marks for translucent and multi-colour spools', () => {
     const all = vendors.flatMap((f) => f.colours);
-    expect(all.filter((c) => c.translucent).length).toBeGreaterThan(100);
-    expect(all.filter((c) => c.kind === 'multicolour' && c.hex.length > 1).length).toBeGreaterThan(100);
+    expect(all.filter((c) => c.translucent).length).toBeGreaterThan(80);
+    expect(all.filter((c) => c.kind === 'multicolour' && c.hex.length > 1).length).toBeGreaterThan(80);
     expect(all.filter((c) => c.kind === 'gradient').length).toBeGreaterThan(50);
   });
 

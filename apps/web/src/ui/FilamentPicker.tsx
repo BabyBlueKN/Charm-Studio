@@ -182,7 +182,7 @@ export function FilamentPicker({ cat, onAdd }: { cat: BambuCatalog; onAdd: (slot
       {product && <Detail key={product.id} cat={cat} p={product} printer={printer} machine={machine} search={text} onPick={pick} />}
       <p className="filament-added" role="status" data-testid="filament-added">{added}</p>
       <p className="hint filament-credit">
-        Filament data from <a href="https://github.com/SimplyPrint/open-filament-database" target="_blank" rel="noreferrer">Open Filament Database</a>, SpoolmanDB, Bambu Studio, OrcaSlicer and Polymaker.
+        Filament data from <a href="https://github.com/SimplyPrint/open-filament-database" target="_blank" rel="noreferrer">Open Filament Database</a>, Bambu Studio, OrcaSlicer and Polymaker.
       </p>
     </fieldset>
   );

@@ -75,6 +75,15 @@ function addColours(to: VendorColour[], from: VendorColour[]) {
   for (const c of from) if (!to.some((x) => key(x[0]) === key(c[0]))) to.push(c);
 }
 
+/**
+ * Colours that are really another filament: a glow or wood-filled colour listed under a plain
+ * product would otherwise get the plain one's settings and no warning for the nozzle.
+ */
+const FILLED: [title: string, test: (c: VendorColour, t: Traits) => boolean, marks: Traits][] = [
+  ['Glow', (c, t) => t.glow === true || /\bglow/i.test(c[0]), { glow: true }],
+  ['Wood-filled', (c, t) => t.contains_wood === true || /wood[- ]filled/i.test(c[0]), { contains_wood: true }],
+];
+
 const GENERIC: Record<string, string[]> = Object.fromEntries(
   ['PLA', 'PLA-CF', 'PETG', 'PETG-CF', 'ABS', 'ASA', 'PC', 'PCTG', 'PA-CF', 'TPU', 'PP', 'PP-CF', 'PP-GF', 'PPA-CF', 'PPA-GF', 'PPS', 'PPS-CF', 'HIPS', 'PVA', 'BVOH', 'EVA', 'PHA', 'PE', 'PE-CF', 'PA'].map((t) => [t, [`Generic ${t}`]]),
 );
@@ -146,7 +155,7 @@ function readProduct(brand: BrandSource, material: string, name: string, slug: s
     colours: colours.map((x) => x.c),
     source: 0,
   };
-  if (fibre || anyOf(HARD)) p.abrasive = true;
+  if (fibre || anyOf(HARD) || p.finish === 'Glow') p.abrasive = true;
   if (fibre || anyOf(PARTICLES) || /wood|glow|metal composite/i.test(name)) p.particles = true;
   if (/^(PVA|BVOH)$/.test(type) || /support|dissolve/i.test(name)) p.support = true;
   if ((t.water_soluble && !brand.materials?.[name]) || /^(PVA|BVOH)$/.test(type)) p.waterSoluble = true;
@@ -192,7 +201,21 @@ for (const b of BRANDS) {
         if (into) { merges.push({ into, colours: colours.map((x) => x.c) }); continue; }
         if (colours.length === 0) { skip(name, 'no colours listed'); continue; }
         if (mine.has(name)) throw new Error(`Two products are named ${name}.`);
-        mine.set(name, readProduct(b, material, name, [...(b.folders.length > 1 ? [folder.folder] : []), material, slug].join(' '), f, colours));
+        const id = [...(b.folders.length > 1 ? [folder.folder] : []), material, slug].join(' ');
+        const drop = b.dropColours?.[name] ?? [];
+        for (const d of drop) if (!colours.some((x) => x.c[0] === d)) throw new Error(`${name} has no colour "${d}" any more.`);
+        let plainOnes = colours.filter((x) => !drop.includes(x.c[0]));
+        for (const d of drop) skip(`${name} ${d}`, 'the same colour under another name, or a filament of its own');
+        for (const [title, test, marks] of FILLED) {
+          if (/glow|luminous|wood/i.test(name) || Object.keys(marks).some((k) => f.traits?.[k])) continue;
+          const own = plainOnes.filter((x) => test(x.c, x.t));
+          if (own.length === 0 || own.length === plainOnes.length) continue;
+          plainOnes = plainOnes.filter((x) => !own.includes(x));
+          const as = `${name} ${title}`;
+          if (mine.has(as)) throw new Error(`Two products are named ${as}.`);
+          mine.set(as, readProduct(b, material, as, `${id} ${title}`, f, own.map((x) => ({ c: x.c, t: { ...x.t, ...marks } }))));
+        }
+        mine.set(name, readProduct(b, material, name, id, f, plainOnes));
       }
     for (const o of folder.only ?? []) if (!seen.has(o)) throw new Error(`${folder.folder} has no product "${o}" any more.`);
   }
@@ -392,11 +415,15 @@ for (const p of products) {
   }
 }
 
+// Only the sources in use are listed, so the numbers products point to are counted again.
+const usedSources = SOURCES.filter((s, i) => products.some((p) => p.source === i) || (/Preset/.test(s.name) && products.some((p) => p.published)) || (/^Orca/.test(s.name) && products.some((p) => p.library)));
+for (const p of products) p.source = usedSources.indexOf(SOURCES[p.source]!);
+
 const vendors: VendorData = {
   format: 1,
   extractedAt: new Date().toISOString().slice(0, 10),
   profilesVersion: bambu.source.profilesVersion,
-  sources: SOURCES,
+  sources: usedSources,
   brands: BRANDS.map((b) => ({ id: b.id, name: b.name, ...(b.aliases ? { aliases: b.aliases } : {}) })),
   machines,
   products,
