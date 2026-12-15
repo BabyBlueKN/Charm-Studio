@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-15 · First live model run through the MCP path (lead)
+
+- Real flow, no canned answer: preview server with the MCP bridge, Chrome, jumpsuit imported and made editable, design shared for 45 s, `charm-mcp.mjs` `inspect_selection`, then a model (Claude, lead session) chose operations from that context alone for: "remove the bear face, make all the buttons solid, outline 4 mm and everything else 2 mm, exactly 65 mm longest side". It identified the face (ring p8, eyes p5/p6, nose p7; kept the pocket p9), the six button rings by size and hole, and the outline p25.
+- `edit_design` accepted; preview listed 5 operations in 2.5 s; Apply to rebuilt stamp 4.2 s total. Measured from the saved design: 21 pieces, heights 4 mm ×1 (outline) and 2 mm ×20, 6 buttons with 0 holes, design outline 42.434720 × 65.000000 mm. Check: no problems; geometry valid.
+- Note: the outermost raised line piece extends up to 0.03 mm beyond the design outline (import thickening), so piece bounds read 65.056 mm while the outline that defines size and the cutter is exactly 65.
+- Not covered: a model behind the panel's own OpenAI/Claude provider path (no API key on this machine).
 ## 2026-12-14 · Workspace W-13, slice 3: replace a set's picture in place (lead)
 
 Branch `claude/w13-slice3` on main `e37327c`, Windows, Google Chrome. 
