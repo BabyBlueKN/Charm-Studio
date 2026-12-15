@@ -166,6 +166,8 @@ test('PNG area edits: drag to remove an area, undo, click to fill a hole, then a
   await expect(page.getByTestId('import-edit-undo')).toBeDisabled();
   await expect(summary).not.toContainText('updating', { timeout: 60_000 });
   await expect.poll(regionsOf).toBe(before);
+  // The plain trace shows first while thickening runs: wait for the finished result.
+  await expect(summary).not.toContainText('updating', { timeout: 60_000 });
   expect(await summary.textContent()).not.toBe(cut);
   // A click where nothing can be picked gives a hint and adds no edit.
   await page.getByTestId('import-tool-add').click();

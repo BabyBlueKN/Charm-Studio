@@ -15,7 +15,11 @@
 - Merged to main: PR #21 (CX-06, 65 mm footprint + lead accuracy follow-up), PR #22 (CX-07 accuracy baseline), PR #24 (lead fix: Open race in `advanced.spec.ts`, main green again).
 - PR #23 (lead branch, includes main): path ops (`contours/src/paths.ts`); schema 14 design per stamp (`document/src/design.ts`); stamps built per piece height (`contours/src/design.ts`, `debossStamp` `detailHeights`); "Artwork pieces" section (`ui/DesignPieces.tsx`, `state/design.ts`): make editable, per-piece and multi-select height, leave out, delete, fill holes; Chrome is the default Playwright/CI browser. Chrome e2e cookie/import/app 29/29, unit 529/529.
 
-## In flight (updated 2026-12-14 evening)
+## In flight (updated 2026-12-15)
+
+- PR #29 (workspace W-05, includes the whole pieces-editor branch) merged; PR #30 closed as included.
+- Branch `claude/edit-speed`: per-piece draft cache, incremental draft repair, cutter keyed on the backing outline, faster mesh edges. Same geometry bit for bit; Chrome height edit 0.7 s, move 1.3-1.6 s.
+- CX-13 (import speed) brief at `~/.charm-agents/tasks/cx-13.txt`, worktree `../Charm-Studio-cx13`: dispatch refused (account 1 held by the redesign session's WS-03; account 2 at its weekly gate), so the lead does it.
 
 - Merged to main: PR #25, #26 (CX-10), #27 (CX-09).
 - Lead branch `claude/compassionate-fermat-ugoogk` (PR to main opened at session end) carries: the pieces editor, Make lines and Cut part, WASM-fault kernel restart, located overlap errors, CX-12 (seat.ts, draft reuse, memory), CX-09 r2 (thickened line art), the faceted STL/3MF export with polyMesh fixes, and the passing jumpsuit acceptance test.
@@ -24,8 +28,8 @@
 
 ## Next actions
 
-1. Interactive speed: piece edits are 5-6.7 s in Chrome (Node 3.1-3.4 s; contours and drafting about 1.9 s of that). Target < 1 s: incremental stamp regeneration for the changed pieces and a cheap preview while editing.
-2. Import speed: trace + thicken 13.4 s in Chrome (thicken ~9 s since CX-10); target < 3 s.
+1. Import speed: the outline shows at 0.9 s, the finished result at 11.9 s (two thickenings of 4.4-5 s for the size solve). Needs a faster thickening algorithm (growth steps redo booleans on the whole drawing); exactness-preserving crops gave nothing and rounded crops changed results (TEST_RESULTS 2026-12-15).
+2. Moves near large regions (1.3-1.6 s): the redo margin rounds redraft the whole region.
 3. The 32 jumpsuit details below 0.5 mm: auto-remove or widen per the standard (owner input may be needed: removal changes artwork).
 4. Editor: zoom on the design map and numeric cut points; box selection; trim, extend and join in the UI; viewport highlight of selected pieces.
 

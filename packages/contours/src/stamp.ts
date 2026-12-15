@@ -13,7 +13,7 @@
 import { bounds, difference, intersection, mapRegions, offset, regionArea, regionBounds, simplify, union } from './clip';
 import { backingDefaults } from '@charm-studio/defaults';
 import { connectBacking, fitBacking, type BackingSpec } from './backing';
-import { boundaryGrid, crossingPoints, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
+import { boundaryGrid, crossingPoints, draftInfluenceMm, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
 import type { Bounds2, Issue, Region, Ring, Vec2 } from './types';
 
 export type P3 = [number, number, number];
@@ -404,9 +404,27 @@ function innermost(p: Vec2, rings: { ring: Ring; area: number }[]): number {
   return best;
 }
 
+/**
+ * Drafted walls kept between builds. A piece's draft depends only on its own outline, its height
+ * profile, its margin and the other details within its reach (`draftInfluenceMm`), so the key is
+ * those and nothing else: changing one piece's height or position redrafts that piece and its
+ * near neighbours, not the whole design.
+ */
 interface DraftCache {
-  layout?: string;
   pieces: Map<string, DraftResult>;
+}
+
+/** 53-bit string hash (cyrb53): keys stay short; a collision needs ~2^26 distinct outlines. */
+function hash53(str: string): string {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
 export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: StampParams, cache?: DraftCache): DebossResult {
@@ -463,15 +481,52 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   // between engravings, so its margin is that wall.
   const opts = { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: p.gapMarginMm ?? (emboss ? (p.minFaceWallMm ?? 0.6) : 0.05) };
   const margin = detail.map(() => opts.gapMarginMm);
-  // Draft clamping queries the whole ordered crown grid, but only the current
-  // piece's profile. Recheck crossings every time, including on cache hits.
-  const layout = cache && JSON.stringify([detail, opts]);
-  const previous = cache && cache.layout === layout ? cache.pieces : undefined;
+  // Cache keys (see DraftCache): own outline, profile, margin, and the outlines within reach.
+  const shapeKey = cache ? detail.map((g) => hash53(JSON.stringify(g))) : [];
+  const box = cache ? detail.map((g) => regionBounds(g)) : [];
   const next = new Map<string, DraftResult>();
+  // Which outlines come within `r` of piece i's own outline: cells of size r that each boundary
+  // touches (a superset: two points within r are at most one cell apart in each axis).
+  const cellsNear = (i: number, r: number): Set<number> => {
+    const out = new Set<number>();
+    const K = (x: number, y: number) => (x + 1048576) * 2097152 + (y + 1048576);
+    for (const ring of [detail[i]!.outer, ...detail[i]!.holes])
+      for (let k = 0; k < ring.length; k++) {
+        const a = ring[k]!, b = ring[(k + 1) % ring.length]!;
+        for (let x = Math.floor(Math.min(a[0], b[0]) / r) - 1; x <= Math.floor(Math.max(a[0], b[0]) / r) + 1; x++)
+          for (let y = Math.floor(Math.min(a[1], b[1]) / r) - 1; y <= Math.floor(Math.max(a[1], b[1]) / r) + 1; y++) out.add(K(x, y));
+      }
+    return out;
+  };
+  const touches = (j: number, r: number, cells: Set<number>): boolean => {
+    const K = (x: number, y: number) => (x + 1048576) * 2097152 + (y + 1048576);
+    for (const ring of [detail[j]!.outer, ...detail[j]!.holes])
+      for (let k = 0; k < ring.length; k++) {
+        const a = ring[k]!, b = ring[(k + 1) % ring.length]!;
+        for (let x = Math.floor(Math.min(a[0], b[0]) / r); x <= Math.floor(Math.max(a[0], b[0]) / r); x++)
+          for (let y = Math.floor(Math.min(a[1], b[1]) / r); y <= Math.floor(Math.max(a[1], b[1]) / r); y++) if (cells.has(K(x, y))) return true;
+      }
+    return false;
+  };
+  const keyOf = (i: number): string => {
+    const lv = levelsOf(i);
+    const r = draftInfluenceMm(detail[i]!, lv, opts.fanTolMm, margin[i]!);
+    const b = box[i]!;
+    const near: string[] = [];
+    let cells: Set<number> | undefined;
+    detail.forEach((_, j) => {
+      if (j === i || r <= 0) return;
+      const c = box[j]!;
+      if (!(c.min[0] <= b.max[0] + r && c.max[0] >= b.min[0] - r && c.min[1] <= b.max[1] + r && c.max[1] >= b.min[1] - r)) return;
+      if (touches(j, r, (cells ??= cellsNear(i, r)))) near.push(shapeKey[j]!);
+    });
+    return [shapeKey[i], JSON.stringify(lv), margin[i], opts.fanTolMm, near.sort().join(',')].join('|');
+  };
   const draftOne = (i: number) => {
-    const key = cache && [i, heights[i], margin[i], JSON.stringify(levelsOf(i))].join(':');
-    const result = (key && previous?.get(key)) || draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
-    if (key) next.set(key, result);
+    if (!cache) return draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
+    const key = keyOf(i);
+    const result = cache.pieces.get(key) ?? next.get(key) ?? draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
+    next.set(key, result);
     return result;
   };
   const drafted: DraftResult[] = detail.map((_, i) => draftOne(i));
@@ -519,10 +574,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       drafted[i] = draftOne(i);
     }
   }
-  if (cache) {
-    cache.layout = layout;
-    cache.pieces = next;
-  }
+  if (cache) cache.pieces = next;
   let clampedSum = 0;
   const reducedDraft: { index: number; scale: number }[] = [];
   drafted.forEach((d, i) => {

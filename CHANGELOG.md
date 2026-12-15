@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-15 — Faster piece edits: per-piece draft cache, incremental repair, cutter kept
+
+- Editing one artwork piece no longer redrafts the whole stamp. Drafted walls are cached per piece, keyed by its own outline, height profile and margin, and only the outlines that come within its reach. A height change or a deleted piece redrafts only the pieces it touches.
+- Draft repair (the rounds that pull back flares that would cross) retests only segments that moved since the last round, against candidate pairs found once. The stamp is bit-identical to before: same faces, same volume, on the jumpsuit over five different edits (`packages/kernel/test/draft-cache.test.ts`, `MEMORY=1`).
+- The cutter is keyed on the stamp's backing outline instead of its artwork, so a height or interior edit keeps the cutter.
+- The display mesh's feature-edge pass uses numeric vertex ids instead of string keys.
+- Clamp distance queries gather each flare point's neighbouring segments once and skip `Math.hypot` except for the nearest (same answer bit for bit).
+- Picture import shows the plain trace about 0.9 s after the file is chosen (marked as updating), then the thickened, exactly sized result (jumpsuit: 11.9 s, unchanged).
+- Measured on the jumpsuit (lead machine). Node: a fresh stamp build 0.8 s (was 2.1 s); a piece-height edit evaluates in 0.5-0.65 s (was 3.5 s). Chrome, edit to rebuilt set: piece height 0.66-0.73 s, move 1.3-1.6 s (were 5-6.7 s). New benchmark `e2e/cookie-edit.perf.spec.ts` (`PERF=1`).
 ## 2026-12-14 — Workspace W-13, slice 1: the cookie-cutter flow bar; start, picture and text as pages
 
 - **Flow bar** under the top bar: Start · Artwork · Cutter and handle · Check · Export. Each step shows its state from the document and the kernel results (to do, done, building, warnings, errors, left out) and goes where that step is done: Artwork opens the split view with the stamp selected, Cutter and handle selects the cutter, Check lists the errors and warnings of the set (a click selects the part), Export opens the export. Nothing is stored, so undo, redo and opening a file always show the right state (`state/flow.ts`, `ui/FlowBar.tsx`).

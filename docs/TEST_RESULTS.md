@@ -1,5 +1,16 @@
 # Test results
 
+## 2026-12-15 · Faster piece edits (lead, branch `claude/edit-speed`)
+
+Windows, Google Chrome, dev server. Same code as main `07da9e5` plus the draft cache, incremental repair, cutter key and mesh edge changes.
+
+- Typecheck and lint clean. Vitest 568 passed, 3 skipped. `ACCURACY=1 MEMORY=1` accuracy, memory, jumpsuit solid and draft-cache suites 11 of 11.
+- **Same geometry:** the jumpsuit stamp after five edits (first build, one piece's height, a 0.5 mm move, a delete, the outline's height) has the same faces (digest of every coordinate) and the same volume to the last digit as the code before this change (11183.515767323754 mm³ first build); cached and fresh builds also match (`draft-cache.test.ts`).
+- Node, jumpsuit V7 stamp: fresh build 0.8 s (was 2.1 s); cached rebuild after a height edit 0.15 s, move 0.64 s, delete 0.14 s; full evaluate after a height edit 0.5-0.65 s (was 3.47 s).
+- Chrome `cookie-edit.perf.spec.ts` (`PERF=1`), edit to every part rebuilt (total / worker, ms): build set 2159 / 1941; make pieces editable 1814 / 1422; piece height 697 / 379, 730 / 410, 662 / 409; move 0.5 mm 1601 / 1301. Height edits meet the directive's 1 s preview target; a move near the large line-art region does not yet (its draft runs four margin rounds).
+- Chrome `jumpsuit.spec.ts`, `cookie.spec.ts`, `import.spec.ts`, `artwork.spec.ts`: 20 of 20 (3.5 min). Jumpsuit edit steps (UI actions included) 0.6-2.9 s, were 4.9-6.7 s; import and trace still 11.7 s.
+- Import (Chrome, jumpsuit): plain trace on screen at 0.9 s; finished result 11.9 s. The size solve thickens twice (at 65 mm, then at 59.25 mm), about 4.4-5.0 s each; the trace itself is 0.4-0.45 s. Solving the size on the plain trace first was tried and dropped: thickening shifts the footprint about 0.13 mm and does not change smoothly with size, so the solve oscillated (nine thickenings). Cropping intersections to the window changed the result by up to 0.79 mm² (rounded crop ends cascade into different growth) and was dropped. `import.spec.ts` 6 of 6 after its area-edit test waits for the finished result.
+- About 0.2 s of each edit is React's development build on the main thread; not measured on a production build.
 ## 2026-12-14 · Workspace W-13, slice 1: cookie flow bar and pages (lead)
 
 Branch `claude/w13-flow` (on top of W-05), Windows, Google Chrome, dev server on its own port.
