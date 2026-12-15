@@ -144,6 +144,8 @@ export function parseCheck(text: string): RedrawCheck | null {
 /** The import's measurement of a redraw (see `measureLineArt` in the contours package). */
 export interface LineArtMeasure {
   gaps: { widthMm: number; x: number; y: number }[];
+  /** Line ends a hairline short of the line they meet, and sharp junctions: they join when printed. */
+  nearJoins?: { widthMm: number; x: number; y: number }[];
   thin: { widthMm: number; x: number; y: number }[];
   longestMm: number;
 }
@@ -163,9 +165,11 @@ export function measuredProblems(m: LineArtMeasure, spec: RedrawSpec): { hard: s
   const narrowest = (ps: LineArtMeasure['gaps']) => fmt(Math.min(...ps.map((p) => p.widthMm)));
   const out = { hard: [] as string[], soft: [] as string[], fixes: [] as string[] };
   if (m.gaps.length) {
-    out.hard.push(`Measured at ${fmt(spec.longestMm)} mm: ${m.gaps.length} place${m.gaps.length > 1 ? 's' : ''} where separate lines, or the inside of a small loop, are narrower than ${fmt(spec.minGapMm)} mm (narrowest ${narrowest(m.gaps)} mm), at the ${places(m.gaps)}. They would fill in when printed.`);
+    out.hard.push(`Measured at ${fmt(spec.longestMm)} mm: ${m.gaps.length} place${m.gaps.length > 1 ? 's' : ''} where separate parts, or the inside of a small loop, are narrower than ${fmt(spec.minGapMm)} mm (narrowest ${narrowest(m.gaps)} mm), at the ${places(m.gaps)}. They would fill in when printed.`);
     out.fixes.push(`At the ${places(m.gaps)} of the drawing, lines or small loops are too close for printing: leave at least 1/${Math.round(spec.longestMm / spec.minGapMm)} of the item's longest side of white between separate lines, join lines cleanly where they are meant to meet, and draw small rings, loops and dots whose inside is narrower than that as solid dots.`);
   }
+  const near = m.nearJoins ?? [];
+  if (near.length) out.soft.push(`${near.length} place${near.length > 1 ? 's' : ''} where a line ends just short of the line it meets, or two lines meet at a sharp angle; ${near.length > 1 ? 'they join' : 'it joins'} when printed, as drawn.`);
   if (m.thin.length) out.soft.push(`${m.thin.length} line${m.thin.length > 1 ? 's are' : ' is'} thinner than ${fmt(spec.minLineMm)} mm (at the ${places(m.thin)}); the import thickens ${m.thin.length > 1 ? 'them' : 'it'}.`);
   return out;
 }
