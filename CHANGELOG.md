@@ -7,6 +7,18 @@
 - One menu component (`ui/ContextMenu.tsx`): stays inside the window, takes the keyboard while open (arrows, Home, End, Enter, Escape), closes on a press elsewhere, a scroll, a resize or losing the window.
 - Not in this part: menus in the object list and on the plate; align, mirror and boolean entries; the selection-driven properties panel and the grouped tool rail (rest of W-14).
 
+## 2026-12-15 — Printability check in the pieces panel
+
+- After each edit settles, the contour worker checks every piece against the standard's 0.5 mm minimum feature width. When some are thinner, the panel says how many, with two fixes. **Thicken** grows thin parts to the minimum without coming closer than the 0.6 mm minimum gap to other pieces; lines get exactly 0.5 mm. **Leave out thin parts** removes only what cannot print. Both act on the chosen thin pieces, or all of them when none are chosen; both run in the worker and are one undo step. Parts blocked by the gap rule are reported.
+- The assistant has the same fixes (`thicken_thin`, `remove_thin`; no pieces means all), for requests like "fix everything that violates my standards".
+- Jumpsuit (Node): detection 95 ms, leaving out 215 ms (11.23 mm², none left thin), thickening all thin pieces in one pass 3.5 s (19 of 20 stay thin: the import's thickening already did what the gap rule allows).
+
+## 2026-12-15 — Your own shapes
+
+- Mode C custom shapes: choose pieces and use Save as shape (bookmark button), then name it. Lines are saved at their printed width; overlapping parts are merged. The shape is stored in this browser at its real size, so it can be added to any design. It appears under My shapes in the Add shape menu, is added at its saved size, and can be deleted there.
+- The assistant sees the saved shape names and can place one by name (`add_saved_shape`, optional width), for example a saved cow face where the bear face was.
+- Fix: the Add shape menu offered only 5 presets because two ids were misspelt; Oval and Rounded square now appear.
+
 ## 2026-12-15 — Handle seat computed once per diameter
 
 - The V7 seat's shape does not depend on where it sits, and it follows the pressing balance point, which moves with the artwork. Its removed volume and its tessellated walls are now computed once per diameter at the origin and moved into place, so an artwork edit no longer repeats the OCCT seat cut for the preview (about 0.2 s). The exported solid still cuts the seat at its real position.

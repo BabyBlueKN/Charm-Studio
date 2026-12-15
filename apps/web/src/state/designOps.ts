@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, difference, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
+import { centrelines, designArtwork, difference, removeThinParts, thicken, thinParts, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
 import type { CookieDesign, DesignContour, DesignEntity, DesignSource, Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -206,6 +206,96 @@ export function addPieces(d: CookieDesign, regions: readonly Region[], o: { name
 }
 
 const ringOf = (c: DesignContour): XY[] => c.segments.map((q) => [q.start[0], q.start[1]]);
+
+/** The chosen pieces as plain regions, as they would be raised (lines at their width; hidden pieces left out). */
+export function piecesRegions(d: CookieDesign, ids: readonly string[]): Region[] {
+  return designArtwork({ ...d, entities: d.entities.filter((e) => ids.includes(e.id)) }).detail.map((g) => ({ outer: g.outer, holes: g.holes }));
+}
+
+const minWidth = () => contourDefaults.minFeatureWidthMm;
+const pieceRegion = (e: DesignEntity): Region | null => (e.kind === 'stroke' ? null : { outer: ringOf(e.outer), holes: e.holes.map(ringOf) });
+
+/** Pieces with parts narrower than the standard's minimum feature width (lines by their width). */
+export function thinPieceIds(d: CookieDesign, ids?: readonly string[]): string[] {
+  const w = minWidth();
+  return d.entities.filter((e) => (!ids || ids.includes(e.id)) && !e.excluded && !e.locked &&
+    (e.kind === 'stroke' ? e.widthMm < w - 1e-9 : thinParts([pieceRegion(e)!], w).length > 0)).map((e) => e.id);
+}
+
+function replaceGeometry(d: CookieDesign, e: DesignEntity, regions: Region[]): string[] {
+  const group = regions.length > 1 ? (e.groupId ?? newId('g')) : e.groupId;
+  const next: DesignEntity[] = regions.map((g, k) => ({
+    treatmentId: e.treatmentId, ...(group ? { groupId: group } : {}), ...(e.source ? { source: e.source } : {}),
+    id: regions.length === 1 ? e.id : newId('e'), name: regions.length > 1 ? `${e.name ?? 'Piece'} ${k + 1}` : (e.name ?? 'Piece'),
+    outer: { id: newId('c'), segments: g.outer.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) },
+    holes: g.holes.map((h) => ({ id: newId('c'), segments: h.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) })),
+  }));
+  d.entities.splice(d.entities.indexOf(e), 1, ...next);
+  return next.map((x) => x.id);
+}
+
+/**
+ * Bring thin pieces up to the standard's minimum feature width: lines get exactly that width;
+ * shapes grow outward where they are thin (the import's thickening), never closer than the minimum
+ * gap to any other piece. Parts that cannot grow without breaking the gap rule stay thin and are
+ * reported. Returns the changed pieces and those still thin.
+ */
+export function thickenThinPieces(d: CookieDesign, ids?: readonly string[]): { changed: string[]; stillThin: string[] } {
+  const w = minWidth();
+  const changed: string[] = [], stillThin: string[] = [];
+  const thin = thinPieceIds(d, ids).map((id) => d.entities.find((x) => x.id === id)!);
+  for (const e of thin) if (e.kind === 'stroke') {
+    e.widthMm = w;
+    changed.push(e.id);
+  }
+  const shapes = thin.filter((e) => e.kind !== 'stroke');
+  if (!shapes.length) return { changed, stillThin };
+  const own = shapes.map((e) => pieceRegion(e)!);
+  // One thickening for all of them, with the pieces around them taking part so growth keeps its
+  // distance; only the thin pieces' results are kept.
+  const bs = own.map(regionBounds), m = 2;
+  const b: Box = { min: [Math.min(...bs.map((x) => x.min[0])) - m, Math.min(...bs.map((x) => x.min[1])) - m], max: [Math.max(...bs.map((x) => x.max[0])) + m, Math.max(...bs.map((x) => x.max[1])) + m] };
+  const shapeIds = new Set(shapes.map((e) => e.id));
+  const near = piecesRegions(d, d.entities.filter((x) => !shapeIds.has(x.id) && !x.excluded).map((x) => x.id)).filter((g) => {
+    const c = regionBounds(g);
+    return c.min[0] <= b.max[0] && c.max[0] >= b.min[0] && c.min[1] <= b.max[1] && c.max[1] >= b.min[1];
+  });
+  const r = thicken([...own, ...near], { minFeatureWidthMm: w, minGapMm: contourDefaults.minGapMm, stepMm: contourDefaults.thickenStepMm });
+  const grown = near.length ? difference(r.regions, near) : r.regions;
+  shapes.forEach((e, k) => {
+    const mine = touching(grown, [own[k]!], 1e-6);
+    if (!mine.length) return;
+    const made = replaceGeometry(d, e, mine);
+    changed.push(...made);
+    if (thinParts(mine, w).length) stillThin.push(...made);
+  });
+  return { changed, stillThin };
+}
+
+/**
+ * Leave out the parts of the chosen pieces that are narrower than the minimum feature width (as
+ * the import's "Leave them out"); a piece with nothing printable left is removed. Lines thinner than
+ * the minimum are not touched here (thicken them instead). Returns the changed pieces and the area removed.
+ */
+export function removeThinFromPieces(d: CookieDesign, ids?: readonly string[]): { changed: string[]; removedMm2: number } {
+  const w = minWidth();
+  const changed: string[] = [];
+  let removedMm2 = 0;
+  for (const id of thinPieceIds(d, ids)) {
+    const e = d.entities.find((x) => x.id === id)!;
+    if (e.kind === 'stroke') continue;
+    const cut = removeThinParts([pieceRegion(e)!], w);
+    removedMm2 += totalArea(cut.removed);
+    if (!cut.regions.length) {
+      d.entities = d.entities.filter((x) => x.id !== e.id);
+      continue;
+    }
+    changed.push(...replaceGeometry(d, e, cut.regions));
+  }
+  const used = new Set(d.entities.map((e) => e.treatmentId));
+  d.treatments = d.treatments.filter((t) => used.has(t.id));
+  return { changed, removedMm2 };
+}
 
 export type Combine = 'union' | 'subtract' | 'intersect';
 
