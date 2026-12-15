@@ -1,16 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { parseUiMode, setUiMode, useUiMode } from './uiMode';
+import { modeOf, parseAppTab, setAppTab, setUiMode, useUiMode } from './uiMode';
 
-describe('simple and full mode', () => {
-  it('starts simple, and for anything it does not know', () => {
-    expect(parseUiMode(null)).toBe('simple');
-    expect(parseUiMode('expert')).toBe('simple');
-    expect(parseUiMode('full')).toBe('full');
+describe('app tabs', () => {
+  it('starts on Cookie Cutter, also for anything it does not know', () => {
+    expect(parseAppTab(null)).toBe('cookie');
+    expect(parseAppTab('expert')).toBe('cookie');
+    expect(parseAppTab('sketch')).toBe('sketch');
   });
-  it('switches', () => {
-    setUiMode('full');
-    expect(useUiMode.getState().mode).toBe('full');
+  it('reads the values stored before there were tabs', () => {
+    expect(parseAppTab('simple')).toBe('cookie');
+    expect(parseAppTab('full')).toBe('editor');
+  });
+  it('is simple on Cookie Cutter only, and switching keeps tab and mode together', () => {
+    expect(modeOf('sketch')).toBe('full');
+    setAppTab('editor');
+    expect(useUiMode.getState()).toEqual({ tab: 'editor', mode: 'full' });
     setUiMode('simple');
-    expect(useUiMode.getState().mode).toBe('simple');
+    expect(useUiMode.getState()).toEqual({ tab: 'cookie', mode: 'simple' });
   });
 });
