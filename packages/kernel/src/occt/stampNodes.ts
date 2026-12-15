@@ -7,8 +7,8 @@ import { seatDisplay, seatRemoved, withSeat } from './seat';
 import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
-import { isBalancedMount, isTwistLock, twistLockSpec, charm, type TwistLockRevision } from '@charm-studio/defaults';
-import { balancePoint, placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, union, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import { isBalancedMount, isTwistLock, twistLockSpec, charm, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
+import { backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
@@ -174,6 +174,9 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
   if (!st || st.kind !== 'stamp') throw new Error('This cutter has no stamp to fit: its stamp was deleted.');
   const backing = stampBacking(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings, st.artwork));
   const r = silhouetteCutter(backing, n.settings);
+  const cookie = offset(backing, n.settings.clearanceMm, 0.02);
+  const thin = thinDough(cookie);
+  if (thin.length) r.issues.push({ severity: 'warning', code: 'thin-dough', message: `${thin.length} part${thin.length === 1 ? '' : 's'} of the cookie ${thin.length === 1 ? 'is' : 'are'} narrower than ${doughAdvice.minWidthMm} mm (narrowest about ${thinDoughWidth(cookie).toFixed(1)} mm); the dough may tear there.` });
   return {
     makeShape: () => solidOf(r.solids),
     faces: r.solids.flatMap((x) => x.faces),
@@ -192,6 +195,8 @@ export interface CookiePreviewRegions {
   outline: Region[];
   /** Areas left at full dough height (debossing: outside the pressed artwork; embossing: the artwork). */
   top: Region[];
+  /** Parts of the cookie so narrow that the dough may tear (advice). */
+  thin: Region[];
 }
 
 export function cookiePreviewRegions(stamp: StampNode, clearanceMm: number): CookiePreviewRegions {
@@ -201,5 +206,12 @@ export function cookiePreviewRegions(stamp: StampNode, clearanceMm: number): Coo
   const outline = offset(unmirror(stampBacking(stamp.artwork.detail, stamp.artwork.silhouette, p)), clearanceMm, 0.02);
   const art = union(stamp.artwork.detail, []);
   const top = stamp.settings.mode === 'emboss' ? intersection(outline, art) : difference(outline, art);
-  return { outline, top };
+  return { outline, top, thin: thinDough(outline) };
+}
+
+/** The shape this stamp's cookie should follow (reading orientation) so that no part of it is too thin to cut. */
+export function widenedCookieShape(stamp: StampNode, clearanceMm: number): Region[] {
+  const p = stampParams(stamp.settings, stamp.artwork);
+  const { outline } = cookiePreviewRegions(stamp, clearanceMm);
+  return widenDough(stamp.artwork.silhouette, outline, backingMarginMm(p) + clearanceMm);
 }

@@ -39,6 +39,7 @@ const RULES: Rule[] = [
   [/^Features narrower than ([\d.]+) mm/i, (m) => `Lines narrower than ${m[1]} mm may print weakly or be left out.`],
   [/^In tight inside corners the blade top is thicker/i, 'The cutting edge is a little thicker in tight corners. The cookie shape itself stays the same.'],
   [/^The cutter follows the outside of the stamp only/i, 'The cutter cuts the outside of the cookie only. Holes inside the shape are not cut out.'],
+  [/^(\d+) parts? of the cookie (?:is|are) narrower than/i, 'Part of the cookie is very thin, and the dough may tear there. Open the cutter to make it wider.'],
   [/^A pocket of the outline is closed off/i, 'A narrow notch in the shape is too tight for the cutter, so it is filled in.'],
   [/backing is too small for the design.*at least ([\d.]+) × ([\d.]+) mm/i, (m) => `The stamp is too small for this picture. It needs at least ${m[1]} × ${m[2]} mm. Make the stamp bigger or the picture smaller.`],
   [/^The handle recess does not fit at the chosen position/i, 'There is no room for the handle where you put it, so its socket was left out. Move it, or make the stamp bigger.'],

@@ -95,6 +95,8 @@ export const cookiePreviewDefaults = {
   colour: '#e3b276',
   /** Pressed areas and imprint walls: a dark baked brown, so the design stands out from the dough. */
   imprintColour: '#5c3416',
+  /** Parts so narrow that the dough may tear. */
+  thinColour: '#d92d20',
   /** Gap between the cutter and its preview cookie on screen. */
   gapMm: 12,
 } as const;
@@ -376,6 +378,16 @@ export const rasterDefaults = {
     /** How much darker than its surroundings a mid-tone line must be (luminance 0..255). */
     minLineContrast: 25,
   },
+} as const;
+
+/**
+ * "Will it cut?" advice for the cookie itself (W-29). Not a manufacturing value: 3 mm is a habit of
+ * cutter makers, not a measurement, and is corrected after the first real cookies (C4).
+ */
+export const doughAdvice = {
+  minWidthMm: 3,
+  /** A thin arm is worth a word when it reaches this many times the width past the wider part. */
+  armLengthFactor: 1.5,
 } as const;
 
 export const contourDefaults = {

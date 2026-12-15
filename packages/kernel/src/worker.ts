@@ -6,7 +6,8 @@ import { initOCCT } from './occt/init';
 import { measureSet, shapeTrial } from './occt/sizing';
 import { Evaluator } from './occt/evaluator';
 import { isWasmFault } from './occt/fault';
-import { cookiePreviewRegions, type CookiePreviewRegions } from './occt/stampNodes';
+import { cookiePreviewRegions, widenedCookieShape, type CookiePreviewRegions } from './occt/stampNodes';
+import type { Region } from '@charm-studio/contours';
 import type { StampNode } from '@charm-studio/document';
 import type { EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
 
@@ -74,6 +75,10 @@ const api = {
   /** Display-only cookie outlines for a stamp (2D; never part of an export). */
   cookiePreview(stamp: StampNode, clearanceMm: number): CookiePreviewRegions {
     return cookiePreviewRegions(stamp, clearanceMm);
+  },
+  /** The shape the cookie should follow so that the dough holds together (2D). */
+  widenCookie(stamp: StampNode, clearanceMm: number): Region[] {
+    return widenedCookieShape(stamp, clearanceMm);
   },
   reset(): void {
     evaluator.reset();

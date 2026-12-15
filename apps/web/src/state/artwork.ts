@@ -10,12 +10,13 @@
 import { libraryFile } from './cookieLibrary';
 import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type Region } from '@charm-studio/contours';
 import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { designFromOutlines, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
-import { docStore, toast, useApp } from './app';
+import { defaultCutterSettings, designFromOutlines, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
+import { docStore, kernel, toast, useApp } from './app';
 import { isPictureFile, pictureRegions, textRegions } from './artworkSources';
 import { addPieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, useWorkspace } from './workspace';
 import { type XY } from './artworkFrame';
+import { didNotWork } from './wording';
 
 const report = (r: DesignResult): boolean => {
   if (!r.ok) toast(r.message, 'error');
@@ -38,6 +39,27 @@ export function designOf(n: StampNode): CookieDesign {
     origin: n.artwork.source?.kind === 'svg' ? 'svg' : n.artwork.text ? 'text' : 'trace',
     silhouette: n.artwork.silhouette,
   });
+}
+
+/** The cookie's shape can be widened: it follows the artwork, and changing it loses no editable words. */
+export const canWidenCookie = (n: StampNode): boolean => n.settings.backing.shape === 'auto' && (!n.artwork.text || !!n.artwork.design);
+
+/** Widen the parts of the cookie that are too thin to cut. Only the cookie's edge changes, never the picture. */
+export async function widenCookie(stampId: NodeId): Promise<void> {
+  const n = stampNode(stampId);
+  if (!n || !canWidenCookie(n)) return;
+  const { project } = docStore;
+  const cutter = setPartsOf(project, stampId).cutterIds.map((id) => project.nodes[id]).find((c) => c?.kind === 'cutter');
+  try {
+    const shape = await kernel.widenCookie(n, (cutter?.kind === 'cutter' ? cutter.settings : defaultCutterSettings()).clearanceMm);
+    if (stampNode(stampId) !== n) throw new Error('The cookie changed while this ran. Try again.');
+    const design = designOf(n);
+    design.outline = designFromOutlines([], { heightMm: 1, draftDeg: 0, crownMm: 0, silhouette: shape }).outline!;
+    const r = commitDesign(stampId, design, 'Make thin parts of the cookie wider');
+    if (!r.ok) toast(r.message, 'warning');
+  } catch (e) {
+    toast(didNotWork('Making it wider', e), 'error');
+  }
 }
 
 /** Edit the stamp's design in one undo step (making the pieces editable first when needed). */
