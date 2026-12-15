@@ -32,7 +32,7 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () =>
     return;
   }
   if (!input.includes('Never thinner than 0.5 mm')) process.exit(3);
-  fs.copyFileSync(${JSON.stringify(resolve('fixtures/artwork/teddy-bear.png'))}, 'redraw.png');
+  fs.copyFileSync(${JSON.stringify(resolve('fixtures/artwork/goat.png'))}, 'redraw.png');
   fs.writeFileSync('angle.txt', '-10');
 });`);
 Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair, CHARM_CODEX: fakeCodex, CHARM_HOME: scratch });
@@ -127,7 +127,7 @@ try {
       await page.getByTestId('new-menu').click();
       await page.getByTestId('open-studio').click();
       await page.getByTestId('studio-picture').click();
-      await page.getByTestId('import-file').setInputFiles('fixtures/artwork/teddy-bear.svg');
+      await page.getByTestId('import-file').setInputFiles('fixtures/artwork/goat.svg');
       await page.getByTestId('import-add').click();
       const info = page.getByTestId('stamp-info');
       await expect(info).toContainText('× 7 mm', { timeout: 60000 });
@@ -197,7 +197,7 @@ try {
       await page.getByTestId('redraw-run').click();
       await expect(page.getByTestId('redraw-status')).toContainText('Round', { timeout: 10000 });
       await expect(page.getByTestId('redraw-result')).toBeVisible({ timeout: 60000 });
-      // The stand-in checker fails the first drawing and passes the second; the teddy's narrow
+      // The stand-in checker fails the first drawing and passes the second; the goat's narrow
       // places are all line ends meeting lines, so the measurement adds only a note.
       await expect(page.getByTestId('redraw-report')).toContainText('Checked against the photo: every part present, nothing extra, separate parts apart (after 2 rounds)');
       await expect(page.getByTestId('redraw-report')).toContainText(/Style notes \(3\)/);

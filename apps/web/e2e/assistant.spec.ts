@@ -5,7 +5,7 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
   test.skip(baseURL !== 'http://127.0.0.1:4173', 'Local preview only');
   await page.route('**/__charm', async (route) => {
     const body = route.request().postDataJSON();
-    expect(body.summary).not.toContain('teddy');
+    expect(body.summary).not.toContain('goat');
     if (body.review) {
       expect(JSON.parse(body.summary).volumeMm3).toBeGreaterThan(0);
       await route.fulfill({ json: { reply: 'Read-only review completed', usage: { input: 40, output: 10 }, remaining: 3 } });
@@ -20,7 +20,7 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
   await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.svg', import.meta.url)));
+  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
   const info = page.getByTestId('stamp-info');
   await expect(info).toContainText('× 7 mm');

@@ -32,7 +32,7 @@
 
 ## Fixtures
 - Analytic: unit cube, 20 mm box, cylinder r10 h20, sphere r10, box-minus-cylinder.
-- Permanent cookie fixture "Happy Fullmonth." + teddy bear (Phase 2–4, per spec §18.1).
+- Permanent artwork fixtures (spec §18.1): the owner's goat (`goat.png`, and `goat.svg`, its vector twin made by `tools/fixtures/goat-svg.mts`) and jumpsuit (`jumpsuit.jpg`, `jumpsuit-decoded.png`) in `fixtures/artwork`. They replaced the teddy bear on 2026-12-15 (owner). Text fixture: "Happy Fullmonth."
 
 ## Rules
 - Tests must pass before a phase is declared done. Failures are recorded, not hidden.

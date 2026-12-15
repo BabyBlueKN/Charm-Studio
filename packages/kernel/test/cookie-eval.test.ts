@@ -1,4 +1,4 @@
-/** A teddy cookie set through the evaluator, meshing included, rebuilt repeatedly (regression: OCCT crash). */
+/** A goat cookie set through the evaluator, meshing included, rebuilt repeatedly (regression: OCCT crash). */
 import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
 import { defaultContourOptions, importSvgArtwork, thicken } from '@charm-studio/contours';
@@ -7,10 +7,10 @@ import { Evaluator } from '../src/occt/evaluator';
 import { setupOCCT } from './helpers';
 beforeAll(setupOCCT);
 it('eval cookie set', async () => {
-  const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
+  const art = importSvgArtwork(readFileSync('fixtures/artwork/goat.svg', 'utf8'), defaultContourOptions());
   const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
   const s = new DocumentStore(createProject());
-  const ids = commands.addCookieSet(s, { name: 'Teddy', artwork: { detail: t.regions, silhouette: art.silhouette, source: null } });
+  const ids = commands.addCookieSet(s, { name: 'Goat', artwork: { detail: t.regions, silhouette: art.silhouette, source: null } });
   const ev = new Evaluator();
   for (let g = 1; g <= 3; g++) {
     if (g > 1) commands.setCutterSettings(s, ids.cutterId!, { heightMm: 20 + g });

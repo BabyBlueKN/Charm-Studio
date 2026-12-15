@@ -9,7 +9,7 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - **2026-12-15 [O]** Photo to cutter always goes through the ChatGPT image model (via Codex), never a hand-drawn redraw. Goal: the conversion is right first time, with no back-and-forth asking AI to fix the image (redraw, automatic check against the photo, redraw with fixes).
 - **2026-12-15 [O]** AI features use MCP (Claude Code, Codex) only: no API keys.
 - **2026-12-15 [O]** Speed targets: picture import under 15 s; a text stamp or library shape visible in 3D under 10 s.
-- **2026-12-15 [O]** Test in Chrome first. Use the jumpsuit and goat fixtures (`fixtures/artwork`) for image tests, not the teddy bear.
+- **2026-12-15 [O]** Test in Chrome first. Use the jumpsuit and goat fixtures (`fixtures/artwork`) for image tests, never the teddy bear: its files were deleted and every test and tool moved to the goat (owner repeated the request 2026-12-15). SVG tests use `goat.svg`.
 - **2026-12-15 [L]** When both Codex accounts are out of usage, the lead implements the queued tasks itself.
 - **2026-12-14 [O]** Cookie cutter production readiness is the primary focus (text, image, shape modes into one editable model; per-object heights; partial path deletion; standards-aware AI on the same commands; measured accuracy and performance). Plan and audit: [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md).
 - **2026-12-14 [O]** Charm Studio is for the owner's personal use only; no commercialisation. Source: owner, Layerling study discussion.
