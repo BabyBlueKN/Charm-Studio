@@ -5,11 +5,11 @@
  * can be added; the whole design can be resized. Every change is one undo step through state/design.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookmarkPlus, CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Scissors, Spline, Trash2 } from 'lucide-react';
+import { BookmarkPlus, CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Link2, RefreshCcw, Scissors, Spline, Trash2 } from 'lucide-react';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, pathLength, type CookieShape, type Region } from '@charm-studio/contours';
 import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
-import { addPieces, convertToLines, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, commitDesign, makePiecesEditable, piecesRegions, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { addPieces, closeLines, convertToLines, joinLines, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, commitDesign, makePiecesEditable, piecesRegions, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
 import { docStore, toast } from '../state/app';
 import { designChecks, pictureRegions, textRegions } from '../state/artworkSources';
 import { showStamp } from '../state/artwork';
@@ -168,6 +168,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   const lockedSel = locked || live.some((id) => d.entities.find((e) => e.id === id)!.locked === true);
   const anyShapes = live.some((id) => d.entities.find((x) => x.id === id)!.kind !== 'stroke');
   const oneLine = live.length === 1 ? d.entities.find((e) => e.id === live[0] && e.kind === 'stroke') : undefined;
+  const openLines = live.filter((id) => d.entities.some((e) => e.id === id && e.kind === 'stroke' && !e.path.closed));
   // Cutting ends when its line is deleted or is no longer selected (the selection is shared with the 2D view).
   const cutLive = cut && cut.stampId === n.id && live.includes(cut.id) ? cut : null;
   const line = cutLive && d.entities.find((e) => e.id === cutLive.id);
@@ -308,6 +309,18 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             {oneLine && (
               <button type="button" className="btn" disabled={lockedSel} data-testid="design-cut-start" onClick={() => startLineCut(n.id, oneLine.id)}>
                 <Scissors size={14} /> Cut part
+              </button>
+            )}
+            {openLines.length >= 2 && (
+              <button type="button" className="btn" disabled={lockedSel} data-testid="design-join-lines" title="Connect the nearest ends of the selected lines into one line"
+                onClick={() => { let made: string | null = null; if (report(editDesign(n, `Join ${openLines.length} lines`, (x) => { made = joinLines(x, openLines); })) && made) setPicked([made]); }}>
+                <Link2 size={14} /> Join lines
+              </button>
+            )}
+            {openLines.length >= 1 && (
+              <button type="button" className="btn" disabled={lockedSel} data-testid="design-close-lines" title="Close the selected lines: their ends meet, or a straight segment joins them"
+                onClick={() => report(editDesign(n, openLines.length > 1 ? `Close ${openLines.length} lines` : 'Close line', (x) => void closeLines(x, openLines)))}>
+                <RefreshCcw size={14} /> Close line
               </button>
             )}
             {anyHoles && (

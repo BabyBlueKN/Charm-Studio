@@ -3,7 +3,7 @@
  * read from the document and the kernel results. Nothing is stored: a step is done because the
  * document says so, so undo, redo and opening a file always show the right state.
  */
-import type { NodeId, Project, StampNode } from '@charm-studio/document';
+import { setPartsOf, type NodeId, type Project, type StampNode } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { activeStamp } from './workspace';
 
@@ -85,11 +85,9 @@ export function cookieFlow(project: Project, selection: readonly NodeId[], resul
     };
   }
 
-  const cutterIds = nodes.filter((n) => n.kind === 'cutter' && n.stampId === stamp.id).map((n) => n.id);
-  // A handle carries no reference to its stamp. Beside the only stamp at its level it belongs to
-  // that set; beside several stamps nobody can say whose it is, so it is left out of this set.
+  // Handles made since 2026-12-15 name their stamp; an older one belongs to the only stamp at its level.
+  const { cutterIds, handleIds } = setPartsOf(project, stamp.id);
   const alone = stamps.filter((n) => n.parentId === stamp.parentId).length === 1;
-  const handleIds = alone ? nodes.filter((n) => n.kind === 'handle' && n.parentId === stamp.parentId).map((n) => n.id) : [];
   // Hidden parts are not built and not exported (a cutter-only set keeps its stamp hidden).
   const stampShown = shown(project, stamp.id);
   const others = [...cutterIds, ...handleIds].filter((id) => shown(project, id));
@@ -115,7 +113,7 @@ export function cookieFlow(project: Project, selection: readonly NodeId[], resul
     : step('artwork', 'off', 'Stamp hidden');
   const hasCutter = cutterIds.length > 0;
   const hasHandle = handleIds.length > 0;
-  const handleUnknown = !alone && nodes.some((n) => n.kind === 'handle' && n.parentId === stamp.parentId);
+  const handleUnknown = !hasHandle && !alone && nodes.some((n) => n.kind === 'handle' && !n.stampId && n.parentId === stamp.parentId);
   const cutterStep = !hasCutter && !hasHandle
     ? step('cutter', 'off', handleUnknown ? 'No cutter' : 'Stamp only')
     : step('cutter', others.length ? of(others) : 'off', !others.length ? 'Hidden' : hasCutter && hasHandle ? 'Cutter and handle' : !hasCutter ? 'Handle, no cutter' : handleUnknown ? 'Cutter' : 'Cutter, no handle');

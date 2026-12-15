@@ -17,7 +17,7 @@ import type { CookieShape } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { addArtwork, type ArtworkPayload, showStamp, copyPieces, movePieces, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
+import { addArtwork, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
 import { designBounds, makePiecesEditable, piecesBounds } from '../state/design';
 import { snapMove, type Box, type XY } from '../state/snap';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
@@ -75,6 +75,7 @@ type Drag =
   | { kind: 'scale'; anchor: XY; from: number; k: number }
   | { kind: 'rotate'; c: XY; from: number; deg: number }
   | { kind: 'box'; a: XY; b: XY; add: boolean; moved: boolean }
+  | { kind: 'point'; id: string; k: number; at: XY; moved: boolean }
   | { kind: 'pan'; at: [number, number]; view: View };
 
 /** Grid step (mm) whose lines are at least ~9 px apart, from 0.1, 0.5, 1, 5, 10, 50. */
@@ -121,7 +122,9 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const cut = d ? activeLineCut(stamp, lineCut, pieceSel) : null;
   const span = cut && d ? cutSpan(d, cut) : null;
   const cutLine = cut && d ? d.entities.find((e) => e.id === cut.id) : undefined;
-  const oneLine = d && picked.length === 1 ? d.entities.find((e) => e.id === picked[0] && e.kind === 'stroke') : undefined;
+  // One line selected: its points are shown and can be dragged (double-click adds or removes one),
+  // and it can be cut (K).
+  const oneLine = d && picked.length === 1 ? d.entities.find((e) => e.id === picked[0] && e.kind === 'stroke' && !e.locked) : undefined;
   const host = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState<[number, number]>([0, 0]);
@@ -229,6 +232,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       { label: 'Duplicate', keys: 'Ctrl+D', disabled: locked, testId: 'menu-duplicate', run: () => void copyPieces(stamp.id, ids) },
       holes && { label: 'Make solid', disabled: locked, testId: 'menu-solid', run: () => void solidPieces(stamp.id, ids) },
       n === 1 && es[0]?.kind === 'stroke' && { label: 'Delete part of the line', keys: 'K', disabled: locked, testId: 'menu-cut-line', run: () => startLineCut(stamp.id, ids[0]!) },
+      n === 1 && es[0]?.kind === 'stroke' && { label: 'Split line here', disabled: locked, testId: 'menu-split-line', run: () => { const made = splitLineAt(stamp.id, ids[0]!, toMm(ev)); if (made.length) choose(made, false); } },
       { label: hidden ? 'Build again' : 'Leave out of the stamp', disabled: locked, testId: 'menu-hide', run: () => void setPiecesHidden(stamp.id, ids, !hidden) },
       'separator',
       { label: 'Select all pieces', keys: 'Ctrl+A', testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) },
@@ -259,6 +263,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       return;
     }
     const add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+    const point = (ev.target as Element).getAttribute?.('data-point');
+    if (point !== null && point !== undefined && oneLine && !locked) return setDragBoth({ kind: 'point', id: oneLine.id, k: Number(point), at, moved: false });
     const handle = (ev.target as Element).getAttribute?.('data-handle');
     if (handle && selBox && !locked) {
       const c = centre(selBox);
@@ -296,6 +302,14 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       return setDragBoth({ ...g, deg });
     }
     if (g.kind === 'scale') return setDragBoth({ ...g, k: g.from > 0 ? Math.max(0.01, Math.hypot(at[0] - g.anchor[0], at[1] - g.anchor[1]) / g.from) : 1 });
+    if (g.kind === 'point') {
+      // Snaps to the grid unless Alt is held, like a piece move.
+      const q: XY = settings.snapEnabled && !ev.altKey ? [Math.round(at[0] / settings.snapMm) * settings.snapMm, Math.round(at[1] / settings.snapMm) * settings.snapMm] : at;
+      const e = d?.entities.find((x) => x.id === g.id);
+      const from = e?.kind === 'stroke' ? e.path.points[g.k]?.at : undefined;
+      const moved = g.moved || (!!from && Math.hypot(at[0] - from[0], at[1] - from[1]) * view.s > workspaceDefaults.dragStartPx);
+      return setDragBoth({ ...g, at: q, moved });
+    }
     if (locked || !d) return;
     const rawX = at[0] - g.start[0], rawY = at[1] - g.start[1];
     const moved = g.moved || Math.hypot(rawX, rawY) * view.s > workspaceDefaults.dragStartPx;
@@ -315,6 +329,10 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const old = stale(g);
     endGesture();
     if (g.kind === 'pan' || old) return;
+    if (g.kind === 'point') {
+      if (g.moved) moveLinePoint(stamp.id, g.id, g.k, g.at);
+      return;
+    }
     // Move, resize and rotate act on the pieces the gesture started on, whatever is selected now.
     const ids = g.kind === 'box' ? livePieces(stamp, useWorkspace.getState().pieceSel) : own.ids;
     if (g.kind === 'move') {
@@ -332,6 +350,16 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       if (hit.length) choose(g.add ? [...new Set([...ids, ...hit])] : hit, false);
       else if (!g.add) clearPieces();
     }
+  };
+
+  const onDoubleClick = (ev: React.MouseEvent) => {
+    if (!oneLine || locked) return;
+    // The view captures the pointer on every press, so the event's target is the canvas: find what
+    // is under the pointer instead.
+    const under = document.elementFromPoint(ev.clientX, ev.clientY);
+    const point = under?.getAttribute('data-point');
+    if (point !== null && point !== undefined) return void removeLinePoint(stamp.id, oneLine.id, Number(point));
+    if (under?.getAttribute('data-piece') === oneLine.id) addLinePoint(stamp.id, oneLine.id, toMm(ev));
   };
 
   const onKeyDown = (ev: React.KeyboardEvent) => {
@@ -446,6 +474,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onDoubleClick={onDoubleClick}
         onPointerCancel={dropPointer}
         onLostPointerCapture={dropPointer}
         onPointerLeave={() => useWorkspace.setState({ cursorMm: null })}
@@ -491,6 +520,16 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             </text>
           </g>
         )}
+        {oneLine?.kind === 'stroke' && v && !preview && (() => {
+          const pts = oneLine.path.points.map((q, k) => (drag?.kind === 'point' && drag.id === oneLine.id && drag.k === k ? drag.at : q.at));
+          const px = pts.map((q) => toPx(q));
+          return (
+            <g className="art-points" data-testid="artwork-points">
+              {drag?.kind === 'point' && drag.moved && <polyline className="art-point-line" points={[...px, ...(oneLine.path.closed ? [px[0]!] : [])].map((q) => q.join(',')).join(' ')} />}
+              {!locked && px.map((q, k) => <circle key={k} className="art-handle point" data-point={k} data-testid={`artwork-point-${k}`} cx={q[0]} cy={q[1]} r={4} />)}
+            </g>
+          );
+        })()}
         {drag?.kind === 'rotate' && v && (
           <text className="art-size" x={toPx(drag.c)[0]} y={toPx(drag.c)[1]} textAnchor="middle">{fmt(drag.deg, 1)}°</text>
         )}

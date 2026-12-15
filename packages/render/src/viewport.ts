@@ -172,6 +172,7 @@ export class Viewport {
   private measureObj: THREE.Object3D | null = null;
   private marksObj: THREE.Object3D | null = null;
   private marksKey = '';
+  private highlightObj: THREE.Object3D | null = null;
   private axisArrows: THREE.Group | null = null;
 
   onPick: (hit: PickHit | null, ev: PointerEvent) => void = () => {};
@@ -648,6 +649,34 @@ export class Viewport {
       }
       this.marksObj = g;
       this.overlays.add(g);
+    }
+    this.requestRender();
+  }
+
+  /**
+   * Outlines of the artwork pieces selected in the 2D view, drawn over the model (world-space
+   * closed loops; null or empty clears them). A view aid only.
+   */
+  setHighlight(loops: readonly (readonly Vec3[])[] | null): void {
+    if (this.highlightObj) {
+      this.overlays.remove(this.highlightObj);
+      disposeObject(this.highlightObj);
+      this.highlightObj = null;
+    }
+    const segs: number[] = [];
+    for (const loop of loops ?? [])
+      for (let i = 0; i < loop.length; i++) {
+        const a = loop[i]!, b = loop[(i + 1) % loop.length]!;
+        segs.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+      }
+    if (segs.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
+      const line = new THREE.LineSegments(g, overlayMaterial(new THREE.LineBasicMaterial({ color: '#ff8a00' })));
+      line.renderOrder = 12;
+      line.name = 'piece-highlight';
+      this.highlightObj = line;
+      this.overlays.add(line);
     }
     this.requestRender();
   }
