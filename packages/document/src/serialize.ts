@@ -243,6 +243,7 @@ export function validateProject(raw: unknown): Project {
       const err = validateCutterSettings(n.settings);
       if (err) fail(`node ${id}: ${err}`);
     } else if (n.kind === 'handle') {
+      if (n.stampId !== undefined && !isStr(n.stampId, 100)) fail(`node ${id} stamp reference invalid`);
       const err = validateHandleSettings(n.settings);
       if (err) fail(`node ${id}: ${err}`);
     } else if (n.kind === 'sketch') {

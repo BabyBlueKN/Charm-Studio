@@ -412,6 +412,13 @@ function innermost(p: Vec2, rings: { ring: Ring; area: number }[]): number {
  */
 interface DraftCache {
   pieces: Map<string, DraftResult>;
+  /**
+   * The last draft of each outline, profile and margin, whatever its neighbours were, with those
+   * neighbours' keys and every outline's box: a piece whose neighbour moved redrafts only the
+   * flare points that neighbour can reach (`DraftReuse`).
+   */
+  last?: Map<string, { near: string[]; result: DraftResult }>;
+  boxes?: Map<string, { min: [number, number]; max: [number, number] }>;
 }
 
 /** 53-bit string hash (cyrb53): keys stay short; a collision needs ~2^26 distinct outlines. */
@@ -508,7 +515,7 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       }
     return false;
   };
-  const keyOf = (i: number): string => {
+  const keyOf = (i: number): { key: string; base: string; near: string[] } => {
     const lv = levelsOf(i);
     const r = draftInfluenceMm(detail[i]!, lv, opts.fanTolMm, margin[i]!);
     const b = box[i]!;
@@ -520,13 +527,38 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       if (!(c.min[0] <= b.max[0] + r && c.max[0] >= b.min[0] - r && c.min[1] <= b.max[1] + r && c.max[1] >= b.min[1] - r)) return;
       if (touches(j, r, (cells ??= cellsNear(i, r)))) near.push(shapeKey[j]!);
     });
-    return [shapeKey[i], JSON.stringify(lv), margin[i], opts.fanTolMm, near.sort().join(',')].join('|');
+    near.sort();
+    const base = [shapeKey[i], JSON.stringify(lv), margin[i], opts.fanTolMm].join('|');
+    return { key: base + '|' + near.join(','), base, near };
+  };
+  const last = new Map<string, { near: string[]; result: DraftResult }>();
+  const boxes = new Map<string, { min: [number, number]; max: [number, number] }>();
+  if (cache) shapeKey.forEach((k, i) => boxes.set(k, box[i]! as { min: [number, number]; max: [number, number] }));
+  /** Boxes of the neighbours in one list and not the other (a key's count differs). */
+  const changedBoxes = (a: string[], b: string[]) => {
+    const count = new Map<string, number>();
+    for (const k of a) count.set(k, (count.get(k) ?? 0) + 1);
+    for (const k of b) count.set(k, (count.get(k) ?? 0) - 1);
+    const out: { min: [number, number]; max: [number, number] }[] = [];
+    for (const [k, c] of count) {
+      if (!c) continue;
+      const bx = boxes.get(k) ?? cache!.boxes?.get(k);
+      if (!bx) return null;
+      out.push(bx);
+    }
+    return out;
   };
   const draftOne = (i: number) => {
     if (!cache) return draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
-    const key = keyOf(i);
-    const result = cache.pieces.get(key) ?? next.get(key) ?? draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
+    const { key, base, near } = keyOf(i);
+    let result = cache.pieces.get(key) ?? next.get(key);
+    if (!result) {
+      const prev = last.get(base) ?? cache.last?.get(base);
+      const changed = prev?.result.clamp ? changedBoxes(prev.near, near) : null;
+      result = draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! }, changed ? { clamp: prev!.result.clamp!, result: prev!.result, changed } : undefined);
+    }
     next.set(key, result);
+    last.set(base, { near, result });
     return result;
   };
   const drafted: DraftResult[] = detail.map((_, i) => draftOne(i));
@@ -574,7 +606,11 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       drafted[i] = draftOne(i);
     }
   }
-  if (cache) cache.pieces = next;
+  if (cache) {
+    cache.pieces = next;
+    cache.last = last;
+    cache.boxes = boxes;
+  }
   let clampedSum = 0;
   const reducedDraft: { index: number; scale: number }[] = [];
   drafted.forEach((d, i) => {

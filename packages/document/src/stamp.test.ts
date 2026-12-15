@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cutterDefaults, twistLock, stampDefaults } from '@charm-studio/defaults';
-import { commands, createProject, DocumentStore, migrations, parseProject, serializeProject, type ProfileRegion, type StampArtwork } from './index';
+import { commands, createProject, DocumentStore, migrations, parseProject, serializeProject, setPartsOf, type ProfileRegion, type StampArtwork } from './index';
 
 const sq = (h: number): ProfileRegion => ({ outer: [[-h, -h], [h, -h], [h, h], [-h, h]], holes: [] });
 const art = (): StampArtwork => ({ detail: [{ outer: sq(20).outer, holes: [sq(15).outer.reverse()] }], silhouette: [sq(20)], source: { kind: 'svg', fileName: 'frame.svg' }, text: null });
@@ -39,6 +39,79 @@ describe('cookie set nodes', () => {
     expect(lh.kind === 'handle' && lh.settings.standard).toBe(twistLock.revision);
     const cutterOnly = commands.addCookieSet(s, { name: 'NoCutter', artwork: art(), cutter: false });
     expect(cutterOnly.cutterId).toBeNull();
+  });
+
+  it('an existing set: the cutter, handle and twist lock switch on and off in one undo step each (owner 2026-12-15)', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'Set', artwork: art() });
+    const stamp = () => { const n = s.project.nodes[ids.stampId]!; if (n.kind !== 'stamp') throw new Error('stamp'); return n; };
+    const kinds = () => Object.values(s.project.nodes).map((n) => n.kind).sort();
+    // A new set's handle names its stamp.
+    const h0 = s.project.nodes[ids.handleId!]!;
+    expect(h0.kind === 'handle' && h0.stampId).toBe(ids.stampId);
+    expect(setPartsOf(s.project, ids.stampId)).toEqual({ cutterIds: [ids.cutterId], handleIds: [ids.handleId] });
+
+    // Handle off: the handle goes and the stamp has no recess; the user's own backing is kept.
+    commands.setStampSettings(s, ids.stampId, { backingMm: 5 });
+    const rev = s.revision;
+    commands.setSetParts(s, ids.stampId, { handle: false });
+    expect(s.revision).toBe(rev + 1);
+    expect(kinds()).toEqual(['cutter', 'stamp']);
+    expect(stamp().settings.recess.enabled).toBe(false);
+    expect(stamp().settings.backingMm).toBe(5);
+
+    // Handle on again with the lock off: the R23.3-P1 pin recess and pin handle.
+    commands.setSetParts(s, ids.stampId, { handle: true, lock: false });
+    const pin = setPartsOf(s.project, ids.stampId);
+    expect(pin.handleIds).toHaveLength(1);
+    const ph = s.project.nodes[pin.handleIds[0]!]!;
+    expect(ph.kind === 'handle' && ph.settings).toMatchObject({ standard: 'R23.3-P1', pinHole: { enabled: true } });
+    expect(ph.kind === 'handle' && ph.stampId).toBe(ids.stampId);
+    expect(stamp().settings).toMatchObject({ standard: 'R23.3-P1', recess: { enabled: true, pin: { enabled: true } } });
+    // Beside the stamp, not on it: the handle to the left.
+    expect(ph.transform.position[0]).toBeLessThan(stamp().transform.position[0] - 20);
+
+    // Lock back on: the same handle becomes the V7 WedgeLock handle; the stamp's recess follows.
+    commands.setSetParts(s, ids.stampId, { lock: true });
+    const lh = s.project.nodes[pin.handleIds[0]!]!;
+    expect(lh.kind === 'handle' && lh.settings.standard).toBe(twistLock.revision);
+    expect(stamp().settings).toMatchObject({ standard: twistLock.revision, recess: { enabled: true, pin: { enabled: false } } });
+
+    // Cutter off and on: removed with its stamp link, then a new one follows the stamp again.
+    commands.setSetParts(s, ids.stampId, { cutter: false });
+    expect(kinds()).toEqual(['handle', 'stamp']);
+    commands.setSetParts(s, ids.stampId, { cutter: true });
+    const c = setPartsOf(s.project, ids.stampId).cutterIds;
+    expect(c).toHaveLength(1);
+    const cn = s.project.nodes[c[0]!]!;
+    expect(cn.kind === 'cutter' && cn.stampId).toBe(ids.stampId);
+    expect(cn.transform.position[0]).toBeGreaterThan(stamp().transform.position[0] + 20);
+
+    // Asking for what is already there changes nothing; one undo reverts one switch.
+    const same = s.revision;
+    commands.setSetParts(s, ids.stampId, { cutter: true, handle: true, lock: true });
+    expect(s.revision).toBe(same);
+    s.undo();
+    expect(kinds()).toEqual(['handle', 'stamp']);
+
+    // A locked part is not removed behind the user's back.
+    commands.setLocked(s, setPartsOf(s.project, ids.stampId).handleIds, true);
+    expect(() => commands.setSetParts(s, ids.stampId, { handle: false })).toThrow(/locked/i);
+
+    // A saved project keeps the handle's stamp link.
+    const back = parseProject(serializeProject(s.project));
+    expect(setPartsOf(back, ids.stampId).handleIds).toEqual(setPartsOf(s.project, ids.stampId).handleIds);
+  });
+
+  it('an older handle without a stamp link belongs to the only stamp at its level', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'Old', artwork: art() });
+    s.transact('drop link', (d) => { const h = d.nodes[ids.handleId!]; if (h?.kind === 'handle') delete h.stampId; });
+    expect(setPartsOf(s.project, ids.stampId).handleIds).toEqual([ids.handleId]);
+    const other = commands.addCookieSet(s, { name: 'Other', artwork: art(), handle: false });
+    // Two stamps at the root: nobody can say whose the old handle is.
+    expect(setPartsOf(s.project, ids.stampId).handleIds).toEqual([]);
+    expect(setPartsOf(s.project, other.stampId).handleIds).toEqual([]);
   });
 
   it('switching to embossing moves defaults to 6.5 mm backing but keeps values the user changed', () => {

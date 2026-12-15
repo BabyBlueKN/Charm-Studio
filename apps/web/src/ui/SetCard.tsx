@@ -3,10 +3,12 @@
  * size, and the two or three things people do next with it. Settings come below.
  */
 import { aabb } from '@charm-studio/core';
-import type { CutterNode, HandleNode, StampNode } from '@charm-studio/document';
+import { commands, setPartsOf, type CutterNode, type HandleNode, type StampNode } from '@charm-studio/document';
+import { isTwistLock } from '@charm-studio/defaults';
 import type { NodeResult } from '@charm-studio/kernel';
 import { Image, PenLine, Type } from 'lucide-react';
-import { useApp } from '../state/app';
+import { docStore, toast, useApp } from '../state/app';
+import { SetParts, type SetPartsValue } from './SetParts';
 import * as A from '../state/actions';
 import { showStamp } from '../state/artwork';
 import { openPage } from '../state/pages';
@@ -15,10 +17,10 @@ import { fmt } from './expr';
 
 type Part = StampNode | CutterNode | HandleNode;
 
-/** The stamp a part belongs to (the stamp itself, or the one a cutter fits around). */
+/** The stamp a part belongs to (the stamp itself, the one a cutter fits around, or a handle's). */
 function stampFor(n: Part, nodes: Record<string, { kind: string } | undefined>): StampNode | null {
   if (n.kind === 'stamp') return n;
-  if (n.kind === 'cutter' && n.stampId) {
+  if (n.stampId) {
     const st = nodes[n.stampId];
     return st?.kind === 'stamp' ? (st as StampNode) : null;
   }
@@ -41,11 +43,11 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
     <div className="set-card" data-testid="set-card">
       {n.kind === 'stamp' && info && !result?.error ? (
         <p className="set-size" data-testid="stamp-info">
-          Stamp {fmt(info.widthMm!)} × {fmt(info.depthMm!)} × {fmt(info.heightMm!)} mm
-          {info.minRemainingMm !== undefined && <> · {fmt(info.minRemainingMm)} mm left under the engravings</>}
+          Stamp {fmt(info.widthMm!, 2)} × {fmt(info.depthMm!, 2)} × {fmt(info.heightMm!, 2)} mm
+          {info.minRemainingMm !== undefined && <> · {fmt(info.minRemainingMm, 2)} mm left under the engravings</>}
         </p>
       ) : size && !result?.error ? (
-        <p className="set-size" data-testid="part-size">{what} {fmt(size[0])} × {fmt(size[1])} × {fmt(size[2])} mm</p>
+        <p className="set-size" data-testid="part-size">{what} {fmt(size[0], 2)} × {fmt(size[1], 2)} × {fmt(size[2], 2)} mm</p>
       ) : null}
       {n.kind === 'stamp' && (
         <p className="set-source">
@@ -71,6 +73,7 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
           </button>
         )}
       </div>
+      {stamp && <SetSwitches stamp={stamp} locked={locked} />}
       <p className="set-links">
         {n.kind === 'stamp' && cutter && <button type="button" className="link-btn" onClick={() => A.setSelection([cutter.id])}>Cutter: {cutter.name}</button>}
         {n.kind === 'cutter' && (stamp
@@ -78,5 +81,35 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
           : <span className="hint">Its stamp was deleted.</span>)}
       </p>
     </div>
+  );
+}
+
+/**
+ * The set's parts on an existing set (owner 2026-12-15): the same Cutter, Handle and Twist lock
+ * switches as when making one. Each change is one undo step; no handle means no recess.
+ */
+function SetSwitches({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
+  const project = useApp((s) => s.project);
+  const parts = setPartsOf(project, stamp.id);
+  const value: SetPartsValue = {
+    cutter: parts.cutterIds.length > 0,
+    handle: parts.handleIds.length > 0 || stamp.settings.recess.enabled,
+    lock: isTwistLock(stamp.settings.standard),
+  };
+  const change = (v: SetPartsValue) => {
+    try {
+      commands.setSetParts(docStore, stamp.id, { cutter: v.cutter, handle: v.handle, lock: v.lock });
+      // A removed part leaves the selection.
+      const sel = useApp.getState().selection.filter((id) => docStore.project.nodes[id]);
+      if (sel.length !== useApp.getState().selection.length) A.setSelection(sel.length ? sel : [stamp.id]);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'warning');
+    }
+  };
+  return (
+    <fieldset className="set-switches" disabled={locked} data-testid="set-switches">
+      <legend className="sr-only">Parts of this set</legend>
+      <SetParts value={value} onChange={change} prefix="set" />
+    </fieldset>
   );
 }

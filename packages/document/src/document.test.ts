@@ -18,6 +18,19 @@ import {
   type Project,
 } from './index';
 
+it('keeps long duplicate chains distinct and readable after saving', () => {
+  const store = new DocumentStore(createProject());
+  let id = commands.addPrimitive(store, 'box');
+  commands.rename(store, id, 'x'.repeat(120));
+  for (let i = 0; i < 24; i++) id = commands.duplicate(store, [id])[0]!;
+  commands.duplicate(store, [id]);
+  const reopened = parseProject(serializeProject(store.project));
+  const names = Object.values(reopened.nodes).map((node) => node.name);
+  expect(new Set(names).size).toBe(26);
+  expect(names).toContain('x'.repeat(120) + ' copy');
+  expect(reopened).toEqual(store.project);
+});
+
 /** Exact-for-axis-aligned bounds from the analytic primitive sizes (no kernel needed). */
 function analyticBounds(p: Project): BoundsProvider {
   return (id: NodeId) => {

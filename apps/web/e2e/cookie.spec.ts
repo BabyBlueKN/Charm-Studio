@@ -285,6 +285,55 @@ test('set toggles: no handle builds a stamp with no recess; lock off builds the 
   expect((await stampSettings()).slice(1)).toEqual([['stamp', 'R23.3-P1', true], ['handle', 'R23.3-P1', null]]);
 });
 
+test('set switches on an existing set: handle off removes the recess, lock off makes the pin handle, the cutter comes and goes (owner 2026-12-15)', async ({ page }) => {
+  const settings = () => page.evaluate(() => {
+    const nodes = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; settings: { standard: string; recess: { enabled: boolean } } }> } } } }).__charmStudio.docStore.project.nodes;
+    return Object.values(nodes).filter((n) => n.kind === 'stamp' || n.kind === 'handle').map((n) => [n.kind, n.settings.standard, n.kind === 'stamp' ? n.settings.recess.enabled : null]);
+  });
+  const kinds = async () => (await parts(page)).map((p) => p.kind);
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
+  await mark(page);
+  await page.getByTestId('import-add').click();
+  expect(await kinds()).toEqual(['stamp', 'cutter', 'handle']);
+  await page.getByTestId('tree-goat stamp').click();
+  await expect(page.getByTestId('set-with-cutter')).toBeChecked();
+  await expect(page.getByTestId('set-with-handle')).toBeChecked();
+  await expect(page.getByTestId('set-with-lock')).toBeChecked();
+
+  // Handle off: the handle is removed and the stamp is rebuilt without a recess.
+  await mark(page);
+  await page.getByTestId('set-with-handle').uncheck();
+  await expect(page.getByTestId('set-no-handle')).toContainText('no recess');
+  let after = await parts(page);
+  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
+  expect(after.every((p) => !p.error)).toBe(true);
+  expect((await settings())[0]![2]).toBe(false);
+
+  // Handle on with the lock off: the R23.3-P1 pin handle and its pin seat, built without errors.
+  await mark(page);
+  await page.getByTestId('set-with-handle').check();
+  await parts(page);
+  await mark(page);
+  await page.getByTestId('set-with-lock').uncheck();
+  after = await parts(page);
+  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(after.every((p) => !p.error)).toBe(true);
+  expect(await settings()).toEqual([['stamp', 'R23.3-P1', true], ['handle', 'R23.3-P1', null]]);
+
+  // Cutter off and on; one undo brings the removed cutter back.
+  await mark(page);
+  await page.getByTestId('set-with-cutter').uncheck();
+  expect(await kinds()).toEqual(['stamp', 'handle']);
+  await mark(page);
+  await page.getByTestId('undo').click();
+  after = await parts(page);
+  expect(after.map((p) => p.kind).sort()).toEqual(['cutter', 'handle', 'stamp']);
+  expect(after.every((p) => !p.error)).toBe(true);
+});
+
 test('artwork pieces (owner\'s goat): each piece gets its own height on the exact stamp, the cookie keeps its size, and edits undo', async ({ page }) => {
   test.setTimeout(180_000);
   await page.getByTestId('new-menu').click();
