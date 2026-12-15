@@ -138,4 +138,11 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await expect(page.getByText('Applied. Use Undo')).toBeHidden();
   await expect(page.getByTestId('design-sel-x')).toHaveValue(x);
   await expect(list).toHaveCount(count + 1);
+  // Solid to outline on the added heart: same outer size, now an outline.
+  await page.getByTestId('design-piece-0').locator('input[type=checkbox]').uncheck();
+  await page.getByTestId(`design-piece-${count}`).locator('input[type=checkbox]').check();
+  const w = await page.getByTestId('design-sel-width').inputValue();
+  await page.getByTestId('design-outline').click();
+  await expect(page.getByTestId(`design-piece-${count}`)).toContainText('heart outline');
+  await expect(page.getByTestId('design-sel-width')).toHaveValue(w);
 });

@@ -10,7 +10,7 @@ import { cookieShape, cookieShapeBox, designArtwork, COOKIE_SHAPES, type CookieS
 import { contourDefaults, studioDefaults } from '@charm-studio/defaults';
 import { DESIGN_MAX_OPS, DESIGN_OPS as OPS, DESIGN_SHAPES, type DesignOp, type DesignOpName } from './designContract';
 import { commands, DocumentStore, type CookieDesign, type Project, type StampNode } from '@charm-studio/document';
-import { addPieces, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
+import { addPieces, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
 
 const MAX_OPS = DESIGN_MAX_OPS;
 const SHAPES = DESIGN_SHAPES as readonly CookieShape[];
@@ -150,6 +150,12 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
         mirrorPieces(d, live, o.axis!);
         lines.push(`Mirror ${refs(o)} ${o.axis === 'horizontal' ? 'left to right' : 'top to bottom'}`);
         break;
+      case 'make_outline': {
+        const r = outlinePieces(d, live, o.widthMm ?? studioDefaults.borderWidthMm);
+        if (!r.made.length) throw new Error(`make_outline: ${refs(o)} are too narrow for a ${f(o.widthMm ?? studioDefaults.borderWidthMm)} mm outline`);
+        lines.push(`Make ${refs(o)} an outline ${f(o.widthMm ?? studioDefaults.borderWidthMm)} mm wide${r.skipped ? ` (${r.skipped} too narrow, left solid)` : ''}`);
+        break;
+      }
       case 'cut_line': {
         const rest = cutLine(d, live[0]!, [o.x1Mm!, o.y1Mm!], [o.x2Mm!, o.y2Mm!], o.side ?? 'forward');
         lines.push(`Cut ${refs(o)} between ${f(o.x1Mm!)}, ${f(o.y1Mm!)} and ${f(o.x2Mm!)}, ${f(o.y2Mm!)} (${rest.length} part${rest.length === 1 ? '' : 's'} left)`);

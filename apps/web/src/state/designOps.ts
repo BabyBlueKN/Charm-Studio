@@ -2,8 +2,8 @@
  * Pure edits of a stamp's editable design (schema 14), in design millimetres and the drawing's own
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
-import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, nearestOnPath, removeSpan, spanBetween, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
+import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
+import { centrelines, difference, nearestOnPath, offset, removeSpan, spanBetween, totalArea, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
 import type { CookieDesign, DesignContour, DesignEntity, DesignSource, Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -206,6 +206,40 @@ export function addPieces(d: CookieDesign, regions: readonly Region[], o: { name
 }
 
 const ringOf = (c: DesignContour): XY[] => c.segments.map((q) => [q.start[0], q.start[1]]);
+
+/**
+ * Turn solid region pieces into outlines: keep a band `wallMm` wide inside each piece's edge (and
+ * around its holes) and remove the rest. The outer size does not change. Pieces too narrow to leave
+ * anything inside are skipped. The wall may not be below the standard's minimum feature width.
+ * Returns the IDs of the pieces that replaced the converted ones (one group per converted piece).
+ */
+export function outlinePieces(d: CookieDesign, ids: readonly string[], wallMm: number = studioDefaults.borderWidthMm): { made: string[]; skipped: number } {
+  if (!(wallMm >= contourDefaults.minFeatureWidthMm)) throw new Error(`The outline must be at least ${contourDefaults.minFeatureWidthMm} mm wide to print.`);
+  const made: string[] = [];
+  let skipped = 0;
+  for (const id of ids) {
+    const i = d.entities.findIndex((e) => e.id === id);
+    const e = d.entities[i];
+    if (!e || e.kind === 'stroke') continue;
+    const r: Region = { outer: ringOf(e.outer), holes: e.holes.map(ringOf) };
+    const inner = offset([r], -wallMm);
+    if (!inner.length || totalArea(inner) < 1e-6) {
+      skipped++;
+      continue;
+    }
+    const band = difference([r], inner);
+    const group = band.length > 1 ? (e.groupId ?? newId('g')) : e.groupId;
+    const next: DesignEntity[] = band.map((g, k) => ({
+      treatmentId: e.treatmentId, ...(group ? { groupId: group } : {}), ...(e.source ? { source: e.source } : {}),
+      id: newId('e'), name: band.length > 1 ? `${e.name ?? 'Piece'} outline ${k + 1}` : `${e.name ?? 'Piece'} outline`,
+      outer: { id: newId('c'), segments: g.outer.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) },
+      holes: g.holes.map((h) => ({ id: newId('c'), segments: h.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) })),
+    }));
+    d.entities.splice(i, 1, ...next);
+    made.push(...next.map((x) => x.id));
+  }
+  return { made, skipped };
+}
 
 /**
  * Turn region pieces into editable lines: each drawn line becomes a stroke piece (centreline and

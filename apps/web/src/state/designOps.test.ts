@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cookieShape } from '@charm-studio/contours';
 import { designFromOutlines, validateDesign, type CookieDesign } from '@charm-studio/document';
 import { designArtwork, totalArea } from '@charm-studio/contours';
-import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
+import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
 
 const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 /** Two pieces: a 10 mm ring at the origin and a 2 mm square at (20, 0); the outline is 30 × 10 mm. */
@@ -140,6 +140,28 @@ describe('design piece operations', () => {
     mirrorPieces(d, [a], 'horizontal');
     expect(Math.min(...ring.holes[0]!.segments.map((s) => s.start[0]))).toBeCloseTo(5, 9); // twice = back
     expect(mirrorPieces(d, [], 'vertical')).toBe(false);
+  });
+
+  it('turns a solid piece into an outline of an exact width, keeping its outer size', () => {
+    const d = design();
+    const [ring, sqId] = ids(d) as [string, string];
+    // The 2 mm square cannot hold a 1.2 mm wall on both sides: skipped. The 10 mm ring gets one.
+    fillPieceHoles(d, [ring]);
+    const before = piecesBounds(d, [ring]);
+    const r = outlinePieces(d, [ring, sqId], 1.2);
+    expect(r.skipped).toBe(1);
+    expect(r.made).toHaveLength(1);
+    const e = d.entities.find((x) => x.id === r.made[0])!;
+    if (e.kind === 'stroke') throw new Error('expected a shape');
+    expect(e.holes).toHaveLength(1);
+    expect(piecesBounds(d, r.made)).toEqual(before);
+    const hole = e.holes[0]!.segments.map((s) => s.start);
+    expect(Math.min(...hole.map((q) => q[0]))).toBeCloseTo(1.2, 3); // inset by the wall (corners stay square)
+    expect(Math.max(...hole.map((q) => q[0]))).toBeCloseTo(8.8, 3);
+    expect(totalArea(designArtwork(d).detail) - 4).toBeCloseTo(100 - 7.6 * 7.6, 2); // + the untouched square
+    expect(d.entities.some((x) => x.id === sqId)).toBe(true);
+    expect(validateDesign(d)).toEqual([]);
+    expect(() => outlinePieces(d, r.made, 0.2)).toThrow('at least');
   });
 
   it('cuts either side of a closed line', () => {

@@ -77,6 +77,11 @@ describe('assistant design commands', () => {
     const [, a, b] = d.entities.map((e) => e.id);
     expect(piecesBounds(out, [a!, b!])).toEqual(piecesBounds(d, [a!, b!])); // a symmetric pair mirrors onto itself
     expect(piecesBounds(out, [a!])).toEqual(piecesBounds(d, [b!])); // but the pieces swap places
+    const o1 = design(), o2 = design();
+    const outlined = applyDesignOps(o1, parseDesignOps(o1, { operations: [op({ op: 'make_outline', pieces: ['p1', 'p2'], widthMm: 1 })] }), 2);
+    expect(outlined.lines).toEqual(['Make p1, p2 an outline 1 mm wide']);
+    expect(outlined.design.entities).toHaveLength(4); // the ring gives two bands (inside its edge and around its hole), the square one
+    expect(() => applyDesignOps(o2, parseDesignOps(o2, { operations: [op({ op: 'make_outline', pieces: ['p2'], widthMm: 2 })] }), 2)).toThrow('too narrow');
     expect(() => parseDesignOps(d, { operations: [op({ op: 'cut_line', pieces: ['p1'], x1Mm: 0, y1Mm: 0, x2Mm: 1, y2Mm: 1 })] })).toThrow('not a line piece');
     expect(() => parseDesignOps(d, { operations: [op({ op: 'mirror', pieces: ['p1'] })] })).toThrow('mirror needs axis');
   });
