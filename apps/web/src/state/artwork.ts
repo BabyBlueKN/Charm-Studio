@@ -7,6 +7,7 @@
  * stamp's working face (the top of its backing), never world Z: artwork always sits on that face,
  * whatever was under the cursor.
  */
+import { libraryFile } from './cookieLibrary';
 import type { Vec3 } from '@charm-studio/core';
 import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type Region } from '@charm-studio/contours';
 import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
@@ -170,7 +171,7 @@ export function showStamp(stampId: NodeId): void {
 }
 
 /** Something that can become artwork on a stamp: a library shape, typed text or a picture file. */
-export type ArtworkPayload = { kind: 'shape'; shape: CookieShape } | { kind: 'text'; text: string } | { kind: 'picture'; file: File };
+export type ArtworkPayload = { kind: 'shape'; shape: CookieShape } | { kind: 'text'; text: string } | { kind: 'picture'; file: File } | { kind: 'library'; id: string };
 
 /** Add outlines as new raised pieces centred on `at` (one undo step), and select them. */
 export function addRegionsPiece(stampId: NodeId, regions: readonly Region[], name: string, origin: 'shape' | 'text' | 'trace' | 'svg', at: XY): boolean {
@@ -199,6 +200,14 @@ export function addShapePiece(stampId: NodeId, shape: CookieShape, at: XY): bool
  */
 export async function addArtwork(stampId: NodeId, what: ArtworkPayload, at: XY): Promise<boolean> {
   if (what.kind === 'shape') return addShapePiece(stampId, what.shape, at);
+  // A library shape is added like a picture: its shipped SVG.
+  if (what.kind === 'library') {
+    try {
+      what = { kind: 'picture', file: await libraryFile(what.id) };
+    } catch (e) {
+      return report({ ok: false, message: e instanceof Error ? e.message : String(e) });
+    }
+  }
   const n = stampNode(stampId);
   if (!n) return false;
   if (n.locked) return report({ ok: false, message: `${n.name} is locked.` });

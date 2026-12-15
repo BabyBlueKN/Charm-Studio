@@ -344,6 +344,19 @@
 .print-fold { gap: 6px; }
 .fold-badge { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--warn-text); color: var(--warn-bg); font-size: var(--fs-xs); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 
+/* Cookie library in the Add panel: search, group chips, thumbnail grid. */
+.cookie-library { display: flex; flex-direction: column; gap: 6px; }
+.library-search { display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--field); color: var(--text-3); }
+.library-search .text-input { border: 0; background: transparent; padding: 5px 0; flex: 1; min-width: 0; outline: none; }
+.library-search:focus-within { border-color: var(--accent); }
+.library-groups { display: flex; flex-wrap: wrap; gap: 4px; }
+.library-groups .chip { font-size: 11px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text-2); cursor: pointer; }
+.library-groups .chip:hover { border-color: var(--accent); color: var(--accent); }
+.library-groups .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.library-shapes { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); max-height: 320px; overflow-y: auto; }
+.library-shape img { width: 100%; height: 44px; object-fit: contain; display: block; }
+[data-theme='dark'] .library-shape img { filter: invert(0.9); }
+.library-shape span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Artwork pieces under their stamp in the object list (W-10). */
 .tree-row.piece-row { min-height: 24px; }
 .tree-row.piece-row .tree-icon { color: var(--text-3); }
