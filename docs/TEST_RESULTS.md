@@ -11,6 +11,14 @@
 
 - Typecheck and lint clean. Vitest 580 passed. `ACCURACY=1 MEMORY=1` 11 of 11. The jumpsuit stamp after the five draft-cache edits has the same digest and volume as the original code.
 - Chrome `cookie-edit.perf.spec.ts` (total / worker, ms): piece height 702 / 337, 618 / 332, 638 / 304; move 0.5 mm 1352 / 1091. Node, move evaluate: 1.0 s (was 1.2 s); display mesh 133 ms (was 251 ms).
+## 2026-12-15 · Assistant design edits (lead, branch `claude/ai-design-edits`)
+
+- Typecheck and lint clean. Vitest 588 passed (7 new in `src/ai/designCommands.test.ts`: piece context, every operation, malformed proposals, draft/commit/undo/stale, schema, shape-list sync, both providers through the server).
+- `node tools/test-charm-mcp.mjs`: passes, now including a design ticket, a refused dimension edit and an `edit_design` delivery.
+- Mirror and cut_line: 2 more unit tests (mirror in place keeps area and other pieces, twice restores; cut by points near a listed path leaves the two outer parts).
+- Booleans: exact areas on a 10 mm square and a half-overlapping 2 mm square (union 102, subtract 98, intersect 2 mm²; union bounds 11 × 10 mm); errors for one piece and for no overlap; assistant merge. Chrome: duplicate an outline, merge the two, undo. Vitest 593 passed; Chrome cookie, artwork and jumpsuit 14 of 14.
+- Outline: unit tests for exact 1.2 mm inset with the outer size kept, too-narrow pieces skipped, a below-minimum wall refused, and the assistant op (a ring with a hole gives two bands). Vitest 593 passed.
+- Chrome preview `e2e/assistant.spec.ts` 3 of 3 (repeat-each 3: 9 of 9), including the new design test (plus a manual mirror step); Chrome `cookie.spec.ts` and `artwork.spec.ts` 13 of 13 (cow face, a canned model answer: raise the selected piece and add a heart; the draft lists both, Apply adds one piece and sets 1.5 mm, Undo and Redo restore). The model itself is mocked; no live provider call was made.
 ## 2026-12-15 · Leave out parts that cannot be printed (lead, branch `claude/remove-thin`)
 
 - `contours/test/jumpsuit.test.ts`: on the thickened jumpsuit `removeThinParts` removes 11.23 mm² (31 parts; the remaining thin parts were 11.21 mm²). Every full-width part is kept to within the 0.001 mm cut margin. Nothing thinner than 0.5 mm remains, and the regions are valid. Detail count goes from 25 to 20 and holes from 24 to 11, because thin rings open. A synthetic thin tail is removed while the body is kept.
@@ -1288,3 +1296,18 @@ Windows, Node 26.15.0, Vitest 5.1.2. Self-check on c6d7bce plus working changes.
 - After retry, region 23 gave 46 paths in 528 ms, sampled maximum deviation 0.02972 mm, one rebuilt component and all 10 holes. About 59% of the source area remains as patches. 21/25 regions converted in 1,057 ms total. Indices 2, 3, 12 and 14 remained unchanged. A concurrent run during the full suite took 1,034 ms for region 23.
 - Region 8 is a single closed pocket path through (0, 1.592) mm. Removing the forward span between projections of (-5, 2.6) and (5, 2.6) mm cleared the bottom centre. Raw region 23 retained 43 paths and 0.03918 mm deviation in 360 ms, all raw regions in 809 ms.
 - Typecheck and lint passed. Default `npm test` timed out in the kernel cutter gap sweep (540/541 passed). `npm test -- --maxWorkers=3` passed 541/541 in 56 files, 137.11 s. e2e NOT RUN, lead to run.
+
+## 2026-12-15 - CX-13 raster import (partial, self-check)
+
+Windows, Node 26.15.0, Vitest 5.1.2. Base 54e965b vs working tree. Single unprofiled runs, jumpsuit first. In PowerShell run `$env:PERF='1'` then `node_modules/.bin/vitest.cmd run packages/contours/test/import-speed.test.ts --silent=false --reporter=verbose`. Both use decodePng before timing, fit 59.1107 mm, minimum feature 0.5 mm, gap 0.6 mm, default step and no extra outline. Includes one trace, one thicken with width and spacing checks, then validateRegions. Excludes browser size solving, decoding and test assertions.
+
+| Fixture (ms) | Trace before / after | Thicken before / after | Validate before / after | Total before / after | <3000 ms |
+|---|---:|---:|---:|---:|---|
+| jumpsuit-decoded.png | 618.9 / 544.1 | 5932.1 / 4703.1 | 8.7 / 9.6 | 6559.6 / 5256.8 | FAIL |
+| goat.png | 542.5 / 479.4 | 1497.2 / 964.9 | 3.5 / 2.7 | 2043.2 / 1447.0 | PASS |
+
+Baseline Node CPU samples placed 2452 of 4713 inclusive jumpsuit thicken samples in growLoop, versus 49 of 1079 for goat. Goat spent 493 in medialEnvelope. Avoided a second offset union, rejected separated neighbours and certified overlap with interior squares, tested smaller counter owners first and reduced distance transform and marching squares work. Both serialized ThickenResult hashes match baseline, including coordinates, analyses and issues. Valid, zero error issues. Jumpsuit 25 regions / 24 holes / 31 thin, as in CX-10 at this fixed size. Chrome's reported 32 remains for lead verification. Goat 5 / 17 / 0.
+
+Rejected experiment, removed: deriving open empty space by subtracting the closed artwork from the frame saved 55.4 to 39.4 ms on the raw jumpsuit gap check (0.6 mm gap, 0.01 mm search tolerance) but changed 47 gaps to 49 (+0.10677 mm^2). Goat changed 45 to 43 (-0.07645 mm^2). On thickened inputs the counts changed 35 to 36 and 33 to 31 respectively. Stopped optimization at this discrepancy.
+
+npm run typecheck and npm run lint passed. npm test passed 582, skipped 5 in 88.15 s. PERF=1 passed goat and failed jumpsuit on time only. No browser run or independent review.

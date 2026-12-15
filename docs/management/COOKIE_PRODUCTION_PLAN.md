@@ -15,7 +15,7 @@ Status words: **Implemented** (code on main) · **Tested** (automated tests) · 
 | Unified editable model (§4, §9) | `StampArtwork.detail: ProfileRegion[]` with one `detailMm` for all artwork | **Core gap.** No per-object identity, selection, per-object height, path or node editing, partial path deletion |
 | Variable heights (§4.3) | One raised height per stamp | Needs per-entity treatments → PR #9 relief model (see decision below) |
 | Undo/redo, persistence | Implemented (Immer-patch history, IndexedDB, schema 13 migrations); unsaved-work protection in PR #6 | Merge PR #6 |
-| AI (§6) | Assistant with one structured tool (`set_dimensions`) | No object-level commands; must reuse the manual command system once it exists |
+| AI (§6) | Assistant with `set_dimensions` and, for editable designs, `edit_design` (delete, height, move, place, duplicate, make solid, resize, add shape) through the manual editor's operations; draft preview, one undo step | Not yet: replace artwork with generated art (cow face), line cut by description, automatic standards fixes; no live-model evaluation yet |
 | Accuracy (§7) | Exact OCCT B-rep is the source; validator in `tools/validate` | No consolidated measured baseline against the 0.05 / 0.10 mm targets → **CX-07** |
 | Performance (§8) | Kernel in worker, stale-job cancel, perf e2e exists | No baseline against the directive's targets → CX-07 (worker timings) + Claude (browser) |
 | Export | Geometry-only STL/3MF; Bambu 3MF path historical | P1 slicing gates open; printing on hold |
