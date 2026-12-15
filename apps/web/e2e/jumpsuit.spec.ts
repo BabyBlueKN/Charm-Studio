@@ -377,6 +377,11 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
     await expect.poll(() => designJson(page)).toBe(cutDesign);
     const mid = bottomAt(ring.cx);
     expect(Math.min(...left.pts.map((e) => Math.hypot(e[0] - mid[0], e[1] - mid[1])))).toBeGreaterThan(1);
+    // Repair tools on the same line: Close line closes it again; undo returns to the cut line.
+    await page.getByTestId('design-close-lines').click();
+    await expect.poll(async () => strokePts((await pieces(page)).find((p) => p.id === rest[0]!.id)!)?.closed).toBe(true);
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => designJson(page)).toBe(cutDesign);
   } else {
     console.log('NOT COVERED: steps 11-12, the pocket did not convert to a closed line.');
   }

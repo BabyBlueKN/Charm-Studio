@@ -59,6 +59,26 @@ describe('assistant design commands', () => {
     expect(d.entities).toHaveLength(3); // input not mutated
   });
 
+  it('cuts a line, joins the parts back across the gap, and closes a line into a loop', () => {
+    const d = design();
+    const line = (id: string, pts: [number, number][]) => ({ id, kind: 'stroke' as const, treatmentId: d.treatments[0]!.id, widthMm: 0.8, cap: 'round' as const, name: id,
+      path: { id: id + 'p', closed: false, points: pts.map((at, k) => ({ id: `${id}${k}`, at })) } });
+    d.entities.push(line('seam', [[0, -6], [10, -6], [20, -6], [30, -6]]), line('hook', [[0, 15], [10, 15], [10, 20]]));
+    const cut = applyDesignOps(d, parseDesignOps(d, { operations: [op({ op: 'cut_line', pieces: ['p4'], x1Mm: 12, y1Mm: -6, x2Mm: 18, y2Mm: -6 })] }), 2).design;
+    // The two parts are p4 and p5 (in place of the seam); the hook is p6.
+    expect(cut.entities.map((e) => e.kind === 'stroke')).toEqual([false, false, false, true, true, true]);
+    const joined = applyDesignOps(cut, parseDesignOps(cut, { operations: [op({ op: 'join_lines', pieces: ['p5', 'p4'] }), op({ op: 'close_line', pieces: ['p6'] })] }), 2);
+    expect(joined.lines).toEqual(['Join p5, p4 into one line', 'Close p6']);
+    const strokes = joined.design.entities.filter((e) => e.kind === 'stroke');
+    expect(strokes).toHaveLength(2);
+    const seam = strokes.find((e) => e.kind === 'stroke' && !e.path.closed)!;
+    expect(seam.kind === 'stroke' && seam.path.points.map((q) => q.at)).toEqual([[0, -6], [10, -6], [12, -6], [18, -6], [20, -6], [30, -6]]);
+    const hook = strokes.find((e) => e.kind === 'stroke' && e.path.closed)!;
+    expect(hook.kind === 'stroke' && hook.path.points).toHaveLength(3);
+    expect(() => parseDesignOps(d, { operations: [op({ op: 'join_lines', pieces: ['p4'] })] })).toThrow('at least two');
+    expect(() => parseDesignOps(d, { operations: [op({ op: 'close_line', pieces: ['p1'] })] })).toThrow('not an open line piece');
+  });
+
   it('mirrors pieces and cuts part of a line the model located from its path', () => {
     const d = design();
     d.entities.push({ id: 'bar', kind: 'stroke', treatmentId: d.treatments[0]!.id, widthMm: 0.8, cap: 'round', name: 'Seam',

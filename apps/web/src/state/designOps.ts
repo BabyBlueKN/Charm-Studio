@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, designArtwork, difference, removeThinParts, thicken, thinParts, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
+import { centrelines, closePath, designArtwork, difference, joinPaths, removeThinParts, thicken, thinParts, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
 import type { CookieDesign, DesignContour, DesignEntity, DesignSource, Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -440,4 +440,45 @@ export function cutLine(d: CookieDesign, id: string, a: XY, b: XY, side: ClosedS
   }));
   d.entities.splice(i, 1, ...next);
   return next.map((x) => x.id);
+}
+
+const pathPoints = (r: Path) => ({ id: newId('p'), closed: r.closed, points: r.points.map((q) => ({ id: newId('q'), at: [q[0], q[1]] as XY })) });
+
+/**
+ * Join open line pieces into one line: each step connects the two nearest free ends (a straight
+ * segment bridges any gap). The joined line keeps the first piece's width, height and name.
+ * Returns the joined piece's id, or null if fewer than two open lines were given.
+ */
+export function joinLines(d: CookieDesign, ids: readonly string[]): string | null {
+  const lines = d.entities.filter((e) => ids.includes(e.id) && e.kind === 'stroke' && !e.path.closed && !e.locked);
+  if (lines.length < 2) return null;
+  const first = lines[0]!;
+  let path = strokePath(first)!;
+  const rest = lines.slice(1).map((e) => strokePath(e)!);
+  while (rest.length) {
+    let best = -1, bestPath: Path | null = null, bestGap = Infinity;
+    rest.forEach((r, k) => {
+      const A = path.points, B = r.points;
+      const gap = Math.min(...[[A.at(-1)!, B[0]!], [A.at(-1)!, B.at(-1)!], [A[0]!, B.at(-1)!], [A[0]!, B[0]!]].map(([u, v]) => Math.hypot(u![0] - v![0], u![1] - v![1])));
+      if (gap < bestGap) { bestGap = gap; best = k; bestPath = joinPaths(path, r, Infinity); }
+    });
+    path = bestPath!;
+    rest.splice(best, 1);
+  }
+  const joined: DesignEntity = { ...structuredClone(first), id: newId('e'), path: pathPoints(path) } as DesignEntity;
+  const at = d.entities.indexOf(first);
+  d.entities = d.entities.filter((e) => !lines.includes(e));
+  d.entities.splice(Math.min(at, d.entities.length), 0, joined);
+  return joined.id;
+}
+
+/** Close open line pieces: ends that meet merge, else a straight segment closes the loop. Returns how many closed. */
+export function closeLines(d: CookieDesign, ids: readonly string[]): number {
+  let n = 0;
+  for (const e of d.entities) {
+    if (!ids.includes(e.id) || e.kind !== 'stroke' || e.path.closed || e.locked || e.path.points.length < 3) continue;
+    e.path = pathPoints(closePath(strokePath(e)!, 1e-6));
+    n++;
+  }
+  return n;
 }
