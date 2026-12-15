@@ -33,6 +33,7 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import { buildInWorker, geometryInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
+import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
 
 export interface PrintingUiState {
   catalog: BambuCatalog | null;
@@ -119,7 +120,7 @@ export async function refreshLibrary(): Promise<void> {
     const [savedPrinters, savedFilaments] = await Promise.all([library.listPrinters(), library.listFilaments()]);
     usePrinting.setState({ savedPrinters, savedFilaments });
   } catch (e) {
-    toast(`Saved printers are unavailable: ${e instanceof Error ? e.message : String(e)}`, 'warning');
+    toast(withDetails('Your saved printers could not be loaded. You can still choose a printer.', e), 'warning');
   }
 }
 
@@ -257,7 +258,7 @@ export function requiresGeometryOnly(p: Project) {
   return Object.values(p.nodes).some((n) => (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && n.settings.standard !== 'legacy');
 }
 
-async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>) {
+async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>): Promise<string | null> {
   usePrinting.setState({ exporting: true, lastExport: null });
   try {
     const parts = printedParts(p, results);
@@ -265,25 +266,27 @@ async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>) {
     const bytes = await geometryInWorker(p, meshes.map((m) => [m.id, m]));
     const file = safeFileName(p.name + '-GeometryOnly', '.zip');
     downloadBytes(bytes, file, 'application/zip');
-    toast('Saved ' + file + '. Select native presets and verify placement before slicing.', 'success');
+    toast('Saved ' + file + '. It holds the shapes only: choose your printer and filament in Bambu Studio and arrange the parts there.', 'success');
+    return file;
   } catch (e) {
-    toast('Geometry export failed. ' + (e instanceof Error ? e.message : String(e)), 'error', 8000);
+    toast(didNotWork('Saving for printing', e), 'error', 8000);
+    return null;
   } finally {
     usePrinting.setState({ exporting: false });
   }
 }
 
-/** Build the Bambu Studio project from the exact geometry (in workers) and download it. */
-export async function exportBambu(): Promise<void> {
+/** Build the Bambu Studio project from the exact geometry (in workers) and download it. Returns the name of the saved file, or null when nothing was saved. */
+export async function exportBambu(): Promise<string | null> {
   const cat = usesVendors(docStore.project) ? (await loadVendorCatalog()) ?? (await loadCatalog()) : await loadCatalog();
-  const snap = await currentSnapshot('Bambu export');
-  if (!snap) return;
+  const snap = await currentSnapshot('Saving for printing');
+  if (!snap) return null;
   const { project: p, results } = snap;
   if (requiresGeometryOnly(p)) return exportGeometry(p, results);
   const rep = exportReport(p, results, true, cat);
   if (!cat || !rep.ready || !rep.plan?.ok) {
-    toast(`Bambu export: ${rep.issues.find((i) => i.severity === 'error')?.message ?? 'not ready'}`, 'error', 8000);
-    return;
+    toast(didNotWork('Saving for printing', rep.issues.find((i) => i.severity === 'error')?.message ?? 'The parts are not ready.'), 'error', 8000);
+    return null;
   }
   usePrinting.setState({ exporting: true });
   try {
@@ -298,15 +301,17 @@ export async function exportBambu(): Promise<void> {
     }
     const r = await buildInWorker({ project: p, catalog: catalogFor(cat, p.printing.filaments.map((f) => f.productId)), plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes });
     if (!r.ok) {
-      toast(`Bambu export: ${r.issues.find((i) => i.severity === 'error')?.message ?? 'failed'}`, 'error', 8000);
-      return;
+      toast(didNotWork('Saving for printing', r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.'), 'error', 8000);
+      return null;
     }
     const file = safeFileName(p.name, '.3mf');
     downloadBytes(r.bytes, file, 'model/3mf');
     usePrinting.setState({ lastExport: { file, summary: r.summary, issues: r.issues } });
-    toast(`Exported ${file} for Bambu Studio: ${r.summary.objects} object(s) on ${r.summary.plates.length} plate(s)`, 'success');
+    toast(`Saved ${file} for Bambu Studio with ${plural(r.summary.objects, 'part')} on ${plural(r.summary.plates.length, 'plate')}. Look it over there before you print.`, 'success');
+    return file;
   } catch (e) {
-    toast(`Bambu export failed: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
+    toast(didNotWork('Saving for printing', e), 'error', 8000);
+    return null;
   } finally {
     usePrinting.setState({ exporting: false });
   }
@@ -319,7 +324,7 @@ function run(label: string, fn: () => void): boolean {
     fn();
     return true;
   } catch (e) {
-    toast(`${label}: ${e instanceof Error ? e.message : String(e)}`, 'error', 6000);
+    toast(didNotWork(label, e), 'error', 6000);
     return false;
   }
 }
@@ -332,7 +337,7 @@ function run(label: string, fn: () => void): boolean {
 async function currentSnapshot(label: string): Promise<{ project: Project; results: Map<NodeId, NodeResult> } | null> {
   const ok = await kernel.whenIdle();
   if (!ok || !resultsAreCurrent()) {
-    toast(`${label}: the exact geometry is not up to date. Fix the objects marked with errors and try again.`, 'error', 7000);
+    toast(partsNotReady(label), 'error', 7000);
     return null;
   }
   return { project: docStore.project, results: useApp.getState().results };
@@ -351,7 +356,7 @@ async function withSnapshot<T>(label: string, change: (snap: Snapshot) => T): Pr
     if (!ok) break;
     if (resultsAreCurrent()) return change({ project: docStore.project, results: useApp.getState().results });
   }
-  toast(`${label}: the exact geometry is not up to date. Fix the objects marked with errors and try again.`, 'error', 7000);
+  toast(partsNotReady(label), 'error', 7000);
   return undefined;
 }
 
@@ -419,7 +424,7 @@ export async function arrangeAll(): Promise<void> {
     const fp = (q: (typeof parts)[number]): PartFootprint => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex });
     const movable = parts.filter((q) => !p.nodes[q.id]!.locked);
     if (movable.length === 0) {
-      toast('Nothing to arrange: there are no unlocked visible parts.', 'info');
+      toast('There is nothing to arrange: every part is hidden or locked.', 'info');
       return false;
     }
     const r = arrange(g, movable.map(fp), parts.filter((q) => p.nodes[q.id]!.locked).map(fp), {
@@ -434,8 +439,8 @@ export async function arrangeAll(): Promise<void> {
   if (!run('Arrange', () => commands.setPlates(docStore, plates, moves, 'Arrange'))) return false;
   const used = new Set(r.moves.map((m) => m.plate)).size;
   toast(`Arranged ${r.moves.length} part${r.moves.length === 1 ? '' : 's'} on ${used} plate${used === 1 ? '' : 's'}.`, 'success');
-  if (r.noRoom.length) toast(`No room left within ${printingDefaults.maxPlates} plates, left in place: ${r.noRoom.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
-  if (r.tooLarge.length) toast(`Too large for this printer's plate, left in place: ${r.tooLarge.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
+  if (r.noRoom.length) toast(`There was no room on ${printingDefaults.maxPlates} plates for these parts, so they stayed where they were: ${r.noRoom.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
+  if (r.tooLarge.length) toast(`Too big for this printer, so left where they were: ${r.tooLarge.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
   return true;
   });
   if (!done) return;
@@ -544,14 +549,14 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
     plateCount: p.printing.plates.length,
   });
   if (a.noRoom.length || a.tooLarge.length) {
-    toast(`${[...a.noRoom, ...a.tooLarge].map(name).join(', ')} now overlap${a.noRoom.length + a.tooLarge.length === 1 ? 's' : ''} another part and cannot be placed automatically. Move it by hand or choose a smaller size.`, 'warning', 8000);
+    toast(`${[...a.noRoom, ...a.tooLarge].map(name).join(', ')} now overlap${a.noRoom.length + a.tooLarge.length === 1 ? 's' : ''} another part and there is no free spot. Move it yourself, or make it smaller.`, 'warning', 8000);
     return;
   }
   const plates = [...p.printing.plates];
   for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
   const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
   if (run('Make room', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Make room' })))
-    toast(plates.length > p.printing.plates.length ? `The parts no longer fit on one plate; rearranged them over ${a.plateCount} plates.` : 'Rearranged the parts to make room.', 'info', 5000);
+    toast(plates.length > p.printing.plates.length ? `The parts no longer fit on one plate, so they are now on ${a.plateCount} plates.` : 'Moved the parts to make room.', 'info', 5000);
 }
 
 /**
@@ -576,12 +581,12 @@ function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: Readonl
   }
   const movable = fps.filter((f) => !locked.has(f.id));
   const a = arrange(g, movable, fps.filter((f) => locked.has(f.id)), { ...o, maxPlates: printingDefaults.maxPlates });
-  if (a.tooLarge.length) toast(`Too large for this printer's plate: ${a.tooLarge.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
+  if (a.tooLarge.length) toast(`Too big for this printer: ${a.tooLarge.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
   const plates = [...p.printing.plates];
   for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
   const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
   if (moves.length && run('Place on the plate', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Place on the plate' })) && plates.length > p.printing.plates.length)
-    toast(`The parts no longer fit on one plate; arranged them over ${a.plateCount} plates.`, 'info', 5000);
+    toast(`The parts no longer fit on one plate, so they are now on ${a.plateCount} plates.`, 'info', 5000);
 }
 
 /** Frame one plate in the viewport. */
@@ -598,9 +603,9 @@ export async function savePrinter(name: string, setup: PrinterSetup, id?: string
   try {
     await library.putPrinter({ id: id ?? `pr_${crypto.randomUUID()}`, name: name.trim().slice(0, 120) || setup.modelName, setup });
     await refreshLibrary();
-    toast(`Saved printer "${name}".`, 'success');
+    toast(`Saved your printer as "${name}".`, 'success');
   } catch (e) {
-    toast(`Save printer: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    toast(didNotWork('Saving your printer', e), 'error');
   }
 }
 
@@ -614,7 +619,7 @@ export async function saveCustomFilament(slot: Omit<FilamentSlot, 'id' | 'extrud
     await library.putFilament({ id: `cf_${crypto.randomUUID()}`, slot });
     await refreshLibrary();
   } catch (e) {
-    toast(`Save filament: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    toast(didNotWork('Saving your filament', e), 'error');
   }
 }
 

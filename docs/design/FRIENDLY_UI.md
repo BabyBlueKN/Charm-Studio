@@ -1,0 +1,84 @@
+# Friendly for everyone
+
+Owner direction, 2026-12-15: the app must look polished and modern, and must be designed for people who are not technical. This page is the rule for every screen (roadmap W-16). It wins over older design notes where they disagree. [VISUAL_SYSTEM](VISUAL_SYSTEM.md) has the tokens.
+
+**Who we design for:** someone who bakes cookies for a birthday, has a printer, and has never used CAD. They should go from opening the app to a finished cutter and stamp without help, a manual or a search. The expert tools stay, one click away.
+
+## Rules
+
+1. **Show the cookie, not the machine.** Pictures of shapes, cookies and results come before numbers and settings.
+2. **One clear next step.** Every screen has one main button, and it says what happens: "Make my cookie cutter", not "Apply".
+3. **Good without settings.** The defaults already make a good set. Settings are for changing it, never needed to finish.
+4. **Say it in plain words.** Use the word list below. If a baker would not say it, do not show it in simple mode.
+5. **Labels on buttons.** In simple mode an icon alone is allowed only for undo, redo, close and delete, with a tooltip.
+6. **Less at once.** At most about seven choices in view. The rest is behind "More options", closed by default.
+7. **Say what is wrong and how to fix it.** A problem names the thing, why it matters and offers a button that fixes it when the app can. No codes or engine messages; those go under "Details".
+8. **Nothing is scary.** Undo always works and says so. Ask only before something that cannot be undone.
+9. **Big enough.** Text at least 12 px and normally 13 or more, controls 32 px high, main actions 44 px.
+10. **Honest.** Simpler words never hide a limit. If a fit or a print has not been tested, simple mode says so in plain words.
+
+## Two modes
+
+`state/uiMode.ts`: `useSimple()` in components, `setUiMode()` to switch. Simple is the default. "All tools" shows everything. The mode changes only what is shown: never the document, never an export, never a default size. A feature someone has already used on a part stays visible on that part in simple mode.
+
+| Area | Simple | All tools adds |
+|---|---|---|
+| Top bar | Project name, new, open, save, undo, redo, Create, 3D / 2D / both, help, Export, switch to all tools | Layouts, rendering, detail level, view menu, printer, theme |
+| Tool rail | Move, turn, resize, copy, delete, with labels | Combine, arrange, build, measure, workplane, place on face |
+| Status bar | Saved or not, problems found, selected size, "working…" | Units, grid, drop target, offset, cursor, timings |
+| Properties | Name, picture of the part, edit artwork, parts in the set, size, height | Walls, drafts, clearances, transforms, features, colour, materials |
+| Add panel | Cookie shapes, text, picture | Basic solids |
+| Start pages | Pick, size, make | Cutter profile, tracing thresholds, tolerances |
+| Printing and export | Which printer, "Save for printing" | Plates, filaments, strategies, STL and STEP |
+
+Hidden controls keep their values. Where a hidden value matters to the result, simple mode says so in one line with a link to it.
+
+## Words
+
+| Do not say | Say |
+|---|---|
+| Debossing / embossing stamp | Stamp that presses the picture in / that makes the picture stand out |
+| Stamp footprint, longest side | Cookie size |
+| Backing, backing thickness | Stamp thickness |
+| Raised height, relief | How deep the picture presses |
+| Regions, entities, contours | Pieces |
+| Outline, silhouette | Cookie shape |
+| Role: solid / hole | Solid / cut-out |
+| Workplane, build plate | The surface you build on |
+| Transform, rotate | Move, turn |
+| Kernel ready / busy | Ready / Working… |
+| Geometry valid / problem | No problems found / 1 thing to fix |
+| Autosaved to IndexedDB | Saved on this computer |
+| Threshold, smoothing | Detail: less / more |
+| Minimum feature, thin region | Too thin to print |
+| 3MF, export | Save for printing (the file type goes in small text) |
+| Twist lock: geometry only, print on hold | Twist-lock handle: not yet tested in print |
+
+Names in the engine, files and tests keep their technical terms; only what is shown changes. The same thing has the same name on every screen.
+
+## Look
+
+Warm light neutrals, one blue accent, soft 12 px corners, generous space, and one shadow level per surface. Cards for choices, plain rows for settings, no boxes inside boxes. Real thumbnails instead of icons when there is a shape to show. Motion is short (120 to 180 ms), only to show where something went, and off with `prefers-reduced-motion`. Every screen works in both themes, at 1024 × 768 and up, by keyboard, and passes WCAG AA contrast.
+
+## Done means
+
+- Someone who has never seen the screen can say what it is for and what to press next, from a screenshot.
+- No word from the left column of the list is visible in simple mode.
+- Everything still reachable in "All tools", and the existing tests for it pass.
+- A browser test walks the screen as a first-time user, in simple mode.
+
+## Tabs, ribbon and settings (owner, 2026-12-15)
+
+The owner asked for Layerling's arrangement: tabs at the top for what you are doing, tools in labelled, coloured groups below, and one settings window. This replaces the "All tools" switch; where this page says "simple mode" read the Cookie Cutter tab, and "All tools" the 3D Editor tab.
+
+**Tabs** (`state/uiMode.ts`): Cookie Cutter (first, the default), Sketch, 3D Editor. One design runs through all three: changing tab never changes, hides or closes it, and Undo carries on. Large text, underline in the accent colour on the open tab, left of the project name. The app reopens on the tab last used.
+
+| Tab | Below the tabs | Notes |
+|---|---|---|
+| Cookie Cutter | The steps (start, picture, cutter and handle, check, save for printing) | Simple mode as described above |
+| Sketch | A start page with what works today: draw a shape, loft, sweep. Each opens the existing tool | A full sketch workspace comes later; say so in one line and offer nothing that does not work |
+| 3D Editor | The ribbon | Everything the modeller has |
+
+**Ribbon** (`state/ribbon.ts`): up to seven groups, each a rounded box with its name above in the group's colour. Colour marks the group only; icons stay neutral, and the name carries the meaning without the colour. Unlike Layerling, every button has a short word under its icon. A group that does not fit folds into one button with its name; nothing is cut off at 1024 px. Tools that cannot be used now are dimmed and say why on hover.
+
+**Settings** (`state/settingsUi.ts`): one window from the gear at the top right. Sections down the left, a search box above them, one plain sentence under every option, changes at once. Only options that work are listed. Existing dialogs keep their content and are linked from here, not copied. Reset for one section, and all settings to a file and back.

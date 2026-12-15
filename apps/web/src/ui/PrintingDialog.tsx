@@ -1,7 +1,7 @@
 /**
  * Printer & filaments (spec §14): choose and save printer setups (with Bambu Studio's own limits
  * and compatibility checks), manage the project's filaments (Bambu catalog colours or custom
- * third-party profiles) and its build plates.
+ * third-party profiles) and its build plates. Simple mode asks only for the printer (SimplePrinting).
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Printer, Trash2, X } from 'lucide-react';
@@ -37,14 +37,18 @@ import {
 import { FilamentPicker } from './FilamentPicker';
 import { NumberField } from './NumberField';
 import { OptimiseTab } from './OptimiseTab';
+import { useSimple } from '../state/uiMode';
 import { dialogFocus } from './dialogFocus';
+import { setupForModel } from './printerChoice';
+import { Problem } from './Problem';
+import { SimplePrinting } from './SimplePrinting';
 
 export function Issues({ list, testId }: { list: readonly CatalogIssue[]; testId?: string }) {
   if (!list.length) return null;
   return (
     <div data-testid={testId}>
       {list.map((i, k) => (
-        <div key={k} className={`issue issue-${i.severity}`}>{i.message}</div>
+        <Problem key={k} severity={i.severity} message={i.message} />
       ))}
     </div>
   );
@@ -81,9 +85,7 @@ function PrinterTab({ cat }: { cat: BambuCatalog }) {
   const same = JSON.stringify(current) === JSON.stringify(draft);
 
   const pickModel = (id: string) => {
-    const m = printerById(cat, id)!;
-    const d = m.nozzleDiametersMm.includes(draft.nozzles[0]?.diameterMm ?? 0) ? draft.nozzles[0]!.diameterMm : m.nozzleDiametersMm.includes(0.4) ? 0.4 : m.nozzleDiametersMm[0]!;
-    setDraft(makeSetup(m, d));
+    setDraft(setupForModel(printerById(cat, id)!, draft.nozzles[0]?.diameterMm));
   };
   const setNozzle = (i: number, patch: Partial<PrinterSetup['nozzles'][number]>) => setDraft({ ...draft, nozzles: draft.nozzles.map((n, k) => (k === i ? { ...n, ...patch } : n)) });
   const materials = model?.nozzleMaterials ?? Object.keys(cat.nozzleHrc);
@@ -348,7 +350,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
   return (
     <div className="page-narrow">
       <p className="hint">
-        Each plate is {check.geometry.widthMm} × {check.geometry.depthMm} mm{project.printing.printer ? ` (${project.printing.printer.modelName})` : ''}. A part belongs to the plate its centre is on.
+        Each plate is {check.geometry.widthMm} × {check.geometry.depthMm} mm{project.printing.printer ? ` (${project.printing.printer.modelName})` : ''}. A part is on the plate its middle is on.
       </p>
       {project.printing.plates.map((pl, k) => {
         const parts = [...check.plateOf].filter(([, i]) => i === k).length;
@@ -373,7 +375,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
       })}
       <div className="button-row">
         <button type="button" className="btn" onClick={addPlate} data-testid="plate-add">Add plate</button>
-        <button type="button" className="btn btn-primary" onClick={() => void arrangeAll()} data-testid="plate-arrange">Arrange all parts</button>
+        <button type="button" className="btn btn-primary" onClick={() => void arrangeAll()} data-testid="plate-arrange">Arrange for me</button>
       </div>
       <fieldset className="section">
         <legend>Placement</legend>
@@ -386,6 +388,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
 // ---------------------------------------------------------------- dialog
 
 export function PrintingDialog() {
+  const simple = useSimple();
   const tab = usePrinting((s) => s.dialog);
   const cat = usePrinting((s) => s.catalog);
   const err = usePrinting((s) => s.catalogError);
@@ -406,6 +409,7 @@ export function PrintingDialog() {
   }, [open]);
   if (!tab) return null;
   const close = () => usePrinting.setState({ dialog: null });
+  if (simple) return <SimplePrinting close={close} />;
   const tabs = [
     ['printer', 'Printer'],
     ['filaments', 'Filaments'],
@@ -424,8 +428,8 @@ export function PrintingDialog() {
           </div>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
-        {err && <div className="issue issue-error">The printer catalog could not be loaded: {err}</div>}
-        {!cat && !err && tab !== 'plates' && <p className="hint">Loading the printer catalog…</p>}
+        {err && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${err}`} />}
+        {!cat && !err && tab !== 'plates' && <p className="hint">Loading the printers…</p>}
         {cat && tab === 'printer' && <PrinterTab cat={cat} />}
         {cat && tab === 'filaments' && <FilamentsTab cat={cat} />}
         {tab === 'plates' && <PlatesTab cat={cat} />}

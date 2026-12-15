@@ -20,6 +20,9 @@ export default defineConfig({
   use: {
     baseURL: devUrl,
     acceptDownloads: true,
+    // The app starts in simple mode; the tests use the whole modeller unless they say otherwise:
+    // test.use({ storageState: { cookies: [], origins: [] } }) gives a first-time user.
+    storageState: { cookies: [], origins: [{ origin: devUrl, localStorage: [{ name: 'charm-studio:mode', value: 'full' }] }] },
   },
   projects: [
     { name: 'chrome', use: { ...devices['Desktop Chrome'], ...common, channel: process.env.PW_CHANNEL ?? 'chrome' } },

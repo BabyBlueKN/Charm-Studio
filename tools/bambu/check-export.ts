@@ -124,7 +124,7 @@ for (const c of cases) {
 await initOCCT(createRequire(import.meta.url).resolve('replicad-opencascadejs/wasm'));
 const ev = new Evaluator();
 let gen = 0;
-const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
+const art = importSvgArtwork(readFileSync('fixtures/artwork/goat.svg', 'utf8'), defaultContourOptions());
 const thick = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
 
 /** `mixed`: the handle prints in PETG next to the PLA stamp, so plate 1 gets a prime tower. */
@@ -139,9 +139,9 @@ const exportCases: ExportCase[] = [
 const summary: Record<string, unknown>[] = [];
 for (const c of exportCases) {
   const model = printerById(cat, c.modelId)!;
-  const store = new DocumentStore(createProject('Teddy export'));
+  const store = new DocumentStore(createProject('Goat export'));
   commands.setPrinter(store, makeSetup(model, c.nozzleMm));
-  const ids = commands.addCookieSet(store, { name: 'Teddy', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } }) as unknown as string[];
+  const ids = commands.addCookieSet(store, { name: 'Goat', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } }) as unknown as string[];
   const pla = filamentById(cat, 'GFA00')!, petg = filamentById(cat, 'GFG02')!;
   const f1 = commands.addFilament(store, slotFor(pla, colourByCode(pla, '10100') ?? null));
   const f2 = commands.addFilament(store, slotFor(petg, petg.colours[0] ?? null));

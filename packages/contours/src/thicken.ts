@@ -63,7 +63,7 @@ const SEAM = 0.001;
  * Arc tolerance for the morphology that only *finds* thin parts and protected space (0.01 mm, far
  * below the 1 mm feature scale). Added material itself is drawn at 0.005 mm, and the final width
  * check runs at full precision, so nothing reported depends on this coarser value. (0.02 was tried
- * in 1.1.1 for speed: the safety pass then missed a new narrow gap in the teddy fixture.)
+ * in 1.1.1 for speed: the safety pass then missed a new narrow gap in the first artwork fixture.)
  */
 const FIND_TOL = 0.01;
 

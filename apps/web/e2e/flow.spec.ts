@@ -107,7 +107,7 @@ test('picture and text sets are made on pages, switching between starting points
   const importer = page.getByRole('dialog', { name: 'Cookie Cutter Studio' });
   await expectPage(page, importer);
   await expect(page.getByTestId('flow-start')).toHaveAttribute('aria-current', 'step');
-  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('import-add').click();
   await expect(importer).toHaveCount(0);
@@ -282,7 +282,7 @@ test('replace a set\'s picture in place: same stamp, settings, cutter and size; 
   await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('import-add').click();
   await idle(page);
@@ -329,7 +329,7 @@ test('replace a set\'s picture in place: same stamp, settings, cutter and size; 
     };
   });
   const before = await snap();
-  expect(before.file).toBe('teddy-bear.svg');
+  expect(before.file).toBe('goat.svg');
   expect(before.errors).toEqual([]);
 
   await page.getByTestId('flow-artwork').click();
@@ -357,11 +357,11 @@ test('replace a set\'s picture in place: same stamp, settings, cutter and size; 
   expect(before.longest).toBeGreaterThan(20);
   expect(Math.abs(after.longest - before.longest)).toBeLessThan(0.1);
   expect(Math.abs(after.height - before.height)).toBeLessThan(0.01);
-  // The cutter was rebuilt around the new outline (the cow face is not the bear's shape) and exists.
+  // The cutter was rebuilt around the new outline (the cow face is not the goat's shape) and exists.
   expect(after.cutterOuter).toBeGreaterThan(after.longest);
 
   await page.getByTestId('undo').click();
-  expect((await snap()).file).toBe('teddy-bear.svg');
+  expect((await snap()).file).toBe('goat.svg');
 
   // The stamp disappears while its replace page is open: the page must not add a new set instead.
   await page.getByTestId('flow-artwork').click();

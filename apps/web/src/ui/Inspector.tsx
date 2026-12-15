@@ -1,14 +1,22 @@
+import { useEffect } from 'react';
 import { aabb, type Vec3 } from '@charm-studio/core';
-import { commands, isEffectivelyLocked, primitiveDefs, profileSize, PALETTE, type NodeId, type SceneNode } from '@charm-studio/document';
+import { commands, isEffectivelyLocked, primitiveDefs, profileSize, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
-import { NumberField } from './NumberField';
+import { NumberField, NumberHint, sliderEnds } from './NumberField';
+import { openPanelOnSelect } from './openPanel';
 import { fmt } from './expr';
 import { PartTools } from './PartTools';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { SetCard } from './SetCard';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 import { Section } from './Section';
+import { ColourRow } from './ColourRow';
+import { SimpleInspector } from './SimpleInspector';
+import { Cylinder } from 'lucide-react';
+import { stampFor } from './stampActions';
+import { useSimple } from '../state/uiMode';
+import { useWorkspace } from '../state/workspace';
 import { openPage } from '../state/pages';
 import { ArtworkSelection } from './ArtworkSelection';
 
@@ -26,8 +34,22 @@ const act = (fn: () => void) => () => {
   if (err) toast(err, 'warning');
 };
 
-/** Right sidebar: context-sensitive properties for the selection. */
+// For the life of the page: the panel may be closed, and so not on screen, when something is selected.
+openPanelOnSelect();
+
+/** Right sidebar: what is selected and what can be changed about it. */
 export function Inspector() {
+  const simple = useSimple();
+  // Something else is selected: start reading at the top, not where the last part was left.
+  const part = useApp((s) => s.selection.join());
+  const pieces = useWorkspace((s) => s.pieceSel.ids.length > 0);
+  const key = `${part} ${simple} ${simple && pieces}`;
+  useEffect(() => { document.querySelector('.sidebar-right')?.scrollTo(0, 0); }, [key]);
+  return simple ? <SimpleInspector /> : <FullInspector />;
+}
+
+/** All tools: every property of the selection. */
+function FullInspector() {
   const selection = useApp((s) => s.selection);
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
@@ -45,7 +67,7 @@ export function Inspector() {
           <button type="button" className="btn" onClick={() => A.setRole('solid')}>Solid</button>
           <button type="button" className="btn" onClick={() => A.setRole('hole')}>Hole</button>
         </div>
-        <ColorRow ids={selection} current={project.nodes[selection[0]!]?.color ?? '#4f8cff'} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
+        <ColorRow ids={selection} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
         {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} />}
         {selection.length === 2 && <MeasureSection count={2} />}
         <p className="hint">Use Align in the toolbar to line objects up. The last selected object is the reference for "align to reference".</p>
@@ -131,8 +153,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       </div>}
 
       {n.kind === 'stamp' && <ArtworkSelection />}
-      {result?.error && !result.issues?.length && <div className="alert alert-error">{result.error}</div>}
-      <Issues result={result} />
+      <Issues result={result} stamp={stampFor(n, project.nodes)} />
       {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} />}
       {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} />}
       {/* Region list and the design assistant: occasional tools, after the settings. */}
@@ -145,7 +166,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       <HistorySection n={n} locked={locked} />
 
       {n.kind === 'primitive' && (
-        <Section title="Dimensions">
+        <Section kind="size" title="Dimensions">
           {primitiveDefs[n.primitive].params.map((d) => (
             <NumberField
               key={d.key}
@@ -156,6 +177,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
               max={d.max}
               step={d.unit === 'count' ? 1 : 0.5}
               integer={d.integer}
+              slider={sliderEnds(d.min, d.max, n.params[d.key]!)}
               disabled={locked}
               testId={`param-${d.key}`}
               onCommit={(v) => tryCommit(() => commands.setParams(docStore, n.id, { [d.key]: v }))}
@@ -165,7 +187,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       )}
 
       {n.kind === 'profile' && (
-        <Section title="Outline">
+        <Section kind="size" title="Outline">
           {(() => {
             const fs = profileSize(n.regions, n.height);
             // Footprint fields scale both axes together so the artwork keeps its proportions.
@@ -188,6 +210,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
             min={0.01}
             max={1000}
             step={0.5}
+            slider={[0.5, 50]}
             disabled={locked}
             testId="profile-height"
             onCommit={(v) => tryCommit(() => commands.setProfileHeight(docStore, n.id, v))}
@@ -200,7 +223,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       )}
 
       {n.kind === 'group' && (
-        <Section title="Boolean">
+        <Section kind="shape" title="Boolean">
           <div className="segmented">
             <button type="button" className={n.op === 'union' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setGroupOp(docStore, n.id, 'union'))}>Union</button>
             <button type="button" className={n.op === 'intersect' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setGroupOp(docStore, n.id, 'intersect'))}>Intersect</button>
@@ -210,21 +233,21 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         </Section>
       )}
 
-      <Section title={`Position${n.parentId ? ' (in group)' : ''}`} id={part ? 'part-position' : 'Position'} defaultOpen={!part} hint={part ? `${fmt(t.position[0]!)}, ${fmt(t.position[1]!)}, ${fmt(t.position[2]!)} mm` : undefined}>
+      <Section kind="position" title={`Position${n.parentId ? ' (in group)' : ''}`} id={part ? 'part-position' : 'Position'} defaultOpen={!part} hint={part ? `${fmt(t.position[0]!)}, ${fmt(t.position[1]!)}, ${fmt(t.position[2]!)} mm` : undefined}>
         <div className="xyz axes">
           {[0, 1, 2].map((a) => (
             <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
           ))}
         </div>
       </Section>
-      <Section title="Rotation" id={part ? 'part-rotation' : 'Rotation'} defaultOpen={!part}>
+      <Section kind="turn" title="Rotation" id={part ? 'part-rotation' : 'Rotation'} defaultOpen={!part}>
         <div className="xyz axes">
           {[0, 1, 2].map((a) => (
-            <NumberField key={a} label={'XYZ'[a]!} value={t.rotation[a]!} unit="deg" disabled={locked} step={15} testId={`rot-${'xyz'[a]}`} onCommit={setRot(a)} />
+            <NumberField key={a} label={'XYZ'[a]!} value={t.rotation[a]!} unit="deg" disabled={locked} step={15} slider={[-180, 180]} testId={`rot-${'xyz'[a]}`} onCommit={setRot(a)} />
           ))}
         </div>
         <div className="mirror-flags">
-          Mirrored:
+          <span>Mirrored</span>
           {[0, 1, 2].map((a) => (
             <label key={a} className="check">
               <input
@@ -243,7 +266,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         </div>
       </Section>
 
-      <Section title="Measured (exact B-rep)" id={part ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!part}>
+      <Section kind="size" title="Measured (exact B-rep)" id={part ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!part}>
         {size ? (
           <>
             <p className="readout" data-testid="measured-size">{fmt(size[0])} × {fmt(size[1])} × {fmt(size[2])} mm</p>
@@ -255,21 +278,17 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       </Section>
 
       {n.parentId === null && <MeasureSection count={1} />}
-      <ColorRow ids={[n.id]} current={n.color} disabled={locked} fold={part} />
+      <ColorRow ids={[n.id]} disabled={locked} fold={part} />
       {n.parentId === null && <FilamentRow ids={[n.id]} disabled={locked} fold={part} />}
+      <NumberHint />
     </section>
   );
 }
 
-function ColorRow({ ids, current, disabled, fold = false }: { ids: NodeId[]; current: string; disabled?: boolean; fold?: boolean }) {
+function ColorRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?: boolean; fold?: boolean }) {
   return (
-    <Section title="Colour" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold}>
-      <div className="swatches">
-        {PALETTE.map((c) => (
-          <button key={c} type="button" className={`swatch-btn ${c === current ? 'on' : ''}`} style={{ background: c }} aria-label={`Colour ${c}`} disabled={disabled} onClick={act(() => commands.setColor(docStore, ids, c))} />
-        ))}
-        <input type="color" aria-label="Custom colour" value={current} disabled={disabled} onChange={(e) => act(() => commands.setColor(docStore, ids, e.target.value))()} />
-      </div>
+    <Section kind="colour" title="Colour" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold}>
+      <ColourRow ids={ids} disabled={disabled} />
     </Section>
   );
 }
@@ -281,7 +300,7 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
   const values = new Set(ids.map((id) => project.nodes[id]?.filamentId ?? ''));
   const value = values.size === 1 ? [...values][0]! : 'mixed';
   return (
-    <Section title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={!fold}>
+    <Section kind="colour" icon={Cylinder} title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={!fold}>
       {slots.length === 0 ? (
         <p className="hint">
           No filaments in this project yet.{' '}
@@ -314,7 +333,7 @@ function ProjectPanel() {
           ? 'Add a shape from the library, or drag one onto the build plate. Right-drag to orbit, middle-drag to pan, scroll to zoom.'
           : 'Select an object to edit its dimensions. Shift-click or drag a box to select several.'}
       </p>
-      <Section title="Snapping">
+      <Section kind="more" title="Snapping">
         <label className="check">
           <input type="checkbox" checked={settings.snapEnabled} onChange={(e) => commands.setSettings(docStore, { snapEnabled: e.target.checked })} />
           Snap to grid
@@ -322,7 +341,7 @@ function ProjectPanel() {
         <NumberField label="Grid step" value={settings.snapMm} min={0.001} max={100} onCommit={(v) => tryCommit(() => commands.setSettings(docStore, { snapMm: v }))} />
         <NumberField label="Rotation step" value={settings.rotationSnapDeg} unit="deg" min={0.1} max={180} onCommit={(v) => tryCommit(() => commands.setSettings(docStore, { rotationSnapDeg: v }))} />
       </Section>
-      <Section title="Workplane">
+      <Section kind="position" title="Workplane">
         <p className="readout">{settings.workplane ? 'Custom workplane active' : 'Build plate (Z = 0)'}</p>
         {settings.workplane && <button type="button" className="btn" onClick={A.resetWorkplane}>Reset to build plate</button>}
       </Section>

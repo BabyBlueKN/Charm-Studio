@@ -11,6 +11,8 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: { baseURL: 'http://127.0.0.1:4173', channel: process.env.PW_CHANNEL ?? 'chrome', viewport: { width: 1600, height: 900 }, acceptDownloads: true,
+    // These tests use the whole modeller; a first visit opens the simple Cookie Cutter tab.
+    storageState: { cookies: [], origins: [{ origin: 'http://127.0.0.1:4173', localStorage: [{ name: 'charm-studio:mode', value: 'full' }] }] },
     // A stuck click or fill fails with its call log instead of consuming the whole test timeout
     // (assistant.spec.ts:48 timed out twice in CI with no step named, 2026-12-14).
     actionTimeout: 30_000 },

@@ -1,15 +1,18 @@
 /**
  * The cookie-cutter flow bar (W-13): Start · Artwork · Cutter and handle · Check · Export. Each
  * step shows its state from the document and takes the user to the place where that step is done,
- * so making a set never needs a hunt through menus. See `state/flow.ts` for the rules.
+ * so making a set never needs a hunt through menus. See `state/flow.ts` for the rules. In simple
+ * mode it reads as progress in plain words: what is done, where you are and what comes next.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, ChevronRight, CircleAlert, Loader, Minus } from 'lucide-react';
+import { isTwistLock } from '@charm-studio/defaults';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { cookieFlow, type FlowIssue, type FlowState, type FlowStepId } from '../state/flow';
 import { showStamp } from '../state/artwork';
 import { closePages, openPage, usePage } from '../state/pages';
+import { useSimple } from '../state/uiMode';
 import { setPrefs, useWorkspace } from '../state/workspace';
 
 function Mark({ state, n }: { state: FlowState; n: number }) {
@@ -23,7 +26,27 @@ function Mark({ state, n }: { state: FlowState; n: number }) {
 
 const STATE_WORDS: Record<FlowState, string> = { todo: 'to do', done: 'done', warn: 'has warnings', error: 'has errors', off: 'left out', busy: 'building' };
 
+const PLAIN_LABELS: Record<FlowStepId, string> = { start: 'Choose a cookie', artwork: 'Picture', cutter: 'Cutter and handle', check: 'Check', export: 'Save for printing' };
+
+/** What the check found, in plain words. */
+export function problemWords(errors: number, warnings: number): string {
+  const things = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'}`;
+  return errors ? `${things(errors)} to fix` : warnings ? `${things(warnings)} to look at` : 'No problems found';
+}
+
+/** The small line under a step in simple mode. */
+function plainHint(id: FlowStepId, state: FlowState, errors: number, warnings: number, set: boolean, next: boolean): string {
+  if (state === 'busy') return 'Working…';
+  if (state === 'off') return 'Not in this set';
+  if (id === 'check' && set) return problemWords(errors, warnings);
+  if (state === 'error') return 'Needs a fix';
+  if (state === 'done' || state === 'warn') return 'Done';
+  if (!set) return id === 'start' ? 'Start here' : '';
+  return errors ? 'Fix first' : next ? 'Next step' : '';
+}
+
 export function FlowBar() {
+  const simple = useSimple();
   const project = useApp((s) => s.project);
   const selection = useApp((s) => s.selection);
   const results = useApp((s) => s.results);
@@ -34,6 +57,7 @@ export function FlowBar() {
   const editingText = useApp((s) => !!s.textEditor?.id || !!s.importTarget);
   const page: FlowStepId | null = !opened ? null : opened === 'export' || opened === 'printing' ? 'export' : editingText ? 'artwork' : 'start';
   const view = useWorkspace((s) => s.view);
+  const empty = project.rootIds.length === 0;
   const [checking, setChecking] = useState(false);
   const host = useRef<HTMLElement>(null);
   const flow = useMemo(() => cookieFlow(project, selection, results, current), [project, selection, results, current]);
@@ -58,6 +82,12 @@ export function FlowBar() {
   const { stamp, cutterId, handleIds } = flow;
   const onParts = selection.some((id) => id === cutterId || handleIds.includes(id));
   const at: FlowStepId | null = page ?? (checking ? 'check' : !stamp ? null : onParts ? 'cutter' : view !== '3d' || selection.includes(stamp.id) ? 'artwork' : null);
+
+  const errors = flow.issues.filter((i) => i.severity === 'error').length;
+  const warnings = flow.issues.length - errors;
+  // Simple mode always says where you are: with nothing made yet, that is the first step.
+  const here = at ?? (simple && !stamp && flow.steps[0]!.state === 'todo' ? 'start' : null);
+  const next: FlowStepId | null = !simple || !stamp || !current ? null : errors ? 'check' : 'export';
 
   const go = (id: FlowStepId) => {
     if (id !== 'check') setChecking(false);
@@ -100,35 +130,61 @@ export function FlowBar() {
   };
 
   return (
-    <nav className="flowbar" aria-label="Cookie cutter steps" data-testid="flowbar" ref={host}>
+    <nav className={`flowbar${simple ? ' simple' : ''}`} aria-label="Cookie cutter steps" data-testid="flowbar" ref={host}>
       <ol>
         {flow.steps.map((s, i) => {
-          const idle = (!stamp && s.id !== 'start' && s.id !== 'export') || (s.id === 'cutter' && !cutterId && !handleIds.length);
+          const idle = (!stamp && s.id !== 'start' && (simple ? empty : s.id !== 'export')) || (s.id === 'cutter' && !cutterId && !handleIds.length);
+          const on = here === s.id;
+          const hint = simple ? plainHint(s.id, s.state, errors, warnings, !!stamp, next === s.id) : s.hint;
           return (
-            <li key={s.id}>
-              {i > 0 && <ChevronRight size={14} className="flow-sep" aria-hidden="true" />}
+            <li key={s.id} className={s.state === 'done' ? 'done' : undefined}>
+              {i > 0 && !simple && <ChevronRight size={14} className="flow-sep" aria-hidden="true" />}
               <button
                 type="button"
-                className={`flow-step is-${s.state}${at === s.id ? ' on' : ''}`}
+                className={`flow-step is-${s.state}${on ? ' on' : ''}${next === s.id && !on ? ' next' : ''}`}
                 data-testid={`flow-${s.id}`}
                 data-state={s.state}
-                aria-current={at === s.id ? 'step' : undefined}
+                aria-current={on ? 'step' : undefined}
                 aria-expanded={s.id === 'check' ? checking : undefined}
                 disabled={idle}
-                title={s.hint || undefined}
+                title={simple ? undefined : s.hint || undefined}
                 onClick={() => go(s.id)}
               >
                 <span className="flow-mark"><Mark state={s.state} n={i + 1} /></span>
-                <span className="flow-label">{s.label}</span>
+                <span className="flow-label">{simple ? PLAIN_LABELS[s.id] : s.label}</span>
                 {/* The state is a colour and an icon on screen; in words for a screen reader. */}
-                <span className="flow-sr">, {STATE_WORDS[s.state]}{s.hint ? ', ' : ''}</span>
-                {s.hint && <span className="flow-hint">{s.hint}</span>}
+                <span className="flow-sr">{simple ? (hint ? ', ' : '') : `, ${STATE_WORDS[s.state]}${hint ? ', ' : ''}`}</span>
+                {hint && <span className="flow-hint">{hint}</span>}
               </button>
             </li>
           );
         })}
       </ol>
-      {checking && (
+      {checking && simple && (
+        <div className="flow-check" role="region" aria-label="Check results" data-testid="flow-check-list">
+          {!current ? (
+            <p className="hint">Still working on your cookie cutter…</p>
+          ) : flow.issues.length === 0 ? (
+            <p className="hint">No problems found. Print one set first and try it on dough before you print more.</p>
+          ) : (
+            <ul>
+              {flow.issues.map((i, k) => (
+                <li key={k} className={`flow-plain is-${i.severity}`}>
+                  {i.severity === 'error' ? <CircleAlert aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
+                  <div>
+                    <strong>{i.name}</strong>
+                    <span>{i.severity === 'error' ? 'This part cannot be made as it is. Change it, or undo your last step.' : 'You can print this, but look at it first.'}</span>
+                    <details><summary>Details</summary><p>{i.message}</p></details>
+                  </div>
+                  <button type="button" className="btn" onClick={() => show(i)}>Show me</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {stamp && handleIds.length > 0 && isTwistLock(stamp.settings.standard) && <p className="hint">Twist-lock handle: not yet tested in print.</p>}
+        </div>
+      )}
+      {checking && !simple && (
         <div className="flow-check" role="region" aria-label="Check results" data-testid="flow-check-list">
           {!current ? (
             <p className="hint">The geometry is still being built.</p>

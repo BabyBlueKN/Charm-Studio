@@ -3,12 +3,12 @@
  * analysis and intelligent thickening run in a worker; this dialog shows the before/after, marks
  * problem areas, and adds the result to the scene as an exact extruded outline.
  */
-import { useEffect, useRef, useState } from 'react';
-import { Cookie, ImageUp, X } from 'lucide-react';
-import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
-import { commands, stampSettingsForMount } from '@charm-studio/document';
-import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/contours';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Camera, Cookie, Eraser, ImageUp, PaintBucket, Undo2, X } from 'lucide-react';
+import { stampDefaults } from '@charm-studio/defaults';
+import type { FinishedSize } from '@charm-studio/kernel/browser';
+import { commands, defaultCutterSettings, stampSettingsForMount } from '@charm-studio/document';
+import type { AreaEdit, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
@@ -16,87 +16,17 @@ import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
 import { RedrawPhoto } from './RedrawPhoto';
-import { StudioTabs } from './StudioTabs';
+import { START_TITLE, StudioTabs } from './StudioTabs';
 import { useShownTheme } from './theme';
 import { SetParts } from './SetParts';
+import { useSimple } from '../state/uiMode';
+import { initialSettings, mountOf, processArtwork, technicalChanged, type ArtworkSettings, type Create, type Use } from './artworkImport';
+import { useCookieOutline } from './cookiePreview';
+import { plainError, plainNotes } from './plainIssues';
+import { CookieLegend, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions, cutterRing } from './StartParts';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
 
 type PreviewView = 'before' | 'after' | 'both';
-type Use = 'detail' | 'silhouette';
-/** What the artwork becomes: a cookie set (stamp + cutter + handle) or a plain extruded outline. */
-type Create = 'deboss' | 'emboss' | 'outline';
-
-interface Settings {
-  background: ContourOptions['background'];
-  autoThreshold: boolean;
-  threshold: number;
-  invert: boolean;
-  smoothing: number;
-  noiseAreaMm2: number;
-  keepAspect: boolean;
-  basis: 'stamp' | 'bore';
-  longestMm: number;
-  widthMm: number;
-  heightMm: number;
-  minFeatureWidthMm: number;
-  minGapMm: number;
-  autoThicken: boolean;
-  /** Leave out the parts that stay thinner than the minimum width (off by default: it removes artwork). */
-  removeThin: boolean;
-  extraOutlineMm: number;
-  extrudeMm: number;
-  use: Use;
-  create: Create;
-  withCutter: boolean;
-  withHandle: boolean;
-  /** With a handle: the V7 twist lock (true) or the R23.3-P1 pin handle. */
-  withLock: boolean;
-}
-
-function initialSettings(): Settings {
-  const d = contourDefaults;
-  return {
-    background: 'auto',
-    autoThreshold: d.threshold === null,
-    threshold: d.threshold ?? 128,
-    invert: false,
-    smoothing: d.smoothing,
-    noiseAreaMm2: d.noiseAreaMm2,
-    keepAspect: true,
-    basis: 'stamp',
-    longestMm: studioDefaults.stampFootprintMm,
-    widthMm: d.targetLongestMm,
-    heightMm: d.targetLongestMm,
-    minFeatureWidthMm: d.minFeatureWidthMm,
-    minGapMm: d.minGapMm,
-    autoThicken: true,
-    removeThin: false,
-    extraOutlineMm: 0,
-    extrudeMm: stampDefaults.debossing.detailHeightMm,
-    use: 'detail',
-    create: 'deboss',
-    withCutter: true,
-    withHandle: true,
-    withLock: true,
-  };
-}
-
-function toOptions(s: Settings): ContourOptions {
-  const d = contourDefaults;
-  return {
-    background: s.background,
-    backgroundTolerance: d.backgroundTolerance,
-    alphaThreshold: d.alphaThreshold,
-    threshold: s.autoThreshold ? null : s.threshold,
-    invert: s.invert,
-    smoothing: s.smoothing,
-    cornerAngleDeg: d.cornerAngleDeg,
-    simplifyMm: d.simplifyMm,
-    noiseAreaMm2: s.noiseAreaMm2,
-    size: s.keepAspect ? { mode: 'fit', longestMm: s.longestMm } : { mode: 'box', widthMm: s.widthMm, heightMm: s.heightMm },
-  };
-}
-
 function pathOf(rs: readonly Region[], tx: (x: number) => number, ty: (y: number) => number): Path2D {
   const p = new Path2D();
   for (const g of rs)
@@ -116,6 +46,11 @@ interface CanvasProps {
   tool: EditTool | null;
   onEdit: (e: AreaEdit) => void;
   onHint: (hint: string | null) => void;
+  /**
+   * Simple mode: draw the artwork as it looks pressed in a cookie. `outline` is the cookie's edge;
+   * until it is known, the artwork's shape grown by `growMm` stands in for it.
+   */
+  cookie?: { outline: Region[] | null; growMm: number; cutter: boolean } | null;
 }
 
 interface View {
@@ -126,7 +61,7 @@ interface View {
   vy: number;
 }
 
-function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: CanvasProps) {
+function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint, cookie = null }: CanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const view = useRef<View | null>(null);
   const [lasso, setLasso] = useState<Vec2[] | null>(null); // canvas pixels
@@ -134,6 +69,15 @@ function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: Canv
   const raster = art.pixelOrigin != null;
   const showImage = !!(tool && raster && image);
   const theme = useShownTheme();
+  // Redrawn when its box changes size (a note or a hint appears, the window is resized).
+  const [box, setBox] = useState('');
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const ro = new ResizeObserver(() => setBox(`${c.clientWidth}x${c.clientHeight}`));
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, []);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
@@ -151,6 +95,15 @@ function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: Canv
     const shown = use === 'detail' ? result.detail : art.silhouette;
     // While editing, the whole picture is in view (something the detection missed can be outside the outline).
     let minX = -art.widthMm / 2, maxX = art.widthMm / 2, minY = -art.heightMm / 2, maxY = art.heightMm / 2;
+    const cookieShape = cookie ? (cookie.outline ?? art.silhouette) : [];
+    const grow = cookie && !cookie.outline ? cookie.growMm : 0;
+    const ring = cutterRing();
+    if (cookie) {
+      const b = boundsOfRegions(cookieShape), out = grow + (cookie.cutter ? ring.rim : 0);
+      if (b) {
+        minX = Math.min(minX, b.x0 - out); maxX = Math.max(maxX, b.x1 + out); minY = Math.min(minY, b.y0 - out); maxY = Math.max(maxY, b.y1 + out);
+      }
+    }
     if (showImage) {
       const p0 = pxToMm(art, [0, 0]), p1 = pxToMm(art, [image!.naturalWidth, image!.naturalHeight]);
       minX = Math.min(minX, p0[0]); maxX = Math.max(maxX, p1[0]); minY = Math.min(minY, p1[1]); maxY = Math.max(maxY, p0[1]);
@@ -163,6 +116,16 @@ function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: Canv
     view.current = { W, H, k, vx, vy };
     const tx = (x: number) => W / 2 + (x - vx) * k;
     const ty = (y: number) => H / 2 - (y - vy) * k;
+    if (cookie && cookieShape.length) {
+      const path = pathOf(cookieShape, tx, ty);
+      ctx.lineJoin = 'round';
+      const band = (mm: number, colour: string, alpha = 1) => { ctx.globalAlpha = alpha; ctx.strokeStyle = token(colour); ctx.lineWidth = 2 * mm * k; ctx.stroke(path); ctx.globalAlpha = 1; };
+      if (cookie.cutter) band(grow + ring.rim, '--cookie-wall', 0.2);
+      if (cookie.cutter) band(grow + ring.edge / 2, '--cookie-wall');
+      if (grow) band(grow, '--cookie-dough');
+      ctx.fillStyle = token('--cookie-dough');
+      ctx.fill(path, 'evenodd');
+    }
     if (showImage) {
       const p0 = pxToMm(art, [0, 0]);
       ctx.globalAlpha = 0.35;
@@ -170,15 +133,15 @@ function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: Canv
       ctx.globalAlpha = 1;
     }
     ctx.globalAlpha = showImage ? 0.8 : 1;
-    ctx.fillStyle = token('--ink');
+    ctx.fillStyle = cookie ? css.color : token('--ink');
     ctx.fill(pathOf(shown, tx, ty), 'evenodd');
     ctx.globalAlpha = 1;
     if (use === 'detail') {
-      if (result.added.length) {
+      if (result.added.length && !cookie) {
         ctx.fillStyle = token('--ink-added');
         ctx.fill(pathOf(result.added, tx, ty), 'evenodd');
       }
-      if (result.narrowGaps.length) {
+      if (result.narrowGaps.length && !cookie) {
         ctx.fillStyle = token('--ink-gap');
         ctx.fill(pathOf(result.narrowGaps, tx, ty), 'evenodd');
       }
@@ -215,7 +178,7 @@ function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: Canv
       }
       ctx.setLineDash([]);
     }
-  }, [result, use, image, edits, showImage, art, raster, theme]);
+  }, [result, use, image, edits, showImage, art, raster, theme, box, cookie]);
 
   const at = (e: React.PointerEvent): Vec2 => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -249,7 +212,7 @@ function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint }: Canv
     <div className="import-stage">
       <canvas
         ref={ref}
-        className={`import-canvas${editing ? ' editing' : ''}`}
+        className={`import-canvas${editing ? ' editing' : ''}${cookie ? ' as-cookie' : ''}`}
         data-testid="import-after"
         aria-label={editing ? (tool === 'remove' ? 'Traced outline: drag around an area or click a piece to remove it' : 'Traced outline: drag around an area or click a hole to add it') : 'Traced outline'}
         onPointerDown={(e) => {
@@ -289,6 +252,7 @@ function ImportArtworkBody() {
   // position, cutter and handle. Otherwise the page adds a new set or outline. The page was opened
   // to replace whenever a target id is set: if that stamp is gone the page must not fall back to
   // adding a new set.
+  const simple = useSimple();
   const replacing = useApp((st) => st.importTarget !== null);
   const target = useApp((st) => {
     const n = st.importTarget ? st.project.nodes[st.importTarget] : undefined;
@@ -304,7 +268,7 @@ function ImportArtworkBody() {
   const [source, setSource] = useState<{ client: ContourClient; loaded: LoadedFile } | null>(null);
   const loaded = source?.loaded;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [s, setS] = useState<Settings>(() => (target ? { ...initialSettings(), create: target.settings.mode } : initialSettings()));
+  const [s, setS] = useState<ArtworkSettings>(() => (target ? { ...initialSettings(), create: target.settings.mode } : initialSettings()));
   const targetSettings = target?.settings;
   const cutterSettings = targetCutter?.settings;
   // A replacement starts at the size the stamp has now (measured as it is built: its per-piece
@@ -340,9 +304,10 @@ function ImportArtworkBody() {
   const [tool, setTool] = useState<EditTool | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const close = () => useApp.setState({ importOpen: false, importTarget: null, importPreset: null });
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
+  const set = <K extends keyof ArtworkSettings>(k: K, v: ArtworkSettings[K]) => setS((o) => ({ ...o, [k]: v }));
 
   useEffect(() => () => {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -406,42 +371,20 @@ function ImportArtworkBody() {
     setBusy(true);
     let latest: ProcessResult | null = null;
     const timer = setTimeout(() => {
-      const trace = (longestMm: number, traceOnly = false) => source.client.process({ ...toOptions({ ...s, longestMm }), edits }, {
-        minFeatureWidthMm: s.minFeatureWidthMm,
-        minGapMm: s.minGapMm,
-        autoThicken: s.autoThicken,
-        removeThin: s.removeThin,
-        extraOutlineMm: s.extraOutlineMm,
-        stepMm: contourDefaults.thickenStepMm,
-        traceOnly,
-      });
-      const process = async () => {
-        // Thickening a detailed picture takes seconds (twice when the size is solved): show the
-        // plain trace first, marked as updating, so the outline appears within about a second.
-        if (s.autoThicken || s.extraOutlineMm > 0) {
-          const quick = await trace(s.longestMm, true);
-          if (!active) return null;
-          if (quick) {
-            setResult(quick);
-            setSize(null);
-          }
-        }
-        if (s.create === 'outline') return { result: await trace(s.longestMm), size: null };
-        // A replaced stamp is measured with its own settings, so the size shown is the size it will have.
-        const settings = targetSettings ?? stampSettingsForMount(s.create, !s.withHandle ? 'none' : s.withLock ? 'lock' : 'pin');
-        const trial = async (mm: number) => {
-          const r = await trace(mm);
-          if (!active || !r) return null;
-          latest = r;
-          const silhouette = r.artwork.silhouette;
-          const detail = s.use === 'detail' ? r.detail : silhouette;
-          if (!detail.length) throw new Error(r.issues[0]?.message ?? 'No artwork found. Check the image settings.');
-          const size = await kernel.measureSet({ detail, silhouette }, settings, cutterSettings);
-          return active ? { result: r, size } : null;
-        };
-        return s.keepAspect ? solveSize(basis, s.longestMm, trial) : trial(s.longestMm);
-      };
-      void process()
+      void processArtwork({
+        client: source.client,
+        settings: s,
+        edits,
+        stampSettings: targetSettings,
+        cutterSettings,
+        basis,
+        live: () => active,
+        onQuick: (r) => {
+          setResult(r);
+          setSize(null);
+        },
+        onTrial: (r) => { latest = r; },
+      })
         .then((r) => {
           if (!active || !r) return;
           setSize(r.size);
@@ -538,6 +481,17 @@ function ImportArtworkBody() {
     }
   };
 
+  // Simple mode shows the cookie itself, cut and pressed, with what the checks found in plain words.
+  const newStamp = useMemo(() => stampSettingsForMount(s.create === 'emboss' ? 'emboss' : 'deboss', mountOf(s.withHandle, s.withLock)), [s.create, s.withHandle, s.withLock]);
+  const stampSettings = targetSettings ?? newStamp;
+  const finished = simple && s.create !== 'outline' && !busy ? result : null;
+  const cookieArt = useMemo(() => (finished ? { detail: s.use === 'detail' ? finished.detail : finished.artwork.silhouette, silhouette: finished.artwork.silhouette } : null), [finished, s.use]);
+  const outline = useCookieOutline(cookieArt, stampSettings);
+  const hasCutter = replacing ? !!cutterSettings : s.withCutter;
+  const cookie = useMemo(() => (simple && s.create !== 'outline' ? { outline, growMm: stampSettings.backingClearanceMm + defaultCutterSettings().clearanceMm, cutter: hasCutter } : null), [simple, s.create, outline, stampSettings, hasCutter]);
+  const stillThin = s.use === 'detail' && !!result?.thin.length;
+  const notes = simple && result && !busy ? plainNotes(issues, { of: 'picture', thickened: s.use === 'detail' && result.added.length > 0, stillThin, canRemoveThin: result.alternatives.some((a) => a.code === 'remove-thin') }) : [];
+
   // Auto-add (openImport with autoAdd): once, when the preview for that file is ready and nothing
   // blocks it, exactly as a click on Add would. Errors keep the page open, as with a click.
   const [autoDone, setAutoDone] = useState<File | null>(null);
@@ -550,10 +504,120 @@ function ImportArtworkBody() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto, result, busy, blocking, regions.length]);
 
+  const preview = (
+    <>
+      <div className="segmented" role="radiogroup" aria-label="Preview">
+        {(['before', 'both', 'after'] as PreviewView[]).map((v) => (
+          <button key={v} type="button" role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
+            {simple ? (v === 'before' ? 'Your picture' : v === 'after' ? 'Your cookie' : 'Both') : v === 'before' ? 'Before' : v === 'after' ? 'After' : 'Side by side'}
+          </button>
+        ))}
+      </div>
+      <div className={`import-panes view-${view}`}>
+        {view !== 'after' && previewUrl && (
+          <div className="import-pane checker">
+            <img src={previewUrl} alt="Original artwork" />
+          </div>
+        )}
+        {view !== 'before' && (
+          <div className="import-pane">
+            {result ? (
+              <OutlineCanvas result={result} use={s.use} image={image} edits={edits} tool={isPng ? tool : null} onEdit={(e) => setEdits((o) => [...o, e])} onHint={setHint} cookie={cookie} />
+            ) : (
+              <p className="hint">{busy || (!error && !result) ? 'Reading your picture…' : ''}</p>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+  const replaceNote = replacing && !target ? (
+    <fieldset className="section" data-testid="import-replace-gone">
+      <legend>Replace</legend>
+      <p className="hint warn">The stamp this picture was for is no longer in the project. Close this page and start again.</p>
+    </fieldset>
+  ) : target ? (
+    <fieldset className="section" data-testid="import-replacing">
+      <legend>Replace</legend>
+      {target.locked && <p className="hint warn">This stamp is locked. Unlock it to replace its picture.</p>}
+      {seed === 'failed' && <p className="hint warn" data-testid="import-seed-failed">The stamp's current size could not be measured. Check the size below before replacing.</p>}
+      <p className="hint">
+        The picture becomes the artwork of <b>{target.name}</b>. The stamp keeps its place, its heights and every setting; its cutter follows the new outline. Pieces edited on the old artwork are replaced with it. One undo brings the old artwork back.
+      </p>
+    </fieldset>
+  ) : null;
+  const simpleBody = () => (
+    <div className="import-body">
+      <div className="import-preview">
+        {preview}
+        {s.create !== 'outline' && <CookieLegend cutter={hasCutter} />}
+        <HiddenSettings show={technicalChanged(replacing ? { ...s, create: 'deboss' } : s)} />
+        <div className="size-row">
+          <SizePicker label="Cookie size" note={basis === 'bore' ? 'inside the cutter' : 'longest side'} value={s.longestMm} min={1} max={2000} disabled={!s.keepAspect || seed === 'pending'} onChange={(v) => set('longestMm', v)} testId="import-longest" />
+        </div>
+      </div>
+      <div className="import-controls">
+        <div className="your-picture">
+          <div className="choice-text">
+            <strong title={file!.name}>{file!.name}</strong>
+            <span className="hint" role="status" data-testid="import-summary">
+              {busy || !source ? 'Getting your cookie ready… updating' : error ? 'This one needs a change' : size ? `Ready. Your cookie will be ${fmt(Math.round(size.stamp * 10) / 10)} mm long.` : 'Ready'}
+            </span>
+          </div>
+          <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Change…</button>
+        </div>
+        {replaceNote}
+        {error && (
+          <div className="alert alert-error" role="alert">
+            {plainError(error)}
+            {plainError(error) !== error && <details className="note-details"><summary>Details</summary>{error}</details>}
+          </div>
+        )}
+        <PlainNotes testId="import-notes" notes={error ? notes.filter((n) => n.tone !== 'stop') : notes} details={busy ? [] : [...issues.map((i) => i.message), ...(s.use === 'detail' ? (result?.alternatives ?? []).map((a) => a.message) : [])]}
+          action={() => <button type="button" className="btn" onClick={() => set('removeThin', true)} data-testid="import-alt-remove-thin">Leave them out</button>} />
+        {s.removeThin && !busy && <p className="hint">Parts too thin to print are left out. <button type="button" className="link-btn" onClick={() => set('removeThin', false)} data-testid="import-keep-thin">Put them back</button></p>}
+        {isPng && result && (
+          <div className="touch-up" data-testid="import-edit">
+            <h3 className="start-step">Touch it up</h3>
+            <p className="hint" role="status" data-testid="import-edit-hint">
+              {hint ?? (tool === 'remove' ? 'On your cookie, click a piece to rub it out, or draw around an area.' : tool === 'add' ? 'On your cookie, click inside a hole to fill it, or draw around an area.' : 'Something extra, or something missing? Pick a tool, then click on your cookie.')}
+            </p>
+            <div className="touch-tools" role="group" aria-label="Touch it up">
+              {(['remove', 'add'] as EditTool[]).map((t) => (
+                <button key={t} type="button" className="btn" aria-pressed={tool === t} data-testid={`import-tool-${t}`}
+                  onClick={() => {
+                    setTool(tool === t ? null : t);
+                    if (view === 'before') setView('both');
+                    setHint(null);
+                  }}>
+                  {t === 'remove' ? <><Eraser aria-hidden /> Rub out</> : <><PaintBucket aria-hidden /> Fill in</>}
+                </button>
+              ))}
+              {edits.length > 0 && <button type="button" className="btn" onClick={undoEdit} data-testid="import-edit-undo" title="Undo the last change (Ctrl+Z)"><Undo2 aria-hidden /> Undo</button>}
+              {edits.length > 1 && <button type="button" className="btn" onClick={() => { setEdits([]); setHint(null); }} data-testid="import-edit-clear">Start over</button>}
+            </div>
+          </div>
+        )}
+        {!replacing && s.create !== 'outline' && (
+          <MoreOptions what="Background, line detail and the smallest printable line">
+            <label className="stack-field">
+              <span>How the stamp works</span>
+              <select value={s.create} onChange={(e) => set('create', e.target.value as Create)} data-testid="import-create">
+                <option value="deboss">Presses the picture into the dough</option>
+                <option value="emboss">Makes the picture stand out</option>
+              </select>
+            </label>
+            <SetParts prefix="import" value={{ cutter: s.withCutter, handle: s.withHandle, lock: s.withLock }} onChange={(v) => { set('withCutter', v.cutter); set('withHandle', v.handle); set('withLock', v.lock); }} />
+          </MoreOptions>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1}
-        className="modal modal-wide"
+        className={`modal modal-wide${simple ? ' simple' : ''}`}
         role="dialog"
         aria-modal="false"
         aria-labelledby="import-title"
@@ -570,83 +634,71 @@ function ImportArtworkBody() {
             undoEdit();
           }
         }}
-        onDragOver={(e) => e.preventDefault()}
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
         onDrop={(e) => {
           e.preventDefault();
+          setDragging(false);
           const f = e.dataTransfer.files[0];
           if (f) choose(f);
         }}
       >
         <div className="modal-head">
-          <h2 id="import-title">{replacing ? <ImageUp size={18} /> : <Cookie size={18} />} {replacing && !target ? 'Replace artwork' : target ? `Replace artwork · ${target.name}` : 'Cookie Cutter Studio'}</h2>
+          <h2 id="import-title">{replacing ? <ImageUp size={18} /> : <Cookie size={18} />} {replacing && !target ? 'Replace artwork' : target ? `Replace artwork · ${target.name}` : simple ? START_TITLE : 'Cookie Cutter Studio'}</h2>
           {!replacing && <StudioTabs active="picture" />}
-          <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
+          <button type="button" className="icon-btn" aria-label="Close" title="Close" onClick={close}><X size={18} /></button>
         </div>
 
-        <div className={`import-file${!file && !replacing ? ' start-choice' : ''}`}>
-          {!file && !replacing && (
-            <div className="choice-text">
-              <strong>A drawing, logo or line art</strong>
-              <span className="hint">PNG, JPEG or SVG with clear outlines. Drop the file anywhere on this page.</span>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".png,.jpg,.jpeg,.svg,image/jpeg,image/png,image/svg+xml"
+          hidden
+          data-testid="import-file"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) choose(f);
+            e.target.value = '';
+          }}
+        />
+        {!file && (
+          <div className="picture-start">
+            <div className={`drop-area${dragging ? ' over' : ''}`} data-testid="import-drop">
+              <ImageUp className="drop-icon" aria-hidden />
+              <strong>{replacing ? 'Drop the new picture here' : 'Drop a picture here'}</strong>
+              <span className="hint">A drawing, a logo or a colouring page. Dark lines on a plain background work best.</span>
+              <button type="button" className="btn btn-primary btn-big" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose a picture…</button>
+              <small>PNG, JPEG or SVG. It stays on this computer.</small>
             </div>
-          )}
-          <button type="button" className={`btn${!file && !replacing ? ' btn-primary' : ''}`} onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose PNG, JPEG or SVG…</button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".png,.jpg,.jpeg,.svg,image/jpeg,image/png,image/svg+xml"
-            hidden
-            data-testid="import-file"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) choose(f);
-              e.target.value = '';
-            }}
-          />
-          {(file || replacing) && <span className="hint">{file ? `${file.name}${loaded?.pixelWidth ? ` · ${loaded.pixelWidth} × ${loaded.pixelHeight} px` : ''}` : 'or drop a file here'}</span>}
-        </div>
-
-        {!file && !replacing && (
-          <details className="redraw-disclosure start-choice" data-testid="redraw-disclosure">
-            <summary>
-              <span className="choice-text">
-                <strong>A photo of a cookie</strong>
-                <span className="hint">ChatGPT redraws it as clean line art, checks it against the photo, then it is built like a drawing.</span>
-              </span>
-              <span className="btn">Redraw a photo with ChatGPT…</span>
-            </summary>
-            <RedrawPhoto />
-          </details>
+            {!replacing && (
+              <details className="redraw-disclosure photo-card" data-testid="redraw-disclosure">
+                <summary>
+                  <Camera className="photo-icon" aria-hidden />
+                  <span className="choice-text">
+                    <strong>Only have a photo of a cookie?</strong>
+                    <span className="hint">ChatGPT can redraw it as a clean line drawing for you. It takes a few minutes.</span>
+                  </span>
+                  <span className="btn">Use a photo…</span>
+                </summary>
+                <RedrawPhoto />
+              </details>
+            )}
+          </div>
+        )}
+        {file && !simple && (
+          <div className="import-file">
+            <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose PNG, JPEG or SVG…</button>
+            <span className="hint">{`${file.name}${loaded?.pixelWidth ? ` · ${loaded.pixelWidth} × ${loaded.pixelHeight} px` : ''}`}</span>
+          </div>
         )}
 
-        {error && <div className="alert alert-error" role="alert">{error}</div>}
+        {error && !(simple && file) && <div className="alert alert-error" role="alert">{error}</div>}
 
-        {file && (
+        {file && simple && simpleBody()}
+        {file && !simple && (
           <div className="import-body">
             <div className="import-preview">
-              <div className="segmented" role="radiogroup" aria-label="Preview">
-                {(['before', 'both', 'after'] as PreviewView[]).map((v) => (
-                  <button key={v} type="button" role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>
-                    {v === 'before' ? 'Before' : v === 'after' ? 'After' : 'Side by side'}
-                  </button>
-                ))}
-              </div>
-              <div className={`import-panes view-${view}`}>
-                {view !== 'after' && previewUrl && (
-                  <div className="import-pane checker">
-                    <img src={previewUrl} alt="Original artwork" />
-                  </div>
-                )}
-                {view !== 'before' && (
-                  <div className="import-pane">
-                    {result ? (
-                      <OutlineCanvas result={result} use={s.use} image={image} edits={edits} tool={isPng ? tool : null} onEdit={(e) => setEdits((o) => [...o, e])} onHint={setHint} />
-                    ) : (
-                      <p className="hint">{busy ? 'Processing…' : ''}</p>
-                    )}
-                  </div>
-                )}
-              </div>
+              {preview}
               {isPng && result && view !== 'before' && (
                 <div className="import-edit" data-testid="import-edit">
                   <div className="import-edit-bar" role="group" aria-label="Edit areas">
@@ -726,21 +778,7 @@ function ImportArtworkBody() {
             </div>
 
             <div className="import-controls">
-              {replacing && !target ? (
-                <fieldset className="section" data-testid="import-replace-gone">
-                  <legend>Replace</legend>
-                  <p className="hint warn">The stamp this picture was for is no longer in the project. Close this page and start again.</p>
-                </fieldset>
-              ) : target ? (
-                <fieldset className="section" data-testid="import-replacing">
-                  <legend>Replace</legend>
-                  {target.locked && <p className="hint warn">This stamp is locked. Unlock it to replace its picture.</p>}
-                  {seed === 'failed' && <p className="hint warn" data-testid="import-seed-failed">The stamp's current size could not be measured. Check the size below before replacing.</p>}
-                  <p className="hint">
-                    The picture becomes the artwork of <b>{target.name}</b>. The stamp keeps its place, its heights and every setting; its cutter follows the new outline. Pieces edited on the old artwork are replaced with it. One undo brings the old artwork back.
-                  </p>
-                </fieldset>
-              ) : (
+              {replacing ? replaceNote : (
               <fieldset className="section">
                 <legend>Create</legend>
                 <label className="field">
@@ -778,7 +816,7 @@ function ImportArtworkBody() {
                     {s.create !== 'outline' && !(replacing && !cutterSettings) && (
                       <label className="field">
                         <span className="field-label">Longest side</span>
-                        <select data-testid="import-basis" value={s.basis} onChange={(e) => set('basis', e.target.value as Settings['basis'])}>
+                        <select data-testid="import-basis" value={s.basis} onChange={(e) => set('basis', e.target.value as ArtworkSettings['basis'])}>
                           <option value="stamp">Stamp footprint</option>
                           <option value="bore">Cutter inside (before baking)</option>
                         </select>
@@ -798,7 +836,7 @@ function ImportArtworkBody() {
                   <legend>Image</legend>
                   <label className="field">
                     <span className="field-label">Background</span>
-                    <select value={s.background} onChange={(e) => set('background', e.target.value as Settings['background'])} data-testid="import-background">
+                    <select value={s.background} onChange={(e) => set('background', e.target.value as ArtworkSettings['background'])} data-testid="import-background">
                       <option value="auto">Automatic</option>
                       <option value="alpha">Transparent pixels</option>
                       <option value="colour">Border colour</option>
@@ -855,12 +893,15 @@ function ImportArtworkBody() {
           </div>
         )}
 
-        <div className="modal-actions">
+        {(!simple || file) && <div className="modal-actions">
+          {simple && file && !replacing && s.create !== 'outline' && <YouGet cutter={s.withCutter} handle={s.withHandle} lock={s.withLock} />}
           <button type="button" className="btn" onClick={close}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={!result || busy || blocking || regions.length === 0} onClick={() => void add()} data-testid="import-add">
-            {replacing ? 'Replace artwork' : s.create === 'outline' ? 'Add to scene' : 'Add cookie set'}
+              {simple
+                ? replacing ? 'Use this picture' : s.create === 'outline' ? 'Make the flat shape' : busy && !error ? 'Getting it ready…' : s.withCutter ? 'Make my cookie cutter' : 'Make my stamp'
+                : replacing ? 'Replace artwork' : s.create === 'outline' ? 'Add to scene' : 'Add cookie set'}
           </button>
-        </div>
+        </div>}
       </div>
     </div>
   );

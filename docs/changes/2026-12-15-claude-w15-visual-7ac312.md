@@ -22,5 +22,5 @@
 
 - New `ui/visual.test.ts`: colours appear only as tokens, no undefined token is used, and every colour token has a dark value (except the cookie and brand colours).
 - New `e2e/visual.spec.ts`, dark theme at 1024 × 768: pages fit, controls are 26 px high, the text box shows its lines, the import outline is legible and repaints on a theme change, and the shape, text, picture, printing and sketch screens pass the axe WCAG A and AA checks.
-- Full run on the branch merged with main at `12f799f`: typecheck, lint and build clean; Vitest 639 passed, 5 skipped; Chrome 86 passed, 14 skipped (11.3 min).
+- Full run on the branch merged with main at `82a5c21`: typecheck, lint and build clean; Vitest 645 passed, 5 skipped; Chrome 87 passed, 14 skipped (13.7 min). The picture page is tested with the owner's goat.
 - Checked by eye at 1280 × 800 and 1024 × 768 in both themes. Browsers other than Chrome were not checked.

@@ -1,6 +1,6 @@
 # Visual system
 
-How Charm Studio looks, and the rules that keep every screen the same (roadmap W-15, with the restyle half of W-11). The aim is one compact CAD app: the model comes first, controls are small and aligned, and nothing is a card inside a card.
+How Charm Studio looks, and the rules that keep every screen the same (roadmap W-15, with the restyle half of W-11). What the app shows and how it speaks is in [FRIENDLY_UI](FRIENDLY_UI.md), which wins where the two disagree. The aim is one app: the model comes first, controls are small and aligned, and nothing is a card inside a card.
 
 ## Where it lives
 
@@ -18,18 +18,19 @@ They load in the order `styles.css`, `workspace.css`, `visual.css`. `ui/visual.t
 
 | Token | Size | Used for |
 |---|---|---|
-| `--fs-xs` | 11 px | Status bar, units, shape names, shortcut keys |
-| `--fs-sm` | 12 px | Labels, controls, hints, tables, section headings |
-| `--fs-md` | 13 px | Body text, panel titles, part sizes |
-| `--fs-lg` | 15 px | Page and dialog titles |
+| `--fs-xs` | 12 px | Status bar, units, shape names, shortcut keys |
+| `--fs-sm` | 13 px | Labels, controls, hints, tables, section headings |
+| `--fs-md` | 14 px | Body text, panel titles, part sizes |
+| `--fs-lg` | 18 px | Page and dialog titles |
+| `--fs-xl` | 26 px | Welcome and page headlines |
 
 The text box and font samples on the text page are larger on purpose: they show the lettering.
 
 **Spacing.** `--sp-1` to `--sp-5`: 4, 8, 12, 16, 24 px. Gaps inside a control group are 4 to 8, panel padding is 12, page padding is 16, and columns are 24 apart.
 
-**Shape and depth.** Radius 4 px (`--radius-sm`) for controls and 6 px (`--radius`) for panels, previews and dialogs. There are three levels of depth: flat with a 1 px `--border` (everything docked), `--shadow-float` (chips and panels over the 3D view) and `--shadow-pop` (menus, dialogs, messages). There are no gradients except the brand mark.
+**Shape and depth.** Radius 8 px (`--radius-sm`) for controls and 12 px (`--radius`) for panels, previews and dialogs. There are three levels of depth: flat with a 1 px `--border` (everything docked), `--shadow-float` (chips and panels over the 3D view) and `--shadow-pop` (menus, dialogs, messages). There are no gradients except the brand mark.
 
-**Controls.** One height, `--ctl-h` 26 px, for buttons, dropdowns, text boxes and number fields. Small buttons in lists are `--ctl-h-sm` 22 px.
+**Controls.** One height, `--ctl-h` 32 px, for buttons, dropdowns, text boxes and number fields. Small buttons in lists are `--ctl-h-sm` 26 px. The main action of a page may use `--ctl-h-lg` 44 px.
 
 **Icons.** lucide only, stroke `--icon-stroke` 1.75. `--icon-sm` 14 px inside a button or row, `--icon-md` 16 px in tabs and menus, `--icon-lg` 18 px in the top bar, tool rail and page titles. The stylesheet sets the size from where the icon sits. Primitive shapes keep their own drawn icons (`ui/icons.tsx`).
 

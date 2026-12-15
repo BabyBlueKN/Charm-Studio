@@ -1,0 +1,148 @@
+/* Start pages: shape, picture, photo and text (W-16). Tokens only; loaded after visual.css. */
+
+/* ---------------------------------------------------------------- both modes */
+.stack-field { display: grid; gap: 4px; margin: var(--sp-2) 0 var(--sp-3); }
+.stack-field > span { font-size: var(--fs-sm); font-weight: 600; }
+.btn-big { min-height: var(--ctl-h-lg); padding: 0 var(--sp-5); border-radius: var(--radius); font-size: var(--fs-md); font-weight: 600; }
+.gallery-title { margin: var(--sp-3) 0 6px; color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; }
+.lt-dough { fill: var(--cookie-dough); stroke: var(--cookie-line); stroke-width: 0.35; stroke-linejoin: round; }
+.shape-item svg .lt-lines, .shape-item.on svg .lt-lines { fill: color-mix(in srgb, var(--cookie-line) 45%, black); }
+
+/* The rounded frame must not cut the drawing surface: a corner it clips takes no pointer, so an area
+   could not be started there. The canvas is transparent, so nothing shows outside the frame. */
+.import-pane:has(> .import-stage) { overflow: visible; }
+
+/* A cookie: dough, what the stamp presses in, and the cutter around it. Same in both themes. */
+.cookie-stage { display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-height: 200px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--canvas); }
+.cookie-picture { width: 100%; height: 100%; padding: var(--sp-3); }
+.cookie-picture path { stroke-linejoin: round; }
+.cp-rim { fill: none; stroke: var(--cookie-wall); stroke-opacity: 0.2; }
+.cp-dough { fill: var(--cookie-dough); fill-rule: evenodd; }
+.cp-edge { fill: none; stroke: var(--cookie-wall); }
+.cp-art { fill: color-mix(in srgb, var(--cookie-line) 60%, black); fill-rule: evenodd; }
+.import-canvas.as-cookie { color: color-mix(in srgb, var(--cookie-line) 60%, black); }
+.picture-wait { color: var(--text-2); font-size: var(--fs-md); }
+
+/* Picture page before a file is chosen: one place to drop it, and the way in for photos. */
+.picture-start { display: grid; gap: var(--sp-4); align-content: start; width: min(760px, 100%); margin: 0 auto; padding: var(--sp-5) 0; }
+.drop-area { display: grid; justify-items: center; gap: var(--sp-2); padding: 36px var(--sp-5) 28px; border: 2px dashed var(--border-strong); border-radius: var(--radius); background: var(--panel-2); text-align: center; transition: border-color 0.15s, background 0.15s; }
+.drop-area.over { border-color: var(--accent); background: var(--accent-2); }
+.drop-area > strong { font-size: var(--fs-lg); font-weight: 600; }
+.drop-area > small { color: var(--text-2); font-size: var(--fs-xs); }
+.drop-area .btn-big { margin: var(--sp-2) 0 var(--sp-1); }
+.drop-icon { width: 44px; height: 44px; stroke-width: 1.4; color: var(--accent); }
+.photo-card { border: 1px solid var(--border); border-radius: var(--radius); }
+.photo-card > summary { display: flex; align-items: center; gap: var(--sp-4); padding: var(--sp-4); list-style: none; cursor: pointer; }
+.photo-card > summary::-webkit-details-marker { display: none; }
+.photo-card[open] > summary .btn { display: none; }
+.photo-card[open] > summary { padding-bottom: var(--sp-2); }
+.photo-card > .redraw { padding: 0 var(--sp-4) var(--sp-4); }
+/* With the photo steps open, the drop area steps back to one line. */
+.picture-start:has(.photo-card[open]) .drop-area { grid-template-columns: 1fr auto; justify-items: start; align-items: center; padding: var(--sp-3) var(--sp-4); text-align: left; }
+.picture-start:has(.photo-card[open]) .drop-area > :is(.drop-icon, .hint, small) { display: none; }
+.picture-start:has(.photo-card[open]) .drop-area > strong { font-size: var(--fs-md); }
+.picture-start:has(.photo-card[open]) .drop-area .btn-big { min-height: var(--ctl-h); margin: 0; padding: 0 10px; border-color: var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
+.redraw-actions > .btn-primary { min-height: var(--ctl-h-lg); padding: 0 var(--sp-5); border-radius: var(--radius); font-size: var(--fs-md); font-weight: 600; }
+.photo-icon { width: 26px; height: 26px; color: var(--accent); }
+.choice-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.choice-text > strong { overflow: hidden; font-size: var(--fs-md); font-weight: 600; text-overflow: ellipsis; }
+
+.set-parts small { display: block; color: var(--text-2); font-size: var(--fs-xs); line-height: 1.4; }
+
+/* ---------------------------------------------------------------- simple mode */
+.page > .modal.simple .modal-head { height: 56px; }
+.simple .modal-head h2 { font-size: var(--fs-lg); }
+.simple .studio-tabs { padding: 3px; }
+.simple .studio-tabs button { height: var(--ctl-h); padding: 0 var(--sp-4); border-radius: var(--radius-sm); font-size: var(--fs-md); }
+.simple .modal-actions { gap: var(--sp-3); min-height: 68px; }
+.simple .modal-actions .btn { min-height: var(--ctl-h-lg); padding: 0 var(--sp-4); border-radius: var(--radius); font-size: var(--fs-md); white-space: nowrap; }
+.simple .modal-actions .btn-primary { min-width: 210px; padding: 0 var(--sp-5); font-weight: 600; }
+.you-get { display: grid; gap: 1px; min-width: 0; margin: 0 auto 0 0; font-size: var(--fs-sm); line-height: 1.35; }
+.you-get small { color: var(--text-2); font-size: var(--fs-xs); }
+
+.simple .import-body, .simple .studio-body { grid-template-columns: minmax(0, 1fr) 392px; }
+.simple .import-preview, .simple .studio-preview { display: flex; flex-direction: column; gap: 10px; padding: var(--sp-4); }
+.simple .import-controls, .simple .studio-side { padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.start-step { margin: 0 0 var(--sp-2); font-size: var(--fs-md); font-weight: 600; }
+.simple .import-panes { flex: 1 1 0; min-height: 200px; margin: 0; }
+.simple .import-pane { height: auto; min-height: 0; }
+.simple .import-pane.checker { background: var(--checker-b); }
+.simple .import-pane img { max-width: 92%; max-height: 92%; }
+.simple .import-preview > .segmented { flex: none; align-self: center; width: min(420px, 100%); margin: 0; }
+.simple .import-preview > .segmented button { height: 28px; }
+
+.cookie-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px var(--sp-4); margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
+.cookie-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cookie-legend i { width: 12px; height: 12px; border-radius: 4px; }
+.key-cookie { background: var(--cookie-dough); box-shadow: inset 0 0 0 1px var(--cookie-line); }
+.key-press { background: color-mix(in srgb, var(--cookie-line) 60%, black); }
+.key-cutter { background: var(--cookie-wall); }
+.simple .hidden-settings { margin: 0; text-align: center; }
+
+/* Size: three friendly choices, and the exact number next to them. */
+.size-picker { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.size-label { display: grid; font-size: var(--fs-md); font-weight: 600; }
+.size-label small { color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; }
+.size-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.size-choices button { display: grid; justify-items: center; align-content: center; min-height: var(--ctl-h-lg); padding: 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); line-height: 1.3; cursor: pointer; transition: background 0.12s, border-color 0.12s; }
+.size-choices button b { font-weight: 600; }
+.size-choices button span { color: var(--text-2); font-size: var(--fs-xs); }
+.size-choices button:hover:not(:disabled):not(.on) { border-color: var(--text-3); background: var(--hover); }
+.size-choices button.on { border-color: var(--accent); background: var(--accent-2); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.size-choices button.on span { color: inherit; }
+.size-choices button:disabled { opacity: 0.5; cursor: default; }
+.size-picker .field { grid-template-columns: 96px; gap: 2px; margin: 0; }
+.size-picker .field-label { font-size: var(--fs-xs); }
+.size-picker .field-message { position: absolute; right: 0; bottom: calc(100% + 2px); padding: 2px 8px; border-radius: var(--radius-sm); background: var(--error-bg); white-space: nowrap; }
+
+/* Shapes: the gallery scrolls, "More options" stays in reach under it. */
+.simple .studio-side { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+.gallery { flex: 1 1 0; min-height: 0; margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4) var(--sp-3); overflow: auto; }
+.simple .studio-side > .more-options { flex: none; max-height: 70%; margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4); overflow: auto; }
+.gallery-search { position: sticky; top: 0; z-index: 1; display: block; margin-bottom: var(--sp-1); padding-bottom: 2px; background: var(--panel); }
+.gallery-search > .lucide { position: absolute; top: 10px; left: 10px; color: var(--text-3); pointer-events: none; }
+.gallery-search .text-input { height: 36px; padding-left: 34px; }
+.simple .shape-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.simple .shape-item { gap: 4px; padding: var(--sp-2) 4px; border-color: var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font-size: var(--fs-sm); transition: background 0.12s, border-color 0.12s; }
+.simple .shape-item svg { width: 72px; height: 72px; }
+.simple .shape-item.library-thumb svg { width: 84px; height: 84px; }
+.simple .shape-item:hover { border-color: var(--text-3); background: var(--hover); }
+.simple .shape-item.on { border-color: var(--accent); background: var(--accent-2); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.simple .shape-item svg > path:only-child { fill: var(--cookie-dough); stroke: var(--cookie-line); stroke-width: 0.8; stroke-linejoin: round; }
+
+/* Picture */
+.your-picture { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.your-picture strong { white-space: nowrap; }
+.plain-notes > ul { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.plain-note { display: flex; gap: 10px; padding: 10px var(--sp-3); border-radius: var(--radius-sm); font-size: var(--fs-sm); line-height: 1.45; }
+.plain-note > .lucide { margin-top: 1px; }
+.plain-note .btn { display: flex; margin-top: var(--sp-2); }
+.note-fixed { background: var(--panel-2); }
+.note-fixed > .lucide { color: var(--ok); }
+.note-look { background: var(--warn-bg); color: var(--warn-text); }
+.note-stop { background: var(--error-bg); color: var(--error-text); }
+.note-details { margin: var(--sp-2) 0; color: var(--text-2); font-size: var(--fs-xs); line-height: 1.45; }
+.note-details > summary { width: max-content; cursor: pointer; }
+.note-details ul { margin: 6px 0 0; padding-left: 18px; }
+.alert .note-details { color: inherit; }
+.touch-up { margin: var(--sp-3) 0; padding-top: var(--sp-3); border-top: 1px solid var(--border); }
+.touch-tools { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.simple .more-options > summary { height: 40px; }
+.more-body { padding-bottom: var(--sp-2); }
+
+/* Text */
+.simple .big-text { margin-top: 0; }
+.simple .big-text > span { font-size: var(--fs-md); }
+.simple .text-content { min-height: 76px; padding: var(--sp-2) var(--sp-3); font-size: 24px; line-height: 1.3; }
+.simple .font-list { display: grid; gap: var(--sp-2); max-height: 250px; border: none; border-radius: 0; }
+.simple .font-list li { min-height: 56px; padding: 6px var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); }
+.simple .font-list li.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.simple .font-sample { padding: 4px 0; font-size: 26px; line-height: 1.35; }
+.simple .font-picker { margin-bottom: var(--sp-3); }
+
+@media (max-width: 1180px) {
+  .simple .import-body, .simple .studio-body { grid-template-columns: minmax(0, 1fr) 340px; }
+  .size-picker { gap: var(--sp-2) var(--sp-3); padding: var(--sp-3); }
+  .size-picker .field { grid-template-columns: 84px; }
+}
+@media (max-width: 860px) { .simple .import-body, .simple .studio-body { grid-template-columns: minmax(0, 1fr); } }

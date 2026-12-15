@@ -3,10 +3,11 @@
  * stamp. Outlines come from the kernel worker (2D, cached per stamp edit); the viewport extrudes
  * them. Not a document node, so it is never saved, arranged or exported.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { placeParts, plateRect, type PartFootprint } from '@charm-studio/catalog';
 import { cookiePreviewDefaults, printingDefaults } from '@charm-studio/defaults';
-import type { NodeId, Project, StampNode } from '@charm-studio/document';
+import type { Region } from '@charm-studio/contours';
+import { defaultCutterSettings, type NodeId, type Project, type StampNode, type StampSettings } from '@charm-studio/document';
 import type { CookiePreviewRegions, NodeResult } from '@charm-studio/kernel/browser';
 import type { CookieView } from '@charm-studio/render';
 import { kernel, useApp, viewportRef } from '../state/app';
@@ -129,4 +130,23 @@ export function useCookiePreview(): void {
       stale = true;
     };
   }, [on, project, results]);
+}
+
+/**
+ * The outline of the cookie a new set will cut, for the start pages: the same 2D boundary the 3D
+ * preview uses, from artwork that is not in the project yet. Null until known, or when it cannot
+ * be built (the page reports why). `art` and `settings` are compared by identity.
+ */
+export function useCookieOutline(art: { detail: Region[]; silhouette: Region[] } | null, settings: StampSettings | null): Region[] | null {
+  const [found, setFound] = useState<{ art: object; settings: object; outline: Region[] } | null>(null);
+  useEffect(() => {
+    if (!art || !settings || !art.detail.length) return;
+    let live = true;
+    const artwork = { ...art, source: null, text: null };
+    void kernel.cookiePreview({ kind: 'stamp', artwork, settings } as StampNode, defaultCutterSettings().clearanceMm).then((r) => {
+      if (live) setFound({ art, settings, outline: r.outline });
+    }, () => undefined);
+    return () => { live = false; };
+  }, [art, settings]);
+  return found && found.art === art && found.settings === settings ? found.outline : null;
 }

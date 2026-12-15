@@ -1,0 +1,94 @@
+/**
+ * The view cube in the corner of the 3D view: it turns with the view, a click on a side, an edge or
+ * a corner looks from there, and dragging it turns the view.
+ *
+ * Adapted on 2026-12-15 from layerling (https://github.com/henmedia/layerling, commit 84ab646b,
+ * ViewCube.tsx and viewCube.css). Copyright (C) 2026 layerling contributors and SketchForge
+ * contributors, AGPL-3.0-only. Changed: Z up, our camera, names, colours, keyboard use and Home.
+ */
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { House } from 'lucide-react';
+import { beginCubeDrag, CUBE_ZONES, cubeDirection, moveCubeDrag, yawNear, type CubeDrag, type CubeFace, type CubeStep } from '@charm-studio/render';
+import * as A from '../state/actions';
+import { viewportRef } from '../state/app';
+import './viewCube.css';
+
+const FACES: readonly { face: CubeFace; label: string }[] = [
+  { face: 'top', label: 'Top' }, { face: 'front', label: 'Front' }, { face: 'right', label: 'Right' },
+  { face: 'back', label: 'Back' }, { face: 'left', label: 'Left' }, { face: 'bottom', label: 'Bottom' },
+];
+const START = ['0%', '24%', '76%'], SIZE = ['24%', '52%', '24%'];
+
+export function ViewCube() {
+  const inner = useRef<HTMLDivElement>(null);
+  const drag = useRef<CubeDrag | null>(null);
+  const skipClick = useRef(false);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    let shown: number | null = null;
+    // Written straight to the element: this runs on every frame of a turn.
+    vp.onTurned = ({ pitch, yaw }) => {
+      shown = yawNear(yaw, shown);
+      if (inner.current) inner.current.style.transform = `rotateX(${-pitch}deg) rotateY(${-shown}deg)`;
+    };
+    return () => { vp.onTurned = null; };
+  }, []);
+
+  const look = (face: CubeFace, column: CubeStep = 0, row: CubeStep = 0) =>
+    viewportRef.current?.lookFrom(cubeDirection(face, column, row), !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    const m = moveCubeDrag(d, e.clientX, e.clientY);
+    if (!m) return;
+    if (m.started) {
+      // Only now, so a plain click still reaches the side under the pointer.
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDragging(true);
+    }
+    viewportRef.current?.orbitBy(m.dx, m.dy);
+  };
+  const onEnd = (e: PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    drag.current = null;
+    skipClick.current = d.dragging;
+    setDragging(false);
+  };
+
+  return (
+    <div className="view-cube-corner" data-testid="view-cube" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
+      <div className={`view-cube${dragging ? ' dragging' : ''}`} role="group" aria-label="Turn the view"
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          if (e.button !== 0 || drag.current) return;
+          skipClick.current = false;
+          drag.current = beginCubeDrag(e.pointerId, e.clientX, e.clientY);
+        }}
+        onPointerMove={onMove} onPointerUp={onEnd} onPointerCancel={onEnd} onLostPointerCapture={onEnd}
+        onPointerLeave={(e) => { if (!drag.current?.dragging) onEnd(e); }}
+        onClickCapture={(e) => {
+          if (!skipClick.current) return;
+          skipClick.current = false;
+          e.stopPropagation();
+        }}>
+        <div className="view-cube-inner" ref={inner}>
+          {FACES.map(({ face, label }) => (
+            <button key={face} type="button" className={`cube-face cube-${face}`} title={`Look from the ${face}. Drag to turn the view`} aria-label={`Look from the ${face}`} data-testid={`cube-${face}`} onClick={() => look(face)}>
+              {label}
+              {CUBE_ZONES.map(([c, r]) => (
+                <span key={`${c}${r}`} className="cube-zone" aria-hidden="true" style={{ left: START[c + 1], top: START[r + 1], width: SIZE[c + 1], height: SIZE[r + 1] }}
+                  onClick={(e) => { e.stopPropagation(); look(face, c, r); }} />
+              ))}
+            </button>
+          ))}
+        </div>
+      </div>
+      <button type="button" className="cube-home" title="Show the whole design from the usual side" aria-label="Show the whole design" data-testid="cube-home" onClick={() => A.viewFrom([1, -1.4, 1])}><House size={16} /></button>
+    </div>
+  );
+}

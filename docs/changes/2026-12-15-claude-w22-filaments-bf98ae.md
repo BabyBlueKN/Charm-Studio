@@ -62,3 +62,9 @@ No settings on any printer, so the picker hides them until asked and the export 
 - Prusament PVB (PVB): Bambu Studio has no general settings for PVB.
 
 Left out of the data: 13 products without any colour listed (among them Overture PC, Overture PLA Plus and Elegoo PET-CF), 2 the source marks as discontinued, 1 doubtful entry ("Metallic Polylite Silk ABS", the same two colours as PolyLite Metallic ABS), and Prusament colours that repeat a product of their own (silk blends, rPLA, recycled, Magnetite, Tungsten, NFC); the rPLA colour Risotto has no entry of its own and is missing. Temperatures behind the general settings come from the Open Filament Database, a community source, not from the maker directly.
+
+### 2026-12-15 · Reviewed and joined with the redesign and the cookie set copy fix
+
+- Full unit run: 783 passed, 5 skipped. Typecheck, lint and build clean. Production build check: 5 passed.
+- Chrome: `filament-picker`, `printing`, `simple-finish` and `visual`, 16 passed; the first two again with Verdana in place of the system font, 8 passed. The full browser suite was not run again here; CI runs it.
+- `tools/bambu/check-filaments.ts` on the joined version: 22 of 22 sample projects opened and sliced in Bambu Studio with their settings unchanged.

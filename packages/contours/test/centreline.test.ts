@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
 import { difference, offset, removeSpan, nearestOnPath, regionToStrokes, importSvg, mapRegions, normalize, strokePolylines, type Region, type Vec2 } from '../src/index';
@@ -48,17 +47,19 @@ it('T', () => {
   expect(ends[0]!.some(v => ends.every(e => e.includes(v)))).toBe(true);
 });
 
-it('teddy', () => {
-  const svg = readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8');
-  const lines = svg.match(/<path class="line"[^>]+>/g)!;
-  expect(lines).toHaveLength(5);
-  const doc = svg.slice(0, svg.indexOf('</style>')) + '</style>' + lines.join('') + '</svg>';
+it('lines drawn as SVG strokes: curves, a three-way join and short dashes', () => {
+  // Face and hoof lines like the goat's, drawn as strokes at a 200 unit canvas = 65 mm.
+  const doc = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+    <style>.line { fill: none; stroke: #2b1a0e; stroke-width: 1.2; stroke-linecap: round; }</style>
+    <path class="line" d="M64 58 Q74 50 84 57"/><path class="line" d="M116 57 Q126 50 136 58"/>
+    <path class="line" d="M100 100 V108 M100 108 Q92 116 84 110 M100 108 Q108 116 116 110"/>
+    <path class="line" d="M60 170 L61 180 M68 169 L70 179"/><path class="line" d="M132 169 L130 179 M140 170 L139 180"/>
+  </svg>`;
   const { detail, mmPerUnit } = importSvg(doc, { flatteningMm: 0.005, targetLongestMm: 65, threshold: null, invert: false, removeBackground: true, limits: contourDefaults.limits });
-  // Keep the fixture's documented scale, including the original canvas.
   const s = (65 / 200) / mmPerUnit;
-  expect(detail).toHaveLength(7);
-  const paths = measure('teddy', mapRegions(detail, ([x, y]) => [x * s, y * s]));
-  expect(paths).toHaveLength(9);
+  expect(detail).toHaveLength(7); // two brows, one joined mouth, four dashes
+  const paths = measure('strokes', mapRegions(detail, ([x, y]) => [x * s, y * s]));
+  expect(paths).toHaveLength(9); // the mouth is three paths meeting at its join
 });
 
 it('keeps a wide pad while extracting its attached line', () => {

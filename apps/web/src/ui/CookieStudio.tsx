@@ -1,22 +1,31 @@
 /**
- * Cookie Cutter Studio: the start page of the cookie flow. Shape cutters are built here; the
- * Picture and Name tabs continue on their own pages. The outlines are exact 2D regions
- * (packages/contours); every size is a starting value that stays editable in the inspector.
+ * Cookie Cutter Studio: the start page of the cookie flow. Basic shapes and the ready-made designs
+ * of the cookie library become a set here; the Picture and Name tabs continue on their own pages.
+ * The outlines are exact 2D regions (packages/contours); every size is a starting value that stays
+ * editable in the inspector. In simple mode the page is a picture, a shape, a size and one button.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Cookie, X } from 'lucide-react';
-import { solveSize } from '@charm-studio/kernel/browser';
+import { Cookie, Search, X } from 'lucide-react';
+import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { cutterDefaults, cutterRevision, studioDefaults } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape, type Region } from '@charm-studio/contours';
-import { commands } from '@charm-studio/document';
+import { commands, defaultCutterSettings, stampSettingsForMount } from '@charm-studio/document';
+import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { findShapes, libraryFile, libraryShape, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
+import { useSimple } from '../state/uiMode';
+import { initialSettings, mountOf, processArtwork, type ArtworkSettings } from './artworkImport';
+import { useCookieOutline } from './cookiePreview';
 import { dialogFocus } from './dialogFocus';
-import { StudioTabs } from './StudioTabs';
+import { START_TITLE, StudioTabs } from './StudioTabs';
 import { SetParts } from './SetParts';
+import { CookieLegend, CookiePicture, HiddenSettings, MoreOptions, SizePicker, YouGet, regionsPath } from './StartParts';
+import { plainError } from './plainIssues';
 import { fmt } from './expr';
 
 type Make = 'cutter' | 'cutter+stamp';
+type Pick = { kind: 'shape'; id: CookieShape } | { kind: 'library'; id: string };
 
 function pathOf(rs: Region[], scale: number, cx: number, cy: number): string {
   const ring = (r: readonly (readonly [number, number])[]) => r.map(([x, y], i) => `${i ? 'L' : 'M'}${((x - cx) * scale).toFixed(2)},${(-(y - cy) * scale).toFixed(2)}`).join('') + 'Z';
@@ -35,9 +44,65 @@ function ShapeThumb({ id }: { id: CookieShape }) {
   );
 }
 
+/** A ready-made design drawn as a cookie: its loops filled as dough, then its lines on top. */
+function LibraryThumb({ id }: { id: string }) {
+  const [loops, setLoops] = useState(() => loadedLoops(id) ?? []);
+  useEffect(() => {
+    let live = true;
+    void loadLoops(id).then((l) => { if (live) setLoops(l); });
+    return () => { live = false; };
+  }, [id]);
+  const rings = useMemo(() => loops.map((l) => regionsPath([{ outer: l, holes: [] }])), [loops]);
+  if (!rings.length) return <svg viewBox="-9 -9 18 18" width="40" height="40" aria-hidden="true" />;
+  return (
+    <svg viewBox="-8.4 -8.4 16.8 16.8" width="40" height="40" aria-hidden="true">
+      {rings.map((d, i) => <path key={i} d={d} className="lt-dough" />)}
+      <path d={rings.join('')} fillRule="evenodd" className="lt-lines" />
+    </svg>
+  );
+}
+
+interface LibraryTrial { shape: LibraryShape; settings: ArtworkSettings; kind: LoadedFile['kind']; result: ProcessResult; size: FinishedSize | null }
+
+/** The chosen ready-made design as finished artwork, through the same steps as the picture page. */
+function useLibraryTrial(id: string | null, settings: ArtworkSettings, cutter: { heightMm: number; cuttingEdgeMm: number }) {
+  const [source, setSource] = useState<{ id: string; client: ContourClient; kind: LoadedFile['kind'] } | null>(null);
+  const [found, setFound] = useState<LibraryTrial | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    const client = new ContourClient();
+    setError(null);
+    void libraryFile(id).then((f) => client.load(f)).then((loaded) => { if (live) setSource({ id, client, kind: loaded.kind }); })
+      .catch((e: unknown) => { if (live) setError(e instanceof Error ? e.message : String(e)); });
+    return () => { live = false; client.dispose(); };
+  }, [id]);
+  useEffect(() => {
+    if (!source || source.id !== id) return;
+    let live = true;
+    const shape = libraryShape(source.id)!;
+    const timer = setTimeout(() => {
+      processArtwork({
+        client: source.client, settings, cutterSettings: { ...defaultCutterSettings(), ...cutter }, live: () => live,
+        onQuick: (result) => setFound({ shape, settings, kind: source.kind, result, size: null }),
+      }).then((r) => {
+        if (!live || !r) return;
+        setFound({ shape, settings, kind: source.kind, ...r });
+        setError(null);
+      }).catch((e: unknown) => { if (live) setError(e instanceof Error ? e.message : String(e)); });
+    }, 120);
+    return () => { live = false; clearTimeout(timer); };
+  }, [source, id, settings, cutter]);
+  const mine = found && found.shape.id === id ? found : null;
+  return { error, shown: mine, ready: mine?.size && mine.settings === settings ? mine : null };
+}
+
 export function CookieStudio() {
   const open = useApp((s) => s.studioOpen);
-  const [shape, setShape] = useState<CookieShape>('circle');
+  const simple = useSimple();
+  const [pick, setPick] = useState<Pick>({ kind: 'shape', id: 'circle' });
+  const [query, setQuery] = useState('');
   const [longest, setLongest] = useState<number>(studioDefaults.stampFootprintMm);
   const [basis, setBasis] = useState<'stamp' | 'bore'>('stamp');
   const [height, setHeight] = useState<number>(cutterDefaults.heightMm);
@@ -48,16 +113,18 @@ export function CookieStudio() {
   const [busy, setBusy] = useState(false);
 
   const withHandle = make === 'cutter+stamp' && handle;
-  const mount = !withHandle ? 'none' as const : lock ? 'lock' as const : 'pin' as const;
+  const mount = mountOf(withHandle, lock);
+  const shape = pick.kind === 'shape' ? pick.id : null;
   const request = useMemo(() => ({ shape, longest, basis, mount, height, edge }), [shape, longest, basis, mount, height, edge]);
   type Trial = Awaited<ReturnType<typeof kernel.shapeTrial>>;
   const [preview, setPreview] = useState<{ request: typeof request; trial?: Trial; error?: string }>();
   useEffect(() => {
-    if (!open) return;
+    if (!open || !request.shape) return;
+    const id = request.shape;
     let active = true;
     const timer = setTimeout(() => {
       void solveSize(request.basis, request.longest, async (mm) =>
-        active ? kernel.shapeTrial(request.shape, mm, request.mount, { heightMm: request.height, cuttingEdgeMm: request.edge }) : null,
+        active ? kernel.shapeTrial(id, mm, request.mount, { heightMm: request.height, cuttingEdgeMm: request.edge }) : null,
       ).then((trial) => {
         if (active && trial) setPreview({ request, trial });
       }).catch((e: unknown) => {
@@ -69,25 +136,42 @@ export function CookieStudio() {
   const current = preview?.request === request ? preview : null;
   const trial = current?.trial;
   const border = make === 'cutter+stamp' ? trial?.artwork.detail ?? [] : [];
+
+  const libraryId = open && pick.kind === 'library' ? pick.id : null;
+  const settings = useMemo<ArtworkSettings>(() => ({ ...initialSettings(), longestMm: longest, basis, withHandle, withLock: lock }), [longest, basis, withHandle, lock]);
+  const profile = useMemo(() => ({ heightMm: height, cuttingEdgeMm: edge }), [height, edge]);
+  const library = useLibraryTrial(libraryId, settings, profile);
+  const design = library.shown?.result;
+  const designArt = useMemo(() => (design ? { detail: design.detail, silhouette: design.artwork.silhouette } : null), [design]);
+  const stampSettings = useMemo(() => stampSettingsForMount('deboss', mount), [mount]);
+  const designOutline = useCookieOutline(designArt, stampSettings);
   if (!open) return null;
 
+  const label = pick.kind === 'shape' ? COOKIE_SHAPES.find((x) => x.id === pick.id)!.label : libraryShape(pick.id)!.name;
+  const size = pick.kind === 'shape' ? trial?.size : library.ready?.size;
+  const error = pick.kind === 'shape' ? current?.error : library.error;
   const close = () => {
     useApp.setState({ studioOpen: false });
   };
   const scale = 150 / (trial?.size.outer ?? longest);
 
   const build = async () => {
-    if (!trial) return;
+    const ready = library.ready;
+    if (pick.kind === 'shape' ? !trial : !ready) return;
     setBusy(true);
     try {
-      const name = COOKIE_SHAPES.find((x) => x.id === shape)!.label;
       const ids = commands.addCookieSet(docStore, {
-        name,
-        artwork: { ...trial.artwork, source: null },
+        name: label,
+        ...(pick.kind === 'shape'
+          ? {
+            artwork: { ...trial!.artwork, source: null },
+            backing: { shape: 'auto' as const },
+            stampSettings: { backingClearanceMm: studioDefaults.shapeBackingClearanceMm },
+          }
+          // As the picture page adds it: the artwork, with every stamp setting at its default.
+          : { artwork: { detail: ready!.result.detail, silhouette: ready!.result.artwork.silhouette, source: { kind: ready!.kind, fileName: `${label}.svg` } } }),
         handle: withHandle,
         lock,
-        backing: { shape: 'auto' },
-        stampSettings: { backingClearanceMm: studioDefaults.shapeBackingClearanceMm },
         cutterSettings: { heightMm: height, cuttingEdgeMm: edge },
         // Cutter only: the stamp stays as the cutter's outline source, hidden (hidden parts are never exported).
         hideStamp: make === 'cutter',
@@ -103,95 +187,174 @@ export function CookieStudio() {
     }
   };
 
-  return (
-    <div className="modal-backdrop page">
-      <div ref={dialogFocus} tabIndex={-1} className="modal modal-wide studio" role="dialog" aria-modal="false" aria-labelledby="studio-title" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }} data-testid="studio">
-        <div className="modal-head">
-          <h2 id="studio-title"><Cookie size={18} /> Cookie Cutter Studio</h2>
-          <StudioTabs active="shape" />
-          <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const designs = findShapes(query, null);
+  const basics = COOKIE_SHAPES.filter((s) => words.every((w) => `${s.label} basic shape`.toLowerCase().includes(w)));
+  const gallery = (
+    <>
+      {simple && (
+        <label className="gallery-search">
+          <Search size={16} aria-hidden />
+          <input type="search" className="text-input" value={query} placeholder="Search shapes" aria-label="Search shapes" data-testid="studio-search" onChange={(e) => setQuery(e.target.value)} />
+        </label>
+      )}
+      <div role="radiogroup" aria-label="Cookie shape">
+        {designs.length > 0 && <h3 className="gallery-title">Ready-made cookies</h3>}
+        <div className="shape-grid">
+          {designs.map((s) => {
+            const on = pick.kind === 'library' && pick.id === s.id;
+            return (
+              <button key={s.id} type="button" role="radio" aria-checked={on} className={`shape-item library-thumb${on ? ' on' : ''}`} title={s.name} onClick={() => setPick({ kind: 'library', id: s.id })} data-testid={`studio-library-${s.id}`}>
+                <LibraryThumb id={s.id} />
+                <span>{s.name}</span>
+              </button>
+            );
+          })}
         </div>
-          <div className="studio-body">
-            <div className="studio-side">
-              <fieldset className="section">
-                <legend>Shape</legend>
-                <div className="shape-grid" role="radiogroup" aria-label="Cookie shape">
-                  {COOKIE_SHAPES.map((s) => (
-                    <button key={s.id} type="button" role="radio" aria-checked={shape === s.id} className={`shape-item${shape === s.id ? ' on' : ''}`} title={s.label} onClick={() => setShape(s.id)} data-testid={`studio-shape-${s.id}`}>
-                      <ShapeThumb id={s.id} />
-                      <span>{s.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <fieldset className="section">
-                <legend>Size</legend>
-                <label className="field">
-                  <span className="field-label">Longest side</span>
-                  <select value={basis} data-testid="studio-basis" onChange={(e) => setBasis(e.target.value as typeof basis)}>
-                    <option value="stamp">Stamp footprint</option>
-                    <option value="bore">Cutter inside (before baking)</option>
-                  </select>
-                </label>
-                <label className="slider">
-                  <span>{basis === 'stamp' ? 'Stamp footprint' : 'Cutter inside'} <b>{fmt(longest)} mm</b></span>
-                  <input type="range" min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} step={1} value={longest} onChange={(e) => setLongest(Number(e.target.value))} data-testid="studio-size" />
-                </label>
-              </fieldset>
-              <fieldset className="section">
-                <legend>Cutter · {cutterRevision} profile</legend>
-                <label className="slider">
-                  <span>Height <b>{fmt(height)} mm</b></span>
-                  <input type="range" min={studioDefaults.cutterHeightRangeMm[0]} max={studioDefaults.cutterHeightRangeMm[1]} step={1} value={height} onChange={(e) => setHeight(Number(e.target.value))} data-testid="studio-height" />
-                  <small>Choose a height above the rolled dough thickness.</small>
-                </label>
-                <label className="slider">
-                  <span>Cutting edge <b>{fmt(edge)} mm</b></span>
-                  <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.05} value={edge} onChange={(e) => setEdge(Number(e.target.value))} data-testid="studio-edge" />
-                  <small>Check edge continuity in the slicer and test strength on a sample.</small>
-                </label>
-              </fieldset>
-              <fieldset className="section">
-                <legend>Make</legend>
-                <div className="segmented" role="radiogroup" aria-label="What to make">
-                  <button type="button" role="radio" aria-checked={make === 'cutter+stamp'} className={make === 'cutter+stamp' ? 'on' : ''} onClick={() => setMake('cutter+stamp')} data-testid="studio-make-set">Cutter + stamp</button>
-                  <button type="button" role="radio" aria-checked={make === 'cutter'} className={make === 'cutter' ? 'on' : ''} onClick={() => setMake('cutter')} data-testid="studio-make-cutter">Cutter only</button>
-                </div>
-                {make === 'cutter+stamp' && (
-                  <SetParts prefix="studio" showCutter={false} value={{ cutter: true, handle, lock }} onChange={(v) => { setHandle(v.handle); setLock(v.lock); }} />
-                )}
-                <p className="hint">
-                  {make === 'cutter+stamp'
-                    ? `The stamp presses a ${fmt(studioDefaults.borderWidthMm)} mm rim ${fmt(studioDefaults.borderInsetMm)} mm inside the edge. Add your own artwork later by importing a picture.`
-                    : 'Only the cutter is exported. Its outline is kept as a hidden stamp in the object list.'}
-                </p>
-              </fieldset>
-            </div>
-            <div className="studio-preview">
-              <svg viewBox="-90 -90 180 180" className="studio-svg" aria-label={`${COOKIE_SHAPES.find((x) => x.id === shape)!.label} outline preview`}>
-                <path className="sp-lip" d={pathOf(trial?.lip ?? [], scale, 0, 0)} fillRule="evenodd" />
-                <path className="sp-wall" d={pathOf(trial?.wall ?? [], scale, 0, 0)} fillRule="evenodd" />
-                <path className="sp-cookie" d={pathOf(trial?.bore ?? [], scale, 0, 0)} fillRule="evenodd" />
-                {border.length > 0 && <path className="sp-border" d={pathOf(border, scale, 0, 0)} fillRule="evenodd" />}
-              </svg>
-              <dl className="facts studio-facts" data-testid="studio-summary">
-                {trial ? <>
-                  <dt>Stamp footprint</dt><dd>{trial.size.stamp.toFixed(2)} mm</dd>
-                  <dt>Cutter inside</dt><dd>{trial.size.bore.toFixed(2)} mm</dd>
-                  <dt>Cutter outer × height</dt><dd>{trial.size.outer.toFixed(2)} × {fmt(height)} mm</dd>
-                </> : <><dt>Size</dt><dd>{current?.error ?? 'Calculating…'}</dd></>}
-                <dt>Printing</dt><dd>designed to print without supports: cutter lip down, stamp face up</dd>
-              </dl>
-              <p className="hint">The exact sizes are measured on the built solids, in the inspector.</p>
-            </div>
-          </div>
-        <div className="modal-actions">
-          <button type="button" className="btn" onClick={close}>Cancel</button>
-          <button type="button" className="btn btn-primary" disabled={busy || !trial} onClick={() => void build()} data-testid="studio-create">
-            {make === 'cutter' ? 'Create cutter' : 'Create cutter and stamp'}
-          </button>
+        {basics.length > 0 && <h3 className="gallery-title">Simple shapes</h3>}
+        <div className="shape-grid">
+          {basics.map((s) => {
+            const on = pick.kind === 'shape' && pick.id === s.id;
+            return (
+              <button key={s.id} type="button" role="radio" aria-checked={on} className={`shape-item${on ? ' on' : ''}`} title={s.label} onClick={() => setPick({ kind: 'shape', id: s.id })} data-testid={`studio-shape-${s.id}`}>
+                <ShapeThumb id={s.id} />
+                <span>{s.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
+      {!designs.length && !basics.length && <p className="hint">No shape matches “{query}”. Try another word, or start from a picture.</p>}
+    </>
+  );
+  const makeChoice = (
+    <>
+      <div className="segmented" role="radiogroup" aria-label="What to make">
+        <button type="button" role="radio" aria-checked={make === 'cutter+stamp'} className={make === 'cutter+stamp' ? 'on' : ''} onClick={() => setMake('cutter+stamp')} data-testid="studio-make-set">Cutter and stamp</button>
+        <button type="button" role="radio" aria-checked={make === 'cutter'} className={make === 'cutter' ? 'on' : ''} onClick={() => setMake('cutter')} data-testid="studio-make-cutter">Cutter only</button>
+      </div>
+      {make === 'cutter+stamp' && (
+        <SetParts prefix="studio" showCutter={false} value={{ cutter: true, handle, lock }} onChange={(v) => { setHandle(v.handle); setLock(v.lock); }} />
+      )}
+    </>
+  );
+  const picture = pick.kind === 'library'
+    ? (designArt
+      ? <CookiePicture outline={designOutline ?? designArt.silhouette} art={make === 'cutter' ? [] : designArt.detail} label={`${label} cookie`} testId="studio-picture-of" />
+      : <p className="hint picture-wait">{error ? '' : 'Drawing your cookie…'}</p>)
+    : trial
+      ? <CookiePicture outline={trial.bore} art={border} label={`${label} cookie`} testId="studio-picture-of" />
+      : <p className="hint picture-wait">{error ? '' : 'Drawing your cookie…'}</p>;
+  const shell = (body: React.ReactNode, actions: React.ReactNode) => (
+    <div className="modal-backdrop page">
+      <div ref={dialogFocus} tabIndex={-1} className={`modal modal-wide studio${simple ? ' simple' : ''}`} role="dialog" aria-modal="false" aria-labelledby="studio-title" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }} data-testid="studio">
+        <div className="modal-head">
+          <h2 id="studio-title"><Cookie size={18} /> {simple ? START_TITLE : 'Cookie Cutter Studio'}</h2>
+          <StudioTabs active="shape" />
+          <button type="button" className="icon-btn" aria-label="Close" title="Close" onClick={close}><X size={18} /></button>
+        </div>
+        {body}
+        <div className="modal-actions">{actions}</div>
+      </div>
     </div>
+  );
+  const ready = !!size && !busy;
+
+  if (simple) {
+    return shell(
+      <div className="studio-body">
+        <div className="studio-side">
+          <h3 className="start-step">Pick a shape</h3>
+          <div className="gallery">{gallery}</div>
+          <MoreOptions what="The cutter's height and edge">{makeChoice}</MoreOptions>
+        </div>
+        <div className="studio-preview">
+          <div className="cookie-stage">{picture}</div>
+          {error && <div className="alert alert-error" role="alert">{plainError(error)}</div>}
+          <CookieLegend stamp={make !== 'cutter'} />
+          <HiddenSettings show={basis !== 'stamp' || height !== cutterDefaults.heightMm || edge !== cutterDefaults.cuttingEdgeMm} />
+          <SizePicker label="Cookie size" note={basis === 'bore' ? 'inside the cutter' : 'longest side'} value={longest} min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} onChange={setLongest} testId="studio-size" />
+        </div>
+      </div>,
+      <>
+        <YouGet stamp={make !== 'cutter'} handle={handle} lock={lock} />
+        <button type="button" className="btn" onClick={close}>Cancel</button>
+        <button type="button" className="btn btn-primary" disabled={!ready} onClick={() => void build()} data-testid="studio-create">{busy ? 'Making it…' : size || error ? 'Make my cookie cutter' : 'Getting it ready…'}</button>
+      </>,
+    );
+  }
+
+  return shell(
+    <div className="studio-body">
+      <div className="studio-side">
+        <fieldset className="section">
+          <legend>Shape</legend>
+          {gallery}
+        </fieldset>
+        <fieldset className="section">
+          <legend>Size</legend>
+          <label className="field">
+            <span className="field-label">Longest side</span>
+            <select value={basis} data-testid="studio-basis" onChange={(e) => setBasis(e.target.value as typeof basis)}>
+              <option value="stamp">Stamp footprint</option>
+              <option value="bore">Cutter inside (before baking)</option>
+            </select>
+          </label>
+          <label className="slider">
+            <span>{basis === 'stamp' ? 'Stamp footprint' : 'Cutter inside'} <b>{fmt(longest)} mm</b></span>
+            <input type="range" min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} step={1} value={longest} onChange={(e) => setLongest(Number(e.target.value))} data-testid="studio-size" />
+          </label>
+        </fieldset>
+        <fieldset className="section">
+          <legend>Cutter · {cutterRevision} profile</legend>
+          <label className="slider">
+            <span>Height <b>{fmt(height)} mm</b></span>
+            <input type="range" min={studioDefaults.cutterHeightRangeMm[0]} max={studioDefaults.cutterHeightRangeMm[1]} step={1} value={height} onChange={(e) => setHeight(Number(e.target.value))} data-testid="studio-height" />
+            <small>Choose a height above the rolled dough thickness.</small>
+          </label>
+          <label className="slider">
+            <span>Cutting edge <b>{fmt(edge)} mm</b></span>
+            <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.05} value={edge} onChange={(e) => setEdge(Number(e.target.value))} data-testid="studio-edge" />
+            <small>Check edge continuity in the slicer and test strength on a sample.</small>
+          </label>
+        </fieldset>
+        <fieldset className="section">
+          <legend>Make</legend>
+          {makeChoice}
+          <p className="hint">
+            {make === 'cutter'
+              ? 'Only the cutter is exported. Its outline is kept as a hidden stamp in the object list.'
+              : pick.kind === 'library'
+                ? 'The stamp presses the drawing into the dough. Every size can be changed after adding.'
+                : `The stamp presses a ${fmt(studioDefaults.borderWidthMm)} mm rim ${fmt(studioDefaults.borderInsetMm)} mm inside the edge. Add your own artwork later by importing a picture.`}
+          </p>
+        </fieldset>
+      </div>
+      <div className="studio-preview">
+        {pick.kind === 'library' ? <div className="cookie-stage">{picture}</div> : (
+          <svg viewBox="-90 -90 180 180" className="studio-svg" aria-label={`${label} outline preview`}>
+            <path className="sp-lip" d={pathOf(trial?.lip ?? [], scale, 0, 0)} fillRule="evenodd" />
+            <path className="sp-wall" d={pathOf(trial?.wall ?? [], scale, 0, 0)} fillRule="evenodd" />
+            <path className="sp-cookie" d={pathOf(trial?.bore ?? [], scale, 0, 0)} fillRule="evenodd" />
+            {border.length > 0 && <path className="sp-border" d={pathOf(border, scale, 0, 0)} fillRule="evenodd" />}
+          </svg>
+        )}
+        <dl className="facts studio-facts" data-testid="studio-summary">
+          {size ? <>
+            <dt>Stamp footprint</dt><dd>{size.stamp.toFixed(2)} mm</dd>
+            <dt>Cutter inside</dt><dd>{size.bore.toFixed(2)} mm</dd>
+            <dt>Cutter outer × height</dt><dd>{size.outer.toFixed(2)} × {fmt(height)} mm</dd>
+          </> : <><dt>Size</dt><dd>{error ?? 'Calculating…'}</dd></>}
+          <dt>Printing</dt><dd>designed to print without supports: cutter lip down, stamp face up</dd>
+        </dl>
+        <p className="hint">The exact sizes are measured on the built solids, in the inspector.</p>
+      </div>
+    </div>,
+    <>
+      <button type="button" className="btn" onClick={close}>Cancel</button>
+      <button type="button" className="btn btn-primary" disabled={!ready} onClick={() => void build()} data-testid="studio-create">
+        {make === 'cutter' ? 'Create cutter' : 'Create cutter and stamp'}
+      </button>
+    </>,
   );
 }

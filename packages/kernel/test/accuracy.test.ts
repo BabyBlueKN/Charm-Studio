@@ -14,8 +14,8 @@ import { setupOCCT } from './helpers';
 beforeAll(setupOCCT);
 const fixtures = ['svg', 'png', 'heart', 'star', 'text', 'custom'] as const;
 type Fixture = typeof fixtures[number];
-const png = decodePng(readFileSync('fixtures/artwork/teddy-bear.png'));
-const svg = readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8');
+const png = decodePng(readFileSync('fixtures/artwork/goat.png'));
+const svg = readFileSync('fixtures/artwork/goat.svg', 'utf8');
 const font = loadFont(new Uint8Array(readFileSync('apps/web/public/fonts/but-lua/ButLua-Regular.ttf')));
 
 function design(name: Fixture) {
@@ -52,7 +52,7 @@ it('retains hundredths through numeric input and display', () => {
 });
 
 // Footprint sizing (R23.5 §1) is asserted on the creation path in sizing.test.ts (CX-06): finished
-// stamp 65.00 ± 0.05 mm for the teddy SVG/PNG and shapes, requested bores 80.00 ± 0.05 mm. The sets
+// stamp 65.00 ± 0.05 mm for the goat SVG/PNG and shapes, requested bores 80.00 ± 0.05 mm. The sets
 // below are built directly, so their footprint is recorded, not asserted.
 
 it.each(fixtures.filter(name => name === 'star' || process.env.ACCURACY === '1'))('%s matched set', async name => {

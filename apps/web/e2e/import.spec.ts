@@ -42,7 +42,7 @@ async function open(page: Page, file: string) {
 }
 
 test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes an exact solid', async ({ page }) => {
-  await open(page, 'teddy-bear.svg');
+  await open(page, 'goat.svg');
   await expect(page.getByTestId('import-summary')).toContainText('Stamp footprint 65.00 mm');
   await page.getByTestId('import-basis').selectOption('bore');
   await page.getByTestId('import-longest').fill('80');
@@ -52,10 +52,11 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
   await page.getByTestId('import-longest').fill('65');
   await page.getByTestId('import-longest').press('Enter');
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
-  // The default minimum width is 0.5 mm since 1.1.4: the teddy's 0.53 mm strokes pass, nothing grows.
+  // The footprint is 65 mm; the goat's dark lines end up to half a source pixel (0.025 mm) inside it on
+  // each side, so the line art is 64.96 mm. At the default 0.5 mm minimum its outer size does not grow.
   await page.getByText('More options').click(); // "Use" and the printability fields are under More options since 1.1.1
   await expect(page.getByTestId('import-min-width')).toHaveValue('0.5');
-  await expect(page.getByTestId('import-summary')).toContainText('× 65 mm');
+  await expect(page.getByTestId('import-summary')).toContainText('60.055 × 64.96 mm');
   // A 1 mm minimum (adjustable) makes the strokes thin, and thickening runs.
   const minW = page.getByTestId('import-min-width');
   await minW.click();
@@ -64,9 +65,8 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
   await expect(page.getByTestId('import-issues')).toBeVisible();
   // The summary shows what will be added: thickening grew the outer edge past 65 mm, and says so.
-  // (65.1 with the 0.05 mm growth step, 65.2 with 0.1 since 1.1.1, 65.07 with centre-line widening since 1.1.3.)
   await expect(page.getByTestId('import-summary')).toContainText(/× 65\.\d*[1-9]\d* mm/);
-  await expect(page.getByTestId('import-issues')).toContainText('drawn at 45.41 × 65 mm');
+  await expect(page.getByTestId('import-issues')).toContainText('drawn at 60.05 × 64.96 mm');
   // The silhouette is not thickened: exactly 65 mm, and no line-width warnings.
   await page.getByTestId('import-use').selectOption('silhouette');
   await expect(page.getByTestId('import-summary')).toContainText('× 65 mm');
@@ -77,7 +77,7 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
   const m = await measured(page);
   expect(m.kind).toBe('profile');
   expect(m.error).toBeUndefined();
-  expect(m.file).toBe('teddy-bear.svg');
+  expect(m.file).toBe('goat.svg');
   const w = m.bounds.max[0] - m.bounds.min[0], d = m.bounds.max[1] - m.bounds.min[1];
   // Thickening may add up to the minimum width at the extremes; the artwork itself is 65 mm.
   expect(Math.max(w, d)).toBeGreaterThan(64.99);
@@ -105,7 +105,7 @@ test('PNG artwork with non-default size and extrusion', async ({ page }) => {
   await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.png'));
+  await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
   await expect(page.getByTestId('import-summary')).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('import-create').selectOption('outline');
   for (const [id, v] of [['import-longest', '48.5'], ['import-extrude', '2.25']] as const) {
@@ -124,9 +124,10 @@ test('PNG artwork with non-default size and extrusion', async ({ page }) => {
   expect(m.bounds.max[2] - m.bounds.min[2]).toBeCloseTo(2.25, 6);
   const w = m.bounds.max[0] - m.bounds.min[0], d = m.bounds.max[1] - m.bounds.min[1];
   // The footprint is sized to exactly 48.5 mm; the ink outline is traced at the ink threshold and
-  // can lie up to half a pixel (0.028 mm here) inside it. Measured 48.483 mm with the 0.5 mm default
+  // can lie up to half a pixel inside it on each side (the goat is at most 1310 px tall, so one pixel is
+  // 0.037 mm here). Measured 48.468 mm with the 0.5 mm default
   // minimum (no thickening; thickening used to grow it past 48.5).
-  expect(Math.max(w, d)).toBeGreaterThan(48.5 - 0.028);
+  expect(Math.max(w, d)).toBeGreaterThan(48.5 - 48.5 / 1310);
   expect(Math.max(w, d)).toBeLessThan(49.6);
   // The outline is editable afterwards: height field and undo.
   const h = page.getByTestId('profile-height');
@@ -149,7 +150,7 @@ test('a file that is not an image is refused with a readable message', async ({ 
 
 // Area edits after detection (owner request, 2026-12-11): remove or add areas of a traced PNG.
 test('PNG area edits: drag to remove an area, undo, click to fill a hole, then add the result', async ({ page }) => {
-  await open(page, 'teddy-bear.png');
+  await open(page, 'goat.png');
   const summary = page.getByTestId('import-summary');
   const regionsOf = async () => Number((await summary.textContent())!.match(/(\d+) regions?/)![1]);
   const before = await regionsOf();
@@ -214,7 +215,7 @@ test('replacing an in-flight PNG with SVG cancels the old load', async ({ page }
   });
   await page.evaluate(() => {
     const pausePng = async (file: unknown) => {
-      if (file instanceof File && file.name === 'teddy-bear.png') {
+      if (file instanceof File && file.name === 'goat.png') {
         await (window as Window & { pausePngRead: () => Promise<void> }).pausePngRead();
       }
     };
@@ -237,11 +238,11 @@ test('replacing an in-flight PNG with SVG cancels the old load', async ({ page }
   await page.getByTestId('studio-picture').click();
   const picker = page.getByTestId('import-file');
   try {
-    await picker.setInputFiles(fixture('teddy-bear.png'));
+    await picker.setInputFiles(fixture('goat.png'));
     await expect.poll(() => readingPng).toBe(true);
     const pngWorker = page.workers().find((worker) => new URL(worker.url()).pathname.endsWith('/contours/worker.ts'));
     expect(pngWorker, 'the first artwork worker').toBeDefined();
-    await picker.setInputFiles(fixture('teddy-bear.svg'));
+    await picker.setInputFiles(fixture('goat.svg'));
     await expect.poll(() => page.workers().includes(pngWorker!), { message: 'the superseded worker is terminated' }).toBe(false);
   } finally {
     releasePng();
@@ -256,7 +257,7 @@ test('replacing an in-flight PNG with SVG cancels the old load', async ({ page }
   await page.getByTestId('import-add').click();
   const result = await measured(page);
   expect(result.error).toBeUndefined();
-  expect(result.file).toBe('teddy-bear.svg');
+  expect(result.file).toBe('goat.svg');
   expect(result.bounds.max[2] - result.bounds.min[2]).toBeCloseTo(2.25, 6);
 });
 
