@@ -12,3 +12,4 @@
 ### 2026-12-15 · W-06 drop preview (lead, branch `claude/w06-drop-preview`)
 
 - `e2e/artwork.spec.ts` "drops…": dragging a heart over raised artwork draws the face outline and the ghost at the base height (backing, to 1e-4 mm); off the stamp there is no preview and the label says so; the dropped piece's centre equals the ghost's centre to 1e-4 mm; the preview is gone after the drop.
+- Full run on the branch: typecheck and lint clean; Vitest 634 passed; Chrome 83 passed.
