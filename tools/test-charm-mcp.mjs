@@ -119,6 +119,7 @@ try {
       assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.pairing')), pair);
       await page.reload();
       await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
+      await page.getByTestId('new-menu').click();
       await page.getByTestId('open-studio').click();
       await page.getByTestId('studio-picture').click();
       await page.getByTestId('import-file').setInputFiles('fixtures/artwork/teddy-bear.svg');
@@ -181,6 +182,7 @@ try {
       // reported angle, previewed in the picture import at the chosen size, then built.
       await page.goto('http://127.0.0.1:4173/');
       await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
+      await page.getByTestId('new-menu').click();
       await page.getByTestId('open-studio').click();
       await page.getByTestId('studio-picture').click();
       await page.getByTestId('redraw-disclosure').locator('summary').click();
