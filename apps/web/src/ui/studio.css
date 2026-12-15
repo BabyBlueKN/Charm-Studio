@@ -41,7 +41,7 @@
 .picture-start:has(.photo-card[open]) .drop-area { grid-template-columns: 1fr auto; justify-items: start; align-items: center; padding: var(--sp-3) var(--sp-4); text-align: left; }
 .picture-start:has(.photo-card[open]) .drop-area > :is(.drop-icon, .hint, small) { display: none; }
 .picture-start:has(.photo-card[open]) .drop-area > strong { font-size: var(--fs-md); }
-.picture-start:has(.photo-card[open]) .drop-area .btn-big { min-height: var(--ctl-h); margin: 0; padding: 0 10px; border-color: var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
+.picture-start:has(.photo-card[open]) .drop-area .btn-big { transition: none; min-height: var(--ctl-h); margin: 0; padding: 0 10px; border-color: var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
 .redraw-actions > .btn-primary { min-height: var(--ctl-h-lg); padding: 0 var(--sp-5); border-radius: var(--radius); font-size: var(--fs-md); font-weight: 600; }
 .photo-icon { width: 26px; height: 26px; color: var(--accent); }
 .choice-text { display: grid; gap: 2px; flex: 1; min-width: 0; }

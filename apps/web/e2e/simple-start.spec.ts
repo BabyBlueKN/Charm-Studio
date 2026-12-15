@@ -293,6 +293,8 @@ test('a photo: says where it goes, how long it takes and how many tries, then th
   await expect(box).toContainText('up to 3 rounds');
   await expect(page.getByTestId('redraw-basis')).toHaveCount(0);
   await expect(page.getByTestId('redraw-run')).toBeDisabled();
+  // Colours are judged when they have finished fading.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
   const r = await new AxeBuilder({ page }).include('.page .modal').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   expect(r.violations.map((v) => `${v.id} ${v.nodes[0]!.target.join(' ')}`)).toEqual([]);
   await page.getByTestId('redraw-photo').setInputFiles(fixture('goat.png'));
