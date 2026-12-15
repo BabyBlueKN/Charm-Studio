@@ -7,7 +7,8 @@ test('the pieces panel finds parts too thin to print and leaves them out', async
   test.setTimeout(5 * 60_000);
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/jumpsuit.jpg', import.meta.url)));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   await page.getByTestId('import-add').click();

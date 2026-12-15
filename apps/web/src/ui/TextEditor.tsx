@@ -14,6 +14,7 @@ import { fonts, type FontEntry } from '../text/fonts';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
+import { StudioTabs } from './StudioTabs';
 
 type Create = 'text' | StampMode;
 
@@ -188,9 +189,10 @@ function TextEditor({ id }: { id: string | null }) {
     <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label={id ? 'Edit text' : 'Add text'} data-testid="text-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
         <div className="modal-head">
-          <h2>{id ? `Edit text · ${node?.name ?? ''}` : 'Add text'}</h2>
+          <h2>{id ? `Edit text · ${node?.name ?? ''}` : 'Cookie Cutter Studio'}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
+        {!id && <StudioTabs active="name" />}
         <div className="import-body">
           <div className="import-preview">
             <textarea

@@ -47,7 +47,8 @@ test('jumpsuit: one piece edit rebuilds the exact set quickly', async ({ page })
   test.setTimeout(15 * 60_000);
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit.jpg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   const build = await timed(page, () => page.getByTestId('import-add').click());

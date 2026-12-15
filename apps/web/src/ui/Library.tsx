@@ -1,4 +1,4 @@
-import { Cookie, ImagePlus, Type } from 'lucide-react';
+import { Cookie } from 'lucide-react';
 import { primitiveDefs, primitiveKinds } from '@charm-studio/document';
 import { addPrimitive } from '../state/actions';
 import { PrimitiveIcon } from './icons';
@@ -11,17 +11,9 @@ export function Library() {
     <section className="panel library" aria-label="Shapes">
       <h2 className="panel-title">Create</h2>
       <div className="create-cards">
-        <button type="button" className="create-card primary" data-testid="create-studio" onClick={() => openPage('studio')}>
+        <button type="button" className="create-card primary" data-testid="create-studio" title="Make a cookie cutter, stamp and handle from a shape, a picture or a name" onClick={() => openPage('studio')}>
           <span className="cc-icon warm"><Cookie size={19} /></span>
-          <span><strong>Cookie Cutter Studio</strong><small>Shapes, pictures, names and dough stamps</small></span>
-        </button>
-        <button type="button" className="create-card" data-testid="create-cookie-picture" onClick={() => openPage('picture')}>
-          <span className="cc-icon warm"><ImagePlus size={19} /></span>
-          <span><strong>Cookie cutter from a picture</strong><small>PNG, JPEG or SVG → cutter, stamp and handle</small></span>
-        </button>
-        <button type="button" className="create-card" data-testid="create-text" onClick={() => openPage('text')}>
-          <span className="cc-icon"><Type size={19} /></span>
-          <span><strong>Text or name stamp</strong><small>3D letters or a stamp with a cutter</small></span>
+          <span><strong>Cookie Cutter Studio</strong><small>From a shape, picture or name</small></span>
         </button>
       </div>
       <ArtworkPalette />

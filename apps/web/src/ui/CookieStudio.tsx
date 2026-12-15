@@ -4,15 +4,15 @@
  * (packages/contours); every size is a starting value that stays editable in the inspector.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Cookie, ImagePlus, Shapes, Type, X } from 'lucide-react';
+import { Cookie, X } from 'lucide-react';
 import { solveSize } from '@charm-studio/kernel/browser';
 import { cutterDefaults, cutterRevision, studioDefaults, twistLock } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape, type Region } from '@charm-studio/contours';
 import { commands } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
-import { openPage } from '../state/pages';
 import { dialogFocus } from './dialogFocus';
+import { StudioTabs } from './StudioTabs';
 import { fmt } from './expr';
 
 type Make = 'cutter' | 'cutter+stamp';
@@ -106,11 +106,7 @@ export function CookieStudio() {
           <h2 id="studio-title"><Cookie size={18} /> Cookie Cutter Studio</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
-        <div className="segmented studio-tabs" role="group" aria-label="Starting point">
-          <button type="button" aria-current="page" className="on" data-testid="studio-shape"><Shapes size={15} /> Shape</button>
-          <button type="button" data-testid="studio-picture" title="A PNG, JPEG or SVG becomes a stamp, a fitting cutter and a handle; untick the cutter for a dough stamp" onClick={() => openPage('picture')}><ImagePlus size={15} /> Picture</button>
-          <button type="button" data-testid="studio-name" title="Letters as a stamp with a cutter, in any installed or imported font" onClick={() => openPage('text')}><Type size={15} /> Name or text</button>
-        </div>
+        <StudioTabs active="shape" />
           <div className="studio-body">
             <div className="studio-side">
               <fieldset className="section">

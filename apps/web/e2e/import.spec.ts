@@ -33,7 +33,8 @@ async function measured(page: Page) {
 }
 
 async function open(page: Page, file: string) {
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture(file));
   await expect(page.getByTestId('import-summary')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
@@ -99,7 +100,8 @@ test('shape preview distinguishes the finished footprint and requested bore', as
 });
 
 test('PNG artwork with non-default size and extrusion', async ({ page }) => {
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.png'));
   await expect(page.getByTestId('import-summary')).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('import-create').selectOption('outline');
@@ -134,7 +136,8 @@ test('PNG artwork with non-default size and extrusion', async ({ page }) => {
 });
 
 test('a file that is not an image is refused with a readable message', async ({ page }) => {
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not a png') });
   await expect(page.getByRole('alert')).toContainText('could not be read as an image');
   await expect(page.getByTestId('import-add')).toBeDisabled();
@@ -225,7 +228,8 @@ test('replacing an in-flight PNG with SVG cancels the old load', async ({ page }
     });
   });
 
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   const picker = page.getByTestId('import-file');
   try {
     await picker.setInputFiles(fixture('teddy-bear.png'));

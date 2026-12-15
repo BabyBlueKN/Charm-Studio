@@ -15,6 +15,7 @@ import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
+import { StudioTabs } from './StudioTabs';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
 
 type PreviewView = 'before' | 'after' | 'both';
@@ -564,9 +565,10 @@ function ImportArtworkBody() {
         }}
       >
         <div className="modal-head">
-          <h2 id="import-title">{replacing && !target ? 'Replace artwork' : target ? `Replace artwork · ${target.name}` : 'Import artwork'}</h2>
+          <h2 id="import-title">{replacing && !target ? 'Replace artwork' : target ? `Replace artwork · ${target.name}` : 'Cookie Cutter Studio'}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
+        {!replacing && <StudioTabs active="picture" />}
 
         <div className="import-file">
           <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose PNG, JPEG or SVG…</button>

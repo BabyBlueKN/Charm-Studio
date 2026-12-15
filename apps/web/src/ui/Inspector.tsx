@@ -6,6 +6,7 @@ import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { PartTools } from './PartTools';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
+import { SetCard } from './SetCard';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 import { Section } from './Section';
 import { openPage } from '../state/pages';
@@ -79,6 +80,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       commands.setTransform(docStore, n.id, { rotation: r });
     });
   const size = result?.bounds ? aabb.size(result.bounds) : null;
+  // A cookie set's parts: everyday settings first, placement and appearance folded.
+  const part = n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle';
 
   return (
     <section className="panel inspector" aria-label="Properties">
@@ -119,17 +122,21 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         />
       </label>
 
-      <div className="segmented" role="radiogroup" aria-label="Role">
+      {(n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && <SetCard n={n} result={result} locked={locked} />}
+
+      {/* Solid or hole matters for modelling; a cookie set's parts are always solid parts. */}
+      {n.kind !== 'stamp' && n.kind !== 'cutter' && n.kind !== 'handle' && <div className="segmented" role="radiogroup" aria-label="Role">
         <button type="button" role="radio" aria-checked={n.role === 'solid'} className={n.role === 'solid' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'solid'))}>Solid</button>
         <button type="button" role="radio" aria-checked={n.role === 'hole'} className={n.role === 'hole' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'hole'))}>Hole</button>
-      </div>
+      </div>}
 
       {n.kind === 'stamp' && <ArtworkSelection />}
       {result?.error && !result.issues?.length && <div className="alert alert-error">{result.error}</div>}
       <Issues result={result} />
-      {!locked && (n.kind === 'stamp' || n.kind === 'cutter') && <PartTools key={n.id} node={n} />}
       {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} />}
       {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} />}
+      {/* Region list and the design assistant: occasional tools, after the settings. */}
+      {!locked && (n.kind === 'stamp' || n.kind === 'cutter') && <PartTools key={n.id} node={n} />}
       {n.kind === 'handle' && <HandleSection n={n} locked={locked} />}
       {n.kind === 'text' && <TextSection n={n} locked={locked} />}
       {n.kind === 'sketch' && <SketchSection n={n} locked={locked} />}
@@ -203,15 +210,14 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         </Section>
       )}
 
-      <fieldset className="section">
-        <legend>Position {n.parentId ? '(in group)' : ''}</legend>
+      <Section title={`Position${n.parentId ? ' (in group)' : ''}`} id={part ? 'part-position' : 'Position'} defaultOpen={!part} hint={part ? `${fmt(t.position[0]!)}, ${fmt(t.position[1]!)}, ${fmt(t.position[2]!)} mm` : undefined}>
         <div className="xyz axes">
           {[0, 1, 2].map((a) => (
             <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
           ))}
         </div>
-      </fieldset>
-      <Section title="Rotation">
+      </Section>
+      <Section title="Rotation" id={part ? 'part-rotation' : 'Rotation'} defaultOpen={!part}>
         <div className="xyz axes">
           {[0, 1, 2].map((a) => (
             <NumberField key={a} label={'XYZ'[a]!} value={t.rotation[a]!} unit="deg" disabled={locked} step={15} testId={`rot-${'xyz'[a]}`} onCommit={setRot(a)} />
@@ -237,7 +243,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         </div>
       </Section>
 
-      <Section title="Measured (exact B-rep)">
+      <Section title="Measured (exact B-rep)" id={part ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!part}>
         {size ? (
           <>
             <p className="readout" data-testid="measured-size">{fmt(size[0])} × {fmt(size[1])} × {fmt(size[2])} mm</p>
@@ -249,15 +255,15 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       </Section>
 
       {n.parentId === null && <MeasureSection count={1} />}
-      <ColorRow ids={[n.id]} current={n.color} disabled={locked} />
-      {n.parentId === null && <FilamentRow ids={[n.id]} disabled={locked} />}
+      <ColorRow ids={[n.id]} current={n.color} disabled={locked} fold={part} />
+      {n.parentId === null && <FilamentRow ids={[n.id]} disabled={locked} fold={part} />}
     </section>
   );
 }
 
-function ColorRow({ ids, current, disabled }: { ids: NodeId[]; current: string; disabled?: boolean }) {
+function ColorRow({ ids, current, disabled, fold = false }: { ids: NodeId[]; current: string; disabled?: boolean; fold?: boolean }) {
   return (
-    <Section title="Colour">
+    <Section title="Colour" id={fold ? 'part-colour' : 'Colour'} defaultOpen={!fold}>
       <div className="swatches">
         {PALETTE.map((c) => (
           <button key={c} type="button" className={`swatch-btn ${c === current ? 'on' : ''}`} style={{ background: c }} aria-label={`Colour ${c}`} disabled={disabled} onClick={act(() => commands.setColor(docStore, ids, c))} />
@@ -269,13 +275,13 @@ function ColorRow({ ids, current, disabled }: { ids: NodeId[]; current: string; 
 }
 
 /** Filament a top-level part prints with (spec §14.2); its colour is shown in the viewport. */
-function FilamentRow({ ids, disabled }: { ids: NodeId[]; disabled?: boolean }) {
+function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?: boolean; fold?: boolean }) {
   const project = useApp((s) => s.project);
   const slots = project.printing.filaments;
   const values = new Set(ids.map((id) => project.nodes[id]?.filamentId ?? ''));
   const value = values.size === 1 ? [...values][0]! : 'mixed';
   return (
-    <Section title="Filament">
+    <Section title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={!fold}>
       {slots.length === 0 ? (
         <p className="hint">
           No filaments in this project yet.{' '}

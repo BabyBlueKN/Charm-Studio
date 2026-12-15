@@ -18,7 +18,8 @@ test('2D artwork view on the goat: drag frame time and 3D follow time', async ({
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   const goat = fileURLToPath(new URL('../../../fixtures/artwork/goat.png', import.meta.url));
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(goat);
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
