@@ -4,7 +4,7 @@ Every "Redraw with ChatGPT" request follows these rules. The server reads this f
 
 The printable minimums are not written here. They come from `@charm-studio/defaults` (`contourDefaults.minFeatureWidthMm`, `contourDefaults.minGapMm`) and the chosen size, so they always match the cutter and stamp standard. After every redraw, the picture import measures the result against the same minimums before anything is built.
 
-Sources: owner directive 2026-12-14 (accuracy, printability, simplicity, preserve the intended look), owner feedback 2026-12-15 on the teddy bear redraws ("the latest attempt is exactly what I'm looking for": pose kept, faint details made visible; "the head tilts but the image should still be straight").
+Sources: owner directive 2026-12-14 (accuracy, printability, simplicity, preserve the intended look), owner feedback 2026-12-15 on the teddy bear redraws ("the latest attempt is exactly what I'm looking for": pose kept, faint details made visible; "the head tilts but the image should still be straight"); owner correction on the pram redraw (frame touching the wheels).
 
 ## Rules
 
@@ -20,5 +20,6 @@ Sources: owner directive 2026-12-14 (accuracy, printability, simplicity, preserv
 - Small dark areas such as eyes and noses are solid black; keep eye highlights only if they stay at least the minimum line width.
 - Shading, gradients, blush, texture, sprinkles and shadows are left out unless the request asks for them.
 - Lines never touch or merge except where they truly join; keep at least the minimum gap between separate lines.
+- Parts that are separate on the item stay separate in the drawing, never touching (for example a pram's frame and the wheels below it). Circles and closed outlines stay complete.
 - Keep details simple enough to print: drop or merge details smaller than the minimum gap rather than cramming them.
 - Black on pure white only: no colour, no grey, no background, nothing else in the picture.

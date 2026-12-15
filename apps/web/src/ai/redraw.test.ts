@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
-import { checkSpec, parseAngle, redrawPrompt, styleRules } from './redrawPrompt';
+import { checkPrompt, checkSpec, parseAngle, parseCheck, redrawPrompt, styleRules } from './redrawPrompt';
 import { redrawBridge } from '../../redrawServer';
 
 const style = readFileSync(new URL('../../../../docs/ARTWORK_STYLE.md', import.meta.url), 'utf8');
@@ -38,6 +38,24 @@ describe('redraw instruction', () => {
     expect(parseAngle(null)).toBe(0);
   });
 
+  it('adds the stamp photo and the previous attempt\'s fixes to the redraw, and builds the check', () => {
+    const text = redrawPrompt(spec, styleRules(style), { reference: true, fixes: ['Separate the frame from the wheels'] });
+    expect(text).toMatch(/printed stamp of the same design .*, and a previous attempt/);
+    expect(text).toContain('make exactly these fixes:\n- Separate the frame from the wheels');
+    const check = checkPrompt(spec, { reference: true });
+    expect(check).toContain('Do not create, edit or generate any image');
+    expect(check).toContain(`closer than ${contourDefaults.minGapMm} mm at the final size`);
+    expect(check).toContain('(3) the line drawing to check');
+  });
+
+  it('reads the checker\'s answer, and nothing else', () => {
+    const ok = { elements: [{ name: 'a', present: true, matches: false, note: 'n' }], extra: [], hard: ['x'], soft: [], fixes: ['y'] };
+    expect(parseCheck(JSON.stringify(ok))).toEqual(ok);
+    expect(parseCheck('```json\n' + JSON.stringify(ok) + '\n```')).toEqual(ok);
+    expect(parseCheck('{"pass":true}')).toBeNull();
+    expect(parseCheck('not json')).toBeNull();
+  });
+
   it('refuses bad sizes and requests', () => {
     expect(checkSpec(spec)).toEqual(spec);
     expect(checkSpec({ ...spec, request: ' ' })).toBeNull();
@@ -51,19 +69,30 @@ describe('redraw server', () => {
   const pairing = 'p'.repeat(40);
   const dir = mkdtempSync(join(tmpdir(), 'charm-redraw-test-'));
   const keep = join(dir, 'kept');
+  const log = join(dir, 'calls.log');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAG7buVgAAAABJRU5ErkJggg==', 'base64');
   let server: Server;
   let host = '';
 
   beforeAll(async () => {
-    // A stand-in for Codex: checks it got the instruction and the photo, then writes the picture.
+    // A stand-in for Codex. Drawing (workspace-write): checks the instruction and images, writes the
+    // picture and an angle. Checking (read-only): the first check finds a hard problem, the second passes.
     const fake = join(dir, 'codex.js');
     writeFileSync(fake, `
-      const fs = require('node:fs');
+      const fs = require('node:fs'), path = require('node:path');
+      const a = process.argv, imgs = a.flatMap((v, i) => (a[i - 1] === '-i' ? [v] : []));
       let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () => {
-        const i = process.argv.indexOf('-i');
-        if (!input.includes('stands upright as designed') || !fs.existsSync(process.argv[i + 1])) process.exit(3);
-        setTimeout(() => { fs.writeFileSync('redraw.png', Buffer.from('${png.toString('base64')}', 'base64')); fs.writeFileSync('angle.txt', '-12.34\\n'); }, 400);
+        fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ mode: a[a.indexOf('-s') + 1], imgs, fixes: /make exactly these fixes/.test(input) }) + '\\n');
+        if (!imgs.every((f) => fs.existsSync(f))) process.exit(4);
+        if (a.includes('read-only')) {
+          if (!input.includes('hard:') || !fs.existsSync(a[a.indexOf('--output-schema') + 1])) process.exit(5);
+          const n = fs.readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter((l) => l.includes('read-only')).length;
+          const hard = n === 1 ? ['The frame touches the wheels'] : [];
+          fs.writeFileSync(a[a.indexOf('-o') + 1], JSON.stringify({ elements: [{ name: 'frame', present: true, matches: n > 1, note: '' }], extra: [], hard, soft: ['Curl ends a little tighter'], fixes: hard.map((h) => 'Separate: ' + h) }));
+          return;
+        }
+        if (!input.includes('stands upright as designed')) process.exit(3);
+        setTimeout(() => { fs.writeFileSync('redraw.png', Buffer.from('${png.toString('base64')}', 'base64')); fs.writeFileSync('angle.txt', '-12.34\\n'); }, 200);
       });`);
     process.env.CHARM_CODEX = fake;
     let handle: ReturnType<typeof redrawBridge> | undefined;
@@ -77,23 +106,48 @@ describe('redraw server', () => {
     method: 'POST', body: JSON.stringify(body),
     headers: { Origin: 'http://' + host, Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
   });
-  const photo = { image: png.toString('base64'), type: 'image/png', ...spec };
+  const start = { action: 'start', image: png.toString('base64'), type: 'image/png', ...spec };
+  const finish = async (job: string) => {
+    for (let i = 0; i < 200; i++) {
+      const s = await (await post({ action: 'status', job })).json();
+      if (s.state !== 'running') return s;
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    throw new Error('timeout');
+  };
 
-  it('returns the redraw and keeps a copy', async () => {
-    const r = await post(photo);
+  it('redraws, checks, redraws with the fixes, and returns the checked picture with its report', async () => {
+    writeFileSync(log, '');
+    const r = await post({ ...start, reference: png.toString('base64'), referenceType: 'image/png' });
     expect(r.status).toBe(200);
-    const data = await r.json();
-    expect(Buffer.from(data.image, 'base64').equals(png)).toBe(true);
-    expect(data.angle).toBe(-12.3);
-    expect(readdirSync(keep)).toHaveLength(1);
-    expect(readFileSync(data.saved).equals(png)).toBe(true);
+    const s = await finish((await r.json()).job);
+    expect(s.state).toBe('done');
+    expect(Buffer.from(s.image, 'base64').equals(png)).toBe(true);
+    expect(s.angle).toBe(-12.3);
+    expect(s.report).toEqual({ rounds: 2, checked: true, pass: true, hard: [], soft: ['Curl ends a little tighter'] });
+    expect(readFileSync(s.saved).equals(png)).toBe(true);
+    const calls = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    expect(calls.map((c) => c.mode)).toEqual(['workspace-write', 'read-only', 'workspace-write', 'read-only']);
+    expect(calls[0].imgs).toEqual(['photo.png', 'reference.png']);
+    expect(calls[1].imgs).toEqual(['photo.png', 'reference.png', 'attempt-1.png']);
+    expect(calls[2]).toMatchObject({ imgs: ['photo.png', 'reference.png', 'previous.png'], fixes: true });
   });
 
-  it('refuses unpaired calls, bad input and a second run at once', async () => {
-    expect((await post(photo, 'x'.repeat(40))).status).toBe(403);
-    expect((await post({ ...photo, type: 'image/gif' })).status).toBe(400);
-    expect((await post({ ...photo, longestMm: 1 })).status).toBe(400);
-    const [a, b] = await Promise.all([post(photo), post(photo)]);
-    expect([a.status, b.status].sort()).toEqual([200, 409]);
+  it('refuses unpaired calls, bad input, unknown jobs and a second run at once', async () => {
+    expect((await post(start, 'x'.repeat(40))).status).toBe(403);
+    expect((await post({ ...start, type: 'image/gif' })).status).toBe(400);
+    expect((await post({ ...start, longestMm: 1 })).status).toBe(400);
+    expect((await post({ ...start, reference: 'x', referenceType: 'text/plain' })).status).toBe(400);
+    expect((await post({ action: 'status', job: 'nope' })).status).toBe(404);
+    const a = await post(start);
+    expect((await post(start)).status).toBe(409);
+    expect((await finish((await a.json()).job)).state).toBe('done');
+  });
+
+  it('cancels a running redraw', async () => {
+    const { job } = await (await post(start)).json();
+    await post({ action: 'cancel', job });
+    expect(await finish(job)).toEqual({ state: 'error', reason: 'Cancelled.' });
+    expect((await post(start)).status).toBe(200); // free again
   });
 });

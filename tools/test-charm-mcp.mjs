@@ -16,8 +16,17 @@ const scratch = mkdtempSync(join(tmpdir(), 'charm-mcp-test-'));
 const fakeCodex = join(scratch, 'codex.js');
 writeFileSync(fakeCodex, `const fs = require('node:fs');
 let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () => {
-  const i = process.argv.indexOf('-i');
-  if (!input.includes('Never thinner than 0.5 mm') || !input.includes('ignore the bag') || !fs.existsSync(process.argv[i + 1])) process.exit(3);
+  const a = process.argv, i = a.indexOf('-i');
+  if (!input.includes('ignore the bag') || !fs.existsSync(a[i + 1])) process.exit(3);
+  // The check (read-only): the first finds a hard problem, the second passes.
+  if (a.includes('read-only')) {
+    const n = (globalThis.n = fs.existsSync('checks') ? Number(fs.readFileSync('checks', 'utf8')) + 1 : 1);
+    fs.writeFileSync('checks', String(n));
+    const hard = n === 1 ? ['The left arm is missing'] : [];
+    fs.writeFileSync(a[a.indexOf('-o') + 1], JSON.stringify({ elements: [], extra: [], hard, soft: ['Ears a little smaller'], fixes: hard.map((h) => 'Add: ' + h) }));
+    return;
+  }
+  if (!input.includes('Never thinner than 0.5 mm')) process.exit(3);
   fs.copyFileSync(${JSON.stringify(resolve('fixtures/artwork/teddy-bear.png'))}, 'redraw.png');
   fs.writeFileSync('angle.txt', '-10');
 });`);
@@ -177,7 +186,10 @@ try {
       await page.getByTestId('redraw-request').fill('the jumpsuit, ignore the bag');
       await page.getByTestId('redraw-size').fill('70');
       await page.getByTestId('redraw-run').click();
+      await expect(page.getByTestId('redraw-status')).toContainText('Round', { timeout: 10000 });
       await expect(page.getByTestId('redraw-result')).toBeVisible({ timeout: 60000 });
+      await expect(page.getByTestId('redraw-report')).toContainText('Checked against the photo: every part present, nothing extra, separate parts apart (after 2 rounds)');
+      await expect(page.getByTestId('redraw-report')).toContainText('Style notes (1)');
       await expect(page.getByTestId('redraw-angle')).toHaveValue('-10');
       assert.equal(readdirSync(join(scratch, 'redraws')).length, 1);
       await page.getByTestId('redraw-use').click();
@@ -189,7 +201,7 @@ try {
       // Footprint 70 mm on its longest side (mesh bounds: a curve's extreme may read a few µm short).
       const dims = (await page.getByTestId('stamp-info').innerText()).match(/Stamp ([\d.]+) × ([\d.]+) × 7 mm/);
       assert.ok(dims && Math.abs(Math.max(Number(dims[1]), Number(dims[2])) - 70) < 0.01, 'stamp footprint ' + dims?.[0]);
-      console.log('Redraw with ChatGPT: redrawn, straightened, previewed at 70 mm and built');
+      console.log('Redraw with ChatGPT: redrawn, checked, redrawn with the fix, straightened, previewed at 70 mm and built');
     } finally {
       await browser.close();
     }
