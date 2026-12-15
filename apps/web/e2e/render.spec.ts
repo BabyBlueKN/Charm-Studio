@@ -69,7 +69,7 @@ test('render modes switch, and the photorealistic image refines, stops and saves
   await page.getByTestId('render-photoreal').click();
   await expect(page.getByTestId('photoreal-panel')).toBeVisible();
   await page.getByTestId('photoreal-samples').selectOption('64');
-  await expect(page.getByTestId('photoreal-progress')).toContainText('Render complete', { timeout: 60_000 });
+  await expect(page.getByTestId('photoreal-progress')).toContainText('Picture ready', { timeout: 60_000 });
   await expect(page.getByTestId('photoreal-progress')).toContainText('64 / 64');
   // Finished: nothing more is drawn until something changes.
   const done = await photo(page);
@@ -91,11 +91,11 @@ test('render modes switch, and the photorealistic image refines, stops and saves
   // Moving the camera restarts the render.
   await page.evaluate(() => (window as unknown as W).__charmStudio.actions.viewFrom([-1, -1, 0.6]));
   await expect.poll(async () => (await photo(page)).done).toBe(false);
-  await expect(page.getByTestId('photoreal-progress')).toContainText('Render complete', { timeout: 60_000 });
+  await expect(page.getByTestId('photoreal-progress')).toContainText('Picture ready', { timeout: 60_000 });
 
   // Dark studio background.
   await page.getByTestId('photoreal-bg').selectOption('studio-dark');
-  await expect(page.getByTestId('photoreal-progress')).toContainText('Render complete', { timeout: 60_000 });
+  await expect(page.getByTestId('photoreal-progress')).toContainText('Picture ready', { timeout: 60_000 });
   const [d2] = await Promise.all([page.waitForEvent('download'), page.getByTestId('photoreal-save').click()]);
   const dark = await analyse(page, await readFile((await d2.path())!));
   for (const [v, want] of dark.corner.map((v, i) => [v, [0x2b, 0x2f, 0x37][i]!])) expect(Math.abs(v! - want!)).toBeLessThanOrEqual(2);

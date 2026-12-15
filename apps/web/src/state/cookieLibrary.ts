@@ -33,9 +33,9 @@ export function findShapes(query: string, group: string | null): LibraryShape[] 
 /** The shape as an SVG file, as if the user had picked it from disk. */
 export async function libraryFile(id: string): Promise<File> {
   const s = libraryShape(id);
-  if (!s) throw new Error('That library shape is not available.');
+  if (!s) throw new Error('That shape is not in the library any more. Choose another one.');
   const r = await fetch(libraryUrl(id));
-  if (!r.ok) throw new Error(`The ${s.name} shape could not be loaded.`);
+  if (!r.ok) throw new Error(`The ${s.name} shape did not load. Please try again.`);
   return new File([await r.blob()], `${s.name}.svg`, { type: 'image/svg+xml' });
 }
 

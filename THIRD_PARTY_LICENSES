@@ -36,6 +36,7 @@ rather than summarised; as Charm Studio is AGPL-3.0-only, they ship under their 
 Layerling (https://github.com/henmedia/layerling), AGPL-3.0-only. Copyright (C) 2026 layerling contributors, Copyright (C) 2026 SketchForge contributors.
 Source files adapted from it; each names its origin, the commit and what was changed at its top:
 - `packages/render/src/viewCube.ts`, `apps/web/src/ui/ViewCube.tsx`, `apps/web/src/ui/viewCube.css` (commit 84ab646b, 2026-12-15): the view cube.
+- `apps/web/src/state/settingsFile.ts` (commit 84ab646b, 2026-12-15): saving all settings to a file and reading them back.
 
 Fonts: Bút Lụa (SIL OFL 1.1) and DejaVu Sans (Bitstream Vera licence), each shipped with its licence file. Details in docs/FONT_LICENSES.md.
 Development-only: dejavu-fonts-ttf 2.37.3 (source of the bundled DejaVu Sans file).

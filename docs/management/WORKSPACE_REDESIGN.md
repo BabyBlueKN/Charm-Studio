@@ -132,11 +132,11 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-16a | P0 | Welcome screen, top bar, steps, tool rail, status bar | Built; pictures in [w16/welcome](../design/w16/welcome/) |
 | W-16b | P0 | Start pages: shape, picture, photo, text | Built, in review ([pictures](../design/w16/start/)) |
 | W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | **Built** (2026-12-15): colour-coded section cards in both modes, colour codes, simple panel, parts list, Add panel and artwork bar, notes in plain words (`simple-properties.spec.ts`). Left: an inch switch; `SetParts` wording in all tools and on the start pages |
-| W-16d | P0 | Check, printing, export, messages | Planned |
+| W-16d | P0 | Check, printing, export, messages | **Built** (2026-12-15), waiting for review: simple export and printer pages, plain messages with details folded, shared wording. Left: the Check step takes its words from `state/wording.ts` with W-16a |
 | W-18 | P0 | True colours in 3D (owner, 2026-12-15): a surface facing up shows the chosen hex, also while selected; white light, no film filter outside photorealistic mode | Built; see change record |
 | W-19 | P0 | Feels instant: shape ghost at the cursor at once, Add panel stays open for several shapes, first shape of a session as quick as later ones (compared with Layerling, see [LAYERLING](../memory/LAYERLING.md)) | Ghost in W-17; rest planned |
 | W-20a | P0 | Tabs at the top: Cookie Cutter, Sketch, 3D Editor; coloured, labelled tool groups in the 3D Editor (owner, 2026-12-15) | Built with W-16a; the full sketch workspace comes later |
-| W-20b | P0 | One Settings window with search, plain words and a choice of tool groups (owner, 2026-12-15) | Shared state built; with W-16d |
+| W-20b | P0 | One Settings window with search, plain words and a choice of tool groups (owner, 2026-12-15) | **Built** (2026-12-15), waiting for review; the gear button and the ribbon it controls come with W-16a |
 | W-21 | P0 | View cube (owner, 2026-12-15): turns with the view; click a side, edge or corner; drag; home. Adapted from Layerling, credited in THIRD_PARTY_LICENSES | Built; perspective/flat switch and corner setting open |
 | W-23 | P0 | Choose the filament you will print with as the part's colour, in all tabs (owner, 2026-12-15) | Planned; slot colours already show in 3D; design in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
 | W-24 | P1 | Automatic position and supports: no support, least support, strongest (owner, 2026-12-15) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |

@@ -19,6 +19,7 @@ import { useTheme } from './ui/theme';
 import { StatusBar } from './ui/StatusBar';
 import { RecoveryDialog, Toasts } from './ui/Overlays';
 import { useShortcuts } from './ui/shortcuts';
+import { SettingsDialog } from './ui/SettingsDialog';
 import { ShortcutsPanel } from './ui/ShortcutsPanel';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
@@ -143,6 +144,7 @@ export function App() {
       <ExportDialog />
       <SketchDialog />
       <MeasurePanel />
+      <SettingsDialog />
       <RecoveryDialog />
     </div>
   );
