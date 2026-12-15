@@ -1,6 +1,6 @@
 import { bounds, cookieShape, cookieShapeBox, difference, draftProfile, offset, silhouetteCutter, stampBackingFit, type CookieShape, type Region } from '@charm-studio/contours';
-import { studioDefaults, twistLock } from '@charm-studio/defaults';
-import { defaultCutterSettings, defaultStampSettings, type CutterSettings, type StampSettings } from '@charm-studio/document';
+import { studioDefaults } from '@charm-studio/defaults';
+import { defaultCutterSettings, stampSettingsForMount, type CutterSettings, type HandleMount, type StampSettings } from '@charm-studio/document';
 import { stampParams } from './stampNodes';
 import type { FinishedSize } from '../sizing';
 
@@ -31,9 +31,10 @@ export function measureSet(art: Artwork, settings: StampSettings, cutterSettings
   return boundaries(art, settings, cutterSettings).size;
 }
 
-export function shapeTrial(id: CookieShape, mm: number, handle: boolean, profile?: { heightMm: number; cuttingEdgeMm: number }) {
+/** `handle`: true is the V7 lock (kept for callers), false no handle and no recess. */
+export function shapeTrial(id: CookieShape, mm: number, handle: boolean | HandleMount, profile?: { heightMm: number; cuttingEdgeMm: number }) {
   const outline = cookieShape(id, ...cookieShapeBox(id, mm));
-  const settings = defaultStampSettings('deboss', handle ? twistLock.revision : undefined);
+  const settings = stampSettingsForMount('deboss', handle === true ? 'lock' : handle === false ? 'none' : handle);
   settings.backingClearanceMm = studioDefaults.shapeBackingClearanceMm;
   const flare = draftProfile(settings.detailMm, settings.draftDeg, settings.filletMm, 0.02).at(-1)!.s;
   const rim = offset(outline, -studioDefaults.borderInsetMm, 0.01);
