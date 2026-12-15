@@ -116,9 +116,9 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-16a | P0 | Welcome screen, top bar, steps, tool rail, status bar | Planned |
 | W-16b | P0 | Start pages: shape, picture, photo, text | Planned |
 | W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | Planned |
-| W-16d | P0 | Check, printing, export, messages | Planned |
+| W-16d | P0 | Check, printing, export, messages | **Built** (2026-12-15), waiting for review: simple export and printer pages, plain messages with details folded, shared wording. Left: the Check step takes its words from `state/wording.ts` with W-16a |
 | W-20a | P0 | Tabs at the top: Cookie Cutter, Sketch, 3D Editor; coloured, labelled tool groups in the 3D Editor (owner, 2026-12-15) | Shared state built; with W-16a |
-| W-20b | P0 | One Settings window with search, plain words and a choice of tool groups (owner, 2026-12-15) | Shared state built; with W-16d |
+| W-20b | P0 | One Settings window with search, plain words and a choice of tool groups (owner, 2026-12-15) | **Built** (2026-12-15), waiting for review; the gear button and the ribbon it controls come with W-16a |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 
