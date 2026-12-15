@@ -1,3 +1,4 @@
+import { History } from 'lucide-react';
 import { useApp } from '../state/app';
 import { recover } from '../state/actions';
 import { dialogFocus } from './dialogFocus';
@@ -19,12 +20,14 @@ export function RecoveryDialog() {
   return (
     <div className="modal-backdrop">
       <div ref={dialogFocus} tabIndex={-1} className="modal" role="alertdialog" aria-modal="true" aria-labelledby="rec-title">
-        <h2 id="rec-title">Recover unsaved work?</h2>
+        <div className="modal-head">
+          <h2 id="rec-title"><History size={18} /> Recover unsaved work?</h2>
+        </div>
         <p>
           The previous session ended unexpectedly. An autosave of <strong>{r.name}</strong> from{' '}
           {new Date(r.savedAt).toLocaleString()} is available.
         </p>
-        <div className="button-row end">
+        <div className="modal-actions">
           <button type="button" className="btn" onClick={() => void recover(false)}>Discard</button>
           <button type="button" className="btn btn-primary" onClick={() => void recover(true)} data-testid="recover">Recover</button>
         </div>

@@ -254,7 +254,7 @@ export function CutterSectionView({ s }: { s: CutterSettings }) {
     <svg className="cutter-section" viewBox={`0 0 ${(W * k).toFixed(0)} ${(Hs * k).toFixed(0)}`} width="100%" role="img" aria-label="Cutter cross-section" data-testid="cutter-section">
       <line x1={X(-s.clearanceMm)} y1={Y(0)} x2={X(-s.clearanceMm)} y2={Y(H * 0.6)} stroke="currentColor" strokeDasharray="3 3" opacity={0.6} />
       {label(X(-s.clearanceMm) - 3, Y(H * 0.6) - 4, 'stamp edge', 'end')}
-      <path d={d} fill="#f2994a" fillOpacity={0.35} stroke="#c46a1c" strokeWidth={1.2} />
+      <path d={d} className="cutter-profile" />
       {label(X(s.cuttingEdgeMm / 2), Y(H) - 4, `edge ${fmt(s.cuttingEdgeMm)}`, 'middle')}
       {label(X(s.baseWallMm) + 4, Y(s.lipHeightMm) - 2, `wall ${fmt(s.baseWallMm)} at ${fmt(s.lipHeightMm)}`)}
       {label(X(lipW) + 3, Y(zf / 2) + 3, `lip ${fmt(lipW)}`)}

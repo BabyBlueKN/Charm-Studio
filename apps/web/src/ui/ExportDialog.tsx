@@ -4,7 +4,7 @@
  * from the exact geometry in workers.
  */
 import { useEffect, useMemo } from 'react';
-import { X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { presetFor, printerById } from '@charm-studio/catalog';
 import { BAMBU_STUDIO_VERSION } from '@charm-studio/bambu3mf/version';
 import { STRATEGIES } from '@charm-studio/printopt';
@@ -37,7 +37,11 @@ export function ExportDialog() {
     const ready = current && !failed && solids.length > 0 && solids.length === rep.parts;
     return <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal" role="dialog" aria-label="Geometry only" data-testid="export-dialog">
-        <h2>Geometry only · Native preset required</h2>
+        <div className="modal-head">
+          <h2><Download size={18} /> Geometry only · Native preset required</h2>
+          <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
+        </div>
+        <div className="page-narrow">
         <p>Download a ZIP with separate 3MF files for X2D stamps and A1 cutters and handles. Other solids are grouped separately.</p>
         <p>Choose native presets and arrange parts in Bambu Studio. Targets.json describes process targets. Stamps are single solids without material assignments.</p>
         <table className="plan-table"><tbody>
@@ -45,6 +49,7 @@ export function ExportDialog() {
             <tr key={gate}><th>{gate}</th><td>{i === 0 && current && failed ? 'FAIL' : 'NOT RUN'}</td></tr>)}
         </tbody></table>
         {!ready && <p role="status">{!current ? 'Updating geometry…' : 'Resolve geometry errors and show at least one solid.'}</p>}
+        </div>
         <div className="modal-actions">
           <button className="btn" onClick={close}>Close</button>
           <button className="btn btn-primary" data-testid="export-3mf" disabled={!ready || exporting} onClick={() => void exportBambu()}>{exporting ? 'Exporting…' : 'Download geometry ZIP'}</button>
@@ -61,7 +66,7 @@ export function ExportDialog() {
     <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label="Export for Bambu Studio" data-testid="export-dialog">
         <div className="modal-head">
-          <h2>Export for Bambu Studio</h2>
+          <h2><Download size={18} /> Export for Bambu Studio</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
         <div className="printing-grid">

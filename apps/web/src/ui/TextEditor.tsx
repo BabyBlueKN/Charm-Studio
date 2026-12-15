@@ -192,9 +192,9 @@ function TextEditor({ id }: { id: string | null }) {
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label={id ? 'Edit text' : 'Add text'} data-testid="text-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
         <div className="modal-head">
           <h2>{id ? <Type size={18} /> : <Cookie size={18} />} {id ? `Edit text · ${node?.name ?? ''}` : 'Cookie Cutter Studio'}</h2>
+          {!id && <StudioTabs active="name" />}
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
-        {!id && <StudioTabs active="name" />}
         <div className="import-body">
           <div className="import-preview">
             <textarea
