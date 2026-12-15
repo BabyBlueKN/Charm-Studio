@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-15 · MCP Stay connected (lead, branch `claude/mcp-connected`)
+
+- `node tools/test-charm-mcp.mjs --browser` (Chrome): transport and one-shot checks, review/Apply/Undo, and Stay connected: one pairing, add a heart then delete it with no clicks between (the second inspect sees the heart), auto-applied, undo, disconnect ends sharing. All passed.
+- Found and fixed while testing: a share that began before "apply automatically" was ticked kept the old setting; the settings are now read when the proposal arrives.
+- Vitest 601 passed; lint clean; Chrome preview `assistant.spec.ts` 4/4.
+
 ## 2026-12-15 · Assistant lettering (lead, branch `claude/assistant-text`)
 
 - Unit: `add_text` parse limits, text maker called once at the asked cap height, letters added unscaled and centred, one group, raised height; refused without a text maker. Vitest passes; lint clean; MCP adapter test passes.
