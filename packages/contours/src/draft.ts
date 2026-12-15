@@ -97,6 +97,25 @@ export interface DraftResult {
   draftScale: number;
   /** Crossing-repair rounds used (diagnostic; at most 40). */
   repairRounds: number;
+  /**
+   * Each flare point's clamped flare, in loop order, before smoothing (with whether it was
+   * clamped). Only for a clamp against other details: a later draft of the same outline reuses the
+   * points no changed neighbour can reach (see `DraftReuse`).
+   */
+  clamp?: { sMax: Float64Array; clamped: Uint8Array };
+}
+
+/**
+ * A previous draft of the same outline, profile and margin, and the boxes of the neighbours that
+ * changed since (old and new places). A point's clamp only looks at other details within
+ * 2·reach + 2·margin of it, so a point farther than that from every changed box keeps its clamp:
+ * the result is the same as drafting from scratch.
+ */
+export interface DraftReuse {
+  clamp: { sMax: Float64Array; clamped: Uint8Array };
+  /** That draft. Everything after the clamp uses only this outline, so equal clamps give it back. */
+  result: DraftResult;
+  changed: { min: Vec2; max: Vec2 }[];
 }
 
 interface RingPoint {
@@ -496,16 +515,22 @@ export function draftInfluenceMm(region: Region, levels: DraftLevel[], fanTolMm:
   return 2 * reach + gapMarginMm + 1e-5;
 }
 
+const sameClamp = (a: { sMax: Float64Array; clamped: Uint8Array }, b: { sMax: Float64Array; clamped: Uint8Array }) => {
+  for (let i = 0; i < a.sMax.length; i++) if (a.sMax[i] !== b.sMax[i] || a.clamped[i] !== b.clamped[i]) return false;
+  return true;
+};
+
 /**
  * Tapered, filleted walls for one region. `ctx` gives every detail's boundary (this region is
  * `index`), used to keep flares inside the local free space.
  */
-export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number }): DraftResult {
+export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: SegmentGrid; index: number } | null, opts: { fanTolMm: number; gapMarginMm: number }, reuse?: DraftReuse): DraftResult {
   const H = levels[0]!.z;
   const sMax = levels[levels.length - 1]!.s;
   const loops = [region.outer, ...region.holes];
   const built = loops.map((loop) => loopPoints(loop, sMax, opts.fanTolMm));
   let clamped = 0, total = 0;
+  let clampOut: { sMax: Float64Array; clamped: Uint8Array } | undefined;
   // Local clamp. Against other details: every flare point stays nearer its own detail than any
   // other, by a margin (so two flares can never meet). Within the detail (a slot or notch, or
   // across a hole): at most half the free distance straight ahead.
@@ -518,15 +543,33 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
         if (p.sMax > 0) clamped++;
         p.sMax = 0;
       }
-  else if (ctx && sMax > 0)
+  else if (ctx && sMax > 0) {
+    const nPts = built.reduce((k, b) => k + b.pts.length, 0);
+    const prior = reuse && reuse.clamp.sMax.length === nPts ? reuse : null;
+    clampOut = { sMax: new Float64Array(nPts), clamped: new Uint8Array(nPts) };
+    let at = -1;
     for (const { pts } of built)
       for (const p of pts) {
+        at++;
         const wl = len(p.w);
-        if (wl < 1e-12) continue;
+        if (wl < 1e-12) {
+          clampOut.sMax[at] = p.sMax;
+          continue;
+        }
         total++;
         const d = mul(p.w, 1 / wl);
         const reach = p.sMax * wl;
         const m = opts.gapMarginMm;
+        if (prior) {
+          const R = 2 * reach + 2 * m + 1e-5;
+          if (!prior.changed.some((b) => p.o[0] >= b.min[0] - R && p.o[0] <= b.max[0] + R && p.o[1] >= b.min[1] - R && p.o[1] <= b.max[1] + R)) {
+            p.sMax = prior.clamp.sMax[at]!;
+            if (prior.clamp.clamped[at]) clamped++;
+            clampOut.sMax[at] = p.sMax;
+            clampOut.clamped[at] = prior.clamp.clamped[at]!;
+            continue;
+          }
+        }
         const hit = ctx.grid.castOwn(p.o, d, 2 * reach + 2 * m + 1e-6, ctx.index);
         let allowed = Math.max(0, Math.min(reach, hit / 2 - m));
         // Every query below is at a point o + d·t with t <= allowed, within radius t + m + 1e-6:
@@ -551,8 +594,12 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
         if (allowed < reach - 1e-12) {
           p.sMax = allowed / wl;
           clamped++;
+          clampOut.clamped[at] = 1;
         }
+        clampOut.sMax[at] = p.sMax;
       }
+    if (prior && sameClamp(prior.clamp, clampOut)) return prior.result;
+  }
   // Flare changes gradually along each loop (1.1.3): every clamp or repair is a local cut, and a
   // point whose flare drops alone leaves a notch in the wall's foot (jagged edges on thickened
   // pictures). Lowering flare never needs the clamp again, so this only ever narrows the foot.
@@ -693,6 +740,7 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     clampedFraction: total ? clamped / total : 0,
     draftScale: possible > 0 ? used / possible : 1,
     repairRounds,
+    ...(clampOut ? { clamp: clampOut } : {}),
   };
 }
 
