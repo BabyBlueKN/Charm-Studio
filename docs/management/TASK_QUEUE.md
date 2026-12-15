@@ -59,6 +59,9 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 | CX-12 | Accepted by Claude: jumpsuit set 30 s / 3 GB → 3.1-4.6 s / 105 MB (Node); local V7 seat passes BRepCheck | Codex (account 1) | `cx-12.txt` | `codex/cx-12-stamp-build-perf` | merged into the lead branch | Claude |
 | CX-09 r2 | Accepted by Claude: thickened line art converts (46 paths, 0.030 mm); pocket is one closed line | Codex (account 1) | `cx-09-r2.txt` | `codex/cx-09-r2-thickened` | merged into the lead branch | Claude |
 | CX-11 | Ready: intermittent CI timeout in `assistant.spec.ts:48` (preview smoke, 3 min, no step named; PR #21 and PR #26 runs). Lead added `actionTimeout: 30 s` to the preview config so the next failure names the step | — | to create | — | — | — |
+| CX-14 | Ready | — | `../Charm-Studio-cx14` | `codex/cx-14-thin-spots` | 5773 | `ImportArtwork.tsx` (with CX-16) |
+| CX-15 | Ready | — | `../Charm-Studio-cx15` | `codex/cx-15-map-precision` | 5873 | — |
+| CX-16 | Ready after CX-14 lands, or by agreement on `ImportArtwork.tsx` | — | `../Charm-Studio-cx16` | `codex/cx-16-paste-reuse` | 5973 | `ImportArtwork.tsx` (with CX-14) |
 
 ### CX-05 • P1 • Ready • per-worktree dev ports for the team routine
 
@@ -110,6 +113,46 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 - Owner Codex · reviewer Claude · base `7cb53b3` · branch existing · reserved paths those PR #13 already touches. Wait for CX-01 if `ImportArtwork.tsx` is among them.
 - Scope — reconcile the fitted dimensions display and the duplicate-name save limit; retest stale previews and save/reopen round trips with a V7 set, a V6.1 saved project and a text set. Exclusions: changing handle placement or backing-growth rules.
 - Acceptance — no conflict markers; all checks pass; the inspector shows fitted dimensions that match the kernel's measured bounds in a test; PR marked ready with completion report.
+
+### Editing-speed assignments • 14 December 2026 • drafted by Claude at the owner's request
+
+Base for every assignment: main `2841149` (PR #37). Reviewer: Claude. Rules as for CX-01 to CX-13: one clean worktree and branch per ID; confirm the ID, baseline and reserved paths in the first commit or report; return the completion report template under the same ID. These are editor features and change no manufacturing value. Every limit (minimum feature width, heights, clearances) comes from `packages/defaults` and the [active standard](../../reference/charm-cookie-cutter/CURRENT_STANDARD.md), never from the task text. **No printing, merging to main, or standard changes under any of these IDs.**
+
+#### CX-14 • P1 • Ready • thin-spot overlay with per-spot fixes
+
+- Requirement — [KNOWN_ISSUES](../memory/KNOWN_ISSUES.md) jumpsuit status: 31 details stay below the 0.5 mm minimum after thickening, and the only remedy is the all-or-nothing **Leave them out** (`remove-thin` alternative, `ImportArtwork.tsx` ~line 596).
+- Objective and context — let the user see where each thin spot is and fix it one at a time, so a design keeps the details that matter instead of losing all 31 or none.
+- Owner Codex · reviewer Claude · base `2841149` · branch `codex/cx-14-thin-spots` · reserved paths `apps/web/src/ui/ImportArtwork.tsx` (thin-spot UI only), `apps/web/src/ui/importEdits.ts`, a new `apps/web/src/ui/ThinSpots.tsx`, `packages/contours/src/` (analysis output only), `apps/web/e2e/import.spec.ts` (new cases).
+- Scope — (1) Have the contour analysis return each below-minimum detail as its own item: id, location, area and measured width. (2) Draw them on the traced preview as numbered markers, with a list beside it sorted by width. Hovering an item highlights its spot; clicking zooms to it. (3) Give each spot three actions: **Thicken** (bring it to the minimum and check that it does not merge with a neighbour; refuse with the reason if it would), **Remove** (only that detail), **Keep** (accept the warning). (4) Keep **Leave them out** as "Remove all". (5) Make each action one undo step. Exclusions: no change to the minimum width or to the thickening algorithm's defaults; the post-commit design editor is out of scope (follow-up).
+- Standards — AGENTS.md hard rules; minimum feature width from `packages/defaults` only.
+- Dependencies — CX-10 (holes kept) and CX-09 r2 (thickened line art) on main.
+- Acceptance — on `fixtures/artwork/jumpsuit.jpg`: all 31 spots are listed with widths that match the existing warning's count; Thicken on one spot leaves the other 30 unchanged and the counters still open; Remove on one spot removes only that area; the set still adds and builds in Chrome. The spot list appears ≤ 0.5 s after the trace finishes (measured).
+- Validation — `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:e2e` on port 5773, plus new e2e cases for Thicken, Remove, Keep and undo.
+- Deliverables — feature with unit and e2e coverage, CHANGELOG.md entry, TEST_RESULTS.md entry with the timing, draft PR to main.
+
+#### CX-15 • P1 • Ready • zoom and typed coordinates on the design map
+
+- Requirement — [KNOWN_ISSUES](../memory/KNOWN_ISSUES.md): picking cut points on the design map is pixel-precise (~0.15 mm at panel size), with no zoom or numeric entry.
+- Objective and context — make cutting part of a line precise. The `DesignMap` in `apps/web/src/ui/DesignPieces.tsx` (lines ~41–80) is a fixed-size SVG; the 2D artwork editor (`ArtworkView.tsx`) already zooms to the cursor within `workspaceDefaults.zoomRangePxPerMm`.
+- Owner Codex · reviewer Claude · base `2841149` · branch `codex/cx-15-map-precision` · reserved paths `apps/web/src/ui/DesignPieces.tsx`, `apps/web/src/styles.css` (design-map rules only), `apps/web/e2e/` (new spec `design-map.spec.ts`).
+- Scope — (1) Wheel zoom to the cursor and drag to pan on the design map, using the same zoom range and behaviour as `ArtworkView`; a Fit button resets it. Show the scale as in `art-zoom`. (2) Snap each picked point to the nearest point on the chosen line, and show its position along the line in mm. (3) After a point is placed, let the user type its X/Y in mm (or distance along the line) through `NumberField`, which already accepts expressions such as `65/2`. (4) Arrow keys nudge the selected point along the line, Shift for larger steps. Exclusions: no changes to how the cut is applied (`lineSpan`, `designOps.ts`).
+- Standards — AGENTS.md hard rules; keyboard and focus behaviour consistent with `shortcuts.ts` (keys must not leak to the 3D objects).
+- Dependencies — none.
+- Acceptance — at maximum zoom a click lands within 0.02 mm of the intended point (measured in e2e); a typed coordinate places the point exactly on the line; the cut result is unchanged from today's for the same two points; selection clicks still work when not cutting.
+- Validation — typecheck, lint, unit tests, `npm run test:e2e` on port 5873, a11y spec.
+- Deliverables — feature with tests, CHANGELOG.md, TEST_RESULTS.md entry, draft PR to main; remove the gap from KNOWN_ISSUES once merged.
+
+#### CX-16 • P2 • Ready after CX-14 • paste artwork and start a new set from last settings
+
+- Requirement — owner request 2026-12-14 (speed up starting a new cutter). Today artwork arrives only by file choose or drop (`ImportArtwork.tsx` ~lines 480–501); there is no paste, and each new set starts from defaults.
+- Objective and context — cut the steps to start a new cutter when the user designs several in a row.
+- Owner Codex · reviewer Claude · base `2841149` (rebase on CX-14) · branch `codex/cx-16-paste-reuse` · reserved paths `apps/web/src/ui/ImportArtwork.tsx` (input only), `apps/web/src/ui/shortcuts.ts`, `apps/web/src/state/flow.ts`, `apps/web/src/ui/Library.tsx` (quick-start entry), `packages/persistence/src/` (if settings need storing).
+- Scope — (1) Ctrl+V / Cmd+V anywhere outside a text field opens From picture with a pasted image (PNG, JPEG, WebP) or SVG text, through the same `choose()` path as a dropped file, so validation and limits are identical. (2) A **New from last** quick start that reuses the previous set's import and stamp settings (trace options, size, backing, mount) but not its artwork. Store those settings per browser; ignore stored values that no longer pass current validation, and say so. (3) Never carry over a value the current standard has changed: settings are re-resolved through `packages/defaults` on load. Exclusions: no clipboard reading without a user paste gesture; no copying of 3D objects.
+- Standards — AGENTS.md hard rules; [SECURITY_REVIEW](../SECURITY_REVIEW.md) for clipboard and pasted SVG (same sanitising as file SVG).
+- Dependencies — CX-14 (shared file); CX-05 ports.
+- Acceptance — pasting the teddy PNG and SVG produces the same trace as dropping the files; New from last reproduces the previous set's settings exactly (compared field by field in a unit test); a stored setting outside current limits is reset with a visible note; a malicious SVG is rejected as it is from a file.
+- Validation — typecheck, lint, unit tests, `npm run test:e2e` on port 5973 (Chrome and Edge clipboard permission noted in TEST_RESULTS).
+- Deliverables — feature with tests, CHANGELOG.md, README controls line, draft PR to main.
 
 ### Held, not assigned
 
