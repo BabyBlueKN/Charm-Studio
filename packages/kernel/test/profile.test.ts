@@ -27,15 +27,20 @@ describe('extruded outline', () => {
     expect(r.bounds!.max).toEqual([10, 10, 3]);
   });
 
-  it('the teddy-bear artwork extrudes to area × height, as several disjoint solids', async () => {
-    const svg = readFileSync(fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.svg', import.meta.url)), 'utf8');
+  it('the goat artwork extrudes to area × height, as several disjoint solids', async () => {
+    const svg = readFileSync(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)), 'utf8');
     const art = importSvgArtwork(svg, defaultContourOptions());
     const s = new DocumentStore(createProject());
-    const id = commands.addProfile(s, { name: 'Teddy', height: 3, regions: art.detail, source: { kind: 'svg', fileName: 'teddy-bear.svg' } });
+    const id = commands.addProfile(s, { name: 'Goat', height: 3, regions: art.detail, source: { kind: 'svg', fileName: 'goat.svg' } });
     const r = (await evaluate(s)).results.find((x) => x.id === id)!;
     expect(r.error).toBeUndefined();
     expect(Math.abs(r.volume! - totalArea(art.detail) * 3) / (totalArea(art.detail) * 3)).toBeLessThan(1e-6);
-    expect(Math.max(r.bounds!.max[0] - r.bounds!.min[0], r.bounds!.max[1] - r.bounds!.min[1])).toBeCloseTo(65, 2);
+    // The solid is as tall as the drawn lines, which end within half a source pixel (0.025 mm) of the 65 mm footprint on each side.
+    const ys = art.detail.flatMap((g) => g.outer.map((q) => q[1]));
+    const tall = Math.max(...ys) - Math.min(...ys);
+    expect(r.bounds!.max[1] - r.bounds!.min[1]).toBeCloseTo(tall, 4);
+    expect(tall).toBeGreaterThan(65 - 2 * 0.025);
+    expect(tall).toBeLessThanOrEqual(65);
   });
 
   it('can be used as a hole in a group (booleans work on outline solids)', async () => {

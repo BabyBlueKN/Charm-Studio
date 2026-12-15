@@ -12,10 +12,10 @@ import { solveSize } from '../src/sizing';
 import { setupOCCT } from './helpers';
 
 beforeAll(setupOCCT);
-const svg = readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8');
-const png = decodePng(readFileSync('fixtures/artwork/teddy-bear.png'));
+const svg = readFileSync('fixtures/artwork/goat.svg', 'utf8');
+const png = decodePng(readFileSync('fixtures/artwork/goat.png'));
 
-function teddy(kind: string, longestMm: number) {
+function goat(kind: string, longestMm: number) {
   const opts = defaultContourOptions();
   opts.size = { mode: 'fit', longestMm };
   const art = kind === 'svg' ? importSvgArtwork(svg, opts) : traceRaster(png, opts);
@@ -75,11 +75,11 @@ it.each([
   ['png', 'stamp', studioDefaults.stampFootprintMm, undefined],
   ['svg', 'bore', 80, undefined],
   ['svg', 'bore', 80, 3.25],
-] as const)('teddy %s, %s target %i mm, clearance %s', async (kind, basis, target, clearance) => {
+] as const)('goat %s, %s target %i mm, clearance %s', async (kind, basis, target, clearance) => {
   const settings = defaultStampSettings('deboss', twistLock.revision);
   if (clearance != null) settings.backingClearanceMm = clearance;
   const trial = await solveSize(basis, target, async (mm) => {
-    const art = teddy(kind, mm);
+    const art = goat(kind, mm);
     return { art, size: measureSet(art, settings) };
   });
   const actual = measure(kind, trial!.art, clearance);
@@ -121,9 +121,9 @@ it('preserves explicit text capital height and pill dimensions', () => {
 }, 300000);
 // Replacing a picture measures an existing set as it is built (WS-04 findings 1 and 2).
 it('measureSet with the set\'s own cutter settings and per-piece heights matches the built stamp and cutter', () => {
-  const art = teddy('svg', 70);
+  const art = goat('svg', 70);
   const store = new DocumentStore(createProject());
-  const ids = commands.addCookieSet(store, { name: 'bear', artwork: { ...art, source: null, text: null } });
+  const ids = commands.addCookieSet(store, { name: 'goat', artwork: { ...art, source: null, text: null } });
   commands.setCutterSettings(store, ids.cutterId!, { clearanceMm: 1.2 });
   // Taller pieces than the default detail height: the backing's draft flare grows with the tallest.
   const heights = art.detail.map((_, i) => (i === 0 ? 6 : 3));
