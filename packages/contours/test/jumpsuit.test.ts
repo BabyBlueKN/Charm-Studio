@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
-import { defaultContourOptions, difference, thicken, thinParts, totalArea, traceRaster, validateRegions } from '../src/index';
+import { analyzeWidths, defaultContourOptions, difference, opening, removeThinParts, thicken, thinParts, totalArea, traceRaster, union, validateRegions } from '../src/index';
 import { countHoles, rect, offset } from '../src/clip';
 import { decodePng } from './png';
 
@@ -34,7 +34,32 @@ it('preserves jumpsuit counters at the 65 mm stamp footprint', () => {
   expect(totalArea(difference(detail, t.regions))).toBeLessThan(1e-4);
   if (t.remainingThin.length) expect(t.issues.some(i => i.code === 'thicken-conflict')).toBe(true);
   expect(t.remainingThin).toEqual(thinParts(t.regions, options.minFeatureWidthMm));
-}, 60000);
+  expect(t.alternatives.some((a) => a.code === 'remove-thin')).toBe(true);
+
+  // "Leave out parts that cannot be printed": only the thin parts go; every full-width part stays.
+  const cut = removeThinParts(t.regions, options.minFeatureWidthMm);
+  const wide = opening(t.regions, options.minFeatureWidthMm / 2 - 0.002);
+  console.log('Jumpsuit remove thin: removed (mm²)', totalArea(cut.removed).toFixed(3), 'regions', cut.regions.length, 'holes', countHoles(cut.regions), 'thin after', analyzeWidths(cut.regions, options).thin.length);
+  // (the cut edge moves at most 0.001 mm into the wide parts)
+  expect(totalArea(difference(offset(wide, -0.002), cut.regions))).toBeLessThan(1e-4);
+  expect(totalArea(cut.removed)).toBeGreaterThan(totalArea(t.remainingThin) * 0.9);
+  expect(totalArea(cut.removed)).toBeLessThan(totalArea(t.remainingThin) * 1.2);
+  expect(totalArea(difference(union(cut.regions, cut.removed), t.regions))).toBeLessThan(1e-4);
+  expect(validateRegions(cut.regions).valid).toBe(true);
+}, 120000);
+
+it('removeThinParts takes out a thin tail and keeps the body exactly', () => {
+  const body = rect(0, 0, 5, 5);
+  const tail = rect(5, 2.4, 8, 2.6); // 0.2 mm wide
+  const art = union([body], [tail]);
+  const { regions, removed } = removeThinParts(art, 0.5);
+  expect(totalArea(difference([body], regions))).toBeLessThan(1e-6);
+  expect(totalArea(regions)).toBeLessThan(25.01); // at most a stub of the tail where it meets the body
+  expect(totalArea(removed)).toBeCloseTo(0.6, 2);
+  // A detail that is thin everywhere is left out entirely; nothing thin, nothing changes.
+  expect(removeThinParts([rect(0, 0, 3, 0.2)], 0.5).regions).toEqual([]);
+  expect(removeThinParts([body], 0.5).regions).toEqual([body]);
+});
 
 it('keeps both nested rings when the inner counter occupies most of the outer one', () => {
   const ring = (d: number) => difference([rect(d, d, 12 - d, 12 - d)], [rect(d + 0.15, d + 0.15, 11.85 - d, 11.85 - d)]);
