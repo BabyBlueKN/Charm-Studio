@@ -408,3 +408,48 @@ test('artwork pieces: a hollow button is filled solid in one undoable step', asy
   await page.keyboard.press('Control+z');
   await expect(fill).toHaveCount(1);
 });
+
+test('cookie library: search, a shape becomes a whole cookie set, and a shape dragged onto a stamp becomes pieces', async ({ page }) => {
+  await page.getByTestId('add-panel-open').click();
+  const lib = page.getByTestId('cookie-library');
+  await expect(lib).toBeVisible();
+  // Search by tag: "rabbit" finds the bunny; a group chip narrows the list.
+  await page.getByTestId('library-search').fill('rabbit');
+  await expect(page.getByTestId('library-bunny')).toBeVisible();
+  await expect(page.getByTestId('library-pumpkin')).toHaveCount(0);
+  await page.getByTestId('library-search').fill('');
+  await page.getByTestId('library-group-nature').click();
+  await expect(page.getByTestId('library-pumpkin')).toBeVisible();
+  await expect(page.getByTestId('library-bunny')).toHaveCount(0);
+  await page.getByTestId('library-search').fill('zzz');
+  await expect(page.getByTestId('library-empty')).toBeVisible();
+  await page.getByTestId('library-search').fill('');
+
+  // Click: the import preview opens with the shape; adding it builds stamp, cutter and handle.
+  await page.getByTestId('library-pumpkin').click();
+  await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  await mark(page);
+  await page.getByTestId('import-add').click();
+  const ps = await parts(page);
+  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  for (const p of ps) expect(p.error, p.name).toBeUndefined();
+  expect(ps[0]!.name).toContain('Pumpkin');
+
+  // Drag the bunny onto the stamp in the 2D view: it becomes raised pieces on the artwork base.
+  await page.getByTestId('tree-' + ps[0]!.name).click();
+  await page.getByTestId('view-split').click();
+  await page.getByTestId('artwork-make-pieces').click();
+  const count = () => page.evaluate((id) => {
+    const cs = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { artwork: { design?: { entities: unknown[] } } }> } } } }).__charmStudio;
+    return cs.docStore.project.nodes[id]!.artwork.design?.entities.length ?? 0;
+  }, ps[0]!.id);
+  await expect.poll(count).toBeGreaterThan(0);
+  const before = await count();
+  const box = (await page.getByTestId('artwork-canvas').boundingBox())!;
+  const dt = await page.evaluateHandle(() => { const d = new DataTransfer(); d.setData('application/x-charm-studio-library', 'bunny'); return d; });
+  await page.dispatchEvent('[data-testid="artwork-view"]', 'drop', { dataTransfer: dt, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, bubbles: true });
+  await expect.poll(count, { timeout: 30_000 }).toBeGreaterThan(before);
+  const after = await parts(page);
+  expect(after.find((p) => p.id === ps[0]!.id)!.error).toBeUndefined();
+});

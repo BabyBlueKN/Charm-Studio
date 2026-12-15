@@ -1,0 +1,57 @@
+{
+ "groups": [
+  {
+   "id": "holidays",
+   "name": "Holidays"
+  },
+  {
+   "id": "animals",
+   "name": "Animals"
+  },
+  {
+   "id": "baby",
+   "name": "Baby"
+  },
+  {
+   "id": "party",
+   "name": "Birthday & party"
+  },
+  {
+   "id": "wedding",
+   "name": "Wedding"
+  },
+  {
+   "id": "nature",
+   "name": "Nature & food"
+  },
+  {
+   "id": "everyday",
+   "name": "Everyday"
+  }
+ ],
+ "shapes": [
+  {
+   "id": "bunny",
+   "name": "Bunny",
+   "group": "animals",
+   "tags": [
+    "rabbit",
+    "easter"
+   ],
+   "widthMm": 58.88,
+   "heightMm": 74.97
+  },
+  {
+   "id": "pumpkin",
+   "name": "Pumpkin",
+   "group": "nature",
+   "tags": [
+    "halloween",
+    "autumn",
+    "thanksgiving"
+   ],
+   "widthMm": 71.29,
+   "heightMm": 75
+  }
+ ]
+}
