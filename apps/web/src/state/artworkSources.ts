@@ -9,8 +9,8 @@ import { ContourClient } from '../contours/client';
 import { fonts } from '../text/fonts';
 
 /** Outlines for text, from the text worker (letters thickened to the minimum stroke). */
-export function textRegions(content: string): Promise<Region[]> {
-  const spec = { ...defaultTextSpec(content), capHeightMm: studioDefaults.addPieceTextCapMm };
+export function textRegions(content: string, capHeightMm: number = studioDefaults.addPieceTextCapMm): Promise<Region[]> {
+  const spec = { ...defaultTextSpec(content), capHeightMm };
   return new Promise((resolve, reject) => {
     fonts().generate(spec.fontId, spec, (r) => {
       if (r.stage === 'final') resolve(r.regions);

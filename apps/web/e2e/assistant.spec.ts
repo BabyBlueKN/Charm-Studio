@@ -97,7 +97,7 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
     const body = route.request().postDataJSON();
     expect(body.kind).toBe('design');
     seen = JSON.parse(body.summary);
-    const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null };
+    const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null, text: null };
     const chosen = seen!.pieces.filter((p) => p.selected).map((p) => p.ref);
     // A canned model answer: raise the selected piece, add a heart beside the design.
     await route.fulfill({ json: { usage: { input: 900, output: 120 }, remaining: 4, args: { operations: [
@@ -159,4 +159,50 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await expect(list).toHaveCount(count + 1);
   await page.getByTestId('undo').click();
   await expect(list).toHaveCount(count + 2);
+});
+
+test('assistant adds lettering made by the text worker at the asked letter height', async ({ page, baseURL }) => {
+  test.skip(baseURL !== 'http://127.0.0.1:4173', 'Local preview only');
+  await page.route('**/__charm', async (route) => {
+    const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null, text: null };
+    await route.fulfill({ json: { usage: { input: 900, output: 60 }, remaining: 4, args: { operations: [
+      { ...blank, op: 'add_text', text: 'MIA', centerXMm: 0, centerYMm: -34, heightMm: 6, raisedMm: 2 },
+    ] } } });
+  });
+  await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['Claude'] } }));
+  await page.goto('/');
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
+  await page.getByTestId('import-add').click();
+  await page.getByTestId('design-make-pieces').click();
+  const list = page.getByTestId('design-pieces').locator('li');
+  await expect(list.first()).toBeVisible({ timeout: 60000 });
+  const count = await list.count();
+  await page.getByText('Charm design assistant').click();
+  await expect(async () => {
+    const model = page.getByLabel('Model', { exact: true }), request = page.getByLabel('Request', { exact: true });
+    if (await model.inputValue() !== 'test-model') await model.fill('test-model');
+    if (await request.inputValue() !== 'Add MIA under the face') await request.fill('Add MIA under the face');
+    await expect(page.getByText('Send to Claude')).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await page.getByText('Send to Claude').click();
+  await expect(page.getByTestId('assistant-ops')).toContainText('Add the text "MIA" (6 mm letters) at 0, -34, 2 mm high', { timeout: 60000 });
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(list).toHaveCount(count + 3);
+  // Measured from the document: three letters, 6 mm capitals (the font's cap height), centred where asked.
+  const letters = await page.evaluate(() => {
+    const w = window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; artwork?: { design?: { entities: { name?: string; outer: { segments: { start: [number, number] }[] } }[] } } }> } } } };
+    const n = Object.values(w.__charmStudio.docStore.project.nodes).find((x) => x.kind === 'stamp')!;
+    return n.artwork!.design!.entities.filter((e) => e.name?.startsWith('"MIA"')).flatMap((e) => e.outer.segments.map((q) => q.start));
+  });
+  const ys = letters.map((q) => q[1]), xs = letters.map((q) => q[0]);
+  // Capitals are 6 mm (the font's cap height, as in the text tool); the script font's swashes and the
+  // 0.5 mm minimum-stroke thickening reach past them, so the lettering is somewhat taller.
+  expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(6);
+  expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(9);
+  expect((Math.max(...xs) + Math.min(...xs)) / 2).toBeCloseTo(0, 6);
+  expect((Math.max(...ys) + Math.min(...ys)) / 2).toBeCloseTo(-34, 6);
+  await page.getByTestId('undo').click();
+  await expect(list).toHaveCount(count);
 });
