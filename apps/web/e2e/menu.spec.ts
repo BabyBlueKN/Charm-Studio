@@ -39,7 +39,12 @@ const selected = (page: Page) => page.evaluate(() => {
 });
 /** A pixel of the 3D view over a part of this kind, or over nothing (kind null). */
 async function pixelOver(page: Page, kind: string | null): Promise<[number, number]> {
-  const at = await page.evaluate((want) => {
+  const at = await findPixel(page, kind);
+  expect(at, `a pixel over ${kind ?? 'nothing'}`).not.toBeNull();
+  return at as [number, number];
+}
+function findPixel(page: Page, kind: string | null): Promise<[number, number] | null> {
+  return page.evaluate((want) => {
     const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
     const r = document.querySelector('[data-testid="viewport"]')!.getBoundingClientRect();
     for (let j = 1; j < 24; j++) for (let i = 1; i < 24; i++) {
@@ -51,9 +56,7 @@ async function pixelOver(page: Page, kind: string | null): Promise<[number, numb
       if (k === want || (want === 'other' && k !== null && !['stamp', 'cutter', 'handle'].includes(k))) return [x, y];
     }
     return null;
-  }, kind);
-  expect(at, `a pixel over ${kind ?? 'nothing'}`).not.toBeNull();
-  return at as [number, number];
+  }, kind) as Promise<[number, number] | null>;
 }
 
 test('3D view: right click acts on the object under the pointer; a right drag and an open menu change nothing', async ({ page }) => {
@@ -143,6 +146,8 @@ test('3D view: right click acts on the object under the pointer; a right drag an
   await page.getByTestId('add-box').click();
   await expect.poll(async () => (await nodes(page)).length).toBe(before.length + 1);
   // Adding moves the camera; take a pixel over the box only once the view has settled.
+  // The box is drawn once the kernel has built it.
+  await expect.poll(() => findPixel(page, 'other'), { timeout: 30_000 }).not.toBeNull();
   let [bx, by] = await pixelOver(page, 'other');
   for (let k = 0; k < 20; k++) {
     await page.waitForTimeout(150);
