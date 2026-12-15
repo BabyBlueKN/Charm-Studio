@@ -9,6 +9,15 @@ type DimensionDraft = ReturnType<typeof draftEdit>;
 type DesignDraft = ReturnType<typeof draftDesignEdit>;
 type Draft = DimensionDraft | DesignDraft;
 const isDesignDraft = (d: Draft): d is DesignDraft => 'lines' in d;
+/**
+ * What the user typed survives the panel remounting (a selection or document change can rebuild the
+ * inspector, notably while the kernel re-evaluates); kept for the session only.
+ */
+const typed = { model: '', prompt: '', reviewModel: '' };
+function useTyped(k: keyof typeof typed) {
+  const [v, set] = useState(typed[k]);
+  return [v, (x: string) => { typed[k] = x; set(x); }] as const;
+}
 export function Assistant({ id, region }: { id: string; region?: number }) {
   const [connection, setConnection] = useState<{ mcp: boolean; providers: string[] }>();
   const [provider, setProvider] = useState('');
@@ -30,13 +39,13 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
       setChecking(false);
     }
   }
-  const [model, setModel] = useState('');
-  const [prompt, setPrompt] = useState('');
+  const [model, setModel] = useTyped('model');
+  const [prompt, setPrompt] = useTyped('prompt');
   const [status, setStatus] = useState('');
   const [usage, setUsage] = useState('');
   const [draft, setDraft] = useState<Draft>();
   const [evidence, setEvidence] = useState('');
-  const [reviewModel, setReviewModel] = useState('');
+  const [reviewModel, setReviewModel] = useTyped('reviewModel');
   const reviewer = provider === 'Claude' ? 'OpenAI' : 'Claude';
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState(false);

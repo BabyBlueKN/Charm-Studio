@@ -6,6 +6,7 @@
 - The model sees every piece as p1, p2, … with its centre, size, holes, height and whether you selected it, plus the design size and the standard's minimum feature width and gap. Its instructions tell it to change only what was asked, prefer the standard's defaults, and say when a request conflicts with the standard.
 - Operations run through the same functions as the manual editor (state/designOps.ts) on a copy of the design. The kernel rebuilds the copy and the panel lists each operation before you apply it. Apply commits one undo step; any document change in between voids the proposal.
 - The assistant can also mirror pieces and cut part of a line. Line pieces are listed with their centre-line path (up to 32 points), so the model can choose two points on it, as in "delete the line between the pouch and the bottom".
+- The assistant keeps the model name and request text when its panel is rebuilt (for example while the kernel re-evaluates), so Send is never left disabled with the text gone. This is the likely cause of the intermittent CI failure in `assistant.spec.ts` (CX-11); the specs also wait for Send to be enabled.
 - Manual editor: Mirror left to right and Mirror top to bottom buttons for the selection (in place, outline direction kept, one undo step).
 - Works through the API proxy (`/__charm`, Claude or OpenAI) and through the local MCP adapter (new `edit_design` tool). Server limits for design requests: summary 12 000 characters, body 16 000.
 

@@ -73,6 +73,7 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await page.getByText('Charm design assistant').click();
   await page.getByLabel('Model', { exact: true }).fill('mock');
   await page.getByLabel('Request', { exact: true }).fill('Move right another quarter millimetre');
+  await expect(page.getByText('Send to OpenAI')).toBeEnabled();
   await page.getByText('Send to OpenAI').click();
   await expect(page.getByText(/Draft rebuilt/)).toBeVisible({ timeout: 45000 });
   await expect(x).toHaveValue('0.25');
@@ -114,6 +115,7 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await expect(page.getByText(/pieces · .* mm · 1 selected/)).toBeVisible();
   await page.getByLabel('Model', { exact: true }).fill('test-model');
   await page.getByLabel('Request', { exact: true }).fill('Make the selected piece 1.5 mm high and add a small heart in the middle');
+  await expect(page.getByText('Send to Claude')).toBeEnabled();
   await page.getByText('Send to Claude').click();
   await expect(page.getByText(/Draft rebuilt/)).toBeVisible({ timeout: 60000 });
   expect(seen!.pieces).toHaveLength(count);
