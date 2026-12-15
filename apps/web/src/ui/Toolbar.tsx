@@ -7,7 +7,6 @@ import {
   FilePlus,
   FolderOpen,
   Gauge,
-  ImagePlus,
   Group,
   Keyboard,
   Maximize,
@@ -186,8 +185,7 @@ export function Toolbar() {
       <div className="tb-spacer" />
 
       <div className="tb-group tb-create">
-        <Btn title="Cookie Cutter Studio: shape, picture, name or dough stamp" onClick={() => openPage('studio')} testId="open-studio" label="Cookie Studio"><Cookie size={17} /></Btn>
-        <Btn title="Make a cookie cutter and stamp from a picture (PNG, JPEG or SVG)" onClick={() => openPage('picture')} testId="import-artwork" label="From picture"><ImagePlus size={17} /></Btn>
+        <Btn title="Cookie Cutter Studio: a cutter, stamp and handle from a shape, picture or name" onClick={() => openPage('studio')} testId="open-studio" label="Cookie Studio"><Cookie size={17} /></Btn>
         <Btn title="Add text: 3D letters or a text stamp" onClick={() => openPage('text')} testId="add-text" label="Text"><Type size={17} /></Btn>
       </div>
 

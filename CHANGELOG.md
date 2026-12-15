@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 — Workspace W-14, redesign slice 1: a short panel for cookie parts, one Cookie Cutter Studio entry
+
+- Selecting a stamp, cutter or handle now opens with a **part card**: the finished size (the stamp keeps "N mm left under the engravings"), where the artwork came from, and the main actions: **Edit artwork** (opens the 2D artwork beside the 3D view), **Replace picture…** or **Edit text…**, and a link to the matching cutter or stamp.
+- Everyday settings stay open (raised or engraved, raised height, backing, mirror; cutter height and clearance with the measured clearance). Shape details (standard, draft, fillet, walls), backing shape, handle recess, the cutter's wall and lip, position, rotation, measurements, colour and filament are folded. A folded section shows its current value (for example "V7 · draft 5°", "WedgeLock") and remembers whether it was opened. Solid or hole is no longer shown for cookie parts, which are always solid.
+- The left panel and the top bar have one **Cookie Cutter Studio** entry instead of three. The shape, picture and name pages show the same Shape · Picture · Name or text tabs, so they read as one generator. Nothing was removed, only regrouped. No manufacturing default changed.
+
 ## 2026-12-15 — Stay connected to Claude or Codex (MCP)
 
 - Owner decision: AI runs only through MCP (Claude Code or Codex as the client), no API keys.

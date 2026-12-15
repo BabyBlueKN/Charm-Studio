@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-15 · W-14 redesign slice 1: part card, folded sections, one studio entry (lead, branch `claude/w14-inspector`)
+
+- Typecheck and lint clean. Vitest 604 passed, 5 skipped. Full Chrome suite 74 passed, 0 failed, 14 skipped (7.7 min).
+- New checks: the part card's Edit artwork switches the 3D view to split and shows the artwork canvas (`cookie.spec.ts`); folded sections show their value and open on click (recess, cutter wall, backing shape in `cookie.spec.ts` and `text.spec.ts`). The picture page is reached through the studio's Picture tab in every test that imports a picture.
+- Manual (Chrome preview): goat set and owner's pram at 60 mm (stamp 60.00 mm, cutter clearance 0.354 mm, no errors). Not checked: browsers other than Chrome.
+
 ## 2026-12-15 · MCP Stay connected (lead, branch `claude/mcp-connected`)
 
 - `node tools/test-charm-mcp.mjs --browser` (Chrome): transport and one-shot checks, review/Apply/Undo, and Stay connected: one pairing, add a heart then delete it with no clicks between (the second inspect sees the heart), auto-applied, undo, disconnect ends sharing. All passed.

@@ -28,7 +28,8 @@ test('main screen, inspector, menus and dialogs have no WCAG A/AA violations', a
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();
   all.push(...(await scan(page, 'photoreal')));
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   all.push(...(await scan(page, 'import dialog')));
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('import-summary')).toHaveCount(0);

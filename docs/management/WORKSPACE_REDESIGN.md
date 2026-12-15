@@ -114,7 +114,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | Planned |
 =======
 | W-13 | P0 | **Flow**: one cookie-cutter workspace that carries text, picture or shape input through editing, validation and export without modal dialogs; replaces Cookie Studio and the picture import dialog as separate screens. Built after W-05, ahead of W-06 to W-12 [O 2026-12-14] | Slices 1 and 2 built (no separate Check page: issues lead to the part); slice 3 planned |
-| W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | Right-click menu built for the 3D and 2D views; the rest planned |
+| W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | Right-click menu built for the 3D and 2D views; the rest planned; slice 1 (2026-12-15): part card and folded technical sections for cookie parts, one Cookie Cutter Studio entry with shared tabs |
 >>>>>>> origin/main
 | W-15 | P1 | **Visual system**: icon set, type scale, spacing and component styles applied to every screen, including the dialogs that remain (supersedes the restyle half of W-11) | Planned |
 

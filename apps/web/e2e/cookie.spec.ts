@@ -72,7 +72,8 @@ async function setField(page: Page, testId: string, v: string) {
 }
 
 test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, all exact solids', async ({ page }) => {
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
   await expect(page.getByTestId('import-create')).toHaveValue('deboss');
@@ -98,6 +99,14 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
 
   // Stamp inspector: measured size, recess position and notes are shown.
   await expect(page.getByTestId('stamp-info')).toContainText('× 7 mm');
+  // The part card's main action opens the artwork beside the 3D view.
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '3d');
+  await page.getByTestId('set-edit-artwork').click();
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', 'split');
+  await expect(page.getByTestId('artwork-canvas')).toBeVisible();
+  // Technical sections are folded; each shows its current value until opened.
+  await expect(page.getByTestId('section-stamp-recess')).toContainText('WedgeLock');
+  await page.getByTestId('section-stamp-recess').click();
   await expect(page.getByTestId('recess-info')).toBeVisible();
   await page.screenshot({ path: 'test-results/cookie-stamp.png' });
 
@@ -122,6 +131,8 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
 
   // Cutter: cross-section shown, height edit rebuilds, the cutter follows its stamp.
   await page.getByText(cutter.name, { exact: true }).click();
+  await expect(page.getByTestId('cutter-section')).toBeHidden();
+  await page.getByTestId('section-cutter-advanced').click();
   await expect(page.getByTestId('cutter-section')).toBeVisible();
   await expect(page.getByTestId('cutter-clearance-measured')).toContainText('0.35');
   await page.screenshot({ path: 'test-results/cookie-cutter.png' });
@@ -132,7 +143,8 @@ test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, al
 });
 
 test('a stamp given a larger backing shape no longer overlaps its neighbours (moved or re-packed); one undo restores everything', async ({ page }) => {
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
   await mark(page);
@@ -140,6 +152,7 @@ test('a stamp given a larger backing shape no longer overlaps its neighbours (mo
   const before = await parts(page);
   const [stamp] = before as [Part, Part, Part];
   await page.getByText(stamp.name, { exact: true }).click();
+  await page.getByTestId('section-stamp-backing').click();
   await mark(page);
   await page.getByTestId('backing-shape').selectOption('circle');
   let after = await parts(page);
@@ -235,7 +248,8 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
 
 test('artwork pieces (owner\'s goat): each piece gets its own height on the exact stamp, the cookie keeps its size, and edits undo', async ({ page }) => {
   test.setTimeout(180_000);
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   await mark(page);
@@ -276,7 +290,8 @@ test('artwork pieces (owner\'s goat): each piece gets its own height on the exac
 });
 
 test('artwork pieces: a hollow button is filled solid in one undoable step', async ({ page }) => {
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles({ name: 'button.svg', mimeType: 'image/svg+xml',
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 30"><path fill-rule="evenodd" d="M0 0H30V30H0Z M8 8H22V22H8Z"/><path d="M36 10H60V20H36Z"/></svg>') });
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });

@@ -83,6 +83,7 @@ test('a Bút Lụa text stamp: preview, thin-stroke options, heart backing, too-
   expect(stamp.bounds!.max[2] - stamp.bounds!.min[2]).toBeCloseTo(7, 6);
   expect(ps.find((p) => p.kind === 'cutter')!.error).toBeUndefined();
 
+  await page.getByTestId('section-stamp-backing').click();
   await mark(page);
   await page.getByTestId('backing-shape').selectOption('heart');
   ps = await parts(page);
