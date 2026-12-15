@@ -186,6 +186,76 @@ test('2D view: select, drag, type exact values, change one height, undo', async 
   expect((await snap(page, stampId)).pieces[1]!.heightMm).toBe(5);
 });
 
+test('2D view: edit a line point by point, then split it', async ({ page }) => {
+  // A 1 mm bar (thin enough to become a line) in a round cookie.
+  const stampId = await page.evaluate(async () => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    const circle = Array.from({ length: 96 }, (_, i) => [30 * Math.cos((2 * Math.PI * i) / 96), 30 * Math.sin((2 * Math.PI * i) / 96)]);
+    // A 1 mm line with round ends, from (-18, -14.5) to (18, -14.5).
+    const stadium = [...Array.from({ length: 25 }, (_, i) => { const a = -Math.PI / 2 + (Math.PI * i) / 24; return [18 + 0.5 * Math.cos(a), -14.5 + 0.5 * Math.sin(a)]; }),
+      ...Array.from({ length: 25 }, (_, i) => { const a = Math.PI / 2 + (Math.PI * i) / 24; return [-18 + 0.5 * Math.cos(a), -14.5 + 0.5 * Math.sin(a)]; })];
+    const ids = cs.commands.addCookieSet(cs.docStore, { name: 'Line', mode: 'deboss', cutter: true, handle: true, artwork: { detail: [{ outer: stadium, holes: [] }, { outer: [[-5, 5], [5, 5], [5, 12], [-5, 12]], holes: [] }], silhouette: [{ outer: circle, holes: [] }], source: null } });
+    await cs.kernel.whenIdle();
+    cs.actions.fitAll();
+    return ids.stampId;
+  });
+  await page.getByTestId('view-split').click();
+  await page.getByTestId('artwork-make-pieces').click();
+  await expect(page.getByTestId('artwork-piece-1')).toBeVisible();
+  const v = await view2d(page);
+  // The bar becomes a line: its centre line from x -18 to 18 at y -14.5.
+  await page.mouse.click(...toPx(v, 0, -14.5));
+  await page.getByTestId('design-make-lines').click();
+  const line = async () => (await page.evaluate((id) => {
+    const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+    return cs.docStore.project.nodes[id]!.artwork.design!.entities.filter((e) => e.kind === 'stroke').map((e) => ({ id: e.id, pts: e.path!.points.map((q) => q.at) }));
+  }, stampId));
+  await expect.poll(async () => (await line()).length).toBe(1);
+  const [bar] = await line();
+  const n = bar!.pts.length;
+  await expect(page.getByTestId('artwork-points').locator('circle')).toHaveCount(n);
+
+  // Drag the first point 4 mm up with Alt (no snapping): only that point moves.
+  const p0 = bar!.pts[0]!;
+  const from = toPx(v, p0[0], p0[1]);
+  await page.keyboard.down('Alt');
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(from[0], from[1] - 2 * v.s, { steps: 3 });
+  await page.mouse.move(from[0], from[1] - 4 * v.s, { steps: 3 });
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  await expect.poll(async () => (await line())[0]!.pts[0]![1]).toBeCloseTo(p0[1] + 4, 4);
+  const dragged = (await line())[0]!;
+  expect(dragged.pts[0]![0]).toBeCloseTo(p0[0], 4);
+  expect(dragged.pts.slice(1)).toEqual(bar!.pts.slice(1));
+
+  // Double-click the middle of the line: a point is added there; double-click it again: removed.
+  // (On the line between its last two points, which the drag did not move.)
+  const [qa, qb] = [dragged.pts.at(-2)!, dragged.pts.at(-1)!];
+  const m: [number, number] = [qa[0] + 0.75 * (qb[0] - qa[0]), qa[1] + 0.75 * (qb[1] - qa[1])];
+  await page.mouse.dblclick(...toPx(v, m[0], m[1]));
+  await expect.poll(async () => (await line())[0]!.pts.length).toBe(n + 1);
+  const added = (await line())[0]!.pts.findIndex((q) => Math.hypot(q[0] - m[0], q[1] - m[1]) < 0.5);
+  expect(added).toBeGreaterThan(0);
+  await page.getByTestId(`artwork-point-${added}`).dblclick();
+  await expect.poll(async () => (await line())[0]!.pts.length).toBe(n);
+
+  // Right-click the line at that same place: Split line here makes two lines meeting there.
+  await page.mouse.click(...toPx(v, m[0], m[1]), { button: 'right' });
+  await page.getByTestId('menu-split-line').click();
+  await expect.poll(async () => (await line()).length).toBe(2);
+  const parts = await line();
+  const ends = parts.flatMap((p) => [p.pts[0]!, p.pts.at(-1)!]).filter((q) => Math.hypot(q[0] - m[0], q[1] - m[1]) < 0.5);
+  expect(ends).toHaveLength(2);
+  expect(ends[0]).toEqual(ends[1]);
+  expect((await snap(page, stampId)).error).toBeUndefined();
+
+  // Every step is one undo: split, remove, add and the drag come back in order.
+  for (let k = 0; k < 4; k++) await page.getByTestId('undo').click();
+  await expect.poll(async () => JSON.stringify(await line())).toBe(JSON.stringify([bar]));
+});
+
 test('2D view: box select, duplicate, make solid, delete with the keyboard', async ({ page }) => {
   const stampId = await openPieces(page);
   const v = await view2d(page);

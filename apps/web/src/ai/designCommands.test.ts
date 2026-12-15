@@ -76,6 +76,10 @@ describe('assistant design commands', () => {
     const hook = strokes.find((e) => e.kind === 'stroke' && e.path.closed)!;
     expect(hook.kind === 'stroke' && hook.path.points).toHaveLength(3);
     expect(() => parseDesignOps(d, { operations: [op({ op: 'join_lines', pieces: ['p4'] })] })).toThrow('at least two');
+    const split = applyDesignOps(d, parseDesignOps(d, { operations: [op({ op: 'split_line', pieces: ['p4'], x1Mm: 15, y1Mm: -5.9 })] }), 2);
+    expect(split.lines).toEqual(['Split p4 at 15, -5.9 into two lines']);
+    const halves = split.design.entities.filter((e) => e.kind === 'stroke' && e.name?.startsWith('seam'));
+    expect(halves.map((e) => e.kind === 'stroke' && [e.path.points[0]!.at, e.path.points.at(-1)!.at])).toEqual([[[0, -6], [15, -6]], [[15, -6], [30, -6]]]);
     expect(() => parseDesignOps(d, { operations: [op({ op: 'close_line', pieces: ['p1'] })] })).toThrow('not an open line piece');
   });
 

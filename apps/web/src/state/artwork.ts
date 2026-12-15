@@ -13,7 +13,7 @@ import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { designFromOutlines, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from './app';
 import { isPictureFile, pictureRegions, textRegions } from './artworkSources';
-import { addPieces, commitDesign, designBounds, deletePieces, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type DesignResult } from './design';
+import { addPieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, useWorkspace } from './workspace';
 import { artworkPointFromWorld, type XY } from './artworkFrame';
 
@@ -245,3 +245,19 @@ useApp.subscribe((s, prev) => {
   const { stampId } = useWorkspace.getState().pieceSel;
   if (stampId && !s.selection.includes(stampId)) clearPieces();
 });
+
+/** Line point edits from the 2D view: each is one undo step. */
+export function moveLinePoint(stampId: NodeId, id: string, k: number, at: XY): boolean {
+  return edit(stampId, 'Move a line point', (d) => movePathPoint(d, id, k, at));
+}
+export function addLinePoint(stampId: NodeId, id: string, at: XY): boolean {
+  return edit(stampId, 'Add a line point', (d) => void insertPathPoint(d, id, at));
+}
+export function removeLinePoint(stampId: NodeId, id: string, k: number): boolean {
+  return edit(stampId, 'Remove a line point', (d) => deletePathPoint(d, id, k));
+}
+/** Split a line where it is nearest `at`; selects the parts. */
+export function splitLineAt(stampId: NodeId, id: string, at: XY): string[] {
+  let made: string[] = [];
+  return edit(stampId, 'Split line', (d) => { made = splitLine(d, id, at); }) ? made : [];
+}
