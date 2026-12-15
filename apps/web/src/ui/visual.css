@@ -202,15 +202,6 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 
 /* Picture page */
 .import-file { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
-.start-choice { display: flex; align-items: center; gap: var(--sp-4); width: min(760px, 100%); margin: 0 auto; padding: var(--sp-4) 0; border-bottom: 1px solid var(--border); }
-.import-file.start-choice { margin-top: var(--sp-4); }
-.start-choice .choice-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
-.start-choice .choice-text strong { font-weight: 600; }
-details.start-choice { display: block; }
-details.start-choice > summary { display: flex; align-items: center; gap: var(--sp-4); list-style: none; cursor: pointer; }
-details.start-choice > summary::-webkit-details-marker { display: none; }
-details.start-choice[open] > summary { margin-bottom: 12px; }
-details.start-choice[open] > summary .btn { display: none; }
 .import-panes { display: grid; gap: 8px; margin-top: 8px; }
 .import-panes.view-both { grid-template-columns: 1fr 1fr; }
 .import-pane { display: flex; align-items: center; justify-content: center; height: clamp(240px, calc(100vh - 400px), 640px); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--canvas); }
@@ -385,7 +376,7 @@ details.start-choice[open] > summary .btn { display: none; }
 /* ---------------------------------------------------------------- panels floating on the 3D view */
 .measure-panel, .detail-panel, .photoreal-panel { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-sm); z-index: 5; }
 .measure-panel { position: fixed; left: 300px; bottom: calc(var(--status-h) + 48px); min-width: 240px; gap: 0; }
-.detail-panel { position: absolute; top: 12px; right: 12px; width: 230px; z-index: 6; }
+.detail-panel { position: absolute; top: 12px; right: 124px; width: 230px; z-index: 6; }
 .photoreal-panel { position: absolute; right: 12px; bottom: 80px; width: 230px; }
 :is(.measure-panel, .detail-panel) .modal-head { position: static; height: 22px; margin: 0; padding: 0; border: none; background: none; }
 :is(.measure-panel, .detail-panel) h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }

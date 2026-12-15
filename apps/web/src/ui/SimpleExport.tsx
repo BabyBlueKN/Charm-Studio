@@ -1,0 +1,239 @@
+/**
+ * Saving for printing, in simple mode (W-16d): the parts, the printer, what has not been tested and
+ * one button. It saves exactly what the all-tools page saves (`exportBambu`); only the page differs.
+ */
+import { useMemo, useState } from 'react';
+import { Check, Circle, CircleCheck, Download, FlaskConical, X } from 'lucide-react';
+import type { NodeId, SceneNode } from '@charm-studio/document';
+import { STRATEGIES } from '@charm-studio/printopt';
+import { printOptDefaults } from '@charm-studio/defaults';
+import { useApp } from '../state/app';
+import * as A from '../state/actions';
+import { flowIssues } from '../state/flow';
+import { openPage } from '../state/pages';
+import { setUiMode } from '../state/uiMode';
+import { GATES, NOT_SLICED, NOT_TESTED, SHAPES_ONLY, nextSteps, plural } from '../state/wording';
+import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, slotOf, usePrinting, type ExportReport } from '../printing/printing';
+import { dialogFocus } from './dialogFocus';
+import { MeshPicture } from './MeshPicture';
+import { Problem } from './Problem';
+import { PrinterPicture } from './PrinterPicture';
+import { printerShape } from './printerChoice';
+
+const KIND: Partial<Record<SceneNode['kind'], string>> = { stamp: 'Stamp', cutter: 'Cookie cutter', handle: 'Handle', text: 'Text', group: 'Group' };
+const mm = (v: number) => String(Math.round(v * 10) / 10);
+
+/** Which of the files in the ZIP holds a part: the same split as packages/bambu3mf/src/geometry.ts. */
+const zipGroup = (n: SceneNode) => (n.kind === 'stamp' ? 'X2D' : n.kind === 'handle' || n.kind === 'cutter' ? 'A1' : 'Other');
+
+const list = (words: string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+
+export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => void }) {
+  const project = useApp((s) => s.project);
+  const results = useApp((s) => s.results);
+  const meshes = useApp((s) => s.meshes);
+  const current = useApp((s) => s.resultsProject === s.project);
+  const cat = usePrinting((s) => s.catalog);
+  const catalogError = usePrinting((s) => s.catalogError);
+  const exporting = usePrinting((s) => s.exporting);
+  /** The file saved from this page, for the design as it was then. */
+  const [saved, setSaved] = useState<{ file: string; project: typeof project } | null>(null);
+  const shapesOnly = requiresGeometryOnly(project);
+  const check = useMemo(() => (cat ? checkProject(project, results, cat) : null), [project, results, cat]);
+
+  const parts = project.rootIds.map((id) => project.nodes[id]!).filter((n) => n.visible && n.role === 'solid');
+  const hidden = project.rootIds.filter((id) => !project.nodes[id]!.visible).length;
+  const failed = current ? parts.filter((n) => results.get(n.id)?.error) : [];
+  // The same conditions as the all-tools page.
+  const ready = shapesOnly ? current && !failed.length && parts.length > 0 && parts.length === rep.parts : rep.ready;
+  const waiting = !current || !cat;
+  const other = shapesOnly
+    ? []
+    : rep.issues.filter((i) => i.severity !== 'info' && !check?.placement.some((p) => p.message === i.message) && !failed.some((n) => i.message.startsWith(`"${n.name}" has a geometry problem`)));
+  const blocking = failed.length + other.filter((i) => i.severity === 'error').length + (shapesOnly ? 0 : (check?.placement.length ?? 0));
+  const notes = current ? flowIssues(project, results, parts.map((n) => n.id)).filter((i) => i.severity === 'warning') : [];
+  const isSet = parts.some((n) => n.kind === 'stamp' || n.kind === 'cutter');
+  const what = isSet ? 'cookie set' : 'design';
+  const done = saved && saved.project === project ? saved.file : null;
+
+  const title = done
+    ? 'Saved! Here is what to do next'
+    : !parts.length
+      ? 'There is nothing to save yet'
+      : waiting
+        ? 'Getting your parts ready…'
+        : ready && check?.placement.length
+          ? 'Some parts do not fit on your printer yet'
+          : ready
+            ? `Your ${what} is ready to save`
+            : blocking
+              ? `${plural(blocking, 'thing')} to fix before you save`
+              : 'Getting your parts ready…';
+
+  const save = async () => {
+    const file = await exportBambu();
+    // Nothing may have changed while the file was written: the steps describe that file.
+    if (!file) return;
+    setSaved({ file, project: useApp.getState().project });
+    // This page now says the same and more; the short message would only cover it.
+    useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.kind !== 'success') }));
+  };
+  const showPart = (id: NodeId) => {
+    close();
+    A.setSelection([id]);
+    A.fitSelection();
+  };
+  const allTools = () => {
+    setUiMode('full');
+    openPage('printing', 'plates');
+  };
+
+  const printer = project.printing.printer;
+  const nozzles = printer ? [...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ') : '';
+  const strategy = STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
+  const chosen = [
+    ...(project.printing.filaments.length ? [plural(project.printing.filaments.length, 'filament')] : []),
+    ...(project.printing.optimisation.strategy !== printOptDefaults.strategy ? [`print quality “${strategy.name}”`] : []),
+  ];
+  const inZip = ['X2D', 'A1', 'Other'].flatMap((g) => {
+    const of = parts.filter((n) => zipGroup(n) === g).map((n) => `the ${(KIND[n.kind] ?? n.name).toLowerCase()}`);
+    return of.length ? [{ file: `${g}-GeometryOnly`, parts: list([...new Set(of)]) }] : [];
+  });
+
+  return (
+    <div className="modal-backdrop page">
+      <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal finish-page" role="dialog" aria-label="Save for printing" data-testid="export-dialog">
+        <div className="modal-head">
+          <h2><Download size={18} /> Save for printing</h2>
+          <button type="button" className="icon-btn" aria-label="Close" title="Close" onClick={close}><X size={18} /></button>
+        </div>
+        <div className="finish-body">
+          <div className="finish-main">
+            <div role="status" data-testid="export-title">
+              <h3 className="finish-title">{done && <CircleCheck size={26} aria-hidden="true" />}{title}</h3>
+              {done && <p className="finish-lead">Your file is <strong>{done}</strong>. Look in your Downloads folder, unless your browser asked you for another place.</p>}
+            </div>
+            {!done && (parts.length ? (
+              <p className="finish-lead">
+                {parts.length === 1 ? 'This part goes' : `These ${parts.length} parts go`} into {shapesOnly ? 'one ZIP file, as shapes only' : 'one file'}{failed.length ? ' when everything is ready' : ''}.
+                {hidden > 0 && ` ${plural(hidden, 'hidden part')} ${hidden === 1 ? 'is' : 'are'} left out.`}
+              </p>
+            ) : (
+              <p className="finish-lead">{hidden ? 'All your parts are hidden. Show a part, or make a new cookie cutter.' : 'Make a cookie cutter first, then come back here.'}</p>
+            ))}
+            <div className="finish-problems" data-testid="export-report">
+              {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
+              {failed.map((n) => (
+                <Problem key={n.id} severity="error" message={`"${n.name}" has a geometry problem: ${results.get(n.id)!.error}`}>
+                  <button type="button" className="btn" onClick={() => showPart(n.id)}>Show me</button>
+                </Problem>
+              ))}
+              {!!check?.placement.length && !done && (
+                <>
+                  {check.placement.map((i, k) => <Problem key={k} severity={shapesOnly ? 'warning' : 'error'} message={i.message} />)}
+                  <button type="button" className="btn" onClick={() => void arrangeAll()} data-testid="export-arrange">Arrange for me</button>
+                </>
+              )}
+              {parts.length > 0 && other.map((i, k) => <Problem key={k} severity={i.severity} message={i.message} />)}
+            </div>
+            {done ? (
+              <ol className="finish-steps" data-testid="export-next-steps">
+                {nextSteps(done, { shapesOnly, files: inZip }).map((s) => (
+                  <li key={s.title}><div><strong>{s.title}</strong><p>{s.body}</p></div></li>
+                ))}
+              </ol>
+            ) : parts.length ? (
+              <ul className="part-cards" data-testid="export-parts">
+                {parts.map((n) => {
+                  const r = results.get(n.id);
+                  const b = r?.bounds;
+                  const kind = KIND[n.kind] ?? 'Shape';
+                  return (
+                    <li key={n.id}>
+                      <MeshPicture mesh={r?.meshKey ? meshes.get(r.meshKey) : undefined} colour={slotOf(project, n.id)?.hex ?? n.color} label={`Picture of ${n.name}`} />
+                      <strong>{kind}</strong>
+                      <span title={n.name}>{n.name}</span>
+                      <span>{b ? `${mm(b.max[0] - b.min[0])} × ${mm(b.max[1] - b.min[1])} mm, ${mm(b.max[2] - b.min[2])} mm tall` : r?.error ? 'Not ready' : 'Working…'}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+
+            {notes.length > 0 && !done && (
+              <details className="disclosure finish-more" data-testid="export-notes">
+                <summary>{plural(notes.length, 'thing')} to look at before printing</summary>
+                {notes.map((i, k) => <Problem key={k} severity="warning" message={i.message}><button type="button" className="btn btn-small" onClick={() => showPart(i.nodeId)}>Show {i.name}</button></Problem>)}
+              </details>
+            )}
+            {parts.length > 0 && !done && (
+              <details className="disclosure finish-more" data-testid="export-more">
+                <summary>More options</summary>
+                <div className="more-row">
+                  <span className="more-text"><strong>STL file</strong><span>One file with every part, for other print programs.</span></span>
+                  <button type="button" className="btn" disabled={!ready} onClick={() => void A.exportStl(false)} data-testid="simple-stl">Save STL</button>
+                </div>
+                <div className="more-row">
+                  <span className="more-text"><strong>STEP file</strong><span>For changing the shapes in another design program.</span></span>
+                  <button type="button" className="btn" disabled={!ready} onClick={() => void A.exportStep(false)} data-testid="simple-step">Save STEP</button>
+                </div>
+                <div className="more-row">
+                  <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the 3D Editor tab. Your design stays the same.</span></span>
+                  <button type="button" className="btn" onClick={allTools} data-testid="export-all-tools">Open 3D Editor</button>
+                </div>
+              </details>
+            )}
+          </div>
+
+          <aside className="finish-side" aria-label="Printer and testing">
+            <section className="finish-card">
+              <h4>Your printer</h4>
+              <div className="finish-printer" data-testid="export-printer">
+                <PrinterPicture {...printerShape(printer?.modelId)} />
+                <div>
+                  <strong>{printer ? printer.modelName : 'Not chosen yet'}</strong>
+                  {printer && <span>{nozzles} mm nozzle</span>}
+                </div>
+                <button type="button" className="btn" onClick={() => openPage('printing')} data-testid="export-change-printer">{printer ? 'Change' : 'Choose'}</button>
+              </div>
+              {parts.length > 0 && <p className="hint">
+                {shapesOnly ? SHAPES_ONLY : 'The file is made for this printer.'}
+              </p>}
+              {chosen.length > 0 && (
+                <p className="hint" data-testid="export-hidden-values">
+                  {shapesOnly ? `Not in this file: your ${list(chosen)}.` : `Also in this file: ${list(chosen)}.`}{' '}
+                  <button type="button" className="link-btn" onClick={allTools}>Open 3D Editor</button>
+                </p>
+              )}
+            </section>
+            {parts.length > 0 && <section className="finish-card finish-untested" data-testid="export-untested">
+              <h4><FlaskConical size={16} aria-hidden="true" /> {shapesOnly ? NOT_TESTED.title : NOT_SLICED.title}</h4>
+              <p>{shapesOnly ? `${NOT_TESTED.hold} ${NOT_TESTED.saveAnyway}` : NOT_SLICED.body}</p>
+              {shapesOnly && (
+                <ul className="gate-list" data-testid="export-gates">
+                  {GATES.map((g, i) => {
+                    const bad = i === 0 && failed.length > 0;
+                    return <li key={g.technical}><Circle size={12} aria-hidden="true" /><span>{g.plain}</span><em>{bad ? 'Problem found' : 'Not done'}</em></li>;
+                  })}
+                </ul>
+              )}
+            </section>}
+          </aside>
+        </div>
+        <div className="modal-actions finish-actions">
+          <span className="hint">{!parts.length ? '' : done ? 'You can come back and save again at any time.' : shapesOnly ? 'Saves the shapes only. You choose the printer in Bambu Studio.' : 'Saves a 3MF file for Bambu Studio. Your design stays open.'}</span>
+          {done ? (
+            <>
+              <button type="button" className="btn" disabled={!ready || exporting} onClick={() => void save()} data-testid="export-3mf">{exporting ? 'Saving…' : 'Save again'}</button>
+              <button type="button" className="btn btn-primary" onClick={close} data-testid="export-finish"><Check size={16} /> Back to my design</button>
+            </>
+          ) : parts.length || hidden ? (
+            <button type="button" className="btn btn-primary" disabled={!ready || exporting} onClick={() => void save()} data-testid="export-3mf"><Download size={16} /> {exporting ? 'Saving…' : 'Save for printing'}</button>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={() => openPage('studio')} data-testid="export-make">Make a cookie cutter</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

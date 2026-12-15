@@ -93,6 +93,22 @@ One document, one history, one selection, one coordinate mapping. Nothing is cop
 
 ## 5. Roadmap
 
+### First: cookie cutters in real use (owner, 2026-12-15)
+
+The owner's top priority is the UI and the cookie cutter generator. Everything else waits until the owner makes real cutters with the app. Order:
+
+| Step | What | Done when |
+|---|---|---|
+| C1 | Redesigned screens combined and merged: W-16 to W-16d, W-17, W-18, W-20a, W-20b, W-21 | Full checks green; the lead walks every screen as a first-time user |
+| C2 | One clean run for each way to start (shape, picture, photo, name) from start to saved files | Files open in Bambu Studio and slice without errors; problems found are fixed first |
+| C2b | Stamp files for the owner's production setup: X2D with 0.2 mm on MAIN (raised details) and 0.4 mm on AUX (backing) | **Export built and sliced** (2026-12-15, `fineStamps.ts`): two real stamps pass the owner's slicer check. Left: the export button in the app, the MAIN flow check, the owner's print |
+| C3 | V7 fit test: three receivers (X2D, PLA) and one handle (A1, PETG) | Owner prints and reports which receiver fits; the standard's hold is lifted or the size corrected |
+| C4 | First real cookie set | Owner prints, bakes and reports; release gates updated with the result |
+
+Continues alongside (owner, 2026-12-15): W-22, the filament library.
+
+Waiting until C4: W-23 to W-26 (filament colours, position and supports, splitting, import), the full Sketch workspace, new 3D Editor tools. Exception: fixes that could spoil a print, such as a custom TPU, ABS or ASA filament getting PLA settings.
+
 IDs are W-nn (workspace). Order within a priority is the build order.
 
 | ID | P | Item | Status |
@@ -113,11 +129,20 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | **Built** (S1–S6, 2026-12-15): part card with the set switches; one Cookie Cutter Studio entry; the left panel is the object list with an Add panel and one Create menu; grouped tool rail (Combine, Arrange, Build); print controls folded into one chip; one page style on every page; right-click menu and keyboard use in the object list. Inspector for text, path and face selections still planned |
 | W-15 | P1 | **Visual system**: icon set, type scale, spacing and component styles applied to every screen, including the dialogs that remain (supersedes the restyle half of W-11) | **Built** (2026-12-15): system in [VISUAL_SYSTEM](../design/VISUAL_SYSTEM.md), component styles in `ui/visual.css`, every page, dialog and panel on tokens in both themes (`visual.spec.ts`, `visual.test.ts`). Left: hole icons in the object list keep one literal grey |
 | W-16 | P0 | **Friendly for everyone** (owner, 2026-12-15): simple mode by default, plain words, welcome screen, larger modern controls; rules in [FRIENDLY_UI](../design/FRIENDLY_UI.md) | Foundation built; screens in W-16a to W-16d |
-| W-16a | P0 | Welcome screen, top bar, steps, tool rail, status bar | Planned |
-| W-16b | P0 | Start pages: shape, picture, photo, text | Planned |
-| W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | Planned |
-| W-16d | P0 | Check, printing, export, messages | Planned |
+| W-16a | P0 | Welcome screen, top bar, steps, tool rail, status bar | Built; pictures in [w16/welcome](../design/w16/welcome/) |
+| W-16b | P0 | Start pages: shape, picture, photo, text | Built, in review ([pictures](../design/w16/start/)) |
+| W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | **Built** (2026-12-15): colour-coded section cards in both modes, colour codes, simple panel, parts list, Add panel and artwork bar, notes in plain words (`simple-properties.spec.ts`). Left: an inch switch; `SetParts` wording in all tools and on the start pages |
+| W-16d | P0 | Check, printing, export, messages | **Built** (2026-12-15), waiting for review: simple export and printer pages, plain messages with details folded, shared wording. Left: the Check step takes its words from `state/wording.ts` with W-16a |
 | W-17 | P0 | **Pick up and place** (owner, 2026-12-15): one click carries a shape, a click puts it on any surface; snapping on the face, keep a surface (H), surface behind (B), artwork off the stamp face as a separate raised shape | **Built** (2026-12-15): `state/carry.ts`, `carryPlan.ts`, `faceSnap.ts`, `ui/CarryLayer.tsx`; tests in `carry.spec.ts`. Left: touch screens not tried |
+| W-18 | P0 | True colours in 3D (owner, 2026-12-15): a surface facing up shows the chosen hex, also while selected; white light, no film filter outside photorealistic mode | Built; see change record |
+| W-19 | P0 | Feels instant: shape ghost at the cursor at once, Add panel stays open for several shapes, first shape of a session as quick as later ones (compared with Layerling, see [LAYERLING](../memory/LAYERLING.md)) | Ghost in W-17; rest planned |
+| W-20a | P0 | Tabs at the top: Cookie Cutter, Sketch, 3D Editor; coloured, labelled tool groups in the 3D Editor (owner, 2026-12-15) | Built with W-16a; the full sketch workspace comes later |
+| W-20b | P0 | One Settings window with search, plain words and a choice of tool groups (owner, 2026-12-15) | **Built** (2026-12-15), waiting for review; the gear button and the ribbon it controls come with W-16a |
+| W-21 | P0 | View cube (owner, 2026-12-15): turns with the view; click a side, edge or corner; drag; home. Adapted from Layerling, credited in THIRD_PARTY_LICENSES | Built; perspective/flat switch and corner setting open |
+| W-23 | P0 | Choose the filament you will print with as the part's colour, in all tabs (owner, 2026-12-15) | Planned; slot colours already show in 3D; design in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-24 | P1 | Automatic position and supports: no support, least support, strongest (owner, 2026-12-15) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-25 | P1 | Split a part by hand, to fit the printer or with AI, with joints to put it back together (owner, 2026-12-15; ends the hold on split from 2026-12-14) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-26 | P1 | Import STL and 3MF models, so a ready-made model can be split | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 

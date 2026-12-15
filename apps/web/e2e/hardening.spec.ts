@@ -98,7 +98,7 @@ test('a kernel crash restarts it and rebuilds the design without losing anything
   await page.getByTestId('add-box').press('Enter');
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.crashForTest());
-  await expect(page.getByText('The geometry kernel stopped unexpectedly and was restarted')).toBeVisible();
+  await expect(page.getByText('The app had to restart the part that builds your shapes')).toBeVisible();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   // Editing still works, and results come from the new worker.
   await openAdd(page);

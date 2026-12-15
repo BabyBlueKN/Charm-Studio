@@ -1,7 +1,7 @@
 /**
  * Export for Bambu Studio (spec §16): what the project file will contain (printer, process,
  * filaments, plates) and a compatibility report. Errors block the export; the file itself is built
- * from the exact geometry in workers.
+ * from the exact geometry in workers. Simple mode has its own page for the same export (SimpleExport).
  */
 import { useEffect, useMemo } from 'react';
 import { Download, X } from 'lucide-react';
@@ -10,9 +10,14 @@ import { BAMBU_STUDIO_VERSION } from '@charm-studio/bambu3mf/version';
 import { STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
 import { requiresGeometryOnly, checkProject, exportBambu, exportReport, loadCatalog, usePrinting } from '../printing/printing';
+import { useSimple } from '../state/uiMode';
+import { GATES, NOT_TESTED } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
+import { Problem } from './Problem';
+import { SimpleExport } from './SimpleExport';
 
 export function ExportDialog() {
+  const simple = useSimple();
   const open = usePrinting((s) => s.exportOpen);
   const cat = usePrinting((s) => s.catalog);
   const exporting = usePrinting((s) => s.exporting);
@@ -31,6 +36,7 @@ export function ExportDialog() {
   const check = useMemo(() => (open && cat ? checkProject(project, results, cat) : null), [open, project, results, cat]);
   if (!open || !rep) return null;
   const close = () => usePrinting.setState({ exportOpen: false });
+  if (simple) return <SimpleExport rep={rep} close={close} />;
   if (requiresGeometryOnly(project)) {
     const solids = project.rootIds.filter((id) => project.nodes[id]!.visible && project.nodes[id]!.role === 'solid');
     const failed = solids.some((id) => results.get(id)?.error);
@@ -45,14 +51,15 @@ export function ExportDialog() {
         <p>Download a ZIP with separate 3MF files for X2D stamps and A1 cutters and handles. Other solids are grouped separately.</p>
         <p>Choose native presets and arrange parts in Bambu Studio. Targets.json describes process targets. Stamps are single solids without material assignments.</p>
         <table className="plan-table"><tbody>
-          {['Geometry qualification', 'Configuration audit', 'Native reimport', 'Slicing', 'Physical qualification'].map((gate, i) =>
-            <tr key={gate}><th>{gate}</th><td>{i === 0 && current && failed ? 'FAIL' : 'NOT RUN'}</td></tr>)}
+          {GATES.map((gate, i) =>
+            <tr key={gate.technical}><th title={gate.plain}>{gate.technical}</th><td>{i === 0 && current && failed ? 'FAIL' : 'NOT RUN'}</td></tr>)}
         </tbody></table>
-        {!ready && <p role="status">{!current ? 'Updating geometry…' : 'Resolve geometry errors and show at least one solid.'}</p>}
+        <Problem severity="warning" message={`${NOT_TESTED.title}. ${NOT_TESTED.hold} ${NOT_TESTED.saveAnyway}`} />
+        {!ready && <p role="status">{!current ? 'Getting your parts ready…' : 'Fix the parts with a problem, and show at least one solid part.'}</p>}
         </div>
         <div className="modal-actions">
           <button className="btn" onClick={close}>Close</button>
-          <button className="btn btn-primary" data-testid="export-3mf" disabled={!ready || exporting} onClick={() => void exportBambu()}>{exporting ? 'Exporting…' : 'Download geometry ZIP'}</button>
+          <button className="btn btn-primary" data-testid="export-3mf" disabled={!ready || exporting} onClick={() => void exportBambu()}>{exporting ? 'Saving…' : 'Download geometry ZIP'}</button>
         </div>
       </div>
     </div>;
@@ -110,9 +117,9 @@ export function ExportDialog() {
           <div>
             <h3 className="section-title">Compatibility</h3>
             <div data-testid="export-report">
-              {rep.issues.length === 0 && <div className="issue issue-info" data-testid="export-ok">Local checks passed. Reopen and verify this job in Bambu Studio.</div>}
+              {rep.issues.length === 0 && <div className="issue issue-info" data-testid="export-ok">No problems found here. This file has not been sliced: open it in Bambu Studio and look it over before you print.</div>}
               {rep.issues.map((i, k) => (
-                <div key={k} className={`issue issue-${i.severity}`}>{i.message}</div>
+                <Problem key={k} severity={i.severity} message={i.message} />
               ))}
             </div>
             {last && (
@@ -121,7 +128,7 @@ export function ExportDialog() {
                   Saved <strong>{last.file}</strong>: {last.summary.objects} object{last.summary.objects === 1 ? '' : 's'} on {last.summary.plates.length} plate{last.summary.plates.length === 1 ? '' : 's'}, {last.summary.heightRanges} height ranges, {last.summary.triangles.toLocaleString()} triangles.
                 </p>
                 {last.issues.map((i, k) => (
-                  <div key={k} className={`issue issue-${i.severity}`}>{i.message}</div>
+                  <Problem key={k} severity={i.severity} message={i.message} />
                 ))}
               </div>
             )}
@@ -130,7 +137,7 @@ export function ExportDialog() {
         <div className="modal-actions">
           <button type="button" className="btn" onClick={close}>Close</button>
           <button type="button" className="btn btn-primary" disabled={!rep.ready || exporting} title={errors[0]?.message} onClick={() => void exportBambu()} data-testid="export-3mf">
-            {exporting ? 'Exporting…' : 'Export .3mf'}
+            {exporting ? 'Saving…' : 'Export .3mf'}
           </button>
         </div>
       </div>

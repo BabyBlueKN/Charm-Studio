@@ -197,7 +197,7 @@ docStore.subscribe((project, kind) => {
   }
 });
 
-kernel.onCrash = () => toast('The geometry kernel stopped unexpectedly and was restarted. Your design is unchanged.', 'warning', 7000);
+kernel.onCrash = () => toast('The app had to restart the part that builds your shapes. Your design has not changed.', 'warning', 7000);
 kernel.onStatus = (s) => useApp.setState({ kernelStatus: s, kernelError: kernel.lastError });
 kernel.onResult = (snap: KernelSnapshot) => {
   useApp.setState({ results: snap.results, resultsProject: snap.project, meshes: new Map(snap.meshes), lastEvalMs: snap.timings.totalMs });

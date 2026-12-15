@@ -1,4 +1,4 @@
-/** The permanent teddy-bear fixture (spec §18.1): SVG and PNG import, analysis and thickening. */
+/** The owner's goat as SVG and PNG (the permanent artwork fixture, spec §18.1): import, analysis and thickening. */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -6,8 +6,8 @@ import { analyzeWidths, defaultContourOptions, difference, importSvgArtwork, int
 import { decodePng } from './png';
 
 const dir = fileURLToPath(new URL('../../../fixtures/artwork/', import.meta.url));
-const svg = readFileSync(dir + 'teddy-bear.svg', 'utf8');
-const png = decodePng(readFileSync(dir + 'teddy-bear.png'));
+const svg = readFileSync(dir + 'goat.svg', 'utf8');
+const png = decodePng(readFileSync(dir + 'goat.png'));
 const o = defaultContourOptions();
 const timings: Record<string, number> = {};
 const time = <T,>(k: string, f: () => T): T => {
@@ -17,15 +17,15 @@ const time = <T,>(k: string, f: () => T): T => {
   return r;
 };
 
-describe('teddy-bear fixture', () => {
+describe('goat fixture', () => {
   const fromSvg = time('svg import', () => importSvgArtwork(svg, o));
-  const fromPng = time('png trace (800 × 880)', () => traceRaster(png, o));
+  const fromPng = time('png trace (1200 × 1310)', () => traceRaster(png, o));
 
   it('imports from SVG as valid geometry, 65 mm on its longest side, one footprint', () => {
     expect(Math.max(fromSvg.widthMm, fromSvg.heightMm)).toBeCloseTo(65, 6);
     expect(fromSvg.silhouette).toHaveLength(1);
     expect(fromSvg.validation.valid).toBe(true);
-    expect(fromSvg.stats.holes).toBeGreaterThanOrEqual(4); // eye highlights and inner ears at least
+    expect(fromSvg.stats.holes).toBe(17); // every area the line art closes off: face, ears, horns, legs, eye highlights
     expect(fromSvg.issues.filter((i) => i.severity === 'error')).toEqual([]);
   });
 
@@ -37,16 +37,15 @@ describe('teddy-bear fixture', () => {
     expect(fromPng.heightMm).toBeCloseTo(fromSvg.heightMm, 0);
   });
 
-  it('PNG tracing agrees with the exact SVG geometry: footprint overlap above 99.5 %, ink above 97 %', () => {
+  it('PNG tracing agrees with the exact SVG geometry: footprint overlap above 99.5 %, ink above 99 %', () => {
     const iou = (a: typeof fromSvg.detail, b: typeof fromSvg.detail) => totalArea(intersection(a, b)) / totalArea(union(a, b));
     expect(iou(fromSvg.silhouette, fromPng.silhouette)).toBeGreaterThan(0.995);
-    expect(iou(fromSvg.detail, fromPng.detail)).toBeGreaterThan(0.97);
+    expect(iou(fromSvg.detail, fromPng.detail)).toBeGreaterThan(0.99);
   });
 
-  it('finds the thin eyebrows, mouth and paw lines, and thickening fixes them without eroding anything', () => {
+  it('finds the thin tips of the mouth, hair, horn and hoof lines, and thickening fixes them without eroding anything', () => {
     const a = time('width analysis', () => analyzeWidths(fromSvg.detail, { minFeatureWidthMm: 1, minGapMm: 0.6 }));
     expect(a.thin.length).toBeGreaterThanOrEqual(4);
-    // The eyebrows, mouth and paw lines are 1.2 units ≈ 0.53 mm at this size.
     const strokes = a.thinWidthsMm.filter((w) => w > 0.45 && w < 0.6);
     expect(strokes.length).toBeGreaterThanOrEqual(4);
     const t = time('thicken', () => thicken(fromSvg.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 }));
@@ -64,6 +63,6 @@ describe('teddy-bear fixture', () => {
     // Regression: growth must not seal off pockets (found by the independent shapely check): the
     // result has exactly the drawing's holes, each still open.
     expect(t.regions.reduce((k, g) => k + g.holes.length, 0)).toBe(fromSvg.detail.reduce((k, g) => k + g.holes.length, 0));
-    if (process.env.TEDDY_OUT) writeFileSync(process.env.TEDDY_OUT, JSON.stringify({ ...timings, svgPoints: fromSvg.stats.points, pngPoints: fromPng.stats.points, remainingThin: t.remainingThin.length, iterations: t.iterations }));
+    if (process.env.GOAT_OUT) writeFileSync(process.env.GOAT_OUT, JSON.stringify({ ...timings, svgPoints: fromSvg.stats.points, pngPoints: fromPng.stats.points, remainingThin: t.remainingThin.length, iterations: t.iterations }));
   });
 });

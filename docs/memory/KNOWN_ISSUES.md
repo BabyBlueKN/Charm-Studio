@@ -18,7 +18,7 @@
 - Validation uses a hard-coded Bambu Studio path — issue #3, PR #4.
 - Not done: Handle V5.1 historical integration, integrated DuoLock mounts, native three-plate process schedules (CHARM_TRACE).
 - Firefox untested (Playwright Firefox cannot launch on the dev machine; do not work around it). WebKit lacks OffscreenCanvas in workers.
-- X2D mixed 0.2/0.4 nozzle not supported by Bambu Studio 02.09; recheck each release.
+- X2D mixed 0.2/0.4 nozzle not supported by Bambu Studio 02.09; recheck each release. Stamps go through the owner's two-nozzle slicer instead: `packages/bambu3mf/src/fineStamps.ts` writes its input (2026-12-15).
 - REQUIREMENTS P8 limitations: user variables and edge picking not implemented.
 
 ## Documentation drift (fix in a docs pass; do not trust these sections)

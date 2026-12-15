@@ -29,7 +29,7 @@ export async function pictureRegions(file: File): Promise<Region[]> {
     const r = await client.process({ ...defaultContourOptions(), size: { mode: 'fit', longestMm: studioDefaults.addPiecePictureMm } }, {
       minFeatureWidthMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm, autoThicken: true, extraOutlineMm: 0, stepMm: contourDefaults.thickenStepMm,
     });
-    if (!r?.detail.length) throw new Error('No artwork was found in this picture.');
+    if (!r?.detail.length) throw new Error('Nothing was found in this picture. Try one with dark lines on a light background.');
     return r.detail;
   } finally {
     client.dispose();

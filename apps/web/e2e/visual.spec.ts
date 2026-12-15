@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-const bear = fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.png', import.meta.url));
+const goat = fileURLToPath(new URL('../../../fixtures/artwork/goat.png', import.meta.url));
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -46,7 +46,7 @@ test('dark theme: pages are legible, fit 1024 px and pass WCAG contrast', async 
   expect(await h('text-content')).toBeGreaterThan(55);
 
   await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(bear);
+  await page.getByTestId('import-file').setInputFiles(goat);
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   await expectFits(page);
   bad.push(...(await scan(page, 'picture')));

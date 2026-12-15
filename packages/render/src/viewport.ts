@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeTurn } from './viewCube';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import type { Vec3 } from '@charm-studio/core';
@@ -149,6 +150,11 @@ interface Entry {
 }
 
 const EDGE_COLOR = new THREE.Color('#1d2330');
+/**
+ * Working light, set so that a surface facing up shows its own colour (checked by the "true colour"
+ * test in render.spec.ts) and sides are evenly darker. White light only, so hues never shift.
+ */
+const CAD_LIGHT = { sky: 1.9, skyPerformance: 1.95, key: 1.35, fill: 0.3, head: 0.1, environment: 0.04 };
 const SELECT_COLOR = new THREE.Color('#ffb020');
 const OVERLAY_COLOR = '#33415c';
 const AXIS_COLORS = ['#e5484d', '#30a46c', '#2f6fed'] as const;
@@ -217,6 +223,9 @@ export class Viewport {
   private plateExtent: { min: Vec3; max: Vec3 } = { min: [-128, -128, 0], max: [128, 128, 40] };
   private workplaneGrid: THREE.Group | null = null;
   private needsRender = true;
+  private turn: CubeTurn | null = null;
+  private turnedListener: ((a: { pitch: number; yaw: number }) => void) | null = null;
+  private lastAngles: { pitch: number; yaw: number } | null = null;
   private disposed = false;
   private resizeObserver: ResizeObserver;
   private dark = false;
@@ -283,13 +292,13 @@ export class Viewport {
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(180, -260, 200);
 
-    const hemi = new THREE.HemisphereLight('#ffffff', '#8a93a6', 1.6);
+    const hemi = new THREE.HemisphereLight('#ffffff', '#9a9a9a', CAD_LIGHT.sky);
     hemi.position.set(0, 0, 1);
-    const key = new THREE.DirectionalLight('#ffffff', 1.5);
+    const key = new THREE.DirectionalLight('#ffffff', CAD_LIGHT.key);
     key.position.set(150, -200, 300);
-    const fill = new THREE.DirectionalLight('#dfe8ff', 0.5);
+    const fill = new THREE.DirectionalLight('#ffffff', CAD_LIGHT.fill);
     fill.position.set(-200, 150, 100);
-    this.camera.add(new THREE.DirectionalLight('#ffffff', 0.35));
+    this.camera.add(new THREE.DirectionalLight('#ffffff', CAD_LIGHT.head));
     this.cadLights.add(hemi, key, fill);
     this.scene.add(this.cadLights, this.camera, this.objects, this.cookies);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -315,6 +324,7 @@ export class Viewport {
     this.controls.mouseButtons = { LEFT: null as unknown as THREE.MOUSE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener('change', () => this.requestRender());
+    this.controls.addEventListener('start', () => { this.turn = null; });
 
     this.scene.add(this.pivot);
     this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
@@ -335,6 +345,7 @@ export class Viewport {
     this.resize();
     const loop = (t: number) => {
       if (this.disposed) return;
+      this.stepTurn();
       const record = () => {
         if (this.lastFrame) this.frameTimes.push(t - this.lastFrame);
         if (this.frameTimes.length > 240) this.frameTimes.shift();
@@ -438,10 +449,19 @@ export class Viewport {
       });
     }
     this.scene.environment = mode === 'performance' ? null : this.envMap;
-    this.scene.environmentIntensity = photo ? 0.4 : 0.5;
+    this.scene.environmentIntensity = photo ? 0.4 : CAD_LIGHT.environment;
+    // Film-style tone mapping is for the photorealistic picture only: it washes colours out, and in
+    // the working view a surface must show the colour that was chosen.
+    const tone = photo ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+    if (this.renderer.toneMapping !== tone) {
+      this.renderer.toneMapping = tone;
+      this.scene.traverse((o) => {
+        for (const m of [(o as THREE.Mesh).material].flat()) if (m) m.needsUpdate = true;
+      });
+    }
     this.cadLights.visible = !photo;
     const hemi = this.cadLights.children[0] as THREE.HemisphereLight;
-    hemi.intensity = mode === 'performance' ? 1.6 : 1.1;
+    hemi.intensity = mode === 'performance' ? CAD_LIGHT.skyPerformance : CAD_LIGHT.sky;
     this.photo.lights.visible = false;
     this.plate.traverse((o) => (o.receiveShadow = true));
   }
@@ -567,7 +587,10 @@ export class Viewport {
     this.plate.traverse(apply);
     this.workplaneGrid?.traverse(apply);
     this.overlays.traverse(apply);
-    for (const e of this.entries.values()) e.edges.visible = this.renderMode !== 'photoreal' && this.detail.edges;
+    for (const e of this.entries.values()) {
+      e.edges.visible = this.renderMode !== 'photoreal' && this.detail.edges;
+      this.tintEntry(e);
+    }
     this.syncGizmo();
     this.requestRender();
   }
@@ -1041,7 +1064,11 @@ export class Viewport {
     const f = FINISHES[item.finish ?? 'basic'];
     const common = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
     if (this.renderMode === 'performance') return new THREE.MeshLambertMaterial(common);
-    if (this.renderMode === 'quality') return new THREE.MeshStandardMaterial({ ...common, roughness: f.roughness, metalness: f.metalness });
+    if (this.renderMode === 'quality') {
+      // A plain plastic sheen would lay white over the chosen colour; shiny finishes keep theirs.
+      const shiny = f.metalness > 0 || f.sheen > 0 || f.clearcoat > 0.2;
+      return new THREE.MeshPhysicalMaterial({ ...common, roughness: f.roughness, metalness: f.metalness, specularIntensity: shiny ? 1 : 0.1 });
+    }
     return new THREE.MeshPhysicalMaterial({
       ...common,
       roughness: f.roughness,
@@ -1054,6 +1081,15 @@ export class Viewport {
       thickness: f.transmission > 0 ? 2 : 0,
       ior: 1.5,
     });
+  }
+
+  /**
+   * Errors are red. The outline shows the selection, so the colour being chosen stays true; a
+   * selected object is tinted only while outlines are off.
+   */
+  private tintEntry(e: Entry): void {
+    const tint = e.item.selected && this.renderMode !== 'photoreal' && !this.detail.edges;
+    (e.mesh.material as THREE.MeshStandardMaterial).emissive.set(e.item.error ? '#7a0000' : tint ? '#4a3200' : '#000000');
   }
 
   private styleEntry(e: Entry): void {
@@ -1084,7 +1120,7 @@ export class Viewport {
     e.mesh.castShadow = item.role !== 'hole';
     e.edges.visible = !photo && this.detail.edges;
     // A clean image in photorealistic mode: only errors are tinted (the gizmo shows the selection).
-    m.emissive.set(item.error ? '#7a0000' : item.selected && !photo ? '#4a3200' : '#000000');
+    this.tintEntry(e);
     lm.color.copy(item.selected ? SELECT_COLOR : EDGE_COLOR);
     lm.linewidth = 1;
     m.needsUpdate = true;
@@ -1337,8 +1373,47 @@ export class Viewport {
 
   // ---------------------------------------------------------------- camera
 
+  /** Called with the cube angles (degrees) whenever the view has turned; also once when set. */
+  set onTurned(listener: ((a: { pitch: number; yaw: number }) => void) | null) {
+    this.turnedListener = listener;
+    this.lastAngles = null;
+  }
+
+  /** Turn the view to look from a direction. What it looks at and the distance stay. */
+  lookFrom(direction: Vec3, animate = true): void {
+    this.turn = cubeTurn(this.camera.position.clone().sub(this.controls.target), [...direction], performance.now(), animate ? undefined : 0);
+    this.stepTurn();
+  }
+
+  /** Turn the view by a drag on the view cube, in pixels. */
+  orbitBy(dx: number, dy: number): void {
+    this.turn = null;
+    this.placeCamera(orbitOffset(this.camera.position.clone().sub(this.controls.target), dx, dy));
+  }
+
+  private placeCamera(offset: THREE.Vector3): void {
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.camera.lookAt(this.controls.target);
+    this.controls.update();
+    this.requestRender();
+  }
+
+  private stepTurn(): void {
+    if (this.turn) {
+      const { offset, done } = turnOffset(this.turn, performance.now());
+      if (done) this.turn = null;
+      this.placeCamera(offset);
+    }
+    if (!this.turnedListener) return;
+    const a = cubeAngles(this.camera.position.clone().sub(this.controls.target));
+    if (this.lastAngles && Math.abs(a.pitch - this.lastAngles.pitch) + Math.abs(a.yaw - this.lastAngles.yaw) < 0.01) return;
+    this.lastAngles = a;
+    this.turnedListener(a);
+  }
+
   /** Frame a world-space box (or all plates when null). */
   fit(box: { min: Vec3; max: Vec3 } | null, direction?: Vec3): void {
+    this.turn = null;
     const b = box ?? this.plateExtent;
     const c = new THREE.Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
     const radius = Math.max(5, new THREE.Vector3(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]).length() / 2);

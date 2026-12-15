@@ -119,8 +119,8 @@ describe('stamps built from a design', () => {
 });
 
 describe('converting imported artwork into a design', () => {
-  it('turns every traced teddy region into its own piece and regenerates the same artwork', () => {
-    const svg = readFileSync(fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.svg', import.meta.url)), 'utf8');
+  it('turns every traced goat region into its own piece and regenerates the same artwork', () => {
+    const svg = readFileSync(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)), 'utf8');
     const art = importSvgArtwork(svg, defaultContourOptions());
     const d = designFromOutlines(art.detail, { heightMm: 3, draftDeg: 5, crownMm: 0.5, origin: 'svg', silhouette: art.silhouette });
     expect(validateDesign(d)).toEqual([]);

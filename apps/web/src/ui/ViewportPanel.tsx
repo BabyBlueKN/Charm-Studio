@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
 import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
 import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@charm-studio/render';
@@ -7,6 +7,7 @@ import { DetailPanel } from './DetailPanel';
 import { fmt } from './expr';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
+import { ViewCube } from './ViewCube';
 import { PlateBar } from './PlateBar';
 import { artworkPayload, carriesArtwork } from './ArtworkView';
 import { dragEnd, dragTo, dropAt } from '../state/carry';
@@ -15,6 +16,8 @@ import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFr
 import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
 import { piecesRegions } from '../state/design';
 import { livePieces, useWorkspace } from '../state/workspace';
+import { useSimple } from '../state/uiMode';
+import { openAddPanel } from './Library';
 import * as A from '../state/actions';
 import { rightClickTracker, showMenu } from './ContextMenu';
 import { showObjectMenu } from './objectMenu';
@@ -35,6 +38,8 @@ const shownMeshKey = new Map<string, string>();
 const rightClick = rightClickTracker();
 
 export function ViewportPanel() {
+  /** The view exists: children connect to it only then, since their effects run before this one's. */
+  const [ready, setReady] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
@@ -52,11 +57,13 @@ export function ViewportPanel() {
   const lineCut = useWorkspace((s) => s.lineCut);
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const cutting = !!lineCut;
+  const simple = useSimple();
   useCookiePreview();
 
   useEffect(() => {
     const vp = new Viewport(host.current!);
     viewportRef.current = vp;
+    setReady(true);
     vp.setWorkplane(docStore.project.settings.workplane);
     vp.onPick = (hit, ev) => {
       const { tool } = useApp.getState();
@@ -276,8 +283,9 @@ export function ViewportPanel() {
     const id = hit ? rootOf(p, hit.id) : null;
     if (!id) {
       showMenu(e.clientX, e.clientY, '3D view', [
-        { label: 'Select all', keys: keyLabel('selectAll'), disabled: !p.rootIds.length, testId: 'menu-select-all', run: () => A.selectAll() },
-        { label: 'Fit all', keys: keyLabel('fitAll'), disabled: !p.rootIds.length, testId: 'menu-fit-all', run: () => A.fitAll() },
+        simple && { label: 'Add something', testId: 'menu-add', run: openAddPanel },
+        { label: simple ? 'Select everything' : 'Select all', keys: keyLabel('selectAll'), disabled: !p.rootIds.length, testId: 'menu-select-all', run: () => A.selectAll() },
+        { label: simple ? 'See everything' : 'Fit all', keys: keyLabel('fitAll'), disabled: !p.rootIds.length, testId: 'menu-fit-all', run: () => A.fitAll() },
       ]);
       return;
     }
@@ -303,11 +311,14 @@ export function ViewportPanel() {
       onContextMenu={onMenu}
     >
       <PlateBar />
+      {ready && <ViewCube />}
       {renderMode === 'photoreal' && <PhotorealPanel />}
       <DetailPanel />
       {tool !== 'select' && (
         <div className="viewport-hint">
-          {tool === 'workplane' ? 'Click a face to set the workplane · click empty space to reset · Esc to cancel' : 'Click a face to place the selected object on it · Esc to cancel'}
+          {tool === 'workplane'
+            ? simple ? 'Click the surface you want to build on · Esc to stop' : 'Click a face to set the workplane · click empty space to reset · Esc to cancel'
+            : simple ? 'Click a surface to put the part on it · Esc to stop' : 'Click a face to place the selected object on it · Esc to cancel'}
         </div>
       )}
     </div>

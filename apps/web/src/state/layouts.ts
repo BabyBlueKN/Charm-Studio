@@ -87,6 +87,12 @@ export function deleteLayout(name: string): void {
   save(useLayouts.getState().saved.filter((l) => l.name !== name));
 }
 
+/** Add layouts from a settings file. One of the same name is replaced; the others stay. */
+export function addLayouts(more: readonly SavedLayout[]): void {
+  const { saved } = useLayouts.getState();
+  save([...saved.filter((l) => !more.some((m) => same(m.name, l.name))), ...more]);
+}
+
 export function applyLayout(l: SavedLayout): void {
   setPrefs(l.arrangement);
 }

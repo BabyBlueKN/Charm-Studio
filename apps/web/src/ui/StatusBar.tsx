@@ -1,15 +1,66 @@
+/** The status bar: in simple mode only what helps anyone (saved, problems, size, working). */
+import { useMemo } from 'react';
+import { AlertTriangle, Check, CloudCheck } from 'lucide-react';
 import { aabb } from '@charm-studio/core';
 import { commands } from '@charm-studio/document';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { docStore, useApp } from '../state/app';
+import { flowIssues } from '../state/flow';
+import { useAppTab } from '../state/uiMode';
 import { fmt } from './expr';
+import { problemWords } from './FlowBar';
 import { piecesBounds } from '../state/design';
 import { activeStamp, livePieces, useWorkspace } from '../state/workspace';
 import { PLACE_MODES, type PlaceMode } from '../state/placement';
 
-const MODE = { '3d': '3D model', '2d': '2D artwork', split: '2D + 3D' } as const;
+/** Everything the status bar says to someone who is not technical. */
+function SimpleStatus() {
+  const project = useApp((s) => s.project);
+  const selection = useApp((s) => s.selection);
+  const results = useApp((s) => s.results);
+  const status = useApp((s) => s.kernelStatus);
+  const kernelError = useApp((s) => s.kernelError);
+  const autosavedAt = useApp((s) => s.autosavedAt);
+  const dirty = useApp((s) => s.dirty);
+  const current = useApp((s) => s.resultsProject === s.project);
+  const artBusy = useWorkspace((w) => w.artBusy);
+  const empty = project.rootIds.length === 0;
+  const issues = useMemo(() => (current ? flowIssues(project, results, Object.keys(project.nodes)) : []), [current, project, results]);
+  const errors = issues.filter((i) => i.severity === 'error').length;
+  const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
+  const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
+  const mm = (v: number) => String(Math.round(v * 10) / 10);
+  return (
+    <footer className="statusbar simple" aria-label="Status">
+      {!empty && (
+        <span className="sb-item" data-testid="save-status" title={autosavedAt ? `Saved by itself at ${new Date(autosavedAt).toLocaleTimeString()}. Use Save to keep it as a file.` : undefined}>
+          {autosavedAt ? <><CloudCheck aria-hidden /> Saved on this computer</> : dirty ? 'Not saved yet' : <><CloudCheck aria-hidden /> Saved</>}
+        </span>
+      )}
+      {!empty && current && (
+        <span className={`sb-item ${errors ? 'sb-error' : issues.length ? 'sb-warn' : 'sb-ok'}`} data-testid="problems">
+          {issues.length ? <AlertTriangle aria-hidden /> : <Check aria-hidden />} {problemWords(errors, issues.length - errors)}
+        </span>
+      )}
+      {size && <span className="sb-item" data-testid="selection-size">Selected: {mm(size[0])} × {mm(size[1])} × {mm(size[2])} mm</span>}
+      <span className="sb-spacer" />
+      {artBusy > 0 && <span className="sb-item" role="status" data-testid="art-busy">Working on your picture…</span>}
+      <span className={`sb-item kernel-${status}`} data-testid="kernel-status" title={kernelError ?? undefined}>
+        <span className="dot" />
+        {status === 'loading' ? 'Getting ready…' : status === 'busy' ? 'Working…' : status === 'ready' ? 'Ready' : 'Something went wrong. Reload this page; your work is kept.'}
+      </span>
+    </footer>
+  );
+}
 
 export function StatusBar() {
+  // The Sketch start page places nothing, so the grid and drop settings wait for the 3D Editor.
+  return useAppTab() === 'editor' ? <FullStatus /> : <SimpleStatus />;
+}
+
+const MODE = { '3d': '3D model', '2d': '2D artwork', split: '2D + 3D' } as const;
+
+function FullStatus() {
   const selection = useApp((s) => s.selection);
   const results = useApp((s) => s.results);
   const settings = useApp((s) => s.project.settings);
@@ -34,9 +85,9 @@ export function StatusBar() {
   const placeOffset = useWorkspace((w) => w.placeOffsetMm);
   return (
     <footer className="statusbar" aria-label="Status">
-      <span className="sb-item" data-testid="status-mode">{MODE[view]}</span>
+      <span className="sb-item sb-extra" data-testid="status-mode">{MODE[view]}</span>
       {artBusy > 0 && <span className="sb-item" role="status" data-testid="art-busy">Outlining artwork…</span>}
-      <span className="sb-item">Units: mm</span>
+      <span className="sb-item sb-extra">Units: mm</span>
       <span className="sb-item">
         <label className="check">
           <input type="checkbox" checked={settings.snapEnabled} onChange={(e) => commands.setSettings(docStore, { snapEnabled: e.target.checked })} />
@@ -67,11 +118,11 @@ export function StatusBar() {
           mm
         </label>
       </span>
-      <span className="sb-item" data-testid="selection-size">
+      <span className="sb-item sb-give" data-testid="selection-size" title={size ? `${fmt(size[0])} × ${fmt(size[1])} × ${fmt(size[2])} mm` : undefined}>
         {size ? `Selection: ${fmt(size[0])} × ${fmt(size[1])} × ${fmt(size[2])} mm` : selection.length ? 'Selection: measuring…' : 'No selection'}
       </span>
       {pb && (
-        <span className="sb-item" data-testid="piece-size">
+        <span className="sb-item sb-give" data-testid="piece-size">
           {pieces.length} piece{pieces.length > 1 ? 's' : ''}: {fmt(pb.max[0] - pb.min[0])} × {fmt(pb.max[1] - pb.min[1])} mm
         </span>
       )}
@@ -81,13 +132,14 @@ export function StatusBar() {
       </span>
       <span className="sb-spacer" />
       <span className="sb-item" title="Autosaved to this browser (IndexedDB)">
-        {autosavedAt ? `Autosaved ${new Date(autosavedAt).toLocaleTimeString()}` : 'Not yet autosaved'}
+        {autosavedAt ? `Autosaved ${new Date(autosavedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not yet autosaved'}
       </span>
       <span className={`sb-item kernel-${kernelStatus}`} data-testid="kernel-status" title={kernelError ?? undefined}>
         <span className="dot" />
         {kernelStatus === 'loading' && 'Loading geometry kernel…'}
         {kernelStatus === 'busy' && 'Computing geometry…'}
-        {kernelStatus === 'ready' && `Kernel ready${lastEvalMs != null ? ` · ${Math.round(lastEvalMs)} ms` : ''}`}
+        {kernelStatus === 'ready' && 'Kernel ready'}
+        {kernelStatus === 'ready' && lastEvalMs != null && <span className="sb-extra">· {Math.round(lastEvalMs)} ms</span>}
         {kernelStatus === 'error' && `Kernel error: ${kernelError ?? 'unknown'}`}
       </span>
     </footer>

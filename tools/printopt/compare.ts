@@ -1,5 +1,5 @@
 /**
- * Phase 6 gate: slice the teddy cookie set with every strategy on the priority printers using the
+ * Phase 6 gate: slice the goat cookie set with every strategy on the priority printers using the
  * installed Bambu Studio's command line, and record its own time estimates and layer heights.
  *
  *   node --import tsx tools/printopt/compare.ts [--studio "C:/Program Files/Bambu Studio"] [--out dir]
@@ -74,13 +74,13 @@ function projectSettings(machineName: string, processName: string, filamentName:
   });
 }
 
-// ---------- the teddy cookie set, exact geometry, exported meshes
+// ---------- the goat cookie set, exact geometry, exported meshes
 await initOCCT(createRequire(import.meta.url).resolve('replicad-opencascadejs/wasm'));
 const ev = new Evaluator();
-const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
+const art = importSvgArtwork(readFileSync('fixtures/artwork/goat.svg', 'utf8'), defaultContourOptions());
 const thick = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
-const store = new DocumentStore(createProject('teddy'));
-commands.addCookieSet(store, { name: 'Teddy', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
+const store = new DocumentStore(createProject('goat'));
+commands.addCookieSet(store, { name: 'Goat', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
 const pj = store.project;
 const r = await ev.evaluate({ generation: 1, nodes: pj.nodes, rootIds: pj.rootIds, quality: 'quality', knownMeshKeys: [] });
 const bounds = new Map(r.results.map((x) => [x.id, x.bounds ?? null]));
@@ -190,7 +190,7 @@ for (const s of setups) {
     const name = `${s.label.replace(/\W+/g, '_')}_${kind}`;
     const objects = place(plan, bedW, bedD);
     const file = join(outDir, `${name}.3mf`);
-    writeFileSync(file, writeBambu3mf({ objects, plates: [{ name: 'Teddy', objects: objects.map((_, i) => i) }], projectSettings: cfg, bambuVersion: BAMBU_STUDIO_VERSION, title: 'Teddy' }));
+    writeFileSync(file, writeBambu3mf({ objects, plates: [{ name: 'Goat', objects: objects.map((_, i) => i) }], projectSettings: cfg, bambuVersion: BAMBU_STUDIO_VERSION, title: 'Goat' }));
     const out = slice(file, join(outDir, name));
     if (!out.result || out.result.return_code !== 0 || !out.gcode) {
       row.error = `slice failed: ${String(out.result?.error_string ?? out.log.slice(-400))}`;

@@ -61,10 +61,10 @@ describe('tapered detail', () => {
 });
 
 describe('tapered detail on real artwork', () => {
-  it('every thickened teddy region drafts into a valid closed solid (fillet 0.6 mm)', async () => {
+  it('every thickened goat region drafts into a valid closed solid (fillet 0.6 mm)', async () => {
     const { readFileSync } = await import('node:fs');
     const { defaultContourOptions, importSvgArtwork, thicken } = await import('@charm-studio/contours');
-    const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
+    const art = importSvgArtwork(readFileSync('fixtures/artwork/goat.svg', 'utf8'), defaultContourOptions());
     const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const grid = boundaryGrid(t.regions);
     const levels = draftProfile(3, 3, 0.6, 0.02);

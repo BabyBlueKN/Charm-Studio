@@ -5,3 +5,4 @@ export { DEFAULT_PHOTOREAL, PHOTOREAL_BACKGROUNDS, type PhotorealBackground, typ
 export * from './detail';
 export { dimensionLines, dimensionGap, type DimensionLabel, type DimensionLines } from './dimensions';
 export { meshFace, vertexFaces, type FaceMeshSource, type MeshFace } from './meshFace';
+export * from './viewCube';

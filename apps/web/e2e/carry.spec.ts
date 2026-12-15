@@ -26,7 +26,7 @@ async function open(page: Page) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await expect(page.getByTestId('kernel-status')).toContainText(/ready/i, { timeout: 60_000 });
 }
 test.beforeEach(({ page }) => open(page));
 test.afterEach(() => expect(errors, 'console errors').toEqual([]));
@@ -491,10 +491,115 @@ test('a library shape in hand offers a new cookie set instead', async ({ page })
   expect(await inHand(page)).toBeNull();
 });
 
-test.describe('simple mode, first visit', () => {
+test('a shape stays where it stands when the object under it is resized, and what is beside moves away with what stands on it', async ({ page }) => {
+  const box = await addBox(page);
+  const put = (o: V3, params: object, kind = 'cylinder') => page.evaluate(([kind, offset, params]) => { const cs = (window as unknown as W).__charmStudio; return cs.commands.addPrimitive(cs.docStore, kind as string, { offset, params }); }, [kind, o, params] as const);
+  await openAdd(page);
+  const place = async (at: V3, n: V3) => {
+    const count = (await roots(page)).length, p = await spot(page, box, at, n);
+    await page.getByTestId('add-cylinder').click();
+    await hover(page, p);
+    await page.mouse.click(p.x, p.y);
+    await expect.poll(async () => (await roots(page)).length).toBe(count + 1);
+    await idle(page);
+    return (await roots(page)).at(-1)!;
+  };
+  const onTop = await place([5.3, 5.4, 30], [0, 0, 1]), onSide = await place([0.3, -19.6, 15], [0, -1, 0]);
+  const beside = await put([50, 0, 0], { width: 20, depth: 20, height: 10 }, 'box');
+  await idle(page);
+  const p = await spot(page, beside, [(await roots(page)).at(-1)!.position[0], 0.5, 10], [0, 0, 1]);
+  await page.getByTestId('add-cone').click();
+  await hover(page, p);
+  await page.mouse.click(p.x, p.y);
+  await expect.poll(async () => (await roots(page)).length).toBe(5);
+  await idle(page);
+  const rider = (await roots(page)).at(-1)!.id;
+  const was = await roots(page), pos = (l: typeof was, id: string) => l.find((n) => n.id === id)!.position;
+  await page.evaluate((id) => (window as unknown as W).__charmStudio.actions.setSelection([id]), box);
+  await page.getByTestId('param-width').fill('90');
+  await page.getByTestId('param-width').press('Enter');
+  await idle(page);
+  await expect.poll(async () => pos(await roots(page), beside)[0]).toBeGreaterThan(pos(was, beside)[0] + 1);
+  const now = await roots(page);
+  near((await size(page, box)).slice(0, 1), [90]);
+  for (const n of [onTop, onSide]) near(pos(now, n.id), n.position, 1e-9);
+  near(pos(now, box), pos(was, box), 1e-9);
+  // The cone on the neighbour went along with it.
+  near(pos(now, rider).map((v, a) => v - pos(now, beside)[a]!), pos(was, rider).map((v, a) => v - pos(was, beside)[a]!), 1e-6);
+  // One step back undoes the size and the move together.
+  await page.getByTestId('undo').click();
+  await idle(page);
+  near(pos(await roots(page), beside), pos(was, beside), 1e-9);
+  near((await size(page, box)).slice(0, 1), [40]);
+});
+
+/** Whether two things on the page cover each other; false when either is not there. */
+const covers = (page: Page, a: string, b: string) => page.evaluate(([a, b]) => {
+  const [p, q] = [a, b].map((s) => document.querySelector(s!)?.getBoundingClientRect());
+  return !!p?.width && !!q?.width && p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
+}, [a, b]);
+const CUBE = '.view-cube-corner', HELP = '[data-testid="carry-help"]';
+
+/** The whole way through in one tab: hint, view cube, message with Undo, the object list. */
+async function walkTab(page: Page, name: string) {
+  const id = await heartOnStamp(page);
+  const undo = page.getByTestId('toast-action').last();
+  await expect(undo).toBeVisible();
+  await expect(page.locator('.toast', { has: undo })).toContainText('Heart added to the stamp picture');
+  const n = (await stamp(page, id)).middles.length;
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tab-${name}-placed.png` });
+  await undo.click();
+  await expect.poll(async () => (await stamp(page, id)).middles.length).toBeLessThan(n);
+
+  // A separate shape on the build surface shows up in the list.
+  await openAdd(page);
+  const view = page.viewportSize()!;
+  for (const size of [view, { width: 1024, height: 768 }]) {
+    await page.setViewportSize(size);
+    await page.getByTestId('art-shape-star').click();
+    await expect(page.getByTestId('carry-help')).toBeVisible();
+    expect(await covers(page, HELP, CUBE), `the hint and the view cube at ${size.width}`).toBe(false);
+    const [h, v] = [(await page.locator(HELP).boundingBox())!, (await page.getByTestId('workspace').boundingBox())!];
+    expect(h.x).toBeGreaterThanOrEqual(v.x);
+    expect(h.width).toBeGreaterThan(200);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tab-${name}-${size.width}.png` });
+    await page.keyboard.press('Escape');
+  }
+  await page.setViewportSize(view);
+  await page.waitForTimeout(400);
+  await page.getByTestId('art-shape-star').click();
+  // The cube still turns the view while a shape is in hand.
+  await page.locator('.cube-home').click();
+  await page.waitForTimeout(600);
+  expect(await inHand(page)).toContain('star');
+  const s = await stamp(page, id), [x, y] = s.transform.position, count = (await roots(page)).length;
+  const at = await spot(page, null, [x, y - 45, 0]);
+  await hover(page, at);
+  await expect(page.getByTestId('drop-hint')).toHaveText('Separate raised shape on the build surface');
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await roots(page)).length).toBe(count + 1);
+  await page.getByTestId('add-panel-close').click();
+  await expect(page.getByTestId('tree-Star')).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tab-${name}-list.png` });
+}
+
+test('in the 3D Editor tab the hint, the view cube, the message and the list work together; ribbon shapes are picked up too', async ({ page }) => {
+  await walkTab(page, 'editor');
+  await page.getByTestId('rb-box').click();
+  expect(await inHand(page)).toBe('solid:box');
+  // Another tab lets go of it.
+  await page.getByTestId('tab-cookie').click();
+  expect(await inHand(page)).toBeNull();
+});
+
+test.describe('Cookie Cutter tab, first visit', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
-  test('a heart goes on a stamp the same way, and the hint says how', async ({ page }) => {
-    await heartOnStamp(page);
+  test('the hint, the view cube, the message and the parts list work together; a ready-made cookie starts a new cookie', async ({ page }) => {
+    await walkTab(page, 'cookie');
+    await openAdd(page);
+    await page.getByTestId('library-pumpkin').click();
+    expect(await inHand(page)).toBeNull();
+    await expect(page.getByTestId('add-panel')).toHaveCount(0);
   });
 });
 

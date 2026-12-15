@@ -29,6 +29,8 @@ export const keyOverrides = (): KeyOverrides => useKeyBindings.getState().overri
 export const setKey = (id: ActionId, chord: string | null): void => save(rebind(keyOverrides(), id, chord));
 export const resetKey = (id: ActionId): void => save(resetKeys(keyOverrides(), id));
 export const resetAllKeys = (): void => save({});
+/** Use these keys instead of the ones chosen here (a settings file). */
+export const replaceKeys = (overrides: KeyOverrides): void => save(overrides);
 
 const first = (o: KeyOverrides, id: ActionId): string | undefined => {
   const k = keysFor(o, id)[0];
