@@ -91,6 +91,8 @@ export interface CutterNode extends NodeBase {
 export interface HandleNode extends NodeBase {
   kind: 'handle';
   settings: HandleSettings;
+  /** The stamp this handle fits (sets made from 2026-12-15 on); older handles have none and are matched by `setPartsOf`. */
+  stampId?: NodeId;
 }
 
 /** Text as an extruded solid (spec §12): the settings are the truth; regions are generated from them. */

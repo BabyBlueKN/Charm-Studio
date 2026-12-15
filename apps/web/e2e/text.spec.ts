@@ -41,7 +41,19 @@ async function parts(page: Page): Promise<Part[]> {
     const w = window as unknown as W & { __marked?: unknown };
     // Up to 30 s: a slow CI runner can take longer than 5 s to add a part.
     for (let k = 0; k < 600 && w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
-    if (w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked) throw new Error('The edit never reached the document.');
+    if (w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked) {
+      // Say what the page showed, so an intermittent failure explains itself.
+      const q = (sel: string) => document.querySelector(sel);
+      const apply = q('[data-testid="text-apply"]') as HTMLButtonElement | null;
+      const seen = {
+        dialog: !!q('[data-testid="text-dialog"]'),
+        apply: apply ? { text: apply.textContent, disabled: apply.disabled } : null,
+        error: q('[data-testid="text-error"]')?.textContent ?? null,
+        summary: q('[data-testid="text-summary"]')?.textContent ?? null,
+        toasts: [...document.querySelectorAll('.toast')].map((t) => t.textContent),
+      };
+      throw new Error(`The edit never reached the document. Page: ${JSON.stringify(seen)}`);
+    }
     w.__marked = undefined;
     for (let k = 0; k < 600; k++) {
       await w.__charmStudio.kernel.whenIdle();
