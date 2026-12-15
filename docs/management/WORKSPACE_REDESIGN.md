@@ -109,8 +109,13 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-10 | P1 | Object tree: artwork pieces as children of their stamp, rename, group, lock, hide; align/distribute for pieces | Planned |
 | W-11 | P1 | Restyle remaining dialogs on tokens; custom shape library | Planned |
 | W-12 | P2 | Rulers, saved layouts, shortcut editor, artwork presets, accessibility pass, incremental kernel rebuild per piece | Planned |
+<<<<<<< HEAD
 | W-13 | P0 | **Flow**: one cookie-cutter workspace that carries text, picture or shape input through editing, validation and export without modal dialogs; replaces Cookie Studio and the picture import dialog as separate screens. Built after W-05, ahead of W-06 to W-12 [O 2026-12-14] | Slices 1 and 2 built (no separate Check page: issues lead to the part); slice 3 built (Replace picture… keeps the stamp, settings, cutter and handle) |
 | W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | Planned |
+=======
+| W-13 | P0 | **Flow**: one cookie-cutter workspace that carries text, picture or shape input through editing, validation and export without modal dialogs; replaces Cookie Studio and the picture import dialog as separate screens. Built after W-05, ahead of W-06 to W-12 [O 2026-12-14] | Slices 1 and 2 built (no separate Check page: issues lead to the part); slice 3 planned |
+| W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | Right-click menu built for the 3D and 2D views; the rest planned |
+>>>>>>> origin/main
 | W-15 | P1 | **Visual system**: icon set, type scale, spacing and component styles applied to every screen, including the dialogs that remain (supersedes the restyle half of W-11) | Planned |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
