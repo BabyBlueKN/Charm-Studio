@@ -17,7 +17,8 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['OpenAI', 'Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
   const info = page.getByTestId('stamp-info');
@@ -55,7 +56,8 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['OpenAI', 'Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles({ name: 'frame.svg', mimeType: 'image/svg+xml',
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><path fill-rule="evenodd" d="M0 0H60V60H0Z M6 6H54V54H6Z M25 25H35V35H25Z"/></svg>') });
   await page.getByTestId('import-add').click();
@@ -108,7 +110,8 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
   await page.getByTestId('design-make-pieces').click();
@@ -172,7 +175,8 @@ test('assistant adds lettering made by the text worker at the asked letter heigh
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
   await page.getByTestId('design-make-pieces').click();

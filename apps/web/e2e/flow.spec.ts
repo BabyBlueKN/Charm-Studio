@@ -104,7 +104,7 @@ test('shape set: the start page needs no menu step, and the flow bar follows the
 test('picture and text sets are made on pages, switching between starting points in place', async ({ page }) => {
   await page.getByTestId('flow-start').click();
   await page.getByTestId('studio-picture').click();
-  const importer = page.getByRole('dialog', { name: 'Import artwork' });
+  const importer = page.getByRole('dialog', { name: 'Cookie Cutter Studio' });
   await expectPage(page, importer);
   await expect(page.getByTestId('flow-start')).toHaveAttribute('aria-current', 'step');
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
@@ -168,9 +168,10 @@ test('an open page shields the workspace: keys, one page at a time, undo leaves 
   expect(await page.getByTestId('workspace').evaluate((el) => !!el.closest('[inert]'))).toBe(true);
 
   // Every launcher swaps the page instead of stacking another on it.
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await expect(pages(page)).toHaveCount(1);
-  await expect(page.getByRole('dialog', { name: 'Import artwork' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Cookie Cutter Studio' })).toBeVisible();
   await page.getByTestId('add-text').click();
   await expect(pages(page)).toHaveCount(1);
   await expect(page.getByTestId('text-dialog')).toBeVisible();
@@ -271,7 +272,8 @@ test('printer settings and the export are pages too; the flow bar can be hidden 
 });
 
 test('replace a set\'s picture in place: same stamp, settings, cutter and size; one undo', async ({ page }) => {
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('import-add').click();
@@ -384,7 +386,7 @@ test('openImport: a file handed over by code is loaded with its size and name; a
 
   // Without autoAdd: the page shows the file and size and waits for the click.
   await open(false);
-  const dialog = page.getByRole('dialog', { name: 'Import artwork' });
+  const dialog = page.getByRole('dialog', { name: 'Cookie Cutter Studio' });
   await expectPage(page, dialog);
   await expect(dialog.getByText('cow-face.svg', { exact: false }).first()).toBeVisible();
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
@@ -398,5 +400,5 @@ test('openImport: a file handed over by code is loaded with its size and name; a
   // With autoAdd: nothing to click; one more set, then the page closes.
   await open(true);
   await expect.poll(stamps, { timeout: 60_000 }).toHaveLength(2);
-  await expect(page.getByRole('dialog', { name: 'Import artwork' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Cookie Cutter Studio' })).toHaveCount(0);
 });

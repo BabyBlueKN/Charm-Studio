@@ -22,7 +22,7 @@
     "test:watch": "vitest",
     "test:e2e": "npm run test:e2e -w @charm-studio/web",
     "validate": "node tools/validate/run.mjs",
-    "lint": "eslint .",
+    "lint": "eslint . && node tools/fold-changes.mjs --check",
     "test:e2e:prod": "npm run test:e2e:prod -w @charm-studio/web"
   },
   "devDependencies": {

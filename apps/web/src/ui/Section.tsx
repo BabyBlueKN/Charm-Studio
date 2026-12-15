@@ -20,22 +20,30 @@ function save(s: Set<string>): void {
   }
 }
 
-export function Section({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
+/**
+ * `defaultOpen={false}` starts folded (for settings most people never change); opening it is then
+ * remembered as "+key" in the same store. `id` is also the toggle's test id (`section-<id>`).
+ */
+export function Section({ title, children, id, defaultOpen = true, hint }: { title: string; children: ReactNode; id?: string; defaultOpen?: boolean; hint?: string }) {
   const key = id ?? title;
-  const [open, setOpen] = useState(() => !load().has(key));
+  const mark = defaultOpen ? key : `+${key}`;
+  const [open, setOpen] = useState(() => (defaultOpen ? !load().has(mark) : load().has(mark)));
   const toggle = () => {
     const s = load();
-    if (open) s.add(key);
-    else s.delete(key);
+    const now = !open;
+    // A default-open section is stored when folded; a default-folded one when opened.
+    if (now === defaultOpen) s.delete(mark);
+    else s.add(mark);
     save(s);
-    setOpen(!open);
+    setOpen(now);
   };
   return (
     <fieldset className={`section${open ? '' : ' collapsed'}`}>
       <legend>
-        <button type="button" className="section-toggle" aria-expanded={open} onClick={toggle}>
+        <button type="button" className="section-toggle" aria-expanded={open} onClick={toggle} data-testid={`section-${key}`}>
           <ChevronDown size={14} className="section-chevron" aria-hidden />
           {title}
+          {!open && hint && <span className="section-hint">{hint}</span>}
         </button>
       </legend>
       {open && children}

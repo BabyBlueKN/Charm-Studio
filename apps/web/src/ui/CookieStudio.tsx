@@ -4,15 +4,16 @@
  * (packages/contours); every size is a starting value that stays editable in the inspector.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Cookie, ImagePlus, Shapes, Type, X } from 'lucide-react';
+import { Cookie, X } from 'lucide-react';
 import { solveSize } from '@charm-studio/kernel/browser';
-import { cutterDefaults, cutterRevision, studioDefaults, twistLock } from '@charm-studio/defaults';
+import { cutterDefaults, cutterRevision, studioDefaults } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape, type Region } from '@charm-studio/contours';
 import { commands } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
-import { openPage } from '../state/pages';
 import { dialogFocus } from './dialogFocus';
+import { StudioTabs } from './StudioTabs';
+import { SetParts } from './SetParts';
 import { fmt } from './expr';
 
 type Make = 'cutter' | 'cutter+stamp';
@@ -43,10 +44,12 @@ export function CookieStudio() {
   const [edge, setEdge] = useState<number>(cutterDefaults.cuttingEdgeMm);
   const [make, setMake] = useState<Make>('cutter+stamp');
   const [handle, setHandle] = useState(true);
+  const [lock, setLock] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const withHandle = make === 'cutter+stamp' && handle;
-  const request = useMemo(() => ({ shape, longest, basis, withHandle, height, edge }), [shape, longest, basis, withHandle, height, edge]);
+  const mount = !withHandle ? 'none' as const : lock ? 'lock' as const : 'pin' as const;
+  const request = useMemo(() => ({ shape, longest, basis, mount, height, edge }), [shape, longest, basis, mount, height, edge]);
   type Trial = Awaited<ReturnType<typeof kernel.shapeTrial>>;
   const [preview, setPreview] = useState<{ request: typeof request; trial?: Trial; error?: string }>();
   useEffect(() => {
@@ -54,7 +57,7 @@ export function CookieStudio() {
     let active = true;
     const timer = setTimeout(() => {
       void solveSize(request.basis, request.longest, async (mm) =>
-        active ? kernel.shapeTrial(request.shape, mm, request.withHandle, { heightMm: request.height, cuttingEdgeMm: request.edge }) : null,
+        active ? kernel.shapeTrial(request.shape, mm, request.mount, { heightMm: request.height, cuttingEdgeMm: request.edge }) : null,
       ).then((trial) => {
         if (active && trial) setPreview({ request, trial });
       }).catch((e: unknown) => {
@@ -82,6 +85,7 @@ export function CookieStudio() {
         name,
         artwork: { ...trial.artwork, source: null },
         handle: withHandle,
+        lock,
         backing: { shape: 'auto' },
         stampSettings: { backingClearanceMm: studioDefaults.shapeBackingClearanceMm },
         cutterSettings: { heightMm: height, cuttingEdgeMm: edge },
@@ -106,11 +110,7 @@ export function CookieStudio() {
           <h2 id="studio-title"><Cookie size={18} /> Cookie Cutter Studio</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
-        <div className="segmented studio-tabs" role="group" aria-label="Starting point">
-          <button type="button" aria-current="page" className="on" data-testid="studio-shape"><Shapes size={15} /> Shape</button>
-          <button type="button" data-testid="studio-picture" title="A PNG, JPEG or SVG becomes a stamp, a fitting cutter and a handle; untick the cutter for a dough stamp" onClick={() => openPage('picture')}><ImagePlus size={15} /> Picture</button>
-          <button type="button" data-testid="studio-name" title="Letters as a stamp with a cutter, in any installed or imported font" onClick={() => openPage('text')}><Type size={15} /> Name or text</button>
-        </div>
+        <StudioTabs active="shape" />
           <div className="studio-body">
             <div className="studio-side">
               <fieldset className="section">
@@ -158,7 +158,7 @@ export function CookieStudio() {
                   <button type="button" role="radio" aria-checked={make === 'cutter'} className={make === 'cutter' ? 'on' : ''} onClick={() => setMake('cutter')} data-testid="studio-make-cutter">Cutter only</button>
                 </div>
                 {make === 'cutter+stamp' && (
-                  <label className="check"><input type="checkbox" checked={handle} onChange={(e) => setHandle(e.target.checked)} /> Include a handle · {twistLock.revision} {twistLock.name} (geometry only, print on hold)</label>
+                  <SetParts prefix="studio" showCutter={false} value={{ cutter: true, handle, lock }} onChange={(v) => { setHandle(v.handle); setLock(v.lock); }} />
                 )}
                 <p className="hint">
                   {make === 'cutter+stamp'
