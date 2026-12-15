@@ -121,6 +121,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-19 | P0 | Feels instant: shape ghost at the cursor at once, Add panel stays open for several shapes, first shape of a session as quick as later ones (compared with Layerling, see [LAYERLING](../memory/LAYERLING.md)) | Ghost in W-17; rest planned |
 | W-20a | P0 | Tabs at the top: Cookie Cutter, Sketch, 3D Editor; coloured, labelled tool groups in the 3D Editor (owner, 2026-12-15) | Shared state built; with W-16a |
 | W-20b | P0 | One Settings window with search, plain words and a choice of tool groups (owner, 2026-12-15) | Shared state built; with W-16d |
+| W-21 | P0 | View cube (owner, 2026-12-15): turns with the view; click a side, edge or corner; drag; home. Adapted from Layerling, credited in THIRD_PARTY_LICENSES | Built; perspective/flat switch and corner setting open |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeTurn } from './viewCube';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
 import type { Vec3 } from '@charm-studio/core';
@@ -169,6 +170,9 @@ export class Viewport {
   private plateExtent: { min: Vec3; max: Vec3 } = { min: [-128, -128, 0], max: [128, 128, 40] };
   private workplaneGrid: THREE.Group | null = null;
   private needsRender = true;
+  private turn: CubeTurn | null = null;
+  private turnedListener: ((a: { pitch: number; yaw: number }) => void) | null = null;
+  private lastAngles: { pitch: number; yaw: number } | null = null;
   private disposed = false;
   private resizeObserver: ResizeObserver;
   private dark = false;
@@ -260,6 +264,7 @@ export class Viewport {
     this.controls.mouseButtons = { LEFT: null as unknown as THREE.MOUSE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener('change', () => this.requestRender());
+    this.controls.addEventListener('start', () => { this.turn = null; });
 
     this.scene.add(this.pivot);
     this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
@@ -280,6 +285,7 @@ export class Viewport {
     this.resize();
     const loop = (t: number) => {
       if (this.disposed) return;
+      this.stepTurn();
       const record = () => {
         if (this.lastFrame) this.frameTimes.push(t - this.lastFrame);
         if (this.frameTimes.length > 240) this.frameTimes.shift();
@@ -1161,8 +1167,47 @@ export class Viewport {
 
   // ---------------------------------------------------------------- camera
 
+  /** Called with the cube angles (degrees) whenever the view has turned; also once when set. */
+  set onTurned(listener: ((a: { pitch: number; yaw: number }) => void) | null) {
+    this.turnedListener = listener;
+    this.lastAngles = null;
+  }
+
+  /** Turn the view to look from a direction. What it looks at and the distance stay. */
+  lookFrom(direction: Vec3, animate = true): void {
+    this.turn = cubeTurn(this.camera.position.clone().sub(this.controls.target), [...direction], performance.now(), animate ? undefined : 0);
+    this.stepTurn();
+  }
+
+  /** Turn the view by a drag on the view cube, in pixels. */
+  orbitBy(dx: number, dy: number): void {
+    this.turn = null;
+    this.placeCamera(orbitOffset(this.camera.position.clone().sub(this.controls.target), dx, dy));
+  }
+
+  private placeCamera(offset: THREE.Vector3): void {
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.camera.lookAt(this.controls.target);
+    this.controls.update();
+    this.requestRender();
+  }
+
+  private stepTurn(): void {
+    if (this.turn) {
+      const { offset, done } = turnOffset(this.turn, performance.now());
+      if (done) this.turn = null;
+      this.placeCamera(offset);
+    }
+    if (!this.turnedListener) return;
+    const a = cubeAngles(this.camera.position.clone().sub(this.controls.target));
+    if (this.lastAngles && Math.abs(a.pitch - this.lastAngles.pitch) + Math.abs(a.yaw - this.lastAngles.yaw) < 0.01) return;
+    this.lastAngles = a;
+    this.turnedListener(a);
+  }
+
   /** Frame a world-space box (or all plates when null). */
   fit(box: { min: Vec3; max: Vec3 } | null, direction?: Vec3): void {
+    this.turn = null;
     const b = box ?? this.plateExtent;
     const c = new THREE.Vector3((b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2);
     const radius = Math.max(5, new THREE.Vector3(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]).length() / 2);

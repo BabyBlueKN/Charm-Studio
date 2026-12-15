@@ -7,6 +7,7 @@ import { DetailPanel } from './DetailPanel';
 import { fmt } from './expr';
 import { docStore, toast, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
+import { ViewCube } from './ViewCube';
 import { PlateBar } from './PlateBar';
 import { artworkPayload, carriesArtwork } from './ArtworkView';
 import { dropOnStamp } from '../state/artwork';
@@ -40,6 +41,8 @@ const shownMeshKey = new Map<string, string>();
 const rightClick = rightClickTracker();
 
 export function ViewportPanel() {
+  /** The view exists: children connect to it only then, since their effects run before this one's. */
+  const [ready, setReady] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
@@ -62,6 +65,7 @@ export function ViewportPanel() {
   useEffect(() => {
     const vp = new Viewport(host.current!);
     viewportRef.current = vp;
+    setReady(true);
     vp.setWorkplane(docStore.project.settings.workplane);
     vp.onPick = (hit, ev) => {
       const { tool } = useApp.getState();
@@ -377,6 +381,7 @@ export function ViewportPanel() {
     >
       {dropHint && <div className={`drop-hint${dropHint.ok ? '' : ' bad'}`} data-testid="drop-hint" style={{ left: dropHint.x + (dropHint.left ? -14 : 14), top: dropHint.y + 14, transform: dropHint.left ? 'translateX(-100%)' : undefined }}>{dropHint.text}</div>}
       <PlateBar />
+      {ready && <ViewCube />}
       {renderMode === 'photoreal' && <PhotorealPanel />}
       <DetailPanel />
       {tool !== 'select' && (
