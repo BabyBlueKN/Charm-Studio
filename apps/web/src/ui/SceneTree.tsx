@@ -5,6 +5,8 @@ import { docStore, toast, useApp } from '../state/app';
 import { setSelection, toggleSelection } from '../state/actions';
 import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
+import { showObjectMenu } from './objectMenu';
+import * as A from '../state/actions';
 import { openPage } from '../state/pages';
 
 /** Editable scene hierarchy with rename, visibility, locking and drag-to-reparent. */
@@ -37,7 +39,7 @@ export function SceneTree() {
           </div>
         )}
         {project.rootIds.map((id) => (
-          <TreeRow key={id} id={id} depth={0} nodes={project.nodes} errors={results} />
+          <TreeRow key={id} id={id} depth={0} nodes={project.nodes} errors={results} first={id === project.rootIds[0]} />
         ))}
       </div>
     </section>
@@ -52,9 +54,11 @@ function moveNode(id: NodeId, parent: NodeId | null) {
   }
 }
 
-function TreeRow({ id, depth, nodes, errors }: { id: NodeId; depth: number; nodes: Record<NodeId, SceneNode>; errors: Map<NodeId, { error?: string }> }) {
+function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; depth: number; nodes: Record<NodeId, SceneNode>; errors: Map<NodeId, { error?: string }>; first?: boolean }) {
   const n = nodes[id];
   const selected = useApp((s) => s.selection.includes(id));
+  // One row is the Tab stop: the selected one, or the first row when nothing is selected.
+  const tabStop = useApp((s) => (s.selection.length ? s.selection[s.selection.length - 1] === id : first));
   const hovered = useApp((s) => s.hoverId === id);
   const [open, setOpen] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -78,8 +82,19 @@ function TreeRow({ id, depth, nodes, errors }: { id: NodeId; depth: number; node
             moveNode(dragged, id);
           }
         }}
+        tabIndex={tabStop ? 0 : -1}
         onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? toggleSelection(id) : setSelection([id]))}
         onDoubleClick={() => setEditing(true)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          showObjectMenu(e.clientX, e.clientY, id, { rename: () => setEditing(true) });
+        }}
+        onKeyDown={(e) => {
+          if (editing || e.target !== e.currentTarget) return;
+          const k = rowKey(e, e.currentTarget, id, () => setEditing(true));
+          if (k) { e.preventDefault(); e.stopPropagation(); }
+        }}
       >
         {n.kind === 'group' ? (
           <button type="button" className="icon-btn tiny" aria-label={open ? 'Collapse' : 'Expand'} onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>
@@ -136,4 +151,32 @@ function TreeRow({ id, depth, nodes, errors }: { id: NodeId; depth: number; node
       {n.kind === 'group' && open && n.childIds.map((c) => <TreeRow key={c} id={c} depth={depth + 1} nodes={nodes} errors={errors} />)}
     </>
   );
+}
+
+/**
+ * Keys on a focused object row (W-14 S6). Up and Down move to the next row and select it, Home and
+ * End go to the first and last row, F2 renames, Enter fits the object in the view, and the Menu
+ * key or Shift+F10 opens the right-click menu. Returns whether the key was used. Delete, Ctrl+D and
+ * the other object shortcuts are the app's own and work here as everywhere.
+ */
+function rowKey(e: React.KeyboardEvent, row: HTMLElement, id: NodeId, rename: () => void): boolean {
+  const rows = [...(row.closest('.tree-body')?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])];
+  const at = rows.indexOf(row);
+  const go = (to: number) => {
+    const next = rows[Math.max(0, Math.min(rows.length - 1, to))];
+    if (!next || next === row) return;
+    next.focus();
+    next.click();
+  };
+  if (e.key === 'ArrowDown') go(at + 1);
+  else if (e.key === 'ArrowUp') go(at - 1);
+  else if (e.key === 'Home') go(0);
+  else if (e.key === 'End') go(rows.length - 1);
+  else if (e.key === 'F2') rename();
+  else if (e.key === 'Enter') { setSelection([id]); A.fitSelection(); }
+  else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+    const r = row.getBoundingClientRect();
+    showObjectMenu(r.left + 24, r.bottom, id, { rename });
+  } else return false;
+  return true;
 }

@@ -265,3 +265,61 @@ test('an empty project: the menu has nothing enabled, still takes Escape, and le
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 });
+
+test('object list: right click opens the same menu, F2 renames, arrows move the selection without moving objects', async ({ page }) => {
+  const rows = page.locator('[data-testid="scene-tree"] [role="treeitem"], .tree-body [role="treeitem"]');
+  await expect(rows).toHaveCount(3);
+  const names = await rows.locator('.tree-label').allTextContents();
+
+  // Right click on the second row: it becomes the selection and the object menu opens with Rename.
+  await rows.nth(1).click({ button: 'right' });
+  await expect.poll(() => selected(page)).toEqual([await page.evaluate((n) => Object.values((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes).find((x) => (x as unknown as { name: string }).name === n)!.kind, names[1])]);
+  await expect(page.getByTestId('menu-rename')).toBeVisible();
+  await expect(page.getByTestId('menu-duplicate')).toBeVisible();
+  await expect(page.getByTestId('menu-delete')).toBeVisible();
+
+  // Rename from the menu.
+  await page.getByTestId('menu-rename').click();
+  const input = page.locator('.tree-rename');
+  await expect(input).toBeFocused();
+  await input.fill('Renamed part');
+  await input.press('Enter');
+  await expect(rows.nth(1).locator('.tree-label')).toHaveText('Renamed part');
+
+  // Hide from the menu, then the same item says Show and brings it back.
+  await rows.nth(1).click({ button: 'right' });
+  await page.getByTestId('menu-hide').click();
+  await expect(rows.nth(1)).toHaveClass(/hidden-node/);
+  await rows.nth(1).click({ button: 'right' });
+  await expect(page.getByTestId('menu-hide')).toContainText('Show');
+  await page.getByTestId('menu-hide').click();
+  await expect(rows.nth(1)).not.toHaveClass(/hidden-node/);
+
+  // Keys: Up and Down move the selection between rows; F2 renames; Escape cancels the rename.
+  await rows.nth(1).click();
+  await rows.nth(1).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows.nth(2)).toBeFocused();
+  await expect(rows.nth(2)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(rows.nth(0)).toBeFocused();
+  await expect(rows.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await expect(rows.nth(2)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
+  const before = await nodes(page);
+  await page.keyboard.press('F2');
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  await expect(rows.nth(1).locator('.tree-label')).toHaveText('Renamed part');
+  // Arrow keys on a row never moved an object.
+  expect(await nodes(page)).toEqual(before);
+
+  // The Menu key opens the menu for the focused row.
+  await rows.nth(1).focus();
+  await page.keyboard.press('Shift+F10');
+  await expect(page.getByTestId('menu-rename')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('menu-rename')).toHaveCount(0);
+});
