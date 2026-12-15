@@ -8,6 +8,7 @@
 - In the Cookie Cutter tab, the messages about problems and thin lines now appear under the Size section. Before, they appeared above it shortly after a size change and pushed the slider 188 pixels away from the pointer.
 - Choices in Settings and the buttons beside a selected piece also fit with a wider system font.
 - CI: the browser tests run on three machines, and a failed test keeps its page record for 7 days.
+- Picture page: opening the photo card no longer shows dark text on the blue button for about 0.1 s.
 
 ## Test results
 
@@ -22,3 +23,4 @@
 - The full suite was not repeated locally after these changes; the affected files were.
 - CI on d4cfbac (Linux, wider font): 125 passed, 5 failed, 14 skipped. Two were the Settings choice "Automatic" cut off, one the piece buttons running out of the view, one the ribbon folding a group the test expected open, and one the slider pushed away by the thin line message (measured here: 188 px, about 360 ms after the change). All fixed; `settings`, `tabs`, `simple-properties` and `printability` pass here with Verdana in place of the system font: 15 passed.
 - CI on 2adcd23: lint, types, unit tests, build and all browser tests pass; the production build check failed because its five tests started in the simple tab. Its setup now opens the whole modeller: 5 passed here. `tools/test-charm-mcp.mjs --browser` passes too (review, apply, undo, stay connected, redraw stand-in).
+- CI on e271752: all but one browser test pass, and the production build check passes. The contrast check on the photo page met the button while its blue was still fading to white under dark text (measured here before and after the fix). `simple-start`: 9 passed.
