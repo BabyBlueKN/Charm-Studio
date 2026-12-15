@@ -114,7 +114,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-15 | P1 | **Visual system**: icon set, type scale, spacing and component styles applied to every screen, including the dialogs that remain (supersedes the restyle half of W-11) | **Built** (2026-12-15): system in [VISUAL_SYSTEM](../design/VISUAL_SYSTEM.md), component styles in `ui/visual.css`, every page, dialog and panel on tokens in both themes (`visual.spec.ts`, `visual.test.ts`). Left: hole icons in the object list keep one literal grey |
 | W-16 | P0 | **Friendly for everyone** (owner, 2026-12-15): simple mode by default, plain words, welcome screen, larger modern controls; rules in [FRIENDLY_UI](../design/FRIENDLY_UI.md) | Foundation built; screens in W-16a to W-16d |
 | W-16a | P0 | Welcome screen, top bar, steps, tool rail, status bar | Planned |
-| W-16b | P0 | Start pages: shape, picture, photo, text | Planned |
+| W-16b | P0 | Start pages: shape, picture, photo, text | Built, in review ([pictures](../design/w16/start/)) |
 | W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | Planned |
 | W-16d | P0 | Check, printing, export, messages | Planned |
 

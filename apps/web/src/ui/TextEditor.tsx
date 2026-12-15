@@ -4,9 +4,9 @@
  * text objects and text stamps. Shaping and outline generation run in the text worker.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Cookie, Trash2, Type, Upload, X } from 'lucide-react';
+import { Check, Cookie, Trash2, Type, Upload, X } from 'lucide-react';
 import { stampDefaults, textDefaults } from '@charm-studio/defaults';
-import { BACKING_SHAPE_NAMES, commands, defaultTextSpec, type BackingSettings, type StampMode, type TextSpec } from '@charm-studio/document';
+import { BACKING_SHAPE_NAMES, commands, defaultCutterSettings, defaultTextSpec, stampSettingsForMount, type BackingSettings, type StampMode, type TextSpec } from '@charm-studio/document';
 import type { Issue, Region } from '@charm-studio/contours';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -14,8 +14,13 @@ import { fonts, type FontEntry } from '../text/fonts';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
-import { StudioTabs } from './StudioTabs';
+import { START_TITLE, StudioTabs } from './StudioTabs';
 import { SetParts } from './SetParts';
+import { useSimple } from '../state/uiMode';
+import { mountOf } from './artworkImport';
+import { useCookieOutline } from './cookiePreview';
+import { plainNotes } from './plainIssues';
+import { CookieLegend, CookiePicture, HiddenSettings, LETTER_SIZES, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions } from './StartParts';
 
 type Create = 'text' | StampMode;
 
@@ -50,11 +55,10 @@ function TextPreview({ g, family, empty }: { g: Generated | null; family: string
   );
 }
 
-function FontPicker({ list, value, onPick, onImported, onRemoved }: { list: FontEntry[]; value: string; onPick: (f: FontEntry) => void; onImported: (f: FontEntry) => void; onRemoved: (id: string) => void }) {
-  const [q, setQ] = useState('');
+/** Pick an own font file. The note about where it is kept and its licence is always with the button. */
+function FontImport({ onImported }: { onImported: (f: FontEntry) => void }) {
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const shown = list.filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase()));
   const importFile = async (file: File) => {
     setBusy(true);
     try {
@@ -74,14 +78,30 @@ function FontPicker({ list, value, onPick, onImported, onRemoved }: { list: Font
     }
   };
   return (
+    <>
+      <input ref={fileRef} type="file" accept=".ttf,.otf,font/ttf,font/otf" hidden data-testid="font-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
+      <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()} data-testid="font-import">
+        <Upload size={14} /> {busy ? 'Reading font…' : 'Add your own font (TTF or OTF)'}
+      </button>
+      <p className="hint">Your fonts stay in this browser and are never copied into project or export files. Check that the font's licence allows your use.</p>
+    </>
+  );
+}
+
+function FontPicker({ list, value, sample, onPick, onImported, onRemoved }: { /** Simple mode: the words shown in each font. */ sample?: string;  list: FontEntry[]; value: string; onPick: (f: FontEntry) => void; onImported: (f: FontEntry) => void; onRemoved: (id: string) => void }) {
+  const [q, setQ] = useState('');
+  const simple = sample !== undefined;
+  const shown = list.filter((f) => f.name.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
     <div className="font-picker">
-      <input className="text-input" type="search" placeholder="Search fonts" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} aria-label="Search fonts" data-testid="font-search" />
+      {(!simple || list.length > 8) && <input className="text-input" type="search" placeholder="Search fonts" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.stopPropagation()} aria-label="Search fonts" data-testid="font-search" />}
       {shown.length > 0 && <ul className="font-list" role="listbox" aria-label="Fonts">
         {shown.map((f) => (
           <li key={f.id} role="option" aria-selected={f.id === value} className={f.id === value ? 'on' : ''} data-testid={`font-${f.id}`} onClick={() => onPick(f)}>
-            <span className="font-sample" style={{ fontFamily: `${fonts().previewFamily(f.id)}, sans-serif` }}>{f.name} · Bánh quy</span>
+            <span className="font-sample" style={{ fontFamily: `${fonts().previewFamily(f.id)}, sans-serif` }}>{simple ? sample || f.name : `${f.name} · Bánh quy`}</span>
             <span className="font-meta" title={f.license}>
-              {f.source === 'bundled' ? (f.id === textDefaults.defaultFontId ? 'default' : 'bundled') : 'imported'}
+              {simple ? f.name : f.source === 'bundled' ? (f.id === textDefaults.defaultFontId ? 'default' : 'bundled') : 'imported'}
+              {simple && f.id === value && <Check size={16} aria-hidden />}
               {f.source === 'user' && (
                 <button
                   type="button"
@@ -101,11 +121,7 @@ function FontPicker({ list, value, onPick, onImported, onRemoved }: { list: Font
       </ul>}
       {/* Outside the listbox: a listbox may only contain options. */}
       {shown.length === 0 && <p className="hint font-list-empty">{q ? `No font matches “${q}”.` : 'Loading fonts…'}</p>}
-      <input ref={fileRef} type="file" accept=".ttf,.otf,font/ttf,font/otf" hidden data-testid="font-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
-      <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()} data-testid="font-import">
-        <Upload size={14} /> {busy ? 'Reading font…' : 'Import font (TTF or OTF)'}
-      </button>
-      <p className="hint">Imported fonts stay in this browser and are never copied into project or export files. Check that the font's licence allows your use.</p>
+      {!simple && <FontImport onImported={onImported} />}
     </div>
   );
 }
@@ -117,6 +133,7 @@ export function TextEditorDialog() {
 }
 
 function TextEditor({ id }: { id: string | null }) {
+  const simple = useSimple();
   const node = id ? docStore.project.nodes[id] : undefined;
   const initial: TextSpec = node?.kind === 'text' ? node.text : node?.kind === 'stamp' && node.artwork.text ? node.artwork.text : defaultTextSpec('Bánh quy');
   const [t, setT] = useState<TextSpec>(() => structuredClone(initial));
@@ -132,6 +149,10 @@ function TextEditor({ id }: { id: string | null }) {
   const [withLock, setWithLock] = useState(true);
   const close = () => useApp.setState({ textEditor: null });
   const set = <K extends keyof TextSpec>(k: K, v: TextSpec[K]) => setT((o) => ({ ...o, [k]: v }));
+  const addFont = (f: FontEntry) => {
+    setList((l) => [...l.filter((x) => x.id !== f.id), f]);
+    setT((o) => ({ ...o, fontId: f.id, fontName: f.name }));
+  };
   const setCurve = (patch: Partial<TextSpec['curve']>) => setT((o) => ({ ...o, curve: { ...o.curve, ...patch } }));
   const setThicken = (patch: Partial<TextSpec['thicken']>) => setT((o) => ({ ...o, thicken: { ...o.thicken, ...patch } }));
 
@@ -187,15 +208,101 @@ function TextEditor({ id }: { id: string | null }) {
   };
 
   const c = t.curve;
+  // The cookie these letters make: the words on the dough, inside the cutter.
+  const isStamp = id ? node?.kind === 'stamp' : create !== 'text';
+  const nodeSettings = node?.kind === 'stamp' ? node.settings : null;
+  // `apply` adds text sets with the twist lock, so that is what is drawn and what the footer says.
+  const stampSettings = useMemo(() => {
+    if (nodeSettings) return nodeSettings;
+    const d = stampSettingsForMount(create === 'emboss' ? 'emboss' : 'deboss', mountOf(withHandle, true));
+    return { ...d, backing: { ...d.backing, shape } };
+  }, [nodeSettings, create, withHandle, shape]);
+  const letters = simple && isStamp && g?.stage === 'final' ? g.regions : null;
+  const cookieArt = useMemo(() => (letters ? { detail: letters, silhouette: letters } : null), [letters]);
+  const outline = useCookieOutline(cookieArt, stampSettings);
+  const edge = outline && boundsOfRegions(outline);
+  // The same measure as "Cookie size" on the other pages: the stamp, without the room around it in the cutter.
+  const gap = 2 * defaultCutterSettings().clearanceMm;
+  const cookieSize = edge ? `${Math.round(edge.x1 - edge.x0 - gap)} × ${Math.round(edge.y1 - edge.y0 - gap)} mm` : null;
+  const plain = defaultTextSpec('');
+  const hiddenChanged = t.boldMm !== 0 || t.italic || t.curve.mode !== 'none' || t.lineSpacing !== plain.lineSpacing || t.letterSpacingMm !== plain.letterSpacingMm || t.kerning !== plain.kerning
+    || t.thicken.minStrokeMm !== plain.thicken.minStrokeMm || t.thicken.minGapMm !== plain.thicken.minGapMm || (!id && create === 'text');
+  const notes = g?.stage === 'final' ? plainNotes(g.notes, { of: 'text', thickened: t.thicken.enabled }) : [];
+  const simpleBody = () => (
+    <div className="import-body">
+      <div className="import-preview">
+        <div className="cookie-stage">
+          {!hasLetters || !g ? <p className="hint picture-wait">{busy ? 'Drawing your cookie…' : 'Type a name to see your cookie'}</p>
+            : isStamp ? <CookiePicture outline={outline ?? []} art={g.regions} cutter={id ? false : withCutter} label={`Cookie that says ${t.content}`} testId="text-preview" />
+              : <TextPreview g={g} family={family} empty="" />}
+        </div>
+        {isStamp && <CookieLegend cutter={!id && withCutter} />}
+        <HiddenSettings show={hiddenChanged} />
+        <SizePicker label="Letter size" note={cookieSize ? <span data-testid="text-cookie-size">Cookie about {cookieSize}</span> : 'the cookie fits around it'} sizes={LETTER_SIZES} value={t.capHeightMm} min={0.5} max={500} step={0.5} onChange={(v) => set('capHeightMm', v)} testId="text-cap" />
+      </div>
+      <div className="import-controls">
+        <label className="stack-field big-text">
+          <span>What should it say?</span>
+          <textarea
+            className="text-input text-content"
+            rows={2}
+            value={t.content}
+            maxLength={textDefaults.limits.maxChars}
+            onChange={(e) => set('content', e.target.value)}
+            onFocus={(e) => { if (!id && t.content === initial.content) e.currentTarget.select(); }}
+            data-testid="text-content"
+            autoFocus
+          />
+        </label>
+        {err && <div className="alert alert-error" role="alert" data-testid="text-error">These letters could not be made. Try another font or fewer letters.<details className="note-details"><summary>Details</summary>{err}</details></div>}
+        <h3 className="start-step">Pick a font</h3>
+        <FontPicker
+          list={list}
+          value={t.fontId}
+          sample={t.content.split('\n')[0]!.trim().slice(0, 24)}
+          onPick={(f) => setT((o) => ({ ...o, fontId: f.id, fontName: f.name }))}
+          onImported={addFont}
+          onRemoved={(rid) => setList((l) => l.filter((x) => x.id !== rid))}
+        />
+        <PlainNotes testId="text-notes" notes={notes} details={(g?.notes ?? []).map((n) => n.message)}
+          action={() => <button type="button" className="btn" onClick={() => setThicken({ enabled: true })} data-testid="text-fix-thin">Make them thicker</button>} />
+        {t.thicken.enabled && !busy && <p className="hint">Very fine letters may fill in a little. <button type="button" className="link-btn" onClick={() => setThicken({ enabled: false })} data-testid="text-unthicken">Use the letters as they were</button></p>}
+        <MoreOptions what="Curved text, spacing and slanted letters">
+          {!id && create !== 'text' && (
+            <>
+              <label className="stack-field">
+                <span>Cookie shape</span>
+                <select value={shape} onChange={(e) => setShape(e.target.value as BackingSettings['shape'])} data-testid="text-backing-shape">
+                  {(Object.keys(BACKING_SHAPE_NAMES) as BackingSettings['shape'][]).filter((k) => k !== 'custom').map((k) => (
+                    <option key={k} value={k}>{k === 'auto' ? 'Follows the letters' : k === 'pill' ? 'Rounded bar' : BACKING_SHAPE_NAMES[k]}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="stack-field">
+                <span>How the stamp works</span>
+                <select value={create} onChange={(e) => setCreate(e.target.value as Create)} data-testid="text-create">
+                  <option value="deboss">Presses the words into the dough</option>
+                  <option value="emboss">Makes the words stand out</option>
+                </select>
+              </label>
+              <SetParts prefix="text" value={{ cutter: withCutter, handle: withHandle, lock: withLock }} onChange={(v) => { setWithCutter(v.cutter); setWithHandle(v.handle); setWithLock(v.lock); }} />
+            </>
+          )}
+          <FontImport onImported={addFont} />
+        </MoreOptions>
+      </div>
+    </div>
+  );
+
   return (
     <div className="modal-backdrop page">
-      <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label={id ? 'Edit text' : 'Add text'} data-testid="text-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
+      <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className={`modal modal-wide${simple ? ' simple' : ''}`} role="dialog" aria-label={id ? 'Edit text' : simple ? START_TITLE : 'Add text'} data-testid="text-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
         <div className="modal-head">
-          <h2>{id ? <Type size={18} /> : <Cookie size={18} />} {id ? `Edit text · ${node?.name ?? ''}` : 'Cookie Cutter Studio'}</h2>
+          <h2>{id ? <Type size={18} /> : <Cookie size={18} />} {id ? (simple ? 'Change the words' : `Edit text · ${node?.name ?? ''}`) : simple ? START_TITLE : 'Cookie Cutter Studio'}</h2>
           {!id && <StudioTabs active="name" />}
-          <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
+          <button type="button" className="icon-btn" aria-label="Close" title="Close" onClick={close}><X size={18} /></button>
         </div>
-        <div className="import-body">
+        {simple ? simpleBody() : <div className="import-body">
           <div className="import-preview">
             <textarea
               className="text-input text-content"
@@ -272,7 +379,7 @@ function TextEditor({ id }: { id: string | null }) {
                         ))}
                       </select>
                     </label>
-                    <SetParts prefix="text" cutterLabel="Cookie cutter around the backing" value={{ cutter: withCutter, handle: withHandle, lock: withLock }} onChange={(v) => { setWithCutter(v.cutter); setWithHandle(v.handle); setWithLock(v.lock); }} />
+                    <SetParts prefix="text" cutterLabel="Cookie cutter around the text" value={{ cutter: withCutter, handle: withHandle, lock: withLock }} onChange={(v) => { setWithCutter(v.cutter); setWithHandle(v.handle); setWithLock(v.lock); }} />
                     <p className="hint">The backing is sized to the text automatically; shape, size and sizing can be changed after adding.</p>
                   </>
                 )}
@@ -290,10 +397,7 @@ function TextEditor({ id }: { id: string | null }) {
                 list={list}
                 value={t.fontId}
                 onPick={(f) => setT((o) => ({ ...o, fontId: f.id, fontName: f.name }))}
-                onImported={(f) => {
-                  setList((l) => [...l.filter((x) => x.id !== f.id), f]);
-                  setT((o) => ({ ...o, fontId: f.id, fontName: f.name }));
-                }}
+                onImported={addFont}
                 onRemoved={(rid) => setList((l) => l.filter((x) => x.id !== rid))}
               />
             </fieldset>
@@ -370,11 +474,14 @@ function TextEditor({ id }: { id: string | null }) {
               <p className="hint">Thickening adds material only where a stroke is too thin, keeps letters and counters apart, and is separate from Bold.</p>
             </fieldset>
           </div>
-        </div>
+        </div>}
         <div className="modal-actions">
+          {simple && !id && create !== 'text' && <YouGet cutter={withCutter} handle={withHandle} lock />}
           <button type="button" className="btn" onClick={close}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={!g || busy || g.stage !== 'final' || blocking || !hasLetters} onClick={apply} data-testid="text-apply">
-            {id ? 'Apply' : create === 'text' ? 'Add text' : 'Add text stamp'}
+            {simple
+              ? id ? 'Save changes' : create === 'text' ? 'Make the letters' : withCutter ? 'Make my cookie cutter' : 'Make my stamp'
+              : id ? 'Apply' : create === 'text' ? 'Add text' : 'Add text stamp'}
           </button>
         </div>
       </div>
