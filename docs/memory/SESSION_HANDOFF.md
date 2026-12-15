@@ -1,5 +1,22 @@
 # Session handoff
 
+**Session 2026-12-15 (Claude, lead), consolidation** — the owner decided that one lead session runs everything (DECISIONS 2026-12-15). The "Cookie Cutter feature development" session handed over and was archived; this lead session now also owns the photo redraw (`ai/redrawServer`, `ai/redrawPrompt`, `ui/RedrawPhoto.tsx`), the cookie speed work and the line tools.
+
+- Merged today: redesign S1–S6 (#52, #58, #60, #62, #63, #65); set switches on an existing set (#69, `commands.setSetParts`, handle `stampId`); redraw near-joins (#61); sketch-drag race (#64); redraw test deadline (#66); move speed, draft-clamp reuse (#67); duplicate-name limit (#68); Join/Close lines (#70). In flight: #71 line point editing and split, #72 outlines of selected 2D pieces in 3D (first part of W-06), W-09 Cut tool (`claude/w09-cut`, `state/lineCut.ts`, 2D view and 3D stamp). Closed as superseded: #2, #4, #13, #15, #42. PR #9 (Codex multilevel engine) stays open as the source for the relief port.
+- Measured (Chrome, jumpsuit): shapes added in 0.8–1.3 s, text 1.2–2.4 s (up to 2.6 s beside the jumpsuit), height edits 0.5–0.65 s, move 1.43 → 1.06 s; jumpsuit acceptance 18/18; picture import 11.9 s (target < 15 s).
+- Export validation (`tools/validate/run.mjs`): geometry 89/89; Bambu Studio sliced every export with layers at 2.5, 4 and 7 mm, 78 passed and 6 failed, all six because Bambu resets `filament_prime_volume` from 30 to 45. Catalog check: 28 items fail because the installed Bambu profiles (02.09.00.74) are older than the catalog's (02.09.00.89); the owner should update Bambu Studio, then rerun. Recorded in `docs/changes/2026-12-15-claude-line-repair.md`.
+- Merge script: its resolver ignored conflict markers in every `.md` file, so a marker reached main in WORKSPACE_REDESIGN (removed on `claude/w09-cut`); it now refuses any leftover marker.
+- Worker sessions next (independent files): W-10 artwork pieces in the object list, W-11 custom shape library; W-06 continues from #72.
+
+## Next actions (2026-12-15, consolidated)
+
+1. Land W-09 slice 1 after #71 and #72 (overlap in ArtworkView, DesignPieces, workspace.css, artwork.spec, ViewportPanel, render viewport).
+2. `tools/test-charm-mcp.mjs` redraw race: wait for either a "Round" status or the finished "Checked against the photo" line.
+3. Import speed (thickening algorithm is the bottleneck); move still ~1.06 s (the moved piece's own escalation rounds, ~80 ms × 4).
+4. Trim and extend line tools; assistant import-settings ops.
+5. Sub-0.5 mm detail rule needs an owner decision on a standard rule; physical test print by the owner.
+6. Housekeeping: about 25 stale worktrees; an old stash on `codex/charm-r23-p1` ("Paused Charm region editor drafts") belongs to that branch's owner, not to be dropped without review.
+
 **Session 2026-12-15 (Claude, lead), redesign W-13/W-14 and owner requests** — main at `30eda8a`, CI green (run 49510067896).
 
 - Merged: #38 (W-14 right-click menu), #40 (W-13 slice 3, replace a picture in place, `commands.replaceStampArtwork`), #48 (`openImport(preset)` in `state/pages.ts`), #50 (smooth 2D outline), #52 (W-14 slice 1: part card `ui/SetCard.tsx`, folded technical sections via `Section` `defaultOpen`/`hint`, one Cookie Cutter Studio entry with shared `ui/StudioTabs.tsx`), #53 (cutter, handle and twist-lock toggles `ui/SetParts.tsx`; `HandleMount` 'lock' | 'pin' | 'none' in `document/src/stamp.ts`; no handle = no recess; lock off = R23.3-P1 pin handle). The peer session merged #51: record changes in `docs/changes/<date>-<branch>.md`, not CHANGELOG/TEST_RESULTS.

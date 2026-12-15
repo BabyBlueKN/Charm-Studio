@@ -229,6 +229,11 @@ select { background: var(--field); border: 1px solid var(--border-strong); borde
 .art-piece.line.off { stroke: var(--art-off); }
 .art-guide { fill: none; stroke: var(--guide); stroke-width: 1px; pointer-events: none; }
 .art-marquee { fill: var(--accent-ring); stroke: var(--accent); stroke-width: 1px; pointer-events: none; }
+.art-canvas.cutting { cursor: crosshair; }
+/* The part of a line that a cut will remove (W-09): wider than the line, in the danger colour. */
+.art-canvas .art-cut { fill: none; stroke: var(--error); stroke-opacity: 0.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.art-cut-point { fill: var(--panel); stroke: var(--error); pointer-events: none; }
+.art-cut-hint { font-size: 12px; color: var(--text-2); padding: 0 4px; white-space: nowrap; }
 .art-frame rect:first-child, .art-frame line { fill: none; stroke: var(--accent); stroke-width: 1px; pointer-events: none; }
 .art-handle { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5px; }
 .art-handle.nw, .art-handle.se { cursor: nwse-resize; }
