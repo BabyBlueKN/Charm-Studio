@@ -22,6 +22,7 @@ import { toast } from '../state/app';
 import { fmt } from './expr';
 import { openPage } from '../state/pages';
 import { rightClickTracker, showMenu } from './ContextMenu';
+import { ART_LIBRARY_MIME } from '../state/cookieLibrary';
 
 const rightClick = rightClickTracker();
 import { NumberField } from './NumberField';
@@ -30,7 +31,7 @@ export const ART_SHAPE_MIME = 'application/x-charm-studio-artshape';
 export const ART_TEXT_MIME = 'application/x-charm-studio-arttext';
 
 /** True when a drag carries something that can become artwork (a palette shape or text, or files). */
-export const carriesArtwork = (dt: DataTransfer): boolean => dt.types.includes(ART_SHAPE_MIME) || dt.types.includes(ART_TEXT_MIME) || dt.types.includes('Files');
+export const carriesArtwork = (dt: DataTransfer): boolean => dt.types.includes(ART_SHAPE_MIME) || dt.types.includes(ART_TEXT_MIME) || dt.types.includes(ART_LIBRARY_MIME) || dt.types.includes('Files');
 
 /** What a drop carries: a palette shape, palette text or the first dropped file. */
 export function artworkPayload(dt: DataTransfer): ArtworkPayload | null {
@@ -38,6 +39,8 @@ export function artworkPayload(dt: DataTransfer): ArtworkPayload | null {
   if (shape) return { kind: 'shape', shape };
   const text = dt.getData(ART_TEXT_MIME);
   if (text) return { kind: 'text', text };
+  const lib = dt.getData(ART_LIBRARY_MIME);
+  if (lib) return { kind: 'library', id: lib };
   const file = dt.files[0];
   return file ? { kind: 'picture', file } : null;
 }
