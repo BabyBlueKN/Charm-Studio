@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 — 2D view: the outer edge of picture artwork no longer looks serrated
+
+- The stamp's outer outline in the 2D artwork view is now a faint solid line instead of a dashed one. Where it ran along the artwork's outer edge, half of each dash showed past the fill, so the edge looked like a fine sawtooth although the geometry is smooth. Display only.
+
 ## 2026-12-15 — Stay connected to Claude or Codex (MCP)
 
 - Owner decision: AI runs only through MCP (Claude Code or Codex as the client), no API keys.

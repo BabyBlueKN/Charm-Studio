@@ -1,5 +1,9 @@
 # Test results
 
+## 2026-12-15 · 2D view outline (lead)
+
+Reported by the cookie-cutter session (owner noticed it). Reproduced in Chrome with `goat.png` at 75 mm: zoomed in, the outer edge of the outer line showed dashes, the inner edge was smooth. After the change the computed stroke-dasharray is `none` and the zoomed outer edge is smooth. CSS only; no automated test (visual).
+
 ## 2026-12-15 · MCP Stay connected (lead, branch `claude/mcp-connected`)
 
 - `node tools/test-charm-mcp.mjs --browser` (Chrome): transport and one-shot checks, review/Apply/Undo, and Stay connected: one pairing, add a heart then delete it with no clicks between (the second inspect sees the heart), auto-applied, undo, disconnect ends sharing. All passed.
