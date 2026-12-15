@@ -33,6 +33,9 @@
 
 ## In flight (updated 2026-12-15)
 
+- Redraw with ChatGPT on main (PR 54 panel, PR 56 check loop, branch `claude/redraw-gaps`: the import's gap measurement as a hard problem). Pairing kept (PR 49). Next for the redraw: several cookies from one request.
+- Intermittent CI failure `e2e/advanced.spec.ts:83` (rectangle corner drag): after the drag the status read 4 degrees of freedom (the corner's fixed constraint lost), on PR 56's first run; passed on re-run. Not reproduced locally (27 runs, also at 6x CPU slowdown). Code paths traced keep the constraint; cause open.
+
 - PR #29 (workspace W-05, includes the whole pieces-editor branch) merged; PR #30 closed as included.
 - Branch `claude/edit-speed`: per-piece draft cache, incremental draft repair, cutter keyed on the backing outline, faster mesh edges. Same geometry bit for bit; Chrome height edit 0.7 s, move 1.3-1.6 s.
 - CX-13 (import speed) brief at `~/.charm-agents/tasks/cx-13.txt`, worktree `../Charm-Studio-cx13`: dispatch refused (account 1 held by the redesign session's WS-03; account 2 at its weekly gate), so the lead does it.

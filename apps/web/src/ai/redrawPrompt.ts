@@ -140,3 +140,32 @@ export function parseCheck(text: string): RedrawCheck | null {
       extra: v.extra, hard: v.hard, soft: v.soft, fixes: v.fixes };
   } catch { return null; }
 }
+
+/** The import's measurement of a redraw (see `measureLineArt` in the contours package). */
+export interface LineArtMeasure {
+  gaps: { widthMm: number; x: number; y: number }[];
+  thin: { widthMm: number; x: number; y: number }[];
+  longestMm: number;
+}
+
+const where = (p: { x: number; y: number }) => {
+  const v = p.y < 0.34 ? 'upper' : p.y > 0.66 ? 'lower' : '';
+  const h = p.x < 0.34 ? 'left' : p.x > 0.66 ? 'right' : '';
+  return v && h ? `${v} ${h}` : v ? `${v} middle` : h ? `middle ${h}` : 'centre';
+};
+
+/**
+ * Hard problems, fixes and notes from the import's measurement: separate lines closer than the
+ * minimum gap at the final size would merge when printed or pressed.
+ */
+export function measuredProblems(m: LineArtMeasure, spec: RedrawSpec): { hard: string[]; soft: string[]; fixes: string[] } {
+  const places = (ps: LineArtMeasure['gaps']) => [...new Set(ps.map(where))].join(', ');
+  const narrowest = (ps: LineArtMeasure['gaps']) => fmt(Math.min(...ps.map((p) => p.widthMm)));
+  const out = { hard: [] as string[], soft: [] as string[], fixes: [] as string[] };
+  if (m.gaps.length) {
+    out.hard.push(`Measured at ${fmt(spec.longestMm)} mm: ${m.gaps.length} place${m.gaps.length > 1 ? 's' : ''} where separate lines are closer than ${fmt(spec.minGapMm)} mm (narrowest ${narrowest(m.gaps)} mm), at the ${places(m.gaps)}. They would merge when printed.`);
+    out.fixes.push(`Move separate lines apart where they almost touch, at the ${places(m.gaps)} of the drawing: leave at least 1/${Math.round(spec.longestMm / spec.minGapMm)} of the item's longest side of white between them, or join them cleanly if they are meant to meet.`);
+  }
+  if (m.thin.length) out.soft.push(`${m.thin.length} line${m.thin.length > 1 ? 's are' : ' is'} thinner than ${fmt(spec.minLineMm)} mm (at the ${places(m.thin)}); the import thickens ${m.thin.length > 1 ? 'them' : 'it'}.`);
+  return out;
+}
