@@ -55,20 +55,41 @@ function closeAndReturnFocus(): void {
 }
 
 /**
- * A right press that turns into a drag pans or orbits; only a right click opens a menu. Call
- * `down` on pointerdown and ask `isClick` in the contextmenu handler.
+ * A right press that turns into a drag pans or orbits; only a right click opens a menu. Windows
+ * sends the contextmenu event on release, macOS and Linux on press: there the menu waits for the
+ * release and opens only if the pointer stayed put. Call `down` on pointerdown and `open` from
+ * the contextmenu handler.
  */
 export function rightClickTracker(tolerancePx = 4) {
   let from: [number, number] | null = null;
+  let held = false;
+  let pending: (() => void) | null = null;
+  const up = (e: PointerEvent) => {
+    if (e.button !== 2) return;
+    window.removeEventListener('pointerup', up, true);
+    held = false;
+    const run = pending;
+    pending = null;
+    if (run && from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) <= tolerancePx) run();
+    if (run) from = null;
+  };
   return {
     down(e: { button: number; clientX: number; clientY: number }) {
-      if (e.button === 2) from = [e.clientX, e.clientY];
+      if (e.button !== 2) return;
+      from = [e.clientX, e.clientY];
+      held = true;
+      pending = null;
+      window.addEventListener('pointerup', up, true);
     },
-    isClick(e: { clientX: number; clientY: number }): boolean {
-      // No press seen (keyboard menu key): treat as a click.
+    open(e: { clientX: number; clientY: number }, show: () => void): void {
+      if (held) {
+        pending = show;
+        return;
+      }
+      // Released already (Windows), or no press seen at all (the keyboard menu key).
       const ok = !from || Math.hypot(e.clientX - from[0], e.clientY - from[1]) <= tolerancePx;
       from = null;
-      return ok;
+      if (ok) show();
     },
   };
 }

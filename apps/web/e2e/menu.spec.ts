@@ -68,6 +68,25 @@ test('3D view: right click acts on the object under the pointer; a right drag an
   await page.mouse.up({ button: 'right' });
   await expect(menu).toHaveCount(0);
 
+  // macOS and Linux send contextmenu on press: the menu then waits for the release, and a drag
+  // in between opens nothing (events sent by hand in that order, as Windows sends it on release).
+  const linuxOrder = (dx: number) => page.evaluate(([px, py, d]) => {
+    const el = document.elementFromPoint(px!, py!)!;
+    const o = { bubbles: true, cancelable: true, button: 2, pointerId: 1, isPrimary: true };
+    el.dispatchEvent(new PointerEvent('pointerdown', { ...o, buttons: 2, clientX: px, clientY: py }));
+    el.dispatchEvent(new MouseEvent('contextmenu', { ...o, clientX: px, clientY: py }));
+    const opened = !!document.querySelector('[data-testid="context-menu"]');
+    el.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0, clientX: px! + d!, clientY: py }));
+    return opened;
+  }, [cx, cy, dx]);
+  expect(await linuxOrder(40)).toBe(false);
+  await page.waitForTimeout(100);
+  await expect(menu).toHaveCount(0);
+  expect(await linuxOrder(0)).toBe(false);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
   // A right click selects the cutter and offers its actions; keys stay in the menu.
   const [x, y] = await pixelOver(page, 'cutter');
   await page.mouse.click(x, y, { button: 'right' });
@@ -123,7 +142,14 @@ test('3D view: right click acts on the object under the pointer; a right drag an
   // An unrelated object never offers someone else's artwork, though the project has one stamp.
   await page.getByTestId('add-box').click();
   await expect.poll(async () => (await nodes(page)).length).toBe(before.length + 1);
-  const [bx, by] = await pixelOver(page, 'other');
+  // Adding moves the camera; take a pixel over the box only once the view has settled.
+  let [bx, by] = await pixelOver(page, 'other');
+  for (let k = 0; k < 20; k++) {
+    await page.waitForTimeout(150);
+    const [nx, ny] = await pixelOver(page, 'other');
+    if (nx === bx && ny === by) break;
+    [bx, by] = [nx, ny];
+  }
   await page.mouse.click(bx, by, { button: 'right' });
   await expect(page.getByTestId('menu-duplicate')).toBeFocused();
   await expect(page.getByTestId('menu-edit-artwork')).toHaveCount(0);

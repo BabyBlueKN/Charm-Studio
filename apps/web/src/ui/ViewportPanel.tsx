@@ -239,8 +239,13 @@ export function ViewportPanel() {
   // object that was not selected becomes the selection first; on empty space the menu is the view's.
   const onMenu = (e: React.MouseEvent) => {
     e.preventDefault();
+    if (tool !== 'select') return;
+    const at = { clientX: e.clientX, clientY: e.clientY };
+    rightClick.open(at, () => menuAt(at));
+  };
+  const menuAt = (e: { clientX: number; clientY: number }) => {
     const vp = viewportRef.current;
-    if (!rightClick.isClick(e) || !vp || tool !== 'select') return;
+    if (!vp || useApp.getState().tool !== 'select') return;
     const p = docStore.project;
     const hit = vp.pick(e);
     const id = hit ? rootOf(p, hit.id) : null;

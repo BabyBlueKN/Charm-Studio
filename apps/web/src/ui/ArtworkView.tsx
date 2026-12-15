@@ -203,7 +203,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   // for the view on empty space. A piece that was not selected becomes the selection first.
   const onMenu = (ev: React.MouseEvent) => {
     ev.preventDefault();
-    if (!rightClick.isClick(ev) || !stamp || !d) return;
+    if (!stamp || !d) return;
+    const at = { clientX: ev.clientX, clientY: ev.clientY };
+    rightClick.open(at, () => menuAt(at));
+  };
+  const menuAt = (ev: { clientX: number; clientY: number }) => {
+    if (!stamp || !d) return;
     const id = document.elementFromPoint(ev.clientX, ev.clientY)?.getAttribute('data-piece') ?? null;
     const ids = id && !picked.includes(id) ? [id] : id ? picked : [];
     if (id && !picked.includes(id)) choose([id], false);
