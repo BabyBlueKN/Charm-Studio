@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-15 — Numeric cut points (CX-14)
+
+- In Artwork pieces, click or enter From and To coordinates to 0.01 mm. The preview shows how much of the line will be removed and how much will remain. Other part swaps those lengths on closed lines.
 ## 2026-12-14 — Workspace W-14, first part: right-click menu in the 3D and 2D views
 
 - **3D view**: right click on an object selects it (if it was not) and offers Edit artwork (a stamp or its cutter), Duplicate, Group, Ungroup, Fit to view, Hide, Lock or Unlock, and Delete; on empty space, Select all and Fit all. A right drag still moves the camera and opens nothing.

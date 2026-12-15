@@ -71,12 +71,15 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
   await expect(x).toHaveValue('0.25');
   await page.getByText('Charm design assistant').click();
-  await page.getByLabel('Model', { exact: true }).fill('mock');
-  await page.getByLabel('Request', { exact: true }).fill('Move right another quarter millimetre');
-  await expect(page.getByText('Send to OpenAI')).toBeEnabled().catch(async (e) => {
-    console.log('DIAG model=', JSON.stringify(await page.getByLabel('Model', { exact: true }).inputValue()), 'prompt=', JSON.stringify(await page.getByLabel('Request', { exact: true }).inputValue()), 'count=', await page.getByLabel('Model', { exact: true }).count());
-    throw e;
-  });
+  // On a slow machine the region's re-evaluation can rebuild the panel while the test types, and
+  // keystrokes sent to the outgoing input are lost (CI printed model "" with the request intact).
+  // Type again until the panel shows both.
+  await expect(async () => {
+    const model = page.getByLabel('Model', { exact: true }), request = page.getByLabel('Request', { exact: true });
+    if (await model.inputValue() !== 'mock') await model.fill('mock');
+    if (await request.inputValue() !== 'Move right another quarter millimetre') await request.fill('Move right another quarter millimetre');
+    await expect(page.getByText('Send to OpenAI')).toBeEnabled({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
   await page.getByText('Send to OpenAI').click();
   await expect(page.getByText(/Draft rebuilt/)).toBeVisible({ timeout: 45000 });
   await expect(x).toHaveValue('0.25');

@@ -6,6 +6,9 @@
 - `edit_design` accepted; preview listed 5 operations in 2.5 s; Apply to rebuilt stamp 4.2 s total. Measured from the saved design: 21 pieces, heights 4 mm ×1 (outline) and 2 mm ×20, 6 buttons with 0 holes, design outline 42.434720 × 65.000000 mm. Check: no problems; geometry valid.
 - Note: the outermost raised line piece extends up to 0.03 mm beyond the design outline (import thickening), so piece bounds read 65.056 mm while the outline that defines size and the cutter is exactly 65.
 - Not covered: a model behind the panel's own OpenAI/Claude provider path (no API key on this machine).
+## 2026-12-15 · Numeric cut points (CX-14, self-review)
+
+- Typecheck and lint clean. Vitest 593 passed, 3 skipped. Chrome on port 6014 passed 1/1 in `jumpsuit.spec.ts`. Steps 11–12 covered map picks, cancel, numeric entry, snapped endpoints within 0.01 mm, both preview lengths, deletion (1.51 s), undo and redo.
 ## 2026-12-14 · Workspace W-14, first part: right-click menu (lead)
 
 Branch `claude/w14-context-menu` on main `fe02057`, Windows, Google Chrome. One pass on the final code.
