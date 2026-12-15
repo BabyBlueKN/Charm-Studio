@@ -22,6 +22,13 @@ Revision after the independent Codex review (WS-01, 12 findings, all addressed o
 
 Not in this increment: text and picture drops, path and node editing, 3D highlight of selected pieces, ghost preview while dragging over 3D, restyling of older dialogs for the dark theme (see the roadmap W-05 to W-12).
 
+## 2026-12-14 — Artwork pieces editor, partial line delete, fast exact export
+
+- Artwork pieces: select pieces on a design map (Shift adds); move, resize and rotate the selection with numeric fields; duplicate, make solid, delete; add a shape, text or picture as new pieces; resize the whole design; set one height for several pieces.
+- Make lines turns drawn artwork into editable lines (centre line and width, CX-09); Cut part removes only the stretch of a line between two clicked points, with a preview and a choice of side on closed lines.
+- STL and 3MF exports are built from the stamp's exact planar faces: the jumpsuit stamp exports in about 3 s instead of about 40 s, watertight with no zero-area triangles. The display mesh gets the same triangulation fixes.
+- The kernel restarts itself after a WebAssembly fault instead of keeping the error; overlapping pieces of different heights are reported with their location.
+
 ## 2026-12-14 — Jumpsuit stamp edit performance (CX-12)
 
 Single-body V7 stamps now use a local OCCT recess cut and defer full shell assembly until an exact solid is needed. Height edits reuse unchanged drafts, and completed evaluations release obsolete geometry and display meshes.

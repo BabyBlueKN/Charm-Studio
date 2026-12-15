@@ -56,6 +56,8 @@ Follows the [team routine](../development/AGENT_COLLABORATION.md#team-routine).
 | CX-08 | Done by lead: Open race in `advanced.spec.ts:162` (test waited too little after the async Open from PR #6) | Claude | — | `claude/fix-open-race` | [PR #24](https://github.com/BabyBlueKN/Charm-Studio/pull/24) merged | main green |
 | CX-09 | Accepted by Claude (r1): 24/25 jumpsuit regions convert, inner line art 43 paths at 0.039 mm, 0.82 s total (lead rerun) | Codex (account 2) | `cx-09.txt`, `cx-09-r1.txt` | `codex/cx-09-centrelines` | [PR #27](https://github.com/BabyBlueKN/Charm-Studio/pull/27) | Claude |
 | CX-10 | Accepted by Claude: nested counter filled by `extraHoles`; jumpsuit keeps 24/24 holes, Add enabled, set builds in Chrome | Codex (account 1) | `cx-10.txt` | `codex/cx-10-thicken-holes` | [PR #26](https://github.com/BabyBlueKN/Charm-Studio/pull/26) | Claude |
+| CX-12 | Accepted by Claude: jumpsuit set 30 s / 3 GB → 3.1-4.6 s / 105 MB (Node); local V7 seat passes BRepCheck | Codex (account 1) | `cx-12.txt` | `codex/cx-12-stamp-build-perf` | merged into the lead branch | Claude |
+| CX-09 r2 | Accepted by Claude: thickened line art converts (46 paths, 0.030 mm); pocket is one closed line | Codex (account 1) | `cx-09-r2.txt` | `codex/cx-09-r2-thickened` | merged into the lead branch | Claude |
 | CX-11 | Ready: intermittent CI timeout in `assistant.spec.ts:48` (preview smoke, 3 min, no step named; PR #21 and PR #26 runs). Lead added `actionTimeout: 30 s` to the preview config so the next failure names the step | — | to create | — | — | — |
 
 ### CX-05 • P1 • Ready • per-worktree dev ports for the team routine

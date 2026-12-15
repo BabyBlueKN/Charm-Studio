@@ -14,20 +14,19 @@
 - Merged to main: PR #21 (CX-06, 65 mm footprint + lead accuracy follow-up), PR #22 (CX-07 accuracy baseline), PR #24 (lead fix: Open race in `advanced.spec.ts`, main green again).
 - PR #23 (lead branch, includes main): path ops (`contours/src/paths.ts`); schema 14 design per stamp (`document/src/design.ts`); stamps built per piece height (`contours/src/design.ts`, `debossStamp` `detailHeights`); "Artwork pieces" section (`ui/DesignPieces.tsx`, `state/design.ts`): make editable, per-piece and multi-select height, leave out, delete, fill holes; Chrome is the default Playwright/CI browser. Chrome e2e cookie/import/app 29/29, unit 529/529.
 
-## In flight (updated 2026-12-14 15:20)
+## In flight (updated 2026-12-14 evening)
 
-- Merged to main since: PR #25 (jumpsuit fixture + findings), PR #26 (CX-10 thicken keeps nested counters; jumpsuit adds), PR #27 (CX-09 centreline strokes, `contours/src/centreline.ts`).
-- Lead branch (commit 23abd9a + uncommitted): pieces editor (design map selection, centre/size/rotate fields, duplicate, make solid, delete, add shape/text/picture, design resize; `apps/web/src/state/designOps.ts`, `ui/DesignPieces.tsx`); Make lines (CX-09 `centrelines`) and Cut part (pick two points on a line, preview, delete; `cutLine`/`lineSpan`/`nearestLine`); WASM faults restart the kernel (`kernel/src/occt/fault.ts`); height-overlap errors give a location; acceptance test `apps/web/e2e/jumpsuit.spec.ts` (Chrome, ~13 min).
-- CX-12 (Codex account 1, worktree `../Charm-Studio-cx12`, uncommitted): jumpsuit set 30 s / 3 GB → 3.9 s / 105 MB in Node by cutting the V7 recess locally (`kernel/src/occt/seat.ts`), per-piece draft reuse, freeing OCCT temporaries. Lead review: code read, assumptions checked; tests, BRep validity and Chrome still to run.
-- CX-11 queued (assistant.spec CI flake; preview config now has a 30 s action timeout).
-- Codex account 2 is at its 95 % weekly gate until 18 Dec; account 1 available.
+- Merged to main: PR #25, #26 (CX-10), #27 (CX-09).
+- Lead branch `claude/compassionate-fermat-ugoogk` (PR to main opened at session end) carries: the pieces editor, Make lines and Cut part, WASM-fault kernel restart, located overlap errors, CX-12 (seat.ts, draft reuse, memory), CX-09 r2 (thickened line art), the faceted STL/3MF export with polyMesh fixes, and the passing jumpsuit acceptance test.
+- CX-11 (assistant.spec CI flake) still queued, unassigned.
+- Codex account 2 at its 95 % weekly gate until 18 Dec.
 
 ## Next actions
 
-1. Finish the jumpsuit acceptance run (step 14 failed on overlapping heights; the error now says where; design saved to `apps/web/test-results/jumpsuit-failed-design.json` on failure).
-2. Accept or revise CX-12 after lead tests (kernel tests, ACCURACY=1, MEMORY=1, BRepCheck on the jumpsuit V7 stamp, Chrome acceptance).
-3. 32 jumpsuit details stay below 0.5 mm after thickening (warnings); decide auto-remove vs widen.
-4. Viewport highlight of selected pieces; box selection; trim/extend/join in the UI.
+1. Interactive speed: piece edits are 5-6.7 s in Chrome (Node 3.1-3.4 s; contours and drafting about 1.9 s of that). Target < 1 s: incremental stamp regeneration for the changed pieces and a cheap preview while editing.
+2. Import speed: trace + thicken 13.4 s in Chrome (thicken ~9 s since CX-10); target < 3 s.
+3. The 32 jumpsuit details below 0.5 mm: auto-remove or widen per the standard (owner input may be needed: removal changes artwork).
+4. Editor: zoom on the design map and numeric cut points; box selection; trim, extend and join in the UI; viewport highlight of selected pieces.
 
 ## Open questions for the owner
 
