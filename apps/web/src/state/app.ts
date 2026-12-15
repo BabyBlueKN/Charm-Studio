@@ -33,6 +33,8 @@ export interface Toast {
   id: number;
   kind: 'info' | 'success' | 'warning' | 'error';
   text: string;
+  /** A button in the message. */
+  action?: { label: string; run: () => void };
 }
 
 export interface AppState {
@@ -142,9 +144,9 @@ export const useApp = create<AppState>(() => ({
 }));
 
 let toastSeq = 0;
-export function toast(text: string, kind: Toast['kind'] = 'info', ms = 4000): void {
+export function toast(text: string, kind: Toast['kind'] = 'info', ms = 4000, action?: Toast['action']): void {
   const id = ++toastSeq;
-  useApp.setState((s) => ({ toasts: [...s.toasts, { id, kind, text }] }));
+  useApp.setState((s) => ({ toasts: [...s.toasts, { id, kind, text, ...(action ? { action } : {}) }] }));
   setTimeout(() => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), ms);
 }
 
@@ -195,7 +197,7 @@ docStore.subscribe((project, kind) => {
   }
 });
 
-kernel.onCrash = () => toast('The geometry kernel stopped unexpectedly and was restarted. Your design is unchanged.', 'warning', 7000);
+kernel.onCrash = () => toast('The app had to restart the part that builds your shapes. Your design has not changed.', 'warning', 7000);
 kernel.onStatus = (s) => useApp.setState({ kernelStatus: s, kernelError: kernel.lastError });
 kernel.onResult = (snap: KernelSnapshot) => {
   useApp.setState({ results: snap.results, resultsProject: snap.project, meshes: new Map(snap.meshes), lastEvalMs: snap.timings.totalMs });

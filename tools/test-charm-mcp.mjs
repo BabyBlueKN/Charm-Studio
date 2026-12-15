@@ -32,7 +32,7 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () =>
     return;
   }
   if (!input.includes('Never thinner than 0.5 mm')) process.exit(3);
-  fs.copyFileSync(${JSON.stringify(resolve('fixtures/artwork/teddy-bear.png'))}, 'redraw.png');
+  fs.copyFileSync(${JSON.stringify(resolve('fixtures/artwork/goat.png'))}, 'redraw.png');
   fs.writeFileSync('angle.txt', '-10');
 });`);
 Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair, CHARM_CODEX: fakeCodex, CHARM_HOME: scratch });
@@ -118,6 +118,8 @@ try {
     const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' });
     try {
       const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+      // A first visit shows the simple cookie tab; these checks use the tools of the 3D Editor tab.
+      await page.addInitScript(() => localStorage.setItem('charm-studio:mode', 'full'));
       // Paired by the address `npm run mcp` opens: the code is kept and removed from the address.
       await page.goto('http://127.0.0.1:4173/#charm-pair=' + pair);
       await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
@@ -127,7 +129,7 @@ try {
       await page.getByTestId('new-menu').click();
       await page.getByTestId('open-studio').click();
       await page.getByTestId('studio-picture').click();
-      await page.getByTestId('import-file').setInputFiles('fixtures/artwork/teddy-bear.svg');
+      await page.getByTestId('import-file').setInputFiles('fixtures/artwork/goat.svg');
       await page.getByTestId('import-add').click();
       const info = page.getByTestId('stamp-info');
       await expect(info).toContainText('× 7 mm', { timeout: 60000 });
@@ -197,7 +199,7 @@ try {
       await page.getByTestId('redraw-run').click();
       await expect(page.getByTestId('redraw-status')).toContainText('Round', { timeout: 10000 });
       await expect(page.getByTestId('redraw-result')).toBeVisible({ timeout: 60000 });
-      // The stand-in checker fails the first drawing and passes the second; the teddy's narrow
+      // The stand-in checker fails the first drawing and passes the second; the goat's narrow
       // places are all line ends meeting lines, so the measurement adds only a note.
       await expect(page.getByTestId('redraw-report')).toContainText('Checked against the photo: every part present, nothing extra, separate parts apart (after 2 rounds)');
       await expect(page.getByTestId('redraw-report')).toContainText(/Style notes \(3\)/);

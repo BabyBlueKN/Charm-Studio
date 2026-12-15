@@ -42,4 +42,16 @@ describe('Bambu preset resolution', () => {
     expect(genericFilamentFor(bambuPresets, 'PETG', 'Bambu Lab A1 0.2 nozzle')).toBe('Generic PETG @BBL A1 0.2 nozzle');
     expect(genericFilamentFor(bambuPresets, 'PLA', 'No such printer')).toBeNull();
   });
+
+  it('gives a custom filament the general preset of its own material or none, never PLA (regression)', () => {
+    const a1 = 'Bambu Lab A1 0.4 nozzle';
+    for (const type of ['PLA', 'PETG', 'PLA-CF', 'PETG-CF', 'TPU', 'ABS', 'ASA']) {
+      const name = genericFilamentFor(bambuPresets, type, a1)!;
+      expect(name).toBe(`Generic ${type} @BBL A1`);
+      expect(resolvePreset(bambuPresets, 'filament', name).filament_type).toEqual([type]);
+    }
+    expect(genericFilamentFor(bambuPresets, 'PLA', 'Bambu Lab P1S 0.4 nozzle')).toBe('Generic PLA'); // no "@" in its name
+    expect(genericFilamentFor(bambuPresets, 'TPU', 'Bambu Lab A1 0.2 nozzle')).toBeNull();
+    expect(genericFilamentFor(bambuPresets, 'PEEK', a1)).toBeNull();
+  });
 });

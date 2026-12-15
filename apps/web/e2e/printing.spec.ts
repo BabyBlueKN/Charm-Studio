@@ -99,10 +99,11 @@ test('filaments from the catalog and custom; plates, arrangement, printer change
   const ids = await boxes(page, 6, 100);
   await unfoldPrint(page);
   await page.getByTestId('filament-chip').click();
-  await page.getByTestId('filament-product').selectOption({ label: 'Bambu PLA Basic' });
+  await page.getByTestId('filament-search').fill('Bambu PLA Basic');
+  await page.getByTestId('filament-details').locator('summary').click();
   await expect(page.getByTestId('filament-facts')).toContainText('2 mm³/s with Bambu Lab A1 0.2 nozzle');
   await page.getByRole('button', { name: 'Bambu PLA Basic Jade White' }).click();
-  await page.getByTestId('filament-product').selectOption({ label: 'Bambu PETG HF' });
+  await page.getByTestId('filament-search').fill('Bambu PETG HF');
   await page.getByTestId('filament-colours').getByRole('button').first().click();
   // Custom third-party filament.
   await page.getByTestId('custom-vendor').fill('Polymaker');

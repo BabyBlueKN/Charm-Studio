@@ -3,7 +3,7 @@
  * reorder, delete) and exact measurement.
  */
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Eye, EyeOff, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, History, Trash2 } from 'lucide-react';
 import {
   commands,
   EDGE_SELECTOR_LABELS,
@@ -20,7 +20,9 @@ import type { PropertiesResult } from '@charm-studio/kernel/browser';
 import { docStore, toast } from '../state/app';
 import * as A from '../state/actions';
 import { openSketchDialog } from '../sketch/SketchDialog';
+import { useSimple } from '../state/uiMode';
 import { NumberField } from './NumberField';
+import { Section } from './Section';
 import { fmt } from './expr';
 
 const tryCommit = (fn: () => void): string | void => {
@@ -39,8 +41,7 @@ export function SketchSection({ n, locked }: { n: SketchNode; locked: boolean })
   const op = n.operation;
   const set = (patch: Record<string, number | boolean>) => tryCommit(() => commands.updateSketchNode(docStore, n.id, { operation: { ...op, ...patch } as SketchNode['operation'] }, 'Edit sketch operation'));
   return (
-    <fieldset className="section">
-      <legend>Sketch</legend>
+    <Section title="Sketch" kind="shape">
       <p className="readout">{n.sketch.entities.length} lines and curves · {n.sketch.constraints.length} constraints</p>
       {op.kind === 'extrude' ? (
         <>
@@ -55,31 +56,29 @@ export function SketchSection({ n, locked }: { n: SketchNode; locked: boolean })
         <NumberField label="Revolve angle" value={op.angleDeg} unit="deg" min={0.1} max={360} disabled={locked} testId="sketch-angle" onCommit={(v) => set({ angleDeg: v })} />
       )}
       <button type="button" className="btn" disabled={locked} data-testid="edit-sketch" onClick={() => openSketchDialog('sketch', n.id)}>Edit sketch…</button>
-    </fieldset>
+    </Section>
   );
 }
 
 export function LoftSection({ n, locked }: { n: LoftNode; locked: boolean }) {
   return (
-    <fieldset className="section">
-      <legend>Loft</legend>
+    <Section title="Loft" kind="shape">
       <p className="readout">{n.sections.length} sections, Z {n.sections[0]!.zMm} to {n.sections[n.sections.length - 1]!.zMm} mm</p>
       <label className="check">
         <input type="checkbox" checked={n.ruled} disabled={locked} onChange={(e) => act(() => commands.updateLoft(docStore, n.id, { ruled: e.target.checked }))()} />
         Straight sides (ruled)
       </label>
       <button type="button" className="btn" disabled={locked} onClick={() => openSketchDialog('loft', n.id)}>Edit sections…</button>
-    </fieldset>
+    </Section>
   );
 }
 
 export function SweepSection({ n, locked }: { n: SweepNode; locked: boolean }) {
   return (
-    <fieldset className="section">
-      <legend>Sweep</legend>
+    <Section title="Sweep" kind="shape">
       <p className="readout">Profile: {n.profile.entities.length} curves · Path: {n.path.entities.length} segments</p>
       <button type="button" className="btn" disabled={locked} onClick={() => openSketchDialog('sweep', n.id)}>Edit profile and path…</button>
-    </fieldset>
+    </Section>
   );
 }
 
@@ -149,31 +148,35 @@ function FeatureFields({ n, f, locked }: { n: SceneNode; f: Feature; locked: boo
   }
 }
 
-/** The object's feature history, applied top to bottom. */
+/** The same steps in plain words, for simple mode. */
+const PLAIN_FEATURES: Record<Feature['kind'], string> = { fillet: 'Rounded edges', chamfer: 'Slanted edges', shell: 'Hollow inside', linearPattern: 'Copies in a row', circularPattern: 'Copies in a circle' };
+
+/** The object's feature history, applied top to bottom. Shown in both modes once there is one. */
 export function HistorySection({ n, locked }: { n: SceneNode; locked: boolean }) {
   const list = n.features ?? [];
+  const simple = useSimple();
   if (!list.length) return null;
+  const name = (f: Feature) => (simple ? PLAIN_FEATURES[f.kind] : FEATURE_LABELS[f.kind]);
   return (
-    <fieldset className="section">
-      <legend>Feature history</legend>
+    <Section title={simple ? 'Extra shaping' : 'Feature history'} id="feature-history-section" kind="shape" icon={History}>
       <ol className="feature-list" data-testid="feature-history">
         {list.map((f, i) => (
           <li key={f.id} className={`feature-item ${f.suppressed ? 'suppressed' : ''}`} data-testid={`feature-${i}`}>
             <div className="feature-head">
-              <span className="grow">{i + 1}. {FEATURE_LABELS[f.kind]}{f.suppressed ? ' (suppressed)' : ''}</span>
-              <button type="button" className="icon-btn tiny" title={f.suppressed ? 'Turn on' : 'Suppress (keep but do not apply)'} aria-label={f.suppressed ? `Turn on ${FEATURE_LABELS[f.kind]}` : `Suppress ${FEATURE_LABELS[f.kind]}`} disabled={locked} data-testid={`feature-${i}-suppress`} onClick={act(() => commands.updateFeature(docStore, n.id, f.id, { suppressed: !f.suppressed }))}>
+              <span className="grow">{i + 1}. {name(f)}{f.suppressed ? (simple ? ' (off)' : ' (suppressed)') : ''}</span>
+              <button type="button" className="icon-btn tiny" title={f.suppressed ? 'Turn on' : simple ? 'Turn off' : 'Suppress (keep but do not apply)'} aria-label={f.suppressed ? `Turn on ${name(f)}` : `${simple ? 'Turn off' : 'Suppress'} ${name(f)}`} disabled={locked} data-testid={`feature-${i}-suppress`} onClick={act(() => commands.updateFeature(docStore, n.id, f.id, { suppressed: !f.suppressed }))}>
                 {f.suppressed ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
               <button type="button" className="icon-btn tiny" aria-label="Move earlier" disabled={locked || i === 0} data-testid={`feature-${i}-up`} onClick={act(() => commands.moveFeature(docStore, n.id, f.id, -1))}><ArrowUp size={14} /></button>
               <button type="button" className="icon-btn tiny" aria-label="Move later" disabled={locked || i === list.length - 1} onClick={act(() => commands.moveFeature(docStore, n.id, f.id, 1))}><ArrowDown size={14} /></button>
-              <button type="button" className="icon-btn tiny" aria-label={`Delete ${FEATURE_LABELS[f.kind]}`} disabled={locked} data-testid={`feature-${i}-delete`} onClick={act(() => commands.removeFeature(docStore, n.id, f.id))}><Trash2 size={14} /></button>
+              <button type="button" className="icon-btn tiny" aria-label={`Delete ${name(f)}`} disabled={locked} data-testid={`feature-${i}-delete`} onClick={act(() => commands.removeFeature(docStore, n.id, f.id))}><Trash2 size={14} /></button>
             </div>
             {!f.suppressed && <FeatureFields n={n} f={f} locked={locked} />}
           </li>
         ))}
       </ol>
-      <p className="hint">Features apply in order to this object’s own shape. Edges are chosen by rule, so they follow changes to earlier steps.</p>
-    </fieldset>
+      {!simple && <p className="hint">Features apply in order to this object’s own shape. Edges are chosen by rule, so they follow changes to earlier steps.</p>}
+    </Section>
   );
 }
 
@@ -187,8 +190,7 @@ export function MeasureSection({ count }: { count: number }) {
     setBusy(false);
   };
   return (
-    <fieldset className="section">
-      <legend>Exact measurement</legend>
+    <Section title="Exact measurement" kind="size">
       <button type="button" className="btn" disabled={busy || count < 1 || count > 2} onClick={() => void run()} data-testid="measure-objects">
         {count === 2 ? 'Measure both and the gap' : 'Volume, area and centre of mass'}
       </button>
@@ -202,6 +204,6 @@ export function MeasureSection({ count }: { count: number }) {
           {res.distance && <p className="readout" data-testid="measure-gap">Minimum distance between them: <strong>{fmt(res.distance.mm, 4)} mm</strong>{res.distance.mm === 0 ? ' (touching or overlapping)' : ''}</p>}
         </div>
       )}
-    </fieldset>
+    </Section>
   );
 }

@@ -850,7 +850,7 @@ test('drops: a shape lands where it is dropped in 2D, and on the artwork base in
   });
   const preview = () => page.evaluate(() => (window as unknown as { __charmStudio: { viewport: { dropPreviewDrawn: () => { at: number[]; face: number; ghost: number } | null } } }).__charmStudio.viewport.dropPreviewDrawn());
   await over(onTop.h.x, onTop.h.y);
-  await expect(page.getByTestId('drop-hint')).toHaveText(/Heart → Probe.*artwork base/);
+  await expect(page.getByTestId('drop-hint')).toHaveText('Part of the stamp picture');
   const shown = (await preview())!;
   expect(shown.face).toBeGreaterThan(50);
   expect(shown.ghost).toBeGreaterThan(10);
@@ -858,8 +858,7 @@ test('drops: a shape lands where it is dropped in 2D, and on the artwork base in
   expect(at.z).toBeCloseTo(two.backingMm, 4);
   const vb = (await page.getByTestId('viewport').boundingBox())!;
   await over(vb.x + vb.width - 4, vb.y + vb.height - 4);
-  await expect(page.getByTestId('drop-hint')).toHaveText('Drop on a stamp');
-  expect(await preview()).toBeNull();
+  await expect(page.getByTestId('drop-hint')).toHaveText(/Separate raised shape on the build surface|Point at the build surface/);
   await over(onTop.h.x, onTop.h.y);
   await expect.poll(preview).not.toBeNull();
   await drop(page, 'viewport', 'heart', onTop.h.x, onTop.h.y);
@@ -867,8 +866,8 @@ test('drops: a shape lands where it is dropped in 2D, and on the artwork base in
   expect(await preview()).toBeNull();
   const three = await snap(page, stampId);
   expect(three.pieces).toHaveLength(6);
-  expect(three.pieces[5]!.cx).toBeCloseTo(onTop.l.x, 4);
-  expect(three.pieces[5]!.cy).toBeCloseTo(onTop.l.y, 4);
+  // Near the pointer: it snaps like the 2D view does (W-17), never by more than a few pixels.
+  expect(Math.hypot(three.pieces[5]!.cx - onTop.l.x, three.pieces[5]!.cy - onTop.l.y)).toBeLessThan(1.5);
   // The piece landed exactly where the ghost was drawn.
   expect(three.pieces[5]!.cx).toBeCloseTo(at.x, 4);
   expect(three.pieces[5]!.cy).toBeCloseTo(at.y, 4);
@@ -907,7 +906,7 @@ test('text and pictures: typed text and a dropped picture become pieces where th
   // Typed in the palette and added with the button: lands in the middle of the artwork, one undo step.
   await openAdd(page);
   await page.getByTestId('art-text').fill('A');
-  await page.getByTestId('art-text-add').click();
+  await page.getByTestId('art-text-add').press('Enter');
   await expect.poll(async () => (await snap(page, stampId)).pieces.length).toBe(withText.pieces.length + 1);
   const withA = await snap(page, stampId);
   expect(union(added(withA, withText)).cx).toBeCloseTo(0, 6);
@@ -941,8 +940,8 @@ test('text and pictures: typed text and a dropped picture become pieces where th
   const withCow = await snap(page, stampId);
   const cow = added(withCow, before);
   expect(cow.length).toBeGreaterThan(2);
-  expect(union(cow).cx).toBeCloseTo(at.x, 4);
-  expect(union(cow).cy).toBeCloseTo(at.y, 4);
+  // On the artwork grid point nearest to the pointer, as in the 2D view (W-17).
+  expect(Math.hypot(union(cow).cx - at.x, union(cow).cy - at.y)).toBeLessThan(1.5);
   expect(cow.every((p) => p.heightMm === 3)).toBe(true);
   expect(withCow.error).toBeUndefined();
   expect(withCow.size![2]).toBeCloseTo(withCow.backingMm + 3, 2);
@@ -1086,7 +1085,7 @@ test('shell: views, panels and theme are remembered', async ({ page }) => {
   await page.getByTestId('view-3d').click();
   await page.getByTestId('toggle-left').click();
   await openAdd(page);
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   await expect(page.getByTestId('selection-size')).toContainText('mm');
 });
 
@@ -1125,7 +1124,7 @@ test('placement modes: the preview and the drop agree for auto, free with an off
   await page.getByTestId('place-offset').fill('2.5');
   await grab('add-box');
   await fire('dragover', PRIM, 'box', empty!.x, empty!.y);
-  await expect(page.getByTestId('drop-hint')).toHaveText(/Box → free, 2\.5 mm off/);
+  await expect(page.getByTestId('drop-hint')).toHaveText(/Box at the pointer, 2\.5 mm off/);
   const shown = (await preview())!;
   await fire('drop', PRIM, 'box', empty!.x, empty!.y);
   await expect.poll(async () => (await last()).count).toBe(before + 1);
@@ -1135,7 +1134,7 @@ test('placement modes: the preview and the drop agree for auto, free with an off
   expect(shown.at[1]).toBeCloseTo(empty!.at[1]!, 3);
   expect(shown.at[2]).toBeCloseTo(2.5, 3);
 
-  // Selected, with the cutter selected: artwork has no stamp to go to, and nothing is added.
+  // Selected, with the cutter selected: pointed at empty space there is nothing to put artwork on, and nothing is added.
   await page.getByTestId('place-mode').selectOption('selected');
   await page.evaluate(() => {
     const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
@@ -1145,7 +1144,7 @@ test('placement modes: the preview and the drop agree for auto, free with an off
   await openAdd(page);
   await grab('art-shape-heart');
   await fire('dragover', ART_SHAPE, 'heart', empty!.x, empty!.y);
-  await expect(page.getByTestId('drop-hint')).toHaveText(/Select a stamp first/);
+  await expect(page.getByTestId('drop-hint')).toHaveText(/Point at Probe cutter/);
   expect(await preview()).toBeNull();
 
   // Selected, with the stamp selected: artwork lands on it through the pointer.
@@ -1155,7 +1154,7 @@ test('placement modes: the preview and the drop agree for auto, free with an off
   const vb = (await page.getByTestId('viewport').boundingBox())!;
   const [cx, cy] = [vb.x + vb.width / 2, vb.y + vb.height / 2];
   await fire('dragover', ART_SHAPE, 'heart', cx, cy);
-  await expect(page.getByTestId('drop-hint')).toHaveText(/Heart → Probe stamp, artwork base/);
+  await expect(page.getByTestId('drop-hint')).toHaveText('Part of the stamp picture');
   const pieces = (await snap(page, stampId)).pieces.length;
   await fire('drop', ART_SHAPE, 'heart', cx, cy);
   await expect.poll(async () => (await snap(page, stampId)).pieces.length).toBeGreaterThan(pieces);

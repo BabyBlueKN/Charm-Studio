@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const tokensCss = read('../workspace.css');
 const structure = read('../styles.css');
-const components = read('./visual.css');
+const components = ['visual', 'welcome', 'studio', 'properties', 'finish'].map((f) => read(`./${f}.css`)).join('\n');
 const COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\(/i;
 const block = (selector: string) => {
   const at = tokensCss.indexOf(selector + ' {');
@@ -16,7 +16,7 @@ const defined = (css: string) => new Map([...css.matchAll(/(--[\w-]+):\s*([^;]+)
 describe('visual system', () => {
   it('writes colours only as tokens', () => {
     const rules = tokensCss.replace(block(':root'), '').replace(block(":root[data-theme='dark']"), '');
-    for (const [name, css] of [['styles.css', structure], ['visual.css', components], ['workspace.css rules', rules]] as const)
+    for (const [name, css] of [['styles.css', structure], ['ui/*.css', components], ['workspace.css rules', rules]] as const)
       expect(css.split('\n').filter((l) => COLOUR.test(l)), name).toEqual([]);
   });
 

@@ -1,5 +1,10 @@
 # Session handoff
 
+**Session 2026-12-15 (Claude, side session), W-22 filament library** — branch `claude/w22-filaments-bf98ae`.
+
+- Every Bambu Lab filament (51) and the owner's ten other brands (318 products, 2,979 colours) with the source of their print settings. Refresh: `tools/catalog/extract-bambu.ts`, then `extract-vendors.ts` with a folder of source checkouts; add a brand with its id in `OFFERED` (`vendor-sources.ts`); `report.ts` prints the table by brand; `tools/bambu/check-filaments.ts` opens and slices samples.
+- Open for the owner or lead: the standard cookie set (R23.5, P1) saves shapes only, so a filament chosen for it does not reach the file. The picker is on the Filaments tab, which the simple printing page (W-16d) does not show yet. eSUN publishes its own Bambu Lab presets (esun3d.com/parameters-download), but its site refuses automated downloads and its terms do not allow copying; with eSUN's permission they would replace the general settings of its 35 products.
+
 **Session 2026-12-15 (Claude, lead), consolidation** — the owner decided that one lead session runs everything (DECISIONS 2026-12-15). The "Cookie Cutter feature development" session handed over and was archived; this lead session now also owns the photo redraw (`ai/redrawServer`, `ai/redrawPrompt`, `ui/RedrawPhoto.tsx`), the cookie speed work and the line tools.
 
 - Merged today: redesign S1–S6 (#52, #58, #60, #62, #63, #65); set switches on an existing set (#69, `commands.setSetParts`, handle `stampId`); redraw near-joins (#61); sketch-drag race (#64); redraw test deadline (#66); move speed, draft-clamp reuse (#67); duplicate-name limit (#68); Join/Close lines (#70). In flight: #71 line point editing and split, #72 outlines of selected 2D pieces in 3D (first part of W-06), W-09 Cut tool (`claude/w09-cut`, `state/lineCut.ts`, 2D view and 3D stamp). Closed as superseded: #2, #4, #13, #15, #42. PR #9 (Codex multilevel engine) stays open as the source for the relief port.

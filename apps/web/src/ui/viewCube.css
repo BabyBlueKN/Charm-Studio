@@ -1,0 +1,21 @@
+/* The view cube. Geometry adapted from layerling's viewCube.css (AGPL-3.0-only, see ViewCube.tsx). */
+.view-cube-corner { position: absolute; top: 14px; right: 14px; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.view-cube { width: 96px; height: 96px; perspective: 480px; touch-action: none; cursor: grab; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.16)); }
+.view-cube.dragging, .view-cube.dragging .cube-face, .view-cube.dragging .cube-zone { cursor: grabbing; }
+.view-cube-inner { position: relative; width: 64px; height: 64px; margin: 16px; transform-style: preserve-3d; }
+.cube-face {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 4px;
+  background: var(--panel); color: var(--text); font: 600 13px/1 var(--font, inherit); cursor: pointer; backface-visibility: hidden;
+}
+.cube-face:hover, .cube-face:focus-visible { border-color: var(--accent); color: var(--accent); }
+.cube-face:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cube-front { transform: translateZ(32px); }
+.cube-back { transform: rotateY(180deg) translateZ(32px); }
+.cube-right { transform: rotateY(90deg) translateZ(32px); }
+.cube-left { transform: rotateY(-90deg) translateZ(32px); }
+.cube-top { transform: rotateX(90deg) translateZ(32px); }
+.cube-bottom { transform: rotateX(-90deg) translateZ(32px); }
+.cube-zone { position: absolute; border-radius: 3px; }
+.cube-zone:hover { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+.cube-home { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); cursor: pointer; }
+.cube-home:hover { border-color: var(--accent); color: var(--accent); }

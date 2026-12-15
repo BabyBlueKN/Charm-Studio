@@ -26,8 +26,10 @@ class Profiles:
 
     def __init__(self, folder: Path):
         self.raw: dict[str, dict] = {}
-        for f in folder.glob("*.json"):
+        for f in folder.rglob("*.json"):
             d = json.loads(f.read_text(encoding="utf-8"))
+            if "name" not in d:
+                continue  # a data file, such as the colour list
             self.raw[d.get("name", f.stem)] = d
         self.cache: dict[str, dict] = {}
 
@@ -60,6 +62,14 @@ def bbox(points) -> tuple[float, float, float, float]:
     xy = [tuple(float(c) for c in p.strip().split("x")) for p in points if p.strip()]
     xs, ys = [p[0] for p in xy], [p[1] for p in xy]
     return (min(xs), min(ys), max(xs), max(ys))
+
+
+PLATES = {"coolPlate": "cool_plate_temp", "engineeringPlate": "eng_plate_temp", "smoothPei": "hot_plate_temp", "texturedPei": "textured_plate_temp"}
+
+
+def plates(q: dict, r: dict) -> list[str]:
+    """Differences in bed temperature per plate; 0 in the profile means the plate is not allowed."""
+    return [f"{q['name']}: {k}" for k, key in PLATES.items() if (fnum(r.get(key, ["0"])) or None) != q["bedTempC"][k]]
 
 
 def main() -> int:
@@ -137,9 +147,6 @@ def main() -> int:
         if d.get("instantiation") != "true" or not n.startswith("Bambu "):
             continue
         r = filaments.get(n)
-        t = first(r.get("filament_type", [""]))
-        if not (t.startswith("PLA") or t.startswith("PETG")) or first(r.get("filament_is_support", ["0"])) == "1":
-            continue
         if not r.get("compatible_printers"):
             continue
         expected.setdefault(r["filament_id"], []).append(n)
@@ -161,7 +168,12 @@ def main() -> int:
                 problems.append(f"{q['name']}: max flow")
             if fnum(r["nozzle_temperature"]) != q["nozzleTempC"]:
                 problems.append(f"{q['name']}: nozzle temp")
+            problems += plates(q, r)
         base = filaments.get(want[0]) if want else {}
+        if base and (first(base.get("filament_is_support", ["0"])) == "1") != bool(f.get("support")):
+            problems.append("support mark")
+        if base and first(base["filament_type"]) != f["type"]:
+            problems.append("material")
         if base and fnum(base["filament_density"]) != f["densityGcm3"]:
             problems.append("density")
         cs = [c for c in colours if c["fila_id"] == f["id"]]
@@ -173,6 +185,34 @@ def main() -> int:
             if not m or m["name"] != c["fila_color_name"]["en"] or m["hex"] != [h[:7].upper() for h in c["fila_color"]]:
                 problems.append(f"colour {c['fila_color_code']}")
         check(f"filament {f['name']}", not problems, "; ".join(problems[:5]) or f"{len(f['presets'])} presets, {len(cs)} colours")
+
+    # ---- general presets and the other vendors' presets in Bambu Studio
+    for b in cat.get("bases", []):
+        problems = []
+        for q in b["presets"]:
+            if q["name"] not in filaments.raw:
+                problems.append(f"{q['name']} missing")
+                continue
+            r = filaments.get(q["name"])
+            if r["compatible_printers"] != q["printerPresets"]:
+                problems.append(f"{q['name']}: printers")
+            if fnum(r["filament_max_volumetric_speed"]) != q["maxVolumetricSpeedMm3S"] or fnum(r["nozzle_temperature"]) != q["nozzleTempC"]:
+                problems.append(f"{q['name']}: flow or nozzle temp")
+            if first(r["filament_type"]) != b["type"]:
+                problems.append(f"{q['name']}: material")
+            problems += plates(q, r)
+        check(f"base {b['family']}", not problems, "; ".join(problems[:5]) or f"{len(b['presets'])} presets")
+    vendor_file = Path(a.catalog).with_name("vendors.json")
+    if vendor_file.exists():
+        v = json.loads(vendor_file.read_text(encoding="utf-8"))
+        bases = {b["family"] for b in cat["bases"]} | {f["name"] for f in cat["filaments"]}
+        machine_presets = {q["name"] for p in cat["printers"] for q in p["presets"]}
+        bad = [m for m in v["machines"] if m not in machine_presets or m not in machines.raw]
+        for p in v["products"]:
+            used = [p.get("studio"), (p.get("named") or {}).get("base"), *(p.get("generic") or []), *(x["generic"] for x in p.get("library") or [])]
+            bad += [f"{p['name']}: {u}" for u in used if u and u not in bases]
+            bad += [f"{p['name']}: {x['base']}" for x in p.get("published") or [] if x["base"] not in filaments.raw]
+        check("vendor filaments rest on real presets", not bad, "; ".join(bad[:5]) or f"{len(v['products'])} products")
 
     # ---- process presets
     processes = Profiles(bbl / "process")

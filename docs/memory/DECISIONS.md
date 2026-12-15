@@ -9,7 +9,8 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - **2026-12-15 [O]** Photo to cutter always goes through the ChatGPT image model (via Codex), never a hand-drawn redraw. Goal: the conversion is right first time, with no back-and-forth asking AI to fix the image (redraw, automatic check against the photo, redraw with fixes).
 - **2026-12-15 [O]** AI features use MCP (Claude Code, Codex) only: no API keys.
 - **2026-12-15 [O]** Speed targets: picture import under 15 s; a text stamp or library shape visible in 3D under 10 s.
-- **2026-12-15 [O]** Test in Chrome first. Use the jumpsuit and goat fixtures (`fixtures/artwork`) for image tests, not the teddy bear.
+- **2026-12-15 [O]** Anything carried snaps to any surface the person chooses, no default face (W-17). Artwork on a stamp's artwork face joins the stamp picture; on any other surface it is a separate raised shape. The stamp's own artwork rules are unchanged.
+- **2026-12-15 [O]** Test in Chrome first. Use the jumpsuit and goat fixtures (`fixtures/artwork`) for image tests, never the teddy bear: its files were deleted and every test and tool moved to the goat (owner repeated the request 2026-12-15). SVG tests use `goat.svg`.
 - **2026-12-15 [L]** When both Codex accounts are out of usage, the lead implements the queued tasks itself.
 - **2026-12-14 [O]** Cookie cutter production readiness is the primary focus (text, image, shape modes into one editable model; per-object heights; partial path deletion; standards-aware AI on the same commands; measured accuracy and performance). Plan and audit: [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md).
 - **2026-12-14 [O]** Charm Studio is for the owner's personal use only; no commercialisation. Source: owner, Layerling study discussion.
@@ -56,3 +57,9 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - PR #9: now framed as "adopt the relief model as the unified editor foundation, ported to schema 14 + V7" — options and recommendation in [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md). Blocks cookie P1.
 - Public deployment: not planned (owner is the only user, 2026-12-14). Bambu preset redistribution is settled by AGPL-3.0-only.
 - Embossing 6.5 mm backing leaves 1.5 mm under a 2.0 recess (open since 2026-12-10).
+- 2026-12-15 (owner): top priority is UI/UX and the cookie cutter generator until the owner makes real cutters with the app; other ideas wait. Steps C1 to C4 in docs/management/WORKSPACE_REDESIGN.md, section 5.
+- 2026-12-15 (owner): approved printing the V7 fit test (three PLA receivers on the X2D, one PETG handle on the A1, the CX-02 files). This covers the fit test only; real sets stay on hold until the result is in.
+- 2026-12-15 (owner): X2D has 0.4 mm on both nozzles now (used for the V7 fit test); production prints raised details with 0.2 mm, as in R23.5 section 4. App gap tracked as C2b in WORKSPACE_REDESIGN section 5.
+- 2026-12-15 (owner): the V7 fit test may be printed completely on the A1 Combo. Lead: the result counts for the fit; one X2D check follows with the first stamp.
+- 2026-12-15 (owner): a phone version of the Cookie Cutter tab goes on the roadmap (W-27), after the owner makes real cutters.
+- 2026-12-15 (lead): comparison with other programs reviewed and accepted ([FEATURE_COMPARISON](../research/FEATURE_COMPARISON.md)). W-28 to W-39 are on the roadmap; W-28, W-29 and W-30 come before the first real set, the rest after it. Skull, spider web and witch hat removed from the library list (owner: cute, never spooky).

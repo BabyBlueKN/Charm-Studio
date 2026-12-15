@@ -200,10 +200,10 @@ describe('debossing stamp', () => {
 });
 
 describe('debossing stamp from real artwork', () => {
-  it('teddy (thickened, defaults): one valid solid, 7 mm tall, recess placed, details never merged', async () => {
+  it('goat (thickened, defaults): one valid solid, 7 mm tall, recess placed, details never merged', async () => {
     const { readFileSync } = await import('node:fs');
     const { defaultContourOptions, importSvgArtwork, thicken } = await import('@charm-studio/contours');
-    const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
+    const art = importSvgArtwork(readFileSync('fixtures/artwork/goat.svg', 'utf8'), defaultContourOptions());
     const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const r = debossStamp(t.regions, art.silhouette, params());
     expect(r.issues.filter((i) => i.severity !== 'info')).toEqual([]);
@@ -297,10 +297,10 @@ describe('embossing stamp', () => {
 });
 
 describe('embossing stamp from real artwork', () => {
-  it('teddy (thickened, defaults): one valid 6.5 mm solid, ≥ 1.5 mm left under the engravings (2.0 mm socket)', async () => {
+  it('goat (thickened, defaults): one valid 6.5 mm solid, ≥ 1.5 mm left under the engravings (2.0 mm socket)', async () => {
     const { readFileSync } = await import('node:fs');
     const { defaultContourOptions, importSvgArtwork, thicken } = await import('@charm-studio/contours');
-    const art = importSvgArtwork(readFileSync('fixtures/artwork/teddy-bear.svg', 'utf8'), defaultContourOptions());
+    const art = importSvgArtwork(readFileSync('fixtures/artwork/goat.svg', 'utf8'), defaultContourOptions());
     const t = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
     const e = stampDefaults.embossing;
     const r = debossStamp(t.regions, art.silhouette, params({ mode: 'emboss', backingMm: e.backingThicknessMm, detailMm: e.engravingDepthMm, filletMm: e.maxBottomFilletMm, minFaceWallMm: e.minFaceWallMm, minRemainingMm: e.minRemainingThicknessMm }));

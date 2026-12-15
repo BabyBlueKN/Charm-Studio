@@ -10,6 +10,7 @@ import * as A from '../state/actions';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { closePages, openedPage, openPage } from '../state/pages';
 import { artOwnsKeys, pieceKey } from '../state/artwork';
+import { pickUpSelection } from '../state/carry';
 import { keyOverrides } from '../state/keyBindings';
 import { applyLayout, BUILT_IN_LAYOUTS } from '../state/layouts';
 import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type KeyLike, type Resolved, type ShortcutContext } from '../state/shortcutRegistry';
@@ -124,6 +125,7 @@ function run({ id, shift }: Resolved): boolean {
     workplane: () => A.setTool(useApp.getState().tool === 'workplane' ? 'select' : 'workplane'),
     measure: () => A.toggleMeasure(),
     placeOnFace: () => A.setTool(useApp.getState().tool === 'placeOnFace' ? 'select' : 'placeOnFace'),
+    pickUp: () => void pickUpSelection(),
     group: () => void A.groupSelection(),
     ungroup: () => A.ungroupSelection(),
     solid: () => A.setRole('solid'),

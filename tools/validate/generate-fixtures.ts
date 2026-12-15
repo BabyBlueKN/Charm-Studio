@@ -150,35 +150,37 @@ await fixture(
 {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   const o = defaultContourOptions();
-  const svgArt = importSvgArtwork(readFileSync(join(root, 'fixtures/artwork/teddy-bear.svg'), 'utf8'), o);
-  const pngArt = traceRaster(decodePng(readFileSync(join(root, 'fixtures/artwork/teddy-bear.png'))), o);
+  const svgArt = importSvgArtwork(readFileSync(join(root, 'fixtures/artwork/goat.svg'), 'utf8'), o);
+  const pngArt = traceRaster(decodePng(readFileSync(join(root, 'fixtures/artwork/goat.png'))), o);
   const thick = thicken(svgArt.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
   const save = (name: string, regions: Region[]) => writeFileSync(join(outDir, name), JSON.stringify({ units: 'mm', regions }));
-  save('teddy_svg_detail.json', svgArt.detail);
-  save('teddy_svg_silhouette.json', svgArt.silhouette);
-  save('teddy_png_detail.json', pngArt.detail);
-  save('teddy_png_silhouette.json', pngArt.silhouette);
-  save('teddy_svg_thickened.json', thick.regions);
+  save('goat_svg_detail.json', svgArt.detail);
+  save('goat_svg_silhouette.json', svgArt.silhouette);
+  save('goat_png_detail.json', pngArt.detail);
+  save('goat_png_silhouette.json', pngArt.silhouette);
+  save('goat_svg_thickened.json', thick.regions);
   const c = (name: string, file: string, expect: Record<string, unknown>) => cases.push({ name, file, kind: 'contour', expect });
-  c('teddy SVG detail', 'teddy_svg_detail.json', { longestMm: 65, sizeTol: 0.01 });
-  c('teddy SVG silhouette', 'teddy_svg_silhouette.json', { longestMm: 65, sizeTol: 0.01, holes: 0, regions: 1 });
-  // The PNG is sized on its footprint (the silhouette, checked to 0.01 mm). Its ink is traced at a
-  // luminance threshold, so its outer edge may sit up to half a source pixel (0.04 mm here) inside.
-  c('teddy PNG detail', 'teddy_png_detail.json', { longestMm: 65, sizeTol: 0.04, compareTo: 'teddy_svg_detail.json', minIoU: 0.97 });
-  c('teddy PNG silhouette', 'teddy_png_silhouette.json', { longestMm: 65, sizeTol: 0.01, compareTo: 'teddy_svg_silhouette.json', minIoU: 0.995 });
-  c('teddy thickened', 'teddy_svg_thickened.json', { original: 'teddy_svg_detail.json', minGapMm: 0.6, minWidthMm: 1 });
+  // The artwork is sized on its footprint (the silhouette, checked to 0.01 mm). Its ink is traced at a
+  // luminance threshold, so its outer edge may sit up to half a source pixel inside on each side. The
+  // goat picture is 1310 px tall, so that is one pixel, 0.05 mm, in all; the SVG holds the same trace.
+  const inkTol = 65 / 1310;
+  c('goat SVG detail', 'goat_svg_detail.json', { longestMm: 65, sizeTol: inkTol });
+  c('goat SVG silhouette', 'goat_svg_silhouette.json', { longestMm: 65, sizeTol: 0.01, holes: 0, regions: 1 });
+  c('goat PNG detail', 'goat_png_detail.json', { longestMm: 65, sizeTol: inkTol, compareTo: 'goat_svg_detail.json', minIoU: 0.99 });
+  c('goat PNG silhouette', 'goat_png_silhouette.json', { longestMm: 65, sizeTol: 0.01, compareTo: 'goat_svg_silhouette.json', minIoU: 0.995 });
+  c('goat thickened', 'goat_svg_thickened.json', { original: 'goat_svg_detail.json', minGapMm: 0.6, minWidthMm: 1 });
 
   // The extruded outline through the real export path; volume and bounds from shapely's area.
-  const s = new DocumentStore(createProject('teddy'));
-  const id = commands.addProfile(s, { name: 'Teddy', regions: thick.regions, height: 3 });
+  const s = new DocumentStore(createProject('goat'));
+  const id = commands.addProfile(s, { name: 'Goat', regions: thick.regions, height: 3 });
   const p = s.project;
   await ev.evaluate({ generation: Date.now(), nodes: p.nodes, rootIds: p.rootIds, quality: 'quality', knownMeshKeys: [] });
   const meshes = await ev.exportMeshes({ nodes: p.nodes, rootIds: p.rootIds, only: [id] });
-  writeFileSync(join(outDir, 'teddy_outline_h3.stl'), writeBinaryStl(meshes));
-  writeFileSync(join(outDir, 'teddy_outline_h3.step'), await ev.exportStep({ nodes: p.nodes, rootIds: p.rootIds, only: [id] }));
-  const fromContour = { file: 'teddy_svg_thickened.json', height: 3 };
-  cases.push({ name: 'teddy outline h3 (STL)', file: 'teddy_outline_h3.stl', kind: 'stl', expect: { fromContour, boundsTol: 0.01, volumeRelTol: 1e-5, watertight: true, bodies: thick.regions.length } });
-  cases.push({ name: 'teddy outline h3 (STEP)', file: 'teddy_outline_h3.step', kind: 'step', expect: { fromContour, boundsTol: 0.01, volumeRelTol: 1e-5, bodies: thick.regions.length } });
+  writeFileSync(join(outDir, 'goat_outline_h3.stl'), writeBinaryStl(meshes));
+  writeFileSync(join(outDir, 'goat_outline_h3.step'), await ev.exportStep({ nodes: p.nodes, rootIds: p.rootIds, only: [id] }));
+  const fromContour = { file: 'goat_svg_thickened.json', height: 3 };
+  cases.push({ name: 'goat outline h3 (STL)', file: 'goat_outline_h3.stl', kind: 'stl', expect: { fromContour, boundsTol: 0.01, volumeRelTol: 1e-5, watertight: true, bodies: thick.regions.length } });
+  cases.push({ name: 'goat outline h3 (STEP)', file: 'goat_outline_h3.step', kind: 'step', expect: { fromContour, boundsTol: 0.01, volumeRelTol: 1e-5, bodies: thick.regions.length } });
 }
 
 // ---- Phase 3: cookie sets. Simple artwork (a strip, a square) so every default has a closed-form
@@ -299,15 +301,15 @@ await fixture(
     }, { size: [W, W, 6.5], volume, volumeRelTol: 0.002 });
   }
 
-  // The teddy cookie set (real artwork, defaults): valid closed solids at the default heights.
+  // The goat cookie set (real artwork, defaults): valid closed solids at the default heights.
   {
     const o = defaultContourOptions();
-    const art = importSvgArtwork(readFileSync(join(fileURLToPath(new URL('../../', import.meta.url)), 'fixtures/artwork/teddy-bear.svg'), 'utf8'), o);
+    const art = importSvgArtwork(readFileSync(join(fileURLToPath(new URL('../../', import.meta.url)), 'fixtures/artwork/goat.svg'), 'utf8'), o);
     const thick = thicken(art.detail, { minFeatureWidthMm: 1, minGapMm: 0.6, stepMm: 0.05, longestMm: 65 });
-    const s = new DocumentStore(createProject('teddy set'));
-    const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: 'Teddy', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
-    await exportPart('teddy_stamp', s, ids.stampId, { size: [null, null, 7] }, { size: [null, null, 7] });
-    await exportPart('teddy_cutter', s, ids.cutterId!, { size: [null, null, 15] }, { size: [null, null, 15] });
+    const s = new DocumentStore(createProject('goat set'));
+    const ids = commands.addCookieSet(s, { standard: 'R23.3-P1', name: 'Goat', artwork: { detail: thick.regions, silhouette: art.silhouette, source: null } });
+    await exportPart('goat_stamp', s, ids.stampId, { size: [null, null, 7] }, { size: [null, null, 7] });
+    await exportPart('goat_cutter', s, ids.cutterId!, { size: [null, null, 15] }, { size: [null, null, 15] });
   }
 }
 

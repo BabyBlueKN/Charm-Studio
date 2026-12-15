@@ -1,18 +1,22 @@
 /**
- * Builds packages/catalog/data/bambu.json from an installed Bambu Studio's system profiles.
+ * Builds packages/catalog/data/bambu.json and bambu-presets.json from Bambu Studio's system profiles:
+ * the `resources` folder of an installed Bambu Studio, or of a checkout of github.com/bambulab/BambuStudio.
  *
  *   node --import tsx tools/catalog/extract-bambu.ts ["C:/Program Files/Bambu Studio/resources"]
  *
  * Everything in the output is read from Bambu Studio's own files (official, versioned with the
  * app), except the few hand-recorded facts in NOZZLE_MATERIALS, each with its source. Bambu Studio
  * is AGPL-3.0; this keeps only factual values (dimensions, limits, temperatures, colour codes) and
- * English names, with the profile version, so a newer Bambu Studio can refresh the catalog.
+ * English names, with the profile version, so a newer Bambu Studio can refresh the catalog. Run
+ * extract-vendors.ts afterwards: its settings rest on these presets.
  */
-import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { num, readJson, resolver, str, type Profiles, type Raw } from './profiles';
 import type {
   BambuCatalog,
   ProcessPreset,
+  FilamentBase,
   FilamentColour,
   FilamentPreset,
   FilamentProduct,
@@ -23,7 +27,6 @@ import type {
 
 const res = resolve(process.argv[2] ?? 'C:/Program Files/Bambu Studio/resources');
 const bbl = join(res, 'profiles', 'BBL');
-type Raw = Record<string, unknown>;
 
 /** Stock and optional nozzle materials, recorded by hand (Bambu Studio's profiles do not list them). */
 const NOZZLE_MATERIALS: Record<string, { materials: string[]; source: string }> = {
@@ -37,45 +40,6 @@ const NOZZLE_MATERIALS: Record<string, { materials: string[]; source: string }> 
   },
 };
 
-function readJson(path: string): Raw {
-  return JSON.parse(readFileSync(path, 'utf8')) as Raw;
-}
-
-/** Resolve a profile by name: own keys, then included templates, then the inherited parent. */
-function resolver(dir: string) {
-  const files = new Map<string, string>();
-  for (const f of readdirSync(dir)) if (f.endsWith('.json')) files.set(f.slice(0, -5), join(dir, f));
-  const byName = new Map<string, Raw>();
-  for (const [stem, path] of files) {
-    const d = readJson(path);
-    byName.set(typeof d.name === 'string' ? d.name : stem, d);
-  }
-  const cache = new Map<string, Raw>();
-  const resolveName = (name: string): Raw => {
-    const hit = cache.get(name);
-    if (hit) return hit;
-    const own = byName.get(name);
-    if (!own) throw new Error(`Profile not found: ${name}`);
-    const out: Raw = { ...own };
-    const layers: string[] = [...((own.include as string[] | undefined) ?? [])];
-    if (typeof own.inherits === 'string' && own.inherits) layers.push(own.inherits);
-    for (const l of layers) for (const [k, v] of Object.entries(resolveName(l))) if (!(k in out)) out[k] = v;
-    cache.set(name, out);
-    return out;
-  };
-  return { names: [...byName.keys()], raw: byName, resolve: resolveName };
-}
-
-const str = (v: unknown, i = 0): string | null => {
-  const x = Array.isArray(v) ? v[i] : v;
-  return typeof x === 'string' && x !== 'nil' && x !== '' ? x : null;
-};
-const num = (v: unknown, i = 0): number | null => {
-  const s = str(v, i);
-  if (s === null) return null;
-  const n = Number.parseFloat(s);
-  return Number.isFinite(n) ? n : null;
-};
 const nums = (v: unknown): number[] => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(';') : []).map((x) => Number.parseFloat(String(x))).filter(Number.isFinite);
 const points = (v: unknown): [number, number][] =>
   (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [])
@@ -163,41 +127,79 @@ for (const { name } of vendor.machine_model_list as { name: string }[]) {
   });
 }
 
-// ---------- Filaments (Bambu Lab PLA and PETG families)
+// ---------- Filaments: every Bambu Lab material (support materials are marked)
 const filaments = resolver(join(bbl, 'filament'));
 const colourData = readJson(join(bbl, 'filament', 'filaments_color_codes.json')) as {
   data: { fila_id: string; fila_color_code: string; fila_color_type: string; fila_color_name: { en: string }; fila_color: string[] }[];
 };
 const KIND: Record<string, FilamentColour['kind']> = { 单色: 'single', 渐变色: 'gradient', 多拼色: 'multicolour' };
 const FINISHES = ['Matte', 'Silk', 'Translucent', 'Glow', 'Galaxy', 'Sparkle', 'Marble', 'Metal', 'Wood', 'Aero'];
+const machineNames = new Set(printers.flatMap((p) => p.presets.map((q) => q.name)));
+/** Temperature of each plate type; null where Bambu Studio sets 0, which means "do not use this plate". */
+const plates = (d: Raw) => ({
+  coolPlate: num(d.cool_plate_temp) || null,
+  engineeringPlate: num(d.eng_plate_temp) || null,
+  smoothPei: num(d.hot_plate_temp) || null,
+  texturedPei: num(d.textured_plate_temp) || null,
+});
+function filamentPreset(n: string): FilamentPreset | null {
+  const d = filaments.resolve(n);
+  const printerPresets = ((d.compatible_printers as string[] | undefined) ?? []).filter((m) => machineNames.has(m));
+  if (printerPresets.length === 0) return null;
+  return {
+    name: n,
+    settingId: String(d.setting_id ?? ''),
+    printerPresets,
+    nozzleTempC: num(d.nozzle_temperature)!,
+    maxVolumetricSpeedMm3S: num(d.filament_max_volumetric_speed)!,
+    bedTempC: plates(d),
+  };
+}
+/** Preset family: the name without its printer, e.g. "Generic PLA @BBL A1" is "Generic PLA". */
+const familyOf = (n: string) => n.replace(/ @.*$/, '');
 const products = new Map<string, FilamentProduct>();
-for (const n of filaments.names) {
-  const own = filaments.raw.get(n)!;
-  if (own.instantiation !== 'true' || !n.startsWith('Bambu ')) continue;
+/** Families that are not Bambu Lab's own: Bambu Studio's generics and the vendor presets it ships. */
+const bases = new Map<string, FilamentBase>();
+for (const n of [...filaments.names].sort((a, b) => a.localeCompare(b))) {
+  if (filaments.raw.get(n)!.instantiation !== 'true') continue;
+  const preset = filamentPreset(n);
+  if (!preset) continue;
   const d = filaments.resolve(n);
   const type = str(d.filament_type) ?? '';
-  if (!/^(PLA|PETG)/.test(type) || str(d.filament_is_support) === '1') continue;
+  const family = familyOf(n);
+  const range = { min: num(d.nozzle_temperature_range_low)!, max: num(d.nozzle_temperature_range_high)! };
+  if (!n.startsWith('Bambu ')) {
+    let b = bases.get(family);
+    if (!b) {
+      b = {
+        family,
+        vendor: str(d.filament_vendor) ?? '',
+        type,
+        diameterMm: num(d.filament_diameter) ?? 1.75,
+        densityGcm3: num(d.filament_density)!,
+        nozzleTempC: range,
+        softeningTempC: num(d.temperature_vitrification),
+        minNozzleHrc: num(d.required_nozzle_HRC) ?? 0,
+        presets: [],
+      };
+      bases.set(family, b);
+    }
+    b.presets.push(preset);
+    continue;
+  }
   const id = String(d.filament_id);
-  const productName = n.replace(/ @.*$/, '');
-  const printerPresets = ((d.compatible_printers as string[] | undefined) ?? []).filter(Boolean);
-  if (printerPresets.length === 0) continue;
   let p = products.get(id);
   if (!p) {
-    const finish = FINISHES.find((f) => productName.includes(f)) ?? (productName.includes('-CF') ? 'Carbon fibre (matte)' : 'Standard');
+    const finish = FINISHES.find((f) => family.includes(f)) ?? (family.includes('-CF') ? 'Carbon fibre (matte)' : family.includes('-GF') ? 'Glass fibre (matte)' : 'Standard');
     p = {
       id,
-      name: productName,
+      name: family,
       vendor: str(d.filament_vendor) ?? 'Bambu Lab',
       type,
       densityGcm3: num(d.filament_density)!,
       diameterMm: num(d.filament_diameter) ?? 1.75,
-      nozzleTempC: { min: num(d.nozzle_temperature_range_low)!, max: num(d.nozzle_temperature_range_high)! },
-      bedTempC: {
-        coolPlate: num(d.cool_plate_temp) || null,
-        engineeringPlate: num(d.eng_plate_temp) || null,
-        smoothPei: num(d.hot_plate_temp) || null,
-        texturedPei: num(d.textured_plate_temp) || null,
-      },
+      nozzleTempC: range,
+      bedTempC: plates(d),
       softeningTempC: num(d.temperature_vitrification),
       cooling: { fanMinPct: num(d.fan_min_speed)!, fanMaxPct: num(d.fan_max_speed)!, noFanFirstLayers: num(d.close_fan_the_first_x_layers) ?? 0, overhangFanPct: num(d.overhang_fan_speed) },
       drying: {
@@ -206,18 +208,12 @@ for (const n of filaments.names) {
       },
       minNozzleHrc: num(d.required_nozzle_HRC) ?? 0,
       finish,
+      ...(str(d.filament_is_support) === '1' ? { support: true } : {}),
       colours: [],
       presets: [],
     };
     products.set(id, p);
   }
-  const preset: FilamentPreset = {
-    name: n,
-    settingId: String(d.setting_id ?? ''),
-    printerPresets,
-    nozzleTempC: num(d.nozzle_temperature)!,
-    maxVolumetricSpeedMm3S: num(d.filament_max_volumetric_speed)!,
-  };
   p.presets.push(preset);
 }
 for (const p of products.values()) {
@@ -229,7 +225,7 @@ for (const p of products.values()) {
 
 // AMS: Bambu Studio's blacklist names the filament types the AMS cannot feed.
 const amsBlocked = blacklist.blacklist.filter((b) => b.action === 'prohibition' && b.slot === 'ams' && typeof b.type === 'string').map((b) => ({ type: String(b.type), vendor: b.vendor ? String(b.vendor) : null }));
-for (const p of products.values()) p.amsCompatible = !amsBlocked.some((b) => b.type === p.type && (!b.vendor || b.vendor === p.vendor));
+for (const p of [...products.values(), ...bases.values()]) p.amsCompatible = !amsBlocked.some((b) => b.type === p.type && (!b.vendor || b.vendor === p.vendor));
 
 // ---------- Process presets (print settings): the values the optimiser starts from.
 const PROCESS_KEYS = [
@@ -244,7 +240,6 @@ const PROCESS_KEYS = [
   'detect_thin_wall', 'only_one_wall_top', 'ironing_type',
 ] as const;
 const processes = resolver(join(bbl, 'process'));
-const machineNames = new Set(printers.flatMap((p) => p.presets.map((q) => q.name)));
 const processList: ProcessPreset[] = processes.names
   .filter((n) => processes.raw.get(n)!.instantiation === 'true')
   .map((n) => {
@@ -273,18 +268,15 @@ const catalog: BambuCatalog = {
   nozzleHrc: Object.fromEntries(Object.entries((readJson(join(res, 'info', 'nozzle_info.json')) as { nozzle_hrc: Record<string, number> }).nozzle_hrc).filter(([k]) => k !== 'undefine')),
   printers: printers.sort((a, b) => a.name.localeCompare(b.name)),
   filaments: [...products.values()].sort((a, b) => a.name.localeCompare(b.name)),
+  bases: [...bases.values()].sort((a, b) => a.family.localeCompare(b.family)),
   processes: processList,
 };
 // ---------- raw presets for the Bambu project export (Phase 7)
 // Bambu Studio needs the complete configuration in a project file, so the export resolves the
 // chosen printer, process and filament presets in the browser. The files are kept as Bambu ships
 // them (each inherits from its parent), which is far smaller than resolved copies.
-const genericFilaments = filaments.names.filter((n) => {
-  const own = filaments.raw.get(n)!;
-  if (own.instantiation !== 'true' || !/^Generic (PLA|PETG)( HF)? @/.test(n)) return false;
-  return ((filaments.resolve(n).compatible_printers as string[] | undefined) ?? []).some((m) => machineNames.has(m));
-});
-function closure(r: ReturnType<typeof resolver>, names: Iterable<string>): Record<string, Raw> {
+const genericFilaments = [...bases.values()].filter((b) => b.family.startsWith('Generic ')).flatMap((b) => b.presets.map((p) => p.name));
+function closure(r: Profiles, names: Iterable<string>): Record<string, Raw> {
   const out: Record<string, Raw> = {};
   const add = (n: string) => {
     if (out[n]) return;
@@ -302,12 +294,12 @@ const presetData = {
   profilesVersion: String(vendor.version),
   machine: closure(machines, machineNames),
   process: closure(processes, processList.map((p) => p.name)),
-  filament: closure(filaments, [...[...products.values()].flatMap((p) => p.presets.map((q) => q.name)), ...genericFilaments]),
+  filament: closure(filaments, [...products.values(), ...bases.values()].flatMap((p) => p.presets.map((q) => q.name))),
   genericFilaments,
 };
 writeFileSync(resolve('packages/catalog/data/bambu-presets.json'), JSON.stringify(presetData) + '\n');
-console.log(`presets: ${Object.keys(presetData.machine).length} machine, ${Object.keys(presetData.process).length} process, ${Object.keys(presetData.filament).length} filament files (${genericFilaments.length} generic)`);
+console.log(`presets: ${Object.keys(presetData.machine).length} machine, ${Object.keys(presetData.process).length} process, ${Object.keys(presetData.filament).length} filament files (${genericFilaments.length} generic, ${[...bases.keys()].filter((f) => !f.startsWith('Generic ')).length} vendor families)`);
 
 const out = resolve('packages/catalog/data/bambu.json');
 writeFileSync(out, JSON.stringify(catalog, null, 1) + '\n');
-console.log(`${catalog.processes.length} process presets, ${catalog.printers.length} printers, ${catalog.filaments.length} filaments, ${catalog.filaments.reduce((n, f) => n + f.colours.length, 0)} colours → ${out}`);
+console.log(`${catalog.filaments.filter((f) => f.support).length} support materials; ${catalog.processes.length} process presets, ${catalog.printers.length} printers, ${catalog.filaments.length} filaments, ${catalog.filaments.reduce((n, f) => n + f.colours.length, 0)} colours → ${out}`);

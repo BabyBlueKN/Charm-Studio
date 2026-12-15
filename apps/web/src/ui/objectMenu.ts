@@ -7,10 +7,12 @@ import { commands, type NodeId } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
 import { setSelection } from '../state/actions';
 import * as A from '../state/actions';
-import { showStamp } from '../state/artwork';
-import { setPrefs, stampOf, useWorkspace } from '../state/workspace';
+import { pickUpSelection } from '../state/carry';
+import { stampOf } from '../state/workspace';
+import { useUiMode } from '../state/uiMode';
 import { keyLabel } from '../state/keyBindings';
 import { showMenu } from './ContextMenu';
+import { editPicture } from './stampActions';
 
 export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?: () => void } = {}): void {
   const p = docStore.project;
@@ -32,21 +34,20 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
     if (sel.length !== ids.length || !ids.every((k) => sel.includes(k))) setSelection(ids);
     act();
   };
+  const simple = useUiMode.getState().mode === 'simple';
   showMenu(x, y, n.name, [
-    stamp && { label: 'Edit artwork', testId: 'menu-edit-artwork', run: on(() => {
-      if (useWorkspace.getState().view === '3d') setPrefs({ view: 'split' });
-      showStamp(stamp.id);
-    }) },
+    stamp && { label: simple ? 'Edit the picture' : 'Edit artwork', testId: 'menu-edit-artwork', run: on(() => editPicture(stamp.id)) },
     stamp && 'separator',
     opts.rename && ids.length === 1 && { label: 'Rename', keys: keyLabel('rename'), testId: 'menu-rename', run: opts.rename },
-    { label: 'Duplicate', keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
-    ids.length > 1 && { label: 'Group', keys: keyLabel('group'), disabled: locked, testId: 'menu-group', run: on(() => void A.groupSelection()) },
-    nodes.some((x) => x.kind === 'group') && { label: 'Ungroup', keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
+    { label: simple ? 'Copy' : 'Duplicate', keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
+    ids.length === 1 && { label: 'Pick up and place', keys: keyLabel('pickUp'), disabled: locked, testId: 'menu-pick-up', run: on(() => void pickUpSelection()) },
+    ids.length > 1 && !simple && { label: 'Group', keys: keyLabel('group'), disabled: locked, testId: 'menu-group', run: on(() => void A.groupSelection()) },
+    nodes.some((x) => x.kind === 'group') && { label: simple ? 'Take apart' : 'Ungroup', keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
     'separator',
-    { label: 'Fit to view', keys: keyLabel('fit'), testId: 'menu-fit', run: on(() => A.fitSelection()) },
+    !simple && { label: 'Fit to view', keys: keyLabel('fit'), testId: 'menu-fit', run: on(() => A.fitSelection()) },
     { label: hidden ? 'Show' : 'Hide', keys: keyLabel('hide'), testId: 'menu-hide', run: on(() => commands.setVisible(docStore, ids, hidden)) },
     { label: locked ? 'Unlock' : 'Lock', testId: 'menu-lock', run: on(() => commands.setLocked(docStore, ids, !locked)) },
     'separator',
-    { label: ids.length > 1 ? `Delete ${ids.length} objects` : 'Delete', keys: keyLabel('delete'), danger: true, disabled: locked, testId: 'menu-delete', run: on(() => A.deleteSelection()) },
+    { label: ids.length > 1 ? `Delete ${ids.length} ${simple ? 'parts' : 'objects'}` : 'Delete', keys: keyLabel('delete'), danger: true, disabled: locked, testId: 'menu-delete', run: on(() => A.deleteSelection()) },
   ]);
 }

@@ -1,25 +1,18 @@
 /**
  * Printer & filaments (spec §14): choose and save printer setups (with Bambu Studio's own limits
  * and compatibility checks), manage the project's filaments (Bambu catalog colours or custom
- * third-party profiles) and its build plates.
+ * third-party profiles) and its build plates. Simple mode asks only for the printer (SimplePrinting).
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Printer, Trash2, X } from 'lucide-react';
 import {
-  checkFilament,
   checkSetup,
-  compatibleFilaments,
-  filamentById,
   makeSetup,
   materialName,
-  PLATE_TYPES,
   plateTypesFor,
-  presetFor,
   printerById,
-  slotFor,
   type BambuCatalog,
   type CatalogIssue,
-  type FilamentProduct,
   type PrinterModel,
 } from '@charm-studio/catalog';
 import { printingDefaults } from '@charm-studio/defaults';
@@ -41,16 +34,21 @@ import {
   showPlate,
   usePrinting,
 } from '../printing/printing';
+import { FilamentPicker } from './FilamentPicker';
 import { NumberField } from './NumberField';
 import { OptimiseTab } from './OptimiseTab';
+import { useSimple } from '../state/uiMode';
 import { dialogFocus } from './dialogFocus';
+import { setupForModel } from './printerChoice';
+import { Problem } from './Problem';
+import { SimplePrinting } from './SimplePrinting';
 
 export function Issues({ list, testId }: { list: readonly CatalogIssue[]; testId?: string }) {
   if (!list.length) return null;
   return (
     <div data-testid={testId}>
       {list.map((i, k) => (
-        <div key={k} className={`issue issue-${i.severity}`}>{i.message}</div>
+        <Problem key={k} severity={i.severity} message={i.message} />
       ))}
     </div>
   );
@@ -87,9 +85,7 @@ function PrinterTab({ cat }: { cat: BambuCatalog }) {
   const same = JSON.stringify(current) === JSON.stringify(draft);
 
   const pickModel = (id: string) => {
-    const m = printerById(cat, id)!;
-    const d = m.nozzleDiametersMm.includes(draft.nozzles[0]?.diameterMm ?? 0) ? draft.nozzles[0]!.diameterMm : m.nozzleDiametersMm.includes(0.4) ? 0.4 : m.nozzleDiametersMm[0]!;
-    setDraft(makeSetup(m, d));
+    setDraft(setupForModel(printerById(cat, id)!, draft.nozzles[0]?.diameterMm));
   };
   const setNozzle = (i: number, patch: Partial<PrinterSetup['nozzles'][number]>) => setDraft({ ...draft, nozzles: draft.nozzles.map((n, k) => (k === i ? { ...n, ...patch } : n)) });
   const materials = model?.nozzleMaterials ?? Object.keys(cat.nozzleHrc);
@@ -230,27 +226,6 @@ function PrinterTab({ cat }: { cat: BambuCatalog }) {
 
 // ---------------------------------------------------------------- Filaments tab
 
-function ProductFacts({ p, cat }: { p: FilamentProduct; cat: BambuCatalog }) {
-  const printer = useApp((s) => s.project.printing.printer);
-  const machine = printer ? checkSetup(cat, printer).preset : null;
-  const preset = machine ? presetFor(p, machine.name) : undefined;
-  const plate = PLATE_TYPES.find((t) => t.name === printer?.bedType);
-  const bed = plate ? p.bedTempC[plate.temp] : null;
-  return (
-    <dl className="facts" data-testid="filament-facts">
-      <dt>Type</dt><dd>{p.type} · {p.finish}</dd>
-      <dt>Nozzle</dt><dd>{p.nozzleTempC.min}–{p.nozzleTempC.max} °C{preset ? ` (profile ${preset.nozzleTempC} °C)` : ''}</dd>
-      <dt>Bed</dt><dd>{plate ? (bed !== null ? `${bed} °C on the ${plate.name}` : `not recommended on the ${plate.name}`) : '—'}</dd>
-      <dt>Max flow</dt><dd>{preset ? `${preset.maxVolumetricSpeedMm3S} mm³/s with ${machine!.name}` : 'no profile for this printer'}</dd>
-      <dt>Cooling</dt><dd>fan {p.cooling.fanMinPct}–{p.cooling.fanMaxPct} %, off for the first {p.cooling.noFanFirstLayers} layers</dd>
-      <dt>Density</dt><dd>{p.densityGcm3} g/cm³</dd>
-      <dt>Drying</dt><dd>{p.drying.tempC !== null ? `${p.drying.tempC} °C for ${p.drying.hours} h (AMS drying)` : '—'}</dd>
-      <dt>Nozzle hardness</dt><dd>{p.minNozzleHrc >= 40 ? `abrasive: needs ${p.minNozzleHrc}+ HRC (hardened steel)` : 'any'}</dd>
-      <dt>AMS</dt><dd>{p.amsCompatible === false ? 'not from the AMS' : 'yes'}</dd>
-    </dl>
-  );
-}
-
 const emptyCustom = (): CustomFilament => ({ densityGcm3: 1.24, nozzleTempC: { min: 190, max: 230 }, bedTempC: 60, maxVolumetricSpeedMm3S: 12 });
 
 function CustomFilamentForm({ onAdd }: { onAdd: (slot: Omit<FilamentSlot, 'id'>, save: boolean) => void }) {
@@ -299,11 +274,6 @@ function FilamentsTab({ cat }: { cat: BambuCatalog }) {
   const results = useApp((s) => s.results);
   const savedCustom = usePrinting((s) => s.savedFilaments);
   const printer = project.printing.printer;
-  const [showAll, setShowAll] = useState(false);
-  const compatible = useMemo(() => (printer ? compatibleFilaments(cat, printer) : cat.filaments), [cat, printer]);
-  const list = showAll || !printer ? cat.filaments : compatible;
-  const [productId, setProductId] = useState<string>(printingDefaults.filament.productId);
-  const product = filamentById(cat, productId) ?? list[0];
   const model = printer ? printerById(cat, printer.modelId) : undefined;
   const check = useMemo(() => checkProject(project, results, cat), [project, results, cat]);
   const counts = new Map<string, number>();
@@ -364,41 +334,7 @@ function FilamentsTab({ cat }: { cat: BambuCatalog }) {
         )}
       </div>
       <div>
-        <fieldset className="section">
-          <legend>Bambu Lab filaments</legend>
-          <label className="field">
-            <span className="field-label">Product</span>
-            <select value={product?.id ?? ''} onChange={(e) => setProductId(e.target.value)} data-testid="filament-product">
-              {list.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-            </select>
-          </label>
-          {printer && (
-            <label className="check check-row">
-              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show filaments without a profile for {printer.modelName} {printer.nozzles[0]?.diameterMm} mm ({cat.filaments.length - compatible.length})
-            </label>
-          )}
-          {product && (
-            <>
-              <ProductFacts p={product} cat={cat} />
-              <p className="hint">{product.colours.length} colours. Click one to add it to the project.</p>
-              <div className="swatches colour-grid" data-testid="filament-colours">
-                {product.colours.map((c) => (
-                  <button
-                    key={c.code}
-                    type="button"
-                    className="swatch-btn"
-                    title={`${c.name} (${c.code})`}
-                    aria-label={`${product.name} ${c.name}`}
-                    style={{ background: c.hex.length > 1 ? `linear-gradient(135deg, ${c.hex.join(', ')})` : c.hex[0] }}
-                    onClick={() => add(slotFor(product, c))}
-                  />
-                ))}
-                {product.colours.length === 0 && <button type="button" className="btn btn-small" onClick={() => add(slotFor(product, null))}>Add without a colour</button>}
-              </div>
-              {printer && <Issues list={checkFilament(cat, printer, { ...slotFor(product, null), id: 'preview' }).issues} />}
-            </>
-          )}
-        </fieldset>
+        <FilamentPicker cat={cat} onAdd={add} />
       </div>
     </div>
   );
@@ -414,7 +350,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
   return (
     <div className="page-narrow">
       <p className="hint">
-        Each plate is {check.geometry.widthMm} × {check.geometry.depthMm} mm{project.printing.printer ? ` (${project.printing.printer.modelName})` : ''}. A part belongs to the plate its centre is on.
+        Each plate is {check.geometry.widthMm} × {check.geometry.depthMm} mm{project.printing.printer ? ` (${project.printing.printer.modelName})` : ''}. A part is on the plate its middle is on.
       </p>
       {project.printing.plates.map((pl, k) => {
         const parts = [...check.plateOf].filter(([, i]) => i === k).length;
@@ -439,7 +375,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
       })}
       <div className="button-row">
         <button type="button" className="btn" onClick={addPlate} data-testid="plate-add">Add plate</button>
-        <button type="button" className="btn btn-primary" onClick={() => void arrangeAll()} data-testid="plate-arrange">Arrange all parts</button>
+        <button type="button" className="btn btn-primary" onClick={() => void arrangeAll()} data-testid="plate-arrange">Arrange for me</button>
       </div>
       <fieldset className="section">
         <legend>Placement</legend>
@@ -452,6 +388,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
 // ---------------------------------------------------------------- dialog
 
 export function PrintingDialog() {
+  const simple = useSimple();
   const tab = usePrinting((s) => s.dialog);
   const cat = usePrinting((s) => s.catalog);
   const err = usePrinting((s) => s.catalogError);
@@ -472,6 +409,7 @@ export function PrintingDialog() {
   }, [open]);
   if (!tab) return null;
   const close = () => usePrinting.setState({ dialog: null });
+  if (simple) return <SimplePrinting close={close} />;
   const tabs = [
     ['printer', 'Printer'],
     ['filaments', 'Filaments'],
@@ -490,8 +428,8 @@ export function PrintingDialog() {
           </div>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
-        {err && <div className="issue issue-error">The printer catalog could not be loaded: {err}</div>}
-        {!cat && !err && tab !== 'plates' && <p className="hint">Loading the printer catalog…</p>}
+        {err && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${err}`} />}
+        {!cat && !err && tab !== 'plates' && <p className="hint">Loading the printers…</p>}
         {cat && tab === 'printer' && <PrinterTab cat={cat} />}
         {cat && tab === 'filaments' && <FilamentsTab cat={cat} />}
         {tab === 'plates' && <PlatesTab cat={cat} />}

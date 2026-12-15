@@ -9,7 +9,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./bambu": "./src/bambu.ts",
-    "./presets": "./src/presetData.ts"
+    "./presets": "./src/presetData.ts",
+    "./vendors": "./src/vendorData.ts",
+    "./vendor-presets": "./src/vendorPresetData.ts"
   },
   "dependencies": {
     "@charm-studio/document": "*"

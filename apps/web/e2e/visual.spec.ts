@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-const bear = fileURLToPath(new URL('../../../fixtures/artwork/teddy-bear.png', import.meta.url));
+const goat = fileURLToPath(new URL('../../../fixtures/artwork/goat.png', import.meta.url));
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -42,11 +42,11 @@ test('dark theme: pages are legible, fit 1024 px and pass WCAG contrast', async 
   bad.push(...(await scan(page, 'text')));
   // Dropdowns and number fields share one height; the text box shows more than one line.
   const h = async (id: string) => (await page.getByTestId(id).boundingBox())!.height;
-  expect(await h('text-create')).toBe(26);
+  expect(await h('text-create')).toBe(32);
   expect(await h('text-content')).toBeGreaterThan(55);
 
   await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(bear);
+  await page.getByTestId('import-file').setInputFiles(goat);
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   await expectFits(page);
   bad.push(...(await scan(page, 'picture')));
@@ -85,7 +85,7 @@ test('the status bar holds its fields, and the shortcuts list stays below its se
   await page.goto('/');
   // The project name gives way before anything reaches the New button.
   await page.getByTestId('add-panel-open').click();
-  await page.getByTestId('add-box').click();
+  await page.getByTestId('add-box').press('Enter');
   // Also with a wider font: the fallback differs per system, and Linux runs wider than Windows.
   for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
     if (font) await page.addStyleTag({ content: `.toolbar, .toolbar * { font-family: ${font} !important; }` });

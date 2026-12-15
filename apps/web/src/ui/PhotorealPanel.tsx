@@ -4,7 +4,7 @@ import { DEFAULT_PHOTOREAL, PHOTOREAL_BACKGROUNDS, type PhotorealBackground } fr
 import { useApp, viewportRef } from '../state/app';
 import { saveViewImage } from '../state/actions';
 
-const SAMPLE_CHOICES = [64, 256, 1024];
+const QUALITY = [[64, 'Quick'], [256, 'Good'], [1024, 'Best (slow)']] as const;
 
 /** Photorealistic mode: progress, background, quality and image export. */
 export function PhotorealPanel() {
@@ -19,10 +19,10 @@ export function PhotorealPanel() {
   return (
     <div className="photoreal-panel" data-testid="photoreal-panel" onPointerDown={(e) => e.stopPropagation()}>
       <div className="pr-progress" data-testid="photoreal-progress" aria-live="polite">
-        <span>{done ? 'Render complete' : 'Rendering…'}</span>
-        <span>{samples} / {total || settings.samples} samples</span>
+        <span>{done ? 'Picture ready' : 'Making the picture…'}</span>
+        <span>{samples} / {total || settings.samples}</span>
       </div>
-      <progress max={total || settings.samples} value={samples} aria-label="Render progress" />
+      <progress max={total || settings.samples} value={samples} aria-label="Picture progress" />
       <label>
         Background
         <select value={settings.background} onChange={(e) => update({ background: e.target.value as PhotorealBackground })} data-testid="photoreal-bg">
@@ -32,13 +32,13 @@ export function PhotorealPanel() {
         </select>
       </label>
       <label>
-        Samples
+        Quality
         <select value={settings.samples} onChange={(e) => update({ samples: Number(e.target.value) })} data-testid="photoreal-samples">
-          {SAMPLE_CHOICES.map((n) => <option key={n} value={n}>{n}</option>)}
+          {QUALITY.map(([n, label]) => <option key={n} value={n}>{label}</option>)}
         </select>
       </label>
-      <button type="button" className="btn" onClick={saveViewImage} data-testid="photoreal-save" title="Save the image as PNG">
-        <ImageDown size={16} /> Save image
+      <button type="button" className="btn" onClick={saveViewImage} data-testid="photoreal-save" title="Save this picture to your computer (PNG)">
+        <ImageDown size={16} /> Save picture
       </button>
     </div>
   );

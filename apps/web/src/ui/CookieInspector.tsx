@@ -5,7 +5,11 @@ import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } fr
 import { cutterProfile } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel';
-import { docStore, useApp } from '../state/app';
+import { docStore, toast, useApp } from '../state/app';
+import { editDesign, setPieceHeight } from '../state/design';
+import { partNotices, type NoticeFix } from './partNotices';
+import { neededThickness, pictureDepth } from './simpleParts';
+import { changeSetParts } from './setPartsChange';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
@@ -20,13 +24,47 @@ const tryCommit = (fn: () => void): string | void => {
   }
 };
 
-export function Issues({ result }: { result: NodeResult | undefined }) {
-  if (!result?.issues?.length) return null;
+/** What each fix button does: one undo step, on the stamp the note is about. */
+function applyFix(fix: NoticeFix, stamp: StampNode | null): void {
+  if (fix === 'undo') return void docStore.undo();
+  if (!stamp) return;
+  const s = stamp.settings;
+  const error = fix === 'no-handle' ? changeSetParts(stamp, { handle: false })
+    : fix === 'thicker' ? tryCommit(() => commands.setStampSettings(docStore, stamp.id, { backingMm: neededThickness(stamp) }))
+      : fix === 'fit-stamp' ? tryCommit(() => commands.setStampSettings(docStore, stamp.id, { backing: { ...s.backing, sizing: 'auto' } }))
+        : (() => {
+            const ids = stamp.artwork.design?.entities.filter((e) => !e.locked).map((e) => e.id) ?? [];
+            const r = editDesign(stamp, 'Same depth for every piece', (d) => setPieceHeight(d, ids, pictureDepth(stamp).max));
+            return r.ok ? undefined : r.message;
+          })();
+  if (error) toast(error, 'warning');
+}
+
+function fixLabel(fix: NoticeFix, stamp: StampNode | null): string | null {
+  if (fix === 'undo') return 'Undo';
+  if (!stamp || stamp.locked) return null;
+  if (fix === 'no-handle') return 'Take the handle off';
+  if (fix === 'fit-stamp') return stamp.settings.backing.sizing === 'manual' ? 'Make the stamp fit' : null;
+  if (fix === 'thicker') return neededThickness(stamp) > stamp.settings.backingMm ? `Make the stamp ${fmt(neededThickness(stamp))} mm thick` : null;
+  return 'Give them the same depth';
+}
+
+/** Notes about a part in plain words; the engine's own sentence and numbers are under "Details". */
+export function Issues({ result, stamp = null, only }: { result: NodeResult | undefined; stamp?: StampNode | null; only?: 'problems' | 'notes' }) {
+  const list = partNotices(result).filter((n) => !only || (n.severity === 'info') === (only === 'notes'));
+  if (!list.length) return null;
   return (
-    <div data-testid="part-issues">
-      {result.issues.map((i, k) => (
-        <p key={k} className={`issue issue-${i.severity}`}>{i.message}</p>
-      ))}
+    <div className="notices" data-testid={only === 'notes' ? 'part-notes' : 'part-issues'}>
+      {list.map((n, k) => {
+        const label = n.fix && fixLabel(n.fix, stamp);
+        return (
+          <div key={`${k}:${n.text}`} className={`notice issue issue-${n.severity}`}>
+            <p>{n.text}</p>
+            {label && <button type="button" className="btn btn-small" data-testid={`notice-fix-${n.fix}`} onClick={() => applyFix(n.fix!, stamp)}>{label}</button>}
+            {n.detail && <details><summary>Details</summary><p>{n.detail}</p></details>}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -77,8 +115,8 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
   const s = n.settings;
   const set = (patch: Partial<StampSettings>) => tryCommit(() => commands.setStampSettings(docStore, n.id, patch));
   const setRecess = (patch: Partial<StampSettings['recess']>) => set({ recess: { ...s.recess, ...patch } });
-  const field = (label: string, key: 'backingMm' | 'detailMm' | 'draftDeg' | 'filletMm' | 'backingClearanceMm' | 'minFaceWallMm' | 'minRemainingMm', unit = 'mm', step = 0.1) => (
-    <NumberField label={label} value={s[key]} unit={unit} min={0} step={step} disabled={locked} testId={`stamp-${key}`} onCommit={(v) => set({ [key]: v })} />
+  const field = (label: string, key: 'backingMm' | 'detailMm' | 'draftDeg' | 'filletMm' | 'backingClearanceMm' | 'minFaceWallMm' | 'minRemainingMm', unit = 'mm', step = 0.1, slider?: [number, number]) => (
+    <NumberField label={label} value={s[key]} unit={unit} min={0} step={step} slider={slider} disabled={locked} testId={`stamp-${key}`} onCommit={(v) => set({ [key]: v })} />
   );
   const info = result?.info;
   const emboss = s.mode === 'emboss';
@@ -86,13 +124,13 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
   // backing shape, handle recess) fold away below, each with its current value in the title.
   return (
     <>
-      <Section title="Stamp" id="stamp-main">
+      <Section kind="size" title="Stamp" id="stamp-main">
         <div className="segmented" role="radiogroup" aria-label="Stamp type">
           <button type="button" role="radio" aria-checked={!emboss} className={!emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-deboss" title="Debossing stamp: the artwork stands up and presses into the dough" onClick={() => void set({ mode: 'deboss' })}>Raised</button>
           <button type="button" role="radio" aria-checked={emboss} className={emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-emboss" title="Embossing stamp: the artwork is cut into the face and stands up on the cookie" onClick={() => void set({ mode: 'emboss' })}>Engraved</button>
         </div>
-        {n.artwork.design ? <p className="hint">Each artwork piece has its own {emboss ? 'depth' : 'height'}: see Artwork pieces.</p> : field(emboss ? 'Engraving depth' : 'Raised height', 'detailMm')}
-        {field('Backing', 'backingMm')}
+        {n.artwork.design ? <p className="hint">Each artwork piece has its own {emboss ? 'depth' : 'height'}: see Artwork pieces.</p> : field(emboss ? 'Engraving depth' : 'Raised height', 'detailMm', 'mm', 0.1, [0.5, 6])}
+        {field('Backing', 'backingMm', 'mm', 0.1, [2, 12])}
         {emboss && info?.delicateDepthMm !== undefined && (
           <button className="btn" disabled={locked} onClick={() => void set({ detailMm: info.delicateDepthMm })}>
             Use {fmt(info.delicateDepthMm)} mm depth for delicate strokes
@@ -103,7 +141,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
         </label>
       </Section>
       <DesignPieces n={n} locked={locked} />
-      <Section title="Shape details" id="stamp-advanced" defaultOpen={false} hint={`${s.standard} · draft ${fmt(s.draftDeg)}°`}>
+      <Section kind="shape" title="Shape details" id="stamp-advanced" defaultOpen={false} hint={`${s.standard} · draft ${fmt(s.draftDeg)}°`}>
         <StandardSelector key={n.id} n={n} locked={locked} />
         {field('Draft per side', 'draftDeg', 'deg', 0.5)}
         <label className="check">
@@ -119,7 +157,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
         </p>
       </Section>
       <BackingSection n={n} result={result} locked={locked} />
-      <Section title="Handle recess" id="stamp-recess" defaultOpen={false} hint={s.recess.enabled ? (isTwistLock(s.standard) ? twistLockSpec(s.standard).name : 'on') : 'off'}>
+      <Section kind="parts" title="Handle recess" id="stamp-recess" defaultOpen={false} hint={s.recess.enabled ? (isTwistLock(s.standard) ? twistLockSpec(s.standard).name : 'on') : 'off'}>
         <label className="check">
           <input type="checkbox" checked={s.recess.enabled} disabled={locked} onChange={(e) => void setRecess({ enabled: e.target.checked })} data-testid="recess-enabled" /> Recess for the detachable handle
         </label>
@@ -192,19 +230,19 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
 export function CutterSection({ n, result, locked }: { n: CutterNode; result: NodeResult | undefined; locked: boolean }) {
   const s = n.settings;
   const set = (key: Exclude<keyof CutterSettings, 'standard'>) => (v: number) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { [key]: v }));
-  const f = (label: string, key: Exclude<keyof CutterSettings, 'standard'>, step = 0.5) => (
-    <NumberField label={label} value={s[key]} min={0} step={step} disabled={locked} testId={`cutter-${key}`} onCommit={set(key)} />
+  const f = (label: string, key: Exclude<keyof CutterSettings, 'standard'>, step = 0.5, slider?: [number, number]) => (
+    <NumberField label={label} value={s[key]} min={0} step={step} slider={slider} disabled={locked} testId={`cutter-${key}`} onCommit={set(key)} />
   );
   return (
     <>
-    <Section title="Cutter" id="cutter-main">
-      {f('Height', 'heightMm', 1)}
+    <Section kind="size" title="Cutter" id="cutter-main">
+      {f('Height', 'heightMm', 1, [5, 40])}
       {f('Clearance per side', 'clearanceMm', 0.1)}
       {result?.info?.clearanceMm !== undefined && (
         <p className="readout" data-testid="cutter-clearance-measured">Measured clearance to the stamp: {fmt(result.info.clearanceMm, 3)} mm</p>
       )}
     </Section>
-    <Section title="Wall and lip" id="cutter-advanced" defaultOpen={false} hint={`${s.standard} · edge ${fmt(s.cuttingEdgeMm)} mm`}>
+    <Section kind="shape" title="Wall and lip" id="cutter-advanced" defaultOpen={false} hint={`${s.standard} · edge ${fmt(s.cuttingEdgeMm)} mm`}>
       <StandardSelector key={n.id} n={n} locked={locked} />
       <p className="hint">The inner wall is vertical; the outside tapers to the cutting edge.</p>
       <CutterSectionView s={s} />
@@ -269,7 +307,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
   if (isTwistLock(s.standard)) {
     const t = twistLockSpec(s.standard);
     return (
-    <Section title={`${t.revision} ${t.name}`}>
+    <Section kind="parts" title={`${t.revision} ${t.name}`}>
       <p>Fixed Ø{t.diameter.toFixed(2)} mm base · {t.height} mm grip · Ø{t.hole} mm hole</p>
       <p className="hint">Upright PETG. Insert diagonally and turn 45° to engage{t.name === 'WedgeLock' ? ': it tightens until it stops' : ''}. Reverse to release. Geometry only. Hold printing for coupon fit testing.</p>
     </Section>
@@ -288,7 +326,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
   );
   return (
     <>
-      <Section title="Style">
+      <Section kind="parts" title="Style">
         <StandardSelector key={n.id} n={n} locked={locked} />
         <div className="segmented" role="radiogroup" aria-label="Handle style">
           {(['fin', 'knob'] as const).map((st) => (
@@ -299,7 +337,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
         </div>
         <p className="hint">{s.style === 'fin' ? 'A flat grip as deep as the base. Print on its side and inspect bridges before use.' : 'A round stem that widens to the grip at 45°, so it prints standing on its base without supports.'}</p>
       </Section>
-      <Section title="Mounting base">
+      <Section kind="size" title="Mounting base">
         {f('Width', 'baseWidthMm', 0.1)}
         {f('Length', 'baseLengthMm', 0.1)}
         {f('Thickness', 'baseThicknessMm', 0.1)}
@@ -320,7 +358,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
         )}
       </Section>
       {s.style === 'fin' ? (
-        <Section title="Fin">
+        <Section kind="shape" title="Fin">
           {fin('Thickness at the root', 'rootThicknessMm')}
           {fin('Thickness at the top', 'topThicknessMm')}
           {fin('Height', 'heightMm', 0.5)}
@@ -328,7 +366,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
           {fin('Top rounding', 'topRoundMm')}
         </Section>
       ) : (
-        <Section title="Knob">
+        <Section kind="shape" title="Knob">
           {f('Stem Ø', 'stemDiameterMm')}
           {f('Stem height', 'stemHeightMm')}
           {f('Grip Ø', 'gripDiameterMm')}
@@ -352,7 +390,7 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
   const up = (v: number) => Math.ceil(v * 10) / 10;
   const shapes = (Object.keys(BACKING_SHAPE_NAMES) as BackingSettings['shape'][]).filter((k) => k !== 'custom' || profiles.length > 0 || b.shape === 'custom');
   return (
-    <Section title="Backing shape" id="stamp-backing" defaultOpen={false} hint={BACKING_SHAPE_NAMES[b.shape]}>
+    <Section kind="shape" title="Backing shape" id="stamp-backing" defaultOpen={false} hint={BACKING_SHAPE_NAMES[b.shape]}>
       <label className="field">
         <span className="field-label">Shape</span>
         <select
@@ -452,13 +490,13 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
 export function TextSection({ n, locked }: { n: TextNode; locked: boolean }) {
   const t = n.text;
   return (
-    <Section title="Text">
+    <Section kind="picture" title="Text">
       <p className="readout text-quote" data-testid="text-node-content">“{t.content.length > 60 ? t.content.slice(0, 60) + '…' : t.content}”</p>
       <p className="readout">
         {t.fontName} · capitals {fmt(t.capHeightMm)} mm{t.curve.mode !== 'none' ? ` · ${t.curve.mode}` : ''}
       </p>
       <button type="button" className="btn" disabled={locked} data-testid="text-edit" onClick={() => openPage('text', n.id)}>Edit text…</button>
-      <NumberField label="Extrude" value={n.heightMm} unit="mm" min={0.1} max={1000} step={0.5} disabled={locked} testId="text-height" onCommit={(v) => tryCommit(() => commands.setTextHeight(docStore, n.id, v))} />
+      <NumberField label="Extrude" value={n.heightMm} unit="mm" min={0.1} max={1000} step={0.5} slider={[0.5, 50]} disabled={locked} testId="text-height" onCommit={(v) => tryCommit(() => commands.setTextHeight(docStore, n.id, v))} />
       {n.notes.map((x, k) => (
         <p key={k} className={`issue issue-${x.severity}`}>{x.message}</p>
       ))}

@@ -166,3 +166,21 @@ test('3D text on an arc in DejaVu Sans; an imported font is listed, used, and ke
   const [t2] = await parts(page);
   expect(t2!.bounds!.max[2] - t2!.bounds!.min[2]).toBeCloseTo(2, 6);
 });
+
+test('a name cookie without the twist lock gets the plain handle', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('add-text').click();
+  await page.getByTestId('text-content').fill('Emma');
+  await settled(page);
+  await page.getByTestId('text-with-lock').uncheck();
+  await settled(page);
+  await mark(page);
+  await page.getByTestId('text-apply').click();
+  for (const p of await parts(page)) expect(p.error).toBeUndefined();
+  const standard = await page.evaluate(() => {
+    const w = window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; settings?: { standard?: string } }> } } } };
+    return Object.values(w.__charmStudio.docStore.project.nodes).find((n) => n.kind === 'handle')?.settings?.standard;
+  });
+  expect(standard).toBeDefined();
+  expect(standard).not.toBe('V7');
+});

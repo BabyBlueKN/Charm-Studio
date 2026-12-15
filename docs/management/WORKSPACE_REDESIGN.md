@@ -93,6 +93,23 @@ One document, one history, one selection, one coordinate mapping. Nothing is cop
 
 ## 5. Roadmap
 
+### First: cookie cutters in real use (owner, 2026-12-15)
+
+The owner's top priority is the UI and the cookie cutter generator. Everything else waits until the owner makes real cutters with the app. Order:
+
+| Step | What | Done when |
+|---|---|---|
+| C1 | Redesigned screens combined and merged: W-16 to W-16d, W-17, W-18, W-20a, W-20b, W-21 | Full checks green; the lead walks every screen as a first-time user |
+| C1b | What the [comparison with other programs](../research/FEATURE_COMPARISON.md) says matters first: a copied set is a set (W-30), the "Will it cut?" check (W-29) and more ready-made cookies (W-28) | W-30 and W-29 merged with tests; each library batch looked at before it ships |
+| C2 | One clean run for each way to start (shape, picture, photo, name) from start to saved files | Files open in Bambu Studio and slice without errors; problems found are fixed first |
+| C2b | Stamp files for the owner's production setup: X2D with 0.2 mm on MAIN (raised details) and 0.4 mm on AUX (backing) | **Export built and sliced** (2026-12-15, `fineStamps.ts`): two real stamps pass the owner's slicer check. Left: the export button in the app, the MAIN flow check, the owner's print |
+| C3 | V7 fit test: three receivers (PLA) and one handle (PETG), all on the A1 | Owner prints and reports which receiver fits; the standard's hold is lifted or the size corrected |
+| C4 | First real cookie set | Owner prints, bakes and reports: dough thickness, recipe, cutter size and baked size, whether the stamp pushes the cookie out, the smallest line still visible. Release gates updated with the result |
+
+Continues alongside (owner, 2026-12-15): W-22, the filament library.
+
+Waiting until C4: W-31 to W-39 (see the comparison) and W-23 to W-27 (filament colours, position and supports, splitting, import, phone version), the full Sketch workspace, new 3D Editor tools. Exception: fixes that could spoil a print, such as a custom TPU, ABS or ASA filament getting PLA settings.
+
 IDs are W-nn (workspace). Order within a priority is the build order.
 
 | ID | P | Item | Status |
@@ -112,6 +129,35 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-13 | P0 | **Flow**: one cookie-cutter workspace that carries text, picture or shape input through editing, validation and export without modal dialogs; replaces Cookie Studio and the picture import dialog as separate screens. Built after W-05, ahead of W-06 to W-12 [O 2026-12-14] | Slices 1 and 2 built (no separate Check page: issues lead to the part); slice 3 built (Replace picture… keeps the stamp, settings, cutter and handle) |
 | W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | **Built** (S1–S6, 2026-12-15): part card with the set switches; one Cookie Cutter Studio entry; the left panel is the object list with an Add panel and one Create menu; grouped tool rail (Combine, Arrange, Build); print controls folded into one chip; one page style on every page; right-click menu and keyboard use in the object list. Inspector for text, path and face selections still planned |
 | W-15 | P1 | **Visual system**: icon set, type scale, spacing and component styles applied to every screen, including the dialogs that remain (supersedes the restyle half of W-11) | **Built** (2026-12-15): system in [VISUAL_SYSTEM](../design/VISUAL_SYSTEM.md), component styles in `ui/visual.css`, every page, dialog and panel on tokens in both themes (`visual.spec.ts`, `visual.test.ts`). Left: hole icons in the object list keep one literal grey |
+| W-22 | P1 | **Filament library**: every Bambu Lab filament and the major vendors' filaments with colours, and the right settings in the saved Bambu Studio project | **Built** (2026-12-15): data and its extractors (`tools/catalog`), settings source per product, printer and nozzle (`packages/catalog/src/vendors.ts`), picker (`ui/FilamentPicker.tsx`, `filament-picker.spec.ts`). Open: the standard cookie set saves shapes only, so its filament choice does not reach the file; nothing was printed |
+| W-16 | P0 | **Friendly for everyone** (owner, 2026-12-15): simple mode by default, plain words, welcome screen, larger modern controls; rules in [FRIENDLY_UI](../design/FRIENDLY_UI.md) | Foundation built; screens in W-16a to W-16d |
+| W-16a | P0 | Welcome screen, top bar, steps, tool rail, status bar | Built; pictures in [w16/welcome](../design/w16/welcome/) |
+| W-16b | P0 | Start pages: shape, picture, photo, text | Built, in review ([pictures](../design/w16/start/)) |
+| W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | **Built** (2026-12-15): colour-coded section cards in both modes, colour codes, simple panel, parts list, Add panel and artwork bar, notes in plain words (`simple-properties.spec.ts`). Left: an inch switch; `SetParts` wording in all tools and on the start pages |
+| W-16d | P0 | Check, printing, export, messages | **Built** (2026-12-15), waiting for review: simple export and printer pages, plain messages with details folded, shared wording. Left: the Check step takes its words from `state/wording.ts` with W-16a |
+| W-17 | P0 | **Pick up and place** (owner, 2026-12-15): one click carries a shape, a click puts it on any surface; snapping on the face, keep a surface (H), surface behind (B), artwork off the stamp face as a separate raised shape | **Built** (2026-12-15): `state/carry.ts`, `carryPlan.ts`, `faceSnap.ts`, `ui/CarryLayer.tsx`; tests in `carry.spec.ts`. Left: touch screens not tried |
+| W-18 | P0 | True colours in 3D (owner, 2026-12-15): a surface facing up shows the chosen hex, also while selected; white light, no film filter outside photorealistic mode | Built; see change record |
+| W-19 | P0 | Feels instant: shape ghost at the cursor at once, Add panel stays open for several shapes, first shape of a session as quick as later ones (compared with Layerling, see [LAYERLING](../memory/LAYERLING.md)) | Ghost in W-17; rest planned |
+| W-20a | P0 | Tabs at the top: Cookie Cutter, Sketch, 3D Editor; coloured, labelled tool groups in the 3D Editor (owner, 2026-12-15) | Built with W-16a; the full sketch workspace comes later |
+| W-20b | P0 | One Settings window with search, plain words and a choice of tool groups (owner, 2026-12-15) | **Built** (2026-12-15), waiting for review; the gear button and the ribbon it controls come with W-16a |
+| W-21 | P0 | View cube (owner, 2026-12-15): turns with the view; click a side, edge or corner; drag; home. Adapted from Layerling, credited in THIRD_PARTY_LICENSES | Built; perspective/flat switch and corner setting open |
+| W-23 | P0 | Choose the filament you will print with as the part's colour, in all tabs (owner, 2026-12-15) | Planned; slot colours already show in 3D; design in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-24 | P1 | Automatic position and supports: no support, least support, strongest (owner, 2026-12-15) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-25 | P1 | Split a part by hand, to fit the printer or with AI, with joints to put it back together (owner, 2026-12-15; ends the hold on split from 2026-12-14) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-26 | P1 | Import STL and 3MF models, check and repair them, so a ready-made model can be split | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-27 | P1 | **Phone version** of the Cookie Cutter tab (owner, 2026-12-15): pick a shape or type a name, choose the size, look at it in 3D, save. Finger-sized controls, one column, touch to turn and zoom. Reached over a private https link to the owner's computer (for example Tailscale), not a public site. The 3D Editor stays for larger screens | Planned, after C4. First: try the app on a real phone (speed, memory, touch), allow the private address in the preview server, and decide how projects move between devices (they stay in each browser today). Photo to cookie works only on the computer until its ChatGPT connection can be reached safely |
+| W-28 | P0 | **Ready-made library**: draw, check and ship the cute designs still missing, this season first | Planned now, when the image model is available. 2 of 92 shipped. Spooky ones removed from the list |
+| W-29 | P0 | **"Will it cut?" check**: thin parts of the cookie outline marked in plain words, with a fix button. Advice only, no new standard value | Planned now. Uses `packages/contours/src/analysis.ts`; the 3 mm limit is a habit, corrected after C4 |
+| W-30 | P0 | **A copied set is a set**: a duplicated cutter and handle follow the duplicated stamp, with a test | Planned now. Bug confirmed in `commands.duplicate`; needed for W-33 |
+| W-31 | P1 | **Test piece and fit choice**: print the receivers, pick the one that fits, stored per printer and filament | Planned, after C3. Needs a standard revision |
+| W-32 | P1 | **Names**: six to ten friendly open fonts; a list of names to stamps that share one handle, spread over plates, one undo step | Planned, after C4 |
+| W-33 | P1 | **Sizes**: one design as small, medium and large, each built new and checked | Planned, after W-30 and W-32 |
+| W-34 | P1 | **Dough helper**: thickness with pictures; "size after baking" from one measured test cookie, per recipe; off by default | Planned, after C4. Cutter height stays at the standard |
+| W-35 | P1 | **Save page extras**: weight and cost, care card, true-size paper print, cookie picture. Never says "food safe" | Planned, after C4. No geometry change |
+| W-36 | P2 | **Cut-out windows**: "press in" or "cut out" for inner shapes, with bridges | Planned, after W-34. Needs a standard revision and print tests |
+| W-37 | P2 | **Dough extras**: pusher plate if the first bake shows sticking; stencil and practice cookie after W-36 | Planned |
+| W-38 | P2 | **Short lessons and "My designs"**: one-action lessons; saved designs shown as pictures | Planned |
+| W-39 | P2 | **Quick moves**: type a distance to move a part; a copy that repeats the last step | Planned |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 

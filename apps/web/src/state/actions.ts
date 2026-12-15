@@ -25,11 +25,12 @@ import {
   FEATURE_LABELS,
   type FeatureKind,
 } from '@charm-studio/document';
-import type { PropertiesResult } from '@charm-studio/kernel/browser';
-import { faceXDir, primitiveLocalBounds, restOnFace, type Transform } from '@charm-studio/document';
+import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
+import { faceXDir, restOnFace, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
+import { didNotWork, partsNotReady, plural, withDetails } from './wording';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -38,7 +39,7 @@ function run(label: string, fn: () => void): void {
   try {
     fn();
   } catch (e) {
-    toast(`${label}: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    toast(didNotWork(label, e), 'error');
   }
 }
 
@@ -49,7 +50,7 @@ function run(label: string, fn: () => void): void {
 async function withBounds(label: string, fn: () => void): Promise<void> {
   const ok = await kernel.whenIdle();
   if (!ok || !resultsAreCurrent()) {
-    toast(`${label}: the exact geometry is not up to date${kernel.lastError ? ` (${kernel.lastError})` : ''}. Fix the objects marked with errors and try again.`, 'error', 7000);
+    toast(partsNotReady(label, kernel.lastError), 'error', 7000);
     return;
   }
   run(label, fn);
@@ -73,24 +74,24 @@ function placementOnFace(point: Vec3, normal: Vec3, localBounds: Aabb, mirror: [
 /**
  * Exact face point and normal on the trimmed B-rep face. Returns null (with a message) if the
  * face cannot be resolved exactly, or if the document changed while the kernel was answering:
- * display triangles are never used to define persistent geometry.
+ * display triangles are never used to define persistent geometry. `describe` also measures the face.
  */
-async function exactHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }, label: string): Promise<{ point: Vec3; normal: Vec3 } | null> {
+export async function exactHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }, label: string, describe = false): Promise<ExactFaceHit | null> {
   const p = project();
   const root = rootOf(p, hit.id);
-  let exact: { point: Vec3; normal: Vec3 } | null;
+  let exact: ExactFaceHit | null;
   try {
-    exact = await kernel.resolveFace({ nodes: p.nodes, rootIds: p.rootIds, id: root, point: hit.point, normal: hit.normal });
+    exact = await kernel.resolveFace({ nodes: p.nodes, rootIds: p.rootIds, id: root, point: hit.point, normal: hit.normal, describe });
   } catch (e) {
-    toast(`${label}: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    toast(didNotWork(label, e), 'error');
     return null;
   }
   if (project() !== p) {
-    toast(`${label}: the design changed while the face was being measured. Click the face again.`, 'warning');
+    toast('The design changed while you clicked. Click the same place again.', 'warning');
     return null;
   }
   if (!exact) {
-    toast(`${label}: could not find the exact face at that point. Click closer to the middle of a face.`, 'warning');
+    toast('There is no flat side exactly there. Click closer to the middle of a side.', 'warning');
     return null;
   }
   return exact;
@@ -135,32 +136,6 @@ export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void
     const id = commands.addPrimitive(docStore, kind, { offset });
     setSelection([id]);
   });
-}
-
-/** Library drop on a plane (build plate, workplane or a free point): one undo step. */
-export function addPrimitiveAt(kind: PrimitiveKind, transform: Transform): void {
-  run('Add', () => {
-    const id = commands.addPrimitive(docStore, kind, { transform });
-    setSelection([id]);
-  });
-}
-
-/** Library drop onto a face: create the primitive already resting on that exact face (one undo step). */
-export async function addPrimitiveOnFace(kind: PrimitiveKind, hit: { id: NodeId; point: Vec3; normal: Vec3 }, o: { offsetMm?: number; snap?: boolean } = {}): Promise<void> {
-  const exact = await exactHit(hit, 'Add');
-  if (!exact) return;
-  const t = faceTransform(kind, exact.point, exact.normal, o);
-  run('Add', () => {
-    const id = commands.addPrimitive(docStore, kind, { transform: t });
-    setSelection([id]);
-  });
-}
-
-/** Where a new shape goes on a face: resting on it, or `offsetMm` off it; `snap` false keeps the exact point. */
-export function faceTransform(kind: PrimitiveKind, point: Vec3, normal: Vec3, o: { offsetMm?: number; snap?: boolean } = {}): Transform {
-  const n = vec3.normalize(normal), bounds = primitiveLocalBounds(kind, primitiveDefs[kind].defaults);
-  const at = o.snap === false ? point : snapOnPlane(point, n);
-  return restOnFace(vec3.add(at, vec3.scale(n, o.offsetMm ?? 0)), normal, bounds, [false, false, false]);
 }
 
 function overlaps(a: Aabb, b: Aabb): boolean {
@@ -208,7 +183,7 @@ export function duplicateSelection(): void {
 
 export async function groupSelection(): Promise<void> {
   const ids = topLevelOrSiblings(editableSelection());
-  if (ids.length < 2) return toast('Select two or more objects to group', 'warning');
+  if (ids.length < 2) return toast('Select two or more parts first, then group them.', 'warning');
   await withBounds('Group', () => setSelection([commands.group(docStore, ids, boundsOf)]));
 }
 
@@ -221,25 +196,25 @@ function topLevelOrSiblings(ids: NodeId[]): NodeId[] {
 
 export function ungroupSelection(): void {
   const ids = editableSelection().filter((id) => project().nodes[id]?.kind === 'group');
-  if (ids.length === 0) return toast('Select a group to ungroup', 'warning');
+  if (ids.length === 0) return toast('Select a group first, then ungroup it.', 'warning');
   run('Ungroup', () => setSelection(commands.ungroup(docStore, ids)));
 }
 
 export function setRole(role: Role): void {
   const ids = editableSelection();
   if (ids.length === 0) return;
-  run('Role', () => commands.setRole(docStore, ids, role));
+  run('Solid or cut-out', () => commands.setRole(docStore, ids, role));
 }
 
 export async function alignSelection(axis: Axis, mode: AlignMode): Promise<void> {
   const ids = editableSelection();
-  if (ids.length < 2) return toast('Select two or more objects to align (the last selected is not moved when it is the key object)', 'warning');
+  if (ids.length < 2) return toast('Select two or more parts first, then line them up.', 'warning');
   await withBounds('Align', () => commands.align(docStore, ids, axis, mode, boundsOf));
 }
 
 export async function alignToKey(axis: Axis, mode: AlignMode): Promise<void> {
   const ids = editableSelection();
-  if (ids.length < 2) return toast('Select objects, then the reference object last', 'warning');
+  if (ids.length < 2) return toast('Select the parts to line up, and last the part that should stay where it is.', 'warning');
   const key = ids[ids.length - 1]!;
   await withBounds('Align', () => commands.align(docStore, ids, axis, mode, boundsOf, key));
 }
@@ -278,7 +253,7 @@ export function nudge(delta: Vec3): void {
 
 export function setTool(tool: Tool): void {
   if (tool === 'placeOnFace' && topLevelSelection(project(), editableSelection()).length !== 1) {
-    toast('Select one object first, then click the face to place it on', 'warning');
+    toast('Select one part first, then click the side to put it on.', 'warning');
     return;
   }
   useApp.setState({ tool });
@@ -293,17 +268,17 @@ export function toggleMeasure(): void {
 /** Set the workplane on a picked face, using the exact B-rep point and normal (undoable). */
 export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
   useApp.setState({ tool: 'select' });
-  const exact = await exactHit(hit, 'Workplane');
+  const exact = await exactHit(hit, 'Building on this side');
   if (!exact) return;
   const n = vec3.normalize(exact.normal);
   const wp: Workplane = { origin: exact.point, normal: n, xDir: faceXDir(n) };
-  run('Workplane', () => commands.setWorkplane(docStore, wp));
-  toast('Workplane set. New objects are placed on it. Press W then click empty space to reset.', 'info');
+  run('Building on this side', () => commands.setWorkplane(docStore, wp));
+  toast('You now build on this side: new parts land here. To go back, press W and click an empty spot.', 'info');
 }
 
 export function resetWorkplane(): void {
   useApp.setState({ tool: 'select' });
-  if (project().settings.workplane) run('Workplane', () => commands.setWorkplane(docStore, null));
+  if (project().settings.workplane) run('Building on this side', () => commands.setWorkplane(docStore, null));
 }
 
 /** Move the selected object so it rests on the clicked face (exact face, exact local bounds). */
@@ -312,14 +287,14 @@ export async function placeSelectionOnFace(hit: { id: NodeId; point: Vec3; norma
   const ids = topLevelSelection(project(), editableSelection());
   if (ids.length !== 1) return;
   const id = ids[0]!;
-  if (rootOf(project(), hit.id) === id) return toast('Pick a face on a different object', 'warning');
+  if (rootOf(project(), hit.id) === id) return toast('Click a side of another part.', 'warning');
   const ok = await kernel.whenIdle();
   const lb = localBoundsOf(id);
-  if (!ok || !resultsAreCurrent() || !lb) return toast('Place on face: the exact geometry of the object is not available', 'error');
+  if (!ok || !resultsAreCurrent() || !lb) return toast(partsNotReady('Place on a side'), 'error');
   const before = project();
   const exact = await exactHit(hit, 'Place on face');
   if (!exact) return;
-  if (project() !== before) return toast('Place on face: the design changed meanwhile. Try again.', 'warning');
+  if (project() !== before) return toast('The design changed while you clicked. Please try again.', 'warning');
   const n = project().nodes[id];
   if (!n) return;
   const t = placementOnFace(exact.point, exact.normal, lb, [...n.transform.mirror]);
@@ -334,7 +309,7 @@ export function commitGizmo(r: GizmoResult): void {
     if (ids.length !== 1) return;
     const id = ids[0]!;
     const n = project().nodes[id]!;
-    if (n.kind === 'group') return toast('Resizing groups is not available yet; resize the parts inside the group', 'warning');
+    if (n.kind === 'group') return toast('A group cannot be resized. Resize the parts inside it instead.', 'warning');
     const { snapEnabled, snapMm } = project().settings;
     if (n.kind === 'profile') {
       const size = profileSize(n.regions, n.height);
@@ -348,14 +323,14 @@ export function commitGizmo(r: GizmoResult): void {
       run('Resize', () => commands.resize(docStore, id, factors));
       return;
     }
-    if (n.kind === 'cutter') return toast('A cutter follows its stamp: resize the stamp instead', 'warning');
-    if (n.kind === 'text') return toast('Text is sized by its capital height: change it in Edit text', 'warning');
+    if (n.kind === 'cutter') return toast('The cutter follows its stamp. Resize the stamp and the cutter changes with it.', 'warning');
+    if (n.kind === 'text') return toast('Change the letter size under Edit text.', 'warning');
     if (n.kind === 'stamp' && n.settings.backing.shape !== 'auto') {
       // Shaped backings: the gizmo sets the backing size; the design keeps its size.
       const info = useApp.getState().results.get(id)?.info;
       if (!info?.widthMm || !info.depthMm) return;
       const dragged = [0, 1].filter((i) => Math.abs(Math.abs(r.scale[i]!) - 1) > 1e-9);
-      if (dragged.length === 0) return toast("A stamp's height comes from its backing and detail settings", 'warning');
+      if (dragged.length === 0) return toast('Change the height of a stamp in its properties: stamp thickness, and how deep the picture presses.', 'warning');
       const snap = (v: number) => (snapEnabled ? Math.max(snapMm, Math.round(v / snapMm) * snapMm) : v);
       const b = n.settings.backing;
       const w = dragged.includes(0) ? snap(info.widthMm * Math.abs(r.scale[0]!)) : info.widthMm;
@@ -365,13 +340,13 @@ export function commitGizmo(r: GizmoResult): void {
       run('Resize', () => commands.setStampSettings(docStore, id, { backing: { ...b, sizing: 'manual', widthMm: uniform ? s : w, heightMm: uniform ? s : h } }));
       return;
     }
-    if (n.kind === 'stamp' && n.artwork.text) return toast('A text stamp is sized by its letters: change the capital height in Edit text, or pick a backing shape to size the backing', 'warning');
-    if (n.kind === 'handle') return toast('Change the handle sizes in the properties panel', 'warning');
+    if (n.kind === 'stamp' && n.artwork.text) return toast('This stamp is as big as its letters. Change the letter size under Edit text, or choose a stamp shape and resize that.', 'warning');
+    if (n.kind === 'handle') return toast('Change the size of the handle in its properties.', 'warning');
     if (n.kind === 'stamp') {
       // The artwork scales in XY with its proportions; heights come from the stamp settings.
       const fs = profileSize(n.artwork.silhouette, 1);
       const dragged = [0, 1].filter((i) => Math.abs(Math.abs(r.scale[i]!) - 1) > 1e-9);
-      if (dragged.length === 0) return toast("A stamp's height comes from its backing and detail settings", 'warning');
+      if (dragged.length === 0) return toast('Change the height of a stamp in its properties: stamp thickness, and how deep the picture presses.', 'warning');
       const i = dragged[0]!;
       const target = Math.abs(fs[i]! * r.scale[i]!);
       const snapped = snapEnabled ? Math.max(snapMm, Math.round(target / snapMm) * snapMm) : target;
@@ -380,7 +355,7 @@ export function commitGizmo(r: GizmoResult): void {
       run('Resize', () => commands.resize(docStore, id, [f, f, 1]));
       return;
     }
-    if (n.kind !== 'primitive') return toast('Change this object’s size in its sketch or properties; the gizmo moves and rotates it', 'warning');
+    if (n.kind !== 'primitive') return toast('Change the size of this part in its drawing or its properties. The handles here only move and turn it.', 'warning');
     const def = primitiveDefs[n.primitive];
     const size = def.size(n.params);
     // Only the axes the user dragged are snapped; untouched dimensions are kept exactly.
@@ -396,7 +371,7 @@ export function commitGizmo(r: GizmoResult): void {
       const changedXY = factors[0] !== 1 || factors[1] !== 1;
       if (def.uniformXY && changedXY && factors[0] !== factors[1]) {
         const s = def.size((project().nodes[id] as typeof n).params);
-        toast(`${def.label} keeps a circular section, so X and Y resize together: now ${fmtMm(s[0])} × ${fmtMm(s[1])} × ${fmtMm(s[2])} mm`, 'info', 6000);
+        toast(`${def.label} stays round, so width and depth change together. It is now ${fmtMm(s[0])} × ${fmtMm(s[1])} × ${fmtMm(s[2])} mm`, 'info', 6000);
       }
     });
     return;
@@ -437,7 +412,7 @@ function releaseFileHandle(): void {
 let saveQueue: Promise<void> = Promise.resolve();
 
 export function newProject(): void {
-  if (useApp.getState().dirty && !confirm('Discard unsaved changes and start a new project?')) return;
+  if (useApp.getState().dirty && !confirm('Start a new project? Your changes are not saved and will be lost.')) return;
   releaseFileHandle();
   closePages();
   docStore.load(createProject());
@@ -478,17 +453,17 @@ async function saveNow(saveAs: boolean): Promise<void> {
     if (!sameDocument()) {
       // The document was replaced while writing: the file holds the old document, and nothing
       // about the newly opened document (file link, name, saved state) may change.
-      toast(`Saved the previous design to ${handle?.name ?? name}. The design open now is not linked to that file.`, 'warning', 7000);
+      toast(`Your earlier design is saved in ${handle?.name ?? name}. The design you have open now is not linked to that file: save it on its own.`, 'warning', 7000);
       return;
     }
     if (handle) fileHandle = { handle, epoch };
     useApp.setState({ fileName: handle?.name ?? name });
     // Edits made while the write was in progress keep the document dirty.
     markSaved(revision);
-    toast('Project saved', 'success');
+    toast('Your project is saved.', 'success');
   } catch (e) {
     if ((e as { name?: string }).name === 'AbortError') return;
-    toast(`Save failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    toast(withDetails('Your project was not saved. Try again, or save it under another name.', e), 'error', 8000);
   }
 }
 
@@ -496,11 +471,11 @@ export async function openProjectFile(file: File): Promise<void> {
   const epoch = docStore.loadEpoch;
   try {
     // Refuse oversized files before reading them (the parser checks the exact limit).
-    if (file.size > MAX_PROJECT_BYTES * 2) throw new Error(`Project files are limited to ${Math.round(MAX_PROJECT_BYTES / 2 ** 20)} MB; this one is ${(file.size / 2 ** 20).toFixed(0)} MB.`);
+    if (file.size > MAX_PROJECT_BYTES * 2) throw new Error(`This file is too big to open: ${(file.size / 2 ** 20).toFixed(0)} MB, and the most is ${Math.round(MAX_PROJECT_BYTES / 2 ** 20)} MB.`);
     const p = parseProject(await file.text());
     // Validate first, then protect edits made while the file was being read.
     if (docStore.loadEpoch !== epoch) return;
-    if (useApp.getState().dirty && !confirm('Discard unsaved changes and open the selected project?')) return;
+    if (useApp.getState().dirty && !confirm('Open the other project? Your changes are not saved and will be lost.')) return;
     releaseFileHandle();
     closePages();
     docStore.load(p);
@@ -520,12 +495,12 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
   const p = project();
   const ids = onlySelection ? topLevelSelection(p, sel()) : undefined;
   try {
-    toast('Exporting STL…', 'info', 1500);
+    toast('Making the STL file…', 'info', 1500);
     const r = await kernel.exportStl(p, ids);
     downloadBytes(r.bytes, safeFileName(p.name, '.stl'), 'model/stl');
-    toast(`Exported STL: ${r.objects} object(s), ${r.triangles.toLocaleString()} triangles`, 'success');
+    toast(`Saved the STL file with ${plural(r.objects, 'part')}. It holds shapes only and has not been checked for printing.`, 'success');
   } catch (e) {
-    toast(`STL export failed: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
+    toast(didNotWork('Saving the STL file', e), 'error', 8000);
   }
 }
 
@@ -533,12 +508,12 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
   const p = project();
   const ids = onlySelection ? topLevelSelection(p, sel()) : undefined;
   try {
-    toast('Exporting STEP…', 'info', 1500);
+    toast('Making the STEP file…', 'info', 1500);
     const bytes = await kernel.exportStep(p, ids);
     downloadBytes(bytes, safeFileName(p.name, '.step'), 'model/step');
-    toast('Exported STEP (exact B-rep, mm)', 'success');
+    toast('Saved the STEP file, with exact shapes in millimetres.', 'success');
   } catch (e) {
-    toast(`STEP export failed: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000);
+    toast(didNotWork('Saving the STEP file', e), 'error', 8000);
   }
 }
 
@@ -604,7 +579,7 @@ export function redo(): void {
 export async function recover(accept: boolean): Promise<void> {
   const r = useApp.getState().recovery;
   if (!r) return;
-  if (accept && hasUnsavedWork() && !confirm('Replace the design you are working on with the recovered one? Your current changes will be lost.')) return;
+  if (accept && hasUnsavedWork() && !confirm('Replace the design you are working on with the one from last time? Your current changes will be lost.')) return;
   useApp.setState({ recovery: null });
   if (!accept) {
     // Declining removes the crashed tab's snapshot (only if that tab is really gone).
@@ -615,13 +590,13 @@ export async function recover(accept: boolean): Promise<void> {
   // same transaction, so there is always exactly one durable copy.
   const adopted = await storage.adopt(r);
   if (!adopted) {
-    toast(`Could not move the recovered design into this tab${storage.error ? ` (${storage.error})` : ''}. It was opened, and the original snapshot was kept.`, 'warning', 8000);
+    toast(withDetails('Your design is open, but this browser could not store it again. Save it as a file to be safe. The earlier copy was kept.', storage.error), 'warning', 8000);
   }
   releaseFileHandle();
   restoreSnapshot(r.project);
   await kernel.whenIdle();
   fitAll();
-  toast('Recovered your previous session', 'success');
+  toast('Your design is back.', 'success');
 }
 
 /** Browser snapshots have no verified link to a saved project file. */
@@ -647,7 +622,7 @@ export function featureTarget(): NodeId | null {
 /** Append a feature (with its defaults) to the selected object's history. */
 export function addFeature(kind: FeatureKind): void {
   const id = featureTarget();
-  if (!id) return toast('Select one unlocked object first', 'warning');
+  if (!id) return toast('Select one part that is not locked first.', 'warning');
   run(FEATURE_LABELS[kind], () => {
     const f = defaultFeature(kind);
     // Start with a visible result: copies one object-width apart, or turning about a point
@@ -668,13 +643,13 @@ export function addFeature(kind: FeatureKind): void {
 export async function measureSelection(): Promise<PropertiesResult | null> {
   const ids = topLevelSelection(project(), sel());
   if (ids.length < 1 || ids.length > 2) {
-    toast('Select one or two objects to measure', 'warning');
+    toast('Select one or two parts to measure.', 'warning');
     return null;
   }
   try {
     return await kernel.properties(project(), ids);
   } catch (e) {
-    toast(`Measure: ${e instanceof Error ? e.message : String(e)}`, 'error', 7000);
+    toast(didNotWork('Measuring', e), 'error', 7000);
     return null;
   }
 }

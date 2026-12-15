@@ -204,7 +204,7 @@ export const commands = {
    * Add a text object (extruded letters). `regions` are the outlines generated from `text` by the
    * typography engine; both are stored so the text stays editable.
    */
-  addText(store: DocumentStore, opts: { name?: string; text: TextSpec; regions: ProfileRegion[]; notes?: TextNote[]; heightMm?: number; offset?: Vec3; color?: string }): NodeId {
+  addText(store: DocumentStore, opts: { name?: string; text: TextSpec; regions: ProfileRegion[]; notes?: TextNote[]; heightMm?: number; offset?: Vec3; transform?: Transform; color?: string }): NodeId {
     const notes = opts.notes ?? [];
     const heightMm = opts.heightMm ?? stampDefaults.debossing.detailHeightMm;
     const err = validateTextSpec(opts.text) ?? (opts.regions.length ? validateProfile(opts.regions, heightMm) : null) ?? validateTextNotes(notes) ?? (heightMm > 0 && heightMm <= 1000 ? null : 'Text height must be between 0 and 1000 mm');
@@ -216,7 +216,9 @@ export const commands = {
       kind: 'text',
       name: uniqueName(p, label),
       parentId: null,
-      transform: workplaneTransform(p.settings.workplane, opts.offset),
+      transform: opts.transform
+        ? { position: fixVec(opts.transform.position), rotation: fixVec(opts.transform.rotation), mirror: [...opts.transform.mirror] }
+        : workplaneTransform(p.settings.workplane, opts.offset),
       visible: true,
       locked: false,
       role: 'solid',
@@ -747,6 +749,7 @@ export const commands = {
     assertEditable(p, ids.map((id) => p.nodes[id]?.parentId).filter((x): x is NodeId => !!x));
     const created: NodeId[] = [];
     const copies: SceneNode[] = [];
+    const copyOf = new Map<NodeId, NodeId>();
     const parentInsert: Array<{ parentId: NodeId | null; afterId: NodeId; id: NodeId }> = [];
     const copySubtree = (id: NodeId, parentId: NodeId | null): NodeId => {
       const src = p.nodes[id]!;
@@ -756,6 +759,7 @@ export const commands = {
       copy.parentId = parentId;
       if (copy.kind === 'group') copy.childIds = (src as GroupNode).childIds.map((c) => copySubtree(c, nid));
       copies.push(copy);
+      copyOf.set(id, nid);
       return nid;
     };
     const names = new Set(Object.values(p.nodes).map((n) => n.name));
@@ -777,8 +781,29 @@ export const commands = {
       created.push(nid);
       parentInsert.push({ parentId: src.parentId, afterId: id, id: nid });
     }
+    // A copied cutter or handle follows the stamp copied with it. Copied on its own it stays with its
+    // stamp. An older handle has no link and is known only as long as its stamp is the only one, so
+    // the copy ends that: both handles get their link now.
+    const copied = new Map(copies.map((c) => [c.id, c]));
+    const older: { handleId: NodeId; stampId: NodeId }[] = [];
+    for (const [from, to] of copyOf) {
+      const c = copied.get(to)!;
+      if ((c.kind === 'cutter' || c.kind === 'handle') && c.stampId) c.stampId = copyOf.get(c.stampId) ?? c.stampId;
+      if (c.kind !== 'stamp') continue;
+      for (const handleId of setPartsOf(p, from).handleIds) {
+        const h = p.nodes[handleId];
+        if (h?.kind !== 'handle' || h.stampId) continue;
+        older.push({ handleId, stampId: from });
+        const twin = copied.get(copyOf.get(handleId) ?? '');
+        if (twin?.kind === 'handle') twin.stampId = to;
+      }
+    }
     store.transact('Duplicate', (d) => {
       for (const c of copies) d.nodes[c.id] = c as Draft<SceneNode>;
+      for (const { handleId, stampId } of older) {
+        const h = d.nodes[handleId];
+        if (h?.kind === 'handle') h.stampId = stampId;
+      }
       for (const ins of parentInsert) {
         const list = ins.parentId ? (d.nodes[ins.parentId] as Draft<GroupNode>).childIds : d.rootIds;
         const idx = list.indexOf(ins.afterId);

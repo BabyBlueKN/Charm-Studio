@@ -5,26 +5,24 @@ import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@
 import { PhotorealPanel } from './PhotorealPanel';
 import { DetailPanel } from './DetailPanel';
 import { fmt } from './expr';
-import { docStore, toast, useApp, viewportRef } from '../state/app';
+import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
+import { ViewCube } from './ViewCube';
 import { PlateBar } from './PlateBar';
 import { artworkPayload, carriesArtwork } from './ArtworkView';
-import { dropOnStamp } from '../state/artwork';
-import { artDrag } from '../state/artDrag';
+import { dragEnd, dragTo, dropAt } from '../state/carry';
 import { keyLabel } from '../state/keyBindings';
-import { artTarget, footprint, shapePlan, type ShapeOptions } from '../state/placement';
 import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFrame';
 import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
 import { piecesRegions } from '../state/design';
 import { livePieces, useWorkspace } from '../state/workspace';
+import { useSimple } from '../state/uiMode';
+import { openAddPanel } from './Library';
 import * as A from '../state/actions';
 import { rightClickTracker, showMenu } from './ContextMenu';
 import { showObjectMenu } from './objectMenu';
 import { useCookiePreview } from './cookiePreview';
 import {
-  addPrimitiveAt,
-  faceTransform,
-  addPrimitiveOnFace,
   commitGizmo,
   measurePick,
   placeSelectionOnFace,
@@ -40,6 +38,8 @@ const shownMeshKey = new Map<string, string>();
 const rightClick = rightClickTracker();
 
 export function ViewportPanel() {
+  /** The view exists: children connect to it only then, since their effects run before this one's. */
+  const [ready, setReady] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
@@ -57,11 +57,13 @@ export function ViewportPanel() {
   const lineCut = useWorkspace((s) => s.lineCut);
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const cutting = !!lineCut;
+  const simple = useSimple();
   useCookiePreview();
 
   useEffect(() => {
     const vp = new Viewport(host.current!);
     viewportRef.current = vp;
+    setReady(true);
     vp.setWorkplane(docStore.project.settings.workplane);
     vp.onPick = (hit, ev) => {
       const { tool } = useApp.getState();
@@ -257,80 +259,12 @@ export function ViewportPanel() {
     });
   }, [project, selection, gizmoMode, tool, cutting]);
 
-  // Artwork dragged over the view (W-06): the stamp face it would attach to lights up, with a ghost
-  // of the piece at the exact landing point, and a label names the target.
-  const [dropHint, setDropHint] = useState<{ x: number; y: number; left: boolean; text: string; ok: boolean } | null>(null);
-  const dragFrame = useRef(0);
-  const clearDrop = () => {
-    cancelAnimationFrame(dragFrame.current);
-    viewportRef.current?.setDropPreview(null);
-    setDropHint(null);
-  };
-  const previewDrop = (e: { clientX: number; clientY: number; altKey: boolean }, artwork: boolean) => {
-    const { clientX, clientY, altKey } = e;
-    cancelAnimationFrame(dragFrame.current);
-    dragFrame.current = requestAnimationFrame(() => {
-      const vp = viewportRef.current, box = host.current?.getBoundingClientRect();
-      if (!vp || !box) return;
-      const p = docStore.project, drag = artDrag(), from = drag ? `${drag.label} → ` : '';
-      // Near the right edge the label goes on the pointer's left, so it is never cut off.
-      const hint = (ok: boolean, text: string) => setDropHint({ x: clientX - box.left, y: clientY - box.top, left: box.right - clientX < 260, ok, text });
-      if (artwork) {
-        const t = artTarget(vp, { clientX, clientY }, p, useApp.getState().selection, useWorkspace.getState().placeMode);
-        if (!t.ok) {
-          vp.setDropPreview(null);
-          return hint(false, t.reason);
-        }
-        const world = (x: number, y: number) => worldPointFromArtwork(p, t.stamp, [x, y]);
-        vp.setDropPreview({
-          face: t.stamp.artwork.silhouette.flatMap((g) => [g.outer, ...g.holes].map((r) => r.map((q) => world(q[0], q[1])))),
-          ghost: (drag?.outlines ?? []).map((r) => r.map(([x, y]) => world(x + t.at[0], y + t.at[1]))),
-          at: world(t.at[0], t.at[1]),
-        });
-        return hint(true, `${from}${t.stamp.name}, artwork base`);
-      }
-      const kind = drag?.primitive;
-      if (!kind) return;
-      const plan = shapePlan(vp, { clientX, clientY }, p, useApp.getState().selection, kind, placeOptions(altKey));
-      if (!plan.ok) {
-        vp.setDropPreview(null);
-        return hint(false, plan.reason);
-      }
-      const o = placeOptions(altKey);
-      const t = plan.on === 'face' ? faceTransform(kind, plan.hit.point, plan.hit.normal, { offsetMm: o.offsetMm, snap: o.snapMm !== null }) : plan.transform;
-      const base = footprint(kind, t);
-      vp.setDropPreview({ face: [], ghost: [base], at: [0, 1, 2].map((a) => (base[0]![a]! + base[2]![a]!) / 2) as Vec3 });
-      hint(true, `${from}${plan.label}${o.offsetMm ? `, ${fmt(o.offsetMm)} mm off` : ''}`);
-    });
-  };
-  /** The status bar's placement settings; Alt ignores the grid for this drop. */
-  const placeOptions = (alt: boolean): ShapeOptions => {
-    const { placeMode, placeOffsetMm } = useWorkspace.getState(), s = docStore.project.settings;
-    return { mode: placeMode, offsetMm: placeOffsetMm, snapMm: s.snapEnabled && !alt ? s.snapMm : null };
-  };
-
+  // Dropped from the Add panel or from outside: the same plan as the preview (state/carry).
   const onDrop = (e: React.DragEvent) => {
-    clearDrop();
-    const vp = viewportRef.current;
-    const p = docStore.project, selection = useApp.getState().selection;
-    // Artwork (shape, text or picture): lands on the artwork base of the stamp under the cursor
-    // (its height on the model is ignored, so existing raised artwork never lifts it).
-    const art = artworkPayload(e.dataTransfer);
-    if (art) {
-      e.preventDefault();
-      if (vp) void dropOnStamp(artTarget(vp, e, p, selection, useWorkspace.getState().placeMode), art);
-      return;
-    }
-    const kind = e.dataTransfer.getData('application/x-charm-studio-primitive') as PrimitiveKind;
-    if (!kind) return;
+    const what = artworkPayload(e.dataTransfer) ?? (e.dataTransfer.getData('application/x-charm-studio-primitive') as PrimitiveKind);
+    if (!what) return dragEnd();
     e.preventDefault();
-    if (!vp) return;
-    // The same plan as the preview: one undo step, in world coordinates.
-    const o = placeOptions(e.altKey);
-    const plan = shapePlan(vp, e, p, selection, kind, o);
-    if (!plan.ok) return toast(`${plan.reason}.`, 'warning');
-    if (plan.on === 'face') void addPrimitiveOnFace(kind, plan.hit, { offsetMm: o.offsetMm, snap: o.snapMm !== null });
-    else addPrimitiveAt(kind, plan.transform);
+    void dropAt(e, '3d', what);
   };
 
   // Right click (a right drag moves the camera): the actions for the object under the pointer. An
@@ -349,8 +283,9 @@ export function ViewportPanel() {
     const id = hit ? rootOf(p, hit.id) : null;
     if (!id) {
       showMenu(e.clientX, e.clientY, '3D view', [
-        { label: 'Select all', keys: keyLabel('selectAll'), disabled: !p.rootIds.length, testId: 'menu-select-all', run: () => A.selectAll() },
-        { label: 'Fit all', keys: keyLabel('fitAll'), disabled: !p.rootIds.length, testId: 'menu-fit-all', run: () => A.fitAll() },
+        simple && { label: 'Add something', testId: 'menu-add', run: openAddPanel },
+        { label: simple ? 'Select everything' : 'Select all', keys: keyLabel('selectAll'), disabled: !p.rootIds.length, testId: 'menu-select-all', run: () => A.selectAll() },
+        { label: simple ? 'See everything' : 'Fit all', keys: keyLabel('fitAll'), disabled: !p.rootIds.length, testId: 'menu-fit-all', run: () => A.fitAll() },
       ]);
       return;
     }
@@ -366,22 +301,24 @@ export function ViewportPanel() {
         const art = carriesArtwork(e.dataTransfer);
         const basic = e.dataTransfer.types.includes('application/x-charm-studio-primitive');
         if (art || basic) {
-          previewDrop(e, art);
+          dragTo(e, '3d');
           e.preventDefault();
         }
       }}
-      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) clearDrop(); }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragEnd(); }}
       onDrop={onDrop}
       onPointerDownCapture={(e) => rightClick.down(e)}
       onContextMenu={onMenu}
     >
-      {dropHint && <div className={`drop-hint${dropHint.ok ? '' : ' bad'}`} data-testid="drop-hint" style={{ left: dropHint.x + (dropHint.left ? -14 : 14), top: dropHint.y + 14, transform: dropHint.left ? 'translateX(-100%)' : undefined }}>{dropHint.text}</div>}
       <PlateBar />
+      {ready && <ViewCube />}
       {renderMode === 'photoreal' && <PhotorealPanel />}
       <DetailPanel />
       {tool !== 'select' && (
         <div className="viewport-hint">
-          {tool === 'workplane' ? 'Click a face to set the workplane · click empty space to reset · Esc to cancel' : 'Click a face to place the selected object on it · Esc to cancel'}
+          {tool === 'workplane'
+            ? simple ? 'Click the surface you want to build on · Esc to stop' : 'Click a face to set the workplane · click empty space to reset · Esc to cancel'
+            : simple ? 'Click a surface to put the part on it · Esc to stop' : 'Click a face to place the selected object on it · Esc to cancel'}
         </div>
       )}
     </div>

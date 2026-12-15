@@ -72,11 +72,11 @@ async function setField(page: Page, testId: string, v: string) {
   await f.press('Enter');
 }
 
-test('teddy artwork becomes a debossing stamp, a fitting cutter and a handle, all exact solids', async ({ page }) => {
+test('goat artwork becomes a debossing stamp, a fitting cutter and a handle, all exact solids', async ({ page }) => {
   await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
   await expect(page.getByTestId('import-create')).toHaveValue('deboss');
   const t0 = Date.now();
@@ -148,7 +148,7 @@ test('a stamp given a larger backing shape no longer overlaps its neighbours (mo
   await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
   await mark(page);
   await page.getByTestId('import-add').click();
@@ -157,7 +157,7 @@ test('a stamp given a larger backing shape no longer overlaps its neighbours (mo
   await page.getByText(stamp.name, { exact: true }).click();
   await page.getByTestId('section-stamp-backing').click();
   await mark(page);
-  await page.getByTestId('backing-shape').selectOption('circle');
+  await page.getByTestId('backing-shape').selectOption('pill'); // twice the goat's width: reaches the cutter and the handle
   let after = await parts(page);
   // Wait for the follow-up move (a second evaluation) to land.
   for (let k = 0; k < 50; k++) {
@@ -243,7 +243,7 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
   await page.getByTestId('import-with-cutter').uncheck();
   await page.getByTestId('import-with-handle').uncheck();
   await page.getByTestId('import-add').click();
@@ -262,7 +262,7 @@ test('set toggles: no handle builds a stamp with no recess; lock off builds the 
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
   await page.getByTestId('import-with-handle').uncheck();
-  await expect(page.getByTestId('import-no-handle')).toContainText('no recess');
+  await expect(page.getByTestId('import-no-handle')).toContainText('the back of the stamp is flat');
   await expect(page.getByTestId('import-with-lock')).toHaveCount(0);
   await mark(page);
   await page.getByTestId('import-add').click();
@@ -306,7 +306,7 @@ test('set switches on an existing set: handle off removes the recess, lock off m
   // Handle off: the handle is removed and the stamp is rebuilt without a recess.
   await mark(page);
   await page.getByTestId('set-with-handle').uncheck();
-  await expect(page.getByTestId('set-no-handle')).toContainText('no recess');
+  await expect(page.getByTestId('set-no-handle')).toContainText('the back of the stamp is flat');
   let after = await parts(page);
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
   expect(after.every((p) => !p.error)).toBe(true);
