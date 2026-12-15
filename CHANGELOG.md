@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 — Stay connected to Claude or Codex (MCP)
+
+- Owner decision: AI runs only through MCP (Claude Code or Codex as the client), no API keys.
+- "Stay connected" in the design assistant keeps the current design shared with the local MCP client after one pairing: re-shared after every change, proposal, selection change or expiry (each share lasts up to 5 minutes while connected; a one-off share still lasts 45 s). Proposals are checked and previewed as before; an opt-in "apply automatically when there are no warnings" applies them as one undo step each. Unticking disconnects at once.
+- The MCP browser test runs in Chrome by default and covers two edits in a row, auto-apply, undo and disconnect.
+
 ## 2026-12-15 — Assistant adds lettering
 
 - The assistant can add text (`add_text`: text, centre, capital-letter height or the 5 mm default, raised height). The lettering is made by the text worker at that height, so strokes keep the 0.5 mm minimum, and becomes one group of editable pieces; one undo step. Edits that would overlap other pieces at a different height are refused with the location, as for manual edits.

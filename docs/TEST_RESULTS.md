@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-15 · MCP Stay connected (lead, branch `claude/mcp-connected`)
+
+- `node tools/test-charm-mcp.mjs --browser` (Chrome): transport and one-shot checks, review/Apply/Undo, and Stay connected: one pairing, add a heart then delete it with no clicks between (the second inspect sees the heart), auto-applied, undo, disconnect ends sharing. All passed.
+- Found and fixed while testing: a share that began before "apply automatically" was ticked kept the old setting; the settings are now read when the proposal arrives.
+- Vitest 601 passed; lint clean; Chrome preview `assistant.spec.ts` 4/4.
+
 ## 2026-12-15 · Time to 3D for text stamps and library shapes (lead)
 
 Owner targets (2026-12-15): custom image import under 15 s; a text stamp or library shape visible in the 3D view under 10 s. Chrome, dev server, `PERF=1 e2e/create.perf.spec.ts`, timed from the creating click until every part is evaluated for the new document and a frame is drawn.

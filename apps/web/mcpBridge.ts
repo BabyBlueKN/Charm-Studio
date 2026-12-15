@@ -28,7 +28,8 @@ export function mcpBridge(pairing: string, client: string): Connect.NextHandleFu
         if (!['stamp', 'cutter', 'region', 'design'].includes(data.kind) || typeof data.summary !== 'string' ||
             data.summary.length > (data.kind === 'design' ? 12000 : 1000)) return fail(400);
         const id = randomUUID();
-        const timer = setTimeout(() => fail(408), 45000);
+        // One share lasts 45 s; a connected panel (hold) re-shares by itself, so it may wait 5 minutes.
+        const timer = setTimeout(() => fail(408), data.hold === true ? 300_000 : 45_000);
         res.on('close', () => {
           clearTimeout(timer);
           if (pending?.id === id) pending = undefined;

@@ -58,6 +58,14 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
   const reviewer = provider === 'Claude' ? 'OpenAI' : 'Claude';
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState(false);
+  // Stay connected: keep the current design shared with the local MCP client, re-shared after every
+  // change, proposal or expiry, so Claude or Codex can always read it and send an edit.
+  const [connected, setConnected] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [retry, setRetry] = useState(0);
+  // Read when a proposal arrives, not when its share began (a share can wait for minutes).
+  const now = useRef({ connected, live });
+  now.current = { connected, live };
   const pairing = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
   const project = useApp((s) => s.project);
@@ -77,6 +85,17 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
     });
     return () => { unsubscribe(); active.current?.abort(); };
   }, []);
+  useEffect(() => {
+    if (!connected || busy || sharing || draft || active.current) return;
+    void request(true, false, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected, busy, sharing, draft, retry, project]);
+  // A different piece selection changes what "this" means to the client: share again with it.
+  useEffect(() => {
+    if (connected && sharing) active.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pieceSel]);
+  useEffect(() => () => { active.current?.abort(); }, []);
   function apply(change: Draft) {
     try {
       change.commit();
@@ -84,12 +103,14 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
     } catch (e) { setStatus(String(e)); }
     setDraft(undefined);
   }
-  async function request(external = false, review = false) {
+  async function request(external = false, review = false, hold = false) {
     const abort = new AbortController();
     active.current = abort;
     const rev = docStore.revision;
-    setBusy(true);
-    setStatus(review ? 'Requesting a read-only review…' : external ? 'Sharing dimensions for 45 seconds. Waiting for one proposal…' : 'Requesting a proposal…');
+    // A held share waits for minutes: the panel stays usable (and can disconnect) until a proposal arrives.
+    if (hold) setSharing(true);
+    else setBusy(true);
+    setStatus(review ? 'Requesting a read-only review…' : hold ? 'Connected. Ask Claude or Codex for an edit; it reads the current design.' : external ? 'Sharing dimensions for 45 seconds. Waiting for one proposal…' : 'Requesting a proposal…');
     if (!review) {
       setDraft(undefined);
       setEvidence('');
@@ -100,12 +121,13 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
       const r = await fetch(external ? '/__charm_mcp' : '/__charm', {
         method: 'POST', signal: abort.signal, redirect: 'error',
         headers: { Authorization: 'Bearer ' + pairing.current!.value, 'Content-Type': 'application/json' },
-        body: JSON.stringify(review ? { review, provider: reviewer, model: reviewModel, prompt: 'Review this draft', kind, summary: evidence } : { ...(external ? {} : { prompt, model, provider }), kind, summary: JSON.stringify(pieces ?? selected) }),
+        body: JSON.stringify(review ? { review, provider: reviewer, model: reviewModel, prompt: 'Review this draft', kind, summary: evidence } : { ...(external ? (hold ? { hold: true } : {}) : { prompt, model, provider }), kind, summary: JSON.stringify(pieces ?? selected) }),
       });
       if (!r.ok) throw new Error(({ 400: 'Check model allowlist and input.', 403: 'Check pairing code and local origin.', 408: 'Session expired.', 409: 'Another selection is being shared.',
         429: 'Rate or session limit reached.' } as Record<number, string>)[r.status] ?? 'Provider or companion unavailable.');
       const result = await r.json();
       abort.signal.throwIfAborted();
+      if (hold) { setSharing(false); setBusy(true); }
       if (!external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       if (review) throw new Error('Reviewer cannot edit');
@@ -125,7 +147,7 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
       if (failed || !results.get(id)?.bounds) throw new Error(failed?.error || 'Draft has no measured bounds');
       const warnings = nodes.flatMap((n) => n.issues ?? []).filter((x) => x.severity !== 'info');
       active.current = null;
-      if (region === undefined && !external && live && !warnings.length) apply(proposal);
+      if (region === undefined && (!external || now.current.connected) && now.current.live && !warnings.length) apply(proposal);
       else {
         const measured = results.get(id)!;
         if (!external) setEvidence(JSON.stringify({ selected: pieces ? { designSize: pieces.designSize, pieces: pieces.pieces.length } : selected, changes: isDesignDraft(proposal) ? proposal.lines : proposal.patch, draftBounds: measured.bounds,
@@ -133,8 +155,14 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
         setDraft(proposal);
         setStatus(['Draft rebuilt. Review dimensions before applying.', ...warnings.map((w) => w.message)].join(' '));
       }
-    } catch (e) { setStatus(abort.signal.aborted ? (docStore.revision !== rev ? 'Document changed. Request a new proposal once geometry is ready.' : 'Cancelled.') : String(e)); }
-    finally { worker?.dispose(); active.current = null; setBusy(false); }
+    } catch (e) {
+      const message = String(e);
+      if (hold && /pairing code/.test(message)) setConnected(false);
+      setStatus(abort.signal.aborted ? (docStore.revision !== rev ? 'Document changed. Request a new proposal once geometry is ready.' : 'Cancelled.') : message);
+      // Expiry and a share still closing are routine while connected: share again shortly.
+      if (hold && !abort.signal.aborted) setTimeout(() => setRetry((k) => k + 1), /Session expired/.test(message) ? 0 : 2000);
+    }
+    finally { worker?.dispose(); if (active.current === abort) active.current = null; setBusy(false); setSharing(false); }
   }
   return <details onToggle={e => {
     if (e.currentTarget.open && !connection && !checking) void checkConnection();
@@ -148,11 +176,19 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
     </> : <>
     <p className="readout">{pieces ? `${selected.standard} · ${pieces.pieces.length} pieces${pieces.designSize ? ` · ${pieces.designSize[0]} × ${pieces.designSize[1]} mm` : ''}${pieces.pieces.some((p) => 'selected' in p) ? ` · ${pieces.pieces.filter((p) => 'selected' in p).length} selected` : ''}`
       : `${selected.standard} · ${Object.entries(selected.dimensions).map(([k,v]) => k + ' ' + Number(v.toFixed(6))).join(' · ')}`}</p>
+    {connection.mcp && <label className="hint" style={{ display: 'block' }}><input type="checkbox" data-testid="assistant-connect" checked={connected}
+      onChange={(e) => {
+        if (e.target.checked && !pairing.current?.value) { setStatus('Enter the local pairing code first.'); return; }
+        setConnected(e.target.checked);
+        if (!e.target.checked) active.current?.abort();
+      }} /> Stay connected · keeps the current design shared with Claude or Codex, re-shared after every change</label>}
+    {connection.mcp && connected && region === undefined && <label className="hint" style={{ display: 'block' }}><input type="checkbox" data-testid="assistant-auto-apply" checked={live} onChange={(e) => setLive(e.target.checked)} /> Apply proposals automatically when they have no warnings (Undo reverts each one)</label>}
+    {sharing && <p className="hint" data-testid="assistant-connected">Connected · waiting for an edit from Claude or Codex</p>}
     <fieldset disabled={busy} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
       <input aria-label="Local pairing code" placeholder="Local pairing code" type="password" autoComplete="off" ref={pairing} />
       {connection.mcp ? <>
-        <p className="hint">MCP bridge ready. Any paired client can read the displayed dimensions, mode and standard for 45 seconds. Ask Claude or Codex to inspect the selection and propose one edit. You decide whether to apply it.</p>
-        <button className="btn" onClick={() => void request(true)}>Share dimensions with local MCP · 45 s</button>
+        <p className="hint">MCP bridge ready. Any paired client can read the displayed {pieces ? 'design' : 'dimensions'}, mode and standard. Ask Claude or Codex to inspect it and propose an edit. You decide whether to apply it.</p>
+        {!connected && <button className="btn" onClick={() => void request(true)}>Share {pieces ? 'design' : 'dimensions'} with local MCP · 45 s</button>}
       </> : <p className="hint">Restart with <code>npm run mcp</code> to enable sharing.</p>}
       {provider && <>
       <p className="hint">{pieces ? <>Sends your request and a list of the design's pieces (position, size, holes, height), its size and the standard to {provider}. API charges may apply.</> : <>Sends your request and the selected {selected.kind} dimensions, mode and standard to {provider}. API charges may apply.</>}</p>
