@@ -7,7 +7,10 @@ import { create } from 'zustand';
 import { newId } from '@charm-studio/core';
 import {
   arrange,
+  catalogFor,
+  isVendorId,
   makeRoom,
+  mergeVendors,
   placeParts,
   checkFilament,
   checkPlacement,
@@ -34,6 +37,8 @@ import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from 
 export interface PrintingUiState {
   catalog: BambuCatalog | null;
   catalogError: string | null;
+  /** Other vendors' filaments, a separate download: added to `catalog` when the picker opens or a project uses one. */
+  vendors: 'idle' | 'loading' | 'ready' | 'failed';
   savedPrinters: SavedPrinter[];
   savedFilaments: SavedFilament[];
   /** Printing dialog: which tab is open (null = closed). */
@@ -50,6 +55,7 @@ export interface PrintingUiState {
 export const usePrinting = create<PrintingUiState>(() => ({
   catalog: null,
   catalogError: null,
+  vendors: 'idle',
   savedPrinters: [],
   savedFilaments: [],
   dialog: null,
@@ -67,6 +73,7 @@ export function loadCatalog(): Promise<BambuCatalog | null> {
   loading ??= import('@charm-studio/catalog/bambu')
     .then((m) => {
       usePrinting.setState({ catalog: m.bambuCatalog, catalogError: null });
+      loadVendorsIfUsed(docStore.project);
       return m.bambuCatalog;
     })
     .catch((e: unknown) => {
@@ -76,6 +83,36 @@ export function loadCatalog(): Promise<BambuCatalog | null> {
     });
   return loading;
 }
+
+let loadingVendors: Promise<BambuCatalog | null> | null = null;
+/** Add the other vendors' filaments to the catalog (once); null when they could not be loaded. */
+export function loadVendorCatalog(): Promise<BambuCatalog | null> {
+  loadingVendors ??= (async () => {
+    usePrinting.setState({ vendors: 'loading' });
+    try {
+      const [cat, m] = await Promise.all([loadCatalog(), import('@charm-studio/catalog/vendors')]);
+      if (!cat) throw new Error('The Bambu Lab catalog is missing.');
+      const catalog = mergeVendors(cat, m.vendorData);
+      usePrinting.setState({ catalog, vendors: 'ready' });
+      return catalog;
+    } catch {
+      loadingVendors = null;
+      // A new object, so that checks waiting for the data run again and say what is wrong.
+      usePrinting.setState((s) => ({ vendors: 'failed', catalog: s.catalog && { ...s.catalog } }));
+      return null;
+    }
+  })();
+  return loadingVendors;
+}
+
+const usesVendors = (p: Project) => p.printing.filaments.some((f) => isVendorId(f.productId));
+/** The project uses a filament whose data is still on its way, so it cannot be checked yet. */
+const awaitsVendors = (p: Project) => usesVendors(p) && ['idle', 'loading'].includes(usePrinting.getState().vendors);
+function loadVendorsIfUsed(p: Project): void {
+  const s = usePrinting.getState();
+  if (s.catalog && s.vendors === 'idle' && usesVendors(p)) void loadVendorCatalog();
+}
+docStore.subscribe(loadVendorsIfUsed);
 
 export async function refreshLibrary(): Promise<void> {
   try {
@@ -155,7 +192,7 @@ export function checkProject(p: Project, results: Map<NodeId, NodeResult>, cat: 
   const printer = p.printing.printer;
   const sc = printer && cat ? checkSetup(cat, printer) : null;
   const filaments = new Map<string, CatalogIssue[]>();
-  if (printer && cat) for (const s of p.printing.filaments) filaments.set(s.id, checkFilament(cat, printer, s).issues);
+  if (printer && cat && !awaitsVendors(p)) for (const s of p.printing.filaments) filaments.set(s.id, checkFilament(cat, printer, s).issues);
   const parts = printedParts(p, results);
   const plateOf = new Map<NodeId, number>();
   for (const q of parts) plateOf.set(q.id, plateIndexOf(geometry, footprintRect(q.bounds), p.printing.plates.length));
@@ -195,6 +232,8 @@ export interface ExportReport {
 export function exportReport(p: Project, results: Map<NodeId, NodeResult>, current: boolean, cat: BambuCatalog | null): ExportReport {
   const issues: ExportIssue[] = [];
   if (!cat) return { ready: false, waiting: true, issues: [{ severity: 'info', message: 'Loading the printer catalog…' }], plan: null, parts: 0 };
+  if (awaitsVendors(p)) return { ready: false, waiting: true, issues: [{ severity: 'info', message: 'Loading the filament list…' }], plan: null, parts: 0 };
+  if (usesVendors(p) && usePrinting.getState().vendors === 'failed') return { ready: false, waiting: false, issues: [{ severity: 'error', message: 'The filament list did not load, so the settings for your filament are missing. Reload the page to try again.' }], plan: null, parts: 0 };
   const check = checkProject(p, results, cat);
   for (const i of check.setup) issues.push({ severity: i.severity === 'error' ? 'error' : 'warning', message: i.code === 'no-printer' ? 'Choose a printer before exporting a Bambu Studio project.' : i.message });
   if (!p.printing.printer) issues[issues.length - 1]!.severity = 'error';
@@ -236,7 +275,7 @@ async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>) {
 
 /** Build the Bambu Studio project from the exact geometry (in workers) and download it. */
 export async function exportBambu(): Promise<void> {
-  const cat = await loadCatalog();
+  const cat = usesVendors(docStore.project) ? (await loadVendorCatalog()) ?? (await loadCatalog()) : await loadCatalog();
   const snap = await currentSnapshot('Bambu export');
   if (!snap) return;
   const { project: p, results } = snap;
@@ -257,7 +296,7 @@ export async function exportBambu(): Promise<void> {
       const m = byId.get(q.id);
       if (m) meshes.push([q.id, m]);
     }
-    const r = await buildInWorker({ project: p, catalog: cat, plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes });
+    const r = await buildInWorker({ project: p, catalog: catalogFor(cat, p.printing.filaments.map((f) => f.productId)), plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes });
     if (!r.ok) {
       toast(`Bambu export: ${r.issues.find((i) => i.severity === 'error')?.message ?? 'failed'}`, 'error', 8000);
       return;

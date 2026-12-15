@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
-import { makeSetup, plateGeometry, plateRect, printerById } from '@charm-studio/catalog';
+import { catalogFor, makeSetup, mergeVendors, plateGeometry, plateRect, printerById, slotFor } from '@charm-studio/catalog';
+import { vendorData } from '@charm-studio/catalog/vendors';
+import { vendorPresets } from '@charm-studio/catalog/vendor-presets';
 import { commands, createProject, DocumentStore, type FilamentSlot } from '@charm-studio/document';
 import { rect } from '@charm-studio/contours';
 import { featuresOf, planPrint, primeTowerGroups } from '@charm-studio/printopt';
@@ -123,5 +125,51 @@ describe('Bambu Studio project export', () => {
     const bad = setup({ filaments: [pla, custom], cutterFilament: 1, place, shared: false }).run();
     expect(bad.ok).toBe(false);
     expect(bad.issues.some((i) => i.message.includes('prime tower'))).toBe(true);
+  });
+});
+
+describe('filaments of other vendors', () => {
+  const full = mergeVendors(cat, vendorData);
+  const build = (names: string[], nozzle: number, extra: object = {}) => {
+    const s = new DocumentStore(createProject('Vendors'));
+    commands.setPrinter(s, makeSetup(a1, nozzle));
+    commands.addCookieSet(s, { name: 'Box', artwork: { detail: [rect(-5, -5, 5, 5)], silhouette: [rect(-20, -20, 20, 20)], source: null } });
+    const id = s.project.rootIds[0]!;
+    for (const n of names) {
+      const f = full.filaments.find((x) => x.name === n)!;
+      commands.addFilament(s, slotFor(f, f.colours[0]!));
+    }
+    const plan = planPrint(cat, s.project.printing.printer!, [featuresOf(s.project, s.project.nodes[id]!, 7)], 'intelligent', null, []);
+    if (!plan.ok) throw new Error(plan.error);
+    const r = plateRect(g, 0);
+    return buildBambuProject({
+      project: s.project, catalog: catalogFor(full, s.project.printing.filaments.map((f) => f.productId)), presets: bambuPresets, vendorPresets, plan: plan.plan, geometry: g,
+      plateOf: new Map([[id, 0]]), meshes: new Map([[id, box((r.x0 + r.x1) / 2, 0, 40, 7)]]), ...extra,
+    });
+  };
+
+  it('writes the settings of every source into the filament slots', () => {
+    const r = build(['PolyLite PLA', 'Polymaker G-Flex PETG', 'Hatchbox PLA'], 0.4);
+    if (!r.ok) throw new Error(r.issues[0]!.message);
+    const { cfg } = unzip(r.bytes);
+    expect(cfg.filament_settings_id).toEqual(['PolyLite PLA @BBL A1', 'Polymaker G-Flex PETG @BBL A1', 'Hatchbox PLA @BBL A1']);
+    expect(cfg.filament_type).toEqual(['PLA', 'PETG', 'PLA']);
+    expect(cfg.filament_vendor).toEqual(['Polymaker', 'Polymaker', 'Hatchbox']);
+    expect((cfg.nozzle_temperature as string[])[1]).toBe('230');
+    expect((cfg.hot_plate_temp as string[])[1]).toBe('70');
+    expect(r.summary.filaments.map((f) => f.settings)).toContain("Uses Polymaker's recommended settings.");
+  });
+
+  it('refuses the export when there are no settings or the data is missing, and never uses another material', () => {
+    expect(build(['eSUN ABS+CF'], 0.4).ok).toBe(false);
+    expect(build(['PolyLite PLA'], 0.4, { catalog: cat }).ok).toBe(false);
+    expect(() => build(['Polymaker G-Flex PETG'], 0.4, { vendorPresets: null })).toThrow('missing');
+  });
+
+  it('puts a custom ABS on the general ABS preset, not PLA (regression)', () => {
+    const t = setup({ filaments: [{ ...custom, name: 'Test ABS', type: 'ABS', custom: { ...custom.custom!, nozzleTempC: { min: 240, max: 260 }, bedTempC: 90 } }] });
+    const r = t.run();
+    if (!r.ok) throw new Error(r.issues[0]!.message);
+    expect(unzip(r.bytes).cfg).toMatchObject({ filament_settings_id: ['Generic ABS @BBL A1 0.2 nozzle'], filament_type: ['ABS'] });
   });
 });
