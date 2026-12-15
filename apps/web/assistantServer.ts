@@ -1,23 +1,28 @@
 import { mcpBridge } from './mcpBridge.ts';
 import type { Plugin } from 'vite';
 import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
+import { designInstructions, designSchema, designToolName, looksLikeDesignEdit } from './src/ai/designContract.ts';
 
 type Provider = 'OpenAI' | 'Claude';
-type RequestData = { provider: Provider; model: string; prompt: string; kind: Kind; summary: string; review?: boolean };
+type RequestData = { provider: Provider; model: string; prompt: string; kind: Kind | 'design'; summary: string; review?: boolean };
+/** Request limits; a design summary lists every piece, so it gets more room. */
+export const limits = { body: 16000, summary: 1000, designSummary: 12000 };
 const instructions = units + ' Propose only explicitly requested changes to this selected part. Use absolute values. If ambiguous or unsupported, ask for clarification. Never claim that changes have been applied.';
 
 export async function propose(data: RequestData, key: string, signal: AbortSignal, send = fetch) {
   const open = data.provider === 'OpenAI';
   const input = JSON.stringify({ selection: data.summary, request: data.prompt });
-  const system = data.review ? units + ' Read-only second opinion. Review the original dimensions, proposed changes and measured draft data. Report defects, constraints, tradeoffs and missing evidence. Do not claim manufacturing approval.' : instructions;
-  const spec = { name: toolName, description: 'Propose new dimensions for the selected part' };
-  const parameters = schema(data.kind);
+  const design = data.kind === 'design';
+  const system = data.review ? units + ' Read-only second opinion. Review the original dimensions, proposed changes and measured draft data. Report defects, constraints, tradeoffs and missing evidence. Do not claim manufacturing approval.' : design ? designInstructions : instructions;
+  const spec = design ? { name: designToolName, description: 'Propose one set of edits to the stamp\'s artwork pieces' } : { name: toolName, description: 'Propose new dimensions for the selected part' };
+  const parameters = design ? designSchema() : schema(data.kind as Kind);
+  const maxTokens = design ? 2500 : 900;
   const headers: Record<string, string> = open ? { Authorization: 'Bearer ' + key } : { 'x-api-key': key, 'anthropic-version': '2023-06-01' };
   const body = open ? {
-    model: data.model, store: false, instructions: system, input, max_output_tokens: 900,
+    model: data.model, store: false, instructions: system, input, max_output_tokens: maxTokens,
     ...(data.review ? {} : { parallel_tool_calls: false, tools: [{ type: 'function', ...spec, parameters, strict: true }] }),
   } : {
-    model: data.model, system, messages: [{ role: 'user', content: input }], max_tokens: 900,
+    model: data.model, system, messages: [{ role: 'user', content: input }], max_tokens: maxTokens,
     ...(data.review ? {} : { tools: [{ ...spec, input_schema: parameters }] }),
   };
   const response = await send(open ? 'https://api.openai.com/v1/responses' : 'https://api.anthropic.com/v1/messages', {
@@ -33,9 +38,11 @@ export async function propose(data: RequestData, key: string, signal: AbortSigna
     const texts = open ? blocks.find((b: { type: string }) => b.type === 'message')?.content : blocks;
     return { usage, reply: texts?.find((b: { text?: string }) => typeof b.text === 'string')?.text || 'No proposal.' };
   }
-  if (data.review || calls.length !== 1 || calls[0].name !== toolName) throw new Error('Unexpected tool');
+  if (data.review || calls.length !== 1 || calls[0].name !== spec.name) throw new Error('Unexpected tool');
   const args = open ? JSON.parse(calls[0].arguments) : calls[0].input;
-  parseChanges(data.kind, args);
+  if (design) {
+    if (!looksLikeDesignEdit(args)) throw new Error('Invalid design edit');
+  } else parseChanges(data.kind as Kind, args);
   return { usage, args };
 }
 
@@ -82,13 +89,13 @@ export function assistantServer(): Plugin {
           req.setEncoding('utf8');
           for await (const chunk of req) {
             text += chunk;
-            if (text.length > 6000) return fail(413);
+            if (text.length > limits.body) return fail(413);
           }
           const data: RequestData = JSON.parse(text);
-          if (!['OpenAI', 'Claude'].includes(data.provider) || !['stamp', 'cutter', 'region'].includes(data.kind) ||
+          if (!['OpenAI', 'Claude'].includes(data.provider) || !['stamp', 'cutter', 'region', 'design'].includes(data.kind) ||
               typeof data.model !== 'string' || !data.model || !models[data.provider]?.split(',').includes(data.model) ||
               typeof data.prompt !== 'string' || !data.prompt.trim() || data.prompt.length > 2000 ||
-              typeof data.summary !== 'string' || data.summary.length > 1000) return fail(400);
+              typeof data.summary !== 'string' || data.summary.length > (data.kind === 'design' ? limits.designSummary : limits.summary)) return fail(400);
           if (remaining <= 0 || Date.now() < next) return fail(429);
           remaining--;
           next = Date.now() + 2000;

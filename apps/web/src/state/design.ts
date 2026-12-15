@@ -37,7 +37,12 @@ export function makePiecesEditable(n: StampNode): DesignResult {
 export function editDesign(n: StampNode, label: string, edit: (d: CookieDesign) => void): DesignResult {
   if (!n.artwork.design) return { ok: false, message: 'Make the pieces editable first.' };
   const d = structuredClone(n.artwork.design);
-  edit(d);
+  try {
+    edit(d);
+  } catch (e) {
+    // An edit that cannot apply (pieces that do not overlap, a wall below the minimum, ...) changes nothing.
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
   return commitDesign(n.id, d, label);
 }
 
