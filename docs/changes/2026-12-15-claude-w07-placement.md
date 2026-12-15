@@ -19,3 +19,4 @@
 
 - `state/placement.test.ts` (5 tests): auto face and snapped plate point with an offset, and the exact point with the grid off; selected object through an object in front; a turned and raised workplane; free on a sloped face; artwork under the pointer and on the selected stamp, outside its outline, and locked.
 - `e2e/artwork.spec.ts` "placement modes…": a box dropped Free with 2.5 mm offset stands 2.5 mm up and its preview sits over the pointer's exact plate point (1e-3 mm); artwork is refused with no stamp selected; the selected stamp takes a heart.
+- Full run on the branch: typecheck and lint clean; Vitest 639 passed, 5 skipped; Chrome 84 passed (12.5 min).
