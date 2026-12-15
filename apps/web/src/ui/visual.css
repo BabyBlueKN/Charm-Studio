@@ -202,15 +202,6 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 
 /* Picture page */
 .import-file { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
-.start-choice { display: flex; align-items: center; gap: var(--sp-4); width: min(760px, 100%); margin: 0 auto; padding: var(--sp-4) 0; border-bottom: 1px solid var(--border); }
-.import-file.start-choice { margin-top: var(--sp-4); }
-.start-choice .choice-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
-.start-choice .choice-text strong { font-weight: 600; }
-details.start-choice { display: block; }
-details.start-choice > summary { display: flex; align-items: center; gap: var(--sp-4); list-style: none; cursor: pointer; }
-details.start-choice > summary::-webkit-details-marker { display: none; }
-details.start-choice[open] > summary { margin-bottom: 12px; }
-details.start-choice[open] > summary .btn { display: none; }
 .import-panes { display: grid; gap: 8px; margin-top: 8px; }
 .import-panes.view-both { grid-template-columns: 1fr 1fr; }
 .import-pane { display: flex; align-items: center; justify-content: center; height: clamp(240px, calc(100vh - 400px), 640px); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--canvas); }

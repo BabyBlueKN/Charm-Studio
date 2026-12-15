@@ -7,6 +7,8 @@ import { ImagePlus, Shapes, Type } from 'lucide-react';
 import { openPage } from '../state/pages';
 
 export type StudioTab = 'shape' | 'picture' | 'name';
+/** The title of the start pages in simple mode. */
+export const START_TITLE = 'Make a cookie cutter';
 
 export function StudioTabs({ active }: { active: StudioTab }) {
   const tab = (id: StudioTab, label: string, icon: React.ReactNode, title: string, testId: string, go: () => void) => (
@@ -15,10 +17,10 @@ export function StudioTabs({ active }: { active: StudioTab }) {
     </button>
   );
   return (
-    <div className="segmented studio-tabs" role="group" aria-label="Starting point">
-      {tab('shape', 'Shape', <Shapes size={15} />, 'A heart, star, circle and other cookie shapes', 'studio-shape', () => openPage('studio'))}
-      {tab('picture', 'Picture', <ImagePlus size={15} />, 'A PNG, JPEG or SVG becomes a stamp, a fitting cutter and a handle; untick the cutter for a dough stamp', 'studio-picture', () => openPage('picture'))}
-      {tab('name', 'Name or text', <Type size={15} />, 'Letters as a stamp with a cutter, or 3D letters, in any installed or imported font', 'studio-name', () => openPage('text'))}
+    <div className="segmented studio-tabs" role="group" aria-label="Start from">
+      {tab('shape', 'Shape', <Shapes size={15} />, 'Start from a heart, a star, a bunny and other ready-made shapes', 'studio-shape', () => openPage('studio'))}
+      {tab('picture', 'Picture', <ImagePlus size={15} />, 'Start from your own drawing, logo or photo', 'studio-picture', () => openPage('picture'))}
+      {tab('name', 'Name or text', <Type size={15} />, 'Start from a name or a few words', 'studio-name', () => openPage('text'))}
     </div>
   );
 }

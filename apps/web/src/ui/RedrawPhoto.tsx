@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { contourDefaults, stampDefaults } from '@charm-studio/defaults';
 import { pairingCode } from '../ai/pairing';
 import { openImport } from '../state/pages';
+import { useSimple } from '../state/uiMode';
+import { SizePicker } from './StartParts';
 
 /**
  * Redraw with ChatGPT: a photo of a real cookie plus a sentence ("the bear on the bottom left,
  * smaller tie") becomes flat line art in the house style (docs/ARTWORK_STYLE.md) at the printable
  * minimums of the standard, then opens in the picture import like a chosen file. Runs on the local
- * companion (`npm run mcp`), which uses the user's own Codex sign-in.
+ * companion (`npm run mcp`), which uses the user's own Codex sign-in. What it needs, where the photo
+ * goes, how long it takes and how many tries it makes are always on the page, in both modes.
  */
 type Report = { rounds: number; checked: boolean; pass: boolean; hard: string[]; soft: string[] };
 /** One redrawn cookie. */
@@ -55,6 +58,7 @@ export async function rotatePng(blob: Blob, deg: number): Promise<Blob> {
 }
 
 export function RedrawPhoto() {
+  const simple = useSimple();
   const [available, setAvailable] = useState<boolean | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [reference, setReference] = useState<File | null>(null);
@@ -78,7 +82,12 @@ export function RedrawPhoto() {
 
   if (available === null) return null;
   if (!available) {
-    return <p className="hint" data-testid="redraw-unavailable">Redraw with ChatGPT needs the local companion: run <code>npm run mcp</code> and sign in to Codex.</p>;
+    return (
+      <div className="redraw" data-testid="redraw-unavailable">
+        <p>This needs the Charm Studio helper, a small program that is not running on this computer right now.</p>
+        <p className="hint">To start it, run <code>npm run mcp</code> in the Charm Studio folder and sign in to Codex with your ChatGPT account. Then reload this page. A drawing works without it.</p>
+      </div>
+    );
   }
 
   const run = async () => {
@@ -124,27 +133,35 @@ export function RedrawPhoto() {
   const busy = state.kind === 'busy';
   const progress = (b: Busy) => b.stage === 'planning' ? 'Finding the cookies to make'
     : `${b.items > 1 ? `Cookie ${b.item} of ${b.items}, round` : 'Round'} ${b.round} of ${b.rounds}: ${b.stage === 'checking' ? 'checking against the photo' : b.round > 1 ? 'redrawing with fixes' : 'drawing'}`;
+  const referenceField = (
+    <label className="stack-field"><span>A printed stamp to match, if you have one</span><input type="file" accept="image/png,image/jpeg,image/webp" data-testid="redraw-reference" disabled={busy}
+      onChange={(e) => setReference(e.target.files?.[0] ?? null)} /></label>
+  );
   return (
     <div className="redraw" data-testid="redraw">
-      <p className="hint">Redraw a photo of real cookies as flat line art in your house style, then import it. Ask for one cookie or several separate ones. Each drawing is checked against the photo and measured like the import, and redrawn with fixes if something is wrong (up to 3 rounds). Uses your ChatGPT sign-in through Codex; a few minutes per cookie.</p>
-      <label className="field"><span className="field-label">Photo</span><input type="file" accept="image/png,image/jpeg,image/webp" data-testid="redraw-photo" disabled={busy}
+      <p>Pick a photo and say which cookie you want. You see the drawing before anything is made.</p>
+      <p className="hint">Your photo goes to ChatGPT with your own ChatGPT sign-in (through Codex) and uses your ChatGPT allowance. It takes a few minutes for each cookie. Each drawing is checked against the photo and measured, and redrawn if something is wrong, up to 3 rounds.</p>
+      <label className="stack-field"><span>Your photo</span><input type="file" accept="image/png,image/jpeg,image/webp" data-testid="redraw-photo" disabled={busy}
         onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></label>
-      <label className="field"><span className="field-label">Printed stamp to match (optional)</span><input type="file" accept="image/png,image/jpeg,image/webp" data-testid="redraw-reference" disabled={busy}
-        onChange={(e) => setReference(e.target.files?.[0] ?? null)} /></label>
-      <label className="field"><span className="field-label">What to make</span><textarea rows={2} maxLength={600} data-testid="redraw-request" disabled={busy} value={request}
-        placeholder="The brown bear on the bottom left, smaller tie. Or: the sleigh and the plaque as two cutters" onChange={(e) => setRequest(e.target.value)} /></label>
-      <label className="field"><span className="field-label">Size (mm)</span><input type="number" min={10} max={400} step={1} data-testid="redraw-size" disabled={busy} value={longestMm}
-          onChange={(e) => setLongestMm(Number(e.target.value))} /></label>
-      <label className="field"><span className="field-label">Size applies to</span><select data-testid="redraw-basis" disabled={busy} value={basis} onChange={(e) => setBasis(e.target.value as 'stamp' | 'bore')}>
+      <label className="stack-field"><span>Which cookie do you want?</span><textarea rows={2} maxLength={600} data-testid="redraw-request" disabled={busy} value={request}
+        placeholder="The brown bear on the bottom left, with a smaller tie. Or: the sleigh and the plaque, as two cutters" onChange={(e) => setRequest(e.target.value)} /></label>
+      {simple
+        ? <SizePicker label="Cookie size" note={basis === 'bore' ? 'inside the cutter' : 'longest side'} value={longestMm} min={10} max={400} disabled={busy} onChange={setLongestMm} testId="redraw-size" />
+        : <label className="field"><span className="field-label">Size (mm)</span><input type="number" min={10} max={400} step={1} data-testid="redraw-size" disabled={busy} value={longestMm}
+          onChange={(e) => setLongestMm(Number(e.target.value))} /></label>}
+      {!simple && (
+        <label className="field"><span className="field-label">Size applies to</span><select data-testid="redraw-basis" disabled={busy} value={basis} onChange={(e) => setBasis(e.target.value as 'stamp' | 'bore')}>
           <option value="stamp">Stamp footprint</option>
           <option value="bore">Cutter inside</option>
         </select></label>
+      )}
+      {(!simple || reference) ? referenceField : <details className="more-options disclosure"><summary>More options</summary>{referenceField}</details>}
       <div className="redraw-actions">
         {state.kind === 'busy'
           ? <><span role="status" data-testid="redraw-status">{progress(state)}… {Math.round((Date.now() - state.since) / 1000)} s</span>
             <button type="button" className="btn" onClick={() => abort.current?.abort()}>Cancel</button></>
-          : <button type="button" className="btn" data-testid="redraw-run" disabled={!photo || !request.trim() || !(longestMm >= 10 && longestMm <= 400)} onClick={run}>
-            {state.kind === 'done' ? 'Redraw again' : 'Redraw with ChatGPT'}</button>}
+          : <button type="button" className={`btn${state.kind === 'done' ? '' : ' btn-primary'}`} data-testid="redraw-run" disabled={!photo || !request.trim() || !(longestMm >= 10 && longestMm <= 400)} onClick={run}>
+            {state.kind === 'done' ? 'Draw it again' : 'Draw my cookie'}</button>}
       </div>
       {state.kind === 'error' && <p role="alert" data-testid="redraw-error">{state.message}</p>}
       {state.kind === 'done' && <>
@@ -155,7 +172,7 @@ export function RedrawPhoto() {
             const name = (it.name || state.photoName) + ' redraw';
             openImport({ file: new File([blob], name + '.png', { type: 'image/png' }), longestMm: state.longestMm, basis: state.basis, name });
           }} />)}
-        <p className="hint">The import preview shows the exact stamp and cutter at full size, and marks anything it had to change to meet the standard. Nothing is built until you add the set there.{state.items.length > 1 ? ' The other cookies stay here for when you come back.' : ''}</p>
+        <p className="hint">Next you see the finished cookie and cutter at their real size, with anything we had to change so it prints. Nothing is made until you press the button there.{state.items.length > 1 ? ' The other cookies stay here for when you come back.' : ''}</p>
       </>}
     </div>
   );
@@ -181,16 +198,16 @@ function RedrawResult({ item, index, several, onAngle, onUse }: { item: Item; in
       {several && <h4>{item.name || `Cookie ${index + 1}`}</h4>}
       {error && <p role="alert">Could not read the redrawn picture.</p>}
       {view && <img className="redraw-result" src={view.url} alt={`Redrawn line art${item.name ? ': ' + item.name : ''}`} data-testid={id('redraw-result')} />}
-      <label className="field"><span className="field-label">Rotation (° clockwise)</span><input type="number" min={-90} max={90} step={0.5} data-testid={id('redraw-angle')} value={item.angle}
+      <label className="field"><span className="field-label">Turn it (degrees to the right)</span><input type="number" min={-90} max={90} step={0.5} data-testid={id('redraw-angle')} value={item.angle}
         onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && Math.abs(v) <= 90) onAngle(v); }} /></label>
       {r && <div className="redraw-report" data-testid={id('redraw-report')}>
-        {!r.checked ? <p className="hint">The check did not run; compare the drawing with the photo yourself.</p>
+        {!r.checked ? <p className="hint">The check did not run, so please compare the drawing with the photo yourself.</p>
           : r.pass ? <p className="hint">Checked against the photo: every part present, nothing extra, separate parts apart{r.rounds > 1 ? ` (after ${r.rounds} rounds)` : ''}.</p>
             : <><p role="alert">Still not right after {r.rounds} rounds:</p><ul>{r.hard.map((h, i) => <li key={i}>{h}</li>)}</ul></>}
         {r.soft.length > 0 && <details><summary>Style notes ({r.soft.length})</summary><ul>{r.soft.map((h, i) => <li key={i}>{h}</li>)}</ul></details>}
       </div>}
       {item.saved && <p className="hint">Saved as {item.saved}</p>}
-      <button type="button" className="btn btn-primary" data-testid={id('redraw-use')} disabled={!view} onClick={() => view && onUse(view.blob)}>Preview {several && item.name ? item.name : 'the cookie set'}</button>
+      <button type="button" className="btn btn-primary" data-testid={id('redraw-use')} disabled={!view} onClick={() => view && onUse(view.blob)}>Use {several && item.name ? item.name : 'this drawing'}</button>
     </div>
   );
 }

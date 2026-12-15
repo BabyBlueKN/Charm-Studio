@@ -262,7 +262,7 @@ test('set toggles: no handle builds a stamp with no recess; lock off builds the 
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
   await page.getByTestId('import-with-handle').uncheck();
-  await expect(page.getByTestId('import-no-handle')).toContainText('no recess');
+  await expect(page.getByTestId('import-no-handle')).toContainText('the back of the stamp is flat');
   await expect(page.getByTestId('import-with-lock')).toHaveCount(0);
   await mark(page);
   await page.getByTestId('import-add').click();
@@ -306,7 +306,7 @@ test('set switches on an existing set: handle off removes the recess, lock off m
   // Handle off: the handle is removed and the stamp is rebuilt without a recess.
   await mark(page);
   await page.getByTestId('set-with-handle').uncheck();
-  await expect(page.getByTestId('set-no-handle')).toContainText('no recess');
+  await expect(page.getByTestId('set-no-handle')).toContainText('the back of the stamp is flat');
   let after = await parts(page);
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
   expect(after.every((p) => !p.error)).toBe(true);
