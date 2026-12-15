@@ -1,5 +1,5 @@
 /** Light and dark themes: the choice is a browser preference; "system" follows the OS setting. */
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { viewportRef } from '../state/app';
 import { resolveTheme, useWorkspace } from '../state/workspace';
 
@@ -17,12 +17,23 @@ export function useSystemDark(): boolean {
   );
 }
 
-/** Apply the theme to the document and the 3D viewport. */
-export function useTheme(): void {
+/** The theme now shown. Canvases list it as an effect dependency, so they repaint when it changes. */
+export function useShownTheme(): 'light' | 'dark' {
   const choice = useWorkspace((s) => s.theme);
-  const theme = resolveTheme(choice, useSystemDark());
-  useEffect(() => {
+  return resolveTheme(choice, useSystemDark());
+}
+
+/**
+ * Apply the theme to the document and the 3D viewport. The document first, in a layout effect: it
+ * runs before every passive effect, so a canvas repainting for the new theme reads the new tokens.
+ * The viewport in a passive effect: on the first render it exists only after its own effect ran.
+ */
+export function useTheme(): void {
+  const theme = useShownTheme();
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
+  }, [theme]);
+  useEffect(() => {
     viewportRef.current?.setTheme(theme);
   }, [theme]);
 }

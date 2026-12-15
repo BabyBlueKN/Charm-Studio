@@ -161,10 +161,12 @@ function PrinterTab({ cat }: { cat: BambuCatalog }) {
             <span className="hint">Or print the parts for each nozzle size as separate jobs with their own setup.</span>
           </div>
         )}
-        <div className="modal-actions left">
+        <div className="button-row">
           <button type="button" className="btn btn-primary" disabled={blocking || same} onClick={() => void setPrinter(draft)} data-testid="printer-apply">
             {same ? 'In use for this project' : 'Use for this project'}
           </button>
+        </div>
+        <div className="list-row">
           <input className="text-input" placeholder="Name to save as" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} aria-label="Printer name" />
           <button type="button" className="btn" disabled={blocking} onClick={() => void savePrinter(name || describeSetup(draft, model), draft).then(() => setName(''))} data-testid="printer-save">Save</button>
         </div>
@@ -277,7 +279,7 @@ function CustomFilamentForm({ onAdd }: { onAdd: (slot: Omit<FilamentSlot, 'id'>,
       <NumberField label="Bed" unit="°C" value={c.bedTempC} min={0} max={150} step={5} onCommit={(v) => setC({ ...c, bedTempC: v })} />
       <NumberField label="Max flow" unit="mm³/s" value={c.maxVolumetricSpeedMm3S} min={0.1} max={100} step={0.5} onCommit={(v) => setC({ ...c, maxVolumetricSpeedMm3S: v })} />
       <label className="check check-row"><input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} /> Save for other projects</label>
-      <div className="modal-actions left">
+      <div className="button-row">
         <button
           type="button"
           className="btn"
@@ -410,7 +412,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
   const check = useMemo(() => checkProject(project, results, cat), [project, results, cat]);
   const model = project.printing.printer && cat ? printerById(cat, project.printing.printer.modelId) : undefined;
   return (
-    <div>
+    <div className="page-narrow">
       <p className="hint">
         Each plate is {check.geometry.widthMm} × {check.geometry.depthMm} mm{project.printing.printer ? ` (${project.printing.printer.modelName})` : ''}. A part belongs to the plate its centre is on.
       </p>
@@ -435,7 +437,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
           </div>
         );
       })}
-      <div className="modal-actions left">
+      <div className="button-row">
         <button type="button" className="btn" onClick={addPlate} data-testid="plate-add">Add plate</button>
         <button type="button" className="btn btn-primary" onClick={() => void arrangeAll()} data-testid="plate-arrange">Arrange all parts</button>
       </div>
@@ -481,12 +483,12 @@ export function PrintingDialog() {
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label="Printer and filaments" data-testid="printing-dialog" onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}>
         <div className="modal-head">
           <h2><Printer size={18} /> Printing</h2>
+          <div className="segmented studio-tabs" role="tablist" aria-label="Printing settings">
+            {tabs.map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => usePrinting.setState({ dialog: k })} data-testid={`printing-tab-${k}`}>{label}</button>
+            ))}
+          </div>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
-        </div>
-        <div className="segmented studio-tabs" role="tablist" aria-label="Printing settings">
-          {tabs.map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => usePrinting.setState({ dialog: k })} data-testid={`printing-tab-${k}`}>{label}</button>
-          ))}
         </div>
         {err && <div className="issue issue-error">The printer catalog could not be loaded: {err}</div>}
         {!cat && !err && tab !== 'plates' && <p className="hint">Loading the printer catalog…</p>}
