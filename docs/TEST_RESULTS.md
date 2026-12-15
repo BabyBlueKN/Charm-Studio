@@ -3,12 +3,31 @@
 ## 2026-12-15 · MCP pairing kept (lead, branch `claude/mcp-permanent`)
 
 - `node tools/test-charm-mcp.mjs --browser` (Chrome): secrets made once and kept (temporary profile), transport and one-shot checks, pairing from the address (removed from the address, kept across a reload, field filled), review/Apply/Undo, Stay connected (remembered when ticked, cleared when unticked), two edits in a row, disconnect. All passed. Vitest 601; lint clean.
+## 2026-12-14 · Picture page entry point `openImport` (lead)
+
+Branch `claude/import-entry` on main, Windows, Google Chrome. Typecheck and lint passed. `flow.spec.ts` 7 of 7, new test: `cow-face.svg` handed over with 64 mm and name "Daisy" shows the file and 64 mm and adds nothing until Add (then one stamp "Daisy stamp" from `cow-face.svg`); with `autoAdd` a second set is added and the page closes without a click. **Not verified:** a PNG or JPEG handed over, a preset whose preview has blocking errors with `autoAdd` (code keeps the page open), the stamp's built size (the field value only); no independent review.
 
 ## 2026-12-15 · MCP Stay connected (lead, branch `claude/mcp-connected`)
 
 - `node tools/test-charm-mcp.mjs --browser` (Chrome): transport and one-shot checks, review/Apply/Undo, and Stay connected: one pairing, add a heart then delete it with no clicks between (the second inspect sees the heart), auto-applied, undo, disconnect ends sharing. All passed.
 - Found and fixed while testing: a share that began before "apply automatically" was ticked kept the old setting; the settings are now read when the proposal arrives.
 - Vitest 601 passed; lint clean; Chrome preview `assistant.spec.ts` 4/4.
+
+## 2026-12-15 · Time to 3D for text stamps and library shapes (lead)
+
+Owner targets (2026-12-15): custom image import under 15 s; a text stamp or library shape visible in the 3D view under 10 s. Chrome, dev server, `PERF=1 e2e/create.perf.spec.ts`, timed from the creating click until every part is evaluated for the new document and a frame is drawn.
+
+| Created | Time to 3D |
+|---|---|
+| Studio heart set (stamp, cutter, handle) | 1.12 s |
+| Studio star set | 0.92 s |
+| Studio circle set | 0.77 s |
+| Text "Mia", Bút Lụa (preview 0.31 s + build 0.84 s) | 1.15 s |
+| Text "Happy Birthday Emma", Bút Lụa (preview 0.95 s + build 1.29 s) | 2.24 s |
+| Heart added beside a jumpsuit set | 0.75 s |
+| "Happy Birthday Emma" added beside jumpsuit and heart (from typing) | 1.68 s |
+
+All under the 10 s limit, which the test asserts. Jumpsuit image import: about 12 s to the finished result (under the 15 s limit); the trace alone is 0.45 s.
 
 ## 2026-12-15 · Assistant lettering (lead, branch `claude/assistant-text`)
 
@@ -21,9 +40,22 @@
 - `edit_design` accepted; preview listed 5 operations in 2.5 s; Apply to rebuilt stamp 4.2 s total. Measured from the saved design: 21 pieces, heights 4 mm ×1 (outline) and 2 mm ×20, 6 buttons with 0 holes, design outline 42.434720 × 65.000000 mm. Check: no problems; geometry valid.
 - Note: the outermost raised line piece extends up to 0.03 mm beyond the design outline (import thickening), so piece bounds read 65.056 mm while the outline that defines size and the cutter is exactly 65.
 - Not covered: a model behind the panel's own OpenAI/Claude provider path (no API key on this machine).
+
+## 2026-12-14 · Workspace W-13, slice 3: replace a set's picture in place (lead)
+
+Branch `claude/w13-slice3` on main `e37327c`, Windows, Google Chrome. 
+
+- Typecheck, lint (0 errors) and build passed. Vitest 583 passed, 3 skipped. Production-preview suite 3 of 3. Full Chrome suite: 68 passed, 6 skipped, 1 failed (9.6 min); the failure was `jumpsuit.spec.ts`, repeatable: the new Replace picture… button made the inspector taller, the piece map was below the visible part of the panel, and the test's map clicks missed it. The test now scrolls the map into view before clicking; rerun alone it passed (1.4 min). The full suite was not run again after that one-line test change.
+
+- `stamp.test.ts` (2 new): replacement keeps the node count, name, transform, stamp settings, cutter link and a changed cutter height, stores a copy, and one undo restores the previous node exactly; a cutter id, empty outlines and a locked stamp are refused with the project unchanged.
+- `flow.spec.ts` (1 new, 6 in all): teddy-bear set with cutter height 22 mm and backing 5 mm set by hand; Replace picture… with `cow-face.svg`; afterwards the same three node ids, same stamp id, transform and settings, cutter height 22 mm, source file `cow-face.svg`, no build errors, stamp longest side within 0.1 mm and height within 0.01 mm of before; undo restores `teddy-bear.svg`.
+- **Revision after Codex review WS-04 (REVISE, findings 1 to 4 and 9).** The size is now measured with the stamp's own cutter settings and per-piece heights (`measureSet` takes both); a page opened to replace never adds a new set when its stamp is gone or locked (button disabled, notice shown, checked again on apply); the starting size no longer overwrites a size typed meanwhile, the page waits for it, and a failed measurement is shown; without exactly one cutter of its own the stamp is sized by footprint only. New kernel test (`sizing.test.ts`, 11 passed): with cutter clearance 1.2 mm and a 6 mm piece, measured stamp, cutter opening and cutter outside equal the built solids to 0.01 mm, and differ from the new-set measurement by more than 0.5 mm (opening) and 0.05 mm (stamp). `flow.spec.ts` 6 of 6: the replace test now throws on missing or stale geometry, uses clearance 1.2 mm, and checks that deleting the stamp with the page open leaves the node count unchanged and the button disabled. Full run after the revision: typecheck, lint, build pass; Vitest 584 passed, 3 skipped; full Chrome suite 69 passed, 0 failed (8.1 min), jumpsuit included. The fixes were not re-reviewed.
+- **Not verified:** replacing with a PNG/JPG (same code path after tracing), a stamp that had an edited design or locked pieces in the browser (unit-level refusal only), exported file dimensions after replacement, other browsers; no independent review.
+
 ## 2026-12-15 · Numeric cut points (CX-14, self-review)
 
 - Typecheck and lint clean. Vitest 593 passed, 3 skipped. Chrome on port 6014 passed 1/1 in `jumpsuit.spec.ts`. Steps 11–12 covered map picks, cancel, numeric entry, snapped endpoints within 0.01 mm, both preview lengths, deletion (1.51 s), undo and redo.
+
 ## 2026-12-14 · Workspace W-14, first part: right-click menu (lead)
 
 Branch `claude/w14-context-menu` on main `fe02057`, Windows, Google Chrome. One pass on the final code.

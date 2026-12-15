@@ -10,7 +10,7 @@ import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { commands, defaultStampSettings } from '@charm-studio/document';
 import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
-import { docStore, kernel, toast, useApp } from '../state/app';
+import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
@@ -271,11 +271,51 @@ export function ImportArtworkDialog() {
 }
 
 function ImportArtworkBody() {
+  // Replacing: the picture becomes the artwork of an existing stamp, which keeps its settings,
+  // position, cutter and handle. Otherwise the page adds a new set or outline. The page was opened
+  // to replace whenever a target id is set: if that stamp is gone the page must not fall back to
+  // adding a new set.
+  const replacing = useApp((st) => st.importTarget !== null);
+  const target = useApp((st) => {
+    const n = st.importTarget ? st.project.nodes[st.importTarget] : undefined;
+    return n?.kind === 'stamp' ? n : null;
+  });
+  // The stamp's own cutter, when it has exactly one: sizes are measured with its settings.
+  const targetCutter = useApp((st) => {
+    if (!st.importTarget) return null;
+    const cs = Object.values(st.project.nodes).filter((n) => n.kind === 'cutter' && n.stampId === st.importTarget);
+    return cs.length === 1 && cs[0]!.kind === 'cutter' ? cs[0]! : null;
+  });
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState<{ client: ContourClient; loaded: LoadedFile } | null>(null);
   const loaded = source?.loaded;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [s, setS] = useState<Settings>(initialSettings);
+  const [s, setS] = useState<Settings>(() => (target ? { ...initialSettings(), create: target.settings.mode } : initialSettings()));
+  const targetSettings = target?.settings;
+  const cutterSettings = targetCutter?.settings;
+  // A replacement starts at the size the stamp has now (measured as it is built: its per-piece
+  // heights and its own cutter), so the cookie keeps its size unless the user changes it here.
+  // Until that is known the page does not process or apply; a size the user typed meanwhile wins.
+  const targetId = target?.id;
+  const [seed, setSeed] = useState<'none' | 'pending' | 'done' | 'failed'>(target ? 'pending' : 'none');
+  useEffect(() => {
+    const n = targetId ? docStore.project.nodes[targetId] : undefined;
+    if (n?.kind !== 'stamp') return;
+    let live = true;
+    const start = initialSettings();
+    const cutter = Object.values(docStore.project.nodes).filter((c) => c.kind === 'cutter' && c.stampId === n.id);
+    const { detail, silhouette, detailHeights } = n.artwork;
+    void kernel.measureSet({ detail, silhouette, ...(detailHeights ? { detailHeights } : {}) }, n.settings, cutter.length === 1 && cutter[0]!.kind === 'cutter' ? cutter[0]!.settings : undefined).then((size) => {
+      if (!live) return;
+      if (!size) return setSeed('failed');
+      setS((o) => (o.keepAspect === start.keepAspect && o.basis === start.basis && o.longestMm === start.longestMm
+        ? { ...o, keepAspect: true, basis: 'stamp', longestMm: Math.round(size.stamp * 100) / 100 } : o));
+      setSeed('done');
+    }).catch(() => { if (live) setSeed('failed'); });
+    return () => { live = false; };
+  }, [targetId]);
+  // Without one cutter of its own there is no cutter opening to size by.
+  const basis = replacing && !cutterSettings ? 'stamp' : s.basis;
   const [size, setSize] = useState<FinishedSize | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -287,7 +327,7 @@ function ImportArtworkBody() {
   const [hint, setHint] = useState<string | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const close = () => useApp.setState({ importOpen: false });
+  const close = () => useApp.setState({ importOpen: false, importTarget: null, importPreset: null });
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
 
   useEffect(() => () => {
@@ -308,6 +348,21 @@ function ImportArtworkBody() {
     setImage(null);
     setPreviewUrl(URL.createObjectURL(f));
   };
+
+  // A file handed over by code (openImport): chosen as if picked, with its size, once per page.
+  const preset = useApp((st) => (st.importTarget ? null : st.importPreset));
+  const [presetDone, setPresetDone] = useState<ImportPreset | null>(null);
+  useEffect(() => {
+    if (!preset || preset === presetDone) return;
+    setPresetDone(preset);
+    choose(preset.file);
+    const mm = preset.longestMm;
+    if (mm !== undefined && Number.isFinite(mm) && mm >= 1 && mm <= 2000) {
+      setS((o) => ({ ...o, keepAspect: true, basis: preset.basis ?? 'stamp', longestMm: mm }));
+    }
+    // choose is recreated every render; the preset is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset, presetDone]);
 
   // Each selection owns the worker's file state, including while the file is still loading.
   useEffect(() => {
@@ -332,7 +387,7 @@ function ImportArtworkBody() {
 
   // Re-process (debounced) whenever the file or a setting changes; stale results are dropped.
   useEffect(() => {
-    if (!source) return;
+    if (!source || seed === 'pending') return;
     let active = true;
     setBusy(true);
     let latest: ProcessResult | null = null;
@@ -358,7 +413,8 @@ function ImportArtworkBody() {
           }
         }
         if (s.create === 'outline') return { result: await trace(s.longestMm), size: null };
-        const settings = defaultStampSettings(s.create, s.withHandle ? twistLock.revision : undefined);
+        // A replaced stamp is measured with its own settings, so the size shown is the size it will have.
+        const settings = targetSettings ?? defaultStampSettings(s.create, s.withHandle ? twistLock.revision : undefined);
         const trial = async (mm: number) => {
           const r = await trace(mm);
           if (!active || !r) return null;
@@ -366,10 +422,10 @@ function ImportArtworkBody() {
           const silhouette = r.artwork.silhouette;
           const detail = s.use === 'detail' ? r.detail : silhouette;
           if (!detail.length) throw new Error(r.issues[0]?.message ?? 'No artwork found. Check the image settings.');
-          const size = await kernel.measureSet({ detail, silhouette }, settings);
+          const size = await kernel.measureSet({ detail, silhouette }, settings, cutterSettings);
           return active ? { result: r, size } : null;
         };
-        return s.keepAspect ? solveSize(s.basis, s.longestMm, trial) : trial(s.longestMm);
+        return s.keepAspect ? solveSize(basis, s.longestMm, trial) : trial(s.longestMm);
       };
       void process()
         .then((r) => {
@@ -391,7 +447,7 @@ function ImportArtworkBody() {
       active = false;
       clearTimeout(timer);
     };
-  }, [source, s, edits]);
+  }, [source, s, edits, targetSettings, cutterSettings, basis, seed]);
 
   // The original picture, for drawing faintly behind the outline while editing areas.
   const isPng = loaded?.kind === 'png';
@@ -414,7 +470,7 @@ function ImportArtworkBody() {
   // Width analysis and thickening concern the artwork's lines; the silhouette is not thickened.
   const WIDTH_CODES = /^(thin|narrow-gap|nozzle|thicken-)/;
   const issues = result ? (s.use === 'detail' ? result.issues : result.issues.filter((i) => !WIDTH_CODES.test(i.code) && !i.message.startsWith('Detail:'))) : [];
-  const blocking = (s.create !== 'outline' && !size) || issues.some((i) => i.severity === 'error');
+  const blocking = (s.create !== 'outline' && !size) || issues.some((i) => i.severity === 'error') || (replacing && (!target || target.locked || seed === 'pending'));
   // The size of what will be added (thickening at the outer edge can make it larger than drawn).
   const finalSize = (() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -431,8 +487,20 @@ function ImportArtworkBody() {
   const add = async () => {
     if (!result || !file || !loaded || busy || blocking || !regions.length) return;
     try {
-      const name = file.name.replace(/\.[^.]+$/, '') || 'Artwork';
+      const given = presetDone?.file === file ? presetDone.name?.trim().slice(0, 120) : undefined;
+      const name = given || file.name.replace(/\.[^.]+$/, '') || 'Artwork';
       const source = { kind: loaded.kind, fileName: file.name.slice(0, 260) };
+      if (replacing) {
+        // Checked again at the moment of applying: the stamp must still be there and editable.
+        const now = target ? docStore.project.nodes[target.id] : undefined;
+        if (!target || now?.kind !== 'stamp') throw new Error('The stamp is no longer in the project. Close this page and start again.');
+        commands.replaceStampArtwork(docStore, target.id, { detail: regions, silhouette: result.artwork.silhouette, source });
+        close();
+        A.setSelection([target.id]);
+        await kernel.whenIdle();
+        A.fitAll();
+        return;
+      }
       if (s.create !== 'outline') {
         const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, handle: s.withHandle, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
@@ -452,9 +520,21 @@ function ImportArtworkBody() {
       await kernel.whenIdle();
       A.fitAll();
     } catch (e) {
-      toast(`Add ${s.create === 'outline' ? 'outline' : 'cookie set'}: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      toast(`${replacing ? 'Replace artwork' : s.create === 'outline' ? 'Add outline' : 'Add cookie set'}: ${e instanceof Error ? e.message : String(e)}`, 'error');
     }
   };
+
+  // Auto-add (openImport with autoAdd): once, when the preview for that file is ready and nothing
+  // blocks it, exactly as a click on Add would. Errors keep the page open, as with a click.
+  const [autoDone, setAutoDone] = useState<File | null>(null);
+  const auto = !!presetDone?.autoAdd && presetDone.file === file && autoDone !== file;
+  useEffect(() => {
+    if (!auto || !result || busy || blocking || !regions.length) return;
+    setAutoDone(file);
+    void add();
+    // add reads the same state this effect is keyed on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, result, busy, blocking, regions.length]);
 
   return (
     <div className="modal-backdrop page">
@@ -484,7 +564,7 @@ function ImportArtworkBody() {
         }}
       >
         <div className="modal-head">
-          <h2 id="import-title">Import artwork</h2>
+          <h2 id="import-title">{replacing && !target ? 'Replace artwork' : target ? `Replace artwork · ${target.name}` : 'Import artwork'}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
 
@@ -612,6 +692,21 @@ function ImportArtworkBody() {
             </div>
 
             <div className="import-controls">
+              {replacing && !target ? (
+                <fieldset className="section" data-testid="import-replace-gone">
+                  <legend>Replace</legend>
+                  <p className="hint warn">The stamp this picture was for is no longer in the project. Close this page and start again.</p>
+                </fieldset>
+              ) : target ? (
+                <fieldset className="section" data-testid="import-replacing">
+                  <legend>Replace</legend>
+                  {target.locked && <p className="hint warn">This stamp is locked. Unlock it to replace its picture.</p>}
+                  {seed === 'failed' && <p className="hint warn" data-testid="import-seed-failed">The stamp's current size could not be measured. Check the size below before replacing.</p>}
+                  <p className="hint">
+                    The picture becomes the artwork of <b>{target.name}</b>. The stamp keeps its place, its heights and every setting; its cutter follows the new outline. Pieces edited on the old artwork are replaced with it. One undo brings the old artwork back.
+                  </p>
+                </fieldset>
+              ) : (
               <fieldset className="section">
                 <legend>Create</legend>
                 <label className="field">
@@ -639,6 +734,7 @@ function ImportArtworkBody() {
                   </>
                 )}
               </fieldset>
+              )}
               <fieldset className="section">
                 <legend>Size</legend>
                 <label className="check">
@@ -646,7 +742,7 @@ function ImportArtworkBody() {
                 </label>
                 {s.keepAspect ? (
                   <>
-                    {s.create !== 'outline' && (
+                    {s.create !== 'outline' && !(replacing && !cutterSettings) && (
                       <label className="field">
                         <span className="field-label">Longest side</span>
                         <select data-testid="import-basis" value={s.basis} onChange={(e) => set('basis', e.target.value as Settings['basis'])}>
@@ -655,7 +751,7 @@ function ImportArtworkBody() {
                         </select>
                       </label>
                     )}
-                    <NumberField label={s.create === 'outline' ? 'Artwork longest side' : s.basis === 'stamp' ? 'Stamp footprint' : 'Cutter inside'} value={s.longestMm} unit="mm" min={1} max={2000} step={1} testId="import-longest" onCommit={(v) => set('longestMm', v)} />
+                    <NumberField label={s.create === 'outline' ? 'Artwork longest side' : basis === 'stamp' ? 'Stamp footprint' : 'Cutter inside'} value={s.longestMm} unit="mm" min={1} max={2000} step={1} testId="import-longest" onCommit={(v) => set('longestMm', v)} />
                   </>
                 ) : (
                   <div className="xyz">
@@ -729,7 +825,7 @@ function ImportArtworkBody() {
         <div className="modal-actions">
           <button type="button" className="btn" onClick={close}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={!result || busy || blocking || regions.length === 0} onClick={() => void add()} data-testid="import-add">
-            {s.create === 'outline' ? 'Add to scene' : 'Add cookie set'}
+            {replacing ? 'Replace artwork' : s.create === 'outline' ? 'Add to scene' : 'Add cookie set'}
           </button>
         </div>
       </div>

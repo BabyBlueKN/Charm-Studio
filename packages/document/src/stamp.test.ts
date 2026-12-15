@@ -236,4 +236,39 @@ describe('readable region edits', () => {
     commands.setLocked(store, [stampId], true);
     expect(() => commands.moveStampRegion(store, stampId, 0, 1, 1)).toThrow(/locked/i);
   });
+
+  it('replaces a stamp\'s artwork in one undo step, keeping the stamp, its settings and its cutter', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'Frame', artwork: art() });
+    commands.setStampSettings(s, ids.stampId, { backingMm: 5 });
+    commands.setCutterSettings(s, ids.cutterId!, { heightMm: 22 });
+    const before = s.project.nodes[ids.stampId]!;
+    const next = { detail: [sq(8)], silhouette: [sq(12)], source: { kind: 'png' as const, fileName: 'cow.png' } };
+    commands.replaceStampArtwork(s, ids.stampId, next);
+    const st = s.project.nodes[ids.stampId]!, cu = s.project.nodes[ids.cutterId!]!;
+    expect(Object.keys(s.project.nodes)).toHaveLength(3);
+    expect(st.kind === 'stamp' && st.artwork).toEqual({ ...next, text: null });
+    expect(st.kind === 'stamp' && st.settings).toEqual(before.kind === 'stamp' && before.settings);
+    expect(st.transform).toEqual(before.transform);
+    expect(st.name).toBe(before.name);
+    expect(cu.kind === 'cutter' && cu.stampId).toBe(ids.stampId);
+    expect(cu.kind === 'cutter' && cu.settings.heightMm).toBe(22);
+    // The stored artwork is a copy: later changes to the caller's arrays do not reach the document.
+    next.detail[0]!.outer[0]![0] = 999;
+    expect(st.kind === 'stamp' && st.artwork.detail[0]!.outer[0]![0]).toBe(-8);
+    s.undo();
+    expect(s.project.nodes[ids.stampId]).toEqual(before);
+  });
+
+  it('refuses to replace the artwork of a locked stamp, of something that is not a stamp, or with invalid outlines', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'Frame', artwork: art() });
+    const before = s.project;
+    expect(() => commands.replaceStampArtwork(s, ids.cutterId!, art())).toThrow('Not a stamp');
+    expect(() => commands.replaceStampArtwork(s, ids.stampId, { detail: [], silhouette: [], source: null })).toThrow();
+    expect(s.project).toBe(before);
+    commands.setLocked(s, [ids.stampId], true);
+    expect(() => commands.replaceStampArtwork(s, ids.stampId, art())).toThrow();
+    expect(s.project.nodes[ids.stampId]).toEqual({ ...before.nodes[ids.stampId]!, locked: true });
+  });
 });

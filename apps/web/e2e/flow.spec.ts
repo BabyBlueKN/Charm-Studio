@@ -2,6 +2,7 @@
  * W-13, slice 1: the cookie-cutter flow bar and the start, picture and text pages. A set is made
  * from each starting point without a dimmed modal, and every step of the bar lands where it says.
  */
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -267,4 +268,135 @@ test('printer settings and the export are pages too; the flow bar can be hidden 
   await expect(page.getByTestId('flowbar')).toHaveCount(0);
   await page.getByTestId('toggle-flow').click();
   await expect(page.getByTestId('flowbar')).toBeVisible();
+});
+
+test('replace a set\'s picture in place: same stamp, settings, cutter and size; one undo', async ({ page }) => {
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  await page.getByTestId('import-add').click();
+  await idle(page);
+  await expect.poll(async () => (await states(page)).slice(0, 3), { timeout: 90_000 }).toEqual(['done', 'done', 'done']);
+
+  interface SetHook {
+    commands: { setCutterSettings: (s: unknown, id: string, p: unknown) => void; setStampSettings: (s: unknown, id: string, p: unknown) => void };
+    docStore: { project: { nodes: Record<string, { id: string; kind: string; transform: unknown; settings: { heightMm?: number }; artwork?: { source: { fileName: string } | null; design?: unknown } }> } };
+    kernel: { whenIdle: () => Promise<unknown> };
+    useApp: { getState: () => { resultsProject: unknown; results: Map<string, { bounds?: { min: number[]; max: number[] } | null; error?: string }> } };
+  }
+  // The user's own sizes, which a replacement must keep.
+  await page.evaluate(() => {
+    const cs = (window as unknown as { __charmStudio: SetHook }).__charmStudio;
+    const ns = Object.values(cs.docStore.project.nodes);
+    cs.commands.setCutterSettings(cs.docStore, ns.find((n) => n.kind === 'cutter')!.id, { heightMm: 22, clearanceMm: 1.2 });
+    cs.commands.setStampSettings(cs.docStore, ns.find((n) => n.kind === 'stamp')!.id, { backingMm: 5 });
+  });
+  const snap = () => page.evaluate(async () => {
+    const cs = (window as unknown as { __charmStudio: SetHook }).__charmStudio;
+    let current = false;
+    for (let k = 0; k < 600 && !current; k++) {
+      await cs.kernel.whenIdle();
+      current = cs.useApp.getState().resultsProject === cs.docStore.project;
+      if (!current) await new Promise((r) => setTimeout(r, 100));
+    }
+    if (!current) throw new Error('results never caught up with the project');
+    const ns = Object.values(cs.docStore.project.nodes);
+    const st = ns.find((n) => n.kind === 'stamp')!, cu = ns.find((n) => n.kind === 'cutter')!;
+    const res = cs.useApp.getState().results;
+    // Every part must have been built: a missing result or missing bounds is a failure, not a zero.
+    for (const n of ns) {
+      const r = res.get(n.id);
+      if (!r || r.error || !r.bounds || !r.bounds.min.every(Number.isFinite) || !r.bounds.max.every(Number.isFinite)) throw new Error(`no geometry for ${n.kind}: ${r?.error ?? 'no result'}`);
+    }
+    const b = res.get(st.id)!.bounds!;
+    const cb = res.get(cu.id)!.bounds!;
+    return {
+      cutterOuter: Math.max(cb.max[0]! - cb.min[0]!, cb.max[1]! - cb.min[1]!),
+      ids: ns.map((n) => n.id).sort(), stampId: st.id, transform: JSON.stringify(st.transform), settings: JSON.stringify(st.settings),
+      file: st.artwork!.source?.fileName, cutterHeight: cu.settings.heightMm,
+      longest: Math.max(b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!), height: b.max[2]! - b.min[2]!,
+      errors: ns.map((n) => res.get(n.id)?.error).filter(Boolean),
+    };
+  });
+  const before = await snap();
+  expect(before.file).toBe('teddy-bear.svg');
+  expect(before.errors).toEqual([]);
+
+  await page.getByTestId('flow-artwork').click();
+  await page.getByTestId('stamp-replace-artwork').click();
+  const dialog = page.getByRole('dialog', { name: /Replace artwork/ });
+  await expectPage(page, dialog);
+  await expect(page.getByTestId('flow-artwork')).toHaveAttribute('aria-current', 'step');
+  await page.getByTestId('import-file').setInputFiles(fixture('cow-face.svg'));
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  await expect(page.getByTestId('import-replacing')).toBeVisible();
+  await expect(page.getByTestId('import-create')).toHaveCount(0);
+  await expect(page.getByTestId('import-add')).toHaveText('Replace artwork');
+  await page.getByTestId('import-add').click();
+  await expect(dialog).toHaveCount(0);
+
+  const after = await snap();
+  expect(after.ids).toEqual(before.ids);
+  expect(after.stampId).toBe(before.stampId);
+  expect(after.file).toBe('cow-face.svg');
+  expect(after.transform).toBe(before.transform);
+  expect(after.settings).toBe(before.settings);
+  expect(after.cutterHeight).toBe(22);
+  expect(after.errors).toEqual([]);
+  // Same stamp size as before (the page starts at the stamp's current footprint) and same height.
+  expect(before.longest).toBeGreaterThan(20);
+  expect(Math.abs(after.longest - before.longest)).toBeLessThan(0.1);
+  expect(Math.abs(after.height - before.height)).toBeLessThan(0.01);
+  // The cutter was rebuilt around the new outline (the cow face is not the bear's shape) and exists.
+  expect(after.cutterOuter).toBeGreaterThan(after.longest);
+
+  await page.getByTestId('undo').click();
+  expect((await snap()).file).toBe('teddy-bear.svg');
+
+  // The stamp disappears while its replace page is open: the page must not add a new set instead.
+  await page.getByTestId('flow-artwork').click();
+  await page.getByTestId('stamp-replace-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('cow-face.svg'));
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  const left = await page.evaluate((id) => {
+    const cs = (window as unknown as { __charmStudio: SetHook & { commands: { delete: (s: unknown, ids: string[]) => unknown } } }).__charmStudio;
+    cs.commands.delete(cs.docStore, [id]);
+    return Object.keys(cs.docStore.project.nodes).length;
+  }, before.stampId);
+  await expect(page.getByTestId('import-replace-gone')).toBeVisible();
+  await expect(page.getByTestId('import-add')).toBeDisabled();
+  await expect(page.getByTestId('import-add')).toHaveText('Replace artwork');
+  expect(await page.evaluate(() => Object.keys((window as unknown as { __charmStudio: SetHook }).__charmStudio.docStore.project.nodes).length)).toBe(left);
+});
+
+test('openImport: a file handed over by code is loaded with its size and name; autoAdd adds the set by itself', async ({ page }) => {
+  const svg = readFileSync(fixture('cow-face.svg'), 'utf8');
+  interface ImportHook {
+    pages: { openImport: (p: { file: File; longestMm?: number; basis?: 'stamp' | 'bore'; name?: string; autoAdd?: boolean }) => void };
+    docStore: { project: { nodes: Record<string, { kind: string; name: string; artwork?: { source: { fileName: string } | null } }> } };
+  }
+  const open = (autoAdd: boolean) => page.evaluate(([text, auto]) => {
+    const cs = (window as unknown as { __charmStudio: ImportHook }).__charmStudio;
+    cs.pages.openImport({ file: new File([text as string], 'cow-face.svg', { type: 'image/svg+xml' }), longestMm: 64, basis: 'stamp', name: 'Daisy', autoAdd: auto as boolean });
+  }, [svg, autoAdd] as const);
+  const stamps = () => page.evaluate(() => Object.values((window as unknown as { __charmStudio: ImportHook }).__charmStudio.docStore.project.nodes)
+    .filter((n) => n.kind === 'stamp').map((n) => `${n.name}|${n.artwork?.source?.fileName}`));
+
+  // Without autoAdd: the page shows the file and size and waits for the click.
+  await open(false);
+  const dialog = page.getByRole('dialog', { name: 'Import artwork' });
+  await expectPage(page, dialog);
+  await expect(dialog.getByText('cow-face.svg', { exact: false }).first()).toBeVisible();
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  await expect(page.getByTestId('import-longest')).toHaveValue(/^64(\.0+)?$/);
+  await page.waitForTimeout(500);
+  expect(await stamps()).toEqual([]);
+  await page.getByTestId('import-add').click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(stamps).toEqual(['Daisy stamp|cow-face.svg']);
+
+  // With autoAdd: nothing to click; one more set, then the page closes.
+  await open(true);
+  await expect.poll(stamps, { timeout: 60_000 }).toHaveLength(2);
+  await expect(page.getByRole('dialog', { name: 'Import artwork' })).toHaveCount(0);
 });
