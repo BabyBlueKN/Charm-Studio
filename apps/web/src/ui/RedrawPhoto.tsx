@@ -111,32 +111,31 @@ export function RedrawPhoto() {
   return (
     <div className="redraw" data-testid="redraw">
       <p className="hint">Redraw a photo of a real cookie as flat line art in your house style, then import it. Uses your ChatGPT sign-in through Codex; about 1 to 2 minutes.</p>
-      <label>Photo <input type="file" accept="image/png,image/jpeg,image/webp" data-testid="redraw-photo" disabled={busy}
+      <label className="field"><span className="field-label">Photo</span><input type="file" accept="image/png,image/jpeg,image/webp" data-testid="redraw-photo" disabled={busy}
         onChange={(e) => { setPhoto(e.target.files?.[0] ?? null); setState({ kind: 'idle' }); }} /></label>
-      <label>What to make <textarea rows={2} maxLength={600} data-testid="redraw-request" disabled={busy} value={request}
+      <label className="field"><span className="field-label">What to make</span><textarea rows={2} maxLength={600} data-testid="redraw-request" disabled={busy} value={request}
         placeholder="The brown bear on the bottom left, smaller tie" onChange={(e) => setRequest(e.target.value)} /></label>
-      <div className="redraw-size">
-        <label>Size <input type="number" min={10} max={400} step={1} data-testid="redraw-size" disabled={busy} value={longestMm}
-          onChange={(e) => setLongestMm(Number(e.target.value))} /> mm</label>
-        <select aria-label="Size applies to" data-testid="redraw-basis" disabled={busy} value={basis} onChange={(e) => setBasis(e.target.value as 'stamp' | 'bore')}>
+      <label className="field"><span className="field-label">Size (mm)</span><input type="number" min={10} max={400} step={1} data-testid="redraw-size" disabled={busy} value={longestMm}
+          onChange={(e) => setLongestMm(Number(e.target.value))} /></label>
+      <label className="field"><span className="field-label">Size applies to</span><select data-testid="redraw-basis" disabled={busy} value={basis} onChange={(e) => setBasis(e.target.value as 'stamp' | 'bore')}>
           <option value="stamp">Stamp footprint</option>
           <option value="bore">Cutter inside</option>
-        </select>
-      </div>
+        </select></label>
       <div className="redraw-actions">
         {busy
           ? <><span role="status" data-testid="redraw-status">Redrawing… {Math.round((Date.now() - state.since) / 1000)} s</span>
-            <button type="button" onClick={() => abort.current?.abort()}>Cancel</button></>
-          : <button type="button" data-testid="redraw-run" disabled={!photo || !request.trim() || !(longestMm >= 10 && longestMm <= 400)} onClick={run}>
+            <button type="button" className="btn" onClick={() => abort.current?.abort()}>Cancel</button></>
+          : <button type="button" className="btn" data-testid="redraw-run" disabled={!photo || !request.trim() || !(longestMm >= 10 && longestMm <= 400)} onClick={run}>
             {state.kind === 'done' ? 'Redraw again' : 'Redraw with ChatGPT'}</button>}
       </div>
       {state.kind === 'error' && <p role="alert" data-testid="redraw-error">{state.message}</p>}
       {state.kind === 'done' && <>
         {view && <img className="redraw-result" src={view.url} alt="Redrawn line art" data-testid="redraw-result" />}
-        <label>Rotation <input type="number" min={-90} max={90} step={0.5} data-testid="redraw-angle" value={angle}
-          onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && Math.abs(v) <= 90) setAngle(v); }} /> ° clockwise, to stand it upright</label>
+        <label className="field"><span className="field-label">Rotation (° clockwise)</span><input type="number" min={-90} max={90} step={0.5} data-testid="redraw-angle" value={angle}
+          onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && Math.abs(v) <= 90) setAngle(v); }} /></label>
         {state.saved && <p className="hint">Saved as {state.saved}</p>}
-        <button type="button" className="primary" data-testid="redraw-use" disabled={!view} onClick={use}>Use this drawing</button>
+        <button type="button" className="btn btn-primary" data-testid="redraw-use" disabled={!view} onClick={use}>Preview the cookie set</button>
+        <p className="hint">The import preview shows the exact stamp and cutter at full size, and marks anything it had to change to meet the standard. Nothing is built until you add the set there.</p>
       </>}
     </div>
   );
