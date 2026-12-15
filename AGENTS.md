@@ -34,7 +34,7 @@ A professional, local-first, web-based CAD application for FDM 3D printing, with
 10. Respect module boundaries (see `docs/ARCHITECTURE.md` §3). `render` never imports kernel internals; `kernel` never imports React/Three.
 11. Every bug fix gets a regression test where practical. Test non-default parameters, not just defaults.
 12. Native project files are versioned; any schema change needs a migration + test.
-13. Commit each completed milestone separately. Update `CHANGELOG.md`. Pushing, merging and opening PRs need no further approval from the owner (owner, 2026-12-11), once typecheck, lint and tests pass. Never force-push or rewrite history that is already pushed.
+13. Commit each completed milestone separately. Record each change in its own `docs/changes/<YYYY-MM-DD>-<branch>.md` (sections `## Changelog` and `## Test results`; see `docs/changes/README.md`), not by editing `CHANGELOG.md` or `docs/TEST_RESULTS.md` directly, so parallel branches never conflict there. Those two files stay the project's records: a change file is the change's entry in them until `node tools/fold-changes.mjs` folds it in at a milestone, so any instruction to update them is met by the change file. Pushing, merging and opening PRs need no further approval from the owner (owner, 2026-12-11), once typecheck, lint and tests pass. Never force-push or rewrite history that is already pushed.
 14. Check licences before adding dependencies or bundling fonts; record them in `docs/FONT_LICENSES.md` / `THIRD_PARTY_LICENSES`.
 
 ## Legacy implemented geometry defaults (historical; migrate to the current standard above for new manufacturing work)
