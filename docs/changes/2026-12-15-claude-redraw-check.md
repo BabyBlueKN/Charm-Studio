@@ -13,3 +13,4 @@
 
 - `apps/web/src/ai/redraw.test.ts` (9): stamp photo and fixes in the redraw instruction; check instruction (read-only, gap minimum at size); checker JSON parsed and malformed answers refused; server with a stand-in Codex runs draw → check (hard problem) → redraw with fixes and the previous attempt → check (pass), returns the report and keeps the copy; refuses unpaired, bad input, unknown jobs, a second run; cancel frees it.
 - `node tools/test-charm-mcp.mjs --browser` (Chrome): the redraw scenario now shows the round, the passed check "after 2 rounds" with one style note, then previews and builds at 70 mm; earlier MCP scenarios pass.
+- Real run through Codex on the owner's pram photo and printed stamp (60 mm): 2 rounds, 5.5 min (draw ≈2 min, check ≈25 s each); the result has the frame separate from the wheels and complete wheel circles. The checker first marked the emphasised bar frame's shape as a style note, so emphasised parts now count as hard problems.

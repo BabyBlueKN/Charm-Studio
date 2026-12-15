@@ -46,6 +46,7 @@ describe('redraw instruction', () => {
     expect(check).toContain('Do not create, edit or generate any image');
     expect(check).toContain(`closer than ${contourDefaults.minGapMm} mm at the final size`);
     expect(check).toContain('(3) the line drawing to check');
+    expect(check).toContain('any difference in an element the customer specifically emphasised');
   });
 
   it('reads the checker\'s answer, and nothing else', () => {

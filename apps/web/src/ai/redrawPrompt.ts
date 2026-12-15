@@ -122,8 +122,8 @@ export function checkPrompt(spec: RedrawSpec, round: { reference?: boolean } = {
     'Step 2: for each element, say whether the drawing has it and whether its shape, count, position and proportion match (allowing for the mirror).',
     'Step 3: list anything in the drawing that is not in the design (extra).',
     'Step 4: sort the problems.',
-    `- hard: an element missing; an extra element; something the customer asked to leave out still present; parts that are separate on the item touching or merging in the drawing, or closer than ${fmt(spec.minGapMm)} mm at the final size (1/${Math.round(spec.longestMm / spec.minGapMm)} of the longest side); a circle or outline left incomplete; the drawing mirrored or rotated wrongly; colour, grey or shading present.`,
-    '- soft: differences of styling, line weight or exact proportion that keep the element recognisable.',
+    `- hard: an element missing; an extra element; any difference in an element the customer specifically emphasised (its shape, length, curves and position must match); something the customer asked to leave out still present; parts that are separate on the item touching or merging in the drawing, or closer than ${fmt(spec.minGapMm)} mm at the final size (1/${Math.round(spec.longestMm / spec.minGapMm)} of the longest side); a circle or outline left incomplete; the drawing mirrored or rotated wrongly; colour, grey or shading present.`,
+    '- soft: small differences of styling, line weight or exact proportion, in elements the customer did not emphasise, that keep the element recognisable.',
     'Step 5: fixes: one specific instruction for the redraw per hard problem, naming the element and what to change. Do not list fixes for soft notes.',
     'Answer with JSON only, matching the given schema.',
   ].join('\n');
