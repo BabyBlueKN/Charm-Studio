@@ -6,7 +6,7 @@
  *
  * Mouse: click selects (Shift or Ctrl adds), drag moves, drag on empty space box-selects (pieces wholly inside the box), corner
  * handles resize, the round handle rotates (Shift: steps), wheel zooms, middle or right drag pans.
- * Alt turns snapping off while dragging. Keys: arrows nudge, Delete, Ctrl+D, Ctrl+A, Esc, F fits.
+ * Moves and resizes snap (state/snapping, set up in the Snap menu); Alt turns that off while dragging. Keys: arrows nudge, Delete, Ctrl+D, Ctrl+A, Esc, F fits.
  * Cutting a line (W-09, K with one line selected): clicks pick two points on the line, the part
  * between them is highlighted, Enter or Delete removes it, O picks the other part of a closed
  * line, Esc stops. The same cut shows in the 3D view and the properties panel.
@@ -19,7 +19,7 @@ import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@char
 import { docStore, useApp } from '../state/app';
 import { addArtwork, addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, solidPieces } from '../state/artwork';
 import { designBounds, makePiecesEditable, piecesBounds } from '../state/design';
-import { snapMove, type Box, type XY } from '../state/snap';
+import { featurePoints, gridPoint, NO_GUIDES, snapMove, snapScale, sortPoints, type Box, type SnapGuides, type SnapOptions, type SnapScene, type XY } from '../state/snapping';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { toast } from '../state/app';
 import { fmt } from './expr';
@@ -30,6 +30,7 @@ import { activeLineCut, applyLineCut, cancelLineCut, cutSpan, flipCutSide, putCu
 
 const rightClick = rightClickTracker();
 import { NumberField } from './NumberField';
+import { SnapSettings } from './SnapSettings';
 
 export const ART_SHAPE_MIME = 'application/x-charm-studio-artshape';
 export const ART_TEXT_MIME = 'application/x-charm-studio-arttext';
@@ -56,6 +57,12 @@ const regionPath = (g: ProfileRegion) => [g.outer, ...g.holes].map((r) => ringPa
 const area = (b: Box | null) => (b ? (b.max[0] - b.min[0]) * (b.max[1] - b.min[1]) : 0);
 const centre = (b: Box): XY => [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2];
 
+/** Corners and straight-segment midpoints of a piece, including its holes. */
+const entityFeatures = (e: DesignEntity): XY[] =>
+  e.kind === 'stroke'
+    ? featurePoints(e.path.points.map((q) => q.at), e.path.closed, workspaceDefaults.snapCornerDeg)
+    : [e.outer, ...e.holes].flatMap((c) => featurePoints(c.segments.map((s) => s.start), true, workspaceDefaults.snapCornerDeg));
+
 function regionsBounds(rs: readonly ProfileRegion[]): Box | null {
   let b: Box | null = null;
   for (const g of rs) {
@@ -74,11 +81,11 @@ interface View {
 }
 
 type Drag =
-  | { kind: 'move'; start: XY; box: Box; dx: number; dy: number; guideX: number | null; guideY: number | null; moved: boolean; pick: { id: string; add: boolean } | null }
-  | { kind: 'scale'; anchor: XY; from: number; k: number }
+  | { kind: 'move'; start: XY; box: Box; dx: number; dy: number; guides: SnapGuides; moved: boolean; pick: { id: string; add: boolean } | null }
+  | { kind: 'scale'; box: Box; anchor: XY; from: number; k: number; guides: SnapGuides }
   | { kind: 'rotate'; c: XY; from: number; deg: number }
   | { kind: 'box'; a: XY; b: XY; add: boolean; moved: boolean }
-  | { kind: 'point'; id: string; k: number; at: XY; moved: boolean }
+  | { kind: 'point'; id: string; k: number; at: XY; guides: SnapGuides; moved: boolean }
   | { kind: 'pan'; at: [number, number]; view: View };
 
 /** Grid step (mm) whose lines are at least ~9 px apart, from 0.1, 0.5, 1, 5, 10, 50. */
@@ -137,6 +144,9 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   /** The pointer that owns the gesture in progress and the pieces it started on. */
   const gesture = useRef<{ pointer: number; ids: string[]; project: unknown } | null>(null);
   /** Select pieces; the stamp itself becomes the selected object, so its properties are shown. */
+  /** What the gesture in progress snaps to, and the moved pieces' own path points. */
+  const snapTo = useRef<{ scene: SnapScene; own: XY[] } | null>(null);
+  const snapPrefs = useWorkspace((s) => s.snap);
   const choose = (ids: readonly string[], add: boolean) => {
     selectPieces(stamp, ids, add);
     showStamp(stamp.id);
@@ -198,12 +208,25 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     setView({ s, cx: at[0] - ((at[0] - view.cx) * view.s) / s, cy: at[1] - ((at[1] - view.cy) * view.s) / s });
   };
 
+  /** Collect what a gesture on `ids` can snap to: the pieces that stay put, built ones only, and the outline. */
+  const aimAt = (ids: readonly string[]) => {
+    const rest = pieces.filter((p) => p.box && !ids.includes(p.e.id) && !p.e.excluded);
+    snapTo.current = {
+      scene: { boxes: rest.map((p) => p.box!), frame: d?.outline?.length ? all : null, points: sortPoints(rest.flatMap((p) => entityFeatures(p.e))), outline: d?.outline?.map((c) => c.segments.map((s) => s.start)) ?? [] },
+      own: pieces.filter((p) => ids.includes(p.e.id)).flatMap((p) => entityFeatures(p.e)),
+    };
+  };
+  const snapOptions = (ev: { altKey: boolean }): SnapOptions => ({
+    kinds: snapPrefs, insetMm: snapPrefs.insetMm, gridMm: settings.snapEnabled ? settings.snapMm : null, toleranceMm: workspaceDefaults.guideSnapPx / view!.s, off: ev.altKey,
+  });
+
   const pieceAt = (ev: React.PointerEvent): string | null => (ev.target as Element).getAttribute?.('data-piece');
 
   /** Drop the gesture in progress without changing the document. */
   const endGesture = () => {
     const own = gesture.current;
     gesture.current = null;
+    snapTo.current = null;
     setDragBoth(null);
     if (own && svg.current?.hasPointerCapture(own.pointer)) svg.current.releasePointerCapture(own.pointer);
   };
@@ -269,14 +292,24 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     }
     const add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
     const point = (ev.target as Element).getAttribute?.('data-point');
-    if (point !== null && point !== undefined && oneLine && !locked) return setDragBoth({ kind: 'point', id: oneLine.id, k: Number(point), at, moved: false });
+    if (point !== null && point !== undefined && oneLine && !locked) {
+      aimAt([oneLine.id]);
+      // A line point also lines up with the points before and after it, for level and upright parts.
+      if (oneLine.kind === 'stroke') {
+        const p = oneLine.path.points, k = Number(point), n = p.length;
+        const beside = [k - 1, k + 1].map((i) => (oneLine.path.closed ? (i + n) % n : i)).filter((i) => i >= 0 && i < n && i !== k).map((i): Box => ({ min: p[i]!.at, max: p[i]!.at }));
+        snapTo.current!.scene = { ...snapTo.current!.scene, boxes: [...snapTo.current!.scene.boxes, ...beside] };
+      }
+      return setDragBoth({ kind: 'point', id: oneLine.id, k: Number(point), at, guides: NO_GUIDES, moved: false });
+    }
     const handle = (ev.target as Element).getAttribute?.('data-handle');
     if (handle && selBox && !locked) {
       const c = centre(selBox);
       if (handle === 'rotate') return setDragBoth({ kind: 'rotate', c, from: Math.atan2(at[1] - c[1], at[0] - c[0]), deg: 0 });
       // The corner opposite the grabbed one stays put.
       const anchor: XY = [handle.includes('w') ? selBox.max[0] : selBox.min[0], handle.includes('s') ? selBox.max[1] : selBox.min[1]];
-      return setDragBoth({ kind: 'scale', anchor, from: Math.hypot(at[0] - anchor[0], at[1] - anchor[1]), k: 1 });
+      aimAt(picked);
+      return setDragBoth({ kind: 'scale', box: selBox, anchor, from: Math.hypot(at[0] - anchor[0], at[1] - anchor[1]), k: 1, guides: NO_GUIDES });
     }
     const id = d ? pieceAt(ev) : null;
     if (!id || !d) return setDragBoth({ kind: 'box', a: at, b: at, add, moved: false });
@@ -289,7 +322,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     if (!box) return;
     // Selecting on the press does not change the document, so the gesture's revision still holds.
     gesture.current = { pointer: ev.pointerId, ids, project: docStore.project };
-    setDragBoth({ kind: 'move', start: at, box, dx: 0, dy: 0, guideX: null, guideY: null, moved: false, pick: already ? { id, add } : null });
+    aimAt(ids);
+    setDragBoth({ kind: 'move', start: at, box, dx: 0, dy: 0, guides: NO_GUIDES, moved: false, pick: already ? { id, add } : null });
   };
 
   const onPointerMove = (ev: React.PointerEvent) => {
@@ -306,25 +340,27 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       if (ev.shiftKey) deg = Math.round(deg / workspaceDefaults.rotateStepDeg) * workspaceDefaults.rotateStepDeg;
       return setDragBoth({ ...g, deg });
     }
-    if (g.kind === 'scale') return setDragBoth({ ...g, k: g.from > 0 ? Math.max(0.01, Math.hypot(at[0] - g.anchor[0], at[1] - g.anchor[1]) / g.from) : 1 });
+    if (g.kind === 'scale') {
+      const raw = g.from > 0 ? Math.max(0.01, Math.hypot(at[0] - g.anchor[0], at[1] - g.anchor[1]) / g.from) : 1;
+      const { k, ...guides } = snapScale(g.box, g.anchor, raw, snapTo.current!.scene, snapOptions(ev));
+      return setDragBoth({ ...g, k, guides });
+    }
     if (g.kind === 'point') {
-      // Snaps to the grid unless Alt is held, like a piece move.
-      const q: XY = settings.snapEnabled && !ev.altKey ? [Math.round(at[0] / settings.snapMm) * settings.snapMm, Math.round(at[1] / settings.snapMm) * settings.snapMm] : at;
+      // Snaps like a piece with no size; spacing and the outline margin are about whole pieces.
+      const o = snapOptions(ev);
+      const { dx, dy, ...guides } = snapMove({ min: at, max: at }, [], 0, 0, snapTo.current!.scene, { ...o, kinds: { ...o.kinds, spacing: false, inset: false } });
+      const q: XY = [at[0] + dx, at[1] + dy];
       const e = d?.entities.find((x) => x.id === g.id);
       const from = e?.kind === 'stroke' ? e.path.points[g.k]?.at : undefined;
       const moved = g.moved || (!!from && Math.hypot(at[0] - from[0], at[1] - from[1]) * view.s > workspaceDefaults.dragStartPx);
-      return setDragBoth({ ...g, at: q, moved });
+      return setDragBoth({ ...g, at: q, guides, moved });
     }
     if (locked || !d) return;
     const rawX = at[0] - g.start[0], rawY = at[1] - g.start[1];
     const moved = g.moved || Math.hypot(rawX, rawY) * view.s > workspaceDefaults.dragStartPx;
     if (!moved) return;
-    const ids = gesture.current.ids;
-    const targets: Box[] = ev.altKey ? [] : [...(all ? [all] : []), ...pieces.filter((p) => p.box && !ids.includes(p.e.id) && !p.e.excluded).map((p) => p.box!)];
-    const r = ev.altKey
-      ? { dx: rawX, dy: rawY, guideX: null, guideY: null }
-      : snapMove(g.box, rawX, rawY, { gridMm: settings.snapEnabled ? settings.snapMm : null, targets, toleranceMm: workspaceDefaults.guideSnapPx / view.s });
-    setDragBoth({ ...g, ...r, moved });
+    const { dx, dy, ...guides } = snapMove(g.box, snapTo.current!.own, rawX, rawY, snapTo.current!.scene, snapOptions(ev));
+    setDragBoth({ ...g, dx, dy, guides, moved });
   };
 
   const onPointerUp = (ev: React.PointerEvent) => {
@@ -406,8 +442,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     ev.preventDefault();
     if (locked) return void toast(`${stamp.name} is locked.`, 'warning');
     const at = toMm(ev);
-    const g = settings.snapEnabled && !ev.altKey ? settings.snapMm : 0;
-    void addArtwork(stamp.id, what, g ? [Math.round(at[0] / g) * g, Math.round(at[1] / g) * g] : at);
+    void addArtwork(stamp.id, what, settings.snapEnabled && !ev.altKey ? gridPoint(at, settings.snapMm) : at);
     svg.current?.focus();
   };
 
@@ -434,6 +469,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   }, [v, size, step]);
 
   const preview = drag && (drag.kind === 'move' || drag.kind === 'scale' || drag.kind === 'rotate') ? drag : null;
+  const guides = drag?.kind === 'move' || drag?.kind === 'scale' || drag?.kind === 'point' ? drag.guides : null;
   const previewTransform = !preview
     ? undefined
     : preview.kind === 'move'
@@ -501,8 +537,15 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             {cut?.pts.map((q, k) => q[0] !== undefined && q[1] !== undefined && (
               <circle key={k} className="art-cut-point" data-testid={`artwork-cut-point-${k}`} cx={q[0]} cy={q[1]} r={5 / v.s} style={{ strokeWidth: 1.5 / v.s }} />
             ))}
-            {drag?.kind === 'move' && drag.guideX !== null && <path className="art-guide" d={`M${drag.guideX} ${v.cy - size[1] / v.s}V${v.cy + size[1] / v.s}`} />}
-            {drag?.kind === 'move' && drag.guideY !== null && <path className="art-guide" d={`M${v.cx - size[0] / v.s} ${drag.guideY}H${v.cx + size[0] / v.s}`} />}
+            {guides?.inset && d?.outline && (
+              <g data-testid="snap-inset-band">
+                <clipPath id="art-inset-clip"><path clipRule="evenodd" d={d.outline.map((c) => ringPath(c.segments.map((s) => s.start), true)).join('')} /></clipPath>
+                {/* Centred on the outline and clipped to its inside, so half the width shows: the margin. */}
+                <path className="art-inset" clipPath="url(#art-inset-clip)" style={{ strokeWidth: 2 * snapPrefs.insetMm }} d={d.outline.map((c) => ringPath(c.segments.map((s) => s.start), true)).join('')} />
+              </g>
+            )}
+            {guides && guides.guideX !== null && <path className="art-guide" data-testid="snap-guide-x" d={`M${guides.guideX} ${v.cy - size[1] / v.s}V${v.cy + size[1] / v.s}`} />}
+            {guides && guides.guideY !== null && <path className="art-guide" data-testid="snap-guide-y" d={`M${v.cx - size[0] / v.s} ${guides.guideY}H${v.cx + size[0] / v.s}`} />}
             {drag?.kind === 'box' && drag.moved && (
               <rect className="art-marquee" x={Math.min(drag.a[0], drag.b[0])} y={Math.min(drag.a[1], drag.b[1])} width={Math.abs(drag.b[0] - drag.a[0])} height={Math.abs(drag.b[1] - drag.a[1])} />
             )}
@@ -520,9 +563,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
                 ))}
               </>
             )}
-            <text className="art-size" x={(frame.a[0] + frame.b[0]) / 2} y={frame.b[1] + 16} textAnchor="middle" data-testid="artwork-size">
-              {fmt(liveBox.max[0] - liveBox.min[0])} × {fmt(liveBox.max[1] - liveBox.min[1])} mm
-            </text>
+            {/* A gap below the piece is labelled in the same place; a move does not change the size. */}
+            {!(preview?.kind === 'move' && guides?.gaps.some((g) => g.axis === 1)) && (
+              <text className="art-size" x={(frame.a[0] + frame.b[0]) / 2} y={frame.b[1] + 16} textAnchor="middle" data-testid="artwork-size">
+                {fmt(liveBox.max[0] - liveBox.min[0])} × {fmt(liveBox.max[1] - liveBox.min[1])} mm
+              </text>
+            )}
           </g>
         )}
         {oneLine?.kind === 'stroke' && v && !preview && (() => {
@@ -535,6 +581,17 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             </g>
           );
         })()}
+        {guides?.point && <circle className="art-snap-point" data-testid="snap-point" cx={toPx(guides.point)[0]} cy={toPx(guides.point)[1]} r={5} />}
+        {guides?.gaps.map((g, i) => {
+          const a = toPx(g.axis === 0 ? [g.from, g.at] : [g.at, g.from]), b = toPx(g.axis === 0 ? [g.to, g.at] : [g.at, g.to]);
+          const [tx, ty] = g.axis === 0 ? [0, 4] : [4, 0];
+          return (
+            <g key={i} className="art-gap" data-testid="snap-gap">
+              <path d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}M${a[0] - tx} ${a[1] - ty}l${2 * tx} ${2 * ty}M${b[0] - tx} ${b[1] - ty}l${2 * tx} ${2 * ty}`} />
+              <text x={(a[0] + b[0]) / 2 + (g.axis === 0 ? 0 : 7)} y={(a[1] + b[1]) / 2 + (g.axis === 0 ? -6 : 4)} textAnchor={g.axis === 0 ? 'middle' : 'start'}>{fmt(g.to - g.from)}</text>
+            </g>
+          );
+        })}
         {drag?.kind === 'rotate' && v && (
           <text className="art-size" x={toPx(drag.c)[0]} y={toPx(drag.c)[1]} textAnchor="middle">{fmt(drag.deg, 1)}°</text>
         )}
@@ -544,6 +601,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         <span className="art-title" title="Artwork as the cookie reads; heights are measured from the stamp's working face">{stamp.name}</span>
         <button type="button" className="icon-btn" title="Fit the artwork in the view (F)" aria-label="Fit artwork" data-testid="artwork-fit" onClick={fit}><Maximize size={14} /></button>
         {v && <span className="art-zoom" data-testid="artwork-zoom">{fmt(v.s, 1)} px/mm · grid {step} mm</span>}
+        <SnapSettings />
       </div>
 
       {!d && (
