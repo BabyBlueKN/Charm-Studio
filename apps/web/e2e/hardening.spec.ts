@@ -1,5 +1,6 @@
 /** Phase 10: memory stays bounded under repeated work, and the app recovers from failures. */
 import { expect, test, type Page } from '@playwright/test';
+const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
 
@@ -93,12 +94,14 @@ test('memory stays bounded over repeated modelling rounds', async ({ page, brows
 });
 
 test('a kernel crash restarts it and rebuilds the design without losing anything', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.crashForTest());
   await expect(page.getByText('The geometry kernel stopped unexpectedly and was restarted')).toBeVisible();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   // Editing still works, and results come from the new worker.
+  await openAdd(page);
   await page.getByTestId('add-cylinder').click();
   const r = await page.evaluate(async () => {
     const w = (window as unknown as W).__charmStudio;
@@ -114,6 +117,7 @@ test('a kernel crash restarts it and rebuilds the design without losing anything
 });
 
 test('broken and future project files are refused without touching the open design', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   const files = [
@@ -144,16 +148,19 @@ test('a corrupt autosave never blocks startup', async ({ page }) => {
   await page.reload();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await expect(page.getByTestId('recover')).toHaveCount(0);
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   expect(await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle())).toBe(true);
   expect(errors).toEqual([]);
 });
 
 test('a design that keeps timing out shows how to continue, and undo recovers without a reload (regression)', async ({ page }) => {
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   // Every evaluation now takes 4 s against a 1.5 s deadline: the next edit times out twice.
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.stallForTest(4000, 1500));
+  await openAdd(page);
   await page.getByTestId('add-cylinder').click();
   await expect(page.getByTestId('kernel-status')).toContainText('Undo the last change to continue', { timeout: 60_000 });
   // The slow design is undone: the kernel restarts on its own and the box is computed again.
@@ -172,9 +179,11 @@ test('a design that keeps timing out shows how to continue, and undo recovers wi
 
 test('an undo made while a timed-out design is being retried is evaluated, not lost (review 2026-12-11)', async ({ page }) => {
   type K = { timedOutGeneration: number; running: boolean; pending: unknown; status: string; stallMs: number };
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.stallForTest(4000, 1500));
+  await openAdd(page);
   await page.getByTestId('add-cylinder').click();
   // Wait until the first deadline has passed and the retry of the slow design is running.
   await page.waitForFunction(() => {
@@ -201,6 +210,7 @@ test('an undo made while a timed-out design is being retried is evaluated, not l
 // initialising left the evaluation loop waiting for it forever; nothing was evaluated again.
 test('a crash while the kernel restarts after a timeout does not stall evaluation', async ({ page }) => {
   type K = { stallMs: number; crashNextInitForTest: () => void };
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   await page.evaluate(async () => {
@@ -210,6 +220,7 @@ test('a crash while the kernel restarts after a timeout does not stall evaluatio
     (k as unknown as K).stallMs = 0;
     (k as unknown as K).crashNextInitForTest();
   });
+  await openAdd(page);
   await page.getByTestId('add-cylinder').click();
   const r = await page.evaluate(async () => {
     const w = (window as unknown as W).__charmStudio;

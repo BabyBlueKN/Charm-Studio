@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Layers, Lock, LockOpen, PenTool, Shapes, Spline, Stamp, Type } from 'lucide-react';
+import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Layers, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Type } from 'lucide-react';
 import { commands, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import { setSelection, toggleSelection } from '../state/actions';
 import { PrimitiveIcon } from './icons';
+import { openAddPanel } from './Library';
+import { openPage } from '../state/pages';
 
 /** Editable scene hierarchy with rename, visibility, locking and drag-to-reparent. */
 export function SceneTree() {
@@ -11,9 +13,12 @@ export function SceneTree() {
   const results = useApp((s) => s.results);
   return (
     <section className="panel tree" aria-label="Objects">
-      <h2 className="panel-title">
-        Objects <span className="count">{Object.keys(project.nodes).length}</span>
-      </h2>
+      <div className="tree-head">
+        <h2 className="panel-title">
+          Objects <span className="count">{Object.keys(project.nodes).length}</span>
+        </h2>
+        <button type="button" className="btn btn-small" data-testid="add-panel-open" title="Add a shape or stamp artwork" onClick={openAddPanel}><Plus size={14} aria-hidden /> Add</button>
+      </div>
       <div
         className="tree-body"
         role={project.rootIds.length ? 'tree' : undefined}
@@ -24,7 +29,13 @@ export function SceneTree() {
           if (id && e.target === e.currentTarget) moveNode(id, null);
         }}
       >
-        {project.rootIds.length === 0 && <p className="empty">No objects yet. Click a shape on the left to add one.</p>}
+        {project.rootIds.length === 0 && (
+          <div className="empty tree-empty">
+            <p>Nothing here yet.</p>
+            <button type="button" className="btn btn-primary" data-testid="empty-new-cookie" onClick={() => openPage('studio')}><Cookie size={15} aria-hidden /> New cookie cutter</button>
+            <button type="button" className="btn" data-testid="empty-add-shape" onClick={openAddPanel}><Plus size={15} aria-hidden /> Add a shape</button>
+          </div>
+        )}
         {project.rootIds.map((id) => (
           <TreeRow key={id} id={id} depth={0} nodes={project.nodes} errors={results} />
         ))}

@@ -20,13 +20,14 @@ function ShapeIcon({ id }: { id: CookieShape }) {
   return <svg width={22} height={22} viewBox="0 0 24 24" aria-hidden><path d={path} fill="currentColor" /></svg>;
 }
 
-export function ArtworkPalette() {
+export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
   const stamp = useApp((s) => activeStamp(s.project, s.selection));
   const [text, setText] = useState('');
   const file = useRef<HTMLInputElement>(null);
   const add = (what: ArtworkPayload) => {
     if (!stamp) return toast('Select a stamp first, or drag the artwork onto one.', 'info');
     void addArtwork(stamp.id, what, artworkCentre(stamp));
+    onAdded?.();
   };
   return (
     <>
@@ -45,6 +46,7 @@ export function ArtworkPalette() {
               e.dataTransfer.setData(ART_SHAPE_MIME, s.id);
               e.dataTransfer.effectAllowed = 'copy';
             }}
+            onDragEnd={onAdded}
             onClick={() => add({ kind: 'shape', shape: s.id })}
           >
             <ShapeIcon id={s.id} />

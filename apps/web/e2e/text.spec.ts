@@ -64,6 +64,7 @@ async function settled(page: Page): Promise<string> {
 }
 
 test('a Bút Lụa text stamp: preview, thin-stroke options, heart backing, too-small manual size and the fix', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('add-text').click();
   await expect(page.getByTestId('font-but-lua')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('text-content').fill('Bánh quy');
@@ -119,6 +120,7 @@ test('a Bút Lụa text stamp: preview, thin-stroke options, heart backing, too-
 });
 
 test('3D text on an arc in DejaVu Sans; an imported font is listed, used, and kept out of the project file', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('add-text').click();
   await page.getByTestId('font-file').setInputFiles(dejavu);
   const imported = page.locator('[data-testid^="font-user:"]');

@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
 const ART_SHAPE = 'application/x-charm-studio-artshape';
@@ -442,6 +443,7 @@ test('text and pictures: typed text and a dropped picture become pieces where th
   await expect(page.getByTestId('piece-size')).toContainText(`${letters.length} pieces`);
 
   // Typed in the palette and added with the button: lands in the middle of the artwork, one undo step.
+  await openAdd(page);
   await page.getByTestId('art-text').fill('A');
   await page.getByTestId('art-text-add').click();
   await expect.poll(async () => (await snap(page, stampId)).pieces.length).toBe(withText.pieces.length + 1);
@@ -486,6 +488,7 @@ test('text and pictures: typed text and a dropped picture become pieces where th
 
 test('jumpsuit in the 2D view: box-select and delete the bear face, drop a cow face there, size it, fill a button', async ({ page }) => {
   test.setTimeout(15 * 60_000);
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit.jpg'));
@@ -620,6 +623,7 @@ test('shell: views, panels and theme are remembered', async ({ page }) => {
   // The 3D view comes back with its viewport intact.
   await page.getByTestId('view-3d').click();
   await page.getByTestId('toggle-left').click();
+  await openAdd(page);
   await page.getByTestId('add-box').click();
   await expect(page.getByTestId('selection-size')).toContainText('mm');
 });

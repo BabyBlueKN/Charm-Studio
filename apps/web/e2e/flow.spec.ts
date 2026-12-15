@@ -137,6 +137,7 @@ test('picture and text sets are made on pages, switching between starting points
 
 /** A heart set made through the start page; resolves when it is built. */
 async function heartSet(page: Page) {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-shape-heart').click();
   await expect(page.getByTestId('studio-create')).toBeEnabled({ timeout: 30_000 });
@@ -155,6 +156,7 @@ test('an open page shields the workspace: keys, one page at a time, undo leaves 
   const before = await nodesJson(page);
 
   // Keys with the focus on the page, on one of its buttons and on the top bar.
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await expect(pages(page)).toHaveCount(1);
   for (const focus of [null, 'studio-shape-star', 'view-3d']) {
@@ -168,13 +170,16 @@ test('an open page shields the workspace: keys, one page at a time, undo leaves 
   expect(await page.getByTestId('workspace').evaluate((el) => !!el.closest('[inert]'))).toBe(true);
 
   // Every launcher swaps the page instead of stacking another on it.
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await expect(pages(page)).toHaveCount(1);
   await expect(page.getByRole('dialog', { name: 'Cookie Cutter Studio' })).toBeVisible();
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('add-text').click();
   await expect(pages(page)).toHaveCount(1);
   await expect(page.getByTestId('text-dialog')).toBeVisible();
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await expect(pages(page)).toHaveCount(1);
   await expect(page.getByRole('dialog', { name: /Cookie Cutter Studio/ })).toBeVisible();
@@ -187,6 +192,7 @@ test('an open page shields the workspace: keys, one page at a time, undo leaves 
   expect(await page.getByTestId('workspace').evaluate((el) => !!el.closest('[inert]'))).toBe(false);
 
   // Undo with a page open leaves the page, then undoes.
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('undo').click();
   await expect(pages(page)).toHaveCount(0);
@@ -246,6 +252,7 @@ test('printer settings and the export are pages too; the flow bar can be hidden 
   await expect(pages(page)).toHaveCount(1);
   await expectPage(page, page.getByTestId('export-dialog'));
   // The start page from the top bar swaps it again; Escape closes it.
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await expect(pages(page)).toHaveCount(1);
   await expect(page.getByTestId('export-dialog')).toHaveCount(0);
@@ -272,6 +279,7 @@ test('printer settings and the export are pages too; the flow bar can be hidden 
 });
 
 test('replace a set\'s picture in place: same stamp, settings, cutter and size; one undo', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
