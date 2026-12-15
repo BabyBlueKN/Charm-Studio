@@ -310,6 +310,8 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
     await select(page, [ring.id]);
     await page.getByTestId('design-cut-start').click();
     const clickMap = async (at: [number, number]) => {
+      // The panel scrolls: bring the map on screen before working out where to click.
+      await page.getByTestId('design-map').scrollIntoViewIfNeeded();
       const xy = await page.getByTestId('design-map').evaluate((svg, q) => {
         const m = (svg as SVGSVGElement).getScreenCTM()!;
         const r = new DOMPoint(q[0], -q[1]).matrixTransform(m);

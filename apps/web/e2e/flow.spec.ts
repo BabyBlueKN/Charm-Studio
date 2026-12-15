@@ -268,3 +268,75 @@ test('printer settings and the export are pages too; the flow bar can be hidden 
   await page.getByTestId('toggle-flow').click();
   await expect(page.getByTestId('flowbar')).toBeVisible();
 });
+
+test('replace a set\'s picture in place: same stamp, settings, cutter and size; one undo', async ({ page }) => {
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  await page.getByTestId('import-add').click();
+  await idle(page);
+  await expect.poll(async () => (await states(page)).slice(0, 3), { timeout: 90_000 }).toEqual(['done', 'done', 'done']);
+
+  interface SetHook {
+    commands: { setCutterSettings: (s: unknown, id: string, p: unknown) => void; setStampSettings: (s: unknown, id: string, p: unknown) => void };
+    docStore: { project: { nodes: Record<string, { id: string; kind: string; transform: unknown; settings: { heightMm?: number }; artwork?: { source: { fileName: string } | null; design?: unknown } }> } };
+    kernel: { whenIdle: () => Promise<unknown> };
+    useApp: { getState: () => { resultsProject: unknown; results: Map<string, { bounds?: { min: number[]; max: number[] } | null; error?: string }> } };
+  }
+  // The user's own sizes, which a replacement must keep.
+  await page.evaluate(() => {
+    const cs = (window as unknown as { __charmStudio: SetHook }).__charmStudio;
+    const ns = Object.values(cs.docStore.project.nodes);
+    cs.commands.setCutterSettings(cs.docStore, ns.find((n) => n.kind === 'cutter')!.id, { heightMm: 22 });
+    cs.commands.setStampSettings(cs.docStore, ns.find((n) => n.kind === 'stamp')!.id, { backingMm: 5 });
+  });
+  const snap = () => page.evaluate(async () => {
+    const cs = (window as unknown as { __charmStudio: SetHook }).__charmStudio;
+    for (let k = 0; k < 600; k++) {
+      await cs.kernel.whenIdle();
+      if (cs.useApp.getState().resultsProject === cs.docStore.project) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const ns = Object.values(cs.docStore.project.nodes);
+    const st = ns.find((n) => n.kind === 'stamp')!, cu = ns.find((n) => n.kind === 'cutter')!;
+    const res = cs.useApp.getState().results;
+    const b = res.get(st.id)?.bounds;
+    return {
+      ids: ns.map((n) => n.id).sort(), stampId: st.id, transform: JSON.stringify(st.transform), settings: JSON.stringify(st.settings),
+      file: st.artwork!.source?.fileName, cutterHeight: cu.settings.heightMm,
+      longest: b ? Math.max(b.max[0]! - b.min[0]!, b.max[1]! - b.min[1]!) : null, height: b ? b.max[2]! - b.min[2]! : null,
+      errors: ns.map((n) => res.get(n.id)?.error).filter(Boolean),
+    };
+  });
+  const before = await snap();
+  expect(before.file).toBe('teddy-bear.svg');
+  expect(before.errors).toEqual([]);
+
+  await page.getByTestId('flow-artwork').click();
+  await page.getByTestId('stamp-replace-artwork').click();
+  const dialog = page.getByRole('dialog', { name: /Replace artwork/ });
+  await expectPage(page, dialog);
+  await expect(page.getByTestId('flow-artwork')).toHaveAttribute('aria-current', 'step');
+  await page.getByTestId('import-file').setInputFiles(fixture('cow-face.svg'));
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  await expect(page.getByTestId('import-replacing')).toBeVisible();
+  await expect(page.getByTestId('import-create')).toHaveCount(0);
+  await expect(page.getByTestId('import-add')).toHaveText('Replace artwork');
+  await page.getByTestId('import-add').click();
+  await expect(dialog).toHaveCount(0);
+
+  const after = await snap();
+  expect(after.ids).toEqual(before.ids);
+  expect(after.stampId).toBe(before.stampId);
+  expect(after.file).toBe('cow-face.svg');
+  expect(after.transform).toBe(before.transform);
+  expect(after.settings).toBe(before.settings);
+  expect(after.cutterHeight).toBe(22);
+  expect(after.errors).toEqual([]);
+  // Same stamp size as before (the page starts at the stamp's current footprint) and same height.
+  expect(Math.abs(after.longest! - before.longest!)).toBeLessThan(0.1);
+  expect(Math.abs(after.height! - before.height!)).toBeLessThan(0.01);
+
+  await page.getByTestId('undo').click();
+  expect((await snap()).file).toBe('teddy-bear.svg');
+});

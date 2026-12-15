@@ -1,5 +1,15 @@
 # Test results
 
+## 2026-12-14 · Workspace W-13, slice 3: replace a set's picture in place (lead)
+
+Branch `claude/w13-slice3` on main `e37327c`, Windows, Google Chrome. 
+
+- Typecheck, lint (0 errors) and build passed. Vitest 583 passed, 3 skipped. Production-preview suite 3 of 3. Full Chrome suite: 68 passed, 6 skipped, 1 failed (9.6 min); the failure was `jumpsuit.spec.ts`, repeatable: the new Replace picture… button made the inspector taller, the piece map was below the visible part of the panel, and the test's map clicks missed it. The test now scrolls the map into view before clicking; rerun alone it passed (1.4 min). The full suite was not run again after that one-line test change.
+
+- `stamp.test.ts` (2 new): replacement keeps the node count, name, transform, stamp settings, cutter link and a changed cutter height, stores a copy, and one undo restores the previous node exactly; a cutter id, empty outlines and a locked stamp are refused with the project unchanged.
+- `flow.spec.ts` (1 new, 6 in all): teddy-bear set with cutter height 22 mm and backing 5 mm set by hand; Replace picture… with `cow-face.svg`; afterwards the same three node ids, same stamp id, transform and settings, cutter height 22 mm, source file `cow-face.svg`, no build errors, stamp longest side within 0.1 mm and height within 0.01 mm of before; undo restores `teddy-bear.svg`.
+- **Not verified:** replacing with a PNG/JPG (same code path after tracing), a stamp that had an edited design or locked pieces in the browser (unit-level refusal only), exported file dimensions after replacement, other browsers; no independent review.
+
 ## 2026-12-15 · Leave out parts that cannot be printed (lead, branch `claude/remove-thin`)
 
 - `contours/test/jumpsuit.test.ts`: on the thickened jumpsuit `removeThinParts` removes 11.23 mm² (31 parts; the remaining thin parts were 11.21 mm²). Every full-width part is kept to within the 0.001 mm cut margin. Nothing thinner than 0.5 mm remains, and the regions are valid. Detail count goes from 25 to 20 and holes from 24 to 11, because thin rings open. A synthetic thin tail is removed while the body is kept.

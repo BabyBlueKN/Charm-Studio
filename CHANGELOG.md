@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-14 — Workspace W-13, slice 3: replace a set's picture in place
+
+- **Replace picture…** on a picture stamp (stamp section of the inspector) opens the picture page for that stamp. The new picture becomes the stamp's artwork; the stamp keeps its identity, position and every setting, so its cutter and handle stay and the cutter follows the new outline. The page starts at the stamp's current footprint and measures with the stamp's own settings. One undo restores the old artwork.
+- New document command `commands.replaceStampArtwork` (one undo step; refuses locked stamps, protected design pieces and invalid outlines). The old editable design and per-piece heights belong to the old artwork and are replaced with it.
+- The flow bar marks Artwork as the current step while a picture is being replaced. No manufacturing default changed.
+
 ## 2026-12-15 — Leave out parts that cannot be printed
 
 - Picture import: when thickening cannot bring some parts to the minimum width without merging details or closing a gap, the options now include "Leave them out". It removes only those parts and keeps everything at full width exactly. The setting is "Leave out parts that cannot be printed" under More options; it is off by default because it removes artwork, and unticking it brings the parts back. A ring with a thin section is opened there; the import warns about this.

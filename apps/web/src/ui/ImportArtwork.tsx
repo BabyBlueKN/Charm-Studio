@@ -271,11 +271,30 @@ export function ImportArtworkDialog() {
 }
 
 function ImportArtworkBody() {
+  // Replacing: the picture becomes the artwork of an existing stamp, which keeps its settings,
+  // position, cutter and handle. Otherwise the page adds a new set or outline.
+  const target = useApp((st) => {
+    const n = st.importTarget ? st.project.nodes[st.importTarget] : undefined;
+    return n?.kind === 'stamp' ? n : null;
+  });
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState<{ client: ContourClient; loaded: LoadedFile } | null>(null);
   const loaded = source?.loaded;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [s, setS] = useState<Settings>(initialSettings);
+  const [s, setS] = useState<Settings>(() => (target ? { ...initialSettings(), create: target.settings.mode } : initialSettings()));
+  const targetSettings = target?.settings;
+  // A replacement starts at the size the stamp has now, so the cookie keeps its size unless the
+  // user changes it here.
+  const targetId = target?.id;
+  useEffect(() => {
+    const n = targetId ? docStore.project.nodes[targetId] : undefined;
+    if (n?.kind !== 'stamp') return;
+    let live = true;
+    void kernel.measureSet({ detail: n.artwork.detail, silhouette: n.artwork.silhouette }, n.settings).then((size) => {
+      if (live && size) setS((o) => ({ ...o, keepAspect: true, basis: 'stamp', longestMm: Math.round(size.stamp * 100) / 100 }));
+    }).catch(() => { /* the default size stays */ });
+    return () => { live = false; };
+  }, [targetId]);
   const [size, setSize] = useState<FinishedSize | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -287,7 +306,7 @@ function ImportArtworkBody() {
   const [hint, setHint] = useState<string | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const close = () => useApp.setState({ importOpen: false });
+  const close = () => useApp.setState({ importOpen: false, importTarget: null });
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
 
   useEffect(() => () => {
@@ -358,7 +377,8 @@ function ImportArtworkBody() {
           }
         }
         if (s.create === 'outline') return { result: await trace(s.longestMm), size: null };
-        const settings = defaultStampSettings(s.create, s.withHandle ? twistLock.revision : undefined);
+        // A replaced stamp is measured with its own settings, so the size shown is the size it will have.
+        const settings = targetSettings ?? defaultStampSettings(s.create, s.withHandle ? twistLock.revision : undefined);
         const trial = async (mm: number) => {
           const r = await trace(mm);
           if (!active || !r) return null;
@@ -391,7 +411,7 @@ function ImportArtworkBody() {
       active = false;
       clearTimeout(timer);
     };
-  }, [source, s, edits]);
+  }, [source, s, edits, targetSettings]);
 
   // The original picture, for drawing faintly behind the outline while editing areas.
   const isPng = loaded?.kind === 'png';
@@ -433,6 +453,14 @@ function ImportArtworkBody() {
     try {
       const name = file.name.replace(/\.[^.]+$/, '') || 'Artwork';
       const source = { kind: loaded.kind, fileName: file.name.slice(0, 260) };
+      if (target) {
+        commands.replaceStampArtwork(docStore, target.id, { detail: regions, silhouette: result.artwork.silhouette, source });
+        close();
+        A.setSelection([target.id]);
+        await kernel.whenIdle();
+        A.fitAll();
+        return;
+      }
       if (s.create !== 'outline') {
         const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, handle: s.withHandle, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
@@ -452,7 +480,7 @@ function ImportArtworkBody() {
       await kernel.whenIdle();
       A.fitAll();
     } catch (e) {
-      toast(`Add ${s.create === 'outline' ? 'outline' : 'cookie set'}: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      toast(`${target ? 'Replace artwork' : s.create === 'outline' ? 'Add outline' : 'Add cookie set'}: ${e instanceof Error ? e.message : String(e)}`, 'error');
     }
   };
 
@@ -484,7 +512,7 @@ function ImportArtworkBody() {
         }}
       >
         <div className="modal-head">
-          <h2 id="import-title">Import artwork</h2>
+          <h2 id="import-title">{target ? `Replace artwork · ${target.name}` : 'Import artwork'}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
 
@@ -612,6 +640,14 @@ function ImportArtworkBody() {
             </div>
 
             <div className="import-controls">
+              {target ? (
+                <fieldset className="section" data-testid="import-replacing">
+                  <legend>Replace</legend>
+                  <p className="hint">
+                    The picture becomes the artwork of <b>{target.name}</b>. The stamp keeps its place, its heights and every setting; its cutter follows the new outline. Pieces edited on the old artwork are replaced with it. One undo brings the old artwork back.
+                  </p>
+                </fieldset>
+              ) : (
               <fieldset className="section">
                 <legend>Create</legend>
                 <label className="field">
@@ -639,6 +675,7 @@ function ImportArtworkBody() {
                   </>
                 )}
               </fieldset>
+              )}
               <fieldset className="section">
                 <legend>Size</legend>
                 <label className="check">
@@ -729,7 +766,7 @@ function ImportArtworkBody() {
         <div className="modal-actions">
           <button type="button" className="btn" onClick={close}>Cancel</button>
           <button type="button" className="btn btn-primary" disabled={!result || busy || blocking || regions.length === 0} onClick={() => void add()} data-testid="import-add">
-            {s.create === 'outline' ? 'Add to scene' : 'Add cookie set'}
+            {target ? 'Replace artwork' : s.create === 'outline' ? 'Add to scene' : 'Add cookie set'}
           </button>
         </div>
       </div>
