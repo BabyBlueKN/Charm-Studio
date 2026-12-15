@@ -20,7 +20,7 @@
 - Merged to main today: #33 (leave out sub-0.5 mm parts at import), #35 (move speed: clamp near-ray bounds, face triangle cache), #36 (assistant `edit_design` ops, mirror, outline, booleans; designContract.ts/designCommands.ts), #37 (CX-13 thicken speed, jumpsuit 5.93 to 4.70 s), #39 (seat cache: seat built once at the origin and translated; typed-text external store), #41 (custom shape library `state/shapeLibrary.ts`; printability notice in the pieces panel: thicken / leave out thin parts, in the contour worker; assistant `thicken_thin`, `remove_thin`). #43 (CX-14 numeric cut points and length readout) merging on green.
 - Chrome jumpsuit: height edit 0.43-0.47 s, move 0.94-1.19 s, 2D drag of a piece 0.9 s, add picture 0.65 s; import still 11.9 s total (target 3 s).
 - The 2D view (redesign) already has drag, box select, handles, zoom and pan, tested in `artwork.spec.ts`; the small panel map (3D view, cutting) has none.
-- CI flake `assistant.spec.ts:48`: keystrokes lost to a panel rebuild while the region re-evaluates (CI printed model ""). Test retypes until Send enables (on #43). The rebuild itself (PartTools/Assistant remount during evaluation) is not fixed.
+- CI flake `assistant.spec.ts:48`: CI printed model "" with the request kept; only the provider select clears the model, and nothing found remounts PartTools/Assistant during evaluation (the assistant `<details>` stayed open), so the cause is unproven. The test retypes until Send enables (on #43). Not reproducible locally (24/24).
 - The assistant has never made a live model call; all tests use canned answers.
 
 ## In flight (updated 2026-12-15)
@@ -36,7 +36,7 @@
 
 ## Next actions
 
-0. (2026-12-15 late) In order: live model run of the jumpsuit steps through the assistant; assistant can add text and adjust import settings; import speed (thickening algorithm); line-art redraft rounds on moves (~570 ms of a move); text features (curved text, per-letter positions); Assistant remount during region evaluation.
+0. (2026-12-15 late) In order: live model run of the jumpsuit steps through the assistant; assistant can add text and adjust import settings; import speed (thickening algorithm); line-art redraft rounds on moves (~570 ms of a move); text features (curved text, per-letter positions); cause of the CI-only empty Model field.
 1. Import speed: the outline shows at 0.9 s, the finished result at 11.9 s (two thickenings of 4.4-5 s for the size solve). Needs a faster thickening algorithm (growth steps redo booleans on the whole drawing); exactness-preserving crops gave nothing and rounded crops changed results (TEST_RESULTS 2026-12-15).
 2. Moves near large regions (1.3-1.6 s): the redo margin rounds redraft the whole region.
 3. Sub-0.5 mm details: an opt-in "Leave them out" was added (PR, branch `claude/remove-thin`). Kept off by default because it removes artwork; on the jumpsuit it also opens 13 rings. A finer option would be to widen a thin ring section by narrowing its gap locally, but the standard has no rule for that.
