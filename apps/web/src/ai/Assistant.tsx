@@ -5,9 +5,10 @@ import { context, draftEdit } from './tools';
 import { designContext, draftDesignEdit } from './designCommands';
 import { useWorkspace } from '../state/workspace';
 import { useShapeLibrary } from '../state/shapeLibrary';
+import { textRegions } from '../state/artworkSources';
 
 type DimensionDraft = ReturnType<typeof draftEdit>;
-type DesignDraft = ReturnType<typeof draftDesignEdit>;
+type DesignDraft = Awaited<ReturnType<typeof draftDesignEdit>>;
 type Draft = DimensionDraft | DesignDraft;
 const isDesignDraft = (d: Draft): d is DesignDraft => 'lines' in d;
 /**
@@ -108,7 +109,7 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
       if (!external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       if (review) throw new Error('Reviewer cannot edit');
-      const proposal: Draft = pieces ? draftDesignEdit(docStore, rev, id, result.args, library) : draftEdit(docStore, rev, id, result.args, region);
+      const proposal: Draft = pieces ? await draftDesignEdit(docStore, rev, id, result.args, library, textRegions) : draftEdit(docStore, rev, id, result.args, region);
       setStatus('Checking the draft in OpenCASCADE…');
       worker = new KernelClient();
       const validation = new Promise<KernelSnapshot>((resolve, reject) => {

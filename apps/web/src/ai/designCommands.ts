@@ -7,7 +7,7 @@
  * copy internal ids. Coordinates are artwork millimetres on the readable impression, X right, Y up.
  */
 import { cookieShape, cookieShapeBox, designArtwork, COOKIE_SHAPES, type CookieShape } from '@charm-studio/contours';
-import { contourDefaults, studioDefaults } from '@charm-studio/defaults';
+import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/defaults';
 import { DESIGN_MAX_OPS, DESIGN_OPS as OPS, DESIGN_SHAPES, type DesignOp, type DesignOpName } from './designContract';
 import { commands, DocumentStore, type CookieDesign, type Project, type StampNode } from '@charm-studio/document';
 import type { Region } from '@charm-studio/contours';
@@ -93,11 +93,16 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
       rotateDeg: num('rotateDeg'), raisedMm: num('raisedMm'), longestMm: num('longestMm'),
       x1Mm: num('x1Mm'), y1Mm: num('y1Mm'), x2Mm: num('x2Mm'), y2Mm: num('y2Mm'),
       axis: o.axis === 'horizontal' || o.axis === 'vertical' ? o.axis : o.axis === null || o.axis === undefined ? null : (() => { throw new Error('axis must be horizontal or vertical'); })(),
+      text: o.text === null || o.text === undefined ? null : typeof o.text === 'string' ? o.text : (() => { throw new Error('text must be a string'); })(),
       savedShape: o.savedShape === null || o.savedShape === undefined ? null : typeof o.savedShape === 'string' ? o.savedShape : (() => { throw new Error('savedShape must be a name'); })(),
       side: o.side === 'forward' || o.side === 'backward' ? o.side : o.side === null || o.side === undefined ? null : (() => { throw new Error('side must be forward or backward'); })(),
       shape: o.shape === null || o.shape === undefined ? null : SHAPES.includes(o.shape as CookieShape) ? (o.shape as CookieShape) : (() => { throw new Error(`Unknown shape ${String(o.shape)}`); })(),
     };
-    const needsPieces = !['resize_design', 'add_shape', 'add_saved_shape', 'thicken_thin', 'remove_thin'].includes(op.op);
+    const needsPieces = !['resize_design', 'add_shape', 'add_saved_shape', 'thicken_thin', 'remove_thin', 'add_text'].includes(op.op);
+    if (op.op === 'add_text') {
+      if (!op.text?.trim() || op.text.length > textDefaults.limits.maxChars || op.centerXMm === null || op.centerYMm === null) throw new Error('add_text needs text and a centre');
+      if (op.heightMm !== null && !(op.heightMm >= 1 && op.heightMm <= 200)) throw new Error('add_text: letter height must be 1 to 200 mm');
+    }
     if (op.op === 'add_saved_shape' && (!op.savedShape || op.centerXMm === null || op.centerYMm === null)) throw new Error('add_saved_shape needs savedShape and a centre');
     if (needsPieces && !ids.length) throw new Error(`${op.op} needs pieces`);
     if (op.op === 'set_height' && !(op.raisedMm! > 0)) throw new Error('set_height needs raisedMm above 0');
@@ -120,7 +125,7 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
 const f = (v: number) => String(Math.round(v * 100) / 100);
 
 /** Apply parsed operations to a copy of the design. Returns the new design and one line per operation. */
-export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & { ids: string[] })[], defaultRaisedMm: number, library: readonly LibraryShape[] = []): { design: CookieDesign; lines: string[] } {
+export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & { ids: string[] })[], defaultRaisedMm: number, library: readonly LibraryShape[] = [], texts: ReadonlyMap<string, Region[]> = new Map()): { design: CookieDesign; lines: string[] } {
   const d = structuredClone(design);
   const lines: string[] = [];
   const refs = (o: DesignOp) => o.pieces.join(', ');
@@ -207,6 +212,14 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
         lines.push(`Add your shape "${s.name}" at ${f(o.centerXMm!)}, ${f(o.centerYMm!)}${o.widthMm ? `, ${f(o.widthMm)} mm` : ''}`);
         break;
       }
+      case 'add_text': {
+        const cap = o.heightMm ?? studioDefaults.addPieceTextCapMm;
+        const regions = texts.get(textKey(o.text!, cap));
+        if (!regions) throw new Error('add_text: the lettering was not made');
+        addPieces(d, regions, { name: `"${o.text!.trim()}"`, origin: 'text', heightMm: o.raisedMm ?? defaultRaisedMm, centre: [o.centerXMm!, o.centerYMm!] });
+        lines.push(`Add the text "${o.text!.trim()}" (${f(cap)} mm letters) at ${f(o.centerXMm!)}, ${f(o.centerYMm!)}${o.raisedMm ? `, ${f(o.raisedMm)} mm high` : ''}`);
+        break;
+      }
       case 'add_shape': {
         const shape = o.shape!;
         const [w, h] = cookieShapeBox(shape, o.widthMm!);
@@ -223,7 +236,12 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
  * Check a proposal and build it on a copy of the project. `commit` applies it to the real document
  * as one undo step, only if nothing changed meanwhile.
  */
-export function draftDesignEdit(store: DocumentStore, revision: number, stampId: string, input: unknown, library: readonly LibraryShape[] = []) {
+const textKey = (text: string, capMm: number) => `${capMm}|${text.trim()}`;
+
+/** Makes lettering outlines at a capital height (the text worker in the app). */
+export type MakeText = (text: string, capMm: number) => Promise<Region[]>;
+
+export async function draftDesignEdit(store: DocumentStore, revision: number, stampId: string, input: unknown, library: readonly LibraryShape[] = [], makeText?: MakeText) {
   const check = () => {
     if (store.revision !== revision) throw new Error('Design changed. Request a new edit.');
   };
@@ -231,7 +249,15 @@ export function draftDesignEdit(store: DocumentStore, revision: number, stampId:
   const n = store.project.nodes[stampId] as StampNode | undefined;
   if (!n || n.kind !== 'stamp' || !n.artwork.design) throw new Error('Select a stamp whose pieces are editable');
   const ops = parseDesignOps(n.artwork.design, input);
-  const { design, lines } = applyDesignOps(n.artwork.design, ops, n.settings.detailMm, library);
+  // Lettering comes from the text worker first; the edit itself stays one synchronous step.
+  const texts = new Map<string, Region[]>();
+  for (const o of ops) if (o.op === 'add_text') {
+    if (!makeText) throw new Error('add_text is not available here');
+    const cap = o.heightMm ?? studioDefaults.addPieceTextCapMm, key = textKey(o.text!, cap);
+    if (!texts.has(key)) texts.set(key, await makeText(o.text!.trim(), cap));
+  }
+  check();
+  const { design, lines } = applyDesignOps(n.artwork.design, ops, n.settings.detailMm, library, texts);
   const gen = designArtwork(design);
   const errors = gen.issues.filter((i) => i.severity === 'error');
   if (errors.length) throw new Error(errors.map((e) => e.message).join(' '));
