@@ -66,3 +66,19 @@ Warm light neutrals, one blue accent, soft 12 px corners, generous space, and on
 - No word from the left column of the list is visible in simple mode.
 - Everything still reachable in "All tools", and the existing tests for it pass.
 - A browser test walks the screen as a first-time user, in simple mode.
+
+## Tabs, ribbon and settings (owner, 2026-12-15)
+
+The owner asked for Layerling's arrangement: tabs at the top for what you are doing, tools in labelled, coloured groups below, and one settings window. This replaces the "All tools" switch; where this page says "simple mode" read the Cookie Cutter tab, and "All tools" the 3D Editor tab.
+
+**Tabs** (`state/uiMode.ts`): Cookie Cutter (first, the default), Sketch, 3D Editor. One design runs through all three: changing tab never changes, hides or closes it, and Undo carries on. Large text, underline in the accent colour on the open tab, left of the project name. The app reopens on the tab last used.
+
+| Tab | Below the tabs | Notes |
+|---|---|---|
+| Cookie Cutter | The steps (start, picture, cutter and handle, check, save for printing) | Simple mode as described above |
+| Sketch | A start page with what works today: draw a shape, loft, sweep. Each opens the existing tool | A full sketch workspace comes later; say so in one line and offer nothing that does not work |
+| 3D Editor | The ribbon | Everything the modeller has |
+
+**Ribbon** (`state/ribbon.ts`): up to seven groups, each a rounded box with its name above in the group's colour. Colour marks the group only; icons stay neutral, and the name carries the meaning without the colour. Unlike Layerling, every button has a short word under its icon. A group that does not fit folds into one button with its name; nothing is cut off at 1024 px. Tools that cannot be used now are dimmed and say why on hover.
+
+**Settings** (`state/settingsUi.ts`): one window from the gear at the top right. Sections down the left, a search box above them, one plain sentence under every option, changes at once. Only options that work are listed. Existing dialogs keep their content and are linked from here, not copied. Reset for one section, and all settings to a file and back.
