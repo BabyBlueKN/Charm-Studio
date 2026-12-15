@@ -1,4 +1,4 @@
-/** W-16a: a first-time user, in simple mode: the welcome screen, a ready-made shape, a finished set; then all tools and back. */
+/** W-16a: a first-time user, in simple mode: the welcome screen, a ready-made shape, a finished set; then the 3D Editor and back. */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -18,7 +18,7 @@ async function scan(page: Page, label: string) {
 async function expectBarsFit(page: Page) {
   const bad = await page.evaluate(() => {
     const out: string[] = [];
-    for (const sel of ['.toolbar', '.flowbar ol', '.tool-rail', '.statusbar', '.welcome']) {
+    for (const sel of ['.toolbar', '.ribbon', '.flowbar ol', '.tool-rail', '.statusbar', '.welcome']) {
       const bar = document.querySelector<HTMLElement>(sel);
       if (bar && bar.scrollWidth > bar.clientWidth + 1) out.push(`${sel} ${bar.scrollWidth} > ${bar.clientWidth}`);
     }
@@ -31,7 +31,7 @@ async function expectBarsFit(page: Page) {
 
 const shownWords = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.toolbar, .flowbar, .tool-rail, .statusbar, .welcome')].map((e) => e.innerText).join('\n'));
 
-test('first visit: welcome screen, one click on a ready-made shape, a set, all tools and back', async ({ page }) => {
+test('first visit: welcome screen, one click on a ready-made shape, a set, the 3D Editor and back', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'What cookie would you like to make?' })).toBeVisible();
   for (const id of ['shape', 'picture', 'photo', 'name', 'open', 'empty']) await expect(page.getByTestId(`welcome-${id}`)).toBeInViewport({ ratio: 1 });
@@ -55,15 +55,14 @@ test('first visit: welcome screen, one click on a ready-made shape, a set, all t
   await expect(page.getByTestId('flow-export')).toContainText('Next step');
   await expect(page.getByTestId('tool-rail').getByRole('button')).toHaveText(['Move', 'Turn', 'Resize', 'Copy', 'Delete']);
 
-  // All tools: everything is there, and the design is the same.
+  // 3D Editor: everything is there, and the design is the same.
   const before = await page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project));
-  const all = page.getByTestId('mode-switch');
-  await expect(all).toHaveAttribute('aria-checked', 'false');
-  await all.click();
-  await expect(all).toHaveAttribute('aria-checked', 'true');
-  for (const id of ['layouts', 'render-mode', 'detail-level', 'open-printing', 'theme-toggle', 'combine-menu', 'align-menu', 'build-menu', 'measure-tool', 'snap-select', 'place-mode']) await expect(page.getByTestId(id)).toBeVisible();
+  await expect(page.getByTestId('tab-cookie')).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId('tab-editor').click();
+  await expect(page.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'true');
+  for (const id of ['ribbon', 'layouts', 'render-mode', 'detail-level', 'theme-toggle', 'combine-menu', 'align-menu', 'build-menu', 'measure-tool', 'snap-select', 'place-mode']) await expect(page.getByTestId(id)).toBeVisible();
   await expectBarsFit(page);
-  await all.click();
+  await page.getByTestId('tab-cookie').click();
   await expect(page.getByTestId('build-menu')).toHaveCount(0);
   expect(await page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project))).toBe(before);
 
@@ -126,9 +125,9 @@ test('every way in from the welcome screen opens its page, and it can be left', 
   await expect(welcome).toBeVisible();
 });
 
-test('all tools: the welcome card steps aside for a drag and leaves the 3D view in use', async ({ page }) => {
+test('3D Editor: the welcome card steps aside for a drag and leaves the 3D view in use', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('mode-switch').click();
+  await page.getByTestId('tab-editor').click();
   const card = page.getByTestId('welcome');
   await expect(card).toBeVisible();
   const data = await page.evaluateHandle(() => new DataTransfer());
@@ -150,7 +149,7 @@ test('help in simple mode is a short guide, with the full list one click away', 
   await page.getByTestId('help-all').click();
   await expect(page.getByTestId('shortcuts-search')).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('mode-switch')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'true');
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -164,10 +163,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByTestId('help').click();
     bad.push(...(await scan(page, 'help')));
     await page.keyboard.press('Escape');
-    await page.getByTestId('mode-switch').click();
-    await expectBarsFit(page);
-    bad.push(...(await scan(page, 'all tools')));
-    await page.getByTestId('mode-switch').click();
+    for (const tab of ['sketch', 'editor', 'cookie']) {
+      await page.getByTestId(`tab-${tab}`).click();
+      await expectBarsFit(page);
+      bad.push(...(await scan(page, tab)));
+    }
     await page.getByTestId('welcome-shape-bunny').click();
     await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
     await page.getByTestId('import-add').click();

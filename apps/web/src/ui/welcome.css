@@ -1,4 +1,4 @@
-/* Welcome screen, top bar, steps, tool rail and status bar (W-16). Tokens only; loaded after visual.css. */
+/* Tabs, ribbon, welcome screen, top bar, steps, tool rail and status bar (W-16, W-20a). Tokens only; loaded after visual.css. */
 
 /* ---------------------------------------------------------------- top bar, both modes */
 .toolbar { gap: var(--sp-1); padding: 0 var(--sp-3); }
@@ -11,39 +11,92 @@
 .view-switch button { height: 28px; padding: 0 10px; }
 .tb-dropdown { padding: 6px; }
 .tb-dropdown .menu-btn { min-height: var(--ctl-h); }
-/* The whole button is the switch; the track shows its state. */
-.mode-switch { display: inline-flex; align-items: center; gap: var(--sp-2); height: var(--ctl-h); padding: 0 var(--sp-2); border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; cursor: pointer; }
-.mode-switch:hover { background: var(--hover); }
-.switch-track { position: relative; flex: none; width: 30px; height: 18px; border-radius: 9px; background: var(--text-3); transition: background 0.15s; }
-.switch-track::after { content: ''; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); transition: transform 0.15s; }
-.mode-switch[aria-checked='true'] .switch-track { background: var(--accent); }
-.mode-switch[aria-checked='true'] .switch-track::after { transform: translateX(12px); }
-@media (max-width: 1280px) {
-  .toolbar:not(.simple) { gap: 0; padding: 0 6px; }
-  .toolbar:not(.simple) .tb-group { padding: 0 2px; }
-  .toolbar:not(.simple) .view-switch { margin: 0 2px; }
-}
-@media (max-width: 1100px) {
-  .toolbar:not(.simple) .view-switch .lucide, .toolbar:not(.simple) .brand-mark { display: none; }
-  .toolbar:not(.simple) :is(.tb-cta, .tb-new) { padding: 0 10px; margin: 0 2px; }
-  .toolbar:not(.simple) .tb-spacer { min-width: 2px; }
-  .toolbar:not(.simple) .mode-switch { gap: 5px; padding: 0 5px; }
-}
+/* Tabs: what you are doing. The line under the open one sits on the edge of the bar. */
+.app-tabs { display: flex; align-self: stretch; gap: 2px; }
+.app-tab { position: relative; padding: 0 14px; border: none; border-radius: 0; background: transparent; color: var(--text-2); font-size: calc(var(--fs-md) + 1px); font-weight: 600; white-space: nowrap; cursor: pointer; transition: color 0.15s; }
+.app-tab::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: transparent; transition: background 0.15s; }
+.app-tab:hover { color: var(--text); }
+.app-tab:hover::after { background: var(--border-strong); }
+.app-tab[aria-selected='true'] { color: var(--accent); }
+.app-tab[aria-selected='true']::after { background: var(--accent); }
+.app-tab:focus-visible { outline-offset: -4px; border-radius: var(--radius-sm); }
+.toolbar > .brand { min-width: 120px; margin-left: var(--sp-2); padding-left: var(--sp-2); border-left: 1px solid var(--border); }
+/* Steps of a bar that does not fit (useFit): first the pictures beside words, then what is also elsewhere, then the air. */
+.toolbar.fit-1 { gap: 2px; padding: 0 var(--sp-2); }
+.toolbar.fit-1 .brand-mark, .toolbar.fit-1 .view-switch .lucide, .toolbar.simple.fit-1 .tb-btn:has(.tb-label) > .lucide { display: none; }
+.toolbar.fit-1 .project-name { width: 120px; }
+.toolbar.fit-1 .app-tab { padding: 0 10px; }
+.toolbar.fit-1 .app-tab::after { left: 6px; right: 6px; }
+.toolbar.fit-1 .view-switch { margin: 0; }
+.toolbar.fit-2 .tb-panels { display: none; }
+.toolbar.fit-2 .tb-panels:has(.rb-in-bar) { display: flex; }
+.toolbar.fit-2 .tb-panels > :not(.tb-menu) { display: none; }
+.toolbar.fit-3 { gap: 0; padding: 0 6px; }
+.toolbar.fit-3 > .brand { min-width: 60px; margin-left: 2px; padding-left: 4px; }
+.toolbar.fit-3 .tb-spacer { min-width: 2px; }
+.toolbar.fit-3 .tb-group { padding: 0 2px; }
+.toolbar.fit-3 .app-tab { padding: 0 7px; font-size: var(--fs-md); }
+.toolbar.fit-3 .view-switch button { padding: 0 7px; }
+.toolbar.fit-3 :is(.tb-main, .tb-cta, .tb-new) { margin: 0 2px; padding: 0 9px; }
+.toolbar.fit-3 :is(.tb-main, .tb-cta, .tb-new) > .lucide { display: none; }
 
-/* ---------------------------------------------------------------- top bar, simple */
+/* ---------------------------------------------------------------- top bar, Cookie Cutter */
 .toolbar.simple .tb-btn { padding: 0 10px; font-weight: 500; }
-.toolbar.simple .tb-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
-.toolbar.simple .tb-group:not(:has(.tb-label)) .tb-btn { padding: 0 6px; }
+.toolbar.simple .tb-group:not(:has(.tb-label)) .tb-btn:not(:has(.menu-btn)) { padding: 0 6px; }
+.toolbar.simple.fit-1 .tb-btn { padding: 0 7px; }
 .tb-main { min-height: 36px; padding: 0 14px; font-weight: 600; white-space: nowrap; }
 .tb-main > .lucide { width: var(--icon-md); height: var(--icon-md); }
 .tb-main + .tb-main { margin-left: var(--sp-1); }
-@media (max-width: 1280px) {
-  .toolbar.simple .tb-btn:has(.tb-label) { padding: 0 var(--sp-2); }
-  .toolbar.simple .tb-btn:has(.tb-label) > .lucide { display: none; }
-  .toolbar.simple .project-name { width: 128px; }
-  .toolbar.simple .view-switch { margin: 0; }
-  .toolbar.simple { gap: 2px; }
-}
+
+/* ---------------------------------------------------------------- ribbon of the 3D Editor */
+.app { --ribbon-h: 0px; grid-template-rows: var(--bar-h) var(--ribbon-h) var(--flow-h) minmax(0, 1fr) var(--status-h); grid-template-areas: 'top top top top' 'ribbon ribbon ribbon ribbon' 'flow flow flow flow' 'rail left center right' 'status status status status'; }
+.app.tab-editor { --ribbon-h: 92px; }
+.app.tab-editor:has(.ribbon:empty) { --ribbon-h: 0px; }
+/* A page covers the ribbon; the steps move up to the tabs, and nothing behind is laid out again. */
+.app.page-open .ribbon { visibility: hidden; }
+.app.page-open .flowbar { transform: translateY(calc(-1 * var(--ribbon-h))); }
+.ribbon { grid-area: ribbon; display: flex; align-items: flex-start; gap: 6px; min-width: 0; padding: 6px var(--sp-2) 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border-bottom: 1px solid var(--border); background: var(--panel); }
+.ribbon:empty { display: none; }
+/* The colour names the group and nothing else; the words say the same without it. */
+.rg-shapes { --group: var(--accent); }
+.rg-combine { --group: color-mix(in srgb, var(--accent) 50%, var(--guide)); }
+.rg-copies { --group: color-mix(in srgb, var(--guide) 85%, var(--text)); }
+.rg-edges { --group: var(--warn-text); }
+.rg-arrange { --group: var(--ok); }
+.rg-measure { --group: color-mix(in srgb, var(--cookie-wall) 65%, var(--text)); }
+.rg-view { --group: var(--text-2); }
+.rb-group { flex: none; display: grid; justify-items: stretch; gap: 2px; }
+.rb-group > h2 { margin: 0; color: var(--group); font-size: var(--fs-xs); font-weight: 600; line-height: 16px; text-align: center; white-space: nowrap; }
+.rb-tools, .rb-group.folded > .tb-menu { display: flex; justify-content: center; padding: 2px; border: 1px solid color-mix(in srgb, var(--group) 35%, var(--panel)); border-radius: var(--radius); background: color-mix(in srgb, var(--group) 7%, var(--panel)); }
+.rb-group.folded { padding-top: 18px; }
+.rb-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 46px; height: 52px; padding: 0 6px; border: none; border-radius: 9px; background: transparent; color: var(--text); font-size: var(--fs-xs); font-weight: 500; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: background 0.12s; }
+.rb-btn > svg { flex: none; width: 20px; height: 20px; }
+.rb-btn:hover:not(:disabled), .rb-btn.active { background: color-mix(in srgb, var(--group) 16%, var(--panel)); }
+.rb-btn.on { background: var(--accent); color: var(--on-accent); }
+.rb-btn.on:hover:not(:disabled) { background: var(--accent-hover); }
+.rb-btn:disabled { opacity: 0.45; cursor: default; }
+.rb-btn:focus-visible { outline-offset: -2px; }
+.rb-dashed { stroke-dasharray: 3 2.5; }
+.folded > .tb-menu > .rb-btn { padding: 0 10px; }
+.folded > .tb-menu > .rb-btn span { display: inline-flex; align-items: center; gap: 2px; color: var(--group); font-weight: 600; }
+.folded > .tb-menu > .rb-btn span svg, .rb-in-bar span svg { width: 12px; height: 12px; }
+.rb-in-bar { font-size: var(--fs-sm); font-weight: 500; }
+.rb-pop { display: flex; gap: 2px; }
+.tb-dropdown:has(> .rb-pop) { min-width: 0; overflow: visible; }
+.rb-align { display: grid; gap: var(--sp-1); min-width: 240px; }
+.rb-align > div > div { display: grid; grid-template-columns: repeat(3, 1fr); }
+.rb-align .menu-btn { justify-content: center; }
+
+/* ---------------------------------------------------------------- Sketch tab */
+.welcome-starts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(900px, 100%); margin: 0 auto; }
+.sketch-notes { color: var(--text-2); text-align: center; }
+.sketch-notes p { margin: var(--sp-1) 0; }
+.sk-dough { fill: var(--cookie-dough); stroke: var(--cookie-line); stroke-width: 1.5; stroke-linejoin: round; }
+.sk-edge { fill: none; stroke: var(--cookie-line); stroke-width: 1.5; stroke-linejoin: round; }
+.sk-draw { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+.sk-path { stroke-dasharray: 5 5; }
+.sk-dots circle, .sk-end { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+.sk-tube { fill: none; stroke: var(--cookie-dough); stroke-width: 24; stroke-linecap: round; }
 
 /* ---------------------------------------------------------------- tool rail */
 .tool-rail { padding: var(--sp-2) 0; gap: 2px; }
@@ -117,7 +170,7 @@
 .help-list dd { margin: 0; color: var(--text-2); text-align: right; }
 
 /* ---------------------------------------------------------------- welcome screen */
-.welcome { grid-row: 3; grid-column: 1 / -1; position: relative; z-index: 10; display: flex; min-height: 0; overflow: auto; background: var(--bg); }
+.welcome { grid-area: 4 / 1 / 5 / -1; position: relative; z-index: 10; display: flex; min-height: 0; overflow: auto; background: var(--bg); }
 .welcome-in { display: grid; gap: clamp(16px, 3.2vh, 32px); width: min(1080px, 100%); margin: auto; padding: var(--sp-5); animation: welcome-in 0.18s ease-out; }
 @keyframes welcome-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .welcome-in { animation: none; } }

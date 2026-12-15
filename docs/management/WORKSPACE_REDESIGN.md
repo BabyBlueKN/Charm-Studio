@@ -113,11 +113,11 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | **Built** (S1–S6, 2026-12-15): part card with the set switches; one Cookie Cutter Studio entry; the left panel is the object list with an Add panel and one Create menu; grouped tool rail (Combine, Arrange, Build); print controls folded into one chip; one page style on every page; right-click menu and keyboard use in the object list. Inspector for text, path and face selections still planned |
 | W-15 | P1 | **Visual system**: icon set, type scale, spacing and component styles applied to every screen, including the dialogs that remain (supersedes the restyle half of W-11) | **Built** (2026-12-15): system in [VISUAL_SYSTEM](../design/VISUAL_SYSTEM.md), component styles in `ui/visual.css`, every page, dialog and panel on tokens in both themes (`visual.spec.ts`, `visual.test.ts`). Left: hole icons in the object list keep one literal grey |
 | W-16 | P0 | **Friendly for everyone** (owner, 2026-12-15): simple mode by default, plain words, welcome screen, larger modern controls; rules in [FRIENDLY_UI](../design/FRIENDLY_UI.md) | Foundation built; screens in W-16a to W-16d |
-| W-16a | P0 | Welcome screen, top bar, steps, tool rail, status bar | Planned |
+| W-16a | P0 | Welcome screen, top bar, steps, tool rail, status bar | Built; pictures in [w16/welcome](../design/w16/welcome/) |
 | W-16b | P0 | Start pages: shape, picture, photo, text | Planned |
 | W-16c | P0 | Properties panel, object list, Add panel, 2D artwork bar | Planned |
 | W-16d | P0 | Check, printing, export, messages | Planned |
-| W-20a | P0 | Tabs at the top: Cookie Cutter, Sketch, 3D Editor; coloured, labelled tool groups in the 3D Editor (owner, 2026-12-15) | Shared state built; with W-16a |
+| W-20a | P0 | Tabs at the top: Cookie Cutter, Sketch, 3D Editor; coloured, labelled tool groups in the 3D Editor (owner, 2026-12-15) | Built with W-16a; the full sketch workspace comes later |
 | W-20b | P0 | One Settings window with search, plain words and a choice of tool groups (owner, 2026-12-15) | Shared state built; with W-16d |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.

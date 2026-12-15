@@ -1,10 +1,12 @@
-/** Saved layouts in the top bar (W-12): switch between arrangements, save the present one, delete. */
+/** Layouts, in the ribbon's View group (W-12, W-20a): show or hide the panels, switch between arrangements, save the present one, delete. */
 import { useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Check, LayoutDashboard, X } from 'lucide-react';
 import { applyLayout, arrangementOf, BUILT_IN_LAYOUTS, deleteLayout, LAYOUT_NAME_MAX, matchesLayout, refuseLayoutName, saveLayout, useLayouts, type SavedLayout } from '../state/layouts';
-import { useWorkspace } from '../state/workspace';
+import { setPrefs, useWorkspace } from '../state/workspace';
 import { useKeyLabels } from '../state/keyBindings';
+
+const PANELS = [{ key: 'leftOpen', label: 'Object list' }, { key: 'rightOpen', label: 'Properties' }, { key: 'flowOpen', label: 'Cookie cutter steps' }] as const;
 
 export function LayoutMenu() {
   const [pos, setPos] = useState<React.CSSProperties | null>(null);
@@ -47,13 +49,24 @@ export function LayoutMenu() {
         e.stopPropagation();
         if (e.key === 'Escape') close();
       }}>
-      <button ref={trigger} type="button" className={`tb-btn${pos ? ' active' : ''}`} title="Layouts: panels, widths and view" aria-label="Layouts" aria-haspopup="dialog" aria-expanded={!!pos} data-testid="layouts" onClick={toggle}>
-        <LayoutDashboard size={17} />
+      <button ref={trigger} type="button" className={`rb-btn${pos ? ' active' : ''}`} title="Layouts: panels, widths and view" aria-haspopup="dialog" aria-expanded={!!pos} data-testid="layouts" onClick={toggle}>
+        <LayoutDashboard /><span>Layouts</span>
       </button>
       {pos && (
         <>
           <div className="layout-away" onPointerDown={() => close(false)} />
           <div className="tb-dropdown layout-menu" role="dialog" aria-label="Layouts" style={pos} ref={popup} data-testid="layout-menu">
+            <div className="menu-head">Panels</div>
+            <ul>
+              {PANELS.map((p) => (
+                <li key={p.key}>
+                  <button type="button" className="menu-btn menu-row" aria-pressed={now[p.key]} data-testid={`panel-${p.key}`} onClick={() => setPrefs({ [p.key]: !now[p.key] })}>
+                    <span className="layout-tick">{now[p.key] && <Check size={14} aria-hidden />}</span> {p.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="menu-sep" />
             <div className="menu-head">Layouts</div>
             <ul>
               <li>{row(BUILT_IN_LAYOUTS[0]!, key('layoutDefault'))}</li>

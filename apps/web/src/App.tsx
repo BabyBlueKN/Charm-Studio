@@ -2,8 +2,10 @@ import { useEffect } from 'react';
 import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
-import { useSimple } from './state/uiMode';
+import { useAppTab } from './state/uiMode';
 import { useWelcome, Welcome, welcomeReady } from './ui/Welcome';
+import { Ribbon } from './ui/Ribbon';
+import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
 import { SceneTree } from './ui/SceneTree';
@@ -32,10 +34,11 @@ export function App() {
   useTheme();
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const page = usePage() !== null;
-  const simple = useSimple();
-  // Simple mode has no buttons to bring a hidden panel back, so all of them show there.
+  const tab = useAppTab();
+  const simple = tab === 'cookie', editor = tab === 'editor', sketch = tab === 'sketch';
+  // The Cookie Cutter tab has no buttons to bring a hidden panel back, so all of them show there.
   const leftOpen = useWorkspace((s) => s.leftOpen) || simple;
-  const flowOpen = useWorkspace((s) => s.flowOpen) || simple;
+  const flowOpen = (useWorkspace((s) => s.flowOpen) || simple) && !sketch;
   const rightOpen = useWorkspace((s) => s.rightOpen) || simple;
   const welcome = useWelcome();
   const leftWidth = useWorkspace((s) => s.leftWidth);
@@ -102,12 +105,13 @@ export function App() {
 
   return (
     <div
-      className={`app${simple ? ' simple' : ''}${leftOpen ? '' : ' left-closed'}${rightOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
+      className={`app tab-${tab}${simple ? ' simple' : ''}${page ? ' page-open' : ''}${leftOpen ? '' : ' left-closed'}${rightOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `${railWidth}px` } as React.CSSProperties}
     >
       <Toolbar />
       {flowOpen && <FlowBar />}
-      <div className="behind-page" inert={page || (welcome && simple)}>
+      <div className="behind-page" inert={page || (welcome && simple) || sketch}>
+      {editor && <Ribbon />}
       <ToolRail />
       {leftOpen && (
         <aside className="sidebar sidebar-left">
@@ -117,7 +121,7 @@ export function App() {
         </aside>
       )}
       <main className="center">
-        <Workspace>{welcome && !simple && <Welcome />}</Workspace>
+        <Workspace>{welcome && editor && <Welcome />}</Workspace>
       </main>
       {rightOpen && (
         <aside className="sidebar sidebar-right">
@@ -127,6 +131,7 @@ export function App() {
       )}
       </div>
       {welcome && simple && <Welcome />}
+      {sketch && !page && <SketchStart />}
       <StatusBar />
       <Toasts />
       <ContextMenu />

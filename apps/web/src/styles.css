@@ -123,9 +123,3 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .kernel-error .dot { background: var(--error); }
 .kernel-error { color: var(--error); }
 @keyframes pulse { to { opacity: 0.3; } }
-
-@media (max-width: 1280px) { .project-name { width: 140px; } }
-@media (max-width: 1100px) {
-  /* Visually hidden, still the button's accessible name. */
-  .tb-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}

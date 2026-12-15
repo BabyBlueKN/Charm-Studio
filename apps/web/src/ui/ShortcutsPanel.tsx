@@ -6,12 +6,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, X } from 'lucide-react';
 import { useApp } from '../state/app';
-import { setUiMode, useSimple } from '../state/uiMode';
+import { useSimple } from '../state/uiMode';
 import { resetAllKeys, resetKey, setKey, useKeyBindings } from '../state/keyBindings';
 import {
   actionOf, alsoUsedBy, chordLabel, chordOf, conflictOf, CONTEXT_LABELS, GESTURES, keysFor, refuseChord, SHORTCUTS,
   type ActionId, type KeyOverrides, type ShortcutAction,
 } from '../state/shortcutRegistry';
+import { goToTab } from './AppTabs';
 import { dialogFocus, trapTab } from './dialogFocus';
 
 export function ShortcutsPanel() {
@@ -58,7 +59,7 @@ function Guide() {
             <dl className="help-list help-keys">{HANDY.map(([t, id]) => <div key={id}><dt>{t}</dt><dd>{keysFor(overrides, id).length ? <kbd>{chordLabel(keysFor(overrides, id)[0]!)}</kbd> : 'No key'}</dd></div>)}</dl>
           </section>
         </div>
-        <p className="hint">Feel free to try things: Undo takes back your last steps. <button type="button" className="link-btn" data-testid="help-all" onClick={() => setUiMode('full')}>Switch to all tools to see and change every key</button></p>
+        <p className="hint">Feel free to try things: Undo takes back your last steps. <button type="button" className="link-btn" data-testid="help-all" onClick={() => goToTab('editor')}>See and change every key in the 3D Editor</button></p>
       </div>
     </div>
   );

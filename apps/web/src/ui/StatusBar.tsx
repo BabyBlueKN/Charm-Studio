@@ -6,7 +6,7 @@ import { commands } from '@charm-studio/document';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { docStore, useApp } from '../state/app';
 import { flowIssues } from '../state/flow';
-import { useSimple } from '../state/uiMode';
+import { useAppTab } from '../state/uiMode';
 import { fmt } from './expr';
 import { problemWords } from './FlowBar';
 import { piecesBounds } from '../state/design';
@@ -54,7 +54,8 @@ function SimpleStatus() {
 }
 
 export function StatusBar() {
-  return useSimple() ? <SimpleStatus /> : <FullStatus />;
+  // The Sketch start page places nothing, so the grid and drop settings wait for the 3D Editor.
+  return useAppTab() === 'editor' ? <FullStatus /> : <SimpleStatus />;
 }
 
 const MODE = { '3d': '3D model', '2d': '2D artwork', split: '2D + 3D' } as const;
