@@ -7,6 +7,10 @@
 - One menu component (`ui/ContextMenu.tsx`): stays inside the window, takes the keyboard while open (arrows, Home, End, Enter, Escape), closes on a press elsewhere, a scroll, a resize or losing the window.
 - Not in this part: menus in the object list and on the plate; align, mirror and boolean entries; the selection-driven properties panel and the grouped tool rail (rest of W-14).
 
+## 2026-12-15 - CX-13 image import
+
+- Reduced repeated clipping and raster work during automatic thickening. The goat meets the three-second Node budget. The jumpsuit still exceeds it.
+
 ## 2026-12-15 — Faster moves: clamp early exit, cached face triangles
 
 - The flare clamp skips neighbouring segments whose bounding box is already far enough away, and stops at the first one that is too close. The answer is the same, so the stamp is still bit-identical to the original code.
