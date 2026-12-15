@@ -29,7 +29,7 @@ try {
   assert.equal((await post(pair, {}, 'https://example.com')).status, 403);
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
   assert.equal((await rpc('server/discover', { _meta: meta })).result.resultType, 'complete');
-  assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 2);
+  assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 3);
   await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   const inspect = () => rpc('tools/call', { name: 'inspect_selection', arguments: {} });
   assert.equal((await inspect()).result.isError, true);
@@ -56,6 +56,19 @@ try {
   assert.equal((await edit(current.ticket, 'detailMm')).result.isError, true);
   assert.equal((await edit(current.ticket, 'centerXMm')).result.isError, false);
   assert.equal((await (await region).json()).args.changes[0].field, 'centerXMm');
+  const designWait = post(pair, { kind: 'design', summary: JSON.stringify({ kind: 'design', pieces: [{ ref: 'p1' }, { ref: 'p2' }] }) });
+  let shared;
+  for (let i = 0; i < 10 && !shared; i++) {
+    const { result } = await inspect();
+    if (!result.isError) shared = JSON.parse(result.content[0].text);
+  }
+  assert.equal(shared.selection.pieces.length, 2);
+  assert.equal((await edit(shared.ticket, 'detailMm')).result.isError, true);
+  const designEdit = (operations) => rpc('tools/call', { name: 'edit_design', arguments: { ticket: shared.ticket, operations } });
+  assert.equal((await designEdit([])).result.isError, true);
+  const ops = [{ op: 'delete', pieces: ['p2'], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null }];
+  assert.equal((await designEdit(ops)).result.isError, false);
+  assert.deepEqual((await (await designWait).json()).args.operations, ops);
   console.log('MCP transport and one-shot permission checks passed');
   if (process.argv.includes('--browser')) {
     const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msedge' });

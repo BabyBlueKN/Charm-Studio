@@ -185,41 +185,37 @@ class SegmentGrid {
     return out;
   }
   /**
-   * nearestOther over a candidate list that holds every other segment within maxR of q (from
-   * othersIn): the same distances, so exactly the same answer.
+   * Candidates with a lower bound of their distance to the ray segment a→b (every query point of
+   * the clamp lies on it): the gap between their bounding boxes, less a rounding margin.
    */
-  nearestAmong(q: Vec2, cands: number[], maxR: number): number {
-    // The same operations as nearestOther, without allocating; Math.hypot (slow) only for the
-    // candidates whose squared distance ties the smallest, so the minimum is bit-identical.
-    const qx = q[0], qy = q[1];
-    let min2 = Infinity;
-    const d2s = this.scratch.length >= cands.length ? this.scratch : (this.scratch = new Float64Array(cands.length * 2));
-    const dxs = this.scratchX.length >= cands.length ? this.scratchX : (this.scratchX = new Float64Array(cands.length * 2));
-    const dys = this.scratchY.length >= cands.length ? this.scratchY : (this.scratchY = new Float64Array(cands.length * 2));
+  nearRay(a: Vec2, b: Vec2, cands: number[]): { order: number[]; lower: Float64Array } {
+    const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+    const lower = new Float64Array(cands.length);
     for (let k = 0; k < cands.length; k++) {
-      const [p, r] = this.segs[cands[k]!]!;
-      const ddx = r[0] - p[0], ddy = r[1] - p[1];
+      const [p, q] = this.segs[cands[k]!]!;
+      const gx = Math.max(0, Math.min(p[0], q[0]) - x1, x0 - Math.max(p[0], q[0]));
+      const gy = Math.max(0, Math.min(p[1], q[1]) - y1, y0 - Math.max(p[1], q[1]));
+      lower[k] = Math.sqrt(gx * gx + gy * gy) - 1e-7;
+    }
+    return { order: cands, lower };
+  }
+  /**
+   * Whether no other detail comes nearer than `r` to q: the same answer as
+   * nearestOther(q, self, r + 1e-6) >= r, with the same distances (Math.hypot), skipping
+   * candidates whose lower bound is at least r and stopping at the first one nearer than r.
+   */
+  clearOf(q: Vec2, near: { order: number[]; lower: Float64Array }, r: number): boolean {
+    const qx = q[0], qy = q[1];
+    for (let k = 0; k < near.order.length; k++) {
+      if (near.lower[k]! >= r) continue;
+      const [p, s] = this.segs[near.order[k]!]!;
+      const ddx = s[0] - p[0], ddy = s[1] - p[1];
       const l2 = ddx * ddx + ddy * ddy;
       const t = l2 > 0 ? Math.max(0, Math.min(1, ((qx - p[0]) * ddx + (qy - p[1]) * ddy) / l2)) : 0;
-      const dx = qx - (p[0] + ddx * t), dy = qy - (p[1] + ddy * t);
-      const d2 = dx * dx + dy * dy;
-      d2s[k] = d2;
-      dxs[k] = dx;
-      dys[k] = dy;
-      if (d2 < min2) min2 = d2;
+      if (Math.hypot(qx - (p[0] + ddx * t), qy - (p[1] + ddy * t)) < r) return false;
     }
-    let best = maxR;
-    const near = min2 * (1 + 1e-9) + 1e-300;
-    for (let k = 0; k < cands.length; k++) {
-      if (d2s[k]! > near) continue;
-      const dist = Math.hypot(dxs[k]!, dys[k]!);
-      if (dist < best) best = dist;
-    }
-    return best;
+    return true;
   }
-  private scratch = new Float64Array(0);
-  private scratchX = new Float64Array(0);
-  private scratchY = new Float64Array(0);
   nearestOther(q: Vec2, self: number, maxR: number): number {
     let best = maxR;
     this.around(q[0] - maxR, q[1] - maxR, q[0] + maxR, q[1] + maxR, (i) => {
@@ -535,13 +531,13 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
         let allowed = Math.max(0, Math.min(reach, hit / 2 - m));
         // Every query below is at a point o + d·t with t <= allowed, within radius t + m + 1e-6:
         // gather the other details' segments in that reach once.
-        let cands: number[] | null = null;
+        let near: { order: number[]; lower: Float64Array } | null = null;
         const ok = (t: number) => {
-          if (!cands) {
+          if (!near) {
             const e = add(p.o, mul(d, allowed)), R = allowed + m + 1e-6;
-            cands = ctx.grid.othersIn(Math.min(p.o[0], e[0]) - R, Math.min(p.o[1], e[1]) - R, Math.max(p.o[0], e[0]) + R, Math.max(p.o[1], e[1]) + R, ctx.index);
+            near = ctx.grid.nearRay(p.o, e, ctx.grid.othersIn(Math.min(p.o[0], e[0]) - R, Math.min(p.o[1], e[1]) - R, Math.max(p.o[0], e[0]) + R, Math.max(p.o[1], e[1]) + R, ctx.index));
           }
-          return ctx.grid.nearestAmong(add(p.o, mul(d, t)), cands, t + m + 1e-6) >= t + m;
+          return ctx.grid.clearOf(add(p.o, mul(d, t)), near, t + m);
         };
         if (allowed > 0 && !ok(allowed)) {
           let lo = 0, hi = allowed;
