@@ -246,6 +246,37 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   expect(after[2]!.error).toBeUndefined();
 });
 
+test('set toggles: no handle builds a stamp with no recess; lock off builds the pin handle (owner 2026-12-15)', async ({ page }) => {
+  const stampSettings = () => page.evaluate(() => {
+    const nodes = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; settings: { standard: string; recess: { enabled: boolean } } }> } } } }).__charmStudio.docStore.project.nodes;
+    return Object.values(nodes).filter((n) => n.kind === 'stamp' || n.kind === 'handle').map((n) => [n.kind, n.settings.standard, n.kind === 'stamp' ? n.settings.recess.enabled : null]);
+  });
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
+  await page.getByTestId('import-with-handle').uncheck();
+  await expect(page.getByTestId('import-no-handle')).toContainText('no recess');
+  await expect(page.getByTestId('import-with-lock')).toHaveCount(0);
+  await mark(page);
+  await page.getByTestId('import-add').click();
+  let after = await parts(page);
+  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
+  expect(after[0]!.error).toBeUndefined();
+  expect(await stampSettings()).toEqual([['stamp', 'R23.3-P1', false]]);
+
+  // Handle on, twist lock off: the R23.3-P1 push-fit handle and its pin seat.
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
+  await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
+  await page.getByTestId('import-with-lock').uncheck();
+  await mark(page);
+  await page.getByTestId('import-add').click();
+  after = await parts(page);
+  expect(after.slice(2).map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(after.slice(2).every((p) => !p.error)).toBe(true);
+  expect((await stampSettings()).slice(1)).toEqual([['stamp', 'R23.3-P1', true], ['handle', 'R23.3-P1', null]]);
+});
+
 test('artwork pieces (owner\'s goat): each piece gets its own height on the exact stamp, the cookie keeps its size, and edits undo', async ({ page }) => {
   test.setTimeout(180_000);
   await page.getByTestId('open-studio').click();

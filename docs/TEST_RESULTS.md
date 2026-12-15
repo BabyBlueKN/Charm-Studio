@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-15 · Cutter, handle and twist-lock toggles (lead, branch `claude/set-toggles`)
+
+- Typecheck and lint clean. Vitest 605 passed, 5 skipped (new: the three handle mounts and the cutter toggle in `stamp.test.ts`). Full Chrome suite 76 passed, 0 failed, 14 skipped (8.3 min).
+- New browser test (`cookie.spec.ts`, owner's goat): handle off shows "no recess", hides the lock toggle, and builds a stamp with the recess off and no handle; lock off builds the R23.3-P1 stamp seat and pin handle; both build without errors.
+- Not checked: browsers other than Chrome; printing (on hold).
+
 ## 2026-12-15 · W-14 redesign slice 1: part card, folded sections, one studio entry (lead, branch `claude/w14-inspector`)
 
 - Typecheck and lint clean. Vitest 604 passed, 5 skipped. Full Chrome suite 74 passed, 0 failed, 14 skipped (7.7 min).

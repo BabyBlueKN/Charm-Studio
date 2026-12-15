@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-15 — Cutter, handle and twist-lock toggles for new cookie sets
+
+- Owner request: "a toggle to turn on or off handle (turn off will not create the matching recess hole on the stamp), and turn on or off cutter, and a sub toggle to turn on or off locking mechanism."
+- The Shape, Picture and Name or text pages share one control: **Cutter**, **Handle**, and under the handle **Twist lock**. The Shape page keeps its own Make choice for the cutter.
+- **Handle off now means no recess.** Before, a set without a handle still got the R23.3-P1 pin recess. Fixed in `commands.addCookieSet` and in the shape and picture sizing, so the size preview matches.
+- **Twist lock off** builds the R23.3-P1 push-fit handle on a locating pin with its matching seat (already in the program; no new geometry). On, the default, stays the current V7 WedgeLock. New `HandleMount` ('lock' | 'pin' | 'none'), `mountRevision` and `stampSettingsForMount` in `@charm-studio/document`; `addCookieSet` takes `lock`.
+- No manufacturing default changed. Printing stays on hold for both handles.
+
 ## 2026-12-15 — Workspace W-14, redesign slice 1: a short panel for cookie parts, one Cookie Cutter Studio entry
 
 - Selecting a stamp, cutter or handle now opens with a **part card**: the finished size (the stamp keeps "N mm left under the engravings"), where the artwork came from, and the main actions: **Edit artwork** (opens the 2D artwork beside the 3D view), **Replace picture…** or **Edit text…**, and a link to the matching cutter or stamp.

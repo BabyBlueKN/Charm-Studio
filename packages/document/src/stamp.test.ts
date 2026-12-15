@@ -23,6 +23,24 @@ describe('cookie set nodes', () => {
     expect(Object.keys(s.project.nodes)).toHaveLength(0);
   });
 
+  it('the set toggles: no handle means no recess; without the lock the handle is the R23.3-P1 pin handle (owner 2026-12-15)', () => {
+    const s = new DocumentStore(createProject());
+    const none = commands.addCookieSet(s, { name: 'None', artwork: art(), handle: false });
+    const st = s.project.nodes[none.stampId]!;
+    expect(none.handleId).toBeNull();
+    expect(st.kind === 'stamp' && st.settings.recess.enabled).toBe(false);
+    const pin = commands.addCookieSet(s, { name: 'Pin', artwork: art(), lock: false });
+    const ps = s.project.nodes[pin.stampId]!, ph = s.project.nodes[pin.handleId!]!;
+    expect(ps.kind === 'stamp' && ps.settings).toMatchObject({ standard: 'R23.3-P1', recess: { enabled: true, pin: { enabled: true } } });
+    expect(ph.kind === 'handle' && ph.settings).toMatchObject({ standard: 'R23.3-P1', pinHole: { enabled: true } });
+    const lock = commands.addCookieSet(s, { name: 'Lock', artwork: art() });
+    const ls = s.project.nodes[lock.stampId]!, lh = s.project.nodes[lock.handleId!]!;
+    expect(ls.kind === 'stamp' && ls.settings).toMatchObject({ standard: twistLock.revision, recess: { enabled: true } });
+    expect(lh.kind === 'handle' && lh.settings.standard).toBe(twistLock.revision);
+    const cutterOnly = commands.addCookieSet(s, { name: 'NoCutter', artwork: art(), cutter: false });
+    expect(cutterOnly.cutterId).toBeNull();
+  });
+
   it('switching to embossing moves defaults to 6.5 mm backing but keeps values the user changed', () => {
     const s = new DocumentStore(createProject());
     const { stampId } = commands.addCookieSet(s, { name: 'A', artwork: art(), cutter: false, handle: false });

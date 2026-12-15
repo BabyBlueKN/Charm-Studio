@@ -323,3 +323,6 @@ select { background: var(--field); border: 1px solid var(--border-strong); borde
 /* A folded section shows its current value, so it can stay folded. */
 .section-hint { margin-left: auto; padding-left: 8px; font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .section-toggle { display: flex; align-items: center; width: 100%; }
+.set-parts { display: grid; gap: 4px; }
+.set-parts .sub { margin-left: 22px; }
+.set-parts small { color: var(--text-3); }
