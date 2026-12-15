@@ -42,7 +42,8 @@ async function parts(page: Page): Promise<Part[]> {
     type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string; name: string }> } }; kernel: { whenIdle: () => Promise<void> }; useApp: { getState: () => { results: Map<string, Omit<Part, 'id' | 'kind' | 'name'>> } } } };
     const w = window as unknown as W & { __marked?: unknown };
     // After a marked edit, first wait for the edit to reach the document (UI updates are async).
-    for (let k = 0; k < 100 && w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
+    // Up to 30 s: a slow CI runner can take longer than 5 s to add a part.
+    for (let k = 0; k < 600 && w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked; k++) await new Promise((r) => setTimeout(r, 50));
     if (w.__marked !== undefined && w.__charmStudio.docStore.project === w.__marked) throw new Error('The edit never reached the document.');
     w.__marked = undefined;
     // Wait until the evaluation for the current document has been published for every part.

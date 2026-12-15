@@ -43,6 +43,8 @@ function SketchDialogBody() {
   const node = state.id ? docStore.project.nodes[state.id] : undefined;
   const close = () => useApp.setState({ sketchDialog: null });
   const [error, setError] = useState<string | null>(null);
+  // A point drag still being solved: saving now would keep the position before it.
+  const [moving, setMoving] = useState(false);
 
   // Sketch object
   const [sketch, setSketch] = useState<SketchData>(node?.kind === 'sketch' ? node.sketch : emptySketch());
@@ -102,7 +104,7 @@ function SketchDialogBody() {
         </div>
         <div className="sketch-layout">
           <div>
-            {state.kind === 'sketch' && <SketchCanvas value={sketch} onChange={(s) => { setSketch(s); setError(null); }} axis={op.kind === 'revolve' ? 'revolve' : null} />}
+            {state.kind === 'sketch' && <SketchCanvas value={sketch} onBusy={setMoving} onChange={(s) => { setSketch(s); setError(null); }} axis={op.kind === 'revolve' ? 'revolve' : null} />}
             {state.kind === 'loft' && (
               <>
                 <div className="tab-row" role="tablist" aria-label="Sections">
@@ -112,7 +114,7 @@ function SketchDialogBody() {
                     </button>
                   ))}
                 </div>
-                <SketchCanvas key={active} value={sections[active]!.sketch} onChange={(sk) => { setSections((l) => l.map((s, i) => (i === active ? { ...s, sketch: sk } : s))); setError(null); }} />
+                <SketchCanvas key={active} onBusy={setMoving} value={sections[active]!.sketch} onChange={(sk) => { setSections((l) => l.map((s, i) => (i === active ? { ...s, sketch: sk } : s))); setError(null); }} />
               </>
             )}
             {state.kind === 'sweep' && (
@@ -122,9 +124,9 @@ function SketchDialogBody() {
                   <button type="button" role="tab" aria-selected={sweepTab === 'path'} className={`btn ${sweepTab === 'path' ? 'on' : ''}`} onClick={() => setSweepTab('path')} data-testid="sweep-tab-path">Path</button>
                 </div>
                 {sweepTab === 'profile' ? (
-                  <SketchCanvas key="profile" value={profile} onChange={(s) => { setProfile(s); setError(null); }} />
+                  <SketchCanvas key="profile" onBusy={setMoving} value={profile} onChange={(s) => { setProfile(s); setError(null); }} />
                 ) : (
-                  <SketchCanvas key="path" value={path} onChange={(s) => { setPath(s); setError(null); }} axis="path" />
+                  <SketchCanvas key="path" onBusy={setMoving} value={path} onChange={(s) => { setPath(s); setError(null); }} axis="path" />
                 )}
               </>
             )}
@@ -206,7 +208,7 @@ function SketchDialogBody() {
         </div>
         <div className="modal-actions">
           <button type="button" className="btn" onClick={close}>Cancel</button>
-          <button type="button" className="btn btn-primary" data-testid="sketch-save" onClick={save}>{state.id ? 'Apply' : 'Add to plate'}</button>
+          <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving} onClick={save}>{state.id ? 'Apply' : 'Add to plate'}</button>
         </div>
       </div>
     </div>

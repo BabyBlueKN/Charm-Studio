@@ -47,6 +47,8 @@ export interface SketchCanvasProps {
   /** Revolve sketches show the axis (x = 0). */
   axis?: 'revolve' | 'path' | null;
   testId?: string;
+  /** Told when a point drag starts and when its result is committed (save waits for it). */
+  onBusy?: (busy: boolean) => void;
 }
 
 type DragTarget = { point: string; x: number; y: number };
@@ -161,7 +163,7 @@ export function describeSketch(s: SketchData, r: SolveResult = solveSketch(s)): 
   return { text: `${shapes} · ${dof}${p.issues.length ? ` · ${p.issues[0]}` : ''}`, tone: p.issues.length ? 'warn' : 'ok' };
 }
 
-export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-canvas' }: SketchCanvasProps) {
+export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-canvas', onBusy }: SketchCanvasProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const snapEnabled = useApp((s) => s.project.settings.snapEnabled);
   const snapMm = useApp((s) => s.project.settings.snapMm);
@@ -170,7 +172,18 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   const [pending, setPending] = useState<string[]>([]);
   const [hover, setHover] = useState<[number, number] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [drag, setDrag] = useState<{ point: string; base: SketchData } | null>(null);
+  const [drag, setDragState] = useState<{ point: string; base: SketchData } | null>(null);
+  // Pointer events can arrive before React re-renders (a quick click right after a drag), so the
+  // handlers read the drag from a ref, never from a stale render (CI flake 2026-12-15).
+  const dragRef = useRef<{ point: string; base: SketchData } | null>(null);
+  const busyCb = useRef(onBusy);
+  busyCb.current = onBusy;
+  const setDrag = (d: { point: string; base: SketchData } | null) => {
+    if (!dragRef.current !== !d) busyCb.current?.(!!d);
+    dragRef.current = d;
+    setDragState(d);
+  };
+  useEffect(() => () => { if (dragRef.current) busyCb.current?.(false); }, []);
   const [view, setView] = useState(() => fitView(value));
   // A drag shows the solver's live result without committing every step.
   const [live, setLive] = useState<SketchData | null>(null);
@@ -178,7 +191,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   // Full analysis (status, failing and redundant constraints) for the committed sketch only: a
   // drag's live preview is already solved, in the worker (review 2026-12-11).
   const solved = useMemo(() => solvedSketches.get(value) ?? solveSketch(value), [value]);
-  const status = describeSketch(value, solved);
+  const status = drag ? { text: 'Moving a point…', tone: 'ok' as const } : describeSketch(value, solved);
   const preview = useDragSolver(setLive, (final) => {
     if (final) onChange(final);
     setLive(null);
@@ -322,7 +335,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (tool !== 'select' || e.button !== 0 || drag || preview.finishing) return;
+    if (tool !== 'select' || e.button !== 0 || dragRef.current || preview.finishing) return;
     const hit = hitTest(toMm(e));
     if (hit && P.has(hit)) {
       (e.target as Element).setPointerCapture?.(e.pointerId);
@@ -334,18 +347,20 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
   const onPointerMove = (e: React.PointerEvent) => {
     const m = toMm(e);
     setHover(snapped(m));
-    if (!drag) return;
+    const d = dragRef.current;
+    if (!d) return;
     const g = snapped(m);
-    preview.move({ point: drag.point, x: g[0], y: g[1] });
+    preview.move({ point: d.point, x: g[0], y: g[1] });
   };
   const onPointerUp = (e: React.PointerEvent) => {
-    if (!drag || preview.finishing) return;
+    const d = dragRef.current;
+    if (!d || preview.finishing) return;
     // The release position is solved in full in the worker and committed when it answers.
     const g = snapped(toMm(e));
-    preview.end({ point: drag.point, x: g[0], y: g[1] });
+    preview.end({ point: d.point, x: g[0], y: g[1] });
   };
   const onPointerCancel = () => {
-    if (!drag) return;
+    if (!dragRef.current) return;
     preview.cancel();
     setLive(null);
     setDrag(null);

@@ -137,10 +137,18 @@ describe('redraw server', () => {
     headers: { Origin: 'http://' + host, Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
   });
   const start = { action: 'start', image: png.toString('base64'), type: 'image/png', ...spec };
+  // Each round's measurement starts a tsx process (a few seconds under a loaded full run), so wait
+  // up to 50 s; on timeout cancel the job, so the server is free for the next test.
   const finish = async (job: string) => {
-    for (let i = 0; i < 200; i++) {
+    const end = Date.now() + 50_000;
+    while (Date.now() < end) {
       const s = await (await post({ action: 'status', job })).json();
       if (s.state !== 'running') return s;
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    await post({ action: 'cancel', job });
+    for (let i = 0; i < 100; i++) {
+      if ((await (await post({ action: 'status', job })).json()).state !== 'running') break;
       await new Promise((ok) => setTimeout(ok, 50));
     }
     throw new Error('timeout');
@@ -207,7 +215,7 @@ describe('redraw server', () => {
     } finally {
       delete process.env.CHARM_FAKE_PNG;
     }
-  }, 60_000);
+  }, 70_000);
 
   it('draws each separate cookie the request asks for', async () => {
     process.env.CHARM_FAKE_ITEMS = '2';
@@ -222,7 +230,7 @@ describe('redraw server', () => {
     } finally {
       delete process.env.CHARM_FAKE_ITEMS;
     }
-  }, 60_000);
+  }, 70_000);
 
   it('plans the items read-only, and falls back to the whole request', () => {
     expect(itemsPrompt(spec)).toContain('Do not create, edit or generate any image');
@@ -243,12 +251,14 @@ describe('redraw server', () => {
     } finally {
       delete process.env.CHARM_FAKE_STUCK;
     }
-  }, 60_000);
+  }, 70_000);
 
   it('cancels a running redraw', async () => {
     const { job } = await (await post(start)).json();
     await post({ action: 'cancel', job });
     expect(await finish(job)).toEqual({ state: 'error', reason: 'Cancelled.' });
-    expect((await post(start)).status).toBe(200); // free again
-  });
+    const again = await (await post(start)).json(); // free again
+    expect(again.job).toBeTruthy();
+    await post({ action: 'cancel', job: again.job });
+  }, 70_000);
 });

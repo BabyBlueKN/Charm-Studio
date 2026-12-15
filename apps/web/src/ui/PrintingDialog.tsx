@@ -4,7 +4,7 @@
  * third-party profiles) and its build plates.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Printer, Trash2, X } from 'lucide-react';
 import {
   checkFilament,
   checkSetup,
@@ -480,12 +480,13 @@ export function PrintingDialog() {
     <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label="Printer and filaments" data-testid="printing-dialog" onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}>
         <div className="modal-head">
-          <div className="segmented" role="tablist">
-            {tabs.map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => usePrinting.setState({ dialog: k })} data-testid={`printing-tab-${k}`}>{label}</button>
-            ))}
-          </div>
+          <h2><Printer size={18} /> Printing</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
+        </div>
+        <div className="segmented studio-tabs" role="tablist" aria-label="Printing settings">
+          {tabs.map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => usePrinting.setState({ dialog: k })} data-testid={`printing-tab-${k}`}>{label}</button>
+          ))}
         </div>
         {err && <div className="issue issue-error">The printer catalog could not be loaded: {err}</div>}
         {!cat && !err && tab !== 'plates' && <p className="hint">Loading the printer catalog…</p>}
