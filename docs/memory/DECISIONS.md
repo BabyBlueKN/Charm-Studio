@@ -58,3 +58,4 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - Embossing 6.5 mm backing leaves 1.5 mm under a 2.0 recess (open since 2026-12-10).
 - 2026-12-15 (owner): top priority is UI/UX and the cookie cutter generator until the owner makes real cutters with the app; other ideas wait. Steps C1 to C4 in docs/management/WORKSPACE_REDESIGN.md, section 5.
 - 2026-12-15 (owner): approved printing the V7 fit test (three PLA receivers on the X2D, one PETG handle on the A1, the CX-02 files). This covers the fit test only; real sets stay on hold until the result is in.
+- 2026-12-15 (owner): X2D has 0.4 mm on both nozzles now (used for the V7 fit test); production prints raised details with 0.2 mm, as in R23.5 section 4. App gap tracked as C2b in WORKSPACE_REDESIGN section 5.

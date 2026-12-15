@@ -226,6 +226,37 @@ export const charmProcessTargets = {
   A1: { material: 'White Generic PETG GFG99 0.4', layerMm: 0.16, firstLayerMm: 0.2, hardwareLayerMm: 0.12 },
 } as const;
 
+/**
+ * R23.5 sections 4 and 5, plate 1: debossing stamps on an X2D with 0.2 mm on MAIN (raised details,
+ * PLA Tough+) and 0.4 mm on AUX (backing, PLA Basic). `ranges` is Stamp_source_ranges.xml, kept equal
+ * by a test. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
+ * half of them, so the project itself stays on the X2D 0.4 profile. Array settings are written once
+ * per process variant of that profile.
+ */
+export const fineStampDefaults = {
+  modelId: 'N6', projectNozzleMm: 0.4, mainNozzleMm: 0.2, auxNozzleMm: 0.4,
+  process: '0.20mm Standard @BBL X2D', bedType: 'Textured PEI Plate',
+  backingMm: 4, detailMm: 3, layerMm: 0.24, firstLayerMm: 0.24,
+  backingFilament: { productId: 'GFA00', colourCode: '10100', extruder: 1 },
+  detailFilament: { productId: 'GFA10', colourCode: '12401', extruder: 0 },
+  settings: {
+    layer_height: '0.24', initial_layer_print_height: '0.24', wall_loops: '3', wall_generator: 'arachne',
+    sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', bottom_shell_layers: '3', top_shell_layers: '5',
+    top_shell_thickness: '0.8', resolution: '0.004', slice_closing_radius: '0.010', xy_hole_compensation: '0',
+    xy_contour_compensation: '0', enable_support: '0', enable_prime_tower: '0', precise_z_height: '0',
+    print_sequence: 'by layer', brim_type: 'no_brim',
+  },
+  /**
+   * The fitted hotends, one standard one per side, and the hotend of each filament. Without the first three, Bambu Studio 02.09 prints the
+   * first 0.4 mm layers at the 0.2 mm nozzle's height (0.12 instead of 0.24 mm); found by test slices.
+   */
+  hotends: { extruder_nozzle_count: ['1', '1'], extruder_nozzle_slot: ['0', '1'], extruder_nozzle_volume_type: ['Standard', 'Standard'],
+    filament_nozzle_map: ['2', '1'], filament_map_mode: 'Manual' },
+  /** One value for every process variant. */
+  variantSettings: { initial_layer_speed: '25', initial_layer_infill_speed: '55', bridge_speed: '18' },
+  ranges: stampRanges,
+} as const;
+
 export const charm = {
   revision: 'R23.3-P1',
   minimumBackingMm: 1.5,
@@ -244,6 +275,7 @@ export const charm = {
   socketTrialsMm: [2.2, 2.25, 2.3],
   cutter: p1CutterDefaults,
 } as const;
+import stampRanges from '../research/r23.5-stamp-ranges.json';
 import cone from '../research/v6-cone.json';
 import click from '../research/v6-click.json';
 import click61 from '../research/v6.1-click.json';

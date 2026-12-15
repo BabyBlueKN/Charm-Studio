@@ -44,6 +44,8 @@ export interface BambuExportInput {
   plateOf: ReadonlyMap<string, number>;
   /** Exact-geometry export meshes of the printed parts. */
   meshes: ReadonlyMap<string, PartMesh>;
+  /** Project values that describe the fitted hotends; not print settings, so not listed as changes to a preset. */
+  machineState?: Readonly<Record<string, string | readonly string[]>>;
 }
 
 export interface FilamentUse {
@@ -236,6 +238,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     bedType: printer.bedType,
     bambuVersion: BAMBU_STUDIO_VERSION,
   });
+  for (const [k, v] of Object.entries(inp.machineState ?? {})) projectSettings[k] = typeof v === 'string' ? v : [...v];
   // Prime tower position on every plate (Bambu Studio adds one where a plate uses several filaments).
   const str = (k: string) => String(projectSettings[k] ?? '');
   const list = (k: string) => { const v = projectSettings[k]; return Array.isArray(v) ? v : v ? String(v).split(',') : []; };
