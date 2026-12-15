@@ -71,9 +71,8 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
   await expect(x).toHaveValue('0.25');
   await page.getByText('Charm design assistant').click();
-  // On a slow machine the region's re-evaluation can rebuild the panel while the test types, and
-  // keystrokes sent to the outgoing input are lost (CI printed model "" with the request intact).
-  // Type again until the panel shows both.
+  // On CI the model field has come back empty with the request intact (cause not found; it never
+  // happens locally). Type again until the panel shows both.
   await expect(async () => {
     const model = page.getByLabel('Model', { exact: true }), request = page.getByLabel('Request', { exact: true });
     if (await model.inputValue() !== 'mock') await model.fill('mock');

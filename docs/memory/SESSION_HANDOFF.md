@@ -4,11 +4,7 @@
 
 - Done: W-01 to W-04 (shell, themes, 2D artwork view, split view, shared piece selection, shape drops onto the artwork base), Codex reviews WS-01 (REVISE, 12 findings) and WS-02 (REVISE, 8 findings) addressed, results in TEST_RESULTS. The WS-02 fixes (third commit) are not yet reviewed; PR #28 waits on the owner.
 - PR #28 (W-01 to W-04) merged to main 2026-12-15 UTC on green CI. W-05 (one piece editor on the shared selection, text and picture drops, jumpsuit in the 2D view) is on `claude/w05-piece-editor`, which also carries the pieces-editor branch through `c467dba`; results in TEST_RESULTS.
-<<<<<<< HEAD
-- Owner 2026-12-14: the redesign must be a complete overhaul with a seamless flow. Roadmap gained W-13 (flow), W-14 (inspector, rail, right-click menu), W-15 (visual system); W-13 design in WORKSPACE_REDESIGN §5b; **slice 1 built** on `claude/w13-flow` (flow bar `state/flow.ts` + `ui/FlowBar.tsx`; Cookie Studio, picture import and text editor are pages via `.modal-backdrop.page`). Codex WS-03 returned REVISE (11 findings); fixed except compact narrow layout, fixes not re-reviewed. Page rule: open pages only through `openPage` in `state/pages.ts`; the workspace behind a page is inert and takes no keys. Slice 2 built on `claude/w13-slice2` (export and printer pages, flow bar toggle `flowOpen`, Check issues lead to the part). Slice 3 built on `claude/w13-slice3`: `commands.replaceStampArtwork` and the picture page's replace mode (`importTarget` in app state, `openPage('picture', stampId)`). W-14 first part (right-click menu, `ui/ContextMenu.tsx`) is PR #38. Next in W-14: menus in the object list, selection-driven inspector, grouped tool rail. Then W-06 onward. Stamp rebuild after an edit is still 5 to 10 s on the jumpsuit.
-=======
 - Owner 2026-12-14: the redesign must be a complete overhaul with a seamless flow. Roadmap gained W-13 (flow), W-14 (inspector, rail, right-click menu), W-15 (visual system); W-13 design in WORKSPACE_REDESIGN §5b; **slice 1 built** on `claude/w13-flow` (flow bar `state/flow.ts` + `ui/FlowBar.tsx`; Cookie Studio, picture import and text editor are pages via `.modal-backdrop.page`). Codex WS-03 returned REVISE (11 findings); fixed except compact narrow layout, fixes not re-reviewed. Page rule: open pages only through `openPage` in `state/pages.ts`; the workspace behind a page is inert and takes no keys. Slice 2 built on `claude/w13-slice2` (export and printer pages, flow bar toggle `flowOpen`, Check issues lead to the part). Slice 3 (replace a set's picture in place) waits for PR #33, which changes `ImportArtwork.tsx`; it needs a new document command to replace a stamp's artwork (none exists; text sets already edit in place). W-14 started on `claude/w14-context-menu`: right-click menu (`ui/ContextMenu.tsx`, `showMenu`) in the 3D and 2D views. Next in W-14: menus in the object list, selection-driven inspector, grouped tool rail. Then W-06 onward. Stamp rebuild after an edit is still 5 to 10 s on the jumpsuit.
->>>>>>> origin/main
 - Rule added: the surface used last owns the object keys (`keysTo` in `state/workspace.ts`; `objectsChosen` in `actions.setSelection`, `showStamp` in `state/artwork.ts`). Details in WORKSPACE_REDESIGN §7.
 
 **Session 2026-12-14 (Claude, lead), cookie directive** — branch `claude/compassionate-fermat-ugoogk` (PR #23). Owner made cookie cutter production readiness the top priority, approved PR #9's relief model as the editor foundation, and asked for Chrome-first browser testing.
@@ -18,6 +14,14 @@
 - Audit and backlog: [COOKIE_PRODUCTION_PLAN](../management/COOKIE_PRODUCTION_PLAN.md).
 - Merged to main: PR #21 (CX-06, 65 mm footprint + lead accuracy follow-up), PR #22 (CX-07 accuracy baseline), PR #24 (lead fix: Open race in `advanced.spec.ts`, main green again).
 - PR #23 (lead branch, includes main): path ops (`contours/src/paths.ts`); schema 14 design per stamp (`document/src/design.ts`); stamps built per piece height (`contours/src/design.ts`, `debossStamp` `detailHeights`); "Artwork pieces" section (`ui/DesignPieces.tsx`, `state/design.ts`): make editable, per-piece and multi-select height, leave out, delete, fill holes; Chrome is the default Playwright/CI browser. Chrome e2e cookie/import/app 29/29, unit 529/529.
+
+## State 2026-12-15 (late, Claude lead, cookie directive)
+
+- Merged to main today: #33 (leave out sub-0.5 mm parts at import), #35 (move speed: clamp near-ray bounds, face triangle cache), #36 (assistant `edit_design` ops, mirror, outline, booleans; designContract.ts/designCommands.ts), #37 (CX-13 thicken speed, jumpsuit 5.93 to 4.70 s), #39 (seat cache: seat built once at the origin and translated; typed-text external store), #41 (custom shape library `state/shapeLibrary.ts`; printability notice in the pieces panel: thicken / leave out thin parts, in the contour worker; assistant `thicken_thin`, `remove_thin`). #43 (CX-14 numeric cut points and length readout) merging on green.
+- Chrome jumpsuit: height edit 0.43-0.47 s, move 0.94-1.19 s, 2D drag of a piece 0.9 s, add picture 0.65 s; import still 11.9 s total (target 3 s).
+- The 2D view (redesign) already has drag, box select, handles, zoom and pan, tested in `artwork.spec.ts`; the small panel map (3D view, cutting) has none.
+- CI flake `assistant.spec.ts:48`: CI printed model "" with the request kept; only the provider select clears the model, and nothing found remounts PartTools/Assistant during evaluation (the assistant `<details>` stayed open), so the cause is unproven. The test retypes until Send enables (on #43). Not reproducible locally (24/24).
+- The assistant has never made a live model call; all tests use canned answers.
 
 ## In flight (updated 2026-12-15)
 
@@ -32,6 +36,7 @@
 
 ## Next actions
 
+0. (2026-12-15 late) In order: live model run of the jumpsuit steps through the assistant; assistant can add text and adjust import settings; import speed (thickening algorithm); line-art redraft rounds on moves (~570 ms of a move); text features (curved text, per-letter positions); cause of the CI-only empty Model field.
 1. Import speed: the outline shows at 0.9 s, the finished result at 11.9 s (two thickenings of 4.4-5 s for the size solve). Needs a faster thickening algorithm (growth steps redo booleans on the whole drawing); exactness-preserving crops gave nothing and rounded crops changed results (TEST_RESULTS 2026-12-15).
 2. Moves near large regions (1.3-1.6 s): the redo margin rounds redraft the whole region.
 3. Sub-0.5 mm details: an opt-in "Leave them out" was added (PR, branch `claude/remove-thin`). Kept off by default because it removes artwork; on the jumpsuit it also opens 13 rings. A finer option would be to widen a thin ring section by narrowing its gap locally, but the standard has no rule for that.
