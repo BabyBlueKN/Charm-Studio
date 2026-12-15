@@ -43,7 +43,15 @@ export function styleRules(markdown: string): string[] {
 
 const fmt = (v: number) => String(Math.round(v * 100) / 100);
 
-export function redrawPrompt(spec: RedrawSpec, rules: string[]): string {
+/** What else is attached after the photo, in order, and what to correct from a previous check. */
+export interface RedrawRound {
+  /** A photo of the customer's printed stamp of the same design: the design to match (mirror-reversed). */
+  reference?: boolean;
+  /** The previous attempt is attached after the photo (and reference); make exactly these fixes. */
+  fixes?: string[];
+}
+
+export function redrawPrompt(spec: RedrawSpec, rules: string[], round: RedrawRound = {}): string {
   const ask = spec.request.trim().replace(/\s+/g, ' ').slice(0, redrawLimits.request);
   // Sizes as a share of the item's longest side, so they hold whatever resolution the model picks.
   const per = (mm: number) => `${fmt(mm)} mm (1/${Math.max(1, Math.round(spec.longestMm / mm))} of the item's longest side)`;
@@ -51,7 +59,9 @@ export function redrawPrompt(spec: RedrawSpec, rules: string[]): string {
   // owner approved, so tracing loss never takes a line below the minimum. Not a standard value.
   const line = spec.minLineMm * redrawLineFactor;
   return [
-    'Use your image generation tool. The attached image is a photo of one or more decorated cookies or baked goods.',
+    round.reference || round.fixes?.length
+      ? `Use your image generation tool. The attached images are, in order: a photo of one or more decorated cookies or baked goods${round.reference ? ', a photo of the customer\'s printed stamp of the same design (the design to follow exactly; a stamp is the mirror of the cookie, so draw the cookie the right way round, as in the first photo)' : ''}${round.fixes?.length ? ', and a previous attempt at the line art' : ''}.`
+      : 'Use your image generation tool. The attached image is a photo of one or more decorated cookies or baked goods.',
     `The user's request (which item, and any changes): "${ask}".`,
     'If the request does not say which item and the photo shows several, choose the most prominent complete one.',
     '',
@@ -59,6 +69,11 @@ export function redrawPrompt(spec: RedrawSpec, rules: string[]): string {
     'Follow every rule below exactly. These are the owner\'s standard; do not add your own style.',
     ...rules.map((r) => '- ' + r),
     '',
+    ...(round.fixes?.length ? [
+      'The previous attempt (last image) was checked and must be corrected. Keep everything that was right and make exactly these fixes:',
+      ...round.fixes.slice(0, 12).map((f) => '- ' + f.replace(/\s+/g, ' ').slice(0, 300)),
+      '',
+    ] : []),
     'Printable sizes at that final size (hard limits):',
     `- Draw every line about ${per(line)} wide, evenly. Never thinner than ${per(spec.minLineMm)}.`,
     `- Keep separate lines and shapes at least ${per(spec.minGapMm)} apart, including inside small enclosed areas.`,
@@ -67,4 +82,61 @@ export function redrawPrompt(spec: RedrawSpec, rules: string[]): string {
     'Orientation: after drawing, estimate how many degrees the drawing must be rotated clockwise (negative for counter-clockwise) so the whole item stands upright as designed: base level, body vertical. Judge by the body, not by the head.',
     `Save the generated image in the current folder as ${redrawOutput}, and write that angle alone as a number (for example -12) to ${redrawAngleFile}. Do not create or change any other file. Print only the path.`,
   ].join('\n');
+}
+
+/** The checker's verdict. `hard` problems start another round; `soft` notes are shown to the user. */
+export interface RedrawCheck {
+  elements: { name: string; present: boolean; matches: boolean; note: string }[];
+  extra: string[];
+  hard: string[];
+  soft: string[];
+  fixes: string[];
+}
+
+/** JSON schema for the checker's answer (codex exec --output-schema). */
+export const redrawCheckSchema = {
+  type: 'object', additionalProperties: false, required: ['elements', 'extra', 'hard', 'soft', 'fixes'],
+  properties: {
+    elements: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'present', 'matches', 'note'],
+      properties: { name: { type: 'string' }, present: { type: 'boolean' }, matches: { type: 'boolean' }, note: { type: 'string' } } } },
+    extra: { type: 'array', items: { type: 'string' } },
+    hard: { type: 'array', items: { type: 'string' } },
+    soft: { type: 'array', items: { type: 'string' } },
+    fixes: { type: 'array', items: { type: 'string' } },
+  },
+} as const;
+
+/**
+ * The read-only check of a redraw (no image tool): every element of the design is present and
+ * matches, nothing extra, and printable separation. Hard failures loop; styling notes do not, or a
+ * strict checker would never pass (redesign trial on the pram, 2026-12-15).
+ */
+export function checkPrompt(spec: RedrawSpec, round: { reference?: boolean } = {}): string {
+  const ask = spec.request.trim().replace(/\s+/g, ' ').slice(0, redrawLimits.request);
+  const design = round.reference ? 'image (2), the printed stamp (mirror-reversed, as stamps are)' : 'the photographed item in image (1)';
+  return [
+    'You are checking a cookie-cutter line drawing before the customer sees it. Do not create, edit or generate any image or file.',
+    `Images attached, in order: (1) a photo of the cookie${round.reference ? ', (2) a photo of the customer\'s printed stamp of the same design, which is the design to match' : ''}, (${round.reference ? 3 : 2}) the line drawing to check, drawn the right way round like the cookie.`,
+    `The customer asked: "${ask}". The drawing is for a cookie whose longest side is ${fmt(spec.longestMm)} mm.`,
+    `Step 1: list every design element of ${design}, leaving out what the customer asked to leave out.`,
+    'Step 2: for each element, say whether the drawing has it and whether its shape, count, position and proportion match (allowing for the mirror).',
+    'Step 3: list anything in the drawing that is not in the design (extra).',
+    'Step 4: sort the problems.',
+    `- hard: an element missing; an extra element; any difference in an element the customer specifically emphasised (its shape, length, curves and position must match); something the customer asked to leave out still present; parts that are separate on the item touching or merging in the drawing, or closer than ${fmt(spec.minGapMm)} mm at the final size (1/${Math.round(spec.longestMm / spec.minGapMm)} of the longest side); a circle or outline left incomplete; the drawing mirrored or rotated wrongly; colour, grey or shading present.`,
+    '- soft: small differences of styling, line weight or exact proportion, in elements the customer did not emphasise, that keep the element recognisable.',
+    'Step 5: fixes: one specific instruction for the redraw per hard problem, naming the element and what to change. Do not list fixes for soft notes.',
+    'Answer with JSON only, matching the given schema.',
+  ].join('\n');
+}
+
+/** The checker's answer, or null if it is not the expected JSON. */
+export function parseCheck(text: string): RedrawCheck | null {
+  try {
+    const v = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    const strs = (a: unknown) => Array.isArray(a) && a.every((x) => typeof x === 'string');
+    if (!v || !Array.isArray(v.elements) || !strs(v.extra) || !strs(v.hard) || !strs(v.soft) || !strs(v.fixes)) return null;
+    if (!v.elements.every((e: Record<string, unknown>) => typeof e?.name === 'string' && typeof e.present === 'boolean' && typeof e.matches === 'boolean')) return null;
+    return { elements: v.elements.map((e: RedrawCheck['elements'][number]) => ({ name: e.name, present: e.present, matches: e.matches, note: String(e.note ?? '') })),
+      extra: v.extra, hard: v.hard, soft: v.soft, fixes: v.fixes };
+  } catch { return null; }
 }

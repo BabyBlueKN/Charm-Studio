@@ -1,22 +1,29 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Connect } from 'vite';
-import { checkSpec, parseAngle, redrawAngleFile, redrawLimits, redrawOutput, redrawPrompt, styleRules } from './src/ai/redrawPrompt.ts';
-
-const STYLE = fileURLToPath(new URL('../../docs/ARTWORK_STYLE.md', import.meta.url));
+import {
+  checkPrompt, checkSpec, parseAngle, parseCheck, redrawAngleFile, redrawCheckSchema, redrawLimits, redrawOutput, redrawPrompt,
+  styleRules, type RedrawCheck, type RedrawSpec,
+} from './src/ai/redrawPrompt.ts';
 
 /**
  * "Redraw with ChatGPT": runs the user's own Codex CLI (signed in with their ChatGPT account, so no
- * API key) to redraw a cookie photo as line art. One redraw at a time, browser only, paired.
- * Each result is also kept in ~/.charm-studio/redraws as the design's source file.
+ * API key) to redraw a cookie photo as line art, then checks the drawing with a second, read-only
+ * Codex call and redraws with the checker's fixes while hard problems remain (up to `redrawRounds`).
+ * One job at a time, browser only, paired. The browser starts a job and asks for its state; each
+ * result is also kept in ~/.charm-studio/redraws as the design's source file.
  */
+const STYLE = fileURLToPath(new URL('../../docs/ARTWORK_STYLE.md', import.meta.url));
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
-export const redrawTimeoutMs = 6 * 60_000;
+export const redrawStepTimeoutMs = 6 * 60_000;
+/** Redraws per job: the first, then up to two corrections (redesign trial on the pram: 6 → 6 → 3 differences). */
+export const redrawRounds = 3;
 
 /** How to start Codex: CHARM_CODEX (a codex.js or executable), npm's global install, or `codex` on PATH. */
 export function codexCommand(env = process.env): { command: string; args: string[] } | null {
@@ -29,66 +36,135 @@ export function codexCommand(env = process.env): { command: string; args: string
   return { command: 'codex', args: [] };
 }
 
+export interface RedrawReport { rounds: number; checked: boolean; pass: boolean; hard: string[]; soft: string[] }
+type Codex = { command: string; args: string[] };
+type Job = {
+  id: string; round: number; stage: 'drawing' | 'checking'; child: ChildProcess | null; cancelled: boolean; finished: number;
+  done?: { image: string; angle: number; saved: string; report: RedrawReport }; error?: string;
+};
+
+class Stop extends Error {}
+
 export function redrawBridge(pairing: string, host: string, keep = join(process.env.CHARM_HOME || join(homedir(), '.charm-studio'), 'redraws')): Connect.NextHandleFunction {
-  let busy = false;
+  const jobs = new Map<string, Job>();
+  let active: Job | null = null;
+
+  const run = (job: Job, codex: Codex, dir: string, args: string[], prompt: string) => new Promise<{ code: number | null; err: string }>((done, fail) => {
+    if (job.cancelled) return fail(new Stop());
+    const child = spawn(codex.command, [...codex.args, 'exec', '--skip-git-repo-check', '-C', dir, ...args, '-'],
+      { cwd: dir, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+    job.child = child;
+    let err = '';
+    child.stderr!.on('data', (d) => { err = (err + d).slice(-2000); });
+    const timer = setTimeout(() => child.kill(), redrawStepTimeoutMs);
+    child.on('close', (code) => { clearTimeout(timer); job.child = null; done({ code, err }); });
+    child.on('error', () => { clearTimeout(timer); job.child = null; done({ code: -1, err: 'spawn' }); });
+    child.stdin!.end(prompt);
+  });
+
+  const reason = (err: string) => /usage limit|rate limit|quota/i.test(err) ? 'Codex usage limit reached. Try again later.'
+    : /log ?in|auth/i.test(err) ? 'Sign in to Codex first (codex login).' : 'The redraw failed. Try again or reword the request.';
+
+  async function work(job: Job, codex: Codex, spec: RedrawSpec, dir: string, images: string[]) {
+    try {
+      // Read on every redraw, so an edit to the house style applies next time.
+      const rules = styleRules((await readFile(STYLE, 'utf8')).slice(0, redrawLimits.rules));
+      if (!rules.length) throw new Error('The house style has no rules (docs/ARTWORK_STYLE.md).');
+      await writeFile(join(dir, 'check-schema.json'), JSON.stringify(redrawCheckSchema));
+      const reference = images.length > 1;
+      let fixes: string[] = [];
+      let check: RedrawCheck | null = null;
+      let best = '', angle = 0;
+      for (let round = 1; round <= redrawRounds; round++) {
+        job.round = round;
+        job.stage = 'drawing';
+        const out = join(dir, redrawOutput);
+        await rm(out, { force: true });
+        await rm(join(dir, redrawAngleFile), { force: true });
+        const draw = await run(job, codex, dir, ['-s', 'workspace-write', ...[...images, ...(fixes.length ? ['previous.png'] : [])].flatMap((f) => ['-i', f])],
+          redrawPrompt(spec, rules, { reference, fixes }));
+        if (job.cancelled) throw new Stop();
+        const png = existsSync(out) ? await readFile(out) : null;
+        if (draw.code !== 0 || !png || !PNG.every((b, i) => png[i] === b) || png.length > 40 * 1024 * 1024) {
+          if (best) { job.round = round - 1; break; } // keep the last good attempt
+          throw new Error(reason(draw.err));
+        }
+        best = `attempt-${round}.png`;
+        await copyFile(out, join(dir, best));
+        angle = parseAngle(await readFile(join(dir, redrawAngleFile), 'utf8').catch(() => ''));
+
+        job.stage = 'checking';
+        await rm(join(dir, 'check.json'), { force: true });
+        await run(job, codex, dir, ['-s', 'read-only', '--output-schema', 'check-schema.json', '-o', 'check.json', ...[...images, best].flatMap((f) => ['-i', f])],
+          checkPrompt(spec, { reference }));
+        if (job.cancelled) throw new Stop();
+        check = parseCheck(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''));
+        if (!check || !check.hard.length || round === redrawRounds) break;
+        fixes = check.fixes.length ? check.fixes : check.hard;
+        await copyFile(join(dir, best), join(dir, 'previous.png'));
+      }
+      const png = await readFile(join(dir, best));
+      await mkdir(keep, { recursive: true });
+      const saved = join(keep, new Date().toISOString().replace(/[:.]/g, '-') + '.png');
+      await writeFile(saved, png);
+      job.done = { image: png.toString('base64'), angle, saved,
+        report: { rounds: job.round, checked: !!check, pass: !!check && !check.hard.length, hard: check?.hard ?? [], soft: check?.soft ?? [] } };
+    } catch (e) {
+      job.error = e instanceof Stop || job.cancelled ? 'Cancelled.' : e instanceof Error ? e.message : 'The redraw failed.';
+    } finally {
+      job.finished = Date.now();
+      if (active === job) active = null;
+      await rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json');
-    const fail = (code: number, reason = '') => { if (!res.writableEnded) { res.statusCode = code; res.end(JSON.stringify({ reason })); } };
+    const fail = (code: number, why = '') => { if (!res.writableEnded) { res.statusCode = code; res.end(JSON.stringify({ reason: why })); } };
     if (req.method !== 'POST' || req.socket.remoteAddress !== '127.0.0.1' || req.headers.host !== host ||
         req.headers.origin !== 'http://' + host || req.headers.authorization !== 'Bearer ' + pairing ||
         req.headers['content-type'] !== 'application/json') return fail(403);
-    if (busy) return fail(409, 'A redraw is already running.');
-    const codex = codexCommand();
-    if (!codex) return fail(503, 'Codex is not installed.');
-    busy = true;
-    let dir = '';
+    for (const [id, j] of jobs) if (j.finished && Date.now() - j.finished > 10 * 60_000) jobs.delete(id);
     try {
       let raw = '';
       req.setEncoding('utf8');
       for await (const chunk of req) {
         raw += chunk;
-        if (raw.length > redrawLimits.imageBytes * 1.4 + 4000) return fail(413, 'The photo is too large.');
+        if (raw.length > redrawLimits.imageBytes * 2 * 1.4 + 4000) return fail(413, 'The photos are too large.');
       }
       const data = JSON.parse(raw);
-      const ext = TYPES[data.type];
-      const spec = checkSpec(data);
-      if (!ext || typeof data.image !== 'string' || !spec) return fail(400, 'Check the photo, the request and the size.');
-      // Read on every redraw, so an edit to the house style applies next time.
-      const rules = styleRules((await readFile(STYLE, 'utf8')).slice(0, redrawLimits.rules));
-      if (!rules.length) return fail(500, 'The house style has no rules (docs/ARTWORK_STYLE.md).');
-      const photo = Buffer.from(data.image, 'base64');
-      if (!photo.length || photo.length > redrawLimits.imageBytes) return fail(400, 'Check the photo.');
-      dir = await mkdtemp(join(tmpdir(), 'charm-redraw-'));
-      await writeFile(join(dir, 'photo.' + ext), photo);
-      const child = spawn(codex.command, [...codex.args, 'exec', '--skip-git-repo-check', '-s', 'workspace-write', '-C', dir, '-i', 'photo.' + ext, '-'],
-        { cwd: dir, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
-      let err = '';
-      child.stderr!.on('data', (d) => { err = (err + d).slice(-2000); });
-      const stop = () => { if (child.exitCode === null) child.kill(); };
-      res.on('close', stop);
-      const timer = setTimeout(stop, redrawTimeoutMs);
-      child.stdin!.end(redrawPrompt(spec, rules));
-      const code = await new Promise<number | null>((done) => { child.on('close', done); child.on('error', () => done(-1)); });
-      clearTimeout(timer);
-      if (res.writableEnded || res.destroyed) return;
-      const out = join(dir, redrawOutput);
-      if (code !== 0 || !existsSync(out)) {
-        const limit = /usage limit|rate limit|quota/i.test(err);
-        return fail(502, limit ? 'Codex usage limit reached. Try again later.' : /log ?in|auth/i.test(err) ? 'Sign in to Codex first (codex login).' : 'The redraw failed. Try again or reword the request.');
+      if (data.action === 'status' || data.action === 'cancel') {
+        const job = typeof data.job === 'string' ? jobs.get(data.job) : undefined;
+        if (!job) return fail(404, 'No such redraw.');
+        if (data.action === 'cancel' && !job.finished) { job.cancelled = true; job.child?.kill(); }
+        if (job.error) return res.end(JSON.stringify({ state: 'error', reason: job.error }));
+        if (job.done) return res.end(JSON.stringify({ state: 'done', ...job.done }));
+        return res.end(JSON.stringify({ state: 'running', round: job.round, rounds: redrawRounds, stage: job.stage }));
       }
-      const png = await readFile(out);
-      if (png.length > 40 * 1024 * 1024 || !PNG.every((b, i) => png[i] === b)) return fail(502, 'The redraw did not return a PNG.');
-      await mkdir(keep, { recursive: true });
-      const name = new Date().toISOString().replace(/[:.]/g, '-') + '.png';
-      await writeFile(join(keep, name), png);
-      const angle = parseAngle(await readFile(join(dir, redrawAngleFile), 'utf8').catch(() => ''));
-      res.end(JSON.stringify({ image: png.toString('base64'), angle, saved: join(keep, name) }));
+      if (data.action !== 'start') return fail(400, 'Unknown action.');
+      if (active) return fail(409, 'A redraw is already running.');
+      const codex = codexCommand();
+      if (!codex) return fail(503, 'Codex is not installed.');
+      const spec = checkSpec(data);
+      const ext = TYPES[data.type], refExt = data.reference == null ? null : TYPES[data.referenceType];
+      if (!ext || typeof data.image !== 'string' || !spec || (data.reference != null && (!refExt || typeof data.reference !== 'string'))) {
+        return fail(400, 'Check the photo, the request and the size.');
+      }
+      const photo = Buffer.from(data.image, 'base64'), ref = refExt ? Buffer.from(data.reference, 'base64') : null;
+      if (!photo.length || photo.length > redrawLimits.imageBytes || (ref && (!ref.length || ref.length > redrawLimits.imageBytes))) return fail(400, 'Check the photos.');
+      const job: Job = { id: randomUUID(), round: 0, stage: 'drawing', child: null, cancelled: false, finished: 0 };
+      active = job;
+      jobs.set(job.id, job);
+      const dir = await mkdtemp(join(tmpdir(), 'charm-redraw-'));
+      const images = ['photo.' + ext];
+      await writeFile(join(dir, images[0]!), photo);
+      if (ref) { images.push('reference.' + refExt); await writeFile(join(dir, images[1]!), ref); }
+      void work(job, codex, spec, dir, images);
+      res.end(JSON.stringify({ job: job.id }));
     } catch {
-      fail(400, 'Check the photo and the request.');
-    } finally {
-      busy = false;
-      if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
+      if (active && !active.round && !active.finished) { active.finished = Date.now(); active.error = 'Could not start.'; active = null; }
+      fail(400, 'Check the photos, the request and the size.');
     }
   };
 }
