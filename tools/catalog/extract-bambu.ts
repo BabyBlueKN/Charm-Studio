@@ -1,12 +1,14 @@
 /**
- * Builds packages/catalog/data/bambu.json from an installed Bambu Studio's system profiles.
+ * Builds packages/catalog/data/bambu.json and bambu-presets.json from Bambu Studio's system profiles:
+ * the `resources` folder of an installed Bambu Studio, or of a checkout of github.com/bambulab/BambuStudio.
  *
  *   node --import tsx tools/catalog/extract-bambu.ts ["C:/Program Files/Bambu Studio/resources"]
  *
  * Everything in the output is read from Bambu Studio's own files (official, versioned with the
  * app), except the few hand-recorded facts in NOZZLE_MATERIALS, each with its source. Bambu Studio
  * is AGPL-3.0; this keeps only factual values (dimensions, limits, temperatures, colour codes) and
- * English names, with the profile version, so a newer Bambu Studio can refresh the catalog.
+ * English names, with the profile version, so a newer Bambu Studio can refresh the catalog. Run
+ * extract-vendors.ts afterwards: its settings rest on these presets.
  */
 import { writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
