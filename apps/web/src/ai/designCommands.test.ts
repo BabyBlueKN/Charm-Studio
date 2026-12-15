@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import { commands, createProject, designFromOutlines, DocumentStore, type CookieDesign } from '@charm-studio/document';
+import { designArtwork } from '@charm-studio/contours';
+import { applyDesignOps, designContext, designSchema, draftDesignEdit, parseDesignOps } from './designCommands';
+import { piecesBounds } from '../state/designOps';
+
+const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+/** A 10 mm ring (one hole) at the origin, a 3 mm square at (20, 0) and one at (20, 6); outline 30 × 12 mm. */
+function design(): CookieDesign {
+  return designFromOutlines(
+    [{ outer: sq(0, 0, 10), holes: [sq(3, 3, 4).reverse()] }, { outer: sq(20, 0, 3), holes: [] }, { outer: sq(20, 6, 3), holes: [] }],
+    { heightMm: 3, draftDeg: 5, crownMm: 0.5, silhouette: [{ outer: [[-2, -2], [28, -2], [28, 11], [-2, 11]], holes: [] }] },
+  );
+}
+const op = (o: Record<string, unknown>) => ({ pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, ...o });
+function store() {
+  const s = new DocumentStore(createProject());
+  const d = design();
+  const gen = designArtwork(d);
+  const { stampId } = commands.addCookieSet(s, { name: 'Test', artwork: { detail: gen.detail, silhouette: gen.silhouette, source: null } });
+  commands.setStampDesign(s, stampId, d, { label: 'design', generated: { detail: gen.detail, silhouette: gen.silhouette, detailHeights: gen.detailHeights } });
+  return { s, stampId };
+}
+
+describe('assistant design commands', () => {
+  it('describes every piece by ref, with the selection and the standard', () => {
+    const { s, stampId } = store();
+    const d = (s.project.nodes[stampId] as { artwork: { design: CookieDesign } }).artwork.design;
+    const c = designContext(s.project, stampId, [d.entities[1]!.id]);
+    expect(c.pieces.map((p) => p.ref)).toEqual(['p1', 'p2', 'p3']);
+    expect(c.pieces[0]).toMatchObject({ holes: 1, size: [10, 10], raisedMm: 3 });
+    expect(c.pieces[1]).toMatchObject({ selected: true, center: [21.5, 1.5] });
+    expect(c.standard.minFeatureWidthMm).toBeGreaterThan(0);
+    expect(JSON.stringify(c).length).toBeLessThan(6000);
+  });
+
+  it('applies each operation through the editor operations and leaves other pieces alone', () => {
+    const d = design();
+    const [ring, a, b] = d.entities.map((e) => e.id) as [string, string, string];
+    const before = JSON.stringify(d.entities.find((e) => e.id === b));
+    const parsed = parseDesignOps(d, { operations: [
+      op({ op: 'make_solid', pieces: ['p1'] }),
+      op({ op: 'set_height', pieces: ['p1'], raisedMm: 4 }),
+      op({ op: 'move', pieces: ['p2'], dxMm: 1.25, dyMm: -0.5 }),
+      op({ op: 'duplicate', pieces: ['p2'], dxMm: 0, dyMm: -5 }),
+      op({ op: 'add_shape', shape: 'heart', centerXMm: -10, centerYMm: 5, widthMm: 6 }),
+    ] });
+    const { design: out, lines } = applyDesignOps(d, parsed, 2);
+    expect(lines).toHaveLength(5);
+    const e = (id: string) => out.entities.find((x) => x.id === id)!;
+    const r = e(ring);
+    expect(r.kind !== 'stroke' && r.holes.length).toBe(0);
+    expect(out.treatments.find((t) => t.id === e(ring).treatmentId)!.heightMm).toBe(4);
+    expect(piecesBounds(out, [a])).toEqual({ min: [21.25, -0.5], max: [24.25, 2.5] });
+    expect(JSON.stringify(e(b))).toBe(before); // untouched
+    expect(out.entities).toHaveLength(5); // + copy + heart
+    const heart = piecesBounds(out, [out.entities[4]!.id])!;
+    expect(heart.max[0] - heart.min[0]).toBeCloseTo(6, 6);
+    expect(d.entities).toHaveLength(3); // input not mutated
+  });
+
+  it('rejects malformed proposals before touching the design', () => {
+    const d = design();
+    expect(() => parseDesignOps(d, { operations: [op({ op: 'delete', pieces: ['p9'] })] })).toThrow('No piece p9');
+    expect(() => parseDesignOps(d, { operations: [op({ op: 'explode', pieces: ['p1'] })] })).toThrow('Unknown operation');
+    expect(() => parseDesignOps(d, { operations: [op({ op: 'set_height', pieces: ['p1'], raisedMm: 0 })] })).toThrow('raisedMm');
+    expect(() => parseDesignOps(d, { operations: [op({ op: 'delete' })] })).toThrow('needs pieces');
+    expect(() => parseDesignOps(d, { operations: [], extra: 1 })).toThrow('Invalid design edit');
+    expect(() => parseDesignOps(d, { operations: [op({ op: 'move', pieces: ['p1'], dxMm: 'far' })] })).toThrow('dxMm must be a number');
+    const twice = parseDesignOps(d, { operations: [op({ op: 'delete', pieces: ['p2'] }), op({ op: 'move', pieces: ['p2'], dxMm: 1 })] });
+    expect(() => applyDesignOps(d, twice, 2)).toThrow('already deleted');
+    expect(() => applyDesignOps(d, parseDesignOps(d, { operations: [op({ op: 'make_solid', pieces: ['p2'] })] }), 2)).toThrow('no holes');
+  });
+
+  it('drafts on a copy, commits as one undo step, and refuses once the document changed', () => {
+    const { s, stampId } = store();
+    const rev = s.revision;
+    const before = JSON.stringify(s.project);
+    const draft = draftDesignEdit(s, rev, stampId, { operations: [op({ op: 'delete', pieces: ['p3'] }), op({ op: 'resize_design', longestMm: 60 })] });
+    expect(JSON.stringify(s.project)).toBe(before); // draft only
+    expect(draft.lines).toEqual(['Delete p3', 'Resize the design to 60 mm on its longest side']);
+    draft.commit();
+    const d = (s.project.nodes[stampId] as { artwork: { design: CookieDesign } }).artwork.design;
+    expect(d.entities).toHaveLength(2);
+    s.undo();
+    expect(JSON.stringify(s.project)).toBe(before);
+    const stale = draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'delete', pieces: ['p1'] })] });
+    commands.setStampSettings(s, stampId, { detailMm: 2.5 });
+    expect(() => stale.commit()).toThrow('Design changed');
+  });
+
+  it('offers a strict schema every operation fits', () => {
+    const sc = designSchema();
+    const item = sc.properties.operations.items;
+    expect(item.required).toEqual(Object.keys(item.properties));
+    expect(item.properties.op.enum).toContain('make_solid');
+  });
+});
+
+describe('assistant design tool wiring', () => {
+  it('lists the same shapes as the geometry package', async () => {
+    const { COOKIE_SHAPES } = await import('@charm-studio/contours');
+    const { DESIGN_SHAPES } = await import('./designContract');
+    expect([...DESIGN_SHAPES]).toEqual(COOKIE_SHAPES.map((s) => s.id));
+  });
+
+  it.each(['OpenAI', 'Claude'] as const)('the server sends the design tool to %s and passes a design edit through', async (provider) => {
+    const { propose } = await import('../../assistantServer');
+    const args = { operations: [op({ op: 'delete', pieces: ['p2'] })] };
+    const result = await propose({ provider, model: 'test', prompt: 'remove the small square', kind: 'design', summary: '{"pieces":[]}' }, 'mock-key', new AbortController().signal, async (_, options) => {
+      const body = JSON.parse(String(options?.body));
+      const tool = body.tools[0];
+      expect(tool.name).toBe('edit_design');
+      expect(provider === 'OpenAI' ? body.instructions : body.system).toContain('p1, p2');
+      return Response.json({ usage: { input_tokens: 20, output_tokens: 10 }, ...(provider === 'OpenAI'
+        ? { status: 'completed', output: [{ type: 'function_call', name: 'edit_design', arguments: JSON.stringify(args) }] }
+        : { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'edit_design', input: args }] }) });
+    });
+    expect(result.args).toEqual(args);
+    // A dimension tool call in design mode, or a malformed design edit, is refused.
+    await expect(propose({ provider, model: 'test', prompt: 'x', kind: 'design', summary: '{}' }, 'k', new AbortController().signal, async () => Response.json({ usage: {}, ...(provider === 'OpenAI'
+      ? { status: 'completed', output: [{ type: 'function_call', name: 'set_dimensions', arguments: '{"changes":[]}' }] }
+      : { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'set_dimensions', input: { changes: [] } }] }) }))).rejects.toThrow(/Unexpected tool/);
+    await expect(propose({ provider, model: 'test', prompt: 'x', kind: 'design', summary: '{}' }, 'k', new AbortController().signal, async () => Response.json({ usage: {}, ...(provider === 'OpenAI'
+      ? { status: 'completed', output: [{ type: 'function_call', name: 'edit_design', arguments: '{"operations":[]}' }] }
+      : { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'edit_design', input: { operations: [] } }] }) }))).rejects.toThrow(/Invalid design edit/);
+  });
+});

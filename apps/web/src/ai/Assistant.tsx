@@ -2,8 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { KernelClient, type KernelSnapshot } from '@charm-studio/kernel/browser';
 import { docStore, useApp } from '../state/app';
 import { context, draftEdit } from './tools';
+import { designContext, draftDesignEdit } from './designCommands';
+import { useWorkspace } from '../state/workspace';
 
-type Draft = ReturnType<typeof draftEdit>;
+type DimensionDraft = ReturnType<typeof draftEdit>;
+type DesignDraft = ReturnType<typeof draftDesignEdit>;
+type Draft = DimensionDraft | DesignDraft;
+const isDesignDraft = (d: Draft): d is DesignDraft => 'lines' in d;
 export function Assistant({ id, region }: { id: string; region?: number }) {
   const [connection, setConnection] = useState<{ mcp: boolean; providers: string[] }>();
   const [provider, setProvider] = useState('');
@@ -38,7 +43,13 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
   const pairing = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
   const project = useApp((s) => s.project);
+  const pieceSel = useWorkspace((s) => s.pieceSel);
+  const node = project.nodes[id];
+  // A stamp with editable pieces gets piece edits (delete, heights, move, solid, add shapes, ...).
+  const designMode = region === undefined && node?.kind === 'stamp' && !!node.artwork.design;
+  const pieces = designMode ? designContext(project, id, pieceSel.stampId === id ? pieceSel.ids : []) : null;
   const selected = context(project, id, region);
+  const kind = pieces ? 'design' : selected.kind;
   useEffect(() => {
     const unsubscribe = docStore.subscribe(() => {
       active.current?.abort();
@@ -70,7 +81,7 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
       const r = await fetch(external ? '/__charm_mcp' : '/__charm', {
         method: 'POST', signal: abort.signal, redirect: 'error',
         headers: { Authorization: 'Bearer ' + pairing.current!.value, 'Content-Type': 'application/json' },
-        body: JSON.stringify(review ? { review, provider: reviewer, model: reviewModel, prompt: 'Review this draft', kind: selected.kind, summary: evidence } : { ...(external ? {} : { prompt, model, provider }), kind: selected.kind, summary: JSON.stringify(selected) }),
+        body: JSON.stringify(review ? { review, provider: reviewer, model: reviewModel, prompt: 'Review this draft', kind, summary: evidence } : { ...(external ? {} : { prompt, model, provider }), kind, summary: JSON.stringify(pieces ?? selected) }),
       });
       if (!r.ok) throw new Error(({ 400: 'Check model allowlist and input.', 403: 'Check pairing code and local origin.', 408: 'Session expired.', 409: 'Another selection is being shared.',
         429: 'Rate or session limit reached.' } as Record<number, string>)[r.status] ?? 'Provider or companion unavailable.');
@@ -79,7 +90,7 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
       if (!external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       if (review) throw new Error('Reviewer cannot edit');
-      const proposal = draftEdit(docStore, rev, id, result.args, region);
+      const proposal: Draft = pieces ? draftDesignEdit(docStore, rev, id, result.args) : draftEdit(docStore, rev, id, result.args, region);
       setStatus('Checking the draft in OpenCASCADE…');
       worker = new KernelClient();
       const validation = new Promise<KernelSnapshot>((resolve, reject) => {
@@ -98,7 +109,7 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
       if (region === undefined && !external && live && !warnings.length) apply(proposal);
       else {
         const measured = results.get(id)!;
-        if (!external) setEvidence(JSON.stringify({ selected, changes: proposal.patch, draftBounds: measured.bounds,
+        if (!external) setEvidence(JSON.stringify({ selected: pieces ? { designSize: pieces.designSize, pieces: pieces.pieces.length } : selected, changes: isDesignDraft(proposal) ? proposal.lines : proposal.patch, draftBounds: measured.bounds,
           volumeMm3: measured.volume, measurements: measured.info, warnings: warnings.slice(0, 5).map((w) => w.code) }));
         setDraft(proposal);
         setStatus(['Draft rebuilt. Review dimensions before applying.', ...warnings.map((w) => w.message)].join(' '));
@@ -116,7 +127,8 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
       {local ? <button className="btn" onClick={() => void checkConnection()}>Check again</button> :
         <p className="hint">Save this project and open it in the companion window. Each address has separate browser storage.</p>}
     </> : <>
-    <p className="readout">{selected.standard} · {Object.entries(selected.dimensions).map(([k,v]) => k + ' ' + Number(v.toFixed(6))).join(' · ')}</p>
+    <p className="readout">{pieces ? `${selected.standard} · ${pieces.pieces.length} pieces${pieces.designSize ? ` · ${pieces.designSize[0]} × ${pieces.designSize[1]} mm` : ''}${pieces.pieces.some((p) => 'selected' in p) ? ` · ${pieces.pieces.filter((p) => 'selected' in p).length} selected` : ''}`
+      : `${selected.standard} · ${Object.entries(selected.dimensions).map(([k,v]) => k + ' ' + Number(v.toFixed(6))).join(' · ')}`}</p>
     <fieldset disabled={busy} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
       <input aria-label="Local pairing code" placeholder="Local pairing code" type="password" autoComplete="off" ref={pairing} />
       {connection.mcp ? <>
@@ -124,12 +136,12 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
         <button className="btn" onClick={() => void request(true)}>Share dimensions with local MCP · 45 s</button>
       </> : <p className="hint">Restart with <code>npm run mcp</code> to enable sharing.</p>}
       {provider && <>
-      <p className="hint">Sends your request and the selected {selected.kind} dimensions, mode and standard to {provider}. API charges may apply.</p>
+      <p className="hint">{pieces ? <>Sends your request and a list of the design's pieces (position, size, holes, height), its size and the standard to {provider}. API charges may apply.</> : <>Sends your request and the selected {selected.kind} dimensions, mode and standard to {provider}. API charges may apply.</>}</p>
       <select aria-label="Provider" value={provider} onChange={(e) => { setProvider(e.target.value); setModel(''); setDraft(undefined); setStatus(''); }}>
         {connection.providers.map(name => <option key={name}>{name}</option>)}
       </select>
       <input aria-label="Model" placeholder="Allowed model ID" value={model} onChange={(e) => setModel(e.target.value)} />
-      <textarea aria-label="Request" placeholder="Describe a dimension change" maxLength={2000} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
+      <textarea aria-label="Request" placeholder={pieces ? 'Describe an edit, e.g. make the selected buttons solid' : 'Describe a dimension change'} maxLength={2000} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
       {region !== undefined ? <p className="hint">Region {region + 1} · Review required. Overlapping details can merge.</p> : <label><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> Live edit · automatically apply if no warnings</label>}
       <button className="btn" disabled={!model || !prompt.trim()} onClick={() => void request()}>Send to {provider}</button>
       </>}
@@ -137,7 +149,8 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
     {busy && <button className="btn" onClick={() => active.current?.abort()}>Cancel</button>}
     <p role="status">{status}</p><small>{usage}</small>
     {draft && !busy && <>
-      {Object.entries(draft.patch).map(([field, value]) => <p key={field}>{field} {draft.before.dimensions[field]} → {value}</p>)}
+      {isDesignDraft(draft) ? <ol className="assistant-ops" data-testid="assistant-ops">{draft.lines.map((l, i) => <li key={i}>{l}</li>)}</ol>
+        : Object.entries(draft.patch).map(([field, value]) => <p key={field}>{field} {draft.before.dimensions[field]} → {value}</p>)}
       {evidence && connection.providers.includes(reviewer) && <>
         <p className="hint">Send the dimensions, proposed changes, measured draft bounds, volume and issue codes to {reviewer} for a read-only second opinion. API charges may apply.</p>
         <input aria-label="Reviewer model" value={reviewModel} onChange={(e) => setReviewModel(e.target.value)} placeholder={reviewer + ' model ID'} />

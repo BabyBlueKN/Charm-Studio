@@ -1,0 +1,62 @@
+/**
+ * The assistant's design-edit tool: name, instructions and JSON schema. Pure (no workspace
+ * packages), so the preview server and the MCP adapter can load it in Node.
+ */
+export const designToolName = 'edit_design';
+export const DESIGN_OPS = ['delete', 'set_height', 'move', 'place', 'duplicate', 'make_solid', 'resize_design', 'add_shape'] as const;
+export type DesignOpName = (typeof DESIGN_OPS)[number];
+/** Same ids as COOKIE_SHAPES in @charm-studio/contours (a unit test keeps them equal). */
+export const DESIGN_SHAPES = ['circle', 'flutedCircle', 'square', 'roundedSquare', 'heart', 'star', 'egg', 'oval', 'hexagon', 'plaque', 'cloud', 'gingerbread'] as const;
+export const DESIGN_MAX_OPS = 20;
+
+export interface DesignOp {
+  op: DesignOpName;
+  pieces: string[];
+  dxMm: number | null;
+  dyMm: number | null;
+  centerXMm: number | null;
+  centerYMm: number | null;
+  widthMm: number | null;
+  heightMm: number | null;
+  rotateDeg: number | null;
+  raisedMm: number | null;
+  longestMm: number | null;
+  shape: (typeof DESIGN_SHAPES)[number] | null;
+}
+
+export const designInstructions = [
+  'You edit a cookie stamp design made of artwork pieces. The selection JSON lists every piece (ref p1, p2, …) with its centre, size, holes, raised height and whether the user selected it, plus the design size and the manufacturing standard.',
+  'Coordinates are millimetres on the readable impression, X right, Y up, origin at the design centre.',
+  'Propose one edit_design call whose operations do exactly what was asked and nothing else: never change pieces the request does not concern. When the request says "this", "these" or "selected", use the selected pieces.',
+  'Apply the standard: raised parts at least minFeatureWidthMm wide, gaps at least minGapMm, heights as given. Prefer standard defaults over asking. If a request conflicts with the standard, propose the closest compliant edit and say so in your reply.',
+  'Identify pieces from their size, position, holes and neighbours (a ring with one hole is a hollow shape; pieces inside another piece\'s bounds belong to it). If the request is truly ambiguous, ask instead of guessing. Never claim the edit was applied.',
+  'Operations: delete(pieces); set_height(pieces, raisedMm); move(pieces, dxMm, dyMm); place(pieces, centerXMm/centerYMm/widthMm/heightMm/rotateDeg of the group\'s bounds, others null; widthMm or heightMm scales uniformly); duplicate(pieces, dxMm, dyMm offset of the copy); make_solid(pieces) fills their holes; resize_design(longestMm) scales the whole design; add_shape(shape, centerXMm, centerYMm, widthMm, raisedMm or null for the default). Unused fields are null, pieces [] when not used.',
+].join(' ');
+
+export function designSchema() {
+  const num = { type: ['number', 'null'] };
+  return {
+    type: 'object', additionalProperties: false, required: ['operations'],
+    properties: {
+      operations: {
+        type: 'array', minItems: 1, maxItems: DESIGN_MAX_OPS,
+        items: {
+          type: 'object', additionalProperties: false,
+          required: ['op', 'pieces', 'dxMm', 'dyMm', 'centerXMm', 'centerYMm', 'widthMm', 'heightMm', 'rotateDeg', 'raisedMm', 'longestMm', 'shape'],
+          properties: {
+            op: { type: 'string', enum: [...DESIGN_OPS] },
+            pieces: { type: 'array', items: { type: 'string' } },
+            dxMm: num, dyMm: num, centerXMm: num, centerYMm: num, widthMm: num, heightMm: num, rotateDeg: num, raisedMm: num, longestMm: num,
+            shape: { type: ['string', 'null'], enum: [...DESIGN_SHAPES, null] },
+          },
+        },
+      },
+    },
+  };
+}
+
+/** Size check used by the servers before passing a proposal on; the browser does the full check. */
+export function looksLikeDesignEdit(input: unknown): input is { operations: unknown[] } {
+  return !!input && typeof input === 'object' && Object.keys(input).length === 1 && Array.isArray((input as { operations?: unknown }).operations) &&
+    (input as { operations: unknown[] }).operations.length > 0 && (input as { operations: unknown[] }).operations.length <= DESIGN_MAX_OPS;
+}

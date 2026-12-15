@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-15 — Assistant edits design pieces from a request
+
+- When the stamp's pieces are editable, the design assistant proposes structured piece edits instead of dimension changes. It can delete, set heights, move, place (centre, size, rotation), duplicate, make solid (fill holes), resize the whole design and add shapes, up to 20 operations per request.
+- The model sees every piece as p1, p2, … with its centre, size, holes, height and whether you selected it, plus the design size and the standard's minimum feature width and gap. Its instructions tell it to change only what was asked, prefer the standard's defaults, and say when a request conflicts with the standard.
+- Operations run through the same functions as the manual editor (state/designOps.ts) on a copy of the design. The kernel rebuilds the copy and the panel lists each operation before you apply it. Apply commits one undo step; any document change in between voids the proposal.
+- Works through the API proxy (`/__charm`, Claude or OpenAI) and through the local MCP adapter (new `edit_design` tool). Server limits for design requests: summary 12 000 characters, body 16 000.
+
 ## 2026-12-15 — Faster piece edits: per-piece draft cache, incremental repair, cutter kept
 
 - Editing one artwork piece no longer redrafts the whole stamp. Drafted walls are cached per piece, keyed by its own outline, height profile and margin, and only the outlines that come within its reach. A height change or a deleted piece redrafts only the pieces it touches.

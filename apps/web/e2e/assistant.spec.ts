@@ -83,3 +83,51 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await page.getByTestId('redo').click();
   await expect(x).toHaveValue('0.5');
 });
+
+test('assistant edits design pieces from a request: preview, apply as one step, undo', async ({ page, baseURL }) => {
+  test.skip(baseURL !== 'http://127.0.0.1:4173', 'Local preview only');
+  let seen: { pieces: { ref: string; holes: number; selected?: boolean }[] } | undefined;
+  await page.route('**/__charm', async (route) => {
+    const body = route.request().postDataJSON();
+    expect(body.kind).toBe('design');
+    seen = JSON.parse(body.summary);
+    const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null };
+    const chosen = seen!.pieces.filter((p) => p.selected).map((p) => p.ref);
+    // A canned model answer: raise the selected piece, add a heart beside the design.
+    await route.fulfill({ json: { usage: { input: 900, output: 120 }, remaining: 4, args: { operations: [
+      { ...blank, op: 'set_height', pieces: chosen, raisedMm: 1.5 },
+      { ...blank, op: 'add_shape', shape: 'heart', centerXMm: 0, centerYMm: 0, widthMm: 8 },
+    ] } } });
+  });
+  await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['Claude'] } }));
+  await page.goto('/');
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
+  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
+  await page.getByTestId('import-add').click();
+  await page.getByTestId('design-make-pieces').click();
+  const list = page.getByTestId('design-pieces').locator('li');
+  await expect(list.first()).toBeVisible({ timeout: 60000 });
+  const count = await list.count();
+  await page.getByTestId('design-piece-0').locator('input[type=checkbox]').check();
+  await page.getByText('Charm design assistant').click();
+  await expect(page.getByText(/pieces · .* mm · 1 selected/)).toBeVisible();
+  await page.getByLabel('Model', { exact: true }).fill('test-model');
+  await page.getByLabel('Request', { exact: true }).fill('Make the selected piece 1.5 mm high and add a small heart in the middle');
+  await page.getByText('Send to Claude').click();
+  await expect(page.getByText(/Draft rebuilt/)).toBeVisible({ timeout: 60000 });
+  expect(seen!.pieces).toHaveLength(count);
+  expect(seen!.pieces[0]!.selected).toBe(true);
+  const ops = page.getByTestId('assistant-ops');
+  await expect(ops).toContainText('Raise p1 to 1.5 mm');
+  await expect(ops).toContainText('Add a heart 8 mm wide');
+  await expect(list).toHaveCount(count); // nothing applied yet
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(list).toHaveCount(count + 1);
+  await expect(page.getByTestId('design-height-0')).toHaveValue('1.5');
+  await page.getByTestId('undo').click();
+  await expect(list).toHaveCount(count);
+  await expect(page.getByTestId('design-height-0')).not.toHaveValue('1.5');
+  await page.getByTestId('redo').click();
+  await expect(list).toHaveCount(count + 1);
+});
