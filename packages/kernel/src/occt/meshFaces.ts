@@ -178,6 +178,35 @@ function removeSlivers(tri: number[], at: (i: number) => P3): void {
   }
 }
 
+/**
+ * Triangles of recent faces (indices into the face's own rings, outer then holes), keyed by the
+ * face's exact coordinates: an edit rebuilds the stamp's faces as new objects, but the faces of
+ * unchanged pieces have the same points and so the same triangles. A key collision would need
+ * two different faces with equal 64-bit hashes and equal point counts.
+ */
+const faceTriangles = new Map<string, Int32Array>();
+function remember(k: string, tri: Int32Array): void {
+  if (faceTriangles.size >= 4096) faceTriangles.delete(faceTriangles.keys().next().value!);
+  faceTriangles.set(k, tri);
+}
+const f64 = new Float64Array(1), u32 = new Uint32Array(f64.buffer);
+function faceKey(rings: readonly (readonly P3[])[]): string {
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  let n = 0;
+  for (const r of rings) {
+    h1 = Math.imul(h1 ^ r.length, 16777619);
+    for (const p of r)
+      for (let c = 0; c < 3; c++) {
+        f64[0] = p[c]!;
+        const lo = u32[0]!, hi = u32[1]!;
+        h1 = Math.imul(Math.imul(h1 ^ lo, 16777619) ^ hi, 16777619);
+        h2 = Math.imul(Math.imul(h2 ^ hi, 2246822507) ^ lo, 3266489909) ^ (h1 >>> 15);
+        n++;
+      }
+  }
+  return `${n}:${h1 >>> 0}:${h2 >>> 0}`;
+}
+
 export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
   const pos: number[] = [], nrm: number[] = [], idx: number[] = [], groups: number[] = [];
   const unitNormals: V3[] = [];
@@ -194,8 +223,12 @@ export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
         pos.push(p[0], p[1], p[2]);
         nrm.push(u[0], u[1], u[2]);
       }
-    if (f.holes.length === 0 && f.outer.length <= 4) {
+    const fk = f.holes.length === 0 && f.outer.length <= 4 ? null : faceKey(rings);
+    const known = fk === null ? undefined : faceTriangles.get(fk);
+    if (fk === null) {
       for (let i = 1; i + 1 < f.outer.length; i++) idx.push(base, base + i, base + i + 1);
+    } else if (known) {
+      for (let t = 0; t < known.length; t++) idx.push(base + known[t]!);
     } else {
       // Project onto the plane's dominant axis; triangles are re-oriented to the face normal below.
       const ax = Math.abs(u[0]) >= Math.abs(u[1]) && Math.abs(u[0]) >= Math.abs(u[2]) ? 0 : Math.abs(u[1]) >= Math.abs(u[2]) ? 1 : 2;
@@ -228,6 +261,7 @@ export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
       splitTJunctions(tri, rings.map((r) => r.length), base, at);
       removeSlivers(tri, at);
       idx.push(...tri);
+      remember(fk, Int32Array.from(tri, (t) => t - base));
     }
     groups.push(start, idx.length - start, faceId);
   });

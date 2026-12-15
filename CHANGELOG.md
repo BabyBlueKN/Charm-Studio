@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 — Faster moves: clamp early exit, cached face triangles
+
+- The flare clamp skips neighbouring segments whose bounding box is already far enough away, and stops at the first one that is too close. The answer is the same, so the stamp is still bit-identical to the original code.
+- The display mesh reuses the triangles of faces whose points have not changed, keyed by their exact coordinates.
+- Jumpsuit, Chrome, from edit to rebuilt set: moving a piece 0.5 mm takes 1.35 s (was 1.6 s); a piece-height edit 0.62-0.70 s. Fresh stamp build in Node: 0.6 s.
+
 ## 2026-12-15 — Faster piece edits: per-piece draft cache, incremental repair, cutter kept
 
 - Editing one artwork piece no longer redrafts the whole stamp. Drafted walls are cached per piece, keyed by its own outline, height profile and margin, and only the outlines that come within its reach. A height change or a deleted piece redrafts only the pieces it touches.
