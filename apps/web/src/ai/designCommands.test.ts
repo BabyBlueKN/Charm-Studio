@@ -88,6 +88,11 @@ describe('assistant design commands', () => {
     expect(withCow.lines).toEqual(['Add your shape "Cow face" at 5, 5, 6 mm']);
     expect(piecesBounds(withCow.design, [withCow.design.entities[3]!.id])).toEqual({ min: [2, 2], max: [8, 8] });
     expect(() => applyDesignOps(l1, parseDesignOps(l1, { operations: [op({ op: 'add_saved_shape', savedShape: 'Pig', centerXMm: 0, centerYMm: 0 })] }), 2, lib)).toThrow('No saved shape');
+    const t1 = design();
+    t1.entities.push({ id: 'thin', kind: 'stroke', treatmentId: t1.treatments[0]!.id, widthMm: 0.3, cap: 'round', path: { id: 'tp', closed: false, points: [{ id: 'a', at: [0, -5] }, { id: 'b', at: [8, -5] }] } });
+    const fixed = applyDesignOps(t1, parseDesignOps(t1, { operations: [op({ op: 'thicken_thin' })] }), 2);
+    expect(fixed.lines).toEqual(['Thicken 1 thin piece to the minimum width']);
+    expect(() => applyDesignOps(fixed.design, parseDesignOps(fixed.design, { operations: [op({ op: 'remove_thin' })] }), 2)).toThrow('no parts too thin');
     const o1 = design(), o2 = design();
     const outlined = applyDesignOps(o1, parseDesignOps(o1, { operations: [op({ op: 'make_outline', pieces: ['p1', 'p2'], widthMm: 1 })] }), 2);
     expect(outlined.lines).toEqual(['Make p1, p2 an outline 1 mm wide']);

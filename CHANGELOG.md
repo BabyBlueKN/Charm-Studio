@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 — Printability check in the pieces panel
+
+- After each edit settles, the contour worker checks every piece against the standard's 0.5 mm minimum feature width. When some are thinner, the panel says how many, with two fixes. **Thicken** grows thin parts to the minimum without coming closer than the 0.6 mm minimum gap to other pieces; lines get exactly 0.5 mm. **Leave out thin parts** removes only what cannot print. Both act on the chosen thin pieces, or all of them when none are chosen; both run in the worker and are one undo step. Parts blocked by the gap rule are reported.
+- The assistant has the same fixes (`thicken_thin`, `remove_thin`; no pieces means all), for requests like "fix everything that violates my standards".
+- Jumpsuit (Node): detection 95 ms, leaving out 215 ms (11.23 mm², none left thin), thickening all thin pieces in one pass 3.5 s (19 of 20 stay thin: the import's thickening already did what the gap rule allows).
+
 ## 2026-12-15 — Your own shapes
 
 - Mode C custom shapes: choose pieces and use Save as shape (bookmark button), then name it. Lines are saved at their printed width; overlapping parts are merged. The shape is stored in this browser at its real size, so it can be added to any design. It appears under My shapes in the Add shape menu, is added at its saved size, and can be deleted there.

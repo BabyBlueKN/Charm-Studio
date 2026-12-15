@@ -1,5 +1,11 @@
 # Test results
 
+## 2026-12-15 · Printability check (lead, branch `claude/shape-library`)
+
+- Unit: thin detection (a shape with a 0.3 mm tail and a 0.3 mm line), thickening keeps neighbours untouched and reports the tail tip still thin where the 0.6 mm gap wins, leaving out removes 0.9 mm², lines only thickened; assistant `thicken_thin` / `remove_thin`. Vitest 597 passed; lint clean; MCP test passes.
+- Chrome `e2e/printability.spec.ts` (jumpsuit): notice shown after making pieces editable, Leave out clears it, Undo restores it (22.6 s). Chrome jumpsuit acceptance passes (1.6 min); cookie, shapes, artwork, printability and import 22 of 22. The acceptance test now scrolls the design map into view before clicking cut points (the longer panel had scrolled it away).
+- Jumpsuit timings (Node): detection 95 ms; leave out 215 ms; thicken all in one pass 3.5 s (was 32 s piece by piece).
+
 ## 2026-12-15 · Custom shape library (lead, branch `claude/shape-library`)
 
 - New `apps/web/src/state/shapeLibrary.test.ts` (3 tests): real size centred on the origin, replace by name, delete, persisted JSON, overlapping parts merged, malformed storage ignored, lines saved at their width and hidden pieces left out. Assistant `add_saved_shape` placed and sized exactly, unknown names refused.

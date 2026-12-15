@@ -7,11 +7,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookmarkPlus, CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Scissors, Spline, Trash2 } from 'lucide-react';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
-import { studioDefaults, textDefaults } from '@charm-studio/defaults';
+import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
-import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, lineSpan, makePiecesEditable, piecesRegions, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
-import { toast } from '../state/app';
-import { pictureRegions, textRegions } from '../state/artworkSources';
+import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, commitDesign, lineSpan, makePiecesEditable, piecesRegions, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { docStore, toast } from '../state/app';
+import { designChecks, pictureRegions, textRegions } from '../state/artworkSources';
 import { showStamp } from '../state/artwork';
 import { useWorkspace } from '../state/workspace';
 import { deleteShape, saveShape, useShapeLibrary } from '../state/shapeLibrary';
@@ -97,6 +97,16 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   // A preset id, or `my:<name>` for a shape from the user's library.
   const [shape, setShape] = useState<string>('heart');
   const library = useShapeLibrary((st) => st.shapes);
+  // Pieces thinner than the standard's minimum, checked in the worker once an edit has settled.
+  const [thin, setThin] = useState<{ design: CookieDesign; ids: string[] } | null>(null);
+  useEffect(() => {
+    if (!d) return;
+    let live = true;
+    const t = setTimeout(() => {
+      designChecks().thinPieces(d).then((ids) => { if (live) setThin({ design: d, ids }); }, () => {});
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [d]);
   const [saving, setSaving] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -302,6 +312,32 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       ) : (
         <p className="hint">Click a piece on the map to select it; Shift-click adds more.</p>
       )}
+      {thin && thin.design === d && thin.ids.length > 0 && (() => {
+        const chosen = live.filter((id) => thin.ids.includes(id));
+        const scope = chosen.length ? chosen : null;
+        const count = scope ? chosen.length : thin.ids.length;
+        const fix = (mode: 'thicken' | 'remove') => void run(async () => {
+          const rev = docStore.revision;
+          const r = await designChecks().fixThin(d, scope, mode);
+          if (docStore.revision !== rev) throw new Error('The design changed while this ran. Try again.');
+          if (!r.changed.length && !r.removedMm2) {
+            toast(mode === 'thicken' ? 'These parts cannot grow without coming closer than the minimum gap to other pieces. Leave them out, move pieces apart, or enlarge the design.' : 'Nothing could be left out.', 'info');
+            return;
+          }
+          if (!report(commitDesign(n.id, r.design, mode === 'thicken' ? 'Thicken thin pieces' : 'Leave out thin parts'))) return;
+          if (r.stillThin.length) toast(`${r.stillThin.length} piece${r.stillThin.length === 1 ? ' is' : 's are'} still thin where growing would close a gap. Leave those parts out, move pieces apart, or enlarge the design.`, 'info');
+          else if (mode === 'remove') toast(`Left out ${r.removedMm2.toFixed(2)} mm² that could not print.`, 'info');
+        });
+        return (
+          <div className="issue issue-warning design-thin" data-testid="design-thin">
+            <p>{count} {scope ? 'selected ' : ''}piece{count === 1 ? ' has' : 's have'} parts thinner than {contourDefaults.minFeatureWidthMm} mm and may not print.</p>
+            <div className="row-buttons">
+              <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-thicken" title="Grow thin parts to the minimum width, keeping the minimum gap to other pieces" onClick={() => fix('thicken')}>Thicken</button>
+              <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-remove" title="Remove only the parts that are too thin to print" onClick={() => fix('remove')}>Leave out thin parts</button>
+            </div>
+          </div>
+        );
+      })()}
       <div className="design-add">
         <div className="row-buttons">
           <select value={shape} onChange={(e) => setShape(e.target.value)} aria-label="Shape to add" data-testid="design-add-shape-kind" disabled={locked}>

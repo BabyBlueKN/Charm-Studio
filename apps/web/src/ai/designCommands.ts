@@ -11,7 +11,7 @@ import { contourDefaults, studioDefaults } from '@charm-studio/defaults';
 import { DESIGN_MAX_OPS, DESIGN_OPS as OPS, DESIGN_SHAPES, type DesignOp, type DesignOpName } from './designContract';
 import { commands, DocumentStore, type CookieDesign, type Project, type StampNode } from '@charm-studio/document';
 import type { Region } from '@charm-studio/contours';
-import { addPieces, combinePieces, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
+import { addPieces, combinePieces, cutLine, removeThinFromPieces, thickenThinPieces, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
 
 const MAX_OPS = DESIGN_MAX_OPS;
 const SHAPES = DESIGN_SHAPES as readonly CookieShape[];
@@ -97,7 +97,7 @@ export function parseDesignOps(d: CookieDesign, input: unknown): (DesignOp & { i
       side: o.side === 'forward' || o.side === 'backward' ? o.side : o.side === null || o.side === undefined ? null : (() => { throw new Error('side must be forward or backward'); })(),
       shape: o.shape === null || o.shape === undefined ? null : SHAPES.includes(o.shape as CookieShape) ? (o.shape as CookieShape) : (() => { throw new Error(`Unknown shape ${String(o.shape)}`); })(),
     };
-    const needsPieces = !['resize_design', 'add_shape', 'add_saved_shape'].includes(op.op);
+    const needsPieces = !['resize_design', 'add_shape', 'add_saved_shape', 'thicken_thin', 'remove_thin'].includes(op.op);
     if (op.op === 'add_saved_shape' && (!op.savedShape || op.centerXMm === null || op.centerYMm === null)) throw new Error('add_saved_shape needs savedShape and a centre');
     if (needsPieces && !ids.length) throw new Error(`${op.op} needs pieces`);
     if (op.op === 'set_height' && !(op.raisedMm! > 0)) throw new Error('set_height needs raisedMm above 0');
@@ -188,6 +188,18 @@ export function applyDesignOps(design: CookieDesign, ops: readonly (DesignOp & {
         resizeDesign(d, o.longestMm!);
         lines.push(`Resize the design to ${f(o.longestMm!)} mm on its longest side`);
         break;
+      case 'thicken_thin': {
+        const r = thickenThinPieces(d, live.length ? live : undefined);
+        if (!r.changed.length) throw new Error('thicken_thin: nothing is thinner than the minimum, or nothing can grow without closing a gap');
+        lines.push(`Thicken ${r.changed.length} thin piece${r.changed.length === 1 ? '' : 's'} to the minimum width${r.stillThin.length ? ` (${r.stillThin.length} still thin where a gap would close)` : ''}`);
+        break;
+      }
+      case 'remove_thin': {
+        const r = removeThinFromPieces(d, live.length ? live : undefined);
+        if (!r.removedMm2) throw new Error('remove_thin: there are no parts too thin to print');
+        lines.push(`Leave out ${f(r.removedMm2)} mm² too thin to print`);
+        break;
+      }
       case 'add_saved_shape': {
         const s = library.find((x) => x.name === o.savedShape);
         if (!s) throw new Error(`No saved shape named "${o.savedShape}"`);

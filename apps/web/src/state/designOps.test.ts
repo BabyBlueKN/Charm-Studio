@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cookieShape } from '@charm-studio/contours';
 import { designFromOutlines, validateDesign, type CookieDesign } from '@charm-studio/document';
 import { designArtwork, totalArea } from '@charm-studio/contours';
-import { addPieces, combinePieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
+import { addPieces, combinePieces, piecesRegions, removeThinFromPieces, thickenThinPieces, thinPieceIds, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
 
 const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 /** Two pieces: a 10 mm ring at the origin and a 2 mm square at (20, 0); the outline is 30 × 10 mm. */
@@ -194,6 +194,38 @@ describe('design piece operations', () => {
     expect(() => combinePieces(d, [ring], 'union')).toThrow('at least two');
     placePieces(d, [sq], { cx: 30, cy: 5 });
     expect(() => combinePieces(d, [ring, sq], 'intersect')).toThrow('do not overlap');
+  });
+
+  it('brings thin pieces up to the minimum width without closing gaps, or leaves the thin parts out', () => {
+    // A 6 mm square with a 0.3 mm tail, a 0.3 mm wide line, and a square 0.4 mm beside the tail's tip.
+    const mk = () => {
+      const d = designFromOutlines([
+        { outer: [[0, 0], [6, 0], [6, 2.85], [9, 2.85], [9, 3.15], [6, 3.15], [6, 6], [0, 6]], holes: [] },
+        { outer: sq(9.4, 1, 4), holes: [] },
+      ], { heightMm: 3, draftDeg: 5, crownMm: 0.5 });
+      d.entities.push({ id: 'ln', kind: 'stroke', treatmentId: d.treatments[0]!.id, widthMm: 0.3, cap: 'round', path: { id: 'p', closed: false, points: [{ id: 'a', at: [0, -3] }, { id: 'b', at: [8, -3] }] } });
+      return d;
+    };
+    let d = mk();
+    const [body, block] = ids(d) as [string, string];
+    expect(thinPieceIds(d).sort()).toEqual([body, 'ln'].sort());
+    const blockBefore = geom(d, block);
+    const r = thickenThinPieces(d);
+    const line = d.entities.find((e) => e.id === 'ln')!;
+    expect(line.kind === 'stroke' && line.widthMm).toBe(0.5);
+    expect(geom(d, block)).toBe(blockBefore); // neighbours untouched
+    expect(r.changed).toContain(body);
+    // The tail widens, but the 0.6 mm gap to the block wins at its tip: still thin there, and reported.
+    const tail = piecesRegions(d, [body]);
+    expect(totalArea(tail)).toBeGreaterThan(36 + 0.9 + 0.3);
+    expect(r.stillThin).toEqual([body]);
+    expect(validateDesign(d)).toEqual([]);
+    d = mk();
+    const body2 = ids(d)[0]!;
+    const cut = removeThinFromPieces(d);
+    expect(cut.removedMm2).toBeCloseTo(0.9, 1);
+    expect(totalArea(piecesRegions(d, [body2]))).toBeCloseTo(36, 1);
+    expect(thinPieceIds(d)).toEqual(['ln']); // lines are only thickened
   });
 
   it('cuts either side of a closed line', () => {
