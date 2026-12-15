@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
-import { checkPrompt, checkSpec, parseAngle, parseCheck, redrawPrompt, styleRules } from './redrawPrompt';
+import { deflateSync } from 'node:zlib';
+import { checkPrompt, checkSpec, measuredProblems, parseAngle, parseCheck, redrawPrompt, styleRules } from './redrawPrompt';
 import { redrawBridge } from '../../redrawServer';
 
 const style = readFileSync(new URL('../../../../docs/ARTWORK_STYLE.md', import.meta.url), 'utf8');
@@ -49,6 +50,15 @@ describe('redraw instruction', () => {
     expect(check).toContain('any difference in an element the customer specifically emphasised');
   });
 
+  it('turns the import\'s measurement into hard problems with places, and thin lines into a note', () => {
+    const m = { gaps: [{ widthMm: 0.12, x: 0.1, y: 0.1 }, { widthMm: 0.3, x: 0.9, y: 0.9 }], thin: [{ widthMm: 0.4, x: 0.5, y: 0.5 }], longestMm: 60 };
+    const p = measuredProblems(m, spec);
+    expect(p.hard).toEqual([`Measured at ${spec.longestMm} mm: 2 places where separate lines are closer than ${spec.minGapMm} mm (narrowest 0.12 mm), at the upper left, lower right. They would merge when printed.`]);
+    expect(p.fixes[0]).toContain('at the upper left, lower right of the drawing');
+    expect(p.soft).toEqual([`1 line is thinner than ${spec.minLineMm} mm (at the centre); the import thickens it.`]);
+    expect(measuredProblems({ gaps: [], thin: [], longestMm: 60 }, spec)).toEqual({ hard: [], soft: [], fixes: [] });
+  });
+
   it('reads the checker\'s answer, and nothing else', () => {
     const ok = { elements: [{ name: 'a', present: true, matches: false, note: 'n' }], extra: [], hard: ['x'], soft: [], fixes: ['y'] };
     expect(parseCheck(JSON.stringify(ok))).toEqual(ok);
@@ -65,6 +75,12 @@ describe('redraw instruction', () => {
     expect(checkSpec({ ...spec, minLineMm: Number.NaN })).toBeNull();
   });
 });
+
+function crc32(b: Buffer): number {
+  let c = ~0;
+  for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); }
+  return ~c >>> 0;
+}
 
 describe('redraw server', () => {
   const pairing = 'p'.repeat(40);
@@ -93,7 +109,7 @@ describe('redraw server', () => {
           return;
         }
         if (!input.includes('stands upright as designed')) process.exit(3);
-        setTimeout(() => { fs.writeFileSync('redraw.png', Buffer.from('${png.toString('base64')}', 'base64')); fs.writeFileSync('angle.txt', '-12.34\\n'); }, 200);
+        setTimeout(() => { fs.writeFileSync('redraw.png', process.env.CHARM_FAKE_PNG ? fs.readFileSync(process.env.CHARM_FAKE_PNG) : Buffer.from('${png.toString('base64')}', 'base64')); fs.writeFileSync('angle.txt', '-12.34\\n'); }, 200);
       });`);
     process.env.CHARM_CODEX = fake;
     let handle: ReturnType<typeof redrawBridge> | undefined;
@@ -144,6 +160,37 @@ describe('redraw server', () => {
     expect((await post(start)).status).toBe(409);
     expect((await finish((await a.json()).job)).state).toBe('done');
   });
+
+  it('counts lines the import measures as too close as a hard problem, and keeps redrawing', async () => {
+    // Two 8 px bars 2 px apart, 300 px long: at the 70 mm test size the gap is about 0.5 mm.
+    const W = 340, H = 80, rows: Buffer[] = [];
+    for (let y = 0; y < H; y++) {
+      const row = Buffer.alloc(W + 1, 255);
+      row[0] = 0;
+      if ((y >= 20 && y <= 27) || (y >= 30 && y <= 37)) row.fill(0, 21, 321);
+      rows.push(row);
+    }
+    const chunk = (type: string, data: Buffer) => {
+      const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+      const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type), data])));
+      return Buffer.concat([len, Buffer.from(type), data, crc]);
+    };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 0;
+    const file = join(dir, 'close.png');
+    writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]));
+    process.env.CHARM_FAKE_PNG = file;
+    try {
+      writeFileSync(log, '');
+      const s = await finish((await (await post({ ...start, longestMm: 70 })).json()).job);
+      expect(s.state).toBe('done');
+      expect(s.report.rounds).toBe(3);
+      expect(s.report.pass).toBe(false);
+      expect(s.report.hard).toEqual([expect.stringMatching(/^Measured at 70 mm: 1 place where separate lines are closer than 0\.6 mm/)]);
+      expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.fixes)).toHaveLength(2);
+    } finally {
+      delete process.env.CHARM_FAKE_PNG;
+    }
+  }, 60_000);
 
   it('cancels a running redraw', async () => {
     const { job } = await (await post(start)).json();

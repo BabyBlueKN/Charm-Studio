@@ -17,3 +17,4 @@ export { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type Cook
 export { pathLength, pointAt, arcLengthAt, posAtLength, nearestOnPath, segmentCount, splitAt, spanBetween, removeSpan, joinPaths, closePath, PATH_EPS, type Path, type PathPos, type ClosedSide } from './paths';
 export { designArtwork, type DesignArtwork, type DesignLike } from './design';
 export * from './centreline';
+export { measureLineArt, spotWords, type LineArtMeasure, type LineArtSpot } from './lineArt';
