@@ -7,6 +7,11 @@
 - One menu component (`ui/ContextMenu.tsx`): stays inside the window, takes the keyboard while open (arrows, Home, End, Enter, Escape), closes on a press elsewhere, a scroll, a resize or losing the window.
 - Not in this part: menus in the object list and on the plate; align, mirror and boolean entries; the selection-driven properties panel and the grouped tool rail (rest of W-14).
 
+## 2026-12-15 — Leave out parts that cannot be printed
+
+- Picture import: when thickening cannot bring some parts to the minimum width without merging details or closing a gap, the options now include "Leave them out". It removes only those parts and keeps everything at full width exactly. The setting is "Leave out parts that cannot be printed" under More options; it is off by default because it removes artwork, and unticking it brings the parts back. A ring with a thin section is opened there; the import warns about this.
+- On the owner's jumpsuit at the 65 mm footprint: 31 thin parts, 11.23 mm² of artwork, are left out (button crosses, strap buckles, stitch marks; 5 details entirely, 13 rings opened). Nothing thinner than 0.5 mm remains, and the set still builds at 65.00 mm.
+
 ## 2026-12-14 — Workspace W-13, slice 2: export and printer settings as pages; flow bar can be hidden
 
 - The export and the printer, filaments, plates and optimise settings open as pages like the start, picture and text pages: nothing dimmed, one page at a time, the workspace behind them inert. All five go through `openPage` (`state/pages.ts`). The flow bar marks Export while either is open.

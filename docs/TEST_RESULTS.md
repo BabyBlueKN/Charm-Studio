@@ -9,6 +9,11 @@ Branch `claude/w14-context-menu` on main `fe02057`, Windows, Google Chrome. One 
 - Found by these tests and fixed: the menu asked for focus while still hidden, so its keys did not work.
 - **Not verified:** Group and Ungroup from the menu, Make solid and Leave out from the menu (the same functions as the floating bar, which is tested), the menu key on the keyboard, touch long-press, other browsers; no independent review.
 
+## 2026-12-15 · Leave out parts that cannot be printed (lead, branch `claude/remove-thin`)
+
+- `contours/test/jumpsuit.test.ts`: on the thickened jumpsuit `removeThinParts` removes 11.23 mm² (31 parts; the remaining thin parts were 11.21 mm²). Every full-width part is kept to within the 0.001 mm cut margin. Nothing thinner than 0.5 mm remains, and the regions are valid. Detail count goes from 25 to 20 and holes from 24 to 11, because thin rings open. A synthetic thin tail is removed while the body is kept.
+- Chrome `import.spec.ts` "parts that cannot be printed can be left out" (53.5 s): "Leave them out" clears the thickening warning, keeps the 65.00 mm footprint, untick restores the parts, and the set builds with no errors.
+
 ## 2026-12-14 · Workspace W-13, slice 2: export and printer pages, flow bar toggle (lead)
 
 Branch `claude/w13-slice2` on main `54e965b`, Windows, Google Chrome, dev server on its own port. One pass on the final code.
