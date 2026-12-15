@@ -22,4 +22,4 @@
 - **Failures not caused by this change:**
   - The catalogue check fails 28 items, because the installed Bambu Studio is 02.09.00.74 and the catalogue is from 02.09.00.89.
   - The export comparison reports `filament_prime_volume` changed in all six files, including the one without the goat.
-- Full run: typecheck, lint and build clean; Vitest @VT@; Chrome @E2E@.
+- Full run: typecheck, lint and build clean; Vitest 677 passed, 5 skipped; Chrome 92 passed, 14 skipped (17.3 min), on the branch merged with main at `63b7149`.
