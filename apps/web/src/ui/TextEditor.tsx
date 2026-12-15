@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2, Upload, X } from 'lucide-react';
-import { stampDefaults, textDefaults, twistLock } from '@charm-studio/defaults';
+import { stampDefaults, textDefaults } from '@charm-studio/defaults';
 import { BACKING_SHAPE_NAMES, commands, defaultTextSpec, type BackingSettings, type StampMode, type TextSpec } from '@charm-studio/document';
 import type { Issue, Region } from '@charm-studio/contours';
 import { docStore, toast, useApp } from '../state/app';
@@ -14,6 +14,8 @@ import { fonts, type FontEntry } from '../text/fonts';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
+import { StudioTabs } from './StudioTabs';
+import { SetParts } from './SetParts';
 
 type Create = 'text' | StampMode;
 
@@ -127,6 +129,7 @@ function TextEditor({ id }: { id: string | null }) {
   const [shape, setShape] = useState<BackingSettings['shape']>('pill');
   const [withCutter, setWithCutter] = useState(true);
   const [withHandle, setWithHandle] = useState(true);
+  const [withLock, setWithLock] = useState(true);
   const close = () => useApp.setState({ textEditor: null });
   const set = <K extends keyof TextSpec>(k: K, v: TextSpec[K]) => setT((o) => ({ ...o, [k]: v }));
   const setCurve = (patch: Partial<TextSpec['curve']>) => setT((o) => ({ ...o, curve: { ...o.curve, ...patch } }));
@@ -188,9 +191,10 @@ function TextEditor({ id }: { id: string | null }) {
     <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label={id ? 'Edit text' : 'Add text'} data-testid="text-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
         <div className="modal-head">
-          <h2>{id ? `Edit text · ${node?.name ?? ''}` : 'Add text'}</h2>
+          <h2>{id ? `Edit text · ${node?.name ?? ''}` : 'Cookie Cutter Studio'}</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
+        {!id && <StudioTabs active="name" />}
         <div className="import-body">
           <div className="import-preview">
             <textarea
@@ -268,8 +272,7 @@ function TextEditor({ id }: { id: string | null }) {
                         ))}
                       </select>
                     </label>
-                    <label className="check"><input type="checkbox" checked={withCutter} onChange={(e) => setWithCutter(e.target.checked)} /> Cookie cutter around the backing</label>
-                    <label className="check"><input type="checkbox" checked={withHandle} onChange={(e) => setWithHandle(e.target.checked)} /> Handle · {twistLock.revision} {twistLock.name} (geometry only, print on hold)</label>
+                    <SetParts prefix="text" cutterLabel="Cookie cutter around the backing" value={{ cutter: withCutter, handle: withHandle, lock: withLock }} onChange={(v) => { setWithCutter(v.cutter); setWithHandle(v.handle); setWithLock(v.lock); }} />
                     <p className="hint">The backing is sized to the text automatically; shape, size and sizing can be changed after adding.</p>
                   </>
                 )}

@@ -3,7 +3,7 @@
  * it, and a detachable handle. Every default comes from @charm-studio/defaults; every value here is
  * user-editable and validated (nothing is changed silently).
  */
-import { isTwistLock, twistLockSpec, charm, cutterDefaults, cutterRevision, type CutterStandard, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
+import { isTwistLock, twistLockSpec, twistLock, charm, cutterDefaults, cutterRevision, type CutterStandard, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
 import { validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import { validateDesign, type CookieDesign } from './design';
 import { defaultBackingSettings, validateBackingSettings, validateTextSpec, type BackingSettings, type TextSpec } from './text';
@@ -139,6 +139,23 @@ export function defaultCutterSettings(standard: CutterStandard = cutterRevision)
     lipFlangeMm: c.lipFlangeMm,
     lipFilletMm: c.lipFilletMm,
   };
+}
+
+/**
+ * How a new set's handle attaches to its stamp: the current V7 WedgeLock twist lock, the
+ * R23.3-P1 push-fit handle with a locating pin (no lock), or no handle, which also means no recess.
+ */
+export type HandleMount = 'lock' | 'pin' | 'none';
+
+/** The revision a new set's stamp and handle are built to, by handle mount. */
+export function mountRevision(mount: HandleMount): ManufacturingStandard {
+  return mount === 'lock' ? twistLock.revision : charm.revision;
+}
+
+/** Stamp settings for a new set: the mount's revision, and no recess when there is no handle. */
+export function stampSettingsForMount(mode: StampMode, mount: HandleMount, standard: ManufacturingStandard = mountRevision(mount)): StampSettings {
+  const s = defaultStampSettings(mode, standard);
+  return mount === 'none' ? { ...s, recess: { ...s.recess, enabled: false } } : s;
 }
 
 export function defaultHandleSettings(standard: ManufacturingStandard = charm.revision): HandleSettings {

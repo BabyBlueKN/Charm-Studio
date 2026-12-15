@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 test('saves a piece as a custom shape, adds it to the design, keeps it after a reload, deletes it', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('import-artwork').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
   await page.getByTestId('design-make-pieces').click();
