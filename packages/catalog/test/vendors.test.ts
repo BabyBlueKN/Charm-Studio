@@ -69,6 +69,10 @@ describe('vendor catalogue data', () => {
     expect(named('Prusament PETG').colours.some((c) => /tungsten|magnetite/i.test(c.name))).toBe(false);
   });
 
+  it('knows a fibre-filled filament by its name', () => {
+    for (const f of vendors) if (/CF|GF|carbon fib/i.test(f.name)) expect([f.name, f.type, f.minNozzleHrc >= 40]).toEqual([f.name, expect.stringMatching(/-(CF|GF)$/), true]);
+  });
+
   it('names its sources with version, date and licence', () => {
     expect(vendorData.profilesVersion).toBe(bambuCatalog.source.profilesVersion);
     for (const s of vendorData.sources) {

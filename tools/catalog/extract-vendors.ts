@@ -95,8 +95,8 @@ function materialType(material: string, name: string, t: Traits): string {
   const base = /^PA\d/.test(material) ? 'PA' : material;
   if (/PC[- ]?ABS|ABS[- ]?PC/.test(n)) return 'PC-ABS';
   if (/PC[- ]?PBT/.test(n)) return 'PC-PBT';
-  if (t.contains_carbon_fiber || /\bCF\d*\b|[-+ ]CF|CARBON/.test(n)) return `${base}-CF`;
-  if (t.contains_glass_fiber || /\bGF\d*\b|[-+ ]GF/.test(n)) return `${base}-GF`;
+  if (t.contains_carbon_fiber || /\bR?CF\d*\b|[-+ ]CF|CARBON/.test(n)) return `${base}-CF`;
+  if (t.contains_glass_fiber || /\bR?GF\d*\b|[-+ ]GF/.test(n)) return `${base}-GF`;
   return base;
 }
 
