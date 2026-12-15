@@ -221,7 +221,9 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   };
   const menuAt = (ev: { clientX: number; clientY: number }) => {
     if (!stamp || !d) return;
-    const id = document.elementFromPoint(ev.clientX, ev.clientY)?.getAttribute('data-piece') ?? null;
+    const under = document.elementFromPoint(ev.clientX, ev.clientY);
+    // A point handle of the selected line belongs to that line.
+    const id = under?.getAttribute('data-piece') ?? (under?.hasAttribute('data-point') && oneLine ? oneLine.id : null);
     const ids = id && !picked.includes(id) ? [id] : id ? picked : [];
     if (id && !picked.includes(id)) choose([id], false);
     const es = d.entities.filter((e) => ids.includes(e.id));
