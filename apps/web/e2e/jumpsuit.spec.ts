@@ -319,22 +319,42 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
     };
     await clickMap(cutA);
     await clickMap(cutB);
-    // Where the clicks snapped onto the line (shown as markers): the cut must end exactly there.
+    await expect(page.getByTestId('design-cut-preview')).toBeVisible();
+    await page.getByTestId('design-cut-cancel').click();
+    await page.getByTestId('design-cut-start').click();
+    for (const [k, q] of [cutA, cutB].entries()) {
+      await expect(page.getByTestId(`design-cut-x${k}`)).toHaveValue('');
+      await setField(page, `design-cut-x${k}`, q[0].toFixed(2));
+      await expect(page.getByTestId('design-cut-apply')).toBeDisabled();
+      await setField(page, `design-cut-y${k}`, q[1].toFixed(2));
+    }
+    await page.getByTestId('design-cut-y1').blur();
+    // The numeric cut must end exactly at the snapped markers.
     const snapped = await Promise.all([0, 1].map(async (k) => {
       const m = page.getByTestId(`design-cut-point-${k}`);
       return [Number(await m.getAttribute('cx')), Number(await m.getAttribute('cy'))] as [number, number];
     }));
-    // A click on the map is as precise as a screen pixel (about 0.15 mm at this size).
-    for (const [k, q] of [cutA, cutB].entries()) expect(Math.hypot(snapped[k]![0] - q[0], snapped[k]![1] - q[1])).toBeLessThan(0.5);
+    for (const [k, q] of [cutA, cutB].entries()) expect(Math.hypot(snapped[k]![0] - q[0], snapped[k]![1] - q[1])).toBeLessThan(0.01);
     const preview = page.getByTestId('design-cut-preview');
     await expect(preview).toBeVisible();
     const previewYs = async () => ((await preview.getAttribute('points')) ?? '').trim().split(/\s+/).map((q) => Number(q.split(',')[1]));
+    const readout = page.getByTestId('design-cut-length');
+    const removed = await preview.evaluate((el) => (el as SVGPolylineElement).getTotalLength());
+    const perimeter = pts.reduce((sum, [x, y], i) => {
+      const next = pts[(i + 1) % pts.length]!;
+      return sum + Math.hypot(next[0] - x, next[1] - y);
+    }, 0);
+    const lengths = [removed.toFixed(2), (perimeter - removed).toFixed(2)];
+    await expect(readout).toHaveText(`Removes ${lengths[0]} mm of the line (${lengths[1]} mm left)`);
+    await page.getByTestId('design-cut-side').click();
+    await expect(readout).toHaveText(`Removes ${lengths[1]} mm of the line (${lengths[0]} mm left)`);
     // A closed line has two parts between the points: keep the one along the bottom edge.
     if ((await previewYs()).some((y) => y > ring.cy)) await page.getByTestId('design-cut-side').click();
     expect(Math.max(...(await previewYs()))).toBeLessThan(ring.cy);
 
     // 12. Delete only that part of the line; everything else stays exactly as it was.
     before = await pieces(page);
+    const uncut = await designJson(page);
     await step(page, '12 delete part of the pouch line', () => page.getByTestId('design-cut-apply').click());
     all = await pieces(page);
     unchanged(before, all, [ring.id]);
@@ -345,6 +365,11 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
     // The pocket line now ends exactly at the two snapped points and is open between them.
     const ends = [left.pts[0]!, left.pts.at(-1)!];
     for (const q of snapped) expect(Math.min(...ends.map((e) => Math.hypot(e[0] - q[0], e[1] - q[1])))).toBeLessThan(0.001);
+    const cutDesign = await designJson(page);
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => designJson(page)).toBe(uncut);
+    await page.keyboard.press('Control+y');
+    await expect.poll(() => designJson(page)).toBe(cutDesign);
     const mid = bottomAt(ring.cx);
     expect(Math.min(...left.pts.map((e) => Math.hypot(e[0] - mid[0], e[1] - mid[1])))).toBeGreaterThan(1);
   } else {

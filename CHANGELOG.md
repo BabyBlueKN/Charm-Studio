@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15 — Numeric cut points (CX-14)
+
+- In Artwork pieces, click or enter From and To coordinates to 0.01 mm. The preview shows how much of the line will be removed and how much will remain. Other part swaps those lengths on closed lines.
+
 ## 2026-12-15 — Assistant edits design pieces from a request
 
 - When the stamp's pieces are editable, the design assistant proposes structured piece edits instead of dimension changes. It can delete, set heights, move, place (centre, size, rotation), duplicate, make solid (fill holes), resize the whole design and add shapes, up to 20 operations per request.

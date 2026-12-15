@@ -1,5 +1,9 @@
 # Test results
 
+## 2026-12-15 · Numeric cut points (CX-14, self-review)
+
+- Typecheck and lint clean. Vitest 593 passed, 3 skipped. Chrome on port 6014 passed 1/1 in `jumpsuit.spec.ts`. Steps 11–12 covered map picks, cancel, numeric entry, snapped endpoints within 0.01 mm, both preview lengths, deletion (1.51 s), undo and redo.
+
 ## 2026-12-15 · Assistant design edits (lead, branch `claude/ai-design-edits`)
 
 - Typecheck and lint clean. Vitest 588 passed (7 new in `src/ai/designCommands.test.ts`: piece context, every operation, malformed proposals, draft/commit/undo/stale, schema, shape-list sync, both providers through the server).
