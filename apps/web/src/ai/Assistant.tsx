@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { CONNECT_KEY, PAIR_KEY, pairingStore, validPairing } from './pairing';
 import { KernelClient, type KernelSnapshot } from '@charm-studio/kernel/browser';
 import { docStore, useApp } from '../state/app';
 import { context, draftEdit } from './tools';
@@ -15,19 +16,7 @@ const isDesignDraft = (d: Draft): d is DesignDraft => 'lines' in d;
  * What the user typed survives the panel remounting (a selection or document change can rebuild the
  * inspector, notably while the kernel re-evaluates); kept for the session only.
  */
-/**
- * Pairing with the local MCP companion, kept in this browser: `npm run mcp` opens the app with the
- * code after "#charm-pair=" (never sent to the server); it is stored here and removed from the address.
- */
-const PAIR_KEY = 'charm.mcp.pairing', CONNECT_KEY = 'charm.mcp.connected';
-const store = (() => { try { return window.localStorage; } catch { return null; } })();
-if (typeof location !== 'undefined') {
-  const m = /^#charm-pair=([A-Za-z0-9_-]{32,128})$/.exec(location.hash);
-  if (m) {
-    store?.setItem(PAIR_KEY, m[1]!);
-    history.replaceState(null, '', location.pathname + location.search);
-  }
-}
+const store = pairingStore;
 const typed = { model: '', prompt: '', reviewModel: '' };
 const typedListeners = new Set<() => void>();
 const subscribeTyped = (f: () => void) => { typedListeners.add(f); return () => { typedListeners.delete(f); }; };
@@ -201,7 +190,7 @@ export function Assistant({ id, region }: { id: string; region?: number }) {
     {sharing && <p className="hint" data-testid="assistant-connected">Connected · waiting for an edit from Claude or Codex</p>}
     <fieldset disabled={busy} style={{ display: 'grid', gap: 6, minWidth: 0 }}>
       <input aria-label="Local pairing code" placeholder="Local pairing code" type="password" autoComplete="off" ref={pairing}
-        defaultValue={store?.getItem(PAIR_KEY) ?? ''} onChange={(e) => { if (/^[A-Za-z0-9_-]{32,128}$/.test(e.target.value)) store?.setItem(PAIR_KEY, e.target.value); }} />
+        defaultValue={store?.getItem(PAIR_KEY) ?? ''} onChange={(e) => { if (validPairing(e.target.value)) store?.setItem(PAIR_KEY, e.target.value); }} />
       {connection.mcp ? <>
         <p className="hint">MCP bridge ready. Any paired client can read the displayed {pieces ? 'design' : 'dimensions'}, mode and standard. Ask Claude or Codex to inspect it and propose an edit. You decide whether to apply it.</p>
         {!connected && <button className="btn" onClick={() => void request(true)}>Share {pieces ? 'design' : 'dimensions'} with local MCP · 45 s</button>}

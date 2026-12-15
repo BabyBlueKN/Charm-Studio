@@ -1,4 +1,5 @@
 import { mcpBridge } from './mcpBridge.ts';
+import { codexCommand, redrawBridge } from './redrawServer.ts';
 import type { Plugin } from 'vite';
 import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
 import { designInstructions, designSchema, designToolName, looksLikeDesignEdit } from './src/ai/designContract.ts';
@@ -63,6 +64,7 @@ export function assistantServer(): Plugin {
         if (client === secret || !/^[a-zA-Z0-9_-]{32,128}$/.test(client)) throw new Error('Use a separate random MCP token');
         server.middlewares.use('/__charm_mcp', mcpBridge(secret, client));
       }
+      server.middlewares.use('/__charm_redraw', redrawBridge(secret, '127.0.0.1:4173'));
       let remaining = Number(process.env.CHARM_REQUEST_LIMIT ?? 10);
       if (!Number.isSafeInteger(remaining) || remaining < 1 || remaining > 100) throw new Error('Invalid request limit');
       let next = 0;
@@ -75,7 +77,7 @@ export function assistantServer(): Plugin {
           return res.end();
         }
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ mcp: !!client, providers: Object.keys(models).filter(name => models[name as Provider]) }));
+        res.end(JSON.stringify({ mcp: !!client, redraw: !!codexCommand(), providers: Object.keys(models).filter(name => models[name as Provider]) }));
       });
       server.middlewares.use('/__charm', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
