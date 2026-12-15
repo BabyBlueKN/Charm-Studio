@@ -109,7 +109,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-10 | P1 | Object tree: artwork pieces as children of their stamp, rename, group, lock, hide; align/distribute for pieces | Planned |
 | W-11 | P1 | Restyle remaining dialogs on tokens; custom shape library | Planned |
 | W-12 | P2 | Rulers, saved layouts, shortcut editor, artwork presets, accessibility pass, incremental kernel rebuild per piece | Planned |
-| W-13 | P0 | **Flow**: one cookie-cutter workspace that carries text, picture or shape input through editing, validation and export without modal dialogs; replaces Cookie Studio and the picture import dialog as separate screens. Built after W-05, ahead of W-06 to W-12 [O 2026-12-14] | Slice 1 built; slices 2 and 3 planned |
+| W-13 | P0 | **Flow**: one cookie-cutter workspace that carries text, picture or shape input through editing, validation and export without modal dialogs; replaces Cookie Studio and the picture import dialog as separate screens. Built after W-05, ahead of W-06 to W-12 [O 2026-12-14] | Slices 1 and 2 built (no separate Check page: issues lead to the part); slice 3 planned |
 | W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | Planned |
 | W-15 | P1 | **Visual system**: icon set, type scale, spacing and component styles applied to every screen, including the dialogs that remain (supersedes the restyle half of W-11) | Planned |
 

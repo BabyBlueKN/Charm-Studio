@@ -1,5 +1,18 @@
 # Test results
 
+## 2026-12-15 · Leave out parts that cannot be printed (lead, branch `claude/remove-thin`)
+
+- `contours/test/jumpsuit.test.ts`: on the thickened jumpsuit `removeThinParts` removes 11.23 mm² (31 parts; the remaining thin parts were 11.21 mm²). Every full-width part is kept to within the 0.001 mm cut margin. Nothing thinner than 0.5 mm remains, and the regions are valid. Detail count goes from 25 to 20 and holes from 24 to 11, because thin rings open. A synthetic thin tail is removed while the body is kept.
+- Chrome `import.spec.ts` "parts that cannot be printed can be left out" (53.5 s): "Leave them out" clears the thickening warning, keeps the 65.00 mm footprint, untick restores the parts, and the set builds with no errors.
+## 2026-12-14 · Workspace W-13, slice 2: export and printer pages, flow bar toggle (lead)
+
+Branch `claude/w13-slice2` on main `54e965b`, Windows, Google Chrome, dev server on its own port. One pass on the final code.
+
+- Typecheck, lint (0 errors) and build passed. Vitest 580 passed, 3 skipped.
+- Full Chrome suite: 67 passed, 6 skipped (assistant ×2 and `PERF=1` benchmarks), 0 failed, 6.6 min. Production-preview suite: 3 of 3.
+- `flow.spec.ts` now 5 tests. New: printer settings and the export open as pages (full width, under the flow bar, no blur, `aria-modal="false"`); going from printer settings to Export to the start page leaves exactly one page each time; hiding the flow bar gives its row back to the workspace (top edge moves up by more than 20 px), a page then starts within 1 px of the top bar, and the bar stays hidden after a reload until shown again.
+- **Not verified:** a Check issue leading to the 2D editor or framing a part (no failing set in the browser tests); other browsers; no independent review of this slice.
+
 ## 2026-12-15 · Faster piece edits (lead, branch `claude/edit-speed`)
 
 Windows, Google Chrome, dev server. Same code as main `07da9e5` plus the draft cache, incremental repair, cutter key and mesh edge changes.

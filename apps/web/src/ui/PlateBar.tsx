@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { Cookie, Gauge, LayoutGrid, Plus, Printer } from 'lucide-react';
 import { STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
+import { openPage } from '../state/pages';
 import { addPlate, arrangeAll, checkProject, loadCatalog, showPlate, usePrinting } from '../printing/printing';
 
 export function PlateBar() {
@@ -21,7 +22,7 @@ export function PlateBar() {
     check.placement.length +
     check.setup.filter((i) => i.severity === 'error').length +
     [...check.filaments.values()].flat().filter((i) => i.severity === 'error').length;
-  const open = (dialog: 'printer' | 'filaments' | 'plates' | 'optimise') => usePrinting.setState({ dialog });
+  const open = (dialog: 'printer' | 'filaments' | 'plates' | 'optimise') => openPage('printing', dialog);
   const strategy = STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
   return (
     <div className="plate-bar" data-testid="plate-bar">

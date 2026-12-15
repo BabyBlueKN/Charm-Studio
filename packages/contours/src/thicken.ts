@@ -35,7 +35,7 @@ export interface ThickenOptions {
 }
 
 export interface Alternative {
-  code: 'enlarge' | 'reduce-minimum' | 'adjust-spacing';
+  code: 'enlarge' | 'reduce-minimum' | 'adjust-spacing' | 'remove-thin';
   message: string;
   /** For 'enlarge': the longest side that would make the narrowest part reach the minimum. */
   longestMm?: number;
@@ -480,6 +480,8 @@ export function thicken(a: Region[], o: ThickenOptions): ThickenResult {
     }
     alternatives.push({ code: 'reduce-minimum', minFeatureWidthMm: Math.max(0.01, Math.floor(after.minWidthMm * 100) / 100), message: `Accept a smaller minimum width of ${fmt(Math.floor(after.minWidthMm * 100) / 100)} mm for this design.` });
     alternatives.push({ code: 'adjust-spacing', message: `Reduce the minimum gap (now ${fmt(o.minGapMm)} mm) or move the highlighted details apart in your drawing.` });
+    const thinArea = totalArea(after.thin);
+    alternatives.push({ code: 'remove-thin', message: `Leave out the ${after.thin.length} part${after.thin.length === 1 ? '' : 's'} that cannot be printed (about ${fmt(thinArea)} mm² of artwork, thinner than ${fmt(w)} mm); the rest stays exactly as it is.` });
   }
   return { regions: r, added, remainingThin: after.thin, analysis: after, addedAreaMm2: totalArea(added), iterations, issues, alternatives };
 }

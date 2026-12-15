@@ -8,7 +8,7 @@ import { SceneTree } from './ui/SceneTree';
 import { Inspector } from './ui/Inspector';
 import { Divider, Workspace } from './ui/Workspace';
 import { FlowBar } from './ui/FlowBar';
-import { openedPage } from './state/pages';
+import { usePage } from './state/pages';
 import { setPrefs, useWorkspace } from './state/workspace';
 import { useTheme } from './ui/theme';
 import { StatusBar } from './ui/StatusBar';
@@ -27,8 +27,9 @@ export function App() {
   useShortcuts();
   useTheme();
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
-  const page = useApp((s) => openedPage(s) !== null);
+  const page = usePage() !== null;
   const leftOpen = useWorkspace((s) => s.leftOpen);
+  const flowOpen = useWorkspace((s) => s.flowOpen);
   const rightOpen = useWorkspace((s) => s.rightOpen);
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
@@ -89,11 +90,11 @@ export function App() {
 
   return (
     <div
-      className={`app${leftOpen ? '' : ' left-closed'}${rightOpen ? '' : ' right-closed'}`}
+      className={`app${leftOpen ? '' : ' left-closed'}${rightOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px` } as React.CSSProperties}
     >
       <Toolbar />
-      <FlowBar />
+      {flowOpen && <FlowBar />}
       <div className="behind-page" inert={page}>
       <ToolRail />
       {leftOpen && (

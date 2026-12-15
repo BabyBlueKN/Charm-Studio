@@ -20,6 +20,8 @@ export interface WorkspacePrefs {
   rightWidth: number;
   /** Share of the split view's width given to the 2D side (0..1). */
   split: number;
+  /** The cookie-cutter flow bar under the top bar. */
+  flowOpen: boolean;
 }
 
 export interface WorkspaceState extends WorkspacePrefs {
@@ -40,7 +42,7 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 /** Read stored preferences; anything missing or invalid falls back to the default. */
 export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
   const d = workspaceDefaults;
-  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, split: d.split };
+  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, split: d.split, flowOpen: true };
   if (!raw) return base;
   try {
     const p = JSON.parse(raw) as Partial<WorkspacePrefs>;
@@ -53,6 +55,7 @@ export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
       leftWidth: num(p.leftWidth, d.panelWidthRangePx, base.leftWidth),
       rightWidth: num(p.rightWidth, d.panelWidthRangePx, base.rightWidth),
       split: num(p.split, d.splitRange, base.split),
+      flowOpen: p.flowOpen !== false,
     };
   } catch {
     return base;
@@ -77,9 +80,9 @@ export function setPrefs(patch: Partial<WorkspacePrefs>): void {
   if (next.rightWidth !== undefined) next.rightWidth = clamp(next.rightWidth, d.panelWidthRangePx);
   if (next.split !== undefined) next.split = clamp(next.split, d.splitRange);
   useWorkspace.setState(next);
-  const { view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split } = useWorkspace.getState();
+  const { view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen } = useWorkspace.getState();
   try {
-    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split }));
+    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen }));
   } catch {
     /* private mode: the layout just isn't remembered */
   }

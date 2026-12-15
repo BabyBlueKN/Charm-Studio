@@ -103,7 +103,7 @@ describe('intelligent thickening', () => {
     expect(r.regions).toHaveLength(2);
     expect(area(difference(a, r.regions))).toBeLessThan(1e-6);
     expect(r.issues.map((i) => i.code)).toContain('thicken-conflict');
-    expect(r.alternatives.map((x) => x.code)).toEqual(['enlarge', 'reduce-minimum', 'adjust-spacing']);
+    expect(r.alternatives.map((x) => x.code)).toEqual(['enlarge', 'reduce-minimum', 'adjust-spacing', 'remove-thin']);
     const enlarge = r.alternatives[0]!;
     expect(enlarge.longestMm!).toBeGreaterThan(65);
   });

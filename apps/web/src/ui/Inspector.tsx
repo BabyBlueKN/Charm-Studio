@@ -2,13 +2,13 @@ import { aabb, type Vec3 } from '@charm-studio/core';
 import { commands, isEffectivelyLocked, primitiveDefs, profileSize, PALETTE, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
-import { usePrinting } from '../printing/printing';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { PartTools } from './PartTools';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 import { Section } from './Section';
+import { openPage } from '../state/pages';
 import { ArtworkSelection } from './ArtworkSelection';
 
 const tryCommit = (fn: () => void): string | void => {
@@ -279,7 +279,7 @@ function FilamentRow({ ids, disabled }: { ids: NodeId[]; disabled?: boolean }) {
       {slots.length === 0 ? (
         <p className="hint">
           No filaments in this project yet.{' '}
-          <button type="button" className="link-btn" onClick={() => usePrinting.setState({ dialog: 'filaments' })}>Add filaments…</button>
+          <button type="button" className="link-btn" onClick={() => openPage('printing', 'filaments')}>Add filaments…</button>
         </p>
       ) : (
         <label className="field">

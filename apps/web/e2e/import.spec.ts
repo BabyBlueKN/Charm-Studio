@@ -250,3 +250,33 @@ test('replacing an in-flight PNG with SVG cancels the old load', async ({ page }
   expect(result.file).toBe('teddy-bear.svg');
   expect(result.bounds.max[2] - result.bounds.min[2]).toBeCloseTo(2.25, 6);
 });
+
+test('parts that cannot be printed can be left out, and the set still builds', async ({ page }) => {
+  test.setTimeout(5 * 60_000);
+  await open(page, 'jumpsuit.jpg');
+  const summary = page.getByTestId('import-summary');
+  await expect(page.getByTestId('import-issues')).toContainText('could not be thickened');
+  await expect(page.getByTestId('import-remove-thin')).not.toBeChecked();
+  await page.getByTestId('import-alt-remove-thin').click();
+  await expect(page.getByTestId('import-remove-thin')).toBeChecked();
+  await expect(summary).toContainText('updating');
+  await expect(summary).not.toContainText('updating', { timeout: 120_000 });
+  await expect(page.getByTestId('import-issues')).toContainText('Left out');
+  await expect(page.getByTestId('import-issues')).not.toContainText('could not be thickened');
+  await expect(summary).toContainText('Stamp footprint 65.00 mm');
+  // Unticking (under More options) brings them back.
+  await page.getByText('More options').click();
+  await page.getByTestId('import-remove-thin').uncheck();
+  await expect(summary).not.toContainText('updating', { timeout: 120_000 });
+  await expect(page.getByTestId('import-issues')).toContainText('could not be thickened');
+  await page.getByTestId('import-remove-thin').check();
+  await expect(summary).not.toContainText('updating', { timeout: 120_000 });
+  await page.getByTestId('import-add').click();
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await expect.poll(() => page.evaluate(() => {
+    const w = window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { kind: string }> } }; useApp: { getState: () => { results: Map<string, { error?: string }> } } } };
+    const p = w.__charmStudio.docStore.project;
+    const st = w.__charmStudio.useApp.getState();
+    return p.rootIds.map((id) => `${p.nodes[id]!.kind}:${st.results.has(id) ? (st.results.get(id)!.error ? 'error' : 'ok') : 'pending'}`).join(',');
+  }), { timeout: 120_000 }).toBe('stamp:ok,cutter:ok,handle:ok');
+});
