@@ -3,6 +3,7 @@
  * Coordinates are quantised to 1e-4 mm, far below every manufacturing tolerance.
  */
 import {
+  ClipperOffset,
   ClipType,
   EndType,
   FillRule,
@@ -91,8 +92,12 @@ export const intersection = (a: Region[], b: Region[]) => run(ClipType.Intersect
 export function offset(rs: Region[], delta: number, arcToleranceMm = 0.002): Region[] {
   if (rs.length === 0) return [];
   if (delta === 0) return normalize(rs);
-  const paths = inflatePaths(regionsToPaths(rs), delta * SCALE, JoinType.Round, EndType.Polygon, 2, Math.max(1, arcToleranceMm * SCALE));
-  return run(ClipType.Union, paths, null, FillRule.NonZero);
+  // ClipperOffset already unions the result. Request its hierarchy directly.
+  const engine = new ClipperOffset(2, Math.max(1, arcToleranceMm * SCALE));
+  engine.addPaths(regionsToPaths(rs), JoinType.Round, EndType.Polygon);
+  const tree = new PolyTree64();
+  engine.execute(delta * SCALE, tree);
+  return treeToRegions(tree);
 }
 
 /** Thicken open polylines into closed outlines (SVG strokes). */
@@ -154,6 +159,61 @@ export function regionBounds(g: Region): Bounds2 {
 }
 const overlaps = (a: Bounds2, b: Bounds2) => a.min[0] <= b.max[0] && b.min[0] <= a.max[0] && a.min[1] <= b.max[1] && b.min[1] <= a.max[1];
 
+// A box with no boundary nearby lies entirely inside or outside a region.
+// Return 0 for ambiguous cases and leave those to the full polygon boolean.
+function classifyBox(g: Region, x: number, y: number, right: number, top: number): number {
+  let winding = 0;
+  for (const ring of [g.outer, ...g.holes]) {
+    let a = ring[ring.length - 1]!;
+    let turns = 0;
+    for (const p of ring) {
+      if (!(a[1] < y && p[1] < y || a[1] > top && p[1] > top ||
+            a[0] < x && p[0] < x || a[0] > right && p[0] > right)) return 0;
+      if (a[0] > right && p[0] > right) turns += Number(p[1] > y) - Number(a[1] > y);
+      a = p;
+    }
+    winding += ring === g.outer ? Math.abs(turns) : -Math.abs(turns);
+  }
+  return winding === 0 ? -1 : 1;
+}
+
+// Only large outlines justify an extra edge scan before clipping.
+const SCAN_THRESHOLD = 80;
+
+export function mayIntersect(g: Region, b: Bounds2): boolean {
+  const pad = 2 / SCALE;
+  return g.outer.length < SCAN_THRESHOLD || classifyBox(g,
+    b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad) >= 0;
+}
+
+// Try to certify an overlap with a small interior square before intersecting
+// a thin fragment with a many-thousand-point parent. Leave room for rounding.
+export function overlapsArea(part: Region, mask: Region[], minArea: number): boolean {
+  const b = regionBounds(part);
+  if (minArea <= 0) return true;
+  const near = mask.filter(g => mayIntersect(g, b));
+  if (!near.length) return false;
+  if (near.length === 1 && near[0]!.outer.length >= SCAN_THRESHOLD) {
+    const r = Math.sqrt(minArea) + 2 / SCALE;
+    const y = (b.min[1] + b.max[1]) / 2;
+    const xs: number[] = [];
+    for (const ring of [part.outer, ...part.holes]) {
+      let a = ring[ring.length - 1]!;
+      for (const p of ring) {
+        if ((a[1] > y) !== (p[1] > y)) xs.push(a[0] + (y - a[1]) * (p[0] - a[0]) / (p[1] - a[1]));
+        a = p;
+      }
+    }
+    xs.sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i += 2) {
+      const x = (xs[i - 1]! + xs[i]!) / 2;
+      if (classifyBox(part, x - r, y - r, x + r, y + r) > 0 &&
+          classifyBox(near[0]!, x - r, y - r, x + r, y + r) > 0) return true;
+    }
+  }
+  return totalArea(intersection([part], near)) >= minArea;
+}
+
 /** Regions of `parts` that overlap `mask` with at least `minArea` of area. */
 export function touching(parts: Region[], mask: Region[], minArea = 1e-6): Region[] {
   if (mask.length === 0) return [];
@@ -161,7 +221,7 @@ export function touching(parts: Region[], mask: Region[], minArea = 1e-6): Regio
   return parts.filter((p) => {
     const pb = regionBounds(p);
     const near = mask.filter((_, i) => overlaps(pb, mb[i]!));
-    return near.length > 0 && totalArea(intersection([p], near)) >= minArea;
+    return near.length > 0 && overlapsArea(p, near, minArea);
   });
 }
 

@@ -63,36 +63,33 @@ export function edt(site: Uint8Array, nx: number, ny: number): { d2: Float64Arra
   const d2 = new Float64Array(n);
   const near = new Int32Array(n).fill(-1);
   // Pass 1, columns: distance to the nearest site in the same column, and its row.
-  const colRow = new Int32Array(n).fill(-1);
-  const colD = new Float64Array(n);
-  for (let i = 0; i < nx; i++) {
-    let last = -1;
-    for (let j = 0; j < ny; j++) {
-      if (site[j * nx + i]) last = j;
-      colRow[j * nx + i] = last;
-    }
-    let nextS = -1;
-    for (let j = ny - 1; j >= 0; j--) {
+  // Contiguous scans avoid strided writes. Preserve the earlier row on ties.
+  const colRow = new Int32Array(n);
+  for (let k = 0; k < n; k++)
+    colRow[k] = site[k] ? Math.floor(k / nx) : k < nx ? -1 : colRow[k - nx]!;
+  const below = new Int32Array(nx).fill(-1);
+  for (let j = ny - 1; j >= 0; j--) {
+    for (let i = 0; i < nx; i++) {
       const k = j * nx + i;
-      if (site[k]) nextS = j;
-      const up = colRow[k]!;
-      let best = -1, bd = INF;
-      if (up >= 0) { best = up; bd = (j - up) * (j - up); }
-      if (nextS >= 0 && (nextS - j) * (nextS - j) < bd) { best = nextS; bd = (nextS - j) * (nextS - j); }
-      colRow[k] = best;
-      colD[k] = bd;
+      if (site[k]) below[i] = j;
+      const up = colRow[k]!, down = below[i]!;
+      if (down >= 0 && (up < 0 || down - j < j - up)) colRow[k] = down;
     }
   }
-  // Pass 2, rows: lower envelope of parabolas f(q) + (x − q)².
   const v = new Int32Array(nx);
   const z = new Float64Array(nx + 1);
   const f = new Float64Array(nx);
   for (let j = 0; j < ny; j++) {
     const row = j * nx;
-    for (let i = 0; i < nx; i++) f[i] = colD[row + i]!;
+    for (let i = 0; i < nx; i++) {
+      const y = colRow[row + i]!;
+      f[i] = y < 0 ? INF : (j - y) * (j - y);
+    }
     let k = -1;
     for (let q = 0; q < nx; q++) {
-      if (f[q]! >= INF) continue;
+      // A site is its own nearest point. In a run of sites only the
+      // endpoints can win for any other pixel.
+      if (f[q]! >= INF || (f[q] === 0 && f[q - 1] === 0 && f[q + 1] === 0)) continue;
       if (k < 0) {
         k = 0;
         v[0] = q;
@@ -125,6 +122,10 @@ export function edt(site: Uint8Array, nx: number, ny: number): { d2: Float64Arra
     }
     let m = 0;
     for (let x = 0; x < nx; x++) {
+      if (f[x] === 0) {
+        near[row + x] = row + x;
+        continue;
+      }
       while (z[m + 1]! < x) m++;
       const p = v[m]!;
       d2[row + x] = (x - p) * (x - p) + f[p]!;
@@ -196,10 +197,32 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
   // Distance to the nearest medial pixel; the envelope is where it is under the radius. The centre
   // line is marked about two pixels wide (both pixels beside it), so the radius is measured from
   // half a pixel inside the marked band.
-  const e = edt(seed, nx, ny).d2;
+  // Only samples within one cell of a disk can participate in a crossing.
+  // For sparse seeds stamp exact squared distances in that neighbourhood.
+  const reach = Math.ceil(rPx + 1);
+  const e = seeds * (2 * reach + 1) ** 2 < 8 * n
+    ? diskDistances(seed, nx, ny, reach)
+    : edt(seed, nx, ny).d2;
   const field = new Float32Array(n);
   for (let k = 0; k < n; k++) field[k] = rPx - 0.5 - Math.sqrt(e[k]!);
   const rings = marchingSquares(field, nx, ny, 0);
   const mm: Ring[] = rings.map((r) => r.map(([x, y]) => [x0 + x * px, y0 + y * px] as [number, number]));
   return ringsToRegions(mm);
+}
+
+function diskDistances(seed: Uint8Array, nx: number, ny: number, reach: number): Float64Array {
+  const distances = new Float64Array(seed.length).fill(INF);
+  for (let k = 0; k < seed.length; k++) {
+    if (!seed[k]) continue;
+    const x = k % nx, y = Math.floor(k / nx);
+    const left = Math.max(-reach, -x), right = Math.min(reach, nx - 1 - x);
+    for (let dy = Math.max(-reach, -y); dy <= reach && y + dy < ny; dy++) {
+      const row = k + dy * nx;
+      for (let dx = left; dx <= right; dx++) {
+        const d = dy * dy + dx * dx;
+        if (d < distances[row + dx]!) distances[row + dx] = d;
+      }
+    }
+  }
+  return distances;
 }
