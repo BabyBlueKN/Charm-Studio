@@ -24,7 +24,6 @@ import {
   Printer,
   PenTool,
   Ruler,
-  Wrench,
   Sun,
   AlignCenter,
   SlidersHorizontal,
@@ -297,12 +296,22 @@ export function ToolRail() {
         <Scaling size={18} />
       </Btn>
       <span className="rail-sep" />
-      <Btn title="Group (Ctrl+G) — holes are subtracted" onClick={() => void A.groupSelection()} disabled={editable < 2} testId="group"><Group size={18} /></Btn>
-      <Btn title="Ungroup (Ctrl+Shift+G)" onClick={A.ungroupSelection} disabled={!canEdit}><Ungroup size={18} /></Btn>
-      <Btn title="Make solid (S)" onClick={() => A.setRole('solid')} disabled={!canEdit} testId="solid"><span className="swatch swatch-solid" /></Btn>
-      <Btn title="Make hole (H)" onClick={() => A.setRole('hole')} disabled={!canEdit} testId="hole"><span className="swatch swatch-hole" /></Btn>
+      <Btn title="Duplicate (Ctrl+D)" onClick={A.duplicateSelection} disabled={!canEdit}><Copy size={18} /></Btn>
+      <Btn title="Delete (Del)" onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash size={18} /></Btn>
       <span className="rail-sep" />
-      <Menu title="Align and mirror" side="right" label={<AlignCenter size={18} />} testId="align-menu">
+      <Menu title="Combine: group, ungroup, solid or hole" side="right" className="tb-btn has-flyout" label={<Group size={18} />} testId="combine-menu">
+        {(close) => (
+          <div className="rail-flyout">
+            <div className="menu-head">Combine</div>
+            <button type="button" className="menu-btn menu-row" disabled={editable < 2} data-testid="group" onClick={() => { void A.groupSelection(); close(); }}><Group size={15} /> Group <small>holes are subtracted</small><kbd>Ctrl+G</kbd></button>
+            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="ungroup" onClick={() => { A.ungroupSelection(); close(); }}><Ungroup size={15} /> Ungroup <kbd>Ctrl+Shift+G</kbd></button>
+            <div className="menu-sep" />
+            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="solid" onClick={() => { A.setRole('solid'); close(); }}><span className="swatch swatch-solid" /> Make solid <kbd>S</kbd></button>
+            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="hole" onClick={() => { A.setRole('hole'); close(); }}><span className="swatch swatch-hole" /> Make hole <kbd>H</kbd></button>
+          </div>
+        )}
+      </Menu>
+      <Menu title="Arrange: align, distribute, mirror, drop to plate" side="right" className="tb-btn has-flyout" label={<AlignCenter size={18} />} testId="align-menu">
         {(close) => (
           <div className="align-grid">
             {AXES.map((ax) => (
@@ -337,33 +346,29 @@ export function ToolRail() {
                 </button>
               ))}
             </div>
+            <div className="menu-sep" />
+            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="drop" onClick={() => { void A.dropSelection(); close(); }}><ArrowDownToLine size={15} /> Drop to build plate <kbd>D</kbd></button>
           </div>
         )}
       </Menu>
-      <Btn title="Drop to build plate (D)" onClick={() => void A.dropSelection()} disabled={!canEdit} testId="drop"><ArrowDownToLine size={18} /></Btn>
-      <Btn title="Duplicate (Ctrl+D)" onClick={A.duplicateSelection} disabled={!canEdit}><Copy size={18} /></Btn>
-      <Btn title="Delete (Del)" onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash size={18} /></Btn>
-      <span className="rail-sep" />
-      <Menu title="Sketch, loft and sweep" side="right" label={<PenTool size={18} />} testId="sketch-menu">
+      <Menu title="Build: sketch, loft, sweep, fillet, chamfer, shell, patterns" side="right" className="tb-btn has-flyout" label={<PenTool size={18} />} testId="build-menu">
         {(close) => (
-          <>
-            <button type="button" className="menu-btn" data-testid="new-sketch" onClick={() => { openSketchDialog('sketch'); close(); }}>New sketch (extrude or revolve)…</button>
-            <button type="button" className="menu-btn" data-testid="new-loft" onClick={() => { openSketchDialog('loft'); close(); }}>Loft through sections…</button>
-            <button type="button" className="menu-btn" data-testid="new-sweep" onClick={() => { openSketchDialog('sweep'); close(); }}>Sweep along a path…</button>
+          <div className="rail-flyout">
+            <div className="menu-head">Sketch</div>
+            <button type="button" className="menu-btn menu-row" data-testid="new-sketch" onClick={() => { openSketchDialog('sketch'); close(); }}>New sketch (extrude or revolve)…</button>
+            <button type="button" className="menu-btn menu-row" data-testid="new-loft" onClick={() => { openSketchDialog('loft'); close(); }}>Loft through sections…</button>
+            <button type="button" className="menu-btn menu-row" data-testid="new-sweep" onClick={() => { openSketchDialog('sweep'); close(); }}>Sweep along a path…</button>
             <div className="menu-note">Sketches sit on the current workplane.</div>
-          </>
-        )}
-      </Menu>
-      <Menu title="Modify the selected object" side="right" label={<Wrench size={18} />} testId="modify-menu">
-        {(close) => (
-          <>
+            <div className="menu-sep" />
+            <div className="menu-head">Modify the selected object</div>
             {(['fillet', 'chamfer', 'shell', 'linearPattern', 'circularPattern'] as FeatureKind[]).map((k) => (
-              <button key={k} type="button" className="menu-btn" disabled={!featureTarget} data-testid={`add-${k}`} onClick={() => { A.addFeature(k); close(); }}>{FEATURE_LABELS[k]}</button>
+              <button key={k} type="button" className="menu-btn menu-row" disabled={!featureTarget} data-testid={`add-${k}`} onClick={() => { A.addFeature(k); close(); }}>{FEATURE_LABELS[k]}</button>
             ))}
             <div className="menu-note">{featureTarget ? 'Adds a step to the object’s feature history; edit it in the properties panel.' : 'Select one unlocked object first.'}</div>
-          </>
+          </div>
         )}
       </Menu>
+      <span className="rail-sep" />
       <Btn title="Measure — click two faces for the exact distance and angle" onClick={() => { A.setTool(tool === 'measure' ? 'select' : 'measure'); useApp.setState({ measure: { a: null, b: null } }); }} active={tool === 'measure'} testId="measure-tool"><Ruler size={18} /></Btn>
       <Btn title="Workplane (W) — click a face to model on it" onClick={() => A.setTool(tool === 'workplane' ? 'select' : 'workplane')} active={tool === 'workplane'}><Crosshair size={18} /></Btn>
       <Btn title="Place on face — move the selected object onto a face" onClick={() => A.setTool(tool === 'placeOnFace' ? 'select' : 'placeOnFace')} active={tool === 'placeOnFace'} disabled={!canEdit}><Focus size={18} /></Btn>

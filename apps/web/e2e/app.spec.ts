@@ -168,8 +168,10 @@ test('a hole in a group is subtracted and the STL volume matches the analytic va
   await setField(page, 'param-height', '30');
   await setField(page, 'pos-x', '0');
   await setField(page, 'pos-y', '0');
+  await page.getByTestId('combine-menu').click();
   await page.getByTestId('hole').click();
   await page.keyboard.press('Control+a');
+  await page.getByTestId('combine-menu').click();
   await page.getByTestId('group').click();
   await expect.poll(() => rootCount(page)).toBe(1);
   await idle(page);
