@@ -231,17 +231,29 @@ export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
     }
     groups.push(start, idx.length - start, faceId);
   });
-  // Feature edges: each undirected edge with the faces on both sides.
-  const key = (p: P3) => `${p[0]},${p[1]},${p[2]}`;
-  const seen = new Map<string, { a: P3; b: P3; f: number }>();
+  // Feature edges: each undirected edge with the faces on both sides. Points are matched exactly
+  // (as the old string keys did) through numeric ids, so an edge key is one number.
+  const ids = new Map<number, { x: number; y: number; z: number; id: number }[]>();
+  let nextId = 0;
+  const idOf = (p: P3): number => {
+    // Hash of the exact coordinates (−0 and 0 are one point, as in the string keys).
+    const h = Math.imul((p[0] * 1e6) | 0, 73856093) ^ Math.imul((p[1] * 1e6) | 0, 19349663) ^ Math.imul((p[2] * 1e6) | 0, 83492791);
+    let bucket = ids.get(h);
+    if (!bucket) ids.set(h, (bucket = []));
+    for (const e of bucket) if (e.x === p[0] && e.y === p[1] && e.z === p[2]) return e.id;
+    bucket.push({ x: p[0], y: p[1], z: p[2], id: nextId });
+    return nextId++;
+  };
+  const seen = new Map<number, { a: P3; b: P3; f: number }>();
   const lines: number[] = [];
   const cosSharp = Math.cos((sharpDeg * Math.PI) / 180);
   faces.forEach((f, fi) => {
-    for (const r of [f.outer, ...f.holes])
+    for (const r of [f.outer, ...f.holes]) {
+      const rid = r.map(idOf);
       for (let i = 0; i < r.length; i++) {
         const a = r[i]!, b = r[(i + 1) % r.length]!;
-        const ka = key(a), kb = key(b);
-        const k = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+        const ia = rid[i]!, ib = rid[(i + 1) % r.length]!;
+        const k = ia < ib ? ia * 4294967296 + ib : ib * 4294967296 + ia;
         const other = seen.get(k);
         if (!other) {
           seen.set(k, { a, b, f: fi });
@@ -251,6 +263,7 @@ export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
         const n1 = unitNormals[other.f]!, n2 = unitNormals[fi]!;
         if (n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] < cosSharp) lines.push(a[0], a[1], a[2], b[0], b[1], b[2]);
       }
+    }
   });
   for (const { a, b } of seen.values()) lines.push(a[0], a[1], a[2], b[0], b[1], b[2]); // open edges (none in a closed solid)
   return {

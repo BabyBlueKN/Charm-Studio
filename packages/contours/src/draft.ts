@@ -176,6 +176,50 @@ class SegmentGrid {
     return best;
   }
   /** Distance from q to the nearest segment not owned by `self`, searched up to maxR. */
+  /** Segments of other details in the cells meeting the box (a superset of those within it). */
+  othersIn(x0: number, y0: number, x1: number, y1: number, self: number): number[] {
+    const out: number[] = [];
+    this.around(x0, y0, x1, y1, (i) => {
+      if (this.owner[i] !== self) out.push(i);
+    });
+    return out;
+  }
+  /**
+   * nearestOther over a candidate list that holds every other segment within maxR of q (from
+   * othersIn): the same distances, so exactly the same answer.
+   */
+  nearestAmong(q: Vec2, cands: number[], maxR: number): number {
+    // The same operations as nearestOther, without allocating; Math.hypot (slow) only for the
+    // candidates whose squared distance ties the smallest, so the minimum is bit-identical.
+    const qx = q[0], qy = q[1];
+    let min2 = Infinity;
+    const d2s = this.scratch.length >= cands.length ? this.scratch : (this.scratch = new Float64Array(cands.length * 2));
+    const dxs = this.scratchX.length >= cands.length ? this.scratchX : (this.scratchX = new Float64Array(cands.length * 2));
+    const dys = this.scratchY.length >= cands.length ? this.scratchY : (this.scratchY = new Float64Array(cands.length * 2));
+    for (let k = 0; k < cands.length; k++) {
+      const [p, r] = this.segs[cands[k]!]!;
+      const ddx = r[0] - p[0], ddy = r[1] - p[1];
+      const l2 = ddx * ddx + ddy * ddy;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((qx - p[0]) * ddx + (qy - p[1]) * ddy) / l2)) : 0;
+      const dx = qx - (p[0] + ddx * t), dy = qy - (p[1] + ddy * t);
+      const d2 = dx * dx + dy * dy;
+      d2s[k] = d2;
+      dxs[k] = dx;
+      dys[k] = dy;
+      if (d2 < min2) min2 = d2;
+    }
+    let best = maxR;
+    const near = min2 * (1 + 1e-9) + 1e-300;
+    for (let k = 0; k < cands.length; k++) {
+      if (d2s[k]! > near) continue;
+      const dist = Math.hypot(dxs[k]!, dys[k]!);
+      if (dist < best) best = dist;
+    }
+    return best;
+  }
+  private scratch = new Float64Array(0);
+  private scratchX = new Float64Array(0);
+  private scratchY = new Float64Array(0);
   nearestOther(q: Vec2, self: number, maxR: number): number {
     let best = maxR;
     this.around(q[0] - maxR, q[1] - maxR, q[0] + maxR, q[1] + maxR, (i) => {
@@ -363,16 +407,7 @@ function markCrossings(f: FlatRings, flags: Uint8Array): void {
           // Neighbouring segments of one ring share a point: not a crossing.
           if (next(a) === b || next(b) === a) continue;
         }
-        const d1x = qx[a]! - px[a]!, d1y = qy[a]! - py[a]!, d2x = qx[b]! - px[b]!, d2y = qy[b]! - py[b]!;
-        const den = d1x * d2y - d1y * d2x;
-        const wx = px[b]! - px[a]!, wy = py[b]! - py[a]!;
-        let hit = false;
-        if (Math.abs(den) > 1e-18) {
-          const t = (wx * d2y - wy * d2x) / den, u = (wx * d1y - wy * d1x) / den;
-          hit = t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9;
-        } else if (Math.abs(wx * d1y - wy * d1x) < 1e-12) {
-          hit = true; // collinear overlap or touch: treat as a crossing
-        }
+        const hit = crossesAt(px[a]!, py[a]!, qx[a]!, qy[a]!, px[b]!, py[b]!, qx[b]!, qy[b]!);
         if (hit) {
           mark(a);
           mark(b);
@@ -381,6 +416,88 @@ function markCrossings(f: FlatRings, flags: Uint8Array): void {
     }
     start = end;
   }
+}
+
+/** The crossing test of markCrossings for segments a→a2 and b→b2 (box test included). */
+function segmentsCross(xs: Float64Array, ys: Float64Array, a: number, a2: number, b: number, b2: number): boolean {
+  const pax = xs[a]!, pay = ys[a]!, qax = xs[a2]!, qay = ys[a2]!, pbx = xs[b]!, pby = ys[b]!, qbx = xs[b2]!, qby = ys[b2]!;
+  if (Math.min(pax, qax) > Math.max(pbx, qbx) + 1e-12 || Math.min(pbx, qbx) > Math.max(pax, qax) + 1e-12) return false;
+  if (Math.min(pay, qay) > Math.max(pby, qby) + 1e-12 || Math.min(pby, qby) > Math.max(pay, qay) + 1e-12) return false;
+  return crossesAt(pax, pay, qax, qay, pbx, pby, qbx, qby);
+}
+
+function crossesAt(pax: number, pay: number, qax: number, qay: number, pbx: number, pby: number, qbx: number, qby: number): boolean {
+  const d1x = qax - pax, d1y = qay - pay, d2x = qbx - pbx, d2y = qby - pby;
+  const den = d1x * d2y - d1y * d2x;
+  const wx = pbx - pax, wy = pby - pay;
+  if (Math.abs(den) > 1e-18) {
+    const t = (wx * d2y - wy * d2x) / den, u = (wx * d1y - wy * d1x) / den;
+    return t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9;
+  }
+  return Math.abs(wx * d1y - wy * d1x) < 1e-12; // collinear overlap or touch: treat as a crossing
+}
+
+/**
+ * Every pair (a, b), a < b, of boxes that meet (within 1e-12), except those `skip` excludes, as
+ * a flat [a, b, a, b, ...] list. Uniform grid over the boxes, each pair reported once.
+ */
+function boxPairs(x0: Float64Array, y0: Float64Array, x1: Float64Array, y1: Float64Array, skip: (a: number, b: number) => boolean): Int32Array {
+  const n = x0.length;
+  if (n < 2) return new Int32Array(0);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, sum = 0;
+  for (let k = 0; k < n; k++) {
+    minX = Math.min(minX, x0[k]!);
+    minY = Math.min(minY, y0[k]!);
+    maxX = Math.max(maxX, x1[k]!);
+    maxY = Math.max(maxY, y1[k]!);
+    sum += x1[k]! - x0[k]! + y1[k]! - y0[k]!;
+  }
+  const extent = Math.max(maxX - minX, maxY - minY, 1e-9);
+  const cell = Math.max(sum / n, extent / 4096, 1e-9);
+  const cols = Math.floor((maxX - minX) / cell) + 1;
+  const cx = (x: number) => Math.floor((x - minX) / cell), cy = (y: number) => Math.floor((y - minY) / cell);
+  let entries = 0;
+  for (let k = 0; k < n; k++) entries += (cx(x1[k]!) - cx(x0[k]!) + 1) * (cy(y1[k]!) - cy(y0[k]!) + 1);
+  const cellSeg = new Float64Array(entries);
+  let e = 0;
+  for (let k = 0; k < n; k++)
+    for (let x = cx(x0[k]!); x <= cx(x1[k]!); x++) for (let y = cy(y0[k]!); y <= cy(y1[k]!); y++) cellSeg[e++] = (y * cols + x) * n + k;
+  cellSeg.sort();
+  const out: number[] = [];
+  for (let start = 0; start < entries; ) {
+    const key = Math.floor(cellSeg[start]! / n);
+    let end = start + 1;
+    while (end < entries && Math.floor(cellSeg[end]! / n) === key) end++;
+    const kx = key % cols, ky = (key - kx) / cols;
+    for (let i = start; i < end; i++) {
+      const a = cellSeg[i]! - key * n;
+      for (let j = i + 1; j < end; j++) {
+        const b = cellSeg[j]! - key * n;
+        if (x0[a]! > x1[b]! + 1e-12 || x0[b]! > x1[a]! + 1e-12 || y0[a]! > y1[b]! + 1e-12 || y0[b]! > y1[a]! + 1e-12) continue;
+        // Report the pair only in the cell holding the lower-left corner of the boxes' overlap.
+        if (cx(Math.max(x0[a]!, x0[b]!)) !== kx || cy(Math.max(y0[a]!, y0[b]!)) !== ky) continue;
+        if (skip(a, b)) continue;
+        out.push(a, b);
+      }
+    }
+    start = end;
+  }
+  return Int32Array.from(out);
+}
+
+/**
+ * How far from its own outline `draftRegion` can look for other details: a flare point lies at
+ * most `reach` from its vertex, and its clamp queries other boundaries within `reach + margin` of
+ * that point. Anything farther away cannot change the result (used to key the draft cache).
+ */
+export function draftInfluenceMm(region: Region, levels: DraftLevel[], fanTolMm: number, gapMarginMm: number): number {
+  if (!Number.isFinite(gapMarginMm)) return 0;
+  const sMax = levels[levels.length - 1]!.s;
+  if (!(sMax > 0)) return 0;
+  let reach = 0;
+  for (const loop of [region.outer, ...region.holes])
+    for (const p of loopPoints(loop, sMax, fanTolMm).pts) reach = Math.max(reach, p.sMax * len(p.w));
+  return 2 * reach + gapMarginMm + 1e-5;
 }
 
 /**
@@ -416,7 +533,16 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
         const m = opts.gapMarginMm;
         const hit = ctx.grid.castOwn(p.o, d, 2 * reach + 2 * m + 1e-6, ctx.index);
         let allowed = Math.max(0, Math.min(reach, hit / 2 - m));
-        const ok = (t: number) => ctx.grid.nearestOther(add(p.o, mul(d, t)), ctx.index, t + m + 1e-6) >= t + m;
+        // Every query below is at a point o + d·t with t <= allowed, within radius t + m + 1e-6:
+        // gather the other details' segments in that reach once.
+        let cands: number[] | null = null;
+        const ok = (t: number) => {
+          if (!cands) {
+            const e = add(p.o, mul(d, allowed)), R = allowed + m + 1e-6;
+            cands = ctx.grid.othersIn(Math.min(p.o[0], e[0]) - R, Math.min(p.o[1], e[1]) - R, Math.max(p.o[0], e[0]) + R, Math.max(p.o[1], e[1]) + R, ctx.index);
+          }
+          return ctx.grid.nearestAmong(add(p.o, mul(d, t)), cands, t + m + 1e-6) >= t + m;
+        };
         if (allowed > 0 && !ok(allowed)) {
           let lo = 0, hi = allowed;
           for (let it = 0; it < 24; it++) {
@@ -447,18 +573,54 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
   const all = built.flatMap(({ pts }) => pts);
   const flat = flatRings(built.map(({ pts }) => pts.length));
   const bad = new Uint8Array(all.length);
+  // Repair only ever lowers flare, so every ring point at level s moves only along the line from
+  // its artwork vertex to where it starts: each segment stays inside a box fixed now. Pairs whose
+  // boxes never meet cannot cross in any round, and a pair whose segments did not move keeps last
+  // round's answer. The flags are exactly those of testing every pair each round (markCrossings).
+  const n = all.length;
+  const nextPt = new Int32Array(n);
+  for (let k = 0; k < n; k++) nextPt[k] = k + 1 < flat.ringStart[flat.ringOf[k]! + 1]! ? k + 1 : flat.ringStart[flat.ringOf[k]!]!;
+  const perLevel = levels.slice(1).map(({ s }) => {
+    const x0 = new Float64Array(n), y0 = new Float64Array(n), x1 = new Float64Array(n), y1 = new Float64Array(n);
+    const px = new Float64Array(n), py = new Float64Array(n);
+    for (let k = 0; k < n; k++) {
+      const p = all[k]!, m = Math.min(s, p.sMax);
+      px[k] = p.o[0] + p.w[0] * m;
+      py[k] = p.o[1] + p.w[1] * m;
+    }
+    for (let k = 0; k < n; k++) {
+      const j = nextPt[k]!, a = all[k]!, b = all[j]!;
+      x0[k] = Math.min(a.o[0], px[k]!, b.o[0], px[j]!);
+      x1[k] = Math.max(a.o[0], px[k]!, b.o[0], px[j]!);
+      y0[k] = Math.min(a.o[1], py[k]!, b.o[1], py[j]!);
+      y1[k] = Math.max(a.o[1], py[k]!, b.o[1], py[j]!);
+    }
+    const pairs = boxPairs(x0, y0, x1, y1, (a, b) => flat.ringOf[a] === flat.ringOf[b] && (nextPt[a] === b || nextPt[b] === a));
+    return { s, xs: new Float64Array(n), ys: new Float64Array(n), moved: new Uint8Array(n), pairs, hit: new Uint8Array(pairs.length / 2) };
+  });
   for (let round = 0; round < 40; round++) {
     repairRounds = round + 1;
     bad.fill(0);
-    for (let li = 1; li < levels.length; li++) {
-      const s = levels[li]!.s;
-      for (let k = 0; k < all.length; k++) {
-        const p = all[k]!, m = Math.min(s, p.sMax);
+    for (const L of perLevel) {
+      for (let k = 0; k < n; k++) {
+        const p = all[k]!, m = Math.min(L.s, p.sMax);
         // The same arithmetic as pos(p, s).
-        flat.xs[k] = p.o[0] + p.w[0] * m;
-        flat.ys[k] = p.o[1] + p.w[1] * m;
+        const x = p.o[0] + p.w[0] * m, y = p.o[1] + p.w[1] * m;
+        L.moved[k] = round === 0 || x !== L.xs[k] || y !== L.ys[k] ? 1 : 0;
+        L.xs[k] = x;
+        L.ys[k] = y;
       }
-      markCrossings(flat, bad);
+      const { xs, ys, moved, pairs, hit } = L;
+      for (let i = 0; i < hit.length; i++) {
+        const a = pairs[2 * i]!, b = pairs[2 * i + 1]!;
+        if (moved[a] || moved[nextPt[a]!] || moved[b] || moved[nextPt[b]!]) hit[i] = segmentsCross(xs, ys, a, nextPt[a]!, b, nextPt[b]!) ? 1 : 0;
+        if (hit[i]) {
+          bad[a] = 1;
+          bad[nextPt[a]!] = 1;
+          bad[b] = 1;
+          bad[nextPt[b]!] = 1;
+        }
+      }
     }
     let changed = false;
     for (let k = 0; k < all.length; k++) {

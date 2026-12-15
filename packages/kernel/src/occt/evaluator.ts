@@ -1,7 +1,7 @@
 import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Shape3D } from 'replicad';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { modelingDefaults } from '@charm-studio/defaults';
-import { transformToMatrix, type NodeId, type ProfileRegion, type SceneNode, type Transform } from '@charm-studio/document';
+import { transformToMatrix, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import {
   CancelledError,
@@ -18,7 +18,7 @@ import {
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
 import { type NodeBuild, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
-import { backingInputs, type Issue, type PolyFace } from '@charm-studio/contours';
+import { backingInputs, stampBacking, type Issue, type PolyFace } from '@charm-studio/contours';
 import { polyMesh, polyVolume } from './meshFaces';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';
@@ -299,6 +299,23 @@ export class Evaluator {
   private latestGeneration = -1;
 
   /** Geometry key: depends only on geometry-defining content, never on the node's own transform. */
+  /** Stamp artwork + backing inputs → hash of the backing outline the cutter follows (recent ones kept). */
+  private backingKeys = new Map<string, string>();
+  private backingKey(st: StampNode): string {
+    const params = stampParams(st.settings, st.artwork);
+    const input = regionsHash(st.artwork.detail) + regionsHash(st.artwork.silhouette) + hashString(stableStringify(backingInputs(params)));
+    let k = this.backingKeys.get(input);
+    if (k === undefined) {
+      try {
+        k = 'b' + regionsHash(stampBacking(st.artwork.detail, st.artwork.silhouette, params));
+      } catch {
+        k = 'i' + input; // the build reports the error; keep the old, input-based key
+      }
+      if (this.backingKeys.size >= 64) this.backingKeys.delete(this.backingKeys.keys().next().value!);
+      this.backingKeys.set(input, k);
+    }
+    return k;
+  }
   private geomKey(nodes: Record<NodeId, SceneNode>, id: NodeId, memo: Map<NodeId, string | null>): string | null {
     if (memo.has(id)) return memo.get(id)!;
     const n = nodes[id];
@@ -315,7 +332,9 @@ export class Evaluator {
         const st = n.stampId ? nodes[n.stampId] : undefined;
         // Only the stamp settings its backing reads (review 2026-12-11): a check-only or recess-wall edit
         // of the stamp leaves the cutter cached.
-        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? regionsHash(st.artwork.detail) + regionsHash(st.artwork.silhouette) + hashString(stableStringify(backingInputs(stampParams(st.settings, st.artwork)))) : ':none');
+        // The cutter reads only the stamp's backing outline: key on that outline, so an artwork edit
+        // that leaves the outline unchanged (a piece's height, a detail inside it) keeps the cutter.
+        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? this.backingKey(st) : ':none');
       } else if (n.kind === 'handle') {
         key = 'h' + hashString(stableStringify(n.settings));
       } else if (n.kind === 'text') {

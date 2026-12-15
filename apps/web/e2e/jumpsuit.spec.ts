@@ -3,10 +3,6 @@ import fs from 'node:fs';
  * Owner's acceptance scenario (cookie directive §5): the jumpsuit picture becomes a cookie set and
  * is edited without leaving the editor. Each step is checked on the document and the exact solids,
  * pieces the step does not touch must stay unchanged, and every step is timed.
- *
- * Not yet covered: steps 11–12 (delete only the stretch of the pouch line between two picked
- * points) need traced lines as editable strokes (CX-09, in review). They are listed in the
- * test output, not silently skipped.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
