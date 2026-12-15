@@ -3,7 +3,8 @@ import { evaluateExpression, fmt } from './expr';
 
 interface Props {
   label: string;
-  value: number;
+  value: number | null;
+  decimals?: number;
   unit?: string;
   min?: number;
   max?: number;
@@ -20,29 +21,30 @@ interface Props {
  * ArrowUp/Down step (Shift ×10). Invalid input is shown inline and never committed.
  */
 /** Round-trip exact text for editing: what is stored is what is shown while focused. */
-const exactText = (v: number) => String(v);
+const exactText = (v: number | null) => v === null ? '' : String(v);
 /** Remove binary float noise from arithmetic (0.1 + 0.2) without touching meaningful digits. */
 const denoise = (v: number) => Number(v.toPrecision(15));
 
-export function NumberField({ label, value, unit = 'mm', min, max, step = 1, integer, disabled, onCommit, testId }: Props) {
-  const [text, setText] = useState(fmt(value));
+export function NumberField({ label, value, decimals, unit = 'mm', min, max, step = 1, integer, disabled, onCommit, testId }: Props) {
+  const display = value === null ? '' : decimals === undefined ? fmt(value) : value.toFixed(decimals);
+  const [text, setText] = useState(display);
   const [error, setError] = useState<string | null>(null);
   const focused = useRef(false);
   /** True only while the user has typed something not yet committed. */
   const draftDirty = useRef(false);
 
   useEffect(() => {
-    if (!focused.current) setText(fmt(value));
-  }, [value]);
+    if (!focused.current) setText(display);
+  }, [value, display]);
 
   const commitValue = (v: number): boolean => {
     if (integer && !Number.isInteger(v)) return setError('Enter a whole number'), false;
     if (min !== undefined && v < min) return setError(`Minimum is ${min}`), false;
     if (max !== undefined && v > max) return setError(`Maximum is ${max}`), false;
     draftDirty.current = false;
-    if (Math.abs(v - value) < 1e-12) {
+    if (value !== null && Math.abs(v - value) < 1e-12) {
       setError(null);
-      setText(focused.current ? exactText(value) : fmt(value));
+      setText(focused.current ? exactText(value) : display);
       return true;
     }
     const err = onCommit(v);
@@ -81,7 +83,7 @@ export function NumberField({ label, value, unit = 'mm', min, max, step = 1, int
             commit(text);
             focused.current = false;
             draftDirty.current = false;
-            setText(fmt(value));
+            setText(display);
           }}
           onChange={(e) => {
             draftDirty.current = true;
@@ -101,7 +103,7 @@ export function NumberField({ label, value, unit = 'mm', min, max, step = 1, int
               (e.target as HTMLInputElement).blur();
             } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
               e.preventDefault();
-              const base = evaluateExpression(text) ?? value;
+              const base = evaluateExpression(text) ?? value ?? 0;
               const d = (e.key === 'ArrowUp' ? 1 : -1) * step * (e.shiftKey ? 10 : 1);
               commitValue(denoise(base + d));
             }

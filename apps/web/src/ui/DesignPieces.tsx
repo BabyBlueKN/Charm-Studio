@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookmarkPlus, CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Scissors, Spline, Trash2 } from 'lucide-react';
-import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
+import { COOKIE_SHAPES, cookieShape, cookieShapeBox, pathLength, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
 import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
 import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, commitDesign, lineSpan, makePiecesEditable, piecesRegions, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
@@ -37,9 +37,10 @@ const ADD_SHAPES = COOKIE_SHAPES.filter((s) => ['heart', 'circle', 'star', 'squa
 
 type XY = [number, number];
 /** Cutting part of a line: the line, the points picked on it so far, and which part of a closed line goes. */
-interface Cut { id: string; pts: XY[]; side: ClosedSide }
+interface Cut { id: string; pts: Partial<XY>[]; side: ClosedSide }
+const complete = (q?: Partial<XY>): q is XY => q?.[0] !== undefined && q[1] !== undefined;
 
-function DesignMap({ d, picked, onPick, cut, onPoint }: { d: CookieDesign; picked: string[]; onPick: (id: string | null, add: boolean) => void; cut?: Cut | null; onPoint?: (at: XY) => void }) {
+function DesignMap({ d, picked, onPick, cut, onPoint }: { d: CookieDesign; picked: string[]; onPick: (id: string | null, add: boolean) => void; cut?: (Cut & { span: XY[] | null }) | null; onPoint?: (at: XY) => void }) {
   // Large pieces first, so smaller pieces inside them stay clickable on top.
   const order = useMemo(() => d.entities.map((e, i) => ({ e, i, b: piecesBounds(d, [e.id]) })).sort((x, y) => {
     const area = (q: typeof x) => (q.b ? (q.b.max[0] - q.b.min[0]) * (q.b.max[1] - q.b.min[1]) : 0);
@@ -73,10 +74,10 @@ function DesignMap({ d, picked, onPick, cut, onPoint }: { d: CookieDesign; picke
             <title>{e.name ?? `Piece ${i + 1}`}</title>
           </path>
         ))}
-        {cut && cut.pts.length === 2 && (
-          <polyline data-testid="design-cut-preview" className="design-map-cut" points={lineSpan(d, cut.id, cut.pts[0]!, cut.pts[1]!, cut.side).map((q) => `${q[0]},${q[1]}`).join(' ')} />
+        {cut?.span && (
+          <polyline data-testid="design-cut-preview" className="design-map-cut" points={cut.span.map((q) => `${q[0]},${q[1]}`).join(' ')} />
         )}
-        {cut?.pts.map((q, k) => <circle key={k} data-testid={`design-cut-point-${k}`} className="design-map-cut-point" cx={q[0]} cy={q[1]} r={0.5} />)}
+        {cut?.pts.map((q, k) => complete(q) && <circle key={k} data-testid={`design-cut-point-${k}`} className="design-map-cut-point" cx={q[0]} cy={q[1]} r={0.5} />)}
       </g>
     </svg>
   );
@@ -170,34 +171,64 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   const oneLine = live.length === 1 ? d.entities.find((e) => e.id === live[0] && e.kind === 'stroke') : undefined;
   // Cutting ends when its line is deleted or is no longer selected (the selection is shared with the 2D view).
   const cutLive = cut && live.includes(cut.id) ? cut : null;
-  const cutClosed = cutLive ? (() => { const e = d.entities.find((x) => x.id === cutLive.id)!; return e.kind === 'stroke' && e.path.closed; })() : false;
-  /** A click on the map while cutting: snap it onto the line (any point along it, not only its nodes). */
-  const cutPoint = (at: XY) => {
+  const line = cutLive && d.entities.find((e) => e.id === cutLive.id);
+  const path = line?.kind === 'stroke' ? line.path : null;
+  const [from, to] = cutLive?.pts ?? [];
+  const span = cutLive && complete(from) && complete(to) ? lineSpan(d, cutLive.id, from, to, cutLive.side) : null;
+  const removed = span && pathLength({ points: span, closed: false });
+  const total = span && path && pathLength({ points: path.points.map((q) => q.at), closed: path.closed });
+
+  // A lone coordinate stays a draft until the other axis is entered.
+  const cutPoint = (at: Partial<XY>, row?: number) => {
     if (!cutLive) return;
-    const near = nearestLine(d, at, [cutLive.id]);
-    if (!near) return;
-    setCut({ ...cutLive, pts: cutLive.pts.length >= 2 ? [near.point] : [...cutLive.pts, near.point] });
+    const pts = row === undefined && span ? [] : [...cutLive.pts];
+    const index = row ?? (complete(pts[0]) ? 1 : 0);
+    if (complete(at)) {
+      const near = nearestLine(d, at, [cutLive.id]);
+      if (!near) return;
+      pts[index] = near.point;
+    } else {
+      pts[index] = at;
+    }
+    setCut({ ...cutLive, pts });
   };
   return (
     <Section title={`Artwork pieces (${d.entities.length})`}>
       {/* In the 2D and split views the artwork view is the map and "Selected artwork" has the fields;
           the panel map stays for cutting a line until that moves to the 2D view (W-09). */}
-      {(view === '3d' || cutLive) && <DesignMap d={d} picked={live} onPick={pick} cut={cutLive} onPoint={cutPoint} />}
+      {(view === '3d' || cutLive) && <DesignMap d={d} picked={live} onPick={pick} cut={cutLive && { ...cutLive, span }} onPoint={cutPoint} />}
       {cutLive ? (
         <div className="design-selection" data-testid="design-cut">
-          <p className="hint">{cutLive.pts.length < 2 ? `Click ${cutLive.pts.length ? 'the second point' : 'two points'} on the line. The part between them will be removed.` : 'The highlighted part will be removed. Click again to start over.'}</p>
+          <p className="hint">{span ? 'The highlighted part will be removed. Click again to start over.' : 'Click the line or enter coordinates in mm. Points snap to the line.'}</p>
+          {['From', 'To'].map((label, row) => (
+            <div className="axes cut-row" role="group" aria-label={label} key={label}>
+              <span>{label}</span>
+              {['X', 'Y'].map((axis, i) => (
+                <NumberField key={axis} label={axis} unit="" step={0.1} decimals={2} disabled={locked}
+                  testId={`design-cut-${axis.toLowerCase()}${row}`} value={cutLive.pts[row]?.[i] ?? null}
+                  onCommit={(v) => {
+                    const at: Partial<XY> = [...(cutLive.pts[row] ?? [])];
+                    at[i] = v;
+                    cutPoint(at, row);
+                  }} />
+              ))}
+            </div>
+          ))}
+          {removed !== null && total !== null && (
+            <p className="hint" data-testid="design-cut-length">Removes {removed.toFixed(2)} mm of the line ({Math.max(0, total - removed).toFixed(2)} mm left)</p>
+          )}
           <div className="row-buttons">
-            <button type="button" className="btn" disabled={locked || cutLive.pts.length < 2} data-testid="design-cut-apply"
+            <button type="button" className="btn" disabled={locked || !span} data-testid="design-cut-apply"
               onClick={() => {
                 let rest: string[] = [];
-                if (report(editDesign(n, 'Delete part of a line', (x) => { rest = cutLine(x, cutLive.id, cutLive.pts[0]!, cutLive.pts[1]!, cutLive.side); }))) {
+                if (report(editDesign(n, 'Delete part of a line', (x) => { rest = cutLine(x, cutLive.id, from as XY, to as XY, cutLive.side); }))) {
                   setCut(null);
                   setPicked(rest);
                 }
               }}>
               <Scissors size={14} /> Delete part
             </button>
-            {cutClosed && (
+            {path?.closed && (
               <button type="button" className="btn" data-testid="design-cut-side" onClick={() => setCut({ ...cutLive, side: cutLive.side === 'forward' ? 'backward' : 'forward' })}>
                 Other part
               </button>
