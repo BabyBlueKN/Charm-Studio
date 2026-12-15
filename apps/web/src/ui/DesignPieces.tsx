@@ -5,14 +5,15 @@
  * can be added; the whole design can be resized. Every change is one undo step through state/design.
  */
 import { useMemo, useRef, useState } from 'react';
-import { CircleDot, Copy, Eye, EyeOff, Trash2 } from 'lucide-react';
-import { COOKIE_SHAPES, type CookieShape } from '@charm-studio/contours';
+import { CircleDot, Copy, Eye, EyeOff, Scissors, Spline, Trash2 } from 'lucide-react';
+import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
 import { studioDefaults, textDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
-import { addArtwork, artworkCentre, showStamp, type ArtworkPayload } from '../state/artwork';
-import { livePieces, useWorkspace } from '../state/workspace';
-import { deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, makePiecesEditable, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { addPieces, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, lineSpan, makePiecesEditable, nearestLine, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
 import { toast } from '../state/app';
+import { pictureRegions, textRegions } from '../state/artworkSources';
+import { showStamp } from '../state/artwork';
+import { useWorkspace } from '../state/workspace';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
@@ -33,7 +34,11 @@ function pathData(e: DesignEntity): string {
 
 const ADD_SHAPES = COOKIE_SHAPES.filter((s) => ['heart', 'circle', 'star', 'square', 'ellipse', 'roundedRect', 'cloud'].includes(s.id));
 
-function DesignMap({ d, picked, onPick }: { d: CookieDesign; picked: string[]; onPick: (id: string | null, add: boolean) => void }) {
+type XY = [number, number];
+/** Cutting part of a line: the line, the points picked on it so far, and which part of a closed line goes. */
+interface Cut { id: string; pts: XY[]; side: ClosedSide }
+
+function DesignMap({ d, picked, onPick, cut, onPoint }: { d: CookieDesign; picked: string[]; onPick: (id: string | null, add: boolean) => void; cut?: Cut | null; onPoint?: (at: XY) => void }) {
   // Large pieces first, so smaller pieces inside them stay clickable on top.
   const order = useMemo(() => d.entities.map((e, i) => ({ e, i, b: piecesBounds(d, [e.id]) })).sort((x, y) => {
     const area = (q: typeof x) => (q.b ? (q.b.max[0] - q.b.min[0]) * (q.b.max[1] - q.b.min[1]) : 0);
@@ -43,18 +48,34 @@ function DesignMap({ d, picked, onPick }: { d: CookieDesign; picked: string[]; o
   if (!b) return null;
   const pad = 1;
   return (
-    <svg className="design-map" data-testid="design-map" viewBox={`${b.min[0] - pad} ${-b.max[1] - pad} ${b.max[0] - b.min[0] + 2 * pad} ${b.max[1] - b.min[1] + 2 * pad}`}
-      onClick={(ev) => ev.target === ev.currentTarget && onPick(null, false)} role="group" aria-label="Design map: click a piece to select it, Shift-click to add to the selection">
+    <svg data-testid="design-map" viewBox={`${b.min[0] - pad} ${-b.max[1] - pad} ${b.max[0] - b.min[0] + 2 * pad} ${b.max[1] - b.min[1] + 2 * pad}`}
+      className={`design-map${cut ? ' cutting' : ''}`}
+      onClick={(ev) => {
+        if (cut && onPoint) {
+          // Picking points on a line: map the click into design millimetres (y up).
+          const svg = ev.currentTarget, m = svg.getScreenCTM();
+          if (!m) return;
+          const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse());
+          onPoint([q.x, -q.y]);
+          return;
+        }
+        if (ev.target === ev.currentTarget) onPick(null, false);
+      }}
+      role="group" aria-label={cut ? 'Design map: click two points on the line to cut out the part between them' : 'Design map: click a piece to select it, Shift-click to add to the selection'}>
       <g transform="scale(1,-1)">
         {d.outline?.map((c) => <path key={c.id} className="design-map-outline" d={ringPath(c.segments.map((s) => s.start), true)} />)}
         {order.map(({ e, i }) => (
           <path key={e.id} data-testid={`design-map-${i}`} d={pathData(e)}
             className={`design-map-piece${picked.includes(e.id) ? ' on' : ''}${e.excluded ? ' off' : ''}${e.kind === 'stroke' ? ' line' : ''}`}
             style={e.kind === 'stroke' ? { strokeWidth: e.widthMm } : undefined}
-            onClick={(ev) => onPick(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey)}>
+            onClick={(ev) => { if (!cut) onPick(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey); }}>
             <title>{e.name ?? `Piece ${i + 1}`}</title>
           </path>
         ))}
+        {cut && cut.pts.length === 2 && (
+          <polyline data-testid="design-cut-preview" className="design-map-cut" points={lineSpan(d, cut.id, cut.pts[0]!, cut.pts[1]!, cut.side).map((q) => `${q[0]},${q[1]}`).join(' ')} />
+        )}
+        {cut?.pts.map((q, k) => <circle key={k} data-testid={`design-cut-point-${k}`} className="design-map-cut-point" cx={q[0]} cy={q[1]} r={0.5} />)}
       </g>
     </svg>
   );
@@ -65,9 +86,17 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   // The selection is the application's piece selection, shared with the 2D artwork view.
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const view = useWorkspace((s) => s.view);
-  const artBusy = useWorkspace((s) => s.artBusy);
+  const picked = pieceSel.stampId === n.id ? pieceSel.ids : [];
+  const setPicked = (next: string[] | ((p: string[]) => string[])) => {
+    const now = useWorkspace.getState().pieceSel;
+    const ids = typeof next === 'function' ? next(now.stampId === n.id ? now.ids : []) : next;
+    useWorkspace.setState({ pieceSel: { stampId: n.id, ids } });
+    if (ids.length) showStamp(n.id);
+  };
   const [shape, setShape] = useState<CookieShape>('heart');
   const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [cut, setCut] = useState<Cut | null>(null);
   const file = useRef<HTMLInputElement>(null);
   if (!d) {
     return (
@@ -80,27 +109,36 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
     );
   }
   const heightOf = new Map(d.treatments.map((t) => [t.id, t]));
-  const live = livePieces(n, pieceSel);
-  const busy = artBusy > 0;
-  const setPicked = (ids: string[]) => {
-    useWorkspace.setState({ pieceSel: { stampId: n.id, ids } });
-    if (ids.length) showStamp(n.id);
-  };
+  const live = picked.filter((id) => d.entities.some((e) => e.id === id));
   const sel = live.length ? piecesBounds(d, live) : null;
   const all = designBounds(d);
-  const toggle = (id: string) => setPicked(live.includes(id) ? live.filter((x) => x !== id) : [...live, id]);
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const pick = (id: string | null, add: boolean) => {
     if (!id) return setPicked([]);
     const group = d.entities.find((e) => e.id === id)?.groupId;
     const ids = group ? d.entities.filter((e) => e.groupId === group).map((e) => e.id) : [id];
-    setPicked(add ? (ids.every((x) => live.includes(x)) ? live.filter((x) => !ids.includes(x)) : [...new Set([...live, ...ids])]) : ids);
+    setPicked((p) => (add ? (ids.every((x) => p.includes(x)) ? p.filter((x) => !ids.includes(x)) : [...new Set([...p, ...ids])]) : ids));
   };
   const setHeight = (ids: string[], h: number) => report(editDesign(n, ids.length > 1 ? `Set ${ids.length} pieces to ${fmt(h)} mm` : `Set piece height ${fmt(h)} mm`, (x) => setPieceHeight(x, ids, h)));
   const place = (p: Placement, label: string) => report(editDesign(n, label, (x) => void placePieces(x, live, p)));
-  // New artwork goes to the middle of the selection, else of the design; it becomes the selection.
-  const add = (what: ArtworkPayload) => {
+  const centre = (): [number, number] => {
     const b = sel ?? all;
-    void addArtwork(n.id, what, b ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2] : artworkCentre(n));
+    return b ? [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2] : [0, 0];
+  };
+  const add = (regions: Region[], name: string, origin: 'shape' | 'text' | 'trace' | 'svg') => {
+    let made: string[] = [];
+    const at = centre();
+    if (report(editDesign(n, `Add ${name}`, (x) => { made = addPieces(x, regions, { name, origin, heightMm: x.treatments[0]?.heightMm ?? n.settings.detailMm, centre: at }); }))) setPicked(made);
+  };
+  const run = async (f: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
   };
   const firstHeight = live.length ? heightOf.get(d.entities.find((e) => e.id === live[0])!.treatmentId)!.heightMm : 0;
   const anyHoles = live.some((id) => {
@@ -108,12 +146,46 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
     return e.kind !== 'stroke' && e.holes.length > 0;
   });
   const lockedSel = locked || live.some((id) => d.entities.find((e) => e.id === id)!.locked === true);
+  const anyShapes = live.some((id) => d.entities.find((x) => x.id === id)!.kind !== 'stroke');
+  const oneLine = live.length === 1 ? d.entities.find((e) => e.id === live[0] && e.kind === 'stroke') : undefined;
+  const cutLive = cut && d.entities.some((e) => e.id === cut.id) ? cut : null;
+  const cutClosed = cutLive ? (() => { const e = d.entities.find((x) => x.id === cutLive.id)!; return e.kind === 'stroke' && e.path.closed; })() : false;
+  /** A click on the map while cutting: snap it onto the line (any point along it, not only its nodes). */
+  const cutPoint = (at: XY) => {
+    if (!cutLive) return;
+    const near = nearestLine(d, at, [cutLive.id]);
+    if (!near) return;
+    setCut({ ...cutLive, pts: cutLive.pts.length >= 2 ? [near.point] : [...cutLive.pts, near.point] });
+  };
   return (
     <Section title={`Artwork pieces (${d.entities.length})`}>
-      {/* In the 2D and split views the artwork view is the map and "Selected artwork" has the fields. */}
-      {view === '3d' && <DesignMap d={d} picked={live} onPick={pick} />}
-      {view !== '3d' ? null : sel ? (
-        <div className="design-selection" data-testid="design-selection">
+      {/* In the 2D and split views the artwork view is the map and "Selected artwork" has the fields;
+          the panel map stays for cutting a line until that moves to the 2D view (W-09). */}
+      {(view === '3d' || cutLive) && <DesignMap d={d} picked={live} onPick={pick} cut={cutLive} onPoint={cutPoint} />}
+      {cutLive ? (
+        <div className="design-selection" data-testid="design-cut">
+          <p className="hint">{cutLive.pts.length < 2 ? `Click ${cutLive.pts.length ? 'the second point' : 'two points'} on the line. The part between them will be removed.` : 'The highlighted part will be removed. Click again to start over.'}</p>
+          <div className="row-buttons">
+            <button type="button" className="btn" disabled={locked || cutLive.pts.length < 2} data-testid="design-cut-apply"
+              onClick={() => {
+                let rest: string[] = [];
+                if (report(editDesign(n, 'Delete part of a line', (x) => { rest = cutLine(x, cutLive.id, cutLive.pts[0]!, cutLive.pts[1]!, cutLive.side); }))) {
+                  setCut(null);
+                  setPicked(rest);
+                }
+              }}>
+              <Scissors size={14} /> Delete part
+            </button>
+            {cutClosed && (
+              <button type="button" className="btn" data-testid="design-cut-side" onClick={() => setCut({ ...cutLive, side: cutLive.side === 'forward' ? 'backward' : 'forward' })}>
+                Other part
+              </button>
+            )}
+            <button type="button" className="btn" data-testid="design-cut-cancel" onClick={() => setCut(null)}>Cancel</button>
+          </div>
+        </div>
+      ) : sel ? (
+        <div className={`design-selection${view === '3d' ? '' : ' compact'}`} data-testid="design-selection">
           <p className="hint" data-testid="design-sel-size">
             {live.length} selected · {fmt(sel.max[0] - sel.min[0])} × {fmt(sel.max[1] - sel.min[1])} mm{' '}
             <button type="button" className="link-btn" onClick={() => setPicked([])} data-testid="design-select-none">Clear</button>
@@ -132,6 +204,22 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
               }}>
               <Copy size={14} /> Duplicate
             </button>
+            {anyShapes && (
+              <button type="button" className="btn" disabled={lockedSel || busy} data-testid="design-make-lines" title="Turn drawn lines into editable lines (centre line and width); wider parts stay shapes"
+                onClick={() => {
+                  let made: string[] = [];
+                  if (!report(editDesign(n, 'Make lines', (x) => { made = convertToLines(x, live); }))) return;
+                  if (made.length) setPicked(made);
+                  else toast('No part of the selection could be turned into lines without changing its shape.', 'error');
+                }}>
+                <Spline size={14} /> Make lines
+              </button>
+            )}
+            {oneLine && (
+              <button type="button" className="btn" disabled={lockedSel} data-testid="design-cut-start" onClick={() => setCut({ id: oneLine.id, pts: [], side: 'forward' })}>
+                <Scissors size={14} /> Cut part
+              </button>
+            )}
             {anyHoles && (
               <button type="button" className="btn" disabled={lockedSel} data-testid="design-fill-selected" onClick={() => report(editDesign(n, 'Make pieces solid', (x) => void fillPieceHoles(x, live)))}>
                 <CircleDot size={14} /> Make solid
@@ -152,14 +240,14 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             {ADD_SHAPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
           <button type="button" className="btn" disabled={locked || busy} data-testid="design-add-shape"
-            onClick={() => add({ kind: 'shape', shape })}>
+            onClick={() => add(cookieShape(shape, ...cookieShapeBox(shape, studioDefaults.addPieceShapeMm)), COOKIE_SHAPES.find((s) => s.id === shape)!.label.toLowerCase(), 'shape')}>
             Add shape
           </button>
         </div>
         <div className="row-buttons">
           <input type="text" value={text} placeholder="Text to add" onChange={(e) => setText(e.target.value)} aria-label="Text to add" data-testid="design-add-text" disabled={locked} maxLength={textDefaults.limits.maxChars} />
           <button type="button" className="btn" disabled={locked || busy || !text.trim()} data-testid="design-add-text-btn"
-            onClick={() => add({ kind: 'text', text })}>
+            onClick={() => void run(async () => add(await textRegions(text.trim()), `"${text.trim()}"`, 'text'))}>
             Add text
           </button>
         </div>
@@ -169,7 +257,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
-              if (f) add({ kind: 'picture', file: f });
+              if (f) void run(async () => add(await pictureRegions(f), f.name.replace(/\.[^.]+$/, ''), f.name.toLowerCase().endsWith('.svg') ? 'svg' : 'trace'));
             }} />
           {busy && <span className="hint" data-testid="design-busy">Working…</span>}
         </div>

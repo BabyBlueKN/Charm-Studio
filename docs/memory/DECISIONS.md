@@ -24,6 +24,9 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - [S] Legacy cutter 20 mm / 1.0 edge, sparse-infill trials: historical only.
 - **2026-12-10 [O]** Deboss draft 5°/side (was 3°); min raised top width 0.5 mm (was 1.0).
 
+- [L] 2026-12-14 Artwork pieces editing UI: a 2D design map (click, Shift adds) plus numeric centre/size/rotate fields for the selection, inside the stamp inspector; added shapes, text and pictures become pieces at the selection's centre with starting sizes from `studioDefaults.addPiece*` (placement only, not manufacturing values). Pure operations live in `apps/web/src/state/designOps.ts`.
+- [L] 2026-12-14 A WebAssembly fault inside OCCT is never cached as a part's error: the worker crashes on purpose and the client restarts the kernel and rebuilds from the document (`packages/kernel/src/occt/fault.ts`).
+
 ## Architecture and stack
 
 - **2026-12-14 [O]** Workspace redesign directive: modern compact shell, light/dark themes, a real 2D artwork editor, synchronised 2D/3D split view, face-aware drag and drop, per-piece properties; no engine or framework migration for looks; cookie workflow must not regress or wait. Claude may make reasonable UI/UX and technical decisions without asking. Record: [WORKSPACE_REDESIGN](../management/WORKSPACE_REDESIGN.md).

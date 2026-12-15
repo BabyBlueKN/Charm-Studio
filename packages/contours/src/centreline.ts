@@ -190,12 +190,12 @@ function fit(paths: Centreline[], boundary: Vec2[]) {
   }
 }
 
-function deviation(a: Region, b: Region, step: number, errors: Vec2[]) {
+function deviation(a: Region, b: Region, step: number, errors: Vec2[], coarse = false) {
   const nearest = boundaryIndex(b, 0.12);
   let max = 0;
   for (const q of samples(a, step)) {
-    const d = nearest(q, true).distance;
-    if (d > 0.04) errors.push(q);
+    const d = nearest(q, !coarse).distance;
+    if (d > (coarse ? 0.03 : 0.04)) errors.push(q);
     max = Math.max(max, d);
   }
   return max;
@@ -203,12 +203,12 @@ function deviation(a: Region, b: Region, step: number, errors: Vec2[]) {
 
 // Cut back only the portions whose round caps would cover a poorly
 // reconstructed corner. Leave enough overlap for the source patch.
-function trim(paths: Centreline[], errors: Vec2[]) {
-  const margin = paths.reduce((m, p) => Math.max(m, p.widthMm / 2 + 0.1), 0);
+function trim(paths: Centreline[], errors: Vec2[], padding: number) {
+  const margin = paths.reduce((m, p) => Math.max(m, p.widthMm / 2 + padding), 0);
   const near = index(errors.map(q => ({ points: [q], closed: true, widthMm: 0 })), margin);
   const result: Centreline[] = [];
   for (const p of paths) {
-    const radius = p.widthMm / 2 + 0.1;
+    const radius = p.widthMm / 2 + padding;
     const runs: Vec2[][] = [];
     let run: Vec2[] = [];
     const points = p.closed ? [...p.points, p.points[0]!] : p.points;
@@ -306,7 +306,16 @@ export function centrelines(region: Region, opts: CentrelineOptions): Centreline
     const limit = Math.max(0.05, px);
     const residual = mixed || patch ? intersection([region], offset(difference([region], offset(ink, patch ? 0.035 : limit)), 2 * limit)) : [];
     const rebuilt = normalize([...ink, ...residual]);
-    if (rebuilt.length !== 1) return unchanged(Infinity);
+    if (rebuilt.length !== 1) {
+      // Retained fill can break into islands. Locate bad joins against the
+      // connected stroke envelope before adding any fill. These coarse samples
+      // only guide trimming. The retry still needs full reconstruction checks.
+      if (!patch && ink.length === 1 && paths.length > 1) {
+        deviation(region, ink[0]!, 0.04, errors, true);
+        deviation(ink[0]!, region, 0.04, errors, true);
+      }
+      return unchanged(Infinity);
+    }
     const r = rebuilt[0]!;
     const step = Math.min(0.01, px);
     const maxDeviationMm = Math.max(deviation(region, r, step, errors), deviation(r, region, step, errors));
@@ -320,7 +329,14 @@ export function centrelines(region: Region, opts: CentrelineOptions): Centreline
   const errors: Vec2[] = [];
   const first = attempt(paths, false, errors);
   if (first.paths.length || paths.length < 2 || !errors.length) return first;
-  const trimmed = trim(paths, errors);
+  const disconnected = first.fidelity.maxDeviationMm === Infinity;
+  const padding = disconnected ? 0.15 : 0.1;
+  const trimmed = trim(paths, errors, padding).filter(p => {
+    if (!disconnected || p.closed) return true;
+    // Keep short spurs in the source patch when the first joins fell apart.
+    const a = p.points[0]!, b = p.points.at(-1)!;
+    return Math.hypot(b[0] - a[0], b[1] - a[1]) > Math.max(4 * padding, p.widthMm);
+  });
   if (!trimmed.length) return first;
   return attempt(trimmed, true, []);
 }

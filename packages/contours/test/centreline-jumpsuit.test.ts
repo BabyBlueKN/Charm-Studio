@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { centrelines, defaultContourOptions, totalArea, nearestOnPath, removeSpan, normalize, strokePolylines, traceRaster } from '../src/index';
+import { commands, createProject, designFromOutlines, DocumentStore } from '@charm-studio/document';
+import { contourDefaults } from '@charm-studio/defaults';
+import { thicken, centrelines, defaultContourOptions, totalArea, nearestOnPath, removeSpan, normalize, strokePolylines, traceRaster } from '../src/index';
 import { decodePng } from './png';
 
 it('recovers the jumpsuit seams and outline with their original holes', () => {
@@ -42,3 +44,51 @@ it('recovers the jumpsuit seams and outline with their original holes', () => {
     expect(rebuilt[0]!.holes).toHaveLength(region.holes.length);
   }
 }, 15000);
+
+it('recovers the thickened jumpsuit seams from the editable stamp', () => {
+  const longestMm = 59.1107;
+  const image = decodePng(readFileSync('fixtures/artwork/jumpsuit-decoded.png'));
+  const art = traceRaster(image, { ...defaultContourOptions(), size: { mode: 'fit', longestMm } });
+  const th = thicken(art.detail, {
+    minFeatureWidthMm: 0.5, minGapMm: 0.6, stepMm: contourDefaults.thickenStepMm, extraOutlineMm: 0, longestMm,
+  });
+  const store = new DocumentStore(createProject());
+  const { stampId } = commands.addCookieSet(store, {
+    name: 'Suit', artwork: { detail: th.regions, silhouette: art.silhouette, source: { kind: 'png', fileName: 'jumpsuit.png' }, text: null },
+  });
+  const stamp = store.project.nodes[stampId]!;
+  if (stamp.kind !== 'stamp') throw new Error('Expected stamp');
+  const design = designFromOutlines(stamp.artwork.detail, { heightMm: 3, draftDeg: 5, crownMm: 0.5 });
+  const detail = design.entities.map(e => {
+    if (e.kind === 'stroke') throw new Error('Expected region');
+    return { outer: e.outer.segments.map(s => s.start), holes: e.holes.map(h => h.segments.map(s => s.start)) };
+  });
+  expect(detail).toHaveLength(25);
+  expect(detail[23]!.outer).toHaveLength(664);
+  expect(detail[23]!.holes).toHaveLength(10);
+  const start = performance.now();
+  const results = detail.map((region, i) => {
+    const t = performance.now();
+    const r = centrelines(region, { maxWidthMm: 1.5 });
+    if (i === 23) console.log('Inner seams', r.paths.length, r.fidelity.maxDeviationMm, performance.now() - t, 'ms');
+    return r;
+  });
+  console.log('Converted', results.filter(r => r.paths.length).length, 'in ms', performance.now() - start);
+  const { paths, residual, fidelity } = results[23]!;
+  const pocket = results[8]!.paths[0]!;
+  expect(results[8]!.paths).toHaveLength(1);
+  expect(pocket.closed).toBe(true);
+  expect(nearestOnPath(pocket, [0, 1.6]).distance).toBeLessThan(0.05);
+  const cut = removeSpan(pocket, nearestOnPath(pocket, [-5, 2.6]).pos, nearestOnPath(pocket, [5, 2.6]).pos);
+  expect(cut).toHaveLength(1);
+  expect(nearestOnPath(cut[0]!, [0, 1.6]).distance).toBeGreaterThan(4);
+  for (const [i, result] of results.entries()) {
+    if (!result.paths.length) expect(result.residual).toEqual([detail[i]]);
+  }
+  expect(paths.length).toBeGreaterThan(0);
+  expect(fidelity.maxDeviationMm).toBeLessThanOrEqual(0.05);
+  const ink = paths.flatMap(p => strokePolylines([p.points], p.widthMm, [p.closed], 'round', 'round'));
+  const rebuilt = normalize([...ink, ...residual]);
+  expect(rebuilt).toHaveLength(1);
+  expect(rebuilt[0]!.holes).toHaveLength(10);
+}, 60000);

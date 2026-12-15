@@ -552,3 +552,7 @@ kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size:
 .row-buttons { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
 .row-buttons input[type="text"] { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 0 8px; }
 .row-buttons select { height: 30px; }
+
+.design-map.cutting { cursor: crosshair; }
+.design-map-cut { fill: none; stroke: var(--danger, #d33); stroke-width: 0.6; stroke-linecap: round; vector-effect: none; pointer-events: none; }
+.design-map-cut-point { fill: var(--danger, #d33); pointer-events: none; }

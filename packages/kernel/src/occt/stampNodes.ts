@@ -3,6 +3,8 @@
  * the UI shows. Geometry comes from @charm-studio/contours (2D/3D face construction) and is turned into
  * OCCT solids here.
  */
+import { seatDisplay, withSeat } from './seat';
+import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
 import { isBalancedMount, isTwistLock, twistLockSpec, charm, type TwistLockRevision } from '@charm-studio/defaults';
@@ -16,8 +18,10 @@ export interface NodeBuild {
   shape?: Shape3D;
   /** Faceted parts: builds the exact B-rep from `faces` only when something needs it (export, measuring, groups, features). */
   makeShape?: () => Shape3D;
-  /** The planar faces the solid was built from (all solids, in shell order): display mesh and exact volume come from these. */
+  /** Planar blank faces in shell order. A V7 seat contributes separately to volume and display. */
   faces?: PolyFace[];
+  removedVolume?: number;
+  display?: (tessellate: (s: Shape3D) => MeshData) => MeshData;
   issues: Issue[];
   /** Measured values for display (mm, degrees, ratios). */
   info: Record<string, number>;
@@ -68,13 +72,19 @@ function twistLockMount(s: StampSettings) {
 }
 
 const solidOf = (faceSets: { faces: Parameters<typeof buildPolySolid>[0] }[]): Shape3D => {
-  const solids = faceSets.map((f) => buildPolySolid(f.faces));
-  return solids.length === 1 ? solids[0]! : (makeCompound(solids) as unknown as Shape3D);
+  const solids: Shape3D[] = [];
+  try {
+    for (const f of faceSets) solids.push(buildPolySolid(f.faces));
+    return solids.length === 1 ? solids[0]! : makeCompound(solids) as Shape3D;
+  } catch (error) {
+    for (const solid of solids) solid.delete();
+    throw error;
+  }
 };
 
-export function buildStampNode(n: StampNode): NodeBuild {
+export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<typeof debossStamp>[3]): NodeBuild {
   const p = stampParams(n.settings, n.artwork);
-  const r = debossStamp(n.artwork.detail, n.artwork.silhouette, p);
+  const r = debossStamp(n.artwork.detail, n.artwork.silhouette, p, cache);
   const info: Record<string, number> = {
     widthMm: r.sizeMm.width,
     depthMm: r.sizeMm.depth,
@@ -133,8 +143,27 @@ export function buildStampNode(n: StampNode): NodeBuild {
     }
     const [x,y] = pose.center;
     Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: t.opening, minRemainingMm: remaining });
+    if (t.revision === 'V7' && r.solids.length === 1 && remaining > 0) {
+      const faces = r.solids[0]!.faces;
+      const makeShape = () => withSeat(x, y, t.diameter, seat => buildPolySolid(faces, seat));
+      if (!lazy) return { shape: makeShape(), issues: r.issues, info };
+      return {
+        makeShape, faces, issues: r.issues, info,
+        removedVolume: withSeat(x, y, t.diameter, seat => seat.removed),
+        display: tessellate => withSeat(x, y, t.diameter, seat => seatDisplay(faces, seat.walls, x, y, tessellate)),
+      };
+    }
     const tool = (deserializeShape(twistLockParts(t.revision).tool) as Shape3D).rotate(pose.angleDeg).translate([x,y,0]);
-    return { shape: solidOf(r.solids).cut(tool), issues: r.issues, info };
+    try {
+      const blank = solidOf(r.solids);
+      try {
+        return { shape: blank.cut(tool), issues: r.issues, info };
+      } finally {
+        blank.delete();
+      }
+    } finally {
+      tool.delete();
+    }
   }
   return { makeShape: () => solidOf(r.solids), faces: r.solids.flatMap((x) => x.faces), issues: r.issues, info };
 }

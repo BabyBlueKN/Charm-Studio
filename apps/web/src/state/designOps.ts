@@ -2,8 +2,8 @@
  * Pure edits of a stamp's editable design (schema 14), in design millimetres and the drawing's own
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
-import { stampDefaults } from '@charm-studio/defaults';
-import type { Region } from '@charm-studio/contours';
+import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
+import { centrelines, nearestOnPath, removeSpan, spanBetween, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
 import type { CookieDesign, DesignContour, DesignEntity, DesignSource, Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -176,4 +176,83 @@ export function addPieces(d: CookieDesign, regions: readonly Region[], o: { name
     made.push(e.id);
   });
   return made;
+}
+
+const ringOf = (c: DesignContour): XY[] => c.segments.map((q) => [q.start[0], q.start[1]]);
+
+/**
+ * Turn region pieces into editable lines: each drawn line becomes a stroke piece (centreline and
+ * width) and anything too wide to be a line stays a filled piece. Pieces that cannot be rebuilt
+ * within tolerance are left exactly as they were. All results share one group with the original's
+ * name and treatment. Returns the new pieces' IDs (empty if nothing converted).
+ */
+export function convertToLines(d: CookieDesign, ids: readonly string[], maxWidthMm = studioDefaults.lineMaxWidthMm): string[] {
+  const made: string[] = [];
+  for (const id of ids) {
+    const i = d.entities.findIndex((e) => e.id === id);
+    const e = d.entities[i];
+    if (!e || e.kind === 'stroke') continue;
+    const r = centrelines({ outer: ringOf(e.outer), holes: e.holes.map(ringOf) }, { maxWidthMm });
+    if (!r.paths.length) continue;
+    const group = e.groupId ?? newId('g');
+    const base = { treatmentId: e.treatmentId, groupId: group, ...(e.source ? { source: e.source } : {}) };
+    const name = e.name ?? 'Piece';
+    const next: DesignEntity[] = [
+      ...r.paths.map((p, k): DesignEntity => ({
+        ...base, id: newId('e'), name: `${name} line ${k + 1}`, kind: 'stroke', widthMm: p.widthMm, cap: 'round',
+        path: { id: newId('p'), closed: p.closed, points: p.points.map((q) => ({ id: newId('q'), at: [q[0], q[1]] as XY })) },
+      })),
+      ...r.residual.map((g, k): DesignEntity => ({
+        ...base, id: newId('e'), name: `${name} part ${k + 1}`,
+        outer: { id: newId('c'), segments: g.outer.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) },
+        holes: g.holes.map((h) => ({ id: newId('c'), segments: h.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) })),
+      })),
+    ];
+    d.entities.splice(i, 1, ...next);
+    made.push(...next.map((x) => x.id));
+  }
+  return made;
+}
+
+const strokePath = (e: DesignEntity): Path | null => (e.kind === 'stroke' ? { closed: e.path.closed, points: e.path.points.map((q) => [q.at[0], q.at[1]] as XY) } : null);
+
+/** The line piece nearest to `at`, and how far away it is (mm). */
+export function nearestLine(d: CookieDesign, at: XY, among?: readonly string[]): { id: string; distance: number; point: XY } | null {
+  let best: { id: string; distance: number; point: XY } | null = null;
+  for (const e of d.entities) {
+    if (among && !among.includes(e.id)) continue;
+    const p = strokePath(e);
+    if (!p || e.excluded) continue;
+    const n = nearestOnPath(p, at);
+    if (!best || n.distance < best.distance) best = { id: e.id, distance: n.distance, point: [n.point[0], n.point[1]] };
+  }
+  return best;
+}
+
+/** The part of a line between two picked points (any points along it, not only its nodes). */
+export function lineSpan(d: CookieDesign, id: string, a: XY, b: XY, side: ClosedSide = 'forward'): XY[] {
+  const e = d.entities.find((x) => x.id === id);
+  const p = e && strokePath(e);
+  if (!p) return [];
+  return spanBetween(p, nearestOnPath(p, a).pos, nearestOnPath(p, b).pos, side).map((q) => [q[0], q[1]] as XY);
+}
+
+/**
+ * Delete the part of a line between two picked points and keep the rest as line pieces with the
+ * same width, height and group. On a closed line `side` picks which of the two parts goes.
+ * Returns the remaining pieces' IDs.
+ */
+export function cutLine(d: CookieDesign, id: string, a: XY, b: XY, side: ClosedSide = 'forward'): string[] {
+  const i = d.entities.findIndex((x) => x.id === id);
+  const e = d.entities[i];
+  const p = e && strokePath(e);
+  if (!e || !p || e.kind !== 'stroke') throw new Error('Pick two points on a line.');
+  const pa = nearestOnPath(p, a).pos, pb = nearestOnPath(p, b).pos;
+  const rest = removeSpan(p, pa, pb, side);
+  const next: DesignEntity[] = rest.map((r, k) => ({
+    ...structuredClone(e), id: newId('e'), name: rest.length > 1 ? `${e.name ?? 'Line'} ${k + 1}` : (e.name ?? 'Line'),
+    path: { id: newId('p'), closed: r.closed, points: r.points.map((q) => ({ id: newId('q'), at: [q[0], q[1]] as XY })) },
+  }));
+  d.entities.splice(i, 1, ...next);
+  return next.map((x) => x.id);
 }

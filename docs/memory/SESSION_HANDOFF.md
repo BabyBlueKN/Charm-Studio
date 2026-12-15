@@ -14,19 +14,21 @@
 - Merged to main: PR #21 (CX-06, 65 mm footprint + lead accuracy follow-up), PR #22 (CX-07 accuracy baseline), PR #24 (lead fix: Open race in `advanced.spec.ts`, main green again).
 - PR #23 (lead branch, includes main): path ops (`contours/src/paths.ts`); schema 14 design per stamp (`document/src/design.ts`); stamps built per piece height (`contours/src/design.ts`, `debossStamp` `detailHeights`); "Artwork pieces" section (`ui/DesignPieces.tsx`, `state/design.ts`): make editable, per-piece and multi-select height, leave out, delete, fill holes; Chrome is the default Playwright/CI browser. Chrome e2e cookie/import/app 29/29, unit 529/529.
 
-## In flight
+## In flight (updated 2026-12-14 15:20)
 
-- PR #23: merge when CI passes (then main has everything above).
-- CX-09 (Codex account 2, worktree `../Charm-Studio-cx09`, branch `codex/cx-09-centrelines` from 4f6fb23): thin traced lines to centreline strokes in `contours/src/centreline.ts`; no Playwright. Review deviation numbers and tests before accepting. CX-08 is the closed flake ID (PR #24); do not reuse it.
-- Peer sessions share this checkout; stage only your own hunks.
+- Merged to main since: PR #25 (jumpsuit fixture + findings), PR #26 (CX-10 thicken keeps nested counters; jumpsuit adds), PR #27 (CX-09 centreline strokes, `contours/src/centreline.ts`).
+- Lead branch (commit 23abd9a + uncommitted): pieces editor (design map selection, centre/size/rotate fields, duplicate, make solid, delete, add shape/text/picture, design resize; `apps/web/src/state/designOps.ts`, `ui/DesignPieces.tsx`); Make lines (CX-09 `centrelines`) and Cut part (pick two points on a line, preview, delete; `cutLine`/`lineSpan`/`nearestLine`); WASM faults restart the kernel (`kernel/src/occt/fault.ts`); height-overlap errors give a location; acceptance test `apps/web/e2e/jumpsuit.spec.ts` (Chrome, ~13 min).
+- CX-12 (Codex account 1, worktree `../Charm-Studio-cx12`, uncommitted): jumpsuit set 30 s / 3 GB → 3.9 s / 105 MB in Node by cutting the V7 recess locally (`kernel/src/occt/seat.ts`), per-piece draft reuse, freeing OCCT temporaries. Lead review: code read, assumptions checked; tests, BRep validity and Chrome still to run.
+- CX-11 queued (assistant.spec CI flake; preview config now has a 30 s action timeout).
+- Codex account 2 is at its 95 % weekly gate until 18 Dec; account 1 available.
 
 ## Next actions
 
-1. Partial line delete in the UI: pick two points on a stroke piece (`paths.ts` `removeSpan`), preview, delete; convert thin traced regions to strokes (medial axis, `contours/medial.ts`).
-2. Fill hole / make hollow / solid on pieces; add text, shape, image pieces into a design; move/scale pieces with numeric fields; viewport highlight of selected pieces.
-3. Performance: teddy stamp ~10 s and export 6–9 s vs 5 s targets (CX-07 numbers); seed CX-06 re-solves from the last ratio.
-4. Jumpsuit acceptance e2e once the owner adds the image.
+1. Finish the jumpsuit acceptance run (step 14 failed on overlapping heights; the error now says where; design saved to `apps/web/test-results/jumpsuit-failed-design.json` on failure).
+2. Accept or revise CX-12 after lead tests (kernel tests, ACCURACY=1, MEMORY=1, BRepCheck on the jumpsuit V7 stamp, Chrome acceptance).
+3. 32 jumpsuit details stay below 0.5 mm after thickening (warnings); decide auto-remove vs widen.
+4. Viewport highlight of selected pieces; box selection; trim/extend/join in the UI.
 
 ## Open questions for the owner
 
-Jumpsuit image for `fixtures/artwork/`.
+None.

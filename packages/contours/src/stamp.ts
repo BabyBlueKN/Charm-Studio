@@ -10,7 +10,7 @@
  *
  * Every face is returned counter-clockwise seen from outside the solid (holes the other way).
  */
-import { bounds, difference, intersection, mapRegions, offset, regionArea, simplify, union } from './clip';
+import { bounds, difference, intersection, mapRegions, offset, regionArea, regionBounds, simplify, union } from './clip';
 import { backingDefaults } from '@charm-studio/defaults';
 import { connectBacking, fitBacking, type BackingSpec } from './backing';
 import { boundaryGrid, crossingPoints, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
@@ -404,7 +404,12 @@ function innermost(p: Vec2, rings: { ring: Ring; area: number }[]): number {
   return best;
 }
 
-export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: StampParams): DebossResult {
+interface DraftCache {
+  layout?: string;
+  pieces: Map<string, DraftResult>;
+}
+
+export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: StampParams, cache?: DraftCache): DebossResult {
   const emboss = p.mode === 'emboss';
   const issues: Issue[] = [];
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
@@ -426,8 +431,15 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
     const sets = [...byHeight.values()];
     for (let a = 0; a < sets.length; a++)
       for (let b = a + 1; b < sets.length; b++)
-        if (intersection(sets[a]!, sets[b]!).some((g) => Math.abs(regionArea(g)) > 1e-6))
-          issues.push({ severity: 'error', code: 'height-overlap', message: 'Artwork pieces with different heights overlap. Move them apart or give them the same height.' });
+        for (const g of intersection(sets[a]!, sets[b]!)) {
+          if (Math.abs(regionArea(g)) <= 1e-6) continue;
+          // Say where, in the design's own (unmirrored) coordinates, so the pieces can be found.
+          const bb = regionBounds(g);
+          const x = (bb.min[0] + bb.max[0]) / 2, y = (bb.min[1] + bb.max[1]) / 2;
+          const at = `(${(p.mirror ? -x : x).toFixed(1)}, ${y.toFixed(1)}) mm`;
+          issues.push({ severity: 'error', code: 'height-overlap', message: `Artwork pieces with different heights (${[...byHeight.keys()][a]} and ${[...byHeight.keys()][b]} mm) overlap near ${at}. Move them apart or give them the same height.` });
+          break;
+        }
   }
   const B = p.backingMm, H = heights.length ? Math.max(...heights) : p.detailMm;
   if (emboss && H >= B) throw new Error(`The engraving depth (${H} mm) must be less than the backing thickness (${B} mm).`);
@@ -451,7 +463,17 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   // between engravings, so its margin is that wall.
   const opts = { fanTolMm: p.fanTolMm ?? 0.005, gapMarginMm: p.gapMarginMm ?? (emboss ? (p.minFaceWallMm ?? 0.6) : 0.05) };
   const margin = detail.map(() => opts.gapMarginMm);
-  const draftOne = (i: number) => draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
+  // Draft clamping queries the whole ordered crown grid, but only the current
+  // piece's profile. Recheck crossings every time, including on cache hits.
+  const layout = cache && JSON.stringify([detail, opts]);
+  const previous = cache && cache.layout === layout ? cache.pieces : undefined;
+  const next = new Map<string, DraftResult>();
+  const draftOne = (i: number) => {
+    const key = cache && [i, heights[i], margin[i], JSON.stringify(levelsOf(i))].join(':');
+    const result = (key && previous?.get(key)) || draftRegion(detail[i]!, levelsOf(i), { grid, index: i }, { ...opts, gapMarginMm: margin[i]! });
+    if (key) next.set(key, result);
+    return result;
+  };
   const drafted: DraftResult[] = detail.map((_, i) => draftOne(i));
 
   // Nesting: each detail sits on the backing or inside the smallest detail hole that contains it.
@@ -496,6 +518,10 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       margin[i] = round >= 6 ? Infinity : Math.max(margin[i]! * 2, 0.1);
       drafted[i] = draftOne(i);
     }
+  }
+  if (cache) {
+    cache.layout = layout;
+    cache.pieces = next;
   }
   let clampedSum = 0;
   const reducedDraft: { index: number; scale: number }[] = [];
