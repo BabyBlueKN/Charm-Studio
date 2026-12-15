@@ -9,7 +9,7 @@ import { Inspector } from './ui/Inspector';
 import { Divider, Workspace } from './ui/Workspace';
 import { FlowBar } from './ui/FlowBar';
 import { ContextMenu } from './ui/ContextMenu';
-import { usePage } from './state/pages';
+import { openImport, usePage } from './state/pages';
 import { setPrefs, useWorkspace } from './state/workspace';
 import { useTheme } from './ui/theme';
 import { StatusBar } from './ui/StatusBar';
@@ -86,7 +86,7 @@ export function App() {
 
   useEffect(() => {
     // Test and benchmark hooks. They expose read-only state and actions; no secrets.
-    Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P });
+    Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
   return (

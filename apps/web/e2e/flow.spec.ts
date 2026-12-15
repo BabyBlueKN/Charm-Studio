@@ -2,6 +2,7 @@
  * W-13, slice 1: the cookie-cutter flow bar and the start, picture and text pages. A set is made
  * from each starting point without a dimmed modal, and every step of the bar lands where it says.
  */
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -368,4 +369,36 @@ test('replace a set\'s picture in place: same stamp, settings, cutter and size; 
   await expect(page.getByTestId('import-add')).toBeDisabled();
   await expect(page.getByTestId('import-add')).toHaveText('Replace artwork');
   expect(await page.evaluate(() => Object.keys((window as unknown as { __charmStudio: SetHook }).__charmStudio.docStore.project.nodes).length)).toBe(left);
+});
+
+test('openImport: a file handed over by code is loaded with its size and name; autoAdd adds the set by itself', async ({ page }) => {
+  const svg = readFileSync(fixture('cow-face.svg'), 'utf8');
+  interface ImportHook {
+    pages: { openImport: (p: { file: File; longestMm?: number; basis?: 'stamp' | 'bore'; name?: string; autoAdd?: boolean }) => void };
+    docStore: { project: { nodes: Record<string, { kind: string; name: string; artwork?: { source: { fileName: string } | null } }> } };
+  }
+  const open = (autoAdd: boolean) => page.evaluate(([text, auto]) => {
+    const cs = (window as unknown as { __charmStudio: ImportHook }).__charmStudio;
+    cs.pages.openImport({ file: new File([text as string], 'cow-face.svg', { type: 'image/svg+xml' }), longestMm: 64, basis: 'stamp', name: 'Daisy', autoAdd: auto as boolean });
+  }, [svg, autoAdd] as const);
+  const stamps = () => page.evaluate(() => Object.values((window as unknown as { __charmStudio: ImportHook }).__charmStudio.docStore.project.nodes)
+    .filter((n) => n.kind === 'stamp').map((n) => `${n.name}|${n.artwork?.source?.fileName}`));
+
+  // Without autoAdd: the page shows the file and size and waits for the click.
+  await open(false);
+  const dialog = page.getByRole('dialog', { name: 'Cookie Cutter Studio' });
+  await expectPage(page, dialog);
+  await expect(dialog.getByText('cow-face.svg', { exact: false }).first()).toBeVisible();
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
+  await expect(page.getByTestId('import-longest')).toHaveValue(/^64(\.0+)?$/);
+  await page.waitForTimeout(500);
+  expect(await stamps()).toEqual([]);
+  await page.getByTestId('import-add').click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(stamps).toEqual(['Daisy stamp|cow-face.svg']);
+
+  // With autoAdd: nothing to click; one more set, then the page closes.
+  await open(true);
+  await expect.poll(stamps, { timeout: 60_000 }).toHaveLength(2);
+  await expect(page.getByRole('dialog', { name: 'Cookie Cutter Studio' })).toHaveCount(0);
 });

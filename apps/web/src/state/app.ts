@@ -5,6 +5,19 @@ import { ProjectStorage, type RecoveryInfo } from '@charm-studio/persistence';
 import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
 import { modelingDefaults } from '@charm-studio/defaults';
 
+/** What `openImport` hands the picture page. */
+export interface ImportPreset {
+  file: File;
+  /** Longest side in mm, measured as `basis` says; proportions are kept. */
+  longestMm?: number;
+  /** 'stamp': the stamp's footprint; 'bore': the cutter's inside (default 'stamp'). */
+  basis?: 'stamp' | 'bore';
+  /** Name of the new set (default: the file name). */
+  name?: string;
+  /** Add the set as soon as the preview is ready and valid, without a click. */
+  autoAdd?: boolean;
+}
+
 export type Tool = 'select' | 'workplane' | 'placeOnFace' | 'measure';
 
 /** Which advanced object the sketch dialog creates or edits (null id = a new one). */
@@ -52,6 +65,8 @@ export interface AppState {
   importOpen: boolean;
   /** The stamp whose artwork the picture page replaces; null adds a new set. */
   importTarget: NodeId | null;
+  /** A file handed to the picture page by code (the assistant): loaded as if the user had picked it. */
+  importPreset: ImportPreset | null;
   /** Text editor: adding (id null) or editing a text object / text stamp. */
   textEditor: { id: NodeId | null } | null;
   recovery: RecoveryInfo | null;
@@ -114,6 +129,7 @@ export const useApp = create<AppState>(() => ({
   studioOpen: false,
   importOpen: false,
   importTarget: null,
+  importPreset: null,
   textEditor: null,
   recovery: null,
   hoverId: null,

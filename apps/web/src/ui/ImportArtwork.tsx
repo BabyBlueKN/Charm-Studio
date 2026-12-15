@@ -10,7 +10,7 @@ import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { commands, defaultStampSettings } from '@charm-studio/document';
 import type { AreaEdit, ContourOptions, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
-import { docStore, kernel, toast, useApp } from '../state/app';
+import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
@@ -328,7 +328,7 @@ function ImportArtworkBody() {
   const [hint, setHint] = useState<string | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const close = () => useApp.setState({ importOpen: false, importTarget: null });
+  const close = () => useApp.setState({ importOpen: false, importTarget: null, importPreset: null });
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
 
   useEffect(() => () => {
@@ -349,6 +349,21 @@ function ImportArtworkBody() {
     setImage(null);
     setPreviewUrl(URL.createObjectURL(f));
   };
+
+  // A file handed over by code (openImport): chosen as if picked, with its size, once per page.
+  const preset = useApp((st) => (st.importTarget ? null : st.importPreset));
+  const [presetDone, setPresetDone] = useState<ImportPreset | null>(null);
+  useEffect(() => {
+    if (!preset || preset === presetDone) return;
+    setPresetDone(preset);
+    choose(preset.file);
+    const mm = preset.longestMm;
+    if (mm !== undefined && Number.isFinite(mm) && mm >= 1 && mm <= 2000) {
+      setS((o) => ({ ...o, keepAspect: true, basis: preset.basis ?? 'stamp', longestMm: mm }));
+    }
+    // choose is recreated every render; the preset is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset, presetDone]);
 
   // Each selection owns the worker's file state, including while the file is still loading.
   useEffect(() => {
@@ -473,7 +488,8 @@ function ImportArtworkBody() {
   const add = async () => {
     if (!result || !file || !loaded || busy || blocking || !regions.length) return;
     try {
-      const name = file.name.replace(/\.[^.]+$/, '') || 'Artwork';
+      const given = presetDone?.file === file ? presetDone.name?.trim().slice(0, 120) : undefined;
+      const name = given || file.name.replace(/\.[^.]+$/, '') || 'Artwork';
       const source = { kind: loaded.kind, fileName: file.name.slice(0, 260) };
       if (replacing) {
         // Checked again at the moment of applying: the stamp must still be there and editable.
@@ -508,6 +524,18 @@ function ImportArtworkBody() {
       toast(`${replacing ? 'Replace artwork' : s.create === 'outline' ? 'Add outline' : 'Add cookie set'}: ${e instanceof Error ? e.message : String(e)}`, 'error');
     }
   };
+
+  // Auto-add (openImport with autoAdd): once, when the preview for that file is ready and nothing
+  // blocks it, exactly as a click on Add would. Errors keep the page open, as with a click.
+  const [autoDone, setAutoDone] = useState<File | null>(null);
+  const auto = !!presetDone?.autoAdd && presetDone.file === file && autoDone !== file;
+  useEffect(() => {
+    if (!auto || !result || busy || blocking || !regions.length) return;
+    setAutoDone(file);
+    void add();
+    // add reads the same state this effect is keyed on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, result, busy, blocking, regions.length]);
 
   return (
     <div className="modal-backdrop page">

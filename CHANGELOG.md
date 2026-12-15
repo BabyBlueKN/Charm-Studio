@@ -6,6 +6,10 @@
 - Everyday settings stay open (raised or engraved, raised height, backing, mirror; cutter height and clearance with the measured clearance). Shape details (standard, draft, fillet, walls), backing shape, handle recess, the cutter's wall and lip, position, rotation, measurements, colour and filament are folded. A folded section shows its current value (for example "V7 · draft 5°", "WedgeLock") and remembers whether it was opened. Solid or hole is no longer shown for cookie parts, which are always solid.
 - The left panel and the top bar have one **Cookie Cutter Studio** entry instead of three. The shape, picture and name pages show the same Shape · Picture · Name or text tabs, so they read as one generator. Nothing was removed, only regrouped. No manufacturing default changed.
 
+## 2026-12-14 — Picture page: open with a file handed over by code (`openImport`)
+
+- `openImport({ file, longestMm?, basis?: 'stamp' | 'bore', name?, autoAdd? })` in `state/pages.ts` opens the picture page with that file loaded as if the user had picked it, proportions kept at the given longest side, and the new set named `name`. With `autoAdd` the set is added once the preview is ready and nothing blocks it; otherwise the page waits for Add cookie set. It only makes new sets (never replaces a stamp's artwork). For the assistant's photo-to-cookie-set over MCP (requested by the cookie-cutter session, which owns the MCP side).
+
 ## 2026-12-15 — Stay connected to Claude or Codex (MCP)
 
 - Owner decision: AI runs only through MCP (Claude Code or Codex as the client), no API keys.
@@ -15,6 +19,7 @@
 ## 2026-12-15 — Assistant adds lettering
 
 - The assistant can add text (`add_text`: text, centre, capital-letter height or the 5 mm default, raised height). The lettering is made by the text worker at that height, so strokes keep the 0.5 mm minimum, and becomes one group of editable pieces; one undo step. Edits that would overlap other pieces at a different height are refused with the location, as for manual edits.
+
 ## 2026-12-14 — Workspace W-13, slice 3: replace a set's picture in place
 
 - **Replace picture…** on a picture stamp (stamp section of the inspector) opens the picture page for that stamp. The new picture becomes the stamp's artwork; the stamp keeps its identity, position and every setting, so its cutter and handle stay and the cutter follows the new outline. The page starts at the stamp's current footprint and measures with the stamp's own settings. One undo restores the old artwork.
