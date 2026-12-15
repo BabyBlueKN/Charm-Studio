@@ -55,9 +55,17 @@ export function flowIssues(project: Project, results: ReadonlyMap<NodeId, NodeRe
   return out.sort((a, b) => Number(b.severity === 'error') - Number(a.severity === 'error'));
 }
 
+/** Shown: the part and every group above it are visible (the kernel builds nothing for hidden parts). */
+function shown(project: Project, id: NodeId): boolean {
+  for (let n = project.nodes[id]; n; n = n.parentId ? project.nodes[n.parentId] : undefined) {
+    if (!n.visible) return false;
+  }
+  return true;
+}
+
 /**
  * The flow for the current document. `current` says whether `results` describe this document
- * (false while the kernel is still building after an edit).
+ * (false while the kernel is still building after an edit); results that are behind are not used.
  */
 export function cookieFlow(project: Project, selection: readonly NodeId[], results: ReadonlyMap<NodeId, NodeResult>, current: boolean): Flow {
   const nodes = Object.values(project.nodes);
@@ -77,30 +85,51 @@ export function cookieFlow(project: Project, selection: readonly NodeId[], resul
     };
   }
 
-  const cutter = nodes.find((n) => n.kind === 'cutter' && n.stampId === stamp.id) ?? null;
-  // A handle carries no reference to its stamp; the handles beside this stamp belong to its set.
-  const handleIds = nodes.filter((n) => n.kind === 'handle' && n.parentId === stamp.parentId).map((n) => n.id);
-  const parts = [stamp.id, ...(cutter ? [cutter.id] : []), ...handleIds];
-  const issues = flowIssues(project, results, parts);
+  const cutterIds = nodes.filter((n) => n.kind === 'cutter' && n.stampId === stamp.id).map((n) => n.id);
+  // A handle carries no reference to its stamp. Beside the only stamp at its level it belongs to
+  // that set; beside several stamps nobody can say whose it is, so it is left out of this set.
+  const alone = stamps.filter((n) => n.parentId === stamp.parentId).length === 1;
+  const handleIds = alone ? nodes.filter((n) => n.kind === 'handle' && n.parentId === stamp.parentId).map((n) => n.id) : [];
+  // Hidden parts are not built and not exported (a cutter-only set keeps its stamp hidden).
+  const stampShown = shown(project, stamp.id);
+  const others = [...cutterIds, ...handleIds].filter((id) => shown(project, id));
+  const required = [...(stampShown ? [stamp.id] : []), ...others];
+
+  const issues = current ? flowIssues(project, results, required) : [];
+  if (current) {
+    // A visible part with no geometry and no reported error is still not a part that can be made.
+    for (const id of required) {
+      if (!results.get(id)?.bounds && !issues.some((i) => i.nodeId === id && i.severity === 'error')) {
+        issues.unshift({ nodeId: id, name: project.nodes[id]!.name, severity: 'error', message: 'No geometry was built for this part.' });
+      }
+    }
+    issues.sort((a, b) => Number(b.severity === 'error') - Number(a.severity === 'error'));
+  }
   const errors = issues.filter((i) => i.severity === 'error');
   const warnings = issues.length - errors.length;
-  const failed = (id: NodeId) => errors.some((i) => i.nodeId === id);
-  const built = (id: NodeId) => current && !!results.get(id)?.bounds;
-  const of = (ids: NodeId[]): FlowState => (ids.some(failed) ? 'error' : ids.every(built) ? 'done' : 'busy');
+  const of = (ids: NodeId[]): FlowState => (!current ? 'busy' : ids.some((id) => errors.some((i) => i.nodeId === id)) ? 'error' : 'done');
 
   const pieces = stamp.artwork.design?.entities.filter((e) => !e.excluded).length;
-  const artwork = step('artwork', of([stamp.id]), pieces === undefined ? 'Stamp artwork' : plural(pieces, 'piece'));
-  const cutterStep = cutter
-    ? step('cutter', of([cutter.id, ...handleIds]), handleIds.length ? 'Cutter and handle' : 'Cutter, no handle')
-    : step('cutter', handleIds.length ? of(handleIds) : 'off', handleIds.length ? 'Handle, no cutter' : 'Stamp only');
+  const artwork = stampShown
+    ? step('artwork', of([stamp.id]), pieces === undefined ? 'Stamp artwork' : plural(pieces, 'piece'))
+    : step('artwork', 'off', 'Stamp hidden');
+  const hasCutter = cutterIds.length > 0;
+  const hasHandle = handleIds.length > 0;
+  const handleUnknown = !alone && nodes.some((n) => n.kind === 'handle' && n.parentId === stamp.parentId);
+  const cutterStep = !hasCutter && !hasHandle
+    ? step('cutter', 'off', handleUnknown ? 'No cutter' : 'Stamp only')
+    : step('cutter', others.length ? of(others) : 'off', !others.length ? 'Hidden' : hasCutter && hasHandle ? 'Cutter and handle' : !hasCutter ? 'Handle, no cutter' : handleUnknown ? 'Cutter' : 'Cutter, no handle');
   const check = !current
     ? step('check', 'busy', 'Building…')
-    : errors.length
-      ? step('check', 'error', plural(errors.length, 'error'))
-      : warnings
-        ? step('check', 'warn', plural(warnings, 'warning'))
-        : step('check', 'done', 'No problems found');
-  const exportStep = step('export', 'todo', errors.length ? 'Fix the errors first' : !current ? 'Building…' : 'Ready');
+    : !required.length
+      ? step('check', 'off', 'Nothing visible')
+      : errors.length
+        ? step('check', 'error', plural(errors.length, 'error'))
+        : warnings
+          ? step('check', 'warn', plural(warnings, 'warning'))
+          : step('check', 'done', 'No problems found');
+  const exportStep = step('export', 'todo', !current ? 'Building…' : errors.length ? 'Fix the errors first' : !required.length ? 'Nothing visible' : 'Ready');
 
-  return { stamp, cutterId: cutter?.id ?? null, handleIds, issues, steps: [step('start', 'done', stamps.length > 1 ? `1 of ${stamps.length} sets` : 'Set made'), artwork, cutterStep, check, exportStep] };
+  const start = step('start', 'done', stamps.length > 1 ? `1 of ${stamps.length} sets` : 'Set made');
+  return { stamp, cutterId: cutterIds[0] ?? null, handleIds, issues, steps: [start, artwork, cutterStep, check, exportStep] };
 }

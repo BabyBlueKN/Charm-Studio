@@ -34,8 +34,10 @@ describe('cookie flow', () => {
   it('shows building while the results are behind the document', () => {
     const s = new DocumentStore(createProject());
     const ids = commands.addCookieSet(s, { name: 'Heart', artwork: art() });
-    const f = cookieFlow(s.project, [], new Map([ok(ids.stampId)]), false);
+    // Results from before the edit are not used, not even their errors.
+    const f = cookieFlow(s.project, [], new Map([ok(ids.stampId), ok(ids.cutterId!, { error: 'Old error.' })]), false);
     expect(states(f)).toBe('done busy busy busy todo');
+    expect(f.issues).toEqual([]);
     expect(f.steps[4]!.hint).toBe('Building…');
   });
 
@@ -91,5 +93,41 @@ describe('cookie flow', () => {
     const ids = commands.addCookieSet(s, { name: 'Heart', artwork: art() });
     const results = new Map([ok(ids.stampId, { error: 'Bad artwork.' }), ok(ids.cutterId!, { error: 'Bad cutter.' })]);
     expect(flowIssues(s.project, results, [ids.cutterId!]).map((i) => i.message)).toEqual(['Bad cutter.']);
+  });
+
+  it('never calls a set clean while a visible part has no geometry', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'Heart', artwork: art() });
+    const f = cookieFlow(s.project, [], new Map([ok(ids.stampId), ok(ids.handleId!)]), true);
+    expect(states(f)).toBe('done done error error todo');
+    expect(f.steps[4]!.hint).toBe('Fix the errors first');
+    expect(f.issues).toEqual([{ nodeId: ids.cutterId, name: s.project.nodes[ids.cutterId!]!.name, severity: 'error', message: 'No geometry was built for this part.' }]);
+  });
+
+  it('leaves a hidden stamp out: a cutter-only set is done when its cutter is', () => {
+    const s = new DocumentStore(createProject());
+    const ids = commands.addCookieSet(s, { name: 'Star', artwork: art(), handle: false, hideStamp: true });
+    const f = cookieFlow(s.project, [ids.cutterId!], new Map([ok(ids.cutterId!)]), true);
+    expect(f.stamp?.id).toBe(ids.stampId);
+    expect(states(f)).toBe('done off done done todo');
+    expect(f.steps[1]!.hint).toBe('Stamp hidden');
+    expect(f.steps[4]!.hint).toBe('Ready');
+  });
+
+  it('does not give one set the handle of another', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    const b = commands.addCookieSet(s, { name: 'B', artwork: art(), cutter: false, handle: false });
+    // A's handle failed; B is a stamp on its own.
+    const results = new Map([ok(a.stampId), ok(a.cutterId!), ok(a.handleId!, { bounds: null, error: 'Bad handle.' }), ok(b.stampId)]);
+    const fb = cookieFlow(s.project, [b.stampId], results, true);
+    expect(fb.handleIds).toEqual([]);
+    expect(states(fb)).toBe('done done off done todo');
+    expect(fb.steps[2]!.hint).toBe('No cutter');
+    // With two stamps side by side the handle is nobody's for certain, so A does not claim it either.
+    const fa = cookieFlow(s.project, [a.stampId], results, true);
+    expect(fa.handleIds).toEqual([]);
+    expect(fa.steps[2]!.hint).toBe('Cutter');
+    expect(states(fa)).toBe('done done done done todo');
   });
 });

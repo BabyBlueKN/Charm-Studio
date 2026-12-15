@@ -10,6 +10,7 @@ import * as A from '../state/actions';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
+import { openPage } from '../state/pages';
 import { DesignPieces } from './DesignPieces';
 
 const tryCommit = (fn: () => void): string | void => {
@@ -118,7 +119,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
         {n.artwork.text && (
           <div className="text-summary-row">
             <span className="readout">“{n.artwork.text.content.length > 40 ? n.artwork.text.content.slice(0, 40) + '…' : n.artwork.text.content}” · {n.artwork.text.fontName}, capitals {fmt(n.artwork.text.capHeightMm)} mm</span>
-            <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => useApp.setState({ textEditor: { id: n.id } })}>Edit text…</button>
+            <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => openPage('text', n.id)}>Edit text…</button>
           </div>
         )}
         <p className="hint">
@@ -471,7 +472,7 @@ export function TextSection({ n, locked }: { n: TextNode; locked: boolean }) {
       <p className="readout">
         {t.fontName} · capitals {fmt(t.capHeightMm)} mm{t.curve.mode !== 'none' ? ` · ${t.curve.mode}` : ''}
       </p>
-      <button type="button" className="btn" disabled={locked} data-testid="text-edit" onClick={() => useApp.setState({ textEditor: { id: n.id } })}>Edit text…</button>
+      <button type="button" className="btn" disabled={locked} data-testid="text-edit" onClick={() => openPage('text', n.id)}>Edit text…</button>
       <NumberField label="Extrude" value={n.heightMm} unit="mm" min={0.1} max={1000} step={0.5} disabled={locked} testId="text-height" onCommit={(v) => tryCommit(() => commands.setTextHeight(docStore, n.id, v))} />
       {n.notes.map((x, k) => (
         <p key={k} className={`issue issue-${x.severity}`}>{x.message}</p>

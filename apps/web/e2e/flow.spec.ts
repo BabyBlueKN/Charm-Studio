@@ -133,3 +133,103 @@ test('picture and text sets are made on pages, switching between starting points
   await expect(page.getByRole('dialog', { name: /Cookie Cutter Studio/ })).toHaveCount(0);
   await expect(page.getByTestId('export-dialog')).toBeVisible();
 });
+
+/** A heart set made through the start page; resolves when it is built. */
+async function heartSet(page: Page) {
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-shape-heart').click();
+  await expect(page.getByTestId('studio-create')).toBeEnabled({ timeout: 30_000 });
+  await page.getByTestId('studio-create').click();
+  await idle(page);
+  await expect.poll(() => states(page), { timeout: 60_000 }).toEqual(['done', 'done', 'done', 'done', 'todo']);
+}
+const pages = (page: Page) => page.locator('.modal-backdrop.page');
+const nodesJson = (page: Page) => page.evaluate(() => JSON.stringify((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes));
+
+test('an open page shields the workspace: keys, one page at a time, undo leaves the page', async ({ page }) => {
+  await heartSet(page);
+  // The cutter is chosen as an object, so without the page Delete would remove it.
+  await page.getByTestId('flow-cutter').click();
+  expect(await selectedKinds(page)).toEqual(['cutter']);
+  const before = await nodesJson(page);
+
+  // Keys with the focus on the page, on one of its buttons and on the top bar.
+  await page.getByTestId('open-studio').click();
+  await expect(pages(page)).toHaveCount(1);
+  for (const focus of [null, 'studio-shape-star', 'view-3d']) {
+    if (focus) await page.getByTestId(focus).focus();
+    for (const key of ['Delete', 'Backspace', 'ArrowLeft', 'Control+d', 'h', '2']) await page.keyboard.press(key);
+  }
+  expect(await nodesJson(page)).toBe(before);
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '3d');
+  expect(await selectedKinds(page)).toEqual(['cutter']);
+  // The workspace behind the page is out of reach of pointer and Tab.
+  expect(await page.getByTestId('workspace').evaluate((el) => !!el.closest('[inert]'))).toBe(true);
+
+  // Every launcher swaps the page instead of stacking another on it.
+  await page.getByTestId('import-artwork').click();
+  await expect(pages(page)).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: 'Import artwork' })).toBeVisible();
+  await page.getByTestId('add-text').click();
+  await expect(pages(page)).toHaveCount(1);
+  await expect(page.getByTestId('text-dialog')).toBeVisible();
+  await page.getByTestId('open-studio').click();
+  await expect(pages(page)).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: /Cookie Cutter Studio/ })).toBeVisible();
+
+  // Escape from the top bar closes the page and nothing else.
+  await page.getByTestId('view-3d').focus();
+  await page.keyboard.press('Escape');
+  await expect(pages(page)).toHaveCount(0);
+  expect(await selectedKinds(page)).toEqual(['cutter']);
+  expect(await page.getByTestId('workspace').evaluate((el) => !!el.closest('[inert]'))).toBe(false);
+
+  // Undo with a page open leaves the page, then undoes.
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('undo').click();
+  await expect(pages(page)).toHaveCount(0);
+  await expect.poll(() => kinds(page)).toEqual([]);
+});
+
+test('the Artwork step keeps the pieces being edited; Escape on the check list keeps the selection', async ({ page }) => {
+  await heartSet(page);
+  await page.getByTestId('flow-artwork').click();
+  const make = page.getByTestId('artwork-make-pieces');
+  if (await make.isVisible()) await make.click();
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('Control+a');
+  await expect(page.getByTestId('artwork-context')).toBeVisible();
+
+  // Going to Artwork again changes nothing: the pieces stay selected and still own Delete.
+  await page.getByTestId('flow-artwork').click();
+  await expect(page.getByTestId('artwork-context')).toBeVisible();
+  expect(await selectedKinds(page)).toEqual(['stamp']);
+
+  // The check list takes Escape for itself.
+  await page.getByTestId('flow-check').click();
+  await expect(page.getByTestId('flow-check-list')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('flow-check-list')).toHaveCount(0);
+  await expect(page.getByTestId('flow-check')).toBeFocused();
+  await expect(page.getByTestId('artwork-context')).toBeVisible();
+  expect(await selectedKinds(page)).toEqual(['stamp']);
+
+  // With the focus on the flow bar the arrow still moves the pieces, not the stamp, and Delete
+  // never removes the stamp.
+  const stampNow = () => page.evaluate(() => {
+    const n = Object.values((window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project.nodes).find((x) => x.kind === 'stamp') as unknown as { transform: unknown; artwork: unknown };
+    return { transform: JSON.stringify(n.transform), artwork: JSON.stringify(n.artwork) };
+  });
+  const was = await stampNow();
+  await page.getByTestId('flow-artwork').click();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await stampNow()).artwork !== was.artwork).toBe(true);
+  expect((await stampNow()).transform).toBe(was.transform);
+  await page.keyboard.press('Delete');
+  expect((await kinds(page)).sort()).toEqual(['cutter', 'handle', 'stamp']);
+
+  // The Cutter step chooses an object, so the cutter is selected and 3D stays on screen.
+  await page.getByTestId('flow-cutter').click();
+  expect(await selectedKinds(page)).toEqual(['cutter']);
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', 'split');
+});
