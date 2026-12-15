@@ -11,6 +11,10 @@
 - New `apps/web/src/state/shapeLibrary.test.ts` (3 tests): real size centred on the origin, replace by name, delete, persisted JSON, overlapping parts merged, malformed storage ignored, lines saved at their width and hidden pieces left out. Assistant `add_saved_shape` placed and sized exactly, unknown names refused.
 - Chrome `e2e/shapes.spec.ts`: save a cow-face piece, add it back at the same width, still stored after a reload. Vitest 596 passed; lint clean; MCP adapter test passes.
 
+## 2026-12-15 · Faster moves (lead, branch `claude/move-speed`)
+
+- Typecheck and lint clean. Vitest 580 passed. `ACCURACY=1 MEMORY=1` 11 of 11. The jumpsuit stamp after the five draft-cache edits has the same digest and volume as the original code.
+- Chrome `cookie-edit.perf.spec.ts` (total / worker, ms): piece height 702 / 337, 618 / 332, 638 / 304; move 0.5 mm 1352 / 1091. Node, move evaluate: 1.0 s (was 1.2 s); display mesh 133 ms (was 251 ms).
 ## 2026-12-15 · Assistant design edits (lead, branch `claude/ai-design-edits`)
 
 - Typecheck and lint clean. Vitest 588 passed (7 new in `src/ai/designCommands.test.ts`: piece context, every operation, malformed proposals, draft/commit/undo/stale, schema, shape-list sync, both providers through the server).

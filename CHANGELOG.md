@@ -12,6 +12,11 @@
 - The assistant sees the saved shape names and can place one by name (`add_saved_shape`, optional width), for example a saved cow face where the bear face was.
 - Fix: the Add shape menu offered only 5 presets because two ids were misspelt; Oval and Rounded square now appear.
 
+## 2026-12-15 — Faster moves: clamp early exit, cached face triangles
+
+- The flare clamp skips neighbouring segments whose bounding box is already far enough away, and stops at the first one that is too close. The answer is the same, so the stamp is still bit-identical to the original code.
+- The display mesh reuses the triangles of faces whose points have not changed, keyed by their exact coordinates.
+- Jumpsuit, Chrome, from edit to rebuilt set: moving a piece 0.5 mm takes 1.35 s (was 1.6 s); a piece-height edit 0.62-0.70 s. Fresh stamp build in Node: 0.6 s.
 ## 2026-12-15 — Assistant edits design pieces from a request
 
 - When the stamp's pieces are editable, the design assistant proposes structured piece edits instead of dimension changes. It can delete, set heights, move, place (centre, size, rotation), duplicate, make solid (fill holes), resize the whole design and add shapes, up to 20 operations per request.
