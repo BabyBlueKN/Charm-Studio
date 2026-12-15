@@ -148,7 +148,8 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   const lockedSel = locked || live.some((id) => d.entities.find((e) => e.id === id)!.locked === true);
   const anyShapes = live.some((id) => d.entities.find((x) => x.id === id)!.kind !== 'stroke');
   const oneLine = live.length === 1 ? d.entities.find((e) => e.id === live[0] && e.kind === 'stroke') : undefined;
-  const cutLive = cut && d.entities.some((e) => e.id === cut.id) ? cut : null;
+  // Cutting ends when its line is deleted or is no longer selected (the selection is shared with the 2D view).
+  const cutLive = cut && live.includes(cut.id) ? cut : null;
   const cutClosed = cutLive ? (() => { const e = d.entities.find((x) => x.id === cutLive.id)!; return e.kind === 'stroke' && e.path.closed; })() : false;
   /** A click on the map while cutting: snap it onto the line (any point along it, not only its nodes). */
   const cutPoint = (at: XY) => {

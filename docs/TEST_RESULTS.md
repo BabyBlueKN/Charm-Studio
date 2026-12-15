@@ -1,5 +1,16 @@
 # Test results
 
+## 2026-12-14 · Workspace W-13, slice 1: cookie flow bar and pages (lead)
+
+Branch `claude/w13-flow` (on top of W-05), Windows, Google Chrome, dev server on its own port.
+
+- Typecheck, lint (0 errors) and production build passed. Vitest 576 passed, 2 skipped, in 63 files (8 new tests in `state/flow.test.ts`: step states for an empty project, a built set, a set still building, errors, warnings, a stamp without cutter or handle, two sets with none chosen).
+- `flow.spec.ts` (new, 2 tests, 13 s): from an empty project a shape set, a picture set and a text set are made with the start, picture and text pages open as pages (no backdrop blur, full width, below the flow bar, `aria-modal="false"`); step states go from all "to do" to done with Export "Ready"; Artwork lands on the split view with the stamp selected, Cutter and handle on the cutter, Check opens and closes its list, Export opens the export; undo returns the bar to "to do"; a step leaves an open page.
+- Full Chrome suite, first run: 59 passed, 5 failed, 5 skipped (15.7 min). The five were caused by this change: the flow bar covered the top bar's menus (export ×2, render, and the a11y test's menu scan) and showed the stamp's name a second time (one cookie test's text lookup). After the fixes those suites were rerun: a11y, cookie, export, render and flow 14 of 14; `jumpsuit.spec.ts` passed (2.5 min) after the cut-state change in `DesignPieces`. The whole suite was not run again in one pass after the fixes.
+- Production-preview suite (assistant ×2, smoke): 3 of 3, before the fixes.
+- The a11y test found the first version of the step buttons had an `aria-label` that did not contain their visible text; the state is now hidden text inside the button.
+- **Not verified:** the pages in Edge, Firefox and WebKit; narrow windows below 1100 px beyond the hint being hidden; the pages are not scanned by the a11y test (it scans the main screen, menus and modal dialogs); no independent review yet.
+
 ## 2026-12-14 · Workspace W-05: one piece editor, text and picture drops (lead)
 
 Branch `claude/w05-piece-editor` (workspace redesign plus the pieces-editor branch through `c467dba`), Windows, Google Chrome, dev server on its own port.

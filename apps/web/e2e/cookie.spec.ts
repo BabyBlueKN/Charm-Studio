@@ -223,7 +223,7 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   // Dough stamp: the picture flow with the cutter and handle unticked.
   await mark(page);
   await page.getByTestId('open-studio').click();
-  await page.getByTestId('studio-dough-stamp').click();
+  await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('teddy-bear.svg'));
   await page.getByTestId('import-with-cutter').uncheck();
   await page.getByTestId('import-with-handle').uncheck();

@@ -7,6 +7,7 @@ import { Library } from './ui/Library';
 import { SceneTree } from './ui/SceneTree';
 import { Inspector } from './ui/Inspector';
 import { Divider, Workspace } from './ui/Workspace';
+import { FlowBar } from './ui/FlowBar';
 import { setPrefs, useWorkspace } from './state/workspace';
 import { useTheme } from './ui/theme';
 import { StatusBar } from './ui/StatusBar';
@@ -89,6 +90,7 @@ export function App() {
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px` } as React.CSSProperties}
     >
       <Toolbar />
+      <FlowBar />
       <ToolRail />
       {leftOpen && (
         <aside className="sidebar sidebar-left">
