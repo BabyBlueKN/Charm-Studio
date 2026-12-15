@@ -104,7 +104,9 @@ The owner's top priority is the UI and the cookie cutter generator. Everything e
 | C3 | V7 fit test: three receivers (X2D, PLA) and one handle (A1, PETG) | Owner prints and reports which receiver fits; the standard's hold is lifted or the size corrected |
 | C4 | First real cookie set | Owner prints, bakes and reports; release gates updated with the result |
 
-Waiting until C4: W-22 (filament library, paused with work kept), W-23 to W-26 (filament colours, position and supports, splitting, import), the full Sketch workspace, new 3D Editor tools. Exception: fixes that could spoil a print, such as a custom TPU, ABS or ASA filament getting PLA settings.
+Continues alongside (owner, 2026-12-15): W-22, the filament library.
+
+Waiting until C4: W-23 to W-26 (filament colours, position and supports, splitting, import), the full Sketch workspace, new 3D Editor tools. Exception: fixes that could spoil a print, such as a custom TPU, ABS or ASA filament getting PLA settings.
 
 IDs are W-nn (workspace). Order within a priority is the build order.
 
