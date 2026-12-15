@@ -6,7 +6,7 @@
  */
 import type { NodeId } from '@charm-studio/document';
 import { usePrinting } from '../printing/printing';
-import { useApp } from './app';
+import { useApp, type ImportPreset } from './app';
 
 export type PageId = 'studio' | 'picture' | 'text' | 'printing' | 'export';
 export type PrintingTab = 'printer' | 'filaments' | 'plates' | 'optimise';
@@ -19,12 +19,24 @@ type PrintPages = Pick<ReturnType<typeof usePrinting.getState>, 'dialog' | 'expo
  * (none: the printer).
  */
 export function openPage(page: PageId, arg: NodeId | PrintingTab | null = null): void {
-  useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', importTarget: page === 'picture' ? arg : null, textEditor: page === 'text' ? { id: arg } : null });
+  useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', importTarget: page === 'picture' ? arg : null, importPreset: null, textEditor: page === 'text' ? { id: arg } : null });
   usePrinting.setState({ exportOpen: page === 'export', dialog: page === 'printing' ? ((arg as PrintingTab | null) ?? 'printer') : null });
 }
 
+/**
+ * Open the picture page with a file already chosen, as if the user had picked it: the preview
+ * runs, then Add cookie set (or the set is added by itself with `autoAdd`). Makes a new set; it
+ * never replaces an existing stamp's artwork. A page already open is replaced.
+ */
+export function openImport(preset: ImportPreset): void {
+  // Closed first, so an import page already open mounts again with this file.
+  closePages();
+  openPage('picture');
+  useApp.setState({ importPreset: preset });
+}
+
 export function closePages(): void {
-  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, importTarget: null, textEditor: null });
+  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, importTarget: null, importPreset: null, textEditor: null });
   const p = usePrinting.getState();
   if (p.dialog || p.exportOpen) usePrinting.setState({ dialog: null, exportOpen: false });
 }
