@@ -13,7 +13,7 @@ export function useFit<T extends HTMLElement>(max: number, content: string): [Re
   const at = step.for === key ? step.at : 0;
   useLayoutEffect(() => {
     const el = ref.current;
-    if (el && at < max && el.scrollWidth > el.clientWidth + 1) setStep({ at: at + 1, for: key });
+    if (el && at < max && el.scrollWidth > el.clientWidth) setStep({ at: at + 1, for: key });
   }, [at, max, key]);
   useEffect(() => {
     const el = ref.current;
