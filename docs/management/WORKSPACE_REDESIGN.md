@@ -100,14 +100,15 @@ The owner's top priority is the UI and the cookie cutter generator. Everything e
 | Step | What | Done when |
 |---|---|---|
 | C1 | Redesigned screens combined and merged: W-16 to W-16d, W-17, W-18, W-20a, W-20b, W-21 | Full checks green; the lead walks every screen as a first-time user |
+| C1b | What the [comparison with other programs](../research/FEATURE_COMPARISON.md) says matters first: a copied set is a set (W-30), the "Will it cut?" check (W-29) and more ready-made cookies (W-28) | W-30 and W-29 merged with tests; each library batch looked at before it ships |
 | C2 | One clean run for each way to start (shape, picture, photo, name) from start to saved files | Files open in Bambu Studio and slice without errors; problems found are fixed first |
 | C2b | Stamp files for the owner's production setup: X2D with 0.2 mm on MAIN (raised details) and 0.4 mm on AUX (backing) | **Export built and sliced** (2026-12-15, `fineStamps.ts`): two real stamps pass the owner's slicer check. Left: the export button in the app, the MAIN flow check, the owner's print |
-| C3 | V7 fit test: three receivers (X2D, PLA) and one handle (A1, PETG) | Owner prints and reports which receiver fits; the standard's hold is lifted or the size corrected |
-| C4 | First real cookie set | Owner prints, bakes and reports; release gates updated with the result |
+| C3 | V7 fit test: three receivers (PLA) and one handle (PETG), all on the A1 | Owner prints and reports which receiver fits; the standard's hold is lifted or the size corrected |
+| C4 | First real cookie set | Owner prints, bakes and reports: dough thickness, recipe, cutter size and baked size, whether the stamp pushes the cookie out, the smallest line still visible. Release gates updated with the result |
 
 Continues alongside (owner, 2026-12-15): W-22, the filament library.
 
-Waiting until C4: W-23 to W-27 (filament colours, position and supports, splitting, import, phone version), the full Sketch workspace, new 3D Editor tools. Exception: fixes that could spoil a print, such as a custom TPU, ABS or ASA filament getting PLA settings.
+Waiting until C4: W-31 to W-39 (see the comparison) and W-23 to W-27 (filament colours, position and supports, splitting, import, phone version), the full Sketch workspace, new 3D Editor tools. Exception: fixes that could spoil a print, such as a custom TPU, ABS or ASA filament getting PLA settings.
 
 IDs are W-nn (workspace). Order within a priority is the build order.
 
@@ -141,8 +142,20 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-23 | P0 | Choose the filament you will print with as the part's colour, in all tabs (owner, 2026-12-15) | Planned; slot colours already show in 3D; design in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
 | W-24 | P1 | Automatic position and supports: no support, least support, strongest (owner, 2026-12-15) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
 | W-25 | P1 | Split a part by hand, to fit the printer or with AI, with joints to put it back together (owner, 2026-12-15; ends the hold on split from 2026-12-14) | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
-| W-26 | P1 | Import STL and 3MF models, so a ready-made model can be split | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
+| W-26 | P1 | Import STL and 3MF models, check and repair them, so a ready-made model can be split | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
 | W-27 | P1 | **Phone version** of the Cookie Cutter tab (owner, 2026-12-15): pick a shape or type a name, choose the size, look at it in 3D, save. Finger-sized controls, one column, touch to turn and zoom. Reached over a private https link to the owner's computer (for example Tailscale), not a public site. The 3D Editor stays for larger screens | Planned, after C4. First: try the app on a real phone (speed, memory, touch), allow the private address in the preview server, and decide how projects move between devices (they stay in each browser today). Photo to cookie works only on the computer until its ChatGPT connection can be reached safely |
+| W-28 | P0 | **Ready-made library**: draw, check and ship the cute designs still missing, this season first | Planned now, when the image model is available. 2 of 92 shipped. Spooky ones removed from the list |
+| W-29 | P0 | **"Will it cut?" check**: thin parts of the cookie outline marked in plain words, with a fix button. Advice only, no new standard value | Planned now. Uses `packages/contours/src/analysis.ts`; the 3 mm limit is a habit, corrected after C4 |
+| W-30 | P0 | **A copied set is a set**: a duplicated cutter and handle follow the duplicated stamp, with a test | Planned now. Bug confirmed in `commands.duplicate`; needed for W-33 |
+| W-31 | P1 | **Test piece and fit choice**: print the receivers, pick the one that fits, stored per printer and filament | Planned, after C3. Needs a standard revision |
+| W-32 | P1 | **Names**: six to ten friendly open fonts; a list of names to stamps that share one handle, spread over plates, one undo step | Planned, after C4 |
+| W-33 | P1 | **Sizes**: one design as small, medium and large, each built new and checked | Planned, after W-30 and W-32 |
+| W-34 | P1 | **Dough helper**: thickness with pictures; "size after baking" from one measured test cookie, per recipe; off by default | Planned, after C4. Cutter height stays at the standard |
+| W-35 | P1 | **Save page extras**: weight and cost, care card, true-size paper print, cookie picture. Never says "food safe" | Planned, after C4. No geometry change |
+| W-36 | P2 | **Cut-out windows**: "press in" or "cut out" for inner shapes, with bridges | Planned, after W-34. Needs a standard revision and print tests |
+| W-37 | P2 | **Dough extras**: pusher plate if the first bake shows sticking; stencil and practice cookie after W-36 | Planned |
+| W-38 | P2 | **Short lessons and "My designs"**: one-action lessons; saved designs shown as pictures | Planned |
+| W-39 | P2 | **Quick moves**: type a distance to move a part; a copy that repeats the last step | Planned |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 

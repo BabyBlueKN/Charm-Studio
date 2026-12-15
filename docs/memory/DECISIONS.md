@@ -61,3 +61,4 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - 2026-12-15 (owner): X2D has 0.4 mm on both nozzles now (used for the V7 fit test); production prints raised details with 0.2 mm, as in R23.5 section 4. App gap tracked as C2b in WORKSPACE_REDESIGN section 5.
 - 2026-12-15 (owner): the V7 fit test may be printed completely on the A1 Combo. Lead: the result counts for the fit; one X2D check follows with the first stamp.
 - 2026-12-15 (owner): a phone version of the Cookie Cutter tab goes on the roadmap (W-27), after the owner makes real cutters.
+- 2026-12-15 (lead): comparison with other programs reviewed and accepted ([FEATURE_COMPARISON](../research/FEATURE_COMPARISON.md)). W-28 to W-39 are on the roadmap; W-28, W-29 and W-30 come before the first real set, the rest after it. Skull, spider web and witch hat removed from the library list (owner: cute, never spooky).
