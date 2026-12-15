@@ -30,6 +30,24 @@ describe('workspace preferences', () => {
 });
 
 describe('active stamp', () => {
+  it('reads a selected group as the one stamp inside it, and never borrows a stamp for a cutter without one', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    const b = commands.addCookieSet(s, { name: 'B', artwork: art() });
+    const g = commands.group(s, [a.stampId, a.cutterId!])!;
+    expect(activeStamp(s.project, [g])?.id).toBe(a.stampId);
+    const both = commands.group(s, [g, b.stampId])!;
+    expect(activeStamp(s.project, [both])).toBeNull();
+    // A cutter whose stamp is gone, next to one remaining stamp.
+    const lone = new DocumentStore(createProject());
+    const c = commands.addCookieSet(lone, { name: 'C', artwork: art() });
+    const d = commands.addCookieSet(lone, { name: 'D', artwork: art() });
+    const project = { ...lone.project, nodes: { ...lone.project.nodes } };
+    delete project.nodes[c.stampId];
+    expect(activeStamp(project, [])?.id).toBe(d.stampId);
+    expect(activeStamp(project, [c.cutterId!])).toBeNull();
+  });
+
   it('is the selected stamp, the stamp of a selected cutter, or the only stamp', () => {
     const s = new DocumentStore(createProject());
     const a = commands.addCookieSet(s, { name: 'A', artwork: art() });

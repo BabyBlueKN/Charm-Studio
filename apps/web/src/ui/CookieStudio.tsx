@@ -1,20 +1,20 @@
 /**
- * Cookie Cutter Studio: start a cookie set from a shape, a picture or a name. Shape cutters are
- * built here; pictures and names continue in their own dialogs. The outlines are exact 2D regions
+ * Cookie Cutter Studio: the start page of the cookie flow. Shape cutters are built here; the
+ * Picture and Name tabs continue on their own pages. The outlines are exact 2D regions
  * (packages/contours); every size is a starting value that stays editable in the inspector.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Cookie, ImagePlus, Shapes, Stamp, Type, X } from 'lucide-react';
+import { Cookie, ImagePlus, Shapes, Type, X } from 'lucide-react';
 import { solveSize } from '@charm-studio/kernel/browser';
 import { cutterDefaults, cutterRevision, studioDefaults, twistLock } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape, type Region } from '@charm-studio/contours';
 import { commands } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { openPage } from '../state/pages';
 import { dialogFocus } from './dialogFocus';
 import { fmt } from './expr';
 
-type Start = 'menu' | 'shape';
 type Make = 'cutter' | 'cutter+stamp';
 
 function pathOf(rs: Region[], scale: number, cx: number, cy: number): string {
@@ -36,7 +36,6 @@ function ShapeThumb({ id }: { id: CookieShape }) {
 
 export function CookieStudio() {
   const open = useApp((s) => s.studioOpen);
-  const [start, setStart] = useState<Start>('menu');
   const [shape, setShape] = useState<CookieShape>('circle');
   const [longest, setLongest] = useState<number>(studioDefaults.stampFootprintMm);
   const [basis, setBasis] = useState<'stamp' | 'bore'>('stamp');
@@ -51,7 +50,7 @@ export function CookieStudio() {
   type Trial = Awaited<ReturnType<typeof kernel.shapeTrial>>;
   const [preview, setPreview] = useState<{ request: typeof request; trial?: Trial; error?: string }>();
   useEffect(() => {
-    if (!open || start !== 'shape') return;
+    if (!open) return;
     let active = true;
     const timer = setTimeout(() => {
       void solveSize(request.basis, request.longest, async (mm) =>
@@ -63,7 +62,7 @@ export function CookieStudio() {
       });
     }, 120);
     return () => { active = false; clearTimeout(timer); };
-  }, [open, start, request]);
+  }, [open, request]);
   const current = preview?.request === request ? preview : null;
   const trial = current?.trial;
   const border = make === 'cutter+stamp' ? trial?.artwork.detail ?? [] : [];
@@ -71,7 +70,6 @@ export function CookieStudio() {
 
   const close = () => {
     useApp.setState({ studioOpen: false });
-    setStart('menu');
   };
   const scale = 150 / (trial?.size.outer ?? longest);
 
@@ -101,45 +99,20 @@ export function CookieStudio() {
     }
   };
 
-  const go = (state: Partial<ReturnType<typeof useApp.getState>>) => {
-    close();
-    useApp.setState(state);
-  };
-
   return (
-    <div className="modal-backdrop" onClick={close}>
-      <div ref={dialogFocus} tabIndex={-1} className="modal modal-wide studio" role="dialog" aria-modal="true" aria-labelledby="studio-title" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && close()} data-testid="studio">
+    <div className="modal-backdrop page">
+      <div ref={dialogFocus} tabIndex={-1} className="modal modal-wide studio" role="dialog" aria-modal="false" aria-labelledby="studio-title" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }} data-testid="studio">
         <div className="modal-head">
           <h2 id="studio-title"><Cookie size={18} /> Cookie Cutter Studio</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
-        {start === 'menu' ? (
-          <div className="studio-starts">
-            <button type="button" className="studio-start" data-testid="studio-shape" onClick={() => setStart('shape')}>
-              <span className="cc-icon"><Shapes size={22} /></span>
-              <strong>Shape cutter</strong>
-              <small>Circle, heart, star, gingerbread person and more, at any size.</small>
-            </button>
-            <button type="button" className="studio-start" data-testid="studio-picture" onClick={() => go({ importOpen: true })}>
-              <span className="cc-icon warm"><ImagePlus size={22} /></span>
-              <strong>From a picture</strong>
-              <small>A PNG, JPEG or SVG becomes a stamp, a fitting cutter and a handle.</small>
-            </button>
-            <button type="button" className="studio-start" data-testid="studio-name" onClick={() => go({ textEditor: { id: null } })}>
-              <span className="cc-icon"><Type size={22} /></span>
-              <strong>Name or text</strong>
-              <small>Letters as a stamp with a cutter, in any installed or imported font.</small>
-            </button>
-            <button type="button" className="studio-start" data-testid="studio-dough-stamp" onClick={() => go({ importOpen: true })}>
-              <span className="cc-icon warm"><Stamp size={22} /></span>
-              <strong>Dough stamp</strong>
-              <small>A stamp from a picture. Untick “Include cutter” to make the stamp alone.</small>
-            </button>
-          </div>
-        ) : (
+        <div className="segmented studio-tabs" role="group" aria-label="Starting point">
+          <button type="button" aria-current="page" className="on" data-testid="studio-shape"><Shapes size={15} /> Shape</button>
+          <button type="button" data-testid="studio-picture" title="A PNG, JPEG or SVG becomes a stamp, a fitting cutter and a handle; untick the cutter for a dough stamp" onClick={() => openPage('picture')}><ImagePlus size={15} /> Picture</button>
+          <button type="button" data-testid="studio-name" title="Letters as a stamp with a cutter, in any installed or imported font" onClick={() => openPage('text')}><Type size={15} /> Name or text</button>
+        </div>
           <div className="studio-body">
             <div className="studio-side">
-              <button type="button" className="link-btn" onClick={() => setStart('menu')}>← All starting points</button>
               <fieldset className="section">
                 <legend>Shape</legend>
                 <div className="shape-grid" role="radiogroup" aria-label="Cookie shape">
@@ -218,7 +191,6 @@ export function CookieStudio() {
               </div>
             </div>
           </div>
-        )}
       </div>
     </div>
   );

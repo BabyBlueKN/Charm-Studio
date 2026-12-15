@@ -1,4 +1,5 @@
 import { objectsChosen } from './workspace';
+import { closePages } from './pages';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
   commands,
@@ -426,6 +427,7 @@ let saveQueue: Promise<void> = Promise.resolve();
 export function newProject(): void {
   if (useApp.getState().dirty && !confirm('Discard unsaved changes and start a new project?')) return;
   releaseFileHandle();
+  closePages();
   docStore.load(createProject());
   // The previous design's snapshot is not this tab's design any more: recovery must not reopen it.
   void storage.clearAutosave();
@@ -488,6 +490,7 @@ export async function openProjectFile(file: File): Promise<void> {
     if (docStore.loadEpoch !== epoch) return;
     if (useApp.getState().dirty && !confirm('Discard unsaved changes and open the selected project?')) return;
     releaseFileHandle();
+    closePages();
     docStore.load(p);
     // An empty project schedules no autosave, so the previous design's snapshot would stay this
     // tab's recovery record (review round 2, 2026-12-11). A non-empty one replaces it.
@@ -577,9 +580,12 @@ export function saveViewImage(): void {
 }
 
 export function undo(): void {
+  // A page edits a draft of the document as it was; changing the document under it ends the page.
+  closePages();
   docStore.undo();
 }
 export function redo(): void {
+  closePages();
   docStore.redo();
 }
 
@@ -608,6 +614,7 @@ export async function recover(accept: boolean): Promise<void> {
 
 /** Browser snapshots have no verified link to a saved project file. */
 export function restoreSnapshot(snapshot: typeof docStore.project): void {
+  closePages();
   docStore.load(snapshot);
   markSaved(-1);
 }

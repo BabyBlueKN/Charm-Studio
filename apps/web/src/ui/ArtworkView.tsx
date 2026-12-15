@@ -20,6 +20,7 @@ import { snapMove, type Box, type XY } from '../state/snap';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { toast } from '../state/app';
 import { fmt } from './expr';
+import { openPage } from '../state/pages';
 import { NumberField } from './NumberField';
 
 export const ART_SHAPE_MIME = 'application/x-charm-studio-artshape';
@@ -93,9 +94,9 @@ function EmptyArtwork({ hasStamps }: { hasStamps: boolean }) {
         <>
           <p className="hint">Make a cookie set first; its stamp artwork is then edited here, piece by piece.</p>
           <div className="button-row">
-            <button type="button" className="btn" onClick={() => useApp.setState({ studioOpen: true })}>Cookie Studio</button>
-            <button type="button" className="btn" onClick={() => useApp.setState({ importOpen: true })}>From picture</button>
-            <button type="button" className="btn" onClick={() => useApp.setState({ textEditor: { id: null } })}>Text</button>
+            <button type="button" className="btn" onClick={() => openPage('studio')}>Cookie Studio</button>
+            <button type="button" className="btn" onClick={() => openPage('picture')}>From picture</button>
+            <button type="button" className="btn" onClick={() => openPage('text')}>Text</button>
           </div>
         </>
       )}

@@ -4,7 +4,7 @@
  * rotated numerically, duplicated, filled, given one height or deleted; shapes, text and pictures
  * can be added; the whole design can be resized. Every change is one undo step through state/design.
  */
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleDot, Copy, Eye, EyeOff, Scissors, Spline, Trash2 } from 'lucide-react';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type ClosedSide, type CookieShape, type Region } from '@charm-studio/contours';
 import { studioDefaults, textDefaults } from '@charm-studio/defaults';
@@ -98,6 +98,12 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   const [busy, setBusy] = useState(false);
   const [cut, setCut] = useState<Cut | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  // A cut ends for good when its line leaves the selection (which the 2D view can change too), so
+  // selecting the line again starts with no points.
+  const cutGone = !!cut && !picked.includes(cut.id);
+  useEffect(() => {
+    if (cutGone) setCut(null);
+  }, [cutGone]);
   if (!d) {
     return (
       <Section title="Artwork pieces">
@@ -148,7 +154,8 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
   const lockedSel = locked || live.some((id) => d.entities.find((e) => e.id === id)!.locked === true);
   const anyShapes = live.some((id) => d.entities.find((x) => x.id === id)!.kind !== 'stroke');
   const oneLine = live.length === 1 ? d.entities.find((e) => e.id === live[0] && e.kind === 'stroke') : undefined;
-  const cutLive = cut && d.entities.some((e) => e.id === cut.id) ? cut : null;
+  // Cutting ends when its line is deleted or is no longer selected (the selection is shared with the 2D view).
+  const cutLive = cut && live.includes(cut.id) ? cut : null;
   const cutClosed = cutLive ? (() => { const e = d.entities.find((x) => x.id === cutLive.id)!; return e.kind === 'stroke' && e.path.closed; })() : false;
   /** A click on the map while cutting: snap it onto the line (any point along it, not only its nodes). */
   const cutPoint = (at: XY) => {

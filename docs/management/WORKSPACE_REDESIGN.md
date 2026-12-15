@@ -109,7 +109,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-10 | P1 | Object tree: artwork pieces as children of their stamp, rename, group, lock, hide; align/distribute for pieces | Planned |
 | W-11 | P1 | Restyle remaining dialogs on tokens; custom shape library | Planned |
 | W-12 | P2 | Rulers, saved layouts, shortcut editor, artwork presets, accessibility pass, incremental kernel rebuild per piece | Planned |
-| W-13 | P0 | **Flow**: one cookie-cutter workspace that carries text, picture or shape input through editing, validation and export without modal dialogs; replaces Cookie Studio and the picture import dialog as separate screens. Built after W-05, ahead of W-06 to W-12 [O 2026-12-14] | Planned, next |
+| W-13 | P0 | **Flow**: one cookie-cutter workspace that carries text, picture or shape input through editing, validation and export without modal dialogs; replaces Cookie Studio and the picture import dialog as separate screens. Built after W-05, ahead of W-06 to W-12 [O 2026-12-14] | Slice 1 built; slices 2 and 3 planned |
 | W-14 | P1 | **Inspector and tool rail redesign**: properties driven by what is selected (text, path, face, several objects), a categorised rail with expandable groups, a right-click menu | Planned |
 | W-15 | P1 | **Visual system**: icon set, type scale, spacing and component styles applied to every screen, including the dialogs that remain (supersedes the restyle half of W-11) | Planned |
 
@@ -131,6 +131,17 @@ Design [L]:
 Slices: (1) flow bar with navigation and status, docked pages for Start, picture and text, start page without the menu step; (2) Check page with per-issue fixes, export and printer as pages; (3) change the starting artwork of an existing set in place (replace picture or text, keep sizes and pieces where possible).
 
 Acceptance for slice 1: from an empty project, a shape set, a picture set and a text set are each made without a modal backdrop appearing; the flow bar shows the right step states before and after; each step button lands on the stated view and selection; all existing cookie, import and text browser tests pass unchanged.
+
+Slice 1 as built (2026-12-14): flow bar, the three pages and the start page without a menu step. Differences from the design above: the flow bar cannot be collapsed yet; Check is a list under the bar, not a page; one existing test line changed (`cookie.spec.ts` reaches the dough stamp through the Picture tab, since its card is gone). Results in TEST_RESULTS.
+
+Revision after the Codex review WS-03 (REVISE, 11 findings) [L]:
+
+- **A page shields the workspace.** While a page is open no global key acts on the document (Escape closes the page), the rail, panels and views behind it are `inert`, and every launcher goes through `openPage` (`state/pages.ts`), so only one page is ever open. Undo, redo, New, Open and snapshot restore close the page first.
+- **Navigation follows the keyboard-ownership rule of §7.** Artwork uses `showStamp`: the pieces being edited and their keys stay. Cutter and handle chooses an object (keys go to objects) and is disabled when the set has neither.
+- **Views, changed from the first design:** Artwork needs a 2D view on screen (3D becomes split; 2D and split stay); Cutter and handle needs a 3D view on screen (2D becomes split; 3D and split stay). The view the user chose is otherwise kept.
+- **Check never reports more than it knows.** Results that are behind the document are not used (every step shows building); a visible part with no geometry is an error; hidden parts (a cutter-only set's stamp) are left out; a handle is counted for a set only when that set's stamp is the only one at its level, since handles carry no reference to a stamp. A persistent handle-to-stamp link would be a schema change and is not made here.
+- `activeStamp` reads a selected group as the one stamp inside it and never falls back to the only stamp for a selected cutter whose stamp is gone.
+- Not fixed, recorded: the step bar scrolls sideways when it does not fit but has no compact form; Tab order inside a page is the browser's; the pages are still the old forms in a new frame (their layout is W-15).
 
 ## 6. Precision
 

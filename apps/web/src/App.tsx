@@ -7,6 +7,8 @@ import { Library } from './ui/Library';
 import { SceneTree } from './ui/SceneTree';
 import { Inspector } from './ui/Inspector';
 import { Divider, Workspace } from './ui/Workspace';
+import { FlowBar } from './ui/FlowBar';
+import { openedPage } from './state/pages';
 import { setPrefs, useWorkspace } from './state/workspace';
 import { useTheme } from './ui/theme';
 import { StatusBar } from './ui/StatusBar';
@@ -24,6 +26,8 @@ import * as P from './printing/printing';
 export function App() {
   useShortcuts();
   useTheme();
+  // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
+  const page = useApp((s) => openedPage(s) !== null);
   const leftOpen = useWorkspace((s) => s.leftOpen);
   const rightOpen = useWorkspace((s) => s.rightOpen);
   const leftWidth = useWorkspace((s) => s.leftWidth);
@@ -89,6 +93,8 @@ export function App() {
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px` } as React.CSSProperties}
     >
       <Toolbar />
+      <FlowBar />
+      <div className="behind-page" inert={page}>
       <ToolRail />
       {leftOpen && (
         <aside className="sidebar sidebar-left">
@@ -106,6 +112,7 @@ export function App() {
           <Inspector />
         </aside>
       )}
+      </div>
       <StatusBar />
       <Toasts />
       <HelpDialog />

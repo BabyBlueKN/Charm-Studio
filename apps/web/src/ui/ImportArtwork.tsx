@@ -453,11 +453,11 @@ function ImportArtworkBody() {
   };
 
   return (
-    <div className="modal-backdrop" onClick={close}>
+    <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1}
         className="modal modal-wide"
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-labelledby="import-title"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
