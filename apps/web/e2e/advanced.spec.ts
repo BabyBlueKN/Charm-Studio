@@ -82,7 +82,7 @@ async function pxOf(page: Page, x: number, y: number): Promise<{ x: number; y: n
 }
 
 test('dragging a rectangle corner moves it with its constraints kept (solved in a worker; review 2026-12-11)', async ({ page }) => {
-  await page.getByTestId('sketch-menu').click();
+  await page.getByTestId('build-menu').click();
   await page.getByTestId('new-sketch').click();
   await page.getByTestId('sk-tool-rect').click();
   await clickMm(page, 0, 0);
@@ -114,7 +114,7 @@ test('dragging a rectangle corner moves it with its constraints kept (solved in 
 });
 
 test('draws a rectangle, dimensions it, and extrudes it with exact size', async ({ page }) => {
-  await page.getByTestId('sketch-menu').click();
+  await page.getByTestId('build-menu').click();
   await page.getByTestId('new-sketch').click();
   await expect(page.getByTestId('sketch-dialog')).toBeVisible();
   await page.getByTestId('sk-tool-rect').click();
@@ -165,7 +165,7 @@ test('feature history on a box: fillet, suppress, reorder with a pattern, delete
   await page.getByTestId('add-box').click();
   const [box] = await results(page);
   expect(box!.volume).toBeCloseTo(8000, 6);
-  await page.getByTestId('modify-menu').click();
+  await page.getByTestId('build-menu').click();
   await page.getByTestId('add-fillet').click();
   await expect(page.getByTestId('feature-history')).toBeVisible();
   await page.getByTestId('feat-fillet-size').fill('2');
@@ -173,7 +173,7 @@ test('feature history on a box: fillet, suppress, reorder with a pattern, delete
   await page.getByTestId('feat-fillet-edges').selectOption('vertical');
   let [r] = await results(page);
   expect(r!.volume).toBeCloseTo(8000 - 4 * (4 - Math.PI) * 20, 5);
-  await page.getByTestId('modify-menu').click();
+  await page.getByTestId('build-menu').click();
   await page.getByTestId('add-linearPattern').click();
   [r] = await results(page);
   // Default pattern: 3 copies, one width + 5 mm apart (no overlap).
@@ -221,12 +221,12 @@ test('feature history on a box: fillet, suppress, reorder with a pattern, delete
 
 test('loft and revolve from the dialog; exact measurement between objects and faces', async ({ page }) => {
   // Default loft: 30 mm square at Z 0 to a 15 mm square at Z 20, ruled.
-  await page.getByTestId('sketch-menu').click();
+  await page.getByTestId('build-menu').click();
   await page.getByTestId('new-loft').click();
   await page.getByTestId('loft-ruled').check();
   await page.getByTestId('sketch-save').click();
   // Revolve: a 2 × 30 mm rectangle 8 mm from the axis is a tube.
-  await page.getByTestId('sketch-menu').click();
+  await page.getByTestId('build-menu').click();
   await page.getByTestId('new-sketch').click();
   await page.getByTestId('op-revolve').click();
   await page.getByTestId('sk-tool-rect').click();

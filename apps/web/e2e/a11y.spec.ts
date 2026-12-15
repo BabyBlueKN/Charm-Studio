@@ -22,7 +22,7 @@ test('main screen, inspector, menus and dialogs have no WCAG A/AA violations', a
   await openAdd(page);
   await page.getByTestId('add-box').click();
   all.push(...(await scan(page, 'box selected')));
-  await page.getByTestId('sketch-menu').click();
+  await page.getByTestId('build-menu').click();
   all.push(...(await scan(page, 'sketch menu')));
   await page.getByTestId('new-sketch').click();
   all.push(...(await scan(page, 'sketch dialog')));
