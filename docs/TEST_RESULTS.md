@@ -1,5 +1,20 @@
 # Test results
 
+## 2026-12-15 · Time to 3D for text stamps and library shapes (lead)
+
+Owner targets (2026-12-15): custom image import under 15 s; a text stamp or library shape visible in the 3D view under 10 s. Chrome, dev server, `PERF=1 e2e/create.perf.spec.ts`, timed from the creating click until every part is evaluated for the new document and a frame is drawn.
+
+| Created | Time to 3D |
+|---|---|
+| Studio heart set (stamp, cutter, handle) | 1.12 s |
+| Studio star set | 0.92 s |
+| Studio circle set | 0.77 s |
+| Text "Mia", Bút Lụa (preview 0.31 s + build 0.84 s) | 1.15 s |
+| Text "Happy Birthday Emma", Bút Lụa (preview 0.95 s + build 1.29 s) | 2.24 s |
+| Heart added beside a jumpsuit set | 0.75 s |
+| "Happy Birthday Emma" added beside jumpsuit and heart (from typing) | 1.68 s |
+
+All under the 10 s limit, which the test asserts. Jumpsuit image import: about 12 s to the finished result (under the 15 s limit); the trace alone is 0.45 s.
 ## 2026-12-15 · Assistant lettering (lead, branch `claude/assistant-text`)
 
 - Unit: `add_text` parse limits, text maker called once at the asked cap height, letters added unscaled and centred, one group, raised height; refused without a text maker. Vitest passes; lint clean; MCP adapter test passes.
