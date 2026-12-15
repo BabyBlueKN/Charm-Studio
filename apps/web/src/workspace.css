@@ -413,3 +413,8 @@ details.start-choice[open] > summary .btn { display: none; }
 .layout-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layout-menu form { padding: 4px 9px 8px; font-size: 12px; }
 .layout-save { display: flex; gap: 6px; margin-top: 4px; }
+
+/* Artwork pieces under their stamp in the object list (W-10). */
+.tree-row.piece-row { font-size: 12px; min-height: 24px; }
+.tree-row.piece-row .tree-icon { color: var(--text-3); }
+.tag.tag-height { color: var(--text-3); background: transparent; border: 1px solid var(--border); }
