@@ -22,6 +22,7 @@ None of this is a change yet. The owner decides after the coupon.
 | It works with the hand movement people already make | push down to stamp, pull up to park |
 | It fits small and odd shapes | 84 of 84 outlines; at most 2.8 mm past the lip, except the gingerbread man at 40 and 50 mm: 4.7 **[C]** |
 | Stamps of one outline can share a cutter | place depends on the outline only |
+| It drops limits of the present lock | a mirrored set still closes, as notch and nub are symmetrical; the lock itself ends within the 4.00 mm lip, where the present pin reaches 5.25 **[C]** |
 | It costs nothing when not used | a plain stamp also goes into a click cutter; the nubs then rub lightly |
 | It is cheap to find out | 52 minutes, 19.5 g |
 

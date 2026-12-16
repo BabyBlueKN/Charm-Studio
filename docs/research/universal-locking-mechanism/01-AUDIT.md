@@ -37,6 +37,10 @@ The lock is far stronger than this asks for, and pays for it in parts and tight 
 | 9 | The small parts need the 0.2 mm nozzle and 0.08 mm layers on the X2D | R23.5 section 4 |
 | 10 | Levers, pins and clips are small enough to swallow. They would fit in the US test cylinder for toys (31.7 mm wide) **[C]**. A cutter is not a toy, but these sets are made for baby parties | [16 CFR 1501.4](https://www.law.cornell.edu/cfr/text/16/1501.4) |
 | 11 | Lock places move with the artwork (next section) | `data/shared-cutter.json` |
+| 12 | One hand only: a mirrored set cannot close. Now refused | independent review |
+| 13 | The closed pin reaches 5.25 mm from the pressing face toward the blade, so a low cutter would press it into the dough. Under 11.25 mm is now refused (5.25 + 6 mm of dough **[A]**) | independent review |
+| 14 | Lip flanges of 3.0 mm or more are always refused | independent review |
+| 15 | V6.1 stamps kept only 15 mm clear for a 30 mm handle, so a groove could break into the handle's recess. Fixed | independent review |
 
 ### One cutter, several stamps
 
@@ -53,6 +57,16 @@ The pin has about 0.1 mm of room in its hole. A second stamp with such a differe
 ### The standard disagrees with itself
 
 R23.5 section 3 removes the swept channel from the cutter's lip, but also asks for 0.20 mm of cam interference in the receiver, which exists only if the receiver keeps the same kind of channel. The CAD keeps it in the receiver (note 1 of the [DuoLock notes](../duolock/README.md)). The text should say so.
+
+### The independent review
+
+A separate review of the lock's CAD ran beside this study. Findings 12 to 15 are its work, reported by the lead session and not repeated here; the fixes are in commit 29b5a8f, not in this branch. Nothing was printed there either.
+
+- **It confirms finding 11 on another shape.** On a 60 mm circle, two pictures put an ear at (38.23, 9.54) and at (38.74, −7.15), and a shared cutter was off by 8.95 to 28 mm. The oval above gave up to 6.9 mm. The size depends on the designs; the cause is the same.
+- **What it found right.** With a stamp and its own cutter, every lock lines up: 14.35 mm from pivot to groove end, 0 off axis. Nothing overlaps at 0 and 90 degrees. Of 960 cases (library shapes, 36 to 90 mm, four handle sizes) 831 were built and 129 refused with a reason. At least 3.66 mm stays between groove and V7.1 recess.
+- **What it did not check:** the 1.50 mm wall at the groove's sides and end, a full lever sweep against the handle, and any physical fit.
+
+So the drawing of a single set is sound. The weakness is in the concept, the printing and the limits it puts on the rest.
 
 ## History
 
@@ -71,7 +85,8 @@ No revision has a recorded print or fit result. Each change moved a tight gap to
 2. **Too many fits in a row.** Cutter, pin, lever, receiver and stamp form a chain of eight gaps. Widening them does not help: the lever then rattles and its bump no longer catches. Fewer joints is the only cure.
 3. **The stamp has to carry a separate part.** The receiver needs something to hold on to, so there must be a groove, so the back gets weak and the roof must bridge. **The groove is not needed if the stamp itself is the thing that is caught.**
 4. **Stiff parts where a spring is needed.** A printed part varies by tenths. A stiff clip or lever turns a tenth into a jam or a rattle. A soft spring turns it into a slightly different push.
-5. **The place depends on the handle,** because the levers turn over the stamp's back.
+5. **The place depends on the handle,** because the levers turn over the stamp's back. The handle follows the picture, so the lock belongs to one picture and not to one outline. **The interface should come from the outline alone:** then any stamp of an outline fits any cutter of it.
+6. **The lock reaches into its surroundings:** down toward the dough, over the back, out past the lip, and one way round only. Each reach became a rule that refuses some sets.
 
 ## The brief's questions
 

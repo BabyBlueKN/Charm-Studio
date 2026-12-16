@@ -48,7 +48,8 @@ Port the search in `scripts/place.ts`:
 3. For each point, both hands and each lean, find the least stand-off at which every sample of the moving parts is at least 2.35 from the outline (gap 0.35 + wall 2.00). Refuse more than 6 mm, or more than 5 mm past the lip. Keep the one that sticks out least.
 4. Choose three: not overlapping (1 mm apart), normals with no gap over 181 degrees, the stamp's middle inside the triangle, spread at least 0.3 of the smaller side. Best score: spread − 4 × sag − half of what sticks out.
 5. Else two: normals at least 150 degrees apart, at least half the smaller side apart, the line no further than 0.15 of the size from the middle. Else fail with `no-edge` or `too-close`.
-6. Ties go to the first point along the ring, so that the same outline always gives the same answer.
+6. `cutter-size`: wall 2.00 and gap 0.35 as in the standard, and height at least 13.20. At home the stamp's face is 7.20 from the pressing face (0.20 + 4.00 + 3.00), and 6 mm of dough **[A]** must fit under it. Use the stamp's real backing and relief, and the one dough number that `duoLockCutter` already holds. A lip flange of 3 mm or more is no reason to refuse: inside the module the lip ends at 3.00 anyway.
+7. Ties go to the first point along the ring, so that the same outline always gives the same answer.
 
 Speed it up with a distance grid; target 0.3 s for the goat at 110 mm.
 
@@ -56,6 +57,7 @@ Tests:
 - The 84 outlines of `data/placement.json` (12 library shapes, goat, jumpsuit; 40 to 110 mm): three places each.
 - Two stamps, same backing shape, other artwork: equal sites. Use the cases of `scripts/shared.ts`.
 - Turning the outline by 37 degrees turns the sites with it, to 1.5 mm.
+- A mirrored set builds, and stamp and cutter still match. Do not copy DuoLock's refusal of mirrored sets.
 - A 20 mm circle and a 6 mm wide bar fail with a plain reason and no exception.
 
 ### 3. Notches (`packages/kernel/src/occt/locks/click.ts`, `notchStamp`)
