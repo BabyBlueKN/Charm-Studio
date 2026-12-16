@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { measureVolume } from 'replicad';
 import { lockParts } from '@charm-studio/defaults';
-import { commands, createProject, DocumentStore, type ProfileRegion, type StampMode } from '@charm-studio/document';
+import { commands, createProject, DocumentStore, type CutterNode, type ProfileRegion, type StampMode, type StampNode } from '@charm-studio/document';
 import { setupOCCT } from './helpers';
 import { Evaluator } from '../src';
 import { buildCutterNode, buildStampNode } from '../src/occt/stampNodes';
@@ -53,6 +53,45 @@ it('a cutter of another size is refused instead of getting holes in the wrong pl
   commands.setSetParts(t.s, t.stampId, { duoLock: true });
   commands.setCutterSettings(t.s, t.cutterId!, { clearanceMm: 4 });
   expect(() => t.volumes()).toThrow(/do not fit this cutter/);
+});
+
+it('refuses a cutter that another locking stamp borrows, and a cutter too low for the dough', async () => {
+  const square = (w: number, h: number, y = 0): ProfileRegion => ({ outer: [[-w, y - h], [w, y - h], [w, y + h], [-w, y + h]], holes: [] });
+  const s = new DocumentStore(createProject());
+  const make = (y: number) => commands.addCookieSet(s, { name: 'Pair', mode: 'deboss', handle: false, hole: true, artwork: { source: null, detail: [square(15, 4, y)], silhouette: [circle(20)] } });
+  const a = make(0), b = make(9);
+  for (const id of [a.stampId, b.stampId]) commands.setStampSettings(s, id, { backing: { ...(s.project.nodes[id] as StampNode).settings.backing, shape: 'circle', sizing: 'manual', widthMm: 70, heightMm: 70 } });
+  commands.setSetParts(s, b.stampId, { duoLock: true });
+  commands.setSetParts(s, a.stampId, { duoLock: true });
+  const cut = () => buildCutterNode(s.project.nodes[a.cutterId!] as CutterNode, s.project.nodes);
+  expect(cut).not.toThrow();
+  // Its own cutter goes: from here on it would borrow the other one.
+  commands.setSetParts(s, b.stampId, { cutter: false });
+  expect(cut).toThrow(/would not line up/);
+  commands.setSetParts(s, b.stampId, { duoLock: false });
+  expect(cut).not.toThrow();
+  expect(() => commands.setSetParts(s, b.stampId, { duoLock: true })).toThrow(/cookie cutter of its own/);
+  commands.setCutterSettings(s, a.cutterId!, { heightMm: 10 });
+  expect(cut).toThrow(/at least 11\.25 mm tall/);
+});
+
+it('V6.1 stamps keep the lock clear of their 30 mm handle', () => {
+  const s = new DocumentStore(createProject());
+  const small = commands.addCookieSet(s, { name: 'Old', standard: 'V6.1', artwork: { source: null, detail: [circle(5)], silhouette: [circle(20)] } });
+  const large = commands.addCookieSet(s, { name: 'Old', standard: 'V6.1', artwork: { source: null, detail: [circle(5)], silhouette: [circle(40)] } });
+  for (const id of [small.stampId, large.stampId]) commands.setSetParts(s, id, { duoLock: true });
+  expect(() => buildStampNode(s.project.nodes[small.stampId] as StampNode)).toThrow(/turn the lock off/i);
+  expect(() => buildStampNode(s.project.nodes[large.stampId] as StampNode)).not.toThrow();
+});
+
+it('keeps what the stamp asks for above the grooves, and reports what is left', () => {
+  const t = set(30, 'emboss');
+  commands.setSetParts(t.s, t.stampId, { hole: false });
+  commands.setStampSettings(t.s, t.stampId, { minRemainingMm: 3, backingMm: 6.55 });
+  commands.setSetParts(t.s, t.stampId, { duoLock: true });
+  const st = t.s.project.nodes[t.stampId] as StampNode;
+  expect(st.settings.backingMm).toBeCloseTo(st.settings.detailMm + 2.05 + 3, 6);
+  expect(buildStampNode(st).info.minRemainingMm).toBeCloseTo(3, 6);
 });
 
 it('builds every loose part, with the outline the plate is planned with', async () => {

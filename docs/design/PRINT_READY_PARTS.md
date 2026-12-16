@@ -69,6 +69,6 @@ Done when: pieces are closed solids, their volumes add up to the original within
 | W-25c | Fit my printer | W-25a |
 | W-24a | Orientation with the three choices | redesign landed |
 | W-24b | Slicer supports in the 3MF | W-24a, W-22 |
-| W-26 | Import STL and 3MF, cut meshes | Manifold |
+| W-26 | Open STL, OBJ, 3MF, STEP and GLB, with colours and print settings (steps a to e in the roadmap); cut meshes | Manifold |
 | W-25d | AI cuts | W-25a, W-26 for imported models |
 | W-24c | Built-in supports | test prints |

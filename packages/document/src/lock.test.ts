@@ -47,6 +47,17 @@ describe('the lock between a stamp and its cutter (owner, 2026-12-16)', () => {
     const c = s.project.nodes[cutterIds[0]!]!;
     expect(c.kind === 'cutter' && c.settings.keepLockHoles).toBe(true);
   });
+  it('cannot be mirrored, because the lock turns one way only', () => {
+    const { s, id } = set();
+    const flip = { mirror: [true, false, false] as [boolean, boolean, boolean] };
+    commands.setTransform(s, id, flip);
+    expect(() => commands.setSetParts(s, id, { duoLock: true })).toThrow(/cannot be mirrored/);
+    commands.setTransform(s, id, { mirror: [false, false, false] });
+    commands.setSetParts(s, id, { duoLock: true });
+    expect(() => commands.setTransform(s, id, flip)).toThrow(/cannot be mirrored/);
+    expect(() => commands.mirror(s, [id], 0, () => ({ min: [0, 0, 0], max: [1, 1, 1] }))).toThrow(/cannot be mirrored/);
+    expect(() => commands.setTransform(s, id, { position: [5, 0, 0] })).not.toThrow();
+  });
   it('does not go with the push-on handle', () => {
     const { s, id } = set();
     commands.setSetParts(s, id, { duoLock: true });

@@ -387,8 +387,10 @@ export const handlePlateDefaults = { count: 10, maxCount: 256, gapMm: 4 } as con
  * stamps need none (owner, 2026-12-16), and no lock has been printed. One size, so every lock fits every set.
  */
 export const duoLock = duoLockJson;
-/** The thinnest stamp the lock's grooves leave enough of, with engravings this deep. */
-export const duoLockBackingMm = (engravingMm = 0): number => Math.round((duoLock.groove.depth + duoLock.backing.minRemaining + engravingMm) * 1e6) / 1e6;
+/** The thinnest stamp the lock's grooves leave enough of, with engravings this deep. `minRemainingMm`: more than the standard's least, when the stamp asks for it. */
+export const duoLockBackingMm = (engravingMm = 0, minRemainingMm = 0): number => Math.round((duoLock.groove.depth + Math.max(duoLock.backing.minRemaining, minRemainingMm) + engravingMm) * 1e6) / 1e6;
+/** How far the closed lock reaches from the back toward the cutting edge, and the dough that must fit under it: a habit for cookie dough, not a tested value. */
+export const duoLockCutter = { reachMm: 5.25, doughMm: 6 } as const;
 /** The loose parts of the locks as they print, each around its origin: the number for one stamp and the outline, mm. */
 export const lockParts = [
   { id: 'lever', name: 'Lever', many: 'levers', count: duoLock.perSet.lever, widthMm: 22.6, depthMm: 7.8 },

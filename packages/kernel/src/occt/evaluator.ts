@@ -19,7 +19,7 @@ import {
   type PropertiesResult,
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
-import { type NodeBuild, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
+import { type NodeBuild, borrowedLocks, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
 import { backingInputs, stampBacking, type Issue, type PolyFace } from '@charm-studio/contours';
 import { polyMesh, polyVolume } from './meshFaces';
 import { loadHandleSize } from './twistLockParts';
@@ -384,7 +384,7 @@ export class Evaluator {
         // that leaves the outline unchanged (a piece's height, a detail inside it) keeps the cutter.
         key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? this.backingKey(st) : ':none')
           // The locks stand clear of the handle, whose place follows the whole picture.
-          + (st?.kind === 'stamp' && (st.settings.duoLock || n.settings.keepLockHoles) ? ':' + this.geomKey(nodes, st.id, memo) : '');
+          + (st?.kind === 'stamp' && (st.settings.duoLock || n.settings.keepLockHoles) ? ':' + this.geomKey(nodes, st.id, memo) + (borrowedLocks(nodes, n.id).length ? ':b' : '') : '');
       } else if (n.kind === 'handle') {
         key = 'h' + hashString(stableStringify(n.settings));
       } else if (n.kind === 'lockPart') {

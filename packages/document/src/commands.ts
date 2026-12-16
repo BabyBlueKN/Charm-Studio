@@ -177,10 +177,18 @@ export interface CookieSetIds { stampId: NodeId; cutterId: NodeId | null; handle
 const mountFor = (o: Pick<CookieSetOptions, 'handle' | 'hole' | 'lock'>): HandleMount => (!(o.hole ?? o.handle !== false) ? 'none' : o.lock === false ? 'pin' : 'lock');
 /** The deepest engraving, or 0 when the picture is raised. */
 const deepestOf = (n: StampNode): number => (n.settings.mode === 'emboss' ? Math.max(n.settings.detailMm, ...(n.artwork.design?.treatments.map((x) => x.heightMm) ?? [])) : 0);
+/** The lock and the cutter's holes for it. */
+const hasLock = (p: Project, n: SceneNode): boolean => n.kind === 'lockPart' || (n.kind === 'stamp' ? !!n.settings.duoLock : n.kind === 'cutter' && (!!n.settings.keepLockHoles || ((s) => s?.kind === 'stamp' && !!s.settings.duoLock)(n.stampId ? p.nodes[n.stampId] : undefined)));
+const isLeftHand = (t: Transform): boolean => t.mirror.filter(Boolean).length % 2 === 1;
+/** The lever turns one way only: a mirrored set would not close (review, 2026-12-16). */
+const NO_MIRROR = 'A cookie with the lock cannot be mirrored, because the lock turns one way only. Flip the picture in the stamp instead, or turn the lock off first.';
+function assertHand(p: Project, id: NodeId, next: Transform): void {
+  if (isLeftHand(next) && !isLeftHand(p.nodes[id]!.transform) && subtreeIds(p, id).some((k) => hasLock(p, p.nodes[k]!))) throw new Error(NO_MIRROR);
+}
 /** The lock on or off. A stamp too thin for its grooves is made thick enough; off leaves the thickness. */
 function withDuoLock(s: StampSettings, on: boolean, engravingMm: number): StampSettings {
   const { duoLock: _, ...rest } = s;
-  return on ? { ...rest, duoLock: true, backingMm: Math.max(s.backingMm, duoLockBackingMm(engravingMm)) } : rest;
+  return on ? { ...rest, duoLock: true, backingMm: Math.max(s.backingMm, duoLockBackingMm(engravingMm, s.minRemainingMm)) } : rest;
 }
 /** The cutter standard that goes with a stamp's; undefined is the current one. */
 const cutterFor = (s: ManufacturingStandard) => (isFixedHandle(s) ? undefined : s);
@@ -624,6 +632,10 @@ export const commands = {
     }
     const duoLock = want.duoLock ?? !!old.duoLock;
     if (duoLock !== !!old.duoLock) settings = withDuoLock(settings, duoLock, deepestOf(stamp));
+    const turnsOn = (duoLock && !old.duoLock) || want.keepLockHoles;
+    if (turnsOn && [stampId, ...now.cutterIds].some((id) => isLeftHand(p.nodes[id]!.transform))) throw new Error(NO_MIRROR);
+    // The places of the lock follow this stamp's own picture: in another cookie's cutter they would not line up.
+    if (duoLock && !old.duoLock && !cutterOn && sharedCutterOf(p, stampId)) throw new Error('This stamp uses the cutter of another cookie, where its lock would not line up. Give it a cookie cutter of its own first.');
     const serr = validateStampSettings(settings);
     if (serr) throw new Error(serr);
     // Only cutters that stay: a new one gets the choice below.
@@ -856,6 +868,7 @@ export const commands = {
     const n = store.project.nodes[id];
     if (!n) return;
     assertEditable(store.project, [id]);
+    if (t.mirror) assertHand(store.project, id, { ...n.transform, mirror: t.mirror });
     store.transact(`Move ${n.name}`, (d) => {
       const dn = d.nodes[id];
       if (!dn) return;
@@ -868,6 +881,7 @@ export const commands = {
   /** Set several transforms in one undo step (multi-object gizmo drags). */
   setTransforms(store: DocumentStore, updates: ReadonlyArray<{ id: NodeId; transform: Transform }>, label = 'Transform'): void {
     assertEditable(store.project, updates.map((u) => u.id));
+    for (const u of updates) if (store.project.nodes[u.id]) assertHand(store.project, u.id, u.transform);
     store.transact(label, (d) => {
       for (const u of updates) {
         const dn = d.nodes[u.id];
@@ -1146,6 +1160,7 @@ export const commands = {
     // A selected group already carries its children: reflect each subtree once.
     const valid = outermost(p, ids);
     assertEditable(p, valid);
+    if (valid.some((id) => !isLeftHand(p.nodes[id]!.transform) && subtreeIds(p, id).some((k) => hasLock(p, p.nodes[k]!)))) throw new Error(NO_MIRROR);
     const boxes = valid.map((id) => bounds(id)).filter((b): b is Aabb => !!b);
     if (boxes.length === 0) return;
     const centre = aabb.center(aabb.unionAll(boxes))[axis];

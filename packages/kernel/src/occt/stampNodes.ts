@@ -7,9 +7,9 @@ import { isSeatRevision, seatDisplay, seatRemoved, withSeat } from './seat';
 import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
-import { cutterRevision, handleSizes, hasHandleSizes, isBalancedMount, isTwistLock, twistLockSpec, charm, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
+import { cutterRevision, duoLock, duoLockCutter, handleSizes, hasHandleSizes, isBalancedMount, isTwistLock, twistLockSpec, charm, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
 import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
-import { stampHandleSize } from '@charm-studio/document';
+import { sharedCutterOf, stampHandleSize } from '@charm-studio/document';
 import { addLockEars, cutLockGrooves } from './duolock';
 import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
 import { buildPolySolid } from './faceted';
@@ -94,7 +94,9 @@ const lockCutter = (c: CutterSettings) => ({ clearanceMm: c.clearanceMm, wallMm:
  */
 function stampLocks(n: StampNode, backing: Region[], p: StampParams): { sites: readonly LockSite[]; handle: LockOptions['handle'] } {
   const center = balancePoint(n.artwork.detail, backing, p);
-  const size = hasHandleSizes(n.settings.standard) ? stampHandleSize(n.settings) : undefined;
+  // A hole takes the handle of its own revision (Ø30 for V6.1); a flat back takes the flat handle.
+  const { standard, recess } = n.settings;
+  const size = recess.enabled && isTwistLock(standard) ? twistLockSpec(standard, stampHandleSize(n.settings)).diameter : hasHandleSizes(standard) ? stampHandleSize(n.settings) : undefined;
   const handle = center ? { center, diameterMm: size ?? handleSizes.standard } : null;
   const r = placeLocks(backing, { handle });
   if (!r.sites) throw new BuildIssuesError([{ severity: 'error', code: 'lock-fit', message: r.reason }]);
@@ -139,7 +141,8 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
     const one = r.solids.length === 1 ? r.solids[0]! : null;
     if (!one) throw new BuildIssuesError([{ severity: 'error', code: 'lock-fit', message: 'The lock needs a stamp in one piece. Choose a stamp shape that holds all the parts together, or turn the lock off.' }], info);
     const engravingMm = p.mode === 'emboss' ? (p.detailHeights?.length ? Math.max(...p.detailHeights) : p.detailMm) : 0;
-    r.solids = [{ ...one, faces: lockIssue(() => cutLockGrooves(one.faces, sites, { backingMm: p.backingMm, engravingMm }), info) }];
+    r.solids = [{ ...one, faces: lockIssue(() => cutLockGrooves(one.faces, sites, { backingMm: p.backingMm, engravingMm, minRemainingMm: n.settings.minRemainingMm }), info) }];
+    r.minRemainingMm = Math.min(r.minRemainingMm ?? Infinity, p.backingMm - duoLock.groove.depth - engravingMm);
   }
   if (r.minRemainingMm !== undefined) info.minRemainingMm = r.minRemainingMm;
   if (r.recess) {
@@ -175,7 +178,7 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
         message: `Only ${Math.max(0, remaining).toFixed(2)} mm would remain ${what}; at least ${n.settings.minRemainingMm} mm must remain. Increase the backing${p.mode === 'emboss' ? ' or reduce the engraving depth' : ''}.` }], info);
     }
     const [x,y] = pose.center;
-    Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: t.opening, minRemainingMm: remaining });
+    Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: t.opening, minRemainingMm: Math.min(remaining, n.settings.duoLock ? r.minRemainingMm ?? Infinity : Infinity) });
     const seatRev = t.revision;
     if (isSeatRevision(seatRev) && r.solids.length === 1 && remaining > 0) {
       const faces = r.solids[0]!.faces;
@@ -202,6 +205,11 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
   return { makeShape: () => solidOf(r.solids), faces: r.solids.flatMap((x) => x.faces), issues: r.issues, info };
 }
 
+/** Stamps with a lock that have no cutter of their own and use this one, though it was made for another stamp. */
+export function borrowedLocks(nodes: Record<string, SceneNode>, cutterId: string): string[] {
+  return Object.values(nodes).filter((s) => s.kind === 'stamp' && s.settings.duoLock && sharedCutterOf({ nodes }, s.id) === cutterId).map((s) => s.id);
+}
+
 export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>): NodeBuild {
   const st = n.stampId ? nodes[n.stampId] : undefined;
   if (!st || st.kind !== 'stamp') throw new Error('This cutter has no stamp to fit: its stamp was deleted.');
@@ -210,6 +218,9 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
   if (st.settings.duoLock || n.settings.keepLockHoles) {
     const { sites, handle } = stampLocks(st, backing, stampParams(st.settings, st.artwork));
     const one = r.solids.length === 1 ? r.solids[0]! : null, size = lockCutter(n.settings);
+    const least = duoLockCutter.reachMm + duoLockCutter.doughMm;
+    if (n.settings.heightMm < least) throw new BuildIssuesError([{ severity: 'error', code: 'lock-fit', message: `The lock needs a cutter at least ${least} mm tall, or it would touch the dough. This one is ${n.settings.heightMm} mm. Make the cutter taller, or turn the lock and its holes off.` }]);
+    if (borrowedLocks(nodes, n.id).length) throw new BuildIssuesError([{ severity: 'error', code: 'lock-fit', message: 'Another stamp with a lock also uses this cutter, and its lock would not line up. Turn the lock off in one of them, or give that stamp a cookie cutter of its own.' }]);
     if (!one || n.settings.standard !== cutterRevision || !sites.every((s) => lockFits(backing, s, { ...size, handle })))
       throw new BuildIssuesError([{ severity: 'error', code: 'lock-fit', message: 'The lock holes do not fit this cutter. Use the standard cutter sizes, or turn the lock and its holes off.' }]);
     r.solids = [{ ...one, faces: lockIssue(() => addLockEars(one.faces, sites, r.inner, { wallMm: size.wallMm, lipHeightMm: size.lipHeightMm }), {}) }];

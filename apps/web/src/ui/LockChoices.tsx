@@ -14,7 +14,7 @@ export function LockChoices({ value, onChange, prefix, disabled }: {
       {!value.duoLock && value.cutter && (
         <label className="check">
           <input type="checkbox" checked={value.keepLockHoles} disabled={disabled} onChange={(e) => onChange({ keepLockHoles: e.target.checked })} data-testid={`${prefix}-keep-lock-holes`} />
-          <span>Keep the lock holes in the cutter<small>For a cutter that you also use with a stamp that has the lock.</small></span>
+          <span>Keep the lock holes in the cutter<small>For this same cookie, if you give its stamp the lock later. Another picture needs its holes in other places.</small></span>
         </label>
       )}
     </div>

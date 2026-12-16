@@ -4,7 +4,7 @@
 
 [R23.5 section 3](../reference/charm-cookie-cutter/R23.5/STANDARD.md), [notes and audit](research/duolock/README.md). Optional on each stamp, off in a new set.
 - **Model.** `StampSettings.duoLock`, `CutterSettings.keepLockHoles`, node kind `lockPart`. Schema 15 to 16 preserves nodes.
-- **Places.** `placeLocks` (contours) from the stamp alone, for the standard cutter, clear of the handle. The stamp and the cutter use the same two places. A cutter with other sizes is checked and refused when the holes do not fit it.
+- **Places.** `placeLocks` (contours) from the stamp alone, for the standard cutter, clear of the handle. The stamp and the cutter use the same two places. A cutter with other sizes is checked and refused when the holes do not fit it. Also refused: a cutter shared with another locking stamp (the places follow each stamp's own picture), a cutter under 11.25 mm, and a mirrored set (the lever turns one way).
 - **Kernel.** `duolock.ts` works grooves and ears into the planar faces. `duolockParts.json` holds the loose parts, compiled from CadQuery.
 - **Program.** Switches in the stamp's settings (`LockChoices.tsx`), the Locks page of the Handles tab (`LocksStart.tsx`, `lockPlate.ts`), `commands.setSetParts` and `addLockParts`. A stamp too thin for the grooves is made thick enough.
 - **Saving.** Shapes only, in the X2D file, as the standard prints the lock parts with the 0.2 mm nozzle.

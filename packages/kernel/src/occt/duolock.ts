@@ -21,7 +21,7 @@ const HOLE_SIDES = 96;
 export const lockPart = (part: LockPart): Shape3D => deserializeShape(duolockParts[part]) as Shape3D;
 
 /** Thinnest backing that keeps 1.50 mm under a groove; engravings opposite the groove count in full. */
-export const minLockBackingMm = (engravingMm = 0): number => groove.depth + backing.minRemaining + engravingMm;
+export const minLockBackingMm = (engravingMm = 0, minRemainingMm = 0): number => groove.depth + Math.max(backing.minRemaining, minRemainingMm) + engravingMm;
 
 const key2 = (p: readonly number[]) => `${p[0]},${p[1]}`;
 const key3 = (p: P3) => `${p[0]},${p[1]},${p[2]}`;
@@ -52,10 +52,10 @@ function bedFace(faces: readonly PolyFace[]): number {
  * The stamp's faces with a receiver groove at each site. `faces` is one closed solid of `debossStamp`
  * and is not changed; its rear face keeps its place in the list, so a handle seat can still be added.
  */
-export function cutLockGrooves(faces: readonly PolyFace[], sites: readonly LockSite[], o: { backingMm: number; engravingMm?: number }): PolyFace[] {
-  const least = minLockBackingMm(o.engravingMm);
+export function cutLockGrooves(faces: readonly PolyFace[], sites: readonly LockSite[], o: { backingMm: number; engravingMm?: number; /** More than the standard's 1.50 mm, when the stamp asks for it. */ minRemainingMm?: number }): PolyFace[] {
+  const least = minLockBackingMm(o.engravingMm, o.minRemainingMm);
   if (o.backingMm < least - 1e-6)
-    throw new Error(`The lock needs a backing of at least ${least.toFixed(2)} mm${o.engravingMm ? ` with ${o.engravingMm} mm engravings` : ''}, so that ${backing.minRemaining} mm stays under its grooves. This one is ${o.backingMm} mm. Make the backing thicker or turn the lock off.`);
+    throw new Error(`The lock needs a backing of at least ${least.toFixed(2)} mm${o.engravingMm ? ` with ${o.engravingMm} mm engravings` : ''}, so that ${Math.max(backing.minRemaining, o.minRemainingMm ?? 0)} mm stays under its grooves. This one is ${o.backingMm} mm. Make the backing thicker or turn the lock off.`);
   return sites.reduce<PolyFace[]>((all, s) => cutGroove(all, s), [...faces]);
 }
 
