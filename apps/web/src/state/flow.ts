@@ -3,6 +3,7 @@
  * read from the document and the kernel results. Nothing is stored: a step is done because the
  * document says so, so undo, redo and opening a file always show the right state.
  */
+import { isGluedMount } from '@charm-studio/defaults';
 import { setPartsOf, type NodeId, type Project, type StampNode } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { activeStamp } from './workspace';
@@ -35,7 +36,7 @@ export interface Flow {
   issues: FlowIssue[];
 }
 
-const LABELS: Record<FlowStepId, string> = { start: 'Start', artwork: 'Artwork', cutter: 'Cutter and handle', check: 'Check', export: 'Export' };
+const LABELS: Record<FlowStepId, string> = { start: 'Start', artwork: 'Artwork', cutter: 'Cutter', check: 'Check', export: 'Export' };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -113,10 +114,10 @@ export function cookieFlow(project: Project, selection: readonly NodeId[], resul
     : step('artwork', 'off', 'Stamp hidden');
   const hasCutter = cutterIds.length > 0;
   const hasHandle = handleIds.length > 0;
-  const handleUnknown = !hasHandle && !alone && nodes.some((n) => n.kind === 'handle' && !n.stampId && n.parentId === stamp.parentId);
+  const handleUnknown = !hasHandle && !alone && nodes.some((n) => n.kind === 'handle' && !n.stampId && !isGluedMount(n.settings.standard) && n.parentId === stamp.parentId);
   const cutterStep = !hasCutter && !hasHandle
     ? step('cutter', 'off', handleUnknown ? 'No cutter' : 'Stamp only')
-    : step('cutter', others.length ? of(others) : 'off', !others.length ? 'Hidden' : hasCutter && hasHandle ? 'Cutter and handle' : !hasCutter ? 'Handle, no cutter' : handleUnknown ? 'Cutter' : 'Cutter, no handle');
+    : step('cutter', others.length ? of(others) : 'off', !others.length ? 'Hidden' : hasCutter && hasHandle ? 'Cutter and handle' : !hasCutter ? 'Handle, no cutter' : 'Cutter');
   const check = !current
     ? step('check', 'busy', 'Building…')
     : !required.length

@@ -89,7 +89,7 @@ test('a set from a shape in two clicks is the same set all-tools mode makes', as
   await page.getByTestId('studio-shape-heart').click();
   await expect(page.getByTestId('studio-create')).toBeEnabled();
   await expect(page.getByTestId('studio-create')).toHaveText('Make my cookie cutter');
-  await expect(page.getByTestId('you-get')).toContainText('not yet tested in print');
+  await expect(page.getByTestId('you-get')).toContainText('The stamp has a hole for a handle');
   await expect(page.getByTestId('studio-height')).toHaveCount(0);
   await expectFriendly(page);
   await page.getByTestId('studio-create').click();
@@ -100,7 +100,7 @@ test('a set from a shape in two clicks is the same set all-tools mode makes', as
     await expect(page.getByTestId('studio-create')).toBeEnabled();
     await page.getByTestId('studio-create').click();
   });
-  expect(simple.map((n) => n.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(simple.map((n) => n.kind)).toEqual(['stamp', 'cutter']);
   expect(simple.filter((n) => n.error)).toEqual([]);
   expect(simple).toEqual(full);
 });
@@ -160,7 +160,7 @@ test('a set from a picture: plain words, both previews, and the same set as all-
     await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
     await page.getByTestId('import-add').click();
   });
-  expect(simple.map((n) => n.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(simple.map((n) => n.kind)).toEqual(['stamp', 'cutter']);
   expect(simple.filter((n) => n.error)).toEqual([]);
   expect(simple).toEqual(full);
 });
@@ -183,7 +183,7 @@ test('a set from a name, with the font shown in the user\'s own words', async ({
     await expect(page.getByTestId('text-summary')).toContainText(/\d+ ms$/, { timeout: 30_000 });
     await page.getByTestId('text-apply').click();
   });
-  expect(simple.map((n) => n.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(simple.map((n) => n.kind)).toEqual(['stamp', 'cutter']);
   expect(simple.filter((n) => n.error)).toEqual([]);
   expect(simple).toEqual(full);
 });

@@ -8,7 +8,7 @@ carrying two triangular crush ribs. Enter on the diagonal (handle at 45 degrees)
 either way: to 0 (horizontal, grip along X) or to 90 (vertical). The ribs meet the ramps part-way and
 crush progressively until the lug reaches its stop, so the clamp rises all the way to 45 degrees.
 """
-import json, math, sys
+import json, math, os, sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,7 +18,9 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT/"packages/kernel/research/v6"))
 import model as m6  # noqa: E402  (V6 grip profile, unchanged)
 
-P = json.loads((ROOT/"packages/defaults/research/v7-wedge.json").read_text(), object_hook=lambda d: SimpleNamespace(**d))
+# WEDGE=v7.1 selects the V7.1 recess (tab underside 0.10 lower, same handle). The default stays V7 for the coupons and the click study.
+NAME = os.environ.get("WEDGE", "v7")
+P = json.loads((ROOT/f"packages/defaults/research/{NAME}-wedge.json").read_text(), object_hook=lambda d: SimpleNamespace(**d))
 # The four ramps, (window edge, stop face): lugs reach the stops at 0/90 (one lug) and 180/270 (the other).
 s0, s1 = P.stopDeg
 RAMPS = [(135 - P.windowHalfDeg, s1), (-45 + P.windowHalfDeg, s0), (135 + P.windowHalfDeg, 180 + s0), (315 - P.windowHalfDeg, 180 + s1)]
@@ -105,6 +107,13 @@ def handle_use(p=P):
 def handle(p=P):
     """App frame: upright, lug bottoms on the bed at z = 0."""
     return handle_use(p).translate((0, 0, -p.lugBottom))
+
+
+def handle_flat(p=P):
+    """V7.1F, for a stamp with no recess: the same handle cut off at the stamp's back face (z = 0), so its
+    flat Ø15 base is glued on and the grip stands exactly as high as on the recessed one."""
+    above = cq.Solid.makeCylinder(p.radius + 1, 40, cq.Vector(0, 0, 0))
+    return handle_use(p).intersect(above).clean()
 
 
 def tool(p=P):

@@ -74,6 +74,8 @@ export interface AppState {
   textEditor: { id: NodeId | null } | null;
   /** The stamp whose cookie is being made in other sizes, while that page is open. */
   sizesOf: NodeId | null;
+  /** The page that makes a plate of handles. */
+  handlesOpen: boolean;
   /** The "My designs" page. */
   designsOpen: boolean;
   recovery: RecoveryInfo | null;
@@ -139,6 +141,7 @@ export const useApp = create<AppState>(() => ({
   importPreset: null,
   textEditor: null,
   sizesOf: null,
+  handlesOpen: false,
   designsOpen: false,
   recovery: null,
   hoverId: null,

@@ -16,7 +16,7 @@ Status words: **Built** (in the program, with automated tests named here) · **P
 | Artwork edits | `state/design.ts`: `editDesign` → `designArtwork` → `commands.setStampDesign` (one undo step, nothing committed on error) | Keep as the only write path for 2D, 3D drops, panels and later AI |
 | 3D viewport | Three.js `Viewport` (`packages/render`): pick, box select, gizmos, workplane, measure, dimensions, detail levels, plates | Keep; add theme colours |
 | Face tools | Exact face resolve (`kernel.resolveFace`), place on face, workplane from face, primitive drop on a face | Keep; artwork drops reuse the pick |
-| Standards | R23.5 cutter, Handle V7, defaults centralised | Untouched by this work |
+| Standards | R23.5 cutter, Handle V7.1 (glued), defaults centralised | Untouched by this work |
 
 ### Problems found
 
@@ -103,7 +103,7 @@ The owner's top priority is the UI and the cookie cutter generator. Everything e
 | C1b | What the [comparison with other programs](../research/FEATURE_COMPARISON.md) says matters first: a copied set is a set (W-30), the "Will it cut?" check (W-29) and more ready-made cookies (W-28) | W-30 and W-29 merged with tests; each library batch looked at before it ships |
 | C2 | One clean run for each way to start (shape, picture, photo, name) from start to saved files | Files open in Bambu Studio and slice without errors; problems found are fixed first |
 | C2b | Stamp files for the owner's production setup: X2D with 0.2 mm on MAIN (raised details) and 0.4 mm on AUX (backing) | **Export built and sliced** (2026-12-15, `fineStamps.ts`): two real stamps pass the owner's slicer check. Left: the export button in the app, the MAIN flow check, the owner's print |
-| C3 | V7 fit test: three receivers (PLA) and one handle (PETG), all on the A1 | **Printed** (owner, 2026-12-15): receiver 3 (tight, 3 notches) fits best and does not come undone easily; without glue it becomes much easier to undo after a couple of turns, but does not wobble; with glue it holds well. Not reported: pull-out, printer and filament used. Left: decide the size and the hold in the standard; print the click test from the [durability study](../research/v7/DURABILITY.md) (discs 3, 4 and 5, files ready) |
+| C3 | V7 fit test: three receivers (PLA) and one handle (PETG), all on the A1 | **Printed** (owner, 2026-12-15): receiver 3 (tight, 3 notches) fits best and does not come undone easily; without glue it becomes much easier to undo after a couple of turns, but does not wobble; with glue it holds well. Not reported: pull-out, printer and filament used. **Decided (owner, 2026-12-16): glued by default.** V7.1 takes the number 3 fit, with one handle for each stamp. New sets come without a handle; handles are made by the plate, and a flat one fits a stamp with no hole (not printed yet) |
 | C4 | First real cookie set | Owner prints, bakes and reports: dough thickness, recipe, cutter size and baked size, whether the stamp pushes the cookie out, the smallest line still visible. Release gates updated with the result |
 
 Continues alongside (owner, 2026-12-15): W-22, the filament library.

@@ -1,0 +1,58 @@
+{
+  "revision": "V7.1",
+  "stamp_valid": true,
+  "handle_valid": true,
+  "handle_solids": 1,
+  "recess_max_diameter_mm": 15.0,
+  "recess_depth_mm": 2.5,
+  "web_under_recess_mm": 1.5,
+  "floor_gap_mm": 0.38,
+  "rib_clearance_at_window_mm": -0.0,
+  "stub_radial_clearance_mm": 0.2,
+  "lug_wall_clearance_mm": 0.2,
+  "overlap_mm3_by_handle_angle": {
+    "45": 0.0,
+    "30": 0.0019,
+    "15": 0.0297,
+    "0": 0.1093,
+    "90": 0.1093
+  },
+  "lock_overlap_only_on_ribs": true,
+  "handle_frame_mm": {
+    "height": 17.22,
+    "width": 15.0,
+    "lug_top": 0.68,
+    "rib_top": 1.0,
+    "seat_plane": 2.12
+  },
+  "lug_and_rib_faces_on_layer_boundaries": true,
+  "handle_volume_mm3": 1346.03,
+  "clamp_estimate_N": {
+    "tight_-0.10": {
+      "0": 30.8,
+      "15": 37.4,
+      "30": 57.2,
+      "40": 70.0,
+      "45": 76.6,
+      "rib_bottomed": true
+    },
+    "nominal": {
+      "0": 0.0,
+      "15": 6.6,
+      "30": 26.4,
+      "40": 44.9,
+      "45": 58.1,
+      "rib_bottomed": false
+    },
+    "loose_+0.15": {
+      "0": 0.0,
+      "15": 0.0,
+      "30": 3.3,
+      "40": 16.5,
+      "45": 23.1,
+      "rib_bottomed": false
+    }
+  },
+  "ramp_slope_deg": 3.96,
+  "note": "CAD and hand estimates only. Not sliced in Bambu Studio, not printed, not tested."
+}

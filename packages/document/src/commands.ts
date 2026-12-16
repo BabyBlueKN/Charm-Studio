@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@charm-studio/core';
-import { isTwistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
+import { handlePlateDefaults, isFixedHandle, isGluedMount, isTwistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -17,6 +17,7 @@ import {
   defaultCutterSettings,
   defaultHandleSettings,
   defaultStampSettings,
+  handleRevision,
   mountRevision,
   stampSettingsForMount,
   type HandleMount,
@@ -31,7 +32,7 @@ import {
   type StampSettings,
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
-import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, setPartsOf, sharedCutterOf, sharedHandleOf, subtreeIds, uniqueName } from './project';
+import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { alignOffsets, distributeOffsets, type AlignMode } from './arrange';
@@ -153,7 +154,9 @@ export interface CookieSetOptions {
   cutter?: boolean;
   /** 'shared': the stamp takes a handle, but uses the one made with another stamp. */
   handle?: boolean | 'shared';
-  /** With a handle: false makes the R23.3-P1 pin handle instead of the V7 twist lock. */
+  /** The hole for a handle in the stamp's back. Without it a handle is the flat one, glued on. Follows `handle` when left out. */
+  hole?: boolean;
+  /** With the hole: false makes it for the R23.3-P1 pin handle instead of the V7.1 twist lock. */
   lock?: boolean;
   offset?: Vec3;
   backing?: Partial<BackingSettings>;
@@ -164,6 +167,10 @@ export interface CookieSetOptions {
   partNames?: { cutter?: string; handle?: string };
 }
 export interface CookieSetIds { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null }
+
+const mountFor = (o: Pick<CookieSetOptions, 'handle' | 'hole' | 'lock'>): HandleMount => (!(o.hole ?? o.handle !== false) ? 'none' : o.lock === false ? 'pin' : 'lock');
+/** The cutter standard that goes with a stamp's; undefined is the current one. */
+const cutterFor = (s: ManufacturingStandard) => (isFixedHandle(s) ? undefined : s);
 
 /** The nodes of one cookie set. `used` holds names already given to parts that are not in the project yet. */
 function setNodes(p: Project, opts: CookieSetOptions, used: Set<string>): { stamp: StampNode; cutter: CutterNode | null; handle: HandleNode | null } {
@@ -176,18 +183,17 @@ function setNodes(p: Project, opts: CookieSetOptions, used: Set<string>): { stam
   const err = validateStampArtwork(artwork);
   if (err) throw new Error(err);
   const base = opts.name.trim().slice(0, 100) || 'Cookie';
-  // No handle means no recess; without the lock the handle is the R23.3-P1 pin handle.
-  const mount: HandleMount = opts.handle === false ? 'none' : opts.lock === false ? 'pin' : 'lock';
+  const mount = mountFor(opts);
   const revision = opts.standard ?? mountRevision(mount);
   const settings = stampSettingsForMount(opts.mode ?? 'deboss', mount, revision);
   if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
   if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
   const serr = validateStampSettings(settings);
   if (serr) throw new Error(serr);
-  const cutter = { ...defaultCutterSettings(isTwistLock(opts.standard) ? undefined : opts.standard), ...opts.cutterSettings };
+  const cutter = { ...defaultCutterSettings(opts.standard && cutterFor(opts.standard)), ...opts.cutterSettings };
   const cerr = validateCutterSettings(cutter);
   if (cerr) throw new Error(cerr);
-  const handle = defaultHandleSettings(revision);
+  const handle = defaultHandleSettings(handleRevision(mount !== 'none', revision));
   // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
   const b = profileBounds(artwork.silhouette, 1);
   const w = b.max[0] - b.min[0];
@@ -428,21 +434,54 @@ export const commands = {
 
   /**
    * Add several cookie sets in one undo step (a list of names). With `share`, all stamps have the
-   * same shape and the same handle mount, so one cutter and one handle are made, with the first.
+   * same shape and the same handle mount, so one cutter and one handle are made, with the first. A
+   * handle that is glued in is never shared: each stamp gets its own.
    */
   addCookieSets(store: DocumentStore, sets: readonly CookieSetOptions[], share: { cutter?: boolean; handle?: boolean } = {}): CookieSetIds[] {
     if (!sets.length) throw new Error('Add at least one name');
     if (share.cutter && sets.some((s) => s.backing?.sizing !== 'manual' || !s.backing.shape || s.backing.shape === 'auto' || ['shape', 'widthMm', 'heightMm'].some((k) => s.backing![k as 'shape'] !== sets[0]!.backing![k as 'shape'])))
       throw new Error('One cutter fits several stamps only when they all have the same shape and size');
-    const made = sets.map((s, i) => (i === 0 ? s : { ...s, ...(share.cutter ? { cutter: false } : {}), ...(share.handle && s.handle !== false ? { handle: 'shared' as const } : {}) }));
+    const made = sets.map((s, i) => (i === 0 ? s : { ...s, ...(share.cutter ? { cutter: false } : {}), ...(share.handle && s.handle !== false && !isGluedMount(handleRevision(mountFor(s) !== 'none', s.standard ?? mountRevision(mountFor(s)))) ? { handle: 'shared' as const } : {}) }));
     return addSets(store, made, `Add ${sets.length} cookie${sets.length === 1 ? '' : 's'}`);
+  },
+
+  /**
+   * Add handles on their own, in rows around the middle, to print many at once and glue into or onto
+   * stamps made earlier. `flat` makes the kind for stamps without a hole; `projectName` names the
+   * design after them. One undo step.
+   */
+  addHandles(store: DocumentStore, opts: { count: number; flat?: boolean; projectName?: string }): NodeId[] {
+    const { maxCount, pitchMm } = handlePlateDefaults;
+    if (!Number.isInteger(opts.count) || opts.count < 1 || opts.count > maxCount) throw new Error(`Choose between 1 and ${maxCount} handles`);
+    const p = store.project;
+    const settings = defaultHandleSettings(handleRevision(!opts.flat, mountRevision('lock')));
+    const cols = Math.ceil(Math.sqrt(opts.count)), rows = Math.ceil(opts.count / cols);
+    const used = new Set(Object.values(p.nodes).map((n) => n.name));
+    const made: HandleNode[] = [];
+    for (let i = 0, k = 1; i < opts.count; i++, k++) {
+      const base = opts.flat ? 'Flat handle' : 'Handle';
+      while (used.has(`${base} ${k}`)) k++;
+      made.push({
+        id: newId(), name: `${base} ${k}`, parentId: null, visible: true, locked: false, role: 'solid', color: '#27ae60', kind: 'handle', settings: structuredClone(settings),
+        transform: workplaneTransform(p.settings.workplane, [((i % cols) - (cols - 1) / 2) * pitchMm, ((rows - 1) / 2 - Math.floor(i / cols)) * pitchMm, 0]),
+      });
+    }
+    store.transact(`Add ${opts.count} handle${opts.count === 1 ? '' : 's'}`, (d) => {
+      if (opts.projectName) d.name = opts.projectName;
+      for (const n of made) {
+        d.nodes[n.id] = n;
+        d.rootIds.push(n.id);
+      }
+    });
+    return made.map((n) => n.id);
   },
 
   /**
    * Add the same cookie in other sizes, in one undo step: for each size a stamp with the artwork
    * made for it and the first stamp's settings, and a cutter with the first cutter's settings. The
    * cutter follows its own stamp, so walls, edge and clearances stay as they are. A handle does not
-   * depend on the cookie's size: the new stamps use the one the first stamp has. Returns the new stamps.
+   * depend on the cookie's size: the new stamps use the one the first stamp has, unless it is glued in;
+   * then each gets a copy. Returns the new stamps.
    */
   addSetSizes(store: DocumentStore, stampId: NodeId, sizes: readonly { name: string; artwork: StampArtwork; settings?: Partial<StampSettings> }[]): NodeId[] {
     const p = store.project;
@@ -452,6 +491,8 @@ export const commands = {
     if (from.parentId) assertEditable(p, [from.parentId]);
     const { cutterIds, handleIds } = setPartsOf(p, stampId);
     const cutter = p.nodes[cutterIds[0] ?? sharedCutterOf(p, stampId) ?? ''];
+    const own = p.nodes[handleIds[0] ?? ''];
+    const glued = own?.kind === 'handle' && isGluedMount(own.settings.standard) ? own : undefined;
     const used = new Set(Object.values(p.nodes).map((n) => n.name));
     const named = (want: string) => {
       let name = want;
@@ -480,6 +521,9 @@ export const commands = {
       if (cutter?.kind === 'cutter') {
         added.push({ ...structuredClone(cutter), id: newId(), name: named(`${base} cutter`), parentId: from.parentId, locked: false, stampId: stamp.id, transform: at(width + 30) });
       }
+      if (glued) {
+        added.push({ ...structuredClone(glued), id: newId(), name: named(`${base} handle`), parentId: from.parentId, locked: false, stampId: stamp.id, transform: at(-(width / 2 + 20)) });
+      }
     }
     store.transact(`Add ${sizes.length} size${sizes.length === 1 ? '' : 's'} of ${from.name.replace(/\s*stamp$/i, '') || 'Cookie'}`, (d) => {
       // An older handle is known only while its stamp is the only one: it gets its link now.
@@ -498,39 +542,51 @@ export const commands = {
   },
 
   /**
-   * Add or remove a set's cutter and handle, or switch its handle between the V7 WedgeLock twist
-   * lock and the R23.3-P1 pin, in one undo step. No handle means no recess in the stamp; a handle
-   * brings back the recess of its kind; changing the lock changes the stamp's standard, its recess
-   * and the handle together, and keeps every other stamp setting the user chose. New parts are put
-   * beside the stamp. Returns the set's parts afterwards.
+   * Add or remove a set's cutter, its handle and the hole for a handle, or switch that hole between
+   * the V7.1 WedgeLock twist lock and the R23.3-P1 pin, in one undo step. The hole and the handle are
+   * separate (owner, 2026-12-16): a stamp can have the hole and no handle, and a handle for a stamp
+   * without a hole is the flat one. A handle that is there follows the hole. Every other stamp setting
+   * the user chose is kept, except that a stamp too thin for the hole is made thick enough; the hole
+   * switched off and on is the same hole. New parts are put
+   * beside the stamp. A saved set that keeps its lock keeps its own revision. Returns the set's parts afterwards.
    */
-  setSetParts(store: DocumentStore, stampId: NodeId, want: { cutter?: boolean; handle?: boolean; lock?: boolean }): { cutterIds: NodeId[]; handleIds: NodeId[] } {
+  setSetParts(store: DocumentStore, stampId: NodeId, want: { cutter?: boolean; hole?: boolean; handle?: boolean; lock?: boolean }): { cutterIds: NodeId[]; handleIds: NodeId[] } {
     const p = store.project;
     const stamp = p.nodes[stampId];
     if (!stamp || stamp.kind !== 'stamp') throw new Error('Not a stamp');
     const now = setPartsOf(p, stampId);
+    const old = stamp.settings;
     const hasCutter = now.cutterIds.length > 0, hasHandle = now.handleIds.length > 0;
-    const isLock = isTwistLock(stamp.settings.standard);
     const cutterOn = want.cutter ?? hasCutter;
-    const handleOn = want.handle ?? (hasHandle || stamp.settings.recess.enabled);
+    const handleOn = want.handle ?? hasHandle;
+    const holeOn = want.hole ?? old.recess.enabled;
+    const isLock = isTwistLock(old.standard);
     const lockOn = want.lock ?? isLock;
-    const mount: HandleMount = !handleOn ? 'none' : lockOn ? 'lock' : 'pin';
-    // The standard follows the handle kind; without a handle the stamp keeps its current one.
-    const revision = mount === 'none' ? stamp.settings.standard : mountRevision(mount);
-    const fresh = stampSettingsForMount(stamp.settings.mode, mount, revision);
-    const settings: StampSettings = { ...stamp.settings, standard: revision, recess: fresh.recess, backingMm: stamp.settings.backingMm };
-    // An engraved stamp needs room under the engraving for the twist-lock socket (as for new sets).
-    if (mount === 'lock' && settings.mode === 'emboss') settings.backingMm = Math.max(settings.backingMm, fresh.backingMm);
+    // Other parts coming and going leave the stamp, and the revision it was made to, exactly as it is.
+    const changed = holeOn !== old.recess.enabled || (holeOn && lockOn !== isLock);
+    let settings = old;
+    if (changed) {
+      const mount: HandleMount = !holeOn ? 'none' : lockOn ? 'lock' : 'pin';
+      const revision = mount === 'none' || lockOn === isLock ? old.standard : mountRevision(mount);
+      const fresh = stampSettingsForMount(old.mode, mount, revision);
+      settings = { ...old, standard: revision, recess: revision === old.standard ? { ...old.recess, enabled: holeOn } : fresh.recess, minRemainingMm: Math.max(old.minRemainingMm, holeOn ? fresh.minRemainingMm : 0) };
+      if (holeOn) {
+        // The hole needs its depth and a floor over it, and an engraved stamp needs both above the engraving.
+        const deepest = old.mode === 'emboss' ? Math.max(old.detailMm, ...(stamp.artwork.design?.treatments.map((x) => x.heightMm) ?? [])) : 0;
+        settings.backingMm = Math.max(old.backingMm, Math.round((deepest + settings.recess.depthMm + settings.minRemainingMm) * 1e6) / 1e6);
+      }
+    }
     const serr = validateStampSettings(settings);
     if (serr) throw new Error(serr);
+    const handleStandard = handleRevision(holeOn, settings.standard);
     const removeIds = [...(cutterOn ? [] : now.cutterIds), ...(handleOn ? [] : now.handleIds)];
-    // Switching the lock with the handle kept: its settings become the other kind's.
-    const retune = handleOn && hasHandle && revision !== stamp.settings.standard ? now.handleIds : [];
+    // A handle that stays while the hole or the lock changes becomes the kind that fits.
+    const retune = changed && handleOn ? now.handleIds.filter((id) => { const h = p.nodes[id]; return h?.kind === 'handle' && h.settings.standard !== handleStandard; }) : [];
     assertEditable(p, [stampId, ...removeIds, ...retune]);
     const addCutter = cutterOn && !hasCutter;
-    // A stamp that uses another set's handle keeps doing so, unless its own mount no longer fits that handle.
-    const addHandle = handleOn && !hasHandle && !(revision === stamp.settings.standard && sharedHandleOf(p, stampId));
-    const settingsChanged = JSON.stringify(settings) !== JSON.stringify(stamp.settings);
+    // Asked for by name, so also for a stamp that uses another set's handle until now.
+    const addHandle = handleOn && !hasHandle;
+    const settingsChanged = changed && JSON.stringify(settings) !== JSON.stringify(old);
     if (!removeIds.length && !retune.length && !addCutter && !addHandle && !settingsChanged) return now;
 
     const b = profileBounds(stamp.artwork.silhouette, 1);
@@ -541,17 +597,17 @@ export const commands = {
     const common = (name: string, color: string, t: Transform) => ({ id: newId(), name: uniqueName(p, name), parentId: stamp.parentId, transform: t, visible: true, locked: false, role: 'solid' as const, color });
     const added: SceneNode[] = [];
     if (addCutter) {
-      const cutter = defaultCutterSettings(isTwistLock(revision) ? undefined : revision);
+      const cutter = defaultCutterSettings(cutterFor(settings.standard));
       const cutterHalf = stampHalf + cutter.clearanceMm + cutter.baseWallMm + cutter.lipExtensionMm;
       added.push({ ...common(`${base} cutter`, '#f2994a', beside(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId, settings: cutter });
     }
-    const handleSettings = defaultHandleSettings(revision);
+    const handleSettings = defaultHandleSettings(handleStandard);
     if (addHandle) {
       const half = (handleSettings.style === 'fin' ? handleSettings.baseWidthMm : handleSettings.gripDiameterMm) / 2;
       added.push({ ...common(`${base} handle`, '#27ae60', beside(-(stampHalf + gap + half))), kind: 'handle', settings: handleSettings, stampId });
     }
     const what = [addCutter && 'add cutter', addHandle && 'add handle', now.cutterIds.some((id) => removeIds.includes(id)) && 'remove cutter', now.handleIds.some((id) => removeIds.includes(id)) && 'remove handle',
-      retune.length && (lockOn ? 'twist lock on' : 'twist lock off')].filter(Boolean).join(', ');
+      changed && (holeOn !== old.recess.enabled ? (holeOn ? 'hole for the handle' : 'no hole for the handle') : lockOn ? 'twist lock on' : 'twist lock off')].filter(Boolean).join(', ');
     store.transact(`${stamp.name}: ${what || 'handle recess'}`, (d) => {
       const ds = d.nodes[stampId];
       if (ds?.kind === 'stamp') ds.settings = settings;
@@ -585,7 +641,8 @@ export const commands = {
     assertEditable(store.project, [id]);
     let next: StampSettings = { ...n.settings, ...patch, recess: { ...n.settings.recess, ...(patch.recess ?? {}) }, backing: { ...n.settings.backing, ...(patch.backing ?? {}) } };
     if (patch.mode && patch.mode !== n.settings.mode) {
-      const from = defaultStampSettings(n.settings.mode, n.settings.standard), to = defaultStampSettings(patch.mode, n.settings.standard);
+      const defaults = (mode: StampMode) => (n.settings.recess.enabled ? defaultStampSettings(mode, n.settings.standard) : stampSettingsForMount(mode, 'none', n.settings.standard));
+      const from = defaults(n.settings.mode), to = defaults(patch.mode);
       for (const k of ['backingMm', 'detailMm', 'draftDeg', 'filletMm'] as const) if (n.settings[k] === from[k] && !(k in patch)) next = { ...next, [k]: to[k] };
     }
     const err = validateStampSettings(next);

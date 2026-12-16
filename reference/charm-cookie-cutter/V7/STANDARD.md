@@ -1,5 +1,7 @@
 # Handle V7 WedgeLock · 14 December 2026
 
+**New sets use [V7.1](../V7.1/STANDARD.md): a recess 0.10 mm tighter, glued in. This page stays the base for everything V7.1 does not change, and for saved V7 projects.**
+
 V7 replaces the V6.1 TwistLock for new matched sets, at the owner's request for a smaller, simpler handle that prints quickly, tolerates print variation and is usually installed once. It is a quarter-turn wedge lock: the handle drops into a shallow round recess on the diagonal and turns 45° against a stop, and it tightens progressively as it turns. There are no springs, relief channels, boss or internal cavities. **Geometry only. Hold printing until the coupon check in "Review before printing" passes and the owner approves a print.** Retain [R23.5](../R23.5/STANDARD.md) for the cutter and other unaffected requirements, and all [P1 release gates](../R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md). V7, V6.1 and V6.0 parts do not interchange. Never resize the mechanism to fit artwork.
 
 ![V7 WedgeLock sheet](../../../docs/research/v7/wedge-sheet.png)

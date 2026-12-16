@@ -149,7 +149,7 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   await expect(page.getByTestId('import-add')).toBeEnabled();
   times.push(['import and trace', Date.now() - t0]);
   let ps = await step(page, 'build cookie set', () => page.getByTestId('import-add').click());
-  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
   ps = await step(page, 'make pieces editable', () => page.getByTestId('design-make-pieces').click());
   expect(height(ps[0]!)).toBeCloseTo(7, 4);
 
@@ -409,9 +409,9 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   const [stamp, cutter] = ps as [Part, Part];
   console.log('stamp', JSON.stringify(stamp.bounds), 'cutter', JSON.stringify(cutter.bounds), 'clearance', cutter.info?.clearanceMm);
 
-  // 16–17. Preview and the standard parts: stamp, R23.5 cutter (17 mm) and V7 handle, all exact solids.
+  // 16–17. Preview and the standard parts: stamp and R23.5 cutter (17 mm), both exact solids.
   await page.getByText('Cookie preview').click();
-  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
   expect(height(cutter)).toBeCloseTo(17, 4);
   expect(cutter.info!.clearanceMm).toBeGreaterThanOrEqual(0.35);
   expect(cutter.info!.clearanceMm).toBeLessThanOrEqual(0.36);

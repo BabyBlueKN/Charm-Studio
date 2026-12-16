@@ -1,4 +1,4 @@
-/** W-32: a list of names becomes one stamp each, with one cutter and one handle for all of them. */
+/** W-32: a list of names becomes one stamp each, with one cutter for all of them, and a handle each when asked for (it is glued in). */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 
-async function open(page: Page, theme: 'light' | 'dark' = 'light') {
+async function open(page: Page, theme: 'light' | 'dark' = 'light', handles = false) {
   await page.goto('/');
   await page.evaluate((t) => { localStorage.clear(); localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.reload();
@@ -21,6 +21,11 @@ async function open(page: Page, theme: 'light' | 'dark' = 'light') {
     const m = (await import(/* @vite-ignore */ path)) as { openPage: (p: string) => void };
     m.openPage('text');
   });
+  if (handles) {
+    const more = page.locator('.modal.simple details.more-options');
+    if (await more.count()) await more.locator('summary').click();
+    await page.getByTestId('text-with-handle').check();
+  }
   await page.getByTestId('text-several').click();
 }
 /** Every part, once all are built. */
@@ -40,20 +45,20 @@ async function made(page: Page) {
 }
 const count = (parts: { kind: string }[], kind: string) => parts.filter((p) => p.kind === kind).length;
 
-test('three names make three stamps, one cutter and one handle, in one undo step', async ({ page }) => {
-  await open(page);
+test('three names make three stamps, one cutter and three handles, in one undo step', async ({ page }) => {
+  await open(page, 'light', true);
   await page.getByTestId('names-list').fill('Mia\nLeo, Giang\nLeo');
   await expect(page.getByTestId('names-repeated')).toContainText('Leo is in the list more than once');
   await expect(page.getByTestId('names-apply')).toHaveText('Make 3 cookies');
-  await expect(page.getByTestId('you-get')).toContainText('3 stamps, one cutter and one handle that fits every stamp');
+  await expect(page.getByTestId('you-get')).toContainText('3 stamps, one cutter and 3 handles');
   await expect(page.getByTestId('names-status')).toContainText('Every cookie is about', { timeout: 60_000 });
   await expect(page.getByTestId('names-preview').getByRole('img')).toHaveCount(3);
   await page.getByTestId('names-apply').click();
   await expect(page.getByTestId('names-dialog')).toBeHidden();
   const r = await made(page);
-  expect([count(r.parts, 'stamp'), count(r.parts, 'cutter'), count(r.parts, 'handle')]).toEqual([3, 1, 1]);
+  expect([count(r.parts, 'stamp'), count(r.parts, 'cutter'), count(r.parts, 'handle')]).toEqual([3, 1, 3]);
   expect(r.parts.filter((p) => p.error || p.bad || !p.bounds)).toEqual([]);
-  expect(r.parts.map((p) => p.name)).toEqual(['Mia stamp', 'Cutter for all names', 'Handle for all names', 'Leo stamp', 'Giang stamp']);
+  expect(r.parts.map((p) => p.name)).toEqual(['Mia stamp', 'Cutter for all names', 'Mia handle', 'Leo stamp', 'Leo handle', 'Giang stamp', 'Giang handle']);
   // Nothing lies on top of anything else.
   await expect.poll(async () => {
     const { parts } = await made(page);
@@ -62,9 +67,9 @@ test('three names make three stamps, one cutter and one handle, in one undo step
   // A second name says what it shares.
   await page.evaluate(() => {
     const cs = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { name: string }> } }; useApp: { setState: (s: object) => void } } }).__charmStudio;
-    cs.useApp.setState({ selection: cs.docStore.project.rootIds.filter((id) => cs.docStore.project.nodes[id]!.name.startsWith('Leo')) });
+    cs.useApp.setState({ selection: cs.docStore.project.rootIds.filter((id) => cs.docStore.project.nodes[id]!.name === 'Leo stamp') });
   });
-  await expect(page.getByTestId('set-shared')).toHaveText('This stamp uses the same cutter and handle as your other cookies.');
+  await expect(page.getByTestId('set-shared')).toHaveText('This stamp uses the same cutter as your other cookies.');
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await made(page)).parts.length).toBe(0);
 });
@@ -74,12 +79,13 @@ test('a shape that follows the letters gives each name its own cutter', async ({
   await page.getByTestId('names-list').fill('Mia\nLeo');
   await page.getByTestId('names-shape-auto').click();
   await expect(page.getByTestId('names-cutter-note')).toContainText('each needs its own cutter');
-  await expect(page.getByTestId('you-get')).toContainText('2 stamps, 2 cutters and one handle');
+  await expect(page.getByTestId('you-get')).toContainText('2 stamps and 2 cutters');
+  await expect(page.getByTestId('you-get')).toContainText('Make handles many at once');
   // A click before the cookies are ready is kept.
   await page.getByTestId('names-apply').click();
   await expect(page.getByTestId('names-dialog')).toBeHidden({ timeout: 60_000 });
   const r = await made(page);
-  expect([count(r.parts, 'stamp'), count(r.parts, 'cutter'), count(r.parts, 'handle')]).toEqual([2, 2, 1]);
+  expect([count(r.parts, 'stamp'), count(r.parts, 'cutter'), count(r.parts, 'handle')]).toEqual([2, 2, 0]);
   expect(r.parts.filter((p) => p.error || p.bad)).toEqual([]);
 });
 
@@ -108,7 +114,7 @@ test('ten names are ready, fit on the plates and stay quick to change', async ({
   await page.getByTestId('names-apply').click();
   const r = await made(page);
   console.log(`ten names: ready ${ready} ms, one changed ${changed} ms, built ${Date.now() - t2} ms, ${r.plates} plate(s)`);
-  expect(r.parts).toHaveLength(12);
+  expect(r.parts).toHaveLength(11);
   await page.screenshot({ path: test.info().outputPath('names-made.png') });
   expect(r.parts.filter((p) => p.error || p.bad)).toEqual([]);
 });

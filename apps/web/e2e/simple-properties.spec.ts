@@ -29,8 +29,8 @@ const select = (page: Page, kind: string | null) => page.evaluate((k) => {
 const undoSteps = (page: Page) => page.evaluate(() => (window as unknown as W).__charmStudio.docStore.undoStack.length);
 const colourOf = (page: Page, kind: string) => page.evaluate((k) => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).find((n) => n.kind === k)!.color, kind);
 
-/** The left column of the word list in docs/design/FRIENDLY_UI.md. */
-const NOT_SAID = /deboss|emboss|footprint|longest side|backing|raised height|relief|\bregions?\b|entit(y|ies)|contours?\b|outlines?\b|silhouette|\brole\b|\bholes?\b|workplane|build plate|transform|\brotat|kernel|geometry|indexeddb|autosaved|threshold|smoothing|minimum feature|thin region|3mf|\bexport/i;
+/** The left column of the word list in docs/design/FRIENDLY_UI.md. The hole for the handle is a real hole, in the owner's own words. */
+const NOT_SAID = /deboss|emboss|footprint|longest side|backing|raised height|relief|\bregions?\b|entit(y|ies)|contours?\b|outlines?\b|silhouette|\brole\b|\bholes?\b(?! (for the handle|at the back of the stamp))|workplane|build plate|transform|\brotat|kernel|geometry|indexeddb|autosaved|threshold|smoothing|minimum feature|thin region|3mf|\bexport/i;
 
 /** Every word on show in this task's panels, with the tooltips and accessible names. */
 async function plainWords(page: Page, where: string) {
@@ -73,7 +73,7 @@ async function makeBunny(page: Page, theme: 'light' | 'dark') {
   });
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 90_000 });
   await page.getByTestId('import-add').click();
-  await expect.poll(() => kinds(page)).toEqual(['cutter', 'handle', 'stamp']);
+  await expect.poll(() => kinds(page)).toEqual(['cutter', 'stamp']);
   await idle(page);
 }
 
@@ -91,7 +91,7 @@ for (const theme of ['light', 'dark'] as const) {
     // Pick the stamp from that list. A fresh set has no changed settings to mention.
     await page.getByTestId('next-parts').getByRole('button', { name: /Bunny stamp/ }).click();
     await expect(page.getByTestId('part-name')).toHaveValue('Bunny stamp');
-    for (const kind of ['cutter', 'handle', 'stamp']) {
+    for (const kind of ['cutter', 'stamp']) {
       await select(page, kind);
       await expect(page.getByTestId('part-changed')).toHaveCount(0);
       await plainWords(page, kind);
@@ -110,12 +110,19 @@ for (const theme of ['light', 'dark'] as const) {
     })).toBe(80);
     await expect(page.getByTestId('cookie-size')).toHaveValue('80');
 
-    // Handle off and on again.
-    await page.getByTestId('set-with-handle').click();
-    await expect.poll(() => kinds(page)).toEqual(['cutter', 'stamp']);
-    await idle(page);
+    // A handle on and off again; the hole in the stamp stays.
+    await expect(page.getByTestId('set-handles-where')).toContainText('Make handles many at once');
     await page.getByTestId('set-with-handle').click();
     await expect.poll(() => kinds(page)).toEqual(['cutter', 'handle', 'stamp']);
+    await idle(page);
+    await select(page, 'handle');
+    await expect(page.getByTestId('part-changed')).toHaveCount(0);
+    await plainWords(page, 'handle');
+    await fitsAndReads(page, 'handle');
+    await select(page, 'stamp');
+    await page.getByTestId('set-with-handle').click();
+    await expect.poll(() => kinds(page)).toEqual(['cutter', 'stamp']);
+    await expect(page.getByTestId('set-with-hole')).toBeChecked();
     await idle(page);
     await expect(page.getByTestId('part-changed')).toHaveCount(0);
 
@@ -123,6 +130,8 @@ for (const theme of ['light', 'dark'] as const) {
     // The message about thin lines that a small size brings must not push the slider away.
     const size = page.getByTestId('cookie-size'), slider = page.getByTestId('cookie-size-slider');
     await slider.scrollIntoViewIfNeeded();
+    // Typing scrolls to the field, so that must have happened before the slider's place is noted.
+    await size.scrollIntoViewIfNeeded();
     const place = (await slider.boundingBox())!;
     await size.fill('50%');
     await size.press('Enter');
@@ -243,6 +252,9 @@ test('the section cards: one colour each, in both modes, and selecting opens the
   const simple = { size: await tint('section-simple-size'), parts: await tint('section-set-parts') };
   expect(simple.size).not.toBe(simple.parts);
 
+  await page.getByTestId('set-with-handle').click();
+  await expect.poll(() => kinds(page)).toEqual(['cutter', 'handle', 'stamp']);
+  await idle(page);
   for (const theme of ['dark', 'light']) {
     await page.evaluate((t) => { document.documentElement.dataset['theme'] = t; }, theme);
     for (const kind of ['stamp', 'cutter', 'handle']) {

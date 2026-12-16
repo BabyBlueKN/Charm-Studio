@@ -130,7 +130,7 @@ describe('cookie flow', () => {
 
   it('does not give one set the handle of another (older handles without a stamp link)', () => {
     const s = new DocumentStore(createProject());
-    const a = commands.addCookieSet(s, { name: 'A', artwork: art() });
+    const a = commands.addCookieSet(s, { name: 'A', standard: 'V7', artwork: art() });
     s.transact('older file', (d) => { const h = d.nodes[a.handleId!]; if (h?.kind === 'handle') delete h.stampId; });
     const b = commands.addCookieSet(s, { name: 'B', artwork: art(), cutter: false, handle: false });
     // A's handle failed; B is a stamp on its own.

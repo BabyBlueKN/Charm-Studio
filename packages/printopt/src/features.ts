@@ -3,7 +3,7 @@
  * object's own frame (Z = 0 on the build plate). Derived from the document's settings, never from
  * fixed heights, so they follow every change of backing, detail, engraving, cutter or handle size.
  */
-import { isTwistLock, cutterRevision, printOptDefaults } from '@charm-studio/defaults';
+import { flatHandle, isFixedHandle, isGluedMount, cutterRevision, printOptDefaults } from '@charm-studio/defaults';
 import type { Project, SceneNode } from '@charm-studio/document';
 
 export type FeatureKind =
@@ -150,8 +150,8 @@ export function featuresOf(project: Project, node: SceneNode, heightMm: number):
     }
     case 'handle': {
       if (!upright(node)) return notUpright('handle', 'handle');
-      if (isTwistLock(node.settings.standard))
-        return { ...base, role: 'handle', note: `${node.settings.standard} upright PETG (0.20 first layer, then 0.16). Geometry only. Coupon fit testing pending.`,
+      if (isFixedHandle(node.settings.standard))
+        return { ...base, role: 'handle', note: `${node.settings.standard} upright PETG (0.20 first layer, then 0.16). Geometry only. ${node.settings.standard === flatHandle.revision ? 'Glued on, not printed yet.' : isGluedMount(node.settings.standard) ? 'Fit chosen by print test, glued in; full set not printed yet.' : 'Coupon fit testing pending.'}`,
           regions: stack([{ kind: 'handle-base', cls: 'dimensional', top: node.settings.baseThicknessMm },
             { kind: 'handle', cls: 'structural', top: heightMm }]) };
       if (node.settings.style === 'fin')

@@ -10,8 +10,23 @@ function set(o: object = {}) {
 const stampOf = (s: DocumentStore, id: NodeId) => s.project.nodes[id] as StampNode;
 
 describe('one cookie in more sizes', () => {
-  it('adds a stamp and a cutter for each size, sharing the handle, in one undo step', () => {
-    const { s, stampId, cutterId, handleId } = set();
+  it('a glued handle is copied for each size; a saved V7 handle still fits every size', () => {
+    const { s, stampId, handleId } = set();
+    const ids = commands.addSetSizes(s, stampId, [{ name: 'Goat small', artwork: art(20) }, { name: 'Goat large', artwork: art(40) }]);
+    for (const id of ids) {
+      const { handleIds } = setPartsOf(s.project, id);
+      expect(handleIds).toHaveLength(1);
+      expect(handleIds[0]).not.toBe(handleId);
+      expect(s.project.nodes[handleIds[0]!]).toMatchObject({ kind: 'handle', stampId: id, settings: { standard: stampOf(s, id).settings.standard } });
+    }
+    const old = set({ standard: 'V7' });
+    const [next] = commands.addSetSizes(old.s, old.stampId, [{ name: 'Goat', artwork: art(20) }]) as [NodeId];
+    expect(setPartsOf(old.s.project, next).handleIds).toEqual([]);
+    expect(sharedHandleOf(old.s.project, next)).toBe(old.handleId);
+  });
+
+  it('push-on handle: a stamp and a cutter for each size, sharing the handle, in one undo step', () => {
+    const { s, stampId, cutterId, handleId } = set({ lock: false });
     commands.setCutterSettings(s, cutterId!, { heightMm: 20 });
     commands.setStampSettings(s, stampId, { detailMm: 2 });
     const before = JSON.stringify(s.project);
@@ -36,7 +51,7 @@ describe('one cookie in more sizes', () => {
     expect(setPartsOf(none.s.project, id)).toEqual({ cutterIds: [], handleIds: [] });
     expect(sharedHandleOf(none.s.project, id)).toBeNull();
 
-    const old = set();
+    const old = set({ lock: false });
     old.s.transact('Older file', (d) => { delete (d.nodes[old.handleId!] as { stampId?: NodeId }).stampId; });
     const [next] = commands.addSetSizes(old.s, old.stampId, [{ name: 'Goat', artwork: art(20) }]) as [NodeId];
     expect(setPartsOf(old.s.project, old.stampId).handleIds).toEqual([old.handleId]);

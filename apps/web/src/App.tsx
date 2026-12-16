@@ -23,6 +23,7 @@ import { SettingsDialog } from './ui/SettingsDialog';
 import { ShortcutsPanel } from './ui/ShortcutsPanel';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
+import { HandlesPage } from './ui/HandlesPage';
 import { MoreSizesPage } from './ui/MoreSizes';
 import { MyDesignsPage } from './ui/MyDesigns';
 import { PrintingDialog } from './ui/PrintingDialog';
@@ -143,6 +144,7 @@ export function App() {
       <ImportArtworkDialog />
       <TextEditorDialog />
       <MoreSizesPage />
+      <HandlesPage />
       <MyDesignsPage />
       <PrintingDialog />
       <ExportDialog />

@@ -3,9 +3,9 @@
  * things people change about it. Everything else stays in "All tools"; a setting that was changed
  * there is named here in one line, so nothing that matters is hidden (docs/design/FRIENDLY_UI.md).
  */
+import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { useState, type ReactNode } from 'react';
 import { aabb } from '@charm-studio/core';
-import { isTwistLock } from '@charm-studio/defaults';
 import { StampTypePicker } from './StampTypePicker';
 import { commands, isEffectivelyLocked, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { Cookie, Copy, Download, Image, PenLine, Plus, Ruler, Shapes, Trash2, Type } from 'lucide-react';
@@ -24,6 +24,7 @@ import { openAddPanel } from './Library';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { partPicture } from './PartPicture';
 import { Section } from './Section';
+import { HANDLE_OWN, HANDLES_WHERE, handleNote } from './handleWords';
 import { changeSetParts, partsValue } from './setPartsChange';
 import { artworkLongest, changedSettings, pictureDepth, plainKind, plainPurpose } from './simpleParts';
 import { editPicture, stampFor } from './stampActions';
@@ -305,12 +306,8 @@ function StampMore({ n, locked }: { n: StampNode; locked: boolean }) {
   );
 }
 
-const HANDLE_NOTE = {
-  lock: 'Twist-lock handle: not yet tested in print. Push it in and turn it to lock.',
-  pin: 'Push-on handle: not yet tested in print. It sits on a small pin.',
-};
 function HandleNote({ standard }: { standard: string }) {
-  return <p className="hint" data-testid="handle-note">{isTwistLock(standard) ? HANDLE_NOTE.lock : HANDLE_NOTE.pin}</p>;
+  return <p className="hint" data-testid="handle-note">{handleNote(standard)}</p>;
 }
 
 /** The parts of the set: pick one to change it, or switch the cutter and the handle on and off. */
@@ -341,15 +338,20 @@ function SetRows({ stamp, selected, locked }: { stamp: StampNode; selected: Node
       <ul className="part-list rows">
         {row('stamp', 'Stamp', stamp.id, true)}
         {row('cutter', 'Cookie cutter', cutterIds[0], value.cutter)}
-        {row('handle', 'Handle', handleIds[0] ?? sharedHandle ?? undefined, value.handle)}
+        {row('handle', value.hole ? 'Handle' : 'Flat handle', handleIds[0] ?? sharedHandle ?? undefined, value.handle)}
       </ul>
       {shared && <p className="hint" data-testid="set-shared">This stamp uses the same {shared} as your other cookies.</p>}
-      {value.handle && (
+      <label className="check">
+        <input type="checkbox" checked={value.hole} disabled={locked} data-testid="set-with-hole" onChange={(e) => warn(changeSetParts(stamp, { hole: e.target.checked }))} />
+        <span>Hole for the handle <small>{value.hole ? (isGluedMount(stamp.settings.standard) ? '(the handle is glued in)' : '(in the back of the stamp)') : '(off: the back is flat, so the stamp can be thinner)'}</small></span>
+      </label>
+      {value.hole && (
         <label className="check">
           <input type="checkbox" checked={value.lock} disabled={locked} data-testid="set-with-lock" onChange={(e) => warn(changeSetParts(stamp, { lock: e.target.checked }))} />
-          <span>Handle twists to lock <small>(not yet tested in print)</small></span>
+          <span>Handle twists in</span>
         </label>
       )}
+      {!value.handle && !sharedHandle && <p className="hint" data-testid="set-handles-where">{!value.hole || takesPlateHandle(stamp.settings.standard) ? HANDLES_WHERE : HANDLE_OWN}</p>}
       </div>
     </Section>
   );

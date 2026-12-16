@@ -156,7 +156,7 @@ export const GATES: readonly Gate[] = [
 
 export const NOT_TESTED = {
   title: 'Not tested in print yet',
-  hold: 'Printing is on hold: these parts have not been test-printed and checked yet, so we do not know if the handle locks or if the parts fit.',
+  hold: 'Printing is on hold: these parts have not been printed as a full set and checked yet, so we do not know if they all fit together.',
   saveAnyway: 'You can save the file and look at it in Bambu Studio.',
 } as const;
 
@@ -177,9 +177,9 @@ const PLANNED = ' X2D and A1 are the printers we plan to test these parts on; yo
 /** Shown beside the chosen printer when a set is saved as shapes only. */
 export const SHAPES_ONLY = 'The file is not made for this printer: it holds the shapes only, with no print settings. Here, the printer is used only to check that your parts fit.';
 
-/** What to do after saving, in three steps. `shapesOnly`: the ZIP of a new set, which is on hold. */
+/** What to do after saving, step by step. `shapesOnly`: the ZIP of a new set, which is on hold. `glue`: how a handle goes on these stamps later; `handles`: the file has handles in it. */
 const FULL = `${charmProcessTargets.common.infillPercent}%`;
-export function nextSteps(file: string, o: { shapesOnly: boolean; files?: readonly { file: string; parts: string }[] }): Step[] {
+export function nextSteps(file: string, o: { shapesOnly: boolean; glue?: 'in' | 'on' | 'both'; handles?: boolean; files?: readonly { file: string; parts: string }[] }): Step[] {
   if (!o.shapesOnly)
     return [
       { title: 'Open the file', body: `Find ${file} in your Downloads folder and double-click it. Bambu Studio opens.` },
@@ -192,6 +192,7 @@ export function nextSteps(file: string, o: { shapesOnly: boolean; files?: readon
     { title: 'Choose your printer and arrange', body: 'The files hold shapes only, with no print settings. In Bambu Studio, choose your printer and filament, then press “Arrange” to place the parts.' },
     // The files hold no settings, so Bambu Studio starts with its own, much lower filling.
     ...(/X2D|A1/.test(inside) ? [{ title: `Fill the parts: ${FULL}`, body: `Under “Strength”, set “Sparse infill density” to ${FULL} for every part. Bambu Studio starts lower, and the handle is a lot stronger when it is solid.` }] : []),
-    { title: 'Press “Slice plate” and look', body: 'Look through the layers for warnings. Please wait with printing: these parts have not been tested yet.' },
+    { title: 'Press “Slice plate” and look', body: 'Look through the layers for warnings. Please wait with printing: these parts have not been tested as a full set yet.' },
+    ...(o.glue ? [{ title: o.glue === 'both' ? 'Later: glue the handles' : `Later: glue the handle ${o.glue}`, body: `Once the parts are printed${o.glue === 'both' ? ', for a stamp with a hole' : ''}${o.glue === 'on' ? '' : ', put a little glue in the hole at the back of the stamp, push the handle in and turn it until it stops'}${o.glue === 'both' ? '. For a stamp with a flat back' : ''}${o.glue === 'in' ? '' : ', put a little glue on the flat side of the handle and press it onto the back of the stamp, in the middle of the picture'}. ${o.handles ? 'Each stamp needs its own handle.' : 'This file has no handle in it. Make handles many at once: Create, then Handles.'}` }] : []),
   ];
 }

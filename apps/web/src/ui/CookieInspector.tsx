@@ -1,6 +1,6 @@
 /** Inspector sections for cookie-set parts: stamp, cutter (with its cross-section) and handle. */
 import { useState } from 'react';
-import { isBalancedMount, isTwistLock, twistLockSpec, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
+import { fixedHandleSpec, flatHandle, isBalancedMount, isFixedHandle, isGluedMount, isTwistLock, twistLockSpec, charm, cutterRevision, type ManufacturingStandard } from '@charm-studio/defaults';
 import { defaultCutterSettings, defaultHandleSettings, defaultStampSettings } from '@charm-studio/document';
 import { cutterProfile } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
@@ -32,7 +32,7 @@ function applyFix(fix: NoticeFix, stamp: StampNode | null): void {
   if (!stamp) return;
   if (fix === 'widen') return void widenCookie(stamp.id);
   const s = stamp.settings;
-  const error = fix === 'no-handle' ? changeSetParts(stamp, { handle: false })
+  const error = fix === 'no-handle' ? changeSetParts(stamp, { hole: false })
     : fix === 'thicker' ? tryCommit(() => commands.setStampSettings(docStore, stamp.id, { backingMm: neededThickness(stamp) }))
       : fix === 'fit-stamp' ? tryCommit(() => commands.setStampSettings(docStore, stamp.id, { backing: { ...s.backing, sizing: 'auto' } }))
         : (() => {
@@ -46,7 +46,7 @@ function applyFix(fix: NoticeFix, stamp: StampNode | null): void {
 function fixLabel(fix: NoticeFix, stamp: StampNode | null): string | null {
   if (fix === 'undo') return 'Undo';
   if (!stamp || stamp.locked) return null;
-  if (fix === 'no-handle') return 'Take the handle off';
+  if (fix === 'no-handle') return 'Leave the hole out';
   if (fix === 'widen') return canWidenCookie(stamp) ? 'Make it wider' : null;
   if (fix === 'fit-stamp') return stamp.settings.backing.sizing === 'manual' ? 'Make the stamp fit' : null;
   if (fix === 'thicker') return neededThickness(stamp) > stamp.settings.backingMm ? `Make the stamp ${lengths().len(neededThickness(stamp))} thick` : null;
@@ -165,13 +165,13 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
       <BackingSection n={n} result={result} locked={locked} />
       <Section kind="parts" title="Handle recess" id="stamp-recess" defaultOpen={false} hint={s.recess.enabled ? (isTwistLock(s.standard) ? twistLockSpec(s.standard).name : 'on') : 'off'}>
         <label className="check">
-          <input type="checkbox" checked={s.recess.enabled} disabled={locked} onChange={(e) => void setRecess({ enabled: e.target.checked })} data-testid="recess-enabled" /> Recess for the detachable handle
+          <input type="checkbox" checked={s.recess.enabled} disabled={locked} onChange={(e) => { const error = changeSetParts(n, { hole: e.target.checked }); if (error) toast(error, 'warning'); }} data-testid="recess-enabled" /> Recess for the handle
         </label>
         {s.recess.enabled && (
           <>
             <NumberField label="Margin to edge" value={s.recess.marginMm} min={0} step={0.5} disabled={locked} onCommit={(v) => setRecess({ marginMm: v })} />
             {isTwistLock(s.standard) ? (
-              <p className="hint">{s.standard} {twistLockSpec(s.standard).name} · Ø{L.size([twistLockSpec(s.standard).opening, twistLockSpec(s.standard).depth])} recess · {twistLockSpec(s.standard).boss ? `Ø${L.len(twistLockSpec(s.standard).boss)} tapered boss` : 'two ramped tabs, no boss'}. Geometry only. Hold printing for coupon fit testing.</p>
+              <p className="hint">{s.standard} {twistLockSpec(s.standard).name} · Ø{L.size([twistLockSpec(s.standard).opening, twistLockSpec(s.standard).depth])} recess · {twistLockSpec(s.standard).boss ? `Ø${L.len(twistLockSpec(s.standard).boss)} tapered boss` : 'two ramped tabs, no boss'}. {isGluedMount(s.standard) ? 'Fit chosen by print test; glue the handle in. A full set has not been printed yet.' : 'Geometry only. Hold printing for coupon fit testing.'}</p>
             ) : <>
             <div className="xyz">
               <NumberField label="Width" value={s.recess.widthMm} min={1} step={0.1} disabled={locked} onCommit={(v) => setRecess({ widthMm: v })} />
@@ -313,12 +313,13 @@ export function CutterSectionView({ s }: { s: CutterSettings }) {
 export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean }) {
   const L = useLengths();
   const s = n.settings;
-  if (isTwistLock(s.standard)) {
-    const t = twistLockSpec(s.standard);
+  if (isFixedHandle(s.standard)) {
+    const t = fixedHandleSpec(s.standard);
+    const flat = s.standard === flatHandle.revision;
     return (
     <Section kind="parts" title={`${t.revision} ${t.name}`}>
       <p>Fixed Ø{L.fixed(t.diameter, 2)} {L.unit} base · {L.len(t.height)} grip · Ø{L.len(t.hole)} hole</p>
-      <p className="hint">Upright PETG. Insert diagonally and turn 45° to engage{t.name === 'WedgeLock' ? ': it tightens until it stops' : ''}. Reverse to release. Geometry only. Hold printing for coupon fit testing.</p>
+      {flat ? <p className="hint">Upright PETG. For a stamp with no recess: glue it onto the back, on the pressing balance point. It stands as high as the recessed handle. Not printed yet.</p> : <p className="hint">Upright PETG. Insert diagonally and turn 45° to engage{t.name === 'WedgeLock' ? ': it tightens until it stops' : ''}. {isGluedMount(s.standard) ? 'Glue it in: friction alone wears loose. Fit chosen by print test; a full set has not been printed yet.' : 'Reverse to release. Geometry only. Hold printing for coupon fit testing.'}</p>}
     </Section>
     );
   }

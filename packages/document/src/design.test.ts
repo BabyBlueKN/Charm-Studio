@@ -111,12 +111,12 @@ describe('setStampDesign', () => {
     const n = reopened.nodes[stampId]!;
     expect(n.kind === 'stamp' && n.artwork.design).toEqual(design());
 
-    expect(CURRENT_SCHEMA_VERSION).toBe(14);
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(14);
     const raw = JSON.parse(serializeProject(setup().s.project)) as { project: Record<string, unknown> };
     const v13 = { ...structuredClone(raw.project), schemaVersion: 13 };
     expect(migrations[13]!(v13)).toEqual({ ...v13, schemaVersion: 14 });
     const p = parseProject(JSON.stringify({ ...raw, schemaVersion: 13, project: v13 }));
-    expect(p.schemaVersion).toBe(14);
+    expect(p.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(Object.values(p.nodes).every((x) => x.kind !== 'stamp' || x.artwork.design === undefined)).toBe(true);
   });
 

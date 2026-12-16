@@ -4,9 +4,9 @@
  */
 import { useMemo, useState } from 'react';
 import { Check, Circle, CircleCheck, Download, FlaskConical, X } from 'lucide-react';
-import type { NodeId, SceneNode } from '@charm-studio/document';
+import { handleRevision, type NodeId, type Project, type SceneNode } from '@charm-studio/document';
 import { STRATEGIES } from '@charm-studio/printopt';
-import { printOptDefaults } from '@charm-studio/defaults';
+import { flatHandle, isGluedMount, printOptDefaults } from '@charm-studio/defaults';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { flowIssues } from '../state/flow';
@@ -22,6 +22,13 @@ import { printerShape } from './printerChoice';
 
 const KIND: Partial<Record<SceneNode['kind'], string>> = { stamp: 'Stamp', cutter: 'Cookie cutter', handle: 'Handle', text: 'Text', group: 'Group' };
 const mm = (v: number) => String(Math.round(v * 10) / 10);
+
+/** How a handle goes on the stamps in this file, and whether the file has handles. */
+function glueStep(p: Project): { glue?: 'in' | 'on' | 'both'; handles: boolean } {
+  const nodes = Object.values(p.nodes).filter((n) => n.visible);
+  const kinds = nodes.flatMap((n) => (n.kind === 'handle' ? [n.settings.standard] : n.kind === 'stamp' ? [handleRevision(n.settings.recess.enabled, n.settings.standard)] : [])).filter(isGluedMount);
+  return { handles: nodes.some((n) => n.kind === 'handle'), ...(kinds.length ? { glue: kinds.every((k) => k === flatHandle.revision) ? 'on' as const : kinds.includes(flatHandle.revision) ? 'both' as const : 'in' as const } : {}) };
+}
 
 /** Which of the files in the ZIP holds a part: the same split as packages/bambu3mf/src/geometry.ts. */
 const zipGroup = (n: SceneNode) => (n.kind === 'stamp' ? 'X2D' : n.kind === 'handle' || n.kind === 'cutter' ? 'A1' : 'Other');
@@ -138,7 +145,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             </div>
             {done ? (
               <ol className="finish-steps" data-testid="export-next-steps">
-                {nextSteps(done, { shapesOnly, files: inZip }).map((s) => (
+                {nextSteps(done, { shapesOnly, ...glueStep(project), files: inZip }).map((s) => (
                   <li key={s.title}><div><strong>{s.title}</strong><p>{s.body}</p></div></li>
                 ))}
               </ol>

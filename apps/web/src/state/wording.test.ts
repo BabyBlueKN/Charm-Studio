@@ -82,9 +82,19 @@ describe('honest wording (manufacturing claims)', () => {
     expect(zip[0]!.body).toContain('yours can be a different one');
     expect(zip[1]!.body).toMatch(/shapes only, with no print settings.*choose your printer.*place the parts/);
     expect(SHAPES_ONLY).toMatch(/not made for this printer/);
+    // A handle that is glued in gets one more step.
+    const glued = nextSteps('Cat.zip', { shapesOnly: true, glue: 'in', handles: true, files: [{ file: 'A1-GeometryOnly', parts: 'the handle' }] });
+    expect(glued).toHaveLength(5);
+    expect(glued[4]!.body).toMatch(/glue.*turn it until it stops.*its own handle/);
+    // A set without a handle says where to make them; a flat handle goes on the back.
+    const flat = nextSteps('Cat.zip', { shapesOnly: true, glue: 'on', files: [{ file: 'X2D-GeometryOnly', parts: 'the stamp' }] });
+    expect(flat.at(-1)!.title).toBe('Later: glue the handle on');
+    expect(flat.at(-1)!.body).toMatch(/flat side.*Create, then Handles/);
+    const both = nextSteps('Cat.zip', { shapesOnly: true, glue: 'both', handles: true, files: [] }).at(-1)!;
+    expect(both.body).toMatch(/with a hole, put a little glue in the hole.*flat back, put a little glue on the flat side/);
     expect(nextSteps('Box.zip', { shapesOnly: true, files: [{ file: 'Other-GeometryOnly', parts: 'the shape' }] })).toHaveLength(3);
     expect(nextSteps('Box.zip', { shapesOnly: true, files: [{ file: 'Other-GeometryOnly', parts: 'the shape' }] })[0]!.body).not.toContain('X2D');
-    expect(zip[3]!.body).toMatch(/wait with printing.*not been tested/);
+    expect(zip[3]!.body).toMatch(/wait with printing.*not been tested as a full set/);
     const full = nextSteps('Cat.3mf', { shapesOnly: false });
     expect(full).toHaveLength(3);
     expect(full[2]!.body).toMatch(/before you print/);

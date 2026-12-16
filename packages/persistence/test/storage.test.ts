@@ -135,7 +135,7 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
       expect(await open('Z', name).beginSession()).toBeNull(); // the source is not offered again
     });
 
-    it('recovers and adopts a current-schema V7 matched set with custom dimensions', async () => {
+    it('recovers and adopts a current-schema V7.1 matched set with custom dimensions', async () => {
       const store = new DocumentStore(createProject('Custom matched set'));
       const outline: ProfileRegion = { outer: [[-22, -17], [22, -17], [22, 17], [-22, 17]], holes: [] };
       const { stampId, cutterId, handleId } = commands.addCookieSet(store, {
@@ -155,9 +155,9 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
       expect(recovery?.project).toEqual(store.project);
       if (!recovery || !cutterId || !handleId) throw new Error('Expected a complete recovered matched set');
       expect(recovery.project.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
-      expect(recovery.project.nodes[stampId]).toMatchObject({ settings: { backingMm: 4.7, standard: 'V7' } });
+      expect(recovery.project.nodes[stampId]).toMatchObject({ settings: { backingMm: 4.7, standard: 'V7.1' } });
       expect(recovery.project.nodes[cutterId]).toMatchObject({ stampId, settings: { heightMm: 19.3, clearanceMm: 1.37 } });
-      expect(recovery.project.nodes[handleId]).toMatchObject({ settings: { standard: 'V7' } });
+      expect(recovery.project.nodes[handleId]).toMatchObject({ settings: { standard: 'V7.1' } });
       expect(await destination.adopt(recovery)).toBe(true);
       expect((await destination.loadAutosave())?.project).toEqual(store.project);
     });

@@ -6,10 +6,10 @@ import { buildCutterNode, buildStampNode, buildHandleNode, stampParams } from '.
 import { centroid, difference, mapRegions, recessFits, stampBacking } from '@charm-studio/contours';
 
 beforeAll(setupOCCT);
-// V7 35 mm coupon volume, measured from the compiled tool (4 mm backing minus the Ø15 × 2.5 recess with its tabs, ramps and stops).
-const V7_COUPON = 4491.509;
+// V7 and V7.1 35 mm coupon volumes, measured from the compiled tools and cross-checked in wedge.py (4 mm backing minus the Ø15 × 2.5 recess with its tabs, ramps and stops).
+const V7_COUPON = 4491.509, V71_COUPON = 4493.233;
 const square = (r: number): ProfileRegion => ({ outer: [[-r,-r],[r,-r],[r,r],[-r,r]], holes: [] });
-type Rev = 'V6.0' | 'V6.1' | undefined;
+type Rev = 'V6.0' | 'V6.1' | 'V7' | undefined;
 const buildSet = (standard?: Rev) => {
   const store = new DocumentStore(createProject());
   const ids = commands.addCookieSet(store, { name: 'Review', standard, artwork: { source: null, detail:[square(18)], silhouette:[square(22)] } });
@@ -20,7 +20,8 @@ const buildSet = (standard?: Rev) => {
 };
 // Handle volumes are cross-checked against the CadQuery generators (wedge.py 1346.0 mm³, click61_fit.py 4256.93 mm³).
 it.each([
-  ['V7', undefined, 1346.03, V7_COUPON, 2.22],
+  ['V7.1', undefined, 1346.03, V71_COUPON, 2.22],
+  ['V7', 'V7' as const, 1346.03, V7_COUPON, 2.22],
   ['V6.1', 'V6.1' as const, 4256.93, 3332.358, 5.66],
   ['V6.0', 'V6.0' as const, 4417.832, 3332.831, 5.98],
 ])('builds the reviewed %s upright solid and circular mount from a saved set', (revision, standard, handleVolume, couponVolume, base) => {
@@ -47,14 +48,46 @@ it.each([
   }
 });
 
-it('keeps V7 handles distinct from V6 and matched to their own stamp revision', () => {
+it('builds the flat handle V7.1F: the V7.1 handle above the stamp, on a flat base, for a stamp with no recess', () => {
+  const store = new DocumentStore(createProject());
+  const ids = commands.addCookieSet(store, { name: 'Flat', hole: false, handle: true, stampSettings: { backingMm: 2 }, artwork: { source: null, detail: [square(18)], silhouette: [square(22)] } });
+  const stamp = store.project.nodes[ids.stampId]!, handle = store.project.nodes[ids.handleId!]!;
+  if (stamp.kind !== 'stamp' || handle.kind !== 'handle') throw Error('missing parts');
+  expect(handle.settings.standard).toBe('V7.1F');
+  const flat = buildHandleNode(handle.settings).shape!, lock = buildHandleNode(buildSet().handle.settings).shape!;
+  // Its height on the stamp is what the recessed handle shows above it: 17.22 less the 2.12 inserted.
+  const z = (s: typeof flat) => s.boundingBox.bounds;
+  expect(z(flat)[0][2]).toBeCloseTo(0, 4);
+  expect(z(flat)[1][2]).toBeCloseTo(15.1, 3);
+  expect(z(flat)[1][2]).toBeCloseTo(z(lock)[1][2] - 2.12, 3);
+  expect(measureVolume(flat)).toBeCloseTo(1038.45, 0);
+  // The whole Ø15 underside is the glue face.
+  expect(measureVolume(flat.clone().intersect(makeBox([-10, -10, 0], [10, 10, 0.05])))).toBeCloseTo(Math.PI * 7.5 ** 2 * 0.05, 1);
+  // A 2 mm backing with nothing cut out of it.
+  const part = buildStampNode(stamp);
+  expect(part.info.recessX).toBeUndefined();
+  expect(measureVolume(part.makeShape!().intersect(makeBox([-17.5, -17.5, 0], [17.5, 17.5, 2])))).toBeCloseTo(35 * 35 * 2, 1);
+});
+
+it('the hole switched on leaves an engraved stamp that builds, at depths that do not add up exactly in binary', () => {
+  for (const detailMm of [3.1, 3.6]) {
+    const store = new DocumentStore(createProject());
+    const { stampId } = commands.addCookieSet(store, { name: 'Engraved', mode: 'emboss', hole: false, handle: false, stampSettings: { detailMm }, artwork: { source: null, detail: [square(12)], silhouette: [square(22)] } });
+    commands.setSetParts(store, stampId, { hole: true });
+    const stamp = store.project.nodes[stampId]!;
+    if (stamp.kind !== 'stamp') throw Error('missing stamp');
+    expect(buildStampNode(stamp).info.minRemainingMm).toBeCloseTo(1.5, 6);
+  }
+});
+
+it('keeps V7.1 handles distinct from V6 and matched to their own stamp revision', () => {
   const v7 = buildSet().handle, v61 = buildSet('V6.1').handle;
   if (v7.kind !== 'handle' || v61.kind !== 'handle') throw Error('missing handle');
   const h7 = buildHandleNode(v7.settings).shape!.boundingBox.bounds;
   // 17.22 mm tall (2.12 inserted + 15.1 above the stamp) against V6.1's 20.66, and Ø15 against Ø30.
   expect(h7[1][2] - h7[0][2]).toBeCloseTo(17.22, 3);
   expect(h7[1][0] - h7[0][0]).toBeCloseTo(15, 3);
-  expect(validateHandleSettings({ ...v7.settings, baseThicknessMm: v61.settings.baseThicknessMm })).toMatch(/V7 has fixed dimensions/);
+  expect(validateHandleSettings({ ...v7.settings, baseThicknessMm: v61.settings.baseThicknessMm })).toMatch(/V7\.1 has fixed dimensions/);
 });
 
 it('keeps V6.0 and V6.1 handles distinct and matched to their own stamp revision', () => {
@@ -77,7 +110,7 @@ it('defaults to a continuous 1.5 mm web under the V6 engraving', () => {
 });
 
 it.each([
-  ['V7', undefined, 19],
+  ['V7.1', undefined, 19],
   ['V6.1', 'V6.1' as const, 34],
 ])('grows a thin %s backing for its mount and keeps the cutter on it; V6.0 is unchanged', (_rev, standard, clear) => {
   const strip: ProfileRegion = { outer: [[-30,-3],[30,-3],[30,3],[-30,3]], holes: [] };
@@ -130,7 +163,7 @@ const lopsided = (opts: { mode?: 'emboss'; standard?: Rev } = {}) => {
   return stamp;
 };
 const mountOf = (d: number) => ({ circular: true, widthMm: d, lengthMm: d, depthMm: 2.5, marginMm: 2 });
-const revs = [['V7', undefined, 15], ['V6.1', 'V6.1' as const, 30]] as const;
+const revs = [['V7.1', undefined, 15], ['V6.1', 'V6.1' as const, 30]] as const;
 
 it.each(revs)('centres the %s handle on the pressing balance point of lopsided artwork and grows the backing there', (_r, standard, d) => {
   const mountSpec = mountOf(d);
@@ -171,12 +204,12 @@ it('enlarges a fitted backing shape around the balance point, and refuses a fixe
   expect(() => buildStampNode(fixed)).toThrow(/must sit on the stamp's pressing balance point \(18\.8, 0\.0 mm\).*never moved off the balance point/);
 });
 
-it('refuses a fixed V7 backing too small for the Ø19 clear area on the balance point instead of moving the handle', () => {
+it('refuses a fixed V7.1 backing too small for the Ø19 clear area on the balance point instead of moving the handle', () => {
   const strip: ProfileRegion = { outer: [[-30,-3],[30,-3],[30,3],[-30,3]], holes: [] };
   const store = new DocumentStore(createProject());
   const ids = commands.addCookieSet(store, { name: 'Strip', artwork: { source: null, detail: [strip], silhouette: [strip] } });
   const st = store.project.nodes[ids.stampId]!;
   if (st.kind !== 'stamp') throw Error('missing stamp');
   const fixed = { ...st, settings: { ...st.settings, backing: { ...st.settings.backing, shape: 'rectangle' as const, sizing: 'manual' as const, widthMm: 66, heightMm: 14 } } };
-  expect(() => buildStampNode(fixed)).toThrow(/V7 handle must sit on the stamp's pressing balance point \(0\.0, 0\.0 mm\).*Ø19\.00/);
+  expect(() => buildStampNode(fixed)).toThrow(/V7\.1 handle must sit on the stamp's pressing balance point \(0\.0, 0\.0 mm\).*Ø19\.00/);
 });

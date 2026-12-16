@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Cookie, Search, X } from 'lucide-react';
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
-import { cutterDefaults, cutterRevision, studioDefaults } from '@charm-studio/defaults';
+import { cutterDefaults, cutterRevision, studioDefaults, setPartDefaults } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape, type Region } from '@charm-studio/contours';
 import { commands, defaultCutterSettings, stampSettingsForMount } from '@charm-studio/document';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
@@ -110,12 +110,14 @@ export function CookieStudio() {
   const [height, setHeight] = useState<number>(cutterDefaults.heightMm);
   const [edge, setEdge] = useState<number>(cutterDefaults.cuttingEdgeMm);
   const [make, setMake] = useState<Make>('cutter+stamp');
-  const [handle, setHandle] = useState(true);
-  const [lock, setLock] = useState(true);
+  const [hole, setHole] = useState<boolean>(setPartDefaults.hole);
+  const [handle, setHandle] = useState<boolean>(setPartDefaults.handle);
+  const [lock, setLock] = useState<boolean>(setPartDefaults.lock);
   const [busy, setBusy] = useState(false);
 
   const withHandle = make === 'cutter+stamp' && handle;
-  const mount = mountOf(withHandle, lock);
+  const withHole = make === 'cutter+stamp' && hole;
+  const mount = mountOf(withHole, lock);
   const shape = pick.kind === 'shape' ? pick.id : null;
   const request = useMemo(() => ({ shape, longest, basis, mount, height, edge }), [shape, longest, basis, mount, height, edge]);
   type Trial = Awaited<ReturnType<typeof kernel.shapeTrial>>;
@@ -140,7 +142,7 @@ export function CookieStudio() {
   const border = make === 'cutter+stamp' ? trial?.artwork.detail ?? [] : [];
 
   const libraryId = open && pick.kind === 'library' ? pick.id : null;
-  const settings = useMemo<ArtworkSettings>(() => ({ ...initialSettings(), longestMm: longest, basis, withHandle, withLock: lock }), [longest, basis, withHandle, lock]);
+  const settings = useMemo<ArtworkSettings>(() => ({ ...initialSettings(), longestMm: longest, basis, withHole, withHandle, withLock: lock }), [longest, basis, withHole, withHandle, lock]);
   const profile = useMemo(() => ({ heightMm: height, cuttingEdgeMm: edge }), [height, edge]);
   const library = useLibraryTrial(libraryId, settings, profile);
   const design = library.shown?.result;
@@ -172,6 +174,7 @@ export function CookieStudio() {
           }
           // As the picture page adds it: the artwork, with every stamp setting at its default.
           : { artwork: { detail: ready!.result.detail, silhouette: ready!.result.artwork.silhouette, source: { kind: ready!.kind, fileName: `${label}.svg` } } }),
+        hole: withHole,
         handle: withHandle,
         lock,
         cutterSettings: { heightMm: height, cuttingEdgeMm: edge },
@@ -236,7 +239,7 @@ export function CookieStudio() {
         <button type="button" role="radio" aria-checked={make === 'cutter'} className={make === 'cutter' ? 'on' : ''} onClick={() => setMake('cutter')} data-testid="studio-make-cutter">Cutter only</button>
       </div>
       {make === 'cutter+stamp' && (
-        <SetParts prefix="studio" showCutter={false} value={{ cutter: true, handle, lock }} onChange={(v) => { setHandle(v.handle); setLock(v.lock); }} />
+        <SetParts prefix="studio" showCutter={false} value={{ cutter: true, hole, handle, lock }} onChange={(v) => { setHole(v.hole); setHandle(v.handle); setLock(v.lock); }} />
       )}
     </>
   );
@@ -279,7 +282,7 @@ export function CookieStudio() {
         </div>
       </div>,
       <>
-        <YouGet stamp={make !== 'cutter'} handle={handle} lock={lock} />
+        <YouGet stamp={make !== 'cutter'} hole={hole} handle={handle} lock={lock} />
         <button type="button" className="btn" onClick={close}>Cancel</button>
         <MainButton ready={ready} waiting={!size && !error && !busy} onPress={() => void build()} testId="studio-create">{busy ? 'Making it…' : size || error ? 'Make my cookie cutter' : 'Getting it ready…'}</MainButton>
       </>,

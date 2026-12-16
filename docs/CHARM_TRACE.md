@@ -1,5 +1,17 @@
 # Charm assignment delivery order and traceability
 
+## V7.1 glued handle · 16 December 2026
+
+[V7.1 supplement](../reference/charm-cookie-cutter/V7.1/STANDARD.md), from the owner's print test and decision.
+- **New sets.** Every way to make a set selects V7.1. Saved V7, V6.1 and V6.0 projects keep their revision, also when their cutter or handle is switched off and on. Schema 14 to 15 preserves nodes.
+- **Kernel.** `v71Parts.json` holds the new recess tool; the handle is the released V7 one. The seat cache is kept for each revision.
+- **One handle for each stamp.** `isGluedMount`: a list of names and more sizes of a cookie add a handle for every stamp. V7 and push-on handles are still shared.
+- **Hole and handle apart.** `setPartDefaults`: a new set has a cutter and the recess, and no handle. `setSetParts` takes `hole` and `handle`; a handle follows the recess, and a backing too thin for the recess is made thick enough.
+- **Flat handle V7.1F.** `flatHandle`, `v71FlatHandle.json`, built by `fixedHandleBrep`. It is not a stamp standard: a stamp with no recess keeps V7.1 with the recess off.
+- **Plate of handles.** Create, Handles (`HandlesPage.tsx`, `commands.addHandles`): 1 to 60 of either kind, as a design of its own.
+- **Words.** The start pages, the part's properties, the check and the save page say how the handle is glued and where to make handles.
+- **Open.** First full set, an X2D stamp, glue type, washing and wear. For V7.1F: a print, the joint and the thinnest backing.
+
 ## V7 WedgeLock handle · 14 December 2026
 
 [V7 supplement](../reference/charm-cookie-cutter/V7/STANDARD.md) and [design note](research/v7/WEDGE.md).
