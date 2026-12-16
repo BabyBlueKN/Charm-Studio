@@ -2,7 +2,7 @@
 
 Deliverables 7 and 8. Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed, **[S]** published.
 
-> **Update, same day:** the owner likes the bolt's clean look, and it was redrawn ([09](09-FLAT_BOLT.md)). Print test plate 2 (flat bolt) first. This page is the lever, which stays ready as the alternative.
+> **Update, same day:** the owner likes the bolt's clean look, and it was redrawn twice, last as the [thumb bolt](10-THUMB_BOLT.md). Print test plate 4 (thumb bolt) first. This page is the lever, which stays ready as the alternative.
 
 ## Recommendation
 

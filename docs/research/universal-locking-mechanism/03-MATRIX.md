@@ -1,5 +1,7 @@
 # Weighted decision matrix
 
+> **Later the same day:** the owner found the flat bolt very hard to open and too near the blade, so its 4 for "easy" was too kind. The [thumb bolt](10-THUMB_BOLT.md) replaces it and is **not scored here**: it should gain on easy and reliable, and lose on compact and not in the way. Test plate 4 will say more than new guesses.
+
 Deliverable 5. Made by `scripts/score.py`; numbers in [data/matrix.json](data/matrix.json). Scores run from 1 (poor) to 5 (very good). **They are one engineer's judgement from the tables in [02](02-ALTERNATIVES.md), not measurements.** Weights are the brief's. Totals are out of 100.
 
 **First a gate, then the scores.** An idea that does not leave the cutter's opening free when the lock is open is out, whatever it scores.

@@ -1,5 +1,7 @@
 # The flat bolt
 
+> **Replaced by the [thumb bolt](10-THUMB_BOLT.md).** The owner found this one very hard to open with a fingernail and dangerous so near the blade. Kept as a record.
+
 16 December 2026, after the owner's remarks on the push-in bolt: it looks clean, but it must not be pushed in by accident while cutting, must not stick out more than needed, should be short enough to fit more cutters, and must print well. The owner offered a rim of 5 mm instead of 4 for it.
 
 Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed, **[S]** published. Nothing is printed. Lengths are in mm. The standard's 4.00 rim is unchanged; 5.00 is a proposal for cutters with this lock only.

@@ -54,7 +54,9 @@ One C-shaped profile, 6.5 long. A small ridge on its floor and the springy roof 
 
 **For:** the owner's choice; holds by shape; opening free; cleans without tools; smallest change to the program. **Against:** levers stay above the rim; small shapes do not have room; two glued and two loose small parts.
 
-## B. Flat bolt in the rim (recommended to try first)
+## B. Flat bolt in the rim (replaced by the thumb bolt)
+
+> Replaced by the [thumb bolt](10-THUMB_BOLT.md), which is the one to try first: thumb button on the hand's side, nose 3 mm long. What follows is kept as a record.
 
 ![Going in, open, and shut seen from the hand's side](figures/bar-3d.png)
 

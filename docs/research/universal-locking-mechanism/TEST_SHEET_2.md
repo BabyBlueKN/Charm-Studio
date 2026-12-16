@@ -1,5 +1,7 @@
 # Test sheet: flat bolt, plate 2
 
+> **No longer needed.** Print [plate 4, the thumb bolt](TEST_SHEET_4.md), instead.
+
 **What it is for:** can you slide the hidden bolt easily, does it stay open while you squeeze the rim, and does it hold?
 
 ![Ring, disc and bolts](figures/coupon2.png)

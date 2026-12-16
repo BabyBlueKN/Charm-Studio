@@ -9,9 +9,10 @@ import { decodePng } from '../../../../packages/contours/test/png';
 
 const here = new URL('..', import.meta.url);
 const P = JSON.parse(readFileSync(new URL('data/params.json', here), 'utf8'));
-/** `solid` as the argument: the bolt without a gap, into files of its own. */
-const TAG = process.argv[2] === 'solid' ? '-solid' : '';
-if (TAG) Object.assign(P.bar, P.barSolid);
+/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt. Both into files of their own. */
+const THUMB = process.argv[2] === 'thumb', TAG = THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
+if (THUMB) P.bar = P.thumb;
+else if (TAG) Object.assign(P.bar, P.barSolid);
 const R = P.placement, C = P.click, cut = P.cutter;
 const WALL = cut.clearance + cut.wall, LIP = WALL + cut.lipExtension;
 const DEEP = C.innerSlot + C.arm + C.outerSlot + C.rim, BACK = -(C.nubWidth / 2 + C.endGap + C.endWall), FRONT = C.armLength + C.rootLand;
@@ -83,11 +84,23 @@ const fitter = (t0: number, t1: number, m0: number, m1: number, deep: number, ti
   return best;
 };
 const click = fitter(BACK, FRONT, -C.nubWidth / 2 - C.endGap, C.armLength + 0.6, DEEP, R.tiltsDeg);
+/**
+ * The thumb bolt's nose reaches deep, so the edge need not be straight for it. It may fall away up to 1.2 mm; it may bulge 0.25, or the open nose
+ * would stand in the opening. Behind the notch the stamp must keep 1.2 mm.
+ */
+function deepNub(e: Edge, g: Region, d: number): { p: Vec2; n: number; sag: number } | null {
+  const p = pt(e, d), n = out(e, d, 1.5), c = Math.cos(n), s = Math.sin(n), half = P.bar.nose / 2 + P.bar.windowGap;
+  let low = 0, high = 0;
+  for (let t = -half; t <= half; t += 0.2) { const q = pt(e, d + t), o = (q[0] - p[0]) * c + (q[1] - p[1]) * s; low = Math.min(low, o); high = Math.max(high, o); }
+  if (high > 0.25 || low < -1.2) return null;
+  for (const t of [-P.bar.notchWidth / 2, 0, P.bar.notchWidth / 2]) { const q: Vec2 = [p[0] - c * P.bar.notchDepth - s * t, p[1] - s * P.bar.notchDepth + c * t]; if (!pointInRing(q, g.outer) || dist(e, q) < 1.2) return null; }
+  return { p, n, sag: Math.max(high, -low / 4) };
+}
 /** The bolt has a fixed nose, so its channel may only start at one of two distances: the short bolt first, then the long one. */
 const boltAt = (e: Edge, g: Region, d: number, stand: number): Site | null => {
-  const k = nub(e, g, d, P.bar.nubHalf);
+  const k = THUMB ? deepNub(e, g, d) : nub(e, g, d, P.bar.nubHalf);
   if (!k) return null;
-  const s: Site = { d, hand: 1, ...k, tilt: 0, stand, beyond: 0 }, w = P.bar.half + P.bar.endGap * Math.SQRT2 + P.bar.under, deep = 0.2 + P.bar.depth + P.bar.travel + P.bar.recess;
+  const s: Site = { d, hand: 1, ...k, tilt: 0, stand, beyond: 0 }, w = P.bar.half + (THUMB ? P.bar.sideGap : P.bar.endGap * Math.SQRT2 + P.bar.under), deep = 0.2 + P.bar.depth + P.bar.travel + P.bar.recess;
   for (let t = -w; t <= w + 1e-9; t += w / 8) for (const o of [0, deep / 2, deep]) if (dist(e, mod(s, t, o)) < WALL - 0.02) return null;
   s.beyond = Math.max(...[P.bar.corner - P.bar.earWidth / 2, 0, P.bar.earWidth / 2 - P.bar.corner].map((t) => dist(e, mod(s, t, deep)))) - BOLT_LIP;
   return s;
@@ -95,7 +108,7 @@ const boltAt = (e: Edge, g: Region, d: number, stand: number): Site | null => {
 /** The owner offered a 5 mm rim for the bolt, so that its ear hardly sticks out. */
 const BOLT_LIP = WALL + P.bar.lipExtension;
 const SLIDE = P.bar.earWidth / 2, CHEEK = P.pod.fit + P.pod.tongue + P.pod.cheek;
-const SHORT = P.bar.stands[0], LONG = P.bar.stands[1];
+const SHORT = P.bar.stands[0], LONG = P.bar.stands[1] ?? SHORT;
 const slideShort: typeof click = (e, g, d, h) => (h > 0 ? boltAt(e, g, d, SHORT) : null);
 const slide: typeof click = (e, g, d, h) => (h > 0 ? boltAt(e, g, d, SHORT) ?? boltAt(e, g, d, LONG) : null);
 const POD0 = BACK - CHEEK, POD1 = C.armLength + P.pod.rootBlock + CHEEK;
@@ -151,7 +164,7 @@ for (const [name, make] of shapes) for (const mm of [40, 50, 65, 75, 90, 110]) {
   const a = region.length > 1 ? null : run(click, BACK, FRONT), ms = performance.now() - t0;
   const b = region.length > 1 ? null : run(slide, -SLIDE, SLIDE, 12), bShort = region.length > 1 ? null : run(slideShort, -SLIDE, SLIDE, 12), c = region.length > 1 ? null : run(pod, POD0, POD1);
   const now = placeLocks(region, { handle: { center: handle, diameterMm: 15 } });
-  rows.push({ shape: name, mm, duolock: now.sites ? 2 : 0, duolockReason: now.code ?? null, click: a?.sites.length ?? 0, clickSpreadMm: +(a?.spreadMm ?? 0).toFixed(1), clickEdgeShare: a?.share ?? 0, clickBeyondLipMm: a?.sites.length ? +Math.max(...a.sites.map((x) => x.beyond)).toFixed(1) : null, slide: b?.sites.length ?? 0, slideShortOnly: bShort?.sites.length ?? 0, slideLongBolts: b?.sites.filter((x) => x.stand === LONG).length ?? 0, slideBeyondLipMm: b?.sites.length ? +Math.max(...b.sites.map((x) => x.beyond)).toFixed(1) : null, pod: c?.sites.length ?? 0, ms: Math.round(ms) });
+  rows.push({ shape: name, mm, duolock: now.sites ? 2 : 0, duolockReason: now.code ?? null, click: a?.sites.length ?? 0, clickSpreadMm: +(a?.spreadMm ?? 0).toFixed(1), clickEdgeShare: a?.share ?? 0, clickBeyondLipMm: a?.sites.length ? +Math.max(...a.sites.map((x) => x.beyond)).toFixed(1) : null, slide: b?.sites.length ?? 0, slideShortOnly: bShort?.sites.length ?? 0, slideLongBolts: b?.sites.filter((x) => x.stand !== SHORT).length ?? 0, slideBeyondLipMm: b?.sites.length ? +Math.max(...b.sites.map((x) => x.beyond)).toFixed(1) : null, pod: c?.sites.length ?? 0, ...(THUMB ? { thumbRoomMm: b?.sites.length ? +Math.min(...b.sites.map((x) => Math.hypot(x.p[0] - handle[0], x.p[1] - handle[1]) - 7.5)).toFixed(1) : null } : {}), ms: Math.round(ms) });
   console.error(`${name} ${mm}: now ${now.sites ? 2 : 0}, click ${a?.sites.length}, slide ${b?.sites.length} (short only ${bShort?.sites.length}), insert ${c?.sites.length}, ${Math.round(performance.now() - t0)} ms`);
   const file = keep[`${name} ${mm}`];
   if (file && a) {

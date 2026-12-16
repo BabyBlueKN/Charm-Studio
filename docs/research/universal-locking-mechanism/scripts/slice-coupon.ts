@@ -19,10 +19,13 @@ import type { PrintPlan } from '@charm-studio/printopt';
 const here = 'docs/research/universal-locking-mechanism';
 const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
-/** `bolt` or `solid` as the argument makes that bolt's plate, otherwise the lever's. */
-const solid = process.argv[2] === 'solid', bolt = solid || process.argv[2] === 'bolt', n = solid ? 3 : 2;
-const NAME = solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+';
-const parts: [string, string, number, number, number][] = bolt ? [
+/** `bolt`, `solid` or `thumb` as the argument makes that bolt's plate, otherwise the lever's. */
+const thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = thumb || solid || process.argv[2] === 'bolt', n = thumb ? 4 : solid ? 3 : 2;
+const NAME = thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+';
+const parts: [string, string, number, number, number][] = thumb ? [
+  ['Ring', 'coupon4-ring', -40, 0, 8], ['Disc', 'coupon4-disc', 22, 16, 4],
+  ...['light', 'normal', 'normal', 'firm', 'low'].map((k, i): [string, string, number, number, number] => [`Bolt ${k}${i === 2 ? ' 2' : ''}`, `coupon4-bolt-${k}`, 11 * i, -26, 8.4]),
+] : bolt ? [
   ['Ring', `coupon${n}-ring`, -36, 0, 8], ['Disc', `coupon${n}-disc`, 24, 14, 4],
   ...[1, 2, 3, 4, 5].map((i): [string, string, number, number, number] => [`Bolt ${i}`, `coupon${n}-bolt`, 10 * i - 2, -26, 6]),
 ] : [

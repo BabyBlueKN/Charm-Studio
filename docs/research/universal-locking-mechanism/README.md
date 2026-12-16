@@ -6,18 +6,19 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 ## 1. Summary
 
-**Recommendation: try the flat bolt first. It lies inside the rim, where squeezing the cutter should no longer push it in. The redesigned lever is ready as the alternative. Print a small test before any set.**
+**Recommendation: try the thumb bolt first. You slide it with the pad of your thumb, on the side away from the blade. The redesigned lever is ready as the alternative. Print a small test before any set.**
 
-![The goat cutter with flat bolts, open and shut](figures/bolts-goat75.png)
+![The goat cutter with thumb bolts, open and shut](figures/bolts-goat75-thumb.png)
 
-### The flat bolt
+### The thumb bolt
 
-- **Clean.** From above you see only a smooth rim. With the 5 mm rim you offered, it ends level on straight edges and shows up to 2.2 mm on curves **[C]**.
-- **Much harder to push in by accident.** When open it lies 0.7 mm behind the rim's edge **[C]**, where the first one stood out. You slide it with a fingertip from below. A soft fingertip curled round the edge could still touch it, so the test plate checks this.
+- **Fingers, not nails.** A ribbed button, 12 mm wide and 3 mm high, like the switch on a torch. It is on the hand's side of the rim; the blade points the other way.
+- **A long nose.** It reaches 3 mm into the opening, where the flat bolt before it reached 0.9 **[C]**. It holds the stamp by its shape, not by friction.
 - **Never in the stamp's way.** With the bolts open the cutter's opening is free **[C]**.
-- **Fits all 84 shapes and sizes tried** (the lever 73), and several stamps can share one cutter **[C]**.
-- **Two versions are drawn:** with a wide fingertip tab, and solid without the slot under it.
-- **The price:** three small bolts to slide, and a firm push can open them. Details: [09-FLAT_BOLT.md](09-FLAT_BOLT.md).
+- **Fits 82 of the 84 shapes and sizes tried** (the lever 73), and several stamps can share one cutter **[C]**.
+- **The price:** a rim of 7 mm, three buttons on the side you press on, and a bolt left shut will stop the stamp instead of giving way. Details: [10-THUMB_BOLT.md](10-THUMB_BOLT.md).
+
+It replaces the [flat bolt](09-FLAT_BOLT.md), which was very hard to open and too near the blade.
 
 ### The lever, redesigned
 
@@ -36,13 +37,13 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 - **The post is printed standing up,** where plastic is weakest. It is thick (5 mm), and a 10 N push loads it to about 14 N/mm² **[E]**; the material's data sheet gives 21 in that direction **[S]**. The old pin's 3 mm neck would have seen 65.
 - **Small shapes.** The lever fits where the present lock fits: 73 of 84 shapes and sizes **[C]**. Most misses are 40 mm cutters, where the levers would touch the handle.
 - **With the lever, stamps that share one cutter still do not work,** because its places still depend on where the handle sits.
-- **The flat bolt is not proven either.** Its click depends on a tenth of a millimetre.
+- **The thumb bolt is not proven either.** Its click depends on a tenth of a millimetre.
 
 ### What to print first
 
 On the A1, PLA Tough+, 0.4 mm nozzle:
 
-1. **Flat bolt, plate 2:** a ring, a disc and five bolts. Bambu Studio predicts **38 minutes and 13.6 g**. [Test sheet 2](TEST_SHEET_2.md).
+1. **Thumb bolt, plate 4:** a ring, a disc and five bolts. Bambu Studio predicts **41 minutes and 15.1 g**. [Test sheet 4](TEST_SHEET_4.md).
 2. **Lever, plate 1,** only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -61,10 +62,10 @@ Please do not print full sets before that.
 | 3 | Root causes | [01-AUDIT.md](01-AUDIT.md#root-causes) |
 | 4 | Research on alternatives | [02-ALTERNATIVES.md](02-ALTERNATIVES.md) |
 | 5 | Weighted decision matrix | [03-MATRIX.md](03-MATRIX.md) |
-| 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md), [09-FLAT_BOLT.md](09-FLAT_BOLT.md) |
+| 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md), [09-FLAT_BOLT.md](09-FLAT_BOLT.md), [10-THUMB_BOLT.md](10-THUMB_BOLT.md) |
 | 7 | Recommended design and why | [05-RECOMMENDATION.md](05-RECOMMENDATION.md) |
 | 8 | Dimensions and tolerances | [05-RECOMMENDATION.md](05-RECOMMENDATION.md#dimensions-and-tolerances), [data/params.json](data/params.json) |
-| 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md), [TEST_SHEET_2.md](TEST_SHEET_2.md) |
+| 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md), [TEST_SHEET_4.md](TEST_SHEET_4.md) |
 | 10 | Software roadmap | [07-INTEGRATION.md](07-INTEGRATION.md) |
 | 11 | Repository and module architecture | [07-INTEGRATION.md](07-INTEGRATION.md#modules) |
 | 12 | Implementation specification | [08-IMPLEMENTATION_SPEC.md](08-IMPLEMENTATION_SPEC.md) |
@@ -76,6 +77,7 @@ Please do not print full sets before that.
 | `data/params.json` | Every dimension, in one place. The other `data/` files are results |
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
+| `cad/thumb.py`, `cad/thumb_figure.py` | The thumb bolt and its pictures; its cutters and plate come from `cad/bolts.py thumb` |
 | `cad/bar.py`, `cad/bolts.py`, `cad/bar_figure.py`, `cad/bar_compare.py` | The flat bolt, both versions; its whole cutters and test plates; its pictures |
 | `cad/parts.py`, `cad/check.py` | The first bolt and the two rejected spring designs; their checks |
 | `cad/figures.py`, `cad/current.py`, `cad/volumes.py` | Pictures and weights |

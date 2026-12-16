@@ -1,7 +1,7 @@
 """The bolt (runner-up) on three whole sets, places from data/set-*.json. Checks that an open lock leaves the bore free.
 Also the bolt's own test plate. Writes data/bolts.json, data/coupon2.json, coupons/coupon2-*, figures/bolts-*.png and figures/coupon2.png.
 
-    <CadQuery python with matplotlib and trimesh> docs/research/universal-locking-mechanism/cad/bolts.py [plate]
+    <CadQuery python with matplotlib and trimesh> docs/research/universal-locking-mechanism/cad/bolts.py [plate] [solid | thumb]
 """
 import json
 import math
@@ -12,13 +12,21 @@ import matplotlib.pyplot as plt
 import numpy as np
 import trimesh
 
-from bar import B, Bar, SOLID, TAG, TRAVEL, spring
 from figures import CUT, FIG, MOVE, STAMP, show
-from parts import GAP, HERE, SLIDE_HOME, V, WALL, notch_tool, put, slab, vol
+from parts import GAP, HERE, V, WALL, put, slab, vol
+
+THUMB = "thumb" in sys.argv[1:]
+if THUMB:
+    from thumb import B, REST as SLIDE_HOME, TAG, TRAVEL, Thumb as Bar, notch, spring
+    PLATE = "coupon4"
+else:
+    from bar import B, Bar, SOLID, TAG, TRAVEL, spring
+    from parts import SLIDE_HOME, notch_tool
+    PLATE = "coupon3" if SOLID else "coupon2"
+    notch = lambda: notch_tool(B["notchWidth"])
 
 OUT = HERE/"coupons"
-PLATE = "coupon3" if SOLID else "coupon2"
-BOLT_LIP = WALL + B["lipExtension"]          # 5 mm rim, as the owner offered for this lock
+BOLT_LIP = WALL + B["lipExtension"]          # 5 mm rim, as the owner offered for this lock; 7 for the thumb bolt
 PRESS = ((-.5, -.9, -1.3), (0, 0, -1))
 UNDER = ((-.5, -.9, 1.1), (0, 0, 1))
 
@@ -68,7 +76,7 @@ def sets():
         bore = slab(d["bore"], -1, 20)
         stamp = slab(d["outline"], 0, 4)
         for s in d["bolts"]:
-            stamp = stamp.cut(put(notch_tool(B["notchWidth"]), s))
+            stamp = stamp.cut(put(notch(), s))
         mods, cut = fit(cut, bore, d["wall"], d["bolts"], [0.]*9)
         shut, away, home, res[name] = check(name, cut, bore, stamp.clean(), mods, d["bolts"])
         res[name]["beyond_lip"] = [round(s["beyond"], 2) for s in d["bolts"]]
@@ -95,25 +103,31 @@ def plate():
     R, TOP = 22.5, 8.0
     cyl = lambda r, a, b: cq.Solid.makeCylinder(r, b - a, V(0, 0, a))
     cone = lambda r0, r1, a, b: cq.Solid.makeCone(r0, r1, b - a, V(0, 0, a))
-    gaps = [0., -.05, 0., .07]
+    gaps = [0.]*4 if THUMB else [0., -.05, 0., .07]
     sites = [dict(p=(R*math.cos(a), R*math.sin(a)), angle=math.degrees(a), stand=B["stands"][0]) for a in (0, math.pi/2, math.pi, 3*math.pi/2)]
     bore = cyl(R + GAP, -1, TOP + 1)
     ring = cyl(R + WALL, 0, 4).fuse(cone(R + WALL, R + GAP + 2 - 1.5*(TOP - 4)/13, 4, TOP), cyl(R + BOLT_LIP, 0, 2.5), cone(R + BOLT_LIP, R + WALL, 2.5, 4))
     wall = [((R + WALL)*math.cos(a), (R + WALL)*math.sin(a)) for a in np.linspace(0, 2*math.pi, 361)]
     disc = cyl(R, 0, 4)
     for s in sites:
-        disc = disc.cut(put(notch_tool(B["notchWidth"]), s))
+        disc = disc.cut(put(notch(), s))
     mods, ring = fit(ring, bore, wall, sites, gaps)
-    for i, n in enumerate((2, 1, 2, 3)):     # holes beside each channel: 1 tight, 2 normal, 3 loose
+    for i, n in enumerate(() if THUMB else (2, 1, 2, 3)):     # holes beside each channel: 1 tight, 2 normal, 3 loose
         for j in range(n):
             a = math.radians(90*i + 38 + 5*j)
             ring = ring.cut(cq.Solid.makeCylinder(.8, 6, V((R + WALL + 2.1)*math.cos(a), (R + WALL + 2.1)*math.sin(a), -1)))
     ring, disc = ring.clean(), disc.clean()
     shut, away, home, res = check("plate", ring, bore, disc, mods, sites)
-    bolt = Bar().bolt(0).rotate(V(0, 0, 0), V(0, 1, 0), 90)      # stands on its outer face
-    b = bolt.BoundingBox()
-    bolt = bolt.translate(V(-(b.xmin + b.xmax)/2, 0, -b.zmin))
-    res.update(note="Calculated from the CAD. Nothing printed.", extra_room_mm=gaps, spring=dict(loose=spring(extra=-.1), nominal=spring(), tight=spring(extra=.1)), beyond_lip_mm=round(mods[0].X1 - BOLT_LIP, 2), ring=save(ring, f"{PLATE}-ring"), disc=save(disc, f"{PLATE}-disc"), bolt=save(bolt, f"{PLATE}-bolt"))
+    def stand(bolt):      # on its outer face
+        bolt = bolt.rotate(V(0, 0, 0), V(0, 1, 0), 90)
+        b = bolt.BoundingBox()
+        return bolt.translate(V(-(b.xmin + b.xmax)/2, 0, -b.zmin))
+    res.update(note="Calculated from the CAD. Nothing printed.", extra_room_mm=gaps, spring=dict(loose=spring(extra=-.1), nominal=spring(), tight=spring(extra=.1)), beyond_lip_mm=round(mods[0].X1 - BOLT_LIP, 2), ring=save(ring, f"{PLATE}-ring"), disc=save(disc, f"{PLATE}-disc"))
+    # thumb bolt: the fits differ in the bolt, not in the ring; the number of grooves on the grip tells them apart
+    kinds = dict(light=dict(click=-.1, grooves=1), normal={}, firm=dict(click=.1, grooves=3), low=dict(height=2.)) if THUMB else {"": {}}
+    res["bolt"] = {k: save(stand(Bar().bolt(0, **v)), f"{PLATE}-bolt" + (k and f"-{k}")) for k, v in kinds.items()}
+    res["bolt"] = res["bolt"] if THUMB else res["bolt"][""]
+
     (HERE/f"data/{PLATE}.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
     fig, at = plt.figure(figsize=(16, 5.4)), (0, 0, 0)
     show(fig.add_subplot(131), [(ring, CUT, at), *((x, MOVE, at) for x in away)], PRESS, "Bolts open: the opening is clear", zoom=1.2)

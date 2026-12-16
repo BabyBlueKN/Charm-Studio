@@ -2,7 +2,7 @@
 
 Deliverable 12, for Claude Code or Codex. **Do not start before the owner has reported the test plate and approved the change.** Read AGENTS.md, the current standard, and [05](05-RECOMMENDATION.md) first. Where the plate changed a number, the plate wins.
 
-> Only if the owner chooses the lever after the test plates. For the flat bolt see [09](09-FLAT_BOLT.md).
+> Only if the owner chooses the lever after the test plates. For the thumb bolt see [10](10-THUMB_BOLT.md).
 
 ## Goal
 
