@@ -47,7 +47,7 @@
 .choice-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .choice-text > strong { overflow: hidden; font-size: var(--fs-md); font-weight: 600; text-overflow: ellipsis; }
 
-.set-parts small { display: block; color: var(--text-2); font-size: var(--fs-xs); line-height: 1.4; }
+:is(.set-parts, .handle-choices) small { display: block; color: var(--text-2); font-size: var(--fs-xs); line-height: 1.4; }
 
 /* ---------------------------------------------------------------- simple mode */
 .page > .modal.simple .modal-head { height: 56px; }
@@ -255,16 +255,45 @@
 .sizes-own { --field-w: 120px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .names-stage.sizes-stage { flex: 1 0 256px; }
 
-/* A plate of handles */
-.handles-body { flex: 1; min-height: 0; overflow: auto; width: 100%; max-width: 720px; margin: 0 auto; padding: var(--sp-5, 20px) var(--sp-4); }
-.handles-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-5, 20px); }
-.handles-kinds button { display: grid; justify-items: center; gap: 4px; padding: var(--sp-4); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-md); text-align: center; cursor: pointer; }
-.handles-kinds button > span { color: var(--text-2); font-size: var(--fs-sm); }
-.handles-kinds button:hover:not(.on) { border-color: var(--text-3); background: var(--hover); }
-.handles-kinds button.on { border-color: var(--accent); background: var(--accent-2); box-shadow: inset 0 0 0 1px var(--accent); }
-.handles-kinds button.on > span { color: var(--text); }
-.handle-pic { width: 160px; height: 140px; }
+/* Choosing a handle: the stamp's settings and the Handles tab */
+.handle-choices { display: grid; gap: var(--sp-2); }
+.handle-select { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); width: 100%; padding: 6px 10px 6px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-md); text-align: left; cursor: pointer; }
+.handle-select:hover:not(:disabled), .handle-select.active { border-color: var(--text-3); background: var(--hover); }
+.handle-select:disabled { opacity: 0.55; cursor: default; }
+.handle-words b { display: block; font-weight: 600; }
+.handle-words small { display: block; color: var(--text-2); font-size: var(--fs-xs); line-height: 1.35; }
+.handle-pic { width: 64px; height: 50px; }
 .handle-pic-part { fill: var(--ok); }
 .handle-pic-stamp { fill: var(--text-3); }
-.handles-count { --field-w: 120px; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); margin-bottom: var(--sp-3); }
-.handles-count .segmented button { min-width: 56px; }
+.stepper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--sp-3); }
+.stepper-label { font-size: var(--fs-sm); font-weight: 600; }
+.stepper > div { display: flex; align-items: center; gap: 4px; }
+.stepper .btn { flex: none; width: 36px; min-width: 0; height: 36px; padding: 0; justify-content: center; }
+.stepper .field, .inspector .stepper .field { position: relative; display: block; width: 84px; min-height: 0; margin: 0; }
+.stepper .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.stepper .field .field-input { height: 36px; }
+.stepper .field-input input { text-align: center; }
+.stepper .field-message { position: absolute; right: 0; top: calc(100% + 2px); z-index: 2; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--error-bg); white-space: nowrap; }
+
+/* The Handles tab */
+.handles-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: var(--sp-5); }
+.handle-rows { display: grid; gap: var(--sp-3); margin: 0 0 var(--sp-3); padding: 0; list-style: none; }
+.handle-rows > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.handle-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--row-fill); }
+.row-0 { --row-fill: var(--row-0); }
+.row-1 { --row-fill: var(--row-1); }
+.row-2 { --row-fill: var(--row-2); }
+.row-3 { --row-fill: var(--row-3); }
+.handle-row-numbers { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-3) var(--sp-4); }
+.handle-row-numbers .stepper { display: grid; justify-content: start; }
+.handle-row-numbers .segmented { flex: 1 1 190px; min-height: 36px; }
+.handle-row-numbers .segmented button { height: 30px; min-width: 40px; white-space: nowrap; }
+.handles-side { display: grid; gap: var(--sp-3); }
+.handles-side .btn-primary { justify-self: stretch; justify-content: center; min-height: var(--ctl-h-lg); }
+.handles-printer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px var(--sp-3); margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
+.plate-pictures svg { display: block; width: 100%; max-height: 44vh; }
+.plate-pictures.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-2); max-height: 44vh; overflow: auto; }
+.plate-bed { fill: var(--panel-2); stroke: var(--border-strong); stroke-width: 1; }
+.plate-handle circle { fill: var(--row-fill); }
+.plate-handle .plate-mark { fill: var(--panel-2); }
+@media (max-width: 900px) { .handles-cols { grid-template-columns: minmax(0, 1fr); } }

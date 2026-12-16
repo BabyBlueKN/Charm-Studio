@@ -1,7 +1,7 @@
 /**
  * Every way to start a cookie set, through to sliced files (plan step C2). Acts as a first-time user in
  * Chrome: welcome screen, start page, "Save for printing". Then the installed Bambu Studio opens and
- * slices every saved 3MF for an A1 with a 0.4 mm nozzle and PLA. This shows that the files are whole and
+ * slices every saved 3MF for an A1 with a 0.4 mm nozzle and PLA Tough+. This shows that the files are whole and
  * can be printed, not that the parts fit. Nothing is printed. The photo route uses a drawing in place
  * of ChatGPT's answer; the redraw itself is checked by tools/test-charm-mcp.mjs.
  *
@@ -32,15 +32,27 @@ const picture = async (page: Page, file: string) => {
   await page.getByTestId('import-file').setInputFiles(fixture(file));
   await page.getByTestId('import-add').click({ timeout: 90_000 });
 };
-const handles = async (page: Page, kind: 'hole' | 'flat') => {
-  await page.getByTestId('welcome-empty').click();
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('create-handles').click();
-  await page.getByTestId(`handles-${kind}`).click();
+const handles = async (page: Page, rows: readonly { kind: 'twist' | 'flat'; size?: number; count?: number }[]) => {
+  await page.getByTestId('tab-handles').click();
+  for (const [i, r] of rows.entries()) {
+    if (i) await page.getByTestId('handles-add').click();
+    if (r.kind === 'flat') {
+      await page.getByTestId(`handles-type-${i}`).click();
+      await page.getByTestId('handle-type-flat').click();
+    }
+    if (r.size) {
+      await page.getByTestId(`handles-size-${i}`).fill(String(r.size));
+      await page.getByTestId(`handles-size-${i}`).press('Enter');
+    }
+    if (r.count) {
+      await page.getByTestId(`handles-count-${i}`).fill(String(r.count));
+      await page.getByTestId(`handles-count-${i}`).press('Enter');
+    } else await page.getByTestId(`handles-fill-${i}`).click();
+  }
   await page.getByTestId('handles-make').click();
 };
 /** The parts a route makes; every other one a stamp and a cutter. */
-const EXPECTED: Record<string, string> = { sizes: 'stamp,cutter,stamp,cutter,stamp,cutter', flat: 'stamp,cutter,handle', 'handles-in': Array(12).fill('handle').join(), 'handles-on': Array(12).fill('handle').join() };
+const EXPECTED: Record<string, string> = { sizes: 'stamp,cutter,stamp,cutter,stamp,cutter', flat: 'stamp,cutter,handle', 'handles-mixed': Array(22).fill('handle').join() };
 const routes: Record<string, (page: Page) => Promise<void>> = {
   shape: async (page) => {
     await page.getByTestId('welcome-shape').click();
@@ -79,9 +91,19 @@ const routes: Record<string, (page: Page) => Promise<void>> = {
     await page.getByTestId('studio-with-handle').check();
     await page.getByTestId('studio-create').click({ timeout: 60_000 });
   },
-  // A plate of handles, of each kind.
-  'handles-in': (page) => handles(page, 'hole'),
-  'handles-on': (page) => handles(page, 'flat'),
+  // Plates of handles: both designs in several sizes, and as many as fit.
+  'handles-mixed': (page) => handles(page, [{ kind: 'twist', count: 10 }, { kind: 'twist', size: 12, count: 4 }, { kind: 'twist', size: 30, count: 4 }, { kind: 'flat', size: 20, count: 4 }]),
+  'handles-full': (page) => handles(page, [{ kind: 'twist' }]),
+  // A set with a hole in another size, and its handle in a file of its own.
+  'handle-18': async (page) => {
+    await page.getByTestId('welcome-shape').click();
+    await page.getByTestId('studio-shape-circle').click();
+    await page.locator('.modal.simple details.more-options > summary').click();
+    await page.getByTestId('studio-handle-size').fill('18');
+    await page.getByTestId('studio-handle-size').press('Enter');
+    await page.getByTestId('studio-with-handle').check();
+    await page.getByTestId('studio-create').click({ timeout: 60_000 });
+  },
   photo: async (page) => {
     await page.getByTestId('welcome-photo').click();
     await page.getByTestId('redraw-photo').setInputFiles(fixture('goat.png'));
@@ -99,7 +121,7 @@ const write = (kind: 'machine' | 'process' | 'filament', name: string) => {
   return file;
 };
 const settings = `${write('machine', 'Bambu Lab A1 0.4 nozzle')};${write('process', '0.20mm Standard @BBL A1')}`;
-const filament = write('filament', 'Bambu PLA Basic @BBL A1');
+const filament = write('filament', 'Bambu PLA Tough+ @BBL A1');
 
 interface Built { name: string; kind: string; error?: string; issues: string[] }
 let failed = 0;
@@ -147,7 +169,8 @@ for (const [name, go] of Object.entries(routes)) {
     const seconds = ((Date.now() - t0) / 1000).toFixed(1);
     const warnings = parts.flatMap((p) => p.issues.map((i) => `${p.name}: ${i}`));
     console.log(`${name}: ${d.suggestedFilename()}, ${seconds} s from the first click to the saved file${warnings.length ? `\n    notes: ${warnings.join('\n           ')}` : ''}`);
-    const models = Object.entries(unzipSync(readFileSync(file))).filter(([n]) => n.endsWith('.3mf'));
+    // A plate of handles is one project; everything else a ZIP with one or more files.
+    const models: [string, Uint8Array][] = file.endsWith('.3mf') ? [[d.suggestedFilename(), readFileSync(file)]] : Object.entries(unzipSync(readFileSync(file))).filter(([n]) => n.endsWith('.3mf'));
     if (!models.length) problems.push('no 3MF in the download');
     for (const [n, bytes] of models) {
       const base = n.replace(/.*\//, '').replace(/\.3mf$/, '');
@@ -156,7 +179,9 @@ for (const [name, go] of Object.entries(routes)) {
       const model = join(at, 'charm.3mf');
       writeFileSync(model, bytes);
       if (!existsSync(exe)) { problems.push(`not sliced: no Bambu Studio at ${exe}`); continue; }
-      const slice = () => spawnSync(exe, ['--outputdir', at, '--load-settings', settings, '--load-filaments', filament, '--arrange', '1', '--orient', '0', '--slice', '0', '--export-3mf', 'studio.3mf', model], { cwd: at, timeout: 600_000 });
+      // A file with print settings is sliced with those, exactly as it was saved.
+      const own = !!unzipSync(bytes, { filter: (f) => f.name === 'Metadata/project_settings.config' })['Metadata/project_settings.config'];
+      const slice = () => spawnSync(exe, ['--outputdir', at, ...(own ? [] : ['--load-settings', settings, '--load-filaments', filament, '--arrange', '1', '--orient', '0']), '--slice', '0', '--export-3mf', 'studio.3mf', model], { cwd: at, timeout: 600_000 });
       // Bambu Studio's command line stopped without a result once in 36 runs (2026-12-15, the same file then
       // sliced 15 times in a row): one more try, and it is said.
       const run = slice();
@@ -172,7 +197,7 @@ for (const [name, go] of Object.entries(routes)) {
       const warns = [...info.matchAll(/<warning msg="([^"]+)"/g)].map((m) => m[1]!);
       if (result?.return_code !== 0) problems.push(`${base}: Bambu Studio: ${result?.error_string ?? 'no result'}`);
       else if (!plates.some((w) => w > 0)) problems.push(`${base}: nothing was sliced`);
-      sliced.push(`${base}: ${objects.length} objects (${objects.join(', ')}), ${plates.reduce((a, b) => a + b, 0).toFixed(1)} g on ${plates.length} plate${plates.length === 1 ? '' : 's'}${warns.length ? `, warnings: ${warns.join(', ')}` : ''}`);
+      sliced.push(`${base}${own ? ' (its own settings)' : ''}: ${objects.length} objects (${objects.length > 12 ? `${objects.slice(0, 3).join(', ')}, …` : objects.join(', ')}), ${plates.reduce((a, b) => a + b, 0).toFixed(1)} g on ${plates.length} plate${plates.length === 1 ? '' : 's'}${warns.length ? `, warnings: ${warns.join(', ')}` : ''}`);
     }
   } catch (e) {
     problems.push(e instanceof Error ? e.message.split('\n').slice(0, 4).join(' ') : String(e));

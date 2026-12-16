@@ -8,9 +8,9 @@ import type { NodeId } from '@charm-studio/document';
 import { usePrinting } from '../printing/printing';
 import { useApp, type ImportPreset } from './app';
 
-export type PageId = 'studio' | 'picture' | 'text' | 'sizes' | 'designs' | 'handles' | 'printing' | 'export';
+export type PageId = 'studio' | 'picture' | 'text' | 'sizes' | 'designs' | 'printing' | 'export';
 export type PrintingTab = 'printer' | 'filaments' | 'plates' | 'optimise';
-type AppPages = Pick<ReturnType<typeof useApp.getState>, 'studioOpen' | 'importOpen' | 'textEditor' | 'sizesOf' | 'designsOpen' | 'handlesOpen'>;
+type AppPages = Pick<ReturnType<typeof useApp.getState>, 'studioOpen' | 'importOpen' | 'textEditor' | 'sizesOf' | 'designsOpen'>;
 type PrintPages = Pick<ReturnType<typeof usePrinting.getState>, 'dialog' | 'exportOpen'>;
 
 /**
@@ -19,7 +19,7 @@ type PrintPages = Pick<ReturnType<typeof usePrinting.getState>, 'dialog' | 'expo
  * (none: the printer). 'sizes' needs the stamp to make in other sizes.
  */
 export function openPage(page: PageId, arg: NodeId | PrintingTab | null = null): void {
-  useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', importTarget: page === 'picture' ? arg : null, importPreset: null, textEditor: page === 'text' ? { id: arg } : null, sizesOf: page === 'sizes' ? arg : null, designsOpen: page === 'designs', handlesOpen: page === 'handles' });
+  useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', importTarget: page === 'picture' ? arg : null, importPreset: null, textEditor: page === 'text' ? { id: arg } : null, sizesOf: page === 'sizes' ? arg : null, designsOpen: page === 'designs' });
   usePrinting.setState({ exportOpen: page === 'export', dialog: page === 'printing' ? ((arg as PrintingTab | null) ?? 'printer') : null });
 }
 
@@ -36,13 +36,13 @@ export function openImport(preset: ImportPreset): void {
 }
 
 export function closePages(): void {
-  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, importTarget: null, importPreset: null, textEditor: null, sizesOf: null, designsOpen: false, handlesOpen: false });
+  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, importTarget: null, importPreset: null, textEditor: null, sizesOf: null, designsOpen: false });
   const p = usePrinting.getState();
   if (p.dialog || p.exportOpen) usePrinting.setState({ dialog: null, exportOpen: false });
 }
 
 function pageOf(a: AppPages, p: PrintPages): PageId | null {
-  return a.studioOpen ? 'studio' : a.importOpen ? 'picture' : a.textEditor ? 'text' : a.sizesOf ? 'sizes' : a.designsOpen ? 'designs' : a.handlesOpen ? 'handles' : p.dialog ? 'printing' : p.exportOpen ? 'export' : null;
+  return a.studioOpen ? 'studio' : a.importOpen ? 'picture' : a.textEditor ? 'text' : a.sizesOf ? 'sizes' : a.designsOpen ? 'designs' : p.dialog ? 'printing' : p.exportOpen ? 'export' : null;
 }
 
 /** The page that is open, if any. */

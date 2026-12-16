@@ -17,10 +17,10 @@ it.each(['V7', 'V7.1'] as const)('the cached, moved %s seat matches a seat cut i
   };
   const rear: PolyFace[] = [{ outer: [[-30, -30, 0], [-30, 30, 0], [30, 30, 0], [30, -30, 0]], holes: [] }];
   for (const [x, y] of [[0, 0], [3.25, -1.75], [-12.5, 7.125]] as const) {
-    const fresh = withSeat(rev, x, y, (s) => s.removed);
-    expect(seatRemoved(rev)).toBeCloseTo(fresh, 6);
-    const cached = seatDisplay(rev, rear, x, y, tess, 'k');
-    const inPlace = withSeat(rev, x, y, (s) => {
+    const fresh = withSeat(rev, 15, x, y, (s) => s.removed);
+    expect(seatRemoved(rev, 15)).toBeCloseTo(fresh, 6);
+    const cached = seatDisplay(rev, 15, rear, x, y, tess, 'k');
+    const inPlace = withSeat(rev, 15, x, y, (s) => {
       const patch = makeCompound(s.walls.map((f) => f.clone())) as Shape3D;
       try { return tess(patch); } finally { patch.delete(); }
     });

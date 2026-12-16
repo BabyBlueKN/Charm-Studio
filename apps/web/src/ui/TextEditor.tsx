@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Bold, Check, Cookie, Ruler, Spline, Trash2, Type, Upload, X } from 'lucide-react';
-import { stampDefaults, textDefaults, setPartDefaults } from '@charm-studio/defaults';
+import { stampDefaults, textDefaults, setPartDefaults, handleSizes } from '@charm-studio/defaults';
 import { commands, defaultCutterSettings, defaultTextSpec, stampSettingsForMount, type BackingSettings, type StampMode, type TextSpec } from '@charm-studio/document';
 import type { Issue, Region } from '@charm-studio/contours';
 import { docStore, toast, useApp } from '../state/app';
@@ -167,6 +167,7 @@ function TextEditor({ id }: { id: string | null }) {
   const [withHole, setWithHole] = useState<boolean>(setPartDefaults.hole);
   const [withHandle, setWithHandle] = useState<boolean>(setPartDefaults.handle);
   const [withLock, setWithLock] = useState<boolean>(setPartDefaults.lock);
+  const [handleSize, setHandleSize] = useState<number>(handleSizes.standard);
   const [several, setSeveral] = useState(false);
   const close = () => useApp.setState({ textEditor: null });
   const set = <K extends keyof TextSpec>(k: K, v: TextSpec[K]) => setT((o) => ({ ...o, [k]: v }));
@@ -218,7 +219,7 @@ function TextEditor({ id }: { id: string | null }) {
         A.setSelection([nid]);
       } else {
         const name = t.content.split('\n')[0]!.trim().slice(0, 40) || 'Text';
-        const ids = commands.addCookieSet(docStore, { name, mode: create, artwork: { detail: g.regions, silhouette: g.regions, source: null, text: t }, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, backing: { shape } });
+        const ids = commands.addCookieSet(docStore, { name, mode: create, artwork: { detail: g.regions, silhouette: g.regions, source: null, text: t }, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, handleSizeMm: handleSize, backing: { shape } });
         A.setSelection([ids.stampId]);
       }
       close();
@@ -233,9 +234,9 @@ function TextEditor({ id }: { id: string | null }) {
   const nodeSettings = node?.kind === 'stamp' ? node.settings : null;
   const stampSettings = useMemo(() => {
     if (nodeSettings) return nodeSettings;
-    const d = stampSettingsForMount(create === 'emboss' ? 'emboss' : 'deboss', mountOf(withHole, withLock));
+    const d = stampSettingsForMount(create === 'emboss' ? 'emboss' : 'deboss', mountOf(withHole, withLock), undefined, handleSize);
     return { ...d, backing: { ...d.backing, shape } };
-  }, [nodeSettings, create, withHole, withLock, shape]);
+  }, [nodeSettings, create, withHole, withLock, handleSize, shape]);
   const letters = isStamp && g?.stage === 'final' ? g.regions : null;
   const cookieArt = useMemo(() => (letters ? { detail: letters, silhouette: letters } : null), [letters]);
   const outline = useCookieOutline(cookieArt, stampSettings);
@@ -277,7 +278,7 @@ function TextEditor({ id }: { id: string | null }) {
   const fontPicker = () => (
     <FontPicker list={list} value={t.fontId} sample={sample} onPick={(f) => setT((o) => ({ ...o, fontId: f.id, fontName: f.name }))} onRemoved={(rid) => setList((l) => l.filter((x) => x.id !== rid))} />
   );
-  const setParts = (v: SetPartsValue) => { setWithCutter(v.cutter); setWithHole(v.hole); setWithHandle(v.handle); setWithLock(v.lock); };
+  const setParts = (v: SetPartsValue) => { setWithCutter(v.cutter); setWithHole(v.hole); setWithHandle(v.handle); setWithLock(v.lock); setHandleSize(v.sizeMm); };
   const simpleBody = () => (
     <div className="import-body">
       <div className="import-preview">
@@ -306,7 +307,7 @@ function TextEditor({ id }: { id: string | null }) {
           {!id && create !== 'text' && (
             <>
               <StampTypePicker value={create} onChange={setCreate} testId="text-create" />
-              <SetParts prefix="text" value={{ cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock }} onChange={setParts} />
+              <SetParts prefix="text" value={{ cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, sizeMm: handleSize }} onChange={setParts} />
             </>
           )}
           <FontImport onImported={addFont} />
@@ -361,7 +362,7 @@ function TextEditor({ id }: { id: string | null }) {
               <NumberField label="Extrude" value={extrudeMm} unit="mm" min={0.1} max={1000} step={0.5} testId="text-extrude" onCommit={setExtrudeMm} />
             ) : (
               <>
-                <SetParts prefix="text" cutterLabel="Cookie cutter around the text" value={{ cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock }} onChange={setParts} />
+                <SetParts prefix="text" cutterLabel="Cookie cutter around the text" value={{ cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, sizeMm: handleSize }} onChange={setParts} />
                 <h4 className="choice-title">Backing shape</h4>
                 <ShapePicker value={shape} onChange={setShape} testId="text-backing-shape" label="Backing shape" />
                 <p className="hint">Sized to the text automatically. You can change the shape and size after adding.</p>
@@ -453,7 +454,7 @@ function TextEditor({ id }: { id: string | null }) {
   if (several && !id) {
     return (
       <SeveralNames
-        start={{ text: t, mode: create === 'emboss' ? 'emboss' : 'deboss', shape, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock }}
+        start={{ text: t, mode: create === 'emboss' ? 'emboss' : 'deboss', shape, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, sizeMm: handleSize }}
         first={t.content === initial.content ? '' : t.content}
         onClose={close}
         onOne={(s) => {
@@ -464,6 +465,7 @@ function TextEditor({ id }: { id: string | null }) {
           setWithHole(s.hole);
           setWithHandle(s.handle);
           setWithLock(s.lock);
+          setHandleSize(s.sizeMm);
           setSeveral(false);
         }}
       />

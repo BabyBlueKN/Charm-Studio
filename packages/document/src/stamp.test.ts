@@ -140,29 +140,72 @@ describe('cookie set nodes', () => {
     const flat = defaultHandleSettings(flatHandle.revision), lock = defaultHandleSettings(twistLock.revision);
     expect(validateHandleSettings(flat)).toBeNull();
     expect(flat.fin.heightMm).toBe(lock.fin.heightMm);
+    // 14 mm is a size of its own, so one number changed by hand is refused, and so is a size there are no parts for.
     expect(validateHandleSettings({ ...flat, baseWidthMm: 14 })).toMatch(/fixed dimensions/);
+    expect(validateHandleSettings({ ...flat, baseWidthMm: 14.5 })).toMatch(/12 to 30 mm/);
+    expect(validateHandleSettings(defaultHandleSettings(flatHandle.revision, 14))).toBeNull();
     expect(validateStampSettings({ ...defaultStampSettings('deboss'), standard: flatHandle.revision })).toMatch(/Unknown manufacturing standard/);
   });
 
   it('a plate of handles: as many as asked for, apart from each other, of the kind asked for, in one undo step', () => {
     const s = new DocumentStore(createProject());
-    const ids = commands.addHandles(s, { count: 12 });
+    const spots = (n: number) => Array.from({ length: n }, (_, i) => ({ revision: twistLock.revision, at: [(i % 4) * 20, Math.floor(i / 4) * 20] as const }));
+    const ids = commands.addHandles(s, spots(12));
     expect(ids).toHaveLength(12);
     const at = ids.map((id) => s.project.nodes[id]!.transform.position);
     for (const [i, a] of at.entries()) for (const b of at.slice(i + 1)) expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(19.9);
     for (const id of ids) { const n = s.project.nodes[id]!; expect(n.kind === 'handle' && [n.settings.standard, n.stampId]).toEqual([twistLock.revision, undefined]); }
     s.undo();
     expect(s.project.rootIds).toEqual([]);
-    const [one] = commands.addHandles(s, { count: 1, flat: true });
+    const [one] = commands.addHandles(s, [{ revision: flatHandle.revision, at: [0, 0] }]);
     const flat = s.project.nodes[one!]!;
     expect(flat.kind === 'handle' && flat.settings.standard).toBe(flatHandle.revision);
-    for (const count of [0, 61, 1.5]) expect(() => commands.addHandles(s, { count })).toThrow(/between 1 and 60/);
+    for (const n of [0, 257]) expect(() => commands.addHandles(s, spots(n))).toThrow(/between 1 and 256/);
     expect(parseProject(serializeProject(s.project)).nodes[flat.id]).toMatchObject({ settings: { standard: flatHandle.revision } });
+  });
+
+  it('a plate can mix designs and sizes, and names say which is which', () => {
+    const s = new DocumentStore(createProject());
+    commands.addHandles(s, [{ revision: twistLock.revision, at: [0, 0] }, { revision: twistLock.revision, sizeMm: 18, at: [25, 0] }, { revision: flatHandle.revision, sizeMm: 18, at: [50, 0] }, { revision: twistLock.revision, sizeMm: 18, at: [75, 0] }], { plates: 2 });
+    const made = s.project.rootIds.map((id) => s.project.nodes[id]!);
+    expect(made.map((n) => n.name)).toEqual(['Handle 1', 'Handle 18 mm, 1', 'Flat handle 18 mm, 1', 'Handle 18 mm, 2']);
+    expect(made.map((n) => n.kind === 'handle' && n.settings.baseWidthMm)).toEqual([15, 18, 18, 18]);
+    expect(s.project.printing.plates).toHaveLength(2);
+    expect(() => commands.addHandles(s, [{ revision: twistLock.revision, sizeMm: 31, at: [0, 0] }])).toThrow(/12 to 30 mm/);
+    expect(() => commands.addHandles(s, [{ revision: twistLock.revision, sizeMm: 15.5, at: [0, 0] }])).toThrow(/whole/);
+  });
+
+  it('the handle size changes the hole and the handle together, and survives saving and the hole switched off', () => {
+    const s = new DocumentStore(createProject());
+    const { stampId } = commands.addCookieSet(s, { name: 'Heart', artwork: art(), hole: true, handle: true });
+    const stamp = () => { const n = s.project.nodes[stampId]!; if (n.kind !== 'stamp') throw new Error('stamp'); return n.settings; };
+    const handle = () => { const n = s.project.nodes[setPartsOf(s.project, stampId).handleIds[0]!]!; if (n.kind !== 'handle') throw new Error('handle'); return n.settings; };
+    const before = JSON.stringify(s.project);
+    commands.setSetParts(s, stampId, { sizeMm: 18 });
+    expect([stamp().recess.widthMm, stamp().recess.lengthMm, stamp().recess.depthMm, handle().baseWidthMm, handle().fin.heightMm]).toEqual([18, 18, 2.5, 18, 18]);
+    expect(validateStampSettings(stamp())).toBeNull();
+    expect(parseProject(serializeProject(s.project)).nodes[stampId]).toMatchObject({ settings: { recess: { widthMm: 18 } } });
+    commands.setSetParts(s, stampId, { hole: false });
+    expect([handle().standard, handle().baseWidthMm]).toEqual([flatHandle.revision, 18]);
+    commands.setSetParts(s, stampId, { sizeMm: 20 });
+    commands.setSetParts(s, stampId, { hole: true });
+    expect([stamp().recess.widthMm, handle().standard, handle().baseWidthMm]).toEqual([20, twistLock.revision, 20]);
+    expect(() => commands.setSetParts(s, stampId, { sizeMm: 11 })).toThrow(/12 to 30/);
+    for (let i = 0; i < 4; i++) s.undo();
+    expect(JSON.stringify(s.project)).toBe(before);
+    // The push-on handle comes in one size; another size means the twist-in one.
+    commands.setSetParts(s, stampId, { lock: false });
+    expect(() => commands.setSetParts(s, stampId, { lock: false, sizeMm: 18 })).toThrow(/one size/);
+    commands.setSetParts(s, stampId, { sizeMm: 18 });
+    expect([stamp().standard, stamp().recess.widthMm, handle().baseWidthMm]).toEqual([twistLock.revision, 18, 18]);
+    // A new set can start with any size.
+    const two = commands.addCookieSet(s, { name: 'Star', artwork: art(), hole: true, handle: true, handleSizeMm: 22 });
+    expect(s.project.nodes[two.handleId!]).toMatchObject({ settings: { baseWidthMm: 22 } });
   });
 
   it('a cookie added beside a plate of handles does not take them', () => {
     const s = new DocumentStore(createProject());
-    commands.addHandles(s, { count: 12, projectName: '12 handles' });
+    commands.addHandles(s, Array.from({ length: 12 }, (_, i) => ({ revision: twistLock.revision, at: [i * 20, 0] as const })), { projectName: '12 handles' });
     expect(s.project.name).toBe('12 handles');
     const { stampId } = commands.addCookieSet(s, { name: 'Heart', artwork: art(), hole: true, handle: false });
     expect(setPartsOf(s.project, stampId).handleIds).toEqual([]);

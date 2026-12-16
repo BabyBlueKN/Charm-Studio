@@ -49,7 +49,8 @@ export function ExportDialog() {
         </div>
         <div className="page-narrow">
         <p>Download a ZIP with separate 3MF files for X2D stamps and A1 cutters and handles. Other solids are grouped separately.</p>
-        <p>Choose native presets and arrange parts in Bambu Studio. Targets.json describes process targets. Stamps are single solids without material assignments.</p>
+        <p>V7 and V7.1 handles get a project file of their own with print settings: 0.4 mm nozzle, Bambu PLA Tough+, 0.08 mm layers up to the stamp’s back and 0.20 mm above. A design of handles only is saved as that one file.</p>
+        <p>For the other files, choose native presets and arrange parts in Bambu Studio. Targets.json describes process targets. Stamps are single solids without material assignments.</p>
         <table className="plan-table"><tbody>
           {GATES.map((gate, i) =>
             <tr key={gate.technical}><th title={gate.plain}>{gate.technical}</th><td>{i === 0 && current && failed ? 'FAIL' : 'NOT RUN'}</td></tr>)}

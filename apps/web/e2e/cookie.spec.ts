@@ -265,7 +265,7 @@ test('set toggles: a set has the hole and no handle; no hole builds a flat back 
   await expect(page.getByTestId('import-with-hole')).toBeChecked();
   await expect(page.getByTestId('import-with-handle')).not.toBeChecked();
   await page.getByTestId('import-with-hole').uncheck();
-  await expect(page.getByTestId('import-with-lock')).toHaveCount(0);
+  await expect(page.getByTestId('import-handle-type')).toContainText('Flat handle');
   await page.getByTestId('import-with-handle').check();
   await mark(page);
   await page.getByTestId('import-add').click();
@@ -280,7 +280,8 @@ test('set toggles: a set has the hole and no handle; no hole builds a flat back 
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
-  await page.getByTestId('import-with-lock').uncheck();
+  await page.getByTestId('import-handle-type').click();
+  await page.getByTestId('handle-type-pin').click();
   await page.getByTestId('import-with-handle').check();
   await mark(page);
   await page.getByTestId('import-add').click();
@@ -306,7 +307,7 @@ test('set switches on an existing set: the hole, the handle, the twist lock and 
   await page.getByTestId('tree-goat stamp').click();
   await expect(page.getByTestId('set-with-cutter')).toBeChecked();
   await expect(page.getByTestId('set-with-hole')).toBeChecked();
-  await expect(page.getByTestId('set-with-lock')).toBeChecked();
+  await expect(page.getByTestId('set-handle-type')).toContainText('Twist-in handle');
   await expect(page.getByTestId('set-with-handle')).not.toBeChecked();
 
   // A handle of its own leaves the stamp as it is.
@@ -337,7 +338,8 @@ test('set switches on an existing set: the hole, the handle, the twist lock and 
 
   // Lock off: the R23.3-P1 pin handle and its pin seat, built without errors.
   await mark(page);
-  await page.getByTestId('set-with-lock').uncheck();
+  await page.getByTestId('set-handle-type').click();
+  await page.getByTestId('handle-type-pin').click();
   after = await parts(page);
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
   expect(after.every((p) => !p.error)).toBe(true);

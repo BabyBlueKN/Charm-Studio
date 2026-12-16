@@ -1,8 +1,8 @@
-/** W-20a: the three tabs and the ribbon. One design runs through all tabs; nothing is cut off at any width or with a wide font. */
+/** W-20a: the tabs and the ribbon. One design runs through all tabs; nothing is cut off at any width or with a wide font. */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-const tab = (page: Page, id: 'cookie' | 'sketch' | 'editor') => page.getByTestId(`tab-${id}`);
+const tab = (page: Page, id: 'cookie' | 'handles' | 'sketch' | 'editor') => page.getByTestId(`tab-${id}`);
 const design = (page: Page) => page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project));
 const addShape = async (page: Page, kind: string) => {
   if (await page.getByTestId('rb-fold-shapes').count()) await page.getByTestId('rb-fold-shapes').click();
@@ -49,6 +49,12 @@ test('one design through all tabs: nothing in it changes, Undo carries on, the l
   // Arrow keys move between the tabs, and only that.
   await tab(page, 'sketch').focus();
   await page.keyboard.press('ArrowLeft');
+  await expect(tab(page, 'handles')).toBeFocused();
+  await expect(page.getByTestId('handles-page')).toBeVisible();
+  // Nor do keys reach it here.
+  await page.keyboard.press('Delete');
+  expect(await design(page)).toBe(before);
+  await page.keyboard.press('ArrowLeft');
   await expect(tab(page, 'cookie')).toBeFocused();
   await expect(tab(page, 'cookie')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('sketch-start')).toHaveCount(0);
@@ -65,7 +71,7 @@ test('one design through all tabs: nothing in it changes, Undo carries on, the l
   expect(await design(page)).toBe(before);
 
   await page.waitForFunction(() => !!(window.__charmStudio!.useApp as unknown as { getState: () => { autosavedAt: string | null } }).getState().autosavedAt);
-  for (const id of ['sketch', 'cookie'] as const) {
+  for (const id of ['sketch', 'handles', 'cookie'] as const) {
     await tab(page, id).click();
     // Stored "full" is only the state the test starts with; the tab chosen since then replaced it.
     await page.reload();

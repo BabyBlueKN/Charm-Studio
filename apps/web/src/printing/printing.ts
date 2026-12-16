@@ -23,13 +23,14 @@ import {
   type PlacementIssue,
   type PlateGeometry,
 } from '@charm-studio/catalog';
-import { modelingDefaults, printingDefaults } from '@charm-studio/defaults';
+import { handlePlateDefaults, handlePrintDefaults, modelingDefaults, printingDefaults } from '@charm-studio/defaults';
 import { commands, fileNameFor, type ChangeKind, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
 import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
-import { buildInWorker, geometryInWorker } from '../export/client';
+import { plateHandlesOf } from '@charm-studio/bambu3mf';
+import { buildInWorker, geometryInWorker, handlesInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
 import { handPlaced } from '../state/placement';
@@ -259,12 +260,34 @@ export function requiresGeometryOnly(p: Project) {
   return Object.values(p.nodes).some((n) => (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && n.settings.standard !== 'legacy');
 }
 
-async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>): Promise<string | null> {
+/** A design of handles only is saved as one project with its print settings (owner, 2026-12-16). */
+export const savesHandles = (p: Project): boolean => {
+  const printed = p.rootIds.filter((id) => p.nodes[id]!.visible && p.nodes[id]!.role === 'solid');
+  return printed.length > 0 && plateHandlesOf(p).length === printed.length;
+};
+
+/** Handles alone stand closer together, as the Handles tab placed them; everything else keeps the normal space. */
+const gapFor = (p: Project): number => (savesHandles(p) ? handlePlateDefaults.gapMm : printingDefaults.arrangeSpacingMm);
+
+async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): Promise<string | null> {
   usePrinting.setState({ exporting: true, lastExport: null });
   try {
     const parts = printedParts(p, results);
     const meshes = await kernel.exportMeshes(p, parts.map((q) => q.id));
-    const bytes = await geometryInWorker(p, meshes.map((m) => [m.id, m]));
+    const list = meshes.map((m) => [m.id, m] as [string, PartMesh]);
+    const own = cat && catalogFor(cat, [handlePrintDefaults.filament.productId]);
+    if (own && savesHandles(p)) {
+      const r = await handlesInWorker(p, own, list, [...checkProject(p, results, cat).plateOf]);
+      if (!r.ok) {
+        toast(didNotWork('Saving for printing', r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.'), 'error', 8000);
+        return null;
+      }
+      const file = safeFileName(fileNameFor(p), '.3mf');
+      downloadBytes(r.bytes, file, 'model/3mf');
+      toast(`Saved ${file} with print settings for ${plural(r.summary.objects, 'handle')} on ${plural(r.summary.plates.length, 'plate')}. Look it over in Bambu Studio before you print.`, 'success');
+      return file;
+    }
+    const bytes = await geometryInWorker(p, own, list);
     const file = safeFileName(fileNameFor(p) + '-GeometryOnly', '.zip');
     downloadBytes(bytes, file, 'application/zip');
     toast('Saved ' + file + '. It holds the shapes only: choose your printer and filament in Bambu Studio and arrange the parts there.', 'success');
@@ -283,7 +306,7 @@ export async function exportBambu(): Promise<string | null> {
   const snap = await currentSnapshot('Saving for printing');
   if (!snap) return null;
   const { project: p, results } = snap;
-  if (requiresGeometryOnly(p)) return exportGeometry(p, results);
+  if (requiresGeometryOnly(p)) return exportGeometry(p, results, cat);
   const rep = exportReport(p, results, true, cat);
   if (!cat || !rep.ready || !rep.plan?.ok) {
     toast(didNotWork('Saving for printing', rep.issues.find((i) => i.severity === 'error')?.message ?? 'The parts are not ready.'), 'error', 8000);
@@ -429,7 +452,7 @@ export async function arrangeAll(): Promise<void> {
       return false;
     }
     const r = arrange(g, movable.map(fp), parts.filter((q) => p.nodes[q.id]!.locked).map(fp), {
-      spacingMm: printingDefaults.arrangeSpacingMm,
+      spacingMm: gapFor(p),
       edgeMarginMm: printingDefaults.arrangeEdgeMarginMm,
       maxPlates: printingDefaults.maxPlates,
       plateCount: p.printing.plates.length,
@@ -535,7 +558,7 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   const locked = new Set(parts.filter((q) => p.nodes[q.id]!.locked).map((q) => q.id));
   // What stands on a part stays on it, and moves with it.
   const groups = pilesBefore(fps, (id) => before.results.get(id)?.bounds ?? undefined);
-  const r = makeRoomForPiles(g, groups, anchors, locked, { spacingMm: printingDefaults.arrangeSpacingMm, edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: p.printing.plates.length });
+  const r = makeRoomForPiles(g, groups, anchors, locked, { spacingMm: gapFor(p), edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: p.printing.plates.length });
   const name = (id: NodeId) => `"${p.nodes[id]!.name}"`;
   if (!r.noRoom.length) {
     if (!r.moves.length) return;
@@ -547,7 +570,7 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   // adding plates if needed, still folded into the same undo step.
   const free = groups.filter((q) => !q.some((f) => locked.has(f.id)));
   const a = arrange(g, free.map(around), groups.filter((q) => !free.includes(q)).flat(), {
-    spacingMm: printingDefaults.arrangeSpacingMm,
+    spacingMm: gapFor(p),
     edgeMarginMm: printingDefaults.arrangeEdgeMarginMm,
     maxPlates: printingDefaults.maxPlates,
     plateCount: p.printing.plates.length,
@@ -575,7 +598,7 @@ function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: Readonl
   const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
   const fps: PartFootprint[] = parts.map((q) => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex }));
   const locked = new Set(parts.filter((q) => p.nodes[q.id]!.locked).map((q) => q.id));
-  const o = { spacingMm: printingDefaults.arrangeSpacingMm, edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: p.printing.plates.length };
+  const o = { spacingMm: gapFor(p), edgeMarginMm: printingDefaults.arrangeEdgeMarginMm, plateCount: p.printing.plates.length };
   const r = placeParts(g, fps, added, locked, o);
   if (!r.noRoom.length) {
     if (!r.moves.length) return;

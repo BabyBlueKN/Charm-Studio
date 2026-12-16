@@ -173,7 +173,8 @@ test('a name cookie without the twist lock gets the plain handle', async ({ page
   await page.getByTestId('add-text').click();
   await page.getByTestId('text-content').fill('Emma');
   await settled(page);
-  await page.getByTestId('text-with-lock').uncheck();
+  await page.getByTestId('text-handle-type').click();
+  await page.getByTestId('handle-type-pin').click();
   await page.getByTestId('text-with-handle').check();
   await settled(page);
   await mark(page);

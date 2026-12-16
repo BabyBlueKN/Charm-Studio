@@ -23,7 +23,7 @@ import { SettingsDialog } from './ui/SettingsDialog';
 import { ShortcutsPanel } from './ui/ShortcutsPanel';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
-import { HandlesPage } from './ui/HandlesPage';
+import { HandlesStart } from './ui/HandlesStart';
 import { MoreSizesPage } from './ui/MoreSizes';
 import { MyDesignsPage } from './ui/MyDesigns';
 import { PrintingDialog } from './ui/PrintingDialog';
@@ -39,10 +39,10 @@ export function App() {
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const page = usePage() !== null;
   const tab = useAppTab();
-  const simple = tab === 'cookie', editor = tab === 'editor', sketch = tab === 'sketch';
+  const simple = tab === 'cookie', editor = tab === 'editor', sketch = tab === 'sketch', handles = tab === 'handles';
   // The Cookie Cutter tab has no buttons to bring a hidden panel back, so all of them show there.
   const leftOpen = useWorkspace((s) => s.leftOpen) || simple;
-  const flowOpen = (useWorkspace((s) => s.flowOpen) || simple) && !sketch;
+  const flowOpen = (useWorkspace((s) => s.flowOpen) || simple) && !sketch && !handles;
   const rightOpen = useWorkspace((s) => s.rightOpen) || simple;
   const welcome = useWelcome();
   const leftWidth = useWorkspace((s) => s.leftWidth);
@@ -114,7 +114,7 @@ export function App() {
     >
       <Toolbar />
       {flowOpen && <FlowBar />}
-      <div className="behind-page" inert={page || (welcome && simple) || sketch}>
+      <div className="behind-page" inert={page || (welcome && simple) || sketch || handles}>
       {editor && <Ribbon />}
       <ToolRail />
       {leftOpen && (
@@ -136,6 +136,7 @@ export function App() {
       </div>
       {welcome && simple && <Welcome />}
       {sketch && !page && <SketchStart />}
+      {handles && !page && <HandlesStart />}
       <StatusBar />
       <Toasts />
       <ContextMenu />
@@ -144,7 +145,6 @@ export function App() {
       <ImportArtworkDialog />
       <TextEditorDialog />
       <MoreSizesPage />
-      <HandlesPage />
       <MyDesignsPage />
       <PrintingDialog />
       <ExportDialog />
