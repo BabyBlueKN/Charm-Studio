@@ -1,0 +1,8 @@
+{"date":"2026-12-16","tool":"SnapSplit3D studio, Pro","level":"Simple (promises 3-6 parts, 2 quota)","input":"OBJ without colour, simplified to about 262,000 triangles, 150 mm tall","method":"read from the screen",
+"rows":[
+{"figure":1,"regions":15,"pieces":null,"uncut":null,"note":"full cut still running at 72 s; not seen finished"},
+{"figure":2,"regions":14,"pieces":7,"uncut":7,"waitS":90},
+{"figure":3,"regions":17,"pieces":4,"uncut":13,"waitS":70,"note":"braid split into a patchwork"},
+{"figure":4,"regions":19,"pieces":7,"uncut":12,"waitS":90},
+{"figure":5,"regions":26,"pieces":6,"uncut":20,"note":"cut took more than 50 s; holes visible in the skirt front"},
+{"figure":6,"regions":8,"pieces":9,"uncut":0,"waitS":90,"note":"best result; small holes visible in the skirt"}]}

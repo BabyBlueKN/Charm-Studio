@@ -1,0 +1,212 @@
+{
+ "env": {
+  "node": "v26.15.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "ramGB": 15.7
+ },
+ "rows": [
+  {
+   "figure": 1,
+   "tris": 713788,
+   "hairSharePct": 30,
+   "loops": 3,
+   "loopLengthsMm": [
+    251,
+    0,
+    0
+   ],
+   "pinched": 0,
+   "volumes": {
+    "whole": 348440.7,
+    "hair": 81338.2,
+    "body": 267102.5
+   },
+   "volumeSumError": 0,
+   "capTris": 112611,
+   "status": [
+    "NoError",
+    "NoError"
+   ],
+   "overlapPct": 0,
+   "outsidePct": [
+    0,
+    0
+   ],
+   "valid": true,
+   "ms": {
+    "regions": 5130,
+    "total": 31186
+   }
+  },
+  {
+   "figure": 2,
+   "tris": 525850,
+   "hairSharePct": 24.6,
+   "loops": 1,
+   "loopLengthsMm": [
+    249
+   ],
+   "pinched": 0,
+   "volumes": {
+    "whole": 336563.8,
+    "hair": 68158.3,
+    "body": 268405.6
+   },
+   "volumeSumError": 9.339130677185625e-15,
+   "capTris": 98750,
+   "status": [
+    "NoError",
+    "NoError"
+   ],
+   "overlapPct": -0.014,
+   "outsidePct": [
+    0.007,
+    -0.007
+   ],
+   "valid": true,
+   "ms": {
+    "regions": 3594,
+    "total": 23735
+   }
+  },
+  {
+   "figure": 3,
+   "tris": 829518,
+   "hairSharePct": 39.9,
+   "loops": 11,
+   "loopLengthsMm": [
+    187,
+    67,
+    60,
+    58,
+    46,
+    21,
+    18,
+    16
+   ],
+   "pinched": 0,
+   "volumes": {
+    "whole": 318744.7,
+    "hair": 88633.4,
+    "body": 230111.4
+   },
+   "volumeSumError": 7.633318732593239e-14,
+   "capTris": 234461,
+   "status": [
+    "NoError",
+    "NoError"
+   ],
+   "overlapPct": -0.002,
+   "outsidePct": [
+    -0.001,
+    0.001
+   ],
+   "valid": true,
+   "ms": {
+    "regions": 6487,
+    "total": 39924
+   }
+  },
+  {
+   "figure": 4,
+   "tris": 740024,
+   "hairSharePct": 28.4,
+   "loops": 4,
+   "loopLengthsMm": [
+    197,
+    45,
+    27,
+    6
+   ],
+   "pinched": 0,
+   "volumes": {
+    "whole": 418318.5,
+    "hair": 88698.3,
+    "body": 329620.2
+   },
+   "volumeSumError": 3.3395220597627684e-14,
+   "capTris": 109696,
+   "status": [
+    "NoError",
+    "NoError"
+   ],
+   "overlapPct": -0.002,
+   "outsidePct": [
+    0.002,
+    -0.002
+   ],
+   "valid": true,
+   "ms": {
+    "regions": 6975,
+    "total": 32259
+   }
+  },
+  {
+   "figure": 5,
+   "tris": 1109400,
+   "hairSharePct": 32.9,
+   "loops": 4,
+   "loopLengthsMm": [
+    142,
+    18,
+    4,
+    3
+   ],
+   "pinched": 0,
+   "volumes": {
+    "whole": 296583.6,
+    "hair": 84309.3,
+    "body": 212274.4
+   },
+   "volumeSumError": 7.143883347762173e-14,
+   "capTris": 88263,
+   "status": [
+    "NoError",
+    "NoError"
+   ],
+   "overlapPct": 0,
+   "outsidePct": [
+    0,
+    0
+   ],
+   "valid": true,
+   "ms": {
+    "regions": 8185,
+    "total": 42839
+   }
+  },
+  {
+   "figure": 6,
+   "tris": 672438,
+   "hairSharePct": 47.8,
+   "loops": 3,
+   "loopLengthsMm": [
+    177,
+    173,
+    28
+   ],
+   "pinched": 0,
+   "volumes": {
+    "whole": 313812.9,
+    "hair": 144824.7,
+    "body": 168988.2
+   },
+   "volumeSumError": 4.2661602906248345e-15,
+   "capTris": 220009,
+   "status": [
+    "NoError",
+    "NoError"
+   ],
+   "overlapPct": -0.001,
+   "outsidePct": [
+    0.001,
+    -0.001
+   ],
+   "valid": true,
+   "ms": {
+    "regions": 4096,
+    "total": 36012
+   }
+  }
+ ]
+}
