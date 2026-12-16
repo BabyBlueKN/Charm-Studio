@@ -1,0 +1,293 @@
+[
+ {
+  "printer": "A1",
+  "name": "shape_whole",
+  "min": 86.9,
+  "totalMin": 93.6,
+  "grams": [
+   33.91
+  ],
+  "mainGrams": [
+   33.91
+  ],
+  "featureG": {
+   "Support": 3.36,
+   "Inner wall": 5.78,
+   "Outer wall": 5.46,
+   "Bottom surface": 0.2,
+   "Internal solid infill": 1.02,
+   "Sparse infill": 15.39,
+   "Support interface": 0.1,
+   "Overhang wall": 0.09,
+   "Gap infill": 0.02,
+   "Bridge": 0.44,
+   "Floating vertical shell": 1.73,
+   "Top surface": 0.24
+  },
+  "toolLines": 2,
+  "header": [
+   "; model printing time: 1h 27m 20s; total estimated time: 1h 33m 35s",
+   "; total filament weight [g] : 33.91"
+  ]
+ },
+ {
+  "printer": "A1",
+  "name": "shape_split",
+  "min": 63.6,
+  "totalMin": 70.2,
+  "grams": [
+   30.67
+  ],
+  "mainGrams": [
+   30.67
+  ],
+  "featureG": {
+   "Inner wall": 6.27,
+   "Outer wall": 6.05,
+   "Bottom surface": 0.31,
+   "Internal solid infill": 1.56,
+   "Sparse infill": 15.17,
+   "Floating vertical shell": 0.6,
+   "Bridge": 0.37,
+   "Gap infill": 0,
+   "Top surface": 0.28
+  },
+  "toolLines": 2,
+  "header": [
+   "; model printing time: 1h 3m 58s; total estimated time: 1h 10m 13s",
+   "; total filament weight [g] : 30.67"
+  ]
+ },
+ {
+  "printer": "A1",
+  "name": "colour_together",
+  "min": 143,
+  "totalMin": 618.1,
+  "grams": [
+   119.55,
+   50.68
+  ],
+  "mainGrams": [
+   19.8,
+   8.28
+  ],
+  "featureG": {
+   "Inner wall": 5.77,
+   "Outer wall": 5.53,
+   "Bottom surface": 0.26,
+   "Prime tower": 21.52,
+   "Internal solid infill": 1.36,
+   "Sparse infill": 14.4,
+   "Floating vertical shell": 0.01,
+   "Bridge": 0.38,
+   "Top surface": 0.29,
+   "Gap infill": 0
+  },
+  "toolLines": 602,
+  "header": [
+   "; model printing time: 10h 11m 53s; total estimated time: 10h 18m 8s",
+   "; total filament weight [g] : 119.55,50.68"
+  ]
+ },
+ {
+  "printer": "A1",
+  "name": "colour_apart_1",
+  "min": 45.9,
+  "totalMin": 52.6,
+  "grams": [
+   19.8
+  ],
+  "mainGrams": [
+   19.8
+  ],
+  "featureG": {
+   "Inner wall": 3.63,
+   "Outer wall": 3.45,
+   "Bottom surface": 0.2,
+   "Internal solid infill": 1.02,
+   "Sparse infill": 10.92,
+   "Floating vertical shell": 0.01,
+   "Bridge": 0.29,
+   "Gap infill": 0,
+   "Top surface": 0.21
+  },
+  "toolLines": 2,
+  "header": [
+   "; model printing time: 46m 19s; total estimated time: 52m 35s",
+   "; total filament weight [g] : 19.80"
+  ]
+ },
+ {
+  "printer": "A1",
+  "name": "colour_apart_2",
+  "min": 35.6,
+  "totalMin": 42.3,
+  "grams": [
+   8.34
+  ],
+  "mainGrams": [
+   8.34
+  ],
+  "featureG": {
+   "Inner wall": 2.15,
+   "Outer wall": 2.08,
+   "Bottom surface": 0.06,
+   "Internal solid infill": 0.34,
+   "Sparse infill": 3.47,
+   "Floating vertical shell": 0.01,
+   "Bridge": 0.09,
+   "Top surface": 0.07,
+   "Gap infill": 0
+  },
+  "toolLines": 2,
+  "header": [
+   "; model printing time: 36m 3s; total estimated time: 42m 18s",
+   "; total filament weight [g] : 8.34"
+  ]
+ },
+ {
+  "printer": "X2D",
+  "name": "shape_whole",
+  "min": 66.3,
+  "totalMin": 71.9,
+  "grams": [
+   33.85
+  ],
+  "mainGrams": [
+   33.85
+  ],
+  "featureG": {
+   "Support": 3.37,
+   "Inner wall": 5.78,
+   "Outer wall": 5.46,
+   "Bottom surface": 0.2,
+   "Internal solid infill": 1.02,
+   "Sparse infill": 15.4,
+   "Support interface": 0.1,
+   "Overhang wall": 0.09,
+   "Gap infill": 0.02,
+   "Bridge": 0.44,
+   "Floating vertical shell": 1.73,
+   "Top surface": 0.24
+  },
+  "toolLines": 2,
+  "header": [
+   "; model printing time: 1h 6m 46s; total estimated time: 1h 11m 55s",
+   "; total filament weight [g] : 33.85"
+  ]
+ },
+ {
+  "printer": "X2D",
+  "name": "shape_split",
+  "min": 48.3,
+  "totalMin": 54,
+  "grams": [
+   30.6
+  ],
+  "mainGrams": [
+   30.6
+  ],
+  "featureG": {
+   "Inner wall": 6.27,
+   "Outer wall": 6.05,
+   "Bottom surface": 0.31,
+   "Internal solid infill": 1.56,
+   "Sparse infill": 15.17,
+   "Floating vertical shell": 0.6,
+   "Bridge": 0.37,
+   "Gap infill": 0,
+   "Top surface": 0.28
+  },
+  "toolLines": 2,
+  "header": [
+   "; model printing time: 48m 49s; total estimated time: 53m 58s",
+   "; total filament weight [g] : 30.60"
+  ]
+ },
+ {
+  "printer": "X2D",
+  "name": "colour_together",
+  "min": 77.2,
+  "totalMin": 172.8,
+  "grams": [
+   34.56,
+   19.5
+  ],
+  "mainGrams": [
+   19.73,
+   8.28
+  ],
+  "featureG": {
+   "Inner wall": 5.77,
+   "Outer wall": 5.53,
+   "Bottom surface": 0.26,
+   "Prime tower": 26.06,
+   "Internal solid infill": 1.36,
+   "Sparse infill": 14.4,
+   "Floating vertical shell": 0.01,
+   "Bridge": 0.38,
+   "Top surface": 0.29,
+   "Gap infill": 0
+  },
+  "toolLines": 602,
+  "header": [
+   "; model printing time: 2h 47m 37s; total estimated time: 2h 52m 46s",
+   "; total filament weight [g] : 34.56,19.50"
+  ]
+ },
+ {
+  "printer": "X2D",
+  "name": "colour_apart_1",
+  "min": 30.4,
+  "totalMin": 36.1,
+  "grams": [
+   19.73
+  ],
+  "mainGrams": [
+   19.73
+  ],
+  "featureG": {
+   "Inner wall": 3.63,
+   "Outer wall": 3.45,
+   "Bottom surface": 0.2,
+   "Internal solid infill": 1.02,
+   "Sparse infill": 10.92,
+   "Floating vertical shell": 0.01,
+   "Bridge": 0.29,
+   "Gap infill": 0,
+   "Top surface": 0.21
+  },
+  "toolLines": 2,
+  "header": [
+   "; model printing time: 30m 55s; total estimated time: 36m 3s",
+   "; total filament weight [g] : 19.73"
+  ]
+ },
+ {
+  "printer": "X2D",
+  "name": "colour_apart_2",
+  "min": 23,
+  "totalMin": 28.6,
+  "grams": [
+   8.28
+  ],
+  "mainGrams": [
+   8.28
+  ],
+  "featureG": {
+   "Inner wall": 2.15,
+   "Outer wall": 2.08,
+   "Bottom surface": 0.06,
+   "Internal solid infill": 0.34,
+   "Sparse infill": 3.47,
+   "Floating vertical shell": 0.01,
+   "Bridge": 0.09,
+   "Top surface": 0.07
+  },
+  "toolLines": 2,
+  "header": [
+   "; model printing time: 23m 26s; total estimated time: 28m 35s",
+   "; total filament weight [g] : 8.28"
+  ]
+ }
+]

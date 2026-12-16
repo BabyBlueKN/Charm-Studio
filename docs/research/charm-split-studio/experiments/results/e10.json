@@ -1,0 +1,121 @@
+{
+ "env": {
+  "node": "v26.15.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "ramGB": 15.7
+ },
+ "rows": [
+  {
+   "figure": 1,
+   "tris": 713788,
+   "importMs": 798,
+   "narrowestHorizontalZ": 87,
+   "areaMm2": 424,
+   "cutMs": 1020,
+   "volumeError": 7.973384629621019e-13,
+   "piecesAboveCm3": [
+    96.9
+   ],
+   "piecesAbove": 1,
+   "piecesBelow": 3,
+   "status": [
+    "NoError",
+    "NoError"
+   ]
+  },
+  {
+   "figure": 2,
+   "tris": 525850,
+   "importMs": 419,
+   "narrowestHorizontalZ": 85,
+   "areaMm2": 48.2,
+   "cutMs": 710,
+   "volumeError": 1.7908993701554363e-11,
+   "piecesAboveCm3": [
+    78.2
+   ],
+   "piecesAbove": 1,
+   "piecesBelow": 1,
+   "status": [
+    "NoError",
+    "NoError"
+   ]
+  },
+  {
+   "figure": 3,
+   "tris": 829518,
+   "importMs": 723,
+   "narrowestHorizontalZ": 76,
+   "areaMm2": 440.6,
+   "cutMs": 1058,
+   "volumeError": 8.533612066366127e-13,
+   "piecesAboveCm3": [
+    92.1
+   ],
+   "piecesAbove": 1,
+   "piecesBelow": 1,
+   "status": [
+    "NoError",
+    "NoError"
+   ]
+  },
+  {
+   "figure": 4,
+   "tris": 740024,
+   "importMs": 613,
+   "narrowestHorizontalZ": 67,
+   "areaMm2": 785.2,
+   "cutMs": 974,
+   "volumeError": 6.546854704660147e-13,
+   "piecesAboveCm3": [
+    107.7,
+    0,
+    0,
+    0,
+    0
+   ],
+   "piecesAbove": 5,
+   "piecesBelow": 2,
+   "status": [
+    "NoError",
+    "NoError"
+   ]
+  },
+  {
+   "figure": 5,
+   "tris": 1109400,
+   "importMs": 1050,
+   "narrowestHorizontalZ": 101,
+   "areaMm2": 1079.1,
+   "cutMs": 1340,
+   "volumeError": 1.544766643687868e-12,
+   "piecesAboveCm3": [
+    54.4
+   ],
+   "piecesAbove": 1,
+   "piecesBelow": 1,
+   "status": [
+    "NoError",
+    "NoError"
+   ]
+  },
+  {
+   "figure": 6,
+   "tris": 672438,
+   "importMs": 531,
+   "narrowestHorizontalZ": 93,
+   "areaMm2": 1124.4,
+   "cutMs": 816,
+   "volumeError": 1.305259563701163e-12,
+   "piecesAboveCm3": [
+    111.4
+   ],
+   "piecesAbove": 1,
+   "piecesBelow": 1,
+   "status": [
+    "NoError",
+    "NoError"
+   ]
+  }
+ ]
+}

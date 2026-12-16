@@ -1,0 +1,433 @@
+{
+ "env": {
+  "node": "v26.15.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "ramGB": 15.7
+ },
+ "cases": [
+  {
+   "name": "clean welded",
+   "tris": 59048,
+   "open": 0,
+   "over": 0,
+   "flip": 0,
+   "direct": {
+    "status": "NoError",
+    "ms": 67.6,
+    "vol": 927246,
+    "volVsTruth": 1,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   },
+   "afterMerge": {
+    "status": "NoError",
+    "ms": 46.4,
+    "vol": 927246,
+    "volVsTruth": 1,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   },
+   "afterMergeTol0p02": {
+    "status": "NoError",
+    "ms": 58.6,
+    "vol": 927246,
+    "volVsTruth": 1,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "raw triangle soup (STL as read)",
+   "tris": 59048,
+   "open": 177144,
+   "over": 0,
+   "flip": 0,
+   "note": "every triangle has its own vertices",
+   "direct": {
+    "threw": "NotManifold"
+   },
+   "afterMerge": {
+    "status": "NoError",
+    "ms": 65.7,
+    "vol": 927246,
+    "volVsTruth": 1,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   },
+   "afterMergeTol0p02": {
+    "status": "NoError",
+    "ms": 63.1,
+    "vol": 927246,
+    "volVsTruth": 1,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "soup with 1e-5 mm noise",
+   "tris": 59048,
+   "open": 177144,
+   "over": 0,
+   "flip": 0,
+   "note": "rounding like a text STL",
+   "direct": {
+    "threw": "NotManifold"
+   },
+   "afterMerge": {
+    "threw": "NotManifold"
+   },
+   "afterMergeTol0p02": {
+    "status": "NoError",
+    "ms": 50.2,
+    "vol": 927246,
+    "volVsTruth": 1,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "soup with 5e-3 mm noise",
+   "tris": 59048,
+   "open": 177144,
+   "over": 0,
+   "flip": 0,
+   "note": "bad exporter rounding",
+   "direct": {
+    "threw": "NotManifold"
+   },
+   "afterMerge": {
+    "threw": "NotManifold"
+   },
+   "afterMergeTol0p02": {
+    "status": "NoError",
+    "ms": 50.2,
+    "vol": 927247.2,
+    "volVsTruth": 1,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "one missing triangle",
+   "tris": 59047,
+   "open": 3,
+   "over": 0,
+   "flip": 0,
+   "direct": {
+    "threw": "NotManifold"
+   },
+   "afterMerge": {
+    "threw": "NotManifold"
+   },
+   "afterMergeTol0p02": {
+    "threw": "NotManifold"
+   }
+  },
+  {
+   "name": "large open hole (4110 tris removed)",
+   "tris": 54938,
+   "open": 284,
+   "over": 0,
+   "flip": 0,
+   "direct": {
+    "threw": "NotManifold"
+   },
+   "afterMerge": {
+    "threw": "NotManifold"
+   },
+   "afterMergeTol0p02": {
+    "threw": "NotManifold"
+   }
+  },
+  {
+   "name": "60 flipped triangles",
+   "tris": 59048,
+   "open": 0,
+   "over": 0,
+   "flip": 62,
+   "direct": {
+    "threw": "NotManifold"
+   },
+   "afterMerge": {
+    "threw": "NotManifold"
+   },
+   "afterMergeTol0p02": {
+    "threw": "NotManifold"
+   }
+  },
+  {
+   "name": "entire mesh inside-out",
+   "tris": 59048,
+   "open": 0,
+   "over": 0,
+   "flip": 0,
+   "direct": {
+    "status": "NoError",
+    "ms": 37.6,
+    "vol": -927246,
+    "volVsTruth": -1,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   },
+   "afterMerge": {
+    "status": "NoError",
+    "ms": 47.8,
+    "vol": -927246,
+    "volVsTruth": -1,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   },
+   "afterMergeTol0p02": {
+    "status": "NoError",
+    "ms": 41.2,
+    "vol": -927246,
+    "volVsTruth": -1,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "10 duplicated triangles",
+   "tris": 59058,
+   "open": 0,
+   "over": 21,
+   "flip": 0,
+   "direct": {
+    "threw": "NotManifold"
+   },
+   "afterMerge": {
+    "threw": "NotManifold"
+   },
+   "afterMergeTol0p02": {
+    "threw": "NotManifold"
+   }
+  },
+  {
+   "name": "two overlapping closed shells in one file",
+   "tris": 118096,
+   "open": 0,
+   "over": 0,
+   "flip": 0,
+   "note": "typical AI/kitbash figurine: hair shell pushed into head shell",
+   "direct": {
+    "status": "NoError",
+    "ms": 87.2,
+    "vol": 1854492,
+    "volVsTruth": 1.356,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      2,
+      2
+     ]
+    }
+   },
+   "afterMerge": {
+    "status": "NoError",
+    "ms": 93.9,
+    "vol": 1854492,
+    "volVsTruth": 1.356,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      2,
+      2
+     ]
+    }
+   },
+   "afterMergeTol0p02": {
+    "status": "NoError",
+    "ms": 90.7,
+    "vol": 1854492,
+    "volVsTruth": 1.356,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      2,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "name": "  -> decompose + union of the shells",
+   "ms": 179.4,
+   "volVsTruth": 1,
+   "pieces": 1
+  },
+  {
+   "name": "self-intersecting single shell (folded)",
+   "tris": 59048,
+   "open": 0,
+   "over": 0,
+   "flip": 0,
+   "note": "no ground truth; checks behaviour only",
+   "direct": {
+    "status": "NoError",
+    "ms": 41.1,
+    "vol": 397508.7,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   },
+   "afterMerge": {
+    "status": "NoError",
+    "ms": 41.6,
+    "vol": 397508.7,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   },
+   "afterMergeTol0p02": {
+    "status": "NoError",
+    "ms": 45.3,
+    "vol": 397508.7,
+    "cut": {
+     "st": [
+      "NoError",
+      "NoError"
+     ],
+     "volErr": 0,
+     "pieces": [
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "one NaN coordinate",
+   "tris": 59048,
+   "open": 0,
+   "over": 0,
+   "flip": 0,
+   "direct": {
+    "threw": "NonFiniteVertex"
+   },
+   "afterMerge": {
+    "threw": "NonFiniteVertex"
+   },
+   "afterMergeTol0p02": {
+    "threw": "NonFiniteVertex"
+   }
+  }
+ ]
+}

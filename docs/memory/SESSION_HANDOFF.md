@@ -1,5 +1,13 @@
 # Session handoff
 
+**Session 2026-12-16 (Claude, lead), research on splitting imported models** — branch `claude/split-studio-research`, documents only.
+
+- Package: [docs/research/charm-split-studio](../research/charm-split-studio/00-EXECUTIVE-SUMMARY.md). Based on `4c9e7f8`; no app code changed. [V]
+- Owner wants the abilities of SnapSplit3D with our own code and design. [O] Parity table in document 05.
+- Curved cuts are not solved: the hidden inner surface crosses the skin on all six test figures (e9). Spike S1 comes before any build. [V]
+- Waiting on the owner: decisions D1 to D6 in document 00, including whether this waits for C4. Proposed task ids `W-41` and up are not assigned yet. [P]
+- The owner's figures and pictures of them are private: never commit them. [L]
+
 **Session 2026-12-15 (Claude, lead), after the redesign** — main at `2ac14d0` (PRs 90, 91, 92 merged on green CI).
 
 - C2 done: `tools/bambu/start-routes.ts` makes a set from every starting point and slices it. Run it before a release (needs a development server and Bambu Studio). Not covered: a live ChatGPT redraw.

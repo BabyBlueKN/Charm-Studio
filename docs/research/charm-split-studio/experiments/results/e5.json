@@ -1,0 +1,244 @@
+{
+ "env": {
+  "node": "v26.15.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "ramGB": 15.7
+ },
+ "rows": [
+  {
+   "model": "blend 0.5 mm",
+   "tris": 26468,
+   "pick": "head|body",
+   "ms": {
+    "adjacency": 20.6,
+    "distances": 25.1,
+    "minCut": 46.5,
+    "total": 92.2
+   },
+   "bandFaces": 12682,
+   "loopLenMm": 41.5,
+   "seamZ": [
+    50.2,
+    50.9,
+    51.3
+   ],
+   "neckNarrowestZ": [
+    44.75,
+    50.5
+   ],
+   "minCircumferenceMm": 37.6,
+   "selectedFaces": 6458
+  },
+  {
+   "model": "blend 0.5 mm",
+   "tris": 26468,
+   "pick": "arm|body",
+   "ms": {
+    "adjacency": 16.4,
+    "distances": 15,
+    "minCut": 61.5,
+    "total": 92.9
+   },
+   "bandFaces": 17954,
+   "loopLenMm": 52,
+   "seamZ": [
+    19.1,
+    28,
+    35.7
+   ],
+   "selectedFaces": 3207,
+   "seamX": [
+    15.1,
+    17
+   ]
+  },
+  {
+   "model": "blend 4 mm",
+   "tris": 25928,
+   "pick": "head|body",
+   "ms": {
+    "adjacency": 11.2,
+    "distances": 40.9,
+    "minCut": 65.4,
+    "total": 117.5
+   },
+   "bandFaces": 14380,
+   "loopLenMm": 41.8,
+   "seamZ": [
+    47.7,
+    48.4,
+    48.8
+   ],
+   "neckNarrowestZ": [
+    46.75,
+    48.25
+   ],
+   "minCircumferenceMm": 38.2,
+   "selectedFaces": 6614
+  },
+  {
+   "model": "blend 4 mm",
+   "tris": 25928,
+   "pick": "arm|body",
+   "ms": {
+    "adjacency": 11.2,
+    "distances": 10.2,
+    "minCut": 76.8,
+    "total": 98.3
+   },
+   "bandFaces": 18075,
+   "loopLenMm": 47.9,
+   "seamZ": [
+    17.5,
+    25.2,
+    32.3
+   ],
+   "selectedFaces": 2977,
+   "seamX": [
+    17.5,
+    20.5
+   ]
+  },
+  {
+   "model": "blend 4 mm",
+   "tris": 67676,
+   "pick": "head|body",
+   "ms": {
+    "adjacency": 32.5,
+    "distances": 50.5,
+    "minCut": 167.1,
+    "total": 250.1
+   },
+   "bandFaces": 36941,
+   "loopLenMm": 41,
+   "seamZ": [
+    46.6,
+    47.4,
+    48
+   ],
+   "neckNarrowestZ": [
+    47,
+    48.25
+   ],
+   "minCircumferenceMm": 38,
+   "selectedFaces": 18216
+  },
+  {
+   "model": "blend 4 mm",
+   "tris": 67676,
+   "pick": "arm|body",
+   "ms": {
+    "adjacency": 32,
+    "distances": 34.6,
+    "minCut": 494.2,
+    "total": 560.8
+   },
+   "bandFaces": 48400,
+   "loopLenMm": 46.6,
+   "seamZ": [
+    17.2,
+    24.2,
+    31.9
+   ],
+   "selectedFaces": 7883,
+   "seamX": [
+    17.2,
+    20.9
+   ]
+  },
+  {
+   "model": "blend 8 mm",
+   "tris": 26364,
+   "pick": "head|body",
+   "ms": {
+    "adjacency": 60.2,
+    "distances": 48.2,
+    "minCut": 204.7,
+    "total": 313.1
+   },
+   "bandFaces": 15619,
+   "loopLenMm": 54.5,
+   "seamZ": [
+    47.3,
+    47.9,
+    48.5
+   ],
+   "neckNarrowestZ": [
+    47,
+    48.5
+   ],
+   "minCircumferenceMm": 48.4,
+   "selectedFaces": 6658
+  },
+  {
+   "model": "blend 8 mm",
+   "tris": 26364,
+   "pick": "arm|body",
+   "ms": {
+    "adjacency": 64.9,
+    "distances": 44.9,
+    "minCut": 295.9,
+    "total": 405.7
+   },
+   "bandFaces": 18995,
+   "loopLenMm": 48.6,
+   "seamZ": [
+    15.3,
+    22.8,
+    30.1
+   ],
+   "selectedFaces": 2788,
+   "seamX": [
+    18.7,
+    23.2
+   ]
+  },
+  {
+   "model": "blend 4 mm",
+   "tris": 133764,
+   "pick": "head|body",
+   "ms": {
+    "adjacency": 136.9,
+    "distances": 108.2,
+    "minCut": 914.5,
+    "total": 1159.6
+   },
+   "bandFaces": 72794,
+   "loopLenMm": 41.5,
+   "seamZ": [
+    46.6,
+    47.3,
+    47.7
+   ],
+   "neckNarrowestZ": [
+    47,
+    48
+   ],
+   "minCircumferenceMm": 38,
+   "selectedFaces": 35248
+  },
+  {
+   "model": "blend 4 mm",
+   "tris": 133764,
+   "pick": "arm|body",
+   "ms": {
+    "adjacency": 135.1,
+    "distances": 76.4,
+    "minCut": 1979.9,
+    "total": 2191.5
+   },
+   "bandFaces": 94540,
+   "loopLenMm": 45.4,
+   "seamZ": [
+    17.4,
+    24.9,
+    31.4
+   ],
+   "selectedFaces": 15500,
+   "seamX": [
+    17.7,
+    21.5
+   ]
+  }
+ ]
+}

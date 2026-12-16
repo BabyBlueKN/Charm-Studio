@@ -1,0 +1,99 @@
+{
+ "env": {
+  "node": "v26.15.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "ramGB": 15.7
+ },
+ "rows": [
+  {
+   "figure": 1,
+   "innerSurfaceTris": 112611,
+   "crossesHairSkin": 0,
+   "crossesBodySkin": 163,
+   "crossesItself": 6,
+   "bestPull": {
+    "jamAreaPct": 4.4,
+    "dir": [
+     -0.016,
+     0.354,
+     0.935
+    ]
+   }
+  },
+  {
+   "figure": 2,
+   "innerSurfaceTris": 98750,
+   "crossesHairSkin": 214,
+   "crossesBodySkin": 881,
+   "crossesItself": 189,
+   "bestPull": {
+    "jamAreaPct": 4.9,
+    "dir": [
+     -0.276,
+     0.47,
+     0.838
+    ]
+   }
+  },
+  {
+   "figure": 3,
+   "innerSurfaceTris": 234461,
+   "crossesHairSkin": 1021,
+   "crossesBodySkin": 1755,
+   "crossesItself": 358,
+   "bestPull": {
+    "jamAreaPct": 4.6,
+    "dir": [
+     0.325,
+     0.359,
+     0.875
+    ]
+   }
+  },
+  {
+   "figure": 4,
+   "innerSurfaceTris": 109696,
+   "crossesHairSkin": 38,
+   "crossesBodySkin": 448,
+   "crossesItself": 127,
+   "bestPull": {
+    "jamAreaPct": 1.2,
+    "dir": [
+     -0.276,
+     0.47,
+     0.838
+    ]
+   }
+  },
+  {
+   "figure": 5,
+   "innerSurfaceTris": 88263,
+   "crossesHairSkin": 8,
+   "crossesBodySkin": 465,
+   "crossesItself": 0,
+   "bestPull": {
+    "jamAreaPct": 0.8,
+    "dir": [
+     -0.161,
+     0.386,
+     0.908
+    ]
+   }
+  },
+  {
+   "figure": 6,
+   "innerSurfaceTris": 220009,
+   "crossesHairSkin": 120,
+   "crossesBodySkin": 1258,
+   "crossesItself": 33,
+   "bestPull": {
+    "jamAreaPct": 6.9,
+    "dir": [
+     -0.521,
+     0.711,
+     0.472
+    ]
+   }
+  }
+ ]
+}
