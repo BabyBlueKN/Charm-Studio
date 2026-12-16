@@ -12,6 +12,7 @@ export { applyAreaEdits, polygonCoverage, type AreaEdit } from './edits';
 export { traceRaster, importSvgArtwork, defaultContourOptions, removeNoise, type Artwork, type ContourOptions, type SizeSpec } from './pipeline';
 export { draftProfile, pocketProfile, draftRegion, boundaryGrid, crossingPoints, type DraftLevel, type DraftResult, type Facet } from './draft';
 export { backingInputs, backingMarginMm, debossStamp, stampBacking, stampBackingFit, type StampBackingResult, recessFits, placeRecess, balancePoint, recessRing, recessInset, centroid, pointInRing, type DebossParams, type StampParams, type DebossResult, type PolyFace, type P3, type RecessSpec, type RecessPose, type StampSolidFaces } from './stamp';
+export { placeLocks, lockFits, lockEar, lockFootprint, lockPoint, duoLockSpec, type LockSite, type LockOptions, type LockPlacement, type LockFailure } from './locks';
 export { silhouetteCutter, cutterProfile, cutterValidate, type CutterParams, type CutterResult } from './cutter';
 export { fitBacking, shapeOutline, connectBacking, BACKING_SHAPES, type BackingShape, type BackingSpec, type BackingFit } from './backing';
 export { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type CookieShapeInfo } from './shapes';

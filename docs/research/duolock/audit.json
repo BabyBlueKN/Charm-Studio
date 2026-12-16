@@ -1,0 +1,184 @@
+{
+  "revision": "R23.5",
+  "note": "Rigid nominal CAD only. Nothing has been printed, assembled or load tested.",
+  "parts": {
+    "lever": {
+      "valid": true,
+      "bodies": 1,
+      "volume_mm3": 271.9062,
+      "size_mm": [
+        22.6,
+        7.8,
+        3.9
+      ],
+      "bed_z_mm": 0.0,
+      "bed_contact_mm2": 101.161
+    },
+    "receiver": {
+      "valid": true,
+      "bodies": 1,
+      "volume_mm3": 436.4953,
+      "size_mm": [
+        10.005,
+        11.1,
+        7.4
+      ],
+      "bed_z_mm": 0.0,
+      "bed_contact_mm2": 70.499
+    },
+    "pinHalf": {
+      "valid": true,
+      "bodies": 1,
+      "volume_mm3": 103.5741,
+      "size_mm": [
+        7.4,
+        10.15,
+        3.7
+      ],
+      "bed_z_mm": 0.0,
+      "bed_contact_mm2": 50.425
+    },
+    "clip": {
+      "valid": true,
+      "bodies": 1,
+      "volume_mm3": 31.6999,
+      "size_mm": [
+        6.4932,
+        7.0,
+        1.25
+      ],
+      "bed_z_mm": 0.0,
+      "bed_contact_mm2": 25.36
+    },
+    "grooveTool": {
+      "valid": true,
+      "bodies": 1,
+      "volume_mm3": 68.8324,
+      "size_mm": [
+        8.65,
+        3.8,
+        2.55
+      ],
+      "bed_z_mm": -0.5,
+      "removed_from_straight_edge_mm3": 50.5474
+    }
+  },
+  "per_set": {
+    "lever": 2,
+    "receiver": 2,
+    "pinHalf": 4,
+    "clip": 2
+  },
+  "assembled": {
+    "fixed_parts_overlap_mm3": {
+      "receiver / cutter": 0.0,
+      "receiver / stamp": 0.0,
+      "receiver / pin_half_a": 0.0,
+      "receiver / pin_half_b": 0.0,
+      "receiver / clip": 0.0,
+      "cutter / stamp": 0.0,
+      "cutter / pin_half_a": 0.0,
+      "cutter / pin_half_b": 0.0,
+      "cutter / clip": 0.0,
+      "stamp / pin_half_a": 0.0,
+      "stamp / pin_half_b": 0.0,
+      "stamp / clip": 0.0,
+      "pin_half_a / pin_half_b": 0.0,
+      "pin_half_a / clip": 0.0,
+      "pin_half_b / clip": 0.0
+    },
+    "locked_0deg": {
+      "unintended": {},
+      "dimple_receiver": 0.0,
+      "dimple_cutter": 0.0
+    },
+    "parked_90deg": {
+      "unintended": {},
+      "dimple_receiver": 0.0,
+      "dimple_cutter": 0.0
+    }
+  },
+  "sweep": {
+    "step_deg": 0.25,
+    "poses": 361,
+    "unintended": {},
+    "unintended_count": 0,
+    "intended_cam_overlap": {
+      "receiver_crest": {
+        "max_mm3": 1.069477,
+        "at_deg": 20.5,
+        "span_deg": [
+          5.75,
+          37.5
+        ]
+      },
+      "flat_lip": {
+        "max_mm3": 2.132477,
+        "at_deg": 60.25,
+        "span_deg": [
+          37.25,
+          86.25
+        ]
+      }
+    }
+  },
+  "lever_tip_rise": {
+    "receiver_crest_mm": 0.2,
+    "receiver_free_gap_above_lever_mm": 0.13,
+    "flat_lip_mm": 0.35,
+    "receiver_without_channel_mm": 1.4,
+    "receiver_jaw_flex_needed_mm": 0.07
+  },
+  "dimple_in_receiver_without_channel_at_0deg_mm3": 11.271396,
+  "motion": {
+    "stamp_out_of_cutter_with_levers_parked_mm3": {},
+    "receiver_slide_in_mm3": 0.0,
+    "joined_pin_insertion_mm3": 0.0,
+    "clip_push_on_from_outside_vs_cutter_mm3": 0.0
+  },
+  "cutter": {
+    "pivot_hole_open": true,
+    "parking_hole_open": true,
+    "pivot_bearing_thickness_mm": 3.0,
+    "pad_rim_mm": 1.425,
+    "ear_rim_mm": 2.7,
+    "blade_change_mm3": 0.0,
+    "wall_change_mm3": 0.0,
+    "volume_added_by_ear_and_holes_mm3": 123.1575,
+    "bodies": 1,
+    "valid": true
+  },
+  "clearances_mm": {
+    "lever_to_pressing_face": 0.12,
+    "pin_head_to_lever": 0.1,
+    "pin_to_holes_diametral": 0.2,
+    "lever_to_receiver_roof": 0.13,
+    "lever_to_receiver_lower_jaw": 0.1,
+    "dimple_to_parking_hole_radial": 0.175,
+    "receiver_to_cutter_bore": 0.55,
+    "receiver_to_parked_lever": 3.0017,
+    "parked_lever_to_stamp": 4.2258,
+    "clip_to_ear": 0.05,
+    "clip_to_pin_shoulder": 0.05,
+    "clip_to_cutter_wall": 1.3568,
+    "clip_to_groove_diametral": 0.2,
+    "clip_total_axial_in_groove": 0.15,
+    "pin_tip_to_cutter_wall": 1.85,
+    "rail_side_fit_per_side": 0.05,
+    "rail_to_groove_floor": 0.075
+  },
+  "backing_mm": {
+    "nominal": 4.0,
+    "under_groove": 1.95,
+    "least_allowed_under_groove": 1.5,
+    "least_backing": 3.55
+  },
+  "hold": {
+    "clip_inside_mm": 3.2,
+    "shoulder_mm": 4.85,
+    "rigid_interference_mm": 1.65,
+    "clip_opening_mm": 1.6,
+    "groove_mm": 3.0,
+    "text": "The clip cannot pass rigidly over the pin shoulder. A seated CAD fit does not prove assembly; try the split halves on a coupon first."
+  }
+}
