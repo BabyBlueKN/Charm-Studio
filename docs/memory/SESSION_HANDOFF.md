@@ -1,5 +1,12 @@
 # Session handoff
 
+**Session 2026-12-15 (Claude, lead), redesign merged** — main at `74b86de`, CI green (run 49676295734).
+
+- PR 86 brought in the whole redesign (W-15 to W-18, W-20a, W-20b, W-21), pick up and snap (W-17), the filament library (W-22), the feature comparison and the copied set fix (W-30). "Will it cut?" (W-29) is PR 90.
+- CI now runs the browser tests on three machines (about 15 minutes) and keeps the page record of a failed test for 7 days. Its Linux font is wider than Segoe UI: put `Verdana` first in `apps/web/src/styles.css` for a moment to see the same layout here, and never commit that.
+- The production build check (`playwright.preview.config.ts`) needs `charm-studio:mode` = full in its storage state, like the development config. Run it before a push that changes what a first visit shows.
+- Next: C2 (every way to start, through to saved files sliced in Bambu Studio), the two-nozzle stamp button on the simple Export page, W-28 drawings once Codex has quota (Fri 18 Dec, 8:37 PM). C3 waits for the owner's fit test print.
+
 **Session 2026-12-15 (Claude, side session), W-22 filament library** — branch `claude/w22-filaments-bf98ae`.
 
 - Every Bambu Lab filament (51) and the owner's ten other brands (318 products, 2,979 colours) with the source of their print settings. Refresh: `tools/catalog/extract-bambu.ts`, then `extract-vendors.ts` with a folder of source checkouts; add a brand with its id in `OFFERED` (`vendor-sources.ts`); `report.ts` prints the table by brand; `tools/bambu/check-filaments.ts` opens and slices samples.

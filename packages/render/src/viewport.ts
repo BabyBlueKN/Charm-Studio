@@ -59,6 +59,9 @@ export interface CookieView {
   key: string;
   outline: readonly Poly2[];
   top: readonly Poly2[];
+  /** Parts so narrow that the dough may tear: covered in `thinColour`. */
+  thin?: readonly Poly2[];
+  thinColour?: string;
   thicknessMm: number;
   imprintDepthMm: number;
   colour: string;

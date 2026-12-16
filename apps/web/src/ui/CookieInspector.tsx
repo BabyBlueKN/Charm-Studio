@@ -6,6 +6,7 @@ import { cutterProfile } from '@charm-studio/contours';
 import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, type CutterSettings, type HandleNode, type HandleSettings, type StampNode, type StampSettings, type TextNode } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel';
 import { docStore, toast, useApp } from '../state/app';
+import { canWidenCookie, widenCookie } from '../state/artwork';
 import { editDesign, setPieceHeight } from '../state/design';
 import { partNotices, type NoticeFix } from './partNotices';
 import { neededThickness, pictureDepth } from './simpleParts';
@@ -28,6 +29,7 @@ const tryCommit = (fn: () => void): string | void => {
 function applyFix(fix: NoticeFix, stamp: StampNode | null): void {
   if (fix === 'undo') return void docStore.undo();
   if (!stamp) return;
+  if (fix === 'widen') return void widenCookie(stamp.id);
   const s = stamp.settings;
   const error = fix === 'no-handle' ? changeSetParts(stamp, { handle: false })
     : fix === 'thicker' ? tryCommit(() => commands.setStampSettings(docStore, stamp.id, { backingMm: neededThickness(stamp) }))
@@ -44,6 +46,7 @@ function fixLabel(fix: NoticeFix, stamp: StampNode | null): string | null {
   if (fix === 'undo') return 'Undo';
   if (!stamp || stamp.locked) return null;
   if (fix === 'no-handle') return 'Take the handle off';
+  if (fix === 'widen') return canWidenCookie(stamp) ? 'Make it wider' : null;
   if (fix === 'fit-stamp') return stamp.settings.backing.sizing === 'manual' ? 'Make the stamp fit' : null;
   if (fix === 'thicker') return neededThickness(stamp) > stamp.settings.backingMm ? `Make the stamp ${fmt(neededThickness(stamp))} mm thick` : null;
   return 'Give them the same depth';
