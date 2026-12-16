@@ -182,6 +182,8 @@ export const migrations: Record<number, Migration> = {
   14: (raw) => ({ ...raw, schemaVersion: 15 }),
   // Locks: `duoLock` on a stamp, `keepLockHoles` on a cutter, and the 'lockPart' node kind. Saved sets have none.
   15: (raw) => ({ ...raw, schemaVersion: 16 }),
+  // Stamps and cutters on plates of their own (`printing.apart`). Saved designs keep all parts together.
+  16: (raw) => ({ ...raw, schemaVersion: 17 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

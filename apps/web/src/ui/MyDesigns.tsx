@@ -1,15 +1,17 @@
 /**
  * "My designs" (W-38): everything made in this browser, as pictures. One click opens a design; the one
- * that was open is kept too. A design saved as a file is opened from here as well.
+ * that was open is kept too. A design saved as a file is opened from here as well. Several can be
+ * chosen and opened together, to print their stamps on some plates and their cutters on others.
  */
 import { useEffect, useState } from 'react';
-import { Copy, FolderOpen, Images, Trash2, X } from 'lucide-react';
+import { Check, Copy, FolderOpen, Images, LayoutGrid, Trash2, X } from 'lucide-react';
+import { printingDefaults } from '@charm-studio/defaults';
 import type { DesignCard } from '@charm-studio/persistence';
 import * as A from '../state/actions';
 import { toast, useApp } from '../state/app';
 import { designs, keepDesign, openDesignId } from '../state/designs';
 import { closePages } from '../state/pages';
-import { withDetails } from '../state/wording';
+import { plural, withDetails } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
 import { useOpenProject } from './Welcome';
 
@@ -60,6 +62,10 @@ function MyDesigns() {
   const cards = useDesigns(turn);
   const [find, setFind] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Choosing several to print together: their ids in the order they were chosen; null when not choosing. */
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  /** Which of them is being built now. */
+  const [building, setBuilding] = useState(0);
   const [input, openFile] = useOpenProject('designs-open-input');
   // The open design is shown as it is now.
   useEffect(() => { void keepDesign().then(() => setTurn((t) => t + 1)); }, []);
@@ -74,6 +80,14 @@ function MyDesigns() {
     if (confirm(`Delete “${c.name}”? It cannot be brought back.`)) void act('The design was not deleted.', () => designs.remove(c.id));
   };
 
+  const toggle = (id: string) => setChosen((c) => c && (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  const together = async () => {
+    setBusy(true);
+    await A.openTogether(chosen!, setBuilding);
+    setBusy(false);
+    setBuilding(0);
+  };
+
   const open = openDesignId();
   const words = find.trim().toLowerCase();
   const shown = cards?.filter((c) => c.name.toLowerCase().includes(words)) ?? [];
@@ -86,30 +100,40 @@ function MyDesigns() {
         </div>
         <div className="designs-body">
           <div className="designs-top">
-            <p>Your designs are kept here by themselves, in this browser on this computer. Use Save to also keep one as a file.</p>
+            <p>{chosen ? 'Choose the designs you want to print together. Their stamps go on some plates and their cutters on others. The designs themselves stay as they are.' : 'Your designs are kept here by themselves, in this browser on this computer. Use Save to also keep one as a file.'}</p>
             {(cards?.length ?? 0) >= SEARCH_FROM && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a design" aria-label="Find a design by its name" data-testid="designs-find" />}
-            <button type="button" className="btn" onClick={openFile} data-testid="designs-open-file"><FolderOpen aria-hidden /> Open a file</button>
+            {!chosen && (cards?.length ?? 0) > 1 && <button type="button" className="btn" onClick={() => setChosen([])} data-testid="designs-choose"><LayoutGrid aria-hidden /> Print several together</button>}
+            <button type="button" className="btn" onClick={openFile} disabled={busy} data-testid="designs-open-file"><FolderOpen aria-hidden /> Open a file</button>
             {input}
           </div>
           {cards && !cards.length && <p className="designs-none" data-testid="designs-none">You have no designs yet. Everything you make will show up here.</p>}
           {!!cards?.length && !shown.length && <p className="designs-none">No design has “{find.trim()}” in its name.</p>}
           <ul className="designs-grid" data-testid="designs-list">
             {shown.map((c) => (
-              <li key={c.id} className={`design-card${c.id === open ? ' on' : ''}`} data-testid="design-card">
-                <button type="button" className="design-open" onClick={() => void A.openDesign(c.id)} disabled={busy} aria-label={c.id === open ? `${c.name}, open now` : `Open ${c.name}`}>
+              <li key={c.id} className={`design-card${chosen ? (chosen.includes(c.id) ? ' on' : '') : c.id === open ? ' on' : ''}`} data-testid="design-card">
+                <button type="button" className="design-open" onClick={() => (chosen ? toggle(c.id) : void A.openDesign(c.id))} disabled={busy} aria-pressed={chosen ? chosen.includes(c.id) : undefined} aria-label={chosen ? c.name : c.id === open ? `${c.name}, open now` : `Open ${c.name}`}>
                   <span className="design-picture"><DesignPictureView card={c} /></span>
                   <strong title={c.name}>{c.name}</strong>
                   <span>{c.about}</span>
                   <span>{c.id === open ? 'Open now' : whenKept(c.savedAt)}</span>
                 </button>
-                <div className="design-tools">
+                {chosen ? <span className="design-tick" aria-hidden>{chosen.includes(c.id) && <Check size={16} />}</span> : <div className="design-tools">
                   <button type="button" className="icon-btn" title="Make a copy" aria-label={`Make a copy of ${c.name}`} disabled={busy} onClick={() => void act('The copy was not made.', () => designs.copy(c.id, `${c.name} copy`))}><Copy size={16} /></button>
                   {c.id !== open && <button type="button" className="icon-btn" title="Delete" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => remove(c)}><Trash2 size={16} /></button>}
-                </div>
+                </div>}
               </li>
             ))}
           </ul>
         </div>
+        {chosen && (
+          <div className="modal-actions finish-actions">
+            <span className="hint" role="status" data-testid="designs-chosen">{building ? `Getting design ${building} of ${chosen.length} ready…` : chosen.length > printingDefaults.maxJoinedDesigns ? `${plural(chosen.length, 'design')} chosen. Open at most ${printingDefaults.maxJoinedDesigns} at a time.` : chosen.length ? `${plural(chosen.length, 'design')} chosen` : 'Click the designs you want.'}</span>
+            {building > 0 && <progress value={building - 1} max={chosen.length} aria-label="Designs that are ready" />}
+            {shown.length > 1 && !busy && <button type="button" className="btn" onClick={() => setChosen(shown.every((c) => chosen.includes(c.id)) ? [] : [...new Set([...chosen, ...shown.map((c) => c.id)])])} data-testid="designs-all">{shown.every((c) => chosen.includes(c.id)) ? 'Choose none' : 'Choose all'}</button>}
+            <button type="button" className="btn" onClick={() => (busy ? closePages() : setChosen(null))} data-testid="designs-cancel">{busy ? 'Stop' : 'Cancel'}</button>
+            <button type="button" className="btn btn-primary" disabled={busy || chosen.length < 2 || chosen.length > printingDefaults.maxJoinedDesigns} onClick={() => void together()} data-testid="designs-together"><LayoutGrid size={16} aria-hidden /> Open together</button>
+          </div>
+        )}
       </div>
     </div>
   );

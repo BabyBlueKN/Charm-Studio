@@ -184,7 +184,8 @@ export function CookieStudio() {
         hideStamp: make === 'cutter',
       });
       close();
-      A.setSelection([ids.cutterId ?? ids.stampId]);
+      // With stamps and cutters apart the view stays with the stamps, as for a picture or words.
+      A.setSelection([docStore.project.printing.apart && make !== 'cutter' ? ids.stampId : ids.cutterId ?? ids.stampId]);
       await kernel.whenIdle();
       A.fitAll();
     } catch (e) {

@@ -30,6 +30,9 @@ function coreModel(parts: { name: string; mesh: Mesh }[]) {
   });
 }
 
+/** The shapes of some parts as one 3MF: exact export coordinates, no print settings. */
+export const shapesFile = (project: Project, meshes: readonly [string, Mesh][]): Uint8Array => coreModel(meshes.map(([id, mesh]) => ({ name: project.nodes[id]!.name, mesh })));
+
 export const HANDLES_FILE = 'A1-Handles.3mf';
 
 /**

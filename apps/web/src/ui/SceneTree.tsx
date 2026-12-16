@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Type } from 'lucide-react';
-import { commands, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { commands, sideOf, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import { setSelection, toggleSelection } from '../state/actions';
 import { ArrangePieces } from './ArrangePieces';
@@ -24,11 +24,14 @@ export function SceneTree() {
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   const simple = useSimple();
+  const side = useApp((s) => s.side);
+  // With stamps and cutters apart the list has the parts that are shown.
+  const rows = project.rootIds.filter((id) => !project.printing.apart || sideOf(project, id) === side);
   return (
     <section className={`panel tree${simple ? ' simple' : ''}`} aria-label={simple ? 'Parts' : 'Objects'}>
       <div className="tree-head">
         <h2 className="panel-title">
-          {simple ? 'Parts' : 'Objects'} <span className="count">{Object.keys(project.nodes).length || (simple ? '' : 0)}</span>
+          {simple ? 'Parts' : 'Objects'} <span className="count">{(project.printing.apart ? rows.length : Object.keys(project.nodes).length) || (simple ? '' : 0)}</span>
         </h2>
         <button type="button" className="btn btn-small" data-testid="add-panel-open" title={simple ? 'Add a cookie, a shape, words or a picture' : 'Add a shape or stamp artwork'} onClick={openAddPanel}><Plus size={14} aria-hidden /> Add</button>
       </div>
@@ -51,8 +54,8 @@ export function SceneTree() {
               : <button type="button" className="btn" data-testid="empty-add-shape" onClick={openAddPanel}><Plus size={15} aria-hidden /> Add a shape</button>}
           </div>
         )}
-        {project.rootIds.map((id) => (
-          <TreeRow key={id} id={id} depth={0} nodes={project.nodes} errors={results} first={id === project.rootIds[0]} />
+        {rows.map((id) => (
+          <TreeRow key={id} id={id} depth={0} nodes={project.nodes} errors={results} first={id === rows[0]} />
         ))}
       </div>
       <ArrangePieces />

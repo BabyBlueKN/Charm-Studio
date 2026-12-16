@@ -6,14 +6,16 @@
  * does not fit, with the button that fixes it.
  */
 import { useEffect, useMemo } from 'react';
-import { ChevronLeft, Cookie, Gauge, LayoutGrid, Plus, Printer } from 'lucide-react';
+import { ChevronLeft, Cookie, Gauge, LayoutGrid, Plus, Printer, Split } from 'lucide-react';
+import { sideOf } from '@charm-studio/document';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
 import { useSimple } from '../state/uiMode';
 import { plainMessage, plural } from '../state/wording';
 import { openPage } from '../state/pages';
-import { addPlate, arrangeAll, checkProject, loadCatalog, showPlate, usePrinting } from '../printing/printing';
+import { useCookieOnHover } from './CookieHover';
+import { addPlate, arrangeAll, checkProject, loadCatalog, setApart, showPlate, showSide, usePrinting } from '../printing/printing';
 
 export function PlateBar() {
   const simple = useSimple();
@@ -23,6 +25,11 @@ export function PlateBar() {
   const active = usePrinting((s) => s.activePlate);
   const cookie = useApp((s) => s.cookiePreview);
   const unfolded = useWorkspace((s) => s.printOpen);
+  const onHover = useCookieOnHover();
+  const side = useApp((s) => s.side);
+  const apart = !!project.printing.apart;
+  const visible = project.rootIds.filter((id) => project.nodes[id]!.visible);
+  const cutters = visible.filter((id) => project.nodes[id]!.kind === 'cutter').length;
   const hasCutter = useApp((s) => Object.values(s.project.nodes).some((n) => n.kind === 'cutter'));
   useEffect(() => {
     void loadCatalog();
@@ -37,18 +44,34 @@ export function PlateBar() {
   const strategy = STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
   const printerLabel = printer ? `${printer.modelName.replace('Bambu Lab ', '')} · ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join('/')} mm` : 'Choose printer';
   const preview = hasCutter && (
-    <button type="button" className={`plate-chip ${cookie ? 'on' : ''}`} aria-pressed={cookie} onClick={() => useApp.setState({ cookiePreview: !cookie })} title="Show how the cookie will look. It is a picture only and is never saved with your parts." data-testid="cookie-preview-toggle">
-      <Cookie size={14} /> {simple ? 'Show the cookie' : 'Cookie preview'}
+    <button type="button" className={`plate-chip ${cookie ? 'on' : ''}`} aria-pressed={cookie} onClick={() => useApp.setState({ cookiePreview: !cookie })} title={onHover ? 'Point at a stamp to see how its cookie will look. It is a picture only and is never saved with your parts.' : 'Show how the cookie will look. It is a picture only and is never saved with your parts.'} data-testid="cookie-preview-toggle">
+      <Cookie size={14} /> {onHover ? (simple ? 'Cookie when I point' : 'Cookie on hover') : simple ? 'Show the cookie' : 'Cookie preview'}
     </button>
+  );
+  // Stamps and cutters on plates of their own (several cookies at once): which are shown, and back.
+  const sides = apart ? (
+    <span className="side-choice" role="group" aria-label="Which parts to show" data-testid="side-choice">
+      {(['stamps', 'cutters'] as const).map((s) => (
+        <button key={s} type="button" className={`plate-chip ${side === s ? 'on' : ''}`} aria-pressed={side === s} onClick={() => showSide(s)} title={s === 'stamps' ? 'Show the stamps. They are saved in a file of their own.' : 'Show the cutters. They are saved in a file of their own.'} data-testid={`side-${s}`}>
+          {s === 'stamps' ? `Stamps ${visible.filter((id) => sideOf(project, id) === 'stamps').length}` : `Cutters ${cutters}`}
+        </button>
+      ))}
+      <button type="button" className="plate-chip" onClick={() => void setApart(false)} title="Put stamps and cutters on the same plates again, and save them in one file" data-testid="side-together">All together</button>
+    </span>
+  ) : cutters > 1 && visible.length > cutters && (
+    <button type="button" className="plate-chip" onClick={() => void setApart(true)} title="Put the stamps and the cutters on plates of their own, and save two files" data-testid="side-apart"><Split size={14} /> Stamps and cutters apart</button>
   );
   if (simple) {
     const plates = project.printing.plates;
+    // Only the prints that have something of the side that is shown.
+    const used = new Set([...check.plateOf].filter(([id]) => !apart || sideOf(project, id) === side).map(([, k]) => k));
     return (
       <div className="plate-bar simple" data-testid="plate-bar">
         <button type="button" className="plate-chip" onClick={() => open('printer')} title="Choose the printer you have" data-testid="simple-printer">
           <Printer size={14} /> {printer ? `Printer: ${printer.modelName.replace('Bambu Lab ', '')}` : 'Choose your printer'}
         </button>
-        {plates.length > 1 && plates.map((pl, k) => (
+        {sides}
+        {plates.length > 1 && plates.map((pl, k) => (!apart || used.has(k)) && (
           <button key={pl.id} type="button" className={`plate-chip ${k === active ? 'on' : ''}`} aria-pressed={k === active} onClick={() => showPlate(k)} title="Your parts need more than one print. Look at this one." data-testid={`plate-chip-${k}`}>Print {k + 1}</button>
         ))}
         {preview}
@@ -70,6 +93,7 @@ export function PlateBar() {
           <Printer size={14} /> {printerLabel} · plate {active + 1}/{project.printing.plates.length}
           {problems > 0 && <span className="fold-badge" data-testid="print-problems-count">{problems}</span>}
         </button>
+        {sides}
         {preview}
       </div>
     );
@@ -96,6 +120,7 @@ export function PlateBar() {
         <Gauge size={14} /> {strategy.name}
       </button>
       <button type="button" className="plate-chip" onClick={() => void arrangeAll()} title="Put every part on the plates, with space between them" data-testid="arrange"><LayoutGrid size={14} /> Arrange for me</button>
+      {sides}
       {preview}
       {problems > 0 && (
         <button type="button" className="plate-chip plate-warn" onClick={() => open(check.placement.length ? 'plates' : check.setup.length ? 'printer' : 'filaments')} data-testid="print-problems">

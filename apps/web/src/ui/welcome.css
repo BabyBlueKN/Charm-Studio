@@ -252,3 +252,6 @@
 .welcome-mine { display: flex; gap: var(--sp-3); }
 .welcome-mine .design-picture { height: 84px; padding: 0; background: none; }
 .welcome-mine .welcome-shape > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Choosing several: a tick in the corner. */
+.design-tick { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); pointer-events: none; }
+.design-card.on > .design-tick { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }

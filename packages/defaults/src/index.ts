@@ -557,6 +557,8 @@ export const printingDefaults = {
   maxPlates: 50,
   /** Most filaments one project may list (a limit against hostile files). */
   maxFilaments: 32,
+  /** Most designs opened together. A saved design is built in one go within 60 s; 30 traced pictures took 42 s (2026-12-16). */
+  maxJoinedDesigns: 24,
 } as const;
 
 /** Print optimisation (spec §15). Ratios scale with the nozzle; settings themselves come from Bambu Studio presets. */

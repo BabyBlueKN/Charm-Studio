@@ -1,5 +1,6 @@
 import { objectsChosen } from './workspace';
 import { closePages } from './pages';
+import { planArrange, tellUnplaced } from '../printing/printing';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
   commands,
@@ -26,12 +27,12 @@ import {
   type FeatureKind,
 } from '@charm-studio/document';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
-import { faceXDir, fileNameFor, restOnFace, type Transform } from '@charm-studio/document';
+import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import type { KeptLink } from '@charm-studio/persistence';
 import { designs, keepBeforeLeaving, openDesignId, openedDesign } from './designs';
-import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
+import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
 import { lengths } from './units';
 
@@ -111,7 +112,7 @@ export function toggleSelection(id: NodeId): void {
 }
 
 export function selectAll(): void {
-  setSelection(project().rootIds.filter((id) => project().nodes[id]?.visible && !project().nodes[id]?.locked));
+  setSelection(project().rootIds.filter((id) => onShownSide(id) && project().nodes[id]?.visible && !project().nodes[id]?.locked));
 }
 
 /** Place a new object in free space on the active workplane (or at a given plate point). */
@@ -413,6 +414,69 @@ function releaseFileHandle(): void {
 /** Saves run one at a time, in order, so an older write can never land after a newer one. */
 let saveQueue: Promise<void> = Promise.resolve();
 
+/** The latest run; closing My designs ends it. `buildingRun` is the one whose shapes the kernel works on. */
+let togetherRun = 0, buildingRun = 0;
+useApp.subscribe((s, prev) => { if (prev.designsOpen && !s.designsOpen) togetherRun++; });
+
+/**
+ * Several kept designs as one new design, to print them together: stamps and cutters on plates of
+ * their own. The kept designs do not change. The shapes are built one design after another while My
+ * designs is still open, so a long list never meets the time limit of a single build; closing the
+ * page stops it. `told` hears which design is being built.
+ */
+export async function openTogether(ids: readonly string[], told: (n: number) => void): Promise<void> {
+  const epoch = docStore.loadEpoch, revision = docStore.revision, mine = ++togetherRun;
+  const stopped = () => togetherRun !== mine || docStore.loadEpoch !== epoch || docStore.revision !== revision;
+  const quality = () => tessellationFor(useApp.getState().renderMode);
+  let built = false;
+  try {
+    // First, so that the open design is joined as it is now when it is one of the chosen ones.
+    if (!(await mayLeave('Open these designs together? Your changes are not saved and will be lost.'))) return;
+    const list: Project[] = [];
+    for (const id of ids) {
+      const d = await designs.open(id);
+      if (!d) throw new Error('One of these designs is not here any more.');
+      list.push(d.project);
+    }
+    const all = joinDesigns(list, `${list.length} designs together`);
+    let shown: Project | null = null;
+    // Parts come design by design, so the first parts of the list are the first designs.
+    let upTo = 0;
+    for (const [i, d] of list.entries()) {
+      if (stopped()) return;
+      told(i + 1);
+      upTo += d.rootIds.length;
+      built = true;
+      buildingRun = mine;
+      shown = { ...all, rootIds: all.rootIds.slice(0, upTo) };
+      kernel.update(shown, quality());
+      if (!(await kernel.whenIdle())) throw new Error(kernel.lastError ?? `“${d.name}” could not be built.`);
+    }
+    if (stopped()) return;
+    if (useApp.getState().resultsProject !== shown) throw new Error('The shapes were not ready. Please try again.');
+    const at = planArrange(all, useApp.getState().results);
+    const nodes = { ...all.nodes };
+    for (const m of at?.moves ?? []) nodes[m.id] = { ...nodes[m.id]!, transform: m.transform };
+    const ready: Project = { ...all, nodes, printing: { ...all.printing, plates: at?.plates ?? all.printing.plates } };
+    releaseFileHandle();
+    closePages();
+    built = false;
+    docStore.load(ready);
+    openedDesign(null, false);
+    useApp.setState({ selection: [], fileName: null });
+    await kernel.whenIdle();
+    fitAll();
+    if (at) tellUnplaced(ready, at);
+    const printer = ready.printing.printer?.modelName;
+    if (printer && list.some((d) => d.printing.printer?.modelId !== ready.printing.printer?.modelId)) toast(`Some of these designs were set to another printer. All are set to ${printer} now.`, 'info', 7000);
+  } catch (e) {
+    toast(withDetails('These designs did not open together.', e), 'error', 8000);
+  } finally {
+    // Stopped or failed: back to the shapes of the design that is still open.
+    if (built && buildingRun === mine) kernel.update(docStore.project, quality());
+  }
+}
+
 /** Whether another design may replace this one: it is kept in My designs, or the user gives it up. */
 async function mayLeave(question: string): Promise<boolean> {
   const epoch = docStore.loadEpoch;
@@ -523,14 +587,39 @@ export async function openDesign(id: string): Promise<void> {
   }
 }
 
+/** What goes into each shape file: everything in one, or the stamps and the cutters in one each when they are apart (they share their places, so never in one file). */
+function shapeFiles(p: Project, onlySelection: boolean): { name: string; ids?: NodeId[] }[] {
+  const name = fileNameFor(p);
+  if (onlySelection) return [{ name, ids: topLevelSelection(p, sel()) }];
+  if (!p.printing.apart) return [{ name }];
+  return sidesOf(p).flatMap((side) => {
+    const v = onSide(p, side), ids = p.rootIds.filter((id) => v.nodes[id]!.visible && v.nodes[id]!.role === 'solid');
+    return ids.length ? [{ name: `${name.slice(0, 80)} - ${side === 'cutters' ? 'Cutters' : 'Stamps'}`, ids }] : [];
+  });
+}
+
+/** Save one after another: browsers can drop a download that starts in the same moment as another. */
+async function saveEach(files: { bytes: Uint8Array; name: string }[], type: string): Promise<void> {
+  for (const [i, f] of files.entries()) {
+    if (i) await new Promise((r) => setTimeout(r, 400));
+    downloadBytes(f.bytes, f.name, type);
+  }
+}
+
 export async function exportStl(onlySelection: boolean): Promise<void> {
   const p = project();
-  const ids = onlySelection ? topLevelSelection(p, sel()) : undefined;
   try {
-    toast('Making the STL file…', 'info', 1500);
-    const r = await kernel.exportStl(p, ids);
-    downloadBytes(r.bytes, safeFileName(fileNameFor(p), '.stl'), 'model/stl');
-    toast(`Saved the STL file with ${plural(r.objects, 'part')}. It holds shapes only and has not been checked for printing.`, 'success');
+    const files = shapeFiles(p, onlySelection);
+    toast(files.length > 1 ? 'Making the STL files…' : 'Making the STL file…', 'info', 1500);
+    let objects = 0;
+    const made: { bytes: Uint8Array; name: string }[] = [];
+    for (const f of files) {
+      const r = await kernel.exportStl(p, f.ids);
+      objects += r.objects;
+      made.push({ bytes: r.bytes, name: safeFileName(f.name, '.stl') });
+    }
+    await saveEach(made, 'model/stl');
+    toast(made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`, 'success');
   } catch (e) {
     toast(didNotWork('Saving the STL file', e), 'error', 8000);
   }
@@ -538,12 +627,13 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
 
 export async function exportStep(onlySelection: boolean): Promise<void> {
   const p = project();
-  const ids = onlySelection ? topLevelSelection(p, sel()) : undefined;
   try {
-    toast('Making the STEP file…', 'info', 1500);
-    const bytes = await kernel.exportStep(p, ids);
-    downloadBytes(bytes, safeFileName(fileNameFor(p), '.step'), 'model/step');
-    toast('Saved the STEP file, with exact shapes in millimetres.', 'success');
+    const files = shapeFiles(p, onlySelection);
+    toast(files.length > 1 ? 'Making the STEP files…' : 'Making the STEP file…', 'info', 1500);
+    const made: { bytes: Uint8Array; name: string }[] = [];
+    for (const f of files) made.push({ bytes: await kernel.exportStep(p, f.ids), name: safeFileName(f.name, '.step') });
+    await saveEach(made, 'model/step');
+    toast(made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.', 'success');
   } catch (e) {
     toast(didNotWork('Saving the STEP file', e), 'error', 8000);
   }
@@ -552,7 +642,7 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
 // ---------------------------------------------------------------- view
 
 export function fitAll(): void {
-  const boxes = project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+  const boxes = project().rootIds.filter(onShownSide).map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
   viewportRef.current?.fit(boxes.length ? aabb.unionAll(boxes) : null);
 }
 
@@ -563,7 +653,7 @@ export function fitSelection(): void {
 }
 
 export function viewFrom(dir: Vec3): void {
-  const boxes = project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+  const boxes = project().rootIds.filter(onShownSide).map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
   viewportRef.current?.fit(boxes.length ? aabb.unionAll(boxes) : null, dir);
 }
 

@@ -19,7 +19,7 @@ const versions = new WeakMap<StampNode, number>();
 let nextVersion = 1;
 const versionOf = (s: StampNode) => versions.get(s) ?? (versions.set(s, nextVersion++), nextVersion - 1);
 
-function regionsFor(stamp: StampNode, clearanceMm: number): Promise<CookiePreviewRegions> {
+export function regionsFor(stamp: StampNode, clearanceMm: number): Promise<CookiePreviewRegions> {
   let m = cache.get(stamp);
   if (!m) cache.set(stamp, (m = new Map()));
   let p = m.get(clearanceMm);
@@ -92,8 +92,8 @@ function placeOnPlate(project: Project, results: ReadonlyMap<NodeId, NodeResult>
   }
 }
 
-export function useCookiePreview(): void {
-  const on = useApp((s) => s.cookiePreview);
+export function useCookiePreview(onHover: boolean): void {
+  const on = useApp((s) => s.cookiePreview) && !onHover;
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   useEffect(() => {

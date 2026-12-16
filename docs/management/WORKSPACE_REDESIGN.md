@@ -159,6 +159,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-38 | P2 | **Short lessons and "My designs"**: one-action lessons; saved designs shown as pictures | **My designs built** (2026-12-16, `ui/MyDesigns.tsx`, `designs.spec.ts`): kept by themselves in the browser, open, copy, delete. Lessons: planned |
 | W-39 | P2 | **Quick moves**: type a distance to move a part; a copy that repeats the last step | Planned |
 | W-40 | P1 | **One menu style**: pictures, short explanations, reasons, submenus; no tool twice under two names | Built (2026-12-16, `ui/ContextMenu.tsx`, `ui/partMenus.tsx`, `menu.spec.ts`) |
+| W-60 | P0 | **Print several designs together** (owner, 2026-12-16): choose designs in My designs, open them in one window, adjust the stamps; stamps and cutters on plates of their own and in a 3MF file each; the cookie shows when you point at a stamp | **Built** (2026-12-16): `document/src/together.ts` (`joinDesigns`, `onSide`, `printing.apart`, schema 17), `ui/CookieHover.tsx`, `together.spec.ts`. Left: the files hold shapes only until the owner allows print settings for stamps and cutters; nothing printed |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 

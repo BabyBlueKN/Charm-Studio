@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { createProject, DocumentStore, type NodeId, type Project } from '@charm-studio/document';
+import { createProject, DocumentStore, sideOf, type NodeId, type PrintSide, type Project } from '@charm-studio/document';
 import { KernelClient, type KernelSnapshot, type KernelStatus, type MeshData, type NodeResult } from '@charm-studio/kernel/browser';
 import { ProjectStorage, type RecoveryInfo } from '@charm-studio/persistence';
 import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
@@ -48,8 +48,10 @@ export interface AppState {
   tool: Tool;
   gizmoMode: GizmoMode;
   renderMode: RenderMode;
-  /** Show a display-only cookie next to each cutter (never exported). */
+  /** Show a display-only cookie: next to each cutter, or at the pointer (`cookieOnHover`). Never exported. */
   cookiePreview: boolean;
+  /** With stamps and cutters on plates of their own: which of them are shown. */
+  side: PrintSide;
   kernelStatus: KernelStatus;
   kernelError: string | null;
   results: Map<NodeId, NodeResult>;
@@ -122,6 +124,7 @@ export const useApp = create<AppState>(() => ({
   gizmoMode: 'translate',
   renderMode: 'quality',
   cookiePreview: true,
+  side: 'stamps',
   kernelStatus: kernel.status,
   kernelError: null,
   results: new Map(),
@@ -216,6 +219,9 @@ kernel.update(docStore.project, 'quality');
 export function resultsAreCurrent(): boolean {
   return useApp.getState().resultsProject === docStore.project;
 }
+
+/** False for a part on the side that is not shown now (stamps and cutters apart). */
+export const onShownSide = (id: NodeId): boolean => !docStore.project.printing.apart || sideOf(docStore.project, id) === useApp.getState().side;
 
 /** Exact world bounds from the latest kernel results. */
 export function boundsOf(id: NodeId) {

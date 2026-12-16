@@ -80,6 +80,8 @@ export interface PrintingSettings {
   /** Plates in order; at least one. Parts belong to the plate their footprint centre lies on. */
   plates: Plate[];
   optimisation: OptimisationSettings;
+  /** Stamps and cutters are laid out on plates of their own, and saved as two files (schema 17, together.ts). */
+  apart?: boolean;
 }
 
 export function defaultOptimisation(): OptimisationSettings {
@@ -163,5 +165,6 @@ export function validatePrintingSettings(s: unknown): string | null {
   }
   if (!Array.isArray(p.plates) || p.plates.length < 1 || p.plates.length > printingDefaults.maxPlates) return 'Printing settings: invalid plate list';
   for (const pl of p.plates) if (!pl || !text(pl.id, 64) || !pl.id || !text(pl.name, 120)) return 'Plate: invalid';
+  if (p.apart !== undefined && typeof p.apart !== 'boolean') return 'Printing settings: invalid layout';
   return validateOptimisation(p.optimisation);
 }
