@@ -3,7 +3,7 @@
  * it, and a detachable handle. Every default comes from @charm-studio/defaults; every value here is
  * user-editable and validated (nothing is changed silently).
  */
-import { fixedHandleSpec, flatHandle, handleSizes, hasHandleSizes, isHandleSize, isFixedHandle, isTwistLock, twistLockSpec, twistLock, charm, cutterDefaults, cutterRevision, type CutterStandard, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
+import { isBalancedMount, fixedHandleSpec, flatHandle, handleSizes, hasHandleSizes, isHandleSize, isFixedHandle, isTwistLock, twistLockSpec, twistLock, charm, cutterDefaults, cutterRevision, type CutterStandard, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
 import { validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import { validateDesign, type CookieDesign } from './design';
 import { defaultBackingSettings, validateBackingSettings, validateTextSpec, type BackingSettings, type TextSpec } from './text';
@@ -62,6 +62,8 @@ export interface StampSettings {
   recess: RecessSettings;
   /** Backing shape and sizing (spec §13). */
   backing: BackingSettings;
+  /** The grooves for the two locks that hold it in its cutter. Absent: none. */
+  duoLock?: boolean;
 }
 
 export interface CutterSettings {
@@ -74,6 +76,8 @@ export interface CutterSettings {
   lipHeightMm: number;
   lipFlangeMm: number;
   lipFilletMm: number;
+  /** The two lock holes stay although the stamp has no lock. Absent: they follow the stamp. */
+  keepLockHoles?: boolean;
 }
 
 export type HandleStyle = 'fin' | 'knob';
@@ -221,6 +225,7 @@ export function validateStampSettings(s: unknown): string | null {
     range('Minimum remaining thickness', v.minRemainingMm, 0.1, 50),
   );
   if (err) return err;
+  if (v.duoLock !== undefined && typeof v.duoLock !== 'boolean') return 'The lock setting is invalid';
   if (v.mode === 'emboss' && (v.detailMm as number) >= (v.backingMm as number)) return 'The engraving must be shallower than the backing';
   const r = v.recess as Record<string, unknown> | null;
   if (typeof r !== 'object' || r === null || typeof r.enabled !== 'boolean') return 'Handle recess settings are invalid';
@@ -248,6 +253,7 @@ export function validateStampSettings(s: unknown): string | null {
       return 'Insufficient continuous backing under the recess';
     if (r.enabled && pin.enabled && (r.depthMm as number) <= charm.pinChamferMm) return 'Pin is too short for its chamfer';
   }
+  if (v.duoLock && r.enabled && !isBalancedMount(v.standard)) return 'The lock works with the twist-in handle or the flat handle';
   const m = r.manual as Record<string, unknown> | null;
   if (m !== null && !(typeof m === 'object' && num(m.x) && num(m.y) && num(m.angleDeg) && Math.abs(m.x) < 10_000 && Math.abs(m.y) < 10_000)) return 'The recess position is invalid';
   return validateBackingSettings(v.backing, (rs) => validateProfile(rs, 1));
@@ -256,6 +262,7 @@ export function validateStampSettings(s: unknown): string | null {
 export function validateCutterSettings(s: unknown): string | null {
   if (typeof s !== 'object' || s === null) return 'Cutter settings are missing';
   if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision && s.standard !== cutterRevision)) return 'Unknown manufacturing standard';
+  if ('keepLockHoles' in s && s.keepLockHoles !== undefined && typeof s.keepLockHoles !== 'boolean') return 'The lock holes setting is invalid';
   const v = s as Record<string, number>;
   const err = first(
     range('Clearance', v.clearanceMm, 0, 20),

@@ -236,8 +236,8 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
 export function CutterSection({ n, result, locked }: { n: CutterNode; result: NodeResult | undefined; locked: boolean }) {
   const L = useLengths();
   const s = n.settings;
-  const set = (key: Exclude<keyof CutterSettings, 'standard'>) => (v: number) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { [key]: v }));
-  const f = (label: string, key: Exclude<keyof CutterSettings, 'standard'>, step = 0.5, slider?: [number, number]) => (
+  const set = (key: Exclude<keyof CutterSettings, 'standard' | 'keepLockHoles'>) => (v: number) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { [key]: v }));
+  const f = (label: string, key: Exclude<keyof CutterSettings, 'standard' | 'keepLockHoles'>, step = 0.5, slider?: [number, number]) => (
     <NumberField label={label} value={s[key]} min={0} step={step} slider={slider} disabled={locked} testId={`cutter-${key}`} onCommit={set(key)} />
   );
   return (

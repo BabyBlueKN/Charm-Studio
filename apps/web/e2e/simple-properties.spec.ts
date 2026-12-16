@@ -30,7 +30,7 @@ const undoSteps = (page: Page) => page.evaluate(() => (window as unknown as W)._
 const colourOf = (page: Page, kind: string) => page.evaluate((k) => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).find((n) => n.kind === k)!.color, kind);
 
 /** The left column of the word list in docs/design/FRIENDLY_UI.md. The hole for the handle is a real hole, in the owner's own words. */
-const NOT_SAID = /deboss|emboss|footprint|longest side|backing|raised height|relief|\bregions?\b|entit(y|ies)|contours?\b|outlines?\b|silhouette|\brole\b|\bholes?\b(?! (for the handle|at the back of the stamp))|workplane|build plate|transform|\brotat|kernel|geometry|indexeddb|autosaved|threshold|smoothing|minimum feature|thin region|3mf|\bexport/i;
+const NOT_SAID = /deboss|emboss|footprint|longest side|backing|raised height|relief|\bregions?\b|entit(y|ies)|contours?\b|outlines?\b|silhouette|\brole\b|(?<!\block )\bholes?\b(?! (for the handle|at the back of the stamp))|workplane|build plate|transform|\brotat|kernel|geometry|indexeddb|autosaved|threshold|smoothing|minimum feature|thin region|3mf|\bexport/i;
 
 /** Every word on show in this task's panels, with the tooltips and accessible names. */
 async function plainWords(page: Page, where: string) {

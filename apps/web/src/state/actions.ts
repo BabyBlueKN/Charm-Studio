@@ -345,6 +345,7 @@ export function commitGizmo(r: GizmoResult): void {
     }
     if (n.kind === 'stamp' && n.artwork.text) return toast('This stamp is as big as its letters. Change the letter size under Edit text, or choose a stamp shape and resize that.', 'warning');
     if (n.kind === 'handle') return toast('Change the size of the handle in its properties.', 'warning');
+    if (n.kind === 'lockPart') return toast('Lock parts come in one size, so that every lock fits every set.', 'warning');
     if (n.kind === 'stamp') {
       // The artwork scales in XY with its proportions; heights come from the stamp settings.
       const fs = profileSize(n.artwork.silhouette, 1);

@@ -32,6 +32,8 @@ Apply the [section 4.1 cutter recipe](R23.5/STANDARD.md#41-a1-cutter-printing--1
 
 ## DuoLock lip revision
 
+**The lock is optional on each stamp** (owner, 16 December 2026: "some stamps don't need that"). Without it the stamp has no grooves and its cutter has no ears and holes, unless the holes are kept on purpose for a cutter that is also used with a locking stamp. The lock parts have one size and are printed on plates of their own. The program starts a new set without the lock, because no lock has been printed and the clip is on hold. Geometry, choices and audit: [DuoLock notes](../../docs/research/duolock/README.md). A stamp with the lock needs at least 3.55 mm of backing, plus the depth of any engraving.
+
 Use the [Ø4.15 parking through-holes](R23.5/DuoLock_through.png) in section 3. Blind seats and swept channels are superseded.
 
 ## Historical Handle V5.1 reference

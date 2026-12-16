@@ -9,7 +9,7 @@ import type { NodeId, PrimitiveKind, PrimitiveNode, Project, SceneNode } from '.
  * 2: adds the 'profile' node kind (imported outlines). 3: adds 'stamp', 'cutter' and 'handle'.
  * 4: text nodes and stamp backing shapes. 5: printer, filaments and plates (`printing`).
  */
-export const CURRENT_SCHEMA_VERSION = 15;
+export const CURRENT_SCHEMA_VERSION = 16;
 
 export const PALETTE = ['#4f8cff', '#f2994a', '#27ae60', '#eb5757', '#9b51e0', '#2d9cdb', '#f2c94c', '#6fcf97'];
 export const HOLE_COLOR = '#8a94a6';
@@ -138,7 +138,7 @@ export function nextColor(project: Project): string {
  * its level it belongs to that set; beside several stamps nobody can say whose it is. A glued handle
  * always names its stamp when it has one: without a name it is from a plate of handles and is nobody's.
  */
-export function setPartsOf(project: Project, stampId: NodeId): { cutterIds: NodeId[]; handleIds: NodeId[] } {
+export function setPartsOf(project: Pick<Project, 'nodes'>, stampId: NodeId): { cutterIds: NodeId[]; handleIds: NodeId[] } {
   const stamp = project.nodes[stampId];
   if (!stamp || stamp.kind !== 'stamp') return { cutterIds: [], handleIds: [] };
   const nodes = Object.values(project.nodes);
@@ -154,7 +154,7 @@ export function setPartsOf(project: Project, stampId: NodeId): { cutterIds: Node
  * The set whose cutter also fits this stamp: it has no cutter of its own, and a stamp that does has
  * the same fixed shape and size. Shapes that follow the design are never shared. Null otherwise.
  */
-export function sharedCutterOf(project: Project, stampId: NodeId): NodeId | null {
+export function sharedCutterOf(project: Pick<Project, 'nodes'>, stampId: NodeId): NodeId | null {
   const stamp = project.nodes[stampId];
   if (!stamp || stamp.kind !== 'stamp' || setPartsOf(project, stampId).cutterIds.length) return null;
   const b = stamp.settings.backing;

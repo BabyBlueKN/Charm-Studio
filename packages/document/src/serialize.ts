@@ -1,7 +1,7 @@
 import { CadError } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
-import { stampDefaults } from '@charm-studio/defaults';
+import { isLockPart, stampDefaults } from '@charm-studio/defaults';
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION } from './project';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
@@ -180,6 +180,8 @@ export const migrations: Record<number, Migration> = {
   13: (raw) => ({ ...raw, schemaVersion: 14 }),
   // V7.1 WedgeLock (glued in) becomes the default for new sets. Saved V7 parts keep 'V7' and rebuild the V7 solids.
   14: (raw) => ({ ...raw, schemaVersion: 15 }),
+  // Locks: `duoLock` on a stamp, `keepLockHoles` on a cutter, and the 'lockPart' node kind. Saved sets have none.
+  15: (raw) => ({ ...raw, schemaVersion: 16 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -248,6 +250,8 @@ export function validateProject(raw: unknown): Project {
       if (n.stampId !== undefined && !isStr(n.stampId, 100)) fail(`node ${id} stamp reference invalid`);
       const err = validateHandleSettings(n.settings);
       if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'lockPart') {
+      if (!isLockPart(n.part)) fail(`node ${id} unknown lock part`);
     } else if (n.kind === 'sketch') {
       const err = validateSketchData(n.sketch) ?? validateSketchOperation(n.operation);
       if (err) fail(`node ${id}: ${err}`);

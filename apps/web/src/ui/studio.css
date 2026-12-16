@@ -294,6 +294,11 @@
 .plate-pictures svg { display: block; width: 100%; max-height: 44vh; }
 .plate-pictures.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-2); max-height: 44vh; overflow: auto; }
 .plate-bed { fill: var(--panel-2); stroke: var(--border-strong); stroke-width: 1; }
-.plate-handle circle { fill: var(--row-fill); }
+.plate-handle circle, .plate-lock { fill: var(--row-fill); }
+.sub-tabs { width: min(280px, 100%); margin: 0 auto var(--sp-4); }
+.sub-tabs button { height: var(--ctl-h); font-size: var(--fs-md); }
+.lock-card { display: grid; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.lock-list { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+.lock-list li { display: flex; align-items: center; gap: var(--sp-2); }
 .plate-handle .plate-mark { fill: var(--panel-2); }
 @media (max-width: 900px) { .handles-cols { grid-template-columns: minmax(0, 1fr); } }

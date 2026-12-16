@@ -33,7 +33,7 @@ export function openedDesign(link: KeptLink | null, unchanged: boolean): void {
 
 export const openDesignId = (): string | null => (open.epoch === docStore.loadEpoch ? open.link?.id ?? null : null);
 
-const COUNTED: [SceneNode['kind'], string, string][] = [['stamp', 'stamp', 'stamps'], ['cutter', 'cutter', 'cutters'], ['handle', 'handle', 'handles']];
+const COUNTED: [SceneNode['kind'], string, string][] = [['stamp', 'stamp', 'stamps'], ['cutter', 'cutter', 'cutters'], ['handle', 'handle', 'handles'], ['lockPart', 'lock part', 'lock parts']];
 
 /** "3 stamps, 1 cutter and 1 handle", or the number of parts. */
 export function aboutDesign(p: Project): string {
