@@ -15,8 +15,9 @@
 ### W-61 workspaces with design tabs (2026-12-16, Windows, Chrome)
 
 - Unit and kernel tests: 1022 passed, 5 skipped. New: `cut.test.ts`, `park.test.ts` (document) and `cutStraight.test.ts` (kernel): on all three axes the volumes of the two pieces add up to the whole, and a part that is put back together has the volume and place it had.
-- Browser: a full run of 209 tests had 194 passed, 5 skipped and 10 failed. Nine were tests of the old layout or of timing, now corrected. The tenth showed that the Add panel hid half of the 2D view while something is carried; it steps aside now. A corrected test then showed that Delete stayed hidden in My designs after a tab was closed; fixed. All ten passed afterwards. The full run was not repeated after these last changes.
+- Browser: a full run of 209 tests had 194 passed, 5 skipped and 10 failed. Nine were tests of the old layout or of timing, now corrected. The tenth showed that the Add panel hid half of the 2D view while something is carried; it steps aside now. A corrected test then showed that Delete stayed hidden in My designs after a tab was closed; fixed. All ten passed afterwards. After these last changes every test that uses the Add panel, tabs or My designs was run again: 132 passed, 2 skipped.
 - `workspaces.spec.ts`: rows of designs per workspace, undo per design, reload, rename, close, list to properties and back, the cut, work that is still running when another design is opened. No WCAG A/AA violations in the three workspaces, light at 1440 px and dark at 1024 px. With a wider font the top bar fits from 1024 px.
 - Production build and its preview tests: passed.
 - Two independent reviews found 28 problems, among them cut pieces that turned into solid blocks, work that landed in the wrong design and a lost link to the saved file. All are fixed.
+- The first run on GitHub (Linux, a wider font) found the bar above the picture cut off at the side; it takes a second row now. 21 related tests pass with Verdana.
 - Not done: no cut part was sliced or printed.
