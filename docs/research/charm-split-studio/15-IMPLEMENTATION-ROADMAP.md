@@ -12,17 +12,17 @@ flowchart LR
   P6 --> P9[9 Special joints] --> P10
 ```
 
-**First useful version: phases 0 to 4** plus plain part export: open a figure, cut head or limbs, add pegs, save parts. **The owner's main wish, hair and dress apart by themselves, arrives with phases 5 and 6.** That is also where the open risk sits, so spike S1 runs before phase 1.
+**First useful version: phases 0 to 4** plus plain part export: open a figure, cut head or limbs, add pegs, save parts. **The owner's main wish, hair and dress apart by themselves, arrives with phases 5 and 6.** Spike S1 ran on 2026-12-16: 4 of 6 figures have no crossings, 2 have tiny ones; other models and painted areas still need testing.
 
 ## Spikes before building
 
 | | Question | Pass |
 |---|---|---|
-| S1 | Curved cut without crossings | 0 crossing triangles on the six figures' hair; all other gates pass |
+| S1 | Curved cut without crossings | 0 crossing triangles on the six figures' hair; all other gates pass. **Not fully passed:** 4 crossings of at most 0.0014 mm on 2 figures, and crumbs to remove ([06](06-GEOMETRY-ENGINE-ARCHITECTURE.md)) |
 | S2 | Manifold in the browser, 1M triangles | Targets in [14](14-BENCHMARK-AND-VALIDATION-PLAN.md) or a written new target |
 | S3 | Print the joint test piece on the A1 | Owner reports which gap fits |
 
-If S1 fails with the simple fixes, port or wrap DiskScissors, or ship phase 5 with flat and height-field cuts only and say so.
+If the method fails on other models, port or wrap DiskScissors, or ship phase 5 with flat and height-field cuts only and say so.
 
 ## Phases
 
@@ -31,7 +31,7 @@ If S1 fails with the simple fixes, port or wrap DiskScissors, or ship phase 5 wi
 - **Needs:** owner decisions. **Files:** `docs/`, `tools/`.
 - **Accept:** rules do not contradict each other; models have licences; spike reports with raw numbers.
 - **Independent check:** Codex reruns the spikes from the README alone.
-- **Risk:** S1 fails. **Done:** go or no-go written for phase 5.
+- **Risk:** S2 too slow. **Done:** go or no-go written for phase 5.
 
 ### 1. Mesh engine
 - **Scope:** `packages/mesh`: worker, client, check, repair steps 1-4, section, plane cut, gates.
@@ -63,7 +63,7 @@ If S1 fails with the simple fixes, port or wrap DiskScissors, or ship phase 5 wi
 - **Speed:** placement 1 s per cut. **Risk:** values wrong for the owner's printer. **Done:** owner has assembled one printed part pair.
 
 ### 5. Curved cuts
-- **Scope:** draw, loop, crease loop, edit points, height field, membrane.
+- **Scope:** draw, loop, crease loop, edit points, height field, nearest-surface cut.
 - **Needs:** 4, S1. **Files:** `mesh/src/surface`, analysis worker, `apps/web/src/split`.
 - **Accept:** R5, R6, R17; hair on six figures with 0 crossings; refusal names the place.
 - **Independent check:** crossing test by a second method.

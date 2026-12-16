@@ -1,0 +1,121 @@
+{
+ "note": "figure 2 with faults planted on purpose: p1 spike of 60 mm, p2 inner point moved 2 mm, p3 moved 0.8 mm, p4 one triangle flipped. p2 and p3 do not reach the skin, so no new crossing is expected. Figure 2 itself has 2 tiny crossings.",
+ "p1": {
+  "figure": 2,
+  "part": "hair",
+  "tris": 280192,
+  "innerTris": 36346,
+  "badEdges": 0,
+  "crossings": 9,
+  "crossingsDeeperThan0_0001mm": 9,
+  "maxDepthMm": 22.12165291309104,
+  "volume": 65642.5,
+  "where": [
+   [
+    -4.8,
+    -23.5,
+    113.3,
+    0.001
+   ],
+   [
+    4.2,
+    -23,
+    112.8,
+    0
+   ],
+   [
+    5.8,
+    -14.6,
+    112.7,
+    22.122
+   ],
+   [
+    6,
+    -14.7,
+    112.7,
+    21.797
+   ],
+   [
+    5.8,
+    -14.6,
+    112.7,
+    22.122
+   ]
+  ]
+ },
+ "p2": {
+  "figure": 2,
+  "part": "hair",
+  "tris": 280192,
+  "innerTris": 36346,
+  "badEdges": 0,
+  "crossings": 2,
+  "crossingsDeeperThan0_0001mm": 2,
+  "maxDepthMm": 0.0013852980264284127,
+  "volume": 65646.2,
+  "where": [
+   [
+    -4.8,
+    -23.5,
+    113.3,
+    0.001
+   ],
+   [
+    4.2,
+    -23,
+    112.8,
+    0
+   ]
+  ]
+ },
+ "p3": {
+  "figure": 2,
+  "part": "hair",
+  "tris": 280192,
+  "innerTris": 36346,
+  "badEdges": 0,
+  "crossings": 2,
+  "crossingsDeeperThan0_0001mm": 2,
+  "maxDepthMm": 0.0013852980264284127,
+  "volume": 65646.3,
+  "where": [
+   [
+    -4.8,
+    -23.5,
+    113.3,
+    0.001
+   ],
+   [
+    4.2,
+    -23,
+    112.8,
+    0
+   ]
+  ]
+ },
+ "p4": {
+  "figure": 2,
+  "part": "hair",
+  "tris": 280192,
+  "innerTris": 36346,
+  "badEdges": 3,
+  "crossings": 2,
+  "crossingsDeeperThan0_0001mm": 2,
+  "maxDepthMm": 0.0013852980264284127,
+  "volume": 65645.5,
+  "where": [
+   [
+    -4.8,
+    -23.5,
+    113.3,
+    0.001
+   ],
+   [
+    4.2,
+    -23,
+    112.8,
+    0
+   ]
+  ]
+ }
+}
