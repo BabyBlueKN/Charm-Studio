@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@charm-studio/core';
-import { type FixedHandleRevision, flatHandle, handlePlateDefaults, handleSizes, hasHandleSizes, isFixedHandle, isGluedMount, isTwistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
+import { duoLockBackingMm, type FixedHandleRevision, flatHandle, lockParts, lockPlateDefaults, type LockPartId, handlePlateDefaults, handleSizes, hasHandleSizes, isFixedHandle, isGluedMount, isTwistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -46,6 +46,7 @@ import type {
   CutterNode,
   GroupNode,
   HandleNode,
+  LockPartNode,
   StampNode,
   GroupOp,
   NodeId,
@@ -174,6 +175,13 @@ export interface CookieSetOptions {
 export interface CookieSetIds { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null }
 
 const mountFor = (o: Pick<CookieSetOptions, 'handle' | 'hole' | 'lock'>): HandleMount => (!(o.hole ?? o.handle !== false) ? 'none' : o.lock === false ? 'pin' : 'lock');
+/** The deepest engraving, or 0 when the picture is raised. */
+const deepestOf = (n: StampNode): number => (n.settings.mode === 'emboss' ? Math.max(n.settings.detailMm, ...(n.artwork.design?.treatments.map((x) => x.heightMm) ?? [])) : 0);
+/** The lock on or off. A stamp too thin for its grooves is made thick enough; off leaves the thickness. */
+function withDuoLock(s: StampSettings, on: boolean, engravingMm: number): StampSettings {
+  const { duoLock: _, ...rest } = s;
+  return on ? { ...rest, duoLock: true, backingMm: Math.max(s.backingMm, duoLockBackingMm(engravingMm)) } : rest;
+}
 /** The cutter standard that goes with a stamp's; undefined is the current one. */
 const cutterFor = (s: ManufacturingStandard) => (isFixedHandle(s) ? undefined : s);
 
@@ -483,6 +491,32 @@ export const commands = {
     return made.map((n) => n.id);
   },
 
+  /** Add loose lock parts, to print apart from the sets (see `addHandles` for `at` and the options). One undo step. */
+  addLockParts(store: DocumentStore, parts: readonly { part: LockPartId; at: readonly [number, number] }[], opts: { plates?: number; projectName?: string; printer?: PrinterSetup | null } = {}): NodeId[] {
+    const most = lockPlateDefaults.maxSets * lockParts.reduce((n, x) => n + x.count, 0);
+    if (!parts.length || parts.length > most) throw new Error(`Choose locks for 1 to ${lockPlateDefaults.maxSets} stamps`);
+    const p = store.project;
+    const used = new Set(Object.values(p.nodes).map((n) => n.name)), next = new Map<LockPartId, number>();
+    const made = parts.map(({ part, at }): LockPartNode => {
+      const spec = lockParts.find((x) => x.id === part);
+      if (!spec) throw new Error('Unknown lock part');
+      let k = next.get(part) ?? 1;
+      while (used.has(`${spec.name} ${k}`)) k++;
+      next.set(part, k + 1);
+      return { id: newId(), name: `${spec.name} ${k}`, parentId: null, visible: true, locked: false, role: 'solid', color: '#f2c94c', kind: 'lockPart', part, transform: workplaneTransform(p.settings.workplane, [at[0], at[1], 0]) };
+    });
+    store.transact(`Add ${made.length} lock parts`, (d) => {
+      if (opts.projectName) d.name = opts.projectName;
+      if (opts.printer) d.printing.printer = structuredClone(opts.printer);
+      for (let k = d.printing.plates.length; k < (opts.plates ?? 1); k++) d.printing.plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
+      for (const n of made) {
+        d.nodes[n.id] = n;
+        d.rootIds.push(n.id);
+      }
+    });
+    return made.map((n) => n.id);
+  },
+
   /**
    * Add the same cookie in other sizes, in one undo step: for each size a stamp with the artwork
    * made for it and the first stamp's settings, and a cutter with the first cutter's settings. The
@@ -556,9 +590,10 @@ export const commands = {
    * the user chose is kept, except that a stamp too thin for the hole is made thick enough; the hole
    * switched off and on is the same hole. `sizeMm` is the diameter of the handle and its hole; a
    * stamp of a kind that comes in one size only takes the current twist lock with it. New parts are put
-   * beside the stamp. A saved set that keeps its lock keeps its own revision. Returns the set's parts afterwards.
+   * beside the stamp. `duoLock` gives the stamp the grooves for its two locks, and the cutter follows with its
+   * holes; `keepLockHoles` leaves the holes in the cutter when the stamp has no lock. A saved set that keeps its lock keeps its own revision. Returns the set's parts afterwards.
    */
-  setSetParts(store: DocumentStore, stampId: NodeId, want: { cutter?: boolean; hole?: boolean; handle?: boolean; lock?: boolean; sizeMm?: number }): { cutterIds: NodeId[]; handleIds: NodeId[] } {
+  setSetParts(store: DocumentStore, stampId: NodeId, want: { cutter?: boolean; hole?: boolean; handle?: boolean; lock?: boolean; sizeMm?: number; duoLock?: boolean; keepLockHoles?: boolean }): { cutterIds: NodeId[]; handleIds: NodeId[] } {
     const p = store.project;
     const stamp = p.nodes[stampId];
     if (!stamp || stamp.kind !== 'stamp') throw new Error('Not a stamp');
@@ -584,23 +619,26 @@ export const commands = {
       settings = { ...old, standard: revision, recess: revision === old.standard ? { ...old.recess, enabled: holeOn, ...(resized ? { widthMm: size, lengthMm: size } : {}) } : { ...fresh.recess, marginMm: old.recess.marginMm }, minRemainingMm: Math.max(old.minRemainingMm, holeOn ? fresh.minRemainingMm : 0) };
       if (holeOn) {
         // The hole needs its depth and a floor over it, and an engraved stamp needs both above the engraving.
-        const deepest = old.mode === 'emboss' ? Math.max(old.detailMm, ...(stamp.artwork.design?.treatments.map((x) => x.heightMm) ?? [])) : 0;
-        settings.backingMm = Math.max(old.backingMm, Math.round((deepest + settings.recess.depthMm + settings.minRemainingMm) * 1e6) / 1e6);
+        settings.backingMm = Math.max(old.backingMm, Math.round((deepestOf(stamp) + settings.recess.depthMm + settings.minRemainingMm) * 1e6) / 1e6);
       }
     }
+    const duoLock = want.duoLock ?? !!old.duoLock;
+    if (duoLock !== !!old.duoLock) settings = withDuoLock(settings, duoLock, deepestOf(stamp));
     const serr = validateStampSettings(settings);
     if (serr) throw new Error(serr);
+    // Only cutters that stay: a new one gets the choice below.
+    const holes = cutterOn && want.keepLockHoles !== undefined ? now.cutterIds.filter((id) => { const c = p.nodes[id]; return c?.kind === 'cutter' && !!c.settings.keepLockHoles !== want.keepLockHoles; }) : [];
     const handleStandard = handleRevision(holeOn, settings.standard);
     const handleSettings = defaultHandleSettings(handleStandard, stampHandleSize(settings));
     const removeIds = [...(cutterOn ? [] : now.cutterIds), ...(handleOn ? [] : now.handleIds)];
     // A handle that stays while the hole or the lock changes becomes the kind that fits.
     const retune = changed && handleOn ? now.handleIds.filter((id) => { const h = p.nodes[id]; return h?.kind === 'handle' && (h.settings.standard !== handleStandard || handleSize(h.settings) !== handleSize(handleSettings)); }) : [];
-    assertEditable(p, [stampId, ...removeIds, ...retune]);
+    assertEditable(p, [stampId, ...removeIds, ...retune, ...holes]);
     const addCutter = cutterOn && !hasCutter;
     // Asked for by name, so also for a stamp that uses another set's handle until now.
     const addHandle = handleOn && !hasHandle;
-    const settingsChanged = changed && JSON.stringify(settings) !== JSON.stringify(old);
-    if (!removeIds.length && !retune.length && !addCutter && !addHandle && !settingsChanged) return now;
+    const settingsChanged = (changed || duoLock !== !!old.duoLock) && JSON.stringify(settings) !== JSON.stringify(old);
+    if (!holes.length && !removeIds.length && !retune.length && !addCutter && !addHandle && !settingsChanged) return now;
 
     const b = profileBounds(stamp.artwork.silhouette, 1);
     const stampHalf = (b.max[0] - b.min[0]) / 2 + settings.backingClearanceMm + settings.detailMm;
@@ -610,7 +648,7 @@ export const commands = {
     const common = (name: string, color: string, t: Transform) => ({ id: newId(), name: uniqueName(p, name), parentId: stamp.parentId, transform: t, visible: true, locked: false, role: 'solid' as const, color });
     const added: SceneNode[] = [];
     if (addCutter) {
-      const cutter = defaultCutterSettings(cutterFor(settings.standard));
+      const cutter: CutterSettings = { ...defaultCutterSettings(cutterFor(settings.standard)), ...(want.keepLockHoles ? { keepLockHoles: true } : {}) };
       const cutterHalf = stampHalf + cutter.clearanceMm + cutter.baseWallMm + cutter.lipExtensionMm;
       added.push({ ...common(`${base} cutter`, '#f2994a', beside(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId, settings: cutter });
     }
@@ -618,7 +656,7 @@ export const commands = {
       const half = (handleSettings.style === 'fin' ? handleSettings.baseWidthMm : handleSettings.gripDiameterMm) / 2;
       added.push({ ...common(`${base} handle`, '#27ae60', beside(-(stampHalf + gap + half))), kind: 'handle', settings: handleSettings, stampId });
     }
-    const what = [addCutter && 'add cutter', addHandle && 'add handle', now.cutterIds.some((id) => removeIds.includes(id)) && 'remove cutter', now.handleIds.some((id) => removeIds.includes(id)) && 'remove handle',
+    const what = [duoLock !== !!old.duoLock && (duoLock ? 'lock' : 'no lock'), holes.length > 0 && (want.keepLockHoles ? 'keep the lock holes' : 'lock holes follow the stamp'), addCutter && 'add cutter', addHandle && 'add handle', now.cutterIds.some((id) => removeIds.includes(id)) && 'remove cutter', now.handleIds.some((id) => removeIds.includes(id)) && 'remove handle',
       changed && (holeOn !== old.recess.enabled ? (holeOn ? 'hole for the handle' : 'no hole for the handle') : resized ? `handle ${size} mm` : lockOn ? 'twist lock on' : 'twist lock off')].filter(Boolean).join(', ');
     store.transact(`${stamp.name}: ${what || 'handle recess'}`, (d) => {
       const ds = d.nodes[stampId];
@@ -630,6 +668,12 @@ export const commands = {
       for (const id of retune) {
         const h = d.nodes[id];
         if (h?.kind === 'handle') { h.settings = structuredClone(handleSettings); h.stampId = stampId; }
+      }
+      for (const id of holes) {
+        const c = d.nodes[id];
+        if (c?.kind !== 'cutter') continue;
+        if (want.keepLockHoles) c.settings.keepLockHoles = true;
+        else delete c.settings.keepLockHoles;
       }
       for (const n of added) {
         d.nodes[n.id] = n;
@@ -656,6 +700,7 @@ export const commands = {
       const defaults = (mode: StampMode) => (n.settings.recess.enabled ? defaultStampSettings(mode, n.settings.standard) : stampSettingsForMount(mode, 'none', n.settings.standard));
       const from = defaults(n.settings.mode), to = defaults(patch.mode);
       for (const k of ['backingMm', 'detailMm', 'draftDeg', 'filletMm'] as const) if (n.settings[k] === from[k] && !(k in patch)) next = { ...next, [k]: to[k] };
+      if (next.duoLock) next = withDuoLock(next, true, next.mode === 'emboss' ? deepestOf({ ...n, settings: next }) : 0);
     }
     const err = validateStampSettings(next);
     if (err) throw new Error(err);

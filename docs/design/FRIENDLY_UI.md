@@ -45,6 +45,7 @@ Hidden controls keep their values. Where a hidden value matters to the result, s
 | Outline, silhouette | Cookie shape |
 | Role: solid / hole | Solid / cut-out |
 | Handle recess, socket | Hole for the handle |
+| DuoLock, ears, parking holes | Lock the stamp to the cutter, lock holes |
 | Workplane, build plate | The surface you build on |
 | Transform, rotate | Move, turn |
 | Duplicate | Copy |
@@ -81,7 +82,7 @@ The owner asked for Layerling's arrangement: tabs at the top for what you are do
 | Tab | Below the tabs | Notes |
 |---|---|---|
 | Cookie Cutter | The steps (start, picture, cutter and handle, check, save for printing) | Simple mode as described above |
-| Handles | Rows of a handle design, a size and a number, or as many as fit, beside a picture of the plate | Makes a design of its own; the open one stays in My designs. The locks get a sub-tab here |
+| Handles | Rows of a handle design, a size and a number, or as many as fit, beside a picture of the plate | Makes a design of its own; the open one stays in My designs. A second page, Locks, does the same for the lock parts |
 | Sketch | A start page with what works today: draw a shape, loft, sweep. Each opens the existing tool | A full sketch workspace comes later; say so in one line and offer nothing that does not work |
 | 3D Editor | The ribbon | Everything the modeller has |
 

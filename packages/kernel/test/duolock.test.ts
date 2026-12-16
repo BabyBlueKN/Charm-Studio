@@ -181,7 +181,7 @@ describe('grooves in the stamp', () => {
     const d = design('heart');
     const { sites } = placeLocks(d.backing, { handle });
     const faces = cutLockGrooves(d.solids[0]!.faces, sites!, { backingMm: 4 });
-    withSeat('V7.1', 0, 0, (seat) => {
+    withSeat('V7.1', 15, 0, 0, (seat) => {
       const s = buildPolySolid(faces, seat);
       sound(s);
       expect(measureVolume(s)).toBeCloseTo(polyVolume(faces) - seat.removed, 2);

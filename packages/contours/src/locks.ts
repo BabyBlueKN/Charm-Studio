@@ -7,7 +7,7 @@
  * corners stay inside the cutter), +x into the stamp and +y to the left of it. The lever points along
  * +x when locked and along -y when parked. One hand only: a mirrored lock would need a second receiver.
  */
-import duoLock from '../../defaults/research/duolock.json';
+import { duoLock } from '@charm-studio/defaults';
 import { bounds, difference, intersection, offset, ringArea, simplify, totalArea } from './clip';
 import { centroid, pointInRing } from './stamp';
 import type { Region, Ring, Vec2 } from './types';

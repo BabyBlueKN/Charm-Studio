@@ -257,7 +257,7 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
 }
 
 export function requiresGeometryOnly(p: Project) {
-  return Object.values(p.nodes).some((n) => (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && n.settings.standard !== 'legacy');
+  return Object.values(p.nodes).some((n) => n.kind === 'lockPart' || (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && n.settings.standard !== 'legacy');
 }
 
 /** A design of handles only is saved as one project with its print settings (owner, 2026-12-16). */
@@ -266,8 +266,9 @@ export const savesHandles = (p: Project): boolean => {
   return printed.length > 0 && plateHandlesOf(p).length === printed.length;
 };
 
-/** Handles alone stand closer together, as the Handles tab placed them; everything else keeps the normal space. */
-const gapFor = (p: Project): number => (savesHandles(p) ? handlePlateDefaults.gapMm : printingDefaults.arrangeSpacingMm);
+const onlyLocks = (p: Project): boolean => p.rootIds.length > 0 && p.rootIds.every((id) => p.nodes[id]!.kind === 'lockPart');
+/** Handles and locks alone stand closer together, as the Handles tab placed them; everything else keeps the normal space. */
+const gapFor = (p: Project): number => (savesHandles(p) || onlyLocks(p) ? handlePlateDefaults.gapMm : printingDefaults.arrangeSpacingMm);
 
 async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): Promise<string | null> {
   usePrinting.setState({ exporting: true, lastExport: null });

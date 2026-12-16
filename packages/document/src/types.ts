@@ -1,3 +1,4 @@
+import type { LockPartId } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
 import type { ProfileRegion, ProfileSource } from './profile';
 import type { CutterSettings, HandleSettings, StampArtwork, StampSettings } from './stamp';
@@ -95,6 +96,12 @@ export interface HandleNode extends NodeBase {
   stampId?: NodeId;
 }
 
+/** One loose part of the lock between a stamp and its cutter (R23.5 section 3), as it prints. Schema 16. */
+export interface LockPartNode extends NodeBase {
+  kind: 'lockPart';
+  part: LockPartId;
+}
+
 /** Text as an extruded solid (spec §12): the settings are the truth; regions are generated from them. */
 export interface TextNode extends NodeBase {
   kind: 'text';
@@ -132,7 +139,7 @@ export interface SweepNode extends NodeBase {
   path: SketchData;
 }
 
-export type SceneNode = PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | TextNode | SketchNode | LoftNode | SweepNode;
+export type SceneNode = PrimitiveNode | GroupNode | ProfileNode | StampNode | CutterNode | HandleNode | LockPartNode | TextNode | SketchNode | LoftNode | SweepNode;
 
 /** A user workplane: origin + orthonormal frame. null means the build plate (XY at Z=0). */
 export interface Workplane {

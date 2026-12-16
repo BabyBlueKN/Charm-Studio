@@ -21,7 +21,7 @@ import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import { PrinterPicture } from './PrinterPicture';
 import { printerShape } from './printerChoice';
 
-const KIND: Partial<Record<SceneNode['kind'], string>> = { stamp: 'Stamp', cutter: 'Cookie cutter', handle: 'Handle', text: 'Text', group: 'Group' };
+const KIND: Partial<Record<SceneNode['kind'], string>> = { stamp: 'Stamp', cutter: 'Cookie cutter', handle: 'Handle', lockPart: 'Lock part', text: 'Text', group: 'Group' };
 const mm = (v: number) => String(Math.round(v * 10) / 10);
 
 /** How a handle goes on the stamps in this file, and whether the file has handles. */
@@ -32,7 +32,7 @@ function glueStep(p: Project): { glue?: 'in' | 'on' | 'both'; handles: boolean }
 }
 
 /** Which of the files in the ZIP holds a part: the same split as packages/bambu3mf/src/geometry.ts. */
-const zipGroup = (n: SceneNode) => (n.kind === 'stamp' ? 'X2D' : n.kind === 'handle' || n.kind === 'cutter' ? 'A1' : 'Other');
+const zipGroup = (n: SceneNode) => (n.kind === 'stamp' || n.kind === 'lockPart' ? 'X2D' : n.kind === 'handle' || n.kind === 'cutter' ? 'A1' : 'Other');
 
 const list = (words: string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 
