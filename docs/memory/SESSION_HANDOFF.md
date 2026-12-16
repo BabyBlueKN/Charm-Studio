@@ -5,7 +5,7 @@
 - C2 done: `tools/bambu/start-routes.ts` makes a set from every starting point and slices it. Run it before a release (needs a development server and Bambu Studio). Not covered: a live ChatGPT redraw.
 - A main button that is off while the page works loses a real click (leaving a size box starts the work between mouse down and up). Use `ui/MainButton.tsx` for such buttons.
 - Handle: V7 has no catch, only friction on four ribs that most likely flatten on the first turns. A click handle (research only, two slits in the base, which the owner had ruled out on 2026-12-14) waits for the result of the owner's test (the owner printed the discs and the handles by 2026-12-15; no result yet) and for a yes to the slits. Fallback: number 3 with glue. The standard is unchanged.
-- Names and text: a list of names makes a set with one cutter and one handle (W-32), ten open fonts are bundled (docs/FONT_LICENSES.md), and the text page was redrawn. Open: the thin-stroke check measures sharp corners, so it warns about DejaVu Sans and Grandstander at 10 mm although their strokes are wide.
+- Names and text: a list of names makes a set with one cutter and one handle (W-32), ten open fonts are bundled (docs/FONT_LICENSES.md), and the text page was redrawn. The thin-letter check ignores sharp corners (`cornerTips`); the picture check still counts them.
 - PR 93 (draft): save button for the two-nozzle X2D stamp. Do not merge without the owner's OK: it relaxes the 2026-12-12 decision that unverified exports are geometry-only.
 
 **Session 2026-12-15 (Claude, lead), redesign merged** — main at `74b86de`, CI green (run 49676295734).
