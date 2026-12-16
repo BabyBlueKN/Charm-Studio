@@ -9,6 +9,7 @@ import type { Region } from '@charm-studio/contours';
 import { studioDefaults, textDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings } from '@charm-studio/document';
 import { setUiMode } from '../state/uiMode';
+import { handleLine } from './handleWords';
 import { NumberField } from './NumberField';
 import type { PlainNote } from './plainIssues';
 import { useLengths } from '../state/units';
@@ -98,13 +99,13 @@ export function CookieLegend({ cutter = true, stamp = true, children }: { cutter
 }
 
 /** One line that says what the button makes, and honestly what has not been tried yet. */
-export function YouGet({ cutter = true, stamp = true, handle, lock }: { cutter?: boolean; stamp?: boolean; handle: boolean; lock: boolean }) {
-  const parts = [cutter && 'a cutter', stamp && 'a stamp', stamp && handle && (lock ? 'a twist-lock handle' : 'a push-on handle')].filter(Boolean) as string[];
+export function YouGet({ cutter = true, stamp = true, hole, handle, lock }: { cutter?: boolean; stamp?: boolean; hole: boolean; handle: boolean; lock: boolean }) {
+  const parts = [cutter && 'a cutter', stamp && 'a stamp', stamp && handle && (!hole ? 'a flat handle' : lock ? 'a handle' : 'a push-on handle')].filter(Boolean) as string[];
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? 'nothing yet';
   return (
     <p className="you-get" data-testid="you-get">
       <span>You get {list}. You can change everything later.</span>
-      {stamp && handle && lock && <small>The twist-lock handle is not yet tested in print.</small>}
+      {stamp && handleLine({ hole, handle, lock }) && <small>{handleLine({ hole, handle, lock })}</small>}
     </p>
   );
 }

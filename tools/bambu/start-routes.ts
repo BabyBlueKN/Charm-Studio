@@ -32,6 +32,15 @@ const picture = async (page: Page, file: string) => {
   await page.getByTestId('import-file').setInputFiles(fixture(file));
   await page.getByTestId('import-add').click({ timeout: 90_000 });
 };
+const handles = async (page: Page, kind: 'hole' | 'flat') => {
+  await page.getByTestId('welcome-empty').click();
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('create-handles').click();
+  await page.getByTestId(`handles-${kind}`).click();
+  await page.getByTestId('handles-make').click();
+};
+/** The parts a route makes; every other one a stamp and a cutter. */
+const EXPECTED: Record<string, string> = { sizes: 'stamp,cutter,stamp,cutter,stamp,cutter', flat: 'stamp,cutter,handle', 'handles-in': Array(12).fill('handle').join(), 'handles-on': Array(12).fill('handle').join() };
 const routes: Record<string, (page: Page) => Promise<void>> = {
   shape: async (page) => {
     await page.getByTestId('welcome-shape').click();
@@ -61,6 +70,18 @@ const routes: Record<string, (page: Page) => Promise<void>> = {
     await page.getByTestId('sizes-apply').click({ timeout: 60_000 });
     await page.getByTestId('sizes-page').waitFor({ state: 'detached', timeout: 120_000 });
   },
+  // A stamp with a flat back and its own flat handle.
+  flat: async (page) => {
+    await page.getByTestId('welcome-shape').click();
+    await page.getByTestId('studio-shape-circle').click();
+    await page.locator('.modal.simple details.more-options > summary').click();
+    await page.getByTestId('studio-with-hole').uncheck();
+    await page.getByTestId('studio-with-handle').check();
+    await page.getByTestId('studio-create').click({ timeout: 60_000 });
+  },
+  // A plate of handles, of each kind.
+  'handles-in': (page) => handles(page, 'hole'),
+  'handles-on': (page) => handles(page, 'flat'),
   photo: async (page) => {
     await page.getByTestId('welcome-photo').click();
     await page.getByTestId('redraw-photo').setInputFiles(fixture('goat.png'));
@@ -112,7 +133,7 @@ for (const [name, go] of Object.entries(routes)) {
       const cs = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { id: string; kind: string; name: string }> } }; useApp: { getState: () => { results: Map<string, { error?: string; issues?: { severity: string; message: string }[] }> } } } }).__charmStudio;
       return Object.values(cs.docStore.project.nodes).map((n) => { const r = cs.useApp.getState().results.get(n.id); return { name: n.name, kind: n.kind, ...(r?.error ? { error: r.error } : {}), issues: (r?.issues ?? []).filter((i) => i.severity !== 'info').map((i) => i.message) }; });
     }) as Built[];
-    if (parts.map((p) => p.kind).join() !== (name === 'sizes' ? 'stamp,cutter,handle,stamp,cutter,stamp,cutter' : 'stamp,cutter,handle')) problems.push(`parts: ${parts.map((p) => p.kind).join()}`);
+    if (parts.map((p) => p.kind).join() !== (EXPECTED[name] ?? 'stamp,cutter')) problems.push(`parts: ${parts.map((p) => p.kind).join()}`);
     for (const p of parts) if (p.error) problems.push(`${p.name}: ${p.error}`);
     await save.click();
     await page.getByTestId('export-3mf').waitFor({ timeout: 60_000 });

@@ -44,6 +44,7 @@ Hidden controls keep their values. Where a hidden value matters to the result, s
 | Regions, entities, contours | Pieces |
 | Outline, silhouette | Cookie shape |
 | Role: solid / hole | Solid / cut-out |
+| Handle recess, socket | Hole for the handle |
 | Workplane, build plate | The surface you build on |
 | Transform, rotate | Move, turn |
 | Duplicate | Copy |

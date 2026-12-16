@@ -2,8 +2,9 @@
  * The top of the properties panel for a cookie set's parts (W-14): what the part is, its finished
  * size, and the two or three things people do next with it. Settings come below.
  */
+import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { aabb } from '@charm-studio/core';
-import { type CutterNode, type HandleNode, type StampNode } from '@charm-studio/document';
+import { type CutterNode, type HandleNode, type StampNode, sharedHandleOf } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel';
 import { Image, PenLine, Ruler, Type } from 'lucide-react';
 import { toast, useApp } from '../state/app';
@@ -77,19 +78,21 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
 
 /**
  * The set's parts on an existing set (owner 2026-12-15): the same Cutter, Handle and Twist lock
- * switches as when making one. Each change is one undo step; no handle means no recess.
+ * switches as when making one, and the hole for the handle. Each change is one undo step.
  */
 function SetSwitches({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   const project = useApp((s) => s.project);
   const value: SetPartsValue = partsValue(project, stamp);
   const change = (v: SetPartsValue) => {
-    const error = changeSetParts(stamp, v);
+    // Only what the user switched: the rest of the set stays exactly as it is.
+    const want = Object.fromEntries((Object.keys(v) as (keyof SetPartsValue)[]).filter((k) => v[k] !== value[k]).map((k) => [k, v[k]]));
+    const error = changeSetParts(stamp, want);
     if (error) toast(error, 'warning');
   };
   return (
     <fieldset className="set-switches" disabled={locked} data-testid="set-switches">
       <legend className="sr-only">Parts of this set</legend>
-      <SetParts value={value} onChange={change} prefix="set" />
+      <SetParts value={value} onChange={change} prefix="set" glued={isGluedMount(stamp.settings.standard)} plate={takesPlateHandle(stamp.settings.standard)} shared={!!sharedHandleOf(project, stamp.id)} />
     </fieldset>
   );
 }

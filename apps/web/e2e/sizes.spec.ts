@@ -46,7 +46,7 @@ async function goat(page: Page) {
   await page.evaluate((t) => (window as unknown as { __charmStudio: Cs }).__charmStudio.pages.openImport({ file: new File([t], 'Goat.svg', { type: 'image/svg+xml' }), name: 'Goat', longestMm: 75 }), svg);
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 90_000 });
   await page.getByTestId('import-add').click();
-  await expect.poll(async () => (await parts(page)).length).toBe(3);
+  await expect.poll(async () => (await parts(page)).length).toBe(2);
 }
 async function chooseStamp(page: Page) {
   const stamp = (await parts(page)).find((p) => p.kind === 'stamp')!;
@@ -67,6 +67,8 @@ for (const theme of ['light', 'dark'] as const) {
   test(`the goat as small, medium and large (${theme})`, async ({ page }) => {
     await open(page, theme);
     await goat(page);
+    // With a handle of its own, every size gets one.
+    await page.evaluate(() => { const cs = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { id: string; kind: string }> } }; commands: { setSetParts(s: unknown, id: string, w: object): void } } }).__charmStudio; cs.commands.setSetParts(cs.docStore, Object.values(cs.docStore.project.nodes).find((n) => n.kind === 'stamp')!.id, { handle: true }); });
     await chooseStamp(page);
     await expect(page.getByTestId('sizes-apply')).toBeDisabled();
     await shot(page, `sizes-empty-${theme}`);
@@ -87,7 +89,7 @@ for (const theme of ['light', 'dark'] as const) {
     const t1 = Date.now();
     const all = await parts(page);
     console.log(`goat, three sizes built: ${Date.now() - t1} ms`);
-    expect(all).toHaveLength(9);
+    expect(all).toHaveLength(12); // a stamp, a cutter and a glued handle each
     const stamp = (w: string) => all.find((p) => p.name === `Goat ${w} stamp`)!, cutter = (w: string) => all.find((p) => p.name === `Goat ${w} cutter`)!;
     for (const [w, mm] of [['small', 50], ['medium', 65], ['large', 80]] as const) {
       expect(stamp(w).longest, w).toBeCloseTo(mm, 1);
@@ -108,7 +110,7 @@ test('a name: the letters set the size, thin ones can be made thicker, and anoth
   await go(page, 'text');
   await page.getByTestId('text-content').fill('Mia');
   await page.getByTestId('text-apply').click({ timeout: 60_000 });
-  await expect.poll(async () => (await parts(page)).length).toBe(3);
+  await expect.poll(async () => (await parts(page)).length).toBe(2);
   await chooseStamp(page);
   await expect(page.getByTestId('sizes-medium')).toBeDisabled();
   await expect(page.getByTestId('sizes-medium')).toContainText('You have this one');
@@ -124,7 +126,7 @@ test('a name: the letters set the size, thin ones can be made thicker, and anoth
   await page.getByTestId('sizes-apply').click();
   const all = await parts(page);
   expect(all.filter((p) => p.kind === 'stamp').map((p) => p.cap).sort((a, b) => a! - b!)).toEqual([8, 10, 20]);
-  expect(all).toHaveLength(7);
+  expect(all).toHaveLength(6);
   await settled(page);
 });
 
@@ -134,7 +136,7 @@ test('a ready shape from all tools, in inches', async ({ page }) => {
   await go(page, 'studio');
   await page.getByTestId('studio-shape-heart').click();
   await page.getByTestId('studio-create').click({ timeout: 30_000 });
-  await expect.poll(async () => (await parts(page)).length).toBe(3);
+  await expect.poll(async () => (await parts(page)).length).toBe(2);
   await chooseStamp(page);
   await expect(page.getByTestId('sizes-medium')).toBeDisabled();
   await page.getByTestId('sizes-small').click();
@@ -145,7 +147,7 @@ test('a ready shape from all tools, in inches', async ({ page }) => {
   await shot(page, 'sizes-heart-in');
   await page.getByTestId('sizes-apply').click();
   const all = await parts(page);
-  expect(all).toHaveLength(7);
+  expect(all).toHaveLength(6);
   expect(all.filter((p) => p.kind === 'stamp').map((p) => Math.round(p.longest)).sort()).toEqual([50, 65, 80]);
   await settled(page);
 });

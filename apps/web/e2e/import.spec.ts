@@ -288,5 +288,5 @@ test('parts that cannot be printed can be left out, and the set still builds', a
     const p = w.__charmStudio.docStore.project;
     const st = w.__charmStudio.useApp.getState();
     return p.rootIds.map((id) => `${p.nodes[id]!.kind}:${st.results.has(id) ? (st.results.get(id)!.error ? 'error' : 'ok') : 'pending'}`).join(',');
-  }), { timeout: 120_000 }).toBe('stamp:ok,cutter:ok,handle:ok');
+  }), { timeout: 120_000 }).toBe('stamp:ok,cutter:ok');
 });

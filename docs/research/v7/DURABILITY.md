@@ -14,7 +14,7 @@ Read as: the plain handle (no slits) in disc 5. The sheet did not plan that pair
 - **What it means.** It is a stronger friction hold, and it still wore loose. The click on the slit handle did not win, so it is **not** proposed as a standard, and the owner need not decide about the slits. Three ways of squeezing harder have now loosened with use.
 - **What works [owner]:** number 3 with glue. A removable handle needs a joint that does not depend on squeeze.
 - **Filling:** "With 100% infill the handle is a lot strongger" **[owner]**. This is what the standard asks for on every part, and what the test files used. The app's shapes-only files carry no settings, so Bambu Studio starts lower; the app now tells the user to set it. Solid parts make the handle stronger; that the joint then stays tight longer was not reported.
-- The V7 standard is unchanged.
+- **Decided (owner, 16 December 2026):** the handle is glued in by default. [V7.1](../../../reference/charm-cookie-cutter/V7.1/STANDARD.md) takes the number 3 fit. The text below is the study as it was before that decision.
 
 ## Short version
 

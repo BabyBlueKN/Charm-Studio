@@ -73,7 +73,7 @@ it.each(fixtures.filter(name => name === 'star' || process.env.ACCURACY === '1')
   const stamp = nodes[ids.stampId]!, cutter = nodes[ids.cutterId!]!, handle = nodes[ids.handleId!]!;
   if (stamp.kind !== 'stamp' || cutter.kind !== 'cutter' || handle.kind !== 'handle') throw Error('Missing parts');
   expect(cutter.settings.standard).toBe('R23.5');
-  expect([stamp.settings.standard, handle.settings.standard]).toEqual(['V7', 'V7']);
+  expect([stamp.settings.standard, handle.settings.standard]).toEqual(['V7.1', 'V7.1']);
 
   const ev = new Evaluator();
   try {

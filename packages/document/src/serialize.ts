@@ -178,6 +178,8 @@ export const migrations: Record<number, Migration> = {
   12: (raw) => ({ ...raw, schemaVersion: 13 }),
   // Stamps may carry an editable design (StampArtwork.design). Saved stamps have none and keep their outlines exactly.
   13: (raw) => ({ ...raw, schemaVersion: 14 }),
+  // V7.1 WedgeLock (glued in) becomes the default for new sets. Saved V7 parts keep 'V7' and rebuild the V7 solids.
+  14: (raw) => ({ ...raw, schemaVersion: 15 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

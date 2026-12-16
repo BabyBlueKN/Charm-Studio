@@ -50,7 +50,7 @@ export function sharedShapeSize(arts: readonly Artwork[], settings: StampSetting
   throw new Error('No single shape of this kind holds all the names');
 }
 
-/** `handle`: true is the V7 lock (kept for callers), false no handle and no recess. */
+/** `handle`: true is the V7.1 lock (kept for callers), false no handle and no recess. */
 export function shapeTrial(id: CookieShape, mm: number, handle: boolean | HandleMount, profile?: { heightMm: number; cuttingEdgeMm: number }) {
   const outline = cookieShape(id, ...cookieShapeBox(id, mm));
   const settings = stampSettingsForMount('deboss', handle === true ? 'lock' : handle === false ? 'none' : handle);

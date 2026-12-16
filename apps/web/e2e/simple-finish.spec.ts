@@ -117,7 +117,8 @@ test('a first-time user chooses a printer, saves the set and sees what to do nex
   const simple = await save(page);
   expect(simple.name).toMatch(/GeometryOnly\.zip$/);
   await expect(page.getByTestId('export-title')).toContainText(simple.name);
-  await expect(page.getByTestId('export-next-steps').getByRole('listitem')).toHaveCount(4);
+  await expect(page.getByTestId('export-next-steps').getByRole('listitem')).toHaveCount(5);
+  await expect(page.getByTestId('export-next-steps')).toContainText('glue the handle in');
   await expect(page.getByTestId('export-next-steps')).toContainText('“Sparse infill density” to 100%');
   await expect(page.getByTestId('export-next-steps')).toContainText('The files hold shapes only, with no print settings');
   // Saving does not make it tested.

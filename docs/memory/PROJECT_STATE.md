@@ -10,7 +10,7 @@ Charm Studio (formerly Claude-Web-CAD; renamed 2026-12-13): local-first web CAD 
 
 - Phases 0–10 done 2026-12-10 (v1.0.0 tag), then 1.1–1.1.8 owner-feedback rounds. Historical phase completion does not qualify current manufacturing gates.
 - Project schema **13** (`packages/document/src/project.ts` `CURRENT_SCHEMA_VERSION`). Migrations preserve V6.0 (schema 11) and V6.1 (12) sets.
-- New matched sets use **R23.5 cutter (17 mm, 0.50 edge) + Handle V7 WedgeLock** on the pressing balance point (`packages/defaults/src/index.ts` ~L215, `isBalancedMount`; `contours/src/stamp.ts` `balancePoint`; `kernel/src/occt/stampNodes.ts`; compiled parts `occt/v7Parts.json`). Status per feature: [CHARM_TRACE](../CHARM_TRACE.md).
+- New matched sets use **R23.5 cutter (17 mm, 0.50 edge) + Handle V7.1 WedgeLock, glued in** on the pressing balance point (`packages/defaults/src/index.ts` ~L215, `isBalancedMount`; `contours/src/stamp.ts` `balancePoint`; `kernel/src/occt/stampNodes.ts`; compiled parts `occt/v71Parts.json`). Status per feature: [CHARM_TRACE](../CHARM_TRACE.md).
 - Export is **geometry-only** for P1 purposes; historical Bambu 3MF export path coexists.
 - Optional AI assistant + local MCP bridge (`tools/charm-mcp.mjs`), see [CHARM_ASSISTANT](../CHARM_ASSISTANT.md).
 - Last full local check (Codex, LEAD-01, 7cb53b3): typecheck, lint, 474/474 unit, build pass; e2e import 4/4 locally.

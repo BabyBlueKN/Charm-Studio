@@ -1,19 +1,20 @@
 /**
  * One cookie in more sizes (W-33): tick small, medium or large, or type a size, and see every cookie
  * at its true size beside the others. Each size gets its own stamp and cutter, made new with the
- * same checks; the handle fits all of them. Everything is added in one undo step.
+ * same checks, and its own handle when the handle is glued in; another handle fits all. Everything is added in one undo step.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Cookie, Plus, X } from 'lucide-react';
-import { commands, defaultCutterSettings, setPartsOf, sharedCutterOf, sharedHandleOf, type StampNode } from '@charm-studio/document';
+import { commands, defaultCutterSettings, handleRevision, setPartsOf, sharedCutterOf, sharedHandleOf, type StampNode } from '@charm-studio/document';
 import type { Region } from '@charm-studio/contours';
-import { isTwistLock } from '@charm-studio/defaults';
+import { isGluedMount } from '@charm-studio/defaults';
 import type { FinishedSize } from '@charm-studio/kernel/browser';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { makeSize, sizedByLetters, sizeNow, thinnestLineMm, type MadeSize } from '../state/setSizes';
 import { useLengths } from '../state/units';
 import { dialogFocus } from './dialogFocus';
+import { handleLine } from './handleWords';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
 import { plainError, plainNotes, type PlainNote } from './plainIssues';
@@ -142,7 +143,9 @@ function MoreSizes({ n }: { n: StampNode }) {
 
   const withCutter = setPartsOf(project, n.id).cutterIds.length > 0 || !!sharedCutterOf(project, n.id);
   const withHandle = setPartsOf(project, n.id).handleIds.length > 0 || !!sharedHandleOf(project, n.id);
+  const ownHandles = withHandle && !sharedHandleOf(project, n.id) && isGluedMount(handleRevision(n.settings.recess.enabled, n.settings.standard));
   const count = chosen.length;
+  const kinds = ['stamp', ...(withCutter ? ['cutter'] : []), ...(ownHandles ? ['handle'] : [])];
   const apply = () => {
     if (made.length !== count || blocked) return;
     try {
@@ -212,15 +215,15 @@ function MoreSizes({ n }: { n: StampNode }) {
               <button type="button" className="btn" disabled={!ready || full || same(own)} onClick={add} data-testid="sizes-add"><Plus aria-hidden /> Add</button>
             </div>
             <p className="hint">{words ? 'This is the height of a capital letter. The cookie grows with the letters.' : 'This is the longer way across the cookie.'} {full ? `You can make up to ${MAX_SIZES} sizes at a time.` : ''}</p>
-            <p className="hint">Every size is made new, not stretched, so the cutter keeps its thin edge{withHandle ? ' and the place for the handle keeps its size' : ''}.</p>
+            <p className="hint">Every size is made new, not stretched, so the cutter keeps its thin edge{n.settings.recess.enabled ? ' and the hole for the handle keeps its size' : ''}.</p>
           </div>
         </div>
         <div className="modal-actions">
           <p className="you-get" data-testid="you-get">
             {count > 0
-              ? <span>You get {count === 1 ? (withCutter ? 'a stamp and a cutter' : 'a stamp') : withCutter ? `${count} stamps and ${count} cutters` : `${count} stamps`}.{withHandle ? ' The handle you have fits every size.' : ''} This one stays as it is.</span>
+              ? <span>You get {listed(kinds.map((k) => (count === 1 ? `a ${k}` : `${count} ${k}s`)))}.{withHandle && !ownHandles ? ' The handle you have fits every size.' : ''} This one stays as it is.</span>
               : <span>This one stays as it is.</span>}
-            {withHandle && isTwistLock(n.settings.standard) && <small>The twist-lock handle is not yet tested in print.</small>}
+            {ownHandles && <small>{handleLine({ hole: n.settings.recess.enabled, handle: true, lock: true })}</small>}
           </p>
           <button type="button" className="btn" onClick={close}>Cancel</button>
           <MainButton ready={count > 0 && made.length === count && !blocked} waiting={waiting} onPress={apply} testId="sizes-apply">{count > 1 ? `Make ${count} sizes` : 'Make this size'}</MainButton>

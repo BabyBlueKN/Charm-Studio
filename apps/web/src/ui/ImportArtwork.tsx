@@ -462,7 +462,7 @@ function ImportArtworkBody() {
         return;
       }
       if (s.create !== 'outline') {
-        const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, handle: s.withHandle, lock: s.withLock, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
+        const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
         A.setSelection([ids.stampId]);
         await kernel.whenIdle();
@@ -485,7 +485,7 @@ function ImportArtworkBody() {
   };
 
   // Simple mode shows the cookie itself, cut and pressed, with what the checks found in plain words.
-  const newStamp = useMemo(() => stampSettingsForMount(s.create === 'emboss' ? 'emboss' : 'deboss', mountOf(s.withHandle, s.withLock)), [s.create, s.withHandle, s.withLock]);
+  const newStamp = useMemo(() => stampSettingsForMount(s.create === 'emboss' ? 'emboss' : 'deboss', mountOf(s.withHole, s.withLock)), [s.create, s.withHole, s.withLock]);
   const stampSettings = targetSettings ?? newStamp;
   const finished = simple && s.create !== 'outline' && !busy ? result : null;
   const cookieArt = useMemo(() => (finished ? { detail: s.use === 'detail' ? finished.detail : finished.artwork.silhouette, silhouette: finished.artwork.silhouette } : null), [finished, s.use]);
@@ -604,7 +604,7 @@ function ImportArtworkBody() {
         {!replacing && s.create !== 'outline' && (
           <MoreOptions what="Background, line detail and the smallest printable line">
             <StampTypePicker value={s.create} onChange={(mode) => set('create', mode)} testId="import-create" />
-            <SetParts prefix="import" value={{ cutter: s.withCutter, handle: s.withHandle, lock: s.withLock }} onChange={(v) => { set('withCutter', v.cutter); set('withHandle', v.handle); set('withLock', v.lock); }} />
+            <SetParts prefix="import" value={{ cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock }} onChange={(v) => { set('withCutter', v.cutter); set('withHole', v.hole); set('withHandle', v.handle); set('withLock', v.lock); }} />
           </MoreOptions>
         )}
       </div>
@@ -798,7 +798,7 @@ function ImportArtworkBody() {
                 )}
                 {s.create !== 'outline' && (
                   <>
-                    <SetParts prefix="import" value={{ cutter: s.withCutter, handle: s.withHandle, lock: s.withLock }} onChange={(v) => { set('withCutter', v.cutter); set('withHandle', v.handle); set('withLock', v.lock); }} />
+                    <SetParts prefix="import" value={{ cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock }} onChange={(v) => { set('withCutter', v.cutter); set('withHole', v.hole); set('withHandle', v.handle); set('withLock', v.lock); }} />
                   </>
                 )}
               </fieldset>
@@ -891,7 +891,7 @@ function ImportArtworkBody() {
         )}
 
         {(!simple || file) && <div className="modal-actions">
-          {simple && file && !replacing && s.create !== 'outline' && <YouGet cutter={s.withCutter} handle={s.withHandle} lock={s.withLock} />}
+          {simple && file && !replacing && s.create !== 'outline' && <YouGet cutter={s.withCutter} hole={s.withHole} handle={s.withHandle} lock={s.withLock} />}
           <button type="button" className="btn" onClick={close}>Cancel</button>
           <MainButton ready={!!result && !busy && !blocking && regions.length > 0} waiting={busy} onPress={() => void add()} testId="import-add">
               {simple

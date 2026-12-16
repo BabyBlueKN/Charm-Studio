@@ -1,10 +1,11 @@
 # Current Charm cookie-cutter manufacturing standard
 
-**R23.5 with Handle V7 WedgeLock and the flat DuoLock lip** is the current design standard for new matched sets. The V7 supplement takes precedence for the handle, seat, backing and orientation. Geometry only. **Hold printing:** the coupon fit tests and owner print approval remain open.
+**R23.5 with Handle V7.1 WedgeLock, glued in, and the flat DuoLock lip** is the current design standard for new matched sets. The V7.1 supplement, then V7, takes precedence for the handle, seat, backing and orientation. Geometry only. **Hold printing:** the handle fit has been chosen by the owner's print test; the first full set and owner print approval remain open.
 
-- [V7 WedgeLock handle and seat supplement](V7/STANDARD.md): current for new sets. A Ø15 × 2.5 recess with a quarter-turn wedge lock that tightens toward its 45° stop, a flush tapered base and no springs or boss. The [handle placement rules](V6.1/STANDARD.md#handle-placement--14-december-2026) carry over and take precedence over other layout choices: the handle sits on the stamp's pressing balance point so force is spread evenly, its standard lock is horizontal, and the vertical lock remains an option.
+- [V7.1 WedgeLock supplement](V7.1/STANDARD.md): current for new sets. The V7 handle in a recess 0.10 mm tighter, glued in, one handle for each stamp. New sets come without a handle: handles are printed many to a plate. A stamp with no recess takes the flat handle V7.1F, glued on.
+- [V7 WedgeLock handle and seat supplement](V7/STANDARD.md): the base that V7.1 changes; saved V7 projects keep and rebuild their V7 parts. A Ø15 × 2.5 recess with a quarter-turn wedge lock that tightens toward its 45° stop, a flush tapered base and no springs or boss. The [handle placement rules](V6.1/STANDARD.md#handle-placement--14-december-2026) carry over and take precedence over other layout choices: the handle sits on the stamp's pressing balance point so force is spread evenly, its standard lock is horizontal, and the vertical lock remains an option.
 - [V6.1 handle and seat supplement](V6.1/STANDARD.md): superseded for new sets. Saved V6.1 projects keep and rebuild their V6.1 parts.
-- [V6.0 handle and seat supplement](V6.0/STANDARD.md): superseded for new sets. Saved V6.0 projects keep and rebuild their V6.0 parts. V6.0, V6.1 and V7 parts do not interchange.
+- [V6.0 handle and seat supplement](V6.0/STANDARD.md): superseded for new sets. Saved V6.0 projects keep and rebuild their V6.0 parts. V6.0, V6.1 and V7 parts do not interchange; V7 and V7.1 use the same handle.
 
 - [R23.5 manufacturing instructions](R23.5/STANDARD.md)
 - [P1 printer-profile and 3MF release gates](R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md)

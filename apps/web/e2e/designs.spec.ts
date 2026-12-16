@@ -31,11 +31,14 @@ async function heart(page: Page) {
   await page.getByTestId('welcome-shape').click();
   await page.getByTestId('studio-shape-heart').click();
   await page.getByTestId('studio-create').click({ timeout: 30_000 });
-  await expect.poll(() => count(page)).toBe(3);
+  await expect.poll(() => count(page)).toBe(2);
 }
 async function menu(page: Page, item: 'new-project' | 'open') {
-  if (await page.getByTestId('project-menu').isVisible()) await page.getByTestId('project-menu').click();
-  await page.getByTestId(item).click();
+  // A part that was just added may still be moved to a free place, and any change to the design closes the menu.
+  await expect(async () => {
+    if (!(await page.getByTestId(item).isVisible()) && await page.getByTestId('project-menu').isVisible()) await page.getByTestId('project-menu').click();
+    await page.getByTestId(item).click({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
 }
 const cards = (page: Page) => page.getByTestId('design-card');
 async function fits(page: Page) {
@@ -58,7 +61,7 @@ for (const theme of ['light', 'dark'] as const) {
     await shot(page, `designs-welcome-${theme}`);
 
     await page.getByTestId('welcome-design').click();
-    await expect.poll(() => count(page)).toBe(3);
+    await expect.poll(() => count(page)).toBe(2);
     await box(page);
     await rename(page, 'Wedding hearts');
     await menu(page, 'new-project');
@@ -66,13 +69,13 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByTestId('welcome-name').click();
     await page.getByTestId('text-content').fill('Emma');
     await page.getByTestId('text-apply').click({ timeout: 60_000 });
-    await expect.poll(() => count(page)).toBe(3);
+    await expect.poll(() => count(page)).toBe(2);
 
     await menu(page, 'open');
     await expect(cards(page)).toHaveCount(2);
     await expect(cards(page).first()).toContainText('Open now');
     await expect(cards(page).nth(1)).toContainText('Wedding hearts');
-    await expect(cards(page).nth(1)).toContainText('1 stamp, 1 cutter, 1 handle and 1 more');
+    await expect(cards(page).nth(1)).toContainText('1 stamp, 1 cutter and 1 more');
     await fits(page);
     await shot(page, `designs-page-${theme}`);
 
@@ -83,7 +86,7 @@ for (const theme of ['light', 'dark'] as const) {
     expect(asked).toBe(1); // only the delete
     await page.getByRole('button', { name: 'Open Wedding hearts copy' }).click();
     await expect(page.getByTestId('designs-page')).toHaveCount(0);
-    await expect.poll(() => count(page)).toBe(4);
+    await expect.poll(() => count(page)).toBe(3);
   });
 }
 
@@ -93,7 +96,7 @@ test('a reload goes on with the same design; two windows never overwrite each ot
   await menu(page, 'open');
   await expect(cards(page)).toHaveCount(1);
   await page.reload();
-  await expect.poll(() => count(page)).toBe(3);
+  await expect.poll(() => count(page)).toBe(2);
   await box(page);
   await menu(page, 'open');
   await expect(cards(page)).toHaveCount(1);
@@ -104,7 +107,7 @@ test('a reload goes on with the same design; two windows never overwrite each ot
   const other = await context.newPage();
   await start(other);
   await other.getByTestId('welcome-design').click();
-  await expect.poll(() => count(other)).toBe(4);
+  await expect.poll(() => count(other)).toBe(3);
   await box(other);
   await menu(other, 'open');
   await expect(cards(other)).toContainText('2 more');
@@ -151,7 +154,7 @@ test('when the browser cannot keep designs, it says so and asks before anything 
   await menu(page, 'new-project');
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]).toContain('will be lost');
-  expect(await count(page)).toBe(3);
+  expect(await count(page)).toBe(2);
   await expect(page.locator('body')).toContainText('could not be kept in My designs');
   await menu(page, 'open');
   await expect(page.getByTestId('designs-none')).toBeVisible();

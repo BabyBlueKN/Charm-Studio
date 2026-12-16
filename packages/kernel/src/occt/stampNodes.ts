@@ -3,7 +3,7 @@
  * the UI shows. Geometry comes from @charm-studio/contours (2D/3D face construction) and is turned into
  * OCCT solids here.
  */
-import { seatDisplay, seatRemoved, withSeat } from './seat';
+import { isSeatRevision, seatDisplay, seatRemoved, withSeat } from './seat';
 import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
@@ -137,21 +137,22 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
           ? `The ${t.revision} handle must sit on the stamp's pressing balance point${center ? ` (${center[0].toFixed(1)}, ${center[1].toFixed(1)} mm)` : ''}, and a clear Ø${clear} mm area does not fit there. Enlarge the backing or let it fit the design; the handle is never moved off the balance point.`
           : `V6 needs a clear Ø${clear} mm area on the backing for the handle in both orientations. Move or disable the recess, or enlarge the backing.` }], info);
     }
-    if (remaining < n.settings.minRemainingMm) {
+    if (remaining < n.settings.minRemainingMm - 1e-6) {
       const what = p.mode === 'emboss' ? 'under the engravings above the handle recess' : 'under the handle recess';
       throw new BuildIssuesError([{ severity: 'error', code: 'v6-remaining',
         message: `Only ${Math.max(0, remaining).toFixed(2)} mm would remain ${what}; at least ${n.settings.minRemainingMm} mm must remain. Increase the backing${p.mode === 'emboss' ? ' or reduce the engraving depth' : ''}.` }], info);
     }
     const [x,y] = pose.center;
     Object.assign(info, { recessX: x, recessY: y, recessAngleDeg: pose.angleDeg, recessWidthMm: t.opening, minRemainingMm: remaining });
-    if (t.revision === 'V7' && r.solids.length === 1 && remaining > 0) {
+    const seatRev = t.revision;
+    if (isSeatRevision(seatRev) && r.solids.length === 1 && remaining > 0) {
       const faces = r.solids[0]!.faces;
-      const makeShape = () => withSeat(x, y, t.diameter, seat => buildPolySolid(faces, seat));
+      const makeShape = () => withSeat(seatRev, x, y, seat => buildPolySolid(faces, seat));
       if (!lazy) return { shape: makeShape(), issues: r.issues, info };
       return {
         makeShape, faces, issues: r.issues, info,
-        removedVolume: seatRemoved(t.diameter),
-        display: (tessellate, key) => seatDisplay(faces, x, y, t.diameter, tessellate, key),
+        removedVolume: seatRemoved(seatRev),
+        display: (tessellate, key) => seatDisplay(seatRev, faces, x, y, tessellate, key),
       };
     }
     const tool = (deserializeShape(twistLockParts(t.revision).tool) as Shape3D).rotate(pose.angleDeg).translate([x,y,0]);

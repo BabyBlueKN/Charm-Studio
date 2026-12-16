@@ -197,9 +197,10 @@ await fixture(
     cases.push({ name: `${file} (STL)`, file: `${file}.stl`, kind: 'stl', expect: { watertight: true, bodies: 1, ...stl } });
     cases.push({ name: `${file} (STEP)`, file: `${file}.step`, kind: 'step', expect: { bodies: 1, ...step } });
   }
-  // Handle mounts: V7 WedgeLock for new sets; V6.1 and V6.0 as saved projects still rebuild theirs.
+  // Handle mounts: V7.1 WedgeLock for new sets; V7, V6.1 and V6.0 as saved projects still rebuild theirs.
   for (const [file, standard, size] of [
-    ['v7', undefined, [15, 15, 17.22]],
+    ['v71', undefined, [15, 15, 17.22]],
+    ['v7', 'V7', [15, 15, 17.22]],
     ['v61', 'V6.1', [30, 30, 20.66]],
     ['v6', 'V6.0', [29.92, 29.92, 20.98]],
   ] as const) {
@@ -209,6 +210,15 @@ await fixture(
     await exportPart(`${file}_handle`, s, ids.handleId!, { size: [...size] }, { size: [...size], sizeTol: 0.02 });
     const side = 40 + 2 * (2 + 3 * Math.tan(5 * PI / 180));
     await exportPart(`${file}_stamp`, s, ids.stampId, { size: [side,side,7] }, { size: [side,side,7] });
+  }
+  // The flat handle V7.1F, glued onto a thin stamp with no recess.
+  {
+    const s = new DocumentStore(createProject('FlatHandle'));
+    const ids = commands.addCookieSet(s, { name: 'v71f', cutter: false, hole: false, handle: true, stampSettings: { filletMm: 0, backingMm: 2 },
+      artwork: { detail: [rect(-6,-6,6,6)], silhouette: [rect(-20,-20,20,20)], source: null } });
+    await exportPart('v71f_handle', s, ids.handleId!, { size: [15, 15, 15.1] }, { size: [15, 15, 15.1], sizeTol: 0.02 });
+    const side = 40 + 2 * (2 + 3 * Math.tan(5 * PI / 180));
+    await exportPart('v71f_stamp', s, ids.stampId, { size: [side, side, 5] }, { size: [side, side, 5] });
   }
   function cookieSet(mode: StampMode, detail: Region[], silhouette: Region[]) {
     const s = new DocumentStore(createProject(mode));

@@ -68,7 +68,7 @@ test('shape set: the start page needs no menu step, and the flow bar follows the
   await page.getByTestId('studio-create').click();
   await expect(studio).toHaveCount(0);
   await idle(page);
-  expect((await kinds(page)).sort()).toEqual(['cutter', 'handle', 'stamp']);
+  expect((await kinds(page)).sort()).toEqual(['cutter', 'stamp']);
   await expect.poll(() => states(page), { timeout: 60_000 }).toEqual(['done', 'done', 'done', 'done', 'todo']);
   await expect(page.getByTestId('flow-export')).toContainText('Ready');
 
@@ -78,7 +78,7 @@ test('shape set: the start page needs no menu step, and the flow bar follows the
   expect(await selectedKinds(page)).toEqual(['stamp']);
   await expect(page.getByTestId('flow-artwork')).toHaveAttribute('aria-current', 'step');
 
-  // Cutter and handle: the cutter selected, 3D still on screen.
+  // Cutter: the cutter selected, 3D still on screen.
   await page.getByTestId('flow-cutter').click();
   expect(await selectedKinds(page)).toEqual(['cutter']);
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', 'split');
@@ -112,7 +112,7 @@ test('picture and text sets are made on pages, switching between starting points
   await page.getByTestId('import-add').click();
   await expect(importer).toHaveCount(0);
   await idle(page);
-  expect((await kinds(page)).sort()).toEqual(['cutter', 'handle', 'stamp']);
+  expect((await kinds(page)).sort()).toEqual(['cutter', 'stamp']);
   await expect.poll(async () => (await states(page)).slice(0, 3), { timeout: 90_000 }).toEqual(['done', 'done', 'done']);
 
   // Text, from the start page again: a second set.
@@ -234,7 +234,7 @@ test('the Artwork step keeps the pieces being edited; Escape on the check list k
   await expect.poll(async () => (await stampNow()).artwork !== was.artwork).toBe(true);
   expect((await stampNow()).transform).toBe(was.transform);
   await page.keyboard.press('Delete');
-  expect((await kinds(page)).sort()).toEqual(['cutter', 'handle', 'stamp']);
+  expect((await kinds(page)).sort()).toEqual(['cutter', 'stamp']);
 
   // The Cutter step chooses an object, so the cutter is selected and 3D stays on screen.
   await page.getByTestId('flow-cutter').click();

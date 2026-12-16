@@ -174,6 +174,7 @@ test('a name cookie without the twist lock gets the plain handle', async ({ page
   await page.getByTestId('text-content').fill('Emma');
   await settled(page);
   await page.getByTestId('text-with-lock').uncheck();
+  await page.getByTestId('text-with-handle').check();
   await settled(page);
   await mark(page);
   await page.getByTestId('text-apply').click();
@@ -182,8 +183,7 @@ test('a name cookie without the twist lock gets the plain handle', async ({ page
     const w = window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; settings?: { standard?: string } }> } } } };
     return Object.values(w.__charmStudio.docStore.project.nodes).find((n) => n.kind === 'handle')?.settings?.standard;
   });
-  expect(standard).toBeDefined();
-  expect(standard).not.toBe('V7');
+  expect(standard).toBe('R23.3-P1');
 });
 
 test('a font is picked with the keyboard, drawn in its bold weight, and built on a heart', async ({ page }) => {

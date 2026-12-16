@@ -5,13 +5,15 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Cookie, X } from 'lucide-react';
-import { commands, defaultCutterSettings, stampSettingsForMount, type BackingSettings, type StampMode, type StampNode, type TextSpec } from '@charm-studio/document';
+import { isGluedMount } from '@charm-studio/defaults';
+import { commands, defaultCutterSettings, handleRevision, mountRevision, stampSettingsForMount, type BackingSettings, type StampMode, type StampNode, type TextSpec } from '@charm-studio/document';
 import type { Region } from '@charm-studio/contours';
 import type { TextArtwork } from '@charm-studio/typography';
 import { docStore, kernel, toast } from '../state/app';
 import * as A from '../state/actions';
 import { useLengths } from '../state/units';
 import { fonts, type FontEntry } from '../text/fonts';
+import { handleLine } from './handleWords';
 import { dialogFocus } from './dialogFocus';
 import { MainButton } from './MainButton';
 import { mountOf } from './artworkImport';
@@ -24,7 +26,7 @@ import { FontImport, FontPicker } from './TextEditor';
 import { HowMany, ShapePicker } from './TextParts';
 import { MAX_NAMES, MAX_NAME_LETTERS, readNames } from './nameList';
 
-export interface NamesStart { text: TextSpec; mode: StampMode; shape: BackingSettings['shape']; cutter: boolean; handle: boolean; lock: boolean }
+export interface NamesStart { text: TextSpec; mode: StampMode; shape: BackingSettings['shape']; cutter: boolean; hole: boolean; handle: boolean; lock: boolean }
 
 interface Ready { of: object; size: { widthMm: number; heightMm: number } | null; outlines: Region[][] }
 
@@ -86,9 +88,9 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
   const sharedCutter = spec.cutter && spec.shape !== 'auto';
 
   const settings = useMemo(() => {
-    const d = stampSettingsForMount(spec.mode, mountOf(spec.handle, spec.lock));
+    const d = stampSettingsForMount(spec.mode, mountOf(spec.hole, spec.lock));
     return { ...d, backing: { ...d.backing, shape: spec.shape } };
-  }, [spec.mode, spec.handle, spec.lock, spec.shape]);
+  }, [spec.mode, spec.hole, spec.lock, spec.shape]);
   // One object per complete set of inputs: results are only used for the inputs they were made from.
   const round = useMemo(() => ({ wanted, settings }), [wanted, settings]);
   const canSize = allDrawn && !blank.length;
@@ -118,14 +120,16 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
   const waiting = wanted.length > 0 && !made && !problem && !blocking;
 
   const n = names.length;
+  // A glued handle stays in its stamp, so each stamp gets one; the push-on handle serves them all.
+  const sharedHandle = !isGluedMount(handleRevision(spec.hole, mountRevision(mountOf(spec.hole, spec.lock))));
   const apply = () => {
     if (!made) return;
     try {
       const backing: Partial<BackingSettings> = { shape: spec.shape, ...(made.size ? { sizing: 'manual' as const, ...made.size } : {}) };
       const ids = commands.addCookieSets(docStore, wanted.map((w) => {
         const { regions } = drawn.current.get(w.key)!;
-        return { name: w.name, mode: spec.mode, artwork: { detail: regions, silhouette: regions, source: null, text: w.text }, cutter: spec.cutter, handle: spec.handle, lock: spec.lock, backing, partNames: n > 1 ? { ...(sharedCutter ? { cutter: 'Cutter for all names' } : {}), handle: 'Handle for all names' } : {} };
-      }), { cutter: sharedCutter, handle: true });
+        return { name: w.name, mode: spec.mode, artwork: { detail: regions, silhouette: regions, source: null, text: w.text }, cutter: spec.cutter, hole: spec.hole, handle: spec.handle, lock: spec.lock, backing, partNames: n > 1 ? { ...(sharedCutter ? { cutter: 'Cutter for all names' } : {}), ...(sharedHandle ? { handle: 'Handle for all names' } : {}) } : {} };
+      }), { cutter: sharedCutter, handle: sharedHandle });
       A.setSelection([ids[0]!.stampId]);
       onClose();
     } catch (e) {
@@ -134,7 +138,7 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
   };
 
   const stamps = `${n} stamp${n === 1 ? '' : 's'}`;
-  const parts = [stamps, spec.cutter && (sharedCutter || n === 1 ? 'one cutter' : `${n} cutters`), spec.handle && 'one handle'].filter(Boolean) as string[];
+  const parts = [stamps, spec.cutter && (sharedCutter || n === 1 ? 'one cutter' : `${n} cutters`), spec.handle && (sharedHandle || n === 1 ? 'one handle' : `${n} handles`)].filter(Boolean) as string[];
   const youGet = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
 
   return (
@@ -201,8 +205,8 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
         </div>
         <div className="modal-actions">
           <p className="you-get" data-testid="you-get">
-            {n > 0 && <span>You get {youGet}{spec.handle && n > 1 ? ' that fits every stamp' : ''}. You can change everything later.</span>}
-            {spec.handle && spec.lock && <small>The twist-lock handle is not yet tested in print.</small>}
+            {n > 0 && <span>You get {youGet}{spec.handle && n > 1 && sharedHandle ? ' that fits every stamp' : ''}. You can change everything later.</span>}
+            {n > 0 && handleLine(spec) && <small>{handleLine(spec)}</small>}
           </p>
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <MainButton ready={!!made && !blocking} waiting={waiting} onPress={apply} testId="names-apply">{n > 1 ? `Make ${n} cookies` : 'Make my cookie'}</MainButton>

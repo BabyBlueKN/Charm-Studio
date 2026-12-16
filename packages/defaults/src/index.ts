@@ -283,6 +283,7 @@ import click from '../research/v6-click.json';
 import click61 from '../research/v6.1-click.json';
 import grip from '../research/v6.json';
 import wedge from '../research/v7-wedge.json';
+import wedge71 from '../research/v7.1-wedge.json';
 const twistLockOf = <R extends string>(revision: R, c: { land: number; endGap: number }) => ({
   revision, name: 'TwistLock', diameter: click.opening + 2 * c.land, opening: click.opening,
   depth: cone.depth, base: click.plate + cone.depth - c.endGap,
@@ -292,26 +293,55 @@ const twistLockOf = <R extends string>(revision: R, c: { land: number; endGap: n
 export const twistLock60 = twistLockOf('V6.0', click);
 /** V6.1 TwistLock: kept unchanged so saved V6.1 projects rebuild the same parts. */
 export const twistLock61 = twistLockOf('V6.1', click61);
+const wedgeLockOf = <R extends string>(revision: R, w: typeof wedge | typeof wedge71) => ({
+  revision, name: 'WedgeLock', diameter: 2 * w.radius, opening: 2 * w.radius, depth: w.depth,
+  base: w.edge - w.lugBottom, height: w.grip.height, hole: w.grip.hole, boss: 0,
+} as const);
+/** V7 WedgeLock: kept unchanged so saved V7 projects rebuild the same parts. */
+export const twistLock70 = wedgeLockOf('V7', wedge);
 /**
- * Current detachable handle mount for new matched sets: V7 WedgeLock. A Ø15 × 2.5 recess with two
- * ramped tabs and a solid handle with two ribbed lugs; it tightens all the way to a 45° stop. (The
- * `twistLock` names cover every detachable handle revision: all of them are pushed in and turned.)
+ * Current handle mount for new matched sets: V7.1 WedgeLock, glued in (owner, 2026-12-16). A Ø15 × 2.5
+ * recess with two ramped tabs and a solid handle with two ribbed lugs; it tightens all the way to a 45°
+ * stop. The tabs reach 0.10 mm deeper than in V7, the fit the owner's print test chose; the handle is
+ * the same. (The `twistLock` names cover every revision that is pushed in and turned.)
  */
-export const twistLock = {
-  revision: 'V7', name: 'WedgeLock', diameter: 2 * wedge.radius, opening: 2 * wedge.radius, depth: wedge.depth,
-  base: wedge.edge - wedge.lugBottom, height: wedge.grip.height, hole: wedge.grip.hole, boss: 0,
-} as const;
-export const twistLockRevisions = [twistLock60, twistLock61, twistLock] as const;
+export const twistLock = wedgeLockOf('V7.1', wedge71);
+export const twistLockRevisions = [twistLock60, twistLock61, twistLock70, twistLock] as const;
 export type TwistLockRevision = (typeof twistLockRevisions)[number]['revision'];
 export type TwistLockSpec = (typeof twistLockRevisions)[number];
 export const isTwistLock = (standard: unknown): standard is TwistLockRevision =>
   twistLockRevisions.some((t) => t.revision === standard);
 export const twistLockSpec = (standard: TwistLockRevision): TwistLockSpec =>
   twistLockRevisions.find((t) => t.revision === standard)!;
-/** Revisions whose mount sits on the pressing balance point at 0° (V6.1 handle placement rules, kept by V7). */
-export const isBalancedMount = (standard: unknown): boolean => standard === twistLock61.revision || standard === twistLock.revision;
-export type ManufacturingStandard = typeof charm.revision | 'legacy' | TwistLockRevision;
-export type CutterStandard = Exclude<ManufacturingStandard, TwistLockRevision> | typeof cutterRevision;
+/** Revisions whose mount sits on the pressing balance point at 0° (V6.1 handle placement rules, kept by V7 and V7.1). */
+export const isBalancedMount = (standard: unknown): boolean => isTwistLock(standard) && standard !== twistLock60.revision;
+/**
+ * The flat handle (owner, 2026-12-16): the V7.1 handle without the part that goes into the stamp, for
+ * gluing onto a stamp with no recess, whose backing can then be thinner. Its grip stands as high above
+ * the stamp as the recessed one.
+ */
+export const flatHandle = {
+  revision: 'V7.1F', name: 'Flat base', diameter: 2 * wedge71.radius, base: wedge71.edge,
+  height: wedge71.grip.height, hole: wedge71.grip.hole,
+} as const;
+/** Handles with fixed dimensions, built from compiled solids: every twist lock and the flat one. */
+export type FixedHandleRevision = TwistLockRevision | typeof flatHandle.revision;
+export const isFixedHandle = (standard: unknown): standard is FixedHandleRevision => isTwistLock(standard) || standard === flatHandle.revision;
+export const fixedHandleSpec = (standard: FixedHandleRevision): { revision: string; name: string; diameter: number; base: number; height: number; hole: number } =>
+  standard === flatHandle.revision ? flatHandle : twistLockSpec(standard);
+/** Handles that are glued to their stamp: each stamp has its own, so none is shared between stamps. */
+export const isGluedMount = (standard: unknown): boolean => standard === twistLock.revision || standard === flatHandle.revision;
+/** Holes that take a handle from the page that makes a plate of them: V7.1, and V7, which has the same handle. */
+export const takesPlateHandle = (standard: unknown): boolean => standard === twistLock.revision || standard === twistLock70.revision;
+/**
+ * What a new set gets (owner, 2026-12-16): a cutter, and a stamp with the hole for a twist-lock handle.
+ * No handle: printing a plate of handles at once is quicker.
+ */
+export const setPartDefaults = { cutter: true, hole: true, handle: false, lock: true } as const;
+/** The page that makes a plate of handles: how many to start with, the most, and the distance between two. */
+export const handlePlateDefaults = { count: 12, maxCount: 60, choices: [6, 12, 24], pitchMm: 20 } as const;
+export type ManufacturingStandard = typeof charm.revision | 'legacy' | FixedHandleRevision;
+export type CutterStandard = Exclude<ManufacturingStandard, FixedHandleRevision> | typeof cutterRevision;
 
 export const textDefaults = {
   fontFamily: 'Bút Lụa',

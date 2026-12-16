@@ -46,7 +46,7 @@ test('first visit: welcome screen, one click on a ready-made shape, a set, the 3
   await expect(page.getByTestId('flow-check')).toContainText('No problems found', { timeout: 60_000 });
   await ready(page);
   await expect(page.getByTestId('welcome')).toHaveCount(0);
-  expect(await page.evaluate(() => Object.values(window.__charmStudio!.docStore!.project.nodes).map((n) => n.kind).sort())).toEqual(['cutter', 'handle', 'stamp']);
+  expect(await page.evaluate(() => Object.values(window.__charmStudio!.docStore!.project.nodes).map((n) => n.kind).sort())).toEqual(['cutter', 'stamp']);
   await expect(page.getByTestId('selection-size')).toContainText('Selected:');
   await expect(page.getByTestId('save-status')).toContainText('Saved on this computer');
   await expectBarsFit(page);

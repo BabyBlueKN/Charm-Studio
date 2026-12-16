@@ -164,7 +164,7 @@ test('3D view: right click acts on the object under the pointer; a right drag an
   await expect(page.getByTestId('menu-duplicate')).toBeFocused();
   await expect(page.getByTestId('menu-edit-artwork')).toHaveCount(0);
   await page.getByTestId('menu-delete').click();
-  await expect.poll(async () => (await nodes(page)).map((n) => n.kind).sort()).toEqual(['cutter', 'handle', 'stamp']);
+  await expect.poll(async () => (await nodes(page)).map((n) => n.kind).sort()).toEqual(['cutter', 'stamp']);
 
   // The keyboard goes back to where it was when the menu is dismissed with Escape.
   await page.getByTestId('toggle-right').focus();
@@ -239,7 +239,7 @@ test('2D view: right click on a piece duplicates, leaves out and deletes it', as
   await page.mouse.click(x, y, { button: 'right' });
   await page.getByTestId('menu-delete').click();
   await expect.poll(count).toBe(n0);
-  expect((await nodes(page)).map((n) => n.kind).sort()).toEqual(['cutter', 'handle', 'stamp']);
+  expect((await nodes(page)).map((n) => n.kind).sort()).toEqual(['cutter', 'stamp']);
 
   // Empty space of the view.
   const box = (await page.getByTestId('artwork-canvas').boundingBox())!;
@@ -271,7 +271,7 @@ test('an empty project: the menu offers what still works, takes Escape, and lets
 
 test('object list: right click opens the same menu, F2 renames, arrows move the selection without moving objects', async ({ page }) => {
   const rows = page.locator('[data-testid="scene-tree"] [role="treeitem"], .tree-body [role="treeitem"]');
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(2);
   const names = await rows.locator('.tree-label').allTextContents();
 
   // Right click on the second row: it becomes the selection and the object menu opens with Rename.
@@ -301,15 +301,16 @@ test('object list: right click opens the same menu, F2 renames, arrows move the 
   // Keys: Up and Down move the selection between rows; F2 renames; Escape cancels the rename.
   await rows.nth(1).click();
   await rows.nth(1).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.nth(0)).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(rows.nth(2)).toBeFocused();
-  await expect(rows.nth(2)).toHaveAttribute('aria-selected', 'true');
+  await expect(rows.nth(1)).toBeFocused();
+  await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Home');
   await expect(rows.nth(0)).toBeFocused();
   await expect(rows.nth(0)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('End');
-  await expect(rows.nth(2)).toBeFocused();
-  await page.keyboard.press('ArrowUp');
+  await expect(rows.nth(1)).toBeFocused();
   await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
   const before = await nodes(page);
   await page.keyboard.press('F2');

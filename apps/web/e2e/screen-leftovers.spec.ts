@@ -193,7 +193,14 @@ for (const theme of ['light', 'dark'] as const) {
     expect((await view()).mm).toBeCloseTo(start.mm, 1);
     await shot(page, `home-${theme}`);
     await page.evaluate(() => (window as unknown as W).__charmStudio.actions.setSelection([]));
-    await page.mouse.click(...mid);
+    // The middle of the view is the gap between the stamp and the cutter: the nearest part to its left.
+    const on = await page.evaluate(([x, y]) => {
+      const vp = (window as unknown as { __charmStudio: { viewport: { pick(at: { clientX: number; clientY: number }, exact: boolean): unknown } } }).__charmStudio.viewport;
+      for (let dx = 0; dx < 300; dx += 5) if (vp.pick({ clientX: x! - dx, clientY: y! }, true) && vp.pick({ clientX: x! - dx - 5, clientY: y! }, true)) return x! - dx - 3;
+      return null;
+    }, [...mid]);
+    expect(on).not.toBeNull();
+    await page.mouse.click(on!, mid[1]);
     await expect.poll(() => page.evaluate(() => (window as unknown as W).__charmStudio.useApp.getState().selection.length)).toBe(1);
 
     // Every corner keeps the cube inside the view and clear of the other things in it.

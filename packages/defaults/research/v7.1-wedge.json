@@ -1,0 +1,13 @@
+{
+  "revision": "V7.1",
+  "name": "WedgeLock",
+  "radius": 7.5, "depth": 2.5, "back": 4.0, "coupon": 32,
+  "coneIn": 6.7, "tabUnder": -1.12, "stub": 6.5, "lugOut": 7.3,
+  "lugTop": -1.44, "lugBottom": -2.12, "lugHalfDeg": 20,
+  "rib": 0.32, "ribOffsetDeg": 13, "ribBase": 0.8,
+  "ramp": 0.36, "windowHalfDeg": 23, "stopDeg": [20, 70],
+  "edge": 0.1, "topSlope": 0.45, "topCentre": 3.0,
+  "grip": {"height": 15, "neck": 1.8, "shoulder": 3.5, "crown": 2.25, "hub": 7.35,
+           "controls": [[5.4, 1.3], [1.8, 2.4]], "upperStation": [1.88, 7.5], "hole": 4},
+  "clampModel": {"ribCrushNPerMm": 77, "friction": 0.25}
+}
