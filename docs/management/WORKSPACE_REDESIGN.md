@@ -151,7 +151,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-30 | P0 | **A copied set is a set**: a duplicated cutter and handle follow the duplicated stamp, with a test | **Built** (2026-12-15, `duplicateSet.test.ts`, `copy-set.spec.ts`) |
 | W-31 | P1 | **Test piece and fit choice**: print the receivers, pick the one that fits, stored per printer and filament | Planned, after C3. Needs a standard revision |
 | W-32 | P1 | **Names**: six to ten friendly open fonts; a list of names to stamps that share one handle, spread over plates, one undo step | **Built** (2026-12-15, `ui/SeveralNames.tsx`, `names.spec.ts`): one cutter for a fixed cookie shape, one handle for all. Eight open fonts added the same day (`docs/FONT_LICENSES.md`) |
-| W-33 | P1 | **Sizes**: one design as small, medium and large, each built new and checked | Planned, after W-30 and W-32 |
+| W-33 | P1 | **Sizes**: one design as small, medium and large, each built new and checked | **Built** (2026-12-15, `ui/MoreSizes.tsx`, `sizes.spec.ts`): "Make more sizes" on a finished set; small, medium, large or a typed size, up to six at once; own stamp and cutter each, one handle for all |
 | W-34 | P1 | **Dough helper**: thickness with pictures; "size after baking" from one measured test cookie, per recipe; off by default | Planned, after C4. Cutter height stays at the standard |
 | W-35 | P1 | **Save page extras**: weight and cost, care card, true-size paper print, cookie picture. Never says "food safe" | Planned, after C4. No geometry change |
 | W-36 | P2 | **Cut-out windows**: "press in" or "cut out" for inner shapes, with bridges | Planned, after W-34. Needs a standard revision and print tests |

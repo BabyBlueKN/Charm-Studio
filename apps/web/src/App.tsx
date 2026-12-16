@@ -23,6 +23,7 @@ import { SettingsDialog } from './ui/SettingsDialog';
 import { ShortcutsPanel } from './ui/ShortcutsPanel';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
+import { MoreSizesPage } from './ui/MoreSizes';
 import { PrintingDialog } from './ui/PrintingDialog';
 import { ExportDialog } from './ui/ExportDialog';
 import { SketchDialog } from './sketch/SketchDialog';
@@ -140,6 +141,7 @@ export function App() {
       <CookieStudio />
       <ImportArtworkDialog />
       <TextEditorDialog />
+      <MoreSizesPage />
       <PrintingDialog />
       <ExportDialog />
       <SketchDialog />

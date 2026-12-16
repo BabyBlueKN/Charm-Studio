@@ -31,7 +31,7 @@ import {
   type StampSettings,
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
-import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, setPartsOf, sharedHandleOf, subtreeIds, uniqueName } from './project';
+import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, setPartsOf, sharedCutterOf, sharedHandleOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { alignOffsets, distributeOffsets, type AlignMode } from './arrange';
@@ -436,6 +436,65 @@ export const commands = {
       throw new Error('One cutter fits several stamps only when they all have the same shape and size');
     const made = sets.map((s, i) => (i === 0 ? s : { ...s, ...(share.cutter ? { cutter: false } : {}), ...(share.handle && s.handle !== false ? { handle: 'shared' as const } : {}) }));
     return addSets(store, made, `Add ${sets.length} cookie${sets.length === 1 ? '' : 's'}`);
+  },
+
+  /**
+   * Add the same cookie in other sizes, in one undo step: for each size a stamp with the artwork
+   * made for it and the first stamp's settings, and a cutter with the first cutter's settings. The
+   * cutter follows its own stamp, so walls, edge and clearances stay as they are. A handle does not
+   * depend on the cookie's size: the new stamps use the one the first stamp has. Returns the new stamps.
+   */
+  addSetSizes(store: DocumentStore, stampId: NodeId, sizes: readonly { name: string; artwork: StampArtwork; settings?: Partial<StampSettings> }[]): NodeId[] {
+    const p = store.project;
+    const from = p.nodes[stampId];
+    if (from?.kind !== 'stamp') throw new Error('Not a stamp');
+    if (!sizes.length) throw new Error('Choose at least one size');
+    if (from.parentId) assertEditable(p, [from.parentId]);
+    const { cutterIds, handleIds } = setPartsOf(p, stampId);
+    const cutter = p.nodes[cutterIds[0] ?? sharedCutterOf(p, stampId) ?? ''];
+    const used = new Set(Object.values(p.nodes).map((n) => n.name));
+    const named = (want: string) => {
+      let name = want;
+      for (let k = 2; used.has(name); k++) name = `${want} ${k}`;
+      used.add(name);
+      return name;
+    };
+    const b0 = profileBounds(from.artwork.silhouette, 1);
+    let y = from.transform.position[1], below = (b0.max[1] - b0.min[1]) / 2;
+    const added: SceneNode[] = [], stamps: NodeId[] = [];
+    for (const s of sizes) {
+      const artwork = structuredClone(s.artwork), settings = { ...structuredClone(from.settings), ...structuredClone(s.settings ?? {}) };
+      const err = validateStampArtwork(artwork) ?? validateStampSettings(settings);
+      if (err) throw new Error(err);
+      const base = s.name.trim().slice(0, 100) || 'Cookie';
+      // Rows below each other; parts that still touch are moved to free places after they are built.
+      const b = profileBounds(artwork.silhouette, 1);
+      const half = Math.max(b.max[1] - b.min[1], settings.backing.sizing === 'manual' ? settings.backing.heightMm : 0) / 2;
+      const width = Math.max(b.max[0] - b.min[0], settings.backing.sizing === 'manual' ? settings.backing.widthMm : 0);
+      y -= below + half + 30;
+      below = half;
+      const at = (dx: number): Transform => ({ ...structuredClone(from.transform), position: [from.transform.position[0] + dx, y, from.transform.position[2]] });
+      const stamp: StampNode = { ...structuredClone(from), id: newId(), name: named(`${base} stamp`), locked: false, transform: at(0), artwork, settings };
+      added.push(stamp);
+      stamps.push(stamp.id);
+      if (cutter?.kind === 'cutter') {
+        added.push({ ...structuredClone(cutter), id: newId(), name: named(`${base} cutter`), parentId: from.parentId, locked: false, stampId: stamp.id, transform: at(width + 30) });
+      }
+    }
+    store.transact(`Add ${sizes.length} size${sizes.length === 1 ? '' : 's'} of ${from.name.replace(/\s*stamp$/i, '') || 'Cookie'}`, (d) => {
+      // An older handle is known only while its stamp is the only one: it gets its link now.
+      for (const id of handleIds) {
+        const h = d.nodes[id];
+        if (h?.kind === 'handle') h.stampId ??= stampId;
+      }
+      const parent = from.parentId ? d.nodes[from.parentId] : undefined;
+      for (const n of added) {
+        d.nodes[n.id] = n as Draft<SceneNode>;
+        if (parent?.kind === 'group') parent.childIds.push(n.id);
+        else d.rootIds.push(n.id);
+      }
+    });
+    return stamps;
   },
 
   /**

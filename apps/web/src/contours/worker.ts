@@ -8,6 +8,7 @@ import type { CookieDesign } from '@charm-studio/document';
 import { removeThinFromPieces, thickenThinPieces, thinPieceIds } from '../state/designOps';
 import {
   analyzeWidths,
+  crowdedGaps,
   importSvgArtwork,
   removeThinParts,
   thicken,
@@ -20,6 +21,7 @@ import {
   type Raster,
   type Region,
 } from '@charm-studio/contours';
+import { contourDefaults } from '@charm-studio/defaults';
 
 export interface LoadedFile {
   kind: 'png' | 'svg';
@@ -80,6 +82,11 @@ const api = {
     }
     const r = removeThinFromPieces(d, ids ?? undefined);
     return { design: d, changed: r.changed, stillThin: [], removedMm2: r.removedMm2 };
+  },
+
+  /** Lines closer together than the standard's minimum gap. */
+  hasNarrowGaps(regions: Region[]): boolean {
+    return crowdedGaps(regions, contourDefaults.minGapMm).length > 0;
   },
 
   /** Whether this worker can decode images itself (some browsers lack OffscreenCanvas in workers). */
