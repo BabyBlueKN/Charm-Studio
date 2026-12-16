@@ -35,6 +35,7 @@ export function ExportDialog() {
   const rep = useMemo(() => (open ? exportReport(project, results, current, cat) : null), [open, project, results, current, cat]);
   const check = useMemo(() => (open && cat ? checkProject(project, results, cat) : null), [open, project, results, cat]);
   if (!open || !rep) return null;
+  const apart = !!project.printing.apart;
   const close = () => usePrinting.setState({ exportOpen: false });
   if (simple) return <SimpleExport rep={rep} close={close} />;
   if (requiresGeometryOnly(project)) {
@@ -48,9 +49,9 @@ export function ExportDialog() {
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
         <div className="page-narrow">
-        <p>Download a ZIP with separate 3MF files for X2D stamps and A1 cutters and handles. Other solids are grouped separately.</p>
+        {apart ? <p>Download two 3MF files: one with the stamps, one with the cutters. Lock parts and other solids go with the stamps.</p> : <p>Download a ZIP with separate 3MF files for X2D stamps and A1 cutters and handles. Other solids are grouped separately.</p>}
         <p>V7 and V7.1 handles get a project file of their own with print settings: 0.4 mm nozzle, Bambu PLA Tough+, 0.08 mm layers up to the stamp’s back and 0.20 mm above. A design of handles only is saved as that one file.</p>
-        <p>For the other files, choose native presets and arrange parts in Bambu Studio. Targets.json describes process targets. Stamps are single solids without material assignments.</p>
+        <p>For the other files, choose native presets and arrange parts in Bambu Studio.{!apart && ' Targets.json describes process targets.'} Stamps are single solids without material assignments.</p>
         <table className="plan-table"><tbody>
           {GATES.map((gate, i) =>
             <tr key={gate.technical}><th title={gate.plain}>{gate.technical}</th><td>{i === 0 && current && failed ? 'FAIL' : 'NOT RUN'}</td></tr>)}
@@ -60,7 +61,7 @@ export function ExportDialog() {
         </div>
         <div className="modal-actions">
           <button className="btn" onClick={close}>Close</button>
-          <button className="btn btn-primary" data-testid="export-3mf" disabled={!ready || exporting} onClick={() => void exportBambu()}>{exporting ? 'Saving…' : 'Download geometry ZIP'}</button>
+          <button className="btn btn-primary" data-testid="export-3mf" disabled={!ready || exporting} onClick={() => void exportBambu()}>{exporting ? 'Saving…' : apart ? 'Download the 3MF files' : 'Download geometry ZIP'}</button>
         </div>
       </div>
     </div>;

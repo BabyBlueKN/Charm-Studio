@@ -4,7 +4,7 @@
  * actions on the document.
  */
 import { create } from 'zustand';
-import { newId } from '@charm-studio/core';
+import { aabb, newId, type Aabb } from '@charm-studio/core';
 import {
   arrange,
   catalogFor,
@@ -24,13 +24,13 @@ import {
   type PlateGeometry,
 } from '@charm-studio/catalog';
 import { handlePlateDefaults, handlePrintDefaults, modelingDefaults, printingDefaults } from '@charm-studio/defaults';
-import { commands, fileNameFor, type ChangeKind, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@charm-studio/document';
+import { commands, fileNameFor, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
 import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
-import { buildInWorker, geometryInWorker, handlesInWorker } from '../export/client';
+import { buildInWorker, geometryInWorker, handlesInWorker, sideInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
 import { handPlaced } from '../state/placement';
@@ -189,8 +189,18 @@ export interface PrintCheck {
   extruders: number[][];
 }
 
-/** Every printer, filament and placement check for the current project. */
+/** Every printer, filament and placement check for the current project; stamps and cutters that are apart are checked each on their own plates. */
 export function checkProject(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): PrintCheck {
+  const [first, ...more] = sidesOf(p).map((s) => checkPlates(onSide(p, s), results, cat)) as [PrintCheck, ...PrintCheck[]];
+  for (const c of more) {
+    first.placement.push(...c.placement);
+    for (const [id, k] of c.plateOf) first.plateOf.set(id, k);
+    c.extruders.forEach((ex, k) => { first.extruders[k] = [...new Set([...first.extruders[k]!, ...ex])].sort((a, b) => a - b); });
+  }
+  return first;
+}
+
+function checkPlates(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): PrintCheck {
   const geometry = geometryFor(p, cat);
   const printer = p.printing.printer;
   const sc = printer && cat ? checkSetup(cat, printer) : null;
@@ -270,6 +280,50 @@ const onlyLocks = (p: Project): boolean => p.rootIds.length > 0 && p.rootIds.eve
 /** Handles and locks alone stand closer together, as the Handles tab placed them; everything else keeps the normal space. */
 const gapFor = (p: Project): number => (savesHandles(p) || onlyLocks(p) ? handlePlateDefaults.gapMm : printingDefaults.arrangeSpacingMm);
 
+interface MadeFile { file: string; bytes: Uint8Array }
+
+/** Stamps and cutters apart: a file for each (and one for handles). Everything is made before anything is saved, so there is never half a set. */
+async function exportApart(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, only?: PrintSide): Promise<string[] | null> {
+  const shapesOnly = requiresGeometryOnly(p);
+  const made: MadeFile[] = [];
+  usePrinting.setState({ exporting: true, lastExport: null });
+  try {
+    for (const side of sidesOf(p)) {
+      if (only && only !== side) continue;
+      const v = onSide(p, side);
+      const parts = printedParts(v, results);
+      if (!parts.length) continue;
+      const name = `${fileNameFor(p)} - ${side === 'cutters' ? 'Cutters' : 'Stamps'}`;
+      const meshes = (await kernel.exportMeshes(p, parts.map((q) => q.id))).map((m) => [m.id, m] as [string, PartMesh]);
+      if (shapesOnly) {
+        const r = await sideInWorker(v, cat && catalogFor(cat, [handlePrintDefaults.filament.productId]), meshes);
+        if (r.shapes) made.push({ file: safeFileName(`${name}-GeometryOnly`, '.3mf'), bytes: r.shapes });
+        if (r.handles) made.push({ file: safeFileName(`${fileNameFor(p)} - Handles`, '.3mf'), bytes: r.handles });
+        continue;
+      }
+      const rep = exportReport(v, results, true, cat);
+      if (!cat || !rep.ready || !rep.plan?.ok) throw new Error(rep.issues.find((i) => i.severity === 'error')?.message ?? 'The parts are not ready.');
+      const check = checkProject(v, results, cat);
+      const r = await buildInWorker({ project: v, catalog: catalogFor(cat, v.printing.filaments.map((f) => f.productId)), plan: rep.plan.plan, geometry: check.geometry, plateOf: [...check.plateOf], meshes });
+      if (!r.ok) throw new Error(r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.');
+      made.push({ file: safeFileName(name, '.3mf'), bytes: r.bytes });
+    }
+    if (!made.length) throw new Error('There are no parts to save.');
+    for (const [i, m] of made.entries()) {
+      // Browsers can drop a download that starts in the same moment as another.
+      if (i) await new Promise((r) => setTimeout(r, 400));
+      downloadBytes(m.bytes, m.file, 'model/3mf');
+    }
+    toast(`Saved ${plural(made.length, 'file')}: ${made.map((m) => m.file).join(', ')}. Look ${made.length === 1 ? 'it' : 'them'} over in Bambu Studio before you print.`, 'success', 7000);
+    return made.map((m) => m.file);
+  } catch (e) {
+    toast(didNotWork('Saving for printing', e), 'error', 8000);
+    return null;
+  } finally {
+    usePrinting.setState({ exporting: false });
+  }
+}
+
 async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null): Promise<string | null> {
   usePrinting.setState({ exporting: true, lastExport: null });
   try {
@@ -301,13 +355,17 @@ async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>, cat:
   }
 }
 
-/** Build the Bambu Studio project from the exact geometry (in workers) and download it. Returns the name of the saved file, or null when nothing was saved. */
-export async function exportBambu(): Promise<string | null> {
+/**
+ * Build the Bambu Studio project from the exact geometry (in workers) and download it. Returns the names of the saved
+ * files, or null when nothing was saved. `only`: one side of a design whose stamps and cutters are apart.
+ */
+export async function exportBambu(only?: PrintSide): Promise<string[] | null> {
   const cat = usesVendors(docStore.project) ? (await loadVendorCatalog()) ?? (await loadCatalog()) : await loadCatalog();
   const snap = await currentSnapshot('Saving for printing');
   if (!snap) return null;
   const { project: p, results } = snap;
-  if (requiresGeometryOnly(p)) return exportGeometry(p, results, cat);
+  if (p.printing.apart) return exportApart(p, results, cat, only);
+  if (requiresGeometryOnly(p)) return exportGeometry(p, results, cat).then((f) => (f ? [f] : null));
   const rep = exportReport(p, results, true, cat);
   if (!cat || !rep.ready || !rep.plan?.ok) {
     toast(didNotWork('Saving for printing', rep.issues.find((i) => i.severity === 'error')?.message ?? 'The parts are not ready.'), 'error', 8000);
@@ -333,7 +391,7 @@ export async function exportBambu(): Promise<string | null> {
     downloadBytes(r.bytes, file, 'model/3mf');
     usePrinting.setState({ lastExport: { file, summary: r.summary, issues: r.issues } });
     toast(`Saved ${file} for Bambu Studio with ${plural(r.summary.objects, 'part')} on ${plural(r.summary.plates.length, 'plate')}. Look it over there before you print.`, 'success');
-    return file;
+    return [file];
   } catch (e) {
     toast(didNotWork('Saving for printing', e), 'error', 8000);
     return null;
@@ -439,39 +497,104 @@ export async function removePlate(index: number): Promise<void> {
   });
 }
 
-/** Arrange every unlocked printed part on the plates (adding plates as needed), in one undo step. */
-export async function arrangeAll(): Promise<void> {
-  const done = await withSnapshot('Arrange', ({ project: p, results }) => {
-    const g = geometryFor(p, usePrinting.getState().catalog);
-    const parts = printedParts(p, results);
+export interface Arrangement { plates: Plate[]; moves: { id: NodeId; transform: Transform }[]; /** Plates with a moved part on them, both sides counted. */ used: number; noRoom: NodeId[]; tooLarge: NodeId[] }
+
+/** Where every unlocked printed part goes, with plates added as needed; stamps and cutters that are apart each start on the first plate. Null when nothing can move. */
+export function planArrange(p: Project, results: Map<NodeId, NodeResult>): Arrangement | null {
+  const g = geometryFor(p, usePrinting.getState().catalog);
+  const out: Arrangement = { plates: [...p.printing.plates], moves: [], used: 0, noRoom: [], tooLarge: [] };
+  let any = false;
+  for (const side of sidesOf(p)) {
+    const v = onSide(p, side);
+    const parts = printedParts(v, results);
     // Every plate may receive any part, so pack inside the area of all extruders the parts use.
     const ex = extrudersFor(p, g, parts.map((q) => slotOf(p, q.id)));
     const fp = (q: (typeof parts)[number]): PartFootprint => ({ id: q.id, min: [...q.bounds.min] as [number, number, number], max: [...q.bounds.max] as [number, number, number], extruders: ex });
     const movable = parts.filter((q) => !p.nodes[q.id]!.locked);
-    if (movable.length === 0) {
-      toast('There is nothing to arrange: every part is hidden or locked.', 'info');
-      return false;
-    }
+    if (movable.length === 0) continue;
+    any = true;
     const r = arrange(g, movable.map(fp), parts.filter((q) => p.nodes[q.id]!.locked).map(fp), {
-      spacingMm: gapFor(p),
+      spacingMm: gapFor(v),
       edgeMarginMm: printingDefaults.arrangeEdgeMarginMm,
       maxPlates: printingDefaults.maxPlates,
       plateCount: p.printing.plates.length,
-  });
-  const plates = [...p.printing.plates];
-  for (let k = plates.length; k < r.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
-  const moves = r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
-  if (!run('Arrange', () => commands.setPlates(docStore, plates, moves, 'Arrange'))) return false;
-  const used = new Set(r.moves.map((m) => m.plate)).size;
-  toast(`Arranged ${r.moves.length} part${r.moves.length === 1 ? '' : 's'} on ${used} plate${used === 1 ? '' : 's'}.`, 'success');
-  if (r.noRoom.length) toast(`There was no room on ${printingDefaults.maxPlates} plates for these parts, so they stayed where they were: ${r.noRoom.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
-  if (r.tooLarge.length) toast(`Too big for this printer, so left where they were: ${r.tooLarge.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
-  return true;
+    });
+    for (let k = out.plates.length; k < r.plateCount; k++) out.plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
+    out.moves.push(...r.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) })));
+    out.used += new Set(r.moves.map((m) => m.plate)).size;
+    out.noRoom.push(...r.noRoom);
+    out.tooLarge.push(...r.tooLarge);
+  }
+  return any ? out : null;
+}
+
+/** What an arrangement could not place. */
+export function tellUnplaced(p: Project, r: Arrangement): void {
+  const names = (ids: NodeId[]) => ids.map((id) => `"${p.nodes[id]!.name}"`).join(', ');
+  if (r.noRoom.length) toast(`There was no room on ${printingDefaults.maxPlates} plates for these parts, so they stayed where they were: ${names(r.noRoom)}.`, 'warning', 8000);
+  if (r.tooLarge.length) toast(`Too big for this printer, so left where they were: ${names(r.tooLarge)}.`, 'warning', 8000);
+}
+
+/** Arrange every unlocked printed part on the plates (adding plates as needed), in one undo step. */
+export async function arrangeAll(): Promise<void> {
+  const done = await withSnapshot('Arrange', ({ project: p, results }) => {
+    const r = planArrange(p, results);
+    if (!r) {
+      toast('There is nothing to arrange: every part is hidden or locked.', 'info');
+      return false;
+    }
+    if (!run('Arrange', () => commands.setPlates(docStore, r.plates, r.moves, 'Arrange'))) return false;
+    toast(`Arranged ${plural(r.moves.length, 'part')} on ${plural(r.used, 'plate')}.`, 'success');
+    tellUnplaced(p, r);
+    return true;
   });
   if (!done) return;
   await kernel.whenIdle();
-  viewportRef.current?.fit(null);
+  fitShown();
 }
+
+/** Put the parts that are shown in view. */
+function fitShown(): void {
+  const { project, results } = useApp.getState();
+  const boxes = printedParts(project.printing.apart ? onSide(project, useApp.getState().side) : project, results).map((q) => q.bounds);
+  viewportRef.current?.fit(project.printing.apart && boxes.length ? aabb.unionAll(boxes.map((b) => ({ min: [...b.min], max: [...b.max] }) as Aabb)) : null);
+}
+
+/** Stamps and cutters on plates of their own, or all parts together again: one undo step. */
+export async function setApart(apart: boolean): Promise<void> {
+  const done = await withSnapshot('Stamps and cutters apart', ({ project: p, results }) => {
+    if (!!p.printing.apart === apart) return false;
+    const r = planArrange({ ...p, printing: { ...p.printing, apart } }, results);
+    if (!run('Stamps and cutters apart', () => commands.setApart(docStore, apart, r?.plates ?? p.printing.plates, r?.moves ?? []))) return false;
+    if (r) tellUnplaced(p, r);
+    return true;
+  });
+  if (!done) return;
+  useApp.setState({ side: 'stamps', selection: [] });
+  await kernel.whenIdle();
+  fitShown();
+}
+
+/** Look at the stamps or at the cutters. What is selected on the other side is let go, so nothing unseen can be changed. */
+export function showSide(side: PrintSide): void {
+  const { project, selection } = useApp.getState();
+  useApp.setState({ side, selection: selection.filter((id) => sideOf(project, rootOf(project, id)) === side) });
+  fitShown();
+}
+
+// A part chosen in the parts list is always in view: the side follows the selection. A design that has only cutters opens on them.
+useApp.subscribe((s, prev) => {
+  if (s.selection === prev.selection || !s.selection.length || !s.project.printing.apart) return;
+  const last = s.selection.at(-1)!;
+  if (!s.project.nodes[last]) return;
+  const side = sideOf(s.project, rootOf(s.project, last));
+  if (side !== s.side) useApp.setState({ side, selection: s.selection.filter((id) => s.project.nodes[id] && sideOf(s.project, rootOf(s.project, id)) === side) });
+});
+docStore.subscribe((p, kind) => {
+  if (kind !== 'load') return;
+  const stamps = p.rootIds.some((id) => p.nodes[id]!.visible && sideOf(p, id) === 'stamps');
+  useApp.setState({ side: stamps ? 'stamps' : sidesOf(p).at(-1)! });
+});
 
 // ---------------------------------------------------------------- make room when a part grows
 
@@ -531,8 +654,15 @@ async function settleAndMakeRoom(): Promise<void> {
         // undoing the later change never moves the parts back (review 2026-12-11).
         const own = docStore.stepsSince(base?.mark) === 1 ? undefined : true;
         const loose = added.filter((id) => !handPlaced.has(id));
-        if (loose.length) placeAdded(p, results, new Set(loose), own);
-        else if (base) makeRoomAfterEdit(base, p, results, own);
+        const step = docStore.historyMark();
+        for (const side of sidesOf(p)) {
+          const v = onSide(p, side);
+          // One undo step for both sides: the second joins the one the first made.
+          const mine = docStore.historyMark() === step ? own : undefined;
+          if (loose.some((id) => v.nodes[id]!.visible)) placeAdded(v, results, new Set(loose), mine);
+          // Beside its stamp a cutter gives way; on plates of its own a cutter that grew is the one to make room for.
+          else if (base) makeRoomAfterEdit(base, v, results, mine, side === 'cutters');
+        }
       }
     } while (recheck);
   } finally {
@@ -540,13 +670,13 @@ async function settleAndMakeRoom(): Promise<void> {
   }
 }
 
-function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, NodeResult> }, p: Project, results: Map<NodeId, NodeResult>, own?: true): void {
+function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, NodeResult> }, p: Project, results: Map<NodeId, NodeResult>, own?: true, followers = false): void {
   // Anchors: parts the edit itself changed whose outline changed while they stayed in place.
   // Parts that changed only because they follow another (a cutter around its stamp) may move.
   const anchors = new Set<NodeId>();
   for (const id of p.rootIds) {
     const n = p.nodes[id], o = before.project.nodes[id];
-    if (!n || !o || n === o) continue;
+    if (!n?.visible || !o || (n === o && !followers)) continue;
     if (n.transform !== o.transform && JSON.stringify(n.transform) !== JSON.stringify(o.transform)) continue;
     const nb = results.get(id)?.bounds, ob = before.results.get(id)?.bounds;
     if (nb && ob && !sameFootprint(nb, ob)) anchors.add(id);
@@ -580,7 +710,7 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
     toast(`${[...a.noRoom, ...a.tooLarge].map(name).join(', ')} now overlap${a.noRoom.length + a.tooLarge.length === 1 ? 's' : ''} another part and there is no free spot. Move it yourself, or make it smaller.`, 'warning', 8000);
     return;
   }
-  const plates = [...p.printing.plates];
+  const plates = [...docStore.project.printing.plates];
   for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
   const moves = together(a.moves, free).map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
   if (run('Make room', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Make room' })))
@@ -610,7 +740,7 @@ function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: Readonl
   const movable = fps.filter((f) => !locked.has(f.id));
   const a = arrange(g, movable, fps.filter((f) => locked.has(f.id)), { ...o, maxPlates: printingDefaults.maxPlates });
   if (a.tooLarge.length) toast(`Too big for this printer: ${a.tooLarge.map((id) => `"${p.nodes[id]!.name}"`).join(', ')}.`, 'warning', 8000);
-  const plates = [...p.printing.plates];
+  const plates = [...docStore.project.printing.plates];
   for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
   const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
   if (moves.length && run('Place on the plate', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Place on the plate' })) && plates.length > p.printing.plates.length)

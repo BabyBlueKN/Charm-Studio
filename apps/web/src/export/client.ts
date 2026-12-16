@@ -14,6 +14,10 @@ export function geometryInWorker(project: ExportJob['project'], catalog: ExportJ
   return exportWorker().geometry(project, catalog, meshes);
 }
 
+export function sideInWorker(project: ExportJob['project'], catalog: ExportJob['catalog'] | null, meshes: ExportJob['meshes']) {
+  return exportWorker().side(project, catalog, meshes);
+}
+
 export function handlesInWorker(project: ExportJob['project'], catalog: ExportJob['catalog'], meshes: ExportJob['meshes'], plateOf: ExportJob['plateOf']): Promise<BambuExportResult> {
   return exportWorker().handles(project, catalog, meshes, plateOf);
 }

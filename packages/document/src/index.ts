@@ -15,3 +15,4 @@ export * from './features';
 export { defaultFeature } from './featureCommands';
 export type { PlacementUpdates } from './printingCommands';
 export * from './design';
+export * from './together';

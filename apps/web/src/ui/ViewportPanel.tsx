@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
-import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
+import { onSide, rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
 import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@charm-studio/render';
 import { PhotorealPanel } from './PhotorealPanel';
 import { DetailPanel } from './DetailPanel';
@@ -24,6 +24,7 @@ import * as A from '../state/actions';
 import { rightClickTracker, showMenu } from './ContextMenu';
 import { showObjectMenu } from './objectMenu';
 import { useCookiePreview } from './cookiePreview';
+import { CookieHover, useCookieOnHover } from './CookieHover';
 import {
   commitGizmo,
   measurePick,
@@ -63,7 +64,8 @@ export function ViewportPanel() {
   const simple = useSimple();
   const flatView = useWorkspace((s) => s.flatView);
   const cubeCorner = useWorkspace((s) => s.cubeCorner);
-  useCookiePreview();
+  const side = useApp((s) => s.side);
+  useCookiePreview(useCookieOnHover());
 
   useEffect(() => {
     const vp = new Viewport(host.current!);
@@ -192,9 +194,10 @@ export function ViewportPanel() {
     if (!vp) return;
     const selRoots = new Set(topLevelSelection(project, selection));
     const items: ViewItem[] = [];
+    const shown = onSide(project, side).nodes;
     for (const id of project.rootIds) {
       const n = project.nodes[id];
-      if (!n || !n.visible) continue;
+      if (!n || !shown[id]!.visible) continue;
       const r = results.get(id);
       let key = r?.meshKey ?? undefined;
       if (!key || !meshes.has(key)) key = shownMeshKey.get(id);
@@ -217,7 +220,7 @@ export function ViewportPanel() {
       });
     }
     vp.setItems(items);
-  }, [project, results, meshes, selection]);
+  }, [project, results, meshes, selection, side]);
 
   // Plates: size from the printer, one per project plate, with excluded zones.
   useEffect(() => {
@@ -249,8 +252,9 @@ export function ViewportPanel() {
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
+    const shown = onSide(project, side).nodes;
     const roots = topLevelSelection(project, selection).filter((id) => {
-      const n = project.nodes[id];
+      const n = shown[id];
       return n && n.visible && !n.locked;
     });
     // While a line is being cut the clicks on the stamp pick points, so the move handles are hidden.
@@ -266,7 +270,7 @@ export function ViewportPanel() {
       move: s.snapEnabled ? s.snapMm : null,
       rotateDeg: s.snapEnabled ? s.rotationSnapDeg : null,
     });
-  }, [project, selection, gizmoMode, tool, cutting]);
+  }, [project, selection, gizmoMode, tool, cutting, side]);
 
   // Dropped from the Add panel or from outside: the same plan as the preview (state/carry).
   const onDrop = (e: React.DragEvent) => {
@@ -325,6 +329,7 @@ export function ViewportPanel() {
       {ready && <ViewCube />}
       {renderMode === 'photoreal' && <PhotorealPanel />}
       <DetailPanel />
+      <CookieHover host={host} />
       {tool !== 'select' && (
         <div className="viewport-hint">
           {tool === 'workplane'

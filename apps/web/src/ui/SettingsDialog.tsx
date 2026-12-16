@@ -39,6 +39,7 @@ const NOTES: Partial<Record<SettingsSection, string>> = {
 
 const THEMES: { id: ThemeChoice; label: string }[] = [{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
 const UNITS: { id: LengthUnit; label: string }[] = [{ id: 'mm', label: 'Millimetres' }, { id: 'in', label: 'Inches' }];
+const COOKIES: { id: 'plate' | 'point'; label: string }[] = [{ id: 'plate', label: 'On the plate' }, { id: 'point', label: 'When I point' }];
 const VIEWS: { id: 'depth' | 'flat'; label: string }[] = [{ id: 'depth', label: 'With depth' }, { id: 'flat', label: 'Flat' }];
 const DRAWING: { id: RenderMode; label: string }[] = [{ id: 'performance', label: 'Fast' }, { id: 'quality', label: 'Smooth' }, { id: 'photoreal', label: 'Realistic' }];
 const SHOW: Record<DetailKey, { label: string; text: string }> = {
@@ -133,6 +134,7 @@ function useOptions(say: Say): Option[] {
   const units = useWorkspace((s) => s.units);
   const flatView = useWorkspace((s) => s.flatView);
   const cubeCorner = useWorkspace((s) => s.cubeCorner);
+  const cookieOnHover = useWorkspace((s) => s.cookieOnHover);
   const renderMode = useApp((s) => s.renderMode);
   const detail = useApp((s) => s.detail);
   const settings = useApp((s) => s.project.settings);
@@ -175,6 +177,7 @@ function useOptions(say: Say): Option[] {
   return [
     { id: 'theme', section: 'look', title: 'Colours', text: 'Automatic follows your computer.', words: 'theme dark light night', control: <Choice id="theme" value={theme} options={THEMES} set={(v) => setPrefs({ theme: v })} /> },
     { id: 'units', section: 'look', title: 'Sizes in', text: 'For the sizes you see and type. Your design stays exactly the same. Printer and nozzle sizes are always in millimetres.', words: 'units mm millimeters inch imperial metric measure', control: <Choice id="units" value={units} options={UNITS} set={(v) => setPrefs({ units: v })} /> },
+    { id: 'cookie', section: 'look', title: 'Picture of the cookie', text: 'On the plate, beside your parts, or only when you point at a stamp.', words: 'preview hover dough pop up', control: <Choice id="cookie" value={cookieOnHover ? 'point' : 'plate'} options={COOKIES} set={(v) => setPrefs({ cookieOnHover: v === 'point' })} /> },
     { id: 'view', section: 'look', title: '3D view', text: 'With depth looks like a photo: what is further away is smaller. Flat looks like a drawing: equal sizes look equal.', words: 'perspective orthographic parallel camera', control: <Choice id="view" value={flatView ? 'flat' : 'depth'} options={VIEWS} set={(v) => setPrefs({ flatView: v === 'flat' })} /> },
     {
       id: 'cube', section: 'look', title: 'Where the view cube sits', text: 'The cube in the 3D view that you click to look from another side.', words: 'corner position navigation',
@@ -249,7 +252,7 @@ function useOptions(say: Say): Option[] {
 }
 
 const RESETS: Partial<Record<SettingsSection, () => void>> = {
-  look: () => { const { theme, units, flatView, cubeCorner } = parsePrefs(null); setPrefs({ theme, units, flatView, cubeCorner }); setDetail(defaultDetail()); setRenderMode('quality'); },
+  look: () => { const { theme, units, flatView, cubeCorner, cookieOnHover } = parsePrefs(null); setPrefs({ theme, units, flatView, cubeCorner, cookieOnHover }); setDetail(defaultDetail()); setRenderMode('quality'); },
   mouse: resetAllKeys,
   toolbar: resetRibbon,
   snapping: () => {

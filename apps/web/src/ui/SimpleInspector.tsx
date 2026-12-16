@@ -8,7 +8,7 @@ import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { useState, type ReactNode } from 'react';
 import { aabb } from '@charm-studio/core';
 import { StampTypePicker } from './StampTypePicker';
-import { commands, isEffectivelyLocked, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { sideOf, commands, isEffectivelyLocked, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { Cookie, Copy, Download, Image, PenLine, Plus, Ruler, Shapes, Trash2, Type } from 'lucide-react';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -62,7 +62,8 @@ function Panel({ label, children }: { label: string; children: ReactNode }) {
 
 function Nothing() {
   const project = useApp((s) => s.project);
-  const parts = project.rootIds.map((id) => project.nodes[id]).filter((n): n is SceneNode => !!n);
+  const side = useApp((s) => s.side);
+  const parts = project.rootIds.filter((id) => !project.printing.apart || sideOf(project, id) === side).map((id) => project.nodes[id]).filter((n): n is SceneNode => !!n);
   const stamps = Object.values(project.nodes).filter((n): n is StampNode => n.kind === 'stamp');
   if (!parts.length) {
     return (

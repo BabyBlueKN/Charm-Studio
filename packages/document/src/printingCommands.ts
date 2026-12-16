@@ -134,6 +134,19 @@ export const printingCommands = {
     );
   },
 
+  /** Lay stamps and cutters out on plates of their own, or all parts together again, in one undo step. */
+  setApart(store: DocumentStore, apart: boolean, plates: readonly Plate[], moves: PlacementUpdates): void {
+    checkPlates(plates);
+    const locked = moves.map((m) => store.project.nodes[m.id]).find((n) => n?.locked);
+    if (locked) throw new Error(`"${locked.name}" is locked. Unlock it to move it.`);
+    store.transact(apart ? 'Stamps and cutters apart' : 'Stamps and cutters together', (d) => {
+      if (apart) d.printing.apart = true;
+      else delete d.printing.apart;
+      d.printing.plates = plates.map((p) => ({ ...p }));
+      applyMoves(d, moves);
+    });
+  },
+
   setPlates(store: DocumentStore, plates: readonly Plate[], moves: PlacementUpdates, label: string): void {
     checkPlates(plates);
     const ids = new Set<string>();
