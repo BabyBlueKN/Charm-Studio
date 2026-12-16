@@ -207,7 +207,7 @@ function useOptions(say: Say): Option[] {
     ...ribbon.order.map((id, i): Option => {
       const { label } = RIBBON_GROUPS.find((g) => g.id === id)!;
       return {
-        id: `group-${id}`, section: 'toolbar', title: label, text: GROUP_TEXT[id], words: 'tools group show hide order ribbon',
+        id: `group-${id}`, section: 'toolbar', title: label, text: GROUP_TEXT[id], words: 'tools group show hide order',
         control: (
           <>
             <button type="button" className="icon-btn" disabled={i === 0} title="Move up" aria-label={`Move ${label} up`} onClick={() => move(id, -1)} data-testid={`set-group-${id}-up`}><ArrowUp size={16} /></button>

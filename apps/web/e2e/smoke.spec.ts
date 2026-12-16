@@ -5,6 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { openView } from './ribbon';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 test('kernel, modelling, STL export, text and photorealistic rendering work without console errors', async ({ page }) => {
@@ -28,6 +29,7 @@ test('kernel, modelling, STL export, text and photorealistic rendering work with
   await page.getByTestId('add-text').click();
   await expect(page.getByTestId('text-dialog')).toBeVisible();
   await page.keyboard.press('Escape');
+  await openView(page);
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();
   await page.getByTestId('photoreal-samples').selectOption('64');

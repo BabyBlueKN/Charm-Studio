@@ -97,7 +97,7 @@
 .rb-pop .rb-btn { min-width: 52px; height: 52px; padding: 0 6px; }
 .tb-dropdown:has(> .rb-pop) { min-width: 0; overflow: visible; }
 
-/* ---------------------------------------------------------------- Sketch tab */
+/* ---------------------------------------------------------------- Sketch page */
 .welcome-starts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(900px, 100%); margin: 0 auto; }
 .sketch-notes { color: var(--text-2); text-align: center; }
 .sketch-notes p { margin: var(--sp-1) 0; }

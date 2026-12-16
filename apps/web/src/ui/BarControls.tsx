@@ -1,4 +1,4 @@
-/** The button of the bars (top bar, tool rail, ribbon), and the one that unfolds more buttons. Menus are in `ContextMenu.tsx`. */
+/** The button of the bars (top bar, tool rail, tool panel), and the one that unfolds more buttons. Menus are in `ContextMenu.tsx`. */
 import { useEffect, useRef, useState } from 'react';
 
 export function Btn(props: { title: string; onClick: () => void; disabled?: boolean; active?: boolean; children: React.ReactNode; testId?: string; label?: string }) {

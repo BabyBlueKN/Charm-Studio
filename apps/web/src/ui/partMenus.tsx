@@ -1,6 +1,6 @@
 /**
  * Menu entries that more than one menu offers (W-40): lining up, spacing, mirroring, colours and the
- * view. The ribbon, the rail and the right-click menus take them from here, so a tool has one name,
+ * view. The tool panel, the rail and the right-click menus take them from here, so a tool has one name,
  * one picture and one order everywhere.
  */
 import { goToTab } from './AppTabs';

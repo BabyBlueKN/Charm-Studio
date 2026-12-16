@@ -89,7 +89,7 @@ describe('honest wording (manufacturing claims)', () => {
     // A set without a handle says where to make them; a flat handle goes on the back.
     const flat = nextSteps('Cat.zip', { shapesOnly: true, glue: 'on', files: [{ file: 'X2D-GeometryOnly', parts: 'the stamp' }] });
     expect(flat.at(-1)!.title).toBe('Later: glue the handle on');
-    expect(flat.at(-1)!.body).toMatch(/flat side.*in the Handles tab/);
+    expect(flat.at(-1)!.body).toMatch(/flat side.*on the Handles page/);
     const both = nextSteps('Cat.zip', { shapesOnly: true, glue: 'both', handles: true, files: [] }).at(-1)!;
     expect(both.body).toMatch(/with a hole, put a little glue in the hole.*flat back, put a little glue on the flat side/);
     expect(nextSteps('Box.zip', { shapesOnly: true, files: [{ file: 'Other-GeometryOnly', parts: 'the shape' }] })).toHaveLength(3);

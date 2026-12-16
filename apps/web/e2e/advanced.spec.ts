@@ -1,7 +1,7 @@
 /** Phase 8: sketches with constraints, extrude/revolve, loft, feature history and exact measurement. */
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { ribbonTool } from './ribbon';
+import { openSketch, ribbonTool } from './ribbon';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
@@ -83,8 +83,7 @@ async function pxOf(page: Page, x: number, y: number): Promise<{ x: number; y: n
 }
 
 test('dragging a rectangle corner moves it with its constraints kept (solved in a worker; review 2026-12-11)', async ({ page }) => {
-  await page.getByTestId('build-menu').click();
-  await page.getByTestId('new-sketch').click();
+  await openSketch(page, 'sketch');
   await page.getByTestId('sk-tool-rect').click();
   await clickMm(page, 0, 0);
   await clickMm(page, 30, 20);
@@ -116,8 +115,7 @@ test('dragging a rectangle corner moves it with its constraints kept (solved in 
 });
 
 test('draws a rectangle, dimensions it, and extrudes it with exact size', async ({ page }) => {
-  await page.getByTestId('build-menu').click();
-  await page.getByTestId('new-sketch').click();
+  await openSketch(page, 'sketch');
   await expect(page.getByTestId('sketch-dialog')).toBeVisible();
   await page.getByTestId('sk-tool-rect').click();
   await clickMm(page, 0, 0);
@@ -221,13 +219,11 @@ test('feature history on a box: fillet, suppress, reorder with a pattern, delete
 
 test('loft and revolve from the dialog; exact measurement between objects and faces', async ({ page }) => {
   // Default loft: 30 mm square at Z 0 to a 15 mm square at Z 20, ruled.
-  await page.getByTestId('build-menu').click();
-  await page.getByTestId('new-loft').click();
+  await openSketch(page, 'loft');
   await page.getByTestId('loft-ruled').check();
   await page.getByTestId('sketch-save').click();
   // Revolve: a 2 × 30 mm rectangle 8 mm from the axis is a tube.
-  await page.getByTestId('build-menu').click();
-  await page.getByTestId('new-sketch').click();
+  await openSketch(page, 'sketch');
   await page.getByTestId('op-revolve').click();
   await page.getByTestId('sk-tool-rect').click();
   await clickMm(page, 8, 0);
@@ -250,7 +246,7 @@ test('loft and revolve from the dialog; exact measurement between objects and fa
   // The loft's widest point is x = 15 at its base; the tube's outer radius 10 at x = 40.
   await expect(page.getByTestId('measure-gap')).toContainText('25 mm');
   // Face to face: the tube's top and the loft's base face opposite ways, 30 mm apart.
-  await page.getByTestId('measure-tool').click();
+  await page.getByTestId('rb-measure').click();
   await page.evaluate(async () => {
     const w = window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } }; actions: { measurePick: (h: unknown) => Promise<void> } } };
     const [loft, tube] = w.__charmStudio.docStore.project.rootIds;

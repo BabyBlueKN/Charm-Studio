@@ -9,7 +9,7 @@ export function LockChoices({ value, onChange, prefix, disabled }: {
     <div className="handle-choices" data-testid={`${prefix}-lock`}>
       <label className="check">
         <input type="checkbox" checked={value.duoLock} disabled={disabled} onChange={(e) => onChange({ duoLock: e.target.checked })} data-testid={`${prefix}-with-duolock`} />
-        <span>Lock the stamp to the cutter<small>{value.duoLock ? 'Two small locks hold them together. Make their parts in the Handles tab, under Locks. Not yet tested in print.' : 'Off: the stamp sits loose in the cutter.'}</small></span>
+        <span>Lock the stamp to the cutter<small>{value.duoLock ? 'Two small locks hold them together. Make their parts on the Handles page, under Locks. Not yet tested in print.' : 'Off: the stamp sits loose in the cutter.'}</small></span>
       </label>
       {!value.duoLock && value.cutter && (
         <label className="check">

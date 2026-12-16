@@ -2,7 +2,7 @@
 import { flatHandle, isGluedMount, isTwistLock, twistLockSpec } from '@charm-studio/defaults';
 
 /** Where a plate of handles is made. */
-export const HANDLES_WHERE = 'Make handles many at once in the Handles tab.';
+export const HANDLES_WHERE = 'Make handles many at once on the Handles page.';
 /** For a hole that those handles do not fit. */
 export const HANDLE_OWN = 'Switch on the handle here to get the one that fits this stamp.';
 

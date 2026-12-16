@@ -4,6 +4,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openView } from './ribbon';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 test.setTimeout(240_000);
@@ -89,7 +90,7 @@ for (const theme of ['light', 'dark'] as const) {
     await fitsAndReads(page, 'nothing selected');
 
     // Pick the stamp from that list. A fresh set has no changed settings to mention.
-    await page.getByTestId('next-parts').getByRole('button', { name: /Bunny stamp/ }).click();
+    await page.getByTestId('tree-Bunny stamp').click();
     await expect(page.getByTestId('part-name')).toHaveValue('Bunny stamp');
     for (const kind of ['cutter', 'stamp']) {
       await select(page, kind);
@@ -240,6 +241,7 @@ test('the section cards: one colour each, in both modes, and selecting opens the
   await page.getByTestId('tab-editor').click();
   await select(page, null);
   // In this narrow window the panel buttons are in the Layouts menu.
+  await openView(page);
   await page.getByTestId('layouts').click();
   await page.getByTestId('panel-rightOpen').click();
   await page.keyboard.press('Escape');
@@ -260,7 +262,7 @@ test('the section cards: one colour each, in both modes, and selecting opens the
     for (const kind of ['stamp', 'cutter', 'handle']) {
       await select(page, kind);
       if (await page.getByTestId('part-all-tools').isVisible()) await page.getByTestId('part-all-tools').click();
-      await expect.poll(() => page.locator('.sidebar-right').evaluate((el) => el.scrollTop)).toBe(0);
+      await expect.poll(() => page.locator('.props').evaluate((el) => el.scrollTop)).toBe(0);
       while (await page.locator('.inspector .section-toggle[aria-expanded="false"]').count()) await page.locator('.inspector .section-toggle[aria-expanded="false"]').first().click();
       await fitsAndReads(page, `all tools, ${kind}, ${theme}`);
     }

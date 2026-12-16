@@ -4,6 +4,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openView } from './ribbon';
 const openAdd = async (p: Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
@@ -174,28 +175,28 @@ test('changed keys work in the 2D artwork view, on pieces, and never on the stam
   expect((await nodes(page))[0]!.x).toBe(x);
   // A workspace command works from inside the editor too.
   await page.keyboard.press('Control+b');
-  await expect(page.locator('.sidebar-left')).toHaveCount(0);
+  await expect(page.locator('.sidebar-right .tree')).toHaveCount(0);
 });
 
 test('layouts: save the arrangement, switch to a built-in one and back, also after a reload', async ({ page }) => {
   const ws = page.getByTestId('workspace');
-  const left = page.locator('.sidebar-left');
-  const right = page.locator('.sidebar-right');
-  const width = async () => Math.round((await left.boundingBox())!.width);
+  const list = page.locator('.sidebar-right .tree');
+  const right = page.locator('.props');
+  const width = async () => Math.round((await page.locator('.center').boundingBox())!.x + (await page.locator('.center').boundingBox())!.width);
   const usual = await width();
 
-  // Arrange by hand: a wider left panel, no properties, split view with the divider moved.
-  const d = (await page.getByTestId('left-divider').boundingBox())!;
-  // Its left half: the 3D view covers the right one.
-  await page.mouse.move(d.x + 2, d.y + 200);
+  // Arrange by hand: a wider right side, no properties, split view.
+  const d = (await page.getByTestId('right-divider').boundingBox())!;
+  await page.mouse.move(d.x + 5, d.y + 200);
   await page.mouse.down();
-  await page.mouse.move(d.x + 80, d.y + 200, { steps: 4 });
+  await page.mouse.move(d.x - 80, d.y + 200, { steps: 4 });
   await page.mouse.up();
   const wide = await width();
-  expect(wide).toBeGreaterThan(usual + 50);
+  expect(wide).toBeLessThan(usual - 50);
   await page.getByTestId('toggle-right').click();
   await page.getByTestId('view-split').click();
 
+  await openView(page);
   await page.getByTestId('layouts').click();
   const menu = page.getByTestId('layout-menu');
   expect(await violations(page)).toEqual([]);
@@ -218,6 +219,7 @@ test('layouts: save the arrangement, switch to a built-in one and back, also aft
 
   await page.reload();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await openView(page);
   await page.getByTestId('layouts').click();
   await expect(page.getByTestId('layout-Default')).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('layout-My 2 desk').click();
@@ -225,12 +227,14 @@ test('layouts: save the arrangement, switch to a built-in one and back, also aft
   await expect(right).toHaveCount(0);
   expect(await width()).toBe(wide);
 
+  await openView(page);
   await page.getByTestId('layouts').click();
   await page.getByTestId('layout-Artwork editing').click();
   await expect(ws).toHaveAttribute('data-view', 'split');
-  await expect(left).toBeVisible();
+  await expect(list).toBeVisible();
   await expect(right).toBeVisible();
 
+  await openView(page);
   await page.getByTestId('layouts').click();
   await page.getByTestId('layout-delete-My 2 desk').click();
   await expect(page.getByTestId('layout-My 2 desk')).toHaveCount(0);

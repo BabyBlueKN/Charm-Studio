@@ -277,7 +277,7 @@ export const savesHandles = (p: Project): boolean => {
 };
 
 const onlyLocks = (p: Project): boolean => p.rootIds.length > 0 && p.rootIds.every((id) => p.nodes[id]!.kind === 'lockPart');
-/** Handles and locks alone stand closer together, as the Handles tab placed them; everything else keeps the normal space. */
+/** Handles and locks alone stand closer together, as the Handles page placed them; everything else keeps the normal space. */
 const gapFor = (p: Project): number => (savesHandles(p) || onlyLocks(p) ? handlePlateDefaults.gapMm : printingDefaults.arrangeSpacingMm);
 
 interface MadeFile { file: string; bytes: Uint8Array }

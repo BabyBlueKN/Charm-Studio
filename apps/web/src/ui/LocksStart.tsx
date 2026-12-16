@@ -1,4 +1,4 @@
-/** The Locks page of the Handles tab: the loose parts of the locks, for a number of stamps or as many as fit. One size only. */
+/** The Locks page of the Handles page: the loose parts of the locks, for a number of stamps or as many as fit. One size only. */
 import { useEffect, useMemo, useState } from 'react';
 import { plateRect } from '@charm-studio/catalog';
 import { lockParts, lockPlateDefaults } from '@charm-studio/defaults';

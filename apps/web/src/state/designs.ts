@@ -2,7 +2,7 @@
  * "My designs" (W-38): the open design is kept in this browser by itself, under its own entry, so
  * starting or opening another one loses nothing. Saving a file stays the way to have it elsewhere.
  */
-import { type Project, type SceneNode, UNTITLED } from '@charm-studio/document';
+import { isPiece, type Project, type SceneNode, UNTITLED } from '@charm-studio/document';
 import { DesignLibrary, type DesignPicture, type KeptLink } from '@charm-studio/persistence';
 import { drawPart } from '../ui/MeshPicture';
 import { cookiePaths } from '../ui/PartPicture';
@@ -55,10 +55,16 @@ export function aboutDesign(p: Project): string {
   return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? 'Empty';
 }
 
+/** A piece made by the 3D Splitter is still the part it was cut from, for a name and a picture. */
+function wholeOf(p: Project, n: SceneNode): SceneNode {
+  while (n.kind === 'group' && isPiece(n)) n = p.nodes[n.childIds[0]!]!;
+  return n;
+}
+
 /** The name the user gave it, or that of its first cookie. */
 export function designName(p: Project): string {
   if (p.name !== UNTITLED) return p.name;
-  const nodes = p.rootIds.map((id) => p.nodes[id]!);
+  const nodes = p.rootIds.map((id) => wholeOf(p, p.nodes[id]!));
   const first = nodes.find((n) => n.kind === 'stamp') ?? nodes[0];
   return first?.name.replace(/ stamp$/i, '') || UNTITLED;
 }
@@ -67,7 +73,7 @@ const W = 220, H = 150;
 type Shapes = Pick<ReturnType<typeof useApp.getState>, 'results' | 'meshes'>;
 function pictureOf(p: Project, { results, meshes }: Shapes): DesignPicture | null {
   const nodes = p.rootIds.map((id) => p.nodes[id]!).filter((n) => n.visible);
-  const stamp = nodes.find((n) => n.kind === 'stamp');
+  const stamp = nodes.map((n) => wholeOf(p, n)).find((n) => n.kind === 'stamp');
   if (stamp?.kind === 'stamp') return { kind: 'cookie', ...cookiePaths(stamp) };
   for (const n of nodes) {
     const key = results.get(n.id)?.meshKey, mesh = key ? meshes.get(key) : undefined;

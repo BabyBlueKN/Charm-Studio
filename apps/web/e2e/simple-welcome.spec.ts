@@ -18,7 +18,7 @@ async function scan(page: Page, label: string) {
 async function expectBarsFit(page: Page) {
   const bad = await page.evaluate(() => {
     const out: string[] = [];
-    for (const sel of ['.toolbar', '.ribbon', '.flowbar ol', '.tool-rail', '.statusbar', '.welcome']) {
+    for (const sel of ['.toolbar', '.flowbar ol', '.tool-rail', '.statusbar', '.welcome']) {
       const bar = document.querySelector<HTMLElement>(sel);
       if (bar && bar.scrollWidth > bar.clientWidth + 1) out.push(`${sel} ${bar.scrollWidth} > ${bar.clientWidth}`);
     }
@@ -53,17 +53,20 @@ test('first visit: welcome screen, one click on a ready-made shape, a set, the 3
   expect(await shownWords(page)).not.toMatch(TECHNICAL);
   // The steps say what comes next, and the rail names its tools.
   await expect(page.getByTestId('flow-export')).toContainText('Next step');
-  await expect(page.getByTestId('tool-rail').getByRole('button')).toHaveText(['Move', 'Turn', 'Resize', 'Copy', 'Delete']);
+  await expect(page.getByTestId('tool-rail').getByRole('button')).toHaveText(['Add', 'Move', 'Turn', 'Resize', 'Copy', 'Delete', 'Handles']);
 
   // 3D Editor: everything is there, and the design is the same.
   const before = await page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project));
   await expect(page.getByTestId('tab-cookie')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('tab-editor').click();
   await expect(page.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'true');
-  for (const id of ['ribbon', 'layouts', 'render-mode', 'detail-level', 'theme-toggle', 'build-menu', 'measure-tool', 'snap-select', 'place-mode']) await expect(page.getByTestId(id)).toBeVisible();
+  for (const id of ['tool-rail', 'rb-fold-view', 'theme-toggle', 'tab-sketch', 'rb-measure', 'snap-select', 'place-mode']) await expect(page.getByTestId(id)).toBeVisible();
+  await page.getByTestId('rb-fold-view').click();
+  for (const id of ['layouts', 'render-mode', 'detail-level']) await expect(page.getByTestId(id)).toBeVisible();
+  await page.keyboard.press('Escape');
   await expectBarsFit(page);
   await page.getByTestId('tab-cookie').click();
-  await expect(page.getByTestId('build-menu')).toHaveCount(0);
+  await expect(page.getByTestId('tab-sketch')).toHaveCount(0);
   expect(await page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project))).toBe(before);
 
   // A part that cannot be made: plain words, the engine's message under Details, and a way to it.
@@ -90,7 +93,7 @@ test('first visit: welcome screen, one click on a ready-made shape, a set, the 3
   await ready(page);
   await expect(page.getByTestId('flow-check')).toContainText('No problems found', { timeout: 60_000 });
   await expect(page.getByTestId('welcome')).toHaveCount(0);
-  await expect(page.getByTestId('tool-rail').getByRole('button')).toHaveCount(5);
+  await expect(page.getByTestId('tool-rail').getByRole('button')).toHaveCount(7);
 });
 
 test('every way in from the welcome screen opens its page, and it can be left', async ({ page }) => {
@@ -165,7 +168,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByTestId('help').click();
     bad.push(...(await scan(page, 'help')));
     await page.keyboard.press('Escape');
-    for (const tab of ['sketch', 'editor', 'cookie']) {
+    for (const tab of ['splitter', 'editor', 'sketch', 'cookie']) {
       await page.getByTestId(`tab-${tab}`).click();
       await expectBarsFit(page);
       bad.push(...(await scan(page, tab)));

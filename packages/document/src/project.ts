@@ -72,6 +72,9 @@ export function makePrimitiveNode(kind: PrimitiveKind, name: string, color: stri
 }
 
 /** Children list of a node (empty for primitives). */
+/** A group that keeps only what its parts have in common, as the straight cut makes them. */
+export const isPiece = (n: SceneNode): boolean => n.kind === 'group' && n.op === 'intersect' && n.childIds.length > 0;
+
 export function childrenOf(n: SceneNode): readonly NodeId[] {
   return n.kind === 'group' ? n.childIds : [];
 }

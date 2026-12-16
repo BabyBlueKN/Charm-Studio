@@ -151,7 +151,13 @@ test('when the browser cannot keep designs, it says so and asks before anything 
   page.on('dialog', (d) => { asked.push(d.message()); void d.dismiss(); });
   await start(page);
   await heart(page);
+  // A new design is a tab of its own, so only closing one can lose anything.
   await menu(page, 'new-project');
+  await expect.poll(() => count(page)).toBe(0);
+  expect(asked).toEqual([]);
+  await page.getByTestId('doc-name').first().click();
+  await expect.poll(() => count(page)).toBe(2);
+  await page.getByTestId('doc-close').first().click();
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]).toContain('will be lost');
   expect(await count(page)).toBe(2);

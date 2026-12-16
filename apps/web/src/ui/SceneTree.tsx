@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Type } from 'lucide-react';
-import { commands, sideOf, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Scissors, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Type } from 'lucide-react';
+import { commands, isPiece, sideOf, type Project, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import { setSelection, toggleSelection } from '../state/actions';
 import { ArrangePieces } from './ArrangePieces';
@@ -31,7 +31,7 @@ export function SceneTree() {
     <section className={`panel tree${simple ? ' simple' : ''}`} aria-label={simple ? 'Parts' : 'Objects'}>
       <div className="tree-head">
         <h2 className="panel-title">
-          {simple ? 'Parts' : 'Objects'} <span className="count">{(project.printing.apart ? rows.length : Object.keys(project.nodes).length) || (simple ? '' : 0)}</span>
+          {simple ? 'Parts' : 'Objects'} <span className="count">{(project.printing.apart ? rows.length : simple ? shownParts(project) : Object.keys(project.nodes).length) || (simple ? '' : 0)}</span>
         </h2>
       </div>
       <div
@@ -62,6 +62,12 @@ export function SceneTree() {
   );
 }
 
+/** How many parts a person sees in the list. */
+function shownParts(p: Project): number {
+  const count = (id: NodeId): number => { const n = p.nodes[id]!; return 1 + (n.kind === 'group' && !isPiece(n) ? n.childIds.reduce((s, c) => s + count(c), 0) : 0); };
+  return p.rootIds.reduce((s, id) => s + count(id), 0);
+}
+
 function moveNode(id: NodeId, parent: NodeId | null) {
   try {
     commands.reparent(docStore, id, parent);
@@ -87,6 +93,8 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => { if (tabStop && selected) row.current?.scrollIntoView({ block: 'nearest' }); }, [tabStop, selected]);
   if (!n) return null;
+  // A cut piece is one part to look at; what it is made of shows with all tools.
+  const whole = n.kind !== 'group' || (simple && isPiece(n));
   const pieces = n.kind === 'stamp' ? n.artwork.design?.entities ?? [] : [];
   const showPieces = pieces.length > 0 && (piecesOpen || piecesSelected);
   const err = errors.get(id)?.error;
@@ -130,7 +138,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
           if (k) { e.preventDefault(); e.stopPropagation(); }
         }}
       >
-        {n.kind === 'group' ? (
+        {!whole ? (
           <button type="button" className="icon-btn tiny" aria-label={open ? 'Collapse' : 'Expand'} onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>
             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
@@ -162,7 +170,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
         ) : (
           <span className="tree-name" title={err ? `Error: ${err}` : n.name}>
             <span className="tree-label">{n.name}</span>
-            {n.kind === 'group' && <span className="tag">{n.op === 'intersect' ? (simple ? 'overlap only' : 'intersect') : 'group'}</span>}
+            {!whole && <span className="tag">{n.kind === 'group' && n.op === 'intersect' ? 'intersect' : 'group'}</span>}
             {n.role === 'hole' && <span className="tag tag-hole">{simple ? 'cut-out' : 'hole'}</span>}
             {err && <span className="tag tag-error">{simple ? 'needs a fix' : 'error'}</span>}
             {simple && !n.visible && <span className="tag">hidden</span>}
@@ -198,19 +206,19 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
         </button>
         </>}
       </div>
-      {n.kind === 'group' && open && n.childIds.map((c) => <TreeRow key={c} id={c} depth={depth + 1} nodes={nodes} errors={errors} />)}
+      {n.kind === 'group' && !whole && open && n.childIds.map((c) => <TreeRow key={c} id={c} depth={depth + 1} nodes={nodes} errors={errors} />)}
       {n.kind === 'stamp' && showPieces && <div role="group" aria-label={`${simple ? 'Picture' : 'Artwork'} of ${n.name}`}>{pieces.map((e, i) => <PieceRow key={e.id} stamp={n} e={e} i={i} depth={depth + 1} />)}</div>}
     </>
   );
 }
 
 /** The picture of a part in simple mode; its icon otherwise, or when it has no picture. */
-function NodePicture({ n, nodes, simple }: { n: Exclude<SceneNode, { kind: 'group' }>; nodes: Record<NodeId, SceneNode>; simple: boolean }) {
+function NodePicture({ n, nodes, simple }: { n: SceneNode; nodes: Record<NodeId, SceneNode>; simple: boolean }) {
   const picture = simple ? partPicture(n, nodes, 28) : null;
   if (picture) return <span className="tree-icon picture" title={plainKind(n)}>{picture}</span>;
   return (
       <span className="tree-icon" style={{ color: n.role === 'hole' ? '#8a94a6' : n.color }}>
-        {n.kind === 'profile' ? <Shapes size={16} /> : n.kind === 'stamp' ? <Stamp size={16} /> : n.kind === 'cutter' ? <Cookie size={16} /> : n.kind === 'handle' ? <GripVertical size={16} /> : n.kind === 'text' ? <Type size={16} /> : n.kind === 'sketch' ? <PenTool size={16} /> : n.kind === 'loft' ? <Layers size={16} /> : n.kind === 'sweep' ? <Spline size={16} /> : n.kind === 'lockPart' ? <Lock size={16} /> : <PrimitiveIcon kind={n.primitive} size={16} />}
+        {n.kind === 'profile' ? <Shapes size={16} /> : n.kind === 'stamp' ? <Stamp size={16} /> : n.kind === 'cutter' ? <Cookie size={16} /> : n.kind === 'handle' ? <GripVertical size={16} /> : n.kind === 'text' ? <Type size={16} /> : n.kind === 'sketch' ? <PenTool size={16} /> : n.kind === 'loft' ? <Layers size={16} /> : n.kind === 'sweep' ? <Spline size={16} /> : n.kind === 'lockPart' ? <Lock size={16} /> : n.kind === 'group' ? <Scissors size={16} /> : <PrimitiveIcon kind={n.primitive} size={16} />}
       </span>
   );
 }

@@ -1,4 +1,4 @@
-/** Layouts, in the ribbon's View group (W-12, W-20a): show or hide the panels, switch between arrangements, save the present one, delete. */
+/** Layouts, in the View menu (W-12, W-20a): show or hide the panels, switch between arrangements, save the present one, delete. */
 import { useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Check, LayoutDashboard, X } from 'lucide-react';
