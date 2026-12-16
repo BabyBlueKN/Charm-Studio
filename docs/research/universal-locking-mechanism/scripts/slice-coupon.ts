@@ -19,9 +19,11 @@ import type { PrintPlan } from '@charm-studio/printopt';
 const here = 'docs/research/universal-locking-mechanism';
 const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
-/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) as the argument makes that plate, otherwise the lever's. */
+/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) as the argument makes that plate, otherwise the lever's.
+ * `x2d` after it: for the X2D with its 0.4 mm nozzle, instead of the A1. */
 const both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = both || thumb || solid || process.argv[2] === 'bolt', n = both ? 5 : thumb ? 4 : solid ? 3 : 2;
-const NAME = both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+';
+const x2d = process.argv[3] === 'x2d';
+const NAME = (both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
 const parts: [string, string, number, number, number][] = both ? [
   ['Ring', 'coupon5-ring', -42, 0, 17], ['Disc', 'coupon5-disc', 24, 22, 4],
   ...['thumb', 'hidden'].flatMap((d, j) => ['light', 'normal', 'normal', 'firm'].map((k, i): [string, string, number, number, number] => [`${j ? 'Hidden' : 'Thumb'} bolt ${k}${i === 2 ? ' 2' : ''}`, `coupon5-${d}-${k}`, 13 * i + 4, -14 - 22 * j, j ? 9.7 : 8.4])),
@@ -53,8 +55,8 @@ function stl(name: string, dx: number, dy: number): PartMesh {
 }
 
 mkdirSync(out, { recursive: true });
-const model = printerById(cat, 'N2S')!, machinePreset = model.presets.find((p) => p.nozzleMm === 0.4)!;
-const process_ = cat.processes.find((p) => p.name === '0.16mm Optimal @BBL A1')!;
+const model = printerById(cat, x2d ? 'N6' : 'N2S')!, machinePreset = model.presets.find((p) => p.nozzleMm === 0.4)!;
+const process_ = cat.processes.find((p) => p.name === (x2d ? '0.16mm Standard @BBL X2D' : '0.16mm Optimal @BBL A1'))!;
 const tough = filamentById(cat, 'GFA10')!;
 const store = new DocumentStore(createProject('Lock coupon 1'));
 for (const _ of parts) commands.addPrimitive(store, 'box');
@@ -88,6 +90,6 @@ const result = {
   note: 'Sliced, not printed. Time and weight are what Bambu Studio predicts.', ok, message: r.error_string, printer: machinePreset.name, process: process_.name, filament: 'Bambu PLA Tough+ (GFA10), white',
   objects: p?.objects.map((o: { name: string }) => o.name), minutes: Math.round(p?.total_predication / 60), grams: p?.filaments.map((f: { total_used_g: number }) => Number(f.total_used_g.toFixed(2))), warnings: p?.warning_message || 'none',
 };
-writeFileSync(`${here}/data/coupon${bolt ? n : ''}-slice.json`, `${JSON.stringify(result, null, 2)}\n`);
+writeFileSync(`${here}/data/coupon${bolt ? n : ''}-slice${x2d ? '-x2d' : ''}.json`, `${JSON.stringify(result, null, 2)}\n`);
 console.log(result);
 process.exit(ok ? 0 : 1);

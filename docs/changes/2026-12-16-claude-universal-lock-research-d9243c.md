@@ -22,4 +22,5 @@
 - Thumb bolt test plate, same slicer and settings: success, no warnings, 41 minutes and 15.1 g predicted. Toolpaths of one bolt and one place in the ring were looked at: no supports, two full lines in each wing.
 - Hidden bolt, CAD: the same checks on the same three cutters, all 0; three places on 82 of 84 outlines (not the star and goat of 40 mm).
 - Test plate with both bolts: success, no warnings, 52 minutes and 17.5 g predicted. Toolpaths of one hidden bolt and its place in the ring were looked at: no supports.
+- The same plate for the X2D, 0.4 mm nozzle, 0.16 mm Standard: success, no warnings, 50 minutes and 17.9 g predicted. Sent to the printer on 16 December 2026; no result yet.
 - The program's tests were not run for this change: no program file changed. ESLint and the type check pass on the study's scripts.
