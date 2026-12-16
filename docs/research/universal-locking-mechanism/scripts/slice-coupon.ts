@@ -1,0 +1,82 @@
+/**
+ * Coupon 1 as a print job for an A1 with a 0.4 mm nozzle in PLA Tough+: three rings and the disc. Writes the 3MF, slices it
+ * with the installed Bambu Studio and checks the result. Output goes to a git-ignored folder; only the numbers go to data/.
+ * The structure is that of tools/bambu/durability-test-a1.ts.
+ *
+ *   TSX_TSCONFIG_PATH=docs/research/universal-locking-mechanism/scripts/tsconfig.json node --import tsx docs/research/universal-locking-mechanism/scripts/slice-coupon.ts
+ */
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { buildBambuProject, type PartMesh } from '@charm-studio/bambu3mf';
+import { colourByCode, filamentById, makeSetup, plateGeometry, printerById, slotFor } from '@charm-studio/catalog';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { bambuPresets } from '@charm-studio/catalog/presets';
+import { printingDefaults } from '@charm-studio/defaults';
+import { commands, createProject, DocumentStore, type Project } from '@charm-studio/document';
+import type { PrintPlan } from '@charm-studio/printopt';
+
+const here = 'docs/research/universal-locking-mechanism';
+const out = resolve('tools/validate/out/lock-coupon');
+const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
+const NAME = 'Lock coupon 1 - A1 0.4 - PLA Tough+';
+const GAP = 58;
+const parts: [string, string, number, number][] = [
+  ['Ring 1 - soft', 'coupon1-ring-1-soft', -GAP / 2, GAP / 2], ['Ring 2 - normal', 'coupon1-ring-2-normal', GAP / 2, GAP / 2],
+  ['Ring 3 - firm', 'coupon1-ring-3-firm', -GAP / 2, -GAP / 2], ['Disc for all rings', 'coupon1-disc', GAP / 2, -GAP / 2],
+];
+
+function stl(name: string, dx: number, dy: number): PartMesh {
+  const b = readFileSync(`${here}/coupons/${name}.stl`), n = b.readUInt32LE(80);
+  if (b.length !== 84 + 50 * n) throw new Error(`${name} is not a binary STL`);
+  const seen = new Map<string, number>(), positions: number[] = [], indices: number[] = [];
+  for (let t = 0; t < n; t++)
+    for (let c = 0; c < 3; c++) {
+      const o = 84 + 50 * t + 12 + 12 * c;
+      const p = [b.readFloatLE(o) + dx, b.readFloatLE(o + 4) + dy, b.readFloatLE(o + 8)], k = p.join();
+      let i = seen.get(k);
+      if (i === undefined) { i = positions.length / 3; seen.set(k, i); positions.push(...p); }
+      indices.push(i);
+    }
+  return { positions, indices };
+}
+
+mkdirSync(out, { recursive: true });
+const model = printerById(cat, 'N2S')!, machinePreset = model.presets.find((p) => p.nozzleMm === 0.4)!;
+const process_ = cat.processes.find((p) => p.name === '0.16mm Optimal @BBL A1')!;
+const tough = filamentById(cat, 'GFA10')!;
+const store = new DocumentStore(createProject('Lock coupon 1'));
+for (const _ of parts) commands.addPrimitive(store, 'box');
+const ids = store.project.rootIds.slice();
+commands.assignFilament(store, ids, commands.addFilament(store, slotFor(tough, colourByCode(tough, '12107') ?? null)) as unknown as string);
+const meshes = new Map(ids.map((id, i) => [id, stl(parts[i]![1], parts[i]![2], parts[i]![3])]));
+const nodes = { ...store.project.nodes };
+ids.forEach((id, i) => { nodes[id] = { ...nodes[id]!, name: parts[i]![0] }; });
+const project: Project = { ...store.project, nodes, printing: { ...store.project.printing, printer: { ...makeSetup(model, 0.4), bedType: 'Textured PEI Plate' } } };
+const plan: PrintPlan = {
+  strategy: 'custom', machinePreset, process: process_, structural: process_, precision: process_, structuralLayerMm: 0.16, precisionLayerMm: 0.16, nozzle: null, notes: [],
+  globalSettings: {
+    layer_height: '0.16', initial_layer_print_height: '0.2', wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag',
+    xy_hole_compensation: '0', xy_contour_compensation: '0', enable_support: '0', brim_type: 'no_brim',
+  },
+  objects: ids.map((id, i) => ({ id, name: parts[i]![0], role: 'part', heightMm: i === 3 ? 4 : 8, layerHeightMm: 0.16, note: null, settings: {}, ranges: [] })),
+};
+const built = buildBambuProject({ project, catalog: cat, presets: bambuPresets, plan, geometry: plateGeometry(model, { width: 256, depth: 256, height: 256 }, printingDefaults.plateGapRatio), plateOf: new Map(ids.map((id) => [id, 0])), meshes });
+for (const i of built.issues) console.log(`${i.severity}: ${i.message}`);
+if (!built.ok) process.exit(1);
+const file = join(out, `${NAME}.3mf`), dir = join(out, 'sliced');
+writeFileSync(file, built.bytes);
+if (!existsSync(exe)) { console.log('Written, NOT SLICED: Bambu Studio not found'); process.exit(1); }
+rmSync(dir, { recursive: true, force: true });
+mkdirSync(dir, { recursive: true });
+spawnSync(exe, ['--outputdir', dir, '--slice', '0', '--export-3mf', 'sliced.gcode.3mf', file], { cwd: dir, timeout: 600_000 });
+const r = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'));
+const p = r.sliced_plates?.[0];
+const ok = r.return_code === 0 && p?.objects.length === parts.length;
+const result = {
+  note: 'Sliced, not printed. Time and weight are what Bambu Studio predicts.', ok, message: r.error_string, printer: machinePreset.name, process: process_.name, filament: 'Bambu PLA Tough+ (GFA10), white',
+  objects: p?.objects.map((o: { name: string }) => o.name), minutes: Math.round(p?.total_predication / 60), grams: p?.filaments.map((f: { total_used_g: number }) => Number(f.total_used_g.toFixed(2))), warnings: p?.warning_message || 'none',
+};
+writeFileSync(`${here}/data/coupon-slice.json`, `${JSON.stringify(result, null, 2)}\n`);
+console.log(result);
+process.exit(ok ? 0 : 1);

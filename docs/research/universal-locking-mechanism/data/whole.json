@@ -1,0 +1,89 @@
+{
+  "circle75": {
+    "sites": 3,
+    "leans": [
+      6,
+      6,
+      6
+    ],
+    "standoffs": [
+      2.55,
+      2.55,
+      2.55
+    ],
+    "beyond_lip": [
+      1.17,
+      1.17,
+      1.17
+    ],
+    "cutter_valid_one_body": true,
+    "stamp_valid_one_body": true,
+    "at_home_overlap": 0,
+    "stamp_hits_cutter": 0.0,
+    "stamp_hits_moved_fingers": 0.0,
+    "drawn_spring_travel_max": 0.8,
+    "size_mm": [
+      88.6,
+      88.0,
+      17.0
+    ]
+  },
+  "goat75": {
+    "sites": 3,
+    "leans": [
+      -12,
+      -18,
+      -18
+    ],
+    "standoffs": [
+      3.15,
+      3.15,
+      2.95
+    ],
+    "beyond_lip": [
+      0.84,
+      -0.19,
+      0.06
+    ],
+    "cutter_valid_one_body": true,
+    "stamp_valid_one_body": true,
+    "at_home_overlap": 0,
+    "stamp_hits_cutter": 0.0,
+    "stamp_hits_moved_fingers": 0.0,
+    "drawn_spring_travel_max": 0.8,
+    "size_mm": [
+      82.3,
+      88.3,
+      17.0
+    ]
+  },
+  "circle40": {
+    "sites": 3,
+    "leans": [
+      12,
+      12,
+      12
+    ],
+    "standoffs": [
+      2.95,
+      2.95,
+      2.95
+    ],
+    "beyond_lip": [
+      1.75,
+      1.75,
+      1.75
+    ],
+    "cutter_valid_one_body": true,
+    "stamp_valid_one_body": true,
+    "at_home_overlap": 0,
+    "stamp_hits_cutter": 0.0,
+    "stamp_hits_moved_fingers": 0.0,
+    "drawn_spring_travel_max": 0.8,
+    "size_mm": [
+      56.2,
+      54.0,
+      17.0
+    ]
+  }
+}

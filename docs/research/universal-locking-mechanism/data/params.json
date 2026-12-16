@@ -1,0 +1,87 @@
+{
+  "status": "Research proposal of 16 December 2026. Not a standard, not used by the program, nothing printed.",
+  "units": "mm",
+  "notch": {
+    "depth": 0.7,
+    "rootHalf": 0.15,
+    "rampDeg": 45,
+    "centreFromRear": 1.45,
+    "widthAtRoot": 4.4,
+    "minRimInFront": 0.6
+  },
+  "home": {
+    "rearBelowRim": 0.2
+  },
+  "cutter": {
+    "clearance": 0.35,
+    "wall": 2.0,
+    "lipExtension": 4.0,
+    "lipFlange": 2.5,
+    "lipHeight": 4.0,
+    "height": 17.0,
+    "edge": 0.5
+  },
+  "click": {
+    "reach": 0.9,
+    "tipHalf": 0.15,
+    "nubWidth": 3.0,
+    "armLength": 12.0,
+    "arm": 1.2,
+    "armHeight": 3.0,
+    "innerSlot": 0.6,
+    "outerSlot": 1.1,
+    "rim": 1.2,
+    "endGap": 0.7,
+    "endWall": 1.2,
+    "rootLand": 2.0,
+    "windowSide": 0.6,
+    "windowHeight": 3.4,
+    "bedRelief": 0.15,
+    "bedReliefHeight": 0.2
+  },
+  "slide": {
+    "noseReach": 0.9,
+    "noseWidth": 3.0,
+    "travel": 1.6,
+    "floor": 1.0,
+    "height": 2.0,
+    "plateTop": 7.0,
+    "plateBottom": 8.6,
+    "clearance": 0.2,
+    "earWidth": 13.0,
+    "earOuter": 10.6,
+    "earThickness": 3.2,
+    "gripOut": 1.6,
+    "armLength": 6.0,
+    "arm": 0.9,
+    "armSlot": 0.7,
+    "bump": 0.3
+  },
+  "pod": {
+    "cheek": 1.4,
+    "fit": 0.15,
+    "tongue": 0.6,
+    "rootBlock": 3.0,
+    "key": 1.75,
+    "keyHole": 1.8
+  },
+  "placement": {
+    "stepMm": 1.5,
+    "nubSagMax": 0.25,
+    "gapBetween": 1.0,
+    "solidBehind": 3.0,
+    "maxNormalGapDeg": 181,
+    "minSpreadRatio": 0.3,
+    "maxStandoff": 6.0,
+    "tiltsDeg": [
+      0,
+      6,
+      -6,
+      12,
+      -12,
+      18,
+      -18
+    ],
+    "maxBeyondLip": 5.0
+  }
+}

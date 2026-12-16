@@ -1,0 +1,138 @@
+{
+  "note": "Calculated or assumed. Nothing is measured. Print variation of up to 0.10 mm on each surface is an assumption.",
+  "inputs": {
+    "E_MPa": 2000.0,
+    "strength_MPa": 34.9,
+    "density": 1.21,
+    "source": "Bambu Lab PLA Tough+ technical data sheet V3.0",
+    "friction": "0.2 to 0.5, assumed"
+  },
+  "click": {
+    "engagement_mm": 0.55,
+    "nominal": {
+      "deflection_mm": 0.55,
+      "radial_N": 0.82,
+      "root_strain_pct": 0.69,
+      "axial_N_per_nub": {
+        "mu_0.2": 1.24,
+        "mu_0.35": 1.71,
+        "mu_0.5": 2.47
+      }
+    },
+    "loose_print": {
+      "deflection_mm": 0.35,
+      "radial_N": 0.52,
+      "root_strain_pct": 0.44,
+      "axial_N_per_nub": {
+        "mu_0.2": 0.79,
+        "mu_0.35": 1.09,
+        "mu_0.5": 1.57
+      }
+    },
+    "tight_print": {
+      "deflection_mm": 0.75,
+      "radial_N": 1.12,
+      "root_strain_pct": 0.94,
+      "axial_N_per_nub": {
+        "mu_0.2": 1.69,
+        "mu_0.35": 2.34,
+        "mu_0.5": 3.37
+      }
+    },
+    "worst_one_side": {
+      "deflection_mm": 0.9,
+      "radial_N": 1.35,
+      "root_strain_pct": 1.12,
+      "axial_N_per_nub": {
+        "mu_0.2": 2.02,
+        "mu_0.35": 2.8,
+        "mu_0.5": 4.05
+      }
+    },
+    "strain_limits_pct_estimate": {
+      "stand_in_yield": 1.88,
+      "once": 1.31,
+      "frequent": 0.79,
+      "published_break": 9.4
+    },
+    "monte_carlo_pm0p10_mm_per_surface": {
+      "two_opposite": {
+        "least_engagement_p1_mm": -0.01,
+        "nubs_engaged_under_0p1_mm_pct": 4.18,
+        "release_N_p1_p50_p99": [
+          2.2,
+          3.4,
+          4.7
+        ],
+        "strain_pct_p99": 1.18
+      },
+      "three_at_120": {
+        "least_engagement_p1_mm": -0.04,
+        "nubs_engaged_under_0p1_mm_pct": 6.37,
+        "release_N_p1_p50_p99": [
+          3.4,
+          5.1,
+          6.9
+        ],
+        "strain_pct_p99": 1.19
+      },
+      "three_on_a_square": {
+        "least_engagement_p1_mm": -0.03,
+        "nubs_engaged_under_0p1_mm_pct": 6.26,
+        "release_N_p1_p50_p99": [
+          2.7,
+          5.2,
+          7.1
+        ],
+        "strain_pct_p99": 1.19
+      }
+    },
+    "stamp_and_handle_weight_N": 0.24,
+    "hold_over_weight": {
+      "two_opposite": 14.4,
+      "three_at_120": 21.6,
+      "three_on_a_square": 22.0
+    }
+  },
+  "masses": {
+    "stamp_70mm_g": 22.1,
+    "handle_g": 2.0
+  },
+  "duolock": {
+    "fits_mm": {
+      "rail in groove, each side": 0.05,
+      "rail to groove floor": 0.075,
+      "lever under receiver roof": 0.13,
+      "lever over lower jaw": 0.1,
+      "lever boss to pressing face": 0.12,
+      "pin head to lever": 0.1,
+      "clip to ear": 0.05,
+      "clip to pin shoulder": 0.05
+    },
+    "fits_smaller_than_print_variation": 8,
+    "of": 8,
+    "chance_each_stays_free_pct": {
+      "rail in groove, each side": 72.0,
+      "rail to groove floor": 80.0,
+      "lever under receiver roof": 94.0,
+      "lever over lower jaw": 87.0,
+      "lever boss to pressing face": 92.0,
+      "pin head to lever": 88.0,
+      "clip to ear": 72.0,
+      "clip to pin shoulder": 72.0
+    },
+    "chance_all_stay_free_pct": 19.8,
+    "clip_strain_over_shoulder_pct": 9.1,
+    "clip_strain_pushed_on_sideways_pct": 4.3,
+    "lever_strain_riding_the_lip_pct": 1.31,
+    "backing_bending_stiffness_left_at_groove_pct": 12.0,
+    "notch_bridge_mm": 3.8,
+    "loose_parts": 10
+  },
+  "slide": {
+    "detent_strain_pct": 1.12,
+    "detent_radial_N": 1.01,
+    "push_N": 4.2,
+    "bearing_shear_N": 73.0
+  }
+}

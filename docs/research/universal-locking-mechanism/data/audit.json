@@ -1,0 +1,422 @@
+{
+  "note": "Rigid nominal CAD. Nothing has been printed, assembled or load tested.",
+  "units": "mm, mm3, degrees",
+  "click": {
+    "straight": {
+      "standoff": 2.35,
+      "lean_deg": 0,
+      "beyond_lip": 0.1,
+      "parts": {
+        "stamp": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 4196.92
+        },
+        "cutter_with_finger": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1643.99
+        }
+      },
+      "unintended_at_rest": 0,
+      "stamp_in_cutter_at_home": 0,
+      "stamp_on_finger_at_home": 0,
+      "movement": {
+        "poses": 261,
+        "from_mm": -12.0,
+        "to_mm": 14.0,
+        "step": 0.1,
+        "stamp_hits_cutter": 0.0,
+        "stamp_hits_moved_finger": 0.0,
+        "bent_finger_hits_cutter": 0.0,
+        "nub_travel": 0.55,
+        "largest_drawn_travel": 0.68,
+        "room_in_outer_slot": 1.1
+      }
+    },
+    "outward_R20": {
+      "standoff": 2.85,
+      "lean_deg": 12,
+      "beyond_lip": 1.67,
+      "parts": {
+        "stamp": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 2745.61
+        },
+        "cutter_with_finger": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1864.13
+        }
+      },
+      "unintended_at_rest": 0.0015,
+      "stamp_in_cutter_at_home": 0,
+      "stamp_on_finger_at_home": 0,
+      "movement": {
+        "poses": 261,
+        "from_mm": -12.0,
+        "to_mm": 14.0,
+        "step": 0.1,
+        "stamp_hits_cutter": 0.0,
+        "stamp_hits_moved_finger": 0.0,
+        "bent_finger_hits_cutter": 0.0015,
+        "nub_travel": 0.55,
+        "largest_drawn_travel": 0.68,
+        "room_in_outer_slot": 1.1
+      }
+    },
+    "outward_R40": {
+      "standoff": 2.65,
+      "lean_deg": 6,
+      "beyond_lip": 1.13,
+      "parts": {
+        "stamp": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 3471.36
+        },
+        "cutter_with_finger": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1760.23
+        }
+      },
+      "unintended_at_rest": 0,
+      "stamp_in_cutter_at_home": 0,
+      "stamp_on_finger_at_home": 0,
+      "movement": {
+        "poses": 261,
+        "from_mm": -12.0,
+        "to_mm": 14.0,
+        "step": 0.1,
+        "stamp_hits_cutter": 0.0,
+        "stamp_hits_moved_finger": 0.0,
+        "bent_finger_hits_cutter": 0.0,
+        "nub_travel": 0.55,
+        "largest_drawn_travel": 0.68,
+        "room_in_outer_slot": 1.1
+      }
+    },
+    "inward_R30": {
+      "standoff": 2.95,
+      "lean_deg": -12,
+      "beyond_lip": -0.23,
+      "parts": {
+        "stamp": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 5163.68
+        },
+        "cutter_with_finger": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1557.75
+        }
+      },
+      "unintended_at_rest": 0.0015,
+      "stamp_in_cutter_at_home": 0,
+      "stamp_on_finger_at_home": 0,
+      "movement": {
+        "poses": 261,
+        "from_mm": -12.0,
+        "to_mm": 14.0,
+        "step": 0.1,
+        "stamp_hits_cutter": 0.0,
+        "stamp_hits_moved_finger": 0.001,
+        "bent_finger_hits_cutter": 0.0015,
+        "nub_travel": 0.55,
+        "largest_drawn_travel": 0.68,
+        "room_in_outer_slot": 1.1
+      }
+    }
+  },
+  "insert": {
+    "straight": {
+      "standoff": 2.35,
+      "lean_deg": 0,
+      "beyond_lip": 0.1,
+      "parts": {
+        "stamp": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 4196.92
+        },
+        "cutter": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1461.52
+        },
+        "insert": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 171.21
+        }
+      },
+      "unintended_at_rest": 0,
+      "stamp_in_cutter_at_home": 0,
+      "stamp_on_finger_at_home": 0,
+      "movement": {
+        "poses": 261,
+        "from_mm": -12.0,
+        "to_mm": 14.0,
+        "step": 0.1,
+        "stamp_hits_cutter": 0.0,
+        "stamp_hits_moved_finger": 0.0,
+        "bent_finger_hits_cutter": 0.0,
+        "nub_travel": 0.55,
+        "largest_drawn_travel": 0.68,
+        "room_in_outer_slot": 1.1
+      },
+      "insert_slides_in": 0.0,
+      "key": {
+        "in_cutter": 0,
+        "in_insert": 0,
+        "holds_insert_pulled_out_0p5_mm": true
+      }
+    },
+    "outward_R20": {
+      "standoff": 2.85,
+      "lean_deg": 12,
+      "beyond_lip": 1.67,
+      "parts": {
+        "stamp": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 2745.61
+        },
+        "cutter": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1717.33
+        },
+        "insert": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 176.05
+        }
+      },
+      "unintended_at_rest": 0.0045,
+      "stamp_in_cutter_at_home": 0,
+      "stamp_on_finger_at_home": 0,
+      "movement": {
+        "poses": 261,
+        "from_mm": -12.0,
+        "to_mm": 14.0,
+        "step": 0.1,
+        "stamp_hits_cutter": 0.0,
+        "stamp_hits_moved_finger": 0.0,
+        "bent_finger_hits_cutter": 0.0045,
+        "nub_travel": 0.55,
+        "largest_drawn_travel": 0.68,
+        "room_in_outer_slot": 1.1
+      },
+      "insert_slides_in": 0.0045,
+      "key": {
+        "in_cutter": 0,
+        "in_insert": 0,
+        "holds_insert_pulled_out_0p5_mm": true
+      }
+    },
+    "outward_R40": {
+      "standoff": 2.65,
+      "lean_deg": 6,
+      "beyond_lip": 1.13,
+      "parts": {
+        "stamp": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 3471.36
+        },
+        "cutter": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1598.63
+        },
+        "insert": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 174.11
+        }
+      },
+      "unintended_at_rest": 0,
+      "stamp_in_cutter_at_home": 0,
+      "stamp_on_finger_at_home": 0,
+      "movement": {
+        "poses": 261,
+        "from_mm": -12.0,
+        "to_mm": 14.0,
+        "step": 0.1,
+        "stamp_hits_cutter": 0.0,
+        "stamp_hits_moved_finger": 0.0,
+        "bent_finger_hits_cutter": 0.0,
+        "nub_travel": 0.55,
+        "largest_drawn_travel": 0.68,
+        "room_in_outer_slot": 1.1
+      },
+      "insert_slides_in": 0.0,
+      "key": {
+        "in_cutter": 0,
+        "in_insert": 0,
+        "holds_insert_pulled_out_0p5_mm": true
+      }
+    },
+    "inward_R30": {
+      "standoff": 3.85,
+      "lean_deg": -12,
+      "beyond_lip": 0.53,
+      "parts": {
+        "stamp": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 5163.68
+        },
+        "cutter": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1407.76
+        },
+        "insert": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 184.82
+        }
+      },
+      "unintended_at_rest": 0.0045,
+      "stamp_in_cutter_at_home": 0,
+      "stamp_on_finger_at_home": 0,
+      "movement": {
+        "poses": 261,
+        "from_mm": -12.0,
+        "to_mm": 14.0,
+        "step": 0.1,
+        "stamp_hits_cutter": 0.0,
+        "stamp_hits_moved_finger": 0.0006,
+        "bent_finger_hits_cutter": 0.0045,
+        "nub_travel": 0.55,
+        "largest_drawn_travel": 0.68,
+        "room_in_outer_slot": 1.1
+      },
+      "insert_slides_in": 0.0619,
+      "key": {
+        "in_cutter": 0,
+        "in_insert": 0,
+        "holds_insert_pulled_out_0p5_mm": true
+      }
+    }
+  },
+  "slide": {
+    "straight": {
+      "parts": {
+        "cutter": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1729.22
+        },
+        "bolt": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 154.29
+        }
+      },
+      "ear_beyond_lip": 4.25,
+      "grip_beyond_lip_shut": 5.85,
+      "shut_bolt_in_cutter": 0,
+      "open_bolt_in_cutter": 0,
+      "shut_bolt_in_stamp": 0,
+      "open_bolt_in_stamp": 0,
+      "bolt_travel": {
+        "poses": 17,
+        "hits_except_side_bumps": 0.0,
+        "side_bumps_pressed_mm3": 0.683
+      },
+      "stamp_passes_open_bolt": 0
+    },
+    "outward_R20": {
+      "parts": {
+        "cutter": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1932.08
+        },
+        "bolt": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 154.29
+        }
+      },
+      "ear_beyond_lip": 4.25,
+      "grip_beyond_lip_shut": 5.85,
+      "shut_bolt_in_cutter": 0,
+      "open_bolt_in_cutter": 0,
+      "shut_bolt_in_stamp": 0,
+      "open_bolt_in_stamp": 0,
+      "bolt_travel": {
+        "poses": 17,
+        "hits_except_side_bumps": 0.0,
+        "side_bumps_pressed_mm3": 0.683
+      },
+      "stamp_passes_open_bolt": 0
+    },
+    "outward_R40": {
+      "parts": {
+        "cutter": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1831.57
+        },
+        "bolt": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 154.29
+        }
+      },
+      "ear_beyond_lip": 4.25,
+      "grip_beyond_lip_shut": 5.85,
+      "shut_bolt_in_cutter": 0,
+      "open_bolt_in_cutter": 0,
+      "shut_bolt_in_stamp": 0,
+      "open_bolt_in_stamp": 0,
+      "bolt_travel": {
+        "poses": 17,
+        "hits_except_side_bumps": 0.0,
+        "side_bumps_pressed_mm3": 0.683
+      },
+      "stamp_passes_open_bolt": 0
+    },
+    "inward_R30": {
+      "parts": {
+        "cutter": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 1603.64
+        },
+        "bolt": {
+          "valid": true,
+          "bodies": 1,
+          "volume_mm3": 156.69
+        }
+      },
+      "ear_beyond_lip": 4.65,
+      "grip_beyond_lip_shut": 6.25,
+      "shut_bolt_in_cutter": 0,
+      "open_bolt_in_cutter": 0,
+      "shut_bolt_in_stamp": 0,
+      "open_bolt_in_stamp": 0,
+      "bolt_travel": {
+        "poses": 17,
+        "hits_except_side_bumps": 0.0,
+        "side_bumps_pressed_mm3": 0.683
+      },
+      "stamp_passes_open_bolt": 0
+    }
+  },
+  "notch": {
+    "volume_mm3": 3.08,
+    "from_rear": [
+      0.6,
+      2.3
+    ],
+    "least_backing": 2.9
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "note": "Calculated from the CAD. Nothing printed.",
+  "standoff": 2.85,
+  "lean": 12,
+  "disc": {
+    "volume_mm3": 5018,
+    "size_mm": [
+      40.0,
+      39.99,
+      4.0
+    ],
+    "triangles": 624,
+    "watertight": true
+  },
+  "soft": {
+    "marks": 1,
+    "reach": 0.75,
+    "engagement": 0.4,
+    "root_strain_pct": 0.5,
+    "volume_mm3": 3799,
+    "size_mm": [
+      53.91,
+      54.36,
+      8.0
+    ],
+    "triangles": 4406,
+    "watertight": true,
+    "at_home_overlap": 0,
+    "stamp_passing_overlap": 0.0,
+    "bent_finger_extra_overlap": 0.0
+  },
+  "normal": {
+    "marks": 2,
+    "reach": 0.9,
+    "engagement": 0.55,
+    "root_strain_pct": 0.69,
+    "volume_mm3": 3794,
+    "size_mm": [
+      53.91,
+      54.36,
+      8.0
+    ],
+    "triangles": 4974,
+    "watertight": true,
+    "at_home_overlap": 0,
+    "stamp_passing_overlap": 0.0,
+    "bent_finger_extra_overlap": 0.0
+  },
+  "firm": {
+    "marks": 3,
+    "reach": 1.0,
+    "engagement": 0.65,
+    "root_strain_pct": 0.81,
+    "volume_mm3": 3788,
+    "size_mm": [
+      53.91,
+      54.36,
+      8.0
+    ],
+    "triangles": 5560,
+    "watertight": true,
+    "at_home_overlap": 0,
+    "stamp_passing_overlap": 0.0,
+    "bent_finger_extra_overlap": 0.0081
+  }
+}
