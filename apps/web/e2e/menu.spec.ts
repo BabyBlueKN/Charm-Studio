@@ -101,7 +101,7 @@ test('3D view: right click acts on the object under the pointer; a right drag an
   // Focus is on the first action, so the arrow keys and Enter work at once.
   await expect(page.getByTestId('menu-edit-artwork')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByTestId('menu-duplicate')).toBeFocused();
+  await expect(page.getByTestId('menu-sizes')).toBeFocused();
   await page.keyboard.press('Delete');
   await page.keyboard.press('h');
   expect(await nodes(page)).toEqual(before);
@@ -247,7 +247,7 @@ test('2D view: right click on a piece duplicates, leaves out and deletes it', as
   await expect(menu).toHaveCount(0);
 });
 
-test('an empty project: the menu has nothing enabled, still takes Escape, and lets no shortcut through', async ({ page }) => {
+test('an empty project: the menu offers what still works, takes Escape, and lets no shortcut through', async ({ page }) => {
   const menu = page.getByTestId('context-menu');
   await page.evaluate(() => {
     const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
@@ -258,7 +258,8 @@ test('an empty project: the menu has nothing enabled, still takes Escape, and le
   await page.mouse.click(x, y, { button: 'right' });
   await expect(menu).toBeVisible();
   await expect(page.getByTestId('menu-fit-all')).toBeDisabled();
-  await expect(menu).toBeFocused();
+  await expect(page.getByTestId('menu-select-all')).toBeDisabled();
+  await expect(page.getByTestId('menu-add')).toBeFocused();
   // "2" would switch the workspace to the 2D view if it reached the shortcuts.
   await page.keyboard.press('2');
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '3d');
@@ -322,4 +323,115 @@ test('object list: right click opens the same menu, F2 renames, arrows move the 
   await expect(page.getByTestId('menu-rename')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('menu-rename')).toHaveCount(0);
+});
+
+test('menus under buttons and submenus: mouse, keys, reasons, and always inside the window', async ({ page }) => {
+  const menu = page.getByTestId('context-menu');
+  const create = page.getByTestId('new-menu');
+  // Its own button closes it again, and the button says whether it is open.
+  await create.click();
+  await expect(menu).toBeVisible();
+  await expect(create).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('open-studio')).toContainText('Heart, star');
+  await create.click();
+  await expect(menu).toHaveCount(0);
+  await expect(create).toHaveAttribute('aria-expanded', 'false');
+  // By key: opens, Escape gives the keyboard back to the button.
+  await create.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('open-studio')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(create).toBeFocused();
+
+  // What cannot be used says why.
+  await page.evaluate(() => window.__charmStudio!.useApp!.setState({ selection: [] }));
+  await page.getByTestId('export-menu').click();
+  await expect(page.getByTestId('export-stl-some')).toBeDisabled();
+  await expect(page.getByTestId('export-stl-some')).toContainText('Click a part first');
+  await page.keyboard.press('Escape');
+
+  // A submenu by key: Right opens it, Left goes back, and a colour is one undo step.
+  const colour = () => page.evaluate(() => (Object.values(window.__charmStudio!.docStore!.project.nodes) as unknown as { kind: string; color: string }[]).find((n) => n.kind === 'cutter')!.color);
+  const was = await colour();
+  const [x, y] = await pixelOver(page, 'cutter');
+  await page.mouse.click(x, y, { button: 'right' });
+  const sub = page.getByRole('menu', { name: 'Colour' });
+  for (let k = 0; k < 8 && !(await page.getByTestId('menu-colour').evaluate((el) => el === document.activeElement)); k++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  const swatches = sub.getByRole('menuitemradio');
+  await expect(swatches.first()).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(sub).toHaveCount(0);
+  await expect(page.getByTestId('menu-colour')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(swatches.first()).toBeFocused();
+  const other = swatches.and(page.locator('[aria-checked="false"]')).nth(2);
+  await other.focus();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  expect(await colour()).not.toBe(was);
+  await page.getByTestId('undo').click();
+  expect(await colour()).toBe(was);
+
+  // By mouse.
+  await page.mouse.click(x, y, { button: 'right' });
+  await page.getByTestId('menu-colour').hover();
+  await expect(sub).toBeVisible();
+  const size = page.viewportSize()!;
+  for (const m of [menu, sub]) {
+    const b = (await m.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.y).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(size.width);
+    expect(b.y + b.height).toBeLessThanOrEqual(size.height);
+  }
+  // The way from the choice to its submenu is not interrupted; pointing at another choice closes it.
+  await swatches.last().hover();
+  await expect(sub).toBeVisible();
+  await page.getByTestId('menu-hide').hover();
+  await expect(sub).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // At the right edge of the window the submenu opens on the other side.
+  await page.getByTestId('toggle-right').click();
+  const view = (await page.getByTestId('viewport').boundingBox())!;
+  await page.mouse.click(view.x + view.width - 12, view.y + view.height * 0.7, { button: 'right' });
+  await page.getByTestId('menu-look').hover();
+  const look = page.getByRole('menu', { name: 'Look from' });
+  await expect(look).toBeVisible();
+  const mb = (await menu.boundingBox())!, lb = (await look.boundingBox())!;
+  expect(lb.x + lb.width).toBeLessThanOrEqual(mb.x + 10);
+  expect(mb.x + mb.width).toBeLessThanOrEqual(size.width);
+  await page.getByTestId('look-top').click();
+  await expect(menu).toHaveCount(0);
+});
+
+test('several parts: line up by picture, and keep the last one in place', async ({ page }) => {
+  type P = { id: string; kind: string; transform: { position: [number, number, number] } };
+  const xs = () => page.evaluate(() => { const s = window.__charmStudio!; return (s.useApp!.getState().selection as string[]).map((id) => (s.docStore!.project.nodes[id] as unknown as P).transform.position[0]); });
+  await openAdd(page);
+  await page.getByTestId('add-box').press('Enter');
+  await page.getByTestId('rb-copy').or(page.getByTestId('tool-rail').getByTitle(/^Copy/)).first().click();
+  await page.evaluate(() => {
+    const s = window.__charmStudio!;
+    const boxes = (Object.values(s.docStore!.project.nodes) as unknown as P[]).filter((n) => n.kind === 'primitive').map((n) => n.id);
+    s.useApp!.setState({ selection: boxes as never });
+  });
+  const before = await xs();
+  expect(before[0]).not.toBe(before[1]);
+  const rows = page.locator('[role="treeitem"][aria-selected="true"]');
+  await rows.first().click({ button: 'right' });
+  await expect(page.getByTestId('context-menu')).toContainText('2 parts');
+  await page.getByTestId('menu-line-up').click();
+  await page.getByRole('menu', { name: 'Line up' }).getByRole('group', { name: 'Left and right' }).getByRole('menuitem', { name: 'Left' }).click();
+  await expect.poll(async () => { const p = await xs(); return Math.abs(p[0]! - p[1]!); }).toBeLessThan(0.001);
+  await page.getByTestId('undo').click();
+  await expect.poll(xs).toEqual(before);
+  // The submenu inside the submenu: the part picked last does not move.
+  await rows.first().click({ button: 'right' });
+  await page.getByTestId('menu-line-up').click();
+  await page.getByTestId('line-up-last').click();
+  await page.getByRole('menu', { name: 'Keep the last one in place' }).getByRole('group', { name: 'Left and right' }).getByRole('menuitem', { name: 'Left' }).click();
+  await expect.poll(async () => (await xs())[0]).toBeCloseTo(before[1]!, 3);
+  expect((await xs())[1]).toBeCloseTo(before[1]!, 3);
 });

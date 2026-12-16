@@ -83,9 +83,6 @@
 .rb-in-bar { font-size: var(--fs-sm); font-weight: 500; }
 .rb-pop { display: flex; gap: 2px; }
 .tb-dropdown:has(> .rb-pop) { min-width: 0; overflow: visible; }
-.rb-align { display: grid; gap: var(--sp-1); min-width: 240px; }
-.rb-align > div > div { display: grid; grid-template-columns: repeat(3, 1fr); }
-.rb-align .menu-btn { justify-content: center; }
 
 /* ---------------------------------------------------------------- Sketch tab */
 .welcome-starts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(900px, 100%); margin: 0 auto; }

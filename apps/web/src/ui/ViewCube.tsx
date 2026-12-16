@@ -71,7 +71,7 @@ export function ViewCube() {
     <div className="view-cube-corner" data-testid="view-cube" onContextMenu={(e) => {
       e.preventDefault();
       e.stopPropagation();
-      showMenu(e.clientX, e.clientY, 'View cube', CUBE_CORNERS.map((c) => ({ label: `Move to the ${CORNER_NAMES[c].toLowerCase()}`, disabled: c === corner, testId: `cube-to-${c}`, run: () => setPrefs({ cubeCorner: c }) })));
+      showMenu(e.clientX, e.clientY, 'View cube', CUBE_CORNERS.map((c) => ({ label: `Move to the ${CORNER_NAMES[c].toLowerCase()}`, checked: c === corner, testId: `cube-to-${c}`, run: () => setPrefs({ cubeCorner: c }) })));
     }}>
       <div className={`view-cube${dragging ? ' dragging' : ''}${flat ? ' flat' : ''}`} role="group" aria-label="Turn the view"
         onPointerDown={(e) => {

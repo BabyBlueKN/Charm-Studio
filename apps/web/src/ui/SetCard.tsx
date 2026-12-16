@@ -45,7 +45,7 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
       <div className="set-actions">
         {stamp && (
           <button type="button" className="btn btn-primary" data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}>
-            <PenLine size={14} aria-hidden /> Edit artwork
+            <PenLine size={14} aria-hidden /> Edit the picture
           </button>
         )}
         {n.kind === 'stamp' && !n.artwork.text && (

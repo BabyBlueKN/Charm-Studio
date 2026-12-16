@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { ribbonTool } from './ribbon';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
@@ -168,11 +169,9 @@ test('a hole in a group is subtracted and the STL volume matches the analytic va
   await setField(page, 'param-height', '30');
   await setField(page, 'pos-x', '0');
   await setField(page, 'pos-y', '0');
-  await page.getByTestId('combine-menu').click();
-  await page.getByTestId('hole').click();
+  await ribbonTool(page, 'combine', 'rb-hole');
   await page.keyboard.press('Control+a');
-  await page.getByTestId('combine-menu').click();
-  await page.getByTestId('group').click();
+  await ribbonTool(page, 'combine', 'rb-group');
   await expect.poll(() => rootCount(page)).toBe(1);
   await idle(page);
   await expect(page.getByTestId('measured-size')).toHaveText('20 × 20 × 20 mm');
