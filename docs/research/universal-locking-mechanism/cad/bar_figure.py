@@ -34,3 +34,21 @@ note(ax[0], "small tab to slide it\nwith a fingertip", (m.x1 + TRAVEL - .5, 4.1)
 note(ax[1], "click ridge in its groove", (m.x0 + 1.2, .8), (2.2, -1.7))
 fig.tight_layout()
 fig.savefig(FIG/"bar-section.png", dpi=120)
+
+# the bolt alone, from all sides
+b = m.bolt(0)
+k = b.BoundingBox()
+print("bolt, mm:", round(k.ylen, 2), "wide,", round(k.xlen, 2), "nose to outer face,", round(k.zlen, 2), "high")
+ROUND = (("Blade side, outer end in front", (1, -.9, 1.1)), ("Blade side, nose in front", (-1, -.9, 1.1)),
+         ("Turned over, outer end in front", (1, -.9, -1.1)), ("Turned over, nose in front", (-1, -.9, -1.1)))
+FLAT = ((f"Top: the fingertip tab ({B['ribWidth']:g} wide)", (0, 0, 1), (-1, 0, 0)), ("Underneath: the click ridge", (0, 0, -1), (-1, 0, 0)),
+        (f"Outer face ({k.ylen:.1f} wide, {k.zlen:.1f} high)", (1, 0, 0), (0, 0, 1)), (f"Nose end ({B['block']:g} wide)", (-1, 0, 0), (0, 0, 1)),
+        (f"Side ({k.xlen:.1f} from nose to outer face)", (0, -1, 0), (0, 0, 1)))
+fig = plt.figure(figsize=(18, 17))
+g = fig.add_gridspec(5, 30, height_ratios=(3, 3, .05, 1.7, .05))
+for i, (t, eye) in enumerate(ROUND):
+    show(fig.add_subplot(g[i//2, 15*(i % 2):15*(i % 2) + 15]), [(b, MOVE, at)], (eye, (0, 0, 1 if eye[2] > 0 else -1)), t, zoom=1.35)
+for i, (t, eye, up) in enumerate(FLAT):
+    show(fig.add_subplot(g[3, 6*i:6*i + 6]), [(b, MOVE, at)], (eye, up), t, zoom=1.3)
+fig.subplots_adjust(.01, 0, .99, .97, .05, .06)
+fig.savefig(FIG/"bolt-all-sides.png", dpi=100)

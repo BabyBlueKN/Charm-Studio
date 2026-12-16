@@ -22,6 +22,8 @@ Its two springs pointed outward, so it was long. Open, its end stood 2.8 outside
 
 ## How it works
 
+![The bolt from all sides](figures/bolt-all-sides.png)
+
 A bar 13.5 long, with a block in the middle that carries the nose. The two thin wings are the spring. Under the block a small ridge clicks into one of two grooves in the floor: shut and open. The wings' ends lean inward and are held under the housing's leaning sides, so the bolt cannot drop out downward. It goes in from outside once, with a firm push, and comes out the same way for washing.
 
 You move it with a fingertip on a small tab, 8 wide, on the blade side of the rim. The tab stands on the block only and floats 0.5 above the wings, so that it does not stiffen them.

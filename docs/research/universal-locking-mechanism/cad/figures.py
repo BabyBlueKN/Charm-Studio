@@ -84,12 +84,15 @@ def show(ax, items, view, title="", zoom=1.25, light=None):
         poly.SetPoints(pts)
         poly.SetPolys(cells)
         edges = vtk.vtkFeatureEdges()
-        edges.SetInputData(poly)
+        whole = vtk.vtkCleanPolyData()          # joins the faces' own corner points, or no edge is found
+        whole.SetInputData(poly)
+        edges.SetInputConnection(whole.GetOutputPort())
         edges.SetFeatureAngle(25)
         edges.BoundaryEdgesOff()
         for src, rgb, wide in ((poly, colour, 0), (edges, EDGE, 2)):
             m = vtk.vtkPolyDataMapper()
             m.ScalarVisibilityOff()
+            m.SetResolveCoincidentTopologyToPolygonOffset()
             m.SetInputData(src) if not wide else m.SetInputConnection(src.GetOutputPort())
             a = vtk.vtkActor()
             a.SetMapper(m)
