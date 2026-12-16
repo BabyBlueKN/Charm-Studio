@@ -5,7 +5,7 @@
  * minimum by filling the letters in, so the default is to warn and offer a larger letter height.
  */
 import { textDefaults } from '@charm-studio/defaults';
-import { analyzeWidths, bounds, thicken, type Issue, type Region } from '@charm-studio/contours';
+import { analyzeWidths, bounds, cornerTips, thicken, typicalWidth, type Issue, type Region } from '@charm-studio/contours';
 import type { TypeFont } from './font';
 import { layoutText, type TextStyle } from './layout';
 
@@ -33,6 +33,14 @@ export interface TextArtworkOptions {
   stepMm?: number;
 }
 
+/** Strokes of the letters thinner than the minimum. The sharp corners of thick letters are not strokes. */
+function thinStrokes(rs: Region[], m: TextSettings['thicken']): { thin: Region[]; minWidthMm: number | null } {
+  const all = analyzeWidths(rs, { minFeatureWidthMm: m.minStrokeMm, minGapMm: m.minGapMm }).thin;
+  const tips = new Set(cornerTips(rs, all, m.minStrokeMm));
+  const thin = all.filter((g) => !tips.has(g));
+  return { thin, minWidthMm: thin.length ? Math.min(...thin.map(typicalWidth)) : null };
+}
+
 export function textArtwork(font: TypeFont, t: TextSettings, o: TextArtworkOptions = {}): TextArtwork {
   const check = o.check ?? true;
   const layout = layoutText(font, t.content, t);
@@ -42,13 +50,13 @@ export function textArtwork(font: TypeFont, t: TextSettings, o: TextArtworkOptio
   if (check && regions.length) {
     const b = bounds(regions)!;
     const longestMm = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]);
-    const a = analyzeWidths(regions, { minFeatureWidthMm: t.thicken.minStrokeMm, minGapMm: t.thicken.minGapMm });
+    const a = thinStrokes(regions, t.thicken);
     thinnestMm = a.minWidthMm;
     if (t.thicken.enabled && a.thin.length) {
       const r = thicken(regions, { minFeatureWidthMm: t.thicken.minStrokeMm, minGapMm: t.thicken.minGapMm, stepMm: o.stepMm ?? textDefaults.thickenStepMm, longestMm });
       regions = r.regions;
       notes.push(...r.issues);
-      thinnestMm = r.remainingThin.length ? analyzeWidths(regions, { minFeatureWidthMm: t.thicken.minStrokeMm, minGapMm: t.thicken.minGapMm }).minWidthMm : null;
+      thinnestMm = r.remainingThin.length ? thinStrokes(regions, t.thicken).minWidthMm : null;
     } else if (a.thin.length && a.minWidthMm !== null) {
       notes.push({
         severity: 'warning',
