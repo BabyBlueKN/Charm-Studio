@@ -32,6 +32,13 @@ export function buildCookie(c: CookieView): THREE.Group {
     // The raised dough's top is light; its walls (the imprint's edges) are dark.
     g.add(new THREE.Mesh(top, [mat, dark]));
   }
+  if (c.thin?.length) {
+    // A coat over the thin part, a hair larger than the dough so it shows from every side.
+    const coat = new THREE.ExtrudeGeometry(toShapes(c.thin), { depth: c.thicknessMm + 0.2, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.3, bevelSegments: 1, curveSegments: 4 });
+    const red = new THREE.Mesh(coat, new THREE.MeshStandardMaterial({ color: c.thinColour ?? '#d92d20', roughness: 0.7, metalness: 0, transparent: true, opacity: 0.85 }));
+    red.name = 'thin-dough';
+    g.add(red);
+  }
   for (const m of g.children as THREE.Mesh[]) {
     m.castShadow = true;
     m.receiveShadow = true;

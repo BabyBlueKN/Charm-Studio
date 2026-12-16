@@ -318,17 +318,20 @@ export function stampBackingFit(detailIn: Region[], silhouetteIn: Region[], p: S
   return { ...r, issues: [...r.issues] };
 }
 
-function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampParams): StampBackingResult {
-  const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
-  // The backing allows for the widest root flare: the tallest detail's.
+/** How far the backing's edge lies outside the design: the tallest detail's root flare and the edge clearance. */
+export function backingMarginMm(p: StampParams): number {
   const hMax = p.detailHeights?.length ? Math.max(...p.detailHeights) : p.detailMm;
   const levels = p.mode === 'emboss' ? pocketProfile(hMax, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(hMax, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02);
-  const sFull = levels[levels.length - 1]!.s;
+  return levels[levels.length - 1]!.s + p.backingClearanceMm;
+}
+
+function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampParams): StampBackingResult {
+  const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   // Overlapping artwork shapes (a cross drawn as two bars) are merged first: drafting each one
   // separately against an overlapping neighbour never finished.
   const detail = mergeOverlaps(mirror(detailIn));
   // The area the backing must cover: the design grown by the detail's full flare and the edge clearance.
-  const need = offset(union(mirror(silhouetteIn), detail), sFull + p.backingClearanceMm, 0.005);
+  const need = offset(union(mirror(silhouetteIn), detail), backingMarginMm(p), 0.005);
   if (!need.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
   const issues: Issue[] = [];
   const shape = p.backingShape;

@@ -1,5 +1,6 @@
 import type { measureSet, shapeTrial } from './occt/sizing';
 import * as Comlink from 'comlink';
+import type { Region } from '@charm-studio/contours';
 import type { Project, StampNode } from '@charm-studio/document';
 import type { CookiePreviewRegions } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
@@ -330,6 +331,11 @@ export class KernelClient {
   /** Display-only cookie outlines (what the cutter cuts and the stamp presses); never exported. */
   cookiePreview(stamp: StampNode, clearanceMm: number): Promise<CookiePreviewRegions> {
     return this.call('Cookie preview', (api) => api.cookiePreview(stamp, clearanceMm), this.hangTimeoutMs);
+  }
+
+  /** The shape the stamp's cookie should follow so that no part of it is too thin to cut. */
+  widenCookie(stamp: StampNode, clearanceMm: number): Promise<Region[]> {
+    return this.call('Widen the cookie', (api) => api.widenCookie(stamp, clearanceMm), this.hangTimeoutMs);
   }
 
   /** Snap a display pick to the exact B-rep face (point and outward normal, world space). */

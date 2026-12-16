@@ -99,7 +99,7 @@ The owner's top priority is the UI and the cookie cutter generator. Everything e
 
 | Step | What | Done when |
 |---|---|---|
-| C1 | Redesigned screens combined and merged: W-16 to W-16d, W-17, W-18, W-20a, W-20b, W-21 | Full checks green; the lead walks every screen as a first-time user |
+| C1 | Redesigned screens combined and merged: W-16 to W-16d, W-17, W-18, W-20a, W-20b, W-21 | **Done** (2026-12-15, PR 86): full checks green; the lead walks every screen as a first-time user |
 | C1b | What the [comparison with other programs](../research/FEATURE_COMPARISON.md) says matters first: a copied set is a set (W-30), the "Will it cut?" check (W-29) and more ready-made cookies (W-28) | W-30 and W-29 merged with tests; each library batch looked at before it ships |
 | C2 | One clean run for each way to start (shape, picture, photo, name) from start to saved files | Files open in Bambu Studio and slice without errors; problems found are fixed first |
 | C2b | Stamp files for the owner's production setup: X2D with 0.2 mm on MAIN (raised details) and 0.4 mm on AUX (backing) | **Export built and sliced** (2026-12-15, `fineStamps.ts`): two real stamps pass the owner's slicer check. Left: the export button in the app, the MAIN flow check, the owner's print |
@@ -147,8 +147,8 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-26 | P1 | Import STL and 3MF models, check and repair them, so a ready-made model can be split | Designed in [PRINT_READY_PARTS](../design/PRINT_READY_PARTS.md) |
 | W-27 | P1 | **Phone version** of the Cookie Cutter tab (owner, 2026-12-15): pick a shape or type a name, choose the size, look at it in 3D, save. Finger-sized controls, one column, touch to turn and zoom. Reached over a private https link to the owner's computer (for example Tailscale), not a public site. The 3D Editor stays for larger screens | Planned, after C4. First: try the app on a real phone (speed, memory, touch), allow the private address in the preview server, and decide how projects move between devices (they stay in each browser today). Photo to cookie works only on the computer until its ChatGPT connection can be reached safely |
 | W-28 | P0 | **Ready-made library**: draw, check and ship the cute designs still missing, this season first | Planned now, when the image model is available. 2 of 92 shipped. Spooky ones removed from the list |
-| W-29 | P0 | **"Will it cut?" check**: thin parts of the cookie outline marked in plain words, with a fix button. Advice only, no new standard value | Planned now. Uses `packages/contours/src/analysis.ts`; the 3 mm limit is a habit, corrected after C4 |
-| W-30 | P0 | **A copied set is a set**: a duplicated cutter and handle follow the duplicated stamp, with a test | Planned now. Bug confirmed in `commands.duplicate`; needed for W-33 |
+| W-29 | P0 | **"Will it cut?" check**: thin parts of the cookie outline marked in plain words, with a fix button. Advice only, no new standard value | **Built** (2026-12-15): necks and long thin arms of the cookie, not ordinary points (`contours/src/dough.ts`); red on the preview cookie, one fix button (`will-it-cut.spec.ts`). With the standard 2 mm edge around a picture it rarely speaks: no ready-made shape triggers it. Its 3 mm is a habit, corrected after C4 |
+| W-30 | P0 | **A copied set is a set**: a duplicated cutter and handle follow the duplicated stamp, with a test | **Built** (2026-12-15, `duplicateSet.test.ts`, `copy-set.spec.ts`) |
 | W-31 | P1 | **Test piece and fit choice**: print the receivers, pick the one that fits, stored per printer and filament | Planned, after C3. Needs a standard revision |
 | W-32 | P1 | **Names**: six to ten friendly open fonts; a list of names to stamps that share one handle, spread over plates, one undo step | Planned, after C4 |
 | W-33 | P1 | **Sizes**: one design as small, medium and large, each built new and checked | Planned, after W-30 and W-32 |

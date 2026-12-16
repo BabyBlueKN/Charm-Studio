@@ -5,7 +5,7 @@
  */
 export type Severity = 'info' | 'warning' | 'error';
 /** A change the panel can offer as a button. */
-export type NoticeFix = 'fit-stamp' | 'no-handle' | 'thicker' | 'same-depth' | 'undo';
+export type NoticeFix = 'fit-stamp' | 'no-handle' | 'thicker' | 'same-depth' | 'widen' | 'undo';
 export interface PlainNotice {
   severity: Severity;
   text: string;
@@ -21,6 +21,7 @@ const PLAIN: Record<string, { text: string; fix?: NoticeFix }> = {
   'cutter-outer-only': { text: 'The cutter cuts the outside of the cookie only. Openings inside the shape are not cut out.' },
   'cutter-pocket-filled': { text: 'A narrow gap in the cookie shape is too tight to cut, so the cutter is solid there.' },
   'cutter-edge-corners': { text: 'In tight inside corners the cutting edge is a little thicker. The cookie shape has not changed.' },
+  'thin-dough': { text: 'Part of this cookie is very thin, and the dough may tear there. It is red on the cookie beside the cutter. Make it wider, or make the cookie bigger.', fix: 'widen' },
   'delicate-engraving': { text: 'The picture has very fine lines, and dough can stick in them. Press one test cookie first, or make the picture less deep.' },
   'recess-no-room': { text: 'There is no room for the handle, so this stamp has no place to attach it. Make the cookie bigger, or take the handle off.', fix: 'no-handle' },
   'backing-recess-growth': { text: 'There is no room for the handle, so this stamp has no place to attach it. Make the cookie bigger, or take the handle off.', fix: 'no-handle' },

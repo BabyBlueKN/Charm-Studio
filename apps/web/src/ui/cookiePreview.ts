@@ -114,7 +114,7 @@ export function useCookiePreview(): void {
           const ob = boundsOf(r.outline);
           // In front of the cutter (−Y), centred on it in X; moved into free plate space below.
           const position: [number, number, number] = [(c.bounds.min[0] + c.bounds.max[0]) / 2 - (ob.x0 + ob.x1) / 2, c.bounds.min[1] - d.gapMm - ob.y1, 0];
-          const view: CookieView = { id: c.id, key: `${c.id}:${versionOf(c.stamp)}:${c.clearanceMm}`, outline: r.outline, top: r.top, thicknessMm: d.doughThicknessMm, imprintDepthMm: d.imprintDepthMm, colour: d.colour, imprintColour: d.imprintColour, position };
+          const view: CookieView = { id: c.id, key: `${c.id}:${versionOf(c.stamp)}:${c.clearanceMm}`, outline: r.outline, top: r.top, thin: r.thin, thinColour: d.thinColour, thicknessMm: d.doughThicknessMm, imprintDepthMm: d.imprintDepthMm, colour: d.colour, imprintColour: d.imprintColour, position };
           return { view, ob };
         } catch {
           return null; // the stamp has an error; its cutter shows it
