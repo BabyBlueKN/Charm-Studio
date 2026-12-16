@@ -1,0 +1,349 @@
+{
+  "note": "From Bambu Studio G-code. Line positions and widths only: no sag, shrinkage or ooze. Not a physical measurement.",
+  "control_tight": {
+    "lug_area_under_tabs_mm2": 3.9,
+    "by_turn_deg": {
+      "0": {
+        "touching_mm2": 0.0,
+        "deepest_mm": 0.0,
+        "squeezed_mm3": 0.0
+      },
+      "15": {
+        "touching_mm2": 0.229,
+        "deepest_mm": 0.08,
+        "squeezed_mm3": 0.018
+      },
+      "25": {
+        "touching_mm2": 0.225,
+        "deepest_mm": 0.08,
+        "squeezed_mm3": 0.018
+      },
+      "30": {
+        "touching_mm2": 0.45,
+        "deepest_mm": 0.08,
+        "squeezed_mm3": 0.022
+      },
+      "35": {
+        "touching_mm2": 0.804,
+        "deepest_mm": 0.34,
+        "squeezed_mm3": 0.081
+      },
+      "40": {
+        "touching_mm2": 1.436,
+        "deepest_mm": 0.34,
+        "squeezed_mm3": 0.137
+      },
+      "45": {
+        "touching_mm2": 1.928,
+        "deepest_mm": 0.34,
+        "squeezed_mm3": 0.146
+      }
+    }
+  },
+  "click_normal": {
+    "wedge": {
+      "lug_area_under_tabs_mm2": 3.91,
+      "by_turn_deg": {
+        "0": {
+          "touching_mm2": 0.0,
+          "deepest_mm": 0.0,
+          "squeezed_mm3": 0.0
+        },
+        "15": {
+          "touching_mm2": 0.225,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "25": {
+          "touching_mm2": 0.226,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "30": {
+          "touching_mm2": 0.451,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.023
+        },
+        "35": {
+          "touching_mm2": 0.804,
+          "deepest_mm": 0.34,
+          "squeezed_mm3": 0.081
+        },
+        "40": {
+          "touching_mm2": 1.43,
+          "deepest_mm": 0.34,
+          "squeezed_mm3": 0.137
+        },
+        "45": {
+          "touching_mm2": 1.932,
+          "deepest_mm": 0.34,
+          "squeezed_mm3": 0.147
+        }
+      }
+    },
+    "click": {
+      "layers": [
+        {
+          "depth_mm": 1.24,
+          "ridge_radius": 6.29,
+          "nub_radius": 6.56,
+          "overlap_mm": 0.26,
+          "slit_mm": 0.7
+        },
+        {
+          "depth_mm": 1.4,
+          "ridge_radius": 6.29,
+          "nub_radius": 6.56,
+          "overlap_mm": 0.27,
+          "slit_mm": 0.7
+        },
+        {
+          "depth_mm": 1.56,
+          "ridge_radius": 6.29,
+          "nub_radius": 6.56,
+          "overlap_mm": 0.27,
+          "slit_mm": 0.7
+        },
+        {
+          "depth_mm": 1.72,
+          "ridge_radius": 6.29,
+          "nub_radius": 6.56,
+          "overlap_mm": 0.27,
+          "slit_mm": 0.7
+        },
+        {
+          "depth_mm": 1.88,
+          "ridge_radius": 6.29,
+          "nub_radius": 6.56,
+          "overlap_mm": 0.27,
+          "slit_mm": 0.7
+        },
+        {
+          "depth_mm": 2.04,
+          "ridge_radius": 6.29,
+          "nub_radius": 6.46,
+          "overlap_mm": 0.17,
+          "slit_mm": 0.8
+        }
+      ],
+      "mean_overlap_mm": 0.25,
+      "slit_open_all_along": true
+    }
+  },
+  "click_firm": {
+    "wedge": {
+      "lug_area_under_tabs_mm2": 3.91,
+      "by_turn_deg": {
+        "0": {
+          "touching_mm2": 0.0,
+          "deepest_mm": 0.0,
+          "squeezed_mm3": 0.0
+        },
+        "15": {
+          "touching_mm2": 0.231,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "25": {
+          "touching_mm2": 0.225,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "30": {
+          "touching_mm2": 0.45,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.023
+        },
+        "35": {
+          "touching_mm2": 0.804,
+          "deepest_mm": 0.34,
+          "squeezed_mm3": 0.081
+        },
+        "40": {
+          "touching_mm2": 1.44,
+          "deepest_mm": 0.34,
+          "squeezed_mm3": 0.137
+        },
+        "45": {
+          "touching_mm2": 1.932,
+          "deepest_mm": 0.34,
+          "squeezed_mm3": 0.147
+        }
+      }
+    },
+    "click": {
+      "layers": [
+        {
+          "depth_mm": 1.24,
+          "ridge_radius": 6.19,
+          "nub_radius": 6.56,
+          "overlap_mm": 0.36,
+          "slit_mm": 0.7
+        },
+        {
+          "depth_mm": 1.4,
+          "ridge_radius": 6.19,
+          "nub_radius": 6.56,
+          "overlap_mm": 0.37,
+          "slit_mm": 0.7
+        },
+        {
+          "depth_mm": 1.56,
+          "ridge_radius": 6.19,
+          "nub_radius": 6.56,
+          "overlap_mm": 0.37,
+          "slit_mm": 0.7
+        },
+        {
+          "depth_mm": 1.72,
+          "ridge_radius": 6.19,
+          "nub_radius": 6.56,
+          "overlap_mm": 0.37,
+          "slit_mm": 0.7
+        },
+        {
+          "depth_mm": 1.88,
+          "ridge_radius": 6.19,
+          "nub_radius": 6.56,
+          "overlap_mm": 0.37,
+          "slit_mm": 0.7
+        },
+        {
+          "depth_mm": 2.04,
+          "ridge_radius": 6.19,
+          "nub_radius": 6.46,
+          "overlap_mm": 0.27,
+          "slit_mm": 0.8
+        }
+      ],
+      "mean_overlap_mm": 0.35,
+      "slit_open_all_along": true
+    }
+  },
+  "owner_fit_test": {
+    "loose_1": {
+      "lug_area_under_tabs_mm2": 3.91,
+      "by_turn_deg": {
+        "0": {
+          "touching_mm2": 0.0,
+          "deepest_mm": 0.0,
+          "squeezed_mm3": 0.0
+        },
+        "15": {
+          "touching_mm2": 0.0,
+          "deepest_mm": 0.0,
+          "squeezed_mm3": 0.0
+        },
+        "25": {
+          "touching_mm2": 0.0,
+          "deepest_mm": 0.0,
+          "squeezed_mm3": 0.0
+        },
+        "30": {
+          "touching_mm2": 0.213,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.017
+        },
+        "35": {
+          "touching_mm2": 0.224,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "40": {
+          "touching_mm2": 0.225,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "45": {
+          "touching_mm2": 0.226,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        }
+      }
+    },
+    "normal_2": {
+      "lug_area_under_tabs_mm2": 3.91,
+      "by_turn_deg": {
+        "0": {
+          "touching_mm2": 0.0,
+          "deepest_mm": 0.0,
+          "squeezed_mm3": 0.0
+        },
+        "15": {
+          "touching_mm2": 0.0,
+          "deepest_mm": 0.0,
+          "squeezed_mm3": 0.0
+        },
+        "25": {
+          "touching_mm2": 0.226,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "30": {
+          "touching_mm2": 0.225,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "35": {
+          "touching_mm2": 0.224,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "40": {
+          "touching_mm2": 0.29,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.019
+        },
+        "45": {
+          "touching_mm2": 0.988,
+          "deepest_mm": 0.34,
+          "squeezed_mm3": 0.063
+        }
+      }
+    },
+    "tight_3": {
+      "lug_area_under_tabs_mm2": 3.9,
+      "by_turn_deg": {
+        "0": {
+          "touching_mm2": 0.0,
+          "deepest_mm": 0.0,
+          "squeezed_mm3": 0.0
+        },
+        "15": {
+          "touching_mm2": 0.229,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "25": {
+          "touching_mm2": 0.225,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.018
+        },
+        "30": {
+          "touching_mm2": 0.45,
+          "deepest_mm": 0.08,
+          "squeezed_mm3": 0.022
+        },
+        "35": {
+          "touching_mm2": 0.804,
+          "deepest_mm": 0.34,
+          "squeezed_mm3": 0.081
+        },
+        "40": {
+          "touching_mm2": 1.436,
+          "deepest_mm": 0.34,
+          "squeezed_mm3": 0.137
+        },
+        "45": {
+          "touching_mm2": 1.928,
+          "deepest_mm": 0.34,
+          "squeezed_mm3": 0.146
+        }
+      }
+    }
+  },
+  "rib_tops_mm2": {
+    "0.84": 0.519,
+    "1.00": 0.71
+  }
+}
