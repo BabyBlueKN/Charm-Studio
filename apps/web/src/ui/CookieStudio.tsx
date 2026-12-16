@@ -15,6 +15,7 @@ import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { findShapes, libraryFile, libraryShape, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { useSimple } from '../state/uiMode';
+import { MainButton } from './MainButton';
 import { initialSettings, mountOf, processArtwork, type ArtworkSettings } from './artworkImport';
 import { useCookieOutline } from './cookiePreview';
 import { dialogFocus } from './dialogFocus';
@@ -279,7 +280,7 @@ export function CookieStudio() {
       <>
         <YouGet stamp={make !== 'cutter'} handle={handle} lock={lock} />
         <button type="button" className="btn" onClick={close}>Cancel</button>
-        <button type="button" className="btn btn-primary" disabled={!ready} onClick={() => void build()} data-testid="studio-create">{busy ? 'Making it…' : size || error ? 'Make my cookie cutter' : 'Getting it ready…'}</button>
+        <MainButton ready={ready} waiting={!size && !error && !busy} onPress={() => void build()} testId="studio-create">{busy ? 'Making it…' : size || error ? 'Make my cookie cutter' : 'Getting it ready…'}</MainButton>
       </>,
     );
   }
@@ -352,9 +353,9 @@ export function CookieStudio() {
     </div>,
     <>
       <button type="button" className="btn" onClick={close}>Cancel</button>
-      <button type="button" className="btn btn-primary" disabled={!ready} onClick={() => void build()} data-testid="studio-create">
+      <MainButton ready={ready} waiting={!size && !error && !busy} onPress={() => void build()} testId="studio-create">
         {make === 'cutter' ? 'Create cutter' : 'Create cutter and stamp'}
-      </button>
+      </MainButton>
     </>,
   );
 }

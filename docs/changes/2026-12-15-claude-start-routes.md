@@ -5,6 +5,7 @@
 - `tools/bambu/start-routes.ts` acts as a first-time user in Chrome (shape, ready-made cookie, two pictures, name, photo), saves each set, and has the installed Bambu Studio slice every saved file.
 - Saved files are named after the cookie when nobody named the project: "Goat-GeometryOnly.zip", not "Untitled project-GeometryOnly.zip". The same for project, STL and STEP files.
 - The size panel shows "Measuring…" until a new cookie is built. Before, it showed the size without the stamp's edge for those seconds (59.25 mm for a 65 mm cookie), and a size typed then came out too big.
+- "Make my cookie cutter" (and "Add text", "Add cookie set") no longer loses a click. Typing a size and clicking the button straight away did nothing, on all three start pages: leaving the size box started a redraw, which switched the button off between pressing and letting go of the mouse. The click is now kept and carried out when the page is ready (`MainButton.tsx`).
 
 ## Test results
 
@@ -20,3 +21,8 @@
 
 - Receiver 3 (tight, 3 notches) fits best. Without glue it becomes much easier to undo after a couple of turns; it does not wobble. With glue it holds well.
 - Not reported: pull-out, and which printer and filament were used. No standard or default changed.
+
+### Lost click on the start pages, 2026-12-15
+
+- Found through a CI failure (`text.spec.ts`, "3D text on an arc": the button was clicked and nothing was added). Three new tests press the mouse, wait 90 ms and let go: all three fail with the old button and pass with the new one.
+- The test that failed in CI passed 10 times out of 10, and 58 browser tests of the start pages, import, text, flow and visuals passed. Typecheck and eslint clean.
