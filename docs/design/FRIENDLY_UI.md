@@ -76,11 +76,12 @@ Warm light neutrals, one blue accent, soft 12 px corners, generous space, and on
 
 The owner asked for Layerling's arrangement: tabs at the top for what you are doing, tools in labelled, coloured groups below, and one settings window. This replaces the "All tools" switch; where this page says "simple mode" read the Cookie Cutter tab, and "All tools" the 3D Editor tab.
 
-**Tabs** (`state/uiMode.ts`): Cookie Cutter (first, the default), Sketch, 3D Editor. One design runs through all three: changing tab never changes, hides or closes it, and Undo carries on. Large text, underline in the accent colour on the open tab, left of the project name. The app reopens on the tab last used.
+**Tabs** (`state/uiMode.ts`): Cookie Cutter (first, the default), Handles, Sketch, 3D Editor. One design runs through all of them: changing tab never changes, hides or closes it, and Undo carries on. Large text, underline in the accent colour on the open tab, left of the project name. The app reopens on the tab last used.
 
 | Tab | Below the tabs | Notes |
 |---|---|---|
 | Cookie Cutter | The steps (start, picture, cutter and handle, check, save for printing) | Simple mode as described above |
+| Handles | Rows of a handle design, a size and a number, or as many as fit, beside a picture of the plate | Makes a design of its own; the open one stays in My designs. The locks get a sub-tab here |
 | Sketch | A start page with what works today: draw a shape, loft, sweep. Each opens the existing tool | A full sketch workspace comes later; say so in one line and offer nothing that does not work |
 | 3D Editor | The ribbon | Everything the modeller has |
 

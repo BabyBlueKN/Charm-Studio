@@ -3,6 +3,7 @@
  * view. The ribbon, the rail and the right-click menus take them from here, so a tool has one name,
  * one picture and one order everywhere.
  */
+import { goToTab } from './AppTabs';
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDown, ArrowDownLeft,
   ArrowLeft, ArrowRight, ArrowUp, Camera, Focus, Image, Pin, Shapes, Stamp as StampIcon, Type, UnfoldVertical,
@@ -11,7 +12,7 @@ import { commands, PALETTE, type AlignMode, type Axis, type NodeId } from '@char
 import * as A from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { keyLabel } from '../state/keyBindings';
-import { openPage } from '../state/pages';
+
 import { recentColours } from './colour';
 import type { MenuEntries, MenuEntry, MenuItem } from './ContextMenu';
 import { MirrorIcon } from './icons';
@@ -81,6 +82,6 @@ export const createEntries = (): MenuEntries => [
   { heading: 'Make a cookie cutter' },
   ...STARTS.map((s) => ({ label: s.title, hint: s.text, icon: START_ICONS[s.id], testId: s.id === 'shape' ? 'open-studio' : s.id === 'name' ? 'add-text' : `create-${s.id}`, run: s.run })),
   'separator',
-  { label: 'Handles', hint: 'Many at once, to glue to your stamps', icon: StampIcon, testId: 'create-handles', run: () => openPage('handles') },
+  { label: 'Handles', hint: 'Many at once, to glue to your stamps', icon: StampIcon, testId: 'create-handles', run: () => goToTab('handles') },
   { label: 'Add to this project', hint: 'Another shape, or artwork for a stamp', icon: Shapes, testId: 'new-shape', run: openAddPanel },
 ];

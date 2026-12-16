@@ -51,9 +51,9 @@ export function sharedShapeSize(arts: readonly Artwork[], settings: StampSetting
 }
 
 /** `handle`: true is the V7.1 lock (kept for callers), false no handle and no recess. */
-export function shapeTrial(id: CookieShape, mm: number, handle: boolean | HandleMount, profile?: { heightMm: number; cuttingEdgeMm: number }) {
+export function shapeTrial(id: CookieShape, mm: number, handle: boolean | HandleMount, profile?: { heightMm: number; cuttingEdgeMm: number }, handleSizeMm?: number) {
   const outline = cookieShape(id, ...cookieShapeBox(id, mm));
-  const settings = stampSettingsForMount('deboss', handle === true ? 'lock' : handle === false ? 'none' : handle);
+  const settings = stampSettingsForMount('deboss', handle === true ? 'lock' : handle === false ? 'none' : handle, undefined, handleSizeMm);
   settings.backingClearanceMm = studioDefaults.shapeBackingClearanceMm;
   const flare = draftProfile(settings.detailMm, settings.draftDeg, settings.filletMm, 0.02).at(-1)!.s;
   const rim = offset(outline, -studioDefaults.borderInsetMm, 0.01);

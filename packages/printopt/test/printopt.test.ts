@@ -29,9 +29,10 @@ describe('feature regions', () => {
     commands.addCookieSet(s, { name: 'V6', artwork: { detail: [rect(-5,-5,5,5)], silhouette: [rect(-20,-20,20,20)], source: null } });
     const [stamp,,handle] = feats(s.project);
     expect(zones(stamp!)[0]).toEqual(['handle-recess','dimensional',0,2.5]);
-    expect(zones(handle!)[0]).toEqual(['handle-base','dimensional',0,2.22]);
-    expect(handle!.note).toContain('V7');
-    expect(handle!.note).toContain('Geometry only');
+    // Fine layers only for the part inside the stamp (owner, 2026-12-16): the V7.1 handle has print settings of its own.
+    expect(zones(handle!)[0]).toEqual(['handle-base','precision',0,2.12]);
+    expect(zones(handle!)[1]!.slice(0, 3)).toEqual(['handle','structural',2.12]);
+    expect(handle!.note).toBeNull();
     const old = new DocumentStore(createProject());
     commands.addCookieSet(old, { name: 'V6.0', standard: 'V6.0', artwork: { detail: [rect(-5,-5,5,5)], silhouette: [rect(-20,-20,20,20)], source: null } });
     expect(zones(feats(old.project)[2]!)[0]).toEqual(['handle-base','dimensional',0,5.98]);

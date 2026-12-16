@@ -2,12 +2,12 @@
  * Adding and removing the parts of an existing set (owner 2026-12-15), shared by the switches of
  * both modes. Each change is one undo step; the hole in the stamp and the handle are separate.
  */
-import { isTwistLock } from '@charm-studio/defaults';
-import { commands, setPartsOf, type Project, type StampNode } from '@charm-studio/document';
+import { handleSizes, isTwistLock } from '@charm-studio/defaults';
+import { commands, setPartsOf, stampHandleSize, type Project, type StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
 import * as A from '../state/actions';
 
-export interface PartsValue { cutter: boolean; hole: boolean; handle: boolean; lock: boolean }
+export interface PartsValue { cutter: boolean; hole: boolean; handle: boolean; lock: boolean; sizeMm: number }
 
 export function partsValue(project: Project, stamp: StampNode): PartsValue {
   const parts = setPartsOf(project, stamp.id);
@@ -16,6 +16,7 @@ export function partsValue(project: Project, stamp: StampNode): PartsValue {
     hole: stamp.settings.recess.enabled,
     handle: parts.handleIds.length > 0,
     lock: isTwistLock(stamp.settings.standard),
+    sizeMm: stampHandleSize(stamp.settings) ?? handleSizes.standard,
   };
 }
 

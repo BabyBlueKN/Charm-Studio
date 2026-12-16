@@ -20,6 +20,7 @@ import { buildProfile, buildPrimitive } from './primitives';
 import { type NodeBuild, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
 import { backingInputs, stampBacking, type Issue, type PolyFace } from '@charm-studio/contours';
 import { polyMesh, polyVolume } from './meshFaces';
+import { loadHandleSize } from './twistLockParts';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';
 import { isWasmFault } from './fault';
@@ -131,6 +132,8 @@ interface ExportItem {
   faces?: PolyFace[];
   display?: NodeBuild['display'];
   matrix?: readonly number[];
+  /** The same solid earlier in the list: its mesh is used again, moved by `matrix`. */
+  like?: ExportItem;
 }
 
 /** Local mesh to world space (float64 maths); a mirroring placement reverses the triangles. */
@@ -449,6 +452,7 @@ export class Evaluator {
         shape = buildProfile(n.regions, n.heightMm);
       } else if (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') {
         await cp();
+        await loadHandleSize(n);
         const b = n.kind === 'stamp' ? buildStampNode(n, true, this.draftsFor(id)) : n.kind === 'cutter' ? buildCutterNode(n, nodes) : buildHandleNode(n.settings);
         if (b.shape) shape = b.shape;
         else lazyMake = b.makeShape!;
@@ -708,6 +712,7 @@ export class Evaluator {
     const stats = { built: 0, hits: 0 };
     const ids = req.only ?? req.rootIds;
     const out: ExportItem[] = [];
+    const first = new Map<string, { item: ExportItem; back: number[] }>();
     try {
       for (const id of ids) {
         const n = req.nodes[id];
@@ -723,7 +728,14 @@ export class Evaluator {
         if (!entry.shape || entry.error || !(entry.volume !== null && entry.volume > 1e-9)) {
           throw new Error(`Cannot export "${n.name}": ${entry.error ? this.childNames(req.nodes, id, memo, entry.error) : 'it has no solid volume'}`);
         }
-        out.push({ id, name: n.name, color: n.color, shape: placedClone(entry.shape, n.transform) });
+        const own = transformToMatrix(n.transform), one = first.get(key);
+        if (faceted && one) {
+          out.push({ id, name: n.name, color: n.color, like: one.item, matrix: mat4.multiply(own as never, one.back as never) });
+          continue;
+        }
+        const item: ExportItem = { id, name: n.name, color: n.color, shape: placedClone(entry.shape, n.transform) };
+        first.set(key, { item, back: mat4.invertRigid(own as never) });
+        out.push(item);
       }
     } catch (e) {
       for (const s of out) safeDelete(s.shape);
@@ -754,11 +766,22 @@ export class Evaluator {
         const b = boundsOf(shape);
         tooFar(name, Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs)));
       }
-      return items.map(({ id, name, color, shape, faces, display, matrix }) => {
+      // A plate of 169 equal handles took 18 s when each was meshed on its own (2026-12-16).
+      const reused = new Set(items.flatMap((i) => (i.like ? [i.like] : [])));
+      const meshed = new Map<ExportItem, { positions: Float32Array; indices: Uint32Array }>();
+      return items.map((item) => {
+        const { id, name, color, shape, faces, display, matrix, like } = item;
         let raw: { positions: Float32Array; indices: Uint32Array };
         if (shape) {
           const m = shape.mesh({ tolerance, angularTolerance });
           raw = { positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles) };
+        } else if (like) {
+          // Its own index list: the worker hands every mesh over with its memory.
+          const m = meshed.get(like)!;
+          raw = placeMesh(m.positions, m.indices.slice(), matrix!);
+          let far = 0;
+          for (const v of raw.positions) far = Math.max(far, Math.abs(v));
+          tooFar(name, far);
         } else {
           // Planar faces triangulate exactly; only curved seat walls are tessellated (export tolerance).
           const m = display ? display((s) => toMeshData(s, tolerance, angularTolerance), `${tolerance}:${angularTolerance}`) : polyMesh(faces!);
@@ -767,7 +790,9 @@ export class Evaluator {
           for (const v of raw.positions) far = Math.max(far, Math.abs(v));
           tooFar(name, far);
         }
-        const welded = weldMesh(raw.positions, raw.indices);
+        // A mesh used again was welded already.
+        const welded = like ? raw : weldMesh(raw.positions, raw.indices);
+        if (reused.has(item)) meshed.set(item, welded);
         if (welded.indices.length === 0) throw new Error(`Cannot export "${name}": tessellation produced no triangles`);
         return { id, name, color, positions: welded.positions, indices: welded.indices };
       });

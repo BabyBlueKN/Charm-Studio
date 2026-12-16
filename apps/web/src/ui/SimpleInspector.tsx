@@ -24,7 +24,8 @@ import { openAddPanel } from './Library';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { partPicture } from './PartPicture';
 import { Section } from './Section';
-import { HANDLE_OWN, HANDLES_WHERE, handleNote } from './handleWords';
+import { HANDLE_OWN, HANDLES_WHERE, handleNote, holeNote } from './handleWords';
+import { HandleChoices } from './HandleChoice';
 import { changeSetParts, partsValue } from './setPartsChange';
 import { artworkLongest, changedSettings, pictureDepth, plainKind, plainPurpose } from './simpleParts';
 import { editPicture, stampFor } from './stampActions';
@@ -341,16 +342,7 @@ function SetRows({ stamp, selected, locked }: { stamp: StampNode; selected: Node
         {row('handle', value.hole ? 'Handle' : 'Flat handle', handleIds[0] ?? sharedHandle ?? undefined, value.handle)}
       </ul>
       {shared && <p className="hint" data-testid="set-shared">This stamp uses the same {shared} as your other cookies.</p>}
-      <label className="check">
-        <input type="checkbox" checked={value.hole} disabled={locked} data-testid="set-with-hole" onChange={(e) => warn(changeSetParts(stamp, { hole: e.target.checked }))} />
-        <span>Hole for the handle <small>{value.hole ? (isGluedMount(stamp.settings.standard) ? '(the handle is glued in)' : '(in the back of the stamp)') : '(off: the back is flat, so the stamp can be thinner)'}</small></span>
-      </label>
-      {value.hole && (
-        <label className="check">
-          <input type="checkbox" checked={value.lock} disabled={locked} data-testid="set-with-lock" onChange={(e) => warn(changeSetParts(stamp, { lock: e.target.checked }))} />
-          <span>Handle twists in</span>
-        </label>
-      )}
+      <HandleChoices value={value} prefix="set" disabled={locked} holeNote={holeNote(value.hole, isGluedMount(stamp.settings.standard))} onChange={(v) => warn(changeSetParts(stamp, v))} />
       {!value.handle && !sharedHandle && <p className="hint" data-testid="set-handles-where">{!value.hole || takesPlateHandle(stamp.settings.standard) ? HANDLES_WHERE : HANDLE_OWN}</p>}
       </div>
     </Section>

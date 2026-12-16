@@ -8,9 +8,12 @@
 - **One handle for each stamp.** `isGluedMount`: a list of names and more sizes of a cookie add a handle for every stamp. V7 and push-on handles are still shared.
 - **Hole and handle apart.** `setPartDefaults`: a new set has a cutter and the recess, and no handle. `setSetParts` takes `hole` and `handle`; a handle follows the recess, and a backing too thin for the recess is made thick enough.
 - **Flat handle V7.1F.** `flatHandle`, `v71FlatHandle.json`, built by `fixedHandleBrep`. It is not a stamp standard: a stamp with no recess keeps V7.1 with the recess off.
-- **Plate of handles.** Create, Handles (`HandlesPage.tsx`, `commands.addHandles`): 1 to 60 of either kind, as a design of its own.
+- **Sizes.** `handleSizes` (12 to 30, 15 standard), `twistLockSpec(standard, sizeMm)`, `fixedHandleSpec`. `packages/kernel/src/occt/sizes/v71-<mm>.json` is compiled by `research/v7/sizes.py` and loaded when a design uses the size. `handleSizes.test.ts` checks each against `sizes-audit.json`.
+- **Choosing.** `HandleChoice.tsx`: the hole, the design with a picture, and the size, on the start pages and in the stamp's properties.
+- **Handles tab.** `HandlesStart.tsx`, `handlePlate.ts`, `commands.addHandles`: rows of a design, a size and a number or as many as fit, up to 256 handles.
+- **Print settings.** `handlePrintDefaults`, `packages/bambu3mf/src/handles.ts`: PLA Tough+, 0.4 nozzle, 0.08 layers to 2.12 mm and 0.20 above. Handles alone save as one 3MF; a set's handles get `A1-Handles.3mf`.
 - **Words.** The start pages, the part's properties, the check and the save page say how the handle is glued and where to make handles.
-- **Open.** First full set, an X2D stamp, glue type, washing and wear. For V7.1F: a print, the joint and the thinnest backing.
+- **Open.** Sizes other than 15, PLA Tough+ and the fine-layer recipe have not been printed. First full set, an X2D stamp, glue type, washing and wear. For V7.1F: a print, the joint and the thinnest backing.
 
 ## V7 WedgeLock handle · 14 December 2026
 

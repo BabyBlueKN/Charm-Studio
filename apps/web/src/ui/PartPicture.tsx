@@ -4,6 +4,7 @@
  */
 import { useMemo } from 'react';
 import { fixedHandleSpec, isFixedHandle } from '@charm-studio/defaults';
+import { handleSize } from '@charm-studio/document';
 import type { CookieDesign, DesignEntity, HandleNode, ProfileRegion, SceneNode, StampNode } from '@charm-studio/document';
 
 type Pt = readonly [number, number];
@@ -53,7 +54,7 @@ export function CookiePicture({ stamp, size = 72, cutter }: { stamp: StampNode; 
 /** The handle from the side, from its own sizes. */
 function HandlePicture({ n, size }: { n: HandleNode; size: number }) {
   const s = n.settings;
-  const t = isFixedHandle(s.standard) ? fixedHandleSpec(s.standard) : null;
+  const t = isFixedHandle(s.standard) ? fixedHandleSpec(s.standard, handleSize(s)) : null;
   const base = t ? t.diameter : s.baseWidthMm, foot = t ? t.base : s.baseThicknessMm;
   const knob = !t && s.style === 'knob';
   const grip = knob ? s.gripDiameterMm : base * 0.86;

@@ -3,7 +3,7 @@
  * designs, so the same picture gives the same set from either: trace, thicken, and solve the size
  * on the finished stamp. Runs in the artwork and kernel workers.
  */
-import { contourDefaults, stampDefaults, studioDefaults, setPartDefaults } from '@charm-studio/defaults';
+import { contourDefaults, stampDefaults, studioDefaults, setPartDefaults, handleSizes } from '@charm-studio/defaults';
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { stampSettingsForMount, type CutterSettings, type HandleMount, type StampSettings } from '@charm-studio/document';
 import type { AreaEdit, ContourOptions } from '@charm-studio/contours';
@@ -41,6 +41,8 @@ export interface ArtworkSettings {
   withHole: boolean;
   /** With a handle: the V7.1 twist lock (true) or the R23.3-P1 pin handle. */
   withLock: boolean;
+  /** Diameter of the handle and its hole. */
+  handleSizeMm: number;
 }
 
 export function initialSettings(): ArtworkSettings {
@@ -69,6 +71,7 @@ export function initialSettings(): ArtworkSettings {
     withHole: setPartDefaults.hole,
     withHandle: setPartDefaults.handle,
     withLock: setPartDefaults.lock,
+    handleSizeMm: handleSizes.standard,
   };
 }
 
@@ -134,7 +137,7 @@ export async function processArtwork({ client, settings: s, edits = [], stampSet
     const result = await trace(s.longestMm);
     return result && { result, size: null };
   }
-  const settings = stampSettings ?? stampSettingsForMount(s.create, mountOf(s.withHole, s.withLock));
+  const settings = stampSettings ?? stampSettingsForMount(s.create, mountOf(s.withHole, s.withLock), undefined, s.handleSizeMm);
   const trial = async (mm: number) => {
     const r = await trace(mm);
     if (!live() || !r) return null;

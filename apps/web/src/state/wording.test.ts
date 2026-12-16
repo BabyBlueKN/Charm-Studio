@@ -89,12 +89,18 @@ describe('honest wording (manufacturing claims)', () => {
     // A set without a handle says where to make them; a flat handle goes on the back.
     const flat = nextSteps('Cat.zip', { shapesOnly: true, glue: 'on', files: [{ file: 'X2D-GeometryOnly', parts: 'the stamp' }] });
     expect(flat.at(-1)!.title).toBe('Later: glue the handle on');
-    expect(flat.at(-1)!.body).toMatch(/flat side.*Create, then Handles/);
+    expect(flat.at(-1)!.body).toMatch(/flat side.*in the Handles tab/);
     const both = nextSteps('Cat.zip', { shapesOnly: true, glue: 'both', handles: true, files: [] }).at(-1)!;
     expect(both.body).toMatch(/with a hole, put a little glue in the hole.*flat back, put a little glue on the flat side/);
     expect(nextSteps('Box.zip', { shapesOnly: true, files: [{ file: 'Other-GeometryOnly', parts: 'the shape' }] })).toHaveLength(3);
     expect(nextSteps('Box.zip', { shapesOnly: true, files: [{ file: 'Other-GeometryOnly', parts: 'the shape' }] })[0]!.body).not.toContain('X2D');
     expect(zip[3]!.body).toMatch(/wait with printing.*not been tested as a full set/);
+    const own = nextSteps('10 handles.3mf', { shapesOnly: true, handlesOnly: true, glue: 'in', handles: true });
+    expect(own).toHaveLength(4);
+    expect(own[1]!.body).toMatch(/0\.4 mm nozzle and Bambu PLA Tough\+/);
+    expect(own.map((x) => x.body).join(' ')).not.toMatch(/shapes only/);
+    const mixed = nextSteps('Cat.zip', { shapesOnly: true, files: [{ file: 'A1-Handles', parts: 'the handle' }] });
+    expect(mixed[1]!.body).toMatch(/named GeometryOnly hold shapes only.*A1-Handles has its settings already/);
     const full = nextSteps('Cat.3mf', { shapesOnly: false });
     expect(full).toHaveLength(3);
     expect(full[2]!.body).toMatch(/before you print/);

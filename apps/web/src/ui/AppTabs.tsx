@@ -1,16 +1,16 @@
-/** The three tabs at the top left (W-20a): Cookie Cutter, Sketch, 3D Editor. One design runs through all of them. */
+/** The tabs at the top left (W-20a): Cookie Cutter, Handles, Sketch, 3D Editor. One design runs through all of them. */
 import { useLayoutEffect, useRef } from 'react';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { closePages } from '../state/pages';
-import { APP_TABS, setAppTab, useAppTab, useUiMode, type AppTab } from '../state/uiMode';
+import { APP_TABS, modeOf, setAppTab, useAppTab, useUiMode, type AppTab } from '../state/uiMode';
 
 /** Show a tab. The design, its undo steps and the selection stay; an open page belongs to the tab it was opened in. */
 export function goToTab(tab: AppTab): void {
   if (useUiMode.getState().tab === tab) return;
   closePages();
-  if (tab === 'cookie') {
-    // Cookie Cutter has no controls to end these.
+  if (modeOf(tab) === 'simple') {
+    // These tabs have no controls to end these.
     useApp.setState({ tool: 'select', detailOpen: false });
     if (useApp.getState().renderMode === 'photoreal') A.setRenderMode('quality');
   }
