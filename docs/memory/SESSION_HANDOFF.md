@@ -1,12 +1,19 @@
 # Session handoff
 
+**Session 2026-12-15 (Claude, lead), after the redesign** — main at `2ac14d0` (PRs 90, 91, 92 merged on green CI).
+
+- C2 done: `tools/bambu/start-routes.ts` makes a set from every starting point and slices it. Run it before a release (needs a development server and Bambu Studio). Not covered: a live ChatGPT redraw.
+- A main button that is off while the page works loses a real click (leaving a size box starts the work between mouse down and up). Use `ui/MainButton.tsx` for such buttons.
+- Handle: V7 has no catch, only friction on four ribs that most likely flatten on the first turns. A click handle (research only, two slits in the base, which the owner had ruled out on 2026-12-14) waits for the owner's print and for a yes to the slits. Fallback: number 3 with glue. The standard is unchanged.
+- PR 93 (draft): save button for the two-nozzle X2D stamp. Do not merge without the owner's OK: it relaxes the 2026-12-12 decision that unverified exports are geometry-only.
+
 **Session 2026-12-15 (Claude, lead), redesign merged** — main at `74b86de`, CI green (run 49676295734).
 
 - PR 86 brought in the whole redesign (W-15 to W-18, W-20a, W-20b, W-21), pick up and snap (W-17), the filament library (W-22), the feature comparison and the copied set fix (W-30). "Will it cut?" (W-29) is PR 90.
 - CI now runs the browser tests on three machines (about 15 minutes) and keeps the page record of a failed test for 7 days. Its Linux font is wider than Segoe UI: put `Verdana` first in `apps/web/src/styles.css` for a moment to see the same layout here, and never commit that.
 - The production build check (`playwright.preview.config.ts`) needs `charm-studio:mode` = full in its storage state, like the development config. Run it before a push that changes what a first visit shows.
 - Next: C2 (every way to start, through to saved files sliced in Bambu Studio), the two-nozzle stamp button on the simple Export page, W-28 drawings once Codex has quota (Fri 18 Dec, 8:37 PM).
-- C3 printed (owner, 2026-12-15): receiver 3 (tight) fits best; without glue it becomes much easier to undo after a couple of turns, with no wobble; with glue it holds well. The owner wants a separate session to study a joint that lasts without glue (analysis, test pieces, no change to the standard before a print). The standard still has its hold and its present default fit.
+- C3 printed (owner, 2026-12-15): receiver 3 (tight) fits best; without glue it becomes much easier to undo after a couple of turns, with no wobble; with glue it holds well. The owner wants a joint that lasts without glue (studied in PR 92). The standard still has its hold and its present default fit.
 
 **Session 2026-12-15 (Claude, side session), W-22 filament library** — branch `claude/w22-filaments-bf98ae`.
 
