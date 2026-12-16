@@ -1,0 +1,13 @@
+{
+  "name": "WedgeLock with click (test piece, not a standard)",
+  "tabShift": -0.10,
+  "stub": 6.05, "stubSpanDeg": [30, 146], "seatRelief": 0.15,
+  "slit": {"inner": 4.35, "outer": 5.05, "rootDeg": 38, "endRadius": 0.5},
+  "tipDeg": 132.5, "endGapDeg": 139,
+  "nub": {"radius": 6.55, "flatMm": 0.5, "leadFlankDeg": 35, "holdFlankDeg": 55},
+  "ridge": {"flatMm": 0.8, "leadFlankDeg": 38, "holdFlankDeg": 55, "holdDeg": 130.5},
+  "ridgeRadius": {"normal": 6.30, "firm": 6.20},
+  "lockOverlapMm": 0.03,
+  "notches": {"normal": 4, "firm": 5},
+  "material": {"petgBendingMPa": 1790, "petgYoungMPa": 1460, "petgStrengthMPa": 48, "friction": 0.25}
+}
