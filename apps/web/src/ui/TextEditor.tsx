@@ -11,6 +11,7 @@ import type { Issue, Region } from '@charm-studio/contours';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { fonts, type FontEntry } from '../text/fonts';
+import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
@@ -477,11 +478,11 @@ function TextEditor({ id }: { id: string | null }) {
         <div className="modal-actions">
           {simple && !id && create !== 'text' && <YouGet cutter={withCutter} handle={withHandle} lock={withLock} />}
           <button type="button" className="btn" onClick={close}>Cancel</button>
-          <button type="button" className="btn btn-primary" disabled={!g || busy || g.stage !== 'final' || blocking || !hasLetters} onClick={apply} data-testid="text-apply">
+          <MainButton ready={!!g && !busy && g.stage === 'final' && !blocking && hasLetters} waiting={busy} onPress={apply} testId="text-apply">
             {simple
               ? id ? 'Save changes' : create === 'text' ? 'Make the letters' : withCutter ? 'Make my cookie cutter' : 'Make my stamp'
               : id ? 'Apply' : create === 'text' ? 'Add text' : 'Add text stamp'}
-          </button>
+          </MainButton>
         </div>
       </div>
     </div>

@@ -24,7 +24,7 @@ import {
   type PlateGeometry,
 } from '@charm-studio/catalog';
 import { modelingDefaults, printingDefaults } from '@charm-studio/defaults';
-import { commands, type ChangeKind, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@charm-studio/document';
+import { commands, fileNameFor, type ChangeKind, type FilamentSlot, type NodeId, type PrinterSetup, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
 import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
@@ -265,7 +265,7 @@ async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>): Pro
     const parts = printedParts(p, results);
     const meshes = await kernel.exportMeshes(p, parts.map((q) => q.id));
     const bytes = await geometryInWorker(p, meshes.map((m) => [m.id, m]));
-    const file = safeFileName(p.name + '-GeometryOnly', '.zip');
+    const file = safeFileName(fileNameFor(p) + '-GeometryOnly', '.zip');
     downloadBytes(bytes, file, 'application/zip');
     toast('Saved ' + file + '. It holds the shapes only: choose your printer and filament in Bambu Studio and arrange the parts there.', 'success');
     return file;
@@ -305,7 +305,7 @@ export async function exportBambu(): Promise<string | null> {
       toast(didNotWork('Saving for printing', r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.'), 'error', 8000);
       return null;
     }
-    const file = safeFileName(p.name, '.3mf');
+    const file = safeFileName(fileNameFor(p), '.3mf');
     downloadBytes(r.bytes, file, 'model/3mf');
     usePrinting.setState({ lastExport: { file, summary: r.summary, issues: r.issues } });
     toast(`Saved ${file} for Bambu Studio with ${plural(r.summary.objects, 'part')} on ${plural(r.summary.plates.length, 'plate')}. Look it over there before you print.`, 'success');

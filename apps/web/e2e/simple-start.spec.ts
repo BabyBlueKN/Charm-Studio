@@ -306,3 +306,23 @@ test('a photo: says where it goes, how long it takes and how many tries, then th
   await page.getByTestId('redraw-use').click();
   await expect(page.getByTestId('import-summary')).toContainText('70 mm long', { timeout: 60_000 });
 });
+
+for (const [name, field, button, typed] of [['text', 'text-cap', 'text-apply', '9'], ['studio', 'studio-size', 'studio-create', '80'], ['picture', 'import-longest', 'import-add', '80']] as const)
+  test(`typing a size and clicking the button straight away makes the cookie at that size (${name})`, async ({ page }) => {
+    await start(page, name === 'studio' ? 'simple' : 'full', name);
+    if (name === 'picture') await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
+    const b = page.getByTestId(button);
+    await expect(b).toBeEnabled({ timeout: 60_000 });
+    await page.getByTestId(field).fill(typed);
+    // One real click: the mouse goes down, the size box loses the focus, and the mouse comes up.
+    const at = (await b.boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(90);
+    await page.mouse.up();
+    const set = await madeSet(page);
+    expect(set.filter((n) => n.error)).toEqual([]);
+    const stamp = set.find((n) => n.kind === 'stamp')!, box = stamp.bounds!;
+    if (name === 'text') expect((stamp.artwork!.text as { capHeightMm: number }).capHeightMm).toBe(9);
+    else expect(Math.max(box.max[0]! - box.min[0]!, box.max[1]! - box.min[1]!)).toBeCloseTo(80, 1);
+  });

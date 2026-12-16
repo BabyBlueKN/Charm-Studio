@@ -12,6 +12,7 @@ import type { AreaEdit, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
+import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
@@ -896,11 +897,11 @@ function ImportArtworkBody() {
         {(!simple || file) && <div className="modal-actions">
           {simple && file && !replacing && s.create !== 'outline' && <YouGet cutter={s.withCutter} handle={s.withHandle} lock={s.withLock} />}
           <button type="button" className="btn" onClick={close}>Cancel</button>
-          <button type="button" className="btn btn-primary" disabled={!result || busy || blocking || regions.length === 0} onClick={() => void add()} data-testid="import-add">
+          <MainButton ready={!!result && !busy && !blocking && regions.length > 0} waiting={busy} onPress={() => void add()} testId="import-add">
               {simple
                 ? replacing ? 'Use this picture' : s.create === 'outline' ? 'Make the flat shape' : busy && !error ? 'Getting it ready…' : s.withCutter ? 'Make my cookie cutter' : 'Make my stamp'
                 : replacing ? 'Replace artwork' : s.create === 'outline' ? 'Add to scene' : 'Add cookie set'}
-          </button>
+          </MainButton>
         </div>}
       </div>
     </div>

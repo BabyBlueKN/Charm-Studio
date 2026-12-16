@@ -27,12 +27,12 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text);
   font-size: var(--fs-sm); font-weight: 500; cursor: pointer; transition: background 0.12s, border-color 0.12s;
 }
-.btn:hover:not(:disabled) { background: var(--hover); border-color: var(--text-3); }
-.btn:active:not(:disabled) { background: var(--border); }
+.btn:hover:not(:disabled, [aria-disabled='true']) { background: var(--hover); border-color: var(--text-3); }
+.btn:active:not(:disabled, [aria-disabled='true']) { background: var(--border); }
 .btn.on, .btn[aria-pressed='true'] { background: var(--accent-2); border-color: var(--accent); color: var(--accent); }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.btn-primary:hover:not(:disabled), .btn-primary:active:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
-.btn:disabled { opacity: 0.5; cursor: default; }
+.btn-primary:hover:not(:disabled, [aria-disabled='true']), .btn-primary:active:not(:disabled, [aria-disabled='true']) { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
+.btn:disabled, .btn[aria-disabled='true'] { opacity: 0.5; cursor: default; }
 .btn-small, .btn.small { min-height: var(--ctl-h-sm); padding: 1px 8px; }
 .button-row { display: flex; flex-wrap: wrap; gap: 6px; margin: var(--sp-2) 0; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 4px; border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); cursor: pointer; }

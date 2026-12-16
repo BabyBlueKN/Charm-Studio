@@ -26,7 +26,7 @@ import {
   type FeatureKind,
 } from '@charm-studio/document';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
-import { faceXDir, restOnFace, type Transform } from '@charm-studio/document';
+import { faceXDir, fileNameFor, restOnFace, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
@@ -433,7 +433,7 @@ async function saveNow(saveAs: boolean): Promise<void> {
   const p = project();
   const revision = docStore.revision;
   const text = serializeProject(p);
-  const name = safeFileName(useApp.getState().fileName ?? p.name, FILE_EXTENSION);
+  const name = safeFileName(useApp.getState().fileName ?? fileNameFor(p), FILE_EXTENSION);
   const sameDocument = () => docStore.loadEpoch === epoch;
   try {
     let handle = fileHandle && fileHandle.epoch === epoch ? fileHandle.handle : null;
@@ -497,7 +497,7 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
   try {
     toast('Making the STL file…', 'info', 1500);
     const r = await kernel.exportStl(p, ids);
-    downloadBytes(r.bytes, safeFileName(p.name, '.stl'), 'model/stl');
+    downloadBytes(r.bytes, safeFileName(fileNameFor(p), '.stl'), 'model/stl');
     toast(`Saved the STL file with ${plural(r.objects, 'part')}. It holds shapes only and has not been checked for printing.`, 'success');
   } catch (e) {
     toast(didNotWork('Saving the STL file', e), 'error', 8000);
@@ -510,7 +510,7 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
   try {
     toast('Making the STEP file…', 'info', 1500);
     const bytes = await kernel.exportStep(p, ids);
-    downloadBytes(bytes, safeFileName(p.name, '.step'), 'model/step');
+    downloadBytes(bytes, safeFileName(fileNameFor(p), '.step'), 'model/step');
     toast('Saved the STEP file, with exact shapes in millimetres.', 'success');
   } catch (e) {
     toast(didNotWork('Saving the STEP file', e), 'error', 8000);
