@@ -38,6 +38,9 @@ every faulty copy differs from its source only in the planted fault.
 ```
 
 ## B. Curved cut spike
+
+Mostly answered by e11. Re-scope before dispatch: rewrite e11 as tested code, remove the last 4 tiny crossings, free memory, remove crumbs, smooth the border line, add B3, B4 and B7.
+
 ```text
 Objective: separate a surface region from a closed mesh with an inner surface that never
 crosses the skin or itself.

@@ -1,0 +1,173 @@
+{
+ "env": {
+  "node": "v26.15.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "ramGB": 15.7
+ },
+ "rows": [
+  {
+   "figure": 1,
+   "part": "hair",
+   "tris": 415558,
+   "innerTris": 37391,
+   "badEdges": 0,
+   "crossings": 0,
+   "crossingsDeeperThan0_0001mm": 0,
+   "maxDepthMm": 0,
+   "volume": 79633.2,
+   "where": []
+  },
+  {
+   "figure": 1,
+   "part": "body",
+   "tris": 382434,
+   "innerTris": 37392,
+   "badEdges": 0,
+   "crossings": 0,
+   "crossingsDeeperThan0_0001mm": 0,
+   "maxDepthMm": 0,
+   "volume": 268807.5,
+   "where": []
+  },
+  {
+   "figure": 2,
+   "part": "hair",
+   "tris": 280192,
+   "innerTris": 36346,
+   "badEdges": 0,
+   "crossings": 2,
+   "crossingsDeeperThan0_0001mm": 2,
+   "maxDepthMm": 0.0013852980264284127,
+   "volume": 65646.3,
+   "where": [
+    [
+     -4.8,
+     -23.5,
+     113.3,
+     0.001
+    ],
+    [
+     4.2,
+     -23,
+     112.8,
+     0
+    ]
+   ]
+  },
+  {
+   "figure": 2,
+   "part": "body",
+   "tris": 326408,
+   "innerTris": 36346,
+   "badEdges": 0,
+   "crossings": 0,
+   "crossingsDeeperThan0_0001mm": 0,
+   "maxDepthMm": 0,
+   "volume": 270917.5,
+   "where": []
+  },
+  {
+   "figure": 3,
+   "part": "hair",
+   "tris": 565234,
+   "innerTris": 47236,
+   "badEdges": 0,
+   "crossings": 1,
+   "crossingsDeeperThan0_0001mm": 0,
+   "maxDepthMm": 0.0000012041611846464423,
+   "volume": 86802,
+   "where": []
+  },
+  {
+   "figure": 3,
+   "part": "body",
+   "tris": 381590,
+   "innerTris": 47236,
+   "badEdges": 0,
+   "crossings": 1,
+   "crossingsDeeperThan0_0001mm": 1,
+   "maxDepthMm": 0.0004082283738499597,
+   "volume": 231942.7,
+   "where": [
+    [
+     27.4,
+     -25.9,
+     3.3,
+     0
+    ]
+   ]
+  },
+  {
+   "figure": 4,
+   "part": "hair",
+   "tris": 334900,
+   "innerTris": 36897,
+   "badEdges": 0,
+   "crossings": 0,
+   "crossingsDeeperThan0_0001mm": 0,
+   "maxDepthMm": 0,
+   "volume": 86478.7,
+   "where": []
+  },
+  {
+   "figure": 4,
+   "part": "body",
+   "tris": 489114,
+   "innerTris": 36897,
+   "badEdges": 0,
+   "crossings": 0,
+   "crossingsDeeperThan0_0001mm": 0,
+   "maxDepthMm": 0,
+   "volume": 331839.8,
+   "where": []
+  },
+  {
+   "figure": 5,
+   "part": "hair",
+   "tris": 477156,
+   "innerTris": 23374,
+   "badEdges": 0,
+   "crossings": 0,
+   "crossingsDeeperThan0_0001mm": 0,
+   "maxDepthMm": 0,
+   "volume": 83288.2,
+   "where": []
+  },
+  {
+   "figure": 5,
+   "part": "body",
+   "tris": 686370,
+   "innerTris": 23374,
+   "badEdges": 0,
+   "crossings": 0,
+   "crossingsDeeperThan0_0001mm": 0,
+   "maxDepthMm": 0,
+   "volume": 213295.4,
+   "where": []
+  },
+  {
+   "figure": 6,
+   "part": "hair",
+   "tris": 428820,
+   "innerTris": 49842,
+   "badEdges": 0,
+   "crossings": 0,
+   "crossingsDeeperThan0_0001mm": 0,
+   "maxDepthMm": 0,
+   "volume": 142112.4,
+   "where": []
+  },
+  {
+   "figure": 6,
+   "part": "body",
+   "tris": 360492,
+   "innerTris": 49840,
+   "badEdges": 0,
+   "crossings": 0,
+   "crossingsDeeperThan0_0001mm": 0,
+   "maxDepthMm": 0,
+   "volume": 171700.5,
+   "where": []
+  }
+ ]
+}
