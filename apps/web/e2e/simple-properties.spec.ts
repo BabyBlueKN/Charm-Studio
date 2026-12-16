@@ -245,9 +245,9 @@ test('the section cards: one colour each, in both modes, and selecting opens the
   await page.getByTestId('layouts').click();
   await page.getByTestId('panel-rightOpen').click();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.sidebar-right')).toHaveCount(0);
+  await expect(page.locator('.props')).toHaveCount(0);
   await select(page, 'stamp');
-  await expect(page.locator('.sidebar-right')).toBeVisible();
+  await expect(page.locator('.props')).toBeVisible();
   await page.getByTestId('tab-cookie').click();
   await expect(page.getByTestId('section-simple-size')).toBeVisible();
   const tint = (id: string) => page.getByTestId(id).evaluate((el) => getComputedStyle(el.closest('.section')!).backgroundColor);

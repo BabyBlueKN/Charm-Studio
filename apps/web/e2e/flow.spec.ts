@@ -259,14 +259,14 @@ test('printer settings and the export are pages too; the flow bar can be hidden 
   await page.keyboard.press('Escape');
   await expect(pages(page)).toHaveCount(0);
 
-  // Hide the steps: the row is given back to the workspace, and a page starts under the top bar.
+  // Hide the steps: the row is given back to the workspace, and a page starts under the open designs.
   const top = () => page.getByTestId('workspace').evaluate((el) => el.getBoundingClientRect().top);
   const withBar = await top();
   await page.getByTestId('toggle-flow').click();
   await expect(page.getByTestId('flowbar')).toHaveCount(0);
   expect(await top()).toBeLessThan(withBar - 20);
   await page.getByTestId('open-printing').click();
-  const gap = await pages(page).evaluate((el) => el.getBoundingClientRect().top - document.querySelector('.toolbar')!.getBoundingClientRect().bottom);
+  const gap = await pages(page).evaluate((el) => el.getBoundingClientRect().top - document.querySelector('.doc-tabs')!.getBoundingClientRect().bottom);
   expect(Math.abs(gap)).toBeLessThan(1);
   await page.keyboard.press('Escape');
 

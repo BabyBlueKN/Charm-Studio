@@ -44,7 +44,7 @@ test('change a setting, search, reset, and take every setting to a file and back
   // The toolbar order works with the keyboard, and the focus stays with the moved group.
   await page.getByTestId('settings-toolbar').click();
   const rows = page.locator('[data-testid^="option-group-"]');
-  await expect(rows).toHaveCount(7);
+  await expect(rows).toHaveCount(6);
   await page.getByTestId('set-group-combine-up').focus();
   await page.keyboard.press('Enter');
   await expect(rows.first()).toContainText('Combine');

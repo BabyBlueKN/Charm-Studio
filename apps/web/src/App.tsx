@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
+import { useCarry } from './state/carry';
 import { leaveTabs, restoreTabs, savedTabs } from './state/tabs';
 import { useAppTab } from './state/uiMode';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
@@ -50,6 +51,7 @@ export function App() {
   const flowPref = useWorkspace((s) => s.flowOpen);
   const flowOpen = cookie || (flowPref && editor);
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
+  const carried = useCarry((s) => s.item !== null);
   const welcome = useWelcome();
   const splitStart = useSplitStart();
   const start = (welcome && cookie) || splitStart;
@@ -134,7 +136,7 @@ export function App() {
       <div className="behind-page" inert={page || start || sketch || handles}>
       {editor || sketch ? <ToolPanel /> : <ToolRail />}
       {addOpen && !splitter && (
-        <aside className="sidebar sidebar-left">
+        <aside className={`sidebar sidebar-left${carried ? ' aside' : ''}`}>
           <Library />
           <Divider className="edge-right" label="Resize the Add panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth })} />
         </aside>

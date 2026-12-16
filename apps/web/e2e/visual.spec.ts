@@ -91,7 +91,14 @@ test('the status bar holds its fields, and the shortcuts list stays below its se
   await page.getByTestId('add-box').press('Enter');
   // Also with a wider font: the fallback differs per system, and Linux runs wider than Windows.
   for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
-    if (font) await page.addStyleTag({ content: `.toolbar, .toolbar * { font-family: ${font} !important; }` });
+    if (font) {
+      await page.addStyleTag({ content: `.toolbar, .toolbar * { font-family: ${font} !important; }` });
+      // The bar measures itself when its width changes; a font it starts with is measured at once.
+      await page.setViewportSize({ width: 1025, height: 768 });
+      await page.waitForTimeout(200);
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.waitForTimeout(200);
+    }
     expect(await page.locator('.toolbar').evaluate((e) => e.scrollWidth - e.clientWidth), font || 'default font').toBeLessThanOrEqual(0);
   }
   const bar = (await page.locator('.statusbar').boundingBox())!;

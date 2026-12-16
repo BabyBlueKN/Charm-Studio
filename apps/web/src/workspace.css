@@ -410,6 +410,8 @@
 /* ---------------------------------------------------------------- left panel by task (W-14 S2) */
 .sidebar-left { position: relative; overflow: visible; }
 .app:not(.add-docked) .sidebar-left { grid-area: center; justify-self: start; z-index: 12; width: var(--lw); max-width: 100%; box-shadow: var(--shadow-pop); }
+/* With something in hand the panel steps aside, so that what is under it can be reached; after a moment, so a double-click does not put the thing down. */
+.app:not(.add-docked) .sidebar-left.aside { opacity: 0; visibility: hidden; transition: opacity 0.15s 0.2s, visibility 0s 0.35s; }
 /* The list takes what its rows need, up to a part of the column; the rest is for the properties. */
 .sidebar-right > .tree { flex: 0 1 auto; max-height: 38%; min-height: 80px; }
 .sidebar-right.shared > .tree { flex: none; height: var(--list); max-height: none; }

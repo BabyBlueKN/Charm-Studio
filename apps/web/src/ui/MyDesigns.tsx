@@ -11,7 +11,7 @@ import * as A from '../state/actions';
 import { toast, useApp } from '../state/app';
 import { allKept, designs, keepDesign, openDesignId } from '../state/designs';
 import { closePages } from '../state/pages';
-import { tabOfDesign } from '../state/tabs';
+import { tabOfDesign, useTabs } from '../state/tabs';
 import { plural, withDetails } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
 import { useOpenProject } from './Welcome';
@@ -61,6 +61,8 @@ export function MyDesignsPage() {
 function MyDesigns() {
   const [turn, setTurn] = useState(0);
   const cards = useDesigns(turn);
+  // Closing a tab here makes its design one that can be deleted.
+  useTabs((s) => s.tabs);
   const [find, setFind] = useState('');
   const [busy, setBusy] = useState(false);
   /** Choosing several to print together: their ids in the order they were chosen; null when not choosing. */
