@@ -45,6 +45,16 @@ describe('bodies that share space are refused, also with flush faces', () => {
       expect(h.issues.map((i) => i.kind)).toContain('overlapping-shells');
     });
   }
+  it('a small overlap in a large model, crossing the skin or wholly inside', () => {
+    const large = [box(200, 200, 200), box(200, 200, 200, 210), box(200, 200, 200, 0, 200)];
+    expect(kinds(join(...large))).toEqual([]);
+    expect(kinds(join(...large, box(10, 10, 10, 199.5, 50, 50)))).toContain('overlapping-shells');
+    expect(kinds(join(...large, box(0.3, 0.3, 0.3, 50, 50, 50)))).toContain('overlapping-shells');
+  });
+  it('faults that cancel out in the total volume', () => {
+    const hollow = invert(box(8, 8, 8, 6, 6, 6)), filler = box(8, 8, 8, 6, 6, 6);
+    expect(kinds(join(box(20, 20, 20), hollow, hollow, filler, filler))).toContain('overlapping-shells');
+  });
   it('beside a shell that crosses itself thousands of times', () => {
     let seed = 3;
     const noise = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647 - 0.5;
@@ -74,6 +84,31 @@ describe('a plane level with a flat face', () => {
     expect(Math.round(r.places[0]!.areaMm2)).toBe(800);
     for (const p of r.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
   });
+  it('decides for each body', () => {
+    const stacked = join(box(10, 10, 30), box(20, 20, 30, 0, 0, 30));
+    expect(() => cutAtPlane(engine, stacked, level(30))).toThrow('does not pass');
+    const r = cutAtPlane(engine, join(table(), box(100, 100, 30, 100), box(5, 5, 5, 100, 200, 28)), level(30));
+    expect(volumes(r.parts)).toEqual([300000, 4001, 3000, 3000, 75, 50]);
+  });
+  it('refuses when one body has a top and an underside there', () => {
+    // Legs under a slab, joined to a wide base whose top is level with the slab's underside.
+    const m = cells([[0, 0, 0], [0, 0, 1], [1, 0, 1], [2, 0, 1], [2, 0, 0], [3, 0, 0], [4, 0, 0]]);
+    expect(checkMesh(engine, m).ready).toBe(true);
+    expect(() => cutAtPlane(engine, m, level(10))).toThrow('level with');
+  });
+  it('never leaves crumbs at the height of a tip or a ridge', () => {
+    const tip = (z: number): TriMesh => ({ positions: new Float32Array([20, 0, 0, 30, 0, 0, 25, 9, 0, 25, 4, z]), indices: new Uint32Array([0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3]) });
+    const roof = (z: number): TriMesh => ({ positions: new Float32Array([20, 0, 0, 30, 0, 0, 30, 9, 0, 20, 9, 0, 20, 4, z, 30, 4, z]), indices: new Uint32Array([0, 2, 1, 0, 3, 2, 0, 1, 5, 0, 5, 4, 2, 3, 4, 2, 4, 5, 1, 2, 5, 3, 0, 4]) });
+    for (let i = 2; i < 480; i++) {
+      for (const m of [tip(i / 10), roof(i / 10)]) {
+        const r = cutAtPlane(engine, join(box(10, 10, 50), m), level(i / 10));
+        expect([r.parts.length, r.places.length], `at ${i / 10}`).toEqual([3, 1]);
+      }
+    }
+  });
+  it('does not mistake a grazed round top for a hollow', () => {
+    for (const d of [-3e-6, -1e-6, 0, 1e-6, 3e-6]) expect(() => cutAtPlane(engine, sphere(10, 32, [60, 60, 60]), level(70 + d))).toThrow('does not pass');
+  });
   it('does not move any other plane', () => {
     expect(cutAtPlane(engine, sphere(10), level(1.234)).planeMovedMm).toBe(0);
   });
@@ -81,7 +116,7 @@ describe('a plane level with a flat face', () => {
 
 describe('gates', () => {
   type Part = TriMesh & { source: Int32Array };
-  const plane = (offset: number) => ({ normal: [0, 0, 1], offset });
+  const plane = (offset: number) => ({ normal: [0, 0, 1], offsets: [offset, offset, offset] });
   const whole = (m: TriMesh): Part => ({ ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) });
   it('the uncut model is not a result', () => {
     const m = sphere(10);
@@ -142,20 +177,37 @@ describe('random models of cells against counted answers', () => {
       sound++;
       const isLevel = n % 2 === 0, z = isLevel ? (n % 4 ? 10 : 20) : 10 * (n % 3) + 4;
       const layer = (k: number): Cell[] => all.filter((c) => c[2] === k);
-      let cut: Cell[];
       if (isLevel) {
-        const k = z / 10, up = layer(k), down = layer(k - 1);
-        cut = up.length < down.length ? up : down; // the side with less material; equal sides may go either way
-        if (up.length === down.length || !cut.length) continue;
-        levelCuts++;
-        // The nudge leaves 0.005 mm of the cut layer on the other side: cells above and below separate at that layer's faces.
-        const r = cutAtPlane(engine, m, level(z));
-        expect(sorted(r.places.map((p) => p.areaMm2))).toEqual(sorted(groups(cut, beside).map((g) => g.length * 100)));
-        expect(Math.abs(r.parts.reduce((s, p) => s + p.volumeMm3, 0) - all.length * 1000)).toBeLessThan(0.01);
+        // Each body moves the plane for itself: below an underside, above a top, not at all when it has neither there.
+        const k = z / 10, places: number[] = [], parts: number[] = [];
+        let conflict = false;
+        for (const body of groups(all, beside)) {
+          const has = (c: Cell): boolean => body.some((d) => String(d) === String(c));
+          const tops = body.some((c) => c[2] === k - 1 && !has([c[0], c[1], k])), undersides = body.some((c) => c[2] === k && !has([c[0], c[1], k - 1]));
+          if (tops && undersides) conflict = true;
+          const own = body.filter((c) => c[2] === (tops ? k : k - 1)), near = tops ? k : k - 1;
+          if (!own.length || !body.some((c) => c[2] >= k) || !body.some((c) => c[2] < k)) {
+            parts.push(body.length * 1000);
+            continue;
+          }
+          places.push(...groups(own, beside).map((g) => g.length * 100));
+          const part = (list: Cell[]): number[] => groups(list, beside).map((g) => 1000 * g.filter((c) => c[2] !== near || tops === c[2] >= k).length);
+          parts.push(...part(body.filter((c) => c[2] >= k || (!tops && c[2] === near))), ...part(body.filter((c) => c[2] < k || (tops && c[2] === near))));
+        }
+        const call = () => cutAtPlane(engine, m, level(z));
+        if (conflict) expect(call).toThrow('level with');
+        else if (!places.length) expect(call).toThrow('does not pass');
+        else {
+          levelCuts++;
+          const r = call();
+          expect(sorted(r.places.map((p) => p.areaMm2))).toEqual(sorted(places));
+          expect(r.parts).toHaveLength(parts.length);
+          for (const p of r.parts) expect(p.volumeMm3).toBeGreaterThan(900); // no wafer
+        }
         continue;
       }
       const k = Math.floor(z / 10);
-      cut = layer(k);
+      const cut = layer(k);
       const call = () => cutAtPlane(engine, m, level(z));
       if (!cut.length) {
         expect(call).toThrow('does not pass');

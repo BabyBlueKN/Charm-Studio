@@ -1,8 +1,9 @@
 /** What is wrong with a model, before anything is cut. Reports only: never changes the mesh. */
-import { findBodies, pick, roundingOf } from './bodies';
+import type { Manifold } from 'manifold-3d';
+import { findBodies, pick, roundingOf, type Bodies } from './bodies';
 import { crossings } from './crossings';
 import { withSolids, type Engine } from './engine';
-import { connect, edges, triangleArea, volumes } from './topology';
+import { connect, edges, volumes, type Edges } from './topology';
 import type { MeshHealth, MeshIssue, MeshIssueKind, TriMesh, Vec3 } from './types';
 
 const SHOWN = 200;
@@ -51,25 +52,55 @@ export function checkMesh(engine: Engine, input: TriMesh): MeshHealth {
     add('flat', b.flat.length, b.flat.slice(0, SHOWN).map(shellStart));
     add('inside-out', b.insideOut.length, b.insideOut.slice(0, SHOWN).map(shellStart));
     if (e.shells > 1 && !b.flat.length && !b.insideOut.length) {
-      // Shared space is what the signed volumes count twice. Faces that only touch, also flush ones, share none.
-      const real = withSolids((own) => {
-        const solid = (shells: number[], flip = false) => {
-          const s = pick(m, e.shell, shells, flip);
-          return own(new engine.Manifold(new engine.Mesh64({ numProp: 3, vertProperties: Float64Array.from(s.positions), triVerts: s.indices })));
-        };
-        const parts = b.bodies.map(([outer, ...hollow]) => (hollow.length ? own(engine.Manifold.difference([solid([outer!]), ...hollow.map((s) => solid([s], true))])) : solid([outer!])));
-        return own(engine.Manifold.union(parts)).volume();
-      });
-      const area = new Float64Array(e.shells);
-      for (let t = 0; t < e.shell.length; t++) area[e.shell[t]!]! += triangleArea(p, x, t);
-      const contact = area.reduce((s, a) => s + a, 0) - Math.max(...area); // at most this much surface can touch
-      if (!(Math.abs(total - real) <= rounding * contact + 1e-9 * Math.abs(total))) {
-        const between = cross.filter((c) => e.shell[c.a] !== e.shell[c.b]);
-        add('overlapping-shells', Math.max(1, between.length), between.slice(0, SHOWN).map((c) => start(3 * c.a)));
-      }
+      const s = sharedSpace(engine, m, e, b, rounding);
+      const between = cross.filter((c) => e.shell[c.a] !== e.shell[c.b]);
+      add('overlapping-shells', s.length, between.length ? between.slice(0, SHOWN).map((c) => start(3 * c.a)) : s);
     }
   }
   const within = cross.filter((c) => e.shell[c.a] === e.shell[c.b]);
   add('self-intersecting', within.length, within.slice(0, SHOWN).map((c) => start(3 * c.a)));
   return done(issues.every((i) => i.kind === 'self-intersecting'), e.shells, total, x.length / 3);
+}
+
+/**
+ * One point for every place where bodies share space, or a hollow breaks out of its body or into another hollow.
+ * Faces that only touch can overlap by a film as thin as number rounding; anything thicker counts, however small.
+ */
+function sharedSpace(engine: Engine, m: TriMesh, e: Edges, { bodies }: Bodies, rounding: number): Vec3[] {
+  return withSolids((own) => {
+    const at: Vec3[] = [];
+    const thick = (s: Manifold): void => {
+      if (own(s).isEmpty()) return;
+      for (const piece of s.decompose()) {
+        own(piece);
+        if (2 * piece.volume() <= rounding * piece.surfaceArea()) continue;
+        const { min, max } = piece.boundingBox();
+        at.push([0, 1, 2].map((k) => (min[k]! + max[k]!) / 2) as Vec3);
+      }
+    };
+    const pairs = (list: readonly Manifold[]): void => {
+      const boxes = list.map((s) => s.boundingBox());
+      for (let i = 0; i < list.length; i++) {
+        for (let j = i + 1; j < list.length; j++) {
+          if ([0, 1, 2].some((k) => boxes[i]!.min[k]! > boxes[j]!.max[k]! || boxes[j]!.min[k]! > boxes[i]!.max[k]!)) continue;
+          thick(list[i]!.intersect(list[j]!));
+        }
+      }
+    };
+    const solid = (shell: number, flip = false): Manifold => {
+      const s = pick(m, e.shell, [shell], flip);
+      return own(new engine.Manifold(new engine.Mesh64({ numProp: 3, vertProperties: Float64Array.from(s.positions), triVerts: s.indices })));
+    };
+    pairs(
+      bodies.map(([outer, ...inner]) => {
+        const skin = solid(outer!);
+        if (!inner.length) return skin;
+        const hollows = inner.map((s) => solid(s, true));
+        for (const h of hollows) thick(h.subtract(skin));
+        pairs(hollows);
+        return own(engine.Manifold.difference([skin, ...hollows]));
+      }),
+    );
+    return at;
+  });
 }

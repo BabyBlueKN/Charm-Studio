@@ -133,7 +133,7 @@ describe('cutAtPlane', () => {
 describe('gates catch planted faults', () => {
   type Part = TriMesh & { source: Int32Array };
   const model = sphere(10);
-  const plane = { normal: [0, 0, 1], offset: 1 };
+  const plane = { normal: [0, 0, 1], offsets: [1, 1, 1] };
   const parts = (): Part[] => cutAtPlane(engine, model, level(1)).parts.map((p) => ({ positions: p.mesh.positions.slice(), indices: p.mesh.indices.slice(), source: p.mesh.source!.slice() }));
   const failed = (change: (p: Part[]) => Part[] | void): Gate[] => {
     const p = parts();

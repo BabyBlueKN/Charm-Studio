@@ -2,9 +2,9 @@
 
 **Session 2026-12-16 (Claude, lead), splitting engine, first slice** — branch `claude/mesh-engine`, package `packages/mesh`, not used by the app.
 
-- Done: `checkMesh`, `findPlaces`, `cutAtPlane` (all places or chosen ones), `checkCut` (seven gates, without Manifold). Cut result is never returned when a gate fails. [V]
-- Six private figures at full size pass, 2.2 to 5.8 s a cut in Node. `checkMesh` takes 4.1 s at 1.1M triangles; the plan wanted 3 s at 1M. [V]
-- Lessons from the review: cut one body at a time (Manifold fuses bodies that touch exactly); find shared space by volume, not by crossing triangles (flush faces do not cross); move a plane that is level with a flat face. [V]
+- Done: `checkMesh`, `findPlaces`, `cutAtPlane` (all places or chosen ones), `checkCut` (eight gates, without Manifold). Cut result is never returned when a gate fails. [V]
+- Six private figures at full size pass, 2.5 to 7.8 s a cut in Node. `checkMesh` takes 4 to 6 s at 1.1M triangles; the plan wanted 3 s at 1M. [V]
+- Lessons from the review: cut one body at a time (Manifold fuses bodies that touch exactly); find shared space by intersecting bodies and measuring thickness, not by crossing triangles or total volume; a plane level with a face moves the way that face points, for each body. [V]
 - Simplified copies of those figures have doubled triangles and are refused: repair is needed before splitting is useful for such files.
 - Next, in order: importer (GLB, OBJ, 3MF), repair with consent, pegs, then the curved cut (e11) as a module. Not yet: worker, browser run, second opinion by other code (task E), colours. [P]
 
