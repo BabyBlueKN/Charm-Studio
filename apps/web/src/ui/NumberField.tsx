@@ -51,6 +51,13 @@ export function NumberField({ label, value: stored, decimals, unit = 'mm', alway
     if (!focused.current) setText(display);
   }, [value, display]);
 
+  // Another unit: a number begun in the old one would now mean something else.
+  useEffect(() => {
+    draftDirty.current = false;
+    setError(null);
+    setText(display);
+  }, [shownIn]);
+
   const commitValue = (v: number): boolean => {
     if (integer && !Number.isInteger(v)) return setError('Enter a whole number'), false;
     // An inch is shown rounded: the number on screen always stands for the size that is stored, so

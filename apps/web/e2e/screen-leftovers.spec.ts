@@ -124,8 +124,12 @@ for (const theme of ['light', 'dark'] as const) {
       return want.map((k) => piecesBounds(d, [d.entities[k]!.id]));
     }, i);
     await select(page, 'stamp');
-    // The stamp's row in the parts list opens to its pieces.
-    await page.getByTestId(/^tree-pieces-toggle-/).click();
+    // The stamp's row in the parts list opens to its pieces, once the picture is split into them.
+    await page.getByTestId('set-edit-artwork').click();
+    await page.getByTestId('artwork-make-pieces').click();
+    await idle(page);
+    const list = page.getByTestId(/^tree-pieces-toggle-/);
+    if (await list.getAttribute('aria-expanded') === 'false') await list.click();
     await page.getByTestId('tree-piece-0').click();
     await expect(page.getByTestId('arrange-hint')).toBeVisible();
     await page.getByTestId('tree-piece-1').click({ modifiers: ['Shift'] });
@@ -146,7 +150,11 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await doc(page)).toBe(before);
 
     // A locked piece stays, and the others come to it.
-    await page.getByTestId('tree-piece-lock-1').click();
+    const row = (i: number) => page.getByTestId(`tree-piece-${i}`);
+    await row(1).click();
+    await row(1).getByRole('button', { name: 'Lock' }).click();
+    await row(0).click({ modifiers: ['Shift'] });
+    await row(2).click({ modifiers: ['Shift'] });
     await expect(page.getByTestId('arrange-pieces')).toContainText('Locked pieces stay');
     await shot(page, `arrange-locked-${theme}`);
     await page.getByTestId('arrange-y-max').click();
@@ -183,6 +191,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect.poll(async () => (await view()).dir[2]).toBe(1);
     await page.getByTestId('cube-home').click();
     expect((await view()).mm).toBeCloseTo(start.mm, 1);
+    await shot(page, `home-${theme}`);
     await page.evaluate(() => (window as unknown as W).__charmStudio.actions.setSelection([]));
     await page.mouse.click(...mid);
     await expect.poll(() => page.evaluate(() => (window as unknown as W).__charmStudio.useApp.getState().selection.length)).toBe(1);

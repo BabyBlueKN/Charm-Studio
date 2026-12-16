@@ -6,7 +6,8 @@
 [data-cube='bottom-left'] > .view-cube-corner { bottom: 60px; }
 [data-cube='bottom-right'] > .photoreal-panel { right: 124px; }
 .view-cube { width: 96px; height: 96px; perspective: 480px; touch-action: none; cursor: grab; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.16)); }
-.view-cube.flat { perspective: none; }
+/* Far away, which looks flat. With `none`, Chrome gives a click on a tilted side to the box behind it. */
+.view-cube.flat { perspective: 20000px; }
 .view-cube.dragging, .view-cube.dragging .cube-face, .view-cube.dragging .cube-zone { cursor: grabbing; }
 .view-cube-inner { position: relative; width: 64px; height: 64px; margin: 16px; transform-style: preserve-3d; }
 .cube-face {
