@@ -9,4 +9,9 @@
 
 ## Test results
 
-RESULTS_HERE
+### Lock between stamp and cutter · 16 December 2026
+- Typecheck, lint and production build pass. Unit tests: 1,002 passed, 5 skipped.
+- Full browser suite in Chrome: 186 passed, 6 skipped, 3 failed on one sentence that broke the plain-words check. The sentence was corrected and all three pass.
+- Independent geometry review: with a stamp and its own cutter every lock measured in line (14.35 mm from pivot to groove end, 0 off axis). Of 960 shape, size and handle cases, 831 built closed solids and 129 were refused with a reason. It found six faults, two of them serious (a cutter shared by several stamps, and V6.1 stamps). All six are fixed, each with a test.
+- Bambu Studio sliced a bunny set with the lock (stamp 7.6 g, cutter 8.6 g) and the parts for one stamp (10 parts, 2.1 g). This was before the review's fixes.
+- Nothing has been printed. The clip cannot pass rigidly over its shoulder, so whether the lock works is not known.

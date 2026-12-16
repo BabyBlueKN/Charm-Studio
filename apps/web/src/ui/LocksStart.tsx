@@ -49,7 +49,7 @@ export function LocksStart({ makeDesign }: { makeDesign: (add: () => void) => Pr
               {lockCounts(count).map((text, i) => <li key={text}><span className={`handle-dot row-${i}`} aria-hidden />{text}</li>)}
             </ul>
           </div></div>
-          <p className="hint" data-testid="locks-untested">The locks have not been printed yet, and the clip is very tight on its pin. Print them for 1 stamp and try them before you print more.</p>
+          <p className="hint" data-testid="locks-untested">These locks have not been printed yet, and their clip is very tight. A simpler lock is being tested, so it is best to wait before you print these.</p>
         </div>
         <div className="handles-side">
           {plan
