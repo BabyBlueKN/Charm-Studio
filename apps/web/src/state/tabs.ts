@@ -261,8 +261,8 @@ export function enterWorkspace(space: WorkspaceId): void {
   if (target && target.key !== now.key) {
     const p = parked.get(target.key);
     if (target.spaces.length > 1) useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === target.key ? { ...t, spaces: t.spaces.filter((x) => x !== space) } : t)) }));
-    // One that was emptied can still be brought back with Undo, so that one stays.
-    else if (!p || 'designId' in p || !p.doc.undo.length) drop(target.key);
+    // What was in an emptied one can still come back with Undo or Redo, so that one stays.
+    else if (!p || 'designId' in p || !(p.doc.undo.length || p.doc.redo.length)) drop(target.key);
   }
   // An empty tab moves: it holds nothing that two workspaces could share.
   if (now.empty) useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === now.key ? { ...t, spaces: [space] } : t)), last: { ...s.last, [space]: now.key } }));

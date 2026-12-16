@@ -89,6 +89,35 @@ describe('cut pieces', () => {
     expect(s.project).toBe(before);
   });
 
+  it('never take anything along that the user was not asked about', () => {
+    const s = new DocumentStore(createProject());
+    const part = commands.addPrimitive(s, 'box'), ball = commands.addPrimitive(s, 'sphere'), third = commands.addPrimitive(s, 'box');
+    const [a, b] = commands.cutStraight(s, part, 0, 0, box);
+    const g = commands.group(s, [b, ball]);
+    const [c, d] = commands.cutStraight(s, g, 1, 0, box);
+    const before = s.project, inner = g;
+    for (const change of [
+      // The other piece is in a cut group with something else; and from inside that group.
+      () => commands.ungroup(s, [a]), () => commands.ungroup(s, [b]), () => commands.ungroup(s, [inner]), () => commands.delete(s, [ball]),
+      () => commands.duplicate(s, [ball]), () => commands.reparent(s, third, inner), () => commands.reparent(s, ball, null),
+    ]) expect(change).toThrow(/cut/);
+    expect(s.project).toBe(before);
+    // In order it works: the group first, then the part.
+    commands.ungroup(s, [d]);
+    expect(s.project.nodes[c]).toBeUndefined();
+    const [whole] = commands.ungroup(s, [a]);
+    expect(Object.values(s.project.nodes).map((n) => n.kind).sort()).toEqual(['group', 'primitive', 'primitive', 'primitive']);
+    expect(s.project.rootIds).toContain(whole);
+    reads(s);
+  });
+
+  it('keep locked parts, also when the part is put back together', () => {
+    const { s, cutterId } = set();
+    const [a, b] = commands.cutStraight(s, cutterId, 0, 0, box);
+    commands.setLocked(s, [(s.project.nodes[b] as GroupNode).childIds[0]!], true);
+    expect(() => commands.ungroup(s, [a])).toThrow(/locked/);
+  });
+
   it('copied, belong to the copy', () => {
     const { s, cutterId } = set();
     const [a, b] = commands.cutStraight(s, cutterId, 0, 0, box);

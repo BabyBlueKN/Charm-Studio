@@ -25,7 +25,7 @@ export function DocTabs() {
     void showTab(key);
   };
   const rename = (key: number) => {
-    void showTab(key).then(() => setRenaming(true));
+    void showTab(key).then(() => { if (useTabs.getState().active === key) setRenaming(true); });
   };
   const labelOf = (t: DocTab) => (t.empty ? 'New design' : t.name);
   const menu = (e: React.MouseEvent, t: DocTab) => {

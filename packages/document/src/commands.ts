@@ -88,12 +88,20 @@ function assertWhole(p: Project, id: NodeId): void {
   const stampId = n?.kind === 'cutter' || n?.kind === 'handle' ? n.stampId : id;
   if (piecesAround(p, id).length || (stampId && cutPieceOfSet(p, stampId))) throw new Error(CUT);
 }
-/** Refuse to take something out of a cut piece or to add to it: it is the part and the box that keeps one side. */
+/** Nothing inside a cut piece is added, taken out or rearranged, however deep: the pieces of one cut hold the same. */
 function assertOutsidePieces(p: Project, ids: readonly NodeId[]): void {
-  if (ids.some((id) => isPiece(p.nodes[p.nodes[id]?.parentId ?? '']))) throw new Error(CUT);
+  if (ids.some((id) => piecesAround(p, id).length)) throw new Error(CUT);
 }
-/** The outermost cut piece around a node, or the node itself. */
-const wholePiece = (p: Project, id: NodeId): NodeId => piecesAround(p, id).at(-1) ?? id;
+/**
+ * What goes when this part goes: the cut piece it is the part of (a piece can be cut again), or the node
+ * itself. Refused when it is one of several parts in a group that was cut: the others are not asked about.
+ */
+function wholePiece(p: Project, id: NodeId): NodeId {
+  let cur = id;
+  for (let up = p.nodes[cur]?.parentId; up && isPiece(p.nodes[up]); up = p.nodes[cur]?.parentId) cur = up;
+  assertOutsidePieces(p, [cur]);
+  return cur;
+}
 
 /** The same node in each other piece of the cuts it is in, the nearest cut first. */
 function twinsOf(p: Project, id: NodeId): NodeId[] {
@@ -1254,6 +1262,8 @@ export const commands = {
       for (const o of others) if (o !== gid) gone.add(o);
     }
     assertEditable(p, [...gone]);
+    const lockedInside = [...gone].flatMap((id) => subtreeIds(p, id)).find((id) => p.nodes[id]!.locked);
+    if (lockedInside) throw new Error(`"${p.nodes[lockedInside]!.name}" is locked. Unlock it first.`);
     store.transact('Ungroup', (d) => {
       for (const id of gone) {
         removeFromParent(d, id);
@@ -1386,7 +1396,7 @@ export const commands = {
       const np = p.nodes[newParentId];
       if (!np || np.kind !== 'group') throw new Error('Target is not a group');
       if (subtreeIds(p, id).includes(newParentId)) throw new Error('Cannot move a group into itself');
-      if (isPiece(np)) throw new Error('Nothing can be put into a piece of a cut part.');
+      if (isPiece(np) || piecesAround(p, newParentId).length) throw new Error('Nothing can be put into a piece of a cut part.');
     }
     assertOutsidePieces(p, [id]);
     // Moving out of or into a locked group changes that group's geometry.
