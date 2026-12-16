@@ -130,6 +130,8 @@ for (const theme of ['light', 'dark'] as const) {
     // The message about thin lines that a small size brings must not push the slider away.
     const size = page.getByTestId('cookie-size'), slider = page.getByTestId('cookie-size-slider');
     await slider.scrollIntoViewIfNeeded();
+    // Typing scrolls to the field, so that must have happened before the slider's place is noted.
+    await size.scrollIntoViewIfNeeded();
     const place = (await slider.boundingBox())!;
     await size.fill('50%');
     await size.press('Enter');
