@@ -34,6 +34,7 @@ import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNot
 import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, setPartsOf, sharedHandleOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
+import { alignOffsets, distributeOffsets, type AlignMode } from './arrange';
 import { printingCommands } from './printingCommands';
 import { featureCommands } from './featureCommands';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
@@ -60,7 +61,6 @@ import type {
 export type BoundsProvider = (id: NodeId) => Aabb | undefined;
 
 export type Axis = 0 | 1 | 2;
-export type AlignMode = 'min' | 'center' | 'max';
 
 const fixVec = (v: Vec3): Vec3 => [cleanNumber(v[0]), cleanNumber(v[1]), cleanNumber(v[2])];
 
@@ -1005,16 +1005,14 @@ export const commands = {
     const items = roots.map((id) => ({ id, b: bounds(id) })).filter((x): x is { id: NodeId; b: Aabb } => !!x.b && !!p.nodes[x.id]);
     if (items.length === 0) return;
     const keyBox = keyId ? bounds(keyId) : undefined;
-    const ref = keyBox ?? aabb.unionAll(items.map((i) => i.b));
-    const target = mode === 'min' ? ref.min[axis] : mode === 'max' ? ref.max[axis] : (ref.min[axis] + ref.max[axis]) / 2;
+    const moves = alignOffsets(items.map((i) => i.b), axis, mode, keyBox ? [keyBox] : undefined);
     store.transact(`Align ${'XYZ'[axis]} ${mode}`, (d) => {
-      for (const { id, b } of items) {
-        if (id === keyId) continue;
-        const cur = mode === 'min' ? b.min[axis] : mode === 'max' ? b.max[axis] : (b.min[axis] + b.max[axis]) / 2;
+      items.forEach(({ id }, i) => {
+        if (id === keyId) return;
         const delta: [number, number, number] = [0, 0, 0];
-        delta[axis] = target - cur;
+        delta[axis] = moves[i]!;
         translateWorld(d, p, id, delta);
-      }
+      });
     });
   },
 
@@ -1023,23 +1021,16 @@ export const commands = {
     const p = store.project;
     const items = outermost(p, ids)
       .map((id) => ({ id, b: bounds(id) }))
-      .filter((x): x is { id: NodeId; b: Aabb } => !!x.b && !!p.nodes[x.id])
-      .sort((a, b) => a.b.min[axis] - b.b.min[axis]);
+      .filter((x): x is { id: NodeId; b: Aabb } => !!x.b && !!p.nodes[x.id]);
     if (items.length < 3) throw new Error('Select at least three objects to distribute');
     assertEditable(p, items.map((i) => i.id));
-    const first = items[0]!.b;
-    const last = items[items.length - 1]!.b;
-    const span = last.max[axis] - first.min[axis];
-    const total = items.reduce((s, i) => s + (i.b.max[axis] - i.b.min[axis]), 0);
-    const gap = (span - total) / (items.length - 1);
+    const moves = distributeOffsets(items.map((i) => i.b), axis);
     store.transact(`Distribute ${'XYZ'[axis]}`, (d) => {
-      let cursor = first.min[axis];
-      for (const { id, b } of items) {
+      items.forEach(({ id }, i) => {
         const delta: [number, number, number] = [0, 0, 0];
-        delta[axis] = cursor - b.min[axis];
+        delta[axis] = moves[i]!;
         translateWorld(d, p, id, delta);
-        cursor += b.max[axis] - b.min[axis] + gap;
-      }
+      });
     });
   },
 

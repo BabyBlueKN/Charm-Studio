@@ -152,6 +152,8 @@
 .statusbar .lucide { width: var(--icon-sm); height: var(--icon-sm); }
 /* A narrow window keeps what can be acted on: the view and the unit are shown elsewhere too. */
 .sb-item { flex: none; }
+.sb-btn { border-width: 0 1px 0 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.sb-btn:hover { color: var(--accent); }
 .sb-item.sb-give { display: block; flex: 0 1 auto; min-width: 60px; height: auto; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1100px) { .sb-extra { display: none; } }
 .sb-warn { color: var(--warn-text); }

@@ -110,6 +110,7 @@ export function OptimiseTab({ cat }: { cat: BambuCatalog }) {
             <legend>Custom layer heights</legend>
             <NumberField
               label="Structural layers"
+              alwaysMm
               value={o.custom.structuralLayerMm}
               min={limits?.min}
               max={limits?.max}
@@ -119,6 +120,7 @@ export function OptimiseTab({ cat }: { cat: BambuCatalog }) {
             />
             <NumberField
               label="Precision layers"
+              alwaysMm
               value={o.custom.precisionLayerMm}
               min={limits?.min}
               max={limits?.max}

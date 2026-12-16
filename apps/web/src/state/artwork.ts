@@ -13,7 +13,7 @@ import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, designFromOutlines, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { docStore, kernel, toast, useApp } from './app';
 import { isPictureFile, pictureRegions, textRegions } from './artworkSources';
-import { addPieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type DesignResult } from './design';
+import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, useWorkspace } from './workspace';
 import { type XY } from './artworkFrame';
 import { didNotWork } from './wording';
@@ -97,6 +97,24 @@ export function movePieces(stampId: NodeId, ids: readonly string[], dx: number, 
     const b = piecesBounds(d, ids);
     if (b) placePieces(d, ids, { cx: (b.min[0] + b.max[0]) / 2 + dx, cy: (b.min[1] + b.max[1]) / 2 + dy });
   });
+}
+
+/** Line the pieces up or space them evenly, in one undo step. Locked pieces stay where they are. */
+export function arrangeArtwork(stampId: NodeId, ids: readonly string[], a: Arrangement): boolean {
+  const n = stampNode(stampId);
+  if (!n) return false;
+  if (n.locked) return report({ ok: false, message: `${n.name} is locked. Unlock it to change it.` });
+  const d = designOf(n);
+  try {
+    // Nothing to undo when they are in place already.
+    if (!arrangePieces(d, ids, a)) {
+      toast(a.kind === 'align' ? 'These pieces are already lined up.' : 'The gaps between these pieces are already equal.', 'info');
+      return false;
+    }
+  } catch (e) {
+    return report({ ok: false, message: e instanceof Error ? e.message : String(e) });
+  }
+  return report(commitDesign(stampId, d, a.kind === 'align' ? 'Line up pieces' : 'Space pieces evenly'));
 }
 
 /** Scale the pieces by `k` (same in x and y) keeping `anchor` where it is. */

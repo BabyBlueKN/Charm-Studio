@@ -11,6 +11,11 @@ import type { SnapKinds } from './snapping';
 
 export type WorkspaceView = '3d' | '2d' | 'split';
 export type ThemeChoice = 'system' | 'light' | 'dark';
+/** The unit of the sizes on screen; everything stored is in millimetres (state/units.ts). */
+export type LengthUnit = 'mm' | 'in';
+/** The corner of the 3D view that has the view cube. */
+export const CUBE_CORNERS = ['top-right', 'top-left', 'bottom-right', 'bottom-left'] as const;
+export type CubeCorner = (typeof CUBE_CORNERS)[number];
 
 export interface WorkspacePrefs {
   view: WorkspaceView;
@@ -27,6 +32,10 @@ export interface WorkspacePrefs {
   printOpen: boolean;
   /** What pieces snap to in the 2D view, and the margin kept inside the outline (mm). The grid is a project setting. */
   snap: SnapPrefs;
+  units: LengthUnit;
+  /** The 3D view without perspective: what is further away is drawn just as large. */
+  flatView: boolean;
+  cubeCorner: CubeCorner;
 }
 
 export interface SnapPrefs extends SnapKinds {
@@ -59,7 +68,7 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 /** Read stored preferences; anything missing or invalid falls back to the default. */
 export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
   const d = workspaceDefaults;
-  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, split: d.split, flowOpen: true, printOpen: false, snap: { ...d.snapKinds, insetMm: d.snapInsetMm } };
+  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, split: d.split, flowOpen: true, printOpen: false, snap: { ...d.snapKinds, insetMm: d.snapInsetMm }, units: 'mm', flatView: false, cubeCorner: 'top-right' };
   if (!raw) return base;
   try {
     const p = JSON.parse(raw) as Partial<WorkspacePrefs>;
@@ -77,6 +86,9 @@ export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
       flowOpen: p.flowOpen !== false,
       printOpen: p.printOpen === true,
       snap: { edges: on('edges'), points: on('points'), spacing: on('spacing'), inset: on('inset'), insetMm: num(s.insetMm, d.snapInsetRangeMm, base.snap.insetMm) },
+      units: p.units === 'in' ? 'in' : 'mm',
+      flatView: p.flatView === true,
+      cubeCorner: CUBE_CORNERS.find((c) => c === p.cubeCorner) ?? 'top-right',
     };
   } catch {
     return base;
@@ -102,9 +114,9 @@ export function setPrefs(patch: Partial<WorkspacePrefs>): void {
   if (next.split !== undefined) next.split = clamp(next.split, d.splitRange);
   if (next.snap) next.snap = { ...next.snap, insetMm: clamp(next.snap.insetMm, d.snapInsetRangeMm) };
   useWorkspace.setState(next);
-  const { view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen, printOpen, snap } = useWorkspace.getState();
+  const { view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen, printOpen, snap, units, flatView, cubeCorner } = useWorkspace.getState();
   try {
-    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen, printOpen, snap }));
+    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen, printOpen, snap, units, flatView, cubeCorner }));
   } catch {
     /* private mode: the layout just isn't remembered */
   }

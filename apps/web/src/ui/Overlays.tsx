@@ -5,6 +5,7 @@ import { recover } from '../state/actions';
 import { plainMessage } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
 import { Details } from './Problem';
+import { useLengths } from '../state/units';
 
 type Toast = ReturnType<typeof useApp.getState>['toasts'][number];
 const ICON = { info: Info, success: CircleCheck, warning: TriangleAlert, error: CircleAlert } as const;
@@ -14,6 +15,7 @@ const ICON = { info: Info, success: CircleCheck, warning: TriangleAlert, error: 
  * message whose details are open stays until it is closed.
  */
 export function Toasts() {
+  const L = useLengths();
   const toasts = useApp((s) => s.toasts);
   const [held, setHeld] = useState<Toast[]>([]);
   const shown = [...held.filter((h) => !toasts.some((t) => t.id === h.id)), ...toasts].sort((a, b) => a.id - b.id);
@@ -30,9 +32,9 @@ export function Toasts() {
           <div key={t.id} className={`toast toast-${t.kind}`}>
             <Icon size={18} aria-hidden="true" />
             <div>
-              {text}
+              {L.text(text)}
               {t.action && <button type="button" className="toast-action" data-testid="toast-action" onClick={() => { t.action!.run(); close(t.id); }}>{t.action.label}</button>}
-              {details && <Details text={details} onToggle={(open) => setHeld((h) => [...h.filter((x) => x.id !== t.id), ...(open ? [t] : [])])} />}
+              {details && <Details text={L.text(details)} onToggle={(open) => setHeld((h) => [...h.filter((x) => x.id !== t.id), ...(open ? [t] : [])])} />}
             </div>
             <button type="button" className="icon-btn tiny" aria-label="Close this message" title="Close" onClick={() => close(t.id)}><X size={14} /></button>
           </div>

@@ -13,7 +13,6 @@ import * as A from '../state/actions';
 import { fonts, type FontEntry } from '../text/fonts';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
-import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
 import { START_TITLE, StudioTabs } from './StudioTabs';
 import { SetParts } from './SetParts';
@@ -26,6 +25,7 @@ import { mountOf } from './artworkImport';
 import { useCookieOutline } from './cookiePreview';
 import { plainNotes } from './plainIssues';
 import { CookieLegend, CookiePicture, HiddenSettings, LETTER_SIZES, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions } from './StartParts';
+import { useLengths } from '../state/units';
 
 type Create = 'text' | StampMode;
 
@@ -151,6 +151,7 @@ export function TextEditorDialog() {
 }
 
 function TextEditor({ id }: { id: string | null }) {
+  const L = useLengths();
   const simple = useSimple();
   const node = id ? docStore.project.nodes[id] : undefined;
   const initial: TextSpec = node?.kind === 'text' ? node.text : node?.kind === 'stamp' && node.artwork.text ? node.artwork.text : defaultTextSpec('Bánh quy');
@@ -240,7 +241,7 @@ function TextEditor({ id }: { id: string | null }) {
   const edge = outline && boundsOfRegions(outline);
   // The same measure as "Cookie size" on the other pages: the stamp, without the room around it in the cutter.
   const gap = 2 * defaultCutterSettings().clearanceMm;
-  const cookieSize = edge ? `${Math.round(edge.x1 - edge.x0 - gap)} × ${Math.round(edge.y1 - edge.y0 - gap)} mm` : null;
+  const cookieSize = edge ? L.size([edge.x1 - edge.x0 - gap, edge.y1 - edge.y0 - gap], 0) : null;
   const plain = defaultTextSpec('');
   const hiddenChanged = t.boldMm !== 0 || t.italic || t.curve.mode !== 'none' || t.lineSpacing !== plain.lineSpacing || t.letterSpacingMm !== plain.letterSpacingMm || t.kerning !== plain.kerning
     || t.thicken.minStrokeMm !== plain.thicken.minStrokeMm || t.thicken.minGapMm !== plain.thicken.minGapMm || (!id && create === 'text');
@@ -284,7 +285,7 @@ function TextEditor({ id }: { id: string | null }) {
         <HiddenSettings show={hiddenChanged} />
         <div className="stage-notes">
           {err && <div className="alert alert-error" role="alert" data-testid="text-error">These letters could not be made. Try another font or fewer letters.<details className="note-details"><summary>Details</summary>{err}</details></div>}
-          <PlainNotes testId="text-notes" notes={notes} details={(g?.notes ?? []).map((n) => n.message)}
+          <PlainNotes testId="text-notes" notes={notes} details={(g?.notes ?? []).map((n) => L.text(n.message))}
             action={() => <button type="button" className="btn" onClick={() => setThicken({ enabled: true })} data-testid="text-fix-thin">Make them thicker</button>} />
           {t.thicken.enabled && !busy && <p className="hint">Very fine letters may fill in a little. <button type="button" className="link-btn" onClick={() => setThicken({ enabled: false })} data-testid="text-unthicken">Use the letters as they were</button></p>}
         </div>
@@ -313,7 +314,7 @@ function TextEditor({ id }: { id: string | null }) {
     </div>
   );
 
-  const styleNow = [t.boldMm ? `${fmt(t.boldMm)} mm bolder` : '', t.italic ? 'slanted' : ''].filter(Boolean).join(', ') || 'As the font is drawn';
+  const styleNow = [t.boldMm ? `${L.len(t.boldMm)} bolder` : '', t.italic ? 'slanted' : ''].filter(Boolean).join(', ') || 'As the font is drawn';
   const curveNow = c.mode === 'none' ? 'Straight line' : c.mode === 'arc' ? 'On an arc' : c.mode === 'circle' ? 'Around a circle' : 'Around an ellipse';
   const fullBody = () => (
     <div className="import-body text-tools">
@@ -323,7 +324,7 @@ function TextEditor({ id }: { id: string | null }) {
           {isStamp && <CookieLegend cutter={!id && withCutter} />}
           {g && (
             <p className="readout" data-testid="text-summary">
-              {hasLetters ? `Letters ${fmt(g.widthMm, 2)} × ${fmt(g.heightMm, 2)} mm` : 'No visible letters'} · capitals {fmt(t.capHeightMm, 2)} mm · {t.fontName}
+              {hasLetters ? `Letters ${L.size([g.widthMm, g.heightMm], 2)}` : 'No visible letters'} · capitals {L.len(t.capHeightMm, 2)} · {t.fontName}
               {busy ? (g.stage === 'layout' ? (t.thicken.enabled ? ' · thickening thin strokes…' : ' · checking strokes…') : ' · updating…') : ` · ${Math.round(g.ms)} ms`}
             </p>
           )}
@@ -331,7 +332,7 @@ function TextEditor({ id }: { id: string | null }) {
         {err && <div className="alert alert-error" role="alert" data-testid="text-error">{err}</div>}
         {!!g?.notes.length && (
           <div className={`finding finding-${g.notes.some((n) => n.severity === 'error') ? 'error' : g.notes.some((n) => n.severity === 'warning') ? 'warning' : 'info'}`}>
-            <ul data-testid="text-issues">{g.notes.map((i, k) => <li key={k}>{i.message}</li>)}</ul>
+            <ul data-testid="text-issues">{g.notes.map((i, k) => <li key={k}>{L.text(i.message)}</li>)}</ul>
             {g.stage === 'final' && g.thinnestMm !== null && (
               <div className="finding-fixes" data-testid="text-alternatives">
                 {!t.thicken.enabled && <button type="button" className="btn" onClick={() => setThicken({ enabled: true })} title="Keeps the size; fine script letters may fill in a little" data-testid="text-fix-thin">Thicken the thin strokes</button>}
@@ -434,7 +435,7 @@ function TextEditor({ id }: { id: string | null }) {
             </>
           )}
         </Section>
-        <Section id="text-print" title="Printability" defaultOpen={false} hint={`Strokes from ${fmt(t.thicken.minStrokeMm)} mm, gaps from ${fmt(t.thicken.minGapMm)} mm`}>
+        <Section id="text-print" title="Printability" defaultOpen={false} hint={`Strokes from ${L.len(t.thicken.minStrokeMm)}, gaps from ${L.len(t.thicken.minGapMm)}`}>
           <div className="xyz">
             <NumberField label="Minimum stroke" value={t.thicken.minStrokeMm} unit="mm" min={0.1} max={10} step={0.1} testId="text-min-stroke" onCommit={(v) => setThicken({ minStrokeMm: v })} />
             <NumberField label="Minimum gap" value={t.thicken.minGapMm} unit="mm" min={0} max={10} step={0.1} onCommit={(v) => setThicken({ minGapMm: v })} />

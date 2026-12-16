@@ -8,6 +8,7 @@ import { cancelCarry, canChooseSurface, carryAgain, carryTo, keepSurface, nextSu
 import { usePage } from '../state/pages';
 import { useAppTab } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
+import { lengths } from '../state/units';
 
 /** The view under an event: only its drawing surface counts, not the panels on top of it. */
 function viewUnder(t: EventTarget | null): Where | null {
@@ -178,7 +179,7 @@ function Ghost2dView({ ghost: { outlines, at, guides, view: [cx, cy, s], rect } 
         return (
           <g key={i}>
             <line className="carry-guide" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
-            <text className="carry-gap" x={(a[0] + b[0]) / 2 + 6} y={(a[1] + b[1]) / 2 - 6}>{Number((g.to - g.from).toFixed(2))}</text>
+            <text className="carry-gap" x={(a[0] + b[0]) / 2 + 6} y={(a[1] + b[1]) / 2 - 6}>{lengths().num(g.to - g.from, 2)}</text>
           </g>
         );
       })}

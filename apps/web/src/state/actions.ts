@@ -31,6 +31,7 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
+import { lengths } from './units';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -371,7 +372,7 @@ export function commitGizmo(r: GizmoResult): void {
       const changedXY = factors[0] !== 1 || factors[1] !== 1;
       if (def.uniformXY && changedXY && factors[0] !== factors[1]) {
         const s = def.size((project().nodes[id] as typeof n).params);
-        toast(`${def.label} stays round, so width and depth change together. It is now ${fmtMm(s[0])} × ${fmtMm(s[1])} × ${fmtMm(s[2])} mm`, 'info', 6000);
+        toast(`${def.label} stays round, so width and depth change together. It is now ${lengths().size(s)}`, 'info', 6000);
       }
     });
     return;
@@ -392,8 +393,6 @@ export function commitGizmo(r: GizmoResult): void {
   });
   run(r.mode === 'rotate' ? 'Rotate' : 'Move', () => commands.setTransforms(docStore, updates, r.mode === 'rotate' ? 'Rotate' : 'Move'));
 }
-
-const fmtMm = (v: number) => String(Math.round(v * 1000) / 1000);
 
 // ---------------------------------------------------------------- files
 

@@ -4,19 +4,24 @@
  *
  * Adapted on 2026-12-15 from layerling (https://github.com/henmedia/layerling, commit 84ab646b,
  * ViewCube.tsx and viewCube.css). Copyright (C) 2026 layerling contributors and SketchForge
- * contributors, AGPL-3.0-only. Changed: Z up, our camera, names, colours, keyboard use and Home.
+ * contributors, AGPL-3.0-only. Changed: Z up, our camera, names, colours, keyboard use and Home,
+ * the flat view and the choice of corner.
  */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { House } from 'lucide-react';
 import { beginCubeDrag, CUBE_ZONES, cubeDirection, moveCubeDrag, yawNear, type CubeDrag, type CubeFace, type CubeStep } from '@charm-studio/render';
 import * as A from '../state/actions';
 import { viewportRef } from '../state/app';
+import { CUBE_CORNERS, setPrefs, useWorkspace, type CubeCorner } from '../state/workspace';
+import { showMenu } from './ContextMenu';
 import './viewCube.css';
 
 const FACES: readonly { face: CubeFace; label: string }[] = [
   { face: 'top', label: 'Top' }, { face: 'front', label: 'Front' }, { face: 'right', label: 'Right' },
   { face: 'back', label: 'Back' }, { face: 'left', label: 'Left' }, { face: 'bottom', label: 'Bottom' },
 ];
+/** The corners by name, for Settings and the cube's own menu. */
+export const CORNER_NAMES: Record<CubeCorner, string> = { 'top-right': 'Top right', 'top-left': 'Top left', 'bottom-right': 'Bottom right', 'bottom-left': 'Bottom left' };
 const START = ['0%', '24%', '76%'], SIZE = ['24%', '52%', '24%'];
 
 export function ViewCube() {
@@ -24,6 +29,8 @@ export function ViewCube() {
   const drag = useRef<CubeDrag | null>(null);
   const skipClick = useRef(false);
   const [dragging, setDragging] = useState(false);
+  const flat = useWorkspace((s) => s.flatView);
+  const corner = useWorkspace((s) => s.cubeCorner);
 
   useEffect(() => {
     const vp = viewportRef.current;
@@ -61,8 +68,12 @@ export function ViewCube() {
   };
 
   return (
-    <div className="view-cube-corner" data-testid="view-cube" onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-      <div className={`view-cube${dragging ? ' dragging' : ''}`} role="group" aria-label="Turn the view"
+    <div className="view-cube-corner" data-testid="view-cube" onContextMenu={(e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      showMenu(e.clientX, e.clientY, 'View cube', CUBE_CORNERS.map((c) => ({ label: `Move to the ${CORNER_NAMES[c].toLowerCase()}`, disabled: c === corner, testId: `cube-to-${c}`, run: () => setPrefs({ cubeCorner: c }) })));
+    }}>
+      <div className={`view-cube${dragging ? ' dragging' : ''}${flat ? ' flat' : ''}`} role="group" aria-label="Turn the view"
         onPointerDown={(e) => {
           e.stopPropagation();
           if (e.button !== 0 || drag.current) return;
@@ -88,7 +99,10 @@ export function ViewCube() {
           ))}
         </div>
       </div>
-      <button type="button" className="cube-home" title="Show the whole design from the usual side" aria-label="Show the whole design" data-testid="cube-home" onClick={() => A.viewFrom([1, -1.4, 1])}><House size={16} /></button>
+      <div className="cube-buttons">
+        <button type="button" className="cube-home" title="Show the whole design from the usual side" aria-label="Show the whole design" data-testid="cube-home" onClick={() => A.viewFrom([1, -1.4, 1])}><House size={16} /></button>
+        <button type="button" className="cube-flat" aria-pressed={flat} title={flat ? 'Show depth again: what is further away looks smaller' : 'Flat view, like a drawing: equal sizes look equal, near or far'} data-testid="cube-flat" onClick={() => setPrefs({ flatView: !flat })}>Flat</button>
+      </div>
     </div>
   );
 }

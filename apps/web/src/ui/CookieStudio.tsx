@@ -23,7 +23,7 @@ import { START_TITLE, StudioTabs } from './StudioTabs';
 import { SetParts } from './SetParts';
 import { CookieLegend, CookiePicture, HiddenSettings, MoreOptions, SizePicker, YouGet, regionsPath } from './StartParts';
 import { plainError } from './plainIssues';
-import { fmt } from './expr';
+import { useLengths } from '../state/units';
 
 type Make = 'cutter' | 'cutter+stamp';
 type Pick = { kind: 'shape'; id: CookieShape } | { kind: 'library'; id: string };
@@ -100,6 +100,7 @@ function useLibraryTrial(id: string | null, settings: ArtworkSettings, cutter: {
 }
 
 export function CookieStudio() {
+  const L = useLengths();
   const open = useApp((s) => s.studioOpen);
   const simple = useSimple();
   const [pick, setPick] = useState<Pick>({ kind: 'shape', id: 'circle' });
@@ -302,19 +303,19 @@ export function CookieStudio() {
             </select>
           </label>
           <label className="slider">
-            <span>{basis === 'stamp' ? 'Stamp footprint' : 'Cutter inside'} <b>{fmt(longest)} mm</b></span>
+            <span>{basis === 'stamp' ? 'Stamp footprint' : 'Cutter inside'} <b>{L.len(longest)}</b></span>
             <input type="range" min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} step={1} value={longest} onChange={(e) => setLongest(Number(e.target.value))} data-testid="studio-size" />
           </label>
         </fieldset>
         <fieldset className="section">
           <legend>Cutter · {cutterRevision} profile</legend>
           <label className="slider">
-            <span>Height <b>{fmt(height)} mm</b></span>
+            <span>Height <b>{L.len(height)}</b></span>
             <input type="range" min={studioDefaults.cutterHeightRangeMm[0]} max={studioDefaults.cutterHeightRangeMm[1]} step={1} value={height} onChange={(e) => setHeight(Number(e.target.value))} data-testid="studio-height" />
             <small>Choose a height above the rolled dough thickness.</small>
           </label>
           <label className="slider">
-            <span>Cutting edge <b>{fmt(edge)} mm</b></span>
+            <span>Cutting edge <b>{L.len(edge)}</b></span>
             <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.05} value={edge} onChange={(e) => setEdge(Number(e.target.value))} data-testid="studio-edge" />
             <small>Check edge continuity in the slicer and test strength on a sample.</small>
           </label>
@@ -327,7 +328,7 @@ export function CookieStudio() {
               ? 'Only the cutter is exported. Its outline is kept as a hidden stamp in the object list.'
               : pick.kind === 'library'
                 ? 'The stamp presses the drawing into the dough. Every size can be changed after adding.'
-                : `The stamp presses a ${fmt(studioDefaults.borderWidthMm)} mm rim ${fmt(studioDefaults.borderInsetMm)} mm inside the edge. Add your own artwork later by importing a picture.`}
+                : `The stamp presses a ${L.len(studioDefaults.borderWidthMm)} rim ${L.len(studioDefaults.borderInsetMm)} inside the edge. Add your own artwork later by importing a picture.`}
           </p>
         </fieldset>
       </div>
@@ -342,9 +343,9 @@ export function CookieStudio() {
         )}
         <dl className="facts studio-facts" data-testid="studio-summary">
           {size ? <>
-            <dt>Stamp footprint</dt><dd>{size.stamp.toFixed(2)} mm</dd>
-            <dt>Cutter inside</dt><dd>{size.bore.toFixed(2)} mm</dd>
-            <dt>Cutter outer × height</dt><dd>{size.outer.toFixed(2)} × {fmt(height)} mm</dd>
+            <dt>Stamp footprint</dt><dd>{L.fixed(size.stamp, 2)} {L.unit}</dd>
+            <dt>Cutter inside</dt><dd>{L.fixed(size.bore, 2)} {L.unit}</dd>
+            <dt>Cutter outer × height</dt><dd>{L.fixed(size.outer, 2)} × {L.len(height)}</dd>
           </> : <><dt>Size</dt><dd>{error ?? 'Calculating…'}</dd></>}
           <dt>Printing</dt><dd>designed to print without supports: cutter lip down, stamp face up</dd>
         </dl>

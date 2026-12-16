@@ -4,7 +4,7 @@ import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from
 import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@charm-studio/render';
 import { PhotorealPanel } from './PhotorealPanel';
 import { DetailPanel } from './DetailPanel';
-import { fmt } from './expr';
+import { useLengths } from '../state/units';
 import { docStore, useApp, viewportRef } from '../state/app';
 import { geometryFor, slotOf, usePrinting } from '../printing/printing';
 import { ViewCube } from './ViewCube';
@@ -38,6 +38,7 @@ const shownMeshKey = new Map<string, string>();
 const rightClick = rightClickTracker();
 
 export function ViewportPanel() {
+  const L = useLengths();
   /** The view exists: children connect to it only then, since their effects run before this one's. */
   const [ready, setReady] = useState(false);
   const host = useRef<HTMLDivElement>(null);
@@ -58,6 +59,8 @@ export function ViewportPanel() {
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const cutting = !!lineCut;
   const simple = useSimple();
+  const flatView = useWorkspace((s) => s.flatView);
+  const cubeCorner = useWorkspace((s) => s.cubeCorner);
   useCookiePreview();
 
   useEffect(() => {
@@ -121,6 +124,10 @@ export function ViewportPanel() {
     viewportRef.current?.setRenderMode(renderMode);
   }, [renderMode]);
 
+  useEffect(() => {
+    viewportRef.current?.setFlat(flatView);
+  }, [flatView]);
+
   // Detail level; holding V shows everything for a moment.
   useEffect(() => {
     viewportRef.current?.setDetail(detailPeek ? everythingDetail() : detail);
@@ -133,8 +140,8 @@ export function ViewportPanel() {
     if (!vp) return;
     const current = resultsProject === project;
     const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
-    vp.setDimensions(boxes.length ? aabb.unionAll(boxes) : null, (mm) => `${fmt(mm)} mm`);
-  }, [project, results, resultsProject, selection]);
+    vp.setDimensions(boxes.length ? aabb.unionAll(boxes) : null, (mm) => L.len(mm));
+  }, [project, results, resultsProject, selection, L]);
 
   // A line cut in progress (W-09): its points and the part it removes, drawn on the stamp's artwork
   // at the line's top (raised) or on the working face (engraved), the same marks as in 2D.
@@ -174,8 +181,8 @@ export function ViewportPanel() {
   // Measure tool: the picked exact points and the distance between them.
   useEffect(() => {
     const on = tool === 'measure';
-    viewportRef.current?.setMeasure(on ? (measure.a?.point ?? null) : null, on ? (measure.b?.point ?? null) : null, (mm) => `${fmt(mm, 4)} mm`);
-  }, [measure, tool]);
+    viewportRef.current?.setMeasure(on ? (measure.a?.point ?? null) : null, on ? (measure.b?.point ?? null) : null, (mm) => L.len(mm));
+  }, [measure, tool, L]);
 
   // Sync display items: root objects only (groups display their boolean result).
   useEffect(() => {
@@ -297,6 +304,7 @@ export function ViewportPanel() {
       className={`viewport tool-${tool}`}
       ref={host}
       data-testid="viewport"
+      data-cube={cubeCorner}
       onDragOver={(e) => {
         const art = carriesArtwork(e.dataTransfer);
         const basic = e.dataTransfer.types.includes('application/x-charm-studio-primitive');

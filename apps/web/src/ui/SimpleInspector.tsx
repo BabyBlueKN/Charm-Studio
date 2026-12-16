@@ -28,6 +28,7 @@ import { changeSetParts, partsValue } from './setPartsChange';
 import { artworkLongest, changedSettings, pictureDepth, plainKind, plainPurpose } from './simpleParts';
 import { editPicture, stampFor } from './stampActions';
 import { fmt } from './expr';
+import { useLengths } from '../state/units';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -37,7 +38,6 @@ const tryCommit = (fn: () => void): string | void => {
   }
 };
 const warn = (error: string | void) => { if (error) toast(error, 'warning'); };
-const mm = (v: number) => fmt(v, 1);
 
 export function SimpleInspector() {
   const selection = useApp((s) => s.selection);
@@ -152,7 +152,8 @@ function Locked({ n }: { n: SceneNode }) {
 
 /** What was changed in All tools, in one line with the way back to it. */
 function Changed({ n }: { n: SceneNode }) {
-  const list = changedSettings(n);
+  const L = useLengths();
+  const list = changedSettings(n, L.len);
   if (!list.length) return null;
   return (
     <p className="simple-changed" data-testid="part-changed">
@@ -229,6 +230,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
  * that part stays the same when the size changes, so the typed size is the size you get.
  */
 function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
+  const L = useLengths();
   const info = useApp((s) => (s.resultsProject === s.project ? s.results.get(stamp.id)?.info : undefined));
   const own = artworkLongest(stamp);
   const hasCutter = useApp((s) => partsValue(s.project, stamp).cutter);
@@ -255,10 +257,10 @@ function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
       {measuring
         ? <p className="simple-fact"><span>Cookie size</span><b data-testid="cookie-size-measuring">Measuring…</b></p>
         : fixed
-        ? <p className="simple-fact"><span>Cookie size</span><b data-testid="cookie-size-fixed">{mm(size)} mm</b></p>
+        ? <p className="simple-fact"><span>Cookie size</span><b data-testid="cookie-size-fixed">{L.len(size, 1)}</b></p>
         : <NumberField label="Cookie size" value={size} min={5} slider={[30, 150]} disabled={locked} testId="cookie-size" onCommit={resize} />}
       <p className="hint">
-        {built && <span data-testid="stamp-info">{mm(built.w)} × {mm(built.d)} mm. </span>}
+        {built && <span data-testid="stamp-info">{L.size([built.w, built.d], 1)}. </span>}
         {fixed === 'words' ? 'The size follows your letters: use Change the words.' : fixed === 'shape' ? 'This stamp has a shape of its own, set in all tools.' : `This is the longer way across.${hasCutter ? ' The cutter changes with it.' : ''}`}
       </p>
     </div>
@@ -267,12 +269,13 @@ function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
 
 /** How deep the picture goes into the dough. Pieces with different depths are never evened out by accident. */
 function Depth({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
+  const L = useLengths();
   const { min, max } = pictureDepth(stamp);
   const label = stamp.settings.mode === 'emboss' ? 'How far the picture stands out' : 'How deep the picture presses';
   if (max - min > 1e-9) {
     return (
       <div className="simple-setting">
-        <p className="simple-fact"><span>{label}</span><b>{fmt(min)} to {fmt(max)} mm</b></p>
+        <p className="simple-fact"><span>{label}</span><b>{L.num(min)} to {L.len(max)}</b></p>
         <p className="hint">Some pieces are deeper than others. Click a piece in the picture to change its depth.</p>
       </div>
     );
@@ -354,6 +357,7 @@ function SetRows({ stamp, selected, locked }: { stamp: StampNode; selected: Node
 /* ---------------------------------------------------------------- everything else */
 
 function OtherPart({ n }: { n: SceneNode }) {
+  const L = useLengths();
   const locked = useApp((s) => isEffectivelyLocked(s.project, n.id));
   const result = useApp((s) => (s.resultsProject === s.project ? s.results.get(n.id) : undefined));
   const size = result?.bounds ? aabb.size(result.bounds) : null;
@@ -380,7 +384,7 @@ function OtherPart({ n }: { n: SceneNode }) {
           );
         })()}
         {n.kind === 'text' && <NumberField label="Height" value={n.heightMm} min={0.1} max={1000} step={0.5} slider={[0.5, 50]} disabled={locked} testId="text-height" onCommit={(v) => tryCommit(() => commands.setTextHeight(docStore, n.id, v))} />}
-        {size && <p className="simple-fact"><span>Size</span><b data-testid="part-size">{mm(size[0])} × {mm(size[1])} × {mm(size[2])} mm</b></p>}
+        {size && <p className="simple-fact"><span>Size</span><b data-testid="part-size">{L.size(size, 1)}</b></p>}
       </Section>
       <Section kind="shape" title="Solid or cut-out" id="simple-role" defaultOpen={n.role === 'hole'}>
         <div className="segmented" role="radiogroup" aria-label="Solid or cut-out">

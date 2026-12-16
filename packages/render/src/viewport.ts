@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { distanceFor, halfHeightAt } from './flatView';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeTurn } from './viewCube';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
@@ -167,6 +168,10 @@ const AXIS_ARROW_MM = 30;
 /** The arrows keep a constant size on screen: their length is this fraction of the camera distance. */
 const AXIS_ARROW_VIEW_FRACTION = 0.1;
 
+const FOV_DEG = 40;
+/** The flat view's camera stands this far back, mm: size does not depend on it, and nothing in a design reaches behind it. */
+const FLAT_DISTANCE_MM = 5000;
+
 /** Default label text for overlay lengths: mm with up to two decimals. */
 const formatMm = (mm: number): string => `${Number(mm.toFixed(2))} mm`;
 
@@ -214,7 +219,11 @@ function fillLoop(loop: readonly Vec3[]): number[] {
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera: THREE.PerspectiveCamera;
+  private readonly depthCamera = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.5, 20000);
+  private readonly flatCamera = new THREE.OrthographicCamera(-100, 100, 100, -100, 0.5, 20000);
+  private readonly headLight = new THREE.DirectionalLight('#ffffff', CAD_LIGHT.head);
+  /** The camera in use: with perspective, or flat (`setFlat`). */
+  camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.depthCamera;
   readonly controls: OrbitControls;
   readonly gizmo: TransformControls;
   private readonly pivot = new THREE.Object3D();
@@ -291,8 +300,8 @@ export class Viewport {
     container.appendChild(this.labelLayer);
 
     this.scene.background = new THREE.Color('#e9edf3');
-    this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 20000);
-    this.camera.up.set(0, 0, 1);
+    this.depthCamera.up.set(0, 0, 1);
+    this.flatCamera.up.set(0, 0, 1);
     this.camera.position.set(180, -260, 200);
 
     const hemi = new THREE.HemisphereLight('#ffffff', '#9a9a9a', CAD_LIGHT.sky);
@@ -301,9 +310,9 @@ export class Viewport {
     key.position.set(150, -200, 300);
     const fill = new THREE.DirectionalLight('#ffffff', CAD_LIGHT.fill);
     fill.position.set(-200, 150, 100);
-    this.camera.add(new THREE.DirectionalLight('#ffffff', CAD_LIGHT.head));
+    this.camera.add(this.headLight);
     this.cadLights.add(hemi, key, fill);
-    this.scene.add(this.cadLights, this.camera, this.objects, this.cookies);
+    this.scene.add(this.cadLights, this.depthCamera, this.flatCamera, this.objects, this.cookies);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
     this.envMap = pmrem.fromScene(room, 0.04).texture;
@@ -397,8 +406,11 @@ export class Viewport {
     this.renderer.setSize(w, h, false);
     const buf = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.photo.setSize(buf.x, buf.y);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.depthCamera.aspect = w / h;
+    this.depthCamera.updateProjectionMatrix();
+    this.flatCamera.right = this.flatCamera.top * (w / h);
+    this.flatCamera.left = -this.flatCamera.right;
+    this.flatCamera.updateProjectionMatrix();
     this.requestRender();
   }
 
@@ -656,7 +668,7 @@ export class Viewport {
 
   private scaleAxisArrows(): void {
     if (!this.axisArrows) return;
-    const s = (this.camera.position.length() * AXIS_ARROW_VIEW_FRACTION) / AXIS_ARROW_MM;
+    const s = ((this.flat ? distanceFor(this.halfHeight(), FOV_DEG) : this.camera.position.length()) * AXIS_ARROW_VIEW_FRACTION) / AXIS_ARROW_MM;
     this.axisArrows.scale.setScalar(Math.max(1e-3, s));
   }
 
@@ -1289,7 +1301,8 @@ export class Viewport {
   /** Millimetres one screen pixel covers at a world point. */
   mmPerPixel(at: Vec3): number {
     const depth = new THREE.Vector3(...at).sub(this.camera.position).dot(this.camera.getWorldDirection(new THREE.Vector3()));
-    return (2 * Math.max(depth, this.camera.near) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / Math.max(1, this.container.clientHeight);
+    const half = this.flat ? this.halfHeight() : halfHeightAt(Math.max(depth, this.camera.near), FOV_DEG);
+    return (2 * half) / Math.max(1, this.container.clientHeight);
   }
 
   /** Point on the build plate (Z=0) under the cursor, or null if looking away from it. */
@@ -1426,10 +1439,45 @@ export class Viewport {
     // OrbitControls keeps Z up; looking straight down is nudged slightly toward -Y so the
     // view stays well defined (top view shows +Y up on screen).
     if (Math.abs(dir.z) > 0.9999) dir.set(0, -0.002, Math.sign(dir.z)).normalize();
-    const dist = (radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2))) * 1.1;
+    const dist = (radius / Math.sin(THREE.MathUtils.degToRad(FOV_DEG / 2))) * 1.1;
     this.controls.target.copy(c);
-    this.camera.position.copy(c.clone().addScaledVector(dir, dist));
-    this.camera.lookAt(c);
+    this.frame(dir, halfHeightAt(dist, FOV_DEG));
+  }
+
+  get flat(): boolean {
+    return this.camera === this.flatCamera;
+  }
+
+  /**
+   * Draw without perspective, or with it again. The direction, and the size of what is looked at,
+   * stay: only what is nearer or further away changes size.
+   */
+  setFlat(flat: boolean): void {
+    if (flat === this.flat) return;
+    // A turn under way keeps the distance of the camera it started with.
+    this.turn = null;
+    const half = this.halfHeight();
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.camera = flat ? this.flatCamera : this.depthCamera;
+    this.camera.add(this.headLight);
+    this.controls.object = this.camera;
+    this.gizmo.camera = this.camera;
+    this.frame(dir, half);
+  }
+
+  /** Half the height, in mm, that the view shows where it looks. */
+  private halfHeight(): number {
+    return this.flat ? this.flatCamera.top / this.flatCamera.zoom : halfHeightAt(this.camera.position.distanceTo(this.controls.target), FOV_DEG);
+  }
+
+  /** Look at the target from a direction, showing `half` mm above and below it. */
+  private frame(dir: THREE.Vector3, half: number): void {
+    if (this.flat) {
+      this.flatCamera.zoom = this.flatCamera.top / half;
+      this.flatCamera.updateProjectionMatrix();
+    }
+    this.camera.position.copy(this.controls.target).addScaledVector(dir, this.flat ? FLAT_DISTANCE_MM : distanceFor(half, FOV_DEG));
+    this.camera.lookAt(this.controls.target);
     this.controls.update();
     this.requestRender();
   }

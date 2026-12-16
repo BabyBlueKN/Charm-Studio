@@ -37,6 +37,7 @@ import { activeLineCut, applyLineCut, cancelLineCut, cutSpan, flipCutSide, putCu
 const rightClick = rightClickTracker();
 import { NumberField } from './NumberField';
 import { SnapSettings } from './SnapSettings';
+import { useLengths } from '../state/units';
 
 export const ART_SHAPE_MIME = 'application/x-charm-studio-artshape';
 export const ART_TEXT_MIME = 'application/x-charm-studio-arttext';
@@ -139,6 +140,7 @@ function EmptyArtwork({ hasStamps }: { hasStamps: boolean }) {
 }
 
 function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
+  const L = useLengths();
   const d: CookieDesign | undefined = stamp.artwork.design;
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const settings = useApp((s) => s.project.settings);
@@ -603,7 +605,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             {/* A gap below the piece is labelled in the same place; a move does not change the size. */}
             {!(preview?.kind === 'move' && guides?.gaps.some((g) => g.axis === 1)) && (
               <text className="art-size" x={(frame.a[0] + frame.b[0]) / 2} y={frame.b[1] + 16} textAnchor="middle" data-testid="artwork-size">
-                {fmt(liveBox.max[0] - liveBox.min[0], simple ? 1 : undefined)} × {fmt(liveBox.max[1] - liveBox.min[1], simple ? 1 : undefined)} mm
+                {L.size([liveBox.max[0] - liveBox.min[0], liveBox.max[1] - liveBox.min[1]], simple ? 1 : undefined)}
               </text>
             )}
           </g>
@@ -625,7 +627,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           return (
             <g key={i} className="art-gap" data-testid="snap-gap">
               <path d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}M${a[0] - tx} ${a[1] - ty}l${2 * tx} ${2 * ty}M${b[0] - tx} ${b[1] - ty}l${2 * tx} ${2 * ty}`} />
-              <text x={(a[0] + b[0]) / 2 + (g.axis === 0 ? 0 : 7)} y={(a[1] + b[1]) / 2 + (g.axis === 0 ? -6 : 4)} textAnchor={g.axis === 0 ? 'middle' : 'start'}>{fmt(g.to - g.from)}</text>
+              <text x={(a[0] + b[0]) / 2 + (g.axis === 0 ? 0 : 7)} y={(a[1] + b[1]) / 2 + (g.axis === 0 ? -6 : 4)} textAnchor={g.axis === 0 ? 'middle' : 'start'}>{L.num(g.to - g.from)}</text>
             </g>
           );
         })}
@@ -646,7 +648,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       <div className="art-bar" role="toolbar" aria-label="2D artwork view">
         <span className="art-title" title="Artwork as the cookie reads; heights are measured from the stamp's working face">{stamp.name}</span>
         <button type="button" className="icon-btn" title={tip('Fit the artwork in the view', 'fit')} aria-label="Fit artwork" data-testid="artwork-fit" onClick={fit}><Maximize size={14} /></button>
-        {v && <span className="art-zoom" data-testid="artwork-zoom">{fmt(v.s, 1)} px/mm · grid {step} mm</span>}
+        {v && <span className="art-zoom" data-testid="artwork-zoom">{fmt(v.s, 1)} px/mm · grid {L.len(step)}</span>}
         <SnapSettings />
       </div>
       )}

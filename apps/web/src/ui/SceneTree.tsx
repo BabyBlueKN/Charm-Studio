@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pe
 import { commands, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import { setSelection, toggleSelection } from '../state/actions';
+import { ArrangePieces } from './ArrangePieces';
 import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
 import { showObjectMenu } from './objectMenu';
@@ -13,6 +14,7 @@ import { useSimple } from '../state/uiMode';
 import { PiecePicture, partPicture } from './PartPicture';
 import { pieceName, plainKind } from './simpleParts';
 import { clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
+import { useLengths } from '../state/units';
 
 /**
  * Editable scene hierarchy with rename, visibility, locking and drag-to-reparent. In simple mode it
@@ -53,6 +55,7 @@ export function SceneTree() {
           <TreeRow key={id} id={id} depth={0} nodes={project.nodes} errors={results} first={id === project.rootIds[0]} />
         ))}
       </div>
+      <ArrangePieces />
     </section>
   );
 }
@@ -223,6 +226,7 @@ function RowActions({ visible, locked, disabled = false, hide, lock, rename, pie
  * above the stamp's working face is shown beside the name.
  */
 function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i: number; depth: number }) {
+  const L = useLengths();
   const selected = useWorkspace((s) => livePieces(stamp, s.pieceSel).includes(e.id));
   const [editing, setEditing] = useState(false);
   const d = stamp.artwork.design!;
@@ -257,12 +261,12 @@ function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i
             if (ev.key === 'Escape') setEditing(false);
           }} />
       ) : (
-        <span className="tree-name" title={simple ? name : `${name}${e.kind === 'stroke' ? ' (line)' : ''}${height !== undefined ? ` · ${height} mm above the stamp face` : ''}`}>
+        <span className="tree-name" title={simple ? name : `${name}${e.kind === 'stroke' ? ' (line)' : ''}${height !== undefined ? ` · ${L.len(height)} above the stamp face` : ''}`}>
           <span className="tree-label">{name}</span>
           {e.groupId && !simple && <span className="tag">group</span>}
           {simple && e.excluded && <span className="tag">hidden</span>}
           {simple && e.locked && <span className="tag">locked</span>}
-          {height !== undefined && !simple && <span className="tag tag-height">{height} mm</span>}
+          {height !== undefined && !simple && <span className="tag tag-height">{L.len(height)}</span>}
         </span>
       )}
       {simple ? selected && only && !editing && (

@@ -9,7 +9,7 @@ const art = () => ({ detail: [square(0, 0, 4, 4), square(6, 0, 9, 3), square(0, 
 describe('workspace preferences', () => {
   it('falls back to defaults for missing or broken storage', () => {
     for (const raw of [null, '', '{', '[]', '"x"']) {
-      expect(parsePrefs(raw)).toEqual({ view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: workspaceDefaults.leftWidthPx, rightWidth: workspaceDefaults.rightWidthPx, split: workspaceDefaults.split, flowOpen: true, printOpen: false, snap: { edges: true, points: true, spacing: true, inset: true, insetMm: workspaceDefaults.snapInsetMm } });
+      expect(parsePrefs(raw)).toEqual({ view: '3d', theme: 'system', units: 'mm', flatView: false, cubeCorner: 'top-right', leftOpen: true, rightOpen: true, leftWidth: workspaceDefaults.leftWidthPx, rightWidth: workspaceDefaults.rightWidthPx, split: workspaceDefaults.split, flowOpen: true, printOpen: false, snap: { edges: true, points: true, spacing: true, inset: true, insetMm: workspaceDefaults.snapInsetMm } });
     }
   });
 
@@ -24,6 +24,8 @@ describe('workspace preferences', () => {
     expect(parsePrefs(JSON.stringify({ printOpen: 'yes' })).printOpen).toBe(false);
     expect(parsePrefs(JSON.stringify({ snap: { edges: false, points: 'no', insetMm: -3 } })).snap).toEqual({ edges: false, points: true, spacing: true, inset: true, insetMm: workspaceDefaults.snapInsetRangeMm[0] });
     expect(parsePrefs(JSON.stringify({ snap: { insetMm: 1.25 } })).snap.insetMm).toBe(1.25);
+    expect(parsePrefs(JSON.stringify({ units: 'in', flatView: true, cubeCorner: 'bottom-left' }))).toMatchObject({ units: 'in', flatView: true, cubeCorner: 'bottom-left' });
+    expect(parsePrefs(JSON.stringify({ units: 'ft', flatView: 'yes', cubeCorner: 'middle' }))).toMatchObject({ units: 'mm', flatView: false, cubeCorner: 'top-right' });
     expect(parsePrefs(JSON.stringify({ snap: null })).snap).toEqual(parsePrefs(null).snap);
   });
 

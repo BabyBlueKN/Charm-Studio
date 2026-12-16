@@ -166,7 +166,7 @@ export class ProgressiveRenderer {
   }
 
   /** Render and accumulate one sample. The caller sets scene visibility (lights on, helpers off). */
-  step(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+  step(scene: THREE.Scene, camera: THREE.PerspectiveCamera | THREE.OrthographicCamera): void {
     const i = this.count + 1;
     // Key light: a point in a small disc around the main direction (soft shadows).
     const kd = ProgressiveRenderer.KEY_DIR.clone();

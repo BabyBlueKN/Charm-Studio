@@ -19,6 +19,7 @@ import { faceFromLoops, faceGaps, fromFace, gridLines, guideLines, shownStep, sn
 import { artTarget, artworkFaceAt, handPlaced, PLATE_SURFACE, placeOn, shapePlan, type Faces, type Hit, type PlacedPlan, type Placing, type ShapeOptions, type Surface } from './placement';
 import type { SnapGuides, SnapOptions, XY } from './snapping';
 import { activeStamp, useWorkspace } from './workspace';
+import { lengths } from './units';
 
 export interface PointerAt { clientX: number; clientY: number; altKey: boolean }
 export type Where = '3d' | '2d';
@@ -48,7 +49,7 @@ export type Plan =
     }
   | { ok: false; text: string };
 
-const mm = (v: number): string => `${Number(v.toFixed(2))} mm`;
+const mm = (v: number): string => lengths().len(v, 2);
 
 // ---------------------------------------------------------------- faces
 

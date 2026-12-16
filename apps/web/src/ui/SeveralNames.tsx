@@ -10,6 +10,7 @@ import type { Region } from '@charm-studio/contours';
 import type { TextArtwork } from '@charm-studio/typography';
 import { docStore, kernel, toast } from '../state/app';
 import * as A from '../state/actions';
+import { useLengths } from '../state/units';
 import { fonts, type FontEntry } from '../text/fonts';
 import { dialogFocus } from './dialogFocus';
 import { MainButton } from './MainButton';
@@ -30,6 +31,7 @@ interface Ready { of: object; size: { widthMm: number; heightMm: number } | null
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function SeveralNames({ start, first, onOne, onClose }: { start: NamesStart; /** Words already typed on the page for one name. */ first: string; onOne: (s: NamesStart) => void; onClose: () => void }) {
+  const L = useLengths();
   const [typed, setTyped] = useState(() => readNames(first).names.join('\n'));
   const [spec, setSpec] = useState(start);
   const [list, setList] = useState<FontEntry[]>([]);
@@ -111,7 +113,7 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
   const problem = failed && wanted.some((w) => w.key === failed.key) ? failed.why : sizeError?.of === round ? sizeError.why : null;
   const issues = allDrawn ? letters.flatMap((l) => l!.notes) : [];
   const notes = plainNotes(issues, { of: 'text', thickened: spec.text.thicken.enabled });
-  const details = allDrawn ? letters.flatMap((l, i) => l!.notes.map((n) => `${wanted[i]!.name}: ${n.message}`)) : [];
+  const details = allDrawn ? letters.flatMap((l, i) => l!.notes.map((n) => `${wanted[i]!.name}: ${L.text(n.message)}`)) : [];
   const blocking = issues.some((n) => n.severity === 'error') || blank.length > 0;
   const waiting = wanted.length > 0 && !made && !problem && !blocking;
 
@@ -161,7 +163,7 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
             </div>
             <p className="names-status" role="status" data-testid="names-status">
               {waiting ? (allDrawn ? 'Finding one size for all names…' : `Drawing your cookies: ${doneCount} of ${n} ready`)
-                : made?.size ? `Every cookie is about ${Math.round(made.size.widthMm)} × ${Math.round(made.size.heightMm)} mm` : '\u00a0'}
+                : made?.size ? `Every cookie is about ${L.size([made.size.widthMm, made.size.heightMm], 0)}` : '\u00a0'}
             </p>
             <CookieLegend cutter={false} />
             <div className="stage-notes">

@@ -14,7 +14,6 @@ import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app
 import * as A from '../state/actions';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
-import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
 import { RedrawPhoto } from './RedrawPhoto';
 import { START_TITLE, StudioTabs } from './StudioTabs';
@@ -27,6 +26,7 @@ import { useCookieOutline } from './cookiePreview';
 import { plainError, plainNotes } from './plainIssues';
 import { CookieLegend, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions, cutterRing } from './StartParts';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
+import { useLengths } from '../state/units';
 
 type PreviewView = 'before' | 'after' | 'both';
 function pathOf(rs: readonly Region[], tx: (x: number) => number, ty: (y: number) => number): Path2D {
@@ -250,6 +250,7 @@ export function ImportArtworkDialog() {
 }
 
 function ImportArtworkBody() {
+  const L = useLengths();
   // Replacing: the picture becomes the artwork of an existing stamp, which keeps its settings,
   // position, cutter and handle. Otherwise the page adds a new set or outline. The page was opened
   // to replace whenever a target id is set: if that stamp is gone the page must not fall back to
@@ -563,7 +564,7 @@ function ImportArtworkBody() {
           <div className="choice-text">
             <strong title={file!.name}>{file!.name}</strong>
             <span className="hint" role="status" data-testid="import-summary">
-              {busy || !source ? 'Getting your cookie ready… updating' : error ? 'This one needs a change' : size ? `Ready. Your cookie will be ${fmt(Math.round(size.stamp * 10) / 10)} mm long.` : 'Ready'}
+              {busy || !source ? 'Getting your cookie ready… updating' : error ? 'This one needs a change' : size ? `Ready. Your cookie will be ${L.len(size.stamp, 1)} long.` : 'Ready'}
             </span>
           </div>
           <button type="button" className="btn" onClick={() => fileInput.current?.click()} data-testid="import-choose">Change…</button>
@@ -575,7 +576,7 @@ function ImportArtworkBody() {
             {plainError(error) !== error && <details className="note-details"><summary>Details</summary>{error}</details>}
           </div>
         )}
-        <PlainNotes testId="import-notes" notes={error ? notes.filter((n) => n.tone !== 'stop') : notes} details={busy ? [] : [...issues.map((i) => i.message), ...(s.use === 'detail' ? (result?.alternatives ?? []).map((a) => a.message) : [])]}
+        <PlainNotes testId="import-notes" notes={error ? notes.filter((n) => n.tone !== 'stop') : notes} details={busy ? [] : [...issues.map((i) => L.text(i.message)), ...(s.use === 'detail' ? (result?.alternatives ?? []).map((a) => L.text(a.message)) : [])]}
           action={() => <button type="button" className="btn" onClick={() => set('removeThin', true)} data-testid="import-alt-remove-thin">Leave them out</button>} />
         {s.removeThin && !busy && <p className="hint">Parts too thin to print are left out. <button type="button" className="link-btn" onClick={() => set('removeThin', false)} data-testid="import-keep-thin">Put them back</button></p>}
         {isPng && result && (
@@ -727,21 +728,21 @@ function ImportArtworkBody() {
                 <>
                   <p className="readout" data-testid="import-summary">
                     {!busy && size && s.create !== 'outline' && (
-                      <>Stamp footprint {size.stamp.toFixed(2)} mm · {s.withCutter ? 'Cutter inside' : 'Matching cutter inside'} {size.bore.toFixed(2)} mm · </>
+                      <>Stamp footprint {L.fixed(size.stamp, 2)} {L.unit} · {s.withCutter ? 'Cutter inside' : 'Matching cutter inside'} {L.fixed(size.bore, 2)} {L.unit} · </>
                     )}
-                    Artwork {fmt(finalSize[0]!)} × {fmt(finalSize[1]!)} mm · {regions.length} region{regions.length === 1 ? '' : 's'}
-                    {s.use === 'detail' && ` · narrowest ${result.minWidthMm != null ? `${fmt(result.minWidthMm)} mm` : '—'}`}
+                    Artwork {L.size([finalSize[0]!, finalSize[1]!])} · {regions.length} region{regions.length === 1 ? '' : 's'}
+                    {s.use === 'detail' && ` · narrowest ${result.minWidthMm != null ? L.len(result.minWidthMm) : '—'}`}
                     {busy ? ' · updating…' : ''}
                   </p>
                   {s.use === 'detail' && (
                     <p className="legend">
                       <span className="key key-ink" /> artwork <span className="key key-added" /> added by thickening
-                      <span className="key key-thin" /> thinner than {fmt(s.minFeatureWidthMm)} mm <span className="key key-gap" /> gap under {fmt(s.minGapMm)} mm
+                      <span className="key key-thin" /> thinner than {L.len(s.minFeatureWidthMm)} <span className="key key-gap" /> gap under {L.len(s.minGapMm)}
                     </p>
                   )}
                   <ul className="import-issues" data-testid="import-issues">
                     {issues.map((i, k) => (
-                      <li key={k} className={`issue issue-${i.severity}`}>{i.message}</li>
+                      <li key={k} className={`issue issue-${i.severity}`}>{L.text(i.message)}</li>
                     ))}
                   </ul>
                   {s.use === 'detail' && result.alternatives.length > 0 && (
@@ -749,10 +750,10 @@ function ImportArtworkBody() {
                       <p className="hint">Options:</p>
                       {result.alternatives.map((a, k) => (
                         <div key={k} className="alt">
-                          <span>{a.message}</span>
+                          <span>{L.text(a.message)}</span>
                           {s.create === 'outline' && a.code === 'enlarge' && a.longestMm != null && (
                             <button type="button" className="btn" onClick={() => setS((o) => ({ ...o, keepAspect: true, longestMm: Math.ceil(a.longestMm! * 10) / 10 }))}>
-                              Use {fmt(Math.ceil(a.longestMm * 10) / 10)} mm
+                              Use {L.len(Math.ceil(a.longestMm * 10) / 10)}
                             </button>
                           )}
                           {a.code === 'remove-thin' && (
@@ -762,7 +763,7 @@ function ImportArtworkBody() {
                           )}
                           {a.code === 'reduce-minimum' && a.minFeatureWidthMm != null && (
                             <button type="button" className="btn" onClick={() => set('minFeatureWidthMm', Math.floor(a.minFeatureWidthMm! * 100) / 100)}>
-                              Use {fmt(Math.floor(a.minFeatureWidthMm * 100) / 100)} mm minimum
+                              Use {L.len(Math.floor(a.minFeatureWidthMm * 100) / 100)} minimum
                             </button>
                           )}
                         </div>
@@ -790,8 +791,8 @@ function ImportArtworkBody() {
                 ) : (
                   <p className="hint">
                     {s.create === 'deboss'
-                      ? `A stamp with the artwork raised ${stampDefaults.debossing.detailHeightMm} mm on a ${stampDefaults.debossing.backingThicknessMm} mm backing`
-                      : `A ${stampDefaults.embossing.backingThicknessMm} mm stamp with the artwork engraved ${stampDefaults.embossing.engravingDepthMm} mm deep`}
+                      ? `A stamp with the artwork raised ${L.len(stampDefaults.debossing.detailHeightMm)} on a ${L.len(stampDefaults.debossing.backingThicknessMm)} backing`
+                      : `A ${L.len(stampDefaults.embossing.backingThicknessMm)} stamp with the artwork engraved ${L.len(stampDefaults.embossing.engravingDepthMm)} deep`}
                     {s.withCutter ? ', a cutter that fits around it' : ''}{s.withHandle ? ', and a handle' : ''}. Every size can be changed after adding.
                   </p>
                 )}

@@ -3,6 +3,7 @@ export * from './primitives';
 export * from './transform';
 export * from './project';
 export * from './store';
+export * from './arrange';
 export * from './commands';
 export * from './faceFrame';
 export * from './serialize';

@@ -203,3 +203,11 @@
 .art-empty-title { font-size: var(--fs-lg); }
 
 @media (prefers-reduced-motion: reduce) { .inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *)), .inspector :is(.switch, .check > input[type='checkbox']:not(.design-pieces *))::after, .section-chevron { transition: none; } }
+
+/* Line up and space the chosen pieces, at the foot of the parts list. */
+.arrange-pieces { flex: none; display: grid; gap: 4px; margin: 0; padding-top: 8px; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.arrange-pieces strong { font-weight: 600; }
+.arrange-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.arrange-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.arrange-row .btn { justify-content: center; min-height: 32px; min-width: 0; padding: 0 4px; }
+.arrange-pieces .hint, .arrange-pieces.hint { margin: 0; padding-inline: 0; }

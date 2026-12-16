@@ -27,7 +27,7 @@ import {
 import { useApp } from '../state/app';
 import type { SolveReply, SolveRequest } from './solve.worker';
 import { NumberField } from '../ui/NumberField';
-import { fmt } from '../ui/expr';
+import { useLengths } from '../state/units';
 
 type Tool = 'select' | 'line' | 'rect' | 'circle' | 'arc';
 type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
@@ -164,6 +164,7 @@ export function describeSketch(s: SketchData, r: SolveResult = solveSketch(s)): 
 }
 
 export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-canvas', onBusy }: SketchCanvasProps) {
+  const L = useLengths();
   const svgRef = useRef<SVGSVGElement>(null);
   const snapEnabled = useApp((s) => s.project.settings.snapEnabled);
   const snapMm = useApp((s) => s.project.settings.snapMm);
@@ -512,7 +513,7 @@ export function SketchCanvas({ value, onChange, axis = null, testId = 'sketch-ca
       </svg>
       <p className={`sketch-status ${status.tone}`} data-testid="sk-status">{status.text}</p>
       {/* Always present, so the canvas never moves under the pointer. */}
-      <p className="hint" data-testid="sk-pointer">{hover ? `Pointer: ${fmt(hover[0])}, ${fmt(hover[1])} mm` : '\u00a0'}</p>
+      <p className="hint" data-testid="sk-pointer">{hover ? `Pointer: ${L.num(hover[0])}, ${L.len(hover[1])}` : '\u00a0'}</p>
       {message && <div className="alert alert-error" data-testid="sk-message">{message}</div>}
       <div className="sketch-constraints">
         <div className="sketch-tools" role="toolbar" aria-label="Constraints">
