@@ -243,3 +243,34 @@ for (const theme of ['light', 'dark'] as const) {
     expect(bad).toEqual([]);
   });
 }
+
+test('the stamp for an X2D with two nozzle sizes: its own file, and a reason when a stamp cannot use it', async ({ page }) => {
+  await makeSet(page);
+  await openExport(page);
+  // Under More options only; the main file stays shapes only.
+  await page.getByTestId('export-more').locator('summary').click();
+  const row = page.getByTestId('fine-stamp');
+  await expect(row).toBeEnabled({ timeout: 60_000 });
+  await expect(page.getByTestId('export-more')).toContainText('has not been printed yet');
+  const next = page.waitForEvent('download');
+  await row.click();
+  const d = await next;
+  expect(d.suggestedFilename()).toBe('Cross-X2D-TwoNozzles-NotSliced.3mf');
+  const z = flat(readFileSync(await d.path()));
+  const cfg = JSON.parse(z['Metadata/project_settings.config']!) as Record<string, string | string[]>;
+  expect(cfg).toMatchObject({ printer_model: 'Bambu Lab X2D', filament_map: ['2', '1'], sparse_infill_density: '100%' });
+  expect(z['Metadata/model_settings.config']).toContain('Cross stamp');
+  expect(z['Metadata/model_settings.config']).not.toContain('Cross cutter');
+  await expect(page.locator('.toast')).toContainText('not with Bambu Studio alone');
+  await expectFits(page, 'export-3mf');
+  expect(await scan(page, 'two nozzles')).toEqual([]);
+
+  await page.evaluate(async () => {
+    const w = (window as unknown as W).__charmStudio;
+    const id = w.docStore.project.rootIds.find((i) => (w.docStore.project.nodes[i] as unknown as { kind: string }).kind === 'stamp')!;
+    w.commands.setStampSettings!(w.docStore, id, { detailMm: 2 });
+    await w.kernel.whenIdle();
+  });
+  await expect(row).toBeDisabled();
+  await expect(page.getByTestId('fine-stamp-why')).toContainText('2 mm picture. This file needs 4 mm and 3 mm.');
+});

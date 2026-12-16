@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import type { BambuCatalog, PlateGeometry, PresetData, VendorPresetData } from '@charm-studio/catalog';
 import type { Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
-import { geometryPackage, buildBambuProject, type BambuExportResult, type PartMesh } from '@charm-studio/bambu3mf';
+import { geometryPackage, buildBambuProject, buildFineStampProject, type BambuExportResult, type PartMesh } from '@charm-studio/bambu3mf';
 
 let presets: Promise<PresetData> | null = null;
 const loadPresets = () => (presets ??= import('@charm-studio/catalog/presets').then((m) => m.bambuPresets));
@@ -26,6 +26,11 @@ const api = {
   geometry(project: Project, meshes: [string, PartMesh][]) {
     const bytes = geometryPackage(project, meshes);
     return Comlink.transfer(bytes, [bytes.buffer as ArrayBuffer]);
+  },
+  /** Stamps for an X2D with two nozzle sizes (packages/bambu3mf/src/fineStamps.ts). */
+  async fineStamps(project: Project, catalog: BambuCatalog, meshes: [string, PartMesh][]): Promise<BambuExportResult> {
+    const result = buildFineStampProject({ project, catalog, presets: await loadPresets(), meshes: new Map(meshes) });
+    return result.ok ? Comlink.transfer(result, [result.bytes.buffer as ArrayBuffer]) : result;
   },
   async build(job: ExportJob): Promise<BambuExportResult> {
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));

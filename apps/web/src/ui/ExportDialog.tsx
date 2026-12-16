@@ -14,7 +14,7 @@ import { useSimple } from '../state/uiMode';
 import { GATES, NOT_TESTED } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
 import { Problem } from './Problem';
-import { SimpleExport } from './SimpleExport';
+import { FineStampRow, SimpleExport } from './SimpleExport';
 
 export function ExportDialog() {
   const simple = useSimple();
@@ -55,6 +55,7 @@ export function ExportDialog() {
             <tr key={gate.technical}><th title={gate.plain}>{gate.technical}</th><td>{i === 0 && current && failed ? 'FAIL' : 'NOT RUN'}</td></tr>)}
         </tbody></table>
         <Problem severity="warning" message={`${NOT_TESTED.title}. ${NOT_TESTED.hold} ${NOT_TESTED.saveAnyway}`} />
+        <FineStampRow ready={ready && !exporting} />
         {!ready && <p role="status">{!current ? 'Getting your parts ready…' : 'Fix the parts with a problem, and show at least one solid part.'}</p>}
         </div>
         <div className="modal-actions">

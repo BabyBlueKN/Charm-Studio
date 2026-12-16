@@ -28,8 +28,9 @@ import { commands, fileNameFor, type ChangeKind, type FilamentSlot, type NodeId,
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
 import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
+import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
-import { buildInWorker, geometryInWorker } from '../export/client';
+import { buildInWorker, fineStampsInWorker, geometryInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
 import { handPlaced } from '../state/placement';
@@ -271,6 +272,36 @@ async function exportGeometry(p: Project, results: Map<NodeId, NodeResult>): Pro
     return file;
   } catch (e) {
     toast(didNotWork('Saving for printing', e), 'error', 8000);
+    return null;
+  } finally {
+    usePrinting.setState({ exporting: false });
+  }
+}
+
+/**
+ * The stamps alone, for an X2D with 0.2 mm on MAIN and 0.4 mm on AUX. Not a file to print from: the
+ * owner's two-nozzle slicer starts from it. Returns the file name, or null when nothing was saved.
+ */
+export async function exportFineStamps(): Promise<string | null> {
+  const label = 'Saving the stamp for two nozzles';
+  const cat = await loadCatalog();
+  const snap = await currentSnapshot(label);
+  if (!snap || !cat) return null;
+  usePrinting.setState({ exporting: true });
+  try {
+    const p = snap.project;
+    const meshes = await kernel.exportMeshes(p, stampsOf(p));
+    const r = await fineStampsInWorker(p, cat, meshes.map((m) => [m.id, m]));
+    if (!r.ok) {
+      toast(didNotWork(label, r.issues.find((i) => i.severity === 'error')?.message ?? 'Please try again.'), 'error', 8000);
+      return null;
+    }
+    const file = safeFileName(fileNameFor(p) + '-X2D-TwoNozzles-NotSliced', '.3mf');
+    downloadBytes(r.bytes, file, 'model/3mf');
+    toast(`Saved ${file}. Open it with your two-nozzle slicer, not with Bambu Studio alone.`, 'warning', 9000);
+    return file;
+  } catch (e) {
+    toast(didNotWork(label, e), 'error', 8000);
     return null;
   } finally {
     usePrinting.setState({ exporting: false });

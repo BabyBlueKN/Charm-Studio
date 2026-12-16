@@ -7,6 +7,7 @@
  */
 import { arrange, colourByCode, filamentById, makeSetup, plateGeometry, printerById, resolvePreset, slotFor, type BambuCatalog, type PresetData } from '@charm-studio/catalog';
 import { fineStampDefaults as F, printingDefaults } from '@charm-studio/defaults';
+import { fineStampProblem, stampsOf, TOL } from './fineStampRules';
 import type { FilamentSlot, Project } from '@charm-studio/document';
 import type { PrintPlan, Settings } from '@charm-studio/printopt';
 import { buildBambuProject, type BambuExportResult, type PartMesh } from './project';
@@ -19,29 +20,7 @@ export interface FineStampInput {
   meshes: ReadonlyMap<string, PartMesh>;
 }
 
-const TOL = 0.01;
 const fail = (message: string): BambuExportResult => ({ ok: false, issues: [{ severity: 'error', message }] });
-
-/** The visible stamps of a project, the only parts this job prints. */
-export const stampsOf = (project: Project): string[] =>
-  project.rootIds.filter((id) => {
-    const n = project.nodes[id];
-    return !!n && n.visible && n.kind === 'stamp';
-  });
-
-/** Why a stamp cannot use this recipe, or null. It is proven for one shape only: 4 mm backing with 3 mm raised details. */
-export function fineStampProblem(project: Project, id: string): string | null {
-  const n = project.nodes[id];
-  if (!n || n.kind !== 'stamp') return 'This part is not a stamp.';
-  const s = n.settings;
-  if (s.mode !== 'deboss') return `"${n.name}" has its picture cut in. Fine details with two nozzles need raised details.`;
-  if (Math.abs(s.backingMm - F.backingMm) > TOL || Math.abs(s.detailMm - F.detailMm) > TOL)
-    return `"${n.name}" has a ${s.backingMm} mm backing and ${s.detailMm} mm details. Fine details with two nozzles need ${F.backingMm} mm and ${F.detailMm} mm.`;
-  const [rx, ry] = n.transform.rotation;
-  if (Math.abs(rx % 360) > 1e-6 || Math.abs(ry % 360) > 1e-6 || n.transform.mirror[2]) return `"${n.name}" must lie flat, details up.`;
-  if (n.features?.some((f) => !f.suppressed && (f.kind === 'shell' || (f.kind === 'linearPattern' && f.axis === 'z')))) return `"${n.name}" has a change that alters its height.`;
-  return null;
-}
 
 function slot(cat: BambuCatalog, id: string, f: { productId: string; colourCode: string; extruder: number }): FilamentSlot | null {
   const product = filamentById(cat, f.productId);

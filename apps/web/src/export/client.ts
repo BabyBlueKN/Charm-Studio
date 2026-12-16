@@ -14,6 +14,10 @@ export function geometryInWorker(project: ExportJob['project'], meshes: ExportJo
   return exportWorker().geometry(project, meshes);
 }
 
+export function fineStampsInWorker(project: ExportJob['project'], catalog: ExportJob['catalog'], meshes: ExportJob['meshes']): Promise<BambuExportResult> {
+  return exportWorker().fineStamps(project, catalog, meshes);
+}
+
 export function buildInWorker(job: ExportJob): Promise<BambuExportResult> {
   const buffers = job.meshes.flatMap(([, m]) => [(m.positions as Float32Array).buffer, (m.indices as Uint32Array).buffer]) as ArrayBuffer[];
   return exportWorker().build(Comlink.transfer(job, buffers));

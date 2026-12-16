@@ -7,13 +7,14 @@ import { Check, Circle, CircleCheck, Download, FlaskConical, X } from 'lucide-re
 import type { NodeId, SceneNode } from '@charm-studio/document';
 import { STRATEGIES } from '@charm-studio/printopt';
 import { printOptDefaults } from '@charm-studio/defaults';
+import { fineStampProblem, stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { flowIssues } from '../state/flow';
 import { openPage } from '../state/pages';
 import { setUiMode } from '../state/uiMode';
 import { GATES, NOT_SLICED, NOT_TESTED, SHAPES_ONLY, nextSteps, plural } from '../state/wording';
-import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, slotOf, usePrinting, type ExportReport } from '../printing/printing';
+import { arrangeAll, checkProject, exportBambu, exportFineStamps, requiresGeometryOnly, slotOf, usePrinting, type ExportReport } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
 import { MeshPicture } from './MeshPicture';
 import { Problem } from './Problem';
@@ -27,6 +28,24 @@ const mm = (v: number) => String(Math.round(v * 10) / 10);
 const zipGroup = (n: SceneNode) => (n.kind === 'stamp' ? 'X2D' : n.kind === 'handle' || n.kind === 'cutter' ? 'A1' : 'Other');
 
 const list = (words: string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+
+/** The stamp alone with the two-nozzle recipe; says why when a stamp cannot use it. Nothing without a stamp. */
+export function FineStampRow({ ready }: { ready: boolean }) {
+  const project = useApp((s) => s.project);
+  const ids = stampsOf(project);
+  if (!ids.length) return null;
+  const why = ids.map((id) => fineStampProblem(project, id)).find(Boolean);
+  return (
+    <div className="more-row">
+      <span className="more-text">
+        <strong>Stamp for a Bambu Lab X2D with two nozzle sizes</strong>
+        <span>Fine picture with 0.2 mm, the rest with 0.4 mm. It only works with a separate two-nozzle slicer, and it has not been printed yet.</span>
+        {why && <span data-testid="fine-stamp-why">{why}</span>}
+      </span>
+      <button type="button" className="btn" disabled={!ready || !!why} onClick={() => void exportFineStamps()} data-testid="fine-stamp">Save stamp file</button>
+    </div>
+  );
+}
 
 export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => void }) {
   const project = useApp((s) => s.project);
@@ -169,6 +188,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             {parts.length > 0 && !done && (
               <details className="disclosure finish-more" data-testid="export-more">
                 <summary>More options</summary>
+                <FineStampRow ready={ready && !exporting} />
                 <div className="more-row">
                   <span className="more-text"><strong>STL file</strong><span>One file with every part, for other print programs.</span></span>
                   <button type="button" className="btn" disabled={!ready} onClick={() => void A.exportStl(false)} data-testid="simple-stl">Save STL</button>
