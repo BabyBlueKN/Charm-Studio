@@ -19,6 +19,7 @@ import { useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { openPage } from '../state/pages';
 import { ArtworkSelection } from './ArtworkSelection';
+import { useLengths } from '../state/units';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -50,6 +51,7 @@ export function Inspector() {
 
 /** All tools: every property of the selection. */
 function FullInspector() {
+  const L = useLengths();
   const selection = useApp((s) => s.selection);
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
@@ -61,7 +63,7 @@ function FullInspector() {
     return (
       <section className="panel inspector" aria-label="Properties">
         <h2 className="panel-title">{selection.length} objects selected</h2>
-        {size && <p className="readout">Combined size: {fmt(size[0])} × {fmt(size[1])} × {fmt(size[2])} mm</p>}
+        {size && <p className="readout">Combined size: {L.size(size)}</p>}
         <div className="button-row">
           <button type="button" className="btn" onClick={() => void A.groupSelection()}>Group</button>
           <button type="button" className="btn" onClick={() => A.setRole('solid')}>Solid</button>
@@ -81,6 +83,7 @@ function FullInspector() {
 }
 
 function NodeInspector({ node: n }: { node: SceneNode }) {
+  const L = useLengths();
   const project = useApp((s) => s.project);
   const kernelStatus = useApp((s) => s.kernelStatus);
   // Stale results (from before the latest edit, or from a failed evaluation) are never shown as
@@ -233,7 +236,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         </Section>
       )}
 
-      <Section kind="position" title={`Position${n.parentId ? ' (in group)' : ''}`} id={part ? 'part-position' : 'Position'} defaultOpen={!part} hint={part ? `${fmt(t.position[0]!)}, ${fmt(t.position[1]!)}, ${fmt(t.position[2]!)} mm` : undefined}>
+      <Section kind="position" title={`Position${n.parentId ? ' (in group)' : ''}`} id={part ? 'part-position' : 'Position'} defaultOpen={!part} hint={part ? `${L.num(t.position[0]!)}, ${L.num(t.position[1]!)}, ${L.len(t.position[2]!)}` : undefined}>
         <div className="xyz axes">
           {[0, 1, 2].map((a) => (
             <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
@@ -269,8 +272,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       <Section kind="size" title="Measured (exact B-rep)" id={part ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!part}>
         {size ? (
           <>
-            <p className="readout" data-testid="measured-size">{fmt(size[0])} × {fmt(size[1])} × {fmt(size[2])} mm</p>
-            <p className="readout">Min Z {fmt(result!.bounds!.min[2])} mm · Volume {result?.volume != null ? fmt(result.volume / 1000, 3) : '—'} cm³</p>
+            <p className="readout" data-testid="measured-size">{L.size(size)}</p>
+            <p className="readout">Min Z {L.len(result!.bounds!.min[2])} · Volume {result?.volume != null ? fmt(result.volume / 1000, 3) : '—'} cm³</p>
           </>
         ) : (
           <p className="readout dim">{kernelStatus === 'error' ? 'Exact geometry unavailable (kernel error)' : 'Computing…'}</p>

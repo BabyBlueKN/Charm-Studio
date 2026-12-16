@@ -10,8 +10,8 @@ import { studioDefaults, textDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings } from '@charm-studio/document';
 import { setUiMode } from '../state/uiMode';
 import { NumberField } from './NumberField';
-import { fmt } from './expr';
 import type { PlainNote } from './plainIssues';
+import { useLengths } from '../state/units';
 
 export interface SizeChoice { id: 'small' | 'medium' | 'large'; label: string; mm: number }
 /** Friendly sizes. Medium is the standard's default, read from packages/defaults; small and large are only shortcuts. */
@@ -30,6 +30,7 @@ export const LETTER_SIZES: readonly SizeChoice[] = [
 export function SizePicker({ label, value, onChange, sizes = COOKIE_SIZES, min = 1, max = 2000, step = 1, testId, disabled, note }: {
   label: string; value: number; onChange: (mm: number) => void; sizes?: readonly SizeChoice[]; min?: number; max?: number; step?: number; testId: string; disabled?: boolean; note?: ReactNode;
 }) {
+  const L = useLengths();
   const id = useId();
   return (
     <div className="size-picker" role="group" aria-labelledby={id}>
@@ -37,7 +38,7 @@ export function SizePicker({ label, value, onChange, sizes = COOKIE_SIZES, min =
       <div className="size-choices" role="radiogroup" aria-labelledby={id}>
         {sizes.map((s) => (
           <button key={s.id} type="button" role="radio" aria-checked={value === s.mm} className={value === s.mm ? 'on' : ''} disabled={disabled} onClick={() => onChange(s.mm)} data-testid={`${testId}-${s.id}`}>
-            <b>{s.label}</b> <span>{fmt(s.mm)} mm</span>
+            <b>{s.label}</b> <span>{L.len(s.mm)}</span>
           </button>
         ))}
       </div>

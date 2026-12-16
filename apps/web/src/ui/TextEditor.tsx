@@ -13,7 +13,6 @@ import * as A from '../state/actions';
 import { fonts, type FontEntry } from '../text/fonts';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
-import { fmt } from './expr';
 import { dialogFocus } from './dialogFocus';
 import { START_TITLE, StudioTabs } from './StudioTabs';
 import { SetParts } from './SetParts';
@@ -22,6 +21,7 @@ import { mountOf } from './artworkImport';
 import { useCookieOutline } from './cookiePreview';
 import { plainNotes } from './plainIssues';
 import { CookieLegend, CookiePicture, HiddenSettings, LETTER_SIZES, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions } from './StartParts';
+import { useLengths } from '../state/units';
 
 type Create = 'text' | StampMode;
 
@@ -134,6 +134,7 @@ export function TextEditorDialog() {
 }
 
 function TextEditor({ id }: { id: string | null }) {
+  const L = useLengths();
   const simple = useSimple();
   const node = id ? docStore.project.nodes[id] : undefined;
   const initial: TextSpec = node?.kind === 'text' ? node.text : node?.kind === 'stamp' && node.artwork.text ? node.artwork.text : defaultTextSpec('Bánh quy');
@@ -223,7 +224,7 @@ function TextEditor({ id }: { id: string | null }) {
   const edge = outline && boundsOfRegions(outline);
   // The same measure as "Cookie size" on the other pages: the stamp, without the room around it in the cutter.
   const gap = 2 * defaultCutterSettings().clearanceMm;
-  const cookieSize = edge ? `${Math.round(edge.x1 - edge.x0 - gap)} × ${Math.round(edge.y1 - edge.y0 - gap)} mm` : null;
+  const cookieSize = edge ? L.size([edge.x1 - edge.x0 - gap, edge.y1 - edge.y0 - gap], 0) : null;
   const plain = defaultTextSpec('');
   const hiddenChanged = t.boldMm !== 0 || t.italic || t.curve.mode !== 'none' || t.lineSpacing !== plain.lineSpacing || t.letterSpacingMm !== plain.letterSpacingMm || t.kerning !== plain.kerning
     || t.thicken.minStrokeMm !== plain.thicken.minStrokeMm || t.thicken.minGapMm !== plain.thicken.minGapMm || (!id && create === 'text');
@@ -264,7 +265,7 @@ function TextEditor({ id }: { id: string | null }) {
           onImported={addFont}
           onRemoved={(rid) => setList((l) => l.filter((x) => x.id !== rid))}
         />
-        <PlainNotes testId="text-notes" notes={notes} details={(g?.notes ?? []).map((n) => n.message)}
+        <PlainNotes testId="text-notes" notes={notes} details={(g?.notes ?? []).map((n) => L.text(n.message))}
           action={() => <button type="button" className="btn" onClick={() => setThicken({ enabled: true })} data-testid="text-fix-thin">Make them thicker</button>} />
         {t.thicken.enabled && !busy && <p className="hint">Very fine letters may fill in a little. <button type="button" className="link-btn" onClick={() => setThicken({ enabled: false })} data-testid="text-unthicken">Use the letters as they were</button></p>}
         <MoreOptions what="Curved text, spacing and slanted letters">
@@ -321,13 +322,13 @@ function TextEditor({ id }: { id: string | null }) {
             {err && <div className="alert alert-error" role="alert" data-testid="text-error">{err}</div>}
             {g && (
               <p className="readout" data-testid="text-summary">
-                {hasLetters ? `${fmt(g.widthMm, 2)} × ${fmt(g.heightMm, 2)} mm ink` : 'No visible letters'} · capitals {fmt(t.capHeightMm, 2)} mm · {t.fontName}
+                {hasLetters ? `${L.size([g.widthMm, g.heightMm], 2)} ink` : 'No visible letters'} · capitals {L.len(t.capHeightMm, 2)} · {t.fontName}
                 {busy ? (g.stage === 'layout' ? (t.thicken.enabled ? ' · thickening thin strokes…' : ' · checking strokes…') : ' · updating…') : ` · ${Math.round(g.ms)} ms`}
               </p>
             )}
             <ul className="import-issues" data-testid="text-issues">
               {g?.notes.map((i, k) => (
-                <li key={k} className={`issue issue-${i.severity}`}>{i.message}</li>
+                <li key={k} className={`issue issue-${i.severity}`}>{L.text(i.message)}</li>
               ))}
             </ul>
             {g?.stage === 'final' && g.thinnestMm !== null && (
@@ -335,8 +336,8 @@ function TextEditor({ id }: { id: string | null }) {
                 <p className="hint">Options:</p>
                 {g.suggestCapHeightMm !== null && g.suggestCapHeightMm <= 500 && (
                   <div className="alt">
-                    <span>Make the capitals {fmt(g.suggestCapHeightMm)} mm tall, so the thinnest stroke reaches {fmt(t.thicken.minStrokeMm)} mm.</span>
-                    <button type="button" className="btn" data-testid="text-use-cap" onClick={() => set('capHeightMm', g.suggestCapHeightMm!)}>Use {fmt(g.suggestCapHeightMm)} mm</button>
+                    <span>Make the capitals {L.len(g.suggestCapHeightMm)} tall, so the thinnest stroke reaches {L.len(t.thicken.minStrokeMm)}.</span>
+                    <button type="button" className="btn" data-testid="text-use-cap" onClick={() => set('capHeightMm', g.suggestCapHeightMm!)}>Use {L.len(g.suggestCapHeightMm)}</button>
                   </div>
                 )}
                 <div className="alt">

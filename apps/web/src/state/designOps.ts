@@ -4,7 +4,7 @@
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { centrelines, closePath, designArtwork, difference, joinPaths, splitAt, removeThinParts, thicken, thinParts, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
-import type { CookieDesign, DesignContour, DesignEntity, DesignSource, Treatment } from '@charm-studio/document';
+import { alignOffsets, distributeOffsets, type AlignMode, type CookieDesign, type DesignContour, type DesignEntity, type DesignSource, type Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
 /** Give `ids` their own treatment with this height (other pieces sharing a treatment keep theirs). */
@@ -104,6 +104,44 @@ export function placePieces(d: CookieDesign, ids: readonly string[], p: Placemen
     if (e.kind === 'stroke') e.widthMm *= k;
   }
   return true;
+}
+
+/** Line pieces up on one side or in the middle, or make the gaps between them equal. Axis 0 is across, 1 is up. */
+export type Arrangement = { kind: 'align'; axis: 0 | 1; mode: AlignMode } | { kind: 'space'; axis: 0 | 1 };
+/** What moves as one when pieces are arranged: a piece, or a group such as the letters of a word. */
+export interface PieceUnit { ids: string[]; box: Box; locked: boolean }
+
+export function pieceUnits(d: CookieDesign, ids: readonly string[]): PieceUnit[] {
+  const by = new Map<string, DesignEntity[]>();
+  for (const e of d.entities) if (ids.includes(e.id)) by.set(e.groupId ?? e.id, [...(by.get(e.groupId ?? e.id) ?? []), e]);
+  return [...by.values()].map((es) => {
+    const own = es.map((e) => e.id);
+    return { ids: own, box: piecesBounds(d, own)!, locked: es.some((e) => e.locked === true) };
+  }).filter((u) => u.box);
+}
+
+/**
+ * Arrange the chosen pieces. Locked ones stay where they are: pieces line up with them when there
+ * are any, and with the whole selection otherwise. Spacing keeps the two at the ends in place; it
+ * is refused when a locked piece between them would have to move. Returns whether anything moved.
+ */
+export function arrangePieces(d: CookieDesign, ids: readonly string[], a: Arrangement): boolean {
+  const units = pieceUnits(d, ids);
+  if (units.length < (a.kind === 'align' ? 2 : 3)) throw new Error(a.kind === 'align' ? 'Choose two or more pieces to line up.' : 'Choose three or more pieces to make the gaps between them equal.');
+  if (units.every((u) => u.locked)) throw new Error('Those pieces are locked. Unlock them to change them.');
+  const boxes = units.map((u) => u.box), fixed = units.filter((u) => u.locked).map((u) => u.box);
+  const moves = a.kind === 'align' ? alignOffsets(boxes, a.axis, a.mode, fixed.length ? fixed : boxes) : distributeOffsets(boxes, a.axis);
+  // Far below what a printer or the checks can tell apart.
+  const still = (v: number) => Math.abs(v) < 1e-6;
+  if (a.kind === 'space' && units.some((u, i) => u.locked && !still(moves[i]!))) throw new Error('A locked piece in the middle would have to move to make the gaps equal. Unlock it first.');
+  let moved = false;
+  units.forEach((u, i) => {
+    const by = moves[i]!;
+    if (u.locked || still(by)) return;
+    moved = true;
+    for (const e of d.entities) if (u.ids.includes(e.id)) mapPoints(e, ([x, y]) => (a.axis === 0 ? [x + by, y] : [x, y + by]));
+  });
+  return moved;
 }
 
 /** Reverse a contour's direction, keeping each edge's own id and treatment. */

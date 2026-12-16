@@ -11,13 +11,14 @@ import { Section } from './Section';
 import { SetParts, type SetPartsValue } from './SetParts';
 import * as A from '../state/actions';
 import { openPage } from '../state/pages';
-import { fmt } from './expr';
 import { changeSetParts, partsValue } from './setPartsChange';
 import { editPicture, stampFor } from './stampActions';
+import { useLengths } from '../state/units';
 
 type Part = StampNode | CutterNode | HandleNode;
 
 export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | undefined; locked: boolean }) {
+  const L = useLengths();
   const nodes = useApp((s) => s.project.nodes);
   const stamp = stampFor(n, nodes);
   const cutter = n.kind === 'stamp' ? Object.values(nodes).find((c): c is CutterNode => c?.kind === 'cutter' && c.stampId === n.id) : undefined;
@@ -28,16 +29,16 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
     <div className="set-card" data-testid="set-card">
       {n.kind === 'stamp' && info && !result?.error ? (
         <p className="set-size" data-testid="stamp-info">
-          Stamp {fmt(info.widthMm!, 2)} × {fmt(info.depthMm!, 2)} × {fmt(info.heightMm!, 2)} mm
-          {info.minRemainingMm !== undefined && <> · {fmt(info.minRemainingMm, 2)} mm left under the engravings</>}
+          Stamp {L.size([info.widthMm!, info.depthMm!, info.heightMm!], 2)}
+          {info.minRemainingMm !== undefined && <> · {L.len(info.minRemainingMm, 2)} left under the engravings</>}
         </p>
       ) : size && !result?.error ? (
-        <p className="set-size" data-testid="part-size">{what} {fmt(size[0], 2)} × {fmt(size[1], 2)} × {fmt(size[2], 2)} mm</p>
+        <p className="set-size" data-testid="part-size">{what} {L.size(size, 2)}</p>
       ) : null}
       {n.kind === 'stamp' && (
         <p className="set-source">
           {n.artwork.text
-            ? <>“{n.artwork.text.content.length > 40 ? n.artwork.text.content.slice(0, 40) + '…' : n.artwork.text.content}” · {n.artwork.text.fontName}, capitals {fmt(n.artwork.text.capHeightMm)} mm</>
+            ? <>“{n.artwork.text.content.length > 40 ? n.artwork.text.content.slice(0, 40) + '…' : n.artwork.text.content}” · {n.artwork.text.fontName}, capitals {L.len(n.artwork.text.capHeightMm)}</>
             : n.artwork.source ? <>From {n.artwork.source.fileName}</> : <>Drawn artwork</>}
         </p>
       )}

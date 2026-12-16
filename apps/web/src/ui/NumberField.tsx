@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import { shownLimit, shownStep, toShown, toStored } from '../state/units';
+import { useWorkspace } from '../state/workspace';
 import { evaluateExpression, fmt } from './expr';
 
 interface Props {
   label: string;
   value: number | null;
   decimals?: number;
+  /** 'mm' (the usual) is a length: shown and typed in the unit chosen in Settings, given and committed in millimetres. */
   unit?: string;
+  /** Printer sizes such as a layer height: millimetres whatever is chosen. */
+  alwaysMm?: boolean;
+  /** Leave the unit out where there is no room for it. */
+  hideUnit?: boolean;
   min?: number;
   max?: number;
   step?: number;
@@ -22,13 +29,18 @@ interface Props {
  * Precise numeric input. Accepts arithmetic ("20+0.5") and percentages of the value ("120%"), commits on Enter/blur, Esc reverts,
  * ArrowUp/Down step (Shift ×10). Invalid input is shown inline and never committed.
  */
-/** Round-trip exact text for editing: what is stored is what is shown while focused. */
-const exactText = (v: number | null) => v === null ? '' : String(v);
 /** Remove binary float noise from arithmetic (0.1 + 0.2) without touching meaningful digits. */
 const denoise = (v: number) => Number(v.toPrecision(15));
 
-export function NumberField({ label, value, decimals, unit = 'mm', min, max, step = 1, integer, disabled, onCommit, testId, slider }: Props) {
-  const display = value === null ? '' : decimals === undefined ? fmt(value) : value.toFixed(decimals);
+export function NumberField({ label, value: stored, decimals, unit = 'mm', alwaysMm, hideUnit, min, max, step: storedStep = 1, integer, disabled, onCommit, testId, slider }: Props) {
+  const units = useWorkspace((s) => s.units);
+  const shownIn = unit === 'mm' && !alwaysMm ? units : 'mm';
+  const inches = shownIn === 'in';
+  // Everything below is in the unit on screen; only `commitValue` goes back to millimetres.
+  const value = stored === null ? null : toShown(stored, shownIn);
+  const step = shownStep(storedStep, shownIn);
+  const exactText = (v: number | null) => v === null ? '' : inches ? fmt(v) : String(v);
+  const display = value === null ? '' : decimals === undefined || inches ? fmt(value) : value.toFixed(decimals);
   const [text, setText] = useState(display);
   const [error, setError] = useState<string | null>(null);
   const focused = useRef(false);
@@ -41,15 +53,19 @@ export function NumberField({ label, value, decimals, unit = 'mm', min, max, ste
 
   const commitValue = (v: number): boolean => {
     if (integer && !Number.isInteger(v)) return setError('Enter a whole number'), false;
-    if (min !== undefined && v < min) return setError(`Minimum is ${min}`), false;
-    if (max !== undefined && v > max) return setError(`Maximum is ${max}`), false;
+    // An inch is shown rounded: the number on screen always stands for the size that is stored, so
+    // typing it again changes nothing.
+    const same = value !== null && (inches ? fmt(v) === fmt(value) : Math.abs(v - value) < 1e-12);
+    const next = toStored(v, shownIn);
+    if (!same && min !== undefined && next < min) return setError(`Minimum is ${shownLimit(min, shownIn, 'min')}`), false;
+    if (!same && max !== undefined && next > max) return setError(`Maximum is ${shownLimit(max, shownIn, 'max')}`), false;
     draftDirty.current = false;
-    if (value !== null && Math.abs(v - value) < 1e-12) {
+    if (same) {
       setError(null);
       setText(focused.current ? exactText(value) : display);
       return true;
     }
-    const err = onCommit(v);
+    const err = onCommit(next);
     if (err) return setError(err), false;
     setError(null);
     // Keep exactly what was committed in the field; rounding it here could re-commit later.
@@ -111,10 +127,10 @@ export function NumberField({ label, value, decimals, unit = 'mm', min, max, ste
             }
           }}
         />
-        {unit && <span className="field-unit">{unit === 'deg' ? '°' : unit === 'count' ? '' : unit}</span>}
+        {unit && !hideUnit && <span className="field-unit">{unit === 'deg' ? '°' : unit === 'count' ? '' : inches ? 'in' : unit}</span>}
       </span>
       {/* After the input, so the label still belongs to it. */}
-      {slider && value !== null && <Slider label={label} value={value} ends={slider} step={step} disabled={disabled} testId={testId} onDraw={(v) => setText(fmt(v))} onCommit={commitValue} onCancel={() => setText(display)} />}
+      {slider && value !== null && <Slider label={label} value={value} ends={[toShown(slider[0], shownIn), toShown(slider[1], shownIn)]} step={step} disabled={disabled} testId={testId} onDraw={(v) => setText(fmt(v))} onCommit={commitValue} onCancel={() => setText(display)} />}
       {error && <span className="field-message">{error}</span>}
     </label>
   );
@@ -151,7 +167,8 @@ function Slider({ label, value, ends, step, disabled, testId, onDraw, onCommit, 
     <input ref={el} type="range" className="field-slider" aria-label={`${label}, slider`} data-testid={testId && `${testId}-slider`} min={min} max={max} step={draft === null && value % step ? 'any' : step} value={shown} disabled={disabled}
       style={{ '--fill': `${max > min ? ((shown - min) / (max - min)) * 100 : 0}%` } as React.CSSProperties}
       onChange={(e) => {
-        const v = Number((Math.round(Number(e.target.value) / step) * step).toPrecision(12));
+        // Round numbers, but never past an end: in inches the ends are not on a step.
+        const v = Math.min(max, Math.max(min, Number((Math.round(Number(e.target.value) / step) * step).toPrecision(12))));
         last.current = v;
         setDraft(v);
         onDraw(v);

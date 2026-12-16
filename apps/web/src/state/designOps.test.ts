@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cookieShape } from '@charm-studio/contours';
 import { designFromOutlines, validateDesign, type CookieDesign } from '@charm-studio/document';
 import { designArtwork, totalArea } from '@charm-studio/contours';
-import { addPieces, combinePieces, piecesRegions, removeThinFromPieces, thickenThinPieces, thinPieceIds, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
+import { addPieces, arrangePieces, combinePieces, pieceUnits, piecesRegions, removeThinFromPieces, thickenThinPieces, thinPieceIds, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
 
 const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 /** Two pieces: a 10 mm ring at the origin and a 2 mm square at (20, 0); the outline is 30 × 10 mm. */
@@ -246,5 +246,61 @@ describe('design piece operations', () => {
     const [c] = cutLine(b, 'loop', [5, 20], [10, 25], 'backward');
     // The square loop is 40 mm; the picked part is 10 mm one way and 30 mm the other.
     expect([len(f, a!), len(b, c!)].sort((x, y) => x - y).map((v) => Math.round(v * 100) / 100)).toEqual([10, 30]);
+  });
+});
+
+describe('lining pieces up (W-10)', () => {
+  /** Four squares of 2, 4, 2 and 2 mm. */
+  const four = () => designFromOutlines([[0, 0, 2], [5, 3, 4], [20, 1, 2], [12, 9, 2]].map(([x, y, s]) => ({ outer: sq(x!, y!, s!), holes: [] })), { heightMm: 3, draftDeg: 5, crownMm: 0.5, silhouette: [{ outer: sq(-5, -5, 40), holes: [] }] });
+  const box = (d: CookieDesign, i: number) => piecesBounds(d, [ids(d)[i]!])!;
+
+  it('lines up sides and middles within the selection, leaving the other axis and other pieces alone', () => {
+    const d = four(), all = ids(d), last = geom(d, all[3]!);
+    expect(arrangePieces(d, all.slice(0, 3), { kind: 'align', axis: 0, mode: 'min' })).toBe(true);
+    expect([0, 1, 2].map((i) => box(d, i).min)).toEqual([[0, 0], [0, 3], [0, 1]]);
+    arrangePieces(d, all.slice(0, 3), { kind: 'align', axis: 1, mode: 'max' });
+    expect([0, 1, 2].map((i) => box(d, i).max[1])).toEqual([7, 7, 7]);
+    arrangePieces(d, all.slice(0, 3), { kind: 'align', axis: 0, mode: 'center' });
+    expect([0, 1, 2].map((i) => (box(d, i).min[0] + box(d, i).max[0]) / 2)).toEqual([2, 2, 2]);
+    expect(geom(d, all[3]!)).toBe(last);
+    expect(validateDesign(d)).toEqual([]);
+    // In place already: nothing to undo.
+    expect(arrangePieces(d, all.slice(0, 3), { kind: 'align', axis: 0, mode: 'center' })).toBe(false);
+  });
+
+  it('makes the gaps equal between the two at the ends', () => {
+    const d = four();
+    arrangePieces(d, ids(d), { kind: 'space', axis: 0 });
+    const b = [0, 1, 3, 2].map((i) => box(d, i));
+    expect(b[0]!.min[0]).toBe(0);
+    expect(b[3]!.max[0]).toBe(22);
+    for (let i = 1; i < 4; i++) expect(b[i]!.min[0] - b[i - 1]!.max[0]).toBeCloseTo(4, 9);
+  });
+
+  it('never moves a locked piece: the others line up with it', () => {
+    const d = four(), all = ids(d);
+    d.entities[1]!.locked = true;
+    const held = geom(d, all[1]!);
+    arrangePieces(d, all, { kind: 'align', axis: 0, mode: 'max' });
+    expect([0, 1, 2, 3].map((i) => box(d, i).max[0])).toEqual([9, 9, 9, 9]);
+    expect(geom(d, all[1]!)).toBe(held);
+    const e = four();
+    e.entities[1]!.locked = true;
+    const before = JSON.stringify(e);
+    expect(() => arrangePieces(e, ids(e), { kind: 'space', axis: 0 })).toThrow(/locked piece in the middle/);
+    e.entities.forEach((x) => { x.locked = true; });
+    expect(() => arrangePieces(e, ids(e), { kind: 'align', axis: 0, mode: 'min' })).toThrow(/locked/);
+    e.entities.forEach((x, i) => { if (i === 1) x.locked = true; else delete x.locked; });
+    expect(JSON.stringify(e)).toBe(before);
+  });
+
+  it('moves a group, such as a word, as one piece and needs enough pieces', () => {
+    const d = four(), all = ids(d);
+    d.entities[0]!.groupId = d.entities[1]!.groupId = 'word';
+    expect(pieceUnits(d, all).map((u) => u.ids.length)).toEqual([2, 1, 1]);
+    arrangePieces(d, all.slice(0, 3), { kind: 'align', axis: 0, mode: 'max' });
+    expect([0, 1, 2].map((i) => box(d, i).min[0])).toEqual([13, 18, 20]);
+    expect(() => arrangePieces(d, all.slice(0, 2), { kind: 'align', axis: 0, mode: 'max' })).toThrow(/two or more/);
+    expect(() => arrangePieces(d, all.slice(0, 3), { kind: 'space', axis: 0 })).toThrow(/three or more/);
   });
 });

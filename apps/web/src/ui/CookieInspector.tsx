@@ -16,6 +16,7 @@ import { fmt } from './expr';
 import { Section } from './Section';
 import { openPage } from '../state/pages';
 import { DesignPieces } from './DesignPieces';
+import { lengths, useLengths } from '../state/units';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -48,12 +49,13 @@ function fixLabel(fix: NoticeFix, stamp: StampNode | null): string | null {
   if (fix === 'no-handle') return 'Take the handle off';
   if (fix === 'widen') return canWidenCookie(stamp) ? 'Make it wider' : null;
   if (fix === 'fit-stamp') return stamp.settings.backing.sizing === 'manual' ? 'Make the stamp fit' : null;
-  if (fix === 'thicker') return neededThickness(stamp) > stamp.settings.backingMm ? `Make the stamp ${fmt(neededThickness(stamp))} mm thick` : null;
+  if (fix === 'thicker') return neededThickness(stamp) > stamp.settings.backingMm ? `Make the stamp ${lengths().len(neededThickness(stamp))} thick` : null;
   return 'Give them the same depth';
 }
 
 /** Notes about a part in plain words; the engine's own sentence and numbers are under "Details". */
 export function Issues({ result, stamp = null, only }: { result: NodeResult | undefined; stamp?: StampNode | null; only?: 'problems' | 'notes' }) {
+  const L = useLengths();
   const list = partNotices(result).filter((n) => !only || (n.severity === 'info') === (only === 'notes'));
   if (!list.length) return null;
   return (
@@ -62,9 +64,9 @@ export function Issues({ result, stamp = null, only }: { result: NodeResult | un
         const label = n.fix && fixLabel(n.fix, stamp);
         return (
           <div key={`${k}:${n.text}`} className={`notice issue issue-${n.severity}`}>
-            <p>{n.text}</p>
+            <p>{L.text(n.text)}</p>
             {label && <button type="button" className="btn btn-small" data-testid={`notice-fix-${n.fix}`} onClick={() => applyFix(n.fix!, stamp)}>{label}</button>}
-            {n.detail && <details><summary>Details</summary><p>{n.detail}</p></details>}
+            {n.detail && <details><summary>Details</summary><p>{L.text(n.detail)}</p></details>}
           </div>
         );
       })}
@@ -115,6 +117,7 @@ function diffRows(before: object, after: object, prefix = ''): React.ReactNode {
 }
 
 export function StampSection({ n, result, locked }: { n: StampNode; result: NodeResult | undefined; locked: boolean }) {
+  const L = useLengths();
   const s = n.settings;
   const set = (patch: Partial<StampSettings>) => tryCommit(() => commands.setStampSettings(docStore, n.id, patch));
   const setRecess = (patch: Partial<StampSettings['recess']>) => set({ recess: { ...s.recess, ...patch } });
@@ -136,7 +139,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
         {field('Backing', 'backingMm', 'mm', 0.1, [2, 12])}
         {emboss && info?.delicateDepthMm !== undefined && (
           <button className="btn" disabled={locked} onClick={() => void set({ detailMm: info.delicateDepthMm })}>
-            Use {fmt(info.delicateDepthMm)} mm depth for delicate strokes
+            Use {L.len(info.delicateDepthMm)} depth for delicate strokes
           </button>
         )}
         <label className="check">
@@ -168,7 +171,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
           <>
             <NumberField label="Margin to edge" value={s.recess.marginMm} min={0} step={0.5} disabled={locked} onCommit={(v) => setRecess({ marginMm: v })} />
             {isTwistLock(s.standard) ? (
-              <p className="hint">{s.standard} {twistLockSpec(s.standard).name} · Ø{twistLockSpec(s.standard).opening} × {twistLockSpec(s.standard).depth} mm recess · {twistLockSpec(s.standard).boss ? `Ø${twistLockSpec(s.standard).boss} mm tapered boss` : 'two ramped tabs, no boss'}. Geometry only. Hold printing for coupon fit testing.</p>
+              <p className="hint">{s.standard} {twistLockSpec(s.standard).name} · Ø{L.size([twistLockSpec(s.standard).opening, twistLockSpec(s.standard).depth])} recess · {twistLockSpec(s.standard).boss ? `Ø${L.len(twistLockSpec(s.standard).boss)} tapered boss` : 'two ramped tabs, no boss'}. Geometry only. Hold printing for coupon fit testing.</p>
             ) : <>
             <div className="xyz">
               <NumberField label="Width" value={s.recess.widthMm} min={1} step={0.1} disabled={locked} onCommit={(v) => setRecess({ widthMm: v })} />
@@ -191,7 +194,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
               <>
                 {info?.recessX !== undefined && (
                   <p className="readout" data-testid="recess-info">
-                    On the pressing balance point at {fmt(info.recessX)}, {fmt(info.recessY!)} mm · locks horizontal, or vertical as an option
+                    On the pressing balance point at {L.num(info.recessX)}, {L.len(info.recessY!)} · locks horizontal, or vertical as an option
                   </p>
                 )}
                 <p className="hint">The handle always sits on the pressing balance point so the stamp presses evenly, and locks with its grip along the artwork's horizontal axis. Turn it the other way for the optional vertical lock. The backing grows around it when needed.</p>
@@ -218,7 +221,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
               ) : (
                 info?.recessX !== undefined && (
                   <p className="readout" data-testid="recess-info">
-                    At {fmt(info.recessX)}, {fmt(info.recessY!)} mm, turned {fmt(info.recessAngleDeg!)}°
+                    At {L.num(info.recessX)}, {L.len(info.recessY!)}, turned {fmt(info.recessAngleDeg!)}°
                   </p>
                 )
               )}
@@ -231,6 +234,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
 }
 
 export function CutterSection({ n, result, locked }: { n: CutterNode; result: NodeResult | undefined; locked: boolean }) {
+  const L = useLengths();
   const s = n.settings;
   const set = (key: Exclude<keyof CutterSettings, 'standard'>) => (v: number) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { [key]: v }));
   const f = (label: string, key: Exclude<keyof CutterSettings, 'standard'>, step = 0.5, slider?: [number, number]) => (
@@ -242,10 +246,10 @@ export function CutterSection({ n, result, locked }: { n: CutterNode; result: No
       {f('Height', 'heightMm', 1, [5, 40])}
       {f('Clearance per side', 'clearanceMm', 0.1)}
       {result?.info?.clearanceMm !== undefined && (
-        <p className="readout" data-testid="cutter-clearance-measured">Measured clearance to the stamp: {fmt(result.info.clearanceMm, 3)} mm</p>
+        <p className="readout" data-testid="cutter-clearance-measured">Measured clearance to the stamp: {L.len(result.info.clearanceMm, 3)}</p>
       )}
     </Section>
-    <Section kind="shape" title="Wall and lip" id="cutter-advanced" defaultOpen={false} hint={`${s.standard} · edge ${fmt(s.cuttingEdgeMm)} mm`}>
+    <Section kind="shape" title="Wall and lip" id="cutter-advanced" defaultOpen={false} hint={`${s.standard} · edge ${L.len(s.cuttingEdgeMm)}`}>
       <StandardSelector key={n.id} n={n} locked={locked} />
       <p className="hint">The inner wall is vertical; the outside tapers to the cutting edge.</p>
       <CutterSectionView s={s} />
@@ -271,6 +275,7 @@ export function CutterSection({ n, result, locked }: { n: CutterNode; result: No
  * built from, with every dimension labelled. The stamp edge is on the left.
  */
 export function CutterSectionView({ s }: { s: CutterSettings }) {
+  const L = useLengths();
   const H = s.heightMm, zf = s.lipFlangeMm;
   const lipW = s.baseWallMm + s.lipExtensionMm;
 
@@ -296,22 +301,23 @@ export function CutterSectionView({ s }: { s: CutterSettings }) {
       <line x1={X(-s.clearanceMm)} y1={Y(0)} x2={X(-s.clearanceMm)} y2={Y(H * 0.6)} stroke="currentColor" strokeDasharray="3 3" opacity={0.6} />
       {label(X(-s.clearanceMm) - 3, Y(H * 0.6) - 4, 'stamp edge', 'end')}
       <path d={d} className="cutter-profile" />
-      {label(X(s.cuttingEdgeMm / 2), Y(H) - 4, `edge ${fmt(s.cuttingEdgeMm)}`, 'middle')}
-      {label(X(s.baseWallMm) + 4, Y(s.lipHeightMm) - 2, `wall ${fmt(s.baseWallMm)} at ${fmt(s.lipHeightMm)}`)}
-      {label(X(lipW) + 3, Y(zf / 2) + 3, `lip ${fmt(lipW)}`)}
-      {label(X(-s.clearanceMm / 2), Y(0) + 12, `${fmt(s.clearanceMm)}`, 'middle')}
-      {label(X(lipW / 2) + 2, Y(H / 2), `${fmt(H)} high`)}
+      {label(X(s.cuttingEdgeMm / 2), Y(H) - 4, `edge ${L.num(s.cuttingEdgeMm)}`, 'middle')}
+      {label(X(s.baseWallMm) + 4, Y(s.lipHeightMm) - 2, `wall ${L.num(s.baseWallMm)} at ${L.num(s.lipHeightMm)}`)}
+      {label(X(lipW) + 3, Y(zf / 2) + 3, `lip ${L.num(lipW)}`)}
+      {label(X(-s.clearanceMm / 2), Y(0) + 12, L.num(s.clearanceMm), 'middle')}
+      {label(X(lipW / 2) + 2, Y(H / 2), `${L.num(H)} high`)}
     </svg>
   );
 }
 
 export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean }) {
+  const L = useLengths();
   const s = n.settings;
   if (isTwistLock(s.standard)) {
     const t = twistLockSpec(s.standard);
     return (
     <Section kind="parts" title={`${t.revision} ${t.name}`}>
-      <p>Fixed Ø{t.diameter.toFixed(2)} mm base · {t.height} mm grip · Ø{t.hole} mm hole</p>
+      <p>Fixed Ø{L.fixed(t.diameter, 2)} {L.unit} base · {L.len(t.height)} grip · Ø{L.len(t.hole)} hole</p>
       <p className="hint">Upright PETG. Insert diagonally and turn 45° to engage{t.name === 'WedgeLock' ? ': it tightens until it stops' : ''}. Reverse to release. Geometry only. Hold printing for coupon fit testing.</p>
     </Section>
     );
@@ -352,7 +358,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
         {s.pinHole.enabled && (
           <>
             {s.standard === charm.revision && <div className="segmented">{charm.socketTrialsMm.map((d) =>
-              <button type="button" key={d} disabled={locked} onClick={() => void commit({ pinHole: { ...s.pinHole, diameterMm: d, bottomDiameterMm: d, entranceChamferMm: 0 } })}>Ø{d.toFixed(2)}</button>)}</div>}
+              <button type="button" key={d} disabled={locked} onClick={() => void commit({ pinHole: { ...s.pinHole, diameterMm: d, bottomDiameterMm: d, entranceChamferMm: 0 } })}>Ø{L.fixed(d, 2)}</button>)}</div>}
             {hole('Hole Ø', 'diameterMm')}
             {hole('Hole Ø at the bottom', 'bottomDiameterMm')}
             {hole('Hole depth', 'depthMm')}
@@ -383,6 +389,7 @@ export function HandleSection({ n, locked }: { n: HandleNode; locked: boolean })
 
 /** Backing shape and size (spec §13). The design is never scaled or cut to fit the backing. */
 function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResult | undefined; locked: boolean }) {
+  const L = useLengths();
   const project = useApp((s) => s.project);
   const b = n.settings.backing;
   const set = (patch: Partial<BackingSettings>) => tryCommit(() => commands.setStampSettings(docStore, n.id, { backing: { ...b, ...patch } }));
@@ -466,7 +473,7 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
           {tooSmall && minW !== undefined && minH !== undefined && (
             <div className="import-alternatives" data-testid="backing-too-small">
               <div className="alt">
-                <span>Smallest {BACKING_SHAPE_NAMES[b.shape].toLowerCase()} that holds the design: {fmt(up(minW))} × {fmt(up(minH))} mm.</span>
+                <span>Smallest {BACKING_SHAPE_NAMES[b.shape].toLowerCase()} that holds the design: {L.size([up(minW), up(minH)])}.</span>
                 <button type="button" className="btn" disabled={locked} data-testid="backing-use-min" onClick={() => void set({ sizing: 'manual', widthMm: up(minW), heightMm: up(minH) })}>Use it</button>
               </div>
               <div className="alt">
@@ -476,7 +483,7 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
             </div>
           )}
           {!tooSmall && minW !== undefined && minH !== undefined && b.sizing === 'manual' && (
-            <p className="hint">The design needs at least {fmt(up(minW))} × {fmt(up(minH))} mm of this shape (plus room for the handle recess).</p>
+            <p className="hint">The design needs at least {L.size([up(minW), up(minH)])} of this shape (plus room for the handle recess).</p>
           )}
         </>
       )}
@@ -491,17 +498,18 @@ function BackingSection({ n, result, locked }: { n: StampNode; result: NodeResul
 
 /** 3D text: the letters come from the text settings; edit them in the text editor. */
 export function TextSection({ n, locked }: { n: TextNode; locked: boolean }) {
+  const L = useLengths();
   const t = n.text;
   return (
     <Section kind="picture" title="Text">
       <p className="readout text-quote" data-testid="text-node-content">“{t.content.length > 60 ? t.content.slice(0, 60) + '…' : t.content}”</p>
       <p className="readout">
-        {t.fontName} · capitals {fmt(t.capHeightMm)} mm{t.curve.mode !== 'none' ? ` · ${t.curve.mode}` : ''}
+        {t.fontName} · capitals {L.len(t.capHeightMm)}{t.curve.mode !== 'none' ? ` · ${t.curve.mode}` : ''}
       </p>
       <button type="button" className="btn" disabled={locked} data-testid="text-edit" onClick={() => openPage('text', n.id)}>Edit text…</button>
       <NumberField label="Extrude" value={n.heightMm} unit="mm" min={0.1} max={1000} step={0.5} slider={[0.5, 50]} disabled={locked} testId="text-height" onCommit={(v) => tryCommit(() => commands.setTextHeight(docStore, n.id, v))} />
       {n.notes.map((x, k) => (
-        <p key={k} className={`issue issue-${x.severity}`}>{x.message}</p>
+        <p key={k} className={`issue issue-${x.severity}`}>{L.text(x.message)}</p>
       ))}
       <p className="hint">The outlines are stored in the project, so it opens and exports even on a computer without this font.</p>
     </Section>

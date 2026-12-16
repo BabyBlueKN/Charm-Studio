@@ -19,6 +19,7 @@ import { deleteShape, saveShape, useShapeLibrary } from '../state/shapeLibrary';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
+import { useLengths } from '../state/units';
 
 const report = (r: DesignResult): boolean => {
   if (!r.ok) toast(r.message, 'error');
@@ -82,6 +83,7 @@ function DesignMap({ d, picked, onPick, cut, onPoint }: { d: CookieDesign; picke
 }
 
 export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
+  const L = useLengths();
   const d = n.artwork.design;
   // The selection is the application's piece selection, shared with the 2D artwork view.
   const pieceSel = useWorkspace((s) => s.pieceSel);
@@ -177,12 +179,12 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       {(view === '3d' || cutLive) && <DesignMap d={d} picked={live} onPick={pick} cut={cutLive && { ...cutLive, span }} onPoint={cutPoint} />}
       {cutLive ? (
         <div className="design-selection" data-testid="design-cut">
-          <p className="hint">{span ? 'The highlighted part will be removed. Click again to start over.' : 'Click the line or enter coordinates in mm. Points snap to the line.'}</p>
+          <p className="hint">{span ? 'The highlighted part will be removed. Click again to start over.' : `Click the line or enter coordinates in ${L.unit === 'in' ? 'inches' : 'mm'}. Points snap to the line.`}</p>
           {['From', 'To'].map((label, row) => (
             <div className="axes cut-row" role="group" aria-label={label} key={label}>
               <span>{label}</span>
               {['X', 'Y'].map((axis, i) => (
-                <NumberField key={axis} label={axis} unit="" step={0.1} decimals={2} disabled={locked}
+                <NumberField key={axis} label={axis} hideUnit step={0.1} decimals={2} disabled={locked}
                   testId={`design-cut-${axis.toLowerCase()}${row}`} value={cutLive.pts[row]?.[i] ?? null}
                   onCommit={(v) => {
                     const at: Partial<XY> = [...(cutLive.pts[row] ?? [])];
@@ -193,7 +195,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             </div>
           ))}
           {removed !== null && total !== null && (
-            <p className="hint" data-testid="design-cut-length">Removes {removed.toFixed(2)} mm of the line ({Math.max(0, total - removed).toFixed(2)} mm left)</p>
+            <p className="hint" data-testid="design-cut-length">Removes {L.fixed(removed, 2)} {L.unit} of the line ({L.fixed(Math.max(0, total - removed), 2)} {L.unit} left)</p>
           )}
           <div className="row-buttons">
             <button type="button" className="btn" disabled={locked || !span} data-testid="design-cut-apply"
@@ -211,7 +213,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       ) : sel ? (
         <div className={`design-selection${view === '3d' ? '' : ' compact'}`} data-testid="design-selection">
           <p className="hint" data-testid="design-sel-size">
-            {live.length} selected · {fmt(sel.max[0] - sel.min[0])} × {fmt(sel.max[1] - sel.min[1])} mm{' '}
+            {live.length} selected · {L.size([sel.max[0] - sel.min[0], sel.max[1] - sel.min[1]])}{' '}
             <button type="button" className="link-btn" onClick={() => setPicked([])} data-testid="design-select-none">Clear</button>
           </p>
           {saving !== null && (
@@ -258,7 +260,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
               <BookmarkPlus size={14} />
             </button>
             {anyShapes && (
-              <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-outline" title={`Make an outline ${studioDefaults.borderWidthMm} mm wide (keeps the outer size)`} aria-label="Make an outline"
+              <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-outline" title={`Make an outline ${L.len(studioDefaults.borderWidthMm)} wide (keeps the outer size)`} aria-label="Make an outline"
                 onClick={() => {
                   if (!outlinePieces(structuredClone(d), live).made.length) {
                     toast('These pieces are too narrow for an outline; they stay solid.', 'info');
@@ -426,6 +428,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
  * because there the cookie size is the main control and making it smaller thins every line.
  */
 export function ThinNotice({ n, picked = [], locked, simple = false }: { n: StampNode; picked?: readonly string[]; locked: boolean; simple?: boolean }) {
+  const L = useLengths();
   const [thin, setThin] = useState<{ art: StampNode['artwork']; design: CookieDesign; ids: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const art = n.artwork;
@@ -467,12 +470,12 @@ export function ThinNotice({ n, picked = [], locked, simple = false }: { n: Stam
     <div className="notice issue issue-warning design-thin" data-testid="design-thin">
       <p>{simple
         ? `${count === 1 ? 'One piece of the picture has lines' : `${count} pieces of the picture have lines`} too thin to print. Make them thicker, or make the cookie bigger.`
-        : `${count} ${scope ? 'selected ' : ''}piece${count === 1 ? ' has' : 's have'} parts thinner than ${contourDefaults.minFeatureWidthMm} mm and may not print.`}</p>
+        : `${count} ${scope ? 'selected ' : ''}piece${count === 1 ? ' has' : 's have'} parts thinner than ${L.len(contourDefaults.minFeatureWidthMm)} and may not print.`}</p>
       <div className="row-buttons">
         <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-thicken" title="Grow thin parts to the minimum width, keeping the minimum gap to other pieces" onClick={() => void fix('thicken')}>{simple ? 'Make thicker' : 'Thicken'}</button>
         <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-remove" title="Remove only the parts that are too thin to print" onClick={() => void fix('remove')}>{simple ? 'Leave them out' : 'Leave out thin parts'}</button>
       </div>
-      {simple && <details><summary>Details</summary><p>Thinner than {contourDefaults.minFeatureWidthMm} mm.</p></details>}
+      {simple && <details><summary>Details</summary><p>Thinner than {L.len(contourDefaults.minFeatureWidthMm)}.</p></details>}
     </div>
   );
 }

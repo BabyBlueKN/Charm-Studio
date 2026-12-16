@@ -25,11 +25,11 @@ describe('saved layouts', () => {
       vi.resetModules();
       const W = await import('./workspace');
       const L = await import('./layouts');
-      W.setPrefs({ view: '2d', rightOpen: false, leftWidth: 300, printOpen: true, theme: 'dark' });
+      W.setPrefs({ view: '2d', rightOpen: false, leftWidth: 300, printOpen: true, theme: 'dark', units: 'in', flatView: true, cubeCorner: 'top-left' });
       expect(L.saveLayout('Default')).toBe(false);
       expect(L.saveLayout('Mine')).toBe(true);
       L.applyLayout(BUILT_IN_LAYOUTS[1]!);
-      expect(W.useWorkspace.getState()).toMatchObject({ view: 'split', leftOpen: true, rightOpen: true, leftWidth: workspaceDefaults.leftWidthPx, printOpen: false, theme: 'dark' });
+      expect(W.useWorkspace.getState()).toMatchObject({ view: 'split', leftOpen: true, rightOpen: true, leftWidth: workspaceDefaults.leftWidthPx, printOpen: false, theme: 'dark', units: 'in', flatView: true, cubeCorner: 'top-left' });
       vi.resetModules();
       const W2 = await import('./workspace');
       const L2 = await import('./layouts');
