@@ -1,6 +1,6 @@
 /**
- * The tool groups along the top of the 3D Editor: which show, and in what order. A browser
- * preference. A hidden group only leaves the bar; its tools stay in the menus and on their keys.
+ * The tool groups down the left of the 3D Editor: which show, in what order, and which are folded. A
+ * browser preference. A hidden group is one button at the end; its tools stay in the menus and on their keys.
  */
 import { create } from 'zustand';
 
@@ -11,10 +11,9 @@ export const RIBBON_GROUPS = [
   { id: 'edges', label: 'Edges and walls' },
   { id: 'arrange', label: 'Arrange' },
   { id: 'measure', label: 'Measure' },
-  { id: 'view', label: 'View' },
 ] as const;
 export type RibbonGroup = (typeof RIBBON_GROUPS)[number]['id'];
-export interface RibbonPrefs { order: RibbonGroup[]; hidden: RibbonGroup[] }
+export interface RibbonPrefs { order: RibbonGroup[]; hidden: RibbonGroup[]; folded: RibbonGroup[] }
 export const RIBBON_STORAGE_KEY = 'charm-studio:ribbon';
 
 const ids = RIBBON_GROUPS.map((g) => g.id);
@@ -25,9 +24,9 @@ export function parseRibbon(raw: string | null | undefined): RibbonPrefs {
   try {
     const p = (JSON.parse(raw ?? 'null') ?? {}) as Partial<Record<keyof RibbonPrefs, unknown>>;
     const order = known(p.order);
-    return { order: [...order, ...ids.filter((i) => !order.includes(i))], hidden: known(p.hidden) };
+    return { order: [...order, ...ids.filter((i) => !order.includes(i))], hidden: known(p.hidden), folded: known(p.folded) };
   } catch {
-    return { order: [...ids], hidden: [] };
+    return { order: [...ids], hidden: [], folded: [] };
   }
 }
 
@@ -41,8 +40,9 @@ function stored(): RibbonPrefs {
 
 export const useRibbon = create<RibbonPrefs>(() => stored());
 
-export function setRibbon(next: RibbonPrefs): void {
-  useRibbon.setState({ order: next.order, hidden: next.hidden });
+export function setRibbon(change: Partial<RibbonPrefs>): void {
+  useRibbon.setState(change);
+  const { order, hidden, folded } = useRibbon.getState(), next: RibbonPrefs = { order, hidden, folded };
   try {
     globalThis.localStorage?.setItem(RIBBON_STORAGE_KEY, JSON.stringify(next));
   } catch {

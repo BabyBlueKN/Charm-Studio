@@ -1,10 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
+import { leaveTabs, restoreTabs, savedTabs } from './state/tabs';
 import { useAppTab } from './state/uiMode';
 import { useWelcome, Welcome, welcomeReady } from './ui/Welcome';
-import { Ribbon } from './ui/Ribbon';
+import { DocTabs } from './ui/DocTabs';
+import { backToList } from './ui/openPanel';
+import { SplitStart } from './ui/SplitStart';
+import { ToolPanel } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
@@ -39,17 +43,20 @@ export function App() {
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const page = usePage() !== null;
   const tab = useAppTab();
-  const simple = tab === 'cookie', editor = tab === 'editor', sketch = tab === 'sketch', handles = tab === 'handles';
-  // The Cookie Cutter tab has no buttons to bring a hidden panel back, so all of them show there.
-  const leftOpen = useWorkspace((s) => s.leftOpen) || simple;
-  const flowOpen = (useWorkspace((s) => s.flowOpen) || simple) && !sketch && !handles;
-  const rightOpen = useWorkspace((s) => s.rightOpen) || simple;
+  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles';
+  // Cookie Cutter and 3D Splitter have no buttons to bring a hidden panel back, so all of them show there.
+  const listPref = useWorkspace((s) => s.leftOpen), propsPref = useWorkspace((s) => s.rightOpen);
+  const listOpen = listPref || !editor, propsOpen = propsPref || !editor;
+  const flowPref = useWorkspace((s) => s.flowOpen);
+  const flowOpen = cookie || (flowPref && editor);
+  const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
   const welcome = useWelcome();
+  const start = welcome && !editor;
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
-
-  // The rail is wider when its buttons have words under them.
-  const railWidth = simple ? 68 : 44;
+  const listShare = useWorkspace((s) => s.listShare);
+  const column = useRef<HTMLElement>(null);
+  const railWidth = editor || sketch ? 168 : 76;
 
   useEffect(() => {
     let cancelled = false;
@@ -62,6 +69,9 @@ export function App() {
         // snapshot is offered for recovery: otherwise declining the offer would leave this tab
         // empty and its next autosave would drop its own design.
         const last = await storage.loadAutosave();
+        // The other tabs: those of this window before a reload, or of the window whose design is reopened.
+        const mine = savedTabs(storage.sessionId), before = last ? savedTabs(last.sessionId) : null;
+        const more = !!mine && mine.tabs.length > 1;
         if (cancelled) return;
         const own = last && last.sessionId === storage.sessionId && last.project.rootIds.length > 0 ? last : null;
         if (own && docStore.revision === initialRevision) {
@@ -70,26 +80,29 @@ export function App() {
         }
         if (recovery && recovery.project.rootIds.length > 0) {
           useApp.setState({ recovery });
-        } else if (!own) {
+        } else if (!own && !more) {
           // Reopen the last autosaved project of a closed tab, like a desktop app.
           // Never replace work the user started while storage was loading.
-          if (!last || cancelled || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return;
+          if (!last || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return void (await restoreTabs(null));
           // A closed tab's snapshot is copied into this tab before its original is removed.
           if (last.sessionId !== storage.sessionId && !(await storage.adopt(last))) {
             toast('Reopened your last design; its original snapshot was kept because it could not be moved into this tab.', 'warning', 7000);
           }
-          if (docStore.revision !== initialRevision) return;
+          if (docStore.revision !== initialRevision) return void (await restoreTabs(null));
           A.restoreSnapshot(last.project, last.kept);
-          await kernel.whenIdle();
-          A.fitAll();
+          await restoreTabs(before);
+          await A.fitWhenReady();
+          return;
         }
+        await restoreTabs(mine);
       } catch (e) {
+        void restoreTabs(null);
         toast(`Local storage unavailable: ${e instanceof Error ? e.message : String(e)}. Autosave is disabled.`, 'warning', 8000);
       } finally {
         if (!cancelled) welcomeReady();
       }
     })();
-    const onHide = () => storage.endSession(docStore.project);
+    const onHide = () => { leaveTabs(); storage.endSession(docStore.project); };
     const onShow = (e: PageTransitionEvent) => {
       if (e.persisted) void storage.resume();
     };
@@ -109,32 +122,37 @@ export function App() {
 
   return (
     <div
-      className={`app tab-${tab}${simple ? ' simple' : ''}${page ? ' page-open' : ''}${leftOpen ? '' : ' left-closed'}${rightOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
+      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${listOpen || propsOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `${railWidth}px` } as React.CSSProperties}
     >
       <Toolbar />
+      <DocTabs />
       {flowOpen && <FlowBar />}
-      <div className="behind-page" inert={page || (welcome && simple) || sketch || handles}>
-      {editor && <Ribbon />}
-      <ToolRail />
-      {leftOpen && (
+      <div className="behind-page" inert={page || start || sketch || handles}>
+      {editor || sketch ? <ToolPanel /> : <ToolRail />}
+      {addOpen && !splitter && (
         <aside className="sidebar sidebar-left">
-          <SceneTree />
           <Library />
-          <Divider className="edge-right" label="Resize the left panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth })} />
+          <Divider className="edge-right" label="Resize the Add panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth })} />
         </aside>
       )}
       <main className="center">
         <Workspace>{welcome && editor && <Welcome />}</Workspace>
       </main>
-      {rightOpen && (
-        <aside className="sidebar sidebar-right">
-          <Divider className="edge-left" label="Resize the properties panel" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: window.innerWidth - x })} />
-          <Inspector />
+      {(listOpen || propsOpen) && (
+        <aside className={`sidebar sidebar-right${listShare && listOpen && propsOpen ? ' shared' : ''}${propsOpen ? '' : ' list-only'}`} ref={column} style={{ '--list': `${listShare * 100}%` } as React.CSSProperties} onKeyDown={(e) => { if (e.target instanceof Element && e.target.closest('.props')) backToList(e); }}>
+          <Divider className="edge-left" label="Resize the right side" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: window.innerWidth - x })} />
+          {listOpen && <SceneTree />}
+          {listOpen && propsOpen && <Divider row className="between" label="Give the list or the properties more room. Double-click: automatic" testId="list-divider" onReset={() => setPrefs({ listShare: 0 })} onDrag={(_, y) => {
+            const r = column.current!.getBoundingClientRect();
+            setPrefs({ listShare: (y - r.top) / r.height });
+          }} />}
+          {propsOpen && <div className="props"><Inspector /></div>}
         </aside>
       )}
       </div>
-      {welcome && simple && <Welcome />}
+      {welcome && cookie && <Welcome />}
+      {welcome && splitter && <SplitStart />}
       {sketch && !page && <SketchStart />}
       {handles && !page && <HandlesStart />}
       <StatusBar />

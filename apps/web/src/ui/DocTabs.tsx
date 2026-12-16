@@ -1,0 +1,76 @@
+/** The open designs of this workspace, as tabs (W-61). Going to another one keeps this one as it is, with its undo steps. */
+import { useEffect, useRef, useState } from 'react';
+import { Pencil, Plus, X } from 'lucide-react';
+import * as A from '../state/actions';
+import { useApp } from '../state/app';
+import { closePages } from '../state/pages';
+import { closeTab, openIn, showTab, tabsIn, useTabs, type DocTab } from '../state/tabs';
+import { APP_TABS, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
+import { goToTab } from './AppTabs';
+import { showMenu } from './ContextMenu';
+
+export function DocTabs() {
+  const space = useWorkspaceId(), place = useAppTab(), simple = useSimple();
+  const all = useTabs((s) => s.tabs), active = useTabs((s) => s.active);
+  const name = useApp((s) => s.project.name), dirty = useApp((s) => s.dirty);
+  const [renaming, setRenaming] = useState(false);
+  const row = tabsIn(all, space);
+  const host = useRef<HTMLUListElement>(null);
+  useEffect(() => { host.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, row.length]);
+
+  const show = (key: number) => {
+    closePages();
+    // A tab is a design, so its place in this workspace makes way for it.
+    goToTab(space);
+    void showTab(key);
+  };
+  const rename = (key: number) => {
+    void showTab(key).then(() => setRenaming(true));
+  };
+  const labelOf = (t: DocTab) => (t.empty ? 'New design' : t.name);
+  const menu = (e: React.MouseEvent, t: DocTab) => {
+    e.preventDefault();
+    const others = row.filter((x) => x.key !== t.key);
+    showMenu(e.clientX, e.clientY, labelOf(t), [
+      { label: 'Change the name', icon: Pencil, testId: 'doc-menu-rename', run: () => rename(t.key) },
+      'separator',
+      ...APP_TABS.filter((w) => w.id !== space).map((w) => ({ label: `Open in the ${w.label}`, testId: `doc-menu-${w.id}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => openIn(w.id)); } })),
+      'separator',
+      { label: 'Close', hint: 'It stays in My designs', icon: X, testId: 'doc-menu-close', run: () => void closeTab(t.key) },
+      others.length > 0 && { label: 'Close the others', testId: 'doc-menu-others', run: () => void (async () => { for (const o of others) await closeTab(o.key); })() },
+    ]);
+  };
+
+  return (
+    <nav className="doc-tabs" aria-label="Open designs" data-testid="doc-tabs">
+      <ul ref={host}>
+        {row.map((t) => {
+          const on = t.key === active;
+          return (
+            <li key={t.key} className={`doc-tab${on ? ' on' : ''}`} data-testid="doc-tab" onContextMenu={(e) => menu(e, t)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void closeTab(t.key); } }}>
+              {on && renaming ? (
+                <input className="project-name" aria-label="Project name" autoFocus defaultValue={name} onFocus={(e) => e.target.select()}
+                  onBlur={(e) => { A.renameProject(e.target.value); setRenaming(false); }}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') e.currentTarget.blur();
+                    if (e.key === 'Escape') { e.currentTarget.value = name; e.currentTarget.blur(); }
+                  }} />
+              ) : (
+                <button type="button" className="doc-name" aria-current={on ? 'page' : undefined} title={on ? `${labelOf(t)}: double-click to change the name` : labelOf(t)} data-testid="doc-name"
+                  onClick={() => { if (!on || place !== space) show(t.key); else closePages(); }} onDoubleClick={() => rename(t.key)}
+                  onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); e.stopPropagation(); rename(t.key); } }}>
+                  {labelOf(t)}
+                </button>
+              )}
+              {on && !simple && dirty && <span className="dirty-dot" title="Changed since it was last saved as a file. It is kept in My designs." />}
+              {on && !renaming && <button type="button" className="doc-btn" aria-label="Change the name" title="Change the name" data-testid="doc-rename" onClick={() => rename(t.key)}><Pencil aria-hidden /></button>}
+              {(row.length > 1 || !t.empty) && <button type="button" className="doc-btn" aria-label={`Close ${labelOf(t)}`} title="Close. It stays in My designs" data-testid="doc-close" onClick={() => void closeTab(t.key)}><X aria-hidden /></button>}
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" className="doc-btn doc-new" aria-label="New design" title="Start a new design in a tab of its own" data-testid="doc-new" onClick={() => { goToTab(space); A.newProject(); }}><Plus aria-hidden /></button>
+    </nav>
+  );
+}

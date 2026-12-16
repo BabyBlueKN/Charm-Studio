@@ -70,6 +70,9 @@ export type Axis = 0 | 1 | 2;
 const fixVec = (v: Vec3): Vec3 => [cleanNumber(v[0]), cleanNumber(v[1]), cleanNumber(v[2])];
 
 /** Locks are enforced here, at the command boundary, so no UI path can bypass them. */
+/** A straight cut leaves at least this much on each side. A guard against empty pieces, not a printing limit. */
+const MIN_PIECE_MM = 0.1;
+
 function assertEditable(p: Project, ids: readonly NodeId[]): void {
   for (const id of ids) {
     if (p.nodes[id] && isEffectivelyLocked(p, id)) {
@@ -1112,6 +1115,64 @@ export const commands = {
       }
     });
     return gid;
+  },
+
+  /**
+   * Cut a top-level part in two along a flat plane across a world axis, in one undo step. Each piece is
+   * the part itself (the second a copy of it) kept only on its side of the plane, so the cut is exact and
+   * the part stays editable inside. `box` is the part's exact bounds. Returns the lower piece first.
+   */
+  cutStraight(store: DocumentStore, id: NodeId, axis: Axis, at: number, box: Aabb): [NodeId, NodeId] {
+    const p = store.project, src = p.nodes[id];
+    if (!src || src.parentId !== null) throw new Error('Choose a part that is not inside a group');
+    assertEditable(p, [id]);
+    if (src.role !== 'solid') throw new Error('A cut-out has nothing to cut. Choose a solid part.');
+    if (!(at > box.min[axis] + MIN_PIECE_MM && at < box.max[axis] - MIN_PIECE_MM)) throw new Error('The cut is at the very edge of the part. Move it further in.');
+    const copyOf = new Map(subtreeIds(p, id).map((k) => [k, newId()]));
+    const copies = [...copyOf].map(([from, to]) => {
+      const c = structuredClone(p.nodes[from]!) as SceneNode;
+      c.id = to;
+      c.parentId = c.parentId === null ? null : copyOf.get(c.parentId) ?? c.parentId;
+      if (c.kind === 'group') c.childIds = c.childIds.map((k) => copyOf.get(k)!);
+      if ((c.kind === 'cutter' || c.kind === 'handle') && c.stampId) c.stampId = copyOf.get(c.stampId) ?? c.stampId;
+      return c;
+    });
+    const base = src.name.slice(0, 180), names = new Set(Object.values(p.nodes).map((n) => n.name));
+    const pieces = ([0, 1] as const).map((k) => {
+      const min = [...box.min] as Vec3, max = [...box.max] as Vec3;
+      if (k === 0) max[axis] = at; else min[axis] = at;
+      const origin = fixVec([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, min[2]]);
+      // The keeping box goes past the part everywhere but at the cut.
+      for (const a of [0, 1, 2] as const) {
+        if (a !== axis || k === 0) min[a] -= 1;
+        if (a !== axis || k === 1) max[a] += 1;
+      }
+      let name = `${base} part ${k + 1}`;
+      for (let i = 2; names.has(name); i++) name = `${base} part ${k + 1} (${i})`;
+      names.add(name);
+      const keep = makePrimitiveNode('box', `${name}: kept side`, src.color);
+      keep.params = { width: max[0] - min[0], depth: max[1] - min[1], height: max[2] - min[2] };
+      const group: GroupNode = {
+        id: newId(), kind: 'group', op: 'intersect', childIds: [k === 0 ? id : copyOf.get(id)!, keep.id], name, parentId: null,
+        transform: { position: origin, rotation: [0, 0, 0], mirror: [false, false, false] }, visible: true, locked: false, role: 'solid',
+        color: k === 0 ? src.color : nextColor(p), ...(src.filamentId ? { filamentId: src.filamentId } : {}),
+      };
+      keep.parentId = group.id;
+      keep.transform.position = fixVec(vec3.sub([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, min[2]], origin));
+      return { group, keep, origin };
+    });
+    store.transact('Cut', (d) => {
+      for (const c of copies) d.nodes[c.id] = c as Draft<SceneNode>;
+      pieces.forEach(({ group, keep, origin }) => {
+        d.nodes[group.id] = group as Draft<GroupNode>;
+        d.nodes[keep.id] = keep;
+        const part = d.nodes[group.childIds[0]!]!;
+        part.parentId = group.id;
+        part.transform.position = fixVec(vec3.sub(part.transform.position, origin));
+      });
+      d.rootIds.splice(d.rootIds.indexOf(id), 1, pieces[0]!.group.id, pieces[1]!.group.id);
+    });
+    return [pieces[0]!.group.id, pieces[1]!.group.id];
   },
 
   /** Dissolve groups; children keep their world placement. Returns the released child ids. */

@@ -1,11 +1,11 @@
 /**
- * The Handles tab (owner, 2026-12-16): a plate of handles on its own prints quicker than one handle with
+ * Handles, opened from the tools of the Cookie Cutter workspace (owner, 2026-12-16): a plate of handles on its own prints quicker than one handle with
  * every set. Any mix of designs and sizes, each in a number or as many as fit. They are made as a design
  * of their own; the open one stays in My designs.
  */
 import { LocksStart } from './LocksStart';
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { plateRect } from '@charm-studio/catalog';
 import { handlePlateDefaults, handleSizes, handleType } from '@charm-studio/defaults';
 import { commands } from '@charm-studio/document';
@@ -32,12 +32,7 @@ const kept = (key: string) => {
 /** Makes the parts as a design of their own and shows them; the open design stays in My designs. */
 async function makeDesign(add: () => void): Promise<void> {
   try {
-    if (docStore.project.rootIds.length) {
-      const epoch = docStore.loadEpoch;
-      await A.newProject();
-      // The question about unsaved work was answered with "stay".
-      if (docStore.loadEpoch === epoch) return;
-    }
+    if (docStore.project.rootIds.length) A.newProject();
     add();
     A.setSelection([]);
     goToTab('cookie');
@@ -51,7 +46,7 @@ async function makeDesign(add: () => void): Promise<void> {
 type Sub = 'handles' | 'locks';
 const SUB = 'charm-studio:handle-page';
 
-/** The Handles tab: handles, and the locks between stamps and cutters (owner, 2026-12-16). Both are printed apart from the sets. */
+/** Handles, and the locks between stamps and cutters (owner, 2026-12-16). Both are printed apart from the sets. */
 export function HandlesStart() {
   const [sub, setSub] = useState<Sub>(() => (kept(SUB) === 'locks' ? 'locks' : 'handles'));
   usePageKeys();
@@ -71,6 +66,7 @@ export function HandlesStart() {
             <button key={id} type="button" aria-pressed={sub === id} className={sub === id ? 'on' : ''} onClick={() => show(id)} data-testid={`sub-${id}`}>{name}</button>
           ))}
         </div>
+        <button type="button" className="link-btn place-back" data-testid="handles-back" onClick={() => goToTab('cookie')}><ArrowLeft size={15} aria-hidden /> Back to your cookie cutter</button>
         {sub === 'handles' ? <Handles /> : <LocksStart makeDesign={makeDesign} />}
       </div>
     </section>
@@ -148,7 +144,7 @@ function Handles() {
             </p>
             <p className="you-get" data-testid="you-get">
               <span>{total ? `You get ${words}${plan!.plates > 1 ? `, on ${plan!.plates} plates` : ''}, ready to save for printing.` : 'Nothing to make yet.'}</span>
-              {project.rootIds.length > 0 && <small>They open as a new design. The one you have open stays in My designs.</small>}
+              {project.rootIds.length > 0 && <small>They open as a new design. The one you have open stays in its own tab.</small>}
             </p>
             <MainButton ready={!busy && total > 0} waiting={busy} onPress={() => void make()} testId="handles-make">{total === 1 ? 'Make the handle' : `Make ${total} handles`}</MainButton>
           </div>

@@ -29,6 +29,9 @@ export interface ViewMesh {
   faceGroups?: Uint32Array;
 }
 
+/** What the 3D view looks at, from which side, and half the height it shows, in mm. */
+export interface CameraView { target: Vec3; direction: Vec3; half: number }
+
 export interface ViewItem {
   id: string;
   meshKey: string;
@@ -154,6 +157,7 @@ interface Entry {
 }
 
 const EDGE_COLOR = new THREE.Color('#1d2330');
+const POINTED_COLOR = new THREE.Color('#2f6bff');
 /**
  * Working light, set so that a surface facing up shows its own colour (checked by the "true colour"
  * test in render.spec.ts) and sides are evenly darker. White light only, so hues never shift.
@@ -1104,7 +1108,18 @@ export class Viewport {
    */
   private tintEntry(e: Entry): void {
     const tint = e.item.selected && this.renderMode !== 'photoreal' && !this.detail.edges;
-    (e.mesh.material as THREE.MeshStandardMaterial).emissive.set(e.item.error ? '#7a0000' : tint ? '#4a3200' : '#000000');
+    const pointed = e.item.id === this.pointedId && !e.item.selected;
+    (e.mesh.material as THREE.MeshStandardMaterial).emissive.set(e.item.error ? '#7a0000' : tint ? '#4a3200' : pointed ? '#16264f' : '#000000');
+  }
+
+  private pointedId: string | null = null;
+  /** Make one part stand out because it is pointed at in a list; null for none. A view aid only. */
+  setPointed(id: string | null): void {
+    if (id === this.pointedId) return;
+    const was = this.pointedId;
+    this.pointedId = id;
+    for (const k of [was, id]) { const e = k ? this.entries.get(k) : undefined; if (e) this.styleEntry(e); }
+    this.requestRender();
   }
 
   private styleEntry(e: Entry): void {
@@ -1136,7 +1151,7 @@ export class Viewport {
     e.edges.visible = !photo && this.detail.edges;
     // A clean image in photorealistic mode: only errors are tinted (the gizmo shows the selection).
     this.tintEntry(e);
-    lm.color.copy(item.selected ? SELECT_COLOR : EDGE_COLOR);
+    lm.color.copy(item.selected ? SELECT_COLOR : item.id === this.pointedId ? POINTED_COLOR : EDGE_COLOR);
     lm.linewidth = 1;
     m.needsUpdate = true;
   }
@@ -1463,6 +1478,18 @@ export class Viewport {
     this.controls.object = this.camera;
     this.gizmo.camera = this.camera;
     this.frame(dir, half);
+  }
+
+  /** Where the view looks from, to come back to it later. */
+  cameraView(): CameraView {
+    const d = this.camera.position.clone().sub(this.controls.target).normalize();
+    return { target: this.controls.target.toArray(), direction: d.toArray(), half: this.halfHeight() };
+  }
+
+  setCameraView(v: CameraView): void {
+    this.turn = null;
+    this.controls.target.set(...v.target);
+    this.frame(new THREE.Vector3(...v.direction), v.half);
   }
 
   /** Half the height, in mm, that the view shows where it looks. */

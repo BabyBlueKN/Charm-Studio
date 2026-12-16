@@ -33,7 +33,7 @@ export function SettingsDialog() {
 
 const ICONS: Record<SettingsSection, LucideIcon> = { look: Monitor, mouse: Mouse, toolbar: PanelTop, snapping: Magnet, printer: Printer, saving: Save };
 const NOTES: Partial<Record<SettingsSection, string>> = {
-  toolbar: 'The groups of tools at the top of the 3D Editor tab.',
+  toolbar: 'The groups of tools on the left of the 3D Editor.',
   snapping: 'Parts jump to the nearest useful place while you move them.',
 };
 
@@ -58,7 +58,6 @@ const GROUP_TEXT: Record<RibbonGroup, string> = {
   edges: 'Round the edges, or make a shape hollow.',
   arrange: 'Line shapes up, or space them evenly.',
   measure: 'Find out a distance or an angle.',
-  view: 'Look from the top, the front or the side.',
 };
 const SNAPS: { id: keyof Omit<SnapPrefs, 'insetMm'>; label: string; text: string }[] = [
   { id: 'edges', label: 'Edges and middles', text: 'Lines a piece up with the edges and middles of other pieces, in the 2D view.' },
@@ -157,7 +156,7 @@ function useOptions(say: Say): Option[] {
     if (to < 0 || to >= order.length) return;
     order.splice(from, 1);
     order.splice(to, 0, id);
-    setRibbon({ order, hidden: ribbon.hidden });
+    setRibbon({ order });
     say(`${RIBBON_GROUPS.find((g) => g.id === id)!.label} is now number ${to + 1} of ${order.length}.`);
     // The row has moved, or its button is at the end now: the keyboard stays with this group.
     requestAnimationFrame(() => {
@@ -213,7 +212,7 @@ function useOptions(say: Say): Option[] {
           <>
             <button type="button" className="icon-btn" disabled={i === 0} title="Move up" aria-label={`Move ${label} up`} onClick={() => move(id, -1)} data-testid={`set-group-${id}-up`}><ArrowUp size={16} /></button>
             <button type="button" className="icon-btn" disabled={i === ribbon.order.length - 1} title="Move down" aria-label={`Move ${label} down`} onClick={() => move(id, 1)} data-testid={`set-group-${id}-down`}><ArrowDown size={16} /></button>
-            <Switch id={`group-${id}`} on={!ribbon.hidden.includes(id)} set={(on) => setRibbon({ order: ribbon.order, hidden: on ? ribbon.hidden.filter((g) => g !== id) : [...ribbon.hidden, id] })} />
+            <Switch id={`group-${id}`} on={!ribbon.hidden.includes(id)} set={(on) => setRibbon({ hidden: on ? ribbon.hidden.filter((g) => g !== id) : [...ribbon.hidden, id] })} />
           </>
         ),
       };

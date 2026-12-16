@@ -203,12 +203,12 @@ export function useShortcuts(): void {
     };
     // The surface used last owns the object keys. A press or keyboard focus in the 2D artwork
     // editor gives them to it. They return to the 3D objects when an object is chosen (see
-    // objectsChosen), or on a press in the 3D view or left panel while no piece is selected, so
+    // objectsChosen), or on a press in the 3D view or the object list while no piece is selected, so
     // orbiting the model keeps the pieces being edited. Presses elsewhere change nothing.
     const onPress = (e: Event) => {
       const t = e.target instanceof Element ? e.target : null;
       const w = useWorkspace.getState();
-      const keysTo = t?.closest('.ws-2d') ? 'art' : e.type === 'pointerdown' && !w.pieceSel.ids.length && t?.closest('.ws-3d, .sidebar-left') ? 'app' : null;
+      const keysTo = t?.closest('.ws-2d') ? 'art' : e.type === 'pointerdown' && !w.pieceSel.ids.length && t?.closest('.ws-3d, .sidebar-right .tree') ? 'app' : null;
       if (keysTo && w.keysTo !== keysTo) useWorkspace.setState({ keysTo });
     };
     for (const t of ['pointerdown', 'pointerup', 'pointercancel']) window.addEventListener(t, onPointer, true);

@@ -11,12 +11,14 @@ import { withDetails } from './wording';
 
 export const designs = new DesignLibrary();
 
-/** The open document (by load epoch), its entry, and the revision that is safe in the library. */
-let open: { epoch: number; link: KeptLink | null; safe: number; told: boolean } = { epoch: -1, link: null, safe: -1, told: false };
+/** A document that is open in a tab: its entry, and the state of it that is safe in the library. */
+export interface KeptState { epoch: number; link: KeptLink | null; safe: Project | null; told: boolean }
+/** That of the document on screen (by load epoch). */
+let open: KeptState = { epoch: -1, link: null, safe: null, told: false };
 
 const here = () => {
   if (open.epoch !== docStore.loadEpoch) {
-    open = { epoch: docStore.loadEpoch, link: null, safe: -1, told: false };
+    open = { epoch: docStore.loadEpoch, link: null, safe: null, told: false };
     void storage.setKept(null);
   }
   return open;
@@ -27,8 +29,17 @@ const here = () => {
  * its entry), so it is only kept once it changes.
  */
 export function openedDesign(link: KeptLink | null, unchanged: boolean): void {
-  open = { epoch: docStore.loadEpoch, link, safe: unchanged ? docStore.revision : -1, told: false };
+  open = { epoch: docStore.loadEpoch, link, safe: unchanged ? docStore.project : null, told: false };
   void storage.setKept(link, docStore.project.id);
+}
+
+/** For a tab that is set aside: what is known about the document on screen. Saves that are still running go on in it. */
+export const keptState = (): KeptState => here();
+/** Call right after a document that was set aside was resumed. */
+export function resumeKept(k: KeptState): void {
+  open = k;
+  open.epoch = docStore.loadEpoch;
+  void storage.setKept(k.link, docStore.project.id);
 }
 
 export const openDesignId = (): string | null => (open.epoch === docStore.loadEpoch ? open.link?.id ?? null : null);
@@ -53,11 +64,11 @@ export function designName(p: Project): string {
 }
 
 const W = 220, H = 150;
-function pictureOf(p: Project): DesignPicture | null {
+type Shapes = Pick<ReturnType<typeof useApp.getState>, 'results' | 'meshes'>;
+function pictureOf(p: Project, { results, meshes }: Shapes): DesignPicture | null {
   const nodes = p.rootIds.map((id) => p.nodes[id]!).filter((n) => n.visible);
   const stamp = nodes.find((n) => n.kind === 'stamp');
   if (stamp?.kind === 'stamp') return { kind: 'cookie', ...cookiePaths(stamp) };
-  const { results, meshes } = useApp.getState();
   for (const n of nodes) {
     const key = results.get(n.id)?.meshKey, mesh = key ? meshes.get(key) : undefined;
     if (!mesh) continue;
@@ -73,23 +84,31 @@ function pictureOf(p: Project): DesignPicture | null {
 /** One at a time, so a write always knows the version before it. */
 let queue: Promise<unknown> = Promise.resolve();
 
+/** When everything that is being kept now has been written, so a list read after it is complete. */
+export const allKept = (): Promise<unknown> => queue;
+
 /** Keep the open design as it is now. False when it has changes that could not be kept. */
 export function keepDesign(): Promise<boolean> {
-  const next = queue.then(keepNow);
+  return keepState(here(), docStore.project);
+}
+
+/** Keep one document as it is now, also when another one is on screen by the time it is written. */
+export function keepState(at: KeptState, project: Project): Promise<boolean> {
+  const { results, meshes } = useApp.getState();
+  const next = queue.then(() => keepNow(at, project, { results, meshes }));
   queue = next;
   return next;
 }
 
-async function keepNow(): Promise<boolean> {
-  const at = here(), project = docStore.project, revision = docStore.revision;
+async function keepNow(at: KeptState, project: Project, shapes: Shapes): Promise<boolean> {
   // Nothing to keep. What was there before everything was deleted stays in the list.
-  if (project.rootIds.length === 0 || at.safe === revision) return true;
+  if (project.rootIds.length === 0 || at.safe === project) return true;
   try {
     let picture: DesignPicture | null = null;
-    try { picture = pictureOf(project); } catch { /* a design without a picture is still kept */ }
+    try { picture = pictureOf(project, shapes); } catch { /* a design without a picture is still kept */ }
     const { link, apart } = await designs.keep(project, { name: designName(project), about: aboutDesign(project), picture }, at.link);
     at.link = link;
-    at.safe = revision;
+    at.safe = project;
     if (open === at && docStore.loadEpoch === at.epoch) void storage.setKept(link, project.id);
     if (apart) toast('You also changed this design in another window. Both are in My designs.', 'info', 7000);
     return true;
@@ -104,7 +123,7 @@ async function keepNow(): Promise<boolean> {
 export async function keepBeforeLeaving(): Promise<boolean> {
   for (let i = 0; i < 3; i++) {
     if (!(await keepDesign())) return false;
-    if (docStore.project.rootIds.length === 0 || here().safe === docStore.revision) return true;
+    if (docStore.project.rootIds.length === 0 || here().safe === docStore.project) return true;
   }
   return false;
 }

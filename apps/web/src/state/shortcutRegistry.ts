@@ -88,8 +88,8 @@ export const SHORTCUTS = def([
   { id: 'viewRight', label: 'Look from the right', group: 'View', context: 'app', keys: [], direct: true },
   { id: 'viewIso', label: 'Look from a corner', group: 'View', context: 'app', keys: [], direct: true },
 
-  { id: 'toggleLeft', label: 'Show or hide the left panel', group: 'Workspace', context: 'app', keys: [], direct: true },
-  { id: 'toggleRight', label: 'Show or hide the properties panel', group: 'Workspace', context: 'app', keys: [], direct: true },
+  { id: 'toggleLeft', label: 'Show or hide the object list', group: 'Workspace', context: 'app', keys: [], direct: true },
+  { id: 'toggleRight', label: 'Show or hide the properties', group: 'Workspace', context: 'app', keys: [], direct: true },
   { id: 'layoutDefault', label: 'Layout: Default', group: 'Workspace', context: 'app', keys: [], direct: true },
   { id: 'layoutArtwork', label: 'Layout: Artwork editing', group: 'Workspace', context: 'app', keys: [], direct: true },
   { id: 'help', label: 'Help and keyboard shortcuts', group: 'Workspace', context: 'app', keys: ['?'] },

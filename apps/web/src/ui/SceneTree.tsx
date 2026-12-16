@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Type } from 'lucide-react';
 import { commands, sideOf, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
@@ -7,7 +7,7 @@ import { ArrangePieces } from './ArrangePieces';
 import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
 import { showObjectMenu } from './objectMenu';
-import * as A from '../state/actions';
+import { focusProperties } from './openPanel';
 import { openPage } from '../state/pages';
 import { renamePiece, setPiecesHidden, setPiecesLocked, showStamp } from '../state/artwork';
 import { useSimple } from '../state/uiMode';
@@ -33,7 +33,6 @@ export function SceneTree() {
         <h2 className="panel-title">
           {simple ? 'Parts' : 'Objects'} <span className="count">{(project.printing.apart ? rows.length : Object.keys(project.nodes).length) || (simple ? '' : 0)}</span>
         </h2>
-        <button type="button" className="btn btn-small" data-testid="add-panel-open" title={simple ? 'Add a cookie, a shape, words or a picture' : 'Add a shape or stamp artwork'} onClick={openAddPanel}><Plus size={14} aria-hidden /> Add</button>
       </div>
       <div
         className="tree-body"
@@ -84,6 +83,9 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
   const [piecesOpen, setPiecesOpen] = useState(false);
   const piecesSelected = useWorkspace((s) => s.pieceSel.stampId === id && s.pieceSel.ids.length > 0);
   const simple = useSimple();
+  // What is chosen in the 3D view or elsewhere is always in sight here.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (tabStop && selected) row.current?.scrollIntoView({ block: 'nearest' }); }, [tabStop, selected]);
   if (!n) return null;
   const pieces = n.kind === 'stamp' ? n.artwork.design?.entities ?? [] : [];
   const showPieces = pieces.length > 0 && (piecesOpen || piecesSelected);
@@ -96,6 +98,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
   return (
     <>
       <div
+        ref={row}
         role="treeitem"
         aria-selected={selected}
         className={`tree-row ${selected ? 'selected' : ''} ${hovered ? 'hovered' : ''} ${n.visible ? '' : 'hidden-node'}`}
@@ -112,6 +115,8 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
           }
         }}
         tabIndex={tabStop ? 0 : -1}
+        onPointerEnter={() => useWorkspace.setState({ pointedRow: id })}
+        onPointerLeave={() => useWorkspace.setState({ pointedRow: null })}
         onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? toggleSelection(id) : setSelection([id]))}
         onDoubleClick={() => setEditing(true)}
         onContextMenu={(e) => {
@@ -292,8 +297,8 @@ function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i
 
 /**
  * Keys on a focused object row (W-14 S6). Up and Down move to the next row and select it, Home and
- * End go to the first and last row, F2 renames, Enter fits the object in the view, and the Menu
- * key or Shift+F10 opens the right-click menu. Returns whether the key was used. Delete, Ctrl+D and
+ * End go to the first and last row, F2 renames, Enter goes on to the properties below (Escape there
+ * comes back), and the Menu key or Shift+F10 opens the right-click menu. Returns whether the key was used. Delete, Ctrl+D and
  * the other object shortcuts are the app's own and work here as everywhere.
  */
 function rowKey(e: React.KeyboardEvent, row: HTMLElement, id: NodeId, rename: () => void, piece = false): boolean {
@@ -310,7 +315,7 @@ function rowKey(e: React.KeyboardEvent, row: HTMLElement, id: NodeId, rename: ()
   else if (e.key === 'Home') go(0);
   else if (e.key === 'End') go(rows.length - 1);
   else if (e.key === 'F2') rename();
-  else if (e.key === 'Enter') { if (!piece) setSelection([id]); A.fitSelection(); }
+  else if (e.key === 'Enter') { if (!piece) setSelection([id]); requestAnimationFrame(focusProperties); }
   else if (!piece && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
     const r = row.getBoundingClientRect();
     showObjectMenu(r.left + 24, r.bottom, id, { rename });

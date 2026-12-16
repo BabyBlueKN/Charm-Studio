@@ -8,21 +8,25 @@ import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { useState, type ReactNode } from 'react';
 import { aabb } from '@charm-studio/core';
 import { StampTypePicker } from './StampTypePicker';
-import { sideOf, commands, isEffectivelyLocked, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
-import { Cookie, Copy, Download, Image, PenLine, Plus, Ruler, Shapes, Trash2, Type } from 'lucide-react';
+import { commands, isEffectivelyLocked, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { Cookie, Copy, Download, Image, PenLine, Plus, Ruler, Trash2, Type } from 'lucide-react';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { editDesign, resizeDesign, setPieceHeight } from '../state/design';
 import { openPage } from '../state/pages';
-import { setUiMode } from '../state/uiMode';
+import { useSplit } from '../state/split';
+import { showAllTools } from '../state/tabs';
+import { useAppTab } from '../state/uiMode';
 import { livePieces, useWorkspace } from '../state/workspace';
 import { ArtworkSelection } from './ArtworkSelection';
 import { ColourRow } from './ColourRow';
+import { CutPanel } from './CutPanel';
 import { Issues } from './CookieInspector';
 import { ThinNotice } from './DesignPieces';
 import { HistorySection } from './FeatureInspector';
 import { openAddPanel } from './Library';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
+import { PartHead } from './PartHead';
 import { partPicture } from './PartPicture';
 import { Section } from './Section';
 import { HANDLE_OWN, HANDLES_WHERE, handleNote, holeNote } from './handleWords';
@@ -46,12 +50,27 @@ export function SimpleInspector() {
   const selection = useApp((s) => s.selection);
   const project = useApp((s) => s.project);
   const pieceSel = useWorkspace((s) => s.pieceSel);
+  const splitter = useAppTab() === 'splitter';
+  const cutting = useSplit((s) => s.cutting) && splitter;
   if (selection.length > 1) return <Several ids={selection} />;
   const n = selection.length ? project.nodes[selection[0]!] : undefined;
   if (!n) return <Nothing />;
   // Pieces of the picture are the selection: their panel takes over until the user goes back.
-  if (n.kind === 'stamp' && livePieces(n, pieceSel).length) return <ArtworkSelection />;
+  if (!splitter && n.kind === 'stamp' && livePieces(n, pieceSel).length) return <ArtworkSelection />;
+  if (cutting) return <Cut key={n.id} n={n} />;
   return n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle' ? <CookiePart key={n.id} n={n} /> : <OtherPart key={n.id} n={n} />;
+}
+
+/** The 3D Splitter with its Cut tool on: the cut first, and nothing else to choose. */
+function Cut({ n }: { n: SceneNode }) {
+  const locked = useApp((s) => isEffectivelyLocked(s.project, n.id));
+  return (
+    <Panel label="Properties">
+      <Head n={n} locked={locked} />
+      {locked && <Locked n={n} />}
+      <CutPanel n={n} locked={locked} />
+    </Panel>
+  );
 }
 
 function Panel({ label, children }: { label: string; children: ReactNode }) {
@@ -62,10 +81,8 @@ function Panel({ label, children }: { label: string; children: ReactNode }) {
 
 function Nothing() {
   const project = useApp((s) => s.project);
-  const side = useApp((s) => s.side);
-  const parts = project.rootIds.filter((id) => !project.printing.apart || sideOf(project, id) === side).map((id) => project.nodes[id]).filter((n): n is SceneNode => !!n);
   const stamps = Object.values(project.nodes).filter((n): n is StampNode => n.kind === 'stamp');
-  if (!parts.length) {
+  if (!project.rootIds.length) {
     return (
       <Panel label="Properties">
         <h2 className="simple-title">Start with a cookie</h2>
@@ -81,18 +98,7 @@ function Nothing() {
   return (
     <Panel label="Properties">
       <h2 className="simple-title">Click a part to change it</h2>
-      <p className="simple-lead">Click it in the 3D view, or pick it here.</p>
-      <ul className="part-list" data-testid="next-parts">
-        {parts.slice(0, 7).map((n) => (
-          <li key={n.id}>
-            <button type="button" className="part-pick" onClick={() => A.setSelection([n.id])}>
-              <span className="part-thumb">{partPicture(n, project.nodes, 40) ?? <Shapes aria-hidden />}</span>
-              <span className="part-words"><b>{n.name}</b><small>{plainPurpose(n) ?? plainKind(n)}</small></span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {parts.length > 7 && <p className="hint">and {parts.length - 7} more, in the list on the left.</p>}
+      <p className="simple-lead">Click it in the 3D view or in the list above. What you can change about it shows here.</p>
       <h3 className="simple-sub">Or</h3>
       <div className="simple-stack">
         {stamps.length === 1 && <button type="button" className="btn" data-testid="next-edit" onClick={() => editPicture(stamps[0]!.id)}><PenLine aria-hidden /> Edit the picture</button>}
@@ -117,33 +123,14 @@ function Several({ ids }: { ids: readonly NodeId[] }) {
         <button type="button" className="btn" disabled={locked} onClick={() => A.deleteSelection()}><Trash2 aria-hidden /> Delete</button>
       </div>
       <Colour ids={ids} />
-      {locked && <p className="hint">One of them is locked. Unlock it in the list on the left to change it.</p>}
+      {locked && <p className="hint">One of them is locked. Unlock it in the list above to change it.</p>}
     </Panel>
   );
 }
 
 /* ---------------------------------------------------------------- the top of every part */
 
-function Head({ n, locked }: { n: SceneNode; locked: boolean }) {
-  const nodes = useApp((s) => s.project.nodes);
-  const picture = partPicture(n, nodes, 76);
-  const purpose = plainPurpose(n);
-  return (
-    <header className="part-head">
-      {picture && <div className="part-frame">{picture}</div>}
-      <div className="part-title">
-        <h2>{plainKind(n)}</h2>
-        <input className="name-input" aria-label="Name" title="Click to change the name" defaultValue={n.name} key={n.name} disabled={locked} data-testid="part-name"
-          onBlur={(e) => warn(tryCommit(() => commands.rename(docStore, n.id, e.target.value)))}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter') e.currentTarget.blur();
-          }} />
-        {purpose && <p>{purpose}</p>}
-      </div>
-    </header>
-  );
-}
+const Head = ({ n, locked }: { n: SceneNode; locked: boolean }) => <PartHead n={n} locked={locked} kind={plainKind(n)} purpose={plainPurpose(n)} />;
 
 function Locked({ n }: { n: SceneNode }) {
   return (
@@ -161,7 +148,7 @@ function Changed({ n }: { n: SceneNode }) {
   if (!list.length) return null;
   return (
     <p className="simple-changed" data-testid="part-changed">
-      Also changed: {list.join(', ')}. <button type="button" className="link-btn" onClick={() => setUiMode('full')}>See in all tools</button>
+      Also changed: {list.join(', ')}. <button type="button" className="link-btn" onClick={showAllTools}>See in all tools</button>
     </p>
   );
 }
@@ -177,7 +164,7 @@ function Foot({ numbers = false }: { numbers?: boolean }) {
   return (
     <div className="simple-foot">
       {numbers && <NumberHint />}
-      <p className="hint">Every other setting is in all tools. <button type="button" className="link-btn" data-testid="part-all-tools" onClick={() => setUiMode('full')}>Show all tools</button></p>
+      <p className="hint">Every other setting is in all tools. <button type="button" className="link-btn" data-testid="part-all-tools" onClick={showAllTools}>Show all tools</button></p>
     </div>
   );
 }

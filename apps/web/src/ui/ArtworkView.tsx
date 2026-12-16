@@ -109,7 +109,7 @@ function EmptyArtwork({ hasStamps }: { hasStamps: boolean }) {
     return (
       <div className="art-view art-empty" data-testid="artwork-view">
         <p className="art-empty-title">{hasStamps ? 'Which picture do you want to edit?' : 'No picture yet'}</p>
-        <p className="hint">{hasStamps ? 'Click a stamp in the list on the left.' : 'Make a cookie first. Its picture is then edited here.'}</p>
+        <p className="hint">{hasStamps ? 'Click a stamp in the list on the right.' : 'Make a cookie first. Its picture is then edited here.'}</p>
         {!hasStamps && (
           <div className="button-row">
             <button type="button" className="btn btn-primary" onClick={() => openPage('studio')}><Cookie aria-hidden /> Pick a shape</button>

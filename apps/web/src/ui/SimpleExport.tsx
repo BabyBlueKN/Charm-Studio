@@ -11,7 +11,7 @@ import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { flowIssues } from '../state/flow';
 import { openPage } from '../state/pages';
-import { setUiMode } from '../state/uiMode';
+import { showAllTools } from '../state/tabs';
 import { GATES, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, nextSteps, plural } from '../state/wording';
 import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, savesHandles, slotOf, usePrinting, type ExportReport } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
@@ -99,7 +99,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
     A.fitSelection();
   };
   const allTools = () => {
-    setUiMode('full');
+    showAllTools();
     openPage('printing', 'plates');
   };
 

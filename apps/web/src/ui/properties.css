@@ -87,6 +87,7 @@
 .pp-stroke { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------------------------------------------------------------- simple mode: properties */
+.inspector.simple > .part-head { margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) 0; padding-inline: var(--sp-4); }
 .inspector.simple { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); }
 .inspector.simple :where(p, h2, h3) { margin: 0; }
 .inspector.simple .notices { margin: 0; }
@@ -100,8 +101,10 @@
 .inspector.simple .btn-main > .lucide { width: var(--icon-lg); height: var(--icon-lg); }
 .simple-back { justify-self: start; align-self: flex-start; max-width: 100%; margin: -4px 0 -4px -8px; border-color: transparent; color: var(--accent); }
 
-.part-head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-.part-frame { flex: none; display: grid; place-items: center; width: 88px; height: 88px; border-radius: var(--radius); background: var(--panel-2); color: var(--accent); }
+/* Stays in sight, in the colour of the chosen row above it. */
+.part-head { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 10px; min-width: 0; margin: -10px -12px 4px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--accent-2); }
+.part-up { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
+.part-frame { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--radius); background: var(--panel); color: var(--accent); }
 .part-title { min-width: 0; flex: 1; }
 .part-title h2 { color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; }
 .part-title p { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.35; }

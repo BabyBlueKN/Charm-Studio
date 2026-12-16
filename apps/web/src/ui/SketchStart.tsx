@@ -1,4 +1,4 @@
-/** The Sketch tab (W-20a): a start page for the drawing tools that exist today. The full sketch workspace comes later. */
+/** Sketch, opened from the tools of the 3D Editor (W-20a): a start page for the drawing tools that exist today. The full sketch workspace comes later. */
 import { useEffect, useRef } from 'react';
 import { docStore, useApp } from '../state/app';
 import { openSketchDialog } from '../sketch/SketchDialog';
@@ -65,6 +65,7 @@ export function SketchStart() {
               “{name}” stays open, and what you draw is added to it. <button type="button" className="link-btn" onClick={() => goToTab('editor')}>Show it in the 3D Editor</button>
             </p>
           )}
+          {parts === 0 && <p><button type="button" className="link-btn" onClick={() => goToTab('editor')}>Back to the 3D Editor</button></p>}
           <p>For now each tool opens in its own window. A full drawing workspace comes later.</p>
         </div>
       </div>
