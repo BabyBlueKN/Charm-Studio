@@ -9,9 +9,9 @@ import { decodePng } from '../../../../packages/contours/test/png';
 
 const here = new URL('..', import.meta.url);
 const P = JSON.parse(readFileSync(new URL('data/params.json', here), 'utf8'));
-/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt. Both into files of their own. */
-const THUMB = process.argv[2] === 'thumb', TAG = THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
-if (THUMB) P.bar = P.thumb;
+/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt; `under`: the hidden one. Each into files of its own. */
+const UNDER = process.argv[2] === 'under', THUMB = UNDER || process.argv[2] === 'thumb', TAG = UNDER ? '-under' : THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
+if (THUMB) P.bar = UNDER ? { ...P.thumb, ...P.under } : P.thumb;
 else if (TAG) Object.assign(P.bar, P.barSolid);
 const R = P.placement, C = P.click, cut = P.cutter;
 const WALL = cut.clearance + cut.wall, LIP = WALL + cut.lipExtension;
@@ -100,8 +100,11 @@ function deepNub(e: Edge, g: Region, d: number): { p: Vec2; n: number; sag: numb
 const boltAt = (e: Edge, g: Region, d: number, stand: number): Site | null => {
   const k = THUMB ? deepNub(e, g, d) : nub(e, g, d, P.bar.nubHalf);
   if (!k) return null;
-  const s: Site = { d, hand: 1, ...k, tilt: 0, stand, beyond: 0 }, w = P.bar.half + (THUMB ? P.bar.sideGap : P.bar.endGap * Math.SQRT2 + P.bar.under), deep = 0.2 + P.bar.depth + P.bar.travel + P.bar.recess;
-  for (let t = -w; t <= w + 1e-9; t += w / 8) for (const o of [0, deep / 2, deep]) if (dist(e, mod(s, t, o)) < WALL - 0.02) return null;
+  const s: Site = { d, hand: 1, ...k, tilt: 0, stand, beyond: 0 }, w = P.bar.half + (THUMB ? P.bar.sideGap : P.bar.endGap * Math.SQRT2 + P.bar.under), deep = UNDER ? P.bar.outer + P.bar.travel + P.bar.recess - stand : 0.2 + P.bar.depth + P.bar.travel + P.bar.recess;
+  // the hidden bolt's wings begin further out; near the wall there are only its shoulders
+  const first = UNDER ? P.bar.outer - P.bar.depth - 0.2 - stand : 0;
+  if (UNDER) for (const t of [-P.bar.shoulderHalf - 0.25, 0, P.bar.shoulderHalf + 0.25]) if (dist(e, mod(s, t, 0)) < WALL - 0.02) return null;
+  for (let t = -w; t <= w + 1e-9; t += w / 8) for (const o of [first, deep / 2, deep]) if (dist(e, mod(s, t, o)) < WALL - 0.02) return null;
   s.beyond = Math.max(...[P.bar.corner - P.bar.earWidth / 2, 0, P.bar.earWidth / 2 - P.bar.corner].map((t) => dist(e, mod(s, t, deep)))) - BOLT_LIP;
   return s;
 };

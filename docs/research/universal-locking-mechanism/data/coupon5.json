@@ -1,0 +1,136 @@
+{
+  "bolts": 4,
+  "stands": [
+    2.75,
+    2.75,
+    2.75,
+    2.75
+  ],
+  "cutter_valid_one_body": true,
+  "stamp_valid_one_body": true,
+  "in_bore_open_mm3": 0,
+  "in_bore_shut_mm3": 68.79,
+  "shut_overlap": 0,
+  "open_overlap": 0,
+  "stamp_passing_overlap": 0,
+  "travel_hits_except_ridge_mm3": 0,
+  "open_bolt_behind_ear_edge_mm": 0.2,
+  "note": "Calculated from the CAD. Nothing printed.",
+  "places": "thumb bolt and hidden bolt in turn",
+  "ring": {
+    "volume_mm3": 6735,
+    "size_mm": [
+      63.7,
+      66.2,
+      17.0
+    ],
+    "watertight": true
+  },
+  "disc": {
+    "volume_mm3": 6235,
+    "size_mm": [
+      45.0,
+      44.99,
+      4.0
+    ],
+    "watertight": true
+  },
+  "spring": {
+    "thumb": {
+      "light": {
+        "bend_mm": 0.12,
+        "strain_pct": 0.39,
+        "push_N": 1.3,
+        "pull_out_N": 3.4
+      },
+      "normal": {
+        "bend_mm": 0.22,
+        "strain_pct": 0.72,
+        "push_N": 2.4,
+        "pull_out_N": 6.2
+      },
+      "firm": {
+        "bend_mm": 0.32,
+        "strain_pct": 1.05,
+        "push_N": 3.5,
+        "pull_out_N": 9.0
+      }
+    },
+    "hidden": {
+      "light": {
+        "bend_mm": 0.09,
+        "strain_pct": 0.33,
+        "push_N": 1.2,
+        "pull_out_N": 3.0
+      },
+      "normal": {
+        "bend_mm": 0.19,
+        "strain_pct": 0.7,
+        "push_N": 2.5,
+        "pull_out_N": 6.3
+      },
+      "firm": {
+        "bend_mm": 0.29,
+        "strain_pct": 1.06,
+        "push_N": 3.8,
+        "pull_out_N": 9.6
+      }
+    }
+  },
+  "bolt": {
+    "thumb-light": {
+      "volume_mm3": 265,
+      "size_mm": [
+        6.12,
+        17.2,
+        8.4
+      ],
+      "watertight": true
+    },
+    "thumb-normal": {
+      "volume_mm3": 263,
+      "size_mm": [
+        6.12,
+        17.2,
+        8.4
+      ],
+      "watertight": true
+    },
+    "thumb-firm": {
+      "volume_mm3": 260,
+      "size_mm": [
+        6.12,
+        17.2,
+        8.4
+      ],
+      "watertight": true
+    },
+    "hidden-light": {
+      "volume_mm3": 184,
+      "size_mm": [
+        7.1,
+        16.0,
+        9.65
+      ],
+      "watertight": true
+    },
+    "hidden-normal": {
+      "volume_mm3": 183,
+      "size_mm": [
+        7.2,
+        16.0,
+        9.65
+      ],
+      "watertight": true
+    },
+    "hidden-firm": {
+      "volume_mm3": 183,
+      "size_mm": [
+        7.3,
+        16.0,
+        9.65
+      ],
+      "watertight": true
+    }
+  }
+}

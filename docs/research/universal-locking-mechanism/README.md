@@ -6,7 +6,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 ## 1. Summary
 
-**Recommendation: try the thumb bolt first. You slide it with the pad of your thumb, on the side away from the blade. The redesigned lever is ready as the alternative. Print a small test before any set.**
+**Recommendation: the thumb bolt, which you slide with the pad of your thumb on the side away from the blade. Test it next to its sleeker sister, the hidden bolt. The redesigned lever is ready as the alternative. Print a small test before any set.**
 
 ![The goat cutter with thumb bolts, open and shut](figures/bolts-goat75-thumb.png)
 
@@ -18,7 +18,13 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 - **Fits 82 of the 84 shapes and sizes tried** (the lever 73), and several stamps can share one cutter **[C]**.
 - **The price:** a rim of 7 mm, three buttons on the side you press on, and a bolt left shut will stop the stamp instead of giving way. Details: [10-THUMB_BOLT.md](10-THUMB_BOLT.md).
 
-It replaces the [flat bolt](09-FLAT_BOLT.md), which was very hard to open and too near the blade.
+### The hidden bolt, the sleeker version
+
+![Both designs, shut](figures/bolt-two-designs.png)
+
+The same long nose, but everything lies under the rim, so the side you press on is smooth. You pinch a small fin and pull. Your fingers then work on the blade side again, outside the blade, and the housing sticks out a little more. **One test plate has both, so you can compare them in your hand.** Details: [11-HIDDEN_BOLT.md](11-HIDDEN_BOLT.md).
+
+Both replace the [flat bolt](09-FLAT_BOLT.md), which was very hard to open and too near the blade.
 
 ### The lever, redesigned
 
@@ -37,13 +43,13 @@ It replaces the [flat bolt](09-FLAT_BOLT.md), which was very hard to open and to
 - **The post is printed standing up,** where plastic is weakest. It is thick (5 mm), and a 10 N push loads it to about 14 N/mm² **[E]**; the material's data sheet gives 21 in that direction **[S]**. The old pin's 3 mm neck would have seen 65.
 - **Small shapes.** The lever fits where the present lock fits: 73 of 84 shapes and sizes **[C]**. Most misses are 40 mm cutters, where the levers would touch the handle.
 - **With the lever, stamps that share one cutter still do not work,** because its places still depend on where the handle sits.
-- **The thumb bolt is not proven either.** Its click depends on a tenth of a millimetre.
+- **The two bolts are not proven either.** Their click depends on a tenth of a millimetre.
 
 ### What to print first
 
 On the A1, PLA Tough+, 0.4 mm nozzle:
 
-1. **Thumb bolt, plate 4:** a ring, a disc and five bolts. Bambu Studio predicts **41 minutes and 15.1 g**. [Test sheet 4](TEST_SHEET_4.md).
+1. **Both bolts, plate 5:** one ring, a disc and eight bolts. Bambu Studio predicts **52 minutes and 17.5 g**. [Test sheet 5](TEST_SHEET_5.md).
 2. **Lever, plate 1,** only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -62,10 +68,10 @@ Please do not print full sets before that.
 | 3 | Root causes | [01-AUDIT.md](01-AUDIT.md#root-causes) |
 | 4 | Research on alternatives | [02-ALTERNATIVES.md](02-ALTERNATIVES.md) |
 | 5 | Weighted decision matrix | [03-MATRIX.md](03-MATRIX.md) |
-| 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md), [09-FLAT_BOLT.md](09-FLAT_BOLT.md), [10-THUMB_BOLT.md](10-THUMB_BOLT.md) |
+| 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md), [09-FLAT_BOLT.md](09-FLAT_BOLT.md), [10-THUMB_BOLT.md](10-THUMB_BOLT.md), [11-HIDDEN_BOLT.md](11-HIDDEN_BOLT.md) |
 | 7 | Recommended design and why | [05-RECOMMENDATION.md](05-RECOMMENDATION.md) |
 | 8 | Dimensions and tolerances | [05-RECOMMENDATION.md](05-RECOMMENDATION.md#dimensions-and-tolerances), [data/params.json](data/params.json) |
-| 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md), [TEST_SHEET_4.md](TEST_SHEET_4.md) |
+| 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md), [TEST_SHEET_5.md](TEST_SHEET_5.md) |
 | 10 | Software roadmap | [07-INTEGRATION.md](07-INTEGRATION.md) |
 | 11 | Repository and module architecture | [07-INTEGRATION.md](07-INTEGRATION.md#modules) |
 | 12 | Implementation specification | [08-IMPLEMENTATION_SPEC.md](08-IMPLEMENTATION_SPEC.md) |
@@ -78,6 +84,7 @@ Please do not print full sets before that.
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
 | `cad/thumb.py`, `cad/thumb_figure.py` | The thumb bolt and its pictures; its cutters and plate come from `cad/bolts.py thumb` |
+| `cad/under.py`, `cad/under_figure.py` | The hidden bolt and its pictures; plate 5 comes from `cad/bolts.py both` |
 | `cad/bar.py`, `cad/bolts.py`, `cad/bar_figure.py`, `cad/bar_compare.py` | The flat bolt, both versions; its whole cutters and test plates; its pictures |
 | `cad/parts.py`, `cad/check.py` | The first bolt and the two rejected spring designs; their checks |
 | `cad/figures.py`, `cad/current.py`, `cad/volumes.py` | Pictures and weights |

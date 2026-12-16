@@ -1,5 +1,7 @@
 # Test sheet: thumb bolt, plate 4
 
+> **Print [plate 5](TEST_SHEET_5.md) instead.** It has this bolt and the hidden one on one ring. Plate 4 is only of use for trying the low button.
+
 **What it is for:** can you open and shut the bolt with the pad of your thumb, away from the blade, and does it stay where you put it?
 
 ![Ring, disc and bolts](figures/coupon4.png)

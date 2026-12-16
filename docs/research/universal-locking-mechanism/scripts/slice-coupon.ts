@@ -19,10 +19,13 @@ import type { PrintPlan } from '@charm-studio/printopt';
 const here = 'docs/research/universal-locking-mechanism';
 const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
-/** `bolt`, `solid` or `thumb` as the argument makes that bolt's plate, otherwise the lever's. */
-const thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = thumb || solid || process.argv[2] === 'bolt', n = thumb ? 4 : solid ? 3 : 2;
-const NAME = thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+';
-const parts: [string, string, number, number, number][] = thumb ? [
+/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) as the argument makes that plate, otherwise the lever's. */
+const both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = both || thumb || solid || process.argv[2] === 'bolt', n = both ? 5 : thumb ? 4 : solid ? 3 : 2;
+const NAME = both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+';
+const parts: [string, string, number, number, number][] = both ? [
+  ['Ring', 'coupon5-ring', -42, 0, 17], ['Disc', 'coupon5-disc', 24, 22, 4],
+  ...['thumb', 'hidden'].flatMap((d, j) => ['light', 'normal', 'normal', 'firm'].map((k, i): [string, string, number, number, number] => [`${j ? 'Hidden' : 'Thumb'} bolt ${k}${i === 2 ? ' 2' : ''}`, `coupon5-${d}-${k}`, 13 * i + 4, -14 - 22 * j, j ? 9.7 : 8.4])),
+] : thumb ? [
   ['Ring', 'coupon4-ring', -40, 0, 8], ['Disc', 'coupon4-disc', 22, 16, 4],
   ...['light', 'normal', 'normal', 'firm', 'low'].map((k, i): [string, string, number, number, number] => [`Bolt ${k}${i === 2 ? ' 2' : ''}`, `coupon4-bolt-${k}`, 11 * i, -26, 8.4]),
 ] : bolt ? [

@@ -1,0 +1,10 @@
+{
+  "note": "Calculated from the CAD, rigid.",
+  "lift_mm": 0.36,
+  "lifted_overlap_cutter_mm3": 0,
+  "lifted_overlap_stamp_mm3": 0,
+  "way_in_overlap_mm3": 0,
+  "held_toward_hand_or_blade": {
+    "shut_moved_up_0_7": 1.35
+  }
+}

@@ -1,7 +1,7 @@
 """The bolt (runner-up) on three whole sets, places from data/set-*.json. Checks that an open lock leaves the bore free.
 Also the bolt's own test plate. Writes data/bolts.json, data/coupon2.json, coupons/coupon2-*, figures/bolts-*.png and figures/coupon2.png.
 
-    <CadQuery python with matplotlib and trimesh> docs/research/universal-locking-mechanism/cad/bolts.py [plate] [solid | thumb]
+    <CadQuery python with matplotlib and trimesh> docs/research/universal-locking-mechanism/cad/bolts.py [plate] [solid | thumb | under | both]
 """
 import json
 import math
@@ -15,8 +15,14 @@ import trimesh
 from figures import CUT, FIG, MOVE, STAMP, show
 from parts import GAP, HERE, V, WALL, put, slab, vol
 
-THUMB = "thumb" in sys.argv[1:]
-if THUMB:
+THUMB, HIDDEN, BOTH = ("thumb" in sys.argv[1:], "under" in sys.argv[1:], "both" in sys.argv[1:])
+if HIDDEN or BOTH:
+    import thumb
+    import under
+    from thumb import REST as SLIDE_HOME, notch
+    from under import B, TAG, TRAVEL, Under as Bar, spring
+    PLATE = "coupon5"
+elif THUMB:
     from thumb import B, REST as SLIDE_HOME, TAG, TRAVEL, Thumb as Bar, notch, spring
     PLATE = "coupon4"
 else:
@@ -39,7 +45,7 @@ def local(pts, s):
 
 def fit(cut, bore, wall, sites, gaps):
     """Adds an ear with its channel at every site."""
-    mods = [Bar(s["stand"], g) for s, g in zip(sites, gaps)]
+    mods = [s.get("make", Bar)(s["stand"], g) for s, g in zip(sites, gaps)]
     for m, s in zip(mods, sites):
         cut = cut.fuse(put(m.body(local(wall, s)), s))
     cut = cut.cut(bore)
@@ -137,7 +143,42 @@ def plate():
     fig.savefig(FIG/f"{PLATE}.png", dpi=120)
 
 
+def both():
+    """Plate 5: the thumb bolt and the hidden bolt in one ring of the real height, two places each, opposite each other; one disc for both."""
+    R, TOP = 22.5, 17.0
+    cyl = lambda r, a, b: cq.Solid.makeCylinder(r, b - a, V(0, 0, a))
+    cone = lambda r0, r1, a, b: cq.Solid.makeCone(r0, r1, b - a, V(0, 0, a))
+    makers = (thumb.Thumb, under.Under)*2
+    sites = [dict(p=(R*math.cos(a), R*math.sin(a)), angle=math.degrees(a), stand=B["stands"][0], make=m) for a, m in zip((0, math.pi/2, math.pi, 3*math.pi/2), makers)]
+    bore = cyl(R + GAP, -1, TOP + 1)
+    ring = cyl(R + WALL, 0, 4).fuse(cone(R + WALL, R + GAP + .5, 4, TOP), cyl(R + BOLT_LIP, 0, 2.5), cone(R + BOLT_LIP, R + WALL, 2.5, 4))
+    wall = [((R + WALL)*math.cos(a), (R + WALL)*math.sin(a)) for a in np.linspace(0, 2*math.pi, 361)]
+    disc = cyl(R, 0, 4)
+    for s in sites:
+        disc = disc.cut(put(notch(), s))
+    mods, ring = fit(ring, bore, wall, sites, [0.]*4)
+    ring, disc = ring.clean(), disc.clean()
+    shut, away, home, res = check("both", ring, bore, disc, mods, sites)
+    res.update(note="Calculated from the CAD. Nothing printed.", places="thumb bolt and hidden bolt in turn", ring=save(ring, f"{PLATE}-ring"), disc=save(disc, f"{PLATE}-disc"),
+               spring={k: dict(light=m.spring(-.1), normal=m.spring(), firm=m.spring(.1)) for k, m in (("thumb", thumb), ("hidden", under))}, bolt={})
+    for k, m in (("thumb", thumb.Thumb), ("hidden", under.Under)):
+        for kind, v in dict(light=dict(click=-.1, grooves=1), normal={}, firm=dict(click=.1, grooves=3)).items():
+            b = m().bolt(0, **v).rotate(V(0, 0, 0), V(0, 1, 0), 90)
+            q = b.BoundingBox()
+            res["bolt"][f"{k}-{kind}"] = save(b.translate(V(-(q.xmin + q.xmax)/2, 0, -q.zmin)), f"{PLATE}-{k}-{kind}")
+    (HERE/f"data/{PLATE}.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
+    fig, at = plt.figure(figsize=(16, 5.8)), (0, 0, 0)
+    show(fig.add_subplot(131), [(ring, CUT, at), *((x, MOVE, at) for x in away)], PRESS, "Open, from the hand's side", zoom=1.2)
+    show(fig.add_subplot(132), [(ring, CUT, at), *((x, MOVE, at) for x in shut), (home, STAMP, at)], PRESS, "Shut: the disc is held", zoom=1.2)
+    show(fig.add_subplot(133), [(ring, CUT, at), *((x, MOVE, at) for x in shut)], UNDER, "Shut, from the blade side", zoom=1.2)
+    fig.subplots_adjust(0, 0, 1, .94, .01)
+    fig.savefig(FIG/f"{PLATE}.png", dpi=120)
+
+
 if __name__ == "__main__":
-    plate()
-    if "plate" not in sys.argv[1:]:
+    if BOTH:
+        both()
+    elif not HIDDEN:
+        plate()
+    if not BOTH and "plate" not in sys.argv[1:]:
         sets()

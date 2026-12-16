@@ -1,5 +1,7 @@
 # The thumb bolt
 
+> A sleeker version with everything under the rim is in [11](11-HIDDEN_BOLT.md). [Plate 5](TEST_SHEET_5.md) has both and replaces plate 4.
+
 16 December 2026, after the owner's verdict on the flat bolt: once shut it is very hard to open with a fingernail, and dangerous so near the blade; and its nose reaches only about 1 mm into the opening, where at least 2 more are wanted. The owner accepts a rim 2 mm wider.
 
 Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed, **[S]** published. Nothing in this study is measured. Lengths are in mm. The standard's 4.00 rim is unchanged; 7.00 (the flat bolt's 5 plus 2) is a proposal for cutters with this lock only.
