@@ -181,13 +181,13 @@ export function editableSelection(): NodeId[] {
 export function duplicateSelection(): void {
   const ids = editableSelection();
   if (ids.length === 0) return;
-  run('Duplicate', () => setSelection(commands.duplicate(docStore, ids)));
+  run('Copy', () => setSelection(commands.duplicate(docStore, ids)));
 }
 
 export async function groupSelection(): Promise<void> {
   const ids = topLevelOrSiblings(editableSelection());
-  if (ids.length < 2) return toast('Select two or more parts first, then group them.', 'warning');
-  await withBounds('Group', () => setSelection([commands.group(docStore, ids, boundsOf)]));
+  if (ids.length < 2) return toast('Select two or more parts first, then join them.', 'warning');
+  await withBounds('Join', () => setSelection([commands.group(docStore, ids, boundsOf)]));
 }
 
 /** Use the selection as-is if all share a parent; otherwise promote to top-level ancestors. */
@@ -199,8 +199,8 @@ function topLevelOrSiblings(ids: NodeId[]): NodeId[] {
 
 export function ungroupSelection(): void {
   const ids = editableSelection().filter((id) => project().nodes[id]?.kind === 'group');
-  if (ids.length === 0) return toast('Select a group first, then ungroup it.', 'warning');
-  run('Ungroup', () => setSelection(commands.ungroup(docStore, ids)));
+  if (ids.length === 0) return toast('Select joined parts first, then split them up.', 'warning');
+  run('Split up', () => setSelection(commands.ungroup(docStore, ids)));
 }
 
 export function setRole(role: Role): void {

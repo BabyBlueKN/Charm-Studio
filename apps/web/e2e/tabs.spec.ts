@@ -111,6 +111,21 @@ test('ribbon: tools work, say why when they cannot be used, and a hidden group l
   await page.reload();
   await expect(page.getByTestId('ribbon').locator('section').first()).toHaveAttribute('aria-label', 'Measure');
   await expect(page.getByTestId('rb-group-edges')).toHaveCount(0);
+  // The others are one button in the rail; a menu inside it keeps it open.
+  await page.evaluate(() => localStorage.setItem('charm-studio:ribbon', JSON.stringify({ order: ['measure', 'shapes'], hidden: ['view', 'edges', 'copies'] })));
+  await page.reload();
+  const rail = page.getByTestId('tool-rail');
+  await page.locator('[role="treeitem"]').first().click();
+  await rail.getByTestId('rb-fold-edges').click();
+  await expect(page.getByTestId('rb-shell')).toBeEnabled();
+  await rail.getByTestId('rb-fold-copies').click();
+  await expect(page.getByTestId('rb-shell')).toHaveCount(0);
+  await page.getByTestId('rb-mirror').click();
+  await expect(page.getByTestId('context-menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('rb-mirror')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('rb-mirror')).toHaveCount(0);
   // The view tools that are nowhere else move to one button in the top bar.
   await page.getByTestId('rb-fold-view').click();
   await page.getByTestId('render-mode').click();

@@ -32,6 +32,8 @@ The text box and font samples on the text page are larger on purpose: they show 
 
 **Controls.** One height, `--ctl-h` 32 px, for buttons, dropdowns, text boxes and number fields. Small buttons in lists are `--ctl-h-sm` 26 px. The main action of a page may use `--ctl-h-lg` 44 px.
 
+**Menus.** One component, `ui/ContextMenu.tsx`: `MenuButton` for a menu under a button, `showMenu` for a right-click. Rows are 36 px with an 18 px picture, the name, an optional few words under it and the key on the right. A choice that cannot be used gives its reason in `why`. Related choices go in a submenu, three-way choices and colours in a row. Entries that several menus offer live in `ui/partMenus.tsx`, so a tool keeps one name and one picture.
+
 **Icons.** lucide only, stroke `--icon-stroke` 1.75. `--icon-sm` 14 px inside a button or row, `--icon-md` 16 px in tabs and menus, `--icon-lg` 18 px in the top bar, tool rail and page titles. The stylesheet sets the size from where the icon sits. Primitive shapes keep their own drawn icons (`ui/icons.tsx`).
 
 **Colour.** Neutral surfaces and one accent.

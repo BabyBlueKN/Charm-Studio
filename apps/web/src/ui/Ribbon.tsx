@@ -1,14 +1,14 @@
 /**
  * The ribbon of the 3D Editor (W-20a): the modeller's tools in named, coloured groups. Which groups
  * show, and their order, come from `state/ribbon.ts`. Groups that do not fit fold into one button
- * with their name, those the tool rail also has first. Only tools that exist are here; everything
- * that is hidden or folded stays in the rail, the menus and on its keys.
+ * with their name. Only tools that exist are here; a hidden group is one button in the rail (View: in
+ * the top bar).
  */
 import {
   AlignCenter, AlignHorizontalSpaceAround, ArrowDownToLine, Box as BoxIcon, ChevronDown, CircleDashed, Compass, Copy, Crosshair, Eye, FlipHorizontal2, Focus, Gauge, Group,
   LayoutGrid, Maximize, Ruler, SlidersHorizontal, Sparkles, SquareRoundCorner, Sun, Type, Ungroup, Cuboid, Shapes as ShapesIcon,
 } from 'lucide-react';
-import { isEffectivelyLocked, topLevelSelection, type AlignMode, type Axis, type PrimitiveKind } from '@charm-studio/document';
+import { isEffectivelyLocked, topLevelSelection, type PrimitiveKind } from '@charm-studio/document';
 import type { RenderMode } from '@charm-studio/render';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
@@ -17,16 +17,18 @@ import { useKeyLabels } from '../state/keyBindings';
 import { openPage } from '../state/pages';
 import { RIBBON_GROUPS, useRibbon, type RibbonGroup } from '../state/ribbon';
 import { setPrefs } from '../state/workspace';
-import { Menu } from './BarControls';
-import { MirrorIcon, PrimitiveIcon } from './icons';
+import { Unfold } from './BarControls';
+import { MenuButton } from './ContextMenu';
+import { PrimitiveIcon } from './icons';
 import { LayoutMenu } from './LayoutMenu';
 import { openAddPanel } from './Library';
+import { lineUpEntries, lookEntries, mirrorEntries, spaceEntries } from './partMenus';
 import { useFit } from './useFit';
 
-const RENDER_MODES: { mode: RenderMode; label: string; hint: string; icon: React.ReactNode }[] = [
-  { mode: 'performance', label: 'Performance', hint: 'Fast: simple lighting, coarser curves', icon: <Gauge /> },
-  { mode: 'quality', label: 'High-quality CAD', hint: 'Default: smooth curves, filament finishes', icon: <Sparkles /> },
-  { mode: 'photoreal', label: 'Photorealistic', hint: 'Soft shadows, ambient occlusion, refines while still', icon: <Sun /> },
+const RENDER_MODES: { mode: RenderMode; label: string; hint: string; icon: typeof Gauge }[] = [
+  { mode: 'performance', label: 'Fast', hint: 'For slow computers: simple light, coarser curves', icon: Gauge },
+  { mode: 'quality', label: 'Smooth', hint: 'The usual one: smooth curves and filament finishes', icon: Sparkles },
+  { mode: 'photoreal', label: 'Like a photo', hint: 'Soft shadows. Gets sharper while the view is still', icon: Sun },
 ];
 
 /** Outlines for the tools lucide has no clear sign for. */
@@ -46,13 +48,6 @@ function Tool({ icon, word, title, why, onClick, on, testId }: { icon: React.Rea
 }
 
 const SHAPES: { kind: PrimitiveKind; word: string }[] = [{ kind: 'box', word: 'Box' }, { kind: 'cylinder', word: 'Cylinder' }, { kind: 'sphere', word: 'Ball' }, { kind: 'cone', word: 'Cone' }];
-const SIDES: { axis: Axis; name: string; words: [string, string, string] }[] = [
-  { axis: 0, name: 'Left and right', words: ['Left', 'Middle', 'Right'] },
-  { axis: 1, name: 'Front and back', words: ['Front', 'Middle', 'Back'] },
-  { axis: 2, name: 'Up and down', words: ['Bottom', 'Middle', 'Top'] },
-];
-const MODES: AlignMode[] = ['min', 'center', 'max'];
-
 /** The tools of one group. `done` closes the popover when the group is folded. */
 function GroupTools({ id, done }: { id: RibbonGroup; done: () => void }) {
   const { tip } = useKeyLabels();
@@ -91,11 +86,7 @@ function GroupTools({ id, done }: { id: RibbonGroup; done: () => void }) {
       return (
         <>
           <Tool icon={<Copy />} word="Copy" title={tip('Make a copy', 'duplicate')} why={any} testId="rb-copy" onClick={run(A.duplicateSelection)} />
-          <Menu className="rb-btn" title={any ? `Mirror. ${any}` : 'Mirror'} disabled={!!any} testId="rb-mirror" label={<><FlipHorizontal2 /><span>Mirror</span></>}>
-            {(close) => SIDES.map((s) => (
-              <button key={s.axis} type="button" className="menu-btn" onClick={run(() => { close(); return A.mirrorSelection(s.axis); })}><MirrorIcon axis={'XYZ'[s.axis] as 'X' | 'Y' | 'Z'} /> {s.name}</button>
-            ))}
-          </Menu>
+          <MenuButton className="rb-btn" title={any ? `Mirror. ${any}` : 'Mirror'} menu="Mirror" disabled={!!any} testId="rb-mirror" label={<><FlipHorizontal2 /><span>Mirror</span></>} entries={() => mirrorEntries(run)} />
           <Tool icon={ROW} word="In a row" title="Repeat the object in a straight line" why={single} testId="rb-row" onClick={run(() => A.addFeature('linearPattern'))} />
           <Tool icon={<CircleDashed />} word="In a ring" title="Repeat the object around a centre" why={single} testId="rb-ring" onClick={run(() => A.addFeature('circularPattern'))} />
         </>
@@ -111,21 +102,8 @@ function GroupTools({ id, done }: { id: RibbonGroup; done: () => void }) {
     case 'arrange':
       return (
         <>
-          <Menu className="rb-btn" title={two ? `Line up objects. ${two}` : 'Line up objects'} disabled={!!two} testId="rb-align" label={<><AlignCenter /><span>Line up</span></>}>
-            {(close) => (
-              <div className="rb-align">
-                {SIDES.map((s) => (
-                  <div key={s.axis} role="group" aria-label={s.name}>
-                    <span className="menu-head">{s.name}</span>
-                    <div>{MODES.map((m, i) => <button key={m} type="button" className="menu-btn" onClick={run(() => { close(); return A.alignSelection(s.axis, m); })}>{s.words[i]}</button>)}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Menu>
-          <Menu className="rb-btn" title={editable < 3 ? 'Space objects evenly. Select three or more objects first' : 'Space objects evenly'} disabled={editable < 3} testId="rb-space" label={<><AlignHorizontalSpaceAround /><span>Space</span></>}>
-            {(close) => SIDES.map((s) => <button key={s.axis} type="button" className="menu-btn" onClick={run(() => { close(); return A.distributeSelection(s.axis); })}>{s.name}</button>)}
-          </Menu>
+          <MenuButton className="rb-btn" title={two ? `Line up objects. ${two}` : 'Line up objects'} menu="Line up" disabled={!!two} testId="rb-align" label={<><AlignCenter /><span>Line up</span></>} entries={() => lineUpEntries(run)} />
+          <MenuButton className="rb-btn" title={editable < 3 ? 'Space objects evenly. Select three or more objects first' : 'Space objects evenly'} menu="Space evenly" disabled={editable < 3} testId="rb-space" label={<><AlignHorizontalSpaceAround /><span>Space</span></>} entries={() => spaceEntries(run)} />
           <Tool icon={<ArrowDownToLine />} word="To plate" title={tip('Drop onto the build plate', 'drop')} why={any} testId="rb-drop" onClick={run(A.dropSelection)} />
           <Tool icon={<Focus />} word="On a face" title={tip('Put the object on a face: press this, then click the face', 'placeOnFace')} why={single} on={tool === 'placeOnFace'} testId="rb-face" onClick={run(() => A.setTool(tool === 'placeOnFace' ? 'select' : 'placeOnFace'))} />
           <Tool icon={<Crosshair />} word="Workplane" title={tip('Build on another surface: press this, then click the surface', 'workplane')} on={tool === 'workplane'} testId="rb-workplane" onClick={run(() => A.setTool(tool === 'workplane' ? 'select' : 'workplane'))} />
@@ -138,25 +116,9 @@ function GroupTools({ id, done }: { id: RibbonGroup; done: () => void }) {
       return (
         <>
           <Tool icon={<Maximize />} word="Show all" title={tip('Show everything', 'fitAll')} testId="rb-fit" onClick={run(A.fitAll)} />
-          <Menu className="rb-btn" title="Look from a side" testId="view-menu" label={<><Compass /><span>Look from</span></>}>
-            {(close) => (
-              <>
-                <button type="button" className="menu-btn" onClick={run(() => { close(); A.fitSelection(); })}>{tip('Fit selection', 'fit')}</button>
-                <div className="menu-sep" />
-                <button type="button" className="menu-btn" onClick={run(() => { close(); A.viewFrom([0, 0, 1]); })}>{tip('Top', 'viewTop')}</button>
-                <button type="button" className="menu-btn" onClick={run(() => { close(); A.viewFrom([0, -1, 0]); })}>{tip('Front', 'viewFront')}</button>
-                <button type="button" className="menu-btn" onClick={run(() => { close(); A.viewFrom([1, 0, 0]); })}>{tip('Right', 'viewRight')}</button>
-                <button type="button" className="menu-btn" onClick={run(() => { close(); A.viewFrom([1, -1.4, 1]); })}>{tip('Isometric', 'viewIso')}</button>
-              </>
-            )}
-          </Menu>
-          <Menu className="rb-btn" title={`Rendering: ${mode.label}`} testId="render-mode" label={<>{mode.icon}<span>Quality</span></>}>
-            {(close) => RENDER_MODES.map((m) => (
-              <button key={m.mode} type="button" role="menuitemradio" aria-checked={renderMode === m.mode} className={`menu-btn${renderMode === m.mode ? ' active' : ''}`} title={m.hint} data-testid={`render-${m.mode}`} onClick={run(() => { close(); A.setRenderMode(m.mode); })}>
-                {m.icon} {m.label}
-              </button>
-            ))}
-          </Menu>
+          <MenuButton className="rb-btn" title="Look from a side" menu="Look from" testId="view-menu" label={<><Compass /><span>Look from</span></>} entries={lookEntries} />
+          <MenuButton className="rb-btn" title={`Picture quality: ${mode.label}`} menu="Picture quality" testId="render-mode" label={<><mode.icon /><span>Quality</span></>}
+            entries={() => RENDER_MODES.map((m) => ({ label: m.label, hint: m.hint, icon: m.icon, checked: renderMode === m.mode, testId: `render-${m.mode}`, run: run(() => A.setRenderMode(m.mode)) }))} />
           <Tool icon={<SlidersHorizontal />} word="Details" title="What the view shows: sizes, grid, arrows" on={detailOpen} testId="detail-level" onClick={run(() => useApp.setState((s) => ({ detailOpen: !s.detailOpen })))} />
           <LayoutMenu />
         </>
@@ -170,11 +132,11 @@ const ICONS: Record<RibbonGroup, React.ReactNode> = { shapes: <ShapesIcon />, co
 const FOLD: RibbonGroup[] = ['edges', 'combine', 'copies', 'arrange', 'shapes', 'view'];
 const labelOf = (id: RibbonGroup) => RIBBON_GROUPS.find((g) => g.id === id)!.label;
 
-function Folded({ id, className }: { id: RibbonGroup; className: string }) {
+function Folded({ id, className, side }: { id: RibbonGroup; className: string; side?: 'right' }) {
   return (
-    <Menu className={className} title={`${labelOf(id)}: show the tools`} testId={`rb-fold-${id}`} label={<>{ICONS[id]}<span>{labelOf(id)} <ChevronDown aria-hidden="true" /></span></>}>
+    <Unfold className={className} side={side} title={`${labelOf(id)}: show the tools`} testId={`rb-fold-${id}`} label={side ? ICONS[id] : <>{ICONS[id]}<span>{labelOf(id)} <ChevronDown aria-hidden="true" /></span></>}>
       {(close) => <div className={`rb-pop rg-${id}`}><GroupTools id={id} done={close} /></div>}
-    </Menu>
+    </Unfold>
   );
 }
 
@@ -182,6 +144,13 @@ function Folded({ id, className }: { id: RibbonGroup; className: string }) {
 export function HiddenViewTools() {
   const hidden = useRibbon((s) => s.hidden.includes('view'));
   return hidden ? <Folded id="view" className="tb-btn rb-in-bar" /> : null;
+}
+
+/** The tool groups hidden from the ribbon, as buttons in the rail. Shapes are in Create, Measure is in the rail. */
+export function HiddenTools() {
+  const hidden = useRibbon((s) => s.hidden);
+  const mine = (['combine', 'copies', 'edges', 'arrange'] as const).filter((id) => hidden.includes(id));
+  return mine.length > 0 && <>{mine.map((id) => <Folded key={id} id={id} side="right" className="tb-btn has-flyout" />)}<span className="rail-sep" /></>;
 }
 
 export function Ribbon() {

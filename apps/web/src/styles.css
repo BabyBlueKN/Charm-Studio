@@ -46,9 +46,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .menu-btn:disabled { opacity: 0.4; cursor: default; }
 .menu-sep { height: 1px; margin: 4px 0; background: var(--border); }
 .menu-note { max-width: 300px; padding: 4px 8px; color: var(--text-2); font-size: var(--fs-xs); white-space: normal; }
-.align-grid { display: flex; flex-direction: column; gap: 2px; }
-.align-row { display: flex; align-items: center; gap: 2px; }
-.align-axis { width: 18px; color: var(--text-2); font-weight: 600; text-align: center; }
 
 .tool-rail { display: flex; flex-direction: column; align-items: center; overflow-y: auto; scrollbar-width: none; }
 .tool-rail .tb-btn { padding: 0; }

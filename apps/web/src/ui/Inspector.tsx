@@ -65,14 +65,14 @@ function FullInspector() {
         <h2 className="panel-title">{selection.length} objects selected</h2>
         {size && <p className="readout">Combined size: {L.size(size)}</p>}
         <div className="button-row">
-          <button type="button" className="btn" onClick={() => void A.groupSelection()}>Group</button>
+          <button type="button" className="btn" onClick={() => void A.groupSelection()}>Join</button>
           <button type="button" className="btn" onClick={() => A.setRole('solid')}>Solid</button>
           <button type="button" className="btn" onClick={() => A.setRole('hole')}>Hole</button>
         </div>
         <ColorRow ids={selection} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
         {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} />}
         {selection.length === 2 && <MeasureSection count={2} />}
-        <p className="hint">Use Align in the toolbar to line objects up. The last selected object is the reference for "align to reference".</p>
+        <p className="hint">Use Line up at the top, or right-click the parts, to line them up.</p>
       </section>
     );
   }
@@ -232,7 +232,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
             <button type="button" className={n.op === 'intersect' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setGroupOp(docStore, n.id, 'intersect'))}>Intersect</button>
           </div>
           <p className="hint">Solids are combined, then holes are subtracted. Children stay editable in the object list.</p>
-          <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>Ungroup</button>
+          <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>Split up</button>
         </Section>
       )}
 

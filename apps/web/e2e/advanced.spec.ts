@@ -1,6 +1,7 @@
 /** Phase 8: sketches with constraints, extrude/revolve, loft, feature history and exact measurement. */
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { ribbonTool } from './ribbon';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
@@ -166,16 +167,14 @@ test('feature history on a box: fillet, suppress, reorder with a pattern, delete
   await page.getByTestId('add-box').press('Enter');
   const [box] = await results(page);
   expect(box!.volume).toBeCloseTo(8000, 6);
-  await page.getByTestId('build-menu').click();
-  await page.getByTestId('add-fillet').click();
+  await ribbonTool(page, 'edges', 'rb-fillet');
   await expect(page.getByTestId('feature-history')).toBeVisible();
   await page.getByTestId('feat-fillet-size').fill('2');
   await page.getByTestId('feat-fillet-size').press('Enter');
   await page.getByTestId('feat-fillet-edges').selectOption('vertical');
   let [r] = await results(page);
   expect(r!.volume).toBeCloseTo(8000 - 4 * (4 - Math.PI) * 20, 5);
-  await page.getByTestId('build-menu').click();
-  await page.getByTestId('add-linearPattern').click();
+  await ribbonTool(page, 'copies', 'rb-row');
   [r] = await results(page);
   // Default pattern: 3 copies, one width + 5 mm apart (no overlap).
   expect(r!.volume).toBeCloseTo(3 * (8000 - 4 * (4 - Math.PI) * 20), 4);

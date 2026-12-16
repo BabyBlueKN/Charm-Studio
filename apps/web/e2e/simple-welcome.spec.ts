@@ -60,7 +60,7 @@ test('first visit: welcome screen, one click on a ready-made shape, a set, the 3
   await expect(page.getByTestId('tab-cookie')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('tab-editor').click();
   await expect(page.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'true');
-  for (const id of ['ribbon', 'layouts', 'render-mode', 'detail-level', 'theme-toggle', 'combine-menu', 'align-menu', 'build-menu', 'measure-tool', 'snap-select', 'place-mode']) await expect(page.getByTestId(id)).toBeVisible();
+  for (const id of ['ribbon', 'layouts', 'render-mode', 'detail-level', 'theme-toggle', 'build-menu', 'measure-tool', 'snap-select', 'place-mode']) await expect(page.getByTestId(id)).toBeVisible();
   await expectBarsFit(page);
   await page.getByTestId('tab-cookie').click();
   await expect(page.getByTestId('build-menu')).toHaveCount(0);

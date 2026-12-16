@@ -1,36 +1,32 @@
 /** The bars around the workspace: the top bar of each tab and the tool rail (W-16a, W-20a). */
 import {
-  AlignCenter, ArrowDownToLine, Box, ChevronDown, CircleHelp, Columns2, Copy, Crosshair, Download, FilePlus, Focus, FolderOpen, Group, Keyboard, ListChecks, Moon, Move, PanelLeft, PanelRight,
-  PenTool, Plus, Printer, Redo2, Rotate3d, Ruler, Save, Scaling, Settings, SquareDashedMousePointer, Sun, Trash, Undo2, Ungroup,
+  Box, ChevronDown, CircleHelp, Columns2, Copy, Crosshair, Download, FilePlus, Focus, FolderOpen, Keyboard, Layers2, ListChecks, Moon, Move, PanelLeft, PanelRight,
+  PenTool, Plus, Printer, Redo2, Rotate3d, Ruler, Save, Scaling, Settings, Spline, SquareDashedMousePointer, Sun, Trash, Triangle, Undo2,
 } from 'lucide-react';
-import { FEATURE_LABELS, isEffectivelyLocked, topLevelSelection, type AlignMode, type Axis, type FeatureKind } from '@charm-studio/document';
+import { isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
 import { openSketchDialog } from '../sketch/SketchDialog';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
-import { useKeyLabels } from '../state/keyBindings';
+import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { openPage } from '../state/pages';
 import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../state/workspace';
 import { AppTabs } from './AppTabs';
-import { Btn, Menu } from './BarControls';
-import { showMenu } from './ContextMenu';
-import { MirrorIcon } from './icons';
-import { openAddPanel } from './Library';
-import { HiddenViewTools } from './Ribbon';
+import { Btn } from './BarControls';
+import { MenuButton } from './ContextMenu';
+import { createEntries } from './partMenus';
+import { HiddenTools, HiddenViewTools } from './Ribbon';
 import { useSystemDark } from './theme';
 import { fitClass, useFit } from './useFit';
-import { STARTS, useOpenProject, useWelcome } from './Welcome';
+import { useOpenProject, useWelcome } from './Welcome';
 
 const VIEWS: { view: WorkspaceView; label: string; hint: string; plain: string; action: ActionId; icon: React.ReactNode }[] = [
   { view: '3d', label: '3D', hint: '3D model view', plain: 'See the cutter and stamp', action: 'view3d', icon: <Box size={15} /> },
   { view: '2d', label: '2D', hint: '2D artwork view: edit the stamp artwork piece by piece', plain: 'Change the picture on the stamp', action: 'view2d', icon: <SquareDashedMousePointer size={15} /> },
   { view: 'split', label: 'Split', hint: '2D artwork and 3D model side by side', plain: 'The picture next to the cutter and stamp', action: 'viewSplit', icon: <Columns2 size={15} /> },
 ];
-
-const AXES: Axis[] = [0, 1, 2];
-const MODES: AlignMode[] = ['min', 'center', 'max'];
 
 function ProjectName() {
   const projectName = useApp((s) => s.project.name);
@@ -100,15 +96,11 @@ function SimpleToolbar() {
             <Btn title={saveTitle} label="Save" onClick={() => void A.saveProject()} testId="save"><Save /></Btn>
           </>
         ) : (
-          <Menu title="New, open or save a project" label={<>File <ChevronDown /></>} testId="project-menu">
-            {(close) => (
-              <>
-                <button type="button" className="menu-btn" title={newTitle} data-testid="new-project" onClick={() => { close(); A.newProject(); }}><FilePlus /> New</button>
-                <button type="button" className="menu-btn" title={openTitle} data-testid="open" onClick={() => { close(); openPage('designs'); }}><FolderOpen /> My designs</button>
-                <button type="button" className="menu-btn" title={saveTitle} data-testid="save" onClick={() => { close(); void A.saveProject(); }}><Save /> Save</button>
-              </>
-            )}
-          </Menu>
+          <MenuButton title="New, open or save a project" menu="File" label={<>File <ChevronDown /></>} testId="project-menu" entries={() => [
+            { label: 'New', hint: 'This design stays in My designs', icon: FilePlus, keys: keyLabel('newProject'), testId: 'new-project', run: () => void A.newProject() },
+            { label: 'My designs', hint: 'Open one again, or a file', icon: FolderOpen, keys: keyLabel('open'), testId: 'open', run: () => openPage('designs') },
+            { label: 'Save', hint: 'As a file, to keep a copy or move it', icon: Save, keys: keyLabel('save'), testId: 'save', run: () => void A.saveProject() },
+          ]} />
         )}
         {input}
       </div>
@@ -120,17 +112,7 @@ function SimpleToolbar() {
       {/* Switching views changes nothing on the welcome screen. */}
       {!welcome && <ViewSwitch />}
       <div className="tb-spacer" />
-      <button type="button" className={`btn tb-main${empty && !welcome ? ' btn-primary' : ''}`} data-testid="new-menu" aria-haspopup="menu" title="Make a cookie cutter, or add something to this project"
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          showMenu(r.left, r.bottom + 4, 'Create', [
-            ...STARTS.map((s) => ({ label: s.title, testId: s.id === 'shape' ? 'open-studio' : s.id === 'name' ? 'add-text' : `create-${s.id}`, run: s.run })),
-            'separator',
-            { label: 'Add something to this project', testId: 'new-shape', run: openAddPanel },
-          ]);
-        }}>
-        <Plus aria-hidden /> Create
-      </button>
+      <MenuButton className={`btn tb-main${empty && !welcome ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> Create</>} entries={createEntries} />
       {!empty && (
         <button type="button" className="btn btn-primary tb-main" title="Choose your printer and save a file for it" data-testid="export-menu" onClick={() => openPage('export')}>
           <Download aria-hidden /> Save for printing
@@ -190,30 +172,20 @@ function FullToolbar() {
           <Btn title={tip(rightOpen ? 'Hide the properties panel' : 'Show the properties panel', 'toggleRight')} onClick={() => setPrefs({ rightOpen: !rightOpen })} active={rightOpen} testId="toggle-right"><PanelRight /></Btn>
         </div>
       )}
-      <button type="button" className="btn tb-new" data-testid="new-menu" aria-haspopup="menu" title="Create a cookie cutter, text or a shape"
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          showMenu(r.left, r.bottom + 4, 'Create', [
-            { label: 'Cookie cutter… (shape, picture or name)', testId: 'open-studio', run: () => openPage('studio') },
-            { label: 'Text… (3D letters or a text stamp)', testId: 'add-text', run: () => openPage('text') },
-            { label: 'Shape or stamp artwork…', testId: 'new-shape', run: openAddPanel },
-          ]);
-        }}>
-        <Plus size={16} aria-hidden /> Create
-      </button>
-      <Menu title="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu">
-        {(close) => (
-          <>
-            <button type="button" className="menu-btn" data-testid="export-bambu" onClick={() => { openPage('export'); close(); }}>Bambu Studio project (.3mf)…</button>
-            <div className="menu-sep" />
-            <button type="button" className="menu-btn" data-testid="export-stl" onClick={() => { void A.exportStl(false); close(); }}>STL — all visible solids</button>
-            <button type="button" className="menu-btn" disabled={!has} onClick={() => { void A.exportStl(true); close(); }}>STL — selection</button>
-            <button type="button" className="menu-btn" data-testid="export-step" onClick={() => { void A.exportStep(false); close(); }}>STEP — all visible solids</button>
-            <button type="button" className="menu-btn" disabled={!has} onClick={() => { void A.exportStep(true); close(); }}>STEP — selection</button>
-            <div className="menu-note">STL uses a manufacturing tessellation (≤ 0.005 mm chordal deviation). STEP is exact.</div>
-          </>
-        )}
-      </Menu>
+      <MenuButton className="btn tb-new" title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus size={16} aria-hidden /> Create</>} entries={createEntries} />
+      <MenuButton title="Export" menu="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu" entries={() => {
+        const why = !has && 'Click a part first';
+        return [
+          { heading: 'For printing' },
+          { label: 'Bambu Studio project…', hint: 'Parts placed on plates, ready to slice there', icon: Printer, testId: 'export-bambu', run: () => openPage('export') },
+          'separator',
+          { heading: 'Shapes only' },
+          { label: 'STL: everything you see', hint: 'For any slicer. Fine triangles, within 0.005 mm', icon: Triangle, testId: 'export-stl', run: () => void A.exportStl(false) },
+          { label: 'STL: only the selected parts', why, icon: Triangle, testId: 'export-stl-some', run: () => void A.exportStl(true) },
+          { label: 'STEP: everything you see', hint: 'For other CAD programs. Exact shapes', icon: Box, testId: 'export-step', run: () => void A.exportStep(false) },
+          { label: 'STEP: only the selected parts', why, icon: Box, testId: 'export-step-some', run: () => void A.exportStep(true) },
+        ];
+      }} />
       <Btn title="Printer, filaments and plates" onClick={() => openPage('printing')} testId="open-printing"><Printer /></Btn>
       <Btn title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'} onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })} testId="theme-toggle" active={dark}>{dark ? <Sun /> : <Moon />}</Btn>
       <Btn title={tip('Help and keyboard shortcuts', 'help')} onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard /></Btn>
@@ -225,7 +197,7 @@ function FullToolbar() {
 /** Modelling tools, in a rail down the left side. */
 export function ToolRail() {
   const simple = useSimple();
-  const { key, tip } = useKeyLabels();
+  const { tip } = useKeyLabels();
   const selection = useApp((s) => s.selection);
   const gizmoMode = useApp((s) => s.gizmoMode);
   const tool = useApp((s) => s.tool);
@@ -235,10 +207,6 @@ export function ToolRail() {
   const resizable = useApp((s) => {
     const roots = topLevelSelection(s.project, s.selection);
     return roots.length === 1 && s.project.nodes[roots[0]!]?.kind === 'primitive' && !isEffectivelyLocked(s.project, roots[0]!);
-  });
-  const featureTarget = useApp((s) => {
-    const roots = topLevelSelection(s.project, s.selection);
-    return roots.length === 1 && !isEffectivelyLocked(s.project, roots[0]!);
   });
   // The viewport shows the Move gizmo when Resize does not apply; the buttons say so too.
   const effectiveMode = gizmoMode === 'scale' && has && !resizable ? 'translate' : gizmoMode;
@@ -268,78 +236,16 @@ export function ToolRail() {
         <Scaling size={18} />
       </Btn>
       <span className="rail-sep" />
-      <Btn title={tip('Duplicate', 'duplicate')} onClick={A.duplicateSelection} disabled={!canEdit}><Copy size={18} /></Btn>
+      <Btn title={tip('Copy', 'duplicate')} onClick={A.duplicateSelection} disabled={!canEdit}><Copy size={18} /></Btn>
       <Btn title={tip('Delete', 'delete')} onClick={A.deleteSelection} disabled={!canEdit} testId="delete"><Trash size={18} /></Btn>
       <span className="rail-sep" />
-      <Menu title="Combine: group, ungroup, solid or hole" side="right" className="tb-btn has-flyout" label={<Group size={18} />} testId="combine-menu">
-        {(close) => (
-          <div className="rail-flyout">
-            <div className="menu-head">Combine</div>
-            <button type="button" className="menu-btn menu-row" disabled={editable < 2} data-testid="group" onClick={() => { void A.groupSelection(); close(); }}><Group size={15} /> Group <small>holes are subtracted</small>{key('group') && <kbd>{key('group')}</kbd>}</button>
-            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="ungroup" onClick={() => { A.ungroupSelection(); close(); }}><Ungroup size={15} /> Ungroup {key('ungroup') && <kbd>{key('ungroup')}</kbd>}</button>
-            <div className="menu-sep" />
-            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="solid" onClick={() => { A.setRole('solid'); close(); }}><span className="swatch swatch-solid" /> Make solid {key('solid') && <kbd>{key('solid')}</kbd>}</button>
-            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="hole" onClick={() => { A.setRole('hole'); close(); }}><span className="swatch swatch-hole" /> Make hole {key('hole') && <kbd>{key('hole')}</kbd>}</button>
-          </div>
-        )}
-      </Menu>
-      <Menu title="Arrange: align, distribute, mirror, drop to plate" side="right" className="tb-btn has-flyout" label={<AlignCenter size={18} />} testId="align-menu">
-        {(close) => (
-          <div className="align-grid">
-            {AXES.map((ax) => (
-              <div key={ax} className="align-row">
-                <span className="align-axis">{'XYZ'[ax]}</span>
-                {MODES.map((m) => (
-                  <button key={m} type="button" className="menu-btn" disabled={editable < 2} onClick={() => { void A.alignSelection(ax, m); close(); }}>
-                    {m === 'min' ? 'Min' : m === 'center' ? 'Centre' : 'Max'}
-                  </button>
-                ))}
-                <button type="button" className="menu-btn" disabled={editable < 3} onClick={() => { void A.distributeSelection(ax); close(); }}>Distribute</button>
-              </div>
-            ))}
-            <div className="menu-sep" />
-            <div className="menu-note">To a reference object (select it last):</div>
-            {AXES.map((ax) => (
-              <div key={`k${ax}`} className="align-row">
-                <span className="align-axis">{'XYZ'[ax]}</span>
-                {MODES.map((m) => (
-                  <button key={m} type="button" className="menu-btn" disabled={editable < 2} onClick={() => { void A.alignToKey(ax, m); close(); }}>
-                    {m === 'min' ? 'Min' : m === 'center' ? 'Centre' : 'Max'}
-                  </button>
-                ))}
-              </div>
-            ))}
-            <div className="menu-sep" />
-            <div className="align-row">
-              <span className="menu-note">Mirror</span>
-              {AXES.map((ax) => (
-                <button key={`m${ax}`} type="button" className="menu-btn" title={`Mirror across ${'XYZ'[ax]}`} disabled={!canEdit} onClick={() => { void A.mirrorSelection(ax); close(); }}>
-                  <MirrorIcon axis={'XYZ'[ax] as 'X' | 'Y' | 'Z'} /> {'XYZ'[ax]}
-                </button>
-              ))}
-            </div>
-            <div className="menu-sep" />
-            <button type="button" className="menu-btn menu-row" disabled={!canEdit} data-testid="drop" onClick={() => { void A.dropSelection(); close(); }}><ArrowDownToLine size={15} /> Drop to build plate {key('drop') && <kbd>{key('drop')}</kbd>}</button>
-          </div>
-        )}
-      </Menu>
-      <Menu title="Build: sketch, loft, sweep, fillet, chamfer, shell, patterns" side="right" className="tb-btn has-flyout" label={<PenTool size={18} />} testId="build-menu">
-        {(close) => (
-          <div className="rail-flyout">
-            <div className="menu-head">Sketch</div>
-            <button type="button" className="menu-btn menu-row" data-testid="new-sketch" onClick={() => { openSketchDialog('sketch'); close(); }}>New sketch (extrude or revolve)…</button>
-            <button type="button" className="menu-btn menu-row" data-testid="new-loft" onClick={() => { openSketchDialog('loft'); close(); }}>Loft through sections…</button>
-            <button type="button" className="menu-btn menu-row" data-testid="new-sweep" onClick={() => { openSketchDialog('sweep'); close(); }}>Sweep along a path…</button>
-            <div className="menu-note">Sketches sit on the current workplane.</div>
-            <div className="menu-sep" />
-            <div className="menu-head">Modify the selected object</div>
-            {(['fillet', 'chamfer', 'shell', 'linearPattern', 'circularPattern'] as FeatureKind[]).map((k) => (
-              <button key={k} type="button" className="menu-btn menu-row" disabled={!featureTarget} data-testid={`add-${k}`} onClick={() => { A.addFeature(k); close(); }}>{FEATURE_LABELS[k]}</button>
-            ))}
-            <div className="menu-note">{featureTarget ? 'Adds a step to the object’s feature history; edit it in the properties panel.' : 'Select one unlocked object first.'}</div>
-          </div>
-        )}
-      </Menu>
+      <HiddenTools />
+      <MenuButton title="Build a part from a sketch" menu="Build from a sketch" side="right" className="tb-btn has-flyout" words={false} label={<PenTool size={18} />} testId="build-menu" entries={() => [
+        { heading: 'Build from a sketch' },
+        { label: 'New sketch…', hint: 'Draw an outline, then pull it up or spin it round', icon: PenTool, testId: 'new-sketch', run: () => openSketchDialog('sketch') },
+        { label: 'Loft…', hint: 'Join outlines at different heights', icon: Layers2, testId: 'new-loft', run: () => openSketchDialog('loft') },
+        { label: 'Sweep…', hint: 'Pull an outline along a path', icon: Spline, testId: 'new-sweep', run: () => openSketchDialog('sweep') },
+      ]} />
       <span className="rail-sep" />
       <Btn title={`${tip('Measure', 'measure')} — click two faces for the exact distance and angle`} onClick={A.toggleMeasure} active={tool === 'measure'} testId="measure-tool"><Ruler size={18} /></Btn>
       <Btn title={`${tip('Workplane', 'workplane')} — click a face to model on it`} onClick={() => A.setTool(tool === 'workplane' ? 'select' : 'workplane')} active={tool === 'workplane'}><Crosshair size={18} /></Btn>

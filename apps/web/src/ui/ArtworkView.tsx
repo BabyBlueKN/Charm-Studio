@@ -12,7 +12,7 @@
  * line, Esc stops. The same cut shows in the 3D view and the properties panel.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, CircleDot, Cookie, Copy, Eye, EyeOff, Image, Maximize, Plus, Repeat2, Scissors, Trash2, Type, X } from 'lucide-react';
+import { BoxSelect, Check, CircleDot, Cookie, Copy, Eye, EyeOff, Image, Maximize, PaintBucket, Plus, Repeat2, Scissors, SquareSplitHorizontal, Trash2, Type, X } from 'lucide-react';
 import type { CookieShape } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
@@ -280,35 +280,35 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const holes = es.some((e) => e.kind !== 'stroke' && (e.holes?.length ?? 0) > 0);
     const hidden = es.length > 0 && es.every((e) => e.excluded);
     const n = ids.length;
-    const all = { label: 'Select all pieces', keys: keyLabel('selectAll'), testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) };
+    const all = { label: 'Select all pieces', icon: BoxSelect, keys: keyLabel('selectAll'), testId: 'menu-select-all', run: () => choose(d.entities.map((e) => e.id), false) };
     if (simple) {
       showMenu(ev.clientX, ev.clientY, n ? 'Piece of the picture' : 'Picture', n ? [
-        { label: 'Copy', keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: () => void copyPieces(stamp.id, ids) },
-        holes && { label: 'Fill in the middle', disabled: locked, testId: 'menu-solid', run: () => void solidPieces(stamp.id, ids) },
-        { label: hidden ? 'Show on the stamp' : 'Hide from the stamp', disabled: locked, testId: 'menu-hide', run: () => void setPiecesHidden(stamp.id, ids, !hidden) },
+        { label: 'Copy', icon: Copy, keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: () => void copyPieces(stamp.id, ids) },
+        holes && { label: 'Fill in the middle', icon: PaintBucket, disabled: locked, testId: 'menu-solid', run: () => void solidPieces(stamp.id, ids) },
+        { label: hidden ? 'Show on the stamp' : 'Hide from the stamp', icon: hidden ? Eye : EyeOff, disabled: locked, testId: 'menu-hide', run: () => void setPiecesHidden(stamp.id, ids, !hidden) },
         'separator',
-        { label: n > 1 ? `Delete ${n} pieces` : 'Delete', keys: keyLabel('delete'), danger: true, disabled: locked, testId: 'menu-delete', run: () => void removePieces(stamp.id, ids) },
+        { label: n > 1 ? `Delete ${n} pieces` : 'Delete', icon: Trash2, keys: keyLabel('delete'), danger: true, disabled: locked, testId: 'menu-delete', run: () => void removePieces(stamp.id, ids) },
       ] : [
-        { label: 'Add something', disabled: locked, testId: 'menu-add', run: openAddPanel },
+        { label: 'Add something', icon: Plus, disabled: locked, testId: 'menu-add', run: openAddPanel },
         all,
-        { label: 'Show the whole picture', keys: keyLabel('fit'), testId: 'menu-fit', run: fit },
+        { label: 'Show the whole picture', icon: Maximize, keys: keyLabel('fit'), testId: 'menu-fit', run: fit },
       ]);
       return;
     }
     showMenu(ev.clientX, ev.clientY, n ? 'Artwork piece' : 'Artwork view', n ? [
-      { label: 'Duplicate', keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: () => void copyPieces(stamp.id, ids) },
-      holes && { label: 'Make solid', disabled: locked, testId: 'menu-solid', run: () => void solidPieces(stamp.id, ids) },
-      n === 1 && es[0]?.kind === 'stroke' && { label: 'Delete part of the line', keys: keyLabel('cutLine'), disabled: locked, testId: 'menu-cut-line', run: () => startLineCut(stamp.id, ids[0]!) },
-      n === 1 && es[0]?.kind === 'stroke' && { label: 'Split line here', disabled: locked, testId: 'menu-split-line', run: () => { const made = splitLineAt(stamp.id, ids[0]!, toMm(ev)); if (made.length) choose(made, false); } },
-      { label: hidden ? 'Build again' : 'Leave out of the stamp', disabled: locked, testId: 'menu-hide', run: () => void setPiecesHidden(stamp.id, ids, !hidden) },
+      { label: 'Copy', icon: Copy, keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: () => void copyPieces(stamp.id, ids) },
+      holes && { label: 'Fill in the middle', icon: PaintBucket, disabled: locked, testId: 'menu-solid', run: () => void solidPieces(stamp.id, ids) },
+      n === 1 && es[0]?.kind === 'stroke' && { label: 'Delete part of the line', icon: Scissors, keys: keyLabel('cutLine'), disabled: locked, testId: 'menu-cut-line', run: () => startLineCut(stamp.id, ids[0]!) },
+      n === 1 && es[0]?.kind === 'stroke' && { label: 'Split line here', icon: SquareSplitHorizontal, disabled: locked, testId: 'menu-split-line', run: () => { const made = splitLineAt(stamp.id, ids[0]!, toMm(ev)); if (made.length) choose(made, false); } },
+      { label: hidden ? 'Build again' : 'Leave out of the stamp', icon: hidden ? Eye : EyeOff, disabled: locked, testId: 'menu-hide', run: () => void setPiecesHidden(stamp.id, ids, !hidden) },
       'separator',
       all,
-      { label: 'Fit artwork', keys: keyLabel('fit'), run: fit },
+      { label: 'Show the whole picture', icon: Maximize, keys: keyLabel('fit'), run: fit },
       'separator',
-      { label: n > 1 ? `Delete ${n} pieces` : 'Delete', keys: keyLabel('delete'), danger: true, disabled: locked, testId: 'menu-delete', run: () => void removePieces(stamp.id, ids) },
+      { label: n > 1 ? `Delete ${n} pieces` : 'Delete', icon: Trash2, keys: keyLabel('delete'), danger: true, disabled: locked, testId: 'menu-delete', run: () => void removePieces(stamp.id, ids) },
     ] : [
       all,
-      { label: 'Fit artwork', keys: keyLabel('fit'), testId: 'menu-fit', run: fit },
+      { label: 'Show the whole picture', icon: Maximize, keys: keyLabel('fit'), testId: 'menu-fit', run: fit },
     ]);
   };
 
@@ -689,7 +689,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           ) : (
             <>
             <NumberField label="Raised height" value={heightOf!.get(first.treatmentId) ?? 0} min={0.1} step={0.1} disabled={locked} testId="artwork-height" onCommit={(h) => void setPiecesHeight(stamp.id, picked, h)} />
-            <button type="button" className="icon-btn" disabled={locked} title={tip('Duplicate', 'duplicate')} aria-label="Duplicate" data-testid="artwork-duplicate" onClick={() => copyPieces(stamp.id, picked)}><Copy size={15} /></button>
+            <button type="button" className="icon-btn" disabled={locked} title={tip('Copy', 'duplicate')} aria-label="Copy" data-testid="artwork-duplicate" onClick={() => copyPieces(stamp.id, picked)}><Copy size={15} /></button>
             {anyHoles && <button type="button" className="icon-btn" disabled={locked} title="Fill its holes (make it solid)" aria-label="Make solid" data-testid="artwork-solid" onClick={() => solidPieces(stamp.id, picked)}><CircleDot size={15} /></button>}
             <button type="button" className="icon-btn" disabled={locked} title={allHidden ? 'Build these pieces again' : 'Leave these pieces out of the stamp (kept in the design)'} aria-label={allHidden ? 'Build pieces' : 'Leave pieces out'} data-testid="artwork-hide" onClick={() => setPiecesHidden(stamp.id, picked, !allHidden)}>
               {allHidden ? <EyeOff size={15} /> : <Eye size={15} />}

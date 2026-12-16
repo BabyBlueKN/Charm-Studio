@@ -24,7 +24,7 @@ Owner direction, 2026-12-15: the app must look polished and modern, and must be 
 | Area | Simple | All tools adds |
 |---|---|---|
 | Top bar | Project name, new, open, save, undo, redo, Create, 3D / 2D / both, help, Export, switch to all tools | Layouts, rendering, detail level, view menu, printer, theme |
-| Tool rail | Move, turn, resize, copy, delete, with labels | Combine, arrange, build, measure, workplane, place on face |
+| Tool rail | Move, turn, resize, copy, delete, with labels | Sketch tools, measure, workplane, place on face, and any group hidden from the bar |
 | Status bar | Saved or not, problems found, selected size, "working…" | Units, grid, drop target, offset, cursor, timings |
 | Properties | Name, picture of the part, edit artwork, parts in the set, size, height | Walls, drafts, clearances, transforms, features, colour, materials |
 | Add panel | Cookie shapes, text, picture | Basic solids |
@@ -46,6 +46,10 @@ Hidden controls keep their values. Where a hidden value matters to the result, s
 | Role: solid / hole | Solid / cut-out |
 | Workplane, build plate | The surface you build on |
 | Transform, rotate | Move, turn |
+| Duplicate | Copy |
+| Group, ungroup | Join, split up |
+| Align, min / centre / max | Line up, left / middle / right |
+| Fit, fit all | Zoom to the part, show everything |
 | Kernel ready / busy | Ready / Working… |
 | Geometry valid / problem | No problems found / 1 thing to fix |
 | Autosaved to IndexedDB | Saved on this computer |
