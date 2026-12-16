@@ -73,7 +73,7 @@ export function CookiePicture({ outline, art, cutter = true, label, testId }: { 
   const b = boundsOfRegions(outline.length ? outline : art);
   if (!b) return null;
   const { rim, edge } = cutterRing();
-  const pad = rim + 2;
+  const pad = cutter ? rim + 2 : 2;
   const d = regionsPath(outline);
   return (
     <svg className="cookie-picture" role="img" aria-label={label} data-testid={testId} viewBox={`${b.x0 - pad} ${-b.y1 - pad} ${b.x1 - b.x0 + 2 * pad} ${b.y1 - b.y0 + 2 * pad}`}>

@@ -40,10 +40,14 @@ test('dark theme: pages are legible, fit 1024 px and pass WCAG contrast', async 
   await expect(page.getByTestId('text-preview')).toBeVisible();
   await expectFits(page);
   bad.push(...(await scan(page, 'text')));
-  // Dropdowns and number fields share one height; the text box shows more than one line.
+  // Dropdowns and number fields share one height.
   const h = async (id: string) => (await page.getByTestId(id).boundingBox())!.height;
   expect(await h('text-create')).toBe(32);
-  expect(await h('text-content')).toBeGreaterThan(55);
+  // One roomy line that grows with the words, never squeezed to the height of a small control.
+  const oneLine = await h('text-content');
+  expect(oneLine).toBeGreaterThanOrEqual(48);
+  await page.getByTestId('text-content').fill('Mia\nLeo\nAnna');
+  expect(await h('text-content')).toBeGreaterThan(oneLine + 40);
 
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(goat);

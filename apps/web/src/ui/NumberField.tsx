@@ -56,7 +56,7 @@ export function NumberField({ label, value: stored, decimals, unit = 'mm', alway
     draftDirty.current = false;
     setError(null);
     setText(display);
-  }, [shownIn]);
+  }, [shownIn]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the unit changes, not on every new value
 
   const commitValue = (v: number): boolean => {
     if (integer && !Number.isInteger(v)) return setError('Enter a whole number'), false;
