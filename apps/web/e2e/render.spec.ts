@@ -1,6 +1,7 @@
 /** Phase 9: render modes, photorealistic progressive rendering and image export. */
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { openView } from './ribbon';
 
 const errors: string[] = [];
 
@@ -59,12 +60,14 @@ test('render modes switch, and the photorealistic image refines, stops and saves
   await scene(page);
   // Performance and back to high quality: the kernel re-tessellates without errors.
   for (const mode of ['performance', 'quality']) {
+    await openView(page);
     await page.getByTestId('render-mode').click();
     await page.getByTestId(`render-${mode}`).click();
     await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   }
   await expect(page.getByTestId('photoreal-panel')).toHaveCount(0);
 
+  await openView(page);
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();
   await expect(page.getByTestId('photoreal-panel')).toBeVisible();
@@ -101,6 +104,7 @@ test('render modes switch, and the photorealistic image refines, stops and saves
   for (const [v, want] of dark.corner.map((v, i) => [v, [0x2b, 0x2f, 0x37][i]!])) expect(Math.abs(v! - want!)).toBeLessThanOrEqual(2);
 
   // Back to the CAD view: panel gone, edits still work.
+  await openView(page);
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-quality').click();
   await expect(page.getByTestId('photoreal-panel')).toHaveCount(0);
@@ -117,6 +121,7 @@ test('true colour: a surface facing up shows the colour that was chosen, also wh
   });
   const worst: Record<string, number> = {};
   for (const mode of ['quality', 'performance']) {
+    await openView(page);
     await page.getByTestId('render-mode').click();
     await page.getByTestId(`render-${mode}`).click();
     for (const hex of ['#FF6250', '#7DEFFF', '#3157E0', '#F2C94C', '#27AE60', '#8E44AD', '#FFFFFF', '#808080', '#202020']) {

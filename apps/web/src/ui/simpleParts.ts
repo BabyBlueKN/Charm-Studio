@@ -5,7 +5,7 @@
  */
 import { isTwistLock, lockParts } from '@charm-studio/defaults';
 import {
-  BACKING_SHAPE_NAMES, defaultCutterSettings, defaultHandleSettings, handleSize, stampHandleSize, primitiveDefs, profileBounds, stampSettingsForMount,
+  BACKING_SHAPE_NAMES, defaultCutterSettings, defaultHandleSettings, handleSize, isPiece, stampHandleSize, primitiveDefs, profileBounds, stampSettingsForMount,
   type DesignEntity, type SceneNode, type StampNode,
 } from '@charm-studio/document';
 import { designBounds } from '../state/designOps';
@@ -21,7 +21,7 @@ export function plainKind(n: SceneNode): string {
     case 'text': return 'Words';
     case 'profile': return 'Shape';
     case 'primitive': return primitiveDefs[n.primitive].label;
-    case 'group': return 'Parts kept together';
+    case 'group': return isPiece(n) ? 'Cut piece' : 'Parts kept together';
     default: return 'Part';
   }
 }

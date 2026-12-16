@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { aabb, type Vec3 } from '@charm-studio/core';
-import { commands, isEffectivelyLocked, primitiveDefs, profileSize, type NodeId, type SceneNode } from '@charm-studio/document';
+import { commands, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { openPanelOnSelect } from './openPanel';
 import { fmt } from './expr';
+import { PartHead } from './PartHead';
 import { PartTools } from './PartTools';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { SetCard } from './SetCard';
@@ -45,7 +46,7 @@ export function Inspector() {
   const part = useApp((s) => s.selection.join());
   const pieces = useWorkspace((s) => s.pieceSel.ids.length > 0);
   const key = `${part} ${simple} ${simple && pieces}`;
-  useEffect(() => { document.querySelector('.sidebar-right')?.scrollTo(0, 0); }, [key]);
+  useEffect(() => { document.querySelector('.props')?.scrollTo(0, 0); }, [key]);
   return simple ? <SimpleInspector /> : <FullInspector />;
 }
 
@@ -72,7 +73,7 @@ function FullInspector() {
         <ColorRow ids={selection} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
         {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} />}
         {selection.length === 2 && <MeasureSection count={2} />}
-        <p className="hint">Use Line up at the top, or right-click the parts, to line them up.</p>
+        <p className="hint">Use Line up on the left, or right-click the parts, to line them up.</p>
       </section>
     );
   }
@@ -110,7 +111,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
 
   return (
     <section className="panel inspector" aria-label="Properties">
-      <h2 className="panel-title">
+      <PartHead n={n} locked={locked} kind={<>
         {n.kind === 'primitive'
           ? primitiveDefs[n.primitive].label
           : n.kind === 'profile'
@@ -133,21 +134,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
                     ? 'Lock part'
                   : n.op === 'intersect' ? 'Intersection group' : 'Group'}
         {locked && <span className="tag">{n.locked ? 'locked' : 'locked by group'}</span>}
-      </h2>
-      <label className="field">
-        <span className="field-label">Name</span>
-        <input
-          className="text-input"
-          defaultValue={n.name}
-          key={n.name}
-          disabled={locked}
-          onBlur={(e) => commands.rename(docStore, n.id, e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          }}
-        />
-      </label>
+      </>} />
 
       {(n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && <SetCard n={n} result={result} locked={locked} />}
 
@@ -234,7 +221,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
             <button type="button" className={n.op === 'intersect' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setGroupOp(docStore, n.id, 'intersect'))}>Intersect</button>
           </div>
           <p className="hint">Solids are combined, then holes are subtracted. Children stay editable in the object list.</p>
-          <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>Split up</button>
+          <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>{isPiece(n) ? 'Put it back together' : 'Split up'}</button>
         </Section>
       )}
 
@@ -335,8 +322,8 @@ function ProjectPanel() {
       <h2 className="panel-title">Project</h2>
       <p className="hint">
         {count === 0
-          ? 'Add a shape from the library, or drag one onto the build plate. Right-drag to orbit, middle-drag to pan, scroll to zoom.'
-          : 'Select an object to edit its dimensions. Shift-click or drag a box to select several.'}
+          ? 'Pick a shape on the left and click where it should go. Right-drag to orbit, middle-drag to pan, scroll to zoom.'
+          : 'Click an object, in the 3D view or in the list above, and its properties show here. Shift-click or drag a box to select several.'}
       </p>
       <Section kind="more" title="Snapping">
         <label className="check">

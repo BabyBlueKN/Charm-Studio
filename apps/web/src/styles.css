@@ -22,10 +22,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Every child keeps its own box: nothing is allowed to shrink under its neighbour (1.0 overlapped). */
 .toolbar > * { flex: none; }
 .toolbar > .tb-spacer { flex: 1 1 0; min-width: 8px; }
-.brand { display: flex; align-items: center; min-width: 0; flex: 0 1 auto !important; }
 .brand-mark { flex: none; background: linear-gradient(135deg, var(--accent) 0 58%, var(--brand-2) 58% 100%); }
-.project-name { flex: 0 1 auto; min-width: 48px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; font-weight: 600; text-overflow: ellipsis; }
-.project-name:hover, .project-name:focus { border-color: var(--border); background: var(--panel-2); }
 .dirty-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
 .tb-group { display: flex; align-items: center; }
 .tb-group + .tb-group { border-left: 1px solid var(--border); }
@@ -54,8 +51,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------------------------------------------------------------- panels */
 .sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel); }
 .sidebar-left { grid-area: left; border-right: 1px solid var(--border); }
-/* No scroll anchoring: notes come and go below the sliders, and Chrome would keep what is under them in place and move the slider away from the pointer. */
-.sidebar-right { grid-area: right; border-left: 1px solid var(--border); overflow-y: auto; overflow-x: hidden; overflow-anchor: none; }
+/* The object list, and under it the properties of what is chosen in it. Only each of them scrolls.
+   No scroll anchoring: notes come and go below the sliders, and Chrome would keep what is under them in place and move the slider away from the pointer. */
+.sidebar-right { position: relative; grid-area: right; border-left: 1px solid var(--border); overflow: visible; }
+.props { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overflow-anchor: none; }
 .panel-title { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text); font-size: var(--fs-md); font-weight: 600; }
 .count { color: var(--text-3); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
 .library { flex: none; border-bottom: 1px solid var(--border); }

@@ -457,16 +457,14 @@ function ImportArtworkBody() {
         commands.replaceStampArtwork(docStore, target.id, { detail: regions, silhouette: result.artwork.silhouette, source });
         close();
         A.setSelection([target.id]);
-        await kernel.whenIdle();
-        A.fitAll();
+        await A.fitWhenReady();
         return;
       }
       if (s.create !== 'outline') {
         const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock, handleSizeMm: s.handleSizeMm, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
         close();
         A.setSelection([ids.stampId]);
-        await kernel.whenIdle();
-        A.fitAll();
+        await A.fitWhenReady();
         return;
       }
       const id = commands.addProfile(docStore, {
@@ -477,8 +475,7 @@ function ImportArtworkBody() {
       });
       close();
       A.setSelection([id]);
-      await kernel.whenIdle();
-      A.fitAll();
+      await A.fitWhenReady();
     } catch (e) {
       toast(`${replacing ? 'Replace artwork' : s.create === 'outline' ? 'Add outline' : 'Add cookie set'}: ${e instanceof Error ? e.message : String(e)}`, 'error');
     }

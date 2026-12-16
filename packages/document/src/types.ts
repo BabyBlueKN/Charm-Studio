@@ -63,6 +63,11 @@ export interface GroupNode extends NodeBase {
   kind: 'group';
   op: GroupOp;
   childIds: NodeId[];
+  /**
+   * A piece made by `cutStraight`: its children are the part and the box that keeps one side of it.
+   * All pieces of one cut have the same value. Schema 18.
+   */
+  cut?: string;
 }
 
 /** Imported outline (closed regions with holes) extruded along local Z from 0 to height. */

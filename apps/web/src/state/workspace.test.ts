@@ -9,7 +9,7 @@ const art = () => ({ detail: [square(0, 0, 4, 4), square(6, 0, 9, 3), square(0, 
 describe('workspace preferences', () => {
   it('falls back to defaults for missing or broken storage', () => {
     for (const raw of [null, '', '{', '[]', '"x"']) {
-      expect(parsePrefs(raw)).toEqual({ view: '3d', theme: 'system', units: 'mm', flatView: false, cubeCorner: 'top-right', cookieOnHover: false, leftOpen: true, rightOpen: true, leftWidth: workspaceDefaults.leftWidthPx, rightWidth: workspaceDefaults.rightWidthPx, split: workspaceDefaults.split, flowOpen: true, printOpen: false, snap: { edges: true, points: true, spacing: true, inset: true, insetMm: workspaceDefaults.snapInsetMm } });
+      expect(parsePrefs(raw)).toEqual({ view: '3d', theme: 'system', units: 'mm', flatView: false, cubeCorner: 'top-right', cookieOnHover: false, leftOpen: true, rightOpen: true, leftWidth: workspaceDefaults.leftWidthPx, rightWidth: workspaceDefaults.rightWidthPx, listShare: 0, split: workspaceDefaults.split, flowOpen: true, printOpen: false, snap: { edges: true, points: true, spacing: true, inset: true, insetMm: workspaceDefaults.snapInsetMm } });
     }
   });
 

@@ -6,7 +6,7 @@
 - **Model.** `StampSettings.duoLock`, `CutterSettings.keepLockHoles`, node kind `lockPart`. Schema 15 to 16 preserves nodes.
 - **Places.** `placeLocks` (contours) from the stamp alone, for the standard cutter, clear of the handle. The stamp and the cutter use the same two places. A cutter with other sizes is checked and refused when the holes do not fit it. Also refused: a cutter shared with another locking stamp (the places follow each stamp's own picture), a cutter under 11.25 mm, and a mirrored set (the lever turns one way).
 - **Kernel.** `duolock.ts` works grooves and ears into the planar faces. `duolockParts.json` holds the loose parts, compiled from CadQuery.
-- **Program.** Switches in the stamp's settings (`LockChoices.tsx`), the Locks page of the Handles tab (`LocksStart.tsx`, `lockPlate.ts`), `commands.setSetParts` and `addLockParts`. A stamp too thin for the grooves is made thick enough.
+- **Program.** Switches in the stamp's settings (`LockChoices.tsx`), the Locks page of Handles (`LocksStart.tsx`, `lockPlate.ts`), `commands.setSetParts` and `addLockParts`. A stamp too thin for the grooves is made thick enough.
 - **Saving.** Shapes only, in the X2D file, as the standard prints the lock parts with the 0.2 mm nozzle.
 - **Open.** Nothing printed. The Ø3.20 clip cannot pass rigidly over the Ø4.85 shoulder: try one set of parts first.
 
@@ -20,7 +20,7 @@
 - **Flat handle V7.1F.** `flatHandle`, `v71FlatHandle.json`, built by `fixedHandleBrep`. It is not a stamp standard: a stamp with no recess keeps V7.1 with the recess off.
 - **Sizes.** `handleSizes` (12 to 30, 15 standard), `twistLockSpec(standard, sizeMm)`, `fixedHandleSpec`. `packages/kernel/src/occt/sizes/v71-<mm>.json` is compiled by `research/v7/sizes.py` and loaded when a design uses the size. `handleSizes.test.ts` checks each against `sizes-audit.json`.
 - **Choosing.** `HandleChoice.tsx`: the hole, the design with a picture, and the size, on the start pages and in the stamp's properties.
-- **Handles tab.** `HandlesStart.tsx`, `handlePlate.ts`, `commands.addHandles`: rows of a design, a size and a number or as many as fit, up to 256 handles.
+- **Handles page.** `HandlesStart.tsx`, `handlePlate.ts`, `commands.addHandles`: rows of a design, a size and a number or as many as fit, up to 256 handles.
 - **Print settings.** `handlePrintDefaults`, `packages/bambu3mf/src/handles.ts`: PLA Tough+, 0.4 nozzle, 0.08 layers to 2.12 mm and 0.20 above. Handles alone save as one 3MF; a set's handles get `A1-Handles.3mf`.
 - **Words.** The start pages, the part's properties, the check and the save page say how the handle is glued and where to make handles.
 - **Open.** Sizes other than 15, PLA Tough+ and the fine-layer recipe have not been printed. First full set, an X2D stamp, glue type, washing and wear. For V7.1F: a print, the joint and the thinnest backing.

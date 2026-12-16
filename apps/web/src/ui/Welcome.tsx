@@ -12,9 +12,10 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { openImport, openPage, usePage } from '../state/pages';
-import { useSimple } from '../state/uiMode';
+import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
+import { goToTab } from './AppTabs';
 import { openAddPanel } from './Library';
 import { DesignPictureView, useDesigns } from './MyDesigns';
 
@@ -29,6 +30,13 @@ export function useWelcome(): boolean {
   const left = useWelcomeState((s) => s.leftFor === id);
   const adding = useWorkspace((s) => s.addOpen);
   return usePage() === null && empty && !left && !adding;
+}
+
+/** The 3D Splitter has nothing to add parts with, so its start shows whenever there is nothing to cut. */
+export function useSplitStart(): boolean {
+  const empty = useApp((s) => s.project.rootIds.length === 0);
+  const splitter = useAppTab() === 'splitter';
+  return usePage() === null && empty && splitter;
 }
 
 /** The picture page with its photo part open: the photo is redrawn there, then built like a drawing. */
@@ -246,7 +254,7 @@ export function Welcome() {
             <section aria-labelledby="welcome-ready">
               <div className="welcome-head">
                 <h2 id="welcome-ready">Ready-made cookies</h2>
-                {more && <button type="button" className="link-btn" data-testid="welcome-all" onClick={openAddPanel}>See all {libraryShapes.length}</button>}
+                {more && <button type="button" className="link-btn" data-testid="welcome-all" onClick={() => { leave(); openAddPanel(); }}>See all {libraryShapes.length}</button>}
               </div>
               <div className={`welcome-shapes${libraryShapes.length <= 3 ? ' few' : ''}`}>
                 {libraryShapes.slice(0, SHOWN).map((s: LibraryShape) => (
@@ -275,6 +283,7 @@ export function Welcome() {
               )}
               <button type="button" className="btn welcome-open" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a saved project</button>
               {input}
+              <button type="button" className="link-btn" data-testid="welcome-handles" onClick={() => goToTab('handles')}>Make handles only</button>
               <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leave}>Start with an empty workspace</button>
             </section>
           </div>

@@ -92,8 +92,8 @@ function placeOnPlate(project: Project, results: ReadonlyMap<NodeId, NodeResult>
   }
 }
 
-export function useCookiePreview(onHover: boolean): void {
-  const on = useApp((s) => s.cookiePreview) && !onHover;
+export function useCookiePreview(hidden: boolean): void {
+  const on = useApp((s) => s.cookiePreview) && !hidden;
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   useEffect(() => {

@@ -30,6 +30,12 @@ export interface TransactOptions {
   amendLast?: boolean;
 }
 
+export interface ParkedDocument {
+  readonly project: Project;
+  readonly undo: readonly HistoryEntry[];
+  readonly redo: readonly HistoryEntry[];
+}
+
 /**
  * The document store owns the project state. Every change goes through `transact`,
  * which records Immer patches for exact undo/redo.
@@ -162,11 +168,25 @@ export class DocumentStore {
     return true;
   }
 
+  /** The open document with its undo steps, to set aside while another one is open. Give it to `resume` to go on with it. */
+  park(): ParkedDocument {
+    return { project: this.state, undo: [...this.undoStack], redo: [...this.redoStack] };
+  }
+
+  /** Go on with a document that was set aside, with its undo steps. Listeners hear a load, because the whole document changed. */
+  resume(p: ParkedDocument): void {
+    this.replace(p.project, [...p.undo], [...p.redo]);
+  }
+
   /** Replace the whole project (open / new / recover). Clears history. */
   load(project: Project): void {
+    this.replace(project, [], []);
+  }
+
+  private replace(project: Project, undo: HistoryEntry[], redo: HistoryEntry[]): void {
     this.state = project;
-    this.undoStack = [];
-    this.redoStack = [];
+    this.undoStack = undo;
+    this.redoStack = redo;
     this.coalesceOpen = undefined;
     this.epoch++;
     this.emit('load');

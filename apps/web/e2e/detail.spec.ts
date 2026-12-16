@@ -1,5 +1,6 @@
 /** Detail level: preset levels, per-overlay switches, exact dimension labels, hold V, persistence. */
 import { expect, test, type Page } from '@playwright/test';
+import { openView } from './ribbon';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
@@ -39,6 +40,7 @@ test('levels and switches control the overlays, and dimensions show the exact se
   await idle(page);
   await expect(page.getByTestId('selection-size')).toHaveText('Selection: 20 × 20 × 20 mm');
 
+  await openView(page);
   await page.getByTestId('detail-level').click();
   await expect(page.getByTestId('detail-panel')).toBeVisible();
   await expect(page.getByTestId('detail-level-name')).toHaveText('Standard');
@@ -71,6 +73,7 @@ test('levels and switches control the overlays, and dimensions show the exact se
   await expect(page.locator('.dirty-dot')).toHaveCount(1); // the added box
   await page.reload();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await openView(page);
   await page.getByTestId('detail-level').click();
   await expect(page.getByTestId('detail-level-name')).toHaveText('Model only');
 });
@@ -79,6 +82,7 @@ test('dimensions follow parameter edits and selection, and hide in the photoreal
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
   await idle(page);
+  await openView(page);
   await page.getByTestId('detail-level').click();
   await page.getByTestId('detail-dimensions').check();
   const width = page.getByTestId('param-width');
@@ -92,9 +96,11 @@ test('dimensions follow parameter edits and selection, and hide in the photoreal
   await expect(page.getByTestId('dimension-x')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as W).__charmStudio.useApp.setState({ selection: (window as unknown as W).__charmStudio.docStore.project.rootIds }));
   await expect(page.getByTestId('dimension-x')).toHaveText('32.5 mm');
+  await openView(page);
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();
   await expect(page.getByTestId('dimension-x')).toBeHidden();
+  await openView(page);
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-quality').click();
   await expect(page.getByTestId('dimension-x')).toBeVisible();

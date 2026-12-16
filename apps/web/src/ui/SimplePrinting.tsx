@@ -8,7 +8,7 @@ import { checkSetup, plateTypesFor, printerById, type BambuCatalog, type Catalog
 import type { PrinterSetup } from '@charm-studio/document';
 import { useApp } from '../state/app';
 import { openPage } from '../state/pages';
-import { setUiMode } from '../state/uiMode';
+import { showAllTools } from '../state/tabs';
 import { requiresGeometryOnly, arrangeAll, checkProject, setPrinter, usePrinting } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
 import { PrinterPicture } from './PrinterPicture';
@@ -109,7 +109,7 @@ function Choices({ cat }: { cat: BambuCatalog }) {
         )}
         <div className="more-row">
           <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the 3D Editor tab. Your design stays the same.</span></span>
-          <button type="button" className="btn" onClick={() => setUiMode('full')} data-testid="printing-all-tools">Open 3D Editor</button>
+          <button type="button" className="btn" onClick={showAllTools} data-testid="printing-all-tools">Open 3D Editor</button>
         </div>
       </details>
     </>

@@ -33,7 +33,7 @@ const picture = async (page: Page, file: string) => {
   await page.getByTestId('import-add').click({ timeout: 90_000 });
 };
 const handles = async (page: Page, rows: readonly { kind: 'twist' | 'flat'; size?: number; count?: number }[]) => {
-  await page.getByTestId('tab-handles').click();
+  await page.getByTestId('welcome-handles').click();
   for (const [i, r] of rows.entries()) {
     if (i) await page.getByTestId('handles-add').click();
     if (r.kind === 'flat') {
@@ -107,7 +107,7 @@ const routes: Record<string, (page: Page) => Promise<void>> = {
     await page.getByTestId('set-with-duolock').check();
   },
   locks: async (page) => {
-    await page.getByTestId('tab-handles').click();
+    await page.getByTestId('welcome-handles').click();
     await page.getByTestId('sub-locks').click();
     await page.getByTestId('locks-make').click();
   },

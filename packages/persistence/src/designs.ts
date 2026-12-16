@@ -78,6 +78,10 @@ export class DesignLibrary {
     return { link: next, apart };
   }
 
+  async has(id: string): Promise<boolean> {
+    return (await (await this.db()).getKey('cards', id)) !== undefined;
+  }
+
   async open(id: string): Promise<{ project: Project; link: KeptLink } | null> {
     const tx = (await this.db()).transaction(['cards', 'data']);
     const [card, data] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('data').get(id)]);

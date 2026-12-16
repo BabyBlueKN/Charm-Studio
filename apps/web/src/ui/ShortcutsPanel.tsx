@@ -23,7 +23,7 @@ export function ShortcutsPanel() {
 
 const STEPS = [
   ['Choose a cookie', 'Press Create. Pick a shape, use a picture or a photo, or write a name.'],
-  ['Make it yours', 'Click the stamp or the cutter. Its size and parts are in the panel on the right.'],
+  ['Make it yours', 'Click the stamp or the cutter. Its size and parts show on the right, under the list.'],
   ['Check it', 'Press Check in the steps at the top. It lists anything that needs a fix.'],
   ['Print it', 'Press Save for printing, then open the file in the app of your 3D printer.'],
 ] as const;
@@ -233,7 +233,7 @@ function Panel() {
               solids and subtract their holes, and stay editable.
             </p>
             <p className="hint">
-              The pen button on the left draws a sketch to extrude (with draft) or revolve; Loft and Sweep build from
+              Sketch, on the left, draws a shape to extrude (with draft) or revolve; its other ways (loft and sweep) build from
               several sketches. Round, Bevel, Hollow, In a row and In a ring are added to the selected object’s feature
               history, which you can edit, suppress and reorder in the properties panel. The ruler tool measures between two
               exact faces. The Quality menu switches between Fast, Smooth and Like a photo; the photo gets sharper while the

@@ -14,6 +14,8 @@ export const workspaceDefaults = {
   leftWidthPx: 244,
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,
+  /** Share of the right column the object list can be given. */
+  listShareRange: [0.15, 0.75] as const,
   /** Share of the split view given to the 2D side, and how far the divider can go. */
   split: 0.5,
   splitRange: [0.25, 0.75] as const,

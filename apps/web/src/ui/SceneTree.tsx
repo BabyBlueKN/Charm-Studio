@@ -1,13 +1,13 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Type } from 'lucide-react';
-import { commands, sideOf, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Scissors, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Type } from 'lucide-react';
+import { commands, isPiece, sideOf, type Project, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import { setSelection, toggleSelection } from '../state/actions';
 import { ArrangePieces } from './ArrangePieces';
 import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
 import { showObjectMenu } from './objectMenu';
-import * as A from '../state/actions';
+import { focusProperties } from './openPanel';
 import { openPage } from '../state/pages';
 import { renamePiece, setPiecesHidden, setPiecesLocked, showStamp } from '../state/artwork';
 import { useSimple } from '../state/uiMode';
@@ -31,9 +31,8 @@ export function SceneTree() {
     <section className={`panel tree${simple ? ' simple' : ''}`} aria-label={simple ? 'Parts' : 'Objects'}>
       <div className="tree-head">
         <h2 className="panel-title">
-          {simple ? 'Parts' : 'Objects'} <span className="count">{(project.printing.apart ? rows.length : Object.keys(project.nodes).length) || (simple ? '' : 0)}</span>
+          {simple ? 'Parts' : 'Objects'} <span className="count">{(project.printing.apart ? rows.length : simple ? shownParts(project) : Object.keys(project.nodes).length) || (simple ? '' : 0)}</span>
         </h2>
-        <button type="button" className="btn btn-small" data-testid="add-panel-open" title={simple ? 'Add a cookie, a shape, words or a picture' : 'Add a shape or stamp artwork'} onClick={openAddPanel}><Plus size={14} aria-hidden /> Add</button>
       </div>
       <div
         className="tree-body"
@@ -63,6 +62,12 @@ export function SceneTree() {
   );
 }
 
+/** How many parts a person sees in the list. */
+function shownParts(p: Project): number {
+  const count = (id: NodeId): number => { const n = p.nodes[id]!; return 1 + (n.kind === 'group' && !isPiece(n) ? n.childIds.reduce((s, c) => s + count(c), 0) : 0); };
+  return p.rootIds.reduce((s, id) => s + count(id), 0);
+}
+
 function moveNode(id: NodeId, parent: NodeId | null) {
   try {
     commands.reparent(docStore, id, parent);
@@ -84,7 +89,12 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
   const [piecesOpen, setPiecesOpen] = useState(false);
   const piecesSelected = useWorkspace((s) => s.pieceSel.stampId === id && s.pieceSel.ids.length > 0);
   const simple = useSimple();
+  // What is chosen in the 3D view or elsewhere is always in sight here.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (tabStop && selected) row.current?.scrollIntoView({ block: 'nearest' }); }, [tabStop, selected]);
   if (!n) return null;
+  // A cut piece is one part to look at; what it is made of shows with all tools.
+  const whole = n.kind !== 'group' || (simple && isPiece(n));
   const pieces = n.kind === 'stamp' ? n.artwork.design?.entities ?? [] : [];
   const showPieces = pieces.length > 0 && (piecesOpen || piecesSelected);
   const err = errors.get(id)?.error;
@@ -96,6 +106,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
   return (
     <>
       <div
+        ref={row}
         role="treeitem"
         aria-selected={selected}
         className={`tree-row ${selected ? 'selected' : ''} ${hovered ? 'hovered' : ''} ${n.visible ? '' : 'hidden-node'}`}
@@ -103,15 +114,17 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
         draggable={!editing}
         data-testid={`tree-${n.name}`}
         onDragStart={(e) => e.dataTransfer.setData('application/x-charm-studio-node', id)}
-        onDragOver={(e) => n.kind === 'group' && e.preventDefault()}
+        onDragOver={(e) => n.kind === 'group' && !isPiece(n) && e.preventDefault()}
         onDrop={(e) => {
           const dragged = e.dataTransfer.getData('application/x-charm-studio-node');
-          if (dragged && dragged !== id && n.kind === 'group') {
+          if (dragged && dragged !== id && n.kind === 'group' && !isPiece(n)) {
             e.stopPropagation();
             moveNode(dragged, id);
           }
         }}
         tabIndex={tabStop ? 0 : -1}
+        onPointerEnter={() => useWorkspace.setState({ pointedRow: id })}
+        onPointerLeave={() => useWorkspace.setState({ pointedRow: null })}
         onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? toggleSelection(id) : setSelection([id]))}
         onDoubleClick={() => setEditing(true)}
         onContextMenu={(e) => {
@@ -125,7 +138,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
           if (k) { e.preventDefault(); e.stopPropagation(); }
         }}
       >
-        {n.kind === 'group' ? (
+        {!whole ? (
           <button type="button" className="icon-btn tiny" aria-label={open ? 'Collapse' : 'Expand'} onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>
             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
@@ -157,7 +170,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
         ) : (
           <span className="tree-name" title={err ? `Error: ${err}` : n.name}>
             <span className="tree-label">{n.name}</span>
-            {n.kind === 'group' && <span className="tag">{n.op === 'intersect' ? (simple ? 'overlap only' : 'intersect') : 'group'}</span>}
+            {!whole && <span className="tag">{n.kind === 'group' && n.op === 'intersect' ? 'intersect' : 'group'}</span>}
             {n.role === 'hole' && <span className="tag tag-hole">{simple ? 'cut-out' : 'hole'}</span>}
             {err && <span className="tag tag-error">{simple ? 'needs a fix' : 'error'}</span>}
             {simple && !n.visible && <span className="tag">hidden</span>}
@@ -193,19 +206,19 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
         </button>
         </>}
       </div>
-      {n.kind === 'group' && open && n.childIds.map((c) => <TreeRow key={c} id={c} depth={depth + 1} nodes={nodes} errors={errors} />)}
+      {n.kind === 'group' && !whole && open && n.childIds.map((c) => <TreeRow key={c} id={c} depth={depth + 1} nodes={nodes} errors={errors} />)}
       {n.kind === 'stamp' && showPieces && <div role="group" aria-label={`${simple ? 'Picture' : 'Artwork'} of ${n.name}`}>{pieces.map((e, i) => <PieceRow key={e.id} stamp={n} e={e} i={i} depth={depth + 1} />)}</div>}
     </>
   );
 }
 
 /** The picture of a part in simple mode; its icon otherwise, or when it has no picture. */
-function NodePicture({ n, nodes, simple }: { n: Exclude<SceneNode, { kind: 'group' }>; nodes: Record<NodeId, SceneNode>; simple: boolean }) {
+function NodePicture({ n, nodes, simple }: { n: SceneNode; nodes: Record<NodeId, SceneNode>; simple: boolean }) {
   const picture = simple ? partPicture(n, nodes, 28) : null;
   if (picture) return <span className="tree-icon picture" title={plainKind(n)}>{picture}</span>;
   return (
       <span className="tree-icon" style={{ color: n.role === 'hole' ? '#8a94a6' : n.color }}>
-        {n.kind === 'profile' ? <Shapes size={16} /> : n.kind === 'stamp' ? <Stamp size={16} /> : n.kind === 'cutter' ? <Cookie size={16} /> : n.kind === 'handle' ? <GripVertical size={16} /> : n.kind === 'text' ? <Type size={16} /> : n.kind === 'sketch' ? <PenTool size={16} /> : n.kind === 'loft' ? <Layers size={16} /> : n.kind === 'sweep' ? <Spline size={16} /> : n.kind === 'lockPart' ? <Lock size={16} /> : <PrimitiveIcon kind={n.primitive} size={16} />}
+        {n.kind === 'profile' ? <Shapes size={16} /> : n.kind === 'stamp' ? <Stamp size={16} /> : n.kind === 'cutter' ? <Cookie size={16} /> : n.kind === 'handle' ? <GripVertical size={16} /> : n.kind === 'text' ? <Type size={16} /> : n.kind === 'sketch' ? <PenTool size={16} /> : n.kind === 'loft' ? <Layers size={16} /> : n.kind === 'sweep' ? <Spline size={16} /> : n.kind === 'lockPart' ? <Lock size={16} /> : n.kind === 'group' ? <Scissors size={16} /> : <PrimitiveIcon kind={n.primitive} size={16} />}
       </span>
   );
 }
@@ -292,8 +305,8 @@ function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i
 
 /**
  * Keys on a focused object row (W-14 S6). Up and Down move to the next row and select it, Home and
- * End go to the first and last row, F2 renames, Enter fits the object in the view, and the Menu
- * key or Shift+F10 opens the right-click menu. Returns whether the key was used. Delete, Ctrl+D and
+ * End go to the first and last row, F2 renames, Enter goes on to the properties below (Escape there
+ * comes back), and the Menu key or Shift+F10 opens the right-click menu. Returns whether the key was used. Delete, Ctrl+D and
  * the other object shortcuts are the app's own and work here as everywhere.
  */
 function rowKey(e: React.KeyboardEvent, row: HTMLElement, id: NodeId, rename: () => void, piece = false): boolean {
@@ -310,7 +323,7 @@ function rowKey(e: React.KeyboardEvent, row: HTMLElement, id: NodeId, rename: ()
   else if (e.key === 'Home') go(0);
   else if (e.key === 'End') go(rows.length - 1);
   else if (e.key === 'F2') rename();
-  else if (e.key === 'Enter') { if (!piece) setSelection([id]); A.fitSelection(); }
+  else if (e.key === 'Enter') { if (!piece) setSelection([id]); requestAnimationFrame(focusProperties); }
   else if (!piece && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
     const r = row.getBoundingClientRect();
     showObjectMenu(r.left + 24, r.bottom, id, { rename });

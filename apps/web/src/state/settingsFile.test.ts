@@ -47,7 +47,7 @@ describe('settings file', () => {
     expect(prefs().theme).toBe('dark');
     expect(useApp.getState().detail).toEqual(before.detail);
     expect(useKeyBindings.getState().overrides).toMatchObject({ fitAll: ['J'] });
-    expect(useRibbon.getState()).toEqual({ order: groups, hidden: ['measure'] });
+    expect(useRibbon.getState()).toEqual({ order: groups, hidden: ['measure'], folded: [] });
     expect(useLayouts.getState().saved).toEqual(before.saved);
     expect(settingsFileName(now)).toBe('charm-studio-settings-2026-12-15.json');
   });

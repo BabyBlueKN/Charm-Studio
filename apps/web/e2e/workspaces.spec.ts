@@ -1,0 +1,244 @@
+/** W-61: three workspaces, each with its own row of open designs; tools left, objects and their properties right. SHOTS=<folder> saves pictures. */
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
+test.setTimeout(150_000);
+const errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+});
+test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
+
+type Node = { name: string; kind: string; op?: string; parentId: string | null; transform: { position: number[] } };
+type Cs = {
+  docStore: { project: { name: string; rootIds: string[]; nodes: Record<string, Node> }; canUndo: boolean };
+  useApp: { getState(): { selection: string[]; results: Map<string, { bounds?: { min: number[]; max: number[] }; error?: string }> } };
+  actions: { addPrimitive(kind: string): Promise<void>; newProject(): void };
+  kernel: { whenIdle(): Promise<void> };
+  commands: { addPrimitive(s: unknown, kind: string, o: object): string };
+};
+const cs = () => (window as unknown as { __charmStudio: Cs }).__charmStudio;
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+async function start(page: Page, tab: string, theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as unknown as { __charmStudio?: Cs }).__charmStudio?.kernel);
+  await page.getByTestId(`tab-${tab}`).click();
+}
+const names = (page: Page) => page.evaluate(`(${cs})().docStore.project.rootIds.map((id) => (${cs})().docStore.project.nodes[id].name)`) as Promise<string[]>;
+const docs = (page: Page) => page.getByTestId('doc-name').allInnerTexts();
+async function heart(page: Page, shape = 'heart') {
+  await page.getByTestId('welcome-shape').click();
+  await page.getByTestId(`studio-shape-${shape}`).click();
+  await page.getByTestId('studio-create').click({ timeout: 30_000 });
+  await expect.poll(async () => (await names(page)).length).toBe(2);
+}
+async function fits(page: Page) {
+  // A start page fades in; its colours are right when that is done.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`look: every workspace (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, 'cookie', theme);
+    await heart(page);
+    await page.waitForTimeout(1500);
+    await shot(page, `cookie-none-${theme}`);
+    await page.locator('.tree-row').first().click();
+    await page.waitForTimeout(500);
+    await shot(page, `cookie-${theme}`);
+    await fits(page);
+    await page.getByTestId('add-panel-open').click();
+    await shot(page, `cookie-add-${theme}`);
+    await page.getByTestId('tab-editor').click();
+    await page.waitForTimeout(800);
+    await shot(page, `editor-${theme}`);
+    await fits(page);
+    await page.getByTestId('tab-splitter').click();
+    await page.waitForTimeout(800);
+    await shot(page, `splitter-${theme}`);
+    await fits(page);
+  });
+}
+
+test('each workspace has its own designs, and each design its own undo steps', async ({ page }) => {
+  await start(page, 'cookie');
+  await heart(page);
+  expect(await docs(page)).toEqual(['Heart']);
+  await page.getByTestId('doc-new').click();
+  expect(await docs(page)).toEqual(['Heart', 'New design']);
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await heart(page, 'star');
+  expect(await docs(page)).toEqual(['Heart', 'Star']);
+  // Change the star, go to the heart and back: the step is still there to undo.
+  await page.locator('.tree-row').nth(1).click();
+  await page.getByTestId('delete').click();
+  await expect.poll(async () => (await names(page)).length).toBe(1);
+  await page.getByTestId('doc-name').first().click();
+  await expect.poll(() => names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+  await expect(page.locator('.doc-tab.on')).toContainText('Heart');
+  await page.getByTestId('doc-name').nth(1).click();
+  await expect.poll(() => names(page)).toEqual(['Star stamp']);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => names(page)).toEqual(['Star stamp', 'Star cutter']);
+
+  // The 3D Editor starts with the design that was on screen; a new one there is not in Cookie Cutter.
+  await page.getByTestId('tab-editor').click();
+  expect(await docs(page)).toEqual(['Star']);
+  await page.getByTestId('doc-new').click();
+  await page.evaluate(`(${cs})().commands.addPrimitive((${cs})().docStore, 'box', {})`);
+  expect(await docs(page)).toHaveLength(2);
+  await page.getByTestId('tab-cookie').click();
+  expect(await docs(page)).toEqual(['Heart', 'Star']);
+  await expect.poll(() => names(page)).toEqual(['Star stamp', 'Star cutter']);
+  await page.getByTestId('tab-editor').click();
+  await expect.poll(async () => (await names(page)).length).toBe(1);
+
+  // Nothing is lost by a reload.
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.waitForFunction(() => !!(window as unknown as { __charmStudio?: Cs }).__charmStudio?.kernel);
+  await expect.poll(async () => (await docs(page)).length).toBe(2);
+  await page.getByTestId('tab-cookie').click();
+  await expect.poll(() => docs(page)).toEqual(['Heart', 'Star']);
+  await page.getByTestId('doc-name').first().click();
+  await expect.poll(() => names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+});
+
+test('a tab is renamed in place and closed; its design stays in My designs', async ({ page }) => {
+  let asked = 0;
+  page.on('dialog', (d) => { asked++; void d.accept(); });
+  await start(page, 'cookie');
+  await heart(page);
+  await page.getByTestId('doc-rename').click();
+  await page.getByLabel('Project name').fill('For Easter');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => docs(page)).toEqual(['For Easter']);
+  await page.getByTestId('doc-name').dblclick();
+  await page.getByLabel('Project name').fill('Not this');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => docs(page)).toEqual(['For Easter']);
+  await page.getByTestId('doc-new').click();
+  await page.getByTestId('doc-name').first().click({ button: 'right' });
+  await expect(page.getByTestId('doc-menu-editor')).toBeVisible();
+  await page.getByTestId('doc-menu-close').click();
+  await expect.poll(() => docs(page)).toEqual(['New design']);
+  await expect(page.getByTestId('welcome-design')).toContainText('For Easter');
+  await page.getByTestId('welcome-design').first().click();
+  await expect.poll(() => docs(page)).toEqual(['For Easter']);
+  expect(asked).toBe(0);
+});
+
+test('choosing in the list or the view shows the properties under it, and the keyboard goes there and back', async ({ page }) => {
+  await start(page, 'cookie');
+  await heart(page);
+  const rows = page.locator('.tree-row'), name = page.getByTestId('part-name');
+  await rows.filter({ hasText: 'Heart cutter' }).click();
+  await expect(name).toHaveValue('Heart cutter');
+  const list = (await page.locator('.sidebar-right .tree').boundingBox())!, props = (await page.locator('.props').boundingBox())!, view = (await page.locator('.center').boundingBox())!;
+  expect(list.x).toBeGreaterThan(view.x + view.width - 2);
+  expect(props.y).toBeGreaterThanOrEqual(list.y + list.height - 5);
+  // The name stays in sight while the properties scroll.
+  await page.locator('.props').evaluate((e) => e.scrollTo(0, 400));
+  await expect(name).toBeInViewport();
+  await rows.filter({ hasText: 'Heart stamp' }).click();
+  await expect(name).toHaveValue('Heart stamp');
+  expect(await page.locator('.props').evaluate((e) => e.scrollTop)).toBe(0);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.props'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.className ?? '')).toContain('tree-row');
+  // More room for the list, and back to automatic.
+  const d = (await page.getByTestId('list-divider').boundingBox())!;
+  await page.mouse.move(d.x + 80, d.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(d.x + 80, d.y + 154, { steps: 4 });
+  await page.mouse.up();
+  expect((await page.locator('.sidebar-right .tree').boundingBox())!.height).toBeGreaterThan(list.height + 100);
+  await page.getByTestId('list-divider').dblclick();
+  expect((await page.locator('.sidebar-right .tree').boundingBox())!.height).toBeCloseTo(list.height, 0);
+});
+
+test('3D Splitter: choose a design, cut a part in two, and undo it', async ({ page }) => {
+  await start(page, 'splitter');
+  await expect(page.getByTestId('split-start')).toBeVisible();
+  await fits(page);
+  await shot(page, 'splitter-start');
+  await page.getByTestId('tab-cookie').click();
+  await heart(page);
+  await page.getByTestId('tab-splitter').click();
+  await page.locator('.tree-row').filter({ hasText: 'Heart stamp' }).click();
+  await expect(page.getByTestId('cut-x')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('cut-y').click();
+  await shot(page, 'splitter-ready');
+  await page.getByTestId('cut-go').click();
+  await expect.poll(() => names(page)).toEqual(['Heart stamp part 1', 'Heart stamp part 2', 'Heart cutter']);
+  await page.evaluate(`(${cs})().kernel.whenIdle()`);
+  await page.waitForTimeout(1500);
+  await shot(page, 'splitter-cut');
+  // The halves do not lie in each other's way.
+  const boxes = await page.evaluate(`(() => { const c = (${cs})(); return c.docStore.project.rootIds.slice(0, 2).map((id) => c.useApp.getState().results.get(id)); })()`) as { bounds: { min: number[]; max: number[] }; error?: string }[];
+  expect(boxes.map((b) => b.error)).toEqual([undefined, undefined]);
+  const [a, b] = boxes.map((x) => x.bounds) as [{ min: number[]; max: number[] }, { min: number[]; max: number[] }];
+  expect([0, 1].some((k) => a.max[k]! < b.min[k]! || b.max[k]! < a.min[k]!)).toBe(true);
+  // The cookie keeps the size it was cut at; the two pieces go back together in one click, here and in Cookie Cutter.
+  await page.locator('.tree-row').filter({ hasText: 'part 2' }).click();
+  await page.getByTestId('part-uncut').click();
+  await expect.poll(() => names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await names(page)).length).toBe(3);
+  await page.getByTestId('tab-cookie').click();
+  await page.locator('.tree-row').filter({ hasText: 'Heart cutter' }).click();
+  await expect(page.getByTestId('part-cut')).toBeVisible();
+  await shot(page, 'cookie-cut');
+  await page.getByTestId('part-uncut').click();
+  await expect.poll(() => names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await names(page)).length).toBe(3);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+});
+
+test('what was started in one design never ends up in another, and a closed design takes its page along', async ({ page }) => {
+  await start(page, 'cookie');
+  await heart(page);
+  // A shape is asked for, and another design is opened before its place is known.
+  await page.evaluate(`(async () => { const c = (${cs})(); c.commands.addPrimitive(c.docStore, 'box', {}); const adding = c.actions.addPrimitive('cylinder'); c.actions.newProject(); await adding; })()`);
+  expect(await names(page)).toEqual([]);
+  await expect(page.getByText(/another design was opened before this was ready/)).toBeVisible();
+  await page.getByTestId('doc-name').first().click();
+  await expect.poll(async () => (await names(page)).length).toBe(3);
+  // The box had no place yet when its design was left. It gets one now.
+  const apart = () => page.evaluate(`(() => { const c = (${cs})(); const b = c.docStore.project.rootIds.map((id) => c.useApp.getState().results.get(id)?.bounds); return b.every((x) => !!x) && b.every((x, i) => b.slice(i + 1).every((y) => [0, 1].some((k) => x.max[k] <= y.min[k] || y.max[k] <= x.min[k]))); })()`);
+  await expect.poll(apart, { timeout: 30_000 }).toBe(true);
+  await page.locator('.tree-row').filter({ hasText: 'Heart stamp' }).click();
+  await page.getByTestId('set-more-sizes').click();
+  await expect(page.locator('.app.page-open')).toBeVisible();
+  await page.getByTestId('doc-close').first().click();
+  await expect.poll(() => docs(page)).toEqual(['New design']);
+  await expect(page.locator('.app.page-open')).toHaveCount(0);
+  await expect(page.getByTestId('welcome')).toBeVisible();
+});
+
+test('Escape in the name keeps the old one; Move works in the 3D Splitter, which is always in 3D', async ({ page }) => {
+  await start(page, 'cookie');
+  await heart(page);
+  await page.locator('.tree-row').filter({ hasText: 'Heart stamp' }).click();
+  await page.getByTestId('part-name').fill('Something else');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('part-name')).toHaveValue('Heart stamp');
+  expect(await names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+  await page.getByTestId('view-2d').click();
+  await page.getByTestId('tab-splitter').click();
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '3d');
+  await page.locator('.tree-row').filter({ hasText: 'Heart stamp' }).click();
+  await expect(page.getByTestId('cut-go')).toBeVisible();
+  await page.keyboard.press('m');
+  await expect(page.getByTestId('cut-go')).toHaveCount(0);
+});

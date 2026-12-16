@@ -8,7 +8,7 @@ import { CircleAlert, CircleCheck, Info } from 'lucide-react';
 import type { Region } from '@charm-studio/contours';
 import { studioDefaults, textDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings } from '@charm-studio/document';
-import { setUiMode } from '../state/uiMode';
+import { showAllTools } from '../state/tabs';
 import { handleLine } from './handleWords';
 import { NumberField } from './NumberField';
 import type { PlainNote } from './plainIssues';
@@ -147,7 +147,7 @@ export function MoreOptions({ children, what }: { children: ReactNode; what: str
       <summary>More options</summary>
       <div className="more-body">
         {children}
-        <p className="hint">{what} are in <button type="button" className="link-btn" onClick={() => setUiMode('full')} data-testid="start-all-tools">All tools</button>.</p>
+        <p className="hint">{what} are in <button type="button" className="link-btn" onClick={showAllTools} data-testid="start-all-tools">All tools</button>.</p>
       </div>
     </details>
   );
@@ -158,7 +158,7 @@ export function HiddenSettings({ show }: { show: boolean }) {
   if (!show) return null;
   return (
     <p className="hint hidden-settings" data-testid="hidden-settings">
-      Some settings were changed in All tools and are still in use. <button type="button" className="link-btn" onClick={() => setUiMode('full')}>Show them</button>
+      Some settings were changed in All tools and are still in use. <button type="button" className="link-btn" onClick={showAllTools}>Show them</button>
     </p>
   );
 }

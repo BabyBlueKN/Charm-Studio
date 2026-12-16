@@ -223,7 +223,7 @@ const noRoom = (page: Page) => page.addInitScript(() => {
   indexedDB.open = (name: string, v?: number) => { if (name === 'web-cad-designs') throw new DOMException('no room', 'QuotaExceededError'); return open(name, v); };
 });
 
-test('cancelling Open keeps unsaved changes and Undo, accepting replaces the design', async ({ page }) => {
+test('opening a file never touches the design that is open: it gets a tab of its own', async ({ page }) => {
   await noRoom(page);
   await page.reload();
   await kernelReady(page);
@@ -234,28 +234,21 @@ test('cancelling Open keeps unsaved changes and Undo, accepting replaces the des
   const file = { name: 'box.wcad', mimeType: 'application/json', buffer: await readFile(await download.path()) };
   await openAdd(page);
   await page.getByTestId('add-sphere').press('Enter');
-  const open = page.getByTestId('open-input');
-  const prompt = page.waitForEvent('dialog').then(async (dialog) => {
-    await dialog.dismiss();
-    return dialog.message();
-  });
-  await open.setInputFiles(file);
-  expect(await prompt).toMatch(/not saved and will be lost/);
-  await expect(page.getByTestId('tree-Sphere')).toBeVisible();
+  await page.getByTestId('open-input').setInputFiles(file);
+  await expect(page.getByTestId('doc-tab')).toHaveCount(2);
+  await expect.poll(() => rootCount(page)).toBe(1);
+  await expect(page.getByTestId('undo')).toBeDisabled();
+  await expect(page.locator('.dirty-dot')).toHaveCount(0);
+  await page.getByTestId('doc-name').first().click();
   await expect.poll(() => rootCount(page)).toBe(2);
   await expect(page.locator('.dirty-dot')).toHaveCount(1);
   await page.getByTestId('undo').click();
   await expect.poll(() => rootCount(page)).toBe(1);
   await page.getByTestId('redo').click();
   await expect.poll(() => rootCount(page)).toBe(2);
-  page.once('dialog', (dialog) => dialog.accept());
-  await open.setInputFiles(file);
-  await expect.poll(() => rootCount(page)).toBe(1);
-  await expect(page.getByTestId('undo')).toBeDisabled();
-  await expect(page.locator('.dirty-dot')).toHaveCount(0);
 });
 
-test('reloaded autosave remains unsaved and New clears the timestamp only after confirmation', async ({ page }) => {
+test('a reloaded design remains unsaved, and closing it asks when it cannot be kept', async ({ page }) => {
   await noRoom(page);
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
@@ -265,13 +258,12 @@ test('reloaded autosave remains unsaved and New clears the timestamp only after 
   await expect(page.getByTestId('tree-Box')).toBeVisible();
   await expect(page.locator('.dirty-dot')).toHaveCount(1);
   await expect(page.getByText(/Autosaved/)).toBeVisible();
-  const start = page.getByTitle('New project', { exact: true });
   page.once('dialog', (dialog) => dialog.dismiss());
-  await start.click();
+  await page.getByTestId('doc-close').click();
   await expect(page.getByTestId('tree-Box')).toBeVisible();
   await expect(page.getByText(/Autosaved/)).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
-  await start.click();
+  await page.getByTestId('doc-close').click();
   await expect.poll(() => rootCount(page)).toBe(0);
   await expect(page.getByText('Not yet autosaved')).toBeVisible();
   await expect(page.locator('.dirty-dot')).toHaveCount(0);
@@ -402,9 +394,8 @@ test('a save that finishes after another design was opened never links that desi
     const w = window as unknown as { __charmStudio: { docStore: { project: unknown } } };
     return JSON.stringify({ format: 'web-cad-project', schemaVersion: 1, project: { ...(w.__charmStudio.docStore.project as object), name: 'Opened copy' } });
   });
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByTestId('open-input').setInputFiles({ name: 'copy.wcad', mimeType: 'application/json', buffer: Buffer.from(copy) });
-  await expect(page.getByLabel('Project name')).toHaveValue('Opened copy');
+  await expect(page.locator('.doc-tab.on')).toContainText('Opened copy');
   await releaseClose(page);
   await expect(page.getByText(/not linked to that file/)).toBeVisible();
   // Saving the opened design asks for a new file instead of overwriting A.wcad.
@@ -416,6 +407,11 @@ test('a save that finishes after another design was opened never links that desi
   expect(log.filter((l) => l.startsWith('write A.wcad'))).toHaveLength(1); // A.wcad was written once, by the first save
   expect(log.filter((l) => l.startsWith('write A.wcad'))[0]).not.toContain('Opened copy');
   expect(log).toContain('write B.wcad Opened copy');
+  // Back to the first one: it has its own file, and Save writes that one again without asking.
+  await page.getByTestId('doc-name').first().click();
+  await page.getByTestId('save').click();
+  await expect.poll(async () => (await saveLog(page)).slice(log.length)).toContain('closing A.wcad');
+  await releaseClose(page);
 });
 
 test('overlapping saves run in order, so an older write never lands last (round 2)', async ({ page }) => {
@@ -423,9 +419,10 @@ test('overlapping saves run in order, so an older write never lands last (round 
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
   await idle(page);
-  const firstName = await page.getByLabel('Project name').inputValue();
+  const firstName = await page.evaluate(() => (window as unknown as { __charmStudio: { docStore: { project: { name: string } } } }).__charmStudio.docStore.project.name);
   await page.getByTestId('save').click(); // picks A.wcad, write held open
   await expect.poll(async () => (await saveLog(page)).includes('closing A.wcad')).toBe(true);
+  await page.getByTestId('doc-rename').click();
   await page.getByLabel('Project name').fill('Second version');
   await page.getByLabel('Project name').press('Enter');
   await page.getByTestId('save').click(); // queued behind the first

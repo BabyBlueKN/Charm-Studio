@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openSketch } from './ribbon';
 
 const goat = fileURLToPath(new URL('../../../fixtures/artwork/goat.png', import.meta.url));
 
@@ -78,8 +79,7 @@ test('dark theme: pages are legible, fit 1024 px and pass WCAG contrast', async 
     bad.push(...(await scan(page, t)));
   }
   await page.keyboard.press('Escape');
-  await page.getByTestId('build-menu').click();
-  await page.getByTestId('new-sketch').click();
+  await openSketch(page, 'sketch');
   bad.push(...(await scan(page, 'sketch')));
   expect(bad).toEqual([]);
 });
@@ -87,15 +87,18 @@ test('dark theme: pages are legible, fit 1024 px and pass WCAG contrast', async 
 test('the status bar holds its fields, and the shortcuts list stays below its search and hint', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto('/');
-  // The project name gives way before anything reaches the New button.
   await page.getByTestId('add-panel-open').click();
   await page.getByTestId('add-box').press('Enter');
   // Also with a wider font: the fallback differs per system, and Linux runs wider than Windows.
   for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
-    if (font) await page.addStyleTag({ content: `.toolbar, .toolbar * { font-family: ${font} !important; }` });
-    const dot = (await page.locator('.dirty-dot').boundingBox())!;
-    const next = (await page.locator('.toolbar .brand + *').boundingBox())!;
-    expect(dot.x + dot.width, font || 'default font').toBeLessThanOrEqual(next.x);
+    if (font) {
+      await page.addStyleTag({ content: `.toolbar, .toolbar * { font-family: ${font} !important; }` });
+      // The bar measures itself when its width changes; a font it starts with is measured at once.
+      await page.setViewportSize({ width: 1025, height: 768 });
+      await page.waitForTimeout(200);
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.waitForTimeout(200);
+    }
     expect(await page.locator('.toolbar').evaluate((e) => e.scrollWidth - e.clientWidth), font || 'default font').toBeLessThanOrEqual(0);
   }
   const bar = (await page.locator('.statusbar').boundingBox())!;

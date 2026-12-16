@@ -4,7 +4,6 @@ import { planArrange, tellUnplaced } from '../printing/printing';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
   commands,
-  createProject,
   FILE_EXTENSION,
   matrixToTransform,
   parseProject,
@@ -31,8 +30,9 @@ import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type P
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import type { KeptLink } from '@charm-studio/persistence';
-import { designs, keepBeforeLeaving, openDesignId, openedDesign } from './designs';
-import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
+import { designs, keepBeforeLeaving, openedDesign } from './designs';
+import { fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, showDesign, useTabs } from './tabs';
+import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
 import { lengths } from './units';
 
@@ -52,7 +52,9 @@ function run(label: string, fn: () => void): void {
  * to run on results that do not match the current document (failed or stale evaluation).
  */
 async function withBounds(label: string, fn: () => void): Promise<void> {
+  const here = staysHere(label);
   const ok = await kernel.whenIdle();
+  if (!here()) return;
   if (!ok || !resultsAreCurrent()) {
     toast(partsNotReady(label, kernel.lastError), 'error', 7000);
     return;
@@ -123,7 +125,9 @@ export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void
   } else if (!project().settings.workplane) {
     // Find a free spot along +X so new objects don't overlap existing ones. Uses one snapshot:
     // the bounds and the object list must describe the same document state.
+    const here = staysHere('Add');
     const ok = await kernel.whenIdle();
+    if (!here()) return;
     const p = project();
     const size = primitiveDefs[kind].size(primitiveDefs[kind].defaults);
     const boxes = ok && resultsAreCurrent() ? p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
@@ -202,6 +206,11 @@ export function ungroupSelection(): void {
   const ids = editableSelection().filter((id) => project().nodes[id]?.kind === 'group');
   if (ids.length === 0) return toast('Select joined parts first, then split them up.', 'warning');
   run('Split up', () => setSelection(commands.ungroup(docStore, ids)));
+}
+
+/** Put a cut part back together, from one of its pieces. */
+export function putBackTogether(piece: NodeId): void {
+  run('Put back together', () => setSelection(commands.ungroup(docStore, [piece])));
 }
 
 export function setRole(role: Role): void {
@@ -400,17 +409,6 @@ export function commitGizmo(r: GizmoResult): void {
 
 // ---------------------------------------------------------------- files
 
-/**
- * The file the open document was saved to. Bound to the document's load epoch (not its project
- * id, which copies of a file share): replacing the document (new, open, recover) invalidates it,
- * so Save can never write one document over another document's file.
- */
-let fileHandle: { handle: FileSystemFileHandleLike; epoch: number } | null = null;
-
-function releaseFileHandle(): void {
-  fileHandle = null;
-}
-
 /** Saves run one at a time, in order, so an older write can never land after a newer one. */
 let saveQueue: Promise<void> = Promise.resolve();
 
@@ -431,7 +429,8 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
   let built = false;
   try {
     // First, so that the open design is joined as it is now when it is one of the chosen ones.
-    if (!(await mayLeave('Open these designs together? Your changes are not saved and will be lost.'))) return;
+    await keepBeforeLeaving();
+    if (stopped()) return;
     const list: Project[] = [];
     for (const id of ids) {
       const d = await designs.open(id);
@@ -458,14 +457,13 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
     const nodes = { ...all.nodes };
     for (const m of at?.moves ?? []) nodes[m.id] = { ...nodes[m.id]!, transform: m.transform };
     const ready: Project = { ...all, nodes, printing: { ...all.printing, plates: at?.plates ?? all.printing.plates } };
-    releaseFileHandle();
     closePages();
     built = false;
+    roomForDesign();
     docStore.load(ready);
     openedDesign(null, false);
     useApp.setState({ selection: [], fileName: null });
-    await kernel.whenIdle();
-    fitAll();
+    await fitWhenReady();
     if (at) tellUnplaced(ready, at);
     const printer = ready.printing.printer?.modelName;
     if (printer && list.some((d) => d.printing.printer?.modelId !== ready.printing.printer?.modelId)) toast(`Some of these designs were set to another printer. All are set to ${printer} now.`, 'info', 7000);
@@ -477,42 +475,35 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
   }
 }
 
-/** Whether another design may replace this one: it is kept in My designs, or the user gives it up. */
-async function mayLeave(question: string): Promise<boolean> {
-  const epoch = docStore.loadEpoch;
-  const kept = await keepBeforeLeaving();
-  if (docStore.loadEpoch !== epoch) return false;
-  return kept || !useApp.getState().dirty || confirm(question);
+/** A new design in a tab of its own; an empty tab is used again. */
+export function newProject(): void {
+  closePages();
+  roomForDesign();
+  loadEmpty();
 }
 
-export async function newProject(): Promise<void> {
-  if (!(await mayLeave('Start a new project? Your changes are not saved and will be lost.'))) return;
-  const told = 'Your last design is in My designs.';
-  if (openDesignId() && !useApp.getState().toasts.some((t) => t.text === told)) toast(told, 'info', 4000);
-  releaseFileHandle();
-  closePages();
-  docStore.load(createProject());
-  // The previous design's snapshot is not this tab's design any more: recovery must not reopen it.
-  void storage.clearAutosave();
-  useApp.setState({ selection: [], fileName: null });
+/** Show the whole design once it is built, if it is still the one on screen. */
+export async function fitWhenReady(): Promise<void> {
+  const epoch = docStore.loadEpoch;
+  await kernel.whenIdle();
+  if (docStore.loadEpoch === epoch) fitAll();
 }
 
 export function saveProject(saveAs = false): Promise<void> {
-  const next = saveQueue.then(() => saveNow(saveAs));
+  // The design that is on screen now, also when an earlier save is still running and another one is shown by then.
+  const asked = toSave();
+  const next = saveQueue.then(() => saveNow(saveAs, docStore.loadEpoch === asked.epoch ? toSave() : asked));
   saveQueue = next.catch(() => undefined);
   return next;
 }
 
-async function saveNow(saveAs: boolean): Promise<void> {
-  // Captured when this save actually starts (after any earlier save in the queue finished).
-  const epoch = docStore.loadEpoch;
-  const p = project();
-  const revision = docStore.revision;
+const toSave = () => ({ epoch: docStore.loadEpoch, p: project(), revision: docStore.revision, tab: useTabs.getState().active, fileName: useApp.getState().fileName });
+
+async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: ReturnType<typeof toSave>): Promise<void> {
   const text = serializeProject(p);
-  const name = safeFileName(useApp.getState().fileName ?? fileNameFor(p), FILE_EXTENSION);
-  const sameDocument = () => docStore.loadEpoch === epoch;
+  const name = safeFileName(fileName ?? fileNameFor(p), FILE_EXTENSION);
   try {
-    let handle = fileHandle && fileHandle.epoch === epoch ? fileHandle.handle : null;
+    let handle = fileOfTab(tab, p.id);
     if (window.showSaveFilePicker && (saveAs || !handle)) {
       handle = await window.showSaveFilePicker({
         suggestedName: name,
@@ -526,14 +517,15 @@ async function saveNow(saveAs: boolean): Promise<void> {
     } else {
       downloadBytes(new TextEncoder().encode(text), name, 'application/json');
     }
-    if (!sameDocument()) {
-      // The document was replaced while writing: the file holds the old document, and nothing
-      // about the newly opened document (file link, name, saved state) may change.
-      toast(`Your earlier design is saved in ${handle?.name ?? name}. The design you have open now is not linked to that file: save it on its own.`, 'warning', 7000);
+    const savedAs = handle?.name ?? name;
+    if (docStore.loadEpoch !== epoch) {
+      // Another design is on screen by now: nothing about that one (file, name, saved state) may change.
+      savedInTab(tab, p, handle, savedAs);
+      toast(`Your earlier design is saved in ${savedAs}. The design you have open now is not linked to that file: save it on its own.`, 'info', 7000);
       return;
     }
-    if (handle) fileHandle = { handle, epoch };
-    useApp.setState({ fileName: handle?.name ?? name });
+    if (handle) linkFile(handle);
+    useApp.setState({ fileName: savedAs });
     // Edits made while the write was in progress keep the document dirty.
     markSaved(revision);
     toast('Your project is saved.', 'success');
@@ -551,37 +543,35 @@ export async function openProjectFile(file: File): Promise<void> {
     const p = parseProject(await file.text());
     // Validate first, then protect edits made while the file was being read.
     if (docStore.loadEpoch !== epoch) return;
-    if (!(await mayLeave('Open the other project? Your changes are not saved and will be lost.'))) return;
-    releaseFileHandle();
     closePages();
+    roomForDesign();
     docStore.load(p);
     openedDesign(null, true);
     // An empty project schedules no autosave, so the previous design's snapshot would stay this
     // tab's recovery record (review round 2, 2026-12-11). A non-empty one replaces it.
     if (p.rootIds.length === 0) void storage.clearAutosave();
     useApp.setState({ selection: [], fileName: file.name });
-    await kernel.whenIdle();
-    fitAll();
+    await fitWhenReady();
     toast(`Opened ${file.name}`, 'success');
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e), 'error', 8000);
   }
 }
 
-/** Open one of "My designs". */
+/** Open one of "My designs": its own tab when it is open already. */
 export async function openDesign(id: string): Promise<void> {
-  if (id === openDesignId()) return closePages();
+  const epoch = docStore.loadEpoch;
   try {
+    closePages();
+    if (await showDesign(id)) return;
     const d = await designs.open(id);
     if (!d) throw new Error('This design is not here any more.');
-    if (!(await mayLeave('Open the other design? Your changes are not saved and will be lost.'))) return;
-    releaseFileHandle();
-    closePages();
+    if (docStore.loadEpoch !== epoch) return;
+    roomForDesign();
     docStore.load(d.project);
     openedDesign(d.link, true);
     useApp.setState({ selection: [], fileName: null });
-    await kernel.whenIdle();
-    fitAll();
+    await fitWhenReady();
   } catch (e) {
     toast(withDetails('This design did not open.', e), 'error', 8000);
   }
@@ -701,7 +691,6 @@ export function redo(): void {
 export async function recover(accept: boolean): Promise<void> {
   const r = useApp.getState().recovery;
   if (!r) return;
-  if (accept && hasUnsavedWork() && !(await keepBeforeLeaving()) && !confirm('Replace the design you are working on with the one from last time? Your current changes will be lost.')) return;
   useApp.setState({ recovery: null });
   if (!accept) {
     // Declining removes the crashed tab's snapshot (only if that tab is really gone).
@@ -714,10 +703,11 @@ export async function recover(accept: boolean): Promise<void> {
   if (!adopted) {
     toast(withDetails('Your design is open, but this browser could not store it again. Save it as a file to be safe. The earlier copy was kept.', storage.error), 'warning', 8000);
   }
-  releaseFileHandle();
+  roomForDesign();
   restoreSnapshot(r.project, r.kept);
-  await kernel.whenIdle();
-  fitAll();
+  // The other tabs of that window come back too, unless something was opened here since.
+  await restoreTabs(rowOf(r.sessionId));
+  await fitWhenReady();
   toast('Your design is back.', 'success');
 }
 
@@ -728,11 +718,6 @@ export function restoreSnapshot(snapshot: typeof docStore.project, kept?: KeptLi
   // It can be newer than its entry in My designs, so it is kept again.
   openedDesign(kept ?? null, false);
   markSaved(-1);
-}
-
-/** True if the user changed the document since this page opened. */
-export function hasUnsavedWork(): boolean {
-  return docStore.revision !== initialRevision && project().rootIds.length > 0;
 }
 
 // ---------------------------------------------------------------- advanced modelling (Phase 8)

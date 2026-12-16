@@ -9,7 +9,7 @@ import { workspaceDefaults } from '@charm-studio/defaults';
 import { commands, faceAxes, nextColor, rootOf, transformToMatrix, type FaceInfo, type NodeId, type ProfileRegion, type Project, type StampNode, type Transform } from '@charm-studio/document';
 import type { DropPreview } from '@charm-studio/render';
 import { exactHit, setSelection } from './actions';
-import { docStore, kernel, localBoundsOf, resultsAreCurrent, toast, useApp, viewportRef } from './app';
+import { docStore, kernel, localBoundsOf, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from './app';
 import { addArtwork, addRegionsPiece } from './artwork';
 import { worldPointFromArtwork } from './artworkFrame';
 import { artScene, snapArtwork } from './artSnap';
@@ -285,8 +285,9 @@ const raisedThing = (item: Art): SolidThing => {
   return {
     label: item.label || 'Shape', placing: now.placing, solid: now.ghost, colour: nextColor(docStore.project),
     make: async (at) => {
+      const here = staysHere('Add');
       const ready = item.ready ?? (await prepare(item)).ready;
-      if (!ready) return null;
+      if (!ready || !here()) return null;
       const regions = ready.regions as ProfileRegion[], transform = at(artSolid({ ready, outlines: [] }).placing.body);
       if (item.payload.kind === 'text') return keepPlace(commands.addText(docStore, { text: addedTextSpec(item.payload.text.trim()), regions, heightMm: RAISED_MM, transform }));
       const name = item.label || ready.name;

@@ -75,6 +75,8 @@ export function joinDesigns(designs: readonly Project[], name: string): Project 
     const joined = joinedSet(p);
     if (joined) throw new Error(`In “${p.name}”, the part “${joined.name}” is a stamp and a cutter joined together, so they cannot go on plates of their own. Open that design and take them apart first.`);
     const ids = new Map<string, string>(Object.keys(p.nodes).map((id) => [id, newId()]));
+    // The same design can be opened twice: its pieces are not pieces of each other's parts.
+    for (const n of Object.values(p.nodes)) if (n.kind === 'group' && n.cut && !ids.has(n.cut)) ids.set(n.cut, newId());
     for (const own of p.printing.filaments) {
       // A nozzle chosen on another printer means nothing on this one.
       const f: FilamentSlot = p.printing.printer?.modelId === printer ? own : { ...own, extruder: 'auto' };

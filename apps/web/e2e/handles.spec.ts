@@ -1,4 +1,4 @@
-/** The Handles tab and the handle in the stamp's settings (owner, 2026-12-16): mixed designs and sizes on a plate, and the size of the hole. */
+/** The Handles page and the handle in the stamp's settings (owner, 2026-12-16): mixed designs and sizes on a plate, and the size of the hole. */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
@@ -51,9 +51,9 @@ const type = async (page: Page, id: string, value: string) => {
 };
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`the Handles tab makes a plate of mixed designs and sizes, as a design of its own (${theme})`, async ({ page }) => {
+  test(`the Handles page makes a plate of mixed designs and sizes, as a design of its own (${theme})`, async ({ page }) => {
     await open(page, theme);
-    await page.getByTestId('tab-handles').click();
+    await page.getByTestId('welcome-handles').click();
     const tab = page.getByTestId('handles-page');
     await expect(page.getByTestId('you-get')).toContainText('You get 10 handles');
     await page.getByTestId('handles-add').click();
@@ -72,7 +72,7 @@ for (const theme of ['light', 'dark'] as const) {
     await axe(page, '[data-testid="handles-page"]');
 
     await page.getByTestId('handles-make').click();
-    await expect(page.getByTestId('tab-cookie')).toHaveAttribute('aria-selected', 'true');
+    await expect(tab).toHaveCount(0);
     const r = await built(page);
     expect(r.name).toBe('10 handles and 3 flat handles 18 mm');
     expect(r.parts.filter((p) => p.error)).toEqual([]);
@@ -87,7 +87,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByTestId('new-menu').click();
     await page.getByTestId('create-handles').click();
     await expect(page.getByTestId('handles-size-1')).toHaveValue('18');
-    await expect(page.getByTestId('you-get')).toContainText('stays in My designs');
+    await expect(page.getByTestId('you-get')).toContainText('stays in its own tab');
     await page.getByTestId('handles-remove-1').click();
     await page.getByTestId('handles-1-0').click();
     await expect(page.getByTestId('handles-make')).toHaveText('Make the handle');
@@ -97,7 +97,7 @@ for (const theme of ['light', 'dark'] as const) {
 test('a full plate is built and saved as one file with its print settings', async ({ page }) => {
   test.setTimeout(180_000);
   await open(page);
-  await page.getByTestId('tab-handles').click();
+  await page.getByTestId('welcome-handles').click();
   await page.getByTestId('handles-fill-0').click();
   const make = page.getByTestId('handles-make');
   await expect(make).toHaveText(/Make 1[4-9]\d handles/);

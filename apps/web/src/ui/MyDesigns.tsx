@@ -9,8 +9,9 @@ import { printingDefaults } from '@charm-studio/defaults';
 import type { DesignCard } from '@charm-studio/persistence';
 import * as A from '../state/actions';
 import { toast, useApp } from '../state/app';
-import { designs, keepDesign, openDesignId } from '../state/designs';
+import { allKept, designs, keepDesign, openDesignId } from '../state/designs';
 import { closePages } from '../state/pages';
+import { tabOfDesign, useTabs } from '../state/tabs';
 import { plural, withDetails } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
 import { useOpenProject } from './Welcome';
@@ -33,7 +34,7 @@ export function useDesigns(key: unknown): DesignCard[] | null {
   const [cards, setCards] = useState<DesignCard[] | null>(null);
   useEffect(() => {
     let live = true;
-    designs.list().then((c) => { if (live) setCards(c); }, () => { if (live) setCards([]); });
+    allKept().then(() => designs.list()).then((c) => { if (live) setCards(c); }, () => { if (live) setCards([]); });
     return () => { live = false; };
   }, [key]);
   return cards;
@@ -60,6 +61,8 @@ export function MyDesignsPage() {
 function MyDesigns() {
   const [turn, setTurn] = useState(0);
   const cards = useDesigns(turn);
+  // Closing a tab here makes its design one that can be deleted.
+  useTabs((s) => s.tabs);
   const [find, setFind] = useState('');
   const [busy, setBusy] = useState(false);
   /** Choosing several to print together: their ids in the order they were chosen; null when not choosing. */
@@ -115,11 +118,11 @@ function MyDesigns() {
                   <span className="design-picture"><DesignPictureView card={c} /></span>
                   <strong title={c.name}>{c.name}</strong>
                   <span>{c.about}</span>
-                  <span>{c.id === open ? 'Open now' : whenKept(c.savedAt)}</span>
+                  <span>{c.id === open ? 'Open now' : tabOfDesign(c.id) !== null ? 'Open in another tab' : whenKept(c.savedAt)}</span>
                 </button>
                 {chosen ? <span className="design-tick" aria-hidden>{chosen.includes(c.id) && <Check size={16} />}</span> : <div className="design-tools">
                   <button type="button" className="icon-btn" title="Make a copy" aria-label={`Make a copy of ${c.name}`} disabled={busy} onClick={() => void act('The copy was not made.', () => designs.copy(c.id, `${c.name} copy`))}><Copy size={16} /></button>
-                  {c.id !== open && <button type="button" className="icon-btn" title="Delete" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => remove(c)}><Trash2 size={16} /></button>}
+                  {tabOfDesign(c.id) === null && <button type="button" className="icon-btn" title="Delete" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => remove(c)}><Trash2 size={16} /></button>}
                 </div>}
               </li>
             ))}

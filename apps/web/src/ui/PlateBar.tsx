@@ -11,7 +11,7 @@ import { sideOf } from '@charm-studio/document';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
-import { useSimple } from '../state/uiMode';
+import { useAppTab, useSimple } from '../state/uiMode';
 import { plainMessage, plural } from '../state/wording';
 import { openPage } from '../state/pages';
 import { useCookieOnHover } from './CookieHover';
@@ -19,6 +19,7 @@ import { addPlate, arrangeAll, checkProject, loadCatalog, setApart, showPlate, s
 
 export function PlateBar() {
   const simple = useSimple();
+  const splitter = useAppTab() === 'splitter';
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   const cat = usePrinting((s) => s.catalog);
@@ -43,7 +44,7 @@ export function PlateBar() {
   const open = (dialog: 'printer' | 'filaments' | 'plates' | 'optimise') => openPage('printing', dialog);
   const strategy = STRATEGIES.find((s) => s.kind === project.printing.optimisation.strategy)!;
   const printerLabel = printer ? `${printer.modelName.replace('Bambu Lab ', '')} · ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join('/')} mm` : 'Choose printer';
-  const preview = hasCutter && (
+  const preview = hasCutter && !splitter && (
     <button type="button" className={`plate-chip ${cookie ? 'on' : ''}`} aria-pressed={cookie} onClick={() => useApp.setState({ cookiePreview: !cookie })} title={onHover ? 'Point at a stamp to see how its cookie will look. It is a picture only and is never saved with your parts.' : 'Show how the cookie will look. It is a picture only and is never saved with your parts.'} data-testid="cookie-preview-toggle">
       <Cookie size={14} /> {onHover ? (simple ? 'Cookie when I point' : 'Cookie on hover') : simple ? 'Show the cookie' : 'Cookie preview'}
     </button>

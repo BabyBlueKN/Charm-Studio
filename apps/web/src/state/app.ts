@@ -154,6 +154,19 @@ export const useApp = create<AppState>(() => ({
 }));
 
 let toastSeq = 0;
+/**
+ * For work that takes a moment: ask at the start, and ask the answer again before changing anything. It
+ * is false, with a message, when another design is on screen by then: the work was not meant for that one.
+ */
+export function staysHere(label: string): () => boolean {
+  const epoch = docStore.loadEpoch;
+  return () => {
+    if (docStore.loadEpoch === epoch) return true;
+    toast(`${label}: another design was opened before this was ready, so nothing was changed.`, 'info', 7000);
+    return false;
+  };
+}
+
 export function toast(text: string, kind: Toast['kind'] = 'info', ms = 4000, action?: Toast['action']): void {
   const id = ++toastSeq;
   useApp.setState((s) => ({ toasts: [...s.toasts, { id, kind, text, ...(action ? { action } : {}) }] }));
