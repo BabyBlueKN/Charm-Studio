@@ -52,7 +52,7 @@ const handles = async (page: Page, rows: readonly { kind: 'twist' | 'flat'; size
   await page.getByTestId('handles-make').click();
 };
 /** The parts a route makes; every other one a stamp and a cutter. */
-const EXPECTED: Record<string, string> = { sizes: 'stamp,cutter,stamp,cutter,stamp,cutter', flat: 'stamp,cutter,handle', 'handles-mixed': Array(22).fill('handle').join() };
+const EXPECTED: Record<string, string> = { sizes: 'stamp,cutter,stamp,cutter,stamp,cutter', flat: 'stamp,cutter,handle', 'handles-mixed': Array(22).fill('handle').join(), 'handles-full': Array(169).fill('handle').join(), 'handle-18': 'stamp,cutter,handle' };
 const routes: Record<string, (page: Page) => Promise<void>> = {
   shape: async (page) => {
     await page.getByTestId('welcome-shape').click();
