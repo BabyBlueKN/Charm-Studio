@@ -38,7 +38,7 @@ describe('cutAtPlane', () => {
 
   it('cuts only the chosen leg and leaves the other whole', () => {
     const m = table();
-    expect(checkMesh(m)).toMatchObject({ ready: true, shells: 1 });
+    expect(checkMesh(engine, m)).toMatchObject({ ready: true, shells: 1 });
     const places = findPlaces(engine, m, level(10));
     expect(places).toHaveLength(2);
     const left = places.find((p) => p.centre[0] < 20)!.id;
@@ -62,7 +62,7 @@ describe('cutAtPlane', () => {
     expect(through.places[0]!.areaMm2).toBeCloseTo(Math.PI * 36, 0);
     const beside = cutAtPlane(engine, join(sphere(10), invert(sphere(3))), level(6));
     expect(beside.parts).toHaveLength(2);
-    expect(checkMesh(beside.parts[0]!.mesh)).toMatchObject({ ready: true, shells: 2 });
+    expect(checkMesh(engine, beside.parts[0]!.mesh)).toMatchObject({ ready: true, shells: 2 });
   });
 
   it('leaves separate bodies alone and as parts of their own', () => {
@@ -88,7 +88,7 @@ describe('cutAtPlane', () => {
   it('keeps bodies apart that only touch along an edge', () => {
     // Joining points by position alone gives that edge four users and refuses a sound model.
     const m = join(box(10, 10, 10), box(10, 10, 10, 10, 10));
-    expect(checkMesh(m)).toMatchObject({ ready: true, shells: 2 });
+    expect(checkMesh(engine, m)).toMatchObject({ ready: true, shells: 2 });
     expect(cutAtPlane(engine, m, level(4)).parts.map((p) => Math.round(p.volumeMm3))).toEqual([600, 600, 400, 400]);
   });
 
@@ -102,7 +102,7 @@ describe('cutAtPlane', () => {
       const plane: Plane = { normal: [random() - 0.5, random() - 0.5, random() - 0.5], point: [m.positions[at]! * 0.8 + 0.1, m.positions[at + 1]! * 0.8 + 0.1, m.positions[at + 2]! * 0.8 + 0.1] };
       const r = cutAtPlane(engine, m, plane);
       expect(r.gates.passed).toBe(true);
-      for (const p of r.parts) expect(checkMesh(p.mesh).ready).toBe(true);
+      for (const p of r.parts) expect(checkMesh(engine, p.mesh).ready).toBe(true);
     }
   });
 
@@ -137,7 +137,7 @@ describe('gates catch planted faults', () => {
   const parts = (): Part[] => cutAtPlane(engine, model, level(1)).parts.map((p) => ({ positions: p.mesh.positions.slice(), indices: p.mesh.indices.slice(), source: p.mesh.source!.slice() }));
   const failed = (change: (p: Part[]) => Part[] | void): Gate[] => {
     const p = parts();
-    return checkCut(model, change(p) ?? p, plane).failed;
+    return checkCut(model, change(p) ?? p, plane, true).failed;
   };
   const inner = (p: Part): number => p.source.findIndex((s) => s < 0);
 

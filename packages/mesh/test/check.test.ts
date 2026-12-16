@@ -1,22 +1,26 @@
-import { describe, expect, it } from 'vitest';
-import { checkMesh, type MeshIssueKind, type TriMesh } from '../src/index';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { checkMesh, loadEngine, type Engine, type MeshIssueKind, type TriMesh } from '../src/index';
 import { box, invert, join, ring, soup, sphere, table } from './shapes';
 
-const kinds = (m: TriMesh): MeshIssueKind[] => checkMesh(m).issues.map((i) => i.kind);
+let engine: Engine;
+beforeAll(async () => {
+  engine = await loadEngine();
+});
+const kinds = (m: TriMesh): MeshIssueKind[] => checkMesh(engine, m).issues.map((i) => i.kind);
 
 describe('checkMesh', () => {
   it('finds nothing wrong with clean models', () => {
     for (const m of [box(10, 20, 30), ring(), sphere(10), table(), soup(ring()), join(box(5, 5, 5), box(5, 5, 5, 20))]) {
-      expect(checkMesh(m)).toMatchObject({ ready: true, issues: [] });
+      expect(checkMesh(engine, m)).toMatchObject({ ready: true, issues: [] });
     }
-    expect(checkMesh(box(10, 20, 30)).volumeMm3).toBeCloseTo(6000, 3);
-    expect(checkMesh(join(box(5, 5, 5), box(5, 5, 5, 20))).shells).toBe(2);
+    expect(checkMesh(engine, box(10, 20, 30)).volumeMm3).toBeCloseTo(6000, 3);
+    expect(checkMesh(engine, join(box(5, 5, 5), box(5, 5, 5, 20))).shells).toBe(2);
   });
 
   it('accepts a hollow model and subtracts the hollow', () => {
-    const h = checkMesh(join(sphere(10), invert(sphere(8))));
+    const h = checkMesh(engine, join(sphere(10), invert(sphere(8))));
     expect(h.issues).toEqual([]);
-    expect(h.volumeMm3).toBeCloseTo(checkMesh(sphere(10)).volumeMm3 - checkMesh(sphere(8)).volumeMm3, 1);
+    expect(h.volumeMm3).toBeCloseTo(checkMesh(engine, sphere(10)).volumeMm3 - checkMesh(engine, sphere(8)).volumeMm3, 1);
   });
 
   it('names each planted fault and refuses the model', () => {
@@ -40,7 +44,7 @@ describe('checkMesh', () => {
       [range, 'bad-numbers'],
     ];
     for (const [m, kind] of cases) {
-      const h = checkMesh(m);
+      const h = checkMesh(engine, m);
       expect(h.issues.map((i) => i.kind), kind).toContain(kind);
       expect(h.ready, kind).toBe(false);
     }
@@ -50,10 +54,10 @@ describe('checkMesh', () => {
     const m = sphere(10);
     m.positions.set([1.3, 0.7, 15], 0); // bottom tip pulled out through the top
     expect(kinds(m)).toEqual(['self-intersecting']);
-    expect(checkMesh(m).ready).toBe(true);
+    expect(checkMesh(engine, m).ready).toBe(true);
   });
 
   it('refuses an empty model', () => {
-    expect(checkMesh({ positions: new Float32Array(), indices: new Uint32Array() }).ready).toBe(false);
+    expect(checkMesh(engine, { positions: new Float32Array(), indices: new Uint32Array() }).ready).toBe(false);
   });
 });

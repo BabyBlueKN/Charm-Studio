@@ -20,6 +20,7 @@ export type MeshIssueKind =
   | 'flipped' // neighbours that disagree about which side is outside
   | 'duplicates' // the same three corners twice
   | 'inside-out' // a shell whose outside is inside
+  | 'flat' // a closed shell without any thickness
   | 'overlapping-shells' // closed shells that share space: volumes and cuts would be wrong
   | 'self-intersecting'; // one shell passes through itself
 

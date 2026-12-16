@@ -87,3 +87,57 @@ export function table(): TriMesh {
   }
   return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
 }
+
+/** Cells of 10 mm, one closed shell set per call. Faces between cells are left out; cells meeting only at an edge stay separate there. */
+export function cells(list: readonly (readonly [number, number, number])[]): TriMesh {
+  const has = new Set(list.map(String)), positions: number[] = [], indices: number[] = [];
+  const faces: [number[], number[][]][] = [
+    [[0, 0, -1], [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]]], [[0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]],
+    [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]], [[0, 1, 0], [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]]],
+    [[-1, 0, 0], [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]], [[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]],
+  ];
+  // A corner is shared by cells that meet face to face there, not by cells that only touch.
+  const parent = new Map<string, string>();
+  const root = (k: string): string => {
+    const p = parent.get(k) ?? k;
+    return p === k ? k : root(p);
+  };
+  const name = (c: readonly number[], at: readonly number[]): string => `${c.join()}/${at.join()}`;
+  for (const c of list) {
+    for (const [n, quad] of faces) {
+      const next = c.map((v, k) => v + n[k]!);
+      if (has.has(String(next))) for (const q of quad) {
+        const at = q.map((v, k) => c[k]! + v), x = root(name(c, at)), y = root(name(next, at));
+        if (x !== y) parent.set(x, y);
+      }
+    }
+  }
+  const id = new Map<string, number>();
+  for (const c of list) {
+    for (const [n, quad] of faces) {
+      if (has.has(String(c.map((v, k) => v + n[k]!)))) continue;
+      const [i, j, k, l] = quad.map((q) => {
+        const at = q.map((v, a) => c[a]! + v), key = root(name(c, at));
+        if (!id.has(key)) {
+          id.set(key, id.size);
+          positions.push(...at.map((v) => 10 * v));
+        }
+        return id.get(key)!;
+      }) as [number, number, number, number];
+      indices.push(i, j, k, i, k, l);
+    }
+  }
+  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+}
+
+/** Same shape turned and moved, with coordinates rounded as a file would. */
+export function turn(m: TriMesh, a: number, b: number, by: readonly number[] = [0, 0, 0]): TriMesh {
+  const positions = m.positions.slice(), [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)];
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = m.positions[i]!, y = m.positions[i + 1]!, z = m.positions[i + 2]!, u = ca * x - sa * y, v = sa * x + ca * y;
+    positions[i] = u + by[0]!;
+    positions[i + 1] = cb * v - sb * z + by[1]!;
+    positions[i + 2] = sb * v + cb * z + by[2]!;
+  }
+  return { positions, indices: m.indices };
+}

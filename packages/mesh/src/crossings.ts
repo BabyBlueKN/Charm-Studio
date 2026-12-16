@@ -5,7 +5,7 @@ import { TriTree } from './tree';
 export interface Crossing {
   a: number;
   b: number;
-  /** How far the shorter end of the edge sticks out on the other side, in mm. */
+  /** How far one of the two must move to be free of the other, in mm: the edge back out, or sideways past the border. */
   depthMm: number;
 }
 
@@ -27,7 +27,9 @@ function edgeThrough(pos: Float32Array, p: number, q: number, a: number, b: numb
   const ux = pos[b]! - pos[a]!, uy = pos[b + 1]! - pos[a + 1]!, uz = pos[b + 2]! - pos[a + 2]!;
   const vx = pos[c]! - pos[a]!, vy = pos[c + 1]! - pos[a + 1]!, vz = pos[c + 2]! - pos[a + 2]!;
   const area2 = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
-  return area2 ? Math.min(Math.abs(s), Math.abs(t)) / area2 : 0;
+  if (!area2) return 0;
+  const side = (i: number, j: number, part: number): number => (part / (x + y + z)) * (area2 / Math.hypot(pos[j]! - pos[i]!, pos[j + 1]! - pos[i + 1]!, pos[j + 2]! - pos[i + 2]!));
+  return Math.min(Math.abs(s) / area2, Math.abs(t) / area2, side(a, b, x), side(b, c, y), side(c, a, z));
 }
 
 /**

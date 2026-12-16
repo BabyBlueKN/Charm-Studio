@@ -7,10 +7,10 @@
  * Run checkMesh first: shells that overlap look fine to the cutting library and give wrong volumes.
  */
 import type { Manifold } from 'manifold-3d';
+import { findBodies, pick as pickShells, roundingOf } from './bodies';
 import { withSolids, type Engine } from './engine';
 import { checkCut, type GateReport } from './gates';
 import { connect, edges, triangleArea, volume } from './topology';
-import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
 export interface Plane {
@@ -40,11 +40,15 @@ export interface CutResult {
   /** Largest first. */
   parts: CutPart[];
   places: CutPlace[];
+  /** How far the plane was moved along its normal because it lay level with a flat face: at most a few hundredths of a mm. */
+  planeMovedMm: number;
   gates: GateReport;
 }
 
 interface Piece {
-  solid: Manifold;
+  /** None for a body the plane does not reach. */
+  solid?: Manifold;
+  body: number;
   side: 'above' | 'below';
   mesh: Local;
   volume: number;
@@ -54,13 +58,16 @@ type Local = TriMesh & { source: Int32Array };
 
 /** Places the plane passes through, largest first. Ids are stable for the same model and plane. */
 export function findPlaces(engine: Engine, mesh: TriMesh, plane: Plane): CutPlace[] {
-  return withSolids((own) => divide(engine, connect(mesh), unit(plane), own).places);
+  return withSolids((own) => {
+    const model = connect(mesh);
+    return divide(engine, model, settle(model, unit(plane)), own).places;
+  });
 }
 
 /** Cuts at the chosen places, or at all of them. Throws instead of returning a result that fails a gate. */
 export function cutAtPlane(engine: Engine, mesh: TriMesh, plane: Plane, chosen?: readonly number[]): CutResult {
   return withSolids((own) => {
-    const model = connect(mesh), u = unit(plane);
+    const model = connect(mesh), asked = unit(plane), u = settle(model, asked);
     const { pieces, places, originalId } = divide(engine, model, u, own);
     const pick = new Set(chosen ?? places.map((p) => p.id));
     if (!pick.size) throw new MeshError('bad-pick', 'Choose at least one place to cut.');
@@ -88,11 +95,11 @@ export function cutAtPlane(engine: Engine, mesh: TriMesh, plane: Plane, chosen?:
     });
     const local = [...members.values()].map((m) => {
       const solid = m.filter((q) => q.volume > 0), hollow = m.filter((q) => q.volume < 0);
-      const body = solid.length === 1 ? solid[0]!.mesh : read(own(engine.Manifold.union(solid.map((q) => q.solid))), originalId);
+      const body = solid.length === 1 ? solid[0]!.mesh : read(own(engine.Manifold.union(solid.map((q) => q.solid!))), originalId);
       return { mesh: concat([body, ...hollow.map((q) => q.mesh)]), members: m };
     });
 
-    const gates = checkCut(model, local.map((l) => l.mesh), u);
+    const gates = checkCut(model, local.map((l) => l.mesh), u, pick.size === places.length);
     if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Move the plane a little and try again.`);
     const parts = local
       .map((l): CutPart => ({
@@ -101,7 +108,7 @@ export function cutAtPlane(engine: Engine, mesh: TriMesh, plane: Plane, chosen?:
         cutAt: l.members.flatMap((q) => q.places.filter((id) => pick.has(id)).map((place) => ({ place, side: q.side }))),
       }))
       .sort((a, b) => b.volumeMm3 - a.volumeMm3);
-    return { parts, places, gates };
+    return { parts, places, planeMovedMm: u.offset - asked.offset, gates };
   });
 }
 
@@ -117,36 +124,111 @@ function unit({ normal, point }: Plane): UnitPlane {
   return { normal: n, offset: n[0] * point[0] + n[1] * point[1] + n[2] * point[2] };
 }
 
+const NUDGE = 0.005;
+
+/**
+ * A plane level with a flat face has no clear answer there, and rounding would decide it. Such a plane moves by 0.005 mm, or a few
+ * times that, to the side where it passes through less material: at the top of two legs that means through the legs.
+ */
+function settle(model: TriMesh, plane: UnitPlane): UnitPlane {
+  const { positions: p, indices: x } = model, [nx, ny, nz] = plane.normal;
+  const height = new Float64Array(p.length / 3);
+  for (let v = 0; v < height.length; v++) height[v] = nx * p[3 * v]! + ny * p[3 * v + 1]! + nz * p[3 * v + 2]!;
+  const near = 4 * roundingOf(p), step = Math.max(NUDGE, 4 * near);
+  const level = (offset: number): boolean => {
+    for (let i = 0; i < x.length; i += 3) {
+      if (Math.abs(height[x[i]!]! - offset) <= near && Math.abs(height[x[i + 1]!]! - offset) <= near && Math.abs(height[x[i + 2]!]! - offset) <= near) return true;
+    }
+    return false;
+  };
+  if (!level(plane.offset)) return plane;
+  const clear = [1, -1].flatMap((side) => {
+    for (let k = 1; k <= 8; k++) if (!level(plane.offset + side * k * step)) return [plane.offset + side * k * step];
+    return [];
+  });
+  const best = clear.map((offset) => ({ offset, area: sectionArea(model, height, plane.normal, offset) })).sort((a, b) => a.area - b.area)[0];
+  if (!best) throw new MeshError('cut-failed', 'The plane runs along a stack of flat faces. Move it and try again.');
+  return { normal: plane.normal, offset: best.offset };
+}
+
+/** Area of material in the plane, from the outline the triangles leave on it. */
+function sectionArea({ positions: p, indices: x }: TriMesh, height: Float64Array, n: Vec3, offset: number): number {
+  let twice = 0;
+  for (let i = 0; i < x.length; i += 3) {
+    let from: Vec3 | undefined, to: Vec3 | undefined;
+    for (let k = 0; k < 3; k++) {
+      const a = x[i + k]!, b = x[i + ((k + 1) % 3)]!, up = height[a]! >= offset;
+      if (up === height[b]! >= offset) continue;
+      const s = (offset - height[a]!) / (height[b]! - height[a]!);
+      const at = [0, 1, 2].map((c) => p[3 * a + c]! + s * (p[3 * b + c]! - p[3 * a + c]!)) as Vec3;
+      if (up) from = at;
+      else to = at;
+    }
+    if (from && to) twice += n[0] * (from[1] * to[2] - from[2] * to[1]) + n[1] * (from[2] * to[0] - from[0] * to[2]) + n[2] * (from[0] * to[1] - from[1] * to[0]);
+  }
+  return Math.abs(twice) / 2;
+}
+
 type Own = <S extends Manifold>(solid: S) => S;
 
 function divide(engine: Engine, model: TriMesh, plane: UnitPlane, own: Own): { pieces: Piece[]; places: CutPlace[]; originalId: number } {
   const e = edges(model.indices);
   if (!e.shells || e.open.length || e.nonManifold.length || e.flipped.length) throw new MeshError('not-closed', 'The model has holes or faulty edges. Repair it before cutting.');
+  const { bodies, insideOut, flat } = findBodies(model, e);
+  if (insideOut.length || flat.length) throw new MeshError('not-closed', 'The model has a shell that is inside out or has no thickness. Repair it before cutting.');
   const originalId = engine.Manifold.reserveIDs(1);
-  const solid = own(
-    new engine.Manifold(
-      new engine.Mesh64({
-        numProp: 3,
-        vertProperties: Float64Array.from(model.positions),
-        triVerts: model.indices,
-        runIndex: new Uint32Array([0, model.indices.length]),
-        runOriginalID: new Uint32Array([originalId]),
-        faceID: Uint32Array.from({ length: model.indices.length / 3 }, (_, t) => t), // keeps every triangle recognisable
-      }),
-    ),
-  );
-  const halves = solid.splitByPlane(plane.normal, plane.offset).map(own);
-  const pieces: Piece[] = [];
-  halves.forEach((half, h) => {
-    for (const s of half.decompose()) {
-      const piece = own(s), mesh = read(piece, originalId);
-      if (mesh.indices.length) pieces.push({ solid: piece, side: h ? 'below' : 'above', mesh, volume: volume(mesh), places: [] });
-    }
-  });
+  const pieces: Piece[] = [], found: { face: TriMesh; pieces: [Piece, Piece] }[] = [];
 
-  // Cut faces above, then the same faces seen from below: they share their corners.
+  // One body at a time: the library would fuse bodies that touch exactly, such as an inlay and the plate around it.
+  bodies.forEach((shells, body) => {
+    const part = pickShells(model, e.shell, shells), { positions: p } = part;
+    let lo = Infinity, hi = -Infinity;
+    for (let v = 0; v < p.length; v += 3) {
+      const d = plane.normal[0] * p[v]! + plane.normal[1] * p[v + 1]! + plane.normal[2] * p[v + 2]! - plane.offset;
+      lo = Math.min(lo, d);
+      hi = Math.max(hi, d);
+    }
+    if (lo >= 0 || hi <= 0) {
+      pieces.push({ body, side: lo >= 0 ? 'above' : 'below', mesh: part, volume: volume(part), places: [] });
+      return;
+    }
+    const solid = own(
+      new engine.Manifold(
+        new engine.Mesh64({
+          numProp: 3,
+          vertProperties: Float64Array.from(p),
+          triVerts: part.indices,
+          runIndex: new Uint32Array([0, part.indices.length]),
+          runOriginalID: new Uint32Array([originalId]),
+          faceID: Uint32Array.from(part.source), // keeps every triangle recognisable
+        }),
+      ),
+    );
+    const mine: Piece[] = [];
+    solid.splitByPlane(plane.normal, plane.offset).map(own).forEach((half, h) => {
+      for (const s of half.decompose()) {
+        const piece = own(s), mesh = read(piece, originalId);
+        if (mesh.indices.length) mine.push({ solid: piece, body, side: h ? 'below' : 'above', mesh, volume: volume(mesh), places: [] });
+      }
+    });
+    found.push(...matchFaces(mine));
+    pieces.push(...mine);
+  });
+  if (!found.length) throw new MeshError('misses-model', 'The plane does not pass through the model.');
+
+  const places = found
+    .map((f) => ({ ...f, ...measure(f.face) }))
+    .sort((a, b) => b.areaMm2 - a.areaMm2 || a.centre[0] - b.centre[0] || a.centre[1] - b.centre[1] || a.centre[2] - b.centre[2])
+    .map((p, id): CutPlace => {
+      for (const q of p.pieces) q.places.push(id);
+      return { id, areaMm2: p.areaMm2, centre: p.centre, face: p.face };
+    });
+  return { pieces, places, originalId };
+}
+
+/** Pairs each cut face above with the same face seen from below: they share their corners. */
+function matchFaces(pieces: readonly Piece[]): { face: TriMesh; pieces: [Piece, Piece] }[] {
   const above = pieces.flatMap((piece) => (piece.side === 'above' ? cutFaces(piece.mesh).map((face) => ({ face, piece })) : []));
-  if (!above.length) throw new MeshError('misses-model', 'The plane does not pass through the model.');
   const at = new Map<string, number[]>();
   const key = (f: TriMesh, v: number): string => `${f.positions[3 * v]},${f.positions[3 * v + 1]},${f.positions[3 * v + 2]}`;
   above.forEach(({ face }, i) => {
@@ -169,15 +251,7 @@ function divide(engine: Engine, model: TriMesh, plane: UnitPlane, own: Own): { p
     }
   }
   if (match.size !== above.length || below !== above.length) throw new MeshError('cut-failed', 'The plane only just touches part of the model. Move it a little and try again.');
-
-  const places = above
-    .map(({ face, piece }, i) => ({ ...measure(face), face, pieces: [piece, match.get(i)!] }))
-    .sort((a, b) => b.areaMm2 - a.areaMm2 || a.centre[0] - b.centre[0] || a.centre[1] - b.centre[1] || a.centre[2] - b.centre[2])
-    .map((p, id): CutPlace => {
-      for (const q of p.pieces) q.places.push(id);
-      return { id, areaMm2: p.areaMm2, centre: p.centre, face: p.face };
-    });
-  return { pieces, places, originalId };
+  return above.map(({ face, piece }, i) => ({ face, pieces: [piece, match.get(i)!] }));
 }
 
 /** Triangles of a solid, with the model triangle each one lies on, or -1 on a cut face. */
@@ -239,17 +313,14 @@ function measure({ positions: p, indices: x }: TriMesh): { areaMm2: number; cent
   return { areaMm2, centre: areaMm2 ? (c.map((v) => v / areaMm2) as Vec3) : [p[0]!, p[1]!, p[2]!] };
 }
 
-/** The smallest solid piece that encloses a hollow one. */
+/** The piece of the same body, on the same side, that surrounds a hollow one. */
 function around(pieces: readonly Piece[], hollow: number): number {
-  const { positions: p, indices: x } = pieces[hollow]!.mesh;
-  const from = [0, 1, 2].map((k) => (p[3 * x[0]! + k]! + p[3 * x[1]! + k]! + p[3 * x[2]! + k]!) / 3);
-  let best = -1;
-  pieces.forEach((q, i) => {
-    if (q.volume <= 0 || (best >= 0 && q.volume >= pieces[best]!.volume)) return;
-    let winding = 0;
-    new TriTree(q.mesh.positions, q.mesh.indices).ray(from, [0.5773, 0.5211, 0.6286], (_t, _d, side) => (winding += side));
-    if (winding > 0) best = i;
+  const h = pieces[hollow]!;
+  const near = pieces.flatMap((q, i) => (q.volume > -h.volume && q.body === h.body && q.side === h.side ? [i] : [])).sort((a, b) => pieces[a]!.volume - pieces[b]!.volume);
+  const home = near.find((i) => {
+    const both = concat([pieces[i]!.mesh, h.mesh]);
+    return !findBodies(both, edges(both.indices)).insideOut.length;
   });
-  if (best < 0) throw new MeshError('cut-failed', 'The model has an inside-out shell. Repair it before cutting.');
-  return best;
+  if (home === undefined) throw new MeshError('cut-failed', 'A hollow space could not be placed. Move the plane a little and try again.');
+  return home;
 }
