@@ -32,7 +32,7 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import { buildInWorker, geometryInWorker, handlesInWorker, sideInWorker } from '../export/client';
 import type { NodeResult } from '@charm-studio/kernel/browser';
-import { docStore, kernel, resultsAreCurrent, toast, useApp, viewportRef } from '../state/app';
+import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from '../state/app';
 import { handPlaced } from '../state/placement';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
@@ -436,8 +436,10 @@ type Snapshot = { project: Project; results: Map<NodeId, NodeResult> };
  * change lands while waiting, it waits for that one's evaluation too.
  */
 async function withSnapshot<T>(label: string, change: (snap: Snapshot) => T): Promise<T | undefined> {
+  const here = staysHere(label);
   for (let attempt = 0; attempt < 5; attempt++) {
     const ok = await kernel.whenIdle();
+    if (!here()) return undefined;
     if (!ok) break;
     if (resultsAreCurrent()) return change({ project: docStore.project, results: useApp.getState().results });
   }
@@ -652,6 +654,11 @@ const sameFootprint = (a: { min: readonly number[]; max: readonly number[] }, b:
  */
 /** The last fully evaluated document state, the baseline that later edits are compared with. */
 let settled: { project: Project; results: Map<NodeId, NodeResult>; mark: object | undefined } | null = null;
+/** What is known about new parts that have no place yet, for a design that is set aside and shown again. */
+export const placingNow = () => ({ settled, loadedRoots, noPlaceYet, lastChange });
+export function goOnPlacing(was: ReturnType<typeof placingNow>): void {
+  ({ settled, loadedRoots, noPlaceYet, lastChange } = was);
+}
 let checking = false;
 let recheck = false;
 

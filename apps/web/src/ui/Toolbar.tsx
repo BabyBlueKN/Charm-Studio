@@ -12,7 +12,7 @@ import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../state/workspace';
-import { useSplit } from '../state/split';
+import { chooseGizmo, useSplit } from '../state/split';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
 import { MenuButton } from './ContextMenu';
@@ -183,7 +183,7 @@ export function useGizmo() {
   });
   // The 3D view shows the Move arrows when Resize does not apply; the buttons say so too.
   const mode = gizmoMode === 'scale' && has && !resizable ? 'translate' : gizmoMode;
-  return { canEdit, mode, noResize: has && !resizable, use: (m: typeof gizmoMode) => { useSplit.setState({ cutting: false }); useApp.setState({ gizmoMode: m, tool: 'select' }); } };
+  return { canEdit, mode, noResize: has && !resizable, use: chooseGizmo };
 }
 
 const PICK = 'Click a part first';

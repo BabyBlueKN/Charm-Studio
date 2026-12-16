@@ -5,6 +5,8 @@ import { openView } from './ribbon';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 async function scan(page: Page, label: string) {
+  // A start page fades in; its colours are right when that is done.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   const summary = r.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.length} × ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
   console.log(`A11Y ${label}: ${summary.length ? '\n  ' + summary.join('\n  ') : 'no violations'}`);
@@ -28,6 +30,7 @@ test('main screen, inspector, menus and dialogs have no WCAG A/AA violations', a
   await page.getByTestId('sketch-sketch').click();
   all.push(...(await scan(page, 'sketch dialog')));
   await page.keyboard.press('Escape');
+  await page.getByTestId('tab-editor').click();
   await openView(page);
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();

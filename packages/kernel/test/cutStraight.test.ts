@@ -26,9 +26,16 @@ describe('cut straight', () => {
       expect(l.error ?? h.error).toBeUndefined();
       expect(l.volume! + h.volume!).toBeCloseTo(was.volume!, 4);
       expect(l.bounds!.max[axis]).toBeCloseTo(at, 5);
-      expect(h.bounds!.min[axis]).toBeCloseTo(at, 5);
+      // The top of a part that is cut into top and bottom comes down to where the part stood.
+      const down = axis === 2 ? at - b.min[2] : 0;
+      expect(h.bounds!.min[axis]).toBeCloseTo(at - down, 5);
       expect(l.bounds!.min[axis]).toBeCloseTo(b.min[axis], 5);
-      expect(h.bounds!.max[axis]).toBeCloseTo(b.max[axis], 5);
+      expect(h.bounds!.max[axis]).toBeCloseTo(b.max[axis] - down, 5);
+      // Put back together, it is the part it was.
+      const again = new DocumentStore(s.project), [whole] = commands.ungroup(again, [low]);
+      const back = (await solve(again))(whole!);
+      expect(back.volume!).toBeCloseTo(was.volume!, 4);
+      for (const k of [0, 1, 2] as const) expect(back.bounds!.min[k]).toBeCloseTo(b.min[k], 5);
       s.undo();
       expect(s.project.nodes).toEqual(before.nodes);
       expect(s.project.rootIds).toEqual(before.rootIds);

@@ -176,8 +176,8 @@ test('2D view: select, drag, type exact values, change one height, undo', async 
   await page.mouse.up();
   await page.keyboard.up('Alt');
   const moved = await snap(page, stampId);
-  expect(moved.pieces[1]!.cx).toBeCloseTo(10 + dxPx / v.s, 6);
-  expect(moved.pieces[1]!.cy).toBeCloseTo(9 - dyPx / v.s, 6);
+  expect(moved.pieces[1]!.cx).toBeCloseTo(10 + dxPx / v.s, 4); // the scale is read from the screen, in rounded pixels
+  expect(moved.pieces[1]!.cy).toBeCloseTo(9 - dyPx / v.s, 4);
   expect(moved.pieces[1]!.w).toBeCloseTo(12, 9);
   // Nothing else moved, and the stamp still builds.
   expect(moved.pieces[0]).toEqual(before.pieces[0]);

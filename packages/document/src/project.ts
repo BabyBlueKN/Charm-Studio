@@ -9,7 +9,7 @@ import type { NodeId, PrimitiveKind, PrimitiveNode, Project, SceneNode } from '.
  * 2: adds the 'profile' node kind (imported outlines). 3: adds 'stamp', 'cutter' and 'handle'.
  * 4: text nodes and stamp backing shapes. 5: printer, filaments and plates (`printing`).
  */
-export const CURRENT_SCHEMA_VERSION = 17;
+export const CURRENT_SCHEMA_VERSION = 18;
 
 export const PALETTE = ['#4f8cff', '#f2994a', '#27ae60', '#eb5757', '#9b51e0', '#2d9cdb', '#f2c94c', '#6fcf97'];
 export const HOLE_COLOR = '#8a94a6';
@@ -71,10 +71,30 @@ export function makePrimitiveNode(kind: PrimitiveKind, name: string, color: stri
   };
 }
 
-/** Children list of a node (empty for primitives). */
-/** A group that keeps only what its parts have in common, as the straight cut makes them. */
-export const isPiece = (n: SceneNode): boolean => n.kind === 'group' && n.op === 'intersect' && n.childIds.length > 0;
+/** One piece of a part that was cut in two (`commands.cutStraight`). */
+export const isPiece = (n: SceneNode | undefined): boolean => n?.kind === 'group' && n.cut !== undefined && n.op === 'intersect' && n.childIds.length === 2;
 
+/** The cut pieces a node is inside of, the innermost first. */
+export function piecesAround(project: Pick<Project, 'nodes'>, id: NodeId): NodeId[] {
+  const out: NodeId[] = [];
+  for (let cur = project.nodes[id]?.parentId; cur; cur = project.nodes[cur]?.parentId ?? null) if (isPiece(project.nodes[cur])) out.push(cur);
+  return out;
+}
+
+/**
+ * The outermost cut piece a cookie set is inside of: of its stamp, or of a cutter or handle that follows
+ * it. The pieces only fit each other as long as nothing about the set changes.
+ */
+export function cutPieceOfSet(project: Pick<Project, 'nodes'>, stampId: NodeId): NodeId | null {
+  const parts = Object.values(project.nodes).filter((n) => (n.kind === 'cutter' || n.kind === 'handle') && n.stampId === stampId);
+  for (const id of [stampId, ...parts.map((n) => n.id)]) {
+    const piece = piecesAround(project, id).at(-1);
+    if (piece) return piece;
+  }
+  return null;
+}
+
+/** Children list of a node (empty for primitives). */
 export function childrenOf(n: SceneNode): readonly NodeId[] {
   return n.kind === 'group' ? n.childIds : [];
 }

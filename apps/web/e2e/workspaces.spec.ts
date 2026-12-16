@@ -16,6 +16,7 @@ type Node = { name: string; kind: string; op?: string; parentId: string | null; 
 type Cs = {
   docStore: { project: { name: string; rootIds: string[]; nodes: Record<string, Node> }; canUndo: boolean };
   useApp: { getState(): { selection: string[]; results: Map<string, { bounds?: { min: number[]; max: number[] }; error?: string }> } };
+  actions: { addPrimitive(kind: string): Promise<void>; newProject(): void };
   kernel: { whenIdle(): Promise<void> };
   commands: { addPrimitive(s: unknown, kind: string, o: object): string };
 };
@@ -186,6 +187,58 @@ test('3D Splitter: choose a design, cut a part in two, and undo it', async ({ pa
   expect(boxes.map((b) => b.error)).toEqual([undefined, undefined]);
   const [a, b] = boxes.map((x) => x.bounds) as [{ min: number[]; max: number[] }, { min: number[]; max: number[] }];
   expect([0, 1].some((k) => a.max[k]! < b.min[k]! || b.max[k]! < a.min[k]!)).toBe(true);
+  // The cookie keeps the size it was cut at; the two pieces go back together in one click, here and in Cookie Cutter.
+  await page.locator('.tree-row').filter({ hasText: 'part 2' }).click();
+  await page.getByTestId('part-uncut').click();
+  await expect.poll(() => names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await names(page)).length).toBe(3);
+  await page.getByTestId('tab-cookie').click();
+  await page.locator('.tree-row').filter({ hasText: 'Heart cutter' }).click();
+  await expect(page.getByTestId('part-cut')).toBeVisible();
+  await shot(page, 'cookie-cut');
+  await page.getByTestId('part-uncut').click();
+  await expect.poll(() => names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await names(page)).length).toBe(3);
   await page.keyboard.press('Control+z');
   await expect.poll(() => names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+});
+
+test('what was started in one design never ends up in another, and a closed design takes its page along', async ({ page }) => {
+  await start(page, 'cookie');
+  await heart(page);
+  // A shape is asked for, and another design is opened before its place is known.
+  await page.evaluate(`(async () => { const c = (${cs})(); c.commands.addPrimitive(c.docStore, 'box', {}); const adding = c.actions.addPrimitive('cylinder'); c.actions.newProject(); await adding; })()`);
+  expect(await names(page)).toEqual([]);
+  await expect(page.getByText(/another design was opened before this was ready/)).toBeVisible();
+  await page.getByTestId('doc-name').first().click();
+  await expect.poll(async () => (await names(page)).length).toBe(3);
+  // The box had no place yet when its design was left. It gets one now.
+  const apart = () => page.evaluate(`(() => { const c = (${cs})(); const b = c.docStore.project.rootIds.map((id) => c.useApp.getState().results.get(id)?.bounds); return b.every((x) => !!x) && b.every((x, i) => b.slice(i + 1).every((y) => [0, 1].some((k) => x.max[k] <= y.min[k] || y.max[k] <= x.min[k]))); })()`);
+  await expect.poll(apart, { timeout: 30_000 }).toBe(true);
+  await page.locator('.tree-row').filter({ hasText: 'Heart stamp' }).click();
+  await page.getByTestId('set-more-sizes').click();
+  await expect(page.locator('.app.page-open')).toBeVisible();
+  await page.getByTestId('doc-close').first().click();
+  await expect.poll(() => docs(page)).toEqual(['New design']);
+  await expect(page.locator('.app.page-open')).toHaveCount(0);
+  await expect(page.getByTestId('welcome')).toBeVisible();
+});
+
+test('Escape in the name keeps the old one; Move works in the 3D Splitter, which is always in 3D', async ({ page }) => {
+  await start(page, 'cookie');
+  await heart(page);
+  await page.locator('.tree-row').filter({ hasText: 'Heart stamp' }).click();
+  await page.getByTestId('part-name').fill('Something else');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('part-name')).toHaveValue('Heart stamp');
+  expect(await names(page)).toEqual(['Heart stamp', 'Heart cutter']);
+  await page.getByTestId('view-2d').click();
+  await page.getByTestId('tab-splitter').click();
+  await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '3d');
+  await page.locator('.tree-row').filter({ hasText: 'Heart stamp' }).click();
+  await expect(page.getByTestId('cut-go')).toBeVisible();
+  await page.keyboard.press('m');
+  await expect(page.getByTestId('cut-go')).toHaveCount(0);
 });

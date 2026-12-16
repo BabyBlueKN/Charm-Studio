@@ -34,7 +34,7 @@ import {
   type StampSettings,
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
-import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
+import { childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { alignOffsets, distributeOffsets, type AlignMode } from './arrange';
@@ -79,6 +79,31 @@ function assertEditable(p: Project, ids: readonly NodeId[]): void {
       throw new Error(`"${p.nodes[id]!.name}" is locked. Unlock it, or the group that contains it, to change it.`);
     }
   }
+}
+
+const CUT = 'This has been cut in two. Put the pieces back together first.';
+/** Refuse a change to a cookie set of which a part is cut: only one of the pieces would change. */
+function assertWhole(p: Project, id: NodeId): void {
+  const n = p.nodes[id];
+  const stampId = n?.kind === 'cutter' || n?.kind === 'handle' ? n.stampId : id;
+  if (piecesAround(p, id).length || (stampId && cutPieceOfSet(p, stampId))) throw new Error(CUT);
+}
+/** Refuse to take something out of a cut piece or to add to it: it is the part and the box that keeps one side. */
+function assertOutsidePieces(p: Project, ids: readonly NodeId[]): void {
+  if (ids.some((id) => isPiece(p.nodes[p.nodes[id]?.parentId ?? '']))) throw new Error(CUT);
+}
+/** The outermost cut piece around a node, or the node itself. */
+const wholePiece = (p: Project, id: NodeId): NodeId => piecesAround(p, id).at(-1) ?? id;
+
+/** The same node in each other piece of the cuts it is in, the nearest cut first. */
+function twinsOf(p: Project, id: NodeId): NodeId[] {
+  return piecesAround(p, id).flatMap((piece) => {
+    const g = p.nodes[piece] as GroupNode, at = subtreeIds(p, piece).indexOf(id);
+    return Object.values(p.nodes)
+      .filter((o) => o.kind === 'group' && o.id !== piece && o.cut === g.cut && isPiece(o))
+      .map((o) => subtreeIds(p, o.id)[at])
+      .filter((t): t is NodeId => !!t && p.nodes[t]!.kind === p.nodes[id]!.kind);
+  });
 }
 
 /** Drop ids whose ancestor is also in the list, so each selected subtree is changed once. */
@@ -360,6 +385,7 @@ export const commands = {
   setText(store: DocumentStore, id: NodeId, next: { text: TextSpec; regions: ProfileRegion[]; notes?: TextNote[] }, coalesceKey?: string): void {
     const n = store.project.nodes[id];
     if (!n || !(n.kind === 'text' || (n.kind === 'stamp' && n.artwork.text))) throw new Error('Not a text object');
+    if (n.kind === 'stamp') assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     const notes = next.notes ?? [];
     const err = validateTextSpec(next.text) ?? validateTextNotes(notes);
@@ -394,6 +420,7 @@ export const commands = {
   replaceStampArtwork(store: DocumentStore, id: NodeId, next: Pick<StampArtwork, 'detail' | 'silhouette' | 'source'>): void {
     const n = store.project.nodes[id];
     if (n?.kind !== 'stamp') throw new Error('Not a stamp');
+    assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     if (violatesLocks(n.artwork.design, undefined)) throw new Error('Unlock protected artwork in a separate edit first.');
     const artwork: StampArtwork = {
@@ -415,6 +442,7 @@ export const commands = {
     const n = store.project.nodes[id];
     if (n?.kind !== 'stamp' || n.artwork.text) throw new Error('Select an imported stamp');
     if (n.artwork.design) throw new Error('This stamp has an editable design: move the artwork in the design instead');
+    assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     const region = n.artwork.detail[index];
     if (!Number.isSafeInteger(index) || !region) throw new Error('Unknown artwork region');
@@ -539,6 +567,7 @@ export const commands = {
     const p = store.project;
     const from = p.nodes[stampId];
     if (from?.kind !== 'stamp') throw new Error('Not a stamp');
+    assertWhole(p, stampId);
     if (!sizes.length) throw new Error('Choose at least one size');
     if (from.parentId) assertEditable(p, [from.parentId]);
     const { cutterIds, handleIds } = setPartsOf(p, stampId);
@@ -608,6 +637,7 @@ export const commands = {
     const p = store.project;
     const stamp = p.nodes[stampId];
     if (!stamp || stamp.kind !== 'stamp') throw new Error('Not a stamp');
+    assertWhole(p, stampId);
     const now = setPartsOf(p, stampId);
     const old = stamp.settings;
     const hasCutter = now.cutterIds.length > 0, hasHandle = now.handleIds.length > 0;
@@ -709,6 +739,7 @@ export const commands = {
   setStampSettings(store: DocumentStore, id: NodeId, patch: Partial<StampSettings>, coalesceKey?: string): void {
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'stamp') throw new Error('Not a stamp');
+    assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     let next: StampSettings = { ...n.settings, ...patch, recess: { ...n.settings.recess, ...(patch.recess ?? {}) }, backing: { ...n.settings.backing, ...(patch.backing ?? {}) } };
     if (patch.mode && patch.mode !== n.settings.mode) {
@@ -737,6 +768,7 @@ export const commands = {
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'stamp') return [{ code: 'invalid', message: 'Not a stamp.' }];
     if (isEffectivelyLocked(store.project, id)) return [{ code: 'locked', message: `${n.name} is locked.` }];
+    if (cutPieceOfSet(store.project, id)) return [{ code: 'locked', message: CUT }];
     if (design) {
       const issues = validateDesign(design);
       if (issues.length) return issues;
@@ -766,6 +798,7 @@ export const commands = {
   setCutterSettings(store: DocumentStore, id: NodeId, patch: Partial<CutterSettings>, coalesceKey?: string): void {
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'cutter') throw new Error('Not a cutter');
+    assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     const next = { ...n.settings, ...patch };
     const err = validateCutterSettings(next);
@@ -779,6 +812,7 @@ export const commands = {
   setHandleSettings(store: DocumentStore, id: NodeId, patch: Partial<HandleSettings>, coalesceKey?: string): void {
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'handle') throw new Error('Not a handle');
+    assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     const next = { ...n.settings, ...patch };
     const err = validateHandleSettings(next);
@@ -819,6 +853,7 @@ export const commands = {
   /** Resize a primitive by per-axis factors (gizmo scale or size fields). */
   resize(store: DocumentStore, id: NodeId, factors: Vec3): void {
     const n = store.project.nodes[id];
+    if (n?.kind === 'stamp' || n?.kind === 'cutter' || n?.kind === 'handle') assertWhole(store.project, id);
     if (n && n.kind === 'profile') {
       assertEditable(store.project, [id]);
       const f = factors.map((x) => Math.abs(x)) as Vec3;
@@ -945,6 +980,7 @@ export const commands = {
   },
 
   setGroupOp(store: DocumentStore, id: NodeId, op: GroupOp): void {
+    if (isPiece(store.project.nodes[id])) throw new Error(CUT);
     assertEditable(store.project, [id]);
     store.transact(op === 'intersect' ? 'Intersect' : 'Union', (d) => {
       const n = d.nodes[id];
@@ -959,20 +995,28 @@ export const commands = {
    */
   delete(store: DocumentStore, ids: readonly NodeId[]): NodeId[] {
     const p = store.project;
-    let roots = outermost(p, ids);
+    // Without its part, or without the side it keeps, a cut piece is nothing: it goes as a whole.
+    let roots = outermost(p, ids.filter((id) => p.nodes[id]).map((id) => wholePiece(p, id)));
     assertEditable(p, roots);
     const all = new Set<NodeId>();
     for (const id of roots) for (const s of subtreeIds(p, id)) all.add(s);
     if (all.size === 0) return [];
+    // Another piece of a cut stamp is the same stamp: what followed the one that goes follows that one now.
+    const heirs = new Map<NodeId, NodeId>();
+    for (const n of Object.values(p.nodes)) {
+      if ((n.kind !== 'cutter' && n.kind !== 'handle') || all.has(n.id) || !n.stampId || !all.has(n.stampId)) continue;
+      const heir = twinsOf(p, n.stampId).find((t) => !all.has(t));
+      if (heir) heirs.set(n.id, heir);
+    }
     const followers = Object.values(p.nodes)
-      .filter((n) => n.kind === 'cutter' && !all.has(n.id) && n.stampId && all.has(n.stampId))
+      .filter((n) => n.kind === 'cutter' && !all.has(n.id) && n.stampId && all.has(n.stampId) && !heirs.has(n.id))
       .map((n) => n.id);
     const lockedFollower = followers.find((id) => p.nodes[id]!.locked);
     if (lockedFollower) throw new Error(`"${p.nodes[lockedFollower]!.name}" follows this stamp and is locked. Unlock it, or delete it first.`);
     if (followers.length) {
-      roots = outermost(p, [...roots, ...followers]);
+      roots = outermost(p, [...roots, ...followers.map((id) => wholePiece(p, id))]);
       assertEditable(p, roots);
-      for (const id of followers) all.add(id);
+      for (const root of roots) for (const id of subtreeIds(p, root)) all.add(id);
     }
     // Deleting a group would also delete anything locked inside it.
     const lockedInside = [...all].find((id) => p.nodes[id]?.locked);
@@ -980,6 +1024,10 @@ export const commands = {
     store.transact(roots.length > 1 ? `Delete ${roots.length} objects` : 'Delete', (d) => {
       for (const id of roots) removeFromParent(d, id);
       for (const id of all) delete d.nodes[id];
+      for (const [id, heir] of heirs) {
+        const n = d.nodes[id];
+        if (n?.kind === 'cutter' || n?.kind === 'handle') n.stampId = heir;
+      }
     });
     return followers;
   },
@@ -990,6 +1038,9 @@ export const commands = {
     ids = outermost(p, ids);
     // A copy is inserted next to its source, so the source's parent group changes too.
     assertEditable(p, ids.map((id) => p.nodes[id]?.parentId).filter((x): x is NodeId => !!x));
+    assertOutsidePieces(p, ids);
+    /** Pieces copied together belong together; they are not pieces of the first part. */
+    const cuts = new Map<string, string>();
     const created: NodeId[] = [];
     const copies: SceneNode[] = [];
     const copyOf = new Map<NodeId, NodeId>();
@@ -1000,7 +1051,13 @@ export const commands = {
       const copy: SceneNode = structuredClone(src) as SceneNode;
       copy.id = nid;
       copy.parentId = parentId;
-      if (copy.kind === 'group') copy.childIds = (src as GroupNode).childIds.map((c) => copySubtree(c, nid));
+      if (copy.kind === 'group') {
+        copy.childIds = (src as GroupNode).childIds.map((c) => copySubtree(c, nid));
+        if (copy.cut) {
+          if (!cuts.has(copy.cut)) cuts.set(copy.cut, newId());
+          copy.cut = cuts.get(copy.cut)!;
+        }
+      }
       copies.push(copy);
       copyOf.set(id, nid);
       return nid;
@@ -1069,6 +1126,7 @@ export const commands = {
     const parentId = p.nodes[valid[0]!]!.parentId;
     if (valid.some((id) => p.nodes[id]!.parentId !== parentId)) throw new Error('Grouped objects must share the same parent');
     assertEditable(p, parentId ? [...valid, parentId] : valid);
+    assertOutsidePieces(p, valid);
     const siblings = parentId ? (p.nodes[parentId] as GroupNode).childIds : p.rootIds;
     const ordered = siblings.filter((s) => valid.includes(s));
     let origin: Vec3 = [0, 0, 0];
@@ -1120,7 +1178,8 @@ export const commands = {
   /**
    * Cut a top-level part in two along a flat plane across a world axis, in one undo step. Each piece is
    * the part itself (the second a copy of it) kept only on its side of the plane, so the cut is exact and
-   * the part stays editable inside. `box` is the part's exact bounds. Returns the lower piece first.
+   * `ungroup` puts the part back together. Of a cut into top and bottom, the top comes down to where the
+   * part stood. `box` is the part's exact bounds. Returns the lower piece first.
    */
   cutStraight(store: DocumentStore, id: NodeId, axis: Axis, at: number, box: Aabb): [NodeId, NodeId] {
     const p = store.project, src = p.nodes[id];
@@ -1137,7 +1196,7 @@ export const commands = {
       if ((c.kind === 'cutter' || c.kind === 'handle') && c.stampId) c.stampId = copyOf.get(c.stampId) ?? c.stampId;
       return c;
     });
-    const base = src.name.slice(0, 180), names = new Set(Object.values(p.nodes).map((n) => n.name));
+    const cut = newId(), base = src.name.slice(0, 160), names = new Set(Object.values(p.nodes).map((n) => n.name));
     const pieces = ([0, 1] as const).map((k) => {
       const min = [...box.min] as Vec3, max = [...box.max] as Vec3;
       if (k === 0) max[axis] = at; else min[axis] = at;
@@ -1153,12 +1212,13 @@ export const commands = {
       const keep = makePrimitiveNode('box', `${name}: kept side`, src.color);
       keep.params = { width: max[0] - min[0], depth: max[1] - min[1], height: max[2] - min[2] };
       const group: GroupNode = {
-        id: newId(), kind: 'group', op: 'intersect', childIds: [k === 0 ? id : copyOf.get(id)!, keep.id], name, parentId: null,
+        id: newId(), kind: 'group', op: 'intersect', cut, childIds: [k === 0 ? id : copyOf.get(id)!, keep.id], name, parentId: null,
         transform: { position: origin, rotation: [0, 0, 0], mirror: [false, false, false] }, visible: true, locked: false, role: 'solid',
         color: k === 0 ? src.color : nextColor(p), ...(src.filamentId ? { filamentId: src.filamentId } : {}),
       };
       keep.parentId = group.id;
       keep.transform.position = fixVec(vec3.sub([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, min[2]], origin));
+      if (axis === 2) group.transform.position = fixVec([origin[0], origin[1], box.min[2]]);
       return { group, keep, origin };
     });
     store.transact('Cut', (d) => {
@@ -1182,7 +1242,30 @@ export const commands = {
     const groupIds = ids.filter((id) => p.nodes[id]?.kind === 'group');
     if (groupIds.length === 0) return [];
     assertEditable(p, groupIds);
+    assertOutsidePieces(p, groupIds);
+    // A cut part comes back whole where the chosen piece is; its other pieces go.
+    const twins = new Map<NodeId, NodeId>();
+    const gone = new Set<NodeId>();
+    for (const gid of groupIds) {
+      if (!isPiece(p.nodes[gid]) || gone.has(gid)) continue;
+      const { cut } = p.nodes[gid] as GroupNode;
+      const others = Object.values(p.nodes).filter((n) => n.kind === 'group' && n.id !== gid && n.cut === cut && isPiece(n)).map((n) => wholePiece(p, n.id));
+      for (const id of subtreeIds(p, gid)) for (const t of twinsOf(p, id)) twins.set(t, id);
+      for (const o of others) if (o !== gid) gone.add(o);
+    }
+    assertEditable(p, [...gone]);
     store.transact('Ungroup', (d) => {
+      for (const id of gone) {
+        removeFromParent(d, id);
+        for (const k of subtreeIds(p, id)) delete d.nodes[k];
+      }
+      for (const gid of groupIds) {
+        const g = d.nodes[gid];
+        if (g?.kind !== 'group' || !isPiece(p.nodes[gid])) continue;
+        delete d.nodes[g.childIds[1]!];
+        g.childIds = [g.childIds[0]!];
+      }
+      for (const n of Object.values(d.nodes)) if ((n.kind === 'cutter' || n.kind === 'handle') && n.stampId && !d.nodes[n.stampId]) n.stampId = twins.get(n.stampId) ?? n.stampId;
       // Read the *current* draft for every group: dissolving an outer group first changes the
       // parent and transform of a nested selected group (review finding: nested ungroup threw).
       for (const gid of groupIds) {
@@ -1303,7 +1386,9 @@ export const commands = {
       const np = p.nodes[newParentId];
       if (!np || np.kind !== 'group') throw new Error('Target is not a group');
       if (subtreeIds(p, id).includes(newParentId)) throw new Error('Cannot move a group into itself');
+      if (isPiece(np)) throw new Error('Nothing can be put into a piece of a cut part.');
     }
+    assertOutsidePieces(p, [id]);
     // Moving out of or into a locked group changes that group's geometry.
     assertEditable(p, newParentId ? [id, newParentId] : [id]);
     const world = worldMatrix(p, id);

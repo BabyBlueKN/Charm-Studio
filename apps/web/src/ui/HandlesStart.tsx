@@ -9,7 +9,7 @@ import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { plateRect } from '@charm-studio/catalog';
 import { handlePlateDefaults, handleSizes, handleType } from '@charm-studio/defaults';
 import { commands } from '@charm-studio/document';
-import { docStore, kernel, toast, useApp } from '../state/app';
+import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { openPage } from '../state/pages';
 import { geometryFor, loadCatalog, usePrinting } from '../printing/printing';
@@ -36,8 +36,7 @@ async function makeDesign(add: () => void): Promise<void> {
     add();
     A.setSelection([]);
     goToTab('cookie');
-    await kernel.whenIdle();
-    A.fitAll();
+    await A.fitWhenReady();
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e), 'error');
   }

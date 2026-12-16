@@ -4,13 +4,16 @@
  * switching views never rebuilds geometry or loses the camera.
  */
 import { useRef } from 'react';
+import { useAppTab } from '../state/uiMode';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { ArtworkView } from './ArtworkView';
 import { CarryLayer } from './CarryLayer';
 import { ViewportPanel } from './ViewportPanel';
 
 export function Workspace({ children }: { children?: React.ReactNode }) {
-  const view = useWorkspace((s) => s.view);
+  const chosen = useWorkspace((s) => s.view);
+  // A cut is made in 3D.
+  const view = useAppTab() === 'splitter' ? '3d' : chosen;
   const split = useWorkspace((s) => s.split);
   const host = useRef<HTMLDivElement>(null);
   return (

@@ -17,7 +17,7 @@ import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut'
 import { piecesRegions } from '../state/design';
 import { livePieces, useWorkspace } from '../state/workspace';
 import { cutLine, useSplit } from '../state/split';
-import { useAppTab, useSimple } from '../state/uiMode';
+import { useAppTab, useSimple, useUiMode } from '../state/uiMode';
 import { BoxSelect, Compass, Maximize, Plus } from 'lucide-react';
 import { openAddPanel } from './Library';
 import { sideEntries } from './partMenus';
@@ -311,7 +311,7 @@ export function ViewportPanel() {
     const id = hit ? rootOf(p, hit.id) : null;
     if (!id) {
       showMenu(e.clientX, e.clientY, '3D view', [
-        { label: 'Add something', icon: Plus, testId: 'menu-add', run: openAddPanel },
+        useUiMode.getState().tab !== 'splitter' && { label: 'Add something', icon: Plus, testId: 'menu-add', run: openAddPanel },
         { label: 'Select everything', icon: BoxSelect, keys: keyLabel('selectAll'), disabled: !p.rootIds.length, testId: 'menu-select-all', run: () => A.selectAll() },
         { label: 'Show everything', icon: Maximize, keys: keyLabel('fitAll'), disabled: !p.rootIds.length, testId: 'menu-fit-all', run: () => A.fitAll() },
         { label: 'Look from', icon: Compass, testId: 'menu-look', items: sideEntries() },

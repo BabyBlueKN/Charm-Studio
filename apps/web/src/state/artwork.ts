@@ -11,7 +11,7 @@ import { libraryFile } from './cookieLibrary';
 import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type Region } from '@charm-studio/contours';
 import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, designFromOutlines, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
-import { docStore, kernel, toast, useApp } from './app';
+import { docStore, kernel, staysHere, toast, useApp } from './app';
 import { isPictureFile, pictureRegions, textRegions } from './artworkSources';
 import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, useWorkspace } from './workspace';
@@ -253,10 +253,13 @@ export async function addArtwork(stampId: NodeId, what: ArtworkPayload, at: XY):
   if (what.kind === 'text' && !what.text.trim()) return false;
   if (what.kind === 'picture' && !isPictureFile(what.file)) return report({ ok: false, message: 'This file is not a picture the app can read. Use a PNG, JPEG, WebP or SVG file.' });
   useWorkspace.setState((s) => ({ artBusy: s.artBusy + 1 }));
+  const here = staysHere('Add to the picture');
   try {
-    if (what.kind === 'text') return addRegionsPiece(stampId, await textRegions(what.text.trim()), `"${what.text.trim()}"`, 'text', at);
+    const regions = what.kind === 'text' ? await textRegions(what.text.trim()) : await pictureRegions(what.file);
+    if (!here()) return false;
+    if (what.kind === 'text') return addRegionsPiece(stampId, regions, `"${what.text.trim()}"`, 'text', at);
     const name = what.file.name.replace(/\.[^.]+$/, '');
-    return addRegionsPiece(stampId, await pictureRegions(what.file), name, what.file.name.toLowerCase().endsWith('.svg') ? 'svg' : 'trace', at);
+    return addRegionsPiece(stampId, regions, name, what.file.name.toLowerCase().endsWith('.svg') ? 'svg' : 'trace', at);
   } catch (e) {
     return report({ ok: false, message: e instanceof Error ? e.message : String(e) });
   } finally {

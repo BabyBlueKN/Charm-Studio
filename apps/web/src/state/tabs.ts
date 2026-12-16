@@ -9,13 +9,15 @@
 import { create } from 'zustand';
 import { createProject, type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
 import type { CameraView } from '@charm-studio/render';
-import { fitWhenReady } from './actions';
+import { goOnPlacing, placingNow } from '../printing/printing';
+import { fitWhenReady, setRenderMode } from './actions';
 import { docStore, markSaved, storage, toast, useApp, viewportRef } from './app';
 import { cancelCarry } from './carry';
 import { designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, resumeKept, type KeptState } from './designs';
-import { setAppTab, useUiMode, workspaceOf, type WorkspaceId } from './uiMode';
+import { closePages } from './pages';
+import { modeOf, setAppTab, useUiMode, workspaceOf, type AppTab, type WorkspaceId } from './uiMode';
 import { withDetails } from './wording';
-import { useWorkspace } from './workspace';
+import { setPrefs, useWorkspace } from './workspace';
 
 export interface DocTab { key: number; name: string; empty: boolean; spaces: WorkspaceId[] }
 /** A tab that is set aside: in memory, or (after a reload) only as its entry in My designs. */
@@ -28,6 +30,8 @@ interface Parked {
   file: FileSystemFileHandleLike | null;
   dirty: boolean;
   camera: CameraView | null;
+  /** Parts that were just added and have no place yet get one when this is shown again. */
+  placing: ReturnType<typeof placingNow>;
 }
 const parked = new Map<number, Parked | { designId: string }>();
 
@@ -56,7 +60,33 @@ let file: { handle: FileSystemFileHandleLike; epoch: number } | null = null;
 export const linkedFile = (): FileSystemFileHandleLike | null => (file?.epoch === docStore.loadEpoch ? file.handle : null);
 export const linkFile = (handle: FileSystemFileHandleLike | null): void => { file = handle && { handle, epoch: docStore.loadEpoch }; };
 
+/** The file of the design in a tab, while that design is still in it. */
+export function fileOfTab(key: number, projectId: string): FileSystemFileHandleLike | null {
+  if (key === useTabs.getState().active) return docStore.project.id === projectId ? linkedFile() : null;
+  const p = parked.get(key);
+  return p && !('designId' in p) && p.doc.project.id === projectId ? p.file : null;
+}
+
+/** A design was written to a file after its tab was left (and perhaps shown again). */
+export function savedInTab(key: number, project: Project, handle: FileSystemFileHandleLike | null, fileName: string): void {
+  if (key === useTabs.getState().active) {
+    if (docStore.project.id !== project.id) return;
+    if (handle) linkFile(handle);
+    useApp.setState({ fileName });
+    if (docStore.project === project) markSaved(docStore.revision);
+    return;
+  }
+  const p = parked.get(key);
+  if (!p || 'designId' in p || p.doc.project.id !== project.id) return;
+  if (handle) p.file = handle;
+  p.fileName = fileName;
+  if (p.doc.project === project) p.dirty = false;
+}
+
 // ---------------------------------------------------------------- setting aside and going back
+
+/** Counts every wish to see another design, so one that took long to read is not shown over a later one. */
+let opening = 0;
 
 /** Nothing half done goes along to another design. */
 function letGo(): void {
@@ -74,7 +104,7 @@ function park(): void {
     if (!kept.link) kept.safe = null;
     void keepState(kept, doc.project).then(saveTabs);
   }
-  parked.set(active, { doc, kept, selection, side, fileName, file: linkedFile(), dirty, camera: viewportRef.current?.cameraView() ?? null });
+  parked.set(active, { doc, kept, selection, side, fileName, file: linkedFile(), dirty, camera: viewportRef.current?.cameraView() ?? null, placing: placingNow() });
 }
 
 const show = (key: number) => useTabs.setState((s) => ({ active: key, last: { ...s.last, [here()]: key } }));
@@ -84,17 +114,18 @@ const show = (key: number) => useTabs.setState((s) => ({ active: key, last: { ..
  * beside it. Load the design right after, in the same step.
  */
 export function roomForDesign(): void {
+  opening++;
   letGo();
-  linkFile(null);
   const { tabs, active } = useTabs.getState();
-  if (docStore.project.rootIds.length === 0) return;
+  if (docStore.project.rootIds.length === 0) return linkFile(null);
+  // Set aside with its file: going back to it and saving writes the same one again.
   park();
+  linkFile(null);
   const key = ++lastKey, at = tabs.findIndex((t) => t.key === active) + 1;
   useTabs.setState({ tabs: [...tabs.slice(0, at), { key, name: '', empty: true, spaces: [here()] }, ...tabs.slice(at)] });
   show(key);
 }
 
-let opening = 0;
 /** Show a tab. One that is only in My designs is read first; it goes away when it is not there any more. */
 export async function showTab(key: number): Promise<void> {
   const mine = ++opening;
@@ -126,12 +157,16 @@ function resume(key: number, p: Parked): void {
   parked.delete(key);
   show(key);
   docStore.resume(p.doc);
+  goOnPlacing(p.placing);
   resumeKept(p.kept);
   linkFile(p.file);
   if (p.dirty) markSaved(-1);
   // What was on screen is this tab's design now: a reload must not bring the other one back here.
   if (p.doc.project.rootIds.length === 0) void storage.clearAutosave();
+  const { rightOpen } = useWorkspace.getState();
   useApp.setState({ side: p.side, selection: p.selection, fileName: p.fileName });
+  // Choosing a part opens its properties; coming back to a chosen one does not.
+  if (!rightOpen) setPrefs({ rightOpen });
   if (p.camera) viewportRef.current?.setCameraView(p.camera);
 }
 
@@ -151,12 +186,14 @@ export async function closeTab(key: number): Promise<void> {
   const stays = tab.spaces.length > 1;
   if (!stays) {
     const p = parked.get(key);
-    const safe = key === useTabs.getState().active ? await keepBeforeLeaving() : !p || 'designId' in p || (await keepState(p.kept, p.doc.project));
+    const safe = key === useTabs.getState().active ? await keepBeforeLeaving(true) : !p || 'designId' in p || (await keepState(p.kept, p.doc.project, true));
     if (!safe && !confirm(`Close “${tab.name}”? It could not be kept in My designs, so it will be lost. Save it as a file first to keep it.`)) return;
   }
   const now = useTabs.getState();
   if (!now.tabs.some((t) => t.key === key)) return;
   if (key === now.active) {
+    // An open page is about this design.
+    closePages();
     const row = tabsIn(now.tabs, space), at = row.findIndex((t) => t.key === key), next = row[at + 1] ?? row[at - 1];
     if (next) await showTab(next.key);
     else if (stays) {
@@ -215,8 +252,18 @@ export function enterWorkspace(space: WorkspaceId): void {
   const { tabs, last } = useTabs.getState(), now = activeTab();
   const row = tabsIn(tabs, space);
   const target = row.find((t) => t.key === last[space]) ?? row.at(-1);
-  if (target && (!target.empty || now.empty)) return void showTab(target.key).then(() => { if (useTabs.getState().active === target.key) addSpace(target.key, space); });
-  if (target && target.key !== now.key) drop(target.key);
+  if (target && (!target.empty || now.empty)) {
+    const mine = opening + 1;
+    // One that cannot be read any more is gone from the row: the design on screen takes its place.
+    return void showTab(target.key).then(() => { if (opening === mine) addSpace(useTabs.getState().active, space); });
+  }
+  opening++;
+  if (target && target.key !== now.key) {
+    const p = parked.get(target.key);
+    if (target.spaces.length > 1) useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === target.key ? { ...t, spaces: t.spaces.filter((x) => x !== space) } : t)) }));
+    // One that was emptied can still be brought back with Undo, so that one stays.
+    else if (!p || 'designId' in p || !p.doc.undo.length) drop(target.key);
+  }
   // An empty tab moves: it holds nothing that two workspaces could share.
   if (now.empty) useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === now.key ? { ...t, spaces: [space] } : t)), last: { ...s.last, [space]: now.key } }));
   else addSpace(now.key, space);
@@ -225,7 +272,18 @@ export function enterWorkspace(space: WorkspaceId): void {
 /** Show the design on screen in another workspace as well. An open page stays, with that workspace's choices. */
 export function openIn(space: WorkspaceId): void {
   addSpace(useTabs.getState().active, space);
-  setAppTab(space);
+  goToPlace(space);
+}
+
+/** Show a place of the app, and end what it has no controls to end. */
+export function goToPlace(tab: AppTab): void {
+  if (modeOf(tab) === 'simple') {
+    useApp.setState({ tool: 'select', detailOpen: false });
+    if (useApp.getState().renderMode === 'photoreal') setRenderMode('quality');
+  }
+  // The Add panel lies over the view; only the 3D Editor can keep it open, pinned.
+  if (!useWorkspace.getState().addPinned) useWorkspace.setState({ addOpen: false });
+  setAppTab(tab);
 }
 export const showAllTools = (): void => openIn('editor');
 
@@ -257,8 +315,18 @@ export const leaveTabs = saveTabs;
 /** False until the row from before a reload has been read, so it is not written over. */
 let restored = false;
 
+/** Rows that were read at the start, before this window writes its own over them: for a design that is brought back later. */
+const rows = new Map<string, Saved | null>();
+export const rowOf = (session: string): Saved | null => rows.get(session) ?? null;
+
 /** The row of an earlier window or of this one before its reload; read it before any tab changes. */
 export function savedTabs(session: string): Saved | null {
+  const row = readRow(session);
+  rows.set(session, row);
+  return row;
+}
+
+function readRow(session: string): Saved | null {
   const spaces = (x: unknown): WorkspaceId[] => (Array.isArray(x) ? (['cookie', 'editor', 'splitter'] as const).filter((s) => x.includes(s)) : []);
   for (const where of ['sessionStorage', 'localStorage'] as const) {
     try {

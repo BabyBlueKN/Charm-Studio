@@ -16,7 +16,9 @@ export function focusProperties(): void {
 }
 export function backToList(e: { key: string; target: EventTarget; stopPropagation: () => void }): void {
   const row = document.querySelector<HTMLElement>('.sidebar-right .tree-row[tabindex="0"]');
-  if (e.key !== 'Escape' || !row) return;
+  // Escape first ends what is going on: a line cut, chosen pieces, a tool.
+  const w = useWorkspace.getState();
+  if (e.key !== 'Escape' || !row || w.lineCut || w.pieceSel.ids.length || useApp.getState().tool !== 'select') return;
   e.stopPropagation();
   row.focus();
 }

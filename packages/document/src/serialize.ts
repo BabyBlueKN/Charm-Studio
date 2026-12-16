@@ -184,6 +184,8 @@ export const migrations: Record<number, Migration> = {
   15: (raw) => ({ ...raw, schemaVersion: 16 }),
   // Stamps and cutters on plates of their own (`printing.apart`). Saved designs keep all parts together.
   16: (raw) => ({ ...raw, schemaVersion: 17 }),
+  // Pieces of a part that was cut in two (`cut` on a group). Saved designs have none.
+  17: (raw) => ({ ...raw, schemaVersion: 18 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -266,6 +268,7 @@ export function validateProject(raw: unknown): Project {
     } else if (n.kind === 'group') {
       if (n.op !== 'union' && n.op !== 'intersect') fail(`group ${id} op invalid`);
       if (!Array.isArray(n.childIds) || !n.childIds.every((c) => isStr(c, 100) && c in nodes)) fail(`group ${id} children invalid`);
+      if (n.cut !== undefined && !isStr(n.cut, 100)) fail(`group ${id} cut invalid`);
     } else {
       fail(`node ${id} has unknown kind`);
     }

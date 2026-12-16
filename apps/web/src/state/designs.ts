@@ -99,9 +99,11 @@ export function keepDesign(): Promise<boolean> {
 }
 
 /** Keep one document as it is now, also when another one is on screen by the time it is written. */
-export function keepState(at: KeptState, project: Project): Promise<boolean> {
+export function keepState(at: KeptState, project: Project, /** Its tab closes: make sure another window did not delete it. */ closing = false): Promise<boolean> {
   const { results, meshes } = useApp.getState();
-  const next = queue.then(() => keepNow(at, project, { results, meshes }));
+  const next = queue.then(async () => {
+    if (closing && at.link && !(await designs.has(at.link.id).catch(() => false))) at.safe = null;
+  }).then(() => keepNow(at, project, { results, meshes }));
   queue = next;
   return next;
 }
@@ -126,9 +128,9 @@ async function keepNow(at: KeptState, project: Project, shapes: Shapes): Promise
 }
 
 /** Before another document replaces this one: keep it, also what changed while it was being kept. */
-export async function keepBeforeLeaving(): Promise<boolean> {
+export async function keepBeforeLeaving(closing = false): Promise<boolean> {
   for (let i = 0; i < 3; i++) {
-    if (!(await keepDesign())) return false;
+    if (!(await keepState(here(), docStore.project, closing && i === 0))) return false;
     if (docStore.project.rootIds.length === 0 || here().safe === docStore.project) return true;
   }
   return false;

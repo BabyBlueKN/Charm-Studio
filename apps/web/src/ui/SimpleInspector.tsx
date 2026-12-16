@@ -8,7 +8,7 @@ import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { useState, type ReactNode } from 'react';
 import { aabb } from '@charm-studio/core';
 import { StampTypePicker } from './StampTypePicker';
-import { commands, isEffectivelyLocked, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { Cookie, Copy, Download, Image, PenLine, Plus, Ruler, Trash2, Type } from 'lucide-react';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -69,7 +69,18 @@ function Cut({ n }: { n: SceneNode }) {
       <Head n={n} locked={locked} />
       {locked && <Locked n={n} />}
       <CutPanel n={n} locked={locked} />
+      {isPiece(n) && <PutBack piece={n.id} disabled={locked} />}
     </Panel>
+  );
+}
+
+/** Undo a cut later on, from one of its pieces. */
+function PutBack({ piece, disabled }: { piece: NodeId; disabled: boolean }) {
+  return (
+    <div className="simple-setting">
+      <button type="button" className="btn" disabled={disabled} data-testid="part-uncut" onClick={() => A.putBackTogether(piece)}>Put it back together</button>
+      <p className="hint">The whole part comes back, and its other pieces go.</p>
+    </div>
   );
 }
 
@@ -80,6 +91,7 @@ function Panel({ label, children }: { label: string; children: ReactNode }) {
 /* ---------------------------------------------------------------- nothing selected */
 
 function Nothing() {
+  const splitter = useAppTab() === 'splitter';
   const project = useApp((s) => s.project);
   const stamps = Object.values(project.nodes).filter((n): n is StampNode => n.kind === 'stamp');
   if (!project.rootIds.length) {
@@ -101,8 +113,8 @@ function Nothing() {
       <p className="simple-lead">Click it in the 3D view or in the list above. What you can change about it shows here.</p>
       <h3 className="simple-sub">Or</h3>
       <div className="simple-stack">
-        {stamps.length === 1 && <button type="button" className="btn" data-testid="next-edit" onClick={() => editPicture(stamps[0]!.id)}><PenLine aria-hidden /> Edit the picture</button>}
-        <button type="button" className="btn" data-testid="next-add" onClick={openAddPanel}><Plus aria-hidden /> Add something</button>
+        {!splitter && stamps.length === 1 && <button type="button" className="btn" data-testid="next-edit" onClick={() => editPicture(stamps[0]!.id)}><PenLine aria-hidden /> Edit the picture</button>}
+        {!splitter && <button type="button" className="btn" data-testid="next-add" onClick={openAddPanel}><Plus aria-hidden /> Add something</button>}
         <button type="button" className="btn" data-testid="next-save" onClick={() => openPage('export')}><Download aria-hidden /> Save for printing</button>
       </div>
     </Panel>
@@ -179,6 +191,18 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
   // An older handle has no link of its own; its set is the one that counts it as a part.
   const stamp = linked ?? Object.values(project.nodes).find((s): s is StampNode => s.kind === 'stamp' && setPartsOf(project, s.id).handleIds.includes(n.id)) ?? null;
   const stampLocked = !stamp || isEffectivelyLocked(project, stamp.id);
+  const piece = stamp && cutPieceOfSet(project, stamp.id);
+  if (piece) {
+    return (
+      <Panel label="Properties">
+        <Head n={n} locked={locked} />
+        <p className="simple-lead" data-testid="part-cut">A part of this cookie has been cut in two. Its picture, size and parts can change again when the pieces are back together.</p>
+        <PutBack piece={piece} disabled={false} />
+        <Colour ids={[n.id]} />
+        <Foot />
+      </Panel>
+    );
+  }
   return (
     <Panel label="Properties">
       <Head n={n} locked={locked} />
@@ -378,7 +402,8 @@ function OtherPart({ n }: { n: SceneNode }) {
           ))}
         </div>
       </Section>
-      {n.kind === 'group' && <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>Take them apart</button>}
+      {isPiece(n) ? <PutBack piece={n.id} disabled={locked} />
+        : n.kind === 'group' && <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>Take them apart</button>}
       {(n.kind === 'sketch' || n.kind === 'loft' || n.kind === 'sweep') && <p className="hint">This part was drawn in all tools. Its drawing can be changed there.</p>}
       <Issues result={result} only="notes" />
       <Changed n={n} />

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { aabb, type Vec3 } from '@charm-studio/core';
-import { commands, isEffectivelyLocked, primitiveDefs, profileSize, type NodeId, type SceneNode } from '@charm-studio/document';
+import { commands, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
@@ -221,7 +221,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
             <button type="button" className={n.op === 'intersect' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setGroupOp(docStore, n.id, 'intersect'))}>Intersect</button>
           </div>
           <p className="hint">Solids are combined, then holes are subtracted. Children stay editable in the object list.</p>
-          <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>Split up</button>
+          <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>{isPiece(n) ? 'Put it back together' : 'Split up'}</button>
         </Section>
       )}
 

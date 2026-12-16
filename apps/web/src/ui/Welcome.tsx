@@ -12,7 +12,7 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { openImport, openPage, usePage } from '../state/pages';
-import { useSimple } from '../state/uiMode';
+import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
 import { goToTab } from './AppTabs';
@@ -30,6 +30,13 @@ export function useWelcome(): boolean {
   const left = useWelcomeState((s) => s.leftFor === id);
   const adding = useWorkspace((s) => s.addOpen);
   return usePage() === null && empty && !left && !adding;
+}
+
+/** The 3D Splitter has nothing to add parts with, so its start shows whenever there is nothing to cut. */
+export function useSplitStart(): boolean {
+  const empty = useApp((s) => s.project.rootIds.length === 0);
+  const splitter = useAppTab() === 'splitter';
+  return usePage() === null && empty && splitter;
 }
 
 /** The picture page with its photo part open: the photo is redrawn there, then built like a drawing. */

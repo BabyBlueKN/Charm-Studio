@@ -152,7 +152,7 @@ function MoreSizes({ n }: { n: StampNode }) {
       const ids = commands.addSetSizes(docStore, n.id, made.map((m) => ({ name: `${base} ${label(m.mm)?.toLowerCase() ?? L.len(m.mm)}`, artwork: m.made.artwork, settings: m.made.settings })));
       A.setSelection([ids[0]!]);
       close();
-      void kernel.whenIdle().then(() => A.fitAll());
+      void A.fitWhenReady();
     } catch (e) {
       toast(errorText(e), 'error');
     }

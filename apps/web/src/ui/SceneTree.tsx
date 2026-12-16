@@ -114,10 +114,10 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
         draggable={!editing}
         data-testid={`tree-${n.name}`}
         onDragStart={(e) => e.dataTransfer.setData('application/x-charm-studio-node', id)}
-        onDragOver={(e) => n.kind === 'group' && e.preventDefault()}
+        onDragOver={(e) => n.kind === 'group' && !isPiece(n) && e.preventDefault()}
         onDrop={(e) => {
           const dragged = e.dataTransfer.getData('application/x-charm-studio-node');
-          if (dragged && dragged !== id && n.kind === 'group') {
+          if (dragged && dragged !== id && n.kind === 'group' && !isPiece(n)) {
             e.stopPropagation();
             moveNode(dragged, id);
           }

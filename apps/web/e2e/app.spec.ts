@@ -407,6 +407,11 @@ test('a save that finishes after another design was opened never links that desi
   expect(log.filter((l) => l.startsWith('write A.wcad'))).toHaveLength(1); // A.wcad was written once, by the first save
   expect(log.filter((l) => l.startsWith('write A.wcad'))[0]).not.toContain('Opened copy');
   expect(log).toContain('write B.wcad Opened copy');
+  // Back to the first one: it has its own file, and Save writes that one again without asking.
+  await page.getByTestId('doc-name').first().click();
+  await page.getByTestId('save').click();
+  await expect.poll(async () => (await saveLog(page)).slice(log.length)).toContain('closing A.wcad');
+  await releaseClose(page);
 });
 
 test('overlapping saves run in order, so an older write never lands last (round 2)', async ({ page }) => {

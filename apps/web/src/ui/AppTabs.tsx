@@ -1,25 +1,15 @@
 /** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter, 3D Editor, 3D Splitter. Each has its own row of open designs (`DocTabs`). */
 import { useLayoutEffect, useRef } from 'react';
-import { useApp } from '../state/app';
-import * as A from '../state/actions';
 import { closePages } from '../state/pages';
-import { enterWorkspace } from '../state/tabs';
-import { useWorkspace } from '../state/workspace';
-import { APP_TABS, modeOf, setAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
+import { enterWorkspace, goToPlace } from '../state/tabs';
+import { APP_TABS, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
 
 /** Show a workspace, or a place inside one. An open page belongs to the workspace it was opened in. */
 export function goToTab(tab: AppTab): void {
   const from = useUiMode.getState().tab;
   if (from === tab) return;
   closePages();
-  if (modeOf(tab) === 'simple') {
-    // These have no controls to end these.
-    useApp.setState({ tool: 'select', detailOpen: false });
-    if (useApp.getState().renderMode === 'photoreal') A.setRenderMode('quality');
-  }
-  // The Add panel lies over the view; only the 3D Editor can keep it open, pinned.
-  if (!useWorkspace.getState().addPinned) useWorkspace.setState({ addOpen: false });
-  setAppTab(tab);
+  goToPlace(tab);
   if (workspaceOf(from) !== workspaceOf(tab)) enterWorkspace(workspaceOf(tab));
 }
 

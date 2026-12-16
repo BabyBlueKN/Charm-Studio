@@ -14,6 +14,7 @@ import { pickUpSelection } from '../state/carry';
 import { keyOverrides } from '../state/keyBindings';
 import { applyLayout, BUILT_IN_LAYOUTS } from '../state/layouts';
 import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type KeyLike, type Resolved, type ShortcutContext } from '../state/shortcutRegistry';
+import { chooseGizmo } from '../state/split';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -119,9 +120,9 @@ function run({ id, shift }: Resolved): boolean {
       else A.setSelection([]);
       useApp.setState({ detailOpen: false });
     },
-    move: () => useApp.setState({ gizmoMode: 'translate', tool: 'select' }),
-    rotate: () => useApp.setState({ gizmoMode: 'rotate', tool: 'select' }),
-    resize: () => useApp.setState({ gizmoMode: 'scale', tool: 'select' }),
+    move: () => chooseGizmo('translate'),
+    rotate: () => chooseGizmo('rotate'),
+    resize: () => chooseGizmo('scale'),
     workplane: () => A.setTool(useApp.getState().tool === 'workplane' ? 'select' : 'workplane'),
     measure: () => A.toggleMeasure(),
     placeOnFace: () => A.setTool(useApp.getState().tool === 'placeOnFace' ? 'select' : 'placeOnFace'),

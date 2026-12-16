@@ -4,7 +4,7 @@ import { docStore, initialRevision, kernel, storage, toast, useApp } from './sta
 import * as A from './state/actions';
 import { leaveTabs, restoreTabs, savedTabs } from './state/tabs';
 import { useAppTab } from './state/uiMode';
-import { useWelcome, Welcome, welcomeReady } from './ui/Welcome';
+import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
 import { backToList } from './ui/openPanel';
 import { SplitStart } from './ui/SplitStart';
@@ -51,7 +51,8 @@ export function App() {
   const flowOpen = cookie || (flowPref && editor);
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
   const welcome = useWelcome();
-  const start = welcome && !editor;
+  const splitStart = useSplitStart();
+  const start = (welcome && cookie) || splitStart;
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
   const listShare = useWorkspace((s) => s.listShare);
@@ -76,9 +77,11 @@ export function App() {
         const own = last && last.sessionId === storage.sessionId && last.project.rootIds.length > 0 ? last : null;
         if (own && docStore.revision === initialRevision) {
           A.restoreSnapshot(own.project, own.kept);
-          void kernel.whenIdle().then(() => A.fitAll());
+          void A.fitWhenReady();
         }
         if (recovery && recovery.project.rootIds.length > 0) {
+          // Read now: this window writes its own row over it.
+          savedTabs(recovery.sessionId);
           useApp.setState({ recovery });
         } else if (!own && !more) {
           // Reopen the last autosaved project of a closed tab, like a desktop app.
@@ -152,7 +155,7 @@ export function App() {
       )}
       </div>
       {welcome && cookie && <Welcome />}
-      {welcome && splitter && <SplitStart />}
+      {splitStart && <SplitStart />}
       {sketch && !page && <SketchStart />}
       {handles && !page && <HandlesStart />}
       <StatusBar />

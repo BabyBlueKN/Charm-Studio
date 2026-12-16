@@ -27,7 +27,8 @@ export function PartHead({ n, locked, kind, purpose }: { n: SceneNode; locked: b
             }
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') return;
+            // The old name stays. The key goes on to the panel, which hands the keyboard back to the list.
+            if (e.key === 'Escape') return void (e.currentTarget.value = n.name);
             e.stopPropagation();
             if (e.key === 'Enter') e.currentTarget.blur();
           }} />
