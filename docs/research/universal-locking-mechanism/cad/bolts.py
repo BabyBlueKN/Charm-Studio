@@ -1,7 +1,7 @@
 """The bolt (runner-up) on three whole sets, places from data/set-*.json. Checks that an open lock leaves the bore free.
 Also the bolt's own test plate. Writes data/bolts.json, data/coupon2.json, coupons/coupon2-*, figures/bolts-*.png and figures/coupon2.png.
 
-    <CadQuery python with matplotlib and trimesh> docs/research/universal-locking-mechanism/cad/bolts.py [plate] [solid | thumb | under | both]
+    <CadQuery python with matplotlib and trimesh> docs/research/universal-locking-mechanism/cad/bolts.py [plate] [solid | thumb | under | both | slider]
 """
 import json
 import math
@@ -15,8 +15,12 @@ import trimesh
 from figures import CUT, FIG, MOVE, STAMP, show
 from parts import GAP, HERE, V, WALL, put, slab, vol
 
-THUMB, HIDDEN, BOTH = ("thumb" in sys.argv[1:], "under" in sys.argv[1:], "both" in sys.argv[1:])
-if HIDDEN or BOTH:
+THUMB, HIDDEN, BOTH, SLIDER = (w in sys.argv[1:] for w in ("thumb", "under", "both", "slider"))
+if SLIDER:
+    from slider import B, REST as SLIDE_HOME, TAG, TRAVEL, Slider as Bar, spring
+    from thumb import notch
+    PLATE = "coupon6"
+elif HIDDEN or BOTH:
     import thumb
     import under
     from thumb import REST as SLIDE_HOME, notch
@@ -109,7 +113,7 @@ def plate():
     R, TOP = 22.5, 8.0
     cyl = lambda r, a, b: cq.Solid.makeCylinder(r, b - a, V(0, 0, a))
     cone = lambda r0, r1, a, b: cq.Solid.makeCone(r0, r1, b - a, V(0, 0, a))
-    gaps = [0.]*4 if THUMB else [0., -.05, 0., .07]
+    gaps = [0.]*4 if THUMB or SLIDER else [0., -.05, 0., .07]
     sites = [dict(p=(R*math.cos(a), R*math.sin(a)), angle=math.degrees(a), stand=B["stands"][0]) for a in (0, math.pi/2, math.pi, 3*math.pi/2)]
     bore = cyl(R + GAP, -1, TOP + 1)
     ring = cyl(R + WALL, 0, 4).fuse(cone(R + WALL, R + GAP + 2 - 1.5*(TOP - 4)/13, 4, TOP), cyl(R + BOLT_LIP, 0, 2.5), cone(R + BOLT_LIP, R + WALL, 2.5, 4))
@@ -118,11 +122,13 @@ def plate():
     for s in sites:
         disc = disc.cut(put(notch(), s))
     mods, ring = fit(ring, bore, wall, sites, gaps)
-    for i, n in enumerate(() if THUMB else (2, 1, 2, 3)):     # holes beside each channel: 1 tight, 2 normal, 3 loose
+    for i, n in enumerate(() if THUMB or SLIDER else (2, 1, 2, 3)):     # holes beside each channel: 1 tight, 2 normal, 3 loose
         for j in range(n):
             a = math.radians(90*i + 38 + 5*j)
             ring = ring.cut(cq.Solid.makeCylinder(.8, 6, V((R + WALL + 2.1)*math.cos(a), (R + WALL + 2.1)*math.sin(a), -1)))
     ring, disc = ring.clean(), disc.clean()
+    if SLIDER:
+        return captive(ring, bore, disc, mods, sites)
     shut, away, home, res = check("plate", ring, bore, disc, mods, sites)
     def stand(bolt):      # on its outer face
         bolt = bolt.rotate(V(0, 0, 0), V(0, 1, 0), 90)
@@ -139,6 +145,24 @@ def plate():
     show(fig.add_subplot(131), [(ring, CUT, at), *((x, MOVE, at) for x in away)], PRESS, "Bolts open: the opening is clear", zoom=1.2)
     show(fig.add_subplot(132), [(ring, CUT, at), *((x, MOVE, at) for x in shut), (home, STAMP, at)], PRESS, "Bolts pushed in: the disc is held", zoom=1.2)
     show(fig.add_subplot(133), [(ring, CUT, at), *((x, MOVE, at) for x in shut)], UNDER, "From the blade side: bolts lie in open channels", zoom=1.2)
+    fig.subplots_adjust(0, 0, 1, .94, .01)
+    fig.savefig(FIG/f"{PLATE}.png", dpi=120)
+
+
+def captive(ring, bore, disc, mods, sites):
+    """Plate 6: the captive thumb bolt. Sliders with a normal and a firm click, high and low buttons."""
+    shut, away, home, res = check("plate", ring, bore, disc, mods, sites)
+    m = mods[0]
+    flat = lambda s: s.translate(V(-m.mid, 0, -s.BoundingBox().zmin))
+    over = lambda s: flat(s.rotate(V(0, 0, 0), V(1, 0, 0), 180))
+    res.update(note="Calculated from the CAD. Nothing printed.", spring=dict(normal=spring(), firm=spring(.16)), ring=save(ring, f"{PLATE}-ring"), disc=save(disc, f"{PLATE}-disc"),
+               slider=save(over(m.slide()), f"{PLATE}-slider"), slider_firm=save(over(m.slide(extra=.16)), f"{PLATE}-slider-firm"),
+               button=save(flat(m.button()), f"{PLATE}-button"), button_low=save(flat(m.button(B["buttonLow"])), f"{PLATE}-button-low"))
+    (HERE/f"data/{PLATE}.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
+    fig, at = plt.figure(figsize=(16, 5.4)), (0, 0, 0)
+    show(fig.add_subplot(131), [(ring, CUT, at), *((x, MOVE, at) for x in away)], PRESS, "Open: the opening is clear", zoom=1.2)
+    show(fig.add_subplot(132), [(ring, CUT, at), *((x, MOVE, at) for x in shut), (home, STAMP, at)], PRESS, "Shut: the disc is held", zoom=1.2)
+    show(fig.add_subplot(133), [(ring, CUT, at), *((x, MOVE, at) for x in shut)], UNDER, "From the blade side: closed pockets", zoom=1.2)
     fig.subplots_adjust(0, 0, 1, .94, .01)
     fig.savefig(FIG/f"{PLATE}.png", dpi=120)
 

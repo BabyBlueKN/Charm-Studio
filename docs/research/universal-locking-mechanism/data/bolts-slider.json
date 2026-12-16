@@ -1,0 +1,68 @@
+{
+  "circle75": {
+    "bolts": 3,
+    "stands": [
+      2.6,
+      2.6,
+      2.6
+    ],
+    "cutter_valid_one_body": true,
+    "stamp_valid_one_body": true,
+    "in_bore_open_mm3": 0,
+    "in_bore_shut_mm3": 54.95,
+    "shut_overlap": 0,
+    "open_overlap": 0,
+    "stamp_passing_overlap": 0,
+    "travel_hits_except_ridge_mm3": 0,
+    "open_bolt_behind_ear_edge_mm": 0.75,
+    "beyond_lip": [
+      1.49,
+      1.48,
+      1.49
+    ]
+  },
+  "goat75": {
+    "bolts": 3,
+    "stands": [
+      2.6,
+      2.6,
+      2.6
+    ],
+    "cutter_valid_one_body": true,
+    "stamp_valid_one_body": true,
+    "in_bore_open_mm3": 0,
+    "in_bore_shut_mm3": 53.99,
+    "shut_overlap": 0,
+    "open_overlap": 0,
+    "stamp_passing_overlap": 0,
+    "travel_hits_except_ridge_mm3": 0,
+    "open_bolt_behind_ear_edge_mm": 0.75,
+    "beyond_lip": [
+      2.84,
+      2.9,
+      2.62
+    ]
+  },
+  "circle40": {
+    "bolts": 3,
+    "stands": [
+      2.6,
+      2.6,
+      2.6
+    ],
+    "cutter_valid_one_body": true,
+    "stamp_valid_one_body": true,
+    "in_bore_open_mm3": 0,
+    "in_bore_shut_mm3": 54.68,
+    "shut_overlap": 0,
+    "open_overlap": 0,
+    "stamp_passing_overlap": 0,
+    "travel_hits_except_ridge_mm3": 0,
+    "open_bolt_behind_ear_edge_mm": 0.75,
+    "beyond_lip": [
+      2.01,
+      2.01,
+      2.01
+    ]
+  }
+}

@@ -19,12 +19,16 @@ import type { PrintPlan } from '@charm-studio/printopt';
 const here = 'docs/research/universal-locking-mechanism';
 const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
-/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) as the argument makes that plate, otherwise the lever's.
+/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) or `slider` (captive thumb bolt) as the argument makes that plate, otherwise the lever's.
  * `x2d` after it: for the X2D with its 0.4 mm nozzle, instead of the A1. */
-const both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = both || thumb || solid || process.argv[2] === 'bolt', n = both ? 5 : thumb ? 4 : solid ? 3 : 2;
+const slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = slider || both || thumb || solid || process.argv[2] === 'bolt', n = slider ? 6 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
 const x2d = process.argv[3] === 'x2d';
-const NAME = (both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
-const parts: [string, string, number, number, number][] = both ? [
+const NAME = (slider ? 'Captive thumb bolt test plate 6 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
+const parts: [string, string, number, number, number][] = slider ? [
+  ['Ring', 'coupon6-ring', -42, 0, 8], ['Disc', 'coupon6-disc', 24, 22, 4],
+  ...['', '', '', '', '-firm', '-firm'].map((k, i): [string, string, number, number, number] => [`Slider${k ? ' firm' : ''} ${i + 1}`, `coupon6-slider${k}`, 12 * i + 2, -18, 2.12]),
+  ...['', '', '', '-low', '-low', '-low'].map((k, i): [string, string, number, number, number] => [`Button ${k ? 'low' : 'high'} ${(i % 3) + 1}`, `coupon6-button${k}`, 12 * i + 2, -42, k ? 5 : 6.1]),
+] : both ? [
   ['Ring', 'coupon5-ring', -42, 0, 17], ['Disc', 'coupon5-disc', 24, 22, 4],
   ...['thumb', 'hidden'].flatMap((d, j) => ['light', 'normal', 'normal', 'firm'].map((k, i): [string, string, number, number, number] => [`${j ? 'Hidden' : 'Thumb'} bolt ${k}${i === 2 ? ' 2' : ''}`, `coupon5-${d}-${k}`, 13 * i + 4, -14 - 22 * j, j ? 9.7 : 8.4])),
 ] : thumb ? [

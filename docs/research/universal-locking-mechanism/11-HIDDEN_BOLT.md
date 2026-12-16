@@ -1,5 +1,7 @@
 # The hidden bolt
 
+> **Printed and tested by the owner on 16 December 2026: nearly impossible to unlock, and it can come off. Dropped.** Why: [12](12-CAPTIVE_BOLT.md#what-plate-5-showed). The text below was written before that test.
+
 16 December 2026. The owner asked for a second version next to the [thumb bolt](10-THUMB_BOLT.md), with the bolt underneath as in the first flat bolt because that looks sleeker, and for one test plate with both.
 
 Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed, **[S]** published. Nothing is measured. Lengths are in mm. The 7 mm rim is a proposal for cutters with this lock only; the standard's 4.00 is unchanged.

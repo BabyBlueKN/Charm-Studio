@@ -219,5 +219,35 @@
     "noseBottom": 1.3,
     "noseTop": 2.8,
     "roof": 3.35
+  },
+  "slider": {
+    "stands": [
+      2.6
+    ],
+    "depth": 2.5,
+    "travel": 3.4,
+    "stop": 0.1,
+    "outerWall": 1.0,
+    "stem": 1.44,
+    "ridge": 0.48,
+    "block": 1.64,
+    "thick": 0.68,
+    "half": 9.15,
+    "shoulder": 6.6,
+    "rootFillet": 0.4,
+    "post": 4.6,
+    "postDepth": 2.2,
+    "tenon": 2.6,
+    "tenonDepth": 1.2,
+    "tenonFrom": 0.32,
+    "glue": 0.12,
+    "roof": 3.6,
+    "buttonHeight": 3.08,
+    "buttonLow": 1.96,
+    "buttonDepth": 5.1,
+    "buttonRound": 1.8,
+    "buttonEdge": 0.45,
+    "earWidth": 20.9,
+    "corner": 1.0
   }
 }

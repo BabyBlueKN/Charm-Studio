@@ -2,6 +2,8 @@
 
 Deliverables 7 and 8. Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed, **[S]** published.
 
+> **Latest:** plate 5 was printed and neither bolt passed. The [captive thumb bolt](12-CAPTIVE_BOLT.md), plate 6, is the one to try now.
+>
 > **Update, same day:** the owner likes the bolt's clean look, and it was redrawn twice, last as the [thumb bolt](10-THUMB_BOLT.md). Print test plate 5 (thumb bolt and its [hidden sister](11-HIDDEN_BOLT.md)) first. This page is the lever, which stays ready as the alternative.
 
 ## Recommendation

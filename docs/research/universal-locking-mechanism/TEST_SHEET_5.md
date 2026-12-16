@@ -1,5 +1,7 @@
 # Test sheet: both bolts, plate 5
 
+> **Done: neither bolt passed.** The thumb bolt works but is easily pulled out by accident; the hidden bolt is nearly impossible to unlock and can come off. Next: [plate 6](TEST_SHEET_6.md).
+
 **What it is for:** which bolt do you like better, the thumb bolt on top or the hidden one underneath? Plate 5 replaces plates 2, 3 and 4.
 
 ![One ring, both designs](figures/coupon5.png)
@@ -14,7 +16,7 @@
 | On the plate | One ring at a real cutter's height, one disc, four thumb bolts, four hidden bolts |
 | Bambu Studio predicts | 52 minutes, 17.5 g, no warnings |
 
-**For the X2D,** main nozzle 0.4: `Two bolts test plate 5 - X2D 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts both x2d`. 50 minutes, 17.9 g, no warnings ([data/coupon5-slice-x2d.json](data/coupon5-slice-x2d.json)). Sent to the owner's X2D on 16 December 2026 in yellow PLA Tough+; result not yet known.
+**For the X2D,** main nozzle 0.4: `Two bolts test plate 5 - X2D 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts both x2d`. 50 minutes, 17.9 g, no warnings ([data/coupon5-slice-x2d.json](data/coupon5-slice-x2d.json)). Sent to the owner's X2D on 16 December 2026 in yellow PLA Tough+; the result is at the top.
 
 Keep the parts as they lie, and keep the 0.16 mm layers: the click depends on them.
 
