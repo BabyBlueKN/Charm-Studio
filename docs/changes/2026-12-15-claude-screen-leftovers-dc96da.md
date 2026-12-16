@@ -13,4 +13,5 @@
 
 - Unit: `units.test.ts` (conversion both ways, steps, limits that are themselves accepted, sizes inside sentences), `designOps.test.ts` (sides, middles, equal gaps, locked pieces, groups), `flatView.test.ts` (same size with and without perspective), and the new choices in the workspace, layout and settings-file tests.
 - `apps/web/e2e/screen-leftovers.spec.ts` (Chrome, 1024 × 768, first-time user, light and dark, the goat): design byte for byte the same after switching to inches and retyping the shown size; 3 in is 76.2 mm in one undo step; lining up, one undo, a locked piece; the flat view with zoom, cube and picking; all four corners; remembered after a reload; no accessibility violations in the new parts.
+- The same file checks the text and names pages in inches and the switch in the bar at the bottom. Whole browser suite on the merged branch: 169 passed, 15 skipped (the speed and assistant tests, off by default).
 - Found and fixed by it: without any CSS perspective Chrome gave a click on the cube's top to the box behind it.

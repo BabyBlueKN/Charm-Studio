@@ -224,3 +224,26 @@ for (const theme of ['light', 'dark'] as const) {
     expect(depth.mm).toBeCloseTo(again.mm, 6);
   });
 }
+
+test('the text and names pages use inches too, and the full view switches in the bar at the bottom', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: 'light', units: 'in' })));
+  await open(page, 'light');
+  await page.evaluate(async () => { const at = '/src/state/pages.ts'; ((await import(at)) as { openPage(p: string): void }).openPage('text'); });
+  await page.getByTestId('text-content').fill('Mia');
+  await expect(page.getByTestId('text-cookie-size')).toHaveText(/^Cookie about [\d.]+ × [\d.]+ in$/, { timeout: 60_000 });
+  await shot(page, 'text-in');
+  await page.getByTestId('text-several').click();
+  await page.getByTestId('names-list').fill('Mia\nLeo');
+  await expect(page.getByTestId('names-status')).toHaveText(/Every cookie is about [\d.]+ × [\d.]+ in/, { timeout: 60_000 });
+  await shot(page, 'names-in');
+
+  await page.evaluate(() => localStorage.setItem('charm-studio:mode', 'full'));
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await open(page, 'light');
+  await goatSet(page);
+  await select(page, 'stamp');
+  await expect(page.getByTestId('units')).toHaveText('Units: in');
+  await shot(page, 'full-in');
+  await page.getByTestId('units').click();
+  await expect(page.getByTestId('units')).toHaveText('Units: mm');
+});
