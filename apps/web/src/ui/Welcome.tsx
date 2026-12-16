@@ -16,6 +16,7 @@ import { useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
 import { openAddPanel } from './Library';
+import { DesignPictureView, useDesigns } from './MyDesigns';
 
 /** `booted`: the last design has been looked for, so the project really is empty. `leftFor`: the project whose welcome was closed. */
 const useWelcomeState = create<{ booted: boolean; leftFor: string | null }>(() => ({ booted: false, leftFor: null }));
@@ -158,12 +159,15 @@ function ShapeCookie({ id }: { id: string }) {
 
 /** As many ready-made shapes as fit one row; the rest is in the Add panel. */
 const SHOWN = 8;
+/** And as many of the user's own, newest first. */
+const MINE = 2;
 
 export function Welcome() {
   const simple = useSimple();
   const booted = useWelcomeState((s) => s.booted);
   const [over, setOver] = useState(false);
   const [input, openProject] = useOpenProject('welcome-open-input');
+  const cards = useDesigns(booted);
 
   // With all tools the 3D view takes drops, so the card is out of the way during any drag.
   useEffect(() => {
@@ -211,6 +215,7 @@ export function Welcome() {
     else openImport({ file: f });
   };
   const more = libraryShapes.length > SHOWN;
+  const mine = cards?.slice(0, MINE) ?? [];
   return (
     <section
       className={`welcome${over ? ' over' : ''}`}
@@ -254,7 +259,20 @@ export function Welcome() {
               </div>
             </section>
             <section aria-labelledby="welcome-back">
-              <h2 id="welcome-back">Made one before?</h2>
+              <div className="welcome-head">
+                <h2 id="welcome-back">{mine.length ? 'My designs' : 'Made one before?'}</h2>
+                {mine.length > 0 && <button type="button" className="link-btn" data-testid="welcome-designs" onClick={() => openPage('designs')}>See all {cards!.length > 1 ? cards!.length : ''}</button>}
+              </div>
+              {mine.length > 0 && (
+                <div className="welcome-mine">
+                  {mine.map((c) => (
+                    <button key={c.id} type="button" className="welcome-shape" data-testid="welcome-design" aria-label={`Open ${c.name}`} title={c.name} onClick={() => void A.openDesign(c.id)}>
+                      <span className="design-picture"><DesignPictureView card={c} /></span>
+                      <span>{c.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <button type="button" className="btn welcome-open" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a saved project</button>
               {input}
               <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leave}>Start with an empty workspace</button>

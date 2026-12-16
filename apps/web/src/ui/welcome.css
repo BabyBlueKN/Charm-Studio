@@ -230,3 +230,28 @@
 .wa-drawn { fill: none; stroke: var(--cookie-wall); stroke-width: 2; }
 .wa-arrow { fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .wa-name { fill: var(--cookie-line); font-family: 'Segoe Script', 'Brush Script MT', cursive; font-size: 27px; font-weight: 700; }
+
+/* ---------------------------------------------------------------- my designs */
+.designs-body { flex: 1; min-height: 0; padding: var(--sp-4); overflow: auto; }
+.designs-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.designs-top p { flex: 1 1 320px; margin: 0; color: var(--text-2); }
+.designs-top .btn { min-height: 36px; }
+.designs-none { padding: var(--sp-5) 0; color: var(--text-2); text-align: center; }
+.designs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+.design-card { position: relative; min-width: 0; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--panel); overflow: hidden; transition: border-color 0.15s, box-shadow 0.15s; }
+.design-card:hover { border-color: var(--accent); box-shadow: var(--shadow-float); }
+.design-card.on { border-color: var(--accent); }
+.design-open { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 0 0 var(--sp-3); border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.design-open > :not(.design-picture) { max-width: 100%; padding: 0 var(--sp-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What is in it may take two lines. */
+.design-open > .design-picture ~ span { white-space: normal; }
+.design-open strong { margin-top: var(--sp-2); font-weight: 600; }
+.design-open > span:not(.design-picture) { color: var(--text-2); font-size: var(--fs-sm); }
+.design-open:focus-visible { outline-offset: -3px; }
+.design-picture { display: grid; place-items: center; width: 100%; height: 140px; padding: var(--sp-3); background: color-mix(in srgb, var(--cookie-lip) 22%, var(--panel)); color: var(--text-3); }
+[data-theme='dark'] .design-picture { background: var(--panel-2); }
+.design-picture :is(svg.part-picture, img) { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.design-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; border-radius: var(--radius); background: var(--panel); }
+.welcome-mine { display: flex; gap: var(--sp-3); }
+.welcome-mine .design-picture { height: 84px; padding: 0; background: none; }
+.welcome-mine .welcome-shape > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

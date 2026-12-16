@@ -28,6 +28,11 @@ function viewBox(points: Iterable<Pt>, margin = 0.06): { box: string; size: numb
   return { box: `${(x0 + x1 - size) / 2} ${(y0 + y1 - size) / 2} ${size} ${size}`, size };
 }
 
+/** The drawing of the cookie a stamp makes, as path data. */
+export function cookiePaths({ artwork: { silhouette, detail } }: StampNode, margin = 0.05): { outline: string; detail: string; box: string; size: number } {
+  return { outline: regionPath(silhouette), detail: regionPath(detail), ...viewBox(silhouette.flatMap((g) => g.outer as unknown as Pt[]), margin) };
+}
+
 /** The cookie a stamp makes: its shape in dough colour with the picture on it. */
 export function CookiePicture({ stamp, size = 72, cutter }: { stamp: StampNode; size?: number; cutter?: string }) {
   const { silhouette, detail } = stamp.artwork;

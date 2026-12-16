@@ -4,6 +4,18 @@ Research and test pieces only. **The [V7 standard](../../../reference/charm-cook
 
 Labels: **[measured]** from the CAD solids or the sliced toolpaths, **[estimate]** hand calculation, **[source]** published, **[owner]** the owner's print, **[guess]** not checked.
 
+## Result of the owner's test (16 December 2026)
+
+> "the original style and number 5 stamp offers the best result, it still comes off easily after repeated use but better than the other 2 designs" **[owner]**
+
+Read as: the plain handle (no slits) in disc 5. The sheet did not plan that pair. Counts, wobble, cracks and the overnight check were not reported.
+
+- **Why it grips more.** Disc 5's ridges stand at radius 6.20 mm and the plain stub is 6.50 mm, so they squeeze it 0.30 mm on each side, at every angle of the turn [measured, CAD]. Overlap 0.67 mm³ on top of the 0.11 mm³ of the ribs. This was not a designed fit, and the grip then locks pointing a quarter turn away from the notches.
+- **What it means.** It is a stronger friction hold, and it still wore loose. The click on the slit handle did not win, so it is **not** proposed as a standard, and the owner need not decide about the slits. Three ways of squeezing harder have now loosened with use.
+- **What works [owner]:** number 3 with glue. A removable handle needs a joint that does not depend on squeeze.
+- **Filling:** "With 100% infill the handle is a lot strongger" **[owner]**. This is what the standard asks for on every part, and what the test files used. The app's shapes-only files carry no settings, so Bambu Studio starts lower; the app now tells the user to set it. Solid parts make the handle stronger; that the joint then stays tight longer was not reported.
+- The V7 standard is unchanged.
+
 ## Short version
 
 - **Why it loosens.** The handle is held by friction alone. The friction comes from four tiny ribs on the handle that are crushed the first time it is turned. Locked parts can spring back only about 0.02 mm, so a little wear or flattening takes the squeeze away. The wide 45° seat and the lugs do not wear, which is why it still does not wobble.

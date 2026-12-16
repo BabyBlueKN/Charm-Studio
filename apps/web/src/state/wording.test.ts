@@ -72,17 +72,19 @@ describe('honest wording (manufacturing claims)', () => {
     expect(NOT_SLICED.title).toMatch(/not checked/i);
   });
 
-  it('gives three steps after saving, and asks to wait with printing while the parts are untested', () => {
+  it('gives the steps after saving, with the filling for a cookie set, and asks to wait with printing while the parts are untested', () => {
     const zip = nextSteps('Cat-GeometryOnly.zip', { shapesOnly: true, files: [{ file: 'X2D-GeometryOnly', parts: 'the stamp' }, { file: 'A1-GeometryOnly', parts: 'the cutter and the handle' }] });
-    expect(zip).toHaveLength(3);
+    expect(zip).toHaveLength(4);
+    expect(zip[2]!.body).toMatch(/“Sparse infill density” to 100%/);
     expect(zip[0]!.body).toContain('Cat-GeometryOnly.zip');
     expect(zip[0]!.body).toContain('X2D-GeometryOnly has the stamp, and A1-GeometryOnly has the cutter and the handle.');
     // The file is for no printer in particular, and says so.
     expect(zip[0]!.body).toContain('yours can be a different one');
     expect(zip[1]!.body).toMatch(/shapes only, with no print settings.*choose your printer.*place the parts/);
     expect(SHAPES_ONLY).toMatch(/not made for this printer/);
+    expect(nextSteps('Box.zip', { shapesOnly: true, files: [{ file: 'Other-GeometryOnly', parts: 'the shape' }] })).toHaveLength(3);
     expect(nextSteps('Box.zip', { shapesOnly: true, files: [{ file: 'Other-GeometryOnly', parts: 'the shape' }] })[0]!.body).not.toContain('X2D');
-    expect(zip[2]!.body).toMatch(/wait with printing.*not been tested/);
+    expect(zip[3]!.body).toMatch(/wait with printing.*not been tested/);
     const full = nextSteps('Cat.3mf', { shapesOnly: false });
     expect(full).toHaveLength(3);
     expect(full[2]!.body).toMatch(/before you print/);

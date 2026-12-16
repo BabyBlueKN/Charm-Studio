@@ -29,6 +29,8 @@ import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browse
 import { faceXDir, fileNameFor, restOnFace, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
+import type { KeptLink } from '@charm-studio/persistence';
+import { designs, keepBeforeLeaving, openDesignId, openedDesign } from './designs';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
 import { lengths } from './units';
@@ -410,8 +412,18 @@ function releaseFileHandle(): void {
 /** Saves run one at a time, in order, so an older write can never land after a newer one. */
 let saveQueue: Promise<void> = Promise.resolve();
 
-export function newProject(): void {
-  if (useApp.getState().dirty && !confirm('Start a new project? Your changes are not saved and will be lost.')) return;
+/** Whether another design may replace this one: it is kept in My designs, or the user gives it up. */
+async function mayLeave(question: string): Promise<boolean> {
+  const epoch = docStore.loadEpoch;
+  const kept = await keepBeforeLeaving();
+  if (docStore.loadEpoch !== epoch) return false;
+  return kept || !useApp.getState().dirty || confirm(question);
+}
+
+export async function newProject(): Promise<void> {
+  if (!(await mayLeave('Start a new project? Your changes are not saved and will be lost.'))) return;
+  const told = 'Your last design is in My designs.';
+  if (openDesignId() && !useApp.getState().toasts.some((t) => t.text === told)) toast(told, 'info', 4000);
   releaseFileHandle();
   closePages();
   docStore.load(createProject());
@@ -474,10 +486,11 @@ export async function openProjectFile(file: File): Promise<void> {
     const p = parseProject(await file.text());
     // Validate first, then protect edits made while the file was being read.
     if (docStore.loadEpoch !== epoch) return;
-    if (useApp.getState().dirty && !confirm('Open the other project? Your changes are not saved and will be lost.')) return;
+    if (!(await mayLeave('Open the other project? Your changes are not saved and will be lost.'))) return;
     releaseFileHandle();
     closePages();
     docStore.load(p);
+    openedDesign(null, true);
     // An empty project schedules no autosave, so the previous design's snapshot would stay this
     // tab's recovery record (review round 2, 2026-12-11). A non-empty one replaces it.
     if (p.rootIds.length === 0) void storage.clearAutosave();
@@ -487,6 +500,25 @@ export async function openProjectFile(file: File): Promise<void> {
     toast(`Opened ${file.name}`, 'success');
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e), 'error', 8000);
+  }
+}
+
+/** Open one of "My designs". */
+export async function openDesign(id: string): Promise<void> {
+  if (id === openDesignId()) return closePages();
+  try {
+    const d = await designs.open(id);
+    if (!d) throw new Error('This design is not here any more.');
+    if (!(await mayLeave('Open the other design? Your changes are not saved and will be lost.'))) return;
+    releaseFileHandle();
+    closePages();
+    docStore.load(d.project);
+    openedDesign(d.link, true);
+    useApp.setState({ selection: [], fileName: null });
+    await kernel.whenIdle();
+    fitAll();
+  } catch (e) {
+    toast(withDetails('This design did not open.', e), 'error', 8000);
   }
 }
 
@@ -578,7 +610,7 @@ export function redo(): void {
 export async function recover(accept: boolean): Promise<void> {
   const r = useApp.getState().recovery;
   if (!r) return;
-  if (accept && hasUnsavedWork() && !confirm('Replace the design you are working on with the one from last time? Your current changes will be lost.')) return;
+  if (accept && hasUnsavedWork() && !(await keepBeforeLeaving()) && !confirm('Replace the design you are working on with the one from last time? Your current changes will be lost.')) return;
   useApp.setState({ recovery: null });
   if (!accept) {
     // Declining removes the crashed tab's snapshot (only if that tab is really gone).
@@ -592,16 +624,18 @@ export async function recover(accept: boolean): Promise<void> {
     toast(withDetails('Your design is open, but this browser could not store it again. Save it as a file to be safe. The earlier copy was kept.', storage.error), 'warning', 8000);
   }
   releaseFileHandle();
-  restoreSnapshot(r.project);
+  restoreSnapshot(r.project, r.kept);
   await kernel.whenIdle();
   fitAll();
   toast('Your design is back.', 'success');
 }
 
 /** Browser snapshots have no verified link to a saved project file. */
-export function restoreSnapshot(snapshot: typeof docStore.project): void {
+export function restoreSnapshot(snapshot: typeof docStore.project, kept?: KeptLink): void {
   closePages();
   docStore.load(snapshot);
+  // It can be newer than its entry in My designs, so it is kept again.
+  openedDesign(kept ?? null, false);
   markSaved(-1);
 }
 

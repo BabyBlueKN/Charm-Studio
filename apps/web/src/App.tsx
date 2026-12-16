@@ -24,6 +24,7 @@ import { ShortcutsPanel } from './ui/ShortcutsPanel';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
 import { MoreSizesPage } from './ui/MoreSizes';
+import { MyDesignsPage } from './ui/MyDesigns';
 import { PrintingDialog } from './ui/PrintingDialog';
 import { ExportDialog } from './ui/ExportDialog';
 import { SketchDialog } from './sketch/SketchDialog';
@@ -63,7 +64,7 @@ export function App() {
         if (cancelled) return;
         const own = last && last.sessionId === storage.sessionId && last.project.rootIds.length > 0 ? last : null;
         if (own && docStore.revision === initialRevision) {
-          A.restoreSnapshot(own.project);
+          A.restoreSnapshot(own.project, own.kept);
           void kernel.whenIdle().then(() => A.fitAll());
         }
         if (recovery && recovery.project.rootIds.length > 0) {
@@ -77,7 +78,7 @@ export function App() {
             toast('Reopened your last design; its original snapshot was kept because it could not be moved into this tab.', 'warning', 7000);
           }
           if (docStore.revision !== initialRevision) return;
-          A.restoreSnapshot(last.project);
+          A.restoreSnapshot(last.project, last.kept);
           await kernel.whenIdle();
           A.fitAll();
         }
@@ -142,6 +143,7 @@ export function App() {
       <ImportArtworkDialog />
       <TextEditorDialog />
       <MoreSizesPage />
+      <MyDesignsPage />
       <PrintingDialog />
       <ExportDialog />
       <SketchDialog />

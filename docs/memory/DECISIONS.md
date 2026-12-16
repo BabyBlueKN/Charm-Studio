@@ -63,3 +63,5 @@ Newest first. Tags: [O] owner · [L] lead within owner scope · [P] proposed · 
 - 2026-12-15 (owner): the V7 fit test may be printed completely on the A1 Combo. Lead: the result counts for the fit; one X2D check follows with the first stamp.
 - 2026-12-15 (owner): a phone version of the Cookie Cutter tab goes on the roadmap (W-27), after the owner makes real cutters.
 - 2026-12-15 (lead): comparison with other programs reviewed and accepted ([FEATURE_COMPARISON](../research/FEATURE_COMPARISON.md)). W-28 to W-39 are on the roadmap; W-28, W-29 and W-30 come before the first real set, the rest after it. Skull, spider web and witch hat removed from the library list (owner: cute, never spooky).
+- 2026-12-16 (owner, test result): the plain handle in test disc 5 gave the best hold, but it still comes off easily after repeated use. Lead: the click handle with slits is not taken further; no standard change from this test.
+- 2026-12-16 (owner): the handle is a lot stronger at 100% infill. Already the standard (CURRENT_STANDARD, every part); the save page now says it, because shapes-only files carry no settings.

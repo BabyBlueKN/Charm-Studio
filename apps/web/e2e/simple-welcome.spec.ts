@@ -121,6 +121,8 @@ test('every way in from the welcome screen opens its page, and it can be left', 
   await expect(welcome).toHaveCount(0);
   await expect(page.getByTestId('view-switch')).toBeVisible();
   // A new project starts at the beginning again.
+  // Where the bar is too narrow (or the font is wide), New is in the File menu.
+  if (await page.getByTestId('project-menu').isVisible()) await page.getByTestId('project-menu').click();
   await page.getByTestId('new-project').click();
   await expect(welcome).toBeVisible();
 });

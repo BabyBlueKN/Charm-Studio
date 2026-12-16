@@ -6,6 +6,7 @@
  *
  * Export and print wording makes manufacturing claims: "not done" always stays "not done" here.
  */
+import { charmProcessTargets } from '@charm-studio/defaults';
 
 export interface Plain {
   text: string;
@@ -177,6 +178,7 @@ const PLANNED = ' X2D and A1 are the printers we plan to test these parts on; yo
 export const SHAPES_ONLY = 'The file is not made for this printer: it holds the shapes only, with no print settings. Here, the printer is used only to check that your parts fit.';
 
 /** What to do after saving, in three steps. `shapesOnly`: the ZIP of a new set, which is on hold. */
+const FULL = `${charmProcessTargets.common.infillPercent}%`;
 export function nextSteps(file: string, o: { shapesOnly: boolean; files?: readonly { file: string; parts: string }[] }): Step[] {
   if (!o.shapesOnly)
     return [
@@ -188,6 +190,8 @@ export function nextSteps(file: string, o: { shapesOnly: boolean; files?: readon
   return [
     { title: 'Unpack and open', body: `Find ${file} in your Downloads folder, right-click it and choose “Extract all” (on a Mac, double-click it). Then open each 3MF file inside in Bambu Studio.${inside ? ` ${inside}.` : ''}${/X2D|A1/.test(inside) ? PLANNED : ''}` },
     { title: 'Choose your printer and arrange', body: 'The files hold shapes only, with no print settings. In Bambu Studio, choose your printer and filament, then press “Arrange” to place the parts.' },
+    // The files hold no settings, so Bambu Studio starts with its own, much lower filling.
+    ...(/X2D|A1/.test(inside) ? [{ title: `Fill the parts: ${FULL}`, body: `Under “Strength”, set “Sparse infill density” to ${FULL} for every part. Bambu Studio starts lower, and the handle is a lot stronger when it is solid.` }] : []),
     { title: 'Press “Slice plate” and look', body: 'Look through the layers for warnings. Please wait with printing: these parts have not been tested yet.' },
   ];
 }
