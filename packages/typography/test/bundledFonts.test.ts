@@ -21,4 +21,13 @@ describe('bundled fonts', () => {
     expect(r.regions.length).toBeGreaterThan(4); // script fonts join their letters
     if (weight) expect(textArtwork(loadFont(bytes, 400), defaultTextSpec('Bánh quy Mia'), { check: false }).widthMm).not.toBeCloseTo(r.widthMm, 2);
   });
+  // Sharp corners are not thin strokes: only the script font really has hairlines at these sizes.
+  it.each(bundled)('$id is warned about only when its strokes are thin', ({ id, file, weight }) => {
+    const font = loadFont(new Uint8Array(readFileSync(dir + file)), weight);
+    for (const capHeightMm of [8, 10, 14]) {
+      const r = textArtwork(font, { ...defaultTextSpec('Chúc mừng Mia'), capHeightMm });
+      expect(r.notes.some((n) => n.code === 'text-thin-strokes'), `${capHeightMm} mm`).toBe(id === 'but-lua');
+    }
+    expect(textArtwork(font, { ...defaultTextSpec('Mia'), capHeightMm: 2 }).thinnestMm).not.toBeNull();
+  }, 60_000);
 });
