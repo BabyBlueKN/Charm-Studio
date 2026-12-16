@@ -4,100 +4,86 @@ Deliverables 7 and 8. Marks: **[C]** calculated, **[E]** estimated, **[A]** assu
 
 ## Recommendation
 
-1. **Make the notch the standard interface** between stamp and lock.
-2. **Make Click the lock,** three places per set, part of the cutter.
-3. **Keep it optional and off by default.** No lock is a good answer for most sets.
-4. **Keep the insert and the slide on paper.** Develop the insert only if springs break on the coupon, and the slide only if the click wears loose.
-5. **Retire DuoLock for new sets** once Click passes its tests. Saved sets keep it.
+1. **Keep the turning lever** and its places, as the owner prefers.
+2. **Put the pivot on the lever:** a post with two wings in a shaped hole. Drop the split pin and the C clip.
+3. **Replace the receiver with the new jaw,** glued into a seat 0.40 deep. Drop the rail and the groove.
+4. **Keep it optional and off by default.**
+5. **Keep the bolt on paper** as second choice.
 
-None of this is a change yet. The owner decides after the coupon.
+None of this is a change yet. The owner decides after the test plate.
 
 ## Why
 
 | Reason | Evidence |
 |---|---|
-| It fits the real load | 5 N to let go against 0.24 N of weight **[E]** |
-| It removes the causes instead of adding room | 10 loose parts to 0; 8 tight running gaps to 0; grooves gone **[C]** |
-| It forgives print error | next section |
-| It works with the hand movement people already make | push down to stamp, pull up to park |
-| It fits small and odd shapes | 84 of 84 outlines; at most 2.8 mm past the lip, except the gingerbread man at 40 and 50 mm: 4.7 **[C]** |
-| Stamps of one outline can share a cutter | place depends on the outline only |
-| It drops limits of the present lock | a mirrored set still closes, as notch and nub are symmetrical; the lock itself ends within the 4.00 mm lip, where the present pin reaches 5.25 **[C]** |
-| It costs nothing when not used | a plain stamp also goes into a click cutter; the nubs then rub lightly |
-| It is cheap to find out | 52 minutes, 19.5 g |
+| Never in the way of the stamp | Nothing in the opening with the levers parked, three whole cutters **[C]** |
+| Removes the worst part | The clip needed 4.3 to 9 % strain; nothing here goes over 0.6 % nominal **[E]** |
+| Fewer parts | 10 to 4; two of them glued on |
+| Strong where it was weak | Post Ø5 instead of a Ø3 neck: 14 against 65 N/mm² for the same push **[E]** |
+| The stamp's back stays whole | 3.60 left instead of 1.95 **[C]** |
+| Prints on the owner's machines | 0.4 nozzle, no supports, sliced without warnings |
+| Cheap to build into the program | Same places, same ears, same parking hole |
 
 ### What speaks against it
 
-- **A click handle already lost a test here.** "It still comes off easily after repeated use" was the owner's verdict on the best of three. That joint had to resist the hand's pull and twist; this one holds 25 g. The lesson still counts: if the coupon wears loose, stop.
-- **The nominal strain, 0.69 %, is just under an estimated limit of 0.79 %.** On a tight print it goes over. The limit itself is a guess from strength and stiffness, because no yield strain is published.
-- **Root radii are smaller than the guides advise** (0.30 and 0.55 against 0.60).
-- **A broken spring cannot be mended.**
+- **In the matrix it is not first** ([03](03-MATRIX.md)). The bolt fits more shapes.
+- **The post stands across the layers.** A hard knock on an open lever could snap it.
+- **It depends on glue.** The handle does too.
+- **Its place still depends on the handle,** so stamps that share a cutter stay refused.
+- **The click's strength varies about eightfold** over the print error assumed. A roof that is longer and softer would vary less, but the jaw would grow.
 
 ## How much error it forgives
 
-200,000 random prints **[C]**, each surface off by up to 0.10 mm **[A]**, stamp pushed anywhere in its gap, friction 0.35 **[A]**, three places at 120 degrees:
-
-| Result | Value |
-|---|---|
-| Force to let go: lowest 1 %, middle, highest 1 % | 3.4, 5.1, 6.9 N |
-| Sets with at least one nub that hardly catches (under 0.1 mm) | 6 % |
-| Strain at the root, highest 1 % | 1.19 %: under the single-use limit, over the frequent-use one |
-
-For comparison, the present lock has about a 20 % chance that all its gaps stay free under the same assumption.
+| Surface | Room | If the print is 0.2 off in all |
+|---|---:|---|
+| Post in hole | 0.20 a side | Touches, may be stiff. Three sizes are tested |
+| Wings in the shaped hole | 0.15 outward, 3 degrees | Needs a push to drop in |
+| Wings under the ear | 0.20 | Rattles up to 0.4, or turns stiffly |
+| Roof over the lever | 0.13 at rest | Roof presses lightly on the lever |
+| Ridge against the bump | 0.25 overlap | 0.05 to 0.45: push 0.6 to 5.2 N **[E]** |
+| Jaw in its seat | 0.15 | Sand the jaw |
 
 ## Dimensions and tolerances
 
-All numbers are in [data/params.json](data/params.json), which the CAD reads. "Critical" sizes decide whether it works.
+All numbers are in [data/params.json](data/params.json) (`key` and `jaw`), which the CAD reads. Everything not listed stays as in R23.5.
 
-### The notch (standard interface, in the stamp)
-
-| Size | mm | Tolerance | Critical |
-|---|---:|---:|---|
-| Depth | 0.70 | ±0.15 | no |
-| Centre from the rear face | 1.45 | ±0.15 | no |
-| Flat at the bottom | 0.30 | — | no |
-| Flanks | 45° | — | no |
-| Width | 4.40 | +0.5 / −0.3 | no |
-| Solid in front of it | at least 0.60 | — | yes |
-| Thinnest backing | 2.90 | — | yes |
-
-An engraving on the working face does not count against the backing as long as it stays 3 mm from the notch **[A]**.
-
-### The click (in the cutter)
+### Lever and pivot
 
 | Size | mm | Tolerance | Critical |
 |---|---:|---:|---|
-| Nub reach past the bore | 0.90 | ±0.10 | **yes** |
-| Overlap with the stamp's edge (reach − 0.35 gap) | 0.55 | ±0.20 | **yes** |
-| Arm length, nub centre to root | 12.00 | ±0.3 | no |
-| Arm thickness | 1.20 | ±0.08 | **yes**: force goes with its cube |
-| Arm height | 3.00 | ±0.2 | no |
-| Nub width, tip flat | 3.00, 0.30 | ±0.2 | no |
-| Inner slot, outer slot | 0.60, 1.10 | −0.2 at most | no |
-| Outer rim, end wall | 1.20, 1.20 | ±0.2 | no |
-| Window in the wall | 4.20 × 3.40 high | ±0.2 | no |
-| First-layer relief | 0.15, up to 0.20 high | — | yes |
-| Solid behind the root | 2.00 | — | yes |
-| Stamp's back below the rim at home | 0.20 | ±0.15 | no |
-| Play at home, up and down | 0.15 each way | — | no |
+| Post | Ø5.00 | ±0.10 | **yes** |
+| Hole in the ear | Ø5.40 | ±0.10 | **yes** |
+| Wings: radius, rim | 3.50, 0.80 high | ±0.15 | no |
+| Wings: width | 70° and 40° | ±2° | no |
+| Openings for the wings: radius, width | 3.65, wing + 3° each side | ±0.15 | no |
+| Wide opening points | to the cutter's wall | — | yes |
+| In and out at | 225° | ±3° | yes |
+| Room under the ear | 0.20 | +0.15 / −0.10 | **yes** |
+| Shoulder of the wings | 45° | — | yes, for printing |
+| Foot of the lever | Ø7.20 | ±0.2 | no |
+| Ear, parking hole, arm, bump | as R23.5 | | |
 
-Wall 2.00, gap 0.35, lip 4.00, height 17.00 and edge 0.50 stay as in R23.5. Only the window and the slots touch the cutter's body.
+### Jaw and seat
+
+| Size | mm | Tolerance | Critical |
+|---|---:|---:|---|
+| Length along the lever | 6.50 | ±0.2 | no |
+| Overlap of ridge and lever | 0.25 | ±0.10 | **yes** |
+| Roof | 1.25 | ±0.08 | **yes**: force goes with its cube |
+| Back wall | 1.60 | ±0.1 | no |
+| Ridge | 2.15 from the lever's middle, flat 0.50, sides 45° | ±0.15 | no |
+| Gap above, below the lever | 0.13, 0.25 | ±0.10 | yes |
+| Seat depth | 0.40 | ±0.10 | **yes**: sets the height |
+| Seat gap round the jaw | 0.15 | +0.1 / −0.05 | no |
+| Back of the stamp left under the seat | at least 1.50 | — | yes |
 
 ### By material and printer
 
-| Choice | Value to start with | Status |
+| Choice | Start with | Status |
 |---|---|---|
-| PLA Tough+, A1 0.4 mm | reach 0.90 | to be set by the coupon |
-| PLA Tough+, X2D 0.4 mm | reach 0.90 | to be checked after the A1 |
-| PETG, any | reach 0.90, gap as the standard | **[A]**; softer and tougher, test only if PLA Tough+ breaks |
-| PLA Basic | do not use for the cutter with Click | **[A]** |
+| PLA Tough+, A1 0.4 | overlap 0.25, hole 5.40 | to be set by the test plate |
+| PLA Tough+, X2D 0.4 | the same | to be checked after the A1 |
+| PLA Basic | not for jaw or lever | **[A]**, more brittle |
+| PETG | overlap 0.25 | **[A]**, only if Tough+ cracks |
 
-The material changes **one number only, the reach**. Everything else stays the same.
-
-### Where the springs go
-
-- Three places, with the stamp's middle inside their triangle and pushes from all round. If only two fit, they must face each other within 30 degrees, at least half the size apart. Fewer than two: no lock, with a plain message.
-- The edge may leave the nub's straight line by at most 0.25 over 3.8 mm.
-- At least 3 mm of solid stamp behind a notch, and nothing thinner than 1.5 mm to the side.
-- The module may lean up to ±18 degrees, stand up to 6 mm from the edge, and reach at most 5 mm past the lip.
-- The handle and the artwork play no part in it.
+Only two numbers are meant to change after tests: the overlap and the hole.

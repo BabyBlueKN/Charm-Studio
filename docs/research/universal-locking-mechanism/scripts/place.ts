@@ -80,8 +80,19 @@ const fitter = (t0: number, t1: number, m0: number, m1: number, deep: number, ti
   return best;
 };
 const click = fitter(BACK, FRONT, -C.nubWidth / 2 - C.endGap, C.armLength + 0.6, DEEP, R.tiltsDeg);
+/** The bolt has a fixed nose, so its channel may only start at one of two distances: the short bolt first, then the long one. */
+const boltAt = (e: Edge, g: Region, d: number, stand: number): Site | null => {
+  const k = nub(e, g, d);
+  if (!k) return null;
+  const s: Site = { d, hand: 1, ...k, tilt: 0, stand, beyond: 0 }, w = P.slide.plateBottom / 2 + P.slide.clearance, deep = P.slide.earOuter - WALL;
+  for (let t = -w; t <= w + 1e-9; t += w / 8) for (const o of [0, deep / 2, deep]) if (dist(e, mod(s, t, o)) < WALL - 0.02) return null;
+  s.beyond = Math.max(...[-P.slide.earWidth / 2, 0, P.slide.earWidth / 2].map((t) => dist(e, mod(s, t, deep)))) - LIP;
+  return s;
+};
 const SLIDE = P.slide.earWidth / 2, CHEEK = P.pod.fit + P.pod.tongue + P.pod.cheek;
-const slide = fitter(-SLIDE, SLIDE, -P.slide.plateBottom / 2 - P.slide.clearance, P.slide.plateBottom / 2 + P.slide.clearance, P.slide.earOuter - WALL, [0]);
+const SHORT = P.slide.stands[0], LONG = P.slide.stands[1];
+const slideShort: typeof click = (e, g, d, h) => (h > 0 ? boltAt(e, g, d, SHORT) : null);
+const slide: typeof click = (e, g, d, h) => (h > 0 ? boltAt(e, g, d, SHORT) ?? boltAt(e, g, d, LONG) : null);
 const POD0 = BACK - CHEEK, POD1 = C.armLength + P.pod.rootBlock + CHEEK;
 const pod = fitter(POD0, POD1, BACK - P.pod.fit - P.pod.tongue, C.armLength + P.pod.rootBlock + P.pod.fit + P.pod.tongue, DEEP + 0.2, R.tiltsDeg);
 
@@ -125,7 +136,7 @@ const shapes: [string, (mm: number) => Region[]][] = [
   ['goat', (mm) => art('goat.png', mm - 3.5)], ['jumpsuit', (mm) => art('jumpsuit-decoded.png', mm - 3.5)],
 ];
 const rows: Record<string, unknown>[] = [];
-const keep: Record<string, string> = { 'circle 75': 'circle75', 'goat 75': 'goat75', 'circle 40': 'circle40' };
+const keep: Record<string, string> = { 'circle 75': 'circle75', 'goat 75': 'goat75', 'circle 40': 'circle40', 'heart 50': 'heart50' };
 for (const [name, make] of shapes) for (const mm of [40, 50, 65, 75, 90, 110]) {
   const region = make(mm), t0 = performance.now();
   const light = simplify(region, 0.02), g = light.reduce((a, b) => (Math.abs(ringArea(b.outer)) > Math.abs(ringArea(a.outer)) ? b : a)), e = edgeOf(g), box = bounds(region)!;
@@ -133,10 +144,10 @@ for (const [name, make] of shapes) for (const mm of [40, 50, 65, 75, 90, 110]) {
   const find = (f: typeof click) => { const r: Site[] = []; for (let d = 0; d < e.total; d += R.stepMm) for (const h of [1, -1] as const) { const s = f(e, g, d, h); if (s) r.push(s); } return r; };
   const run = (f: typeof click, back: number, front: number) => { const all = find(f); return { share: +(new Set(all.map((s) => s.d)).size / Math.ceil(e.total / R.stepMm)).toFixed(2), ...choose(e, all, mid, size, back, front) }; };
   const a = region.length > 1 ? null : run(click, BACK, FRONT), ms = performance.now() - t0;
-  const b = region.length > 1 ? null : run(slide, -SLIDE, SLIDE), c = region.length > 1 ? null : run(pod, POD0, POD1);
+  const b = region.length > 1 ? null : run(slide, -SLIDE, SLIDE), bShort = region.length > 1 ? null : run(slideShort, -SLIDE, SLIDE), c = region.length > 1 ? null : run(pod, POD0, POD1);
   const now = placeLocks(region, { handle: { center: handle, diameterMm: 15 } });
-  rows.push({ shape: name, mm, duolock: now.sites ? 2 : 0, duolockReason: now.code ?? null, click: a?.sites.length ?? 0, clickSpreadMm: +(a?.spreadMm ?? 0).toFixed(1), clickEdgeShare: a?.share ?? 0, clickBeyondLipMm: a?.sites.length ? +Math.max(...a.sites.map((x) => x.beyond)).toFixed(1) : null, slide: b?.sites.length ?? 0, pod: c?.sites.length ?? 0, ms: Math.round(ms) });
-  console.error(`${name} ${mm}: now ${now.sites ? 2 : 0}, click ${a?.sites.length}, slide ${b?.sites.length}, insert ${c?.sites.length}, ${Math.round(performance.now() - t0)} ms`);
+  rows.push({ shape: name, mm, duolock: now.sites ? 2 : 0, duolockReason: now.code ?? null, click: a?.sites.length ?? 0, clickSpreadMm: +(a?.spreadMm ?? 0).toFixed(1), clickEdgeShare: a?.share ?? 0, clickBeyondLipMm: a?.sites.length ? +Math.max(...a.sites.map((x) => x.beyond)).toFixed(1) : null, slide: b?.sites.length ?? 0, slideShortOnly: bShort?.sites.length ?? 0, slideLongBolts: b?.sites.filter((x) => x.stand === LONG).length ?? 0, slideBeyondLipMm: b?.sites.length ? +Math.max(...b.sites.map((x) => x.beyond)).toFixed(1) : null, pod: c?.sites.length ?? 0, ms: Math.round(ms) });
+  console.error(`${name} ${mm}: now ${now.sites ? 2 : 0}, click ${a?.sites.length}, slide ${b?.sites.length} (short only ${bShort?.sites.length}), insert ${c?.sites.length}, ${Math.round(performance.now() - t0)} ms`);
   const file = keep[`${name} ${mm}`];
   if (file && a) {
     const ring = (o: number) => simplify(offset([{ outer: g.outer, holes: [] }], o, 0.005), 0.005)[0]!.outer;
@@ -145,6 +156,8 @@ for (const [name, make] of shapes) for (const mm of [40, 50, 65, 75, 90, 110]) {
       name: `${name} ${mm} mm`, outline: simplify([{ outer: g.outer, holes: [] }], 0.005)[0]!.outer, bore: ring(cut.clearance), wall: ring(WALL), lip: ring(LIP),
       taper: heights.map((z) => ({ z, ring: ring(cut.clearance + 2 - (1.5 * (z - 4)) / 13) })), balance: handle,
       sites: a.sites.map((x) => ({ p: x.p, angle: deg(x.n), hand: x.hand, tilt: x.tilt, stand: x.stand, beyond: x.beyond })),
+      locks: now.sites ?? [],
+      bolts: b!.sites.map((x) => ({ p: x.p, angle: deg(x.n), hand: 1, stand: x.stand, beyond: x.beyond })),
     }, (_, v) => (typeof v === 'number' ? +v.toFixed(4) : v)) + '\n');
   }
 }
@@ -152,6 +165,6 @@ for (const [name, make] of shapes) for (const mm of [40, 50, 65, 75, 90, 110]) {
 const plaque = cookieShape('oval', 80, 56), q = (x: number, y: number) => placeLocks(plaque, { handle: { center: [x, y], diameterMm: 15 } }).sites!;
 const base = q(0, 0), shared = [[3, 0], [0, 3], [5, 2], [-4, 1]].map(([x, y]) => ({ handleMovedMm: [x, y], duolockSitesMovedMm: q(x!, y!).map((s) => +Math.min(...base.map((t) => Math.hypot(s.x - t.x, s.y - t.y))).toFixed(2)) }));
 const sum = (k: string, n = 1) => rows.filter((r) => (r[k] as number) >= n).length;
-const total = { outlines: rows.length, duolockTwo: sum('duolock', 2), clickThree: sum('click', 3), clickTwoOrMore: sum('click', 2), slideThree: sum('slide', 3), slideTwoOrMore: sum('slide', 2), podThree: sum('pod', 3), podTwoOrMore: sum('pod', 2) };
+const total = { outlines: rows.length, duolockTwo: sum('duolock', 2), clickThree: sum('click', 3), clickTwoOrMore: sum('click', 2), slideThree: sum('slide', 3), slideTwoOrMore: sum('slide', 2), slideShortThree: sum('slideShortOnly', 3), slideShortTwoOrMore: sum('slideShortOnly', 2), podThree: sum('pod', 3), podTwoOrMore: sum('pod', 2) };
 writeFileSync(new URL('data/placement.json', here), JSON.stringify({ note: 'Calculated from outlines. A research search, not the production one.', total, sharedCutterDuolock: shared, rows }, null, 1) + '\n');
 console.table(rows); console.log(total, JSON.stringify(shared));

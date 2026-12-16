@@ -1,124 +1,78 @@
-# Implementation specification: Click lock C1
+# Implementation specification: lever lock L1
 
-Deliverable 12, for Claude Code or Codex. **Do not start before the owner has reported coupon 1 and approved the change.** Read AGENTS.md, the current standard, and [05](05-RECOMMENDATION.md) first. Where the coupon changed a number, the coupon wins.
+Deliverable 12, for Claude Code or Codex. **Do not start before the owner has reported the test plate and approved the change.** Read AGENTS.md, the current standard, and [05](05-RECOMMENDATION.md) first. Where the plate changed a number, the plate wins.
 
 ## Goal
 
-A stamp with the setting `click` gets three notches in its side edge, and its cutter gets three spring fingers in the lip. Everything else about both stays the same to the last digit. With the setting off, stamp and cutter are byte-for-byte what they are today.
+New sets with the lock on get a shaped pivot hole, a shallow seat, and four loose parts (two levers, two jaws). Saved sets with the old lock build exactly as before. With the lock off, stamp and cutter are byte-for-byte what they are today.
 
-**Start from a main that contains commit 29b5a8f or later.** It makes a cutter refuse a second stamp with DuoLock (`borrowedLocks`). Click must not be refused there: sharing is one of its purposes.
+**Start from a main that contains commit 29b5a8f or later.** Its rules stay in force: shared cutters, mirrored sets and wide lip flanges are refused for L1 too.
 
-**Not in scope:** insert, slide, changes to DuoLock's shape, any change of cutter or stamp sizes, removing DuoLock.
+**Not in scope:** new lock places, the bolt, changes to ears, lip, stamp or cutter sizes.
 
-## Frame of one place
+## Frames
 
-As in `cad/parts.py`. Origin on the stamp's edge at the nub. X points out of the cookie, Y along the edge (times `hand`), z = 0 is the cutter's pressing face on the bed, z up to the blade. The stamp prints the same way up, rear face at z = 0; in the cutter it sits 0.20 higher.
-
-```ts
-export type LockKind = 'duolock' | 'click';
-export interface ClickSite {
-  x: number; y: number;      // on the stamp's outline
-  angleDeg: number;          // outward normal
-  hand: 1 | -1;              // which way the arm runs
-  standMm: number;           // near side of the module, from the edge along the normal
-  tiltDeg: number;           // lean of the module, -18..18
-}
-export type ClickFailure = 'no-backing' | 'several-pieces' | 'cutter-size' | 'thin-backing' | 'no-edge' | 'too-close';
-export type ClickPlacement =
-  | { sites: readonly ClickSite[] }                       // 2 or 3
-  | { sites: null; code: ClickFailure; reason: string };  // plain words for the user
-export function placeClick(outline: Region[], cutter: CutterSizes, spec?: ClickSpec): ClickPlacement;
-```
-
-`placeClick` takes **no handle and no artwork**. That is a requirement, not an omission: stamps with the same outline must get the same places.
+`cad/jaw.py` works in the frame of `lock.py`: X into the stamp, Z to the hand, pressing face z = 0, pivot at x = −1.7. The program works as printed: turn 180 degrees about X, then place by `lockPoint`. `put()` in `cad/lever_sets.py` shows the whole step. **Mind the mirror:** the lever parks along +Y in the CAD and along −y in the program.
 
 ## Work packages
 
 ### 1. Numbers
 
-- Add `packages/defaults/research/click-c1.json` from `data/params.json` (`notch`, `home`, `click`, `placement`) plus `revision: "C1"` and `reachByMaterial`.
-- Test: the file equals the CAD's numbers; cutter sizes equal `cutterDefaults`.
+- Add `packages/defaults/research/lever-lock-l1.json` with `key`, `jaw` and `revision: "L1"`. Do not touch `duolock.json`.
+- Test: the file equals the CAD's numbers.
 
-### 2. Placement (`packages/contours/src/locks/click.ts`)
+### 2. Places
 
-Port the search in `scripts/place.ts`:
+No change. Add tests that L1 stays inside what `placeLocks` already keeps free:
+- The jaw's plan (5.2 to 11.7 by −6.5 to 3.6) lies inside the receiver's (5.2 to 12.6 by −6.5 to 4.6).
+- The wings' radius 3.50 is below `clipRoom` / 2 = 3.70.
+- Reach toward the dough is 5.00; the cutter's least height may go from 11.25 to 11.00. Keep 11.25 unless asked.
 
-1. Take the outer ring, simplified to 0.02. More than one region: `several-pieces`.
-2. Walk the edge in 1.5 mm steps. Keep a point if the edge leaves the nub's straight line by no more than 0.25 over ±1.9 mm and the stamp is solid 3 mm behind it.
-3. For each point, both hands and each lean, find the least stand-off at which every sample of the moving parts is at least 2.35 from the outline (gap 0.35 + wall 2.00). Refuse more than 6 mm, or more than 5 mm past the lip. Keep the one that sticks out least.
-4. Choose three: not overlapping (1 mm apart), normals with no gap over 181 degrees, the stamp's middle inside the triangle, spread at least 0.3 of the smaller side. Best score: spread − 4 × sag − half of what sticks out.
-5. Else two: normals at least 150 degrees apart, at least half the smaller side apart, the line no further than 0.15 of the size from the middle. Else fail with `no-edge` or `too-close`.
-6. `cutter-size`: wall 2.00 and gap 0.35 as in the standard, and height at least 13.20. At home the stamp's face is 7.20 from the pressing face (0.20 + 4.00 + 3.00), and 6 mm of dough **[A]** must fit under it. Use the stamp's real backing and relief, and the one dough number that `duoLockCutter` already holds. A lip flange of 3 mm or more is no reason to refuse: inside the module the lip ends at 3.00 anyway.
-7. Ties go to the first point along the ring, so that the same outline always gives the same answer.
+### 3. Shaped hole (`addLockEars`)
 
-Speed it up with a distance grid; target 0.3 s for the goat at 110 mm.
+- The pivot's `hole()` becomes a closed outline: circle Ø5.40, with two openings to radius 3.65, 76 degrees wide toward the cutter's wall and 46 degrees wide opposite.
+- It runs straight through, as the round one does. At least 1.5 of ear must stay outside it.
+- Tests: closed shell; one body; section equals `keyhole()` to 0.02; everything outside the hole equals the old cutter.
 
-Tests:
-- The 84 outlines of `data/placement.json` (12 library shapes, goat, jumpsuit; 40 to 110 mm): three places each.
-- Two stamps, same backing shape, other artwork: equal sites. Use the cases of `scripts/shared.ts`.
-- Turning the outline by 37 degrees turns the sites with it, to 1.5 mm.
-- A mirrored set builds, and stamp and cutter still match. Do not copy DuoLock's refusal of mirrored sets.
-- A 20 mm circle and a 6 mm wide bar fail with a plain reason and no exception.
+### 4. Seat (`cutLockSeats`, beside `cutLockGrooves`)
 
-### 3. Notches (`packages/kernel/src/occt/locks/click.ts`, `notchStamp`)
+- A pocket 0.40 deep in the rear face, jaw's plan plus 0.15 all round, open at the stamp's edge.
+- The 0.15 lies just outside the place the old receiver kept free, so on a curve the pocket may open at its side. That is allowed; the jaw itself stays inside.
+- Least backing: 1.50 + 0.40, plus the depth of artwork cut into the face. The old 3.55 stays for old sets.
+- The existing care for an outline point on the pocket's side line applies here too.
+- Tests: closed shell; volume falls by area × 0.40 to 1 %; curved and corner edges; 7.1 handle recess stays at least 1 mm away.
 
-- Edit the closed shell as `cutLockGrooves` does: split the side faces that a notch crosses and add its five faces. The rear face is not touched (the notch starts 0.60 above it).
-- Refuse a backing under 2.90 with the size in the message. `withClick` in `commands.ts` raises a thinner backing to 2.90, as `withDuoLock` does for its own size.
-- Check that artwork cut into the face stays 3 mm away from a notch.
-- Tests: closed shell; one body; volume falls by 3.08 ± 0.1 mm³ per straight-edge notch; rear face unchanged.
+### 5. Loose parts
 
-### 4. Fingers (`addFingers`)
+- Make lever and jaw meshes with `cad/jaw.py` and store them as the present parts are. Levers lie upside down, jaws stand on the end away from the cutter. No supports.
+- Profile: 0.4 mm nozzle, PLA Tough+. The 0.2 mm plate is no longer needed for L1.
+- Tests: closed, one body, flat on the bed, two of each in a set.
 
-**Trial first, at most one day.** Build the cutter's lowest 4 mm as layers, since every finger surface is upright except the nub:
+### 6. Document
 
-| Layer, z | Plan = region operations on the cutter's own rings |
-|---|---|
-| 0 to 0.20 | lip + module − slots widened by 0.15 − window |
-| 0.20 to 3.00 | lip + module − slots − window |
-| 3.00 to 3.40 | wall − window; lip slope outside the modules |
-| 3.40 to 4.00 | wall; lip slope outside the modules |
+- `duoLock: true` gets a companion `lockVersion?: 'r23.5' | 'l1'`. Absent means `r23.5`, so old files keep their lock. New sets write `l1`.
+- Next schema version; test that an old file opens, saves and builds the same.
+- The cutter and stamp must never mix versions: a set has one version, changed in one undo step.
 
-Inside a module the lip ends flat at 3.00. The nub's two slopes are added as faces on the finger's end. Faces between layers come from the difference of neighbouring plans. If the lip's slope makes this awkward, cut it at the module's borders, as `addLockEars` does.
+### 7. Screen
 
-Pass: goat and jumpsuit at 75 mm, under 1 s each, closed, one body. Fail: stop and report, with the time and error. Do not fall back to general solid operations on the whole cutter without asking.
+- The switch stays, off by default: "Hold the stamp in the cutter with two levers".
+- Parts page: two levers, two jaws. Steps with pictures: glue the jaws, drop the levers in pointing out and back, turn them in.
+- Say "Not yet tested in print" until the owner has reported.
+- Old sets: offer "Use the new lever lock", with the note that cutter and stamp must both be printed again.
+- Follow `docs/design/FRIENDLY_UI.md`. Browser test: switch on, build, undo, reload.
 
-Tests:
-- Compare with the reference CAD (`exports/click_cutter_piece.step`): volume to 0.5 %, section at z = 1.65 to 0.02.
-- Bore, wall and blade above z = 4.00 equal those of the plain cutter.
-- The stamp at home overlaps the cutter by 0 and clears the nub.
-- The finger touches the cutter at its root only.
+### 8. Check, standard and papers
 
-### 5. Document
-
-- `StampSettings.lock?: 'click'`. Keep `duoLock?: boolean` as it is; both at once is invalid.
-- `CutterSettings.keepLockHoles` stays for DuoLock. Add `keepClick?: boolean`: fingers stay when the stamp has no notch.
-- Next schema version. Migration changes nothing in old files. Test: an old file with DuoLock opens, saves and builds the same.
-- Evaluator key: the cutter depends on the stamp when either lock is on (`evaluator.ts`, beside the `duoLock` term).
-- One undo step for the switch, as now.
-
-### 6. Screen
-
-- `LockChoices.tsx`: one switch, "Click the stamp into the cutter", off by default. Text when on: "Three small springs in the cutter hold the stamp. Pull the handle up to lock, push down to stamp. Not yet tested in print." Drop the last sentence only after the owner's report.
-- DuoLock's switch shows only for a set that already has it. Same for the Locks page in Handles.
-- When no place fits: the reason, and "The set works without it."
-- Follow `docs/design/FRIENDLY_UI.md`.
-- Browser test: switch on, both parts change, undo, reload.
-
-### 7. Export and print check
-
-- STL and 3MF need no new part. Check that the 3MF still has one object per cutter.
-- If the filament is PLA Basic and the click is on, warn.
-- Slice goat 75 for A1 and X2D with the real profiles. In the first layer and at 1.6 mm, `scripts/toolpath.py` must show both slots open and the arm in lines along its length. Record time and grams against the plain cutter.
-
-### 8. Standard and papers
-
-With the owner's approval only: a new revision that replaces section 3 for new sets, `CURRENT_STANDARD.md`, `docs/CHARM_TRACE.md`, the change record and the tests in the same change, as AGENTS.md asks. Earlier revisions stay.
+- Run `cad/lever_sets.py` on goat and jumpsuit 75: the opening must be empty with the levers parked. **This is the owner's rule; keep it as a regression test.**
+- Slice a set for A1 and X2D, look at hole, post and roof.
+- With the owner's approval only: new standard revision for section 3, `CURRENT_STANDARD.md`, `docs/CHARM_TRACE.md`, the change record and the tests in one change.
 
 ## Done when
 
-- [ ] Coupon 1 passed and its numbers are in `click-c1.json`
-- [ ] With the lock off, meshes of the fixture sets are identical to before
+- [ ] Test plate passed and its numbers are in `lever-lock-l1.json`
+- [ ] Lock off and old lock: meshes of the fixture sets are identical to before
+- [ ] Opening empty with levers parked, in a test
 - [ ] All tests above pass, with typecheck, lint, unit tests and build
 - [ ] Goat and jumpsuit 75 mm sliced on both printers, toolpaths looked at
-- [ ] Saved DuoLock sets still open and build
 - [ ] Nothing says "tested" or "proven" beyond what the owner reported

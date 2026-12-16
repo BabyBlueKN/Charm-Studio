@@ -6,25 +6,32 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 ## 1. Summary
 
-**Recommendation: replace the lock's ten loose parts with three small springs that print as part of the cutter. Print one small test first.**
+**Recommendation: keep the turning lever. Give it its own pivot, so the pin and the C clip go, and give the stamp a new, simpler jaw. Print one small test first.**
 
-![The goat cutter with three springs, and with its stamp clicked in](figures/whole-goat75.png)
+![The goat cutter with the levers open, and with the stamp held](figures/lever-goat75.png)
 
-- **What the lock has to do.** It only keeps the stamp from falling out when you store or carry the set. The stamp and handle weigh about 25 g **[C]**. When you cut and stamp, the lock must let go. So it needs to be gentle, not strong.
-- **What is wrong now.** The present lock has ten tiny parts per stamp. All eight of its gaps are smaller than the error a normal printer makes **[A]**. One part, the clip, has to open so far that it may break **[E]**. The two grooves in the back of the stamp leave only half of its thickness.
-- **The new idea, "Click".** The cutter's rim gets three thin spring fingers. Each has a small bump. The stamp's edge gets three tiny notches. Pull the handle up and the stamp clicks in. Push the handle down and it lets go, and you stamp.
-- **What you gain.** No loose parts, nothing to put together, no grooves in the back, no levers in the way of your hands. It prints with the 0.4 mm nozzle, without supports. It uses no extra plastic **[C]**. It found room on all 84 shapes and sizes tried; the present lock fitted 73 **[C]**.
-- **What could go wrong.** The springs could get weak or break with use. If one breaks, you print a new cutter, or use that cutter without the lock. Your click *handle* did not win its test in December, so this must prove itself too. It is a different case: the spring holds 25 g, not your hand's push, and it rests without load.
-- **If it fails.** Two other designs fit the **same notch** in the stamp: a spring you can replace, and a small bolt you push with your thumb. The stamps would not have to change.
-- **You may not need a lock at all.** A set works without one. It stays switched off by default, as you decided. A rubber band around the set does the same job today.
+- **What the lock has to do.** It only keeps the stamp from falling out when you store or carry the set. The stamp and handle weigh about 25 g **[C]**. So it can be gentle.
+- **Your rule: the lock may never be in the way of the stamp going through the cutter.** With the levers open, nothing at all stands in the cutter's opening. Checked in the drawings of three whole cutters **[C]**. The earlier idea with small springs broke this rule and is out.
+- **The lever holds itself.** A short post with two small wings is part of the lever. Point the lever away from the cutter and backwards, and it drops through a hole of the same shape. Turn it in, and the wings trap it. To wash it, turn it back and lift it out. No pin, no clip, no tool.
+- **The new jaw is one simple C.** It is glued into a very shallow place on the stamp's back. Its roof is a little springy, so you feel a click as the lever goes in, and the lever rests with nothing bent.
+- **What you gain.** Four parts for a set instead of ten. Two are glued on, so only the two levers are loose. The back of the stamp keeps 3.6 of its 4 mm where the old groove left 1.95. All of it can be printed with the 0.4 mm nozzle without supports.
+- **What stays.** The lever's shape, its places on the cutter and the parking hole are the same as now. So the program needs fewer changes than any other idea here.
+
+### What is not certain
+
+- **Nothing has been printed.** The click could be too weak or too stiff: with normal print errors the push at the lever's end is between 0.6 and 5 N, aim 3 N **[E]**. The test plate tries three strengths.
+- **The post is printed standing up,** where plastic is weakest. It is thick (5 mm), and a 10 N push loads it to about 14 N/mm² **[E]**; the material's data sheet gives 21 in that direction **[S]**. The old pin's 3 mm neck would have seen 65.
+- **Small shapes.** It fits where the present lock fits: 73 of 84 shapes and sizes **[C]**. Most misses are 40 mm cutters, where the levers would touch the handle.
+- **Stamps that share one cutter still do not work,** because the places still depend on where the handle sits.
+- **A push-in bolt is the second choice.** It also leaves the opening free and fitted 82 of 84 shapes **[C]**, but it sticks out further and can be pushed open by a firm knock.
 
 ### What to print first
 
-One plate on the A1: **three small rings and one disc**, PLA Tough+, 0.4 mm nozzle. Bambu Studio predicts **52 minutes and 19.5 g**. The steps and the few things to measure are on the [test sheet](TEST_SHEET.md). Please do not print full sets before that.
+One plate on the A1: **a piece of cutter edge with three locks, the piece of stamp that fits it, four levers and four jaws**, PLA Tough+, 0.4 mm nozzle. Bambu Studio predicts **46 minutes and 11 g**. Steps are on the [test sheet](TEST_SHEET.md). Please do not print full sets before that.
 
 ### Two things found on the way
 
-1. **The present lock cannot work for stamps that share a cutter.** Its place depends on where the handle sits, and that depends on the artwork. On one oval, three different designs moved the lock by up to 6.9 mm **[C]**. The program's newest version (commit 29b5a8f, not yet in this branch) refuses such sets, so nobody prints a bad one. Click does not have this problem: its place depends on the outline only.
+1. **The present lock cannot work for stamps that share a cutter.** On one oval, three different designs moved the lock by up to 6.9 mm **[C]**. The program's newest version (commit 29b5a8f, not yet in this branch) refuses such sets.
 2. **The standard disagrees with itself** about the groove the lever runs in. See the [audit](01-AUDIT.md#the-standard-disagrees-with-itself).
 
 ## The twelve deliverables
@@ -49,12 +56,13 @@ One plate on the A1: **three small rings and one disc**, PLA Tough+, 0.4 mm nozz
 | Path | What it is |
 |---|---|
 | `data/params.json` | Every dimension, in one place. The other `data/` files are results |
-| `cad/parts.py`, `cad/check_parts.py` | The three finalists; pieces of cutter and stamp to test them on |
-| `cad/check.py`, `cad/whole.py`, `cad/coupon.py` | Checks: valid solids, and no collision through the whole movement |
+| `cad/jaw.py` | The recommended lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
+| `cad/lever_sets.py` | The recommended lock on three whole cutters |
+| `cad/parts.py`, `cad/check.py`, `cad/bolts.py` | The bolt, and the two rejected spring designs; their checks |
 | `cad/figures.py`, `cad/current.py`, `cad/volumes.py` | Pictures and weights |
 | `scripts/place.ts`, `scripts/shared.ts` | Where each lock fits on 84 outlines; the shared-cutter check |
 | `scripts/estimate.py`, `scripts/score.py` | Forces, strains and print variation; the matrix |
 | `scripts/slice-coupon.ts`, `scripts/toolpath.py` | Makes and slices the test plate; draws what the slicer lays down |
-| `coupons/`, `exports/` | STL and STEP of the test pieces; STEP of the finalists |
+| `coupons/`, `exports/` | STL and STEP of the test pieces, with lever and jaw; STEP of the other designs |
 
 The Python files need CadQuery, matplotlib, trimesh and VTK. The TypeScript files run from the repository root; the command is at the top of each.

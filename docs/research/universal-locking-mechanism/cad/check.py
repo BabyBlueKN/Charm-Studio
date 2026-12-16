@@ -98,11 +98,10 @@ for name, cls in (("click", Click), ("insert", Insert)):
 if "slide" in want:
     audit["slide"] = {}
 for label, k in edges.items() if "slide" in want else ():
-    e, m = Edge(k), Slide()
-    if k < 0 and e.dist(WALL, S["plateBottom"]/2 + .2) < WALL - .02:
-        # the channel must start further out on an inward curve
-        m.X0 = next(x for x in np.arange(WALL, 6, .05) if e.dist(x, S["plateBottom"]/2 + .2) >= WALL)
-        m.X1 = m.X0 + S["earOuter"] - WALL
+    e = Edge(k)
+    # the bolt comes in two lengths; take the first whose channel stays out of the cutter's 2 mm wall
+    w = S["plateBottom"]/2 + S["clearance"]
+    m = Slide(next(x for x in S["stands"] if min(e.dist(x, t) for t in (0, w)) >= WALL - .02))
     bore = e.band(-14, GAP, -1, 18)
     body = cutter(e).fuse(m.body(e.wall_pts(-6.5, 6.5))).cut(bore)
     for c in m.cuts():
@@ -111,7 +110,7 @@ for label, k in edges.items() if "slide" in want else ():
     st = stamp(e)
     shut, away = m.bolt(0), m.bolt(S["travel"])
     home = st.translate(V(0, 0, SLIDE_HOME))
-    res = dict(parts=dict(cutter=sound(body, label), bolt=sound(shut, label)), ear_beyond_lip=round(m.X1 - LIP, 2), grip_beyond_lip_shut=round(m.X1 + S["gripOut"] - LIP, 2),
+    res = dict(stand=m.X0, open_nose_behind_bore=round(away.BoundingBox().xmin - GAP, 3), parts=dict(cutter=sound(body, label), bolt=sound(shut, label)), ear_beyond_lip=round(m.X1 - LIP, 2), grip_beyond_lip_shut=round(m.X1 + S["gripOut"] - LIP, 2),
                shut_bolt_in_cutter=round(vol(shut, body), 4), open_bolt_in_cutter=round(vol(away, body), 4), shut_bolt_in_stamp=round(vol(shut, home), 4), open_bolt_in_stamp=round(vol(away, home), 4))
     hit = dent = 0.
     core = box(-5, 30, -3.2, 3.2, -1, 9)
@@ -120,7 +119,7 @@ for label, k in edges.items() if "slide" in want else ():
         hit = max(hit, vol(b.intersect(core), body), vol(b, home))
         dent = max(dent, vol(b, body))
     res["bolt_travel"] = dict(poses=17, hits_except_side_bumps=round(hit, 4), side_bumps_pressed_mm3=round(dent, 3))
-    res["stamp_passes_open_bolt"] = round(max(vol(st.translate(V(0, 0, float(h))), away) + vol(st.translate(V(0, 0, float(h))), body) for h in heights[::2]), 4)
+    res["stamp_passes_open_bolt"] = round(max(vol(st.translate(V(0, 0, float(h))), away) + vol(st.translate(V(0, 0, float(h))), body) for h in heights), 4)
     audit["slide"][label] = res
     print("slide", label, {k: v for k, v in res.items() if k != "parts"}, flush=True)
     if label == "straight":

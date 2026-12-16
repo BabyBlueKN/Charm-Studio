@@ -1,8 +1,10 @@
-# Test sheet: click coupon 1
+# Test sheet: lever lock, plate 1
 
-**What it is for:** does a small printed spring hold the stamp, let go when pushed, and survive 200 clicks?
+**What it is for:** does the lever drop in and stay in, does the new jaw click, and does it last 200 turns?
 
-![Ring 2 and the disc](figures/coupon1.png)
+![Put together, and as printed](figures/coupon1.png)
+
+**Do not print the older file with three rings and a disc.** That was the spring idea. It is out.
 
 ## Print
 
@@ -10,49 +12,37 @@
 |---|---|
 | Printer | A1, 0.4 mm nozzle, textured plate |
 | Material | Bambu PLA Tough+ |
-| File | `Lock coupon 1 - A1 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts` |
-| On the plate | Ring 1 (soft, 1 hole), ring 2 (normal, 2 holes), ring 3 (firm, 3 holes), one disc |
-| Settings in the file | 0.16 mm layers, first 0.20, 3 walls, 100 % fill, no supports, no brim |
-| Bambu Studio predicts | 52 minutes, 19.5 g, no warnings |
+| File | `Lever lock test plate 1 - A1 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts` |
+| On the plate | Cutter edge, stamp edge, 4 levers, 4 jaws (1, 2, 3 and a spare 2) |
+| Settings in the file | 0.16 mm layers, first 0.20, no supports, no brim |
+| Bambu Studio predicts | 46 minutes, 11 g, no warnings |
 
-Sliced, not printed. Keep the parts as they lie: the rings' flat side with the springs is down, and the disc's side nearest its notches is down.
+Sliced, not printed. Keep the parts as they lie. The levers stand on their flat top and the jaws on their end.
 
-**Before you start:** the springs must move. Push each one gently with a fingernail. If one is stuck to the rim, free it with a thin blade and write it down.
+## Put it together
 
-## Measure (calipers, five numbers)
+1. Find the numbers: the jaws have 1, 2 or 3 small cuts on their back edge, the stamp edge has 1, 2 or 3 dots.
+2. Glue each jaw into the shallow place with the same number, with the glue you use for handles. The slanted corner goes toward the cutter. The open side faces the parking hole. Let it dry.
+3. Lay the cutter edge flat side up. Drop the stamp edge in between the two end blocks.
+4. Hold a lever so that it points **away from the stamp and backwards**, away from its small parking hole. Drop it into its hole and turn it round to the parking hole.
 
-| What | Should be | Yours |
-|---|---:|---|
-| Disc, across | 40.00 mm | |
-| Ring 1, inside | 40.70 mm | |
-| Ring 2, inside | 40.70 mm | |
-| Ring 3, inside | 40.70 mm | |
-| Ring 2, thickness of one spring arm | 1.20 mm | |
+## Try
 
-Measure the rings away from the springs.
-
-## Try (each ring)
-
-Hold the ring with the springs up. Put the disc in from below, its notches nearest the top and in line with the bumps. Push up until it clicks.
-
-| Test | Good | Ring 1 | Ring 2 | Ring 3 |
+| Test | Good | Lock 1 | Lock 2 | Lock 3 |
 |---|---|---|---|---|
-| 1. Does it click in at all three places? | yes | | | |
-| 2. Turn it over and shake 10 times. Does it stay? | yes | | | |
-| 3. Ring on a kitchen scale, springs up, disc clicked in. Push the middle of the disc until it lets go. Highest number? | 200 to 900 g | | | |
-| 4. Push near one edge instead. Does it let go without jamming? | yes | | | |
-| 5. Press your thumb hard on each spring, 5 times. Unbroken? | yes | | | |
+| 1. Does the lever drop in without force? | yes | | | |
+| 2. Does it turn easily? Does it wobble a lot? | easy, little | | | |
+| 3. Lever on its parking hole: lift the stamp edge out and in. Does anything touch? | no | | | |
+| 4. Turn the lever in. Is there a clear click, with one finger? | yes | | | |
+| 5. All three shut: shake it upside down 10 times, then drop it from 30 cm on a towel, 5 times. Still shut? | yes | | | |
+| 6. Spare lever on a kitchen scale: hook its end and pull up to about 1 kg. Unbroken? | yes | | — | — |
 
-The scale should read about 380, 520 and 620 g for rings 1, 2 and 3 **[estimate]**. Other numbers are fine, and are exactly what we want to know.
+## Wear (the lock you like best)
 
-## Wear (the ring you like best)
-
-1. Click the disc in and out 200 times, about 10 minutes.
-2. Do test 3 again. **Good: at least 70 % of the first number, and no white lines or cracks at the roots of the springs.**
-3. Leave the disc clicked in for a week, then do test 3 once more. Good: at least 70 %.
+Turn the lever in and out 200 times, about 10 minutes. **Good: it still clicks, and there are no white lines or cracks at the jaw's back corner.**
 
 ## Send back
 
-The five sizes, the table, the two wear numbers, which ring feels best, and a photo of the springs.
+The table, which jaw clicks best, which hole turns best, whether it lasted 200 turns, and a photo. If you have calipers: the post's thickness (should be 5.00 mm).
 
-**Stop and tell us** if a spring breaks. That is a useful result too: it means the replaceable version comes next.
+**Stop and tell us** if a lever breaks at its post. That is a useful result too.

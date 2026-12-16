@@ -1,0 +1,71 @@
+{
+  "note": "Rigid nominal CAD and hand formulas. Nothing printed.",
+  "at_rest_overlap_mm3": {
+    "locked": 0,
+    "parked": 0,
+    "jaw_in_stamp": 0,
+    "jaw_in_cutter": 0,
+    "lever_in_stamp": 0
+  },
+  "pivot": {
+    "turning_overlap_without_bump": 0,
+    "turning_in_stamp": 0,
+    "bump_below_pressing_face_mm": 0.35,
+    "taking_out_at_225_overlap": 0,
+    "comes_out_at_deg": [
+      225
+    ],
+    "least_grip_0_to_90_mm3": 0.398,
+    "tipped_deg": 2.14,
+    "tipped_in_cutter_mm3": 0,
+    "reach_below_pressing_face_mm": 5.0,
+    "above_pressing_face_mm": 3.55,
+    "lever_g": 0.56,
+    "bending_MPa_at_10N_on_finger": {
+      "new_post_5mm": 14.0,
+      "old_pin_at_3mm_groove": 64.9
+    }
+  },
+  "swing": {
+    "step_deg": 0.5,
+    "click_from_to_deg": [
+      1.5,
+      24.0
+    ],
+    "lever_raised_hits_floor_side": 0.0,
+    "lift_at_bump_mm": 0.38
+  },
+  "stamp_and_jaw_through_cutter_overlap": 0,
+  "size_mm": [
+    6.5,
+    10.1,
+    7.28
+  ],
+  "above_pressing_face_mm": 4.93,
+  "jaw_g": 0.33,
+  "glue_face_mm2": 65.0,
+  "backing_left_mm": 3.6,
+  "bending_stiffness_left_pct": 73,
+  "spring": {
+    "loose_print": {
+      "strain_pct": 0.12,
+      "roof_lift_N": 0.5,
+      "finger_push_N": 0.6
+    },
+    "nominal": {
+      "strain_pct": 0.58,
+      "roof_lift_N": 2.5,
+      "finger_push_N": 2.9
+    },
+    "tight_print": {
+      "strain_pct": 1.04,
+      "roof_lift_N": 4.4,
+      "finger_push_N": 5.2
+    }
+  },
+  "old_jaw": {
+    "above_pressing_face_mm": 6.08,
+    "backing_left_mm": 1.95,
+    "side_fit_mm": 0.05
+  }
+}

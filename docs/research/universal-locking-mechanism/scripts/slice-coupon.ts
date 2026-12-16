@@ -1,5 +1,5 @@
 /**
- * Coupon 1 as a print job for an A1 with a 0.4 mm nozzle in PLA Tough+: three rings and the disc. Writes the 3MF, slices it
+ * Coupon 1 as a print job for an A1 with a 0.4 mm nozzle in PLA Tough+: a cutter edge, a stamp edge, levers and jaws. Writes the 3MF, slices it
  * with the installed Bambu Studio and checks the result. Output goes to a git-ignored folder; only the numbers go to data/.
  * The structure is that of tools/bambu/durability-test-a1.ts.
  *
@@ -19,11 +19,11 @@ import type { PrintPlan } from '@charm-studio/printopt';
 const here = 'docs/research/universal-locking-mechanism';
 const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
-const NAME = 'Lock coupon 1 - A1 0.4 - PLA Tough+';
-const GAP = 58;
-const parts: [string, string, number, number][] = [
-  ['Ring 1 - soft', 'coupon1-ring-1-soft', -GAP / 2, GAP / 2], ['Ring 2 - normal', 'coupon1-ring-2-normal', GAP / 2, GAP / 2],
-  ['Ring 3 - firm', 'coupon1-ring-3-firm', -GAP / 2, -GAP / 2], ['Disc for all rings', 'coupon1-disc', GAP / 2, -GAP / 2],
+const NAME = 'Lever lock test plate 1 - A1 0.4 - PLA Tough+';
+const parts: [string, string, number, number, number][] = [
+  ['Cutter edge', 'coupon1-cutter', -36, 0, 6], ['Stamp edge', 'coupon1-stamp', -12, 0, 4],
+  ...[1, 2, 3, 4].map((n): [string, string, number, number, number] => [`Lever ${n}`, 'coupon1-lever', 12, 14 * n - 35, 9]),
+  ...[1, 2, 3, 2].map((k, i): [string, string, number, number, number] => [`Jaw ${k}${i === 3 ? ' spare' : ''}`, `coupon1-jaw-${k}`, 34, 15 * i - 22.5, 7]),
 ];
 
 function stl(name: string, dx: number, dy: number): PartMesh {
@@ -59,7 +59,7 @@ const plan: PrintPlan = {
     layer_height: '0.16', initial_layer_print_height: '0.2', wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag',
     xy_hole_compensation: '0', xy_contour_compensation: '0', enable_support: '0', brim_type: 'no_brim',
   },
-  objects: ids.map((id, i) => ({ id, name: parts[i]![0], role: 'part', heightMm: i === 3 ? 4 : 8, layerHeightMm: 0.16, note: null, settings: {}, ranges: [] })),
+  objects: ids.map((id, i) => ({ id, name: parts[i]![0], role: 'part', heightMm: parts[i]![4], layerHeightMm: 0.16, note: null, settings: {}, ranges: [] })),
 };
 const built = buildBambuProject({ project, catalog: cat, presets: bambuPresets, plan, geometry: plateGeometry(model, { width: 256, depth: 256, height: 256 }, printingDefaults.plateGapRatio), plateOf: new Map(ids.map((id) => [id, 0])), meshes });
 for (const i of built.issues) console.log(`${i.severity}: ${i.message}`);

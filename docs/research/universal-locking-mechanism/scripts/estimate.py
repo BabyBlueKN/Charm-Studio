@@ -79,6 +79,10 @@ duolock = dict(
 slide = P["slide"]
 sl = dict(detent_strain_pct=r(arm(slide["bump"], slide["armLength"], slide["arm"], slide["height"])[1]), detent_radial_N=r(arm(slide["bump"], slide["armLength"], slide["arm"], slide["height"])[0]),
           push_N=r(2*axial(arm(slide["bump"], slide["armLength"], slide["arm"], slide["height"])[0], .35), 1), bearing_shear_N=r(slide["noseWidth"]*2*.7*STRENGTH*.5, 0))
+# The nose has 45 degree flanks: pushed hard enough, the stamp wedges a shut bolt open again. Detent 0.2 mm looser or tighter for print error.
+for n_, d_ in {"loose": -.2, "nominal": 0, "tight": .2}.items():
+    f_, s_ = arm(slide["bump"] + d_, slide["armLength"], slide["arm"], slide["height"])
+    sl["detent_" + n_] = dict(strain_pct=r(s_), push_bolt_N=r(2*axial(f_, .35), 1), stamp_wedges_one_bolt_open_N=r(axial(2*axial(f_, .35), .35), 1))
 out = dict(note="Calculated or assumed. Nothing is measured. Print variation of up to 0.10 mm on each surface is an assumption.",
            inputs=dict(E_MPa=E_XY, strength_MPa=STRENGTH, density=RHO, source="Bambu Lab PLA Tough+ technical data sheet V3.0", friction="0.2 to 0.5, assumed"), click=click, masses=mass, duolock=duolock, slide=sl)
 (HERE/"data/estimates.json").write_text(json.dumps(out, indent=2) + "\n", newline="\n")

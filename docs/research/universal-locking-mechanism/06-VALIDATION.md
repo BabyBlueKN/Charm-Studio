@@ -4,20 +4,26 @@ Deliverable 9. The rule: the smallest print that can say no comes first. No full
 
 | Step | Print | Question | Size |
 |---|---|---|---|
-| **1** | Three rings and a disc | Does the click work, and how strong? | 52 min, 19.5 g (sliced) |
-| 2 | Only what step 1 leaves open, see below | Other material, other printer, other shape | about 1 hour each **[E]** |
-| 3 | One 40 mm and one 75 mm set, without fine artwork | Real cutters in dough | about 3 to 5 hours **[E]** |
+| **1** | Cutter edge, stamp edge, levers, jaws | Does it drop in, turn, click and last? | 46 min, 11 g (sliced) |
+| 2 | Only what step 1 leaves open | Other strength, other printer | under 1 hour each **[E]** |
+| 3 | One 75 mm set, without fine artwork | Real use in dough | about 3 hours **[E]** |
 | 4 | The 75 mm PRECIOUS BOY set | Regression against a set the owner knows | a normal set |
 
-**For step 4** the set is not in the repository's `fixtures/`; only older files are in the R23.3 reference kit. The owner's current design file is needed then, not now.
+## What the first plate covers
 
-## What the first coupon covers
+![Put together, and as printed](figures/coupon1.png)
 
-![Ring and disc](figures/coupon1.png)
+A true piece of cutter edge with its lip, ears and parking holes, 6 mm high, printed the way a cutter is. The stamp's edge drops in between two end blocks, so both sit at their real heights. The three locks differ in two numbers:
 
-The ring is the true cutter section cut off at 8 mm, and the disc is a stamp's backing. 40 mm round is the tightest common curve, so the modules stand at their 12 degree lean. The rings differ in one number, the nub's reach: 0.75, 0.90 and 1.00 mm. All four parts are valid, closed, and free of collisions through the movement **[C]** ([data/coupon.json](data/coupon.json)).
+| Lock | Dots on the stamp edge, cuts in the jaw | Ridge overlap | Pivot hole |
+|---|---:|---:|---:|
+| 1 | 1 | 0.15 (soft) | Ø5.30 (tight) |
+| 2 | 2 | 0.25 (normal) | Ø5.40 (normal) |
+| 3 | 3 | 0.35 (firm) | Ø5.50 (loose) |
 
-The slicer keeps the spring free. These are the real toolpaths of one spring in ring 2, at four heights: slots open from the first layer, the arm laid as lines along its length, and the window's roof bridged (right).
+All levers are the same, and any jaw fits any seat, so click and pivot are judged apart. One spare lever and one spare jaw 2 are on the plate. All parts are valid, closed and free of collisions, shut and parked **[C]** ([data/coupon.json](data/coupon.json)).
+
+Real toolpaths from the slicer: the shaped hole, the solid post, the two wings, and the jaw, whose roof (right side) is laid in lines along its length.
 
 ![Toolpaths](figures/coupon1-toolpath.png)
 
@@ -25,33 +31,28 @@ The slicer keeps the spring free. These are the real toolpaths of one spring in 
 
 | Test | How | Pass | Step |
 |---|---|---|---:|
-| Clearance variations | Rings 1, 2, 3 | At least one ring passes everything below | 1 |
-| Retention | Scale, push at the middle | 200 to 900 g, and all three nubs click | 1 |
-| Accidental opening | Shake 10 times, then drop the joined pair from 30 cm on a towel, 5 times | Stays in | 1 |
-| Off-axis load | Push 5 mm from the edge | Lets go, no jam | 1 |
-| Mounting strength | Thumb on each spring, 5 times | No break | 1 |
-| Repeated use | 200 clicks, then 1,000 on one ring in step 2 | At least 70 % of the first force, no cracks | 1, 2 |
-| Creep | One week clicked in, at room temperature | At least 70 % of the first force | 1 |
-| Material | Best ring in PETG | Better wear than PLA Tough+, or drop it | 2 |
-| Printer | Best ring on the X2D, 0.4 mm | Force within 30 % of the A1 | 2 |
-| Orientation | Ring lies flat only. Printing it upright would put the layers across the arm (60 % of the strength **[S]**), and the cutter never prints that way | Not printed; reason recorded | — |
-| Curves | A 60 mm piece of the goat's outline with inward places | As ring 2 | 2 |
-| Pin and socket | Not needed for Click: it has none. Rail and key coupon only if the insert is developed | Slides in by hand, no rattle | — |
-| Washing | Warm water, soap, soft brush; flour in the slots first | Spring moves freely, slots clean | 2 |
-| Real use | 30 cookies | No dough in the slots, the hand does not notice the springs | 3 |
-
-**200 clicks** stand for about 100 cookies **[A]**, or a few parties. The 1,000 is for a set used every week for a year **[A]**.
+| Pivot fit | Drop in, turn, lift out, three holes | At least one is free without wobbling much | 1 |
+| Stays in | Shake upside down, levers between shut and parked | No lever falls out | 1 |
+| Opening free | Stamp edge up and down, levers parked | Nothing touches | 1 |
+| Click | Turn in and out, three jaws | Clear click, one finger is enough | 1 |
+| Accidental opening | Shake, then drop from 30 cm on a towel, 5 times | Stays shut | 1 |
+| Post strength | Kitchen scale: pull the lever's end up with 1 kg | Not broken | 1 |
+| Repeated use | 200 turns | Still clicks, no white lines | 1 |
+| Glue | Pull the stamp edge against shut levers, 2 kg | Jaw stays on | 1 |
+| Printer | Best pair on the X2D, 0.4 mm | Feels the same | 2 |
+| Washing | Warm water, soap; flour in the hole first | Turns freely | 2 |
+| Real use | 30 cookies | Levers not in the way of the hand; no dough in the hole | 3 |
 
 ## What each result means
 
 | Result of step 1 | Next |
 |---|---|
-| One ring passes | Reach set from that ring; step 2 |
-| All too weak | Reach or arm thickness up, print one ring again |
-| All too hard, or white lines at the root | Arm 13 to 14 mm long or 1.1 thick; one more ring |
-| Springs break before 200 | Click insert, with a rail coupon |
-| Holds at first, then wears loose | Slide, with longer side arms. Or no lock |
-| Springs stuck to the rim | Relief 0.15 to 0.25, print again |
+| One jaw and one hole pass | Those two numbers are set; step 3 |
+| All clicks too weak, or too stiff | Overlap ±0.10, print jaws only (a few minutes) |
+| Lever breaks at the post | Post Ø5.5 and a rounded foot; print levers and the edge again |
+| Wings do not fit through | Wing openings +0.1, print the edge again |
+| Jaw comes off | Deeper seat (0.8) or roughened faces |
+| Levers annoy the hand | Look at the bolt |
 
 ## File rules
 

@@ -1,0 +1,38 @@
+{
+  "circle75": {
+    "locks": 2,
+    "cutter_one_valid_body": true,
+    "stamp_one_valid_body": true,
+    "in_opening_when_open_mm3": 0,
+    "jaws_outside_opening_mm3": 0.0,
+    "shut_overlap_mm3": 0,
+    "open_overlap_mm3": 0,
+    "swing_0_to_225_in_cutter_mm3": 0,
+    "lift_out_at_225_mm3": 0,
+    "stamp_passing_overlap_mm3": 0
+  },
+  "goat75": {
+    "locks": 2,
+    "cutter_one_valid_body": true,
+    "stamp_one_valid_body": true,
+    "in_opening_when_open_mm3": 0,
+    "jaws_outside_opening_mm3": 0.0,
+    "shut_overlap_mm3": 0,
+    "open_overlap_mm3": 0,
+    "swing_0_to_225_in_cutter_mm3": 0,
+    "lift_out_at_225_mm3": 1.4519,
+    "stamp_passing_overlap_mm3": 0
+  },
+  "heart50": {
+    "locks": 2,
+    "cutter_one_valid_body": true,
+    "stamp_one_valid_body": true,
+    "in_opening_when_open_mm3": 0,
+    "jaws_outside_opening_mm3": 0.0,
+    "shut_overlap_mm3": 0,
+    "open_overlap_mm3": 0,
+    "swing_0_to_225_in_cutter_mm3": 0,
+    "lift_out_at_225_mm3": 0,
+    "stamp_passing_overlap_mm3": 0
+  }
+}

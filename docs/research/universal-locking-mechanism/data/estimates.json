@@ -130,9 +130,24 @@
     "loose_parts": 10
   },
   "slide": {
-    "detent_strain_pct": 1.12,
-    "detent_radial_N": 1.01,
-    "push_N": 4.2,
-    "bearing_shear_N": 73.0
+    "detent_strain_pct": 0.74,
+    "detent_radial_N": 0.48,
+    "push_N": 2.0,
+    "bearing_shear_N": 73.0,
+    "detent_loose": {
+      "strain_pct": 0.19,
+      "push_bolt_N": 0.5,
+      "stamp_wedges_one_bolt_open_N": 1.1
+    },
+    "detent_nominal": {
+      "strain_pct": 0.74,
+      "push_bolt_N": 2.0,
+      "stamp_wedges_one_bolt_open_N": 4.1
+    },
+    "detent_tight": {
+      "strain_pct": 1.29,
+      "push_bolt_N": 3.5,
+      "stamp_wedges_one_bolt_open_N": 7.2
+    }
   }
 }

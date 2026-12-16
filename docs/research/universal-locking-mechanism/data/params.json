@@ -42,7 +42,7 @@
   "slide": {
     "noseReach": 0.9,
     "noseWidth": 3.0,
-    "travel": 1.6,
+    "travel": 1.8,
     "floor": 1.0,
     "height": 2.0,
     "plateTop": 7.0,
@@ -51,11 +51,17 @@
     "earWidth": 13.0,
     "earOuter": 10.6,
     "earThickness": 3.2,
-    "gripOut": 1.6,
-    "armLength": 6.0,
-    "arm": 0.9,
+    "gripOut": 1.0,
+    "armLength": 6.6,
+    "arm": 0.8,
     "armSlot": 0.7,
-    "bump": 0.3
+    "bump": 0.27,
+    "stands": [
+      2.75,
+      4.35
+    ],
+    "bumpRadius": 0.65,
+    "dentRadius": 0.72
   },
   "pod": {
     "cheek": 1.4,
@@ -83,5 +89,36 @@
       -18
     ],
     "maxBeyondLip": 5.0
+  },
+  "jaw": {
+    "from": 5.2,
+    "length": 6.5,
+    "side": -6.5,
+    "front": 3.6,
+    "wall": 1.6,
+    "roof": 1.25,
+    "stop": -2.8,
+    "stopTop": 2.2,
+    "floorGap": 0.25,
+    "roofGap": 0.13,
+    "overlap": 0.25,
+    "ridgeAt": 2.15,
+    "ridgeFlat": 0.5,
+    "seat": 0.4,
+    "seatGap": 0.15,
+    "corner": 1.5
+  },
+  "key": {
+    "post": 5.0,
+    "radius": 3.5,
+    "play": 0.2,
+    "rim": 0.8,
+    "wideDeg": 70,
+    "narrowDeg": 40,
+    "insertDeg": 225,
+    "slotRadius": 3.65,
+    "slotGapDeg": 3,
+    "hole": 5.4,
+    "foot": 7.2
   }
 }

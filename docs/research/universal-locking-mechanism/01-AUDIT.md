@@ -83,24 +83,24 @@ No revision has a recorded print or fit result. Each change moved a tight gap to
 
 1. **Wrong load case.** It is built like a lock that resists a pull. The job is to hold 25 g. Everything else follows from this.
 2. **Too many fits in a row.** Cutter, pin, lever, receiver and stamp form a chain of eight gaps. Widening them does not help: the lever then rattles and its bump no longer catches. Fewer joints is the only cure.
-3. **The stamp has to carry a separate part.** The receiver needs something to hold on to, so there must be a groove, so the back gets weak and the roof must bridge. **The groove is not needed if the stamp itself is the thing that is caught.**
+3. **The receiver is held by a rail.** So there must be a deep groove, so the back gets weak and the roof must bridge. **Glued on, as the handle already is, it needs only a shallow seat.**
 4. **Stiff parts where a spring is needed.** A printed part varies by tenths. A stiff clip or lever turns a tenth into a jam or a rattle. A soft spring turns it into a slightly different push.
-5. **The place depends on the handle,** because the levers turn over the stamp's back. The handle follows the picture, so the lock belongs to one picture and not to one outline. **The interface should come from the outline alone:** then any stamp of an outline fits any cutter of it.
+5. **The place depends on the handle,** because the levers turn over the stamp's back. The handle follows the picture, so the lock belongs to one picture and not to one outline. The new lever lock does not cure this; a lock whose place comes from the outline alone would.
 6. **The lock reaches into its surroundings:** down toward the dough, over the back, out past the lip, and one way round only. Each reach became a rule that refuses some sets.
 
 ## The brief's questions
 
 | Question | Answer |
 |---|---|
-| Is a rotating latch needed? | No |
-| Are two points needed? | Two can work. Three spread round the edge hold the stamp level and centred, and cost nothing when they are part of the cutter |
-| Fewer parts? | Yes: none |
-| Can the recesses go? | Yes. A notch of 3 mm³ in the side edge replaces a groove of 50 mm³ **[C]** |
-| All on the cutter? | Yes, apart from the notch |
+| Is a rotating latch needed? | No, but with a better pivot and jaw it is a sound choice, and it is the owner's |
+| Are two points needed? | Yes: two on opposite sides |
+| Fewer parts? | Yes: four instead of ten, two of them glued on |
+| Can the recesses go? | Nearly. A seat 0.40 deep replaces a groove 2.05 deep |
+| All on the cutter? | All but the jaw |
 | One springy part instead of several? | Yes |
-| Use the lip or the backing as the catch? | Yes: the spring lives in the lip, the backing's edge is the catch |
+| Use the lip or the backing as the catch? | Only with the bolt. A spring in the lip would stand in the stamp's way |
 | Do parts stay attached when open? | Yes |
-| Does it forgive print error? | Mostly: ±0.2 mm changes the push, not whether it works. [05](05-RECOMMENDATION.md#how-much-error-it-forgives) |
+| Does it forgive print error? | Better than now: 0.20 of room at the pivot, and ±0.2 mm in the jaw changes the push, not whether it holds. [05](05-RECOMMENDATION.md#how-much-error-it-forgives) |
 | Is a removable outside clip better? | No. It gets lost and is in the way. But it is the simplest thing to add to an old set |
-| One standard interface? | Yes: the notch |
-| Does it adapt to odd outlines? | 84 of 84 tried **[C]** |
+| One standard interface? | Yes: the hole in the ear and the seat in the stamp |
+| Does it adapt to odd outlines? | 73 of 84 tried **[C]**, as now |

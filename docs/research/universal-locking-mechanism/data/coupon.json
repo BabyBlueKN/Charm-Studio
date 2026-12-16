@@ -1,66 +1,92 @@
 {
   "note": "Calculated from the CAD. Nothing printed.",
-  "standoff": 2.85,
-  "lean": 12,
-  "disc": {
-    "volume_mm3": 5018,
-    "size_mm": [
-      40.0,
-      39.99,
-      4.0
-    ],
-    "triangles": 624,
-    "watertight": true
+  "ridge_overlaps_mm": [
+    0.15,
+    0.25,
+    0.35
+  ],
+  "pivot_holes_mm": [
+    5.3,
+    5.4,
+    5.5
+  ],
+  "overlaps_mm3": {
+    "stamp_in_cutter": 0,
+    "lock_1_lever_0": 0,
+    "lock_1_lever_90": 0,
+    "jaw_1": 0,
+    "lock_2_lever_0": 0,
+    "lock_2_lever_90": 0,
+    "jaw_2": 0,
+    "lock_3_lever_0": 0,
+    "lock_3_lever_90": 0,
+    "jaw_3": 0
   },
-  "soft": {
-    "marks": 1,
-    "reach": 0.75,
-    "engagement": 0.4,
-    "root_strain_pct": 0.5,
-    "volume_mm3": 3799,
-    "size_mm": [
-      53.91,
-      54.36,
-      8.0
-    ],
-    "triangles": 4406,
-    "watertight": true,
-    "at_home_overlap": 0,
-    "stamp_passing_overlap": 0.0,
-    "bent_finger_extra_overlap": 0.0
+  "spring": {
+    "0.15": {
+      "strain_pct": 0.35,
+      "roof_lift_N": 1.5,
+      "finger_push_N": 1.7
+    },
+    "0.25": {
+      "strain_pct": 0.58,
+      "roof_lift_N": 2.5,
+      "finger_push_N": 2.9
+    },
+    "0.35": {
+      "strain_pct": 0.81,
+      "roof_lift_N": 3.4,
+      "finger_push_N": 4.1
+    }
   },
-  "normal": {
-    "marks": 2,
-    "reach": 0.9,
-    "engagement": 0.55,
-    "root_strain_pct": 0.69,
-    "volume_mm3": 3794,
-    "size_mm": [
-      53.91,
-      54.36,
-      8.0
-    ],
-    "triangles": 4974,
-    "watertight": true,
-    "at_home_overlap": 0,
-    "stamp_passing_overlap": 0.0,
-    "bent_finger_extra_overlap": 0.0
-  },
-  "firm": {
-    "marks": 3,
-    "reach": 1.0,
-    "engagement": 0.65,
-    "root_strain_pct": 0.81,
-    "volume_mm3": 3788,
-    "size_mm": [
-      53.91,
-      54.36,
-      8.0
-    ],
-    "triangles": 5560,
-    "watertight": true,
-    "at_home_overlap": 0,
-    "stamp_passing_overlap": 0.0,
-    "bent_finger_extra_overlap": 0.0081
+  "parts": {
+    "coupon1-cutter": {
+      "size_mm": [
+        23.0,
+        86.0,
+        5.95
+      ],
+      "volume_mm3": 3063
+    },
+    "coupon1-stamp": {
+      "size_mm": [
+        11.0,
+        76.0,
+        4.0
+      ],
+      "volume_mm3": 3215
+    },
+    "coupon1-lever": {
+      "size_mm": [
+        22.6,
+        7.8,
+        8.55
+      ],
+      "volume_mm3": 460
+    },
+    "coupon1-jaw-1": {
+      "size_mm": [
+        7.28,
+        10.1,
+        6.5
+      ],
+      "volume_mm3": 274
+    },
+    "coupon1-jaw-2": {
+      "size_mm": [
+        7.28,
+        10.1,
+        6.5
+      ],
+      "volume_mm3": 274
+    },
+    "coupon1-jaw-3": {
+      "size_mm": [
+        7.28,
+        10.1,
+        6.5
+      ],
+      "volume_mm3": 276
+    }
   }
 }

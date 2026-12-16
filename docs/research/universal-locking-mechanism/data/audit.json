@@ -307,20 +307,22 @@
   },
   "slide": {
     "straight": {
+      "stand": 2.75,
+      "open_nose_behind_bore": 0.9,
       "parts": {
         "cutter": {
           "valid": true,
           "bodies": 1,
-          "volume_mm3": 1729.22
+          "volume_mm3": 1743.19
         },
         "bolt": {
           "valid": true,
           "bodies": 1,
-          "volume_mm3": 154.29
+          "volume_mm3": 147.29
         }
       },
-      "ear_beyond_lip": 4.25,
-      "grip_beyond_lip_shut": 5.85,
+      "ear_beyond_lip": 4.65,
+      "grip_beyond_lip_shut": 5.65,
       "shut_bolt_in_cutter": 0,
       "open_bolt_in_cutter": 0,
       "shut_bolt_in_stamp": 0,
@@ -328,25 +330,27 @@
       "bolt_travel": {
         "poses": 17,
         "hits_except_side_bumps": 0.0,
-        "side_bumps_pressed_mm3": 0.683
+        "side_bumps_pressed_mm3": 0.568
       },
       "stamp_passes_open_bolt": 0
     },
     "outward_R20": {
+      "stand": 2.75,
+      "open_nose_behind_bore": 0.9,
       "parts": {
         "cutter": {
           "valid": true,
           "bodies": 1,
-          "volume_mm3": 1932.08
+          "volume_mm3": 1945.61
         },
         "bolt": {
           "valid": true,
           "bodies": 1,
-          "volume_mm3": 154.29
+          "volume_mm3": 147.29
         }
       },
-      "ear_beyond_lip": 4.25,
-      "grip_beyond_lip_shut": 5.85,
+      "ear_beyond_lip": 4.65,
+      "grip_beyond_lip_shut": 5.65,
       "shut_bolt_in_cutter": 0,
       "open_bolt_in_cutter": 0,
       "shut_bolt_in_stamp": 0,
@@ -354,25 +358,27 @@
       "bolt_travel": {
         "poses": 17,
         "hits_except_side_bumps": 0.0,
-        "side_bumps_pressed_mm3": 0.683
+        "side_bumps_pressed_mm3": 0.568
       },
       "stamp_passes_open_bolt": 0
     },
     "outward_R40": {
+      "stand": 2.75,
+      "open_nose_behind_bore": 0.9,
       "parts": {
         "cutter": {
           "valid": true,
           "bodies": 1,
-          "volume_mm3": 1831.57
+          "volume_mm3": 1845.4
         },
         "bolt": {
           "valid": true,
           "bodies": 1,
-          "volume_mm3": 154.29
+          "volume_mm3": 147.29
         }
       },
-      "ear_beyond_lip": 4.25,
-      "grip_beyond_lip_shut": 5.85,
+      "ear_beyond_lip": 4.65,
+      "grip_beyond_lip_shut": 5.65,
       "shut_bolt_in_cutter": 0,
       "open_bolt_in_cutter": 0,
       "shut_bolt_in_stamp": 0,
@@ -380,25 +386,27 @@
       "bolt_travel": {
         "poses": 17,
         "hits_except_side_bumps": 0.0,
-        "side_bumps_pressed_mm3": 0.683
+        "side_bumps_pressed_mm3": 0.568
       },
       "stamp_passes_open_bolt": 0
     },
     "inward_R30": {
+      "stand": 2.75,
+      "open_nose_behind_bore": 0.9,
       "parts": {
         "cutter": {
           "valid": true,
           "bodies": 1,
-          "volume_mm3": 1603.64
+          "volume_mm3": 1601.85
         },
         "bolt": {
           "valid": true,
           "bodies": 1,
-          "volume_mm3": 156.69
+          "volume_mm3": 147.29
         }
       },
       "ear_beyond_lip": 4.65,
-      "grip_beyond_lip_shut": 6.25,
+      "grip_beyond_lip_shut": 5.65,
       "shut_bolt_in_cutter": 0,
       "open_bolt_in_cutter": 0,
       "shut_bolt_in_stamp": 0,
@@ -406,7 +414,7 @@
       "bolt_travel": {
         "poses": 17,
         "hits_except_side_bumps": 0.0,
-        "side_bumps_pressed_mm3": 0.683
+        "side_bumps_pressed_mm3": 0.568
       },
       "stamp_passes_open_bolt": 0
     }

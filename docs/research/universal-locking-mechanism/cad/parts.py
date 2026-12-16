@@ -136,7 +136,11 @@ class Click:
 # ---- slide: a bolt that the thumb pushes in -------------------------------------------------------------------
 class Slide:
     """Channel with leaning sides on the blade side of an ear; a flat bolt snaps between open and shut."""
-    X0, X1 = WALL, S["earOuter"]
+
+    def __init__(self, stand=S["stands"][0], p=None):
+        """`stand`: where the channel starts, outward from the stamp's edge. The bolt's nose grows with it."""
+        self.s = {**S, **(p or {})}
+        self.X0, self.X1 = stand, stand + S["earOuter"] - WALL
 
     def plan(self, g, z):
         """Half width of the bolt (g = 0) or its channel (g = clearance) at a height above the channel floor."""
@@ -152,14 +156,14 @@ class Slide:
         return cq.Workplane("YZ", origin=(x0, 0, 0)).polyline([(-a, z0), (a, z0), (b, z1), (-b, z1)]).close().extrude(x1 - x0).val()
 
     def cuts(self):
-        f, g, e = S["floor"], S["clearance"], S["earWidth"]/2
+        f, g, e = S["floor"], self.s["clearance"], S["earWidth"]/2
         out = [box(self.X0, self.X1 + 3, -e, e, S["earThickness"], K["lipHeight"] + 1), self._prism(self.X0, self.X1 + 1, g, f, f + S["height"] + g + 0.6)]
         w = S["noseWidth"]/2 + 0.4
         out.append(box(-0.2, self.X0 + 0.2, -w, w, f, f + S["height"] + 0.5))
         # two pairs of dents in the channel's sides: shut and open
         for x in (self.X0 + 1.45, self.X0 + 1.45 + S["travel"]):
             for s in (1, -1):
-                out.append(cq.Solid.makeCylinder(0.55, S["height"] + 0.9, V(x, s*(self.plan(g, 0) - 0.2), f)))
+                out.append(cq.Solid.makeCylinder(S["dentRadius"], S["height"] + 0.9, V(x, s*(self.plan(S["clearance"], 0) + S["bump"] - S["bumpRadius"]), f)))
         return out
 
     def bolt(self, pull=0.0, squeeze=0.0):
@@ -173,7 +177,7 @@ class Slide:
             # the arm is free at the nose end and follows the leaning side; its inner slot runs to the root
             inner = [(x0 - 1, s*(self.plan(0, h) - t)), (xa, s*(self.plan(0, h) - t)), (xa, s*(self.plan(0, h) - t - slot)), (x0 - 1, s*(self.plan(0, h) - t - slot))]
             plate = plate.cut(slab(inner, f, f + h + 1))
-            bump = cq.Solid.makeCylinder(0.45, h, V(x0 + 1.15, s*(self.plan(g, 0) - 0.2 - squeeze), f + 0.1))
+            bump = cq.Solid.makeCylinder(S["bumpRadius"], h, V(x0 + 1.15, s*(self.plan(g, 0) + S["bump"] - S["bumpRadius"] - squeeze), f + 0.1))
             lean = self._prism(x0, x1, g + S["bump"], f + 0.1, f + 0.1 + h)
             plate = plate.fuse(bump.intersect(lean))
         w = S["noseWidth"]/2

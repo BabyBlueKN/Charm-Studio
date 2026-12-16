@@ -10,8 +10,8 @@
       "loose_part_g": 0.207
     },
     "slide": {
-      "cutter_change_g": 0.001,
-      "loose_part_g": 0.187
+      "cutter_change_g": 0.018,
+      "loose_part_g": 0.178
     }
   },
   "duolock_loose_parts_per_set_g": 2.29,

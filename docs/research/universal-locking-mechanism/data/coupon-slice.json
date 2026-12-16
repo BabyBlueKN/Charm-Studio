@@ -6,14 +6,20 @@
   "process": "0.16mm Optimal @BBL A1",
   "filament": "Bambu PLA Tough+ (GFA10), white",
   "objects": [
-    "Ring 1 - soft",
-    "Ring 2 - normal",
-    "Ring 3 - firm",
-    "Disc for all rings"
+    "Cutter edge",
+    "Stamp edge",
+    "Lever 1",
+    "Lever 2",
+    "Lever 3",
+    "Lever 4",
+    "Jaw 1",
+    "Jaw 2",
+    "Jaw 3",
+    "Jaw 2 spare"
   ],
-  "minutes": 52,
+  "minutes": 46,
   "grams": [
-    19.52
+    10.99
   ],
   "warnings": "none"
 }
