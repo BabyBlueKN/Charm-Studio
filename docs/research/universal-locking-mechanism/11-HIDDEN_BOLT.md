@@ -28,7 +28,7 @@ Nose reach and stamp notch are the same as for the thumb bolt, so one stamp fits
 | Cutting edge | on the other side of the cutter | 9 higher than the top of the fin **[C]** |
 | Nose reach | 3.0 | 3.0 |
 | Push to slide one **[E]** | 2.4 N (1.3 to 3.5) | 2.5 N (1.2 to 3.8) |
-| Bending in the wings **[E]** | 0.72 % (to 1.05) | 0.70 % (to 1.07) |
+| Bending in the wings **[E]** | 0.72 % (to 1.05) | 0.70 % (to 1.06) |
 | One bolt may carry **[E]** | about 10 N | about 9 N |
 | Outlines with three places, of 84 **[C]** | 82 | 82 |
 | Past a 7 mm rim: straight edge, middle, worst **[C]** | 0, 0.7, 2.0 | 1.25, 2.1, 3.6 |
