@@ -14,7 +14,18 @@ export const CURRENT_SCHEMA_VERSION = 14;
 export const PALETTE = ['#4f8cff', '#f2994a', '#27ae60', '#eb5757', '#9b51e0', '#2d9cdb', '#f2c94c', '#6fcf97'];
 export const HOLE_COLOR = '#8a94a6';
 
-export function createProject(name = 'Untitled project'): Project {
+export const UNTITLED = 'Untitled project';
+
+/** What a saved file is called: the project's name, or, when nobody named it, the cookie that is in it. */
+export function fileNameFor(p: Project): string {
+  if (p.name !== UNTITLED) return p.name;
+  const stamps = Object.values(p.nodes).filter((n) => n.kind === 'stamp').map((n) => n.name.replace(/ stamp(?= \d+$|$)/, ''));
+  const first = stamps[0]?.trim();
+  if (!first) return p.name;
+  return `${first[0]!.toUpperCase()}${first.slice(1)}${stamps.length > 1 ? ` and ${stamps.length - 1} more` : ''}`;
+}
+
+export function createProject(name = UNTITLED): Project {
   const now = new Date().toISOString();
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,

@@ -203,7 +203,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       )}
       {n.kind !== 'handle' && (stamp || n.kind === 'cutter') && (
         <Section kind="size" title="Size" id="simple-size">
-          {stamp && <CookieSize stamp={stamp} locked={stampLocked} />}
+          {stamp && <CookieSize key={stamp.id} stamp={stamp} locked={stampLocked} />}
           {n.kind === 'cutter' && <NumberField label="Cutter height" value={n.settings.heightMm} min={0} slider={[5, 40]} disabled={locked} testId="cutter-heightMm" onCommit={(v) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { heightMm: v }))} />}
         </Section>
       )}
@@ -236,6 +236,8 @@ function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   if (info?.widthMm !== undefined && info.depthMm !== undefined && (built?.w !== info.widthMm || built.d !== info.depthMm || Math.abs(built.around - (Math.max(info.widthMm, info.depthMm) - own)) > 1e-9)) {
     setBuilt({ w: info.widthMm, d: info.depthMm, around: Math.max(info.widthMm, info.depthMm) - own });
   }
+  // Before the first build the part around the picture is not known: a number shown or typed now would be wrong.
+  const measuring = useApp((s) => s.resultsProject !== s.project) && !built;
   const around = built?.around ?? 0;
   const size = Math.round((own + around) * 100) / 100;
   // Words get their size from the letters, and a stamp with a shape of its own from that shape.
@@ -249,7 +251,9 @@ function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   };
   return (
     <div className="simple-setting">
-      {fixed
+      {measuring
+        ? <p className="simple-fact"><span>Cookie size</span><b data-testid="cookie-size-measuring">Measuring…</b></p>
+        : fixed
         ? <p className="simple-fact"><span>Cookie size</span><b data-testid="cookie-size-fixed">{mm(size)} mm</b></p>
         : <NumberField label="Cookie size" value={size} min={5} slider={[30, 150]} disabled={locked} testId="cookie-size" onCommit={resize} />}
       <p className="hint">

@@ -282,3 +282,31 @@ test('a setting changed in all tools is named in simple mode, and its value stay
   await expect(page.getByTestId('part-changed')).toHaveCount(0);
   expect(await page.evaluate(() => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).find((n) => n.kind === 'stamp')!.settings.backingMm)).toBe(was + 1);
 });
+
+test('the size panel never shows a size the cookie does not get', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => '__charmStudio' in window);
+  await idle(page);
+  // Every number on show, from the moment the set exists until it is built.
+  const seen = await page.evaluate(async () => {
+    const cs = (window as unknown as { __charmStudio: Hook & { commands: { addCookieSet(s: unknown, o: object): { stampId: string } } } }).__charmStudio;
+    const box = { outer: [[-20, -25], [20, -25], [20, 25], [-20, 25]], holes: [] };
+    const { stampId } = cs.commands.addCookieSet(cs.docStore, { name: 'Card', artwork: { detail: [{ outer: [[-9, -9], [9, -9], [9, 9], [-9, 9]], holes: [] }], silhouette: [box], source: null } });
+    cs.actions.setSelection([stampId]);
+    const shown = new Set<string>();
+    let on = true;
+    const look = () => {
+      const size = document.querySelector<HTMLInputElement>('[data-testid="cookie-size"]');
+      if (size) shown.add(size.value);
+      if (document.querySelector('[data-testid="cookie-size-measuring"]')) shown.add('measuring');
+      if (on) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    await cs.kernel.whenIdle();
+    await new Promise((ok) => setTimeout(ok, 300));
+    on = false;
+    const i = cs.useApp.getState().results.get(stampId)!.info!;
+    return { shown: [...shown], built: String(Math.round(Math.max(i.widthMm!, i.depthMm!) * 100) / 100) };
+  });
+  expect(seen.shown).toEqual(['measuring', seen.built]);
+});
