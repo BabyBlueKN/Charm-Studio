@@ -177,7 +177,7 @@ function FullToolbar() {
         const why = !has && 'Click a part first';
         return [
           { heading: 'For printing' },
-          { label: 'Bambu Studio project…', hint: 'With plates, colours and print settings. Slice it there', icon: Printer, testId: 'export-bambu', run: () => openPage('export') },
+          { label: 'Bambu Studio project…', hint: 'Parts placed on plates, ready to slice there', icon: Printer, testId: 'export-bambu', run: () => openPage('export') },
           'separator',
           { heading: 'Shapes only' },
           { label: 'STL: everything you see', hint: 'For any slicer. Fine triangles, within 0.005 mm', icon: Triangle, testId: 'export-stl', run: () => void A.exportStl(false) },

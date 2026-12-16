@@ -2,6 +2,7 @@
  * W-14: the right-click menu in the 3D view and the 2D artwork view. Each action is followed to
  * the document.
  */
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
@@ -50,7 +51,8 @@ function findPixel(page: Page, kind: string | null): Promise<[number, number] | 
     const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
     const r = document.querySelector('[data-testid="viewport"]')!.getBoundingClientRect();
     for (let j = 1; j < 24; j++) for (let i = 1; i < 24; i++) {
-      const x = r.left + (r.width * i) / 24, y = r.top + (r.height * j) / 24;
+      // Whole pixels: the mouse events of a click are rounded, which matters at an edge.
+      const x = Math.round(r.left + (r.width * i) / 24), y = Math.round(r.top + (r.height * j) / 24);
       // Only where the canvas itself is on top (not a floating panel).
       if (document.elementFromPoint(x, y)?.tagName !== 'CANVAS') continue;
       const hit = cs.viewport.pick({ clientX: x, clientY: y }, true);
@@ -435,3 +437,53 @@ test('several parts: line up by picture, and keep the last one in place', async 
   await expect.poll(async () => (await xs())[0]).toBeCloseTo(before[1]!, 3);
   expect((await xs())[1]).toBeCloseTo(before[1]!, 3);
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`${theme}: menus in both tabs fit 1024 × 640 and have no WCAG A/AA violations`, async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 640 });
+    const dark = await page.evaluate(() => document.documentElement.dataset.theme === 'dark');
+    if (dark !== (theme === 'dark')) await page.getByTestId('theme-toggle').click();
+    const bad: string[] = [];
+    const look = async (name: string) => {
+      for (const m of await page.locator('.ctx-menu').all()) {
+        const b = (await m.boundingBox())!;
+        if (b.x < 0 || b.y < 0 || b.x + b.width > 1024 || b.y + b.height > 640) bad.push(`${name}: outside the window ${JSON.stringify(b)}`);
+        if (await m.evaluate((el) => el.scrollWidth > el.clientWidth)) bad.push(`${name}: cut off at the side`);
+      }
+      const r = await new AxeBuilder({ page }).include('.ctx-menu').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      bad.push(...r.violations.map((v) => `${name}: ${v.id} ${v.nodes.slice(0, 2).map((n) => n.html).join(' | ')}`));
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${theme}-${name}.png` });
+    };
+    for (const tab of ['editor', 'cookie']) {
+      await page.getByTestId(`tab-${tab}`).click();
+      await page.getByTestId('new-menu').click();
+      await look(`${tab}-create`);
+      await page.keyboard.press('Escape');
+      if (tab === 'editor') {
+        await page.getByTestId('export-menu').click();
+        await look('export');
+        await page.keyboard.press('Escape');
+      }
+      // The view settles after the window or the tab changes: take the spot once it stays.
+      let [x, y] = await pixelOver(page, 'cutter');
+      for (let same = 0, k = 0; same < 3 && k < 40; k++) {
+        await page.waitForTimeout(100);
+        const [nx, ny] = await pixelOver(page, 'cutter');
+        same = nx === x && ny === y ? same + 1 : 0;
+        [x, y] = [nx, ny];
+      }
+      await page.mouse.click(x, y, { button: 'right' });
+      await page.getByTestId('menu-colour').hover();
+      await look(`${tab}-part`);
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      const [ex, ey] = await pixelOver(page, null);
+      await page.mouse.click(ex, ey, { button: 'right' });
+      await page.getByTestId('menu-look').hover();
+      await look(`${tab}-empty`);
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+    }
+    expect(bad).toEqual([]);
+  });
+}

@@ -80,5 +80,5 @@ export const createEntries = (): MenuEntries => [
   { heading: 'Make a cookie cutter' },
   ...STARTS.map((s) => ({ label: s.title, hint: s.text, icon: START_ICONS[s.id], testId: s.id === 'shape' ? 'open-studio' : s.id === 'name' ? 'add-text' : `create-${s.id}`, run: s.run })),
   'separator',
-  { label: 'Add to this project', hint: 'A solid shape, or artwork for a stamp', icon: Shapes, testId: 'new-shape', run: openAddPanel },
+  { label: 'Add to this project', hint: 'Another shape, or artwork for a stamp', icon: Shapes, testId: 'new-shape', run: openAddPanel },
 ];
