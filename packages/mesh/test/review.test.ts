@@ -1,7 +1,7 @@
 /** Regressions from the independent review of the first slice: touching, flush and level geometry, and what the gates must catch. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { checkCut, checkMesh, cutAtPlane, findPlaces, loadEngine, type CutPart, type Engine, type Plane, type TriMesh } from '../src/index';
-import { box, cells, invert, join, sphere, table, turn } from './shapes';
+import { box, cells, invert, join, ring, sphere, table, turn } from './shapes';
 
 let engine: Engine;
 beforeAll(async () => {
@@ -51,6 +51,17 @@ describe('bodies that share space are refused, also with flush faces', () => {
     expect(kinds(join(...large, box(10, 10, 10, 199.5, 50, 50)))).toContain('overlapping-shells');
     expect(kinds(join(...large, box(0.3, 0.3, 0.3, 50, 50, 50)))).toContain('overlapping-shells');
   });
+  it('a peg pressed into a block that rests on its neighbour', () => {
+    for (const [size, peg] of [[50, 0.2], [100, 0.5], [200, 1], [400, 2]] as const) {
+      const low = join(box(size, size, 20)), up = box(size, size, 20, 0, 0, 20);
+      const half = size / 2, solid = engine.Manifold.union([engine.Manifold.cube([size, size, 20]), engine.Manifold.cube([peg, peg, 10 + peg]).translate([half, half, 10])]), g = solid.getMesh();
+      const pegged: TriMesh = { positions: Float32Array.from(g.vertProperties), indices: g.triVerts.slice() };
+      for (let i = 0; i < 25; i++) {
+        expect(kinds(turn(join(low, up), i * 0.37, i * 0.61)), `${size} plain ${i}`).toEqual([]);
+        expect(kinds(turn(join(pegged, up), i * 0.37, i * 0.61)), `${size} pegged ${i}`).toContain('overlapping-shells');
+      }
+    }
+  });
   it('faults that cancel out in the total volume', () => {
     const hollow = invert(box(8, 8, 8, 6, 6, 6)), filler = box(8, 8, 8, 6, 6, 6);
     expect(kinds(join(box(20, 20, 20), hollow, hollow, filler, filler))).toContain('overlapping-shells');
@@ -74,7 +85,7 @@ describe('a plane level with a flat face', () => {
       const r = cutAtPlane(engine, m, level(z));
       expect(r.parts, `at ${z}`).toHaveLength(3);
       expect(r.places.map((p) => Math.round(p.areaMm2))).toEqual([100, 100]);
-      expect(Math.abs(r.planeMovedMm)).toBeLessThan(0.01);
+      expect(Math.abs(r.planeMovedMm)).toBeLessThan(0.07);
       expect(r.planeMovedMm).not.toBe(0);
     }
   });
@@ -88,13 +99,13 @@ describe('a plane level with a flat face', () => {
     const stacked = join(box(10, 10, 30), box(20, 20, 30, 0, 0, 30));
     expect(() => cutAtPlane(engine, stacked, level(30))).toThrow('does not pass');
     const r = cutAtPlane(engine, join(table(), box(100, 100, 30, 100), box(5, 5, 5, 100, 200, 28)), level(30));
-    expect(volumes(r.parts)).toEqual([300000, 4001, 3000, 3000, 75, 50]);
+    expect(volumes(r.parts)).toEqual([300000, 4004, 2998, 2998, 75, 50]);
   });
   it('refuses when one body has a top and an underside there', () => {
     // Legs under a slab, joined to a wide base whose top is level with the slab's underside.
     const m = cells([[0, 0, 0], [0, 0, 1], [1, 0, 1], [2, 0, 1], [2, 0, 0], [3, 0, 0], [4, 0, 0]]);
     expect(checkMesh(engine, m).ready).toBe(true);
-    expect(() => cutAtPlane(engine, m, level(10))).toThrow('level with');
+    expect(() => cutAtPlane(engine, m, level(10))).toThrow('Right at this height');
   });
   it('never leaves crumbs at the height of a tip or a ridge', () => {
     const tip = (z: number): TriMesh => ({ positions: new Float32Array([20, 0, 0, 30, 0, 0, 25, 9, 0, 25, 4, z]), indices: new Uint32Array([0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3]) });
@@ -105,6 +116,67 @@ describe('a plane level with a flat face', () => {
         expect([r.parts.length, r.places.length], `at ${i / 10}`).toEqual([3, 1]);
       }
     }
+  });
+  /** An outline in x and z, 10 mm deep. */
+  const slab = (outline: [number, number][]): TriMesh => {
+    const solid = new engine.CrossSection([outline]).extrude(10), g = solid.getMesh();
+    const positions = Float32Array.from(g.vertProperties), indices = g.triVerts.slice();
+    solid.delete();
+    for (let i = 0; i < positions.length; i += 3) [positions[i + 1], positions[i + 2]] = [-positions[i + 2]!, positions[i + 1]!];
+    return { positions, indices };
+  };
+  const round = (m: TriMesh, digits: number): TriMesh => ({ positions: m.positions.map((v) => Number(v.toFixed(digits))), indices: m.indices });
+  it('opens arches at their top and notches at their bottom', () => {
+    const arch = slab([[0, 0], [10, 0], [20, 30], [30, 0], [40, 0], [40, 50], [0, 50]]);
+    const arc = Array.from({ length: 25 }, (_, i): [number, number] => [20 - 12 * Math.cos((Math.PI * i) / 24), 15 + 12 * Math.sin((Math.PI * i) / 24)]);
+    const roundArch = slab([[0, 0], [8, 0], ...arc, [32, 0], [40, 0], [40, 50], [0, 50]]);
+    const notch = slab([[0, 0], [40, 0], [40, 50], [30, 50], [20, 20], [10, 50], [0, 50]]);
+    for (const [m, z] of [[arch, 30], [roundArch, 27], [notch, 20]] as const) {
+      for (const d of [0, 1e-6, -1e-6, 0.002, -0.002]) {
+        expect(cutAtPlane(engine, m, level(z + d)).parts, `at ${z + d}`).toHaveLength(3);
+        expect(cutAtPlane(engine, turn(m, 0.4, 0.7), tilt(z + d)).parts, `turned, at ${z + d}`).toHaveLength(3);
+      }
+    }
+  });
+  const tilt = (z: number): Plane => ({ normal: [0, -Math.sin(0.7), Math.cos(0.7)], point: [0, -z * Math.sin(0.7), z * Math.cos(0.7)] });
+  it('opens an arch that curves both ways, at any size', () => {
+    for (let i = 0; i < 60; i++) {
+      const n = 48, m = 24, whole = round(ring(20 + i / 10, 5, n, m), 1);
+      const upper = cutAtPlane(engine, whole, level(0.33)).parts.find((p) => p.cutAt[0]!.side === 'above')!.mesh;
+      // The legs meet at the lowest corner of the topmost cross-section.
+      const top = Math.min(...Array.from({ length: m }, (_, k) => whole.positions[3 * (12 * m + k) + 2]!));
+      for (const d of [0, 1e-6, -0.1]) expect(cutAtPlane(engine, upper, level(top + d)).parts.length, `${i} ${d}`).toBe(3);
+    }
+  });
+  it('cuts table legs off in files with few decimals', () => {
+    for (let i = 0; i < 150; i++) {
+      const m = round(turn(table(), 0.4 + i, 0.7), 2 + (i % 3));
+      expect(cutAtPlane(engine, m, tilt(30)).parts, `${i}`).toHaveLength(3);
+    }
+  });
+  it('gives what hangs together just above and just below, at every height where something happens', () => {
+    // Heights are those of the blob's own corners.
+    let events = 0, refused = 0;
+    for (let n = 0; n < 12; n++) {
+      const m = sphere(20, 14);
+      m.positions.forEach((v, i) => (m.positions[i] = Math.round(v * (1 + 0.35 * Math.sin(3 * Math.floor(i / 3) + n)) * 10) / 10)); // pushed in and out, so it never crosses itself
+      if (!checkMesh(engine, m).ready) continue;
+      const total = (z: number, side: 'above' | 'below'): number => cutAtPlane(engine, m, level(z)).parts.filter((p) => p.cutAt[0]!.side === side).length;
+      for (let v = 5; v < m.positions.length; v += 3 * 11) {
+        const z = m.positions[v]!;
+        try {
+          const r = cutAtPlane(engine, m, level(z));
+          const want = [total(z + 0.02, 'above'), total(z - 0.02, 'below')];
+          expect([r.parts.filter((p) => p.cutAt[0]!.side === 'above').length, r.parts.filter((p) => p.cutAt[0]!.side === 'below').length]).toEqual(want);
+          if (r.planeMovedMm) events++;
+        } catch (e) {
+          if (!['level', 'misses-model'].includes((e as { code: string }).code)) throw e;
+          refused++;
+        }
+      }
+    }
+    expect(events).toBeGreaterThan(100);
+    expect(refused).toBeLessThan(events / 4);
   });
   it('does not mistake a grazed round top for a hollow', () => {
     for (const d of [-3e-6, -1e-6, 0, 1e-6, 3e-6]) expect(() => cutAtPlane(engine, sphere(10, 32, [60, 60, 60]), level(70 + d))).toThrow('does not pass');
@@ -195,7 +267,7 @@ describe('random models of cells against counted answers', () => {
           parts.push(...part(body.filter((c) => c[2] >= k || (!tops && c[2] === near))), ...part(body.filter((c) => c[2] < k || (tops && c[2] === near))));
         }
         const call = () => cutAtPlane(engine, m, level(z));
-        if (conflict) expect(call).toThrow('level with');
+        if (conflict) expect(call).toThrow('Right at this height');
         else if (!places.length) expect(call).toThrow('does not pass');
         else {
           levelCuts++;

@@ -156,3 +156,27 @@ export function triangleArea(p: Float32Array, x: Uint32Array, t: number): number
   const vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
   return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
 }
+
+/** Distance from vertex offset `v` of `q` to triangle `t`. */
+export function distance(q: ArrayLike<number>, v: number, p: Float32Array, x: Uint32Array, t: number): number {
+  const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
+  const px = q[v]!, py = q[v + 1]!, pz = q[v + 2]!;
+  const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!;
+  const vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+  const wx = px - p[a]!, wy = py - p[a + 1]!, wz = pz - p[a + 2]!;
+  if (!wx && !wy && !wz) return 0;
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, n2 = nx * nx + ny * ny + nz * nz;
+  if (n2 > 0) {
+    const g = ((wy * vz - wz * vy) * nx + (wz * vx - wx * vz) * ny + (wx * vy - wy * vx) * nz) / n2;
+    const h = ((uy * wz - uz * wy) * nx + (uz * wx - ux * wz) * ny + (ux * wy - uy * wx) * nz) / n2;
+    if (g >= 0 && h >= 0 && g + h <= 1) return Math.abs(wx * nx + wy * ny + wz * nz) / Math.sqrt(n2);
+  }
+  const toEdge = (i: number, j: number): number => {
+    const dx = p[j]! - p[i]!, dy = p[j + 1]! - p[i + 1]!, dz = p[j + 2]! - p[i + 2]!;
+    const ex = px - p[i]!, ey = py - p[i + 1]!, ez = pz - p[i + 2]!;
+    const l = dx * dx + dy * dy + dz * dz;
+    const s = l ? Math.max(0, Math.min(1, (ex * dx + ey * dy + ez * dz) / l)) : 0;
+    return Math.hypot(ex - s * dx, ey - s * dy, ez - s * dz);
+  };
+  return Math.min(toEdge(a, b), toEdge(b, c), toEdge(c, a));
+}

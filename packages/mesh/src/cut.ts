@@ -40,7 +40,7 @@ export interface CutResult {
   /** Largest first. */
   parts: CutPart[];
   places: CutPlace[];
-  /** How far the plane was moved along its normal where it lay level with a face or a tip: the largest over the bodies, a few hundredths of a mm at most. */
+  /** How far the plane was moved along its normal where something began or ended right at its height: the largest over the bodies, 0.06 mm at most. */
   planeMovedMm: number;
   gates: GateReport;
 }
@@ -123,64 +123,71 @@ function unit({ normal, point }: Plane): UnitPlane {
   return { normal: n, offset: n[0] * point[0] + n[1] * point[1] + n[2] * point[2] };
 }
 
-const NUDGE = 0.005;
+/** Something that begins or ends this close to the plane makes the answer depend on rounding, also in files with two decimals. */
+const CLOSE = 0.009;
+/** How far the plane then moves, in mm: the first of these that is free of flat faces. */
+const MOVES = [0.02, 0.026, 0.034, 0.045, 0.06];
 
 /**
- * Where to cut one body. A plane level with a flat face, a tip or a ridge has no clear answer there, and rounding would decide it.
- * The plane then moves by 0.005 mm, or a few times that, to the side where no thin sheet or crumb is left behind: past the end of
- * what stops at this height, or just under what begins there (at the top of two legs: through the legs).
+ * Where to cut one body. Usually as asked. But where a tip, an arch, a notch or a flat face lies level with the plane, the cut would
+ * leave crumbs or films. What should come apart is clear all the same: above, what hangs together just above the plane; below, what
+ * hangs together just below it. The plane moves to the side where a single cut gives both.
  */
-function settle(body: TriMesh, plane: UnitPlane): number {
+function settle(body: TriMesh, plane: UnitPlane, split: (offset: number) => Manifold[], own: Own): number {
   const { positions: p, indices: x } = body, [nx, ny, nz] = plane.normal;
   const height = new Float64Array(p.length / 3);
-  for (let v = 0; v < height.length; v++) height[v] = nx * p[3 * v]! + ny * p[3 * v + 1]! + nz * p[3 * v + 2]!;
-  const near = 4 * roundingOf(p), step = Math.max(NUDGE, 4 * near);
+  for (let v = 0; v < height.length; v++) height[v] = nx * p[3 * v]! + ny * p[3 * v + 1]! + nz * p[3 * v + 2]! - plane.offset;
+  const rounding = roundingOf(p), close = Math.max(CLOSE, 4 * rounding);
+  if (!hasEvent(x, height, close)) return plane.offset;
 
-  /** Which way the plane must move to get clear: 1 up, -1 down, 0 nothing in the way, undefined both. */
-  const way = (offset: number): 1 | -1 | 0 | undefined => {
-    const sign = height.map((h) => (Math.abs(h - offset) <= near ? 0 : Math.sign(h - offset)));
-    let up = false, down = false;
-    const around = new Map<number, number>(); // level corner: what its neighbours do, 1 above, 2 below, 4 level
-    const ridge = new Map<string, number>(); // level edge: sum of the sides its two triangles go to
+  // Flat faces: the plane passes over what ends here and under what begins here, never shaving a wafer off either.
+  const flat = (at: number): { tops: boolean; undersides: boolean } => {
+    const out = { tops: false, undersides: false };
     for (let i = 0; i < x.length; i += 3) {
-      const c = [x[i]!, x[i + 1]!, x[i + 2]!] as const, s = [sign[c[0]]!, sign[c[1]]!, sign[c[2]]!] as const;
-      if (s[0] && s[1] && s[2]) continue;
-      if (!s[0] && !s[1] && !s[2]) {
-        const [a, b, d] = c.map((v) => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!]) as [Vec3, Vec3, Vec3];
-        const u = b.map((v, k) => v - a[k]!) as Vec3, w = d.map((v, k) => v - a[k]!) as Vec3;
-        const facing = nx * (u[1] * w[2] - u[2] * w[1]) + ny * (u[2] * w[0] - u[0] * w[2]) + nz * (u[0] * w[1] - u[1] * w[0]);
-        if (facing > 0) up = true;
-        if (facing < 0) down = true;
-      }
-      for (let k = 0; k < 3; k++) {
-        if (s[k]) continue;
-        const l = (k + 1) % 3, m = (k + 2) % 3;
-        for (const o of [l, m]) around.set(c[k]!, (around.get(c[k]!) ?? 0) | (s[o]! > 0 ? 1 : s[o]! < 0 ? 2 : 4));
-        if (!s[l]) {
-          const key = c[k]! < c[l]! ? `${c[k]},${c[l]}` : `${c[l]},${c[k]}`;
-          ridge.set(key, (ridge.get(key) ?? 0) + s[m]!);
-        }
-      }
+      const c = [x[i]!, x[i + 1]!, x[i + 2]!] as const;
+      if (c.some((v) => Math.abs(height[v]! - at) > 4 * rounding)) continue;
+      const [a, b, d] = c.map((v) => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!]) as [Vec3, Vec3, Vec3];
+      const u = b.map((v, k) => v - a[k]!) as Vec3, w = d.map((v, k) => v - a[k]!) as Vec3;
+      const facing = nx * (u[1] * w[2] - u[2] * w[1]) + ny * (u[2] * w[0] - u[0] * w[2]) + nz * (u[0] * w[1] - u[1] * w[0]);
+      if (facing > 0) out.tops = true;
+      if (facing < 0) out.undersides = true;
     }
-    for (const n of around.values()) {
-      if (n === 2) up = true;
-      if (n === 1) down = true;
-    }
-    for (const n of ridge.values()) {
-      if (n === -2) up = true;
-      if (n === 2) down = true;
-    }
-    return up && down ? undefined : up ? 1 : down ? -1 : 0;
+    return out;
   };
-  const first = way(plane.offset);
-  if (first === 0) return plane.offset;
-  if (first) {
-    for (let k = 1; k <= 8; k++) {
-      const offset = plane.offset + first * k * step;
-      if (way(offset) === 0) return offset;
-    }
+  const here = flat(0), scale = Math.max(1, (8 * rounding) / MOVES[0]!);
+  const free = (side: 1 | -1): number | undefined =>
+    MOVES.map((m) => side * m * scale).find((at) => {
+      const f = flat(at);
+      return !f.tops && !f.undersides;
+    });
+  const up = free(1), down = free(-1);
+  if (up !== undefined && down !== undefined) {
+    // Pieces on either side, hollow ones included, for the plane a little higher and a little lower.
+    const count = (at: number): [number, number] =>
+      split(plane.offset + at).map((half) => half.decompose().filter((s) => Math.abs(own(s).volume()) > rounding * s.surfaceArea()).length) as [number, number];
+    const high = count(up), low = count(down);
+    const upFits = !here.undersides && high[1] === low[1], downFits = !here.tops && low[0] === high[0];
+    if (upFits && !(downFits && here.undersides)) return plane.offset + up;
+    if (downFits) return plane.offset + down;
   }
-  throw new MeshError('level', 'The plane is level with faces that end there and faces that begin there. Move it up or down a little.');
+  throw new MeshError('level', 'Right at this height some of the model ends and some begins. Move the plane up or down a little.');
+}
+
+/** Whether the outline on the plane changes its make-up within `close` of it: at a tip, a pit, a saddle or a flat face. */
+function hasEvent(x: Uint32Array, height: Float64Array, close: number): boolean {
+  const turns = new Map<number, number>();
+  for (let i = 0; i < x.length; i++) if (Math.abs(height[x[i]!]!) <= close) turns.set(x[i]!, 0);
+  if (!turns.size) return false;
+  const higher = (a: number, b: number): boolean => height[a]! > height[b]! || (height[a] === height[b] && a > b);
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i]!, n = turns.get(v);
+    if (n === undefined) continue;
+    const f = i - (i % 3), a = x[f + ((i - f + 1) % 3)]!, b = x[f + ((i - f + 2) % 3)]!;
+    if (higher(a, v) !== higher(b, v)) turns.set(v, n + 1);
+  }
+  // Around an ordinary corner the surface goes up once and down once.
+  for (const n of turns.values()) if (n !== 2) return true;
+  return false;
 }
 
 type Own = <S extends Manifold>(solid: S) => S;
@@ -195,18 +202,9 @@ function divide(engine: Engine, model: TriMesh, plane: UnitPlane, own: Own): { p
 
   // One body at a time: the library would fuse bodies that touch exactly, such as an inlay and the plate around it.
   bodies.forEach((shells, body) => {
-    const part = pickShells(model, e.shell, shells), { positions: p } = part, offset = settle(part, plane);
-    let lo = Infinity, hi = -Infinity;
-    for (let v = 0; v < p.length; v += 3) {
-      const d = plane.normal[0] * p[v]! + plane.normal[1] * p[v + 1]! + plane.normal[2] * p[v + 2]! - offset;
-      lo = Math.min(lo, d);
-      hi = Math.max(hi, d);
-    }
-    if (lo >= 0 || hi <= 0) {
-      pieces.push({ offset, body, side: lo >= 0 ? 'above' : 'below', mesh: part, volume: volume(part), places: [] });
-      return;
-    }
-    const solid = own(
+    const part = pickShells(model, e.shell, shells), { positions: p } = part;
+    let whole: Manifold | undefined;
+    const solid = (): Manifold => (whole ??= own(
       new engine.Manifold(
         new engine.Mesh64({
           numProp: 3,
@@ -217,9 +215,21 @@ function divide(engine: Engine, model: TriMesh, plane: UnitPlane, own: Own): { p
           faceID: Uint32Array.from(part.source), // keeps every triangle recognisable
         }),
       ),
-    );
+    ));
+    const split = (offset: number): Manifold[] => solid().splitByPlane(plane.normal, offset).map(own);
+    const offset = settle(part, plane, split, own);
+    let lo = Infinity, hi = -Infinity;
+    for (let v = 0; v < p.length; v += 3) {
+      const d = plane.normal[0] * p[v]! + plane.normal[1] * p[v + 1]! + plane.normal[2] * p[v + 2]! - offset;
+      lo = Math.min(lo, d);
+      hi = Math.max(hi, d);
+    }
+    if (lo >= 0 || hi <= 0) {
+      pieces.push({ offset, body, side: lo >= 0 ? 'above' : 'below', mesh: part, volume: volume(part), places: [] });
+      return;
+    }
     const mine: Piece[] = [];
-    solid.splitByPlane(plane.normal, offset).map(own).forEach((half, h) => {
+    split(offset).forEach((half, h) => {
       for (const s of half.decompose()) {
         const piece = own(s), mesh = read(piece, originalId);
         mine.push({ offset, solid: piece, body, side: h ? 'below' : 'above', mesh, volume: volume(mesh), places: [] });
