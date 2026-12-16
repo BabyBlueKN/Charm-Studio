@@ -16,6 +16,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 - **Much harder to push in by accident.** When open it lies 0.7 mm behind the rim's edge **[C]**, where the first one stood out. You slide it with a fingertip from below. A soft fingertip curled round the edge could still touch it, so the test plate checks this.
 - **Never in the stamp's way.** With the bolts open the cutter's opening is free **[C]**.
 - **Fits all 84 shapes and sizes tried** (the lever 73), and several stamps can share one cutter **[C]**.
+- **Two versions are drawn:** with a wide fingertip tab, and solid without the slot under it.
 - **The price:** three small bolts to slide, and a firm push can open them. Details: [09-FLAT_BOLT.md](09-FLAT_BOLT.md).
 
 ### The lever, redesigned
@@ -75,7 +76,7 @@ Please do not print full sets before that.
 | `data/params.json` | Every dimension, in one place. The other `data/` files are results |
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
-| `cad/bar.py`, `cad/bolts.py`, `cad/bar_figure.py` | The flat bolt; its whole cutters and test plate; its pictures |
+| `cad/bar.py`, `cad/bolts.py`, `cad/bar_figure.py`, `cad/bar_compare.py` | The flat bolt, both versions; its whole cutters and test plates; its pictures |
 | `cad/parts.py`, `cad/check.py` | The first bolt and the two rejected spring designs; their checks |
 | `cad/figures.py`, `cad/current.py`, `cad/volumes.py` | Pictures and weights |
 | `scripts/place.ts`, `scripts/shared.ts` | Where each lock fits on 84 outlines; the shared-cutter check |

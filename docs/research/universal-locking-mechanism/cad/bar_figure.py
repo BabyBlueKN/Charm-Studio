@@ -4,7 +4,7 @@
 """
 import matplotlib.pyplot as plt
 
-from bar import B, Bar, TRAVEL
+from bar import B, Bar, TAG, TRAVEL
 from figures import CUT, FIG, MOVE, STAMP, dim, fill, frame, note, show
 from parts import GAP, SLIDE_HOME, V, WALL, box, notch_tool
 
@@ -22,7 +22,7 @@ show(fig.add_subplot(131), [(cut, CUT, at), (shut, MOVE, (9, 0, 0))], BLADE, "Se
 show(fig.add_subplot(132), [(cut, CUT, at), (away, MOVE, at)], BLADE, "Open: the bolt lies behind the rim's edge", zoom=1.3)
 show(fig.add_subplot(133), [(cut, CUT, at), (shut, MOVE, at), (st, STAMP, at)], HAND, "Shut, from the hand's side: only a smooth rim", zoom=1.3)
 fig.subplots_adjust(0, 0, 1, .93, .01)
-fig.savefig(FIG/"bar-3d.png", dpi=120)
+fig.savefig(FIG/f"bar-3d{TAG}.png", dpi=120)
 plt.close(fig)
 fig, ax = plt.subplots(1, 2, figsize=(14, 5.6))
 for a, q, t in ((ax[0], away, "In use: bolt open, behind the rim's edge"), (ax[1], shut, "Stored: bolt in, stamp held")):
@@ -30,10 +30,10 @@ for a, q, t in ((ax[0], away, "In use: bolt open, behind the rim's edge"), (ax[1
         fill(a, s, "xz", 0, c)
     frame(a, (-6, 11), (9, -2.5), t)
 note(ax[0], "your fingers squeeze here:\nthey meet the rim first", (m.X1, .5), (7.2, -1.6))
-note(ax[0], "small tab to slide it\nwith a fingertip", (m.x1 + TRAVEL - .5, 4.1), (7.2, 6.6))
+note(ax[0], "small tab to slide it\nwith a fingertip", (m.x1 + TRAVEL - .5, 3.9), (7.2, 6.6))
 note(ax[1], "click ridge in its groove", (m.x0 + 1.2, .8), (2.2, -1.7))
 fig.tight_layout()
-fig.savefig(FIG/"bar-section.png", dpi=120)
+fig.savefig(FIG/f"bar-section{TAG}.png", dpi=120)
 
 # the bolt alone, from all sides
 b = m.bolt(0)
@@ -41,7 +41,7 @@ k = b.BoundingBox()
 print("bolt, mm:", round(k.ylen, 2), "wide,", round(k.xlen, 2), "nose to outer face,", round(k.zlen, 2), "high")
 ROUND = (("Blade side, outer end in front", (1, -.9, 1.1)), ("Blade side, nose in front", (-1, -.9, 1.1)),
          ("Turned over, outer end in front", (1, -.9, -1.1)), ("Turned over, nose in front", (-1, -.9, -1.1)))
-FLAT = ((f"Top: the fingertip tab ({B['ribWidth']:g} wide)", (0, 0, 1), (-1, 0, 0)), ("Underneath: the click ridge", (0, 0, -1), (-1, 0, 0)),
+FLAT = ((f"Top: the fingertip grip ({B['ribWidth']:g} wide)", (0, 0, 1), (-1, 0, 0)), ("Underneath: the click ridge", (0, 0, -1), (-1, 0, 0)),
         (f"Outer face ({k.ylen:.1f} wide, {k.zlen:.1f} high)", (1, 0, 0), (0, 0, 1)), (f"Nose end ({B['block']:g} wide)", (-1, 0, 0), (0, 0, 1)),
         (f"Side ({k.xlen:.1f} from nose to outer face)", (0, -1, 0), (0, 0, 1)))
 fig = plt.figure(figsize=(18, 17))
@@ -51,4 +51,4 @@ for i, (t, eye) in enumerate(ROUND):
 for i, (t, eye, up) in enumerate(FLAT):
     show(fig.add_subplot(g[3, 6*i:6*i + 6]), [(b, MOVE, at)], (eye, up), t, zoom=1.3)
 fig.subplots_adjust(.01, 0, .99, .97, .05, .06)
-fig.savefig(FIG/"bolt-all-sides.png", dpi=100)
+fig.savefig(FIG/f"bolt-all-sides{TAG}.png", dpi=100)

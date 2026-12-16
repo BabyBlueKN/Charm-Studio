@@ -9,6 +9,9 @@ import { decodePng } from '../../../../packages/contours/test/png';
 
 const here = new URL('..', import.meta.url);
 const P = JSON.parse(readFileSync(new URL('data/params.json', here), 'utf8'));
+/** `solid` as the argument: the bolt without a gap, into files of its own. */
+const TAG = process.argv[2] === 'solid' ? '-solid' : '';
+if (TAG) Object.assign(P.bar, P.barSolid);
 const R = P.placement, C = P.click, cut = P.cutter;
 const WALL = cut.clearance + cut.wall, LIP = WALL + cut.lipExtension;
 const DEEP = C.innerSlot + C.arm + C.outerSlot + C.rim, BACK = -(C.nubWidth / 2 + C.endGap + C.endWall), FRONT = C.armLength + C.rootLand;
@@ -154,7 +157,7 @@ for (const [name, make] of shapes) for (const mm of [40, 50, 65, 75, 90, 110]) {
   if (file && a) {
     const ring = (o: number) => simplify(offset([{ outer: g.outer, holes: [] }], o, 0.005), 0.005)[0]!.outer;
     const heights = [4, 6, 8, 10, 12, 14, 15.5, 17];
-    writeFileSync(new URL(`data/set-${file}.json`, here), JSON.stringify({
+    writeFileSync(new URL(`data/set-${file}${TAG}.json`, here), JSON.stringify({
       name: `${name} ${mm} mm`, outline: simplify([{ outer: g.outer, holes: [] }], 0.005)[0]!.outer, bore: ring(cut.clearance), wall: ring(WALL), lip: ring(LIP), boltLip: ring(BOLT_LIP),
       taper: heights.map((z) => ({ z, ring: ring(cut.clearance + 2 - (1.5 * (z - 4)) / 13) })), balance: handle,
       sites: a.sites.map((x) => ({ p: x.p, angle: deg(x.n), hand: x.hand, tilt: x.tilt, stand: x.stand, beyond: x.beyond })),
@@ -168,5 +171,5 @@ const plaque = cookieShape('oval', 80, 56), q = (x: number, y: number) => placeL
 const base = q(0, 0), shared = [[3, 0], [0, 3], [5, 2], [-4, 1]].map(([x, y]) => ({ handleMovedMm: [x, y], duolockSitesMovedMm: q(x!, y!).map((s) => +Math.min(...base.map((t) => Math.hypot(s.x - t.x, s.y - t.y))).toFixed(2)) }));
 const sum = (k: string, n = 1) => rows.filter((r) => (r[k] as number) >= n).length;
 const total = { outlines: rows.length, duolockTwo: sum('duolock', 2), clickThree: sum('click', 3), clickTwoOrMore: sum('click', 2), slideThree: sum('slide', 3), slideTwoOrMore: sum('slide', 2), slideShortThree: sum('slideShortOnly', 3), slideShortTwoOrMore: sum('slideShortOnly', 2), podThree: sum('pod', 3), podTwoOrMore: sum('pod', 2) };
-writeFileSync(new URL('data/placement.json', here), JSON.stringify({ note: 'Calculated from outlines. A research search, not the production one.', total, sharedCutterDuolock: shared, rows }, null, 1) + '\n');
+writeFileSync(new URL(`data/placement${TAG}.json`, here), JSON.stringify({ note: 'Calculated from outlines. A research search, not the production one.', total, sharedCutterDuolock: shared, rows }, null, 1) + '\n');
 console.table(rows); console.log(total, JSON.stringify(shared));

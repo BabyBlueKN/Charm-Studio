@@ -53,7 +53,32 @@ Shorter still would fit no more shapes, and it costs spring: a wing half as long
 
 **A correction.** In the 17 mm version the fingertip rib was joined to the wings and stiffened them. It would have needed about 4.6 N to slide, not the 1.8 N written here before, and strained the wings to 0.9 % **[E]**. The first file for test plate 2 has this fault: do not print it.
 
+## The solid version, without the gap
+
+The owner asked for a bolt without the slot under the fingertip tab. Filling the slot of the bolt above does not work: the wings could not bend, and it would take about 18 N to slide **[E]**. So this one is a drawing of its own, kept beside the first.
+
+![With the gap, and solid](figures/bolt-compare.png)
+![The solid bolt from all sides](figures/bolt-all-sides-solid.png)
+
+| | With the gap | Solid |
+|---|---:|---:|
+| Width of the bolt, of the housing **[C]** | 13.5, 17.0 | 16.0, 19.5 |
+| Grip for the fingertip | 8 | 5 |
+| Grip above the housing **[C]** | 0.9 | 0.6 |
+| Push to slide one **[E]** | 2.0 N (1.0 to 3.1) | 2.1 N (1.0 to 3.2) |
+| Bending in the wings **[E]** | 0.68 % (to 1.04) | 0.69 % (to 1.06) |
+| Outlines with three places, of 84 **[C]** | 84 | 83, not the star of 40 |
+| Past a 5 mm rim, middle and worst **[C]** | 0.7, 2.2 | 0.9, 2.9 |
+| A slot that can hold dough | yes | no |
+
+The solid grip stands lower, so it is a little harder to catch by accident, and there is nothing to clean out. The price is a smaller grip and a wider housing. Wings of 0.65 were tried first: the slicer drew them as one line and rounded the leaning tips off, so they are 0.70, and the bolt is half a millimetre wider for it.
+
+It passed the same checks on circle 75, goat 75 and circle 40 ([data/bolts-solid.json](data/bolts-solid.json)). Its test plate 3 is like plate 2: 38 minutes, 13.6 g, no warnings ([data/coupon3-slice.json](data/coupon3-slice.json)). Not printed. Dimensions are under `barSolid` in `data/params.json`; every script takes the word `solid`.
+
 ## Where it fits, and how far it sticks out
+
+This is the version with the gap.
+
 
 Three places on **all 84** outlines; the lever has 73 **[C]**. The short bolt alone is enough for all 84. The longer one is used only where it sticks out less: one of three on hearts of 40 and 50 and goats of 65 to 90.
 

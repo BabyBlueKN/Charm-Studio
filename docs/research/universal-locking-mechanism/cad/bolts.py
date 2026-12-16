@@ -12,11 +12,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 import trimesh
 
-from bar import B, Bar, TRAVEL, spring
+from bar import B, Bar, SOLID, TAG, TRAVEL, spring
 from figures import CUT, FIG, MOVE, STAMP, show
 from parts import GAP, HERE, SLIDE_HOME, V, WALL, notch_tool, put, slab, vol
 
 OUT = HERE/"coupons"
+PLATE = "coupon3" if SOLID else "coupon2"
 BOLT_LIP = WALL + B["lipExtension"]          # 5 mm rim, as the owner offered for this lock
 PRESS = ((-.5, -.9, -1.3), (0, 0, -1))
 UNDER = ((-.5, -.9, 1.1), (0, 0, 1))
@@ -60,7 +61,7 @@ def check(name, cut, bore, stamp, mods, sites):
 def sets():
     res = {}
     for name in ("circle75", "goat75", "circle40"):
-        d = json.loads((HERE/f"data/set-{name}.json").read_text())
+        d = json.loads((HERE/f"data/set-{name}{TAG}.json").read_text())
         cut = slab(d["wall"], 0, 4).fuse(slab(d["boltLip"], 0, 2.5))
         for a, b in zip(d["taper"], d["taper"][1:]):
             cut = cut.fuse(slab(b["ring"], a["z"] - .01, b["z"]))
@@ -76,9 +77,9 @@ def sets():
         show(fig.add_subplot(121), [(cut, CUT, at), *((x, MOVE, at) for x in away)], PRESS, f"{d['name']}, bolts open: nothing stands in the opening", zoom=1.25)
         show(fig.add_subplot(122), [(cut, CUT, at), *((x, MOVE, at) for x in shut), (home, STAMP, at)], PRESS, "Bolts pushed in: the stamp is held (handle not drawn)", zoom=1.25)
         fig.subplots_adjust(0, 0, 1, .95, .01)
-        fig.savefig(FIG/f"bolts-{name}.png", dpi=120)
+        fig.savefig(FIG/f"bolts-{name}{TAG}.png", dpi=120)
         plt.close(fig)
-    (HERE/"data/bolts.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
+    (HERE/f"data/bolts{TAG}.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
 
 
 def save(shape, name):
@@ -112,14 +113,14 @@ def plate():
     bolt = Bar().bolt(0).rotate(V(0, 0, 0), V(0, 1, 0), 90)      # stands on its outer face
     b = bolt.BoundingBox()
     bolt = bolt.translate(V(-(b.xmin + b.xmax)/2, 0, -b.zmin))
-    res.update(note="Calculated from the CAD. Nothing printed.", extra_room_mm=gaps, spring=dict(loose=spring(extra=-.1), nominal=spring(), tight=spring(extra=.1)), beyond_lip_mm=round(mods[0].X1 - BOLT_LIP, 2), ring=save(ring, "coupon2-ring"), disc=save(disc, "coupon2-disc"), bolt=save(bolt, "coupon2-bolt"))
-    (HERE/"data/coupon2.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
+    res.update(note="Calculated from the CAD. Nothing printed.", extra_room_mm=gaps, spring=dict(loose=spring(extra=-.1), nominal=spring(), tight=spring(extra=.1)), beyond_lip_mm=round(mods[0].X1 - BOLT_LIP, 2), ring=save(ring, f"{PLATE}-ring"), disc=save(disc, f"{PLATE}-disc"), bolt=save(bolt, f"{PLATE}-bolt"))
+    (HERE/f"data/{PLATE}.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
     fig, at = plt.figure(figsize=(16, 5.4)), (0, 0, 0)
     show(fig.add_subplot(131), [(ring, CUT, at), *((x, MOVE, at) for x in away)], PRESS, "Bolts open: the opening is clear", zoom=1.2)
     show(fig.add_subplot(132), [(ring, CUT, at), *((x, MOVE, at) for x in shut), (home, STAMP, at)], PRESS, "Bolts pushed in: the disc is held", zoom=1.2)
     show(fig.add_subplot(133), [(ring, CUT, at), *((x, MOVE, at) for x in shut)], UNDER, "From the blade side: bolts lie in open channels", zoom=1.2)
     fig.subplots_adjust(0, 0, 1, .94, .01)
-    fig.savefig(FIG/"coupon2.png", dpi=120)
+    fig.savefig(FIG/f"{PLATE}.png", dpi=120)
 
 
 if __name__ == "__main__":

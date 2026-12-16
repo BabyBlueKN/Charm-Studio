@@ -45,6 +45,10 @@ Then all four shut, with the disc inside and its notches in line with the bolts:
 
 **Wear:** slide the best one 200 times. Good: it still clicks, and there are no white lines on the wings.
 
+## If you also print the solid bolt
+
+`Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+.3mf` has the same ring, holes and steps, but with bolts without the slot. 38 minutes, 13.6 g. Its bolts do not fit the ring of plate 2. Fill in the same tables, and tell us which grip you like better: 8 mm with the slot, or 5 mm solid.
+
 ## Send back
 
 The tables, which fit feels best, whether two bolts would be enough, and a photo.

@@ -151,5 +151,13 @@
     "under": 0.2,
     "tipBlunt": 0.25,
     "footRelief": 0.25
+  },
+  "barSolid": {
+    "half": 8.25,
+    "thick": 0.7,
+    "earWidth": 19.5,
+    "ribWidth": 5.0,
+    "ribGap": 0.0,
+    "rib": 1.0
   }
 }

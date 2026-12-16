@@ -5,14 +5,20 @@ the rim meets the ear, not the bolt. Under the block a ridge clicks into one of 
 The wings' ends lean 45 degrees and are held under the ear's leaning sides. The bolt goes in from outside.
 Print: ear with the cutter; bolt standing on its outer face, so every outline here is drawn by the nozzle and not by layers,
 and the wings bend along the layers, not across them.
+
+With the word `solid` behind any command: the version without a gap under the fingertip grip (`barSolid` in data/params.json).
 """
+import sys
+
 import cadquery as cq
 import numpy as np
 from scipy.spatial import ConvexHull
 
 from parts import C, GAP, K, P, S, V, box, g_z, slab
 
-B = P["bar"]
+SOLID = "solid" in sys.argv[1:]
+TAG = "-solid" if SOLID else ""
+B = {**P["bar"], **(P["barSolid"] if SOLID else {})}
 TRAVEL = B["travel"]
 
 
@@ -59,9 +65,9 @@ class Bar:
         pts = [(GAP + .1, zc - q - r), (GAP, zc - q - r), (GAP - r, zc - q), (GAP - r, zc + q), (GAP, zc + q + r), (GAP + .1, zc + q + r)]
         tip = cq.Workplane("XZ", origin=(0, w, 0)).polyline(pts).close().extrude(2*w).val().intersect(box(-3, 3, -5, 5, f, B["top"]))
         click = self._ridge(x0 + B["depth"]/2, f + .01, B["bump"], False)
-        # the fingertip tab stands on the block only: joined to the wings it would stiffen them
+        # the fingertip tab stands on the block only: joined to the wings it stiffens them, so the solid version has longer wings
         top = under + B["ribGap"] + B["rib"]
-        rib = box(x0, x1, -w, w, B["top"] - .1, top).fuse(box(x0, x1, -B["ribWidth"]/2, B["ribWidth"]/2, top - B["rib"], top))
+        rib = box(x0, x1, -w, w, B["top"] - .1, top).fuse(box(x0, x1, -B["ribWidth"]/2, B["ribWidth"]/2, top - B["rib"] - (0 if B["ribGap"] else .1), top))
         # the outer face is the first layer: a squashed edge there may not rub on the floor
         c = B["footRelief"]
         foot = cq.Workplane("XZ", origin=(0, w + 1, 0)).polyline([(x1 - c, f), (x1 + 1, f + c + 1), (x1 + 1, f - 1), (x1 - c, f - 1)]).close().extrude(2*w + 2).val()
@@ -70,7 +76,8 @@ class Bar:
 
 def spring(slack=B["endGap"]*2**.5, extra=0.0):
     """Two wings as cantilevers from the block, free up to their held ends. Force in N, strain in percent. Friction 0.35, 45 degree ridge."""
-    t, ln = B["thick"], B["half"] - .4 - B["block"]/2
+    root = (B["block"] if B["ribGap"] else B["ribWidth"])/2
+    t, ln = B["thick"], B["half"] - .4 - root
     d = max(0., B["bump"] - .1 - slack + extra)
     f = 2*3*2000*(B["depth"]*t**3/12)*d/ln**3
     return dict(bend_mm=round(d, 2), strain_pct=round(150*t*d/ln**2, 2), push_N=round(f*(1 + .35)/(1 - .35), 1))
