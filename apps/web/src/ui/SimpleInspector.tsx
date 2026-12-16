@@ -3,6 +3,7 @@
  * things people change about it. Everything else stays in "All tools"; a setting that was changed
  * there is named here in one line, so nothing that matters is hidden (docs/design/FRIENDLY_UI.md).
  */
+import { LockChoices } from './LockChoices';
 import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { useState, type ReactNode } from 'react';
 import { aabb } from '@charm-studio/core';
@@ -343,6 +344,7 @@ function SetRows({ stamp, selected, locked }: { stamp: StampNode; selected: Node
       </ul>
       {shared && <p className="hint" data-testid="set-shared">This stamp uses the same {shared} as your other cookies.</p>}
       <HandleChoices value={value} prefix="set" disabled={locked} holeNote={holeNote(value.hole, isGluedMount(stamp.settings.standard))} onChange={(v) => warn(changeSetParts(stamp, v))} />
+      <LockChoices value={value} prefix="set" disabled={locked} onChange={(v) => warn(changeSetParts(stamp, v))} />
       {!value.handle && !sharedHandle && <p className="hint" data-testid="set-handles-where">{!value.hole || takesPlateHandle(stamp.settings.standard) ? HANDLES_WHERE : HANDLE_OWN}</p>}
       </div>
     </Section>

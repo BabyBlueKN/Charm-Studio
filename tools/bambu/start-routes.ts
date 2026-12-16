@@ -52,7 +52,7 @@ const handles = async (page: Page, rows: readonly { kind: 'twist' | 'flat'; size
   await page.getByTestId('handles-make').click();
 };
 /** The parts a route makes; every other one a stamp and a cutter. */
-const EXPECTED: Record<string, string> = { sizes: 'stamp,cutter,stamp,cutter,stamp,cutter', flat: 'stamp,cutter,handle', 'handles-mixed': Array(22).fill('handle').join(), 'handles-full': Array(169).fill('handle').join(), 'handle-18': 'stamp,cutter,handle' };
+const EXPECTED: Record<string, string> = { sizes: 'stamp,cutter,stamp,cutter,stamp,cutter', flat: 'stamp,cutter,handle', 'handles-mixed': Array(22).fill('handle').join(), 'handles-full': Array(169).fill('handle').join(), 'handle-18': 'stamp,cutter,handle', locks: Array(10).fill('lockPart').join() };
 const routes: Record<string, (page: Page) => Promise<void>> = {
   shape: async (page) => {
     await page.getByTestId('welcome-shape').click();
@@ -94,6 +94,23 @@ const routes: Record<string, (page: Page) => Promise<void>> = {
   // Plates of handles: both designs in several sizes, and as many as fit.
   'handles-mixed': (page) => handles(page, [{ kind: 'twist', count: 10 }, { kind: 'twist', size: 12, count: 4 }, { kind: 'twist', size: 30, count: 4 }, { kind: 'flat', size: 20, count: 4 }]),
   'handles-full': (page) => handles(page, [{ kind: 'twist' }]),
+  // A set with the lock between stamp and cutter, and a plate of loose locks.
+  lock: async (page) => {
+    await page.getByTestId('welcome-shape').click();
+    await page.getByTestId('studio-library-bunny').click();
+    await page.getByTestId('studio-create').click({ timeout: 60_000 });
+    await page.getByTestId('studio').waitFor({ state: 'hidden' });
+    await page.evaluate(() => {
+      const cs = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { id: string; kind: string }> } }; actions: { setSelection(ids: string[]): void } } }).__charmStudio;
+      cs.actions.setSelection([Object.values(cs.docStore.project.nodes).find((n) => n.kind === 'stamp')!.id]);
+    });
+    await page.getByTestId('set-with-duolock').check();
+  },
+  locks: async (page) => {
+    await page.getByTestId('tab-handles').click();
+    await page.getByTestId('sub-locks').click();
+    await page.getByTestId('locks-make').click();
+  },
   // A set with a hole in another size, and its handle in a file of its own.
   'handle-18': async (page) => {
     await page.getByTestId('welcome-shape').click();

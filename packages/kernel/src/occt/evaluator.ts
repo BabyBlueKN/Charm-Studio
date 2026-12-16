@@ -1,3 +1,5 @@
+import { lockPart } from './duolock';
+import { duolockParts } from './duolockParts';
 import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Face, type Shape3D } from 'replicad';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { modelingDefaults } from '@charm-studio/defaults';
@@ -17,7 +19,7 @@ import {
   type PropertiesResult,
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
-import { type NodeBuild, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
+import { type NodeBuild, borrowedLocks, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
 import { backingInputs, stampBacking, type Issue, type PolyFace } from '@charm-studio/contours';
 import { polyMesh, polyVolume } from './meshFaces';
 import { loadHandleSize } from './twistLockParts';
@@ -380,9 +382,13 @@ export class Evaluator {
         // of the stamp leaves the cutter cached.
         // The cutter reads only the stamp's backing outline: key on that outline, so an artwork edit
         // that leaves the outline unchanged (a piece's height, a detail inside it) keeps the cutter.
-        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? this.backingKey(st) : ':none');
+        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? this.backingKey(st) : ':none')
+          // The locks stand clear of the handle, whose place follows the whole picture.
+          + (st?.kind === 'stamp' && (st.settings.duoLock || n.settings.keepLockHoles) ? ':' + this.geomKey(nodes, st.id, memo) + (borrowedLocks(nodes, n.id).length ? ':b' : '') : '');
       } else if (n.kind === 'handle') {
         key = 'h' + hashString(stableStringify(n.settings));
+      } else if (n.kind === 'lockPart') {
+        key = 'd' + duolockParts.revision + n.part;
       } else if (n.kind === 'text') {
         // The generated outlines define the geometry (the text settings only produced them).
         // With no outlines the cached error names the cause, which depends on the text and font.
@@ -459,6 +465,8 @@ export class Evaluator {
         extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces, display: b.display } : {}) };
         // Exact blank volume minus the local OCCT cut, if present.
         if (b.faces) knownVolume = polyVolume(b.faces) - (b.removedVolume ?? 0);
+      } else if (n.kind === 'lockPart') {
+        shape = lockPart(n.part);
       } else if (n.kind === 'sketch') {
         shape = buildSketchSolid(n);
       } else if (n.kind === 'loft') {

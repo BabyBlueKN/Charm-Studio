@@ -7,7 +7,7 @@ import { commands, setPartsOf, stampHandleSize, type Project, type StampNode } f
 import { docStore, useApp } from '../state/app';
 import * as A from '../state/actions';
 
-export interface PartsValue { cutter: boolean; hole: boolean; handle: boolean; lock: boolean; sizeMm: number }
+export interface PartsValue { cutter: boolean; hole: boolean; handle: boolean; lock: boolean; sizeMm: number; /** The lock between the stamp and its cutter. */ duoLock: boolean; /** The cutter keeps the lock's holes when the stamp has no lock. */ keepLockHoles: boolean }
 
 export function partsValue(project: Project, stamp: StampNode): PartsValue {
   const parts = setPartsOf(project, stamp.id);
@@ -17,6 +17,8 @@ export function partsValue(project: Project, stamp: StampNode): PartsValue {
     handle: parts.handleIds.length > 0,
     lock: isTwistLock(stamp.settings.standard),
     sizeMm: stampHandleSize(stamp.settings) ?? handleSizes.standard,
+    duoLock: !!stamp.settings.duoLock,
+    keepLockHoles: parts.cutterIds.some((id) => { const c = project.nodes[id]; return c?.kind === 'cutter' && !!c.settings.keepLockHoles; }),
   };
 }
 

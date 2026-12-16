@@ -207,6 +207,15 @@ function faceKey(rings: readonly (readonly P3[])[]): string {
   return `${n}:${h1 >>> 0}:${h2 >>> 0}`;
 }
 
+/** The corner of a flat quad that points inward, or -1. */
+function inwardCorner(q: readonly P3[], u: V3): number {
+  for (let i = 0; i < 4; i++) {
+    const a = sub(q[i]!, q[(i + 3) % 4]!), b = sub(q[(i + 1) % 4]!, q[i]!);
+    if ((a[1] * b[2] - a[2] * b[1]) * u[0] + (a[2] * b[0] - a[0] * b[2]) * u[1] + (a[0] * b[1] - a[1] * b[0]) * u[2] < -1e-9) return i;
+  }
+  return -1;
+}
+
 export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
   const pos: number[] = [], nrm: number[] = [], idx: number[] = [], groups: number[] = [];
   const unitNormals: V3[] = [];
@@ -226,7 +235,9 @@ export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
     const fk = f.holes.length === 0 && f.outer.length <= 4 ? null : faceKey(rings);
     const known = fk === null ? undefined : faceTriangles.get(fk);
     if (fk === null) {
-      for (let i = 1; i + 1 < f.outer.length; i++) idx.push(base, base + i, base + i + 1);
+      // A quad with a corner that points inward is fanned from that corner, or a triangle would fold over.
+      const c = f.outer.length, from = c === 4 ? Math.max(0, inwardCorner(f.outer, u)) : 0;
+      for (let i = 1; i + 1 < c; i++) idx.push(base + from, base + ((from + i) % c), base + ((from + i + 1) % c));
     } else if (known) {
       for (let t = 0; t < known.length; t++) idx.push(base + known[t]!);
     } else {

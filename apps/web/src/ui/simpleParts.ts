@@ -3,7 +3,7 @@
  * new part starts with. Simple mode hides most settings but never hides that one was changed
  * (docs/design/FRIENDLY_UI.md, "Two modes"). Read only: nothing here edits a document.
  */
-import { isTwistLock } from '@charm-studio/defaults';
+import { isTwistLock, lockParts } from '@charm-studio/defaults';
 import {
   BACKING_SHAPE_NAMES, defaultCutterSettings, defaultHandleSettings, handleSize, stampHandleSize, primitiveDefs, profileBounds, stampSettingsForMount,
   type DesignEntity, type SceneNode, type StampNode,
@@ -17,6 +17,7 @@ export function plainKind(n: SceneNode): string {
     case 'stamp': return 'Stamp';
     case 'cutter': return 'Cookie cutter';
     case 'handle': return 'Handle';
+    case 'lockPart': return lockParts.find((p) => p.id === n.part)!.name;
     case 'text': return 'Words';
     case 'profile': return 'Shape';
     case 'primitive': return primitiveDefs[n.primitive].label;
@@ -30,6 +31,7 @@ export function plainPurpose(n: SceneNode): string | null {
   if (n.kind === 'stamp') return n.settings.mode === 'emboss' ? 'Makes the picture stand out on the cookie' : 'Presses the picture into the cookie';
   if (n.kind === 'cutter') return 'Cuts the cookie shape out of the dough';
   if (n.kind === 'handle') return 'Holds the stamp while you press';
+  if (n.kind === 'lockPart') return 'Part of the lock that holds the stamp in its cutter';
   return null;
 }
 

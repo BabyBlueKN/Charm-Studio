@@ -129,6 +129,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
                     ? 'Loft'
                   : n.kind === 'sweep'
                     ? 'Sweep'
+                  : n.kind === 'lockPart'
+                    ? 'Lock part'
                   : n.op === 'intersect' ? 'Intersection group' : 'Group'}
         {locked && <span className="tag">{n.locked ? 'locked' : 'locked by group'}</span>}
       </h2>

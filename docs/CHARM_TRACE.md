@@ -1,5 +1,15 @@
 # Charm assignment delivery order and traceability
 
+## DuoLock · 16 December 2026
+
+[R23.5 section 3](../reference/charm-cookie-cutter/R23.5/STANDARD.md), [notes and audit](research/duolock/README.md). Optional on each stamp, off in a new set.
+- **Model.** `StampSettings.duoLock`, `CutterSettings.keepLockHoles`, node kind `lockPart`. Schema 15 to 16 preserves nodes.
+- **Places.** `placeLocks` (contours) from the stamp alone, for the standard cutter, clear of the handle. The stamp and the cutter use the same two places. A cutter with other sizes is checked and refused when the holes do not fit it. Also refused: a cutter shared with another locking stamp (the places follow each stamp's own picture), a cutter under 11.25 mm, and a mirrored set (the lever turns one way).
+- **Kernel.** `duolock.ts` works grooves and ears into the planar faces. `duolockParts.json` holds the loose parts, compiled from CadQuery.
+- **Program.** Switches in the stamp's settings (`LockChoices.tsx`), the Locks page of the Handles tab (`LocksStart.tsx`, `lockPlate.ts`), `commands.setSetParts` and `addLockParts`. A stamp too thin for the grooves is made thick enough.
+- **Saving.** Shapes only, in the X2D file, as the standard prints the lock parts with the 0.2 mm nozzle.
+- **Open.** Nothing printed. The Ø3.20 clip cannot pass rigidly over the Ø4.85 shoulder: try one set of parts first.
+
 ## V7.1 glued handle · 16 December 2026
 
 [V7.1 supplement](../reference/charm-cookie-cutter/V7.1/STANDARD.md), from the owner's print test and decision.
@@ -68,7 +78,7 @@ The current research coupon uses 4.00 backing and 2.50 recess depth. The 1.50 re
 
 New cutters use the R23.5 wall profile, 17 mm height, 0.50 mm edge and 0.35 mm bore clearance per side. Schema 10 preserves earlier cutter profiles and explicit dimensions. The inspector previews changes before adopting the current cutter profile.
 
-Handle V5.1, integrated DuoLock mounts and parking holes, and native three-plate process schedules remain pending. Stamps and handles retain their R23.3-P1 implementation. The cutter profile label refers to the wall section only. Geometry-only export remains in effect.
+Handle V5.1 and native three-plate process schedules remain pending. Stamps and handles retain their R23.3-P1 implementation. The cutter profile label refers to the wall section only. Geometry-only export remains in effect.
 
 Each row depends on the preceding validated operations. Independent diagnostics can run earlier.
 The baseline is main 5066966 including 1.1.8 area editing and the imported kit.

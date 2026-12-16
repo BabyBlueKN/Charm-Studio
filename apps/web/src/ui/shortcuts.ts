@@ -185,9 +185,10 @@ export function useShortcuts(): void {
         }
         return;
       }
-      if (isTyping(e.target)) return;
       const r = resolve(e);
       if (!r) return;
+      // Switches and sliders keep their own keys, but Undo works right after one was used.
+      if (isTyping(e.target) && (isTextEntry(e.target) || (r.id !== 'undo' && r.id !== 'redo'))) return;
       const press = defaultPress(r);
       // A line cut in progress takes Escape, Enter, Delete and O first (W-09); then selected
       // artwork pieces take Delete, arrows, Ctrl+D and Escape before the 3D objects do.

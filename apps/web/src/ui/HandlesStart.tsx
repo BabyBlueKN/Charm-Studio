@@ -3,6 +3,7 @@
  * every set. Any mix of designs and sizes, each in a number or as many as fit. They are made as a design
  * of their own; the open one stays in My designs.
  */
+import { LocksStart } from './LocksStart';
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { plateRect } from '@charm-studio/catalog';
@@ -20,20 +21,67 @@ import { usePageKeys } from './pageKeys';
 
 const STORE = 'charm-studio:handle-plate';
 const MAX = handlePlateDefaults.maxCount;
-const kept = () => {
+const kept = (key: string) => {
   try {
-    return localStorage.getItem(STORE);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 };
 
+/** Makes the parts as a design of their own and shows them; the open design stays in My designs. */
+async function makeDesign(add: () => void): Promise<void> {
+  try {
+    if (docStore.project.rootIds.length) {
+      const epoch = docStore.loadEpoch;
+      await A.newProject();
+      // The question about unsaved work was answered with "stay".
+      if (docStore.loadEpoch === epoch) return;
+    }
+    add();
+    A.setSelection([]);
+    goToTab('cookie');
+    await kernel.whenIdle();
+    A.fitAll();
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e), 'error');
+  }
+}
+
+type Sub = 'handles' | 'locks';
+const SUB = 'charm-studio:handle-page';
+
+/** The Handles tab: handles, and the locks between stamps and cutters (owner, 2026-12-16). Both are printed apart from the sets. */
 export function HandlesStart() {
+  const [sub, setSub] = useState<Sub>(() => (kept(SUB) === 'locks' ? 'locks' : 'handles'));
+  usePageKeys();
+  const show = (id: Sub) => {
+    setSub(id);
+    try {
+      localStorage.setItem(SUB, id);
+    } catch {
+      /* private mode: not remembered */
+    }
+  };
+  return (
+    <section className="welcome" aria-labelledby="handles-title" data-testid="handles-page">
+      <div className="welcome-in">
+        <div className="segmented sub-tabs" role="group" aria-label="What to print">
+          {([['handles', 'Handles'], ['locks', 'Locks']] as const).map(([id, name]) => (
+            <button key={id} type="button" aria-pressed={sub === id} className={sub === id ? 'on' : ''} onClick={() => show(id)} data-testid={`sub-${id}`}>{name}</button>
+          ))}
+        </div>
+        {sub === 'handles' ? <Handles /> : <LocksStart makeDesign={makeDesign} />}
+      </div>
+    </section>
+  );
+}
+
+function Handles() {
   const project = useApp((s) => s.project);
   const cat = usePrinting((s) => s.catalog);
-  const [rows, setRows] = useState(() => readRows(kept()));
+  const [rows, setRows] = useState(() => readRows(kept(STORE)));
   const [busy, setBusy] = useState(false);
-  usePageKeys();
   useEffect(() => void loadCatalog(), []);
   useEffect(() => {
     try {
@@ -55,31 +103,15 @@ export function HandlesStart() {
   const make = async () => {
     if (!plan || !total) return;
     setBusy(true);
-    try {
-      if (docStore.project.rootIds.length) {
-        const epoch = docStore.loadEpoch;
-        await A.newProject();
-        // The question about unsaved work was answered with "stay".
-        if (docStore.loadEpoch === epoch) return;
-      }
-      commands.addHandles(docStore, plan.placed.map((h) => {
+    await makeDesign(() => void commands.addHandles(docStore, plan.placed.map((h) => {
         const r = rows[h.row]!;
         return { revision: handleType(r.type).revision as 'V7.1' | 'V7.1F', sizeMm: r.sizeMm, at: [h.x, h.y] as const };
-      }), { plates: plan.plates, projectName: words, printer });
-      A.setSelection([]);
-      goToTab('cookie');
-      await kernel.whenIdle();
-      A.fitAll();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBusy(false);
-    }
+      }), { plates: plan.plates, projectName: words, printer }));
+    setBusy(false);
   };
 
   return (
-    <section className="welcome" aria-labelledby="handles-title" data-testid="handles-page">
-      <div className="welcome-in">
+    <>
         <header>
           <h1 id="handles-title">Which handles would you like to print?</h1>
           <p>Mix designs and sizes on one plate. Each stamp needs its own handle, because the handle is glued.</p>
@@ -121,8 +153,7 @@ export function HandlesStart() {
             <MainButton ready={!busy && total > 0} waiting={busy} onPress={() => void make()} testId="handles-make">{total === 1 ? 'Make the handle' : `Make ${total} handles`}</MainButton>
           </div>
         </div>
-      </div>
-    </section>
+    </>
   );
 }
 

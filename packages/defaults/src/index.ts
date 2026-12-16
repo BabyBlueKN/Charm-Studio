@@ -278,6 +278,7 @@ export const charm = {
   cutter: p1CutterDefaults,
 } as const;
 import stampRanges from '../research/r23.5-stamp-ranges.json';
+import duoLockJson from '../research/duolock.json';
 import cone from '../research/v6-cone.json';
 import click from '../research/v6-click.json';
 import click61 from '../research/v6.1-click.json';
@@ -381,6 +382,26 @@ export const takesPlateHandle = (standard: unknown): boolean => standard === twi
 export const setPartDefaults = { cutter: true, hole: true, handle: false, lock: true } as const;
 /** The Handles tab: how many of a design to start with, the most in one design, and the space kept between two. */
 export const handlePlateDefaults = { count: 10, maxCount: 256, gapMm: 4 } as const;
+/**
+ * DuoLock (R23.5 section 3): two small latches that hold the stamp in its cutter. Off in a new set: some
+ * stamps need none (owner, 2026-12-16), and no lock has been printed. One size, so every lock fits every set.
+ */
+export const duoLock = duoLockJson;
+/** The thinnest stamp the lock's grooves leave enough of, with engravings this deep. `minRemainingMm`: more than the standard's least, when the stamp asks for it. */
+export const duoLockBackingMm = (engravingMm = 0, minRemainingMm = 0): number => Math.round((duoLock.groove.depth + Math.max(duoLock.backing.minRemaining, minRemainingMm) + engravingMm) * 1e6) / 1e6;
+/** How far the closed lock reaches from the back toward the cutting edge, and the dough that must fit under it: a habit for cookie dough, not a tested value. */
+export const duoLockCutter = { reachMm: 5.25, doughMm: 6 } as const;
+/** The loose parts of the locks as they print, each around its origin: the number for one stamp and the outline, mm. */
+export const lockParts = [
+  { id: 'lever', name: 'Lever', many: 'levers', count: duoLock.perSet.lever, widthMm: 22.6, depthMm: 7.8 },
+  { id: 'receiver', name: 'Lock holder', many: 'lock holders', count: duoLock.perSet.receiver, widthMm: 10.005, depthMm: 11.1 },
+  { id: 'pinHalf', name: 'Pin half', many: 'pin halves', count: duoLock.perSet.pinHalf, widthMm: 7.4, depthMm: 10.15 },
+  { id: 'clip', name: 'Clip', many: 'clips', count: duoLock.perSet.clip, widthMm: 6.494, depthMm: 7 },
+] as const;
+export type LockPartId = (typeof lockParts)[number]['id'];
+export const isLockPart = (v: unknown): v is LockPartId => lockParts.some((p) => p.id === v);
+/** The Locks page: sets to start with, and the most in one design. */
+export const lockPlateDefaults = { sets: 1, maxSets: 25 } as const;
 export type ManufacturingStandard = typeof charm.revision | 'legacy' | FixedHandleRevision;
 export type CutterStandard = Exclude<ManufacturingStandard, FixedHandleRevision> | typeof cutterRevision;
 
