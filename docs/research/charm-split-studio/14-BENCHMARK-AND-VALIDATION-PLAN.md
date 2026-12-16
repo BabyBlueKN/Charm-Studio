@@ -1,6 +1,6 @@
 # 14. Benchmark and validation plan
 
-**Already run:** experiments e1 to e10 ([README](experiments/README.md)). **Everything in this file is proposed and has not been run**, unless a row says "measured".
+**Already run:** experiments e1 to e14 ([README](experiments/README.md)). **Everything in this file is proposed and has not been run**, unless a row says "measured".
 
 ## Models
 
@@ -52,7 +52,7 @@ Use our own generated models or CC0 and CC-BY files, with source and licence rec
 
 The crossing gate comes from a real failure: in e8 all other gates passed on six figures and the surface was still wrong ([06](06-GEOMETRY-ENGINE-ARCHITECTURE.md)).
 
-**Gate self-test:** plant known faults (a crossing, a 0.1 % volume loss, a swapped face, a hole) and confirm each gate catches its fault.
+**Gate self-test:** plant known faults (a crossing, a 0.1 % volume loss, a swapped face, a hole) and confirm each gate catches its fault. This is not a formality: our first crossing check in e12 reported 0 for everything until a planted fault exposed it.
 
 ## Finding parts
 
@@ -77,7 +77,7 @@ Reference machine: the one in the experiments README. Node figures are measured,
 | Preview while dragging | not measured | 30 frames/s, proxy cut under 100 ms |
 | Parts by colour, 700k | 4.5-6.5 s | 8 s |
 | Seam from two clicks | 0.12-1.2 s | 1.5 s |
-| Curved cut, 700k | 24-43 s, not optimised | 10 s |
+| Curved cut, 700k | 27-52 s, not optimised | 10 s |
 | Cancel | not measured | 1 s |
 | Longest block of the screen | not measured | 50 ms |
 | Peak memory, 1M | not measured in browser | 1.5 GB |

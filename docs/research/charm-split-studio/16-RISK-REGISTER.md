@@ -4,8 +4,8 @@ Chance and damage are judgement (low, medium, high), not measurements.
 
 | # | Risk | Chance | Damage | What we do | Warning sign |
 |---|---|---|---|---|---|
-| 1 | **Curved cuts look valid but are not** | high (seen 6 of 6) | high | Spike S1; crossing gate; refuse instead of guess | Crossing count above 0 |
-| 2 | A cut is valid but the parts cannot come apart | high | high | Pull test; split hair in two; glue-only cut | Over 0 % blocked area |
+| 1 | **Curved cuts look valid but are not** | medium (first method 6 of 6, new method 2 of 6, at most 0.0014 mm) | high | Nearest-surface cut; crossing gate; refuse instead of guess | Crossing count above 0 |
+| 2 | A cut is valid but the parts cannot come apart | high | high | Pull test; trim after asking; split hair in two; glue-only cut | Over 0 % blocked area |
 | 3 | Joints do not fit on the owner's printer | high | medium | Test piece first; "not tested" label | Owner needs sanding |
 | 4 | Parts by colour fail on shaded or single-colour files | medium | medium | Shape regions, brush, assistant | Many corrections |
 | 5 | Savings are smaller than expected, or negative | high | medium | "Do not split" in every comparison; slice it | Own and slicer ranking differ |
@@ -25,8 +25,8 @@ Chance and damage are judgement (low, medium, high), not measurements.
 | 19 | Bambu Studio update changes results | high | low | Store the version; no mixed comparisons | Version differs |
 | 20 | Too much to learn in one screen | medium | high | Seven choices; first-time user tests | User asks what to press |
 
-**Three worst: 1, 2 and 3.** All can be tested cheaply before the main work.
+**Three worst: 2, 3 and 1.** Number 1 is nearly solved in the first test; 2 and 3 need a print.
 
 ## Open questions
 
-Curved cut without crossings; browser speed and memory; taking hair off in one move when locks curl round the face; real joint values; how well our estimates rank plans; picture transfer over MCP in both clients; second-nozzle limits with joints; whether SnapSplit3D sends models to its server for AI.
+Curved cuts on other kinds of models; browser speed and memory; real joint values; how well our estimates rank plans; picture transfer over MCP in both clients; second-nozzle limits with joints; whether SnapSplit3D sends models to its server for AI.

@@ -11,7 +11,7 @@
 
 - Package: [docs/research/charm-split-studio](../research/charm-split-studio/00-EXECUTIVE-SUMMARY.md). Based on `4c9e7f8`; no app code changed. [V]
 - Owner wants the abilities of SnapSplit3D with our own code and design. [O] Parity table in document 05.
-- Curved cuts are not solved: the hidden inner surface crosses the skin on all six test figures (e9). Spike S1 comes before any build. [V]
+- Curved cuts (spike S1, branch `claude/split-curved-cut-test`): the nearest-surface cut (e11) separates hair on all six test figures; 4 crossings of at most 0.0014 mm remain on two, against 7,568 before (e12; the first version of that check was broken, so always plant a fault). Open: those 4, crumbs, frayed edge, small catches when pulling off, browser speed, print. [V]
 - Waiting on the owner: decisions D1 to D6 in document 00, including whether this waits for C4. Proposed task ids `W-41` and up are not assigned yet. [P]
 - The owner's figures and pictures of them are private: never commit them. [L]
 

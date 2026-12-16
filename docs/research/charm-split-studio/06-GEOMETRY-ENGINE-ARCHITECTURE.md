@@ -88,6 +88,7 @@ Gluing back adds a few triangles on the healed plane (576 in the test) but no vi
 ## Curved cut: try in order
 
 1. Plane, if the loop is flat enough.
+   For coloured or painted areas use the **nearest-surface cut** below; it replaces step 3 there.
 2. Height field over the loop's best plane; only when the loop does not fold over itself. It always pulls apart straight.
 3. Curved membrane through the loop, closed into a solid outside the model.
 4. Otherwise refuse and mark the place.
@@ -106,7 +107,38 @@ Accept only if: one membrane, inside the solid, no self-crossing, exactly the ex
 
 The script keeps only the largest hair area and the largest rest, and gives everything enclosed to its neighbour. So the bow, crown and flowers went with the hair, and loose strands of hair colour may have gone to the body. The hair area was picked by eye.
 
-So the idea works and the membrane does not yet. Closed status, matching volumes and near-zero overlap **all passed while the surface was wrong**: the crossing test is a required gate. Next to try: move the membrane start inward along the surface normal, push it inside with a distance field, then compare with DiskScissors.
+So the idea works and this membrane does not. Closed status, matching volumes and near-zero overlap **all passed while the surface was wrong**: the crossing test is a required gate. The next section replaces it.
+
+### Nearest-surface cut: removes almost all crossings (measured, e11 to e14, spike S1)
+
+```
+phi(p)  = signed distance: + when the nearest skin is hair, - when it is the rest
+inside  : keep phi near the skin, relax it to a smooth field deeper in (1 mm grid)
+cutter  = closed surface phi > 0 (Manifold levelSet, 0.5 mm grid)
+hair    = largest piece of model AND cutter;  body = largest piece of model - hair
+crumbs cut off from the body stay with the hair
+```
+
+Why it works: for a point inside the solid, the nearest skin is always in direct view, so the border can reach the skin only at the edge of the area. The cut itself is an ordinary boolean.
+
+| Six figures, 526k to 1.1M triangles | Old membrane | Nearest surface |
+|---|---|---|
+| Crossing inner triangles, all six together | 7,568 | **4** (two on figure 2, two on figure 3) |
+| Deepest crossing | 0.39 mm | 0.0014 mm |
+| Open or wrongly joined edges | 0 | 0 |
+| Volume error; overlap | by construction; about 0 | below 2e-11; 0 |
+| Hair in one main piece | 6 of 6 | 6 of 6 |
+| Skin that changed side at the edge | 0 | 8 to 35 mm² of about 10,000 to 21,000 mm² hair |
+| Time in Node, one run each | 24 to 43 s | 27 to 52 s |
+
+The counts come from a second check that uses no Manifold code. **Its first version was broken:** it compared the wrong triangles, reported 0 everywhere and missed a planted 60 mm spike. After the repair it catches the spike and a flipped triangle, and old and new results were measured again with it. Remaining flaws:
+
+- **Four tiny crossings**, far below what a printer can show, so the strict gate of 0 is **not passed on figures 2 and 3**. Cause not found; rounding to 32-bit numbers is one suspect.
+- **Crumbs:** up to 12 extra specks in the hair result, under 0.04 mm³ in total. Remove and report them.
+- **Edge:** the border is slightly frayed at grid size. Smooth the border line first.
+- **Colour clean-up as before:** bow, crown and flowers stay on the hair.
+
+**Does it come off?** In the best straight direction found, 4 to 59 mm³ still collides (under 0.1 % of the hair). Trimming only those spots from the body costs 7 to 183 mm² of its visible skin, at most 0.6 %, and leaves contact under 0.7 mm³. Trimming the hair costs more on every figure, up to 2.1 %. This was a rigid test on slightly simplified parts, without gap, pegs or printing. Trimming changes the model, so the app must show it and ask.
 
 **Three parts meeting:** cut one at a time, largest first, each later cutter applied to all finished neighbours. Keep one shared border polyline per pair so both sides match.
 

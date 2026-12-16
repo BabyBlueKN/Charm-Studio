@@ -1,0 +1,292 @@
+{
+ "env": {
+  "node": "v26.15.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "ramGB": 15.7
+ },
+ "gridMm": 0.5,
+ "rows": [
+  {
+   "figure": 1,
+   "tris": 713788,
+   "cutterTris": 401184,
+   "evals": 1008068,
+   "smoothSteps": 163,
+   "status": [
+    "NoError",
+    "NoError",
+    "NoError",
+    "NoError"
+   ],
+   "genus": [
+    21,
+    13,
+    20
+   ],
+   "volumes": {
+    "whole": 348440.7,
+    "hair": 79633.2,
+    "body": 268807.5
+   },
+   "volumeError": 2.906368024013126e-12,
+   "overlapMm3": 0,
+   "looseHairPieces": 11,
+   "looseHairMm3": 0.004,
+   "looseBodyPieces": 21,
+   "looseBodyMm3": 0.013,
+   "innerAreaMm2": 1524.9,
+   "hairSkinMm2": 12996,
+   "bodyColourOnHairMm2": 9.9,
+   "hairColourOnBodyMm2": 5.7,
+   "hairPieces": 3,
+   "tris2": [
+    415558,
+    382434
+   ],
+   "ms": {
+    "trees": 647,
+    "map": 142,
+    "border values": 2182,
+    "smooth": 825,
+    "cutter": 19001,
+    "boolean": 15021,
+    "measure": 1045
+   }
+  },
+  {
+   "figure": 2,
+   "tris": 525850,
+   "cutterTris": 333462,
+   "evals": 949209,
+   "smoothSteps": 158,
+   "status": [
+    "NoError",
+    "NoError",
+    "NoError",
+    "NoError"
+   ],
+   "genus": [
+    17,
+    12,
+    5
+   ],
+   "volumes": {
+    "whole": 336563.8,
+    "hair": 65646.3,
+    "body": 270917.5
+   },
+   "volumeError": 2.654734368422237e-13,
+   "overlapMm3": 0,
+   "looseHairPieces": 2,
+   "looseHairMm3": 0,
+   "looseBodyPieces": 0,
+   "looseBodyMm3": 0,
+   "innerAreaMm2": 1537.2,
+   "hairSkinMm2": 9889.4,
+   "bodyColourOnHairMm2": 6.7,
+   "hairColourOnBodyMm2": 6.5,
+   "hairPieces": 1,
+   "tris2": [
+    280192,
+    326408
+   ],
+   "ms": {
+    "trees": 476,
+    "map": 159,
+    "border values": 1783,
+    "smooth": 649,
+    "cutter": 16121,
+    "boolean": 5568,
+    "measure": 897
+   }
+  },
+  {
+   "figure": 3,
+   "tris": 829518,
+   "cutterTris": 567110,
+   "evals": 1191398,
+   "smoothSteps": 147,
+   "status": [
+    "NoError",
+    "NoError",
+    "NoError",
+    "NoError"
+   ],
+   "genus": [
+    34,
+    16,
+    16
+   ],
+   "volumes": {
+    "whole": 318744.7,
+    "hair": 86802,
+    "body": 231942.7
+   },
+   "volumeError": 2.231741345239898e-12,
+   "overlapMm3": 0,
+   "looseHairPieces": 28,
+   "looseHairMm3": 0.037,
+   "looseBodyPieces": 44,
+   "looseBodyMm3": 0.037,
+   "innerAreaMm2": 1800.4,
+   "hairSkinMm2": 17352,
+   "bodyColourOnHairMm2": 17.4,
+   "hairColourOnBodyMm2": 17.9,
+   "hairPieces": 3,
+   "tris2": [
+    565234,
+    381590
+   ],
+   "ms": {
+    "trees": 776,
+    "map": 137,
+    "border values": 2239,
+    "smooth": 549,
+    "cutter": 26758,
+    "boolean": 19131,
+    "measure": 1631
+   }
+  },
+  {
+   "figure": 4,
+   "tris": 740024,
+   "cutterTris": 443540,
+   "evals": 1142324,
+   "smoothSteps": 181,
+   "status": [
+    "NoError",
+    "NoError",
+    "NoError",
+    "NoError"
+   ],
+   "genus": [
+    20,
+    1,
+    18
+   ],
+   "volumes": {
+    "whole": 418318.5,
+    "hair": 86478.7,
+    "body": 331839.8
+   },
+   "volumeError": 1.3313561278254683e-12,
+   "overlapMm3": 0,
+   "looseHairPieces": 6,
+   "looseHairMm3": 0.001,
+   "looseBodyPieces": 5,
+   "looseBodyMm3": 0.002,
+   "innerAreaMm2": 1521.3,
+   "hairSkinMm2": 14167.8,
+   "bodyColourOnHairMm2": 10.1,
+   "hairColourOnBodyMm2": 5.2,
+   "hairPieces": 3,
+   "tris2": [
+    334900,
+    489114
+   ],
+   "ms": {
+    "trees": 688,
+    "map": 280,
+    "border values": 2654,
+    "smooth": 1053,
+    "cutter": 22130,
+    "boolean": 15692,
+    "measure": 1086
+   }
+  },
+  {
+   "figure": 5,
+   "tris": 1109400,
+   "cutterTris": 443124,
+   "evals": 1092240,
+   "smoothSteps": 136,
+   "status": [
+    "NoError",
+    "NoError",
+    "NoError",
+    "NoError"
+   ],
+   "genus": [
+    43,
+    4,
+    25
+   ],
+   "volumes": {
+    "whole": 296583.6,
+    "hair": 83288.2,
+    "body": 213295.4
+   },
+   "volumeError": 1.7804166638982635e-11,
+   "overlapMm3": 0,
+   "looseHairPieces": 4,
+   "looseHairMm3": 0.001,
+   "looseBodyPieces": 12,
+   "looseBodyMm3": 0.009,
+   "innerAreaMm2": 911,
+   "hairSkinMm2": 16030.3,
+   "bodyColourOnHairMm2": 6.3,
+   "hairColourOnBodyMm2": 3.4,
+   "hairPieces": 13,
+   "tris2": [
+    477156,
+    686370
+   ],
+   "ms": {
+    "trees": 1071,
+    "map": 233,
+    "border values": 2854,
+    "smooth": 469,
+    "cutter": 23100,
+    "boolean": 23522,
+    "measure": 955
+   }
+  },
+  {
+   "figure": 6,
+   "tris": 672438,
+   "cutterTris": 645344,
+   "evals": 1109629,
+   "smoothSteps": 114,
+   "status": [
+    "NoError",
+    "NoError",
+    "NoError",
+    "NoError"
+   ],
+   "genus": [
+    8,
+    6,
+    6
+   ],
+   "volumes": {
+    "whole": 313812.9,
+    "hair": 142112.4,
+    "body": 171700.5
+   },
+   "volumeError": 8.161350121195277e-15,
+   "overlapMm3": 0,
+   "looseHairPieces": 17,
+   "looseHairMm3": 0.003,
+   "looseBodyPieces": 8,
+   "looseBodyMm3": 0.013,
+   "innerAreaMm2": 1924.9,
+   "hairSkinMm2": 20822.7,
+   "bodyColourOnHairMm2": 11.1,
+   "hairColourOnBodyMm2": 12.7,
+   "hairPieces": 1,
+   "tris2": [
+    428820,
+    360492
+   ],
+   "ms": {
+    "trees": 589,
+    "map": 150,
+    "border values": 2364,
+    "smooth": 436,
+    "cutter": 23168,
+    "boolean": 14884,
+    "measure": 1453
+   }
+  }
+ ]
+}
