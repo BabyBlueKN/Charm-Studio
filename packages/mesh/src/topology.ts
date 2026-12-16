@@ -1,0 +1,158 @@
+/** Vertex welding, edge pairing and shells. */
+import type { TriMesh } from './types';
+
+/** Joins vertices with bit-identical coordinates and drops triangles that collapse. Moves nothing. */
+export function weld(mesh: TriMesh): TriMesh & { source: Int32Array } {
+  const { positions: p, indices } = mesh;
+  const n = p.length / 3;
+  let size = 16;
+  while (size < n * 2) size *= 2;
+  const table = new Int32Array(size).fill(-1);
+  const remap = new Uint32Array(n);
+  const out = new Float32Array(p.length);
+  const bits = new Int32Array(p.length);
+  new Float32Array(bits.buffer).set(p);
+  for (let i = 0; i < bits.length; i++) if (bits[i] === -2147483648) bits[i] = 0; // -0 equals 0
+  let count = 0;
+  const first = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = bits[3 * i]!, y = bits[3 * i + 1]!, z = bits[3 * i + 2]!;
+    let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+    h = Math.imul(h ^ (h >>> 15), 0x45d9f3b);
+    h = (h ^ (h >>> 13)) & (size - 1);
+    for (;;) {
+      const v = table[h]!;
+      if (v < 0) {
+        table[h] = count;
+        first[count] = i;
+        out.set(p.subarray(3 * i, 3 * i + 3), 3 * count);
+        remap[i] = count++;
+        break;
+      }
+      const o = 3 * first[v]!;
+      if (bits[o] === x && bits[o + 1] === y && bits[o + 2] === z) {
+        remap[i] = v;
+        break;
+      }
+      h = (h + 1) & (size - 1);
+    }
+  }
+  const tri = new Uint32Array(indices.length);
+  const source = new Int32Array(indices.length / 3);
+  let t = 0;
+  for (let f = 0; f < indices.length / 3; f++) {
+    const a = remap[indices[3 * f]!]!, b = remap[indices[3 * f + 1]!]!, c = remap[indices[3 * f + 2]!]!;
+    if (a === b || b === c || a === c) continue;
+    tri[3 * t] = a;
+    tri[3 * t + 1] = b;
+    tri[3 * t + 2] = c;
+    source[t++] = mesh.source ? mesh.source[f]! : f;
+  }
+  return { positions: out.slice(0, count * 3), indices: tri.slice(0, t * 3), source: source.slice(0, t) };
+}
+
+/**
+ * The mesh with its points joined, ready for checking or cutting. Different points can share a spot (bodies touching along an
+ * edge, or corners rounded together); when joining them would damage a closed model, its own connections are kept.
+ */
+export function connect(mesh: TriMesh): TriMesh & { source: Int32Array } {
+  const welded = weld(mesh);
+  if (!isClosed(welded.indices) && isClosed(mesh.indices)) {
+    return { positions: mesh.positions, indices: mesh.indices, source: mesh.source ?? Int32Array.from({ length: mesh.indices.length / 3 }, (_, t) => t) };
+  }
+  return welded;
+}
+
+function isClosed(indices: Uint32Array): boolean {
+  const e = edges(indices);
+  return !e.open.length && !e.nonManifold.length && !e.flipped.length;
+}
+
+export interface Edges {
+  /** Triangle and corner (3 * triangle + corner) of one example per faulty edge. */
+  open: number[];
+  nonManifold: number[];
+  flipped: number[];
+  /** Shell number per triangle, connected across edges. */
+  shell: Int32Array;
+  shells: number;
+}
+
+export function edges(indices: Uint32Array): Edges {
+  const half = indices.length, tris = half / 3;
+  let size = 16;
+  while (size < half) size *= 2; // about half as many edges as half-edges
+  const table = new Int32Array(size).fill(-1); // first half-edge of each edge
+  const forward = new Uint8Array(half), back = new Uint8Array(half);
+  const parent = new Int32Array(tris);
+  for (let i = 0; i < tris; i++) parent[i] = i;
+  const root = (x: number): number => {
+    while (parent[x] !== x) x = parent[x] = parent[parent[x]!]!;
+    return x;
+  };
+  const end = (h: number): number => indices[h % 3 === 2 ? h - 2 : h + 1]!;
+  for (let h = 0; h < half; h++) {
+    const a = indices[h]!, b = end(h), lo = Math.min(a, b), hi = Math.max(a, b);
+    let k = Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca6b);
+    k = (k ^ (k >>> 15)) & (size - 1);
+    for (;;) {
+      const g = table[k]!;
+      if (g < 0) {
+        table[k] = h;
+        forward[h] = 1;
+        break;
+      }
+      const c = indices[g]!, d = end(g);
+      if (c === a && d === b) {
+        if (forward[g]! < 255) forward[g]!++;
+      } else if (c === b && d === a) {
+        if (back[g]! < 255) back[g]!++;
+      } else {
+        k = (k + 1) & (size - 1);
+        continue;
+      }
+      const x = root((h / 3) | 0), y = root((g / 3) | 0);
+      if (x !== y) parent[x] = y;
+      break;
+    }
+  }
+  const out: Edges = { open: [], nonManifold: [], flipped: [], shell: new Int32Array(tris), shells: 0 };
+  for (let h = 0; h < half; h++) {
+    if (!forward[h]) continue;
+    const f = forward[h]!, b = back[h]!;
+    if (f + b === 1) out.open.push(h);
+    else if (f + b > 2) out.nonManifold.push(h);
+    else if (f !== 1) out.flipped.push(h);
+  }
+  const id = new Int32Array(tris).fill(-1);
+  for (let t = 0; t < tris; t++) {
+    const r = root(t);
+    if (id[r]! < 0) id[r] = out.shells++;
+    out.shell[t] = id[r]!;
+  }
+  return out;
+}
+
+/** Signed volume per shell (divergence theorem). Meaningful only for closed shells. */
+export function volumes(mesh: TriMesh, shell?: Int32Array, shells = 1): Float64Array {
+  const { positions: p, indices: x } = mesh;
+  const out = new Float64Array(shells);
+  for (let t = 0; t < x.length / 3; t++) {
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
+    out[shell ? shell[t]! : 0]! +=
+      (p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) -
+        p[a + 1]! * (p[b]! * p[c + 2]! - p[b + 2]! * p[c]!) +
+        p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!)) /
+      6;
+  }
+  return out;
+}
+
+export const volume = (mesh: TriMesh): number => volumes(mesh)[0]!;
+
+export function triangleArea(p: Float32Array, x: Uint32Array, t: number): number {
+  const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
+  const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!;
+  const vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+  return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2;
+}

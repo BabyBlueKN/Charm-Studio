@@ -1,5 +1,12 @@
 # Session handoff
 
+**Session 2026-12-16 (Claude, lead), splitting engine, first slice** — branch `claude/mesh-engine`, package `packages/mesh`, not used by the app.
+
+- Done: `checkMesh`, `findPlaces`, `cutAtPlane` (all places or chosen ones), `checkCut` (five gates, without Manifold). Cut result is never returned when a gate fails. [V]
+- Six private figures at full size pass, 2.8 to 6.2 s a cut in Node. `checkMesh` takes 5.8 s at 1.1M triangles; the plan wanted 3 s at 1M. [V]
+- Simplified copies of those figures have doubled triangles and are refused: repair is needed before splitting is useful for such files.
+- Next, in order: importer (GLB, OBJ, 3MF), repair with consent, pegs, then the curved cut (e11) as a module. Not yet: worker, browser run, second opinion by other code (task E), colours. [P]
+
 **Session 2026-12-16 (Claude, lead), research on splitting imported models** — branch `claude/split-studio-research`, documents only.
 
 - Package: [docs/research/charm-split-studio](../research/charm-split-studio/00-EXECUTIVE-SUMMARY.md). Based on `4c9e7f8`; no app code changed. [V]
