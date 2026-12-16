@@ -2,6 +2,8 @@
 
 Deliverables 7 and 8. Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed, **[S]** published.
 
+> **Update, same day:** the owner likes the bolt's clean look, and it was redrawn ([09](09-FLAT_BOLT.md)). Print test plate 2 (flat bolt) first. This page is the lever, which stays ready as the alternative.
+
 ## Recommendation
 
 1. **Keep the turning lever** and its places, as the owner prefers.

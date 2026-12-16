@@ -18,7 +18,7 @@ The owner's rule of 16 December 2026: the lock may not be in the way when the st
 | 4 | Quarter-turn cam | Knob on the lip turns a cam over the stamp's back | 2–3 | boss and hole | none | knob upright |
 | 5 | Over-centre latch | Lever and link pass a dead point and pull tight | 6+ | hinge | hook | flat |
 | 6 | External spring clip | U clip grips lip and stamp from outside | 2–3 | none or a dimple | none or a dimple | on its side |
-| 7 | **Captive slide** | Bolt in a dovetail channel, pushed into the notch | 3 | ear with channel | three edge notches | bolt flat |
+| 7 | **Flat bolt in the rim** | Thin bar along the rim, slid into the notch with a fingertip | 3 | 5 mm rim with three housings | three edge notches | bolt flat |
 | 8 | Hook and detent on the stamp | Springy hooks on the stamp catch the rim | 0 | small ledge | hooks at the back | hooks stand up: layers split |
 | 9 | Replaceable click insert (out) | Idea 2 on V rails, held by a bit of filament | 6 | three pockets | three edge notches | flat |
 | 10 | Bayonet | Push and turn | 0 | L-slots | lugs | with the parts |
@@ -39,7 +39,7 @@ The owner's rule of 16 December 2026: the lock may not be in the way when the st
 | 4 | Medium | Cam wears, knob loosens | Knob can be swapped | Crevice under the knob | Knob stands up | Medium |
 | 5 | High: several pins | Pins and link break at this size | Fiddly | Poor | Large, outside | High |
 | 6 | Low | Clip creeps open if it stays stretched | Easy | Good | Must come off before use | Low |
-| 7 | Low for the bolt, medium for its two stops | Side arms tire; bolt sticks with flour | Bolt slides out, swap it | Channel open at one end | No when open. Ear 4.7 to 5.6 mm past the lip | Medium |
+| 7 | Medium: the click depends on a tenth | Wings tire; bolt sticks with flour | Bolt slides out, swap it | Housing open on the blade side | No: hidden in the rim | Medium |
 | 8 | Medium | Hooks snap along the layers | New stamp | Good | Hooks touch the dough side or the hand | Medium |
 | 9 | Low for the spring, medium for the rail | As 2, plus the rail wears | New insert, 0.2 g | One more seam | **Yes, as 2** | Medium |
 | 10 | Medium | Lugs wear | Nothing to fit | Good | **Works only on round shapes** | Low |

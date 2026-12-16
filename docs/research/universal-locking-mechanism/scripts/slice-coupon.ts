@@ -19,8 +19,13 @@ import type { PrintPlan } from '@charm-studio/printopt';
 const here = 'docs/research/universal-locking-mechanism';
 const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
-const NAME = 'Lever lock test plate 1 - A1 0.4 - PLA Tough+';
-const parts: [string, string, number, number, number][] = [
+/** `bolt` as the argument makes the bolt's plate, otherwise the lever's. */
+const bolt = process.argv[2] === 'bolt';
+const NAME = bolt ? 'Flat bolt test plate 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+';
+const parts: [string, string, number, number, number][] = bolt ? [
+  ['Ring', 'coupon2-ring', -36, 0, 8], ['Disc', 'coupon2-disc', 24, 14, 4],
+  ...[1, 2, 3, 4, 5].map((n): [string, string, number, number, number] => [`Bolt ${n}`, 'coupon2-bolt', 10 * n - 2, -26, 6]),
+] : [
   ['Cutter edge', 'coupon1-cutter', -36, 0, 6], ['Stamp edge', 'coupon1-stamp', -12, 0, 4],
   ...[1, 2, 3, 4].map((n): [string, string, number, number, number] => [`Lever ${n}`, 'coupon1-lever', 12, 14 * n - 35, 9]),
   ...[1, 2, 3, 2].map((k, i): [string, string, number, number, number] => [`Jaw ${k}${i === 3 ? ' spare' : ''}`, `coupon1-jaw-${k}`, 34, 15 * i - 22.5, 7]),
@@ -77,6 +82,6 @@ const result = {
   note: 'Sliced, not printed. Time and weight are what Bambu Studio predicts.', ok, message: r.error_string, printer: machinePreset.name, process: process_.name, filament: 'Bambu PLA Tough+ (GFA10), white',
   objects: p?.objects.map((o: { name: string }) => o.name), minutes: Math.round(p?.total_predication / 60), grams: p?.filaments.map((f: { total_used_g: number }) => Number(f.total_used_g.toFixed(2))), warnings: p?.warning_message || 'none',
 };
-writeFileSync(`${here}/data/coupon-slice.json`, `${JSON.stringify(result, null, 2)}\n`);
+writeFileSync(`${here}/data/coupon${bolt ? '2' : ''}-slice.json`, `${JSON.stringify(result, null, 2)}\n`);
 console.log(result);
 process.exit(ok ? 0 : 1);

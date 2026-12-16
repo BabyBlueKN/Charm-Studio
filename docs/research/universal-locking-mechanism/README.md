@@ -6,7 +6,19 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 ## 1. Summary
 
-**Recommendation: keep the turning lever. Give it its own pivot, so the pin and the C clip go, and give the stamp a new, simpler jaw. Print one small test first.**
+**Recommendation: try the flat bolt first. It lies inside the rim, where squeezing the cutter should no longer push it in. The redesigned lever is ready as the alternative. Print a small test before any set.**
+
+![The goat cutter with flat bolts, open and shut](figures/bolts-goat75.png)
+
+### The flat bolt
+
+- **Clean.** From above you see only a smooth rim. With the 5 mm rim you offered, it ends level on straight edges and shows up to 2.5 mm on curves **[C]**.
+- **Much harder to push in by accident.** When open it lies 0.7 mm behind the rim's edge **[C]**, where the first one stood out. You slide it with a fingertip from below. A soft fingertip curled round the edge could still touch it, so the test plate checks this.
+- **Never in the stamp's way.** With the bolts open the cutter's opening is free **[C]**.
+- **Fits 77 of 84 shapes** (the lever 73), and several stamps can share one cutter **[C]**.
+- **The price:** three small bolts to slide, and a firm push can open them. Details: [09-FLAT_BOLT.md](09-FLAT_BOLT.md).
+
+### The lever, redesigned
 
 ![The goat cutter with the levers open, and with the stamp held](figures/lever-goat75.png)
 
@@ -21,13 +33,18 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 - **Nothing has been printed.** The click could be too weak or too stiff: with normal print errors the push at the lever's end is between 0.6 and 5 N, aim 3 N **[E]**. The test plate tries three strengths.
 - **The post is printed standing up,** where plastic is weakest. It is thick (5 mm), and a 10 N push loads it to about 14 N/mm² **[E]**; the material's data sheet gives 21 in that direction **[S]**. The old pin's 3 mm neck would have seen 65.
-- **Small shapes.** It fits where the present lock fits: 73 of 84 shapes and sizes **[C]**. Most misses are 40 mm cutters, where the levers would touch the handle.
-- **Stamps that share one cutter still do not work,** because the places still depend on where the handle sits.
-- **A push-in bolt is the second choice.** It also leaves the opening free and fitted 82 of 84 shapes **[C]**, but it sticks out further and can be pushed open by a firm knock.
+- **Small shapes.** The lever fits where the present lock fits: 73 of 84 shapes and sizes **[C]**. Most misses are 40 mm cutters, where the levers would touch the handle.
+- **With the lever, stamps that share one cutter still do not work,** because its places still depend on where the handle sits.
+- **The flat bolt is not proven either.** Its click depends on a tenth of a millimetre.
 
 ### What to print first
 
-One plate on the A1: **a piece of cutter edge with three locks, the piece of stamp that fits it, four levers and four jaws**, PLA Tough+, 0.4 mm nozzle. Bambu Studio predicts **46 minutes and 11 g**. Steps are on the [test sheet](TEST_SHEET.md). Please do not print full sets before that.
+On the A1, PLA Tough+, 0.4 mm nozzle:
+
+1. **Flat bolt, plate 2:** a ring, a disc and five bolts. Bambu Studio predicts **38 minutes and 13.6 g**. [Test sheet 2](TEST_SHEET_2.md).
+2. **Lever, plate 1,** only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
+
+Please do not print full sets before that.
 
 ### Two things found on the way
 
@@ -43,10 +60,10 @@ One plate on the A1: **a piece of cutter edge with three locks, the piece of sta
 | 3 | Root causes | [01-AUDIT.md](01-AUDIT.md#root-causes) |
 | 4 | Research on alternatives | [02-ALTERNATIVES.md](02-ALTERNATIVES.md) |
 | 5 | Weighted decision matrix | [03-MATRIX.md](03-MATRIX.md) |
-| 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md) |
+| 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md), [09-FLAT_BOLT.md](09-FLAT_BOLT.md) |
 | 7 | Recommended design and why | [05-RECOMMENDATION.md](05-RECOMMENDATION.md) |
 | 8 | Dimensions and tolerances | [05-RECOMMENDATION.md](05-RECOMMENDATION.md#dimensions-and-tolerances), [data/params.json](data/params.json) |
-| 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md) |
+| 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md), [TEST_SHEET_2.md](TEST_SHEET_2.md) |
 | 10 | Software roadmap | [07-INTEGRATION.md](07-INTEGRATION.md) |
 | 11 | Repository and module architecture | [07-INTEGRATION.md](07-INTEGRATION.md#modules) |
 | 12 | Implementation specification | [08-IMPLEMENTATION_SPEC.md](08-IMPLEMENTATION_SPEC.md) |
@@ -56,9 +73,10 @@ One plate on the A1: **a piece of cutter edge with three locks, the piece of sta
 | Path | What it is |
 |---|---|
 | `data/params.json` | Every dimension, in one place. The other `data/` files are results |
-| `cad/jaw.py` | The recommended lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
-| `cad/lever_sets.py` | The recommended lock on three whole cutters |
-| `cad/parts.py`, `cad/check.py`, `cad/bolts.py` | The bolt, and the two rejected spring designs; their checks |
+| `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
+| `cad/lever_sets.py` | The lever lock on three whole cutters |
+| `cad/bar.py`, `cad/bolts.py`, `cad/bar_figure.py` | The flat bolt; its whole cutters and test plate; its pictures |
+| `cad/parts.py`, `cad/check.py` | The first bolt and the two rejected spring designs; their checks |
 | `cad/figures.py`, `cad/current.py`, `cad/volumes.py` | Pictures and weights |
 | `scripts/place.ts`, `scripts/shared.ts` | Where each lock fits on 84 outlines; the shared-cutter check |
 | `scripts/estimate.py`, `scripts/score.py` | Forces, strains and print variation; the matrix |

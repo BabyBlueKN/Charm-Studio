@@ -1,29 +1,36 @@
 """The bolt (runner-up) on three whole sets, places from data/set-*.json. Checks that an open lock leaves the bore free.
-Writes data/bolts.json and figures/bolts-*.png.
+Also the bolt's own test plate. Writes data/bolts.json, data/coupon2.json, coupons/coupon2-*, figures/bolts-*.png and figures/coupon2.png.
 
-    <CadQuery python with matplotlib and trimesh> docs/research/universal-locking-mechanism/cad/bolts.py
+    <CadQuery python with matplotlib and trimesh> docs/research/universal-locking-mechanism/cad/bolts.py [plate]
 """
 import json
 import math
+import sys
 
+import cadquery as cq
 import matplotlib.pyplot as plt
 import numpy as np
+import trimesh
 
+from bar import B, Bar, TRAVEL, spring
 from figures import CUT, FIG, MOVE, STAMP, show
-from parts import HERE, S, SLIDE_HOME, V, Slide, notch_tool, put, slab, vol
+from parts import GAP, HERE, SLIDE_HOME, V, WALL, notch_tool, put, slab, vol
 
+OUT = HERE/"coupons"
+BOLT_LIP = WALL + B["lipExtension"]          # 5 mm rim, as the owner offered for this lock
 PRESS = ((-.5, -.9, -1.3), (0, 0, -1))
+UNDER = ((-.5, -.9, 1.1), (0, 0, 1))
 
 
 def local(pts, s):
     a, (px, py) = math.radians(s["angle"]), s["p"]
     r = [((x - px)*math.cos(a) + (y - py)*math.sin(a), -(x - px)*math.sin(a) + (y - py)*math.cos(a)) for x, y in pts]
-    return [(u - .8, v) for u, v in r if abs(v) <= 6.5 and abs(u) < 12]
+    return [(u - .8, v) for u, v in r if abs(v) <= B["earWidth"]/2 and abs(u) < 12]
 
 
 def fit(cut, bore, wall, sites, gaps):
     """Adds an ear with its channel at every site."""
-    mods = [Slide(s["stand"], dict(clearance=g)) for s, g in zip(sites, gaps)]
+    mods = [Bar(s["stand"], g) for s, g in zip(sites, gaps)]
     for m, s in zip(mods, sites):
         cut = cut.fuse(put(m.body(local(wall, s)), s))
     cut = cut.cut(bore)
@@ -35,12 +42,16 @@ def fit(cut, bore, wall, sites, gaps):
 
 def check(name, cut, bore, stamp, mods, sites):
     """`in_bore_open`: what cutter and open bolts leave inside the bore, over its whole height. Zero: nothing can touch a stamp."""
-    shut, away = [put(m.bolt(0), s) for m, s in zip(mods, sites)], [put(m.bolt(S["travel"]), s) for m, s in zip(mods, sites)]
+    shut, away = [put(m.bolt(0), s) for m, s in zip(mods, sites)], [put(m.bolt(TRAVEL), s) for m, s in zip(mods, sites)]
     home = stamp.translate(V(0, 0, SLIDE_HOME))
     r = dict(bolts=len(sites), stands=[s["stand"] for s in sites], cutter_valid_one_body=bool(cut.isValid() and len(cut.Solids()) == 1), stamp_valid_one_body=bool(stamp.isValid() and len(stamp.Solids()) == 1),
              in_bore_open_mm3=round(sum(vol(x, bore) for x in (cut, *away)), 4), in_bore_shut_mm3=round(sum(vol(x, bore) for x in shut), 2),
              shut_overlap=round(sum(vol(home, x) + vol(cut, x) for x in shut) + vol(home, cut), 4), open_overlap=round(sum(vol(cut, x) for x in away), 4),
              stamp_passing_overlap=round(max(vol(stamp.translate(V(0, 0, float(h))), x) for h in np.arange(-5, 17.01, .5) for x in (cut, *away)), 4))
+    # every bolt on its way from shut to open: only its click ridge may touch the cutter
+    r["travel_hits_except_ridge_mm3"] = round(max(vol(put(m.bolt(float(q), ridge=False), s), cut) for m, s in zip(mods, sites) for q in np.linspace(0, TRAVEL, 8)), 4)
+    # a finger squeezing the rim: how far the open bolt lies behind the ear's outer edge
+    r["open_bolt_behind_ear_edge_mm"] = round(min(m.X1 - m.bolt(TRAVEL).BoundingBox().xmax for m in mods), 2)
     print(name, r, flush=True)
     assert r["cutter_valid_one_body"] and r["stamp_valid_one_body"], name
     return shut, away, home, r
@@ -50,14 +61,14 @@ def sets():
     res = {}
     for name in ("circle75", "goat75", "circle40"):
         d = json.loads((HERE/f"data/set-{name}.json").read_text())
-        cut = slab(d["wall"], 0, 4).fuse(slab(d["lip"], 0, 2.5))
+        cut = slab(d["wall"], 0, 4).fuse(slab(d["boltLip"], 0, 2.5))
         for a, b in zip(d["taper"], d["taper"][1:]):
             cut = cut.fuse(slab(b["ring"], a["z"] - .01, b["z"]))
         bore = slab(d["bore"], -1, 20)
         stamp = slab(d["outline"], 0, 4)
         for s in d["bolts"]:
             stamp = stamp.cut(put(notch_tool(), s))
-        mods, cut = fit(cut, bore, d["wall"], d["bolts"], [S["clearance"]]*9)
+        mods, cut = fit(cut, bore, d["wall"], d["bolts"], [0.]*9)
         shut, away, home, res[name] = check(name, cut, bore, stamp.clean(), mods, d["bolts"])
         res[name]["beyond_lip"] = [round(s["beyond"], 2) for s in d["bolts"]]
         fig = plt.figure(figsize=(15, 6))
@@ -70,5 +81,48 @@ def sets():
     (HERE/"data/bolts.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
 
 
+def save(shape, name):
+    cq.exporters.export(cq.Workplane(obj=shape), str(OUT/f"{name}.step"))
+    cq.exporters.export(cq.Workplane(obj=shape), str(OUT/f"{name}.stl"), tolerance=.01, angularTolerance=.1)
+    m = trimesh.load(OUT/f"{name}.stl")
+    assert m.is_watertight and shape.isValid() and len(shape.Solids()) == 1 and abs(m.bounds[0][2]) < 1e-6, name
+    return dict(volume_mm3=round(shape.Volume()), size_mm=[round(float(v), 2) for v in m.bounds[1] - m.bounds[0]], watertight=True)
+
+
+def plate():
+    """One short ring, four channels that differ only in their gap; a disc; bolts. 45 mm round, 8 mm high."""
+    R, TOP = 22.5, 8.0
+    cyl = lambda r, a, b: cq.Solid.makeCylinder(r, b - a, V(0, 0, a))
+    cone = lambda r0, r1, a, b: cq.Solid.makeCone(r0, r1, b - a, V(0, 0, a))
+    gaps = [0., -.05, 0., .07]
+    sites = [dict(p=(R*math.cos(a), R*math.sin(a)), angle=math.degrees(a), stand=B["stands"][0]) for a in (0, math.pi/2, math.pi, 3*math.pi/2)]
+    bore = cyl(R + GAP, -1, TOP + 1)
+    ring = cyl(R + WALL, 0, 4).fuse(cone(R + WALL, R + GAP + 2 - 1.5*(TOP - 4)/13, 4, TOP), cyl(R + BOLT_LIP, 0, 2.5), cone(R + BOLT_LIP, R + WALL, 2.5, 4))
+    wall = [((R + WALL)*math.cos(a), (R + WALL)*math.sin(a)) for a in np.linspace(0, 2*math.pi, 361)]
+    disc = cyl(R, 0, 4)
+    for s in sites:
+        disc = disc.cut(put(notch_tool(), s))
+    mods, ring = fit(ring, bore, wall, sites, gaps)
+    for i, n in enumerate((2, 1, 2, 3)):     # holes beside each channel: 1 tight, 2 normal, 3 loose
+        for j in range(n):
+            a = math.radians(90*i + 38 + 5*j)
+            ring = ring.cut(cq.Solid.makeCylinder(.8, 6, V((R + WALL + 2.1)*math.cos(a), (R + WALL + 2.1)*math.sin(a), -1)))
+    ring, disc = ring.clean(), disc.clean()
+    shut, away, home, res = check("plate", ring, bore, disc, mods, sites)
+    bolt = Bar().bolt(0).rotate(V(0, 0, 0), V(0, 1, 0), 90)      # stands on its outer face
+    b = bolt.BoundingBox()
+    bolt = bolt.translate(V(-(b.xmin + b.xmax)/2, 0, -b.zmin))
+    res.update(note="Calculated from the CAD. Nothing printed.", extra_room_mm=gaps, spring=dict(loose=spring(extra=-.1), nominal=spring(), tight=spring(extra=.1)), beyond_lip_mm=round(mods[0].X1 - BOLT_LIP, 2), ring=save(ring, "coupon2-ring"), disc=save(disc, "coupon2-disc"), bolt=save(bolt, "coupon2-bolt"))
+    (HERE/"data/coupon2.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
+    fig, at = plt.figure(figsize=(16, 5.4)), (0, 0, 0)
+    show(fig.add_subplot(131), [(ring, CUT, at), *((x, MOVE, at) for x in away)], PRESS, "Bolts open: the opening is clear", zoom=1.2)
+    show(fig.add_subplot(132), [(ring, CUT, at), *((x, MOVE, at) for x in shut), (home, STAMP, at)], PRESS, "Bolts pushed in: the disc is held", zoom=1.2)
+    show(fig.add_subplot(133), [(ring, CUT, at), *((x, MOVE, at) for x in shut)], UNDER, "From the blade side: bolts lie in open channels", zoom=1.2)
+    fig.subplots_adjust(0, 0, 1, .94, .01)
+    fig.savefig(FIG/"coupon2.png", dpi=120)
+
+
 if __name__ == "__main__":
-    sets()
+    plate()
+    if "plate" not in sys.argv[1:]:
+        sets()

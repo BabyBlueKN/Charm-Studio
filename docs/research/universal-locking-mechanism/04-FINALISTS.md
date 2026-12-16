@@ -4,7 +4,7 @@ Deliverable 6. Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed, **
 
 The brief asks for three. Two pass the owner's gate and were worked out: the **lever** and the **bolt**. The third, the **click**, was worked out before the gate was set and is kept here as rejected.
 
-## A. Lever with its own pivot, and a new jaw (recommended)
+## A. Lever with its own pivot, and a new jaw (ready as the alternative)
 
 ### The pivot: no pin, no C clip
 
@@ -54,23 +54,15 @@ One C-shaped profile, 6.5 long. A small ridge on its floor and the springy roof 
 
 **For:** the owner's choice; holds by shape; opening free; cleans without tools; smallest change to the program. **Against:** levers stay above the rim; small shapes do not have room; two glued and two loose small parts.
 
-## B. Bolt pushed by the thumb (second choice)
+## B. Flat bolt in the rim (recommended to try first)
 
-![The bolt, how it goes in, and shut](figures/slide-3d.png)
-![Sections, open and shut](figures/slide-sections.png)
-![Goat cutter, bolts open and shut](figures/bolts-goat75.png)
+![Going in, open, and shut seen from the hand's side](figures/bar-3d.png)
 
-An ear with a channel, open to the outside, holds a flat bolt. Pushed in 1.8, its nose stands in a small notch in the stamp's edge. Pulled out, its tip is 0.9 behind the wall's inner face. Two side arms snap into dents for open and shut.
+The push-in bolt, redrawn after the owner's remarks so that a hand is much less likely to shut it by accident, and it hardly sticks out. Everything about it is in [09-FLAT_BOLT.md](09-FLAT_BOLT.md).
 
-| Property | Value |
-|---|---|
-| Holding | One bolt wedges open at about 4.1 N (1.1 to 7.2 with print error), three at about 12 N: some 50 times the weight **[E]** |
-| Push to move a bolt | 2.0 N (0.5 to 3.5) **[E]** |
-| Strain in the side arms | 0.74 % (up to 1.29 %) **[E]** |
-| Size | Ear 4.7 to 5.6 past the lip, grip 1.0 more when shut and 2.8 more when open **[C]**. Bolt 0.18 g |
-| Where it fits | Three places on 82 of 84 outlines, with a short and a long bolt **[C]** |
+**For:** smooth rim, opening free, fits 77 of 84 outlines, stamps can share a cutter, no glue. **Against:** three small things to slide, a firm push opens it, more work in the program, a 5 mm rim.
 
-**For:** flat, fits small shapes, its place does not depend on the handle, so several stamps can share a cutter. **Against:** three things to remember; loose small parts; a firm push opens it.
+The first version had its springs pointing outward and stood up to 8.4 past the rim when open ([sections](figures/slide-sections.png), `cad/parts.py`). It is replaced.
 
 ## C. Click spring in the lip (rejected)
 
@@ -88,7 +80,7 @@ Results: [data/jaw.json](data/jaw.json), [data/lever-sets.json](data/lever-sets.
 | **Anything in the opening with the lock open** | **0 mm³** on circle 75, goat 75 and heart 50 | **0 mm³** on circle 75, goat 75 and circle 40 |
 | Stamp moved through the whole cutter | 0 overlap, 26 places, jaws on the stamp, levers parked | 0 overlap, 45 places |
 | Shut, all parts against each other | 0 | 0 |
-| Lock's own movement | Lever turned right round: only its bump touches, as meant | 17 places, only the side bumps touch, as meant |
+| Lock's own movement | Lever turned right round: only its bump touches, as meant | 8 places, only the click ridge touches, as meant |
 | Coming out | At 225 degrees only, tried every 5 degrees; free on the way up | — |
 
 The lever's bump reaches 0.35 below the pressing face, so it rides over the rim by tipping the lever about 2 degrees, as it does today. The room at the pivot allows that **[C]**. On the goat the bump also crosses the rim at 225 degrees, and is free after 0.36 of lift. The check bends nothing by physics, and the handle was not in it.
@@ -98,6 +90,6 @@ The lever's bump reaches 0.35 below the pressing face, so it rides over the rim 
 | | Lever | Bolt |
 |---|---|---|
 | Stamp | shallow seats instead of grooves | edge notches instead of grooves |
-| Cutter | the round pivot hole becomes a shaped one | new ears with channels |
+| Cutter | the round pivot hole becomes a shaped one | new housings, and a 5 mm rim |
 | Loose parts page | new lever and jaw; pin and clip go | bolts |
 | Placement | **none** | new search |

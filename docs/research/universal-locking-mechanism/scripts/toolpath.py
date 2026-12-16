@@ -25,12 +25,15 @@ for l in g.splitlines():
             L.setdefault(round(h,2),[]).append((P,w,typ))
         x,y=nx,ny
 hs=sorted(L);print(len(hs),hs[:4],hs[-1],{t for h in hs for _,_,t in L[h]})
-# positions as in slice-coupon.ts, from the plate's middle (128, 128)
+import sys
+BOLT='bolt' in sys.argv[1:]          # positions as in slice-coupon.ts, from the plate's middle (128, 128)
+VIEWS=((.52,116,128,'ring: click grooves in the floor'),(1.64,116,128,'ring: block in its groove'),(2.6,116,128,'ring: channel for the flat bar'),(.68,136,102,'bolt, standing on its outer face'),(1.16,136,102,'bolt: wings, block, click ridge')) if BOLT else (
+    (1.16,86,128,'cutter: ear with the shaped hole'),(5,134,107,'lever: the post'),(8.04,134,107,'lever: the two wings'),(1.16,162,105.5,'jaw standing on its end'),(5.96,162,105.5,'jaw, near the top'))
 fig,ax=plt.subplots(1,5,figsize=(25,5.6))
-for a,(want,x0,y0,t) in zip(ax,((1.16,86,128,'cutter: ear with the shaped hole'),(5,134,107,'lever: the post'),(8.04,134,107,'lever: the two wings'),(1.16,162,105.5,'jaw standing on its end'),(5.96,162,105.5,'jaw, near the top'))):
+for a,(want,x0,y0,t) in zip(ax,VIEWS):
     k=min(hs,key=lambda q:abs(q-want));a.set_title(f'{t}, {k} mm above the bed')
     a.set_xlim(x0-11,x0+11);a.set_ylim(y0-11,y0+11);a.set_aspect('equal')
     fig.canvas.draw();s=a.get_window_extent().width/22*72/fig.dpi
     for P,w,ty in L[k]:
         a.plot(*zip(*P),lw=w*s,solid_capstyle='round',color={'Outer wall':'tab:red','Inner wall':'tab:orange','Bridge':'tab:blue'}.get(ty,'tab:green'),alpha=.75)
-fig.tight_layout();fig.savefig('docs/research/universal-locking-mechanism/figures/coupon1-toolpath.png',dpi=70)
+fig.tight_layout();fig.savefig('docs/research/universal-locking-mechanism/figures/coupon%d-toolpath.png'%(2 if BOLT else 1),dpi=70)

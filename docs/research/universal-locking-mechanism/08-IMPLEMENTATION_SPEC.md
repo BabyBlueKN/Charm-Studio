@@ -2,6 +2,8 @@
 
 Deliverable 12, for Claude Code or Codex. **Do not start before the owner has reported the test plate and approved the change.** Read AGENTS.md, the current standard, and [05](05-RECOMMENDATION.md) first. Where the plate changed a number, the plate wins.
 
+> Only if the owner chooses the lever after the test plates. For the flat bolt see [09](09-FLAT_BOLT.md).
+
 ## Goal
 
 New sets with the lock on get a shaped pivot hole, a shallow seat, and four loose parts (two levers, two jaws). Saved sets with the old lock build exactly as before. With the lock off, stamp and cutter are byte-for-byte what they are today.

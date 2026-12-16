@@ -33,6 +33,25 @@
       "top3_pct": null
     },
     {
+      "concept": "7 Flat bolt in the rim",
+      "leaves_bore_free": true,
+      "scores": [
+        3,
+        4,
+        3,
+        5,
+        4,
+        5,
+        4,
+        4,
+        3,
+        4
+      ],
+      "total": 77.0,
+      "first_pct": 48,
+      "top3_pct": 86
+    },
+    {
       "concept": "13 Magnets",
       "leaves_bore_free": true,
       "scores": [
@@ -48,26 +67,7 @@
         2
       ],
       "total": 74.6,
-      "first_pct": 39,
-      "top3_pct": 78
-    },
-    {
-      "concept": "7 Captive slide",
-      "leaves_bore_free": true,
-      "scores": [
-        3,
-        4,
-        4,
-        4,
-        4,
-        3,
-        4,
-        4,
-        3,
-        4
-      ],
-      "total": 73.8,
-      "first_pct": 36,
+      "first_pct": 32,
       "top3_pct": 77
     },
     {
@@ -105,8 +105,8 @@
         5
       ],
       "total": 70.2,
-      "first_pct": 7,
-      "top3_pct": 38
+      "first_pct": 6,
+      "top3_pct": 37
     },
     {
       "concept": "1 Rotating lever, new jaw and pivot",
@@ -124,8 +124,8 @@
         3
       ],
       "total": 68.0,
-      "first_pct": 7,
-      "top3_pct": 33
+      "first_pct": 5,
+      "top3_pct": 31
     },
     {
       "concept": "6 External spring clip",
@@ -143,8 +143,8 @@
         4
       ],
       "total": 67.4,
-      "first_pct": 5,
-      "top3_pct": 29
+      "first_pct": 4,
+      "top3_pct": 28
     },
     {
       "concept": "3 Sliding retention clip, loose",
@@ -162,8 +162,8 @@
         4
       ],
       "total": 66.0,
-      "first_pct": 3,
-      "top3_pct": 21
+      "first_pct": 2,
+      "top3_pct": 20
     },
     {
       "concept": "4 Quarter-turn cam",
@@ -182,7 +182,7 @@
       ],
       "total": 63.4,
       "first_pct": 1,
-      "top3_pct": 11
+      "top3_pct": 10
     },
     {
       "concept": "9 Click as a replaceable insert",
@@ -219,8 +219,8 @@
         3
       ],
       "total": 62.0,
-      "first_pct": 1,
-      "top3_pct": 7
+      "first_pct": 0,
+      "top3_pct": 6
     },
     {
       "concept": "10 Bayonet",
@@ -257,7 +257,7 @@
         4
       ],
       "total": 61.0,
-      "first_pct": 1,
+      "first_pct": 0,
       "top3_pct": 5
     },
     {
@@ -341,8 +341,8 @@
   "other_weights": {
     "even weights": [
       [
-        "7 Captive slide",
-        74.0
+        "7 Flat bolt in the rim",
+        78.0
       ],
       [
         "14 Rubber band or silicone ring",
@@ -363,8 +363,8 @@
         75.5
       ],
       [
-        "7 Captive slide",
-        71.5
+        "7 Flat bolt in the rim",
+        74.2
       ],
       [
         "1 Rotating lever, new jaw and pivot",
@@ -377,8 +377,8 @@
     ],
     "serviceability tripled": [
       [
-        "7 Captive slide",
-        74.4
+        "7 Flat bolt in the rim",
+        77.3
       ],
       [
         "14 Rubber band or silicone ring",
@@ -395,12 +395,12 @@
     ],
     "printability and tolerance halved": [
       [
-        "13 Magnets",
-        75.4
+        "7 Flat bolt in the rim",
+        78.2
       ],
       [
-        "7 Captive slide",
-        72.7
+        "13 Magnets",
+        75.4
       ],
       [
         "1 Rotating lever, new jaw and pivot",

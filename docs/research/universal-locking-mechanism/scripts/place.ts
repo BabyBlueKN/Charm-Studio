@@ -84,13 +84,15 @@ const click = fitter(BACK, FRONT, -C.nubWidth / 2 - C.endGap, C.armLength + 0.6,
 const boltAt = (e: Edge, g: Region, d: number, stand: number): Site | null => {
   const k = nub(e, g, d);
   if (!k) return null;
-  const s: Site = { d, hand: 1, ...k, tilt: 0, stand, beyond: 0 }, w = P.slide.plateBottom / 2 + P.slide.clearance, deep = P.slide.earOuter - WALL;
+  const s: Site = { d, hand: 1, ...k, tilt: 0, stand, beyond: 0 }, w = P.bar.half + P.bar.endGap * Math.SQRT2, deep = 0.2 + P.bar.depth + P.bar.travel + P.bar.recess;
   for (let t = -w; t <= w + 1e-9; t += w / 8) for (const o of [0, deep / 2, deep]) if (dist(e, mod(s, t, o)) < WALL - 0.02) return null;
-  s.beyond = Math.max(...[-P.slide.earWidth / 2, 0, P.slide.earWidth / 2].map((t) => dist(e, mod(s, t, deep)))) - LIP;
+  s.beyond = Math.max(...[1.6 - P.bar.earWidth / 2, 0, P.bar.earWidth / 2 - 1.6].map((t) => dist(e, mod(s, t, deep)))) - BOLT_LIP;
   return s;
 };
-const SLIDE = P.slide.earWidth / 2, CHEEK = P.pod.fit + P.pod.tongue + P.pod.cheek;
-const SHORT = P.slide.stands[0], LONG = P.slide.stands[1];
+/** The owner offered a 5 mm rim for the bolt, so that its ear hardly sticks out. */
+const BOLT_LIP = WALL + P.bar.lipExtension;
+const SLIDE = P.bar.earWidth / 2, CHEEK = P.pod.fit + P.pod.tongue + P.pod.cheek;
+const SHORT = P.bar.stands[0], LONG = P.bar.stands[1];
 const slideShort: typeof click = (e, g, d, h) => (h > 0 ? boltAt(e, g, d, SHORT) : null);
 const slide: typeof click = (e, g, d, h) => (h > 0 ? boltAt(e, g, d, SHORT) ?? boltAt(e, g, d, LONG) : null);
 const POD0 = BACK - CHEEK, POD1 = C.armLength + P.pod.rootBlock + CHEEK;
@@ -98,7 +100,7 @@ const pod = fitter(POD0, POD1, BACK - P.pod.fit - P.pod.tongue, C.armLength + P.
 
 const angleGap = (ns: number[]) => { const a = ns.map((n) => ((deg(n) % 360) + 360) % 360).sort((x, y) => x - y); return Math.max(...a.map((v, i) => (i + 1 < a.length ? a[i + 1]! - v : a[0]! + 360 - v))); };
 /** Three places with pushes from all round, spread as widely as possible; else two that face each other; else none. */
-function choose(e: Edge, all: Site[], mid: Vec2, size: number, back: number, front: number): { sites: Site[]; spreadMm: number } {
+function choose(e: Edge, all: Site[], mid: Vec2, size: number, back: number, front: number, flush = 0): { sites: Site[]; spreadMm: number } { // `flush`: how much the one that sticks out most counts
   const span = (s: Site) => [s.d + (s.hand > 0 ? back : -front), s.d + (s.hand > 0 ? front : -back)] as const;
   const clear = (a: Site, b: Site) => { const [a0, a1] = span(a), [b0] = span(b), [, b1] = span(b); const u = (v: number) => ((v % e.total) + e.total) % e.total; return u(b0 - a0) >= a1 - a0 + R.gapBetween && u(a0 - b0) >= b1 - b0 + R.gapBetween; };
   const best = new Map<number, Site>();
@@ -113,7 +115,7 @@ function choose(e: Edge, all: Site[], mid: Vec2, size: number, back: number, fro
       const [a, b, q] = s.map((x) => x.p) as [Vec2, Vec2, Vec2], area = Math.abs((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]));
       if (!pointInRing(mid, [a, b, q])) continue;
       const long = Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), Math.hypot(q[0] - b[0], q[1] - b[1]), Math.hypot(a[0] - q[0], a[1] - q[1])), spread = area / long;
-      const score = spread - 4 * s.reduce((m, x) => m + x.sag, 0) - s.reduce((m, x) => m + x.beyond, 0) / 2;
+      const score = spread - 4 * s.reduce((m, x) => m + x.sag, 0) - s.reduce((m, x) => m + x.beyond, 0) / 2 - flush * Math.max(0, ...s.map((x) => x.beyond));
       if (spread >= R.minSpreadRatio * size && (!top || score > top.score)) top = { sites: s, spreadMm: spread, score };
     }
   }
@@ -142,9 +144,9 @@ for (const [name, make] of shapes) for (const mm of [40, 50, 65, 75, 90, 110]) {
   const light = simplify(region, 0.02), g = light.reduce((a, b) => (Math.abs(ringArea(b.outer)) > Math.abs(ringArea(a.outer)) ? b : a)), e = edgeOf(g), box = bounds(region)!;
   const size = Math.min(box.max[0] - box.min[0], box.max[1] - box.min[1]), mid = centroid(region)!, handle = balancePoint(region, region, { mirror: false, mode: 'deboss' })!;
   const find = (f: typeof click) => { const r: Site[] = []; for (let d = 0; d < e.total; d += R.stepMm) for (const h of [1, -1] as const) { const s = f(e, g, d, h); if (s) r.push(s); } return r; };
-  const run = (f: typeof click, back: number, front: number) => { const all = find(f); return { share: +(new Set(all.map((s) => s.d)).size / Math.ceil(e.total / R.stepMm)).toFixed(2), ...choose(e, all, mid, size, back, front) }; };
+  const run = (f: typeof click, back: number, front: number, flush = 0) => { const all = find(f); return { share: +(new Set(all.map((s) => s.d)).size / Math.ceil(e.total / R.stepMm)).toFixed(2), ...choose(e, all, mid, size, back, front, flush) }; };
   const a = region.length > 1 ? null : run(click, BACK, FRONT), ms = performance.now() - t0;
-  const b = region.length > 1 ? null : run(slide, -SLIDE, SLIDE), bShort = region.length > 1 ? null : run(slideShort, -SLIDE, SLIDE), c = region.length > 1 ? null : run(pod, POD0, POD1);
+  const b = region.length > 1 ? null : run(slide, -SLIDE, SLIDE, 12), bShort = region.length > 1 ? null : run(slideShort, -SLIDE, SLIDE, 12), c = region.length > 1 ? null : run(pod, POD0, POD1);
   const now = placeLocks(region, { handle: { center: handle, diameterMm: 15 } });
   rows.push({ shape: name, mm, duolock: now.sites ? 2 : 0, duolockReason: now.code ?? null, click: a?.sites.length ?? 0, clickSpreadMm: +(a?.spreadMm ?? 0).toFixed(1), clickEdgeShare: a?.share ?? 0, clickBeyondLipMm: a?.sites.length ? +Math.max(...a.sites.map((x) => x.beyond)).toFixed(1) : null, slide: b?.sites.length ?? 0, slideShortOnly: bShort?.sites.length ?? 0, slideLongBolts: b?.sites.filter((x) => x.stand === LONG).length ?? 0, slideBeyondLipMm: b?.sites.length ? +Math.max(...b.sites.map((x) => x.beyond)).toFixed(1) : null, pod: c?.sites.length ?? 0, ms: Math.round(ms) });
   console.error(`${name} ${mm}: now ${now.sites ? 2 : 0}, click ${a?.sites.length}, slide ${b?.sites.length} (short only ${bShort?.sites.length}), insert ${c?.sites.length}, ${Math.round(performance.now() - t0)} ms`);
@@ -153,7 +155,7 @@ for (const [name, make] of shapes) for (const mm of [40, 50, 65, 75, 90, 110]) {
     const ring = (o: number) => simplify(offset([{ outer: g.outer, holes: [] }], o, 0.005), 0.005)[0]!.outer;
     const heights = [4, 6, 8, 10, 12, 14, 15.5, 17];
     writeFileSync(new URL(`data/set-${file}.json`, here), JSON.stringify({
-      name: `${name} ${mm} mm`, outline: simplify([{ outer: g.outer, holes: [] }], 0.005)[0]!.outer, bore: ring(cut.clearance), wall: ring(WALL), lip: ring(LIP),
+      name: `${name} ${mm} mm`, outline: simplify([{ outer: g.outer, holes: [] }], 0.005)[0]!.outer, bore: ring(cut.clearance), wall: ring(WALL), lip: ring(LIP), boltLip: ring(BOLT_LIP),
       taper: heights.map((z) => ({ z, ring: ring(cut.clearance + 2 - (1.5 * (z - 4)) / 13) })), balance: handle,
       sites: a.sites.map((x) => ({ p: x.p, angle: deg(x.n), hand: x.hand, tilt: x.tilt, stand: x.stand, beyond: x.beyond })),
       locks: now.sites ?? [],
