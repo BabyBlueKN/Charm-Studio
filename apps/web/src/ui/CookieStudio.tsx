@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Cookie, Search, X } from 'lucide-react';
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
-import { cutterDefaults, cutterRevision, studioDefaults, setPartDefaults } from '@charm-studio/defaults';
+import { cutterDefaults, cutterRevision, studioDefaults, setPartDefaults, handleSizes } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape, type Region } from '@charm-studio/contours';
 import { commands, defaultCutterSettings, stampSettingsForMount } from '@charm-studio/document';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
@@ -113,13 +113,14 @@ export function CookieStudio() {
   const [hole, setHole] = useState<boolean>(setPartDefaults.hole);
   const [handle, setHandle] = useState<boolean>(setPartDefaults.handle);
   const [lock, setLock] = useState<boolean>(setPartDefaults.lock);
+  const [handleSize, setHandleSize] = useState<number>(handleSizes.standard);
   const [busy, setBusy] = useState(false);
 
   const withHandle = make === 'cutter+stamp' && handle;
   const withHole = make === 'cutter+stamp' && hole;
   const mount = mountOf(withHole, lock);
   const shape = pick.kind === 'shape' ? pick.id : null;
-  const request = useMemo(() => ({ shape, longest, basis, mount, height, edge }), [shape, longest, basis, mount, height, edge]);
+  const request = useMemo(() => ({ shape, longest, basis, mount, height, edge, handleSize }), [shape, longest, basis, mount, height, edge, handleSize]);
   type Trial = Awaited<ReturnType<typeof kernel.shapeTrial>>;
   const [preview, setPreview] = useState<{ request: typeof request; trial?: Trial; error?: string }>();
   useEffect(() => {
@@ -128,7 +129,7 @@ export function CookieStudio() {
     let active = true;
     const timer = setTimeout(() => {
       void solveSize(request.basis, request.longest, async (mm) =>
-        active ? kernel.shapeTrial(id, mm, request.mount, { heightMm: request.height, cuttingEdgeMm: request.edge }) : null,
+        active ? kernel.shapeTrial(id, mm, request.mount, { heightMm: request.height, cuttingEdgeMm: request.edge }, request.handleSize) : null,
       ).then((trial) => {
         if (active && trial) setPreview({ request, trial });
       }).catch((e: unknown) => {
@@ -142,12 +143,12 @@ export function CookieStudio() {
   const border = make === 'cutter+stamp' ? trial?.artwork.detail ?? [] : [];
 
   const libraryId = open && pick.kind === 'library' ? pick.id : null;
-  const settings = useMemo<ArtworkSettings>(() => ({ ...initialSettings(), longestMm: longest, basis, withHole, withHandle, withLock: lock }), [longest, basis, withHole, withHandle, lock]);
+  const settings = useMemo<ArtworkSettings>(() => ({ ...initialSettings(), longestMm: longest, basis, withHole, withHandle, withLock: lock, handleSizeMm: handleSize }), [longest, basis, withHole, withHandle, lock, handleSize]);
   const profile = useMemo(() => ({ heightMm: height, cuttingEdgeMm: edge }), [height, edge]);
   const library = useLibraryTrial(libraryId, settings, profile);
   const design = library.shown?.result;
   const designArt = useMemo(() => (design ? { detail: design.detail, silhouette: design.artwork.silhouette } : null), [design]);
-  const stampSettings = useMemo(() => stampSettingsForMount('deboss', mount), [mount]);
+  const stampSettings = useMemo(() => stampSettingsForMount('deboss', mount, undefined, handleSize), [mount, handleSize]);
   const designOutline = useCookieOutline(designArt, stampSettings);
   if (!open) return null;
 
@@ -177,6 +178,7 @@ export function CookieStudio() {
         hole: withHole,
         handle: withHandle,
         lock,
+        handleSizeMm: handleSize,
         cutterSettings: { heightMm: height, cuttingEdgeMm: edge },
         // Cutter only: the stamp stays as the cutter's outline source, hidden (hidden parts are never exported).
         hideStamp: make === 'cutter',
@@ -239,7 +241,7 @@ export function CookieStudio() {
         <button type="button" role="radio" aria-checked={make === 'cutter'} className={make === 'cutter' ? 'on' : ''} onClick={() => setMake('cutter')} data-testid="studio-make-cutter">Cutter only</button>
       </div>
       {make === 'cutter+stamp' && (
-        <SetParts prefix="studio" showCutter={false} value={{ cutter: true, hole, handle, lock }} onChange={(v) => { setHole(v.hole); setHandle(v.handle); setLock(v.lock); }} />
+        <SetParts prefix="studio" showCutter={false} value={{ cutter: true, hole, handle, lock, sizeMm: handleSize }} onChange={(v) => { setHole(v.hole); setHandle(v.handle); setLock(v.lock); setHandleSize(v.sizeMm); }} />
       )}
     </>
   );

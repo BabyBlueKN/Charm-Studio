@@ -3,7 +3,7 @@
  * it, and a detachable handle. Every default comes from @charm-studio/defaults; every value here is
  * user-editable and validated (nothing is changed silently).
  */
-import { fixedHandleSpec, flatHandle, isFixedHandle, isTwistLock, twistLockSpec, twistLock, charm, cutterDefaults, cutterRevision, type CutterStandard, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
+import { fixedHandleSpec, flatHandle, handleSizes, hasHandleSizes, isHandleSize, isFixedHandle, isTwistLock, twistLockSpec, twistLock, charm, cutterDefaults, cutterRevision, type CutterStandard, legacyCutterDefaults, type ManufacturingStandard, handleDefaults, stampDefaults } from '@charm-studio/defaults';
 import { validateProfile, type ProfileRegion, type ProfileSource } from './profile';
 import { validateDesign, type CookieDesign } from './design';
 import { defaultBackingSettings, validateBackingSettings, validateTextSpec, type BackingSettings, type TextSpec } from './text';
@@ -100,9 +100,10 @@ export interface HandleSettings {
   topRoundMm: number;
 }
 
-export function defaultStampSettings(mode: StampMode = 'deboss', standard: ManufacturingStandard = charm.revision): StampSettings {
+/** `sizeMm`: the handle's diameter, for the revisions made in several sizes. */
+export function defaultStampSettings(mode: StampMode = 'deboss', standard: ManufacturingStandard = charm.revision, sizeMm?: number): StampSettings {
   if (isTwistLock(standard)) {
-    const t = twistLockSpec(standard);
+    const t = twistLockSpec(standard, sizeMm);
     const s = defaultStampSettings(mode, charm.revision);
     if (mode === 'emboss') s.backingMm = Math.max(s.backingMm, s.detailMm + t.depth + s.minRemainingMm);
     const r = s.recess;
@@ -157,14 +158,22 @@ export function mountRevision(mount: HandleMount): ManufacturingStandard {
 export const handleRevision = (hole: boolean, stamp: ManufacturingStandard): ManufacturingStandard => (hole ? stamp : flatHandle.revision);
 
 /** Stamp settings for a new set: the mount's revision, and no recess (nor the extra room for one) for 'none'. */
-export function stampSettingsForMount(mode: StampMode, mount: HandleMount, standard: ManufacturingStandard = mountRevision(mount)): StampSettings {
-  const s = defaultStampSettings(mode, standard);
+export function stampSettingsForMount(mode: StampMode, mount: HandleMount, standard: ManufacturingStandard = mountRevision(mount), sizeMm?: number): StampSettings {
+  const s = defaultStampSettings(mode, standard, sizeMm);
   return mount === 'none' ? { ...s, backingMm: defaultStampSettings(mode, charm.revision).backingMm, recess: { ...s.recess, enabled: false } } : s;
 }
 
-export function defaultHandleSettings(standard: ManufacturingStandard = charm.revision): HandleSettings {
+/**
+ * The size of the handle a stamp is made for (its diameter). A stamp without the hole remembers it too, for
+ * its flat handle. Undefined where the handle comes in one size.
+ */
+export const stampHandleSize = (s: StampSettings): number | undefined => (hasHandleSizes(s.standard) ? s.recess.widthMm : undefined);
+/** The size of a handle itself; undefined where it comes in one size. */
+export const handleSize = (s: HandleSettings): number | undefined => (hasHandleSizes(s.standard) ? s.baseWidthMm : undefined);
+
+export function defaultHandleSettings(standard: ManufacturingStandard = charm.revision, sizeMm?: number): HandleSettings {
   if (isFixedHandle(standard)) {
-    const t = fixedHandleSpec(standard);
+    const t = fixedHandleSpec(standard, sizeMm);
     const h = defaultHandleSettings(charm.revision);
     return { ...h, standard, baseWidthMm: t.diameter, baseLengthMm: t.diameter,
       baseThicknessMm: t.base, baseStraightMm: t.base,
@@ -193,6 +202,8 @@ function range(label: string, v: unknown, min: number, max: number, minExclusive
   return null;
 }
 const first = (...e: (string | null)[]) => e.find((x) => x) ?? null;
+
+const SIZES = `The handle must be ${handleSizes.min} to ${handleSizes.max} mm wide, in whole millimetres`;
 
 export function validateStampSettings(s: unknown): string | null {
   if (typeof s !== 'object' || s === null) return 'Stamp settings are missing';
@@ -227,7 +238,8 @@ export function validateStampSettings(s: unknown): string | null {
   if (pe) return pe;
   if (pin.enabled && (pin.rootDiameterMm as number) > Math.min(r.widthMm as number, r.lengthMm as number) - 2 * inset - 1) return 'The recess pin is too wide for the recess ceiling';
   if (isTwistLock(v.standard)) {
-    const t = twistLockSpec(v.standard);
+    if (hasHandleSizes(v.standard) && !isHandleSize(r.widthMm)) return SIZES;
+    const t = twistLockSpec(v.standard, hasHandleSizes(v.standard) ? (r.widthMm as number) : undefined);
     if (r.widthMm !== t.opening || r.lengthMm !== t.opening || r.depthMm !== t.depth || pin.enabled ||
       r.chamferDeg !== 0 || r.straightMm !== t.depth) return `${v.standard} uses a fixed circular mount`;
   }
@@ -277,7 +289,8 @@ export function validateHandleSettings(s: unknown): string | null {
   if (!('standard' in s) || (s.standard !== 'legacy' && s.standard !== charm.revision && !isFixedHandle(s.standard))) return 'Unknown manufacturing standard';
   const o = s as Record<string, unknown>;
   if (isFixedHandle(o.standard)) {
-    const fixed = defaultHandleSettings(o.standard);
+    if (hasHandleSizes(o.standard) && !isHandleSize(o.baseWidthMm)) return SIZES;
+    const fixed = defaultHandleSettings(o.standard, hasHandleSizes(o.standard) ? (o.baseWidthMm as number) : undefined);
     const matches = (a: unknown, b: unknown): boolean => typeof b === 'object' && b !== null
       ? Object.entries(b).every(([k,value]) => matches((a as Record<string,unknown>)?.[k],value)) : a === b;
     return matches(s,fixed) ? null : `${o.standard} has fixed dimensions including the stem and grip`;

@@ -6,17 +6,18 @@ import { useMemo, useState } from 'react';
 import { Check, Circle, CircleCheck, Download, FlaskConical, X } from 'lucide-react';
 import { handleRevision, type NodeId, type Project, type SceneNode } from '@charm-studio/document';
 import { STRATEGIES } from '@charm-studio/printopt';
-import { flatHandle, isGluedMount, printOptDefaults } from '@charm-studio/defaults';
+import { flatHandle, handlePrintDefaults, isGluedMount, printOptDefaults } from '@charm-studio/defaults';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { flowIssues } from '../state/flow';
 import { openPage } from '../state/pages';
 import { setUiMode } from '../state/uiMode';
-import { GATES, NOT_SLICED, NOT_TESTED, SHAPES_ONLY, nextSteps, plural } from '../state/wording';
-import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, slotOf, usePrinting, type ExportReport } from '../printing/printing';
+import { GATES, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, nextSteps, plural } from '../state/wording';
+import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, savesHandles, slotOf, usePrinting, type ExportReport } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
 import { MeshPicture } from './MeshPicture';
 import { Problem } from './Problem';
+import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import { PrinterPicture } from './PrinterPicture';
 import { printerShape } from './printerChoice';
 
@@ -46,6 +47,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   /** The file saved from this page, for the design as it was then. */
   const [saved, setSaved] = useState<{ file: string; project: typeof project } | null>(null);
   const shapesOnly = requiresGeometryOnly(project);
+  /** Handles alone are saved with their print settings. */
+  const handlesOnly = savesHandles(project);
   const check = useMemo(() => (cat ? checkProject(project, results, cat) : null), [project, results, cat]);
 
   const parts = project.rootIds.map((id) => project.nodes[id]!).filter((n) => n.visible && n.role === 'solid');
@@ -102,9 +105,10 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
     ...(project.printing.filaments.length ? [plural(project.printing.filaments.length, 'filament')] : []),
     ...(project.printing.optimisation.strategy !== printOptDefaults.strategy ? [`print quality “${strategy.name}”`] : []),
   ];
-  const inZip = ['X2D', 'A1', 'Other'].flatMap((g) => {
-    const of = parts.filter((n) => zipGroup(n) === g).map((n) => `the ${(KIND[n.kind] ?? n.name).toLowerCase()}`);
-    return of.length ? [{ file: `${g}-GeometryOnly`, parts: list([...new Set(of)]) }] : [];
+  const settled = new Set(plateHandlesOf(project));
+  const inZip = ['X2D', 'A1', 'A1-Handles', 'Other'].flatMap((g) => {
+    const of = parts.filter((n) => (settled.has(n.id) ? 'A1-Handles' : zipGroup(n)) === g).map((n) => `the ${(KIND[n.kind] ?? n.name).toLowerCase()}`);
+    return of.length ? [{ file: g === 'A1-Handles' ? g : `${g}-GeometryOnly`, parts: list([...new Set(of)]) }] : [];
   });
 
   return (
@@ -122,7 +126,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             </div>
             {!done && (parts.length ? (
               <p className="finish-lead">
-                {parts.length === 1 ? 'This part goes' : `These ${parts.length} parts go`} into {shapesOnly ? 'one ZIP file, as shapes only' : 'one file'}{failed.length ? ' when everything is ready' : ''}.
+                {parts.length === 1 ? 'This part goes' : `These ${parts.length} parts go`} into {handlesOnly ? 'one file, with the print settings' : shapesOnly ? `one ZIP file, as shapes only${settled.size ? ', with print settings for the handle' : ''}` : 'one file'}{failed.length ? ' when everything is ready' : ''}.
                 {hidden > 0 && ` ${plural(hidden, 'hidden part')} ${hidden === 1 ? 'is' : 'are'} left out.`}
               </p>
             ) : (
@@ -145,7 +149,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             </div>
             {done ? (
               <ol className="finish-steps" data-testid="export-next-steps">
-                {nextSteps(done, { shapesOnly, ...glueStep(project), files: inZip }).map((s) => (
+                {nextSteps(done, { shapesOnly, handlesOnly, ...glueStep(project), files: inZip }).map((s) => (
                   <li key={s.title}><div><strong>{s.title}</strong><p>{s.body}</p></div></li>
                 ))}
               </ol>
@@ -199,12 +203,12 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                 <PrinterPicture {...printerShape(printer?.modelId)} />
                 <div>
                   <strong>{printer ? printer.modelName : 'Not chosen yet'}</strong>
-                  {printer && <span>{nozzles} mm nozzle</span>}
+                  {printer && <span>{handlesOnly ? handlePrintDefaults.nozzleMm : nozzles} mm nozzle</span>}
                 </div>
                 <button type="button" className="btn" onClick={() => openPage('printing')} data-testid="export-change-printer">{printer ? 'Change' : 'Choose'}</button>
               </div>
               {parts.length > 0 && <p className="hint">
-                {shapesOnly ? SHAPES_ONLY : 'The file is made for this printer.'}
+                {handlesOnly ? HANDLE_SETTINGS : shapesOnly ? SHAPES_ONLY : 'The file is made for this printer.'}
               </p>}
               {chosen.length > 0 && (
                 <p className="hint" data-testid="export-hidden-values">
@@ -228,7 +232,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
           </aside>
         </div>
         <div className="modal-actions finish-actions">
-          <span className="hint">{!parts.length ? '' : done ? 'You can come back and save again at any time.' : shapesOnly ? 'Saves the shapes only. You choose the printer in Bambu Studio.' : 'Saves a 3MF file for Bambu Studio. Your design stays open.'}</span>
+          <span className="hint">{!parts.length ? '' : done ? 'You can come back and save again at any time.' : shapesOnly && !handlesOnly ? 'Saves the shapes only. You choose the printer in Bambu Studio.' : 'Saves a 3MF file for Bambu Studio. Your design stays open.'}</span>
           {done ? (
             <>
               <button type="button" className="btn" disabled={!ready || exporting} onClick={() => void save()} data-testid="export-3mf">{exporting ? 'Saving…' : 'Save again'}</button>

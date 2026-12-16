@@ -2,9 +2,13 @@
 import { flatHandle, isGluedMount, isTwistLock, twistLockSpec } from '@charm-studio/defaults';
 
 /** Where a plate of handles is made. */
-export const HANDLES_WHERE = 'Make handles many at once: Create, then Handles.';
+export const HANDLES_WHERE = 'Make handles many at once in the Handles tab.';
 /** For a hole that those handles do not fit. */
 export const HANDLE_OWN = 'Switch on the handle here to get the one that fits this stamp.';
+
+/** Under the switch for the hole. */
+export const holeNote = (hole: boolean, glued: boolean): string =>
+  hole ? `In the back of the stamp.${glued ? ' The handle is glued in.' : ''}` : 'Off: the back of the stamp is flat and can be thinner. The flat handle is glued on.';
 
 /** One line under "You get": what the set leaves for later, or how its handle goes on. */
 export function handleLine(o: { hole: boolean; handle: boolean; lock: boolean }): string | null {

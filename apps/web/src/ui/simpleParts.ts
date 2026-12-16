@@ -5,7 +5,7 @@
  */
 import { isTwistLock } from '@charm-studio/defaults';
 import {
-  BACKING_SHAPE_NAMES, defaultCutterSettings, defaultHandleSettings, primitiveDefs, profileBounds, stampSettingsForMount,
+  BACKING_SHAPE_NAMES, defaultCutterSettings, defaultHandleSettings, handleSize, stampHandleSize, primitiveDefs, profileBounds, stampSettingsForMount,
   type DesignEntity, type SceneNode, type StampNode,
 } from '@charm-studio/document';
 import { designBounds } from '../state/designOps';
@@ -68,7 +68,7 @@ export function changedSettings(n: SceneNode, len: (mm: number) => string = (mm)
   const t = n.transform;
   if (n.kind === 'stamp') {
     const s = n.settings;
-    const d = stampSettingsForMount(s.mode, !s.recess.enabled ? 'none' : isTwistLock(s.standard) ? 'lock' : 'pin', s.standard);
+    const d = stampSettingsForMount(s.mode, !s.recess.enabled ? 'none' : isTwistLock(s.standard) ? 'lock' : 'pin', s.standard, stampHandleSize(s));
     if (s.backingMm !== d.backingMm) out.push(`stamp thickness ${len(s.backingMm)}`);
     if (s.mirror !== d.mirror) out.push('picture not flipped');
     if (s.backing.shape !== d.backing.shape) out.push(`stamp shape ${BACKING_SHAPE_NAMES[s.backing.shape].toLowerCase()}`);
@@ -82,7 +82,7 @@ export function changedSettings(n: SceneNode, len: (mm: number) => string = (mm)
     if (s.clearanceMm !== d.clearanceMm) out.push(`gap around the stamp ${len(s.clearanceMm)}`);
     if (s.cuttingEdgeMm !== d.cuttingEdgeMm || s.baseWallMm !== d.baseWallMm) out.push('wall thickness');
     if (s.lipExtensionMm !== d.lipExtensionMm || s.lipHeightMm !== d.lipHeightMm || s.lipFlangeMm !== d.lipFlangeMm || s.lipFilletMm !== d.lipFilletMm) out.push('rim size');
-  } else if (n.kind === 'handle' && differs(n.settings, defaultHandleSettings(n.settings.standard))) out.push('handle size and shape');
+  } else if (n.kind === 'handle' && differs(n.settings, defaultHandleSettings(n.settings.standard, handleSize(n.settings)))) out.push('handle size and shape');
   if (t.rotation.some((r) => r !== 0)) out.push('turned');
   if (t.mirror.some(Boolean)) out.push('mirrored');
   if (n.filamentId) out.push('filament');

@@ -26,7 +26,7 @@ import { FontImport, FontPicker } from './TextEditor';
 import { HowMany, ShapePicker } from './TextParts';
 import { MAX_NAMES, MAX_NAME_LETTERS, readNames } from './nameList';
 
-export interface NamesStart { text: TextSpec; mode: StampMode; shape: BackingSettings['shape']; cutter: boolean; hole: boolean; handle: boolean; lock: boolean }
+export interface NamesStart { text: TextSpec; mode: StampMode; shape: BackingSettings['shape']; cutter: boolean; hole: boolean; handle: boolean; lock: boolean; sizeMm: number }
 
 interface Ready { of: object; size: { widthMm: number; heightMm: number } | null; outlines: Region[][] }
 
@@ -88,9 +88,9 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
   const sharedCutter = spec.cutter && spec.shape !== 'auto';
 
   const settings = useMemo(() => {
-    const d = stampSettingsForMount(spec.mode, mountOf(spec.hole, spec.lock));
+    const d = stampSettingsForMount(spec.mode, mountOf(spec.hole, spec.lock), undefined, spec.sizeMm);
     return { ...d, backing: { ...d.backing, shape: spec.shape } };
-  }, [spec.mode, spec.hole, spec.lock, spec.shape]);
+  }, [spec.mode, spec.hole, spec.lock, spec.sizeMm, spec.shape]);
   // One object per complete set of inputs: results are only used for the inputs they were made from.
   const round = useMemo(() => ({ wanted, settings }), [wanted, settings]);
   const canSize = allDrawn && !blank.length;
@@ -128,7 +128,7 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
       const backing: Partial<BackingSettings> = { shape: spec.shape, ...(made.size ? { sizing: 'manual' as const, ...made.size } : {}) };
       const ids = commands.addCookieSets(docStore, wanted.map((w) => {
         const { regions } = drawn.current.get(w.key)!;
-        return { name: w.name, mode: spec.mode, artwork: { detail: regions, silhouette: regions, source: null, text: w.text }, cutter: spec.cutter, hole: spec.hole, handle: spec.handle, lock: spec.lock, backing, partNames: n > 1 ? { ...(sharedCutter ? { cutter: 'Cutter for all names' } : {}), ...(sharedHandle ? { handle: 'Handle for all names' } : {}) } : {} };
+        return { name: w.name, mode: spec.mode, artwork: { detail: regions, silhouette: regions, source: null, text: w.text }, cutter: spec.cutter, hole: spec.hole, handle: spec.handle, lock: spec.lock, handleSizeMm: spec.sizeMm, backing, partNames: n > 1 ? { ...(sharedCutter ? { cutter: 'Cutter for all names' } : {}), ...(sharedHandle ? { handle: 'Handle for all names' } : {}) } : {} };
       }), { cutter: sharedCutter, handle: sharedHandle });
       A.setSelection([ids[0]!.stampId]);
       onClose();

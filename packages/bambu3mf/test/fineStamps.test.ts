@@ -47,7 +47,7 @@ describe('stamps for an X2D with 0.2 and 0.4 mm nozzles', () => {
     const cfg = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as Record<string, string | string[]>;
     expect(cfg).toMatchObject({
       printer_model: 'Bambu Lab X2D', printer_variant: '0.4', printer_settings_id: 'Bambu Lab X2D 0.4 nozzle', nozzle_diameter: ['0.4', '0.4'],
-      filament_settings_id: ['Bambu PLA Basic @BBL X2D 0.4 nozzle', 'Bambu PLA Tough+ @BBL X2D 0.4 nozzle'], filament_map: ['2', '1'],
+      filament_settings_id: ['Bambu PLA Tough+ @BBL X2D 0.4 nozzle', 'Bambu PLA Tough+ @BBL X2D 0.4 nozzle'], filament_map: ['2', '1'],
       sparse_infill_density: '100%', enable_support: '0', enable_prime_tower: '0', precise_z_height: '0', print_sequence: 'by layer',
     });
     // Bambu Studio halves the first layers without these (measured with real slices).

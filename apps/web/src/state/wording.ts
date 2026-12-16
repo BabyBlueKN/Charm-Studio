@@ -177,9 +177,20 @@ const PLANNED = ' X2D and A1 are the printers we plan to test these parts on; yo
 /** Shown beside the chosen printer when a set is saved as shapes only. */
 export const SHAPES_ONLY = 'The file is not made for this printer: it holds the shapes only, with no print settings. Here, the printer is used only to check that your parts fit.';
 
+/** Handles alone are saved ready to slice (owner, 2026-12-16). */
+export const HANDLE_SETTINGS = 'The file has its own settings: a 0.4 mm nozzle and Bambu PLA Tough+. The part that goes into the stamp prints in fine layers, the rest in normal ones.';
+
 /** What to do after saving, step by step. `shapesOnly`: the ZIP of a new set, which is on hold. `glue`: how a handle goes on these stamps later; `handles`: the file has handles in it. */
 const FULL = `${charmProcessTargets.common.infillPercent}%`;
-export function nextSteps(file: string, o: { shapesOnly: boolean; glue?: 'in' | 'on' | 'both'; handles?: boolean; files?: readonly { file: string; parts: string }[] }): Step[] {
+export function nextSteps(file: string, o: { shapesOnly: boolean; /** The design is a plate of handles, saved with its settings. */ handlesOnly?: boolean; glue?: 'in' | 'on' | 'both'; handles?: boolean; files?: readonly { file: string; parts: string }[] }): Step[] {
+  const glue = o.glue ? [{ title: o.glue === 'both' ? 'Later: glue the handles' : `Later: glue the handle ${o.glue}`, body: `Once the parts are printed${o.glue === 'both' ? ', for a stamp with a hole' : ''}${o.glue === 'on' ? '' : ', put a little glue in the hole at the back of the stamp, push the handle in and turn it until it stops'}${o.glue === 'both' ? '. For a stamp with a flat back' : ''}${o.glue === 'in' ? '' : ', put a little glue on the flat side of the handle and press it onto the back of the stamp, in the middle of the picture'}. ${o.handles ? 'Each stamp needs its own handle.' : 'This file has no handle in it. Make handles many at once in the Handles tab.'}` }] : [];
+  if (o.handlesOnly)
+    return [
+      { title: 'Open the file', body: `Find ${file} in your Downloads folder and double-click it. Bambu Studio opens with the handles in place.` },
+      { title: 'Check printer and filament', body: 'The file is set to a 0.4 mm nozzle and Bambu PLA Tough+. Choose your own if yours are different.' },
+      { title: 'Press “Slice plate”', body: 'Look through the layers: fine at the bottom of a twist-in handle, normal above. Read any warning before you print, and try one handle in its stamp first.' },
+      ...glue,
+    ];
   if (!o.shapesOnly)
     return [
       { title: 'Open the file', body: `Find ${file} in your Downloads folder and double-click it. Bambu Studio opens.` },
@@ -189,10 +200,10 @@ export function nextSteps(file: string, o: { shapesOnly: boolean; glue?: 'in' | 
   const inside = (o.files ?? []).map((f) => `${f.file} has ${f.parts}`).join(', and ');
   return [
     { title: 'Unpack and open', body: `Find ${file} in your Downloads folder, right-click it and choose “Extract all” (on a Mac, double-click it). Then open each 3MF file inside in Bambu Studio.${inside ? ` ${inside}.` : ''}${/X2D|A1/.test(inside) ? PLANNED : ''}` },
-    { title: 'Choose your printer and arrange', body: 'The files hold shapes only, with no print settings. In Bambu Studio, choose your printer and filament, then press “Arrange” to place the parts.' },
+    { title: 'Choose your printer and arrange', body: `The files${/A1-Handles/.test(inside) ? ' named GeometryOnly' : ''} hold shapes only, with no print settings. In Bambu Studio, choose your printer and filament${/X2D|A1/.test(inside) ? ' (we plan these parts in Bambu PLA Tough+)' : ''}, then press “Arrange” to place the parts.${/A1-Handles/.test(inside) ? ' A1-Handles has its settings already.' : ''}` },
     // The files hold no settings, so Bambu Studio starts with its own, much lower filling.
     ...(/X2D|A1/.test(inside) ? [{ title: `Fill the parts: ${FULL}`, body: `Under “Strength”, set “Sparse infill density” to ${FULL} for every part. Bambu Studio starts lower, and the handle is a lot stronger when it is solid.` }] : []),
     { title: 'Press “Slice plate” and look', body: 'Look through the layers for warnings. Please wait with printing: these parts have not been tested as a full set yet.' },
-    ...(o.glue ? [{ title: o.glue === 'both' ? 'Later: glue the handles' : `Later: glue the handle ${o.glue}`, body: `Once the parts are printed${o.glue === 'both' ? ', for a stamp with a hole' : ''}${o.glue === 'on' ? '' : ', put a little glue in the hole at the back of the stamp, push the handle in and turn it until it stops'}${o.glue === 'both' ? '. For a stamp with a flat back' : ''}${o.glue === 'in' ? '' : ', put a little glue on the flat side of the handle and press it onto the back of the stamp, in the middle of the picture'}. ${o.handles ? 'Each stamp needs its own handle.' : 'This file has no handle in it. Make handles many at once: Create, then Handles.'}` }] : []),
+    ...glue,
   ];
 }

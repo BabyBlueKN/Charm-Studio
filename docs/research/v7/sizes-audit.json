@@ -1,0 +1,367 @@
+{
+  "revision": "V7.1",
+  "sizes": [
+    {
+      "size_mm": 12,
+      "valid": true,
+      "handle_width_mm": 12.0,
+      "handle_height_mm": 14.22,
+      "above_stamp_mm": 12.1,
+      "recess_diameter_mm": 12.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.304,
+      "thinnest_grip_mm": 2.88,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1063,
+        "90": 0.1063
+      },
+      "handle_mm3": 720.783,
+      "flat_mm3": 533.753,
+      "recess_mm3": 255.068
+    },
+    {
+      "size_mm": 13,
+      "valid": true,
+      "handle_width_mm": 13.0,
+      "handle_height_mm": 15.22,
+      "above_stamp_mm": 13.1,
+      "recess_diameter_mm": 13.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.33,
+      "thinnest_grip_mm": 3.12,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1073,
+        "90": 0.1073
+      },
+      "handle_mm3": 901.493,
+      "flat_mm3": 677.609,
+      "recess_mm3": 301.708
+    },
+    {
+      "size_mm": 14,
+      "valid": true,
+      "handle_width_mm": 14.0,
+      "handle_height_mm": 16.22,
+      "above_stamp_mm": 14.1,
+      "recess_diameter_mm": 14.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.356,
+      "thinnest_grip_mm": 3.36,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1083,
+        "90": 0.1083
+      },
+      "handle_mm3": 1109.303,
+      "flat_mm3": 845.236,
+      "recess_mm3": 352.274
+    },
+    {
+      "size_mm": 15,
+      "valid": true,
+      "handle_width_mm": 15.0,
+      "handle_height_mm": 17.22,
+      "above_stamp_mm": 15.1,
+      "recess_diameter_mm": 15.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.382,
+      "thinnest_grip_mm": 3.6,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1093,
+        "90": 0.1093
+      },
+      "handle_mm3": 1346.029,
+      "flat_mm3": 1038.448,
+      "recess_mm3": 406.767
+    },
+    {
+      "size_mm": 16,
+      "valid": true,
+      "handle_width_mm": 16.0,
+      "handle_height_mm": 18.22,
+      "above_stamp_mm": 16.1,
+      "recess_diameter_mm": 16.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.408,
+      "thinnest_grip_mm": 3.84,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1102,
+        "90": 0.1102
+      },
+      "handle_mm3": 1613.489,
+      "flat_mm3": 1259.065,
+      "recess_mm3": 465.187
+    },
+    {
+      "size_mm": 17,
+      "valid": true,
+      "handle_width_mm": 17.0,
+      "handle_height_mm": 19.22,
+      "above_stamp_mm": 17.1,
+      "recess_diameter_mm": 17.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.435,
+      "thinnest_grip_mm": 4.08,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1111,
+        "90": 0.1111
+      },
+      "handle_mm3": 1913.501,
+      "flat_mm3": 1508.903,
+      "recess_mm3": 527.534
+    },
+    {
+      "size_mm": 18,
+      "valid": true,
+      "handle_width_mm": 18.0,
+      "handle_height_mm": 20.22,
+      "above_stamp_mm": 18.1,
+      "recess_diameter_mm": 18.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.461,
+      "thinnest_grip_mm": 4.32,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.112,
+        "90": 0.112
+      },
+      "handle_mm3": 2247.881,
+      "flat_mm3": 1789.779,
+      "recess_mm3": 593.808
+    },
+    {
+      "size_mm": 19,
+      "valid": true,
+      "handle_width_mm": 19.0,
+      "handle_height_mm": 21.22,
+      "above_stamp_mm": 19.1,
+      "recess_diameter_mm": 19.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.487,
+      "thinnest_grip_mm": 4.56,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1129,
+        "90": 0.1129
+      },
+      "handle_mm3": 2618.447,
+      "flat_mm3": 2103.512,
+      "recess_mm3": 664.009
+    },
+    {
+      "size_mm": 20,
+      "valid": true,
+      "handle_width_mm": 20.0,
+      "handle_height_mm": 22.22,
+      "above_stamp_mm": 20.1,
+      "recess_diameter_mm": 20.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.513,
+      "thinnest_grip_mm": 4.8,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1137,
+        "90": 0.1137
+      },
+      "handle_mm3": 3027.016,
+      "flat_mm3": 2451.917,
+      "recess_mm3": 738.137
+    },
+    {
+      "size_mm": 21,
+      "valid": true,
+      "handle_width_mm": 21.0,
+      "handle_height_mm": 23.22,
+      "above_stamp_mm": 21.1,
+      "recess_diameter_mm": 21.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.539,
+      "thinnest_grip_mm": 5.04,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1146,
+        "90": 0.1146
+      },
+      "handle_mm3": 3475.405,
+      "flat_mm3": 2836.813,
+      "recess_mm3": 816.192
+    },
+    {
+      "size_mm": 22,
+      "valid": true,
+      "handle_width_mm": 22.0,
+      "handle_height_mm": 24.22,
+      "above_stamp_mm": 22.1,
+      "recess_diameter_mm": 22.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.565,
+      "thinnest_grip_mm": 5.28,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1154,
+        "90": 0.1154
+      },
+      "handle_mm3": 3965.432,
+      "flat_mm3": 3260.016,
+      "recess_mm3": 898.174
+    },
+    {
+      "size_mm": 23,
+      "valid": true,
+      "handle_width_mm": 23.0,
+      "handle_height_mm": 25.22,
+      "above_stamp_mm": 23.1,
+      "recess_diameter_mm": 23.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.592,
+      "thinnest_grip_mm": 5.52,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1163,
+        "90": 0.1163
+      },
+      "handle_mm3": 4498.914,
+      "flat_mm3": 3723.345,
+      "recess_mm3": 984.083
+    },
+    {
+      "size_mm": 24,
+      "valid": true,
+      "handle_width_mm": 24.0,
+      "handle_height_mm": 26.22,
+      "above_stamp_mm": 24.1,
+      "recess_diameter_mm": 24.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.618,
+      "thinnest_grip_mm": 5.76,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1171,
+        "90": 0.1171
+      },
+      "handle_mm3": 5077.669,
+      "flat_mm3": 4228.615,
+      "recess_mm3": 1073.919
+    },
+    {
+      "size_mm": 25,
+      "valid": true,
+      "handle_width_mm": 25.0,
+      "handle_height_mm": 27.22,
+      "above_stamp_mm": 25.1,
+      "recess_diameter_mm": 25.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.644,
+      "thinnest_grip_mm": 6.0,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.118,
+        "90": 0.118
+      },
+      "handle_mm3": 5703.512,
+      "flat_mm3": 4777.645,
+      "recess_mm3": 1167.683
+    },
+    {
+      "size_mm": 26,
+      "valid": true,
+      "handle_width_mm": 26.0,
+      "handle_height_mm": 28.22,
+      "above_stamp_mm": 26.1,
+      "recess_diameter_mm": 26.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.67,
+      "thinnest_grip_mm": 6.24,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1188,
+        "90": 0.1188
+      },
+      "handle_mm3": 6378.263,
+      "flat_mm3": 5372.252,
+      "recess_mm3": 1265.373
+    },
+    {
+      "size_mm": 27,
+      "valid": true,
+      "handle_width_mm": 27.0,
+      "handle_height_mm": 29.22,
+      "above_stamp_mm": 27.1,
+      "recess_diameter_mm": 27.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.696,
+      "thinnest_grip_mm": 6.48,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1198,
+        "90": 0.1198
+      },
+      "handle_mm3": 7103.737,
+      "flat_mm3": 6014.252,
+      "recess_mm3": 1366.99
+    },
+    {
+      "size_mm": 28,
+      "valid": true,
+      "handle_width_mm": 28.0,
+      "handle_height_mm": 30.22,
+      "above_stamp_mm": 28.1,
+      "recess_diameter_mm": 28.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.723,
+      "thinnest_grip_mm": 6.72,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1206,
+        "90": 0.1206
+      },
+      "handle_mm3": 7881.752,
+      "flat_mm3": 6705.464,
+      "recess_mm3": 1472.534
+    },
+    {
+      "size_mm": 29,
+      "valid": true,
+      "handle_width_mm": 29.0,
+      "handle_height_mm": 31.22,
+      "above_stamp_mm": 29.1,
+      "recess_diameter_mm": 29.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.749,
+      "thinnest_grip_mm": 6.96,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1215,
+        "90": 0.1215
+      },
+      "handle_mm3": 8714.127,
+      "flat_mm3": 7447.705,
+      "recess_mm3": 1582.005
+    },
+    {
+      "size_mm": 30,
+      "valid": true,
+      "handle_width_mm": 30.0,
+      "handle_height_mm": 32.22,
+      "above_stamp_mm": 30.1,
+      "recess_diameter_mm": 30.0,
+      "recess_depth_mm": 2.5,
+      "lug_side_room_mm": 0.775,
+      "thinnest_grip_mm": 7.2,
+      "overlap_mm3_by_angle": {
+        "45": 0.0,
+        "0": 0.1223,
+        "90": 0.1223
+      },
+      "handle_mm3": 9602.677,
+      "flat_mm3": 8242.791,
+      "recess_mm3": 1695.403
+    }
+  ],
+  "note": "CAD only. Only the \u00d815 recess fit was print tested; no other size has been printed."
+}

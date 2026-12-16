@@ -80,8 +80,9 @@ function SimpleToolbar() {
   const redoLabel = useApp((s) => s.redoLabel);
   const empty = useApp((s) => s.project.rootIds.length === 0);
   const welcome = useWelcome();
+  const handles = useAppTab() === 'handles';
   const [input] = useOpenProject('open-input');
-  const [ref, step] = useFit<HTMLElement>(3, `${empty} ${welcome}`);
+  const [ref, step] = useFit<HTMLElement>(3, `${empty} ${welcome} ${handles}`);
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -109,8 +110,8 @@ function SimpleToolbar() {
         <Btn title={tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
       </div>
       <div className="tb-spacer" />
-      {/* Switching views changes nothing on the welcome screen. */}
-      {!welcome && <ViewSwitch />}
+      {/* Switching views changes nothing where no design is shown. */}
+      {!welcome && !handles && <ViewSwitch />}
       <div className="tb-spacer" />
       <MenuButton className={`btn tb-main${empty && !welcome ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> Create</>} entries={createEntries} />
       {!empty && (

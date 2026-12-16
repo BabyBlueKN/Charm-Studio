@@ -223,14 +223,14 @@ export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm
 
 export const charmProcessTargets = {
   common: { infillPercent: 100, supports: false, wallGenerator: 'Arachne', xyCompensationMm: 0 },
-  X2D: { backing: 'White PLA Basic GFA00 AUX 0.4', artwork: 'Yellow PLA Tough+ GFA10 MAIN 0.2',
+  X2D: { backing: 'White PLA Tough+ GFA10 AUX 0.4', artwork: 'Yellow PLA Tough+ GFA10 MAIN 0.2',
     bulkLayerMm: 0.24, transitionLayerMm: [0.1, 0.16], reliefLayerMm: 0.12, crownLayerMaxMm: 0.08 },
-  A1: { material: 'White Generic PETG GFG99 0.4', layerMm: 0.16, firstLayerMm: 0.2, hardwareLayerMm: 0.12 },
+  A1: { material: 'White PLA Tough+ GFA10 0.4', layerMm: 0.16, firstLayerMm: 0.2, hardwareLayerMm: 0.12, handleLayerMm: { inTheStamp: 0.08, above: 0.2 } },
 } as const;
 
 /**
- * R23.5 sections 4 and 5, plate 1: debossing stamps on an X2D with 0.2 mm on MAIN (raised details,
- * PLA Tough+) and 0.4 mm on AUX (backing, PLA Basic). `ranges` is Stamp_source_ranges.xml, kept equal
+ * R23.5 sections 4 and 5, plate 1: debossing stamps on an X2D with 0.2 mm on MAIN (raised details)
+ * and 0.4 mm on AUX (backing), both PLA Tough+ (owner, 2026-12-16). `ranges` is Stamp_source_ranges.xml, kept equal
  * by a test. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
  * half of them, so the project itself stays on the X2D 0.4 profile. Array settings are written once
  * per process variant of that profile.
@@ -239,7 +239,7 @@ export const fineStampDefaults = {
   modelId: 'N6', projectNozzleMm: 0.4, mainNozzleMm: 0.2, auxNozzleMm: 0.4,
   process: '0.20mm Standard @BBL X2D', bedType: 'Textured PEI Plate',
   backingMm: 4, detailMm: 3, layerMm: 0.24, firstLayerMm: 0.24,
-  backingFilament: { productId: 'GFA00', colourCode: '10100', extruder: 1 },
+  backingFilament: { productId: 'GFA10', colourCode: '12107', extruder: 1 },
   detailFilament: { productId: 'GFA10', colourCode: '12401', extruder: 0 },
   settings: {
     layer_height: '0.24', initial_layer_print_height: '0.24', wall_loops: '3', wall_generator: 'arachne',
@@ -284,6 +284,7 @@ import click61 from '../research/v6.1-click.json';
 import grip from '../research/v6.json';
 import wedge from '../research/v7-wedge.json';
 import wedge71 from '../research/v7.1-wedge.json';
+import sizes71 from '../research/v7.1-sizes.json';
 const twistLockOf = <R extends string>(revision: R, c: { land: number; endGap: number }) => ({
   revision, name: 'TwistLock', diameter: click.opening + 2 * c.land, opening: click.opening,
   depth: cone.depth, base: click.plate + cone.depth - c.endGap,
@@ -311,8 +312,9 @@ export type TwistLockRevision = (typeof twistLockRevisions)[number]['revision'];
 export type TwistLockSpec = (typeof twistLockRevisions)[number];
 export const isTwistLock = (standard: unknown): standard is TwistLockRevision =>
   twistLockRevisions.some((t) => t.revision === standard);
-export const twistLockSpec = (standard: TwistLockRevision): TwistLockSpec =>
-  twistLockRevisions.find((t) => t.revision === standard)!;
+/** Diameter is the size. Without one, or for a revision made in one size only, the released Ø15 part. */
+export const twistLockSpec = (standard: TwistLockRevision, sizeMm?: number): TwistLockSpec =>
+  inSize(twistLockRevisions.find((t) => t.revision === standard)!, sizeMm) as TwistLockSpec;
 /** Revisions whose mount sits on the pressing balance point at 0° (V6.1 handle placement rules, kept by V7 and V7.1). */
 export const isBalancedMount = (standard: unknown): boolean => isTwistLock(standard) && standard !== twistLock60.revision;
 /**
@@ -324,11 +326,50 @@ export const flatHandle = {
   revision: 'V7.1F', name: 'Flat base', diameter: 2 * wedge71.radius, base: wedge71.edge,
   height: wedge71.grip.height, hole: wedge71.grip.hole,
 } as const;
+/** How much of the V7.1 handle is inside the stamp: the height of its lowest part up to the stamp's back (mm). */
+export const handleSeatMm = -wedge71.lugBottom;
 /** Handles with fixed dimensions, built from compiled solids: every twist lock and the flat one. */
 export type FixedHandleRevision = TwistLockRevision | typeof flatHandle.revision;
 export const isFixedHandle = (standard: unknown): standard is FixedHandleRevision => isTwistLock(standard) || standard === flatHandle.revision;
-export const fixedHandleSpec = (standard: FixedHandleRevision): { revision: string; name: string; diameter: number; base: number; height: number; hole: number } =>
-  standard === flatHandle.revision ? flatHandle : twistLockSpec(standard);
+export const fixedHandleSpec = (standard: FixedHandleRevision, sizeMm?: number): { revision: string; name: string; diameter: number; base: number; height: number; hole: number } =>
+  standard === flatHandle.revision ? inSize(flatHandle, sizeMm) : twistLockSpec(standard, sizeMm);
+/**
+ * Sizes of the V7.1 handle, its hole and the flat handle (owner, 2026-12-16): the diameter in whole mm.
+ * The grip and the hole through it grow with the diameter; the recess depth, the lugs, the ramps and
+ * every clearance stay as print tested at Ø15 (packages/kernel/research/v7/sizes.py).
+ */
+export const handleSizes = { ...sizes71, standard: twistLock.diameter } as const;
+export const hasHandleSizes = (standard: unknown): boolean => standard === twistLock.revision || standard === flatHandle.revision;
+export const isHandleSize = (mm: unknown): mm is number => typeof mm === 'number' && Number.isInteger(mm) && mm >= handleSizes.min && mm <= handleSizes.max;
+/** The parts exist for whole sizes in the range only, so anything else is refused rather than rounded. */
+function inSize<T extends { revision: string; diameter: number; height: number; hole: number }>(t: T, sizeMm?: number): T {
+  if (sizeMm === undefined || sizeMm === t.diameter || !hasHandleSizes(t.revision)) return t;
+  if (!isHandleSize(sizeMm)) throw new Error(`A handle is ${handleSizes.min} to ${handleSizes.max} mm wide, in whole millimetres`);
+  const k = sizeMm / t.diameter;
+  return { ...t, diameter: sizeMm, ...('opening' in t ? { opening: sizeMm } : {}), height: t.height * k, hole: t.hole * k };
+}
+/**
+ * The handle designs to choose from, in the order they are shown. A new design is a new row here.
+ * `hole`: it goes into a hole in the stamp. `plate`: the Handles tab makes it.
+ */
+export const handleTypes = [
+  { id: 'twist', revision: twistLock.revision, hole: true, plate: true, name: 'Twist-in handle', text: 'Goes into the stamp, turns until it stops, and is glued.' },
+  { id: 'flat', revision: flatHandle.revision, hole: false, plate: true, name: 'Flat handle', text: 'Flat underneath. Glued onto the flat back of a stamp.' },
+  { id: 'pin', revision: charm.revision, hole: true, plate: false, name: 'Push-on handle', text: 'Pushes onto a small pin in the hole. It does not lock.' },
+] as const;
+/**
+ * How handles print (owner, 2026-12-16): PLA Tough+ with a 0.4 mm nozzle. The part that goes into the stamp
+ * prints with fine, careful layers, everything above the stamp's back with the normal ones. 0.08 mm layers
+ * after the 0.20 mm first one end exactly on the lug, the ribs and the stamp's back.
+ */
+export const handlePrintDefaults = {
+  modelId: 'N2S', nozzleMm: 0.4, bedType: 'Textured PEI Plate',
+  filament: { productId: 'GFA10', colourCode: '12107' },
+  fineLayerMm: 0.08, normalLayerMm: 0.2, fineTopMm: handleSeatMm, normalProcess: '0.20mm Standard', fineProcess: '0.08mm High Quality',
+  settings: { wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', enable_support: '0', brim_type: 'no_brim' },
+} as const;
+export type HandleTypeId = (typeof handleTypes)[number]['id'];
+export const handleType = (id: HandleTypeId): (typeof handleTypes)[number] => handleTypes.find((t) => t.id === id)!;
 /** Handles that are glued to their stamp: each stamp has its own, so none is shared between stamps. */
 export const isGluedMount = (standard: unknown): boolean => standard === twistLock.revision || standard === flatHandle.revision;
 /** Holes that take a handle from the page that makes a plate of them: V7.1, and V7, which has the same handle. */
@@ -338,8 +379,8 @@ export const takesPlateHandle = (standard: unknown): boolean => standard === twi
  * No handle: printing a plate of handles at once is quicker.
  */
 export const setPartDefaults = { cutter: true, hole: true, handle: false, lock: true } as const;
-/** The page that makes a plate of handles: how many to start with, the most, and the distance between two. */
-export const handlePlateDefaults = { count: 12, maxCount: 60, choices: [6, 12, 24], pitchMm: 20 } as const;
+/** The Handles tab: how many of a design to start with, the most in one design, and the space kept between two. */
+export const handlePlateDefaults = { count: 10, maxCount: 256, gapMm: 4 } as const;
 export type ManufacturingStandard = typeof charm.revision | 'legacy' | FixedHandleRevision;
 export type CutterStandard = Exclude<ManufacturingStandard, FixedHandleRevision> | typeof cutterRevision;
 

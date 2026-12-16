@@ -19,7 +19,7 @@ V7.1 replaces V7 for new matched sets. It changes four things: the recess is 0.1
 | Handle in a new set | Yes | **No** |
 | Stamp with no recess | No handle | **Flat handle V7.1F, glued on** |
 
-The PETG handle is the same solid as V7, so handles already printed fit V7.1 stamps. The recess is the same solid as the printed test receiver number 3.
+The 15 mm handle is the same solid as V7, so handles already printed fit V7.1 stamps. The recess is the same solid as the printed test receiver number 3.
 
 ## What a new set contains
 
@@ -45,6 +45,29 @@ The owner asked for the same handle with a flat bottom, at the same height when 
 
 [CAD audit](../../../docs/research/v7/flat-audit.json): one valid solid, identical to the V7 handle above the stamp face. **Not printed.** Nothing holds this handle but glue on a flat face, so test one before relying on it. How thin a backing can be before it bends in use has not been tested either. Nothing on the stamp marks where the handle goes.
 
+## Sizes from 12 to 30 mm
+
+Owner's request, 16 December 2026: the size of each kind can go "up and down by 1mm increment and have the handle and hole scaled appropriately".
+
+- The size is the diameter of the recess and of the handle base, in whole millimetres from **12 to 30**. **15 is the standard** and the default everywhere. At 15 both kinds are the released V7.1 parts, unchanged.
+- **What scales:** everything seen from above, and the grip above the stamp. The handle stands its own size above the stamp, plus 0.10.
+- **What stays the same at every size:** the recess depth of 2.50, the handle depth in it of 2.12, the wedge heights and the clearances. The glue gap and the turn to the stop are therefore the same.
+- A stamp and its handle must have the same size. A stamp with a larger recess needs a backing with room for it; the program makes the backing large enough or says that it does not fit.
+- [CAD audit](../../../docs/research/v7/sizes-audit.json): all 19 sizes are valid solids, with no overlap when pushed in and 0.106 to 0.122 mm³ of rib overlap at the stop. The kernel test compares the parts the program cuts with that audit. **Only 15 mm has been printed.** Print one handle and its stamp before a plate of any other size.
+
+## Printing handles
+
+Owner's decision, 16 December 2026: all cookie-cutter parts are printed in **Bambu PLA Tough+** for now, instead of PETG for handles and PLA for the rest. The handle "will be printed with high quality setting (using 0.4mm nozzle) up until it reaches the same level as the stamp backing (around 2mm), then it will switch to normal printing".
+
+| | Handle with lugs (V7.1) | Flat handle (V7.1F) |
+|---|---|---|
+| Nozzle | 0.4 mm | 0.4 mm |
+| 0 to 2.12 mm | **0.08 mm layers**, process 0.08mm High Quality | 0.20 mm layers |
+| Above 2.12 mm | 0.20 mm layers, process 0.20mm Standard | 0.20 mm layers |
+| Infill and walls | 100%, 3 walls | 100%, 3 walls |
+
+2.12 mm is the depth of the handle in its recess, so the change of layer height lies at the back face of the stamp. A design of handles only is saved as one 3MF with these settings. In a set, the handles are in their own file with these settings and the other parts stay geometry only. **No handle has been printed with this recipe or in PLA Tough+.** The test handle was PETG.
+
 ## Gluing (handle in its recess)
 
 1. Print one handle for each stamp.
@@ -62,6 +85,7 @@ Same clamp model as V7: 58 N nominal at the stop, 23 N on a loose print (+0.15) 
 
 - **Coupon check:** done for this fit by the owner. The job was made for the A1. The printer, filaments, measurements and pull-off force were not reported.
 - **Open:** a stamp printed on the X2D, the first full set, and how the glued joint lasts with washing and use.
+- **Open for sizes other than 15, PLA Tough+ handles and the fine-layer recipe:** one printed handle and stamp of each size before a full plate.
 - **Open for V7.1F:** a printed handle, its glued joint, and the thinnest backing that stays stiff.
 - Source: [v7.1-wedge.json](../../../packages/defaults/research/v7.1-wedge.json), compiled with `WEDGE=v7.1` by [compile_wedge.py](../../../packages/kernel/research/v7/compile_wedge.py). Run [wedge_check.py](../../../packages/kernel/research/v7/wedge_check.py) the same way. The flat handle comes from [compile_flat.py](../../../packages/kernel/research/v7/compile_flat.py).
 - Saved V6.0, V6.1 and V7 projects keep their revision and rebuild their own parts. To move a saved set to V7.1, switch its twist lock off and on.

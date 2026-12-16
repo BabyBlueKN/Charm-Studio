@@ -10,8 +10,12 @@ function exportWorker() {
   return api;
 }
 
-export function geometryInWorker(project: ExportJob['project'], meshes: ExportJob['meshes']) {
-  return exportWorker().geometry(project, meshes);
+export function geometryInWorker(project: ExportJob['project'], catalog: ExportJob['catalog'] | null, meshes: ExportJob['meshes']) {
+  return exportWorker().geometry(project, catalog, meshes);
+}
+
+export function handlesInWorker(project: ExportJob['project'], catalog: ExportJob['catalog'], meshes: ExportJob['meshes'], plateOf: ExportJob['plateOf']): Promise<BambuExportResult> {
+  return exportWorker().handles(project, catalog, meshes, plateOf);
 }
 
 export function buildInWorker(job: ExportJob): Promise<BambuExportResult> {

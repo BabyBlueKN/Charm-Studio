@@ -9,6 +9,7 @@ import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
 import { isBalancedMount, isTwistLock, twistLockSpec, charm, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
 import { backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import { stampHandleSize } from '@charm-studio/document';
 import type { CutterNode, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
@@ -68,7 +69,7 @@ export function stampParams(s: StampSettings, art?: { detailHeights?: number[] }
 }
 
 function twistLockMount(s: StampSettings) {
-  const t = twistLockSpec(s.standard as TwistLockRevision);
+  const t = twistLockSpec(s.standard as TwistLockRevision, stampHandleSize(s));
   return { circular: true, widthMm: t.diameter, lengthMm: t.diameter, depthMm: t.depth, marginMm: s.recess.marginMm };
 }
 
@@ -119,7 +120,7 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
     info.recessWidthMm = Math.hypot(ring[1]![0] - ring[0]![0], ring[1]![1] - ring[0]![1]);
   }
   if (isTwistLock(n.settings.standard) && n.settings.recess.enabled) {
-    const t = twistLockSpec(n.settings.standard);
+    const t = twistLockSpec(n.settings.standard, stampHandleSize(n.settings));
     const backing = stampBacking(n.artwork.detail, n.artwork.silhouette, p);
     const spec = twistLockMount(n.settings);
     const balanced = isBalancedMount(t.revision);
@@ -147,12 +148,12 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
     const seatRev = t.revision;
     if (isSeatRevision(seatRev) && r.solids.length === 1 && remaining > 0) {
       const faces = r.solids[0]!.faces;
-      const makeShape = () => withSeat(seatRev, x, y, seat => buildPolySolid(faces, seat));
+      const makeShape = () => withSeat(seatRev, t.diameter, x, y, seat => buildPolySolid(faces, seat));
       if (!lazy) return { shape: makeShape(), issues: r.issues, info };
       return {
         makeShape, faces, issues: r.issues, info,
-        removedVolume: seatRemoved(seatRev),
-        display: (tessellate, key) => seatDisplay(seatRev, faces, x, y, tessellate, key),
+        removedVolume: seatRemoved(seatRev, t.diameter),
+        display: (tessellate, key) => seatDisplay(seatRev, t.diameter, faces, x, y, tessellate, key),
       };
     }
     const tool = (deserializeShape(twistLockParts(t.revision).tool) as Shape3D).rotate(pose.angleDeg).translate([x,y,0]);
