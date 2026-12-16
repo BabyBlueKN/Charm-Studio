@@ -19,3 +19,4 @@
 - `apps/web/e2e/designs.spec.ts` (Chrome, 1024 × 768): make, leave at once, open again, change, copy, delete, reload, two windows, a file, and a browser that refuses storage. No accessibility violations in light and dark.
 - Measured: a heart set reloaded 0.3 to 0.8 s after it was made was lost in 3 of 6 tries before the localStorage copy, and in none of 8 after it.
 - Not tested: other browsers, hundreds of designs, a disk that is really full. Browsers may clear this storage, so the page says to save a file as well.
+- The first online run failed one storage test: a last change made in the same millisecond as the save before it was not brought back. The copy made at closing now wins in that case. The storage tests then passed ten runs in a row (five of six failed before).

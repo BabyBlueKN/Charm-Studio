@@ -230,7 +230,8 @@ export class ProjectStorage {
           if (r && r.key === sid && typeof r.savedAt === 'string' && this.toInfo(r)) {
             const tx = (await this.dbp).transaction('autosave', 'readwrite');
             const cur = await tx.store.get(sid);
-            if (!cur || cur.savedAt < r.savedAt) await tx.store.put(r);
+            // The same moment counts as later: this copy is made when the page closes, after its last write.
+            if (!cur || cur.savedAt <= r.savedAt) await tx.store.put(r);
             await tx.done;
           }
           box.removeItem(k);
