@@ -3,7 +3,7 @@ import * as Comlink from 'comlink';
 import { getOC } from 'replicad';
 import wasmUrl from 'replicad-opencascadejs/wasm?url';
 import { initOCCT } from './occt/init';
-import { measureSet, shapeTrial } from './occt/sizing';
+import { measureSet, shapeTrial, sharedShapeSize } from './occt/sizing';
 import { Evaluator } from './occt/evaluator';
 import { isWasmFault } from './occt/fault';
 import { cookiePreviewRegions, widenedCookieShape, type CookiePreviewRegions } from './occt/stampNodes';
@@ -33,7 +33,7 @@ async function guarded<T>(f: () => Promise<T> | T): Promise<T> {
 }
 
 const api = {
-  measureSet, shapeTrial,
+  measureSet, shapeTrial, sharedShapeSize,
   async init(): Promise<{ ms: number }> {
     const t0 = performance.now();
     await initOCCT(wasmUrl);

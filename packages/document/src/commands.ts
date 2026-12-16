@@ -31,7 +31,7 @@ import {
   type StampSettings,
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
-import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, setPartsOf, subtreeIds, uniqueName } from './project';
+import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, setPartsOf, sharedHandleOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
 import { printingCommands } from './printingCommands';
@@ -143,6 +143,94 @@ export function workplaneTransform(wp: Workplane | null, offset: Vec3 = [0, 0, 0
   const m = [x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, 0, 0, 0, 1];
   const p = vec3.add(wp.origin, vec3.add(vec3.add(vec3.scale(x, offset[0]), vec3.scale(y, offset[1])), vec3.scale(z, offset[2])));
   return { position: fixVec(p), rotation: eulerDegFromMat4(m), mirror: [false, false, false] };
+}
+
+export interface CookieSetOptions {
+  standard?: ManufacturingStandard;
+  name: string;
+  artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null };
+  mode?: StampMode;
+  cutter?: boolean;
+  /** 'shared': the stamp takes a handle, but uses the one made with another stamp. */
+  handle?: boolean | 'shared';
+  /** With a handle: false makes the R23.3-P1 pin handle instead of the V7 twist lock. */
+  lock?: boolean;
+  offset?: Vec3;
+  backing?: Partial<BackingSettings>;
+  stampSettings?: Partial<Omit<StampSettings, 'backing'>>;
+  cutterSettings?: Partial<CutterSettings>;
+  hideStamp?: boolean;
+  /** Names for a cutter and handle that serve several stamps; otherwise they are named after the stamp. */
+  partNames?: { cutter?: string; handle?: string };
+}
+export interface CookieSetIds { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null }
+
+/** The nodes of one cookie set. `used` holds names already given to parts that are not in the project yet. */
+function setNodes(p: Project, opts: CookieSetOptions, used: Set<string>): { stamp: StampNode; cutter: CutterNode | null; handle: HandleNode | null } {
+  const artwork: StampArtwork = {
+    detail: copyRegions(opts.artwork.detail),
+    silhouette: copyRegions(opts.artwork.silhouette),
+    source: opts.artwork.source ? { ...opts.artwork.source } : null,
+    text: opts.artwork.text ? structuredClone(opts.artwork.text) : null,
+  };
+  const err = validateStampArtwork(artwork);
+  if (err) throw new Error(err);
+  const base = opts.name.trim().slice(0, 100) || 'Cookie';
+  // No handle means no recess; without the lock the handle is the R23.3-P1 pin handle.
+  const mount: HandleMount = opts.handle === false ? 'none' : opts.lock === false ? 'pin' : 'lock';
+  const revision = opts.standard ?? mountRevision(mount);
+  const settings = stampSettingsForMount(opts.mode ?? 'deboss', mount, revision);
+  if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
+  if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
+  const serr = validateStampSettings(settings);
+  if (serr) throw new Error(serr);
+  const cutter = { ...defaultCutterSettings(isTwistLock(opts.standard) ? undefined : opts.standard), ...opts.cutterSettings };
+  const cerr = validateCutterSettings(cutter);
+  if (cerr) throw new Error(cerr);
+  const handle = defaultHandleSettings(revision);
+  // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
+  const b = profileBounds(artwork.silhouette, 1);
+  const w = b.max[0] - b.min[0];
+  const stampHalf = w / 2 + settings.backingClearanceMm + settings.detailMm;
+  const cutterHalf = stampHalf + cutter.clearanceMm + cutter.baseWallMm + cutter.lipExtensionMm;
+  const gap = 10;
+  const at = (dx: number) => {
+    const o = opts.offset ?? [0, 0, 0];
+    return workplaneTransform(p.settings.workplane, [o[0] + dx, o[1], o[2]]);
+  };
+  const common = (name: string, color: string, t: Transform) => ({ id: newId(), name, parentId: null, transform: t, visible: true, locked: false, role: 'solid' as const, color });
+  const name = (n: string) => {
+    let u = uniqueName(p, n);
+    for (let k = 2; used.has(u); k++) u = uniqueName(p, `${n} ${k}`);
+    used.add(u);
+    return u;
+  };
+  const stamp: StampNode = { ...common(name(`${base} stamp`), nextColor(p), at(0)), kind: 'stamp', artwork, settings, ...(opts.hideStamp ? { visible: false } : {}) };
+  const cutterNode: CutterNode | null = opts.cutter === false ? null : { ...common(name(opts.partNames?.cutter ?? `${base} cutter`), '#f2994a', at(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId: stamp.id, settings: cutter };
+  const handleNode: HandleNode | null = opts.handle === false || opts.handle === 'shared' ? null : { ...common(name(opts.partNames?.handle ?? `${base} handle`), '#27ae60', at(-(stampHalf + gap + (handle.style === 'fin' ? handle.baseWidthMm : handle.gripDiameterMm) / 2))), kind: 'handle', settings: handle, stampId: stamp.id };
+  return { stamp, cutter: cutterNode, handle: handleNode };
+}
+
+function addSets(store: DocumentStore, sets: readonly CookieSetOptions[], label: string): CookieSetIds[] {
+  const p = store.project;
+  const used = new Set<string>();
+  let y = 0;
+  const made = sets.map((opts, i) => {
+    // Rows below each other; parts that still touch are moved to free places after they are built.
+    const b = profileBounds(opts.artwork.silhouette, 1);
+    const depth = Math.max(b.max[1] - b.min[1], opts.backing?.sizing === 'manual' ? (opts.backing.heightMm ?? 0) : 0) + 30;
+    if (i > 0) y -= depth;
+    const o = opts.offset ?? [0, 0, 0];
+    return setNodes(p, { ...opts, offset: [o[0], o[1] + y, o[2]] }, used);
+  });
+  store.transact(label, (d) => {
+    for (const set of made) for (const n of [set.stamp, set.cutter, set.handle]) {
+      if (!n) continue;
+      d.nodes[n.id] = n;
+      d.rootIds.push(n.id);
+    }
+  });
+  return made.map((m) => ({ stampId: m.stamp.id, cutterId: m.cutter?.id ?? null, handleId: m.handle?.id ?? null }));
 }
 
 export const commands = {
@@ -332,59 +420,22 @@ export const commands = {
    */
   addCookieSet(
     store: DocumentStore,
-    opts: { standard?: ManufacturingStandard; name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; /** With a handle: false makes the R23.3-P1 pin handle instead of the V7 twist lock. */ lock?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
-  ): { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null } {
-    const artwork: StampArtwork = {
-      detail: copyRegions(opts.artwork.detail),
-      silhouette: copyRegions(opts.artwork.silhouette),
-      source: opts.artwork.source ? { ...opts.artwork.source } : null,
-      text: opts.artwork.text ? structuredClone(opts.artwork.text) : null,
-    };
-    const err = validateStampArtwork(artwork);
-    if (err) throw new Error(err);
-    const p = store.project;
+    opts: CookieSetOptions,
+  ): CookieSetIds {
     const base = opts.name.trim().slice(0, 100) || 'Cookie';
-    // No handle means no recess; without the lock the handle is the R23.3-P1 pin handle.
-    const mount: HandleMount = opts.handle === false ? 'none' : opts.lock === false ? 'pin' : 'lock';
-    const revision = opts.standard ?? mountRevision(mount);
-    const settings = stampSettingsForMount(opts.mode ?? 'deboss', mount, revision);
-    if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
-    if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
-    const serr = validateStampSettings(settings);
-    if (serr) throw new Error(serr);
-    const cutter = { ...defaultCutterSettings(isTwistLock(opts.standard) ? undefined : opts.standard), ...opts.cutterSettings };
-    const cerr = validateCutterSettings(cutter);
-    if (cerr) throw new Error(cerr);
-    const handle = defaultHandleSettings(revision);
-    // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
-    const b = profileBounds(artwork.silhouette, 1);
-    const w = b.max[0] - b.min[0];
-    const stampHalf = w / 2 + settings.backingClearanceMm + settings.detailMm;
-    const cutterHalf = stampHalf + cutter.clearanceMm + cutter.baseWallMm + cutter.lipExtensionMm;
-    const gap = 10;
-    const at = (dx: number) => {
-      const o = opts.offset ?? [0, 0, 0];
-      return workplaneTransform(p.settings.workplane, [o[0] + dx, o[1], o[2]]);
-    };
-    const common = (name: string, color: string, t: Transform) => ({ id: newId(), name, parentId: null, transform: t, visible: true, locked: false, role: 'solid' as const, color });
-    const used = new Set<string>();
-    const name = (n: string) => {
-      let u = uniqueName(p, n);
-      for (let k = 2; used.has(u); k++) u = uniqueName(p, `${n} ${k}`);
-      used.add(u);
-      return u;
-    };
-    const stamp: StampNode = { ...common(name(`${base} stamp`), nextColor(p), at(0)), kind: 'stamp', artwork, settings, ...(opts.hideStamp ? { visible: false } : {}) };
-    const cutterNode: CutterNode | null = opts.cutter === false ? null : { ...common(name(`${base} cutter`), '#f2994a', at(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId: stamp.id, settings: cutter };
-    const handleNode: HandleNode | null = opts.handle === false ? null : { ...common(name(`${base} handle`), '#27ae60', at(-(stampHalf + gap + (handle.style === 'fin' ? handle.baseWidthMm : handle.gripDiameterMm) / 2))), kind: 'handle', settings: handle, stampId: stamp.id };
-    store.transact(`Add ${base} cookie set`, (d) => {
-      for (const n of [stamp, cutterNode, handleNode]) {
-        if (!n) continue;
-        d.nodes[n.id] = n;
-        d.rootIds.push(n.id);
-      }
-    });
-    return { stampId: stamp.id, cutterId: cutterNode?.id ?? null, handleId: handleNode?.id ?? null };
+    return addSets(store, [opts], `Add ${base} cookie set`)[0]!;
+  },
+
+  /**
+   * Add several cookie sets in one undo step (a list of names). With `share`, all stamps have the
+   * same shape and the same handle mount, so one cutter and one handle are made, with the first.
+   */
+  addCookieSets(store: DocumentStore, sets: readonly CookieSetOptions[], share: { cutter?: boolean; handle?: boolean } = {}): CookieSetIds[] {
+    if (!sets.length) throw new Error('Add at least one name');
+    if (share.cutter && sets.some((s) => s.backing?.sizing !== 'manual' || !s.backing.shape || s.backing.shape === 'auto' || ['shape', 'widthMm', 'heightMm'].some((k) => s.backing![k as 'shape'] !== sets[0]!.backing![k as 'shape'])))
+      throw new Error('One cutter fits several stamps only when they all have the same shape and size');
+    const made = sets.map((s, i) => (i === 0 ? s : { ...s, ...(share.cutter ? { cutter: false } : {}), ...(share.handle && s.handle !== false ? { handle: 'shared' as const } : {}) }));
+    return addSets(store, made, `Add ${sets.length} cookie${sets.length === 1 ? '' : 's'}`);
   },
 
   /**
@@ -417,7 +468,9 @@ export const commands = {
     // Switching the lock with the handle kept: its settings become the other kind's.
     const retune = handleOn && hasHandle && revision !== stamp.settings.standard ? now.handleIds : [];
     assertEditable(p, [stampId, ...removeIds, ...retune]);
-    const addCutter = cutterOn && !hasCutter, addHandle = handleOn && !hasHandle;
+    const addCutter = cutterOn && !hasCutter;
+    // A stamp that uses another set's handle keeps doing so, unless its own mount no longer fits that handle.
+    const addHandle = handleOn && !hasHandle && !(revision === stamp.settings.standard && sharedHandleOf(p, stampId));
     const settingsChanged = JSON.stringify(settings) !== JSON.stringify(stamp.settings);
     if (!removeIds.length && !retune.length && !addCutter && !addHandle && !settingsChanged) return now;
 

@@ -22,6 +22,23 @@ Risk: the publisher says they will remove the font if the original author object
 
 `apps/web/public/fonts/dejavu-sans/DejaVuSans.ttf` from the npm package `dejavu-fonts-ttf` 2.37.3, with its `LICENSE`. Bitstream Vera licence (free to use, modify and redistribute; may not be sold by itself; modified versions must be renamed) plus public-domain DejaVu changes and the Arev glyphs' licence. Used as a clean sans-serif choice and as the fallback in tests.
 
+## Eight fonts for names (bundled 2026-12-15)
+
+From the Google Fonts repository (https://github.com/google/fonts, commit `99c71a05dd6b9e1224bd42d3ecef52ad91f72f65`, folder `ofl/`), downloaded with the owner's approval. All are under the SIL Open Font License 1.1; each folder holds the unmodified font and its `OFL.txt` with the copyright notice. They may not be sold by themselves, and changed versions may not use a reserved font name (Quicksand has one).
+
+| Font | File | Upstream folder | Weight drawn | SHA-256 |
+|---|---|---|---|---|
+| Baloo 2 | `baloo-2/Baloo2-wght.ttf` | `baloo2` | 700 | `d47a6852548059b1db49a1319d06d499d546c3fa2237cf9eee9c43c8abb025c2` |
+| Nunito | `nunito/Nunito-wght.ttf` | `nunito` | 800 | `bb55a5ca5c2042335b3991af27c4d0705d0ef41cac6164ac737fd8f2a1e85207` |
+| Quicksand | `quicksand/Quicksand-wght.ttf` | `quicksand` | 700 | `39c9b64223561f56aaff6062a6f04063c4fc86809ad6768722c06614d977e1cc` |
+| Grandstander | `grandstander/Grandstander-wght.ttf` | `grandstander` | 700 | `fbc7d1d934e6aa7842f7e8420cd833eca9eb123d61880075eec68751369e2f13` |
+| Mali | `mali/Mali-Bold.ttf` | `mali` | Bold file | `3e2f421036c3f91eb5ef34650a5cd2116c737a542147769437a9856a455d4462` |
+| Itim | `itim/Itim-Regular.ttf` | `itim` | Regular | `9164d7eb92ca717b53b07193e3445c96782222d24215151b8d2851b576b17645` |
+| Patrick Hand | `patrick-hand/PatrickHand-Regular.ttf` | `patrickhand` | Regular | `0f173b3e6cb6d1af25babf7f0057c5ac4ee11f9992b0469bb817e967ef4ad0fc` |
+| Pacifico | `pacifico/Pacifico-Regular.ttf` | `pacifico` | Regular | `5b6c0d5334a7bf77dea52b975c5a0c408878c0f7115ed5b6fb151f634b7bf701` |
+
+Baloo 2, Nunito, Quicksand and Grandstander are variable fonts: one file holds all weights and the app draws the one in the table. Every Vietnamese letter and ₫ is covered in all eight (`packages/typography/test/bundledFonts.test.ts`).
+
 ## User-imported fonts
 TTF and OTF files imported by users are stored only in this browser (IndexedDB database `web-cad-fonts`, keyed by the file's SHA-256) and are never written into project files or exports; projects store the generated letter outlines, so they open without the font. Parsing happens in the text worker with a 30 MB size limit. WOFF and WOFF2 are refused with a message (HarfBuzz cannot read them). The import screen reminds users to check the font's licence.
 

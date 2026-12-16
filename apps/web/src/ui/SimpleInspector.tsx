@@ -6,7 +6,8 @@
 import { useState, type ReactNode } from 'react';
 import { aabb } from '@charm-studio/core';
 import { isTwistLock } from '@charm-studio/defaults';
-import { commands, isEffectivelyLocked, primitiveDefs, profileSize, setPartsOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { StampTypePicker } from './StampTypePicker';
+import { commands, isEffectivelyLocked, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { Cookie, Copy, Download, Image, PenLine, Plus, Shapes, Trash2, Type } from 'lucide-react';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -289,14 +290,9 @@ function Depth({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
 function StampMore({ n, locked }: { n: StampNode; locked: boolean }) {
   const s = n.settings;
   const set = (patch: Parameters<typeof commands.setStampSettings>[2]) => tryCommit(() => commands.setStampSettings(docStore, n.id, patch));
-  const out = s.mode === 'emboss';
   return (
     <>
-      <span className="field-label">On the cookie, the picture is</span>
-      <div className="segmented" role="radiogroup" aria-label="On the cookie, the picture is">
-        <button type="button" role="radio" aria-checked={!out} className={!out ? 'on' : ''} disabled={locked} data-testid="stamp-mode-deboss" onClick={() => warn(set({ mode: 'deboss' }))}>Pressed in</button>
-        <button type="button" role="radio" aria-checked={out} className={out ? 'on' : ''} disabled={locked} data-testid="stamp-mode-emboss" onClick={() => warn(set({ mode: 'emboss' }))}>Standing out</button>
-      </div>
+      <StampTypePicker value={s.mode} disabled={locked} testId="stamp-mode" onChange={(mode) => warn(set({ mode }))} />
       <NumberField label="Stamp thickness" value={s.backingMm} min={0} step={0.5} slider={[2, 12]} disabled={locked} testId="stamp-backingMm" onCommit={(v) => set({ backingMm: v })} />
       <label className="check">
         <input type="checkbox" checked={s.mirror} disabled={locked} data-testid="stamp-mirror" onChange={(e) => warn(set({ mirror: e.target.checked }))} /> Flip the picture on the stamp, so the cookie reads the right way round
@@ -318,6 +314,8 @@ function SetRows({ stamp, selected, locked }: { stamp: StampNode; selected: Node
   const project = useApp((s) => s.project);
   const value = partsValue(project, stamp);
   const { cutterIds, handleIds } = setPartsOf(project, stamp.id);
+  const sharedCutter = sharedCutterOf(project, stamp.id), sharedHandle = sharedHandleOf(project, stamp.id);
+  const shared = [sharedCutter && 'cutter', sharedHandle && 'handle'].filter(Boolean).join(' and ');
   const row = (kind: 'cutter' | 'handle' | 'stamp', label: string, id: NodeId | undefined, on: boolean) => {
     const node = id ? project.nodes[id] : undefined;
     const inner = <><span className="part-thumb small">{node ? partPicture(node, project.nodes, 28) : null}</span><span className="part-words">{label}</span></>;
@@ -339,8 +337,9 @@ function SetRows({ stamp, selected, locked }: { stamp: StampNode; selected: Node
       <ul className="part-list rows">
         {row('stamp', 'Stamp', stamp.id, true)}
         {row('cutter', 'Cookie cutter', cutterIds[0], value.cutter)}
-        {row('handle', 'Handle', handleIds[0], value.handle)}
+        {row('handle', 'Handle', handleIds[0] ?? sharedHandle ?? undefined, value.handle)}
       </ul>
+      {shared && <p className="hint" data-testid="set-shared">This stamp uses the same {shared} as your other names.</p>}
       {value.handle && (
         <label className="check">
           <input type="checkbox" checked={value.lock} disabled={locked} data-testid="set-with-lock" onChange={(e) => warn(changeSetParts(stamp, { lock: e.target.checked }))} />

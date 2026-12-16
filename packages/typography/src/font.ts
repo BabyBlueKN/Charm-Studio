@@ -72,7 +72,8 @@ function nameOf(face: hb.Face, id: number): string {
   }
 }
 
-export function loadFont(bytes: Uint8Array): TypeFont {
+/** `weight`: for a font file that holds every weight (a variable font), the one to draw, for example 700 for bold. */
+export function loadFont(bytes: Uint8Array, weight?: number): TypeFont {
   if (bytes.length > textDefaults.limits.maxFontBytes) throw new FontError(`The font file is larger than ${textDefaults.limits.maxFontBytes / 1e6} MB.`);
   const kind = sniffFont(bytes);
   if (kind === 'woff' || kind === 'woff2') throw new FontError('WOFF/WOFF2 fonts must be decompressed to TTF or OTF first.');
@@ -80,6 +81,7 @@ export function loadFont(bytes: Uint8Array): TypeFont {
   const face = new hb.Face(new hb.Blob(bytes));
   if (!face.upem || face.upem < 16) throw new FontError('The font has no valid units-per-em value.');
   const font = new hb.Font(face);
+  if (weight !== undefined) font.setVariations([new hb.Variation('wght', weight)]);
   const unicodes = face.collectUnicodes();
   if (unicodes.length === 0) throw new FontError('The font maps no characters.');
   const set = new Set(unicodes);

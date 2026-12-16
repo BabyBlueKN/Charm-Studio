@@ -20,6 +20,7 @@ import { RedrawPhoto } from './RedrawPhoto';
 import { START_TITLE, StudioTabs } from './StudioTabs';
 import { useShownTheme } from './theme';
 import { SetParts } from './SetParts';
+import { StampTypePicker } from './StampTypePicker';
 import { useSimple } from '../state/uiMode';
 import { initialSettings, mountOf, processArtwork, technicalChanged, type ArtworkSettings, type Create, type Use } from './artworkImport';
 import { useCookieOutline } from './cookiePreview';
@@ -601,13 +602,7 @@ function ImportArtworkBody() {
         )}
         {!replacing && s.create !== 'outline' && (
           <MoreOptions what="Background, line detail and the smallest printable line">
-            <label className="stack-field">
-              <span>How the stamp works</span>
-              <select value={s.create} onChange={(e) => set('create', e.target.value as Create)} data-testid="import-create">
-                <option value="deboss">Presses the picture into the dough</option>
-                <option value="emboss">Makes the picture stand out</option>
-              </select>
-            </label>
+            <StampTypePicker value={s.create} onChange={(mode) => set('create', mode)} testId="import-create" />
             <SetParts prefix="import" value={{ cutter: s.withCutter, handle: s.withHandle, lock: s.withLock }} onChange={(v) => { set('withCutter', v.cutter); set('withHandle', v.handle); set('withLock', v.lock); }} />
           </MoreOptions>
         )}

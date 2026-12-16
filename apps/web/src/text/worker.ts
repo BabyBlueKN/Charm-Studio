@@ -15,10 +15,10 @@ export interface FontReport {
 }
 
 const api = {
-  addFont(id: string, bytes: ArrayBuffer): FontReport {
+  addFont(id: string, bytes: ArrayBuffer, weight?: number): FontReport {
     let f: TypeFont;
     try {
-      f = loadFont(new Uint8Array(bytes));
+      f = loadFont(new Uint8Array(bytes), weight);
     } catch (e) {
       throw new Error(e instanceof FontError || e instanceof Error ? e.message : String(e), { cause: e });
     }
