@@ -15,11 +15,21 @@ export interface FontEntry {
   source: 'bundled' | 'user';
   license: string;
   fileName?: string;
+  /** The weight drawn, for a font file that holds several. */
+  weight?: number;
 }
 
 const base = import.meta.env.BASE_URL;
 const BUNDLED: (FontEntry & { url: string })[] = [
   { id: 'but-lua', name: 'Bút Lụa', source: 'bundled', license: 'SIL Open Font License 1.1 · Nhật Phúc, derived from Parisienne by Astigmatic', url: `${base}fonts/but-lua/ButLua-Regular.ttf` },
+  { id: 'baloo-2', name: 'Baloo 2', source: 'bundled', license: 'SIL Open Font License 1.1 · Ek Type', url: `${base}fonts/baloo-2/Baloo2-wght.ttf`, weight: 700 },
+  { id: 'nunito', name: 'Nunito', source: 'bundled', license: 'SIL Open Font License 1.1 · Vernon Adams and others', url: `${base}fonts/nunito/Nunito-wght.ttf`, weight: 800 },
+  { id: 'quicksand', name: 'Quicksand', source: 'bundled', license: 'SIL Open Font License 1.1 · Andrew Paglinawan', url: `${base}fonts/quicksand/Quicksand-wght.ttf`, weight: 700 },
+  { id: 'grandstander', name: 'Grandstander', source: 'bundled', license: 'SIL Open Font License 1.1 · Etcetera Type Co', url: `${base}fonts/grandstander/Grandstander-wght.ttf`, weight: 700 },
+  { id: 'mali', name: 'Mali', source: 'bundled', license: 'SIL Open Font License 1.1 · Cadson Demak', url: `${base}fonts/mali/Mali-Bold.ttf` },
+  { id: 'itim', name: 'Itim', source: 'bundled', license: 'SIL Open Font License 1.1 · Cadson Demak', url: `${base}fonts/itim/Itim-Regular.ttf` },
+  { id: 'patrick-hand', name: 'Patrick Hand', source: 'bundled', license: 'SIL Open Font License 1.1 · Patrick Wagesreiter', url: `${base}fonts/patrick-hand/PatrickHand-Regular.ttf` },
+  { id: 'pacifico', name: 'Pacifico', source: 'bundled', license: 'SIL Open Font License 1.1 · The Pacifico Project Authors', url: `${base}fonts/pacifico/Pacifico-Regular.ttf` },
   { id: 'dejavu-sans', name: 'DejaVu Sans', source: 'bundled', license: 'Bitstream Vera / DejaVu licence (free to redistribute)', url: `${base}fonts/dejavu-sans/DejaVuSans.ttf` },
 ];
 if (!BUNDLED.some((f) => f.id === textDefaults.defaultFontId)) throw new Error('The default font is not bundled');
@@ -80,13 +90,18 @@ export class FontService {
       void this.bytes(id)
         .then(async (b) => {
           if (!b) return;
-          const face = new FontFace(family, b);
+          const face = new FontFace(family, b, { weight: BUNDLED.find((f) => f.id === id)?.weight ? '200 900' : 'normal' });
           await face.load();
           document.fonts.add(face);
         })
         .catch(() => undefined);
     }
     return family;
+  }
+
+  /** CSS for words shown in a font, in the weight that is built. */
+  previewStyle(id: string): { fontFamily: string; fontWeight: number } {
+    return { fontFamily: `${this.previewFamily(id)}, sans-serif`, fontWeight: BUNDLED.find((f) => f.id === id)?.weight ?? 400 };
   }
 
   private async bytes(id: string): Promise<ArrayBuffer | null> {
@@ -115,7 +130,7 @@ export class FontService {
       p = (async () => {
         const b = await this.bytes(id);
         if (!b) throw new Error('This font is not installed in this browser. Import the font file, or choose another font; the stored letter outlines are kept until you change the text.');
-        return (await this.api()).addFont(id, Comlink.transfer(b, [b]));
+        return (await this.api()).addFont(id, Comlink.transfer(b, [b]), BUNDLED.find((f) => f.id === id)?.weight);
       })();
       this.loading.set(id, p);
       p.catch(() => this.loading.delete(id));
@@ -171,6 +186,12 @@ export class FontService {
         if (gen === this.seq) onError(e);
       }
     })();
+  }
+
+  /** Finished outlines for one text, in turn with other requests (a list of names). Never supersedes the live preview. */
+  async outlines(fontId: string, s: TextSettings): Promise<TextArtwork> {
+    await this.ensure(fontId);
+    return (await this.api()).artwork(fontId, s, 'final');
   }
 
   /** Stop whatever the worker is doing (fonts are reloaded on demand from the cache). */

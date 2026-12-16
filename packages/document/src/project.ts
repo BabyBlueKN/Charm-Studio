@@ -148,3 +148,32 @@ export function setPartsOf(project: Project, stampId: NodeId): { cutterIds: Node
   const handleIds = alone ? nodes.filter((n) => n.kind === 'handle' && !n.stampId && n.parentId === stamp.parentId).map((n) => n.id) : [];
   return { cutterIds, handleIds };
 }
+
+/**
+ * The set whose cutter also fits this stamp: it has no cutter of its own, and a stamp that does has
+ * the same fixed shape and size. Shapes that follow the design are never shared. Null otherwise.
+ */
+export function sharedCutterOf(project: Project, stampId: NodeId): NodeId | null {
+  const stamp = project.nodes[stampId];
+  if (!stamp || stamp.kind !== 'stamp' || setPartsOf(project, stampId).cutterIds.length) return null;
+  const b = stamp.settings.backing;
+  if (b.sizing !== 'manual' || b.shape === 'auto') return null;
+  const same = JSON.stringify(b);
+  for (const n of Object.values(project.nodes)) {
+    if (n.kind !== 'cutter' || !n.stampId) continue;
+    const o = project.nodes[n.stampId];
+    if (o?.kind === 'stamp' && JSON.stringify(o.settings.backing) === same) return n.id;
+  }
+  return null;
+}
+
+/**
+ * The handle a stamp borrows: it has the place for one but none of its own, and another set's handle
+ * is made to the same standard (several names that share one handle). Null when it has its own, when
+ * it takes none, or when no handle in the project fits it.
+ */
+export function sharedHandleOf(project: Project, stampId: NodeId): NodeId | null {
+  const stamp = project.nodes[stampId];
+  if (!stamp || stamp.kind !== 'stamp' || !stamp.settings.recess.enabled || setPartsOf(project, stampId).handleIds.length) return null;
+  return Object.values(project.nodes).find((n) => n.kind === 'handle' && !!n.stampId && n.settings.standard === stamp.settings.standard)?.id ?? null;
+}
