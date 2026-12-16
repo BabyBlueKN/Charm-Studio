@@ -126,7 +126,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             </div>
             {!done && (parts.length ? (
               <p className="finish-lead">
-                {parts.length === 1 ? 'This part goes' : `These ${parts.length} parts go`} into {handlesOnly ? 'one file, with the print settings' : shapesOnly ? 'one ZIP file, as shapes only' : 'one file'}{failed.length ? ' when everything is ready' : ''}.
+                {parts.length === 1 ? 'This part goes' : `These ${parts.length} parts go`} into {handlesOnly ? 'one file, with the print settings' : shapesOnly ? `one ZIP file, as shapes only${settled.size ? ', with print settings for the handle' : ''}` : 'one file'}{failed.length ? ' when everything is ready' : ''}.
                 {hidden > 0 && ` ${plural(hidden, 'hidden part')} ${hidden === 1 ? 'is' : 'are'} left out.`}
               </p>
             ) : (
