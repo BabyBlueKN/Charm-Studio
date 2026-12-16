@@ -24,7 +24,7 @@ import {
   type PlateGeometry,
 } from '@charm-studio/catalog';
 import { handlePlateDefaults, handlePrintDefaults, modelingDefaults, printingDefaults } from '@charm-studio/defaults';
-import { commands, fileNameFor, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
+import { commands, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { planPrint, primeTowerGroups, projectFeatures, type PlanResult } from '@charm-studio/printopt';
 import type { BambuExportSummary, ExportIssue, PartMesh } from '@charm-studio/bambu3mf';
@@ -227,7 +227,7 @@ export function planFor(p: Project, results: Map<NodeId, NodeResult>, cat: Bambu
   const bounds = new Map(parts.map((q) => [q.id, q.bounds]));
   const features = projectFeatures(p, (id) => bounds.get(id) ?? null);
   const o = p.printing.optimisation;
-  return planPrint(cat, p.printing.printer, features, o.strategy, o.custom, primeTowerGroups(p, checkProject(p, results, cat).plateOf));
+  return planPrint(cat, p.printing.printer, features, o.strategy, o.custom, sidesOf(p).flatMap((side) => primeTowerGroups(p, checkPlates(onSide(p, side), results, cat).plateOf)));
 }
 
 /**
@@ -285,6 +285,8 @@ interface MadeFile { file: string; bytes: Uint8Array }
 /** Stamps and cutters apart: a file for each (and one for handles). Everything is made before anything is saved, so there is never half a set. */
 async function exportApart(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, only?: PrintSide): Promise<string[] | null> {
   const shapesOnly = requiresGeometryOnly(p);
+  // A long name is cut here, so that what tells the files apart is never cut off.
+  const design = fileNameFor(p).slice(0, 70);
   const made: MadeFile[] = [];
   usePrinting.setState({ exporting: true, lastExport: null });
   try {
@@ -293,12 +295,12 @@ async function exportApart(p: Project, results: Map<NodeId, NodeResult>, cat: Ba
       const v = onSide(p, side);
       const parts = printedParts(v, results);
       if (!parts.length) continue;
-      const name = `${fileNameFor(p)} - ${side === 'cutters' ? 'Cutters' : 'Stamps'}`;
+      const name = `${design} - ${side === 'cutters' ? 'Cutters' : 'Stamps'}`;
       const meshes = (await kernel.exportMeshes(p, parts.map((q) => q.id))).map((m) => [m.id, m] as [string, PartMesh]);
       if (shapesOnly) {
         const r = await sideInWorker(v, cat && catalogFor(cat, [handlePrintDefaults.filament.productId]), meshes);
         if (r.shapes) made.push({ file: safeFileName(`${name}-GeometryOnly`, '.3mf'), bytes: r.shapes });
-        if (r.handles) made.push({ file: safeFileName(`${fileNameFor(p)} - Handles`, '.3mf'), bytes: r.handles });
+        if (r.handles) made.push({ file: safeFileName(`${design} - Handles`, '.3mf'), bytes: r.handles });
         continue;
       }
       const rep = exportReport(v, results, true, cat);
@@ -466,6 +468,13 @@ export function addPlate(): void {
   run('Add plate', () => commands.addPlate(docStore));
 }
 
+/** How many parts, and for which side when only one of the two is in view. */
+export function partsOn(p: Project, ids: readonly NodeId[]): string {
+  if (!p.printing.apart) return plural(ids.length, 'part');
+  const cutters = ids.filter((id) => sideOf(p, id) === 'cutters').length, stamps = ids.length - cutters;
+  return [stamps || !cutters ? `${plural(stamps, 'part')} with the stamps` : '', cutters ? `${plural(cutters, 'part')} with the cutters` : ''].filter(Boolean).join(' and ');
+}
+
 /** Remove a plate; refused while parts are on it. Later plates move up one place. */
 export async function removePlate(index: number): Promise<void> {
   // The plate is identified when the user clicks: by the time this runs another removal may have
@@ -479,7 +488,7 @@ export async function removePlate(index: number): Promise<void> {
     const parts = printedParts(p, results);
     const on = parts.filter((q) => plateIndexOf(g, footprintRect(q.bounds), p.printing.plates.length) === k);
     if (on.length) {
-      toast(`Plate ${k + 1} still holds ${on.length} part${on.length > 1 ? 's' : ''}. Move or delete ${on.length > 1 ? 'them' : 'it'} first, or use Arrange.`, 'warning', 6000);
+      toast(`Plate ${k + 1} still holds ${partsOn(p, on.map((q) => q.id))}. Move or delete ${on.length > 1 ? 'them' : 'it'} first, or use Arrange.`, 'warning', 6000);
       return;
     }
     const moves = parts
@@ -544,6 +553,7 @@ export async function arrangeAll(): Promise<void> {
       return false;
     }
     if (!run('Arrange', () => commands.setPlates(docStore, r.plates, r.moves, 'Arrange'))) return false;
+    noPlaceYet = hiddenRoots(p);
     toast(`Arranged ${plural(r.moves.length, 'part')} on ${plural(r.used, 'plate')}.`, 'success');
     tellUnplaced(p, r);
     return true;
@@ -564,8 +574,24 @@ function fitShown(): void {
 export async function setApart(apart: boolean): Promise<void> {
   const done = await withSnapshot('Stamps and cutters apart', ({ project: p, results }) => {
     if (!!p.printing.apart === apart) return false;
+    const joined = apart ? joinedSet(p) : undefined;
+    if (joined) {
+      toast(`“${joined.name}” is a stamp and a cutter joined together, so they cannot go on plates of their own. Take them apart first.`, 'warning', 8000);
+      return false;
+    }
+    if (!apart) {
+      // Locked parts stay where they are, and the two sides use the same places.
+      const fixed = printedParts(p, results).filter((q) => p.nodes[q.id]!.locked);
+      const meet = (a: (typeof fixed)[number], b: (typeof fixed)[number]) => [0, 1].every((i) => a.bounds.min[i]! < b.bounds.max[i]! && b.bounds.min[i]! < a.bounds.max[i]!);
+      const hit = fixed.filter((c) => sideOf(p, c.id) === 'cutters').find((c) => fixed.some((s) => sideOf(p, s.id) === 'stamps' && meet(s, c)));
+      if (hit) {
+        toast(`“${p.nodes[hit.id]!.name}” is locked in the same place as a locked stamp. Unlock one of them first.`, 'warning', 8000);
+        return false;
+      }
+    }
     const r = planArrange({ ...p, printing: { ...p.printing, apart } }, results);
     if (!run('Stamps and cutters apart', () => commands.setApart(docStore, apart, r?.plates ?? p.printing.plates, r?.moves ?? []))) return false;
+    noPlaceYet = hiddenRoots(p);
     if (r) tellUnplaced(p, r);
     return true;
   });
@@ -604,10 +630,14 @@ let lastChange: ChangeKind = 'load';
  * and an edit made meanwhile must not treat the loaded parts as just added (review round 2, 2026-12-11).
  */
 let loadedRoots = new Set<NodeId>(docStore.project.rootIds);
+/** Parts that were hidden when the others were arranged: they get a place when they are shown. */
+let noPlaceYet = new Set<NodeId>();
+const hiddenRoots = (p: Project) => new Set(p.rootIds.filter((id) => !p.nodes[id]!.visible));
 docStore.subscribe((p, kind) => {
   lastChange = kind;
   if (kind === 'load') {
     settled = null;
+    noPlaceYet = p.printing.apart ? hiddenRoots(p) : new Set();
     loadedRoots = new Set(p.rootIds);
   }
 });
@@ -653,7 +683,8 @@ async function settleAndMakeRoom(): Promise<void> {
         // happened (a rename before the first evaluation settled) they become a step of their own, so
         // undoing the later change never moves the parts back (review 2026-12-11).
         const own = docStore.stepsSince(base?.mark) === 1 ? undefined : true;
-        const loose = added.filter((id) => !handPlaced.has(id));
+        const shown = p.rootIds.filter((id) => noPlaceYet.has(id) && p.nodes[id]!.visible && base?.project.nodes[id]?.visible === false);
+        const loose = [...added.filter((id) => !handPlaced.has(id)), ...shown];
         const step = docStore.historyMark();
         for (const side of sidesOf(p)) {
           const v = onSide(p, side);
@@ -671,6 +702,7 @@ async function settleAndMakeRoom(): Promise<void> {
 }
 
 function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, NodeResult> }, p: Project, results: Map<NodeId, NodeResult>, own?: true, followers = false): void {
+  const had = docStore.project.printing.plates.length;
   // Anchors: parts the edit itself changed whose outline changed while they stayed in place.
   // Parts that changed only because they follow another (a cutter around its stamp) may move.
   const anchors = new Set<NodeId>();
@@ -714,7 +746,7 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
   for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
   const moves = together(a.moves, free).map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
   if (run('Make room', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Make room' })))
-    toast(plates.length > p.printing.plates.length ? `The parts no longer fit on one plate, so they are now on ${a.plateCount} plates.` : 'Moved the parts to make room.', 'info', 5000);
+    toast(plates.length > had ? `The parts no longer fit on one plate, so they are now on ${a.plateCount} plates.` : 'Moved the parts to make room.', 'info', 5000);
 }
 
 /**
@@ -723,6 +755,7 @@ function makeRoomAfterEdit(before: { project: Project; results: Map<NodeId, Node
  * plate has room, every unlocked part is re-packed (adding plates as needed).
  */
 function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: ReadonlySet<NodeId>, own?: true): void {
+  const had = docStore.project.printing.plates.length;
   const g = geometryFor(p, usePrinting.getState().catalog);
   const parts = printedParts(p, results);
   if (!parts.some((q) => added.has(q.id))) return;
@@ -743,7 +776,7 @@ function placeAdded(p: Project, results: Map<NodeId, NodeResult>, added: Readonl
   const plates = [...docStore.project.printing.plates];
   for (let k = plates.length; k < a.plateCount; k++) plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
   const moves = a.moves.map((m) => ({ id: m.id, transform: shifted(p.nodes[m.id]!.transform, m.dx, m.dy) }));
-  if (moves.length && run('Place on the plate', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Place on the plate' })) && plates.length > p.printing.plates.length)
+  if (moves.length && run('Place on the plate', () => commands.makeRoom(docStore, moves, plates, own && { label: 'Place on the plate' })) && plates.length > had)
     toast(`The parts no longer fit on one plate, so they are now on ${a.plateCount} plates.`, 'info', 5000);
 }
 

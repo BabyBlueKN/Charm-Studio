@@ -414,6 +414,10 @@ function releaseFileHandle(): void {
 /** Saves run one at a time, in order, so an older write can never land after a newer one. */
 let saveQueue: Promise<void> = Promise.resolve();
 
+/** The latest run; closing My designs ends it. `buildingRun` is the one whose shapes the kernel works on. */
+let togetherRun = 0, buildingRun = 0;
+useApp.subscribe((s, prev) => { if (prev.designsOpen && !s.designsOpen) togetherRun++; });
+
 /**
  * Several kept designs as one new design, to print them together: stamps and cutters on plates of
  * their own. The kept designs do not change. The shapes are built one design after another while My
@@ -421,11 +425,13 @@ let saveQueue: Promise<void> = Promise.resolve();
  * page stops it. `told` hears which design is being built.
  */
 export async function openTogether(ids: readonly string[], told: (n: number) => void): Promise<void> {
-  const epoch = docStore.loadEpoch, revision = docStore.revision;
-  const stopped = () => !useApp.getState().designsOpen || docStore.loadEpoch !== epoch || docStore.revision !== revision;
+  const epoch = docStore.loadEpoch, revision = docStore.revision, mine = ++togetherRun;
+  const stopped = () => togetherRun !== mine || docStore.loadEpoch !== epoch || docStore.revision !== revision;
   const quality = () => tessellationFor(useApp.getState().renderMode);
   let built = false;
   try {
+    // First, so that the open design is joined as it is now when it is one of the chosen ones.
+    if (!(await mayLeave('Open these designs together? Your changes are not saved and will be lost.'))) return;
     const list: Project[] = [];
     for (const id of ids) {
       const d = await designs.open(id);
@@ -433,7 +439,7 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
       list.push(d.project);
     }
     const all = joinDesigns(list, `${list.length} designs together`);
-    if (!(await mayLeave('Open these designs together? Your changes are not saved and will be lost.'))) return;
+    let shown: Project | null = null;
     // Parts come design by design, so the first parts of the list are the first designs.
     let upTo = 0;
     for (const [i, d] of list.entries()) {
@@ -441,10 +447,13 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
       told(i + 1);
       upTo += d.rootIds.length;
       built = true;
-      kernel.update({ ...all, rootIds: all.rootIds.slice(0, upTo) }, quality());
+      buildingRun = mine;
+      shown = { ...all, rootIds: all.rootIds.slice(0, upTo) };
+      kernel.update(shown, quality());
       if (!(await kernel.whenIdle())) throw new Error(kernel.lastError ?? `“${d.name}” could not be built.`);
     }
     if (stopped()) return;
+    if (useApp.getState().resultsProject !== shown) throw new Error('The shapes were not ready. Please try again.');
     const at = planArrange(all, useApp.getState().results);
     const nodes = { ...all.nodes };
     for (const m of at?.moves ?? []) nodes[m.id] = { ...nodes[m.id]!, transform: m.transform };
@@ -464,7 +473,7 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
     toast(withDetails('These designs did not open together.', e), 'error', 8000);
   } finally {
     // Stopped or failed: back to the shapes of the design that is still open.
-    if (built) kernel.update(docStore.project, quality());
+    if (built && buildingRun === mine) kernel.update(docStore.project, quality());
   }
 }
 
@@ -585,7 +594,7 @@ function shapeFiles(p: Project, onlySelection: boolean): { name: string; ids?: N
   if (!p.printing.apart) return [{ name }];
   return sidesOf(p).flatMap((side) => {
     const v = onSide(p, side), ids = p.rootIds.filter((id) => v.nodes[id]!.visible && v.nodes[id]!.role === 'solid');
-    return ids.length ? [{ name: `${name} - ${side === 'cutters' ? 'Cutters' : 'Stamps'}`, ids }] : [];
+    return ids.length ? [{ name: `${name.slice(0, 80)} - ${side === 'cutters' ? 'Cutters' : 'Stamps'}`, ids }] : [];
   });
 }
 

@@ -201,3 +201,56 @@ test('closing the page while the designs are built leaves the open design as it 
   expect([2, 6]).toContain(now.length); // a fast computer may have finished first
   expect(now.every((p) => p.box && !p.error)).toBe(true);
 });
+
+test('a part that was hidden gets a place of its own when it is shown, and locked parts cannot end up in each other', async ({ page }) => {
+  await three(page);
+  await openAll(page);
+  const set = (id: string, patch: object) => page.evaluate(([i, o]) => {
+    const s = (window as unknown as { __charmStudio: { docStore: { transact(l: string, f: (d: { nodes: Record<string, object> }) => void): void } } }).__charmStudio.docStore;
+    s.transact('Change', (d) => { Object.assign(d.nodes[i as string]!, o); });
+  }, [id, patch] as const);
+  const all = await parts(page);
+  const stamps = all.filter((p) => p.kind === 'stamp'), cutters = all.filter((p) => p.kind === 'cutter');
+  await set(stamps[0]!.id, { visible: false });
+  await parts(page);
+  // Arranged without it, so another stamp can now be in its place.
+  await page.evaluate((id) => {
+    const s = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { transform: object }> }; transact(l: string, f: (d: { nodes: Record<string, { transform: object }> }) => void): void } } }).__charmStudio.docStore;
+    s.transact('Change', (d) => { d.nodes[id[0]!]!.transform = structuredClone(s.project.nodes[id[1]!]!.transform); });
+  }, [stamps[0]!.id, stamps[1]!.id]);
+  await page.getByTestId('side-together').click();
+  await expect(page.getByTestId('side-apart')).toBeVisible();
+  await parts(page);
+  await set(stamps[0]!.id, { visible: true });
+  await expect(async () => { clear(await parts(page)); }).toPass({ timeout: 20_000 });
+  await page.getByTestId('side-apart').click();
+  await expect(page.getByTestId('side-cutters')).toBeVisible();
+
+  const now = await parts(page), box = (id: string) => now.find((p) => p.id === id)!.box!;
+  const pair = stamps.flatMap((s) => cutters.map((c) => [s.id, c.id] as const)).find(([s, c]) => overlap(box(s), box(c)))!;
+  for (const id of pair) await set(id, { locked: true });
+  await parts(page);
+  await page.getByTestId('side-together').click();
+  await expect(page.getByText('is locked in the same place as a locked stamp')).toBeVisible();
+  await expect(page.getByTestId('side-cutters')).toBeVisible();
+});
+
+test('stopping and starting again opens only the second choice, with every part in a place of its own', async ({ page }) => {
+  await three(page);
+  await page.getByTestId('designs-choose').click();
+  await page.getByTestId('designs-all').click();
+  await page.getByTestId('designs-together').click();
+  await page.keyboard.press('Escape');
+  await expect(async () => {
+    if (await page.getByTestId('designs-page').count()) await page.keyboard.press('Escape');
+    await expect(page.getByTestId('designs-page')).toHaveCount(0, { timeout: 500 });
+  }).toPass();
+  await menu(page, 'open');
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('designs-page')).toBeVisible();
+  expect((await parts(page)).length).toBe(2);
+  await openAll(page);
+  const list = await parts(page);
+  expect(list).toHaveLength(6);
+  for (const kind of ['stamp', 'cutter']) clear(list.filter((p) => p.kind === kind));
+});

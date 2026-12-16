@@ -16,8 +16,26 @@ type Printed = Pick<Project, 'nodes' | 'rootIds' | 'printing'>;
 
 export const sidesOf = (p: Pick<Project, 'printing'>): readonly PrintSide[] => (p.printing.apart ? ['stamps', 'cutters'] : ['stamps']);
 
-/** Which side a top-level part is on; everything is on the first side of an ordinary design. */
-export const sideOf = (p: Pick<Project, 'nodes' | 'printing'>, id: NodeId): PrintSide => (p.printing.apart && p.nodes[id]?.kind === 'cutter' ? 'cutters' : 'stamps');
+/** The kinds of solid parts in a part, through groups. */
+function kindsIn(p: Pick<Project, 'nodes'>, id: NodeId): SceneNode['kind'][] {
+  const n = p.nodes[id];
+  if (!n || n.role !== 'solid') return [];
+  return n.kind === 'group' ? n.childIds.flatMap((c) => kindsIn(p, c)) : [n.kind];
+}
+const printsWithStamps = (k: SceneNode['kind']) => k === 'stamp' || k === 'handle';
+
+/** Which side a top-level part is on; everything is on the first side of an ordinary design. What is joined to a cutter goes with it. */
+export function sideOf(p: Pick<Project, 'nodes' | 'printing'>, id: NodeId): PrintSide {
+  if (!p.printing.apart) return 'stamps';
+  const kinds = kindsIn(p, id);
+  return kinds.includes('cutter') && !kinds.some(printsWithStamps) ? 'cutters' : 'stamps';
+}
+
+/** A part made of a stamp or handle joined to a cutter: it cannot go on plates for one of them only. */
+export function joinedSet(p: Pick<Project, 'nodes' | 'rootIds'>): SceneNode | undefined {
+  const id = p.rootIds.find((r) => { const kinds = kindsIn(p, r); return kinds.includes('cutter') && kinds.some(printsWithStamps); });
+  return id ? p.nodes[id] : undefined;
+}
 
 /** The design with the parts of the other side hidden; an ordinary design comes back as it is. */
 export function onSide<T extends Printed>(p: T, side: PrintSide): T {
@@ -52,9 +70,14 @@ export function joinDesigns(designs: readonly Project[], name: string): Project 
     names.add(n);
     return n;
   };
+  const printer = designs[0]!.printing.printer?.modelId;
   for (const p of designs) {
+    const joined = joinedSet(p);
+    if (joined) throw new Error(`In “${p.name}”, the part “${joined.name}” is a stamp and a cutter joined together, so they cannot go on plates of their own. Open that design and take them apart first.`);
     const ids = new Map<string, string>(Object.keys(p.nodes).map((id) => [id, newId()]));
-    for (const f of p.printing.filaments) {
+    for (const own of p.printing.filaments) {
+      // A nozzle chosen on another printer means nothing on this one.
+      const f: FilamentSlot = p.printing.printer?.modelId === printer ? own : { ...own, extruder: 'auto' };
       const same = (a: FilamentSlot) => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...f, id: '' });
       let slot = filaments.find(same);
       if (!slot) filaments.push(slot = { ...structuredClone(f), id: newId('f') });

@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Check, Copy, FolderOpen, Images, LayoutGrid, Trash2, X } from 'lucide-react';
+import { printingDefaults } from '@charm-studio/defaults';
 import type { DesignCard } from '@charm-studio/persistence';
 import * as A from '../state/actions';
 import { toast, useApp } from '../state/app';
@@ -126,11 +127,11 @@ function MyDesigns() {
         </div>
         {chosen && (
           <div className="modal-actions finish-actions">
-            <span className="hint" role="status" data-testid="designs-chosen">{building ? `Getting design ${building} of ${chosen.length} ready…` : chosen.length ? `${plural(chosen.length, 'design')} chosen` : 'Click the designs you want.'}</span>
+            <span className="hint" role="status" data-testid="designs-chosen">{building ? `Getting design ${building} of ${chosen.length} ready…` : chosen.length > printingDefaults.maxJoinedDesigns ? `${plural(chosen.length, 'design')} chosen. Open at most ${printingDefaults.maxJoinedDesigns} at a time.` : chosen.length ? `${plural(chosen.length, 'design')} chosen` : 'Click the designs you want.'}</span>
             {building > 0 && <progress value={building - 1} max={chosen.length} aria-label="Designs that are ready" />}
             {shown.length > 1 && !busy && <button type="button" className="btn" onClick={() => setChosen(shown.every((c) => chosen.includes(c.id)) ? [] : [...new Set([...chosen, ...shown.map((c) => c.id)])])} data-testid="designs-all">{shown.every((c) => chosen.includes(c.id)) ? 'Choose none' : 'Choose all'}</button>}
             <button type="button" className="btn" onClick={() => (busy ? closePages() : setChosen(null))} data-testid="designs-cancel">{busy ? 'Stop' : 'Cancel'}</button>
-            <button type="button" className="btn btn-primary" disabled={busy || chosen.length < 2} onClick={() => void together()} data-testid="designs-together"><LayoutGrid size={16} aria-hidden /> Open together</button>
+            <button type="button" className="btn btn-primary" disabled={busy || chosen.length < 2 || chosen.length > printingDefaults.maxJoinedDesigns} onClick={() => void together()} data-testid="designs-together"><LayoutGrid size={16} aria-hidden /> Open together</button>
           </div>
         )}
       </div>

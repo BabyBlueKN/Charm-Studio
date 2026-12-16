@@ -73,4 +73,22 @@ describe('several designs together', () => {
     (bad.printing as { apart: unknown }).apart = 'yes';
     expect(() => parseProject(serializeProject(bad))).toThrow(/layout/);
   });
+
+  it('keeps what is joined to a cutter with the cutters, and does not take a joined stamp and cutter', () => {
+    const s = new DocumentStore(joinDesigns([set('A'), set('B')], 'x'));
+    const of = (kind: string) => s.project.rootIds.filter((id) => s.project.nodes[id]!.kind === kind);
+    const g = commands.group(s, of('cutter'));
+    expect(sideOf(s.project, g)).toBe('cutters');
+    const one = new DocumentStore(set('Cat'));
+    commands.group(one, one.project.rootIds);
+    expect(() => joinDesigns([one.project], 'x')).toThrow('take them apart first');
+  });
+
+  it('lets go of a nozzle that was chosen on another printer', () => {
+    const a = set('A'), b = structuredClone(set('B', { filaments: ['#111111'] })) as Project;
+    b.printing.filaments[0]!.extruder = 1;
+    b.printing.printer = { modelId: 'other' } as Project['printing']['printer'];
+    expect(joinDesigns([a, b], 'x').printing.filaments[0]!.extruder).toBe('auto');
+    expect(joinDesigns([b], 'x').printing.filaments[0]!.extruder).toBe(1);
+  });
 });
