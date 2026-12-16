@@ -104,7 +104,7 @@ function run({ id, shift }: Resolved): boolean {
   const step = useApp.getState().project.settings.snapMm * (shift ? 10 : 1);
   const w = useWorkspace.getState();
   const actions: Record<Exclude<AppActionId, 'peek'>, () => void> = {
-    open: () => (document.querySelector('[data-testid="open-input"]') as HTMLInputElement | null)?.click(),
+    open: () => openPage('designs'),
     save: () => void A.saveProject(false),
     saveAs: () => void A.saveProject(true),
     newProject: () => void A.newProject(),

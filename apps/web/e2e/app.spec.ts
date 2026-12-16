@@ -218,7 +218,16 @@ test('save then open round-trips the project', async ({ page }) => {
   await expect(page.getByTestId('measured-size')).toHaveText('42 × 20 × 20 mm');
 });
 
+/** A browser without room for My designs: only then is the user asked before a design is replaced. */
+const noRoom = (page: Page) => page.addInitScript(() => {
+  const open = indexedDB.open.bind(indexedDB);
+  indexedDB.open = (name: string, v?: number) => { if (name === 'web-cad-designs') throw new DOMException('no room', 'QuotaExceededError'); return open(name, v); };
+});
+
 test('cancelling Open keeps unsaved changes and Undo, accepting replaces the design', async ({ page }) => {
+  await noRoom(page);
+  await page.reload();
+  await kernelReady(page);
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
   await setField(page, 'param-width', '42');
@@ -248,6 +257,7 @@ test('cancelling Open keeps unsaved changes and Undo, accepting replaces the des
 });
 
 test('reloaded autosave remains unsaved and New clears the timestamp only after confirmation', async ({ page }) => {
+  await noRoom(page);
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
   await expect(page.getByText(/Autosaved/)).toBeVisible();

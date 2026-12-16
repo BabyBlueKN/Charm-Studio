@@ -156,7 +156,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-35 | P1 | **Save page extras**: weight and cost, care card, true-size paper print, cookie picture. Never says "food safe" | Planned, after C4. No geometry change |
 | W-36 | P2 | **Cut-out windows**: "press in" or "cut out" for inner shapes, with bridges | Planned, after W-34. Needs a standard revision and print tests |
 | W-37 | P2 | **Dough extras**: pusher plate if the first bake shows sticking; stencil and practice cookie after W-36 | Planned |
-| W-38 | P2 | **Short lessons and "My designs"**: one-action lessons; saved designs shown as pictures | Planned |
+| W-38 | P2 | **Short lessons and "My designs"**: one-action lessons; saved designs shown as pictures | **My designs built** (2026-12-16, `ui/MyDesigns.tsx`, `designs.spec.ts`): kept by themselves in the browser, open, copy, delete. Lessons: planned |
 | W-39 | P2 | **Quick moves**: type a distance to move a part; a copy that repeats the last step | Planned |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.

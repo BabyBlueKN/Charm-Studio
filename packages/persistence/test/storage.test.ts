@@ -10,6 +10,12 @@ import { ProjectStorage } from '../src/index';
 
 class MemStorage {
   private m = new Map<string, string>();
+  get length() {
+    return this.m.size;
+  }
+  key(i: number) {
+    return [...this.m.keys()][i] ?? null;
+  }
   getItem(k: string) {
     return this.m.has(k) ? this.m.get(k)! : null;
   }
@@ -188,6 +194,53 @@ for (const mode of ['web locks', 'heartbeat'] as const) {
     });
   });
 }
+
+describe('the last change before a page closes', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', new MemStorage());
+    vi.stubGlobal('sessionStorage', new MemStorage());
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  /** Close with a change that is in no snapshot yet, and lose the database write, as browsers may. */
+  const closeLosingTheWrite = async (name: string, sid: string, saved: number, last: number) => {
+    const s = new ProjectStorage({ sessionId: sid, dbName: name });
+    await s.beginSession();
+    await s.saveNow(projectWithBox(saved));
+    s.scheduleAutosave(projectWithBox(last), 60_000);
+    Object.assign(s, { ready: null, saveNow: async () => null });
+    s.endSession(projectWithBox(last));
+    s.dispose();
+  };
+
+  it('comes back after a reload, with its place in My designs', async () => {
+    const name = dbName();
+    const link = { id: 'd', version: 'v' };
+    const s = new ProjectStorage({ sessionId: 'L', dbName: name });
+    await s.beginSession();
+    const p = projectWithBox(10);
+    await s.saveNow(p);
+    await s.setKept(link, p.id);
+    s.dispose();
+    expect((await new ProjectStorage({ sessionId: 'L', dbName: name }).loadAutosave())!.kept).toEqual(link);
+    await closeLosingTheWrite(name, 'L', 10, 20);
+    const back = new ProjectStorage({ sessionId: 'L', dbName: name });
+    expect(width((await back.loadAutosave())!.project)).toBe(20);
+    expect(localStorage.getItem('web-cad:last:L')).toBeNull();
+    back.dispose();
+  });
+
+  it('is not brought back over something newer, nor after New project', async () => {
+    const name = dbName();
+    await closeLosingTheWrite(name, 'M', 10, 20);
+    await new Promise((r) => setTimeout(r, 5));
+    const newer = new ProjectStorage({ sessionId: 'M', dbName: name });
+    await newer.saveNow(projectWithBox(30));
+    expect(width((await newer.loadAutosave())!.project)).toBe(30);
+    await newer.clearAutosave();
+    newer.dispose();
+    expect(await new ProjectStorage({ sessionId: 'M', dbName: name }).loadAutosave()).toBeNull();
+  });
+});
 
 describe('duplicated tab (round 2, critical)', () => {
   beforeEach(() => {

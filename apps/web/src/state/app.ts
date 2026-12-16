@@ -4,6 +4,7 @@ import { KernelClient, type KernelSnapshot, type KernelStatus, type MeshData, ty
 import { ProjectStorage, type RecoveryInfo } from '@charm-studio/persistence';
 import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
 import { modelingDefaults } from '@charm-studio/defaults';
+import { keepDesign } from './designs';
 
 /** What `openImport` hands the picture page. */
 export interface ImportPreset {
@@ -73,6 +74,8 @@ export interface AppState {
   textEditor: { id: NodeId | null } | null;
   /** The stamp whose cookie is being made in other sizes, while that page is open. */
   sizesOf: NodeId | null;
+  /** The "My designs" page. */
+  designsOpen: boolean;
   recovery: RecoveryInfo | null;
   hoverId: NodeId | null;
   sketchDialog: SketchDialogState | null;
@@ -136,6 +139,7 @@ export const useApp = create<AppState>(() => ({
   importPreset: null,
   textEditor: null,
   sizesOf: null,
+  designsOpen: false,
   recovery: null,
   hoverId: null,
   sketchDialog: null,
@@ -192,6 +196,7 @@ docStore.subscribe((project, kind) => {
   if (kind === 'load') storage.cancelAutosave();
   if (kind !== 'load' || project.rootIds.length > 0) {
     storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => {
+      if (docStore.loadEpoch === epoch) void keepDesign();
       // A file save can supersede the status of a pending browser snapshot.
       if (docStore.loadEpoch === epoch && fileSaveGeneration === saveGeneration) {
         useApp.setState({ autosavedAt: at });

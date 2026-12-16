@@ -84,9 +84,9 @@ function SimpleToolbar() {
   const redoLabel = useApp((s) => s.redoLabel);
   const empty = useApp((s) => s.project.rootIds.length === 0);
   const welcome = useWelcome();
-  const [input, openProject] = useOpenProject('open-input');
+  const [input] = useOpenProject('open-input');
   const [ref, step] = useFit<HTMLElement>(3, `${empty} ${welcome}`);
-  const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open a project you saved', 'open'), saveTitle = tip('Save the project as a file', 'save');
+  const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
@@ -96,7 +96,7 @@ function SimpleToolbar() {
         {step < 2 ? (
           <>
             <Btn title={newTitle} label="New" onClick={A.newProject} testId="new-project"><FilePlus /></Btn>
-            <Btn title={openTitle} label="Open" onClick={openProject} testId="open"><FolderOpen /></Btn>
+            <Btn title={openTitle} label="My designs" onClick={() => openPage('designs')} testId="open"><FolderOpen /></Btn>
             <Btn title={saveTitle} label="Save" onClick={() => void A.saveProject()} testId="save"><Save /></Btn>
           </>
         ) : (
@@ -104,7 +104,7 @@ function SimpleToolbar() {
             {(close) => (
               <>
                 <button type="button" className="menu-btn" title={newTitle} data-testid="new-project" onClick={() => { close(); A.newProject(); }}><FilePlus /> New</button>
-                <button type="button" className="menu-btn" title={openTitle} data-testid="open" onClick={() => { close(); openProject(); }}><FolderOpen /> Open</button>
+                <button type="button" className="menu-btn" title={openTitle} data-testid="open" onClick={() => { close(); openPage('designs'); }}><FolderOpen /> My designs</button>
                 <button type="button" className="menu-btn" title={saveTitle} data-testid="save" onClick={() => { close(); void A.saveProject(); }}><Save /> Save</button>
               </>
             )}
@@ -152,7 +152,7 @@ function FullToolbar() {
   const redoLabel = useApp((s) => s.redoLabel);
   const has = useApp((s) => s.selection.length > 0);
   const dirty = useApp((s) => s.dirty);
-  const [input, openProject] = useOpenProject('open-input');
+  const [input] = useOpenProject('open-input');
   const leftOpen = useWorkspace((s) => s.leftOpen);
   const flowOpen = useWorkspace((s) => s.flowOpen);
   const rightOpen = useWorkspace((s) => s.rightOpen);
@@ -170,7 +170,7 @@ function FullToolbar() {
       </div>
       <div className="tb-group">
         <Btn title={tip('New project', 'newProject')} onClick={A.newProject} testId="new-project"><FilePlus /></Btn>
-        <Btn title={tip('Open project…', 'open')} onClick={openProject} testId="open"><FolderOpen /></Btn>
+        <Btn title={tip('My designs: open one, or a file', 'open')} onClick={() => openPage('designs')} testId="open"><FolderOpen /></Btn>
         <Btn title={tip('Save project', 'save')} onClick={() => void A.saveProject()} testId="save"><Save /></Btn>
         {input}
       </div>

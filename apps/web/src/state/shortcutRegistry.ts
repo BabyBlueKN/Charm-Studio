@@ -43,7 +43,7 @@ export interface ShortcutAction {
 const def = <const T extends readonly ShortcutAction[]>(a: T) => a;
 
 export const SHORTCUTS = def([
-  { id: 'open', label: 'Open project', group: 'Project', context: 'app', keys: ['Ctrl+O'] },
+  { id: 'open', label: 'My designs', group: 'Project', context: 'app', keys: ['Ctrl+O'] },
   { id: 'save', label: 'Save project', group: 'Project', context: 'app', keys: ['Ctrl+S'] },
   { id: 'saveAs', label: 'Save project as', group: 'Project', context: 'app', keys: ['Ctrl+Shift+S'] },
   { id: 'newProject', label: 'New project', group: 'Project', context: 'app', keys: [], direct: true },
