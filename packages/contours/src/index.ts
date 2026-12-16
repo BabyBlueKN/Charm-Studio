@@ -4,7 +4,7 @@ export { computeFields, otsu, type BackgroundMode, type RasterOptions, type Fiel
 export { marchingSquares } from './trace';
 export { findCorners, cornerAnalysis, taubin, simplifyRing } from './smooth';
 export { importSvg, SvgError, type SvgOptions, type SvgResult } from './svg';
-export { analyzeWidths, cornerTips, thinParts, removeThinParts, narrowGaps, typicalWidth, type WidthAnalysis, type WidthAnalysisOptions } from './analysis';
+export { analyzeWidths, cornerTips, crowdedGaps, thinLines, thinParts, removeThinParts, narrowGaps, typicalWidth, type WidthAnalysis, type WidthAnalysisOptions } from './analysis';
 export { thicken, type ThickenOptions, type ThickenResult, type Alternative } from './thicken';
 export { thinDough, thinDoughWidth, widenDough } from './dough';
 export { validateRegions, type ValidationReport } from './validate';

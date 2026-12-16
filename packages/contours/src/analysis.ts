@@ -47,6 +47,23 @@ export function cornerTips(rs: Region[], thin: Region[], w: number, arcTolerance
   });
 }
 
+/** Parts thinner than `w` that are strokes: `thinParts` without the tips of sharp corners. */
+export function thinLines(rs: Region[], w: number, arcToleranceMm?: number): Region[] {
+  const thin = thinParts(rs, w, arcToleranceMm);
+  const tips = new Set(cornerTips(rs, thin, w, arcToleranceMm));
+  return thin.filter((g) => !tips.has(g));
+}
+
+/** Gaps narrower than `g` between lines: `narrowGaps` without the ends of sharp notches, such as the top of a heart. */
+export function crowdedGaps(rs: Region[], g: number, arcToleranceMm?: number): Region[] {
+  const gaps = narrowGaps(rs, g, arcToleranceMm);
+  if (!gaps.length) return [];
+  const b = bounds(rs)!, pad = g * 2 + 1;
+  const empty = difference([rect(b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad)], rs);
+  const notches = new Set(cornerTips(empty, gaps, g, arcToleranceMm));
+  return gaps.filter((x) => !notches.has(x));
+}
+
 /**
  * The artwork without its parts thinner than `w` (as `thinParts` finds them): what cannot be
  * printed is taken out, everything at full width is kept exactly. Crumbs left detached from any

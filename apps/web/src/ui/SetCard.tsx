@@ -5,7 +5,7 @@
 import { aabb } from '@charm-studio/core';
 import { type CutterNode, type HandleNode, type StampNode } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel';
-import { Image, PenLine, Type } from 'lucide-react';
+import { Image, PenLine, Ruler, Type } from 'lucide-react';
 import { toast, useApp } from '../state/app';
 import { Section } from './Section';
 import { SetParts, type SetPartsValue } from './SetParts';
@@ -56,6 +56,11 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
         {n.kind === 'stamp' && n.artwork.text && (
           <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => openPage('text', n.id)}>
             <Type size={14} aria-hidden /> Edit text…
+          </button>
+        )}
+        {stamp && (
+          <button type="button" className="btn" data-testid="set-more-sizes" title="Add this cookie in other sizes; this one stays as it is" onClick={() => openPage('sizes', stamp.id)}>
+            <Ruler size={14} aria-hidden /> More sizes…
           </button>
         )}
       </div>

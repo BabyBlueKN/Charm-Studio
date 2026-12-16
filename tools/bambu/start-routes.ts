@@ -51,6 +51,16 @@ const routes: Record<string, (page: Page) => Promise<void>> = {
     await page.getByTestId('text-cookie-size').waitFor({ timeout: 60_000 });
     await page.getByTestId('text-apply').click();
   },
+  // One cookie made small and large as well (W-33).
+  sizes: async (page) => {
+    await picture(page, 'goat.png');
+    await page.getByTestId('set-more-sizes').waitFor({ timeout: 60_000 });
+    await page.getByTestId('set-more-sizes').click();
+    await page.getByTestId('sizes-small').click();
+    await page.getByTestId('sizes-large').click();
+    await page.getByTestId('sizes-apply').click({ timeout: 60_000 });
+    await page.getByTestId('sizes-page').waitFor({ state: 'detached', timeout: 120_000 });
+  },
   photo: async (page) => {
     await page.getByTestId('welcome-photo').click();
     await page.getByTestId('redraw-photo').setInputFiles(fixture('goat.png'));
@@ -102,7 +112,7 @@ for (const [name, go] of Object.entries(routes)) {
       const cs = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { id: string; kind: string; name: string }> } }; useApp: { getState: () => { results: Map<string, { error?: string; issues?: { severity: string; message: string }[] }> } } } }).__charmStudio;
       return Object.values(cs.docStore.project.nodes).map((n) => { const r = cs.useApp.getState().results.get(n.id); return { name: n.name, kind: n.kind, ...(r?.error ? { error: r.error } : {}), issues: (r?.issues ?? []).filter((i) => i.severity !== 'info').map((i) => i.message) }; });
     }) as Built[];
-    if (parts.map((p) => p.kind).join() !== 'stamp,cutter,handle') problems.push(`parts: ${parts.map((p) => p.kind).join()}`);
+    if (parts.map((p) => p.kind).join() !== (name === 'sizes' ? 'stamp,cutter,handle,stamp,cutter,stamp,cutter' : 'stamp,cutter,handle')) problems.push(`parts: ${parts.map((p) => p.kind).join()}`);
     for (const p of parts) if (p.error) problems.push(`${p.name}: ${p.error}`);
     await save.click();
     await page.getByTestId('export-3mf').waitFor({ timeout: 60_000 });

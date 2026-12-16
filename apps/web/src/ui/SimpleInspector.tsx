@@ -8,7 +8,7 @@ import { aabb } from '@charm-studio/core';
 import { isTwistLock } from '@charm-studio/defaults';
 import { StampTypePicker } from './StampTypePicker';
 import { commands, isEffectivelyLocked, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
-import { Cookie, Copy, Download, Image, PenLine, Plus, Shapes, Trash2, Type } from 'lucide-react';
+import { Cookie, Copy, Download, Image, PenLine, Plus, Ruler, Shapes, Trash2, Type } from 'lucide-react';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { editDesign, resizeDesign, setPieceHeight } from '../state/design';
@@ -206,6 +206,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       {n.kind !== 'handle' && (stamp || n.kind === 'cutter') && (
         <Section kind="size" title="Size" id="simple-size">
           {stamp && <CookieSize key={stamp.id} stamp={stamp} locked={stampLocked} />}
+          {stamp && <button type="button" className="btn" data-testid="set-more-sizes" title="Make this cookie small, medium or large as well. This one stays as it is." onClick={() => openPage('sizes', stamp.id)}><Ruler aria-hidden /> Make more sizes</button>}
           {n.kind === 'cutter' && <NumberField label="Cutter height" value={n.settings.heightMm} min={0} slider={[5, 40]} disabled={locked} testId="cutter-heightMm" onCommit={(v) => tryCommit(() => commands.setCutterSettings(docStore, n.id, { heightMm: v }))} />}
         </Section>
       )}
@@ -342,7 +343,7 @@ function SetRows({ stamp, selected, locked }: { stamp: StampNode; selected: Node
         {row('cutter', 'Cookie cutter', cutterIds[0], value.cutter)}
         {row('handle', 'Handle', handleIds[0] ?? sharedHandle ?? undefined, value.handle)}
       </ul>
-      {shared && <p className="hint" data-testid="set-shared">This stamp uses the same {shared} as your other names.</p>}
+      {shared && <p className="hint" data-testid="set-shared">This stamp uses the same {shared} as your other cookies.</p>}
       {value.handle && (
         <label className="check">
           <input type="checkbox" checked={value.lock} disabled={locked} data-testid="set-with-lock" onChange={(e) => warn(changeSetParts(stamp, { lock: e.target.checked }))} />

@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, closePath, designArtwork, difference, joinPaths, splitAt, removeThinParts, thicken, thinParts, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
+import { centrelines, closePath, designArtwork, difference, joinPaths, splitAt, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
 import { alignOffsets, distributeOffsets, type AlignMode, type CookieDesign, type DesignContour, type DesignEntity, type DesignSource, type Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -253,11 +253,11 @@ export function piecesRegions(d: CookieDesign, ids: readonly string[]): Region[]
 const minWidth = () => contourDefaults.minFeatureWidthMm;
 const pieceRegion = (e: DesignEntity): Region | null => (e.kind === 'stroke' ? null : { outer: ringOf(e.outer), holes: e.holes.map(ringOf) });
 
-/** Pieces with parts narrower than the standard's minimum feature width (lines by their width). */
+/** Pieces with parts narrower than the standard's minimum feature width (lines by their width). The tip of a sharp corner does not count. */
 export function thinPieceIds(d: CookieDesign, ids?: readonly string[]): string[] {
   const w = minWidth();
   return d.entities.filter((e) => (!ids || ids.includes(e.id)) && !e.excluded && !e.locked &&
-    (e.kind === 'stroke' ? e.widthMm < w - 1e-9 : thinParts([pieceRegion(e)!], w).length > 0)).map((e) => e.id);
+    (e.kind === 'stroke' ? e.widthMm < w - 1e-9 : thinLines([pieceRegion(e)!], w).length > 0)).map((e) => e.id);
 }
 
 function replaceGeometry(d: CookieDesign, e: DesignEntity, regions: Region[]): string[] {
@@ -305,7 +305,7 @@ export function thickenThinPieces(d: CookieDesign, ids?: readonly string[]): { c
     if (!mine.length) return;
     const made = replaceGeometry(d, e, mine);
     changed.push(...made);
-    if (thinParts(mine, w).length) stillThin.push(...made);
+    if (thinLines(mine, w).length) stillThin.push(...made);
   });
   return { changed, stillThin };
 }

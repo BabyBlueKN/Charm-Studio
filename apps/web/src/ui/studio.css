@@ -234,3 +234,23 @@
 .stamp-type-picture .stc-light { stroke: color-mix(in srgb, var(--cookie-dough) 35%, white); }
 .stamp-type-picture .stc-groove { stroke: color-mix(in srgb, var(--cookie-line) 85%, black); }
 .stamp-type-picture .stc-ridge { stroke: color-mix(in srgb, var(--cookie-dough) 75%, white); }
+
+/* One cookie in more sizes (W-33): true sizes beside each other. */
+.sizes-row { --row-h: 170px; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); align-items: end; gap: var(--sp-3); min-height: 100%; margin: 0; padding: var(--sp-4); list-style: none; align-content: center; }
+.sizes-row li { display: grid; justify-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-sm); text-align: center; }
+.sizes-row li small { color: var(--text-2); font-size: var(--fs-xs); white-space: nowrap; }
+.sizes-row li.now .sizes-cookie { opacity: 0.6; }
+.sizes-cookie { display: block; max-width: 100%; }
+.sizes-row .cookie-picture { display: block; width: 100%; height: auto; max-height: none; padding: 0; }
+.sizes-choices { display: grid; gap: 6px; margin-bottom: var(--sp-4); }
+.sizes-choices button { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: var(--sp-3); min-height: var(--ctl-h-lg); padding: 4px var(--sp-3); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-md); text-align: left; cursor: pointer; }
+.sizes-choices button b { font-weight: 600; }
+.sizes-choices button > span:last-child { color: var(--text-2); font-size: var(--fs-sm); }
+.sizes-choices button:hover:not(:disabled):not(.on) { border-color: var(--text-3); background: var(--hover); }
+.sizes-choices button.on { border-color: var(--accent); background: var(--accent-2); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.sizes-choices button.on > span:last-child { color: inherit; }
+.sizes-choices button:disabled { color: var(--text-2); background: var(--panel-2); cursor: default; }
+.sizes-tick { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--panel); }
+.on > .sizes-tick { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.sizes-own { --field-w: 120px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.names-stage.sizes-stage { flex: 1 0 256px; }

@@ -71,6 +71,8 @@ export interface AppState {
   importPreset: ImportPreset | null;
   /** Text editor: adding (id null) or editing a text object / text stamp. */
   textEditor: { id: NodeId | null } | null;
+  /** The stamp whose cookie is being made in other sizes, while that page is open. */
+  sizesOf: NodeId | null;
   recovery: RecoveryInfo | null;
   hoverId: NodeId | null;
   sketchDialog: SketchDialogState | null;
@@ -133,6 +135,7 @@ export const useApp = create<AppState>(() => ({
   importTarget: null,
   importPreset: null,
   textEditor: null,
+  sizesOf: null,
   recovery: null,
   hoverId: null,
   sketchDialog: null,

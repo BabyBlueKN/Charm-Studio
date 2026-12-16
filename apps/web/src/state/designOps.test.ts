@@ -215,10 +215,11 @@ describe('design piece operations', () => {
     expect(line.kind === 'stroke' && line.widthMm).toBe(0.5);
     expect(geom(d, block)).toBe(blockBefore); // neighbours untouched
     expect(r.changed).toContain(body);
-    // The tail widens, but the 0.6 mm gap to the block wins at its tip: still thin there, and reported.
+    // The tail widens, but the 0.6 mm gap to the block wins at its tip: the last 0.2 mm stays narrow,
+    // which is an end a print rounds off, not a thin line.
     const tail = piecesRegions(d, [body]);
     expect(totalArea(tail)).toBeGreaterThan(36 + 0.9 + 0.3);
-    expect(r.stillThin).toEqual([body]);
+    expect(r.stillThin).toEqual([]);
     expect(validateDesign(d)).toEqual([]);
     d = mk();
     const body2 = ids(d)[0]!;
@@ -226,6 +227,22 @@ describe('design piece operations', () => {
     expect(cut.removedMm2).toBeCloseTo(0.9, 1);
     expect(totalArea(piecesRegions(d, [body2]))).toBeCloseTo(36, 1);
     expect(thinPieceIds(d)).toEqual(['ln']); // lines are only thickened
+  });
+
+  it('reports a thin tail that has no room to grow', () => {
+    const d = designFromOutlines([
+      { outer: [[0, 0], [6, 0], [6, 2.85], [9, 2.85], [9, 3.15], [6, 3.15], [6, 6], [0, 6]], holes: [] },
+      { outer: [[6.8, 3.7], [10, 3.7], [10, 6], [6.8, 6]], holes: [] },
+      { outer: [[6.8, 0], [10, 0], [10, 2.3], [6.8, 2.3]], holes: [] },
+    ], { heightMm: 3, draftDeg: 5, crownMm: 0.5 });
+    const body = ids(d)[0]!;
+    expect(thinPieceIds(d)).toEqual([body]);
+    expect(thickenThinPieces(d).stillThin).toEqual([body]);
+  });
+
+  it('a thick piece with sharp corners is not thin', () => {
+    const d = designFromOutlines([{ outer: [[0, 0], [6, 0], [3, 5.196]], holes: [] }], { heightMm: 3, draftDeg: 5, crownMm: 0.5 });
+    expect(thinPieceIds(d)).toEqual([]);
   });
 
   it('cuts either side of a closed line', () => {

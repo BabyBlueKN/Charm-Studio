@@ -1,6 +1,6 @@
 /** Sharp corners of thick shapes are told apart from strokes that really are thin. */
 import { describe, expect, it } from 'vitest';
-import { cornerTips, normalize, rect, thinParts, type Region } from '../src/index';
+import { cornerTips, crowdedGaps, difference, narrowGaps, normalize, rect, thinParts, type Region } from '../src/index';
 
 const W = 0.5;
 const poly = (...p: [number, number][]): Region => ({ outer: p, holes: [] });
@@ -27,5 +27,22 @@ describe('cornerTips', () => {
   it('a thin tail on a thick part, and a stroke thin all over, are thin parts', () => {
     expect(tipsOf(normalize([rect(0, 0, 4, 4), rect(3.9, 1.8, 5.5, 2.1)]))).toEqual({ thin: 1, tips: 0 });
     expect(tipsOf([rect(0, 0, 20, 0.35)])).toEqual({ thin: 1, tips: 0 });
+  });
+});
+
+describe('gaps between lines', () => {
+  const G = 0.4;
+  it('two bars too close together, a channel and a pinhole count', () => {
+    expect(crowdedGaps([rect(0, 0, 4, 4), rect(4.2, 0, 8, 4)], G)).toHaveLength(1);
+    expect(crowdedGaps(difference([rect(0, 0, 8, 4)], [rect(3.9, 1, 4.1, 5)]), G)).toHaveLength(1);
+    expect(crowdedGaps([{ outer: rect(0, 0, 4, 4).outer, holes: [[[1.9, 1.9], [1.9, 2.1], [2.1, 2.1], [2.1, 1.9]]] }], G)).toHaveLength(1);
+  });
+  it('the end of a sharp notch does not, though the plain check finds it', () => {
+    const notched = [poly([0, 0], [8, 0], [8, 6], [4, 1], [0, 6])];
+    expect(narrowGaps(notched, G).length).toBeGreaterThan(0);
+    expect(crowdedGaps(notched, G)).toEqual([]);
+  });
+  it('a long narrow notch does', () => {
+    expect(crowdedGaps([poly([0, 0], [8, 0], [8, 8], [4.3, 8], [4, 1], [3.7, 8], [0, 8])], G)).toHaveLength(1);
   });
 });
