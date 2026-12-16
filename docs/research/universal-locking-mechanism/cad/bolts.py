@@ -67,7 +67,7 @@ def sets():
         bore = slab(d["bore"], -1, 20)
         stamp = slab(d["outline"], 0, 4)
         for s in d["bolts"]:
-            stamp = stamp.cut(put(notch_tool(), s))
+            stamp = stamp.cut(put(notch_tool(B["notchWidth"]), s))
         mods, cut = fit(cut, bore, d["wall"], d["bolts"], [0.]*9)
         shut, away, home, res[name] = check(name, cut, bore, stamp.clean(), mods, d["bolts"])
         res[name]["beyond_lip"] = [round(s["beyond"], 2) for s in d["bolts"]]
@@ -101,7 +101,7 @@ def plate():
     wall = [((R + WALL)*math.cos(a), (R + WALL)*math.sin(a)) for a in np.linspace(0, 2*math.pi, 361)]
     disc = cyl(R, 0, 4)
     for s in sites:
-        disc = disc.cut(put(notch_tool(), s))
+        disc = disc.cut(put(notch_tool(B["notchWidth"]), s))
     mods, ring = fit(ring, bore, wall, sites, gaps)
     for i, n in enumerate((2, 1, 2, 3)):     # holes beside each channel: 1 tight, 2 normal, 3 loose
         for j in range(n):

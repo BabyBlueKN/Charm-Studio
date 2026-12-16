@@ -12,10 +12,10 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 ### The flat bolt
 
-- **Clean.** From above you see only a smooth rim. With the 5 mm rim you offered, it ends level on straight edges and shows up to 2.5 mm on curves **[C]**.
+- **Clean.** From above you see only a smooth rim. With the 5 mm rim you offered, it ends level on straight edges and shows up to 2.2 mm on curves **[C]**.
 - **Much harder to push in by accident.** When open it lies 0.7 mm behind the rim's edge **[C]**, where the first one stood out. You slide it with a fingertip from below. A soft fingertip curled round the edge could still touch it, so the test plate checks this.
 - **Never in the stamp's way.** With the bolts open the cutter's opening is free **[C]**.
-- **Fits 77 of 84 shapes** (the lever 73), and several stamps can share one cutter **[C]**.
+- **Fits all 84 shapes and sizes tried** (the lever 73), and several stamps can share one cutter **[C]**.
 - **The price:** three small bolts to slide, and a firm push can open them. Details: [09-FLAT_BOLT.md](09-FLAT_BOLT.md).
 
 ### The lever, redesigned

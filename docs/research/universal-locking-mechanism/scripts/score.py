@@ -18,7 +18,7 @@ CONCEPTS = {
     "4 Quarter-turn cam":                        [3, 3, 3, 4, 3, 3, 3, 4, 2, 3],
     "5 Over-centre latch":                       [2, 2, 2, 2, 3, 1, 2, 3, 2, 2],
     "6 External spring clip":                    [3, 4, 4, 3, 3, 2, 3, 5, 4, 4],
-    "7 Flat bolt in the rim":                    [3, 4, 3, 5, 4, 5, 4, 4, 3, 4],
+    "7 Flat bolt in the rim":                    [3, 4, 3, 5, 4, 5, 5, 4, 3, 4],
     "8 Hook and detent on the stamp":            [2, 3, 3, 3, 4, 3, 3, 2, 4, 4],
     "9 Click as a replaceable insert":           [3, 4, 3, 1, 4, 4, 4, 4, 3, 4],
     "10 Bayonet":                                [3, 4, 3, 3, 2, 4, 1, 3, 4, 5],

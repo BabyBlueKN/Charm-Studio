@@ -60,7 +60,7 @@ One C-shaped profile, 6.5 long. A small ridge on its floor and the springy roof 
 
 The push-in bolt, redrawn after the owner's remarks so that a hand is much less likely to shut it by accident, and it hardly sticks out. Everything about it is in [09-FLAT_BOLT.md](09-FLAT_BOLT.md).
 
-**For:** smooth rim, opening free, fits 77 of 84 outlines, stamps can share a cutter, no glue. **Against:** three small things to slide, a firm push opens it, more work in the program, a 5 mm rim.
+**For:** smooth rim, opening free, fits all 84 outlines, stamps can share a cutter, no glue. **Against:** three small things to slide, a firm push opens it, more work in the program, a 5 mm rim.
 
 The first version had its springs pointing outward and stood up to 8.4 past the rim when open ([sections](figures/slide-sections.png), `cad/parts.py`). It is replaced.
 

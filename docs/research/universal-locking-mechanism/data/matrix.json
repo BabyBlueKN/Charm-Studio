@@ -42,14 +42,14 @@
         5,
         4,
         5,
-        4,
+        5,
         4,
         3,
         4
       ],
-      "total": 77.0,
-      "first_pct": 48,
-      "top3_pct": 86
+      "total": 78.4,
+      "first_pct": 55,
+      "top3_pct": 90
     },
     {
       "concept": "13 Magnets",
@@ -67,7 +67,7 @@
         2
       ],
       "total": 74.6,
-      "first_pct": 32,
+      "first_pct": 29,
       "top3_pct": 77
     },
     {
@@ -105,8 +105,8 @@
         5
       ],
       "total": 70.2,
-      "first_pct": 6,
-      "top3_pct": 37
+      "first_pct": 5,
+      "top3_pct": 36
     },
     {
       "concept": "1 Rotating lever, new jaw and pivot",
@@ -143,8 +143,8 @@
         4
       ],
       "total": 67.4,
-      "first_pct": 4,
-      "top3_pct": 28
+      "first_pct": 3,
+      "top3_pct": 27
     },
     {
       "concept": "3 Sliding retention clip, loose",
@@ -163,7 +163,7 @@
       ],
       "total": 66.0,
       "first_pct": 2,
-      "top3_pct": 20
+      "top3_pct": 19
     },
     {
       "concept": "4 Quarter-turn cam",
@@ -342,7 +342,7 @@
     "even weights": [
       [
         "7 Flat bolt in the rim",
-        78.0
+        80.0
       ],
       [
         "14 Rubber band or silicone ring",
@@ -364,7 +364,7 @@
       ],
       [
         "7 Flat bolt in the rim",
-        74.2
+        75.3
       ],
       [
         "1 Rotating lever, new jaw and pivot",
@@ -378,7 +378,7 @@
     "serviceability tripled": [
       [
         "7 Flat bolt in the rim",
-        77.3
+        78.5
       ],
       [
         "14 Rubber band or silicone ring",
@@ -396,7 +396,7 @@
     "printability and tolerance halved": [
       [
         "7 Flat bolt in the rim",
-        78.2
+        79.9
       ],
       [
         "13 Magnets",

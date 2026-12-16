@@ -9,7 +9,7 @@
   "cutter_valid_one_body": true,
   "stamp_valid_one_body": true,
   "in_bore_open_mm3": 0,
-  "in_bore_shut_mm3": 14.08,
+  "in_bore_shut_mm3": 10.14,
   "shut_overlap": 0,
   "open_overlap": 0,
   "stamp_passing_overlap": 0,
@@ -25,23 +25,23 @@
   "spring": {
     "loose": {
       "bend_mm": 0.09,
-      "strain_pct": 0.26,
-      "push_N": 0.9
+      "strain_pct": 0.32,
+      "push_N": 1.0
     },
     "nominal": {
       "bend_mm": 0.19,
-      "strain_pct": 0.55,
-      "push_N": 1.8
+      "strain_pct": 0.68,
+      "push_N": 2.0
     },
     "tight": {
       "bend_mm": 0.29,
-      "strain_pct": 0.84,
-      "push_N": 2.8
+      "strain_pct": 1.04,
+      "push_N": 3.1
     }
   },
   "beyond_lip_mm": 0.0,
   "ring": {
-    "volume_mm3": 4660,
+    "volume_mm3": 4669,
     "size_mm": [
       59.7,
       59.7,
@@ -50,7 +50,7 @@
     "watertight": true
   },
   "disc": {
-    "volume_mm3": 6350,
+    "volume_mm3": 6353,
     "size_mm": [
       45.0,
       45.0,
@@ -59,10 +59,10 @@
     "watertight": true
   },
   "bolt": {
-    "volume_mm3": 71,
+    "volume_mm3": 63,
     "size_mm": [
-      3.29,
-      17.0,
+      3.69,
+      13.5,
       5.9
     ],
     "watertight": true

@@ -82,11 +82,11 @@ const fitter = (t0: number, t1: number, m0: number, m1: number, deep: number, ti
 const click = fitter(BACK, FRONT, -C.nubWidth / 2 - C.endGap, C.armLength + 0.6, DEEP, R.tiltsDeg);
 /** The bolt has a fixed nose, so its channel may only start at one of two distances: the short bolt first, then the long one. */
 const boltAt = (e: Edge, g: Region, d: number, stand: number): Site | null => {
-  const k = nub(e, g, d);
+  const k = nub(e, g, d, P.bar.nubHalf);
   if (!k) return null;
-  const s: Site = { d, hand: 1, ...k, tilt: 0, stand, beyond: 0 }, w = P.bar.half + P.bar.endGap * Math.SQRT2, deep = 0.2 + P.bar.depth + P.bar.travel + P.bar.recess;
+  const s: Site = { d, hand: 1, ...k, tilt: 0, stand, beyond: 0 }, w = P.bar.half + P.bar.endGap * Math.SQRT2 + P.bar.under, deep = 0.2 + P.bar.depth + P.bar.travel + P.bar.recess;
   for (let t = -w; t <= w + 1e-9; t += w / 8) for (const o of [0, deep / 2, deep]) if (dist(e, mod(s, t, o)) < WALL - 0.02) return null;
-  s.beyond = Math.max(...[1.6 - P.bar.earWidth / 2, 0, P.bar.earWidth / 2 - 1.6].map((t) => dist(e, mod(s, t, deep)))) - BOLT_LIP;
+  s.beyond = Math.max(...[P.bar.corner - P.bar.earWidth / 2, 0, P.bar.earWidth / 2 - P.bar.corner].map((t) => dist(e, mod(s, t, deep)))) - BOLT_LIP;
   return s;
 };
 /** The owner offered a 5 mm rim for the bolt, so that its ear hardly sticks out. */

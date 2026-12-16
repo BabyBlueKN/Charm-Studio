@@ -10,16 +10,18 @@
 |---|---|
 | Printer | A1, 0.4 mm nozzle, textured plate |
 | Material | Bambu PLA Tough+ |
-| File | `Flat bolt test plate 2 - A1 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts bolt` |
+| File | `Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts bolt` |
 | On the plate | One ring with four housings, one disc, five equal bolts |
 | Bambu Studio predicts | 38 minutes, 13.6 g, no warnings |
 
-Sliced, not printed. Keep the parts as they lie; the bolts stand on their long outer face.
+Sliced, not printed. Keep the parts as they lie; the bolts stand on their long outer face. **Use version 2. The first file has bolts that are too stiff.**
+
+**First look at the bolts:** is there a clear gap between the tab and the two thin wings? Did all five stay on the plate? If one came loose, print again with a 3 mm outer brim on the bolts.
 
 ## Put it together
 
 1. Lay the ring with its smooth side down.
-2. Slide a bolt into each housing from outside, nose first, with the small rib facing you. It needs a firm push and then clicks.
+2. Slide a bolt into each housing from outside, nose first, with the small tab facing you. It needs a firm push and then clicks.
 3. Look at the holes beside each housing: **1 = tight, 2 = normal (there are two), 3 = loose.**
 
 Two clicks: the first is open, the second is shut.

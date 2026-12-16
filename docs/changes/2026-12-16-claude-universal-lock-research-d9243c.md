@@ -12,7 +12,7 @@
 ### 2026-12-16 · Lock study (CAD and slicing only, nothing printed)
 - Lever lock, CAD, rigid and nominal: lever, jaw, seat and shaped hole are valid single solids. On whole cutters (circle 75, goat 75, heart 50 mm) with the levers parked, 0 mm³ stands in the opening, and the stamp with its jaws passes in 26 places without overlap. The lever comes out at 225 degrees only, tried every 5 degrees.
 - Flat bolt, CAD: 0 mm³ in the opening on circle 75, goat 75 and circle 40 mm with the bolts open, and no overlap while the stamp passes. Open, the bolt lies 0.70 mm behind the rim's edge.
-- Placement on 84 outlines: the lever keeps the present lock's places, 73; the flat bolt found three places on 77.
+- Placement on 84 outlines: the lever keeps the present lock's places, 73; the flat bolt found three places on all 84.
 - Lever test plate sliced with the installed Bambu Studio, A1 0.4 mm, PLA Tough+: success, no warnings, 46 minutes and 10.99 g predicted.
-- Flat bolt test plate, same slicer and settings: success, no warnings, 38 minutes and 13.6 g predicted.
+- Flat bolt test plate, same slicer and settings: success, no warnings, 38 minutes and 13.6 g predicted. The toolpaths were looked at layer by layer: no overhang, the gap under the tab stays open.
 - The program's tests were not run for this change: no program file changed. ESLint and the type check pass on the study's scripts.

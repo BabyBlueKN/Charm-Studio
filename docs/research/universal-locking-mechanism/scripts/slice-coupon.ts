@@ -21,7 +21,7 @@ const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
 /** `bolt` as the argument makes the bolt's plate, otherwise the lever's. */
 const bolt = process.argv[2] === 'bolt';
-const NAME = bolt ? 'Flat bolt test plate 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+';
+const NAME = bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+';
 const parts: [string, string, number, number, number][] = bolt ? [
   ['Ring', 'coupon2-ring', -36, 0, 8], ['Disc', 'coupon2-disc', 24, 14, 4],
   ...[1, 2, 3, 4, 5].map((n): [string, string, number, number, number] => [`Bolt ${n}`, 'coupon2-bolt', 10 * n - 2, -26, 6]),
