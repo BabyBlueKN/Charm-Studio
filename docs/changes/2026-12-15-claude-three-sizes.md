@@ -13,4 +13,6 @@
 - Unit: `setSizes.test.ts` (parts, names, groups, older handles, undo, refusals), `setScale.test.ts` (what follows the size, reaching a size), `cornerTips.test.ts` (gaps and notches), `designOps.test.ts` (a tail with no room to grow is still reported).
 - `apps/web/e2e/sizes.spec.ts` (Chrome, 1024 × 768): the goat at 50, 65 and 80 mm measures that to 0.1 mm, with the same cutting edge and the same room between stamp and cutter; a name with two letter sizes; a heart in inches. No part has an error, nothing overlaps, one undo, no accessibility violations in light and dark.
 - Time (development server): three goat sizes drawn in 5.4 s and built in 3 s; the jumpsuit photo drawing takes about 8 s a size.
-- Not tested: printing, slicing or real dough at the new sizes.
+- Sliced: `tools/bambu/start-routes.ts --only sizes` saves the goat as it starts plus small and large. Bambu Studio slices both files without errors with A1 settings: three stamps (29.9 g), and three cutters with the handle (29.7 g).
+- The online check found that the size slider moved 26 px when the line under it became shorter (wide font only): Chrome's scroll anchoring, now off in the properties panel.
+- Not tested: printing or real dough at the new sizes.
