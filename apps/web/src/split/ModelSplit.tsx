@@ -12,6 +12,7 @@ import {
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { dot, hollowOf, reach, sizeFromFile } from './recipe';
+import { FilamentSection, SpoolsPage } from './Filaments';
 import type { Health } from './worker';
 import './split.css';
 
@@ -29,8 +30,9 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><RepairSection /><BaseSection /><HollowSection /><PegSection /><PartsSection /></>}
+        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><RepairSection /><BaseSection /><HollowSection /><PegSection /><FilamentSection /><PartsSection /></>}
       </aside>
+      <SpoolsPage />
     </section>
   );
 }

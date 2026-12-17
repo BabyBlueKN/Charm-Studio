@@ -1,5 +1,11 @@
 # Session handoff
 
+**Session 2026-12-17 (Claude, lead), filaments for the colours of a model** — branch `claude/splitter-filaments`, on top of `claude/splitter-deeper` (PR 121).
+
+- Done: `paletteOf` in `packages/mesh` (few colours of a model), `match.ts` in `packages/catalog` (CIEDE2000, nearest spool), `apps/web/src/printing/spools.ts` (owned spools in the browser, plan and buying list), page `spools`. [V]
+- Suggested to buy are only `splitterDefaults.filaments.products`; limits 4 (very close) and 10 (close) are judged on a screen, not on prints. [P]
+- Not there yet: stock and prices (needs the web, so Claude over the paired link), spools outside the catalogue, colours in the saved file. [P]
+
 **Session 2026-12-17 (Claude, lead), cut deeper and lines between parts** — branch `claude/splitter-deeper`, PR 120 (make whole again) merged at `328238c`.
 
 - Done: `cutObject(…, { depthMm, gapMm })` cuts twice with one worked-out shape, once with room (the rest) and once without (the object), each through all checks; `joinsOf` gives which parts were joined, for the dashed lines. Step `deeper` in the recipe. [V]
