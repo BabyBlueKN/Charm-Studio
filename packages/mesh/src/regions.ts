@@ -17,6 +17,10 @@ export interface RegionTree {
   neighbours: Int32Array;
   /** Area of each triangle, mm2. */
   triangleMm2: Float32Array;
+  /** What it costs an edge to run along each side of each triangle: its length, and far less of it in a crease or where the colour changes. */
+  sideCost: Float32Array;
+  /** Distance across each side to the middle of the neighbour, in mm of a model of the usual size. */
+  across: Float32Array;
 }
 
 /** Sizes below are for a model this tall or wide; others are measured as if they were. */
@@ -25,6 +29,8 @@ const USUAL_MM = 150;
 const PATCH_MM2 = 40;
 /** How much a patch may differ within itself: more while it is small. */
 const LOOSE = 0.6;
+/** How far an edge may move to find its crease, mm. */
+const SNAP_MM = 2;
 /** Weight of a crease against a difference in colour (CIE Lab). */
 const CREASE = 40;
 
@@ -43,17 +49,20 @@ export function regionTree(mesh: TriMesh, colours?: Uint8Array): RegionTree {
   const colour = colours ? smooth(labOf(colours), neighbours) : new Float32Array(3 * n), facing = smooth(normal, neighbours, true);
 
   // Every border between two triangles: how long, how much of a crease, and how hard to cross.
+  const sideCost = new Float32Array(3 * n), across = new Float32Array(3 * n), raw = colours ? smooth(labOf(colours), neighbours, false, 1) : colour, sharp = smooth(normal, neighbours, true, 2);
   const from: number[] = [], to: number[] = [], long: number[] = [], crease: number[] = [], hard: number[] = [];
   for (let i = 0; i < 3 * n; i++) {
     const t = Math.floor(i / 3), o = neighbours[i]!;
     if (o <= t) continue;
     const a = 3 * x[i]!, b = 3 * x[3 * t + ((i + 1) % 3)]!;
-    let far = 0, rise = 0, step = 0;
+    let far = 0, rise = 0, step = 0, deep = 0, jump = 0;
     for (let k = 0; k < 3; k++) {
       const d = centre[3 * o + k]! - centre[3 * t + k]!;
       far += d * d;
       rise += (facing[3 * t + k]! - facing[3 * o + k]!) * d;
       step += (colour[3 * t + k]! - colour[3 * o + k]!) ** 2;
+      deep += (sharp[3 * t + k]! - sharp[3 * o + k]!) * d;
+      jump += (raw[3 * t + k]! - raw[3 * o + k]!) ** 2;
     }
     far = Math.sqrt(far) || 1e-9;
     // Only a valley counts, measured per mm so that fine and coarse surfaces give the same.
@@ -62,6 +71,10 @@ export function regionTree(mesh: TriMesh, colours?: Uint8Array): RegionTree {
     to.push(o);
     long.push(unit * Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!));
     crease.push(valley);
+    const turn = Math.min(1.5, Math.max(0, deep / far) / Math.max(far * unit, 0.15));
+    const back = [0, 1, 2].find((k) => neighbours[3 * o + k] === t && x[3 * o + k] === x[3 * t + ((i + 1) % 3)])!;
+    sideCost[i] = sideCost[3 * o + back] = long.at(-1)! * (0.04 + Math.exp(-4 * turn - Math.sqrt(jump) / 12));
+    across[i] = across[3 * o + back] = far * unit;
     hard.push(Math.sqrt(step) + 3 * Math.min(1, valley));
   }
 
@@ -138,7 +151,7 @@ export function regionTree(mesh: TriMesh, colours?: Uint8Array): RegionTree {
       queue.add(between(c, o, border), c, o);
     });
   }
-  return { patch, parent: parent.slice(0, next), areaMm2: mm2.slice(0, next).map((v) => v / (unit * unit)), strength: strength.slice(0, next), neighbours, triangleMm2: area };
+  return { patch, parent: parent.slice(0, next), areaMm2: mm2.slice(0, next).map((v) => v / (unit * unit)), strength: strength.slice(0, next), neighbours, triangleMm2: area, sideCost, across };
 }
 
 /** The regions around a triangle that are worth offering, from small to large, and which of them stands out as an object. */
@@ -174,7 +187,107 @@ export function inRegion(tree: RegionTree, region: number): Uint8Array {
  * Makes a choice of triangles fit to be cut along: its edge runs smoothly, loose specks go, and spots inside it that belong to nothing else,
  * such as the shine painted on an apple, come along.
  */
-export function tidyChoice({ neighbours, triangleMm2 }: RegionTree, chosen: Uint8Array): Uint8Array {
+export function tidyChoice(tree: RegionTree, chosen: Uint8Array): Uint8Array {
+  return clean(tree, snap(tree, clean(tree, chosen)));
+}
+
+/**
+ * Moves the edge of a choice to the cheapest line near it, which is short and lies in the crease or on the change of colour: a smallest cut
+ * between what is surely inside and what is surely outside.
+ */
+function snap({ neighbours, sideCost, across }: RegionTree, chosen: Uint8Array): Uint8Array {
+  const n = chosen.length, far = new Float32Array(n).fill(Infinity), queue = new Queue(), near: number[] = [], place = new Int32Array(n).fill(-1);
+  for (let i = 0; i < 3 * n; i++) {
+    const t = Math.floor(i / 3), o = neighbours[i]!;
+    if (o >= 0 && chosen[o] !== chosen[t] && far[t] === Infinity) {
+      far[t] = 0;
+      queue.add(0, t, 0);
+    }
+  }
+  for (let e = queue.take(); e; e = queue.take()) {
+    if (place[e.a]! >= 0) continue;
+    place[e.a] = near.push(e.a) - 1;
+    for (let k = 0; k < 3; k++) {
+      const o = neighbours[3 * e.a + k]!, d = e.key + across[3 * e.a + k]!;
+      if (o < 0 || chosen[o] !== chosen[e.a] || d >= far[o]! || d > SNAP_MM) continue;
+      far[o] = d;
+      queue.add(d, o, 0);
+    }
+  }
+  // The further from where the edge was, the more it costs to move it there.
+  const m = near.length, side = new Float64Array(3 * m), tie = new Float64Array(m), out = chosen.slice();
+  near.forEach((t, i) => {
+    let mean = 0;
+    for (let k = 0; k < 3; k++) {
+      const o = neighbours[3 * t + k]!;
+      side[3 * i + k] = o >= 0 && place[o]! >= 0 ? sideCost[3 * t + k]! : 0;
+      mean += across[3 * t + k]! / 3;
+      // Beyond the band nothing moves.
+      if (o >= 0 && place[o]! < 0) tie[i] = 1e6;
+    }
+    tie[i]! += 0.02 * mean * mean * (far[t]! / SNAP_MM) ** 2;
+  });
+  const back = new Int32Array(3 * m).fill(-1), to = new Int32Array(3 * m).fill(-1);
+  near.forEach((t, i) => {
+    for (let k = 0; k < 3; k++) {
+      const j = side[3 * i + k] ? place[neighbours[3 * t + k]!]! : -1;
+      if (j < 0) continue;
+      to[3 * i + k] = j;
+      back[3 * i + k] = 3 * j + [0, 1, 2].find((q) => neighbours[3 * near[j]! + q] === t)!;
+    }
+  });
+  // Flow from inside to outside in rounds of shortest ways, until no way is left (Dinic).
+  const least = 1e-7, level = new Int32Array(m), at = new Uint8Array(m), inner = near.map((t) => chosen[t] === 1), line = new Int32Array(m);
+  for (;;) {
+    level.fill(-1);
+    let end = 0, reached = false;
+    for (let i = 0; i < m; i++) if (inner[i] && tie[i]! > least) level[(line[end++] = i)] = 0;
+    for (let s = 0; s < end; s++) {
+      const i = line[s]!;
+      if (!inner[i] && tie[i]! > least) reached = true;
+      for (let k = 3 * i; k < 3 * i + 3; k++) if (side[k]! > least && level[to[k]!]! < 0) {
+        level[to[k]!] = level[i]! + 1;
+        line[end++] = to[k]!;
+      }
+    }
+    if (!reached) break;
+    at.fill(0);
+    for (let s = 0; s < m; s++) {
+      if (!inner[s]) continue;
+      while (tie[s]! > least && at[s]! < 3) {
+        const way: number[] = [];
+        let i = s;
+        for (;;) {
+          if (!inner[i] && tie[i]! > least) break;
+          if (at[i]! < 3) {
+            const k = 3 * i + at[i]!;
+            if (side[k]! > least && level[to[k]!] === level[i]! + 1) {
+              way.push(k);
+              i = to[k]!;
+            } else at[i]!++;
+          } else {
+            const k = way.pop();
+            if (k === undefined) break;
+            i = Math.floor(k / 3);
+            at[i]!++;
+          }
+        }
+        if (inner[i]) break;
+        const flow = way.reduce((f, k) => Math.min(f, side[k]!), Math.min(tie[s]!, tie[i]!));
+        tie[s]! -= flow;
+        tie[i]! -= flow;
+        for (const k of way) {
+          side[k]! -= flow;
+          side[back[k]!]! += flow;
+        }
+      }
+    }
+  }
+  near.forEach((t, i) => (out[t] = level[i]! >= 0 ? 1 : 0));
+  return out;
+}
+
+function clean({ neighbours, triangleMm2 }: RegionTree, chosen: Uint8Array): Uint8Array {
   let now = chosen.slice();
   const n = now.length;
   for (let round = 0; round < 20; round++) {
@@ -237,10 +350,10 @@ function neighboursOf(x: Uint32Array, points: number): Int32Array {
   return out;
 }
 
-/** Four rounds of averaging with the neighbours: takes the noise out and leaves the edges. */
-function smooth(from: Float32Array, neighbours: Int32Array, unit = false): Float32Array {
+/** Rounds of averaging with the neighbours: takes the noise out and leaves the edges. */
+function smooth(from: Float32Array, neighbours: Int32Array, unit = false, rounds = 4): Float32Array {
   let now = from;
-  for (let round = 0; round < 4; round++) {
+  for (let round = 0; round < rounds; round++) {
     const then = new Float32Array(now.length);
     for (let i = 0; i < now.length; i += 3) {
       let a = 2 * now[i]!, b = 2 * now[i + 1]!, c = 2 * now[i + 2]!, w = 2;

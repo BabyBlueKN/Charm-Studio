@@ -110,26 +110,25 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number)
     return skin === Infinity ? -cap : Math.max(-cap, Math.min(cap, v - u));
   };
 
-  const solid = inside(part, from, step, n), deep = solid.slice(), near = solid.slice();
+  const solid = inside(part, from, step, n), near = solid.slice();
   const pass = (grid: Uint8Array, change: (was: Uint8Array, i: number, s: number) => void): void => {
     for (const s of [1, X, Y]) {
       const was = grid.slice();
       for (let i = s; i < cells - s; i++) change(was, i, s);
     }
   };
-  pass(deep, (was, i, s) => { if (!was[i - s] || !was[i + s]) deep[i] = 0; });
   for (let round = 0; round < 2; round++) pass(near, (was, i, s) => { if (was[i - s] || was[i + s]) near[i] = 1; });
 
   const field = new Float32Array(cells).fill(-1), soft: number[] = [];
   for (let k = 0, i = 0; k < n[2]; k++) for (let j = 0; j < n[1]; j++) for (let h = 0; h < X; h++, i++) {
     if (!near[i]) continue;
     if (!h || !j || !k || h === X - 1 || j === n[1] - 1 || k === n[2] - 1) field[i] = -cap;
-    else if (deep[i]) {
+    else if (solid[i]) {
       field[i] = 0;
       soft.push(i);
     } else field[i] = exact(from[0] + h * step, from[1] + j * step, from[2] + k * step);
   }
-  // The soap film: every point deeper in becomes the average of the points around it.
+  // The soap film: every point inside becomes the average of the points around it.
   for (let round = 0, most = 1; round < 600 && most > 1e-3; round++) {
     most = 0;
     for (const i of soft) {
@@ -143,17 +142,17 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number)
     const a = (v[0] - from[0]) / step, b = (v[1] - from[1]) / step, c = (v[2] - from[2]) / step, h = Math.floor(a), j = Math.floor(b), k = Math.floor(c);
     if (h < 0 || j < 0 || k < 0 || h + 1 >= X || j + 1 >= n[1] || k + 1 >= n[2]) return -1;
     const i = k * Y + j * X + h, u = a - h, w = b - j, s = c - k;
-    let sum = 0, some = false, all = true;
+    let sum = 0, some = false;
     for (let q = 0; q < 8; q++) {
       const o = i + (q & 1) + (q & 2 ? X : 0) + (q & 4 ? Y : 0);
       sum += field[o]! * (q & 1 ? u : 1 - u) * (q & 2 ? w : 1 - w) * (q & 4 ? s : 1 - s);
       some ||= near[o] === 1;
-      all &&= deep[o] === 1;
     }
     if (!some) return -1;
-    if (all || Math.abs(sum) > 2.5 * step) return sum;
-    // Close to the skin the exact value counts, and it goes over into the film smoothly.
-    const value = exact(v[0], v[1], v[2]), t = Math.max(0, Math.min(1, (skin - 0.3 * step) / (1.2 * step))), blend = t * t * (3 - 2 * t);
+    if (Math.abs(sum) > 0.8 * cap) return sum;
+    // Close to the skin the exact value counts, and it goes over into the film smoothly. Behind a crease a whole wedge of points is as near to
+    // the one side as to the other: there the film decides.
+    const value = exact(v[0], v[1], v[2]) + (skin * sum) / cap, t = Math.max(0, Math.min(1, (skin - 0.3 * step) / (1.2 * step))), blend = t * t * (3 - 2 * t);
     return value * (1 - blend) + sum * blend;
   };
   const edge = Math.min(0.5, Math.max(0.1, 0.8 * step)), around = room - 2 * step;
