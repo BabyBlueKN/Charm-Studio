@@ -11,16 +11,18 @@
  * between them is highlighted, Enter or Delete removes it, O picks the other part of a closed
  * line, Esc stops. The same cut shows in the 3D view and the properties panel.
  * Tools at the left edge: Select; Cut (C), a straight line drawn across a piece separates it, and a
- * plain click still selects, so the part that is not wanted can be clicked and deleted; Eraser (E).
+ * plain click still selects, so the part that is not wanted can be clicked and deleted; Eraser (E);
+ * Push (P), which bends whatever lies around the pointer, or only the selected pieces.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BoxSelect, Check, CircleDot, Cookie, Copy, Eraser, Eye, EyeOff, Group, Image, Maximize, MousePointer2, PaintBucket, Plus, Repeat2, Scissors, SquareSplitHorizontal, SquaresUnite, Trash2, Type, Ungroup, X } from 'lucide-react';
+import { BoxSelect, Check, CircleDot, Cookie, Copy, Eraser, Eye, EyeOff, Group, Hand, Image, Maximize, MousePointer2, PaintBucket, Plus, Repeat2, Scissors, SquareSplitHorizontal, SquaresUnite, Trash2, Type, Ungroup, X } from 'lucide-react';
 import type { CookieShape, CutLine } from '@charm-studio/contours';
 import { workspaceDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, ProfileRegion, StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesGrouped, setPiecesHeight, setPiecesHidden, mergePieces, erasePicture, slicePicture, solidPieces } from '../state/artwork';
+import { addLinePoint, type ArtworkPayload, showStamp, copyPieces, moveLinePoint, movePieces, removeLinePoint, splitLineAt, pieceKey, removePieces, rotatePieces, scalePieces, setPiecesGrouped, setPiecesHeight, setPiecesHidden, mergePieces, erasePicture, pushPicture, slicePicture, solidPieces } from '../state/artwork';
 import { designBounds, groupChoices, makePiecesEditable, piecesBounds, type WaitingCuts } from '../state/design';
+import { pushedPieces } from '../state/designOps';
 import { entityFeatures } from '../state/artSnap';
 import { dragEnd, dragTo, dropAt } from '../state/carry';
 import { NO_GUIDES, snapMove, snapScale, sortPoints, type Box, type SnapGuides, type SnapOptions, type SnapScene, type XY } from '../state/snapping';
@@ -93,12 +95,13 @@ type Drag =
   | { kind: 'point'; id: string; k: number; at: XY; guides: SnapGuides; moved: boolean }
   | { kind: 'cut'; a: XY; b: XY; moved: boolean; pick: { id: string | null; add: boolean } }
   | { kind: 'erase'; pts: XY[] }
+  | { kind: 'push'; a: XY; b: XY; moved: boolean; pick: { id: string | null; add: boolean } }
   | { kind: 'pan'; at: [number, number]; view: View };
 
 /** The width the tools at the left edge cover; Fit keeps the picture clear of them. */
 const TOOLS_PX = 68;
-type Tool = 'select' | 'cut' | 'erase';
-const ERASER_WORDS = ['Small', 'Medium', 'Large'] as const;
+type Tool = 'select' | 'cut' | 'erase' | 'push';
+const SIZE_WORDS = ['Small', 'Medium', 'Large'] as const;
 
 export function ArtworkView() {
   const project = useApp((s) => s.project);
@@ -181,6 +184,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   const waiting: WaitingCuts = tool === 'cut' && half && half.design === d ? half.cuts : {};
   const waitingLines = [...new Set(Object.values(waiting).flat())];
   const [eraserMm, setEraserMm] = useState<number>(workspaceDefaults.eraserMm[1]);
+  const [pushMm, setPushMm] = useState<number>(workspaceDefaults.pushMm[1]);
   const simple = useSimple();
   /** Cutting and erasing work on pieces, so an artwork that is still one block is split first. */
   const pickTool = (next: Tool) => {
@@ -370,6 +374,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const add = ev.shiftKey || ev.ctrlKey || ev.metaKey;
     if (d && tool === 'cut') return setDragBoth({ kind: 'cut', a: at, b: at, moved: false, pick: { id: pieceAt(ev), add } });
     if (d && tool === 'erase') return setDragBoth({ kind: 'erase', pts: [at] });
+    if (d && tool === 'push') return setDragBoth({ kind: 'push', a: at, b: at, moved: false, pick: { id: pieceAt(ev), add } });
     const point = (ev.target as Element).getAttribute?.('data-point');
     if (point !== null && point !== undefined && oneLine && !locked) {
       aimAt([oneLine.id]);
@@ -420,6 +425,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       const b: XY = ev.shiftKey ? [g.a[0] + len * Math.cos(angle), g.a[1] + len * Math.sin(angle)] : at;
       return setDragBoth({ ...g, b, moved: g.moved || len * view.s > workspaceDefaults.dragStartPx });
     }
+    if (g.kind === 'push') return setDragBoth({ ...g, b: at, moved: g.moved || Math.hypot(at[0] - g.a[0], at[1] - g.a[1]) * view.s > workspaceDefaults.dragStartPx });
     if (g.kind === 'erase') {
       const last = g.pts[g.pts.length - 1]!;
       if (Math.hypot(at[0] - last[0], at[1] - last[1]) > eraserMm / 10) setDragBoth({ ...g, pts: [...g.pts, at] });
@@ -465,8 +471,9 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       return;
     }
     if (g.kind === 'erase') return void erasePicture(stamp.id, g.pts, eraserMm);
-    if (g.kind === 'cut') {
-      if (g.moved && d) {
+    if (g.kind === 'push' && g.moved) return void pushPicture(stamp.id, { from: g.a, to: g.b, radius: pushMm });
+    if (g.kind === 'cut' || g.kind === 'push') {
+      if (g.kind === 'cut' && g.moved && d) {
         const line: CutLine = [g.a, g.b];
         const did = slicePicture(stamp.id, line, waiting);
         if (did === 'done') setHalf(null);
@@ -539,6 +546,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     if (k === 'k' && !ctrl && oneLine && !locked) lineCutOf(oneLine.id);
     else if (k === 'c' && !ctrl) pickTool(tool === 'cut' ? 'select' : 'cut');
     else if (k === 'e' && !ctrl) pickTool(tool === 'erase' ? 'select' : 'erase');
+    else if (k === 'p' && !ctrl) pickTool(tool === 'push' ? 'select' : 'push');
     else if (k === 'escape' && waitingLines.length) setHalf(null);
     else if (k === 'escape' && tool !== 'select') setTool('select');
     else if (k === 'f' || k === 'home') fit();
@@ -556,6 +564,13 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   };
 
   // ---- drawing
+  /** What a push has bent so far, drawn in place of the pieces themselves: the same pieces the release will change. */
+  const pushed = useMemo(() => {
+    if (drag?.kind !== 'push' || !drag.moved || !d) return null;
+    const push = { from: drag.a, to: drag.b, radius: pushMm };
+    const hit = pushedPieces(d, push, picked.length ? picked : undefined, () => '');
+    return new Map(hit.pieces.map((e) => [e.id, entityPath(e)]));
+  }, [drag, d, picked, pushMm]);
   const v = view;
   const v0 = view;
   const scale = useMemo(() => rulerScale(v?.s ?? 1, L.unit), [v?.s, L.unit]);
@@ -640,9 +655,9 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
               ? d.outline?.map((c) => <path key={c.id} className="art-outline" d={ringPath(c.segments.map((s) => s.start), true)} />)
               : stamp.artwork.silhouette.map((g, i) => <path key={i} className="art-outline" d={regionPath(g)} />)}
             {!d && stamp.artwork.detail.map((g, i) => <path key={i} className="art-piece fixed" d={regionPath(g)} />)}
-            {pieces.filter((p) => !picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={p.path} on={false} />)}
+            {pieces.filter((p) => !picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={pushed?.get(p.e.id) ?? p.path} on={false} />)}
             <g transform={previewTransform}>
-              {pieces.filter((p) => picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={p.path} on />)}
+              {pieces.filter((p) => picked.includes(p.e.id)).map((p) => <Piece key={p.e.id} e={p.e} i={p.i} path={pushed?.get(p.e.id) ?? p.path} on />)}
             </g>
             {span && <polyline className="art-cut" data-testid="artwork-cut-preview" points={span.map((q) => `${q[0]},${q[1]}`).join(' ')} style={{ strokeWidth: (cutLine?.kind === 'stroke' ? cutLine.widthMm : 1) + 4 / v.s }} />}
             {cut?.pts.map((q, k) => q[0] !== undefined && q[1] !== undefined && (
@@ -651,7 +666,8 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             {waitingLines.map(([a, b], i) => <path key={i} className="art-slice" data-testid="artwork-slice-waiting" d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`} />)}
             {drag?.kind === 'cut' && drag.moved && <path className="art-slice" data-testid="artwork-slice" d={`M${drag.a[0]} ${drag.a[1]}L${drag.b[0]} ${drag.b[1]}`} />}
             {drag?.kind === 'erase' && <polyline className="art-cut" data-testid="artwork-erase" points={[...drag.pts, drag.pts[drag.pts.length - 1]!].map((q) => `${q[0]},${q[1]}`).join(' ')} style={{ strokeWidth: eraserMm }} />}
-            {tool === 'erase' && <EraserRing mm={eraserMm} px={v.s} />}
+            {tool === 'erase' && <ToolRing mm={eraserMm} px={v.s} />}
+            {tool === 'push' && <ToolRing mm={2 * pushMm} px={v.s} soft />}
             {guides?.inset && d?.outline && (
               <g data-testid="snap-inset-band">
                 <clipPath id="art-inset-clip"><path clipRule="evenodd" d={d.outline.map((c) => ringPath(c.segments.map((s) => s.start), true)).join('')} /></clipPath>
@@ -666,7 +682,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
             )}
           </g>
         )}
-        {frame && liveBox && (
+        {frame && liveBox && !pushed && (
           <g className="art-frame" data-testid="artwork-frame">
             <rect x={frame.a[0]} y={frame.a[1]} width={Math.max(0, frame.b[0] - frame.a[0])} height={Math.max(0, frame.b[1] - frame.a[1])} />
             {!locked && !preview && !cut && tool === 'select' && (
@@ -731,7 +747,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       )}
 
       <div className="art-tools" role="toolbar" aria-orientation="vertical" aria-label="Picture tools" data-testid="artwork-tools">
-        {([['select', 'Select', MousePointer2, 'Click a piece to choose it, drag to move it'], ['cut', 'Cut', Scissors, tip('Draw a line across a piece to cut it in two', 'artCut')], ['erase', 'Eraser', Eraser, tip('Rub out part of the picture', 'artErase')]] as const).map(([id, word, Icon, title]) => (
+        {([['select', 'Select', MousePointer2, 'Click a piece to choose it, drag to move it'], ['cut', 'Cut', Scissors, tip('Draw a line across a piece to cut it in two', 'artCut')], ['erase', 'Eraser', Eraser, tip('Rub out part of the picture', 'artErase')], ['push', 'Push', Hand, tip('Drag an edge to bend it', 'artPush')]] as const).map(([id, word, Icon, title]) => (
           <button key={id} type="button" className={`art-tool${tool === id ? ' on' : ''}`} aria-pressed={tool === id} disabled={locked && id !== 'select'} title={title} data-testid={`artwork-tool-${id}`} onClick={() => pickTool(id)}>
             <Icon aria-hidden /> <span>{word}</span>
           </button>
@@ -740,12 +756,13 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
       {d && tool !== 'select' && (
         <div className="art-tip" data-testid="artwork-tip">
-          <span>{waitingLines.length ? 'This piece is a closed loop. Cut it in a second place too.' : tool === 'cut' ? 'Draw a line across a piece. Then click the part you do not want.' : 'Drag over what you want to rub out.'}</span>
-          {tool === 'erase' && (
-            <span className="art-sizes" role="group" aria-label="Eraser size">
-              {workspaceDefaults.eraserMm.map((mm, i) => (
-                <button key={mm} type="button" className={`btn btn-small${mm === eraserMm ? ' on' : ''}`} aria-pressed={mm === eraserMm} title={L.len(mm)} data-testid={`artwork-eraser-${i}`} onClick={() => { setEraserMm(mm); svg.current?.focus(); }}>{ERASER_WORDS[i]}</button>
-              ))}
+          <span>{waitingLines.length ? 'This piece is a closed loop. Cut it in a second place too.' : tool === 'cut' ? 'Draw a line across a piece. Then click the part you do not want.' : tool === 'push' ? (picked.length ? 'Drag to bend the chosen piece.' : 'Drag an edge or a line to bend it.') : 'Drag over what you want to rub out.'}</span>
+          {(tool === 'erase' || tool === 'push') && (
+            <span className="art-sizes" role="group" aria-label={tool === 'erase' ? 'Eraser size' : 'Push size'}>
+              {(tool === 'erase' ? workspaceDefaults.eraserMm : workspaceDefaults.pushMm).map((mm, i) => {
+                const on = mm === (tool === 'erase' ? eraserMm : pushMm);
+                return <button key={mm} type="button" className={`btn btn-small${on ? ' on' : ''}`} aria-pressed={on} title={L.len(tool === 'erase' ? mm : 2 * mm)} data-testid={`artwork-${tool === 'erase' ? 'eraser' : 'push'}-${i}`} onClick={() => { (tool === 'erase' ? setEraserMm : setPushMm)(mm); svg.current?.focus(); }}>{SIZE_WORDS[i]}</button>;
+              })}
             </span>
           )}
         </div>
@@ -764,7 +781,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         </div>
       )}
 
-      {d && frame && first && !preview && tool !== 'erase' && drag?.kind !== 'cut' && (
+      {d && frame && first && !preview && tool !== 'erase' && tool !== 'push' && drag?.kind !== 'cut' && (
         <div className="art-context" role="toolbar" aria-label="Selected pieces" data-testid="artwork-context"
           style={{ left: Math.min(Math.max(inset, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(inset, size[0] - contextWidth - 8)), top: frame.a[1] - 74 > 40 ? frame.a[1] - 74 : Math.min(size[1] - 44 - (ruled ? RULER_BOTTOM_PX : 0), frame.b[1] + 26) }}>
           {cut ? (
@@ -802,10 +819,10 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   );
 }
 
-/** The size of the eraser, under the pointer. */
-function EraserRing({ mm, px }: { mm: number; px: number }) {
+/** The size of the eraser or of the Push tool, under the pointer. */
+function ToolRing({ mm, px, soft }: { mm: number; px: number; soft?: boolean }) {
   const at = useWorkspace((s) => s.cursorMm);
-  return at && <circle className="art-eraser" cx={at[0]} cy={at[1]} r={mm / 2} style={{ strokeWidth: 1.5 / px }} />;
+  return at && <circle className={soft ? 'art-eraser soft' : 'art-eraser'} cx={at[0]} cy={at[1]} r={mm / 2} style={{ strokeWidth: 1.5 / px }} />;
 }
 
 function Piece({ e, i, path, on }: { e: DesignEntity; i: number; path: string; on: boolean }) {
