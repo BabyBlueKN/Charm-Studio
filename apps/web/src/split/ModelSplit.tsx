@@ -187,12 +187,13 @@ const WAY_LIST: { way: keyof typeof WAYS; label: string; from: string }[] = [
 
 function ObjectSection() {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [];
-  const stop = useRef<HTMLButtonElement>(null), gone = useRef(false);
+  const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
   useEffect(() => {
-    if (gone.current) stop.current?.focus();
-    gone.current = false;
-  }, [choice]);
+    if (busy || gone.current === undefined || gone.current === choice) return;
+    gone.current = undefined;
+    stop.current?.focus();
+  }, [choice, busy]);
   if (health && !health.ready) return null;
   const blocked = !!busy || !health, on = choice && s.now.parts.length > 1 ? s.now.parts.find((p) => p.key === choice.part) : undefined;
   return (
@@ -213,14 +214,14 @@ function ObjectSection() {
                   <span>Object {i + 1}<small>{L.len(p.wideMm, 1)} long</small></span>
                   <button type="button" className="btn" disabled={blocked || p.step === 0} aria-label={`Make object ${i + 1} smaller`} data-testid="choice-smaller" onClick={() => changeChoice({ grow: p.triangle, by: -1 })}><Minus aria-hidden /> Smaller</button>
                   <button type="button" className="btn" disabled={blocked || p.step === p.steps - 1} aria-label={`Make object ${i + 1} larger`} data-testid="choice-larger" onClick={() => changeChoice({ grow: p.triangle, by: 1 })}><Plus aria-hidden /> Larger</button>
-                  <button type="button" className="icon-btn" disabled={blocked} title="Take it away" aria-label={`Take away object ${i + 1}`} data-testid="choice-drop" onClick={() => { gone.current = true; changeChoice({ drop: p.triangle }); }}><X size={16} /></button>
+                  <button type="button" className="icon-btn" disabled={blocked} title="Take it away" aria-label={`Take away object ${i + 1}`} data-testid="choice-drop" onClick={() => { gone.current = choice; changeChoice({ drop: p.triangle }); }}><X size={16} /></button>
                 </li>
               ))}
             </ul>
           )}
-          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = true; void splitOff(); }}><Scissors aria-hidden /> Split off</button>}
+          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(); }}><Scissors aria-hidden /> Split off</button>}
           <div className="choice-end">
-            {picks.length > 0 && <button type="button" className="btn" disabled={blocked} data-testid="choice-clear" onClick={() => { gone.current = true; clearChoice(); }}>Clear</button>}
+            {picks.length > 0 && <button type="button" className="btn" disabled={blocked} data-testid="choice-clear" onClick={() => { gone.current = choice; clearChoice(); }}>Clear</button>}
             <button type="button" className="btn" disabled={blocked} ref={stop} data-testid="choose-stop" onClick={() => setPlane(null)}>Stop choosing</button>
           </div>
         </>

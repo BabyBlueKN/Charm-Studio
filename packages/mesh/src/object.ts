@@ -9,7 +9,7 @@ import { roundingOf } from './bodies';
 import { withSolids, type Engine } from './engine';
 import { checkCut, type GateReport } from './gates';
 import { neighboursOf } from './regions';
-import { connect, triangleArea, volume } from './topology';
+import { connect, edges, triangleArea, volume } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 
@@ -25,13 +25,14 @@ export type ObjectStage = 'shaping' | 'cutting' | 'checking';
 /** Cuts off the triangles with a 1 in `chosen`. Throws instead of returning a result that fails a gate. `onStage` hears what is being done, and at which try. */
 export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined): ObjectCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!);
+  const hollow = hollowOf(model);
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
-  if (!mine.includes(0)) throw new MeshError('bad-pick', 'Everything is chosen. Leave something to cut it off from.');
+  if (mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Everything is chosen. Leave something to cut it off from.');
   let last: MeshError | undefined;
   // Where the grid of the cut happens to lie decides about faults of a thousandth of a millimetre: then it is laid another way.
   for (const [i, shift] of [0.37, 0.11, 0.73].entries()) {
     try {
-      return withSolids((own) => attempt(engine, model, mine, shift, own, mesh.source, (stage) => onStage(stage, i + 1)));
+      return withSolids((own) => attempt(engine, model, mine, hollow, shift, own, mesh.source, (stage) => onStage(stage, i + 1)));
     } catch (e) {
       if (!(e instanceof MeshError) || e.code !== 'cut-failed') throw e;
       last = e;
@@ -40,8 +41,8 @@ export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onS
   throw last!;
 }
 
-function attempt(engine: Engine, model: Local, mine: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, onStage: (stage: ObjectStage) => void): ObjectCut {
-  const skin = skinOf(model, mine);
+function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, onStage: (stage: ObjectStage) => void): ObjectCut {
+  const skin = skinOf(model, mine, hollow);
   const { originalId, bodies } = prepare(engine, model, own), pieces: Piece[] = [];
   const add = (mesh: Local, body: number, taken: boolean, solid?: Manifold): void => {
     pieces.push({ offset: 0, ...(solid ? { solid } : {}), body, side: taken ? 'above' : 'below', mesh, volume: volume(mesh), places: [] });
@@ -49,8 +50,8 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, shift: number, 
   onStage('shaping');
   bodies.forEach(({ part, solid }, body) => {
     const on = Uint8Array.from(part.source, (t) => mine[t]!);
-    if (!on.includes(1) || !on.includes(0)) return add(part, body, on.includes(1));
-    const cutter = own(cutterFor(engine, part, on, shift)), whole = solid();
+    if (!on.includes(1) || part.source.every((t) => mine[t] || hollow[t])) return add(part, body, on.includes(1));
+    const cutter = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift)), whole = solid();
     onStage('cutting');
     const [taken, left] = whole.split(cutter).map((s) => own(s).decompose().map(own)) as [Manifold[], Manifold[]];
     if (!taken.some((s) => s.volume() > 0)) throw new MeshError('cut-failed', 'What was chosen is too thin to cut off.');
@@ -86,7 +87,9 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, shift: number, 
     for (const q of crumbs) {
       let best: Found | undefined, most = 0;
       for (const o of found) {
-        if (o.side === q.side || o.body !== q.body || o.volume < q.volume) continue;
+        // Only what comes before it in size, so that two never wait for each other.
+        if (o === q) break;
+        if (o.side === q.side || o.body !== q.body) continue;
         let shared = 0;
         for (const k of cuts.get(q)!) if (cuts.get(o)!.has(k)) shared++;
         if (shared > most) [best, most] = [o, shared];
@@ -127,6 +130,18 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, shift: number, 
 /** Less than this, or than a fiftieth of the object, is not a part of its own unless it was chosen, mm3. */
 const CRUMB_MM3 = 1;
 
+/** Which triangles are walls of a closed hollow inside the model. */
+function hollowOf({ positions: p, indices: x }: TriMesh): Uint8Array {
+  const { shell, shells } = edges(x), sum = new Float64Array(shells);
+  for (let t = 0; t < x.length / 3; t++) {
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
+    sum[shell[t]!]! += p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) + p[a + 1]! * (p[b + 2]! * p[c]! - p[b]! * p[c + 2]!) + p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!);
+  }
+  return Uint8Array.from({ length: x.length / 3 }, (_, t) => (sum[shell[t]!]! < 0 ? 1 : 0));
+}
+/** A body as if it had no hollows: then a cut goes straight through one, and through the wall around it. */
+const outside = (part: Local, hollow: Uint8Array): TriMesh => ({ positions: part.positions, indices: part.indices.filter((_, i) => !hollow[part.source[Math.floor(i / 3)]!]) });
+
 interface Skin {
   /** Where it is plain which side a triangle belongs to: not at the edge, where the line is made smooth. */
   sure: Uint8Array;
@@ -136,7 +151,7 @@ interface Skin {
   /** Area of the sure triangles of each. */
   areaMm2: Float64Array;
 }
-function skinOf({ positions: p, indices: x }: TriMesh, mine: Uint8Array): Skin {
+function skinOf({ positions: p, indices: x }: TriMesh, mine: Uint8Array, hollow?: Uint8Array): Skin {
   const n = mine.length, near = neighboursOf(x, p.length / 3), island = new Int32Array(n).fill(-1), stack: number[] = [];
   let islands = 0;
   for (let s = 0; s < n; s++) {
@@ -166,6 +181,8 @@ function skinOf({ positions: p, indices: x }: TriMesh, mine: Uint8Array): Skin {
   const some = new Uint8Array(islands);
   sure.forEach((v, t) => { if (v) some[island[t]!] = 1; });
   island.forEach((i, t) => { if (!some[i]) sure[t] = 1; });
+  // The walls of a hollow cannot be chosen: they go where the cut leaves them.
+  hollow?.forEach((yes, t) => { if (yes) sure[t] = 0; });
   const areaMm2 = new Float64Array(islands);
   island.forEach((i, t) => { if (sure[t]) areaMm2[i]! += triangleArea(p, x, t); });
   return { sure, island, islands, areaMm2 };
@@ -298,7 +315,26 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number)
     return value * (1 - blend) + sum * blend;
   };
   const around = room - 2 * step, edge = Math.max(Math.min(0.6, Math.max(0.1, 0.8 * step)), most(1.2e7, around));
-  return engine.Manifold.levelSet(at, { min: lo.map((v) => v - around) as Vec3, max: hi.map((v) => v + around) as Vec3 }, edge, 0, 0.1 * edge);
+  // The cutting library breaks down on some boxes that are short along x: so the longest side lies there while it works.
+  const low = lo.map((v) => v - around), high = hi.map((v) => v + around), long = high.map((v, k) => v - low[k]!), X1 = long.indexOf(Math.max(...long)), Y1 = (X1 + 1) % 3, Z1 = (X1 + 2) % 3, u: Vec3 = [0, 0, 0];
+  const back = new Array<number>(16).fill(0);
+  back[X1] = back[4 + Y1] = back[8 + Z1] = back[15] = 1;
+  const turned = (v: Vec3): number => {
+    u[X1] = v[0];
+    u[Y1] = v[1];
+    u[Z1] = v[2];
+    return at(u);
+  };
+  let made: Manifold;
+  try {
+    made = engine.Manifold.levelSet(turned, { min: [low[X1]!, low[Y1]!, low[Z1]!], max: [high[X1]!, high[Y1]!, high[Z1]!] }, edge, 0, 0.1 * edge);
+  } catch (e) {
+    if (e instanceof Error && /out of bounds/i.test(e.message)) throw new MeshError('cut-failed', 'This cut could not be worked out. Choose a little more or less and try again.');
+    throw e;
+  }
+  const out = made.transform(back as Parameters<Manifold['transform']>[0]);
+  made.delete();
+  return out;
 }
 
 /**

@@ -97,6 +97,25 @@ describe('cutObject', () => {
     const m = connect(sphere(50, 12)), r = cutObject(engine, m, pick(m, (c) => c[2] > 46));
     expect(r.parts.map((p) => p.chosen)).toEqual([true, false]);
   });
+  it('cuts blocks of any proportions', () => {
+    const { Manifold } = engine;
+    for (const [x, y, z] of [[30, 60, 60], [20, 60, 60], [30, 50, 50], [20, 80, 50], [60, 30, 60], [60, 60, 20]] as const) {
+      const q = Manifold.union([Manifold.cube([x + 40, y + 40, 10]), Manifold.cube([x, y, z]).translate([20, 20, 9])]).refineToLength(2).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+      const r = cutObject(engine, m, pick(m, (c) => c[2] > 10.01));
+      expect(r.parts).toHaveLength(2);
+      expect(Math.abs(r.parts[0]!.volumeMm3 / (x * y * (z - 1)) - 1)).toBeLessThan(0.1);
+    }
+  }, 120_000);
+  it('goes through the wall of a hollow model, and takes a hollow inside the object along', () => {
+    const low = (p: ObjectPart): number => p.mesh.positions.reduce((v, z, i) => (i % 3 === 2 ? Math.max(v, z) : v), -Infinity);
+    const thin = connect(join(sphere(50, 70), turned(sphere(48, 70)))), open = cutObject(engine, thin, pick(thin, (c) => c[2] > 20 && Math.hypot(...c) > 49));
+    expect(open.parts.map((p) => p.chosen)).toEqual([true, false]);
+    expect(low(open.parts[1]!)).toBeLessThan(25);
+    const m = connect(join(sphere(50, 70), turned(moved(sphere(15, 24), [0, 0, 25])))), r = cutObject(engine, m, pick(m, (c) => c[2] > 0 && Math.hypot(...c) > 45));
+    expect(r.parts).toHaveLength(2);
+    expect(low(r.parts[1]!)).toBeLessThan(25);
+    expect(r.gates.failed).toEqual([]);
+  });
   it('can cut a very large model', () => {
     const m = connect(sphere(400, 40)), r = cutObject(engine, m, pick(m, (c) => c[2] > 0));
     expect(r.parts).toHaveLength(2);

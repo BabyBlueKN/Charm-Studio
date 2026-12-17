@@ -475,6 +475,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(part).toHaveCount(2);
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    await expect(page.getByTestId('choose-stop')).toBeFocused(); // the button that was pressed is gone
     // It goes on with the rest: the green one, then undo and redo.
     await clickOn(green);
     await expect(choice).toHaveCount(1);

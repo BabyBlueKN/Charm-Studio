@@ -19,4 +19,5 @@
 - Found by the new browser test and fixed before release: on a coarse model the edge could be moved so far that a small choice vanished.
 - An independent review before merging found wrong parts that passed every check; all fixed, each with a test: a small object chosen with a large one stayed behind; a piece that came loose was joined to the wrong part; beside a gap narrower than the cut's grid the cut ran through the object; a choice on a coarse model shrank; models over about 400 mm ran out of memory. New check: every part is compared with what was chosen, and nothing is cut when they differ.
 - After those fixes: 12 cuts on three private figures pass, in 7 to 36 s each. Balls of 150 to 1000 mm cut in 20 to 46 s with at most 1.4 GB of memory.
+- A second review found two more, both fixed with tests: some block-shaped objects crashed the cut, and in a hollow model the cut followed the hollow instead of going through the wall.
 - Not done: no part was opened in a slicer or printed.
