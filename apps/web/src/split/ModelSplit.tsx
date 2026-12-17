@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, Download, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, Box, Download, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView } from '@charm-studio/render';
 import { useLengths } from '../state/units';
@@ -8,10 +8,10 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, leaveModel, makeBase, partNamed, renamePart, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setPegs, setPlane, splitOff, startBase, startChoosing, togglePlace, useModel,
+  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, leaveModel, makeBase, partNamed, renamePart, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
-import { dot, reach, sizeFromFile } from './recipe';
+import { dot, hollowOf, reach, sizeFromFile } from './recipe';
 import type { Health } from './worker';
 import './split.css';
 
@@ -29,7 +29,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><BaseSection /><PegSection /><PartsSection /></>}
+        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><BaseSection /><HollowSection /><PegSection /><PartsSection /></>}
       </aside>
     </section>
   );
@@ -311,6 +311,28 @@ function BaseSection() {
 
 const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already', lock: 'with a peg here the parts could not be put together' } as const;
 
+function HollowSection() {
+  const L = useLengths(), s = useModel(), part = selectedPart(s), { now, joined, pegProblem, busy, health } = s;
+  if (health && !health.ready) return null;
+  const { wallMm, solidMm, on } = hollowOf(s.hollow, part?.key ?? ''), d = splitterDefaults.hollow, room = part && joined?.now === now ? joined.roomsMm3[part.key] : undefined, cm3 = (v: number): string => `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`;
+  return (
+    <Section kind="shape" icon={Box} title="Hollow" id="model-hollow">
+      {!part ? <p className="hint">Click the part that should be hollow.</p> : (
+        <>
+          <label className="check"><input type="checkbox" checked={on} disabled={!!busy || !health} data-testid="hollow-on" onChange={(e) => setHollow(part.key, { on: e.target.checked })} /> Make {now.parts.length > 1 ? <strong>{partNamed(s, part)}</strong> : 'it'} hollow inside</label>
+          {!on ? <p className="hint">Leaves a wall all around, and a solid bottom if you want one. The outside does not change.</p> : (
+            <>
+              <p className="hint" role="status" data-testid="hollow-found">{pegProblem ?? (room === undefined ? 'Making room inside…' : room ? `${Math.round((100 * room) / part.volumeMm3)} % is hollow: ${cm3(room)} of ${cm3(part.volumeMm3)}. You see it when you save the part and open it in your printing program.` : 'This part is too thin to be hollow with this wall.')}</p>
+              <NumberField label="Thickness of the wall" value={wallMm} min={d.wallRangeMm[0]} max={d.wallRangeMm[1]} step={0.2} disabled={!!busy} testId="hollow-wall" onCommit={(v) => setHollow(part.key, { wallMm: v })} />
+              <NumberField label="Solid from the bottom up to" value={solidMm} min={0} max={two(part.max[2] - part.min[2])} step={1} disabled={!!busy} testId="hollow-solid" onCommit={(v) => setHollow(part.key, { solidMm: v })} />
+              <p className="hint">The roof inside leans, so that it prints without supports when the part stands as it does here. Use little or no infill in your printing program{solidMm ? `, and full infill up to ${L.len(solidMm, 1)} for a truly solid bottom` : ''}. Not print-tested yet.</p>
+            </>
+          )}
+        </>
+      )}
+    </Section>
+  );
+}
 function PegSection() {
   const L = useLengths(), s = useModel(), { now, pegs, joined, pegProblem, busy } = s;
   if (now.parts.length < 2) return null;

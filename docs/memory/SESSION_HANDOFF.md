@@ -1,5 +1,13 @@
 # Session handoff
 
+**Session 2026-12-17 (Claude, lead), hollow parts in the Splitter** — branch `claude/splitter-hollow`; PR 118 (pegs) merged at `1e5fc13`.
+
+- Done: `packages/mesh/src/hollow.ts` (`hollowPart`): distances on a grid, exact where the wall ends; the room is made from the top down so that its roof rests on the walls; the skin is never touched. [V]
+- Like pegs, hollow is no step in the recipe: cuts go through solid parts, and `pegs.worker.ts` finishes them (pegs, then rooms). [V]
+- Lessons: a roof of many tents has points that begin in the air, although every ceiling is narrow: measure what each layer rests on. Simplifying a level-set surface can make it pass through itself. [V]
+- Not print-tested. The inside is not shown in the view. [P]
+- Next: repair with consent, best way up. [P]
+
 **Session 2026-12-17 (Claude, lead), pegs in the Splitter** — branch `claude/splitter-pegs`, PR 117 (solid base) merged at `6c17f13`.
 
 - Done: `packages/mesh/src/pegs.ts` finds where finished parts touch and gives each place one or two loose square pegs (`pegParts`), and makes the test piece; a switch in the Splitter. [V]

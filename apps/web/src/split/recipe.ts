@@ -13,8 +13,10 @@ export interface ObjectStep { part: string; object: string }
 export interface BaseStep { part: string; base: { at: number; upTo: number } }
 /** Pegs that join the parts again. They are not a step: they follow from the parts. */
 export interface PegChoice { on: boolean; gapMm: number }
+/** Parts made hollow inside, by part. Not a step either: cuts always go through solid parts, and the rooms are made at the end. */
+export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
 export type CutStep = StraightStep | ObjectStep | BaseStep;
-export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice }
+export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice> }
 
 export const defaultRecipe = (o: Opened): Recipe => {
   const turns = o.up === 'y' ? 1 : 0, high = o.size[turns ? 1 : 2]!, { shortestMm, tallestMm, usualMm } = splitterDefaults.height;
@@ -35,7 +37,18 @@ export function readRecipe(raw: unknown): Recipe | null {
   const base = (c: BaseStep): boolean => Number.isFinite(c.base?.at) && Number.isFinite(c.base.upTo);
   if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : straight(c)))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
-  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+  if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
+  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+}
+
+/** What was chosen for a part, or else for the part it was cut from. */
+export function hollowOf(all: Record<string, HollowChoice>, key: string): HollowChoice {
+  for (let k = key; k; k = k.slice(0, Math.max(0, k.lastIndexOf('.')))) {
+    const h = all[k];
+    if (h) return h;
+  }
+  const { wallMm, solidMm } = splitterDefaults.hollow;
+  return { on: false, wallMm, solidMm };
 }
 
 export const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

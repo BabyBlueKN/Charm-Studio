@@ -12,3 +12,4 @@ export { cutObject, type ObjectCut, type ObjectPart, type ObjectStage } from './
 export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
 export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
 export { pegMesh, pegParts, pegsToPrint, pegTestPiece, type NoPeg, type Peg, type PegJoint, type PegSizes } from './pegs';
+export { hollowPart, type HollowResult, type HollowSizes } from './hollow';

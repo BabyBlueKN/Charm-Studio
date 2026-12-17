@@ -1,13 +1,19 @@
-/** Works out the pegs beside the model's own worker, so that the next cut does not have to wait for them. Ended when the parts change. */
+/** Finishes the parts beside the model's own worker, so that the next cut does not have to wait: first pegs, then rooms inside. Ended when the parts change. */
 import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { loadEngine, pegMesh, pegParts, type PegJoint, type PegSizes, type TriMesh } from '@charm-studio/mesh';
+import { hollowPart, loadEngine, pegMesh, pegParts, type HollowSizes, type PegJoint, type PegSizes, type TriMesh } from '@charm-studio/mesh';
 
 type Mesh = TriMesh & { source: Int32Array };
+/** `holed`: the parts with holes for pegs, as they look. `parts`: these with the rooms inside. `roomsMm3`: for each part, 0 without a room. */
+export interface Finished { holed: Mesh[]; parts: Mesh[]; joints: PegJoint[]; shapes: TriMesh[]; roomsMm3: number[] }
 const api = {
-  async make(parts: Mesh[], sizes: PegSizes): Promise<{ parts: Mesh[]; joints: PegJoint[]; shapes: TriMesh[] }> {
-    const engine = await loadEngine(wasmUrl), r = pegParts(engine, parts, sizes);
-    return { ...r, shapes: r.joints.flatMap((j) => j.pegs.map((p) => pegMesh(engine, p, sizes))) };
+  async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[]): Promise<Finished> {
+    const engine = await loadEngine(wasmUrl), { parts: holed, joints } = pegs ? pegParts(engine, given, pegs) : { parts: given, joints: [] };
+    const made = holed.map((p, i) => (hollow[i] ? hollowPart(engine, p, hollow[i]) : null));
+    return {
+      holed, joints, parts: holed.map((p, i) => made[i]?.mesh ?? p), roomsMm3: made.map((m) => m?.hollowMm3 ?? 0),
+      shapes: pegs ? joints.flatMap((j) => j.pegs.map((p) => pegMesh(engine, p, pegs))) : [],
+    };
   },
 };
 export type PegWorkerApi = typeof api;
