@@ -17,12 +17,12 @@ const support = (v: number): string => (v < HARDLY_MM3 ? 'hardly any support' : 
 /** Less than this inside a closed room is the rounding of a roof. */
 const SHUT_IN_MM3 = 100;
 
-function PrinterField({ testId }: { testId: string }) {
+export function PrinterField({ testId }: { testId: string }) {
   const catalog = usePrinting((p) => p.catalog), failed = usePrinting((p) => p.catalogError), printer = useSplitPrinter((p) => p.id);
   useEffect(() => { void loadCatalog(); }, []);
   return (
     <>
-      <label className="field">
+      <label className="field long-choice">
         <span>Printer</span>
         <select value={catalog && printer ? printer : ''} disabled={!catalog} data-testid={testId} onChange={(e) => choosePrinter(e.target.value || null)}>
           <option value="">{plateOf(null, null).name}</option>

@@ -6,9 +6,12 @@ import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { downloadBytes, MODEL_LIMITS, modelFormat } from '@charm-studio/io';
+import type { BambuCatalog } from '@charm-studio/catalog';
+import type { FilamentSlot } from '@charm-studio/document';
+import { downloadBytes, MODEL_LIMITS, modelFormat, safeFileName } from '@charm-studio/io';
 import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape, PartsView } from '@charm-studio/render';
+import { figureInWorker } from '../export/client';
 import { toast } from '../state/app';
 import { defaultRecipe, dot, reach, readRecipe, hollowOf, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
 import type { NoPeg } from '@charm-studio/mesh';
@@ -983,31 +986,69 @@ const placingNow = async (): Promise<void> => {
   if (!get().joined && asks(get())) await place();
 };
 
+/** What there is to save, once the pegs, rooms and turns are worked out. Null when the model was closed meanwhile. */
+async function readyToSave(only?: string): Promise<{ list: { key: string; name: string; lay?: Lay }[]; pegs: boolean } | null> {
+  const s = get(), me = session;
+  const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: s.now.parts.length > 1 ? partNamed(s, p) : s.name }));
+  const pegs = wanted(s);
+  if (pegs && get().joined?.now !== s.now) {
+    await placingNow();
+    if (me !== session) return null;
+    if (get().joined?.now !== s.now) throw new Error('The pegs or the hollow parts could not be made. Turn them off to save the parts without them.');
+  }
+  const failed = s.now.parts.filter((p) => list.some((l) => l.key === p.key) && pegs && get().joined?.roomsMm3[p.key] === null);
+  if (failed.length) throw new Error(`${failed.map((p) => partNamed(s, p)).join(', ')} could not be made hollow. Try another wall, or turn “hollow” off for it.`);
+  if (s.lay.on && !waysNow(get())) {
+    await findWays();
+    if (me !== session) return null;
+    if (!waysNow(get())) throw new Error('The best way up could not be found. Turn it off to save the parts as they stand.');
+  }
+  return { list: list.map((l) => ({ ...l, ...(s.lay.on && { lay: layOf(get(), l.key)! }) })), pegs };
+}
+
 export async function saveParts(only?: string): Promise<void> {
   const s = get(), me = session;
   if (s.busy) return;
   set({ busy: 'Making the files…', ...(s.rest.length ? {} : { problem: null }) }); // cuts are still missing: that stays said
   try {
-    const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: s.now.parts.length > 1 ? partNamed(s, p) : s.name }));
-    const pegs = wanted(s);
-    if (pegs && get().joined?.now !== s.now) {
-      await placingNow();
-      if (me !== session) return;
-      if (get().joined?.now !== s.now) throw new Error('The pegs or the hollow parts could not be made. Turn them off to save the parts without them.');
-    }
-    const failed = s.now.parts.filter((p) => list.some((l) => l.key === p.key) && pegs && get().joined?.roomsMm3[p.key] === null);
-    if (failed.length) throw new Error(`${failed.map((p) => partNamed(s, p)).join(', ')} could not be made hollow. Try another wall, or turn “hollow” off for it.`);
-    if (s.lay.on && !waysNow(get())) {
-      await findWays();
-      if (me !== session) return;
-      if (!waysNow(get())) throw new Error('The best way up could not be found. Turn it off to save the parts as they stand.');
-    }
-    const f = await ask((a) => a.save(list.map((l) => ({ ...l, ...(s.lay.on && { lay: layOf(get(), l.key)! }) })), s.name, pegs));
+    const r = await readyToSave(only);
+    if (!r) return;
+    const { list, pegs } = r, f = await ask((a) => a.save(list, s.name, pegs));
     if (me !== session) return;
     set({ busy: null });
     downloadBytes(f.bytes, f.name);
     toast(`Saved ${f.name}. Open it in your printing program.${pegs && list.length === 1 && get().joined?.shapes[list[0]!.key] ? ' Its pegs come with “Save the parts”.' : ''}`, 'success');
   } catch (e) {
     if (me === session) fail(e);
+  }
+}
+
+/**
+ * Saves all parts as one Bambu Studio project. `filaments`: what to print with, and `to`: which of them each colour of `inksOfModel(most)` gets,
+ * counted from 1. `painted`: with the colours on the surface, else every part in the one it has most of. Returns what to know about the file.
+ */
+export async function saveProject(job: { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; painted: boolean }): Promise<string | null> {
+  const s = get(), me = session;
+  if (s.busy) return null;
+  set({ busy: 'Making the project…', ...(s.rest.length ? {} : { problem: null }) });
+  try {
+    const r = await readyToSave();
+    if (!r) return null;
+    const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.painted)), { catalog, printerId, filaments } = job;
+    const f = await figureInWorker({ title: s.name, catalog, printerId, filaments, parts });
+    if (me !== session) return null;
+    if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
+    set({ busy: null });
+    const name = safeFileName(s.name, '.3mf'), slots = splitterDefaults.project.amsSlots, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
+    downloadBytes(f.bytes, name);
+    toast(`Saved ${name}. Open it in Bambu Studio and slice it there.`, 'success');
+    return [
+      `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
+      mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',
+      ...(many.length ? [`Plate ${many.join(', ')} ${many.length === 1 ? 'has' : 'have'} more than ${slots} colours, more than one AMS holds.`] : []),
+    ].join(' ');
+  } catch (e) {
+    if (me === session) fail(e);
+    return null;
   }
 }

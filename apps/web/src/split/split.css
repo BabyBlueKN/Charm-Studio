@@ -84,3 +84,6 @@
 .lay-list li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lay-list small { display: block; color: var(--text-2); font-size: var(--fs-sm); }
 .lay-list small.warn { color: var(--warn-text); }
+
+/* Choices with long names, such as printers. */
+.field.long-choice { --field-w: 68%; }

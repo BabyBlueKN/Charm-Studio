@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import { strFromU8, unzipSync } from 'fflate';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { bambuPresets } from '@charm-studio/catalog/presets';
+import { slotFor } from '@charm-studio/catalog';
+import { buildFigureProject, paintMark, type FigurePart } from '../src';
+
+const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 6).map((c) => slotFor(basic, c));
+const block = (name: string, size: number, filament: number, paint?: number[]): FigurePart => ({
+  name, filament, ...(paint && { paint }),
+  positions: [0, 0, 0, size, 0, 0, size, size, 0, 0, size, 0, 0, 0, size, size, 0, size, size, size, size, 0, size, size],
+  indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
+});
+const make = (parts: FigurePart[], printerId = 'N2S') => buildFigureProject({ title: 'Figure', catalog: cat, presets: bambuPresets, printerId, filaments, parts });
+const top = [0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0];
+
+describe('a figure as a Bambu Studio project', () => {
+  it("writes Bambu Studio's marks for painted triangles", () => expect([1, 2, 3, 4, 5, 12, 13, 16].map(paintMark)).toEqual(['4', '8', '0C', '1C', '2C', '9C', 'AC', 'DC']));
+  it('gives parts of one colour a plate per colour, and names only the filaments that are used', () => {
+    const r = make([block('Hair', 20, 5), block('Apple', 10, 2), block('Band', 8, 5), block('Body', 30, 4, top)]);
+    if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+    expect(r.plates).toEqual([[4], [1], [2, 3]]); // 2, 3, 4, 5 became 1, 2, 3, 4
+    expect(r.summary.plates.map((p) => p.objects)).toEqual([['Hair', 'Band'], ['Apple'], ['Body']]);
+    const z = unzipSync(r.bytes), cfg = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as Record<string, unknown>;
+    expect(cfg).toMatchObject({ printer_settings_id: 'Bambu Lab A1 0.4 nozzle', enable_support: '1', filament_colour: [1, 2, 3, 4].map((i) => filaments[i]!.hex.toUpperCase()) });
+    const body = strFromU8(z['3D/Objects/object_7.model']!);
+    expect([...body.matchAll(/paint_color="([^"]+)"/g)].map((m) => m[1])).toEqual(['8', '8']);
+    expect(strFromU8(z['3D/Objects/object_1.model']!)).not.toContain('paint_color');
+  });
+  it('says what does not fit, instead of making it smaller', () => {
+    const r = make([block('Giant', 300, 1)]);
+    expect(r.ok).toBe(false);
+    expect(r.issues[0]!.message).toBe('Giant does not fit on the plate of the Bambu Lab A1. Cut it smaller first.');
+  });
+  it('refuses a part whose colour has no filament, and an unknown printer', () => {
+    expect(make([block('A', 10, 9)]).issues[0]!.message).toContain('without a filament');
+    expect(make([block('A', 10, 1)], 'nothing').issues[0]!.message).toBe('Choose your printer first.');
+  });
+});

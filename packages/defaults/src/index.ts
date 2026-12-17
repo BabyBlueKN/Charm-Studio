@@ -101,6 +101,11 @@ export const splitterDefaults = {
   filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, brand: 'Bambu Lab', type: 'PLA',
     /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
     products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[] },
+  /**
+   * The parts as a Bambu Studio project. Patches smaller than `leastPatchMm2` take the colour around them: a nozzle cannot print them cleanly, and
+   * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
+   */
+  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)' } as Record<string, string> },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */

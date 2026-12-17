@@ -1,6 +1,6 @@
 /** UI-side client for the export worker (created on first use). */
 import * as Comlink from 'comlink';
-import type { BambuExportResult } from '@charm-studio/bambu3mf';
+import type { BambuExportResult, FigureInput, FigureResult } from '@charm-studio/bambu3mf';
 import type { ExportJob, ExportWorkerApi } from './worker';
 
 let api: Comlink.Remote<ExportWorkerApi> | null = null;
@@ -20,6 +20,10 @@ export function sideInWorker(project: ExportJob['project'], catalog: ExportJob['
 
 export function handlesInWorker(project: ExportJob['project'], catalog: ExportJob['catalog'], meshes: ExportJob['meshes'], plateOf: ExportJob['plateOf']): Promise<BambuExportResult> {
   return exportWorker().handles(project, catalog, meshes, plateOf);
+}
+
+export function figureInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureResult> {
+  return exportWorker().figure(Comlink.transfer(job, job.parts.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
 }
 
 export function buildInWorker(job: ExportJob): Promise<BambuExportResult> {

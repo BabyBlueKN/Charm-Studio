@@ -27,6 +27,15 @@ export function planInks(hexes: readonly string[], owned: readonly OwnedSpool[],
     return { hex, own, has, buy: has ? [] : nearestSpools(hex, shop, choices) };
   });
 }
+/** What to print a model with, each spool once, and which of them (from 1) each colour gets. A colour in `left` takes the spool that looks nearest to it. */
+export function spoolsToPrint(plan: readonly InkPlan[], left: readonly string[] = []): { spools: Spool[]; to: number[] } {
+  const key = (s: Spool): string => `${s.productId} ${s.colour}`, best = (p: InkPlan): Spool | undefined => (p.has ? p.own!.spool : p.buy[0]?.spool);
+  const spools = [...new Map(plan.filter((p) => !left.includes(p.hex)).flatMap((p) => { const s = best(p); return s ? [[key(s), s] as const] : []; })).values()];
+  return { spools, to: plan.map((p) => {
+    const s = left.includes(p.hex) ? nearestSpools(p.hex, spools, 1)[0]?.spool : best(p);
+    return s ? spools.findIndex((o) => key(o) === key(s)) + 1 : 0;
+  }) };
+}
 /** What to buy, each spool once. */
 export function toBuy(plan: readonly InkPlan[]): Spool[] {
   const out = new Map<string, Spool>();

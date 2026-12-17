@@ -32,10 +32,12 @@ export interface PartMesh {
   /** World positions (document coordinates, mm), xyz interleaved. */
   positions: ArrayLike<number>;
   indices: ArrayLike<number>;
+  /** The filament each triangle is painted with (1 is the project's first), 0 for the part's own. */
+  paint?: ArrayLike<number>;
 }
 
 export interface BambuExportInput {
-  project: Project;
+  project: Pick<Project, 'name' | 'rootIds' | 'printing'> & { nodes: Readonly<Record<string, Pick<Project['nodes'][string], 'name' | 'filamentId'>>> };
   catalog: BambuCatalog;
   presets: PresetData;
   /** Values of the presets vendors publish; needed when the project uses one. */
@@ -132,6 +134,21 @@ function filamentInput(cat: BambuCatalog, presets: PresetData, vendorPresets: Ve
   };
 }
 
+/** The filaments some objects print with, painted ones too. */
+function filamentsOf(objects: readonly ObjectInput[]): number[] {
+  const out = new Set<number>();
+  for (const o of objects) {
+    let own = !o.mesh.paint;
+    for (let t = 0; t < (o.mesh.paint?.length ?? 0); t++) {
+      const n = o.mesh.paint![t]!;
+      if (n) out.add(n);
+      else own = true;
+    }
+    if (own) out.add(o.filament);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
 export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const { project, catalog, presets, plan, geometry } = inp;
   const issues: ExportIssue[] = [];
@@ -198,7 +215,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     if (!po) issues.push({ severity: 'warning', message: `"${node.name}" has no print plan; it uses the project's process settings.` });
     objects.push({
       name: node.name,
-      mesh: { positions: local, indices: mesh.indices },
+      mesh: { positions: local, indices: mesh.indices, ...(mesh.paint && { paint: mesh.paint }) },
       position: [px + gx, py + gy, 0],
       filament: slotIndex >= 0 ? slotIndex + 1 : 1,
       settings: po ? po.settings : {},
@@ -212,7 +229,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // unless all its objects have the same layer heights (plan with primeTowerGroups to get that).
   for (let k = 0; k < project.printing.plates.length; k++) {
     const on = objects.filter((_, i) => objectPlate[i] === k);
-    if (new Set(on.map((o) => o.filament)).size < 2) continue;
+    if (filamentsOf(on).length < 2) continue;
     const layering = (o: (typeof on)[number]) => JSON.stringify([o.settings.layer_height ?? null, o.ranges.map((r) => [r.minZ, r.settings.layer_height])]);
     const tallest = on.reduce((a, b) => (b.ranges.at(-1)?.maxZ ?? 0) > (a.ranges.at(-1)?.maxZ ?? 0) ? b : a);
     const ref = JSON.parse(layering(tallest)) as [unknown, [number, unknown][]];
@@ -255,7 +272,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const towerX: string[] = [], towerY: string[] = [];
   for (let k = 0; k < plates.length; k++) {
     const pf = footprints.filter((_, i) => objectPlate[i] === k);
-    const multi = new Set(objects.filter((_, i) => objectPlate[i] === k).map((o) => o.filament)).size > 1;
+    const multi = filamentsOf(objects.filter((_, i) => objectPlate[i] === k)).length > 1;
     const def: [number, number] = bed ? [bed.x0 + (fx ?? 0.644) * (bed.x1 - bed.x0), bed.y0 + (fy ?? 0.977) * (bed.y1 - bed.y0)] : [15, 220];
     let pos: [number, number] | null = def;
     if (bed) {

@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import type { BambuCatalog, PlateGeometry, PresetData, VendorPresetData } from '@charm-studio/catalog';
 import type { Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
-import { buildHandlesProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, type BambuExportResult, type PartMesh } from '@charm-studio/bambu3mf';
+import { buildFigureProject, buildHandlesProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, type BambuExportResult, type FigureInput, type FigureResult, type PartMesh } from '@charm-studio/bambu3mf';
 
 let presets: Promise<PresetData> | null = null;
 const loadPresets = () => (presets ??= import('@charm-studio/catalog/presets').then((m) => m.bambuPresets));
@@ -42,6 +42,12 @@ const api = {
   /** A design of handles only: one Bambu Studio project. */
   async handles(project: Project, catalog: BambuCatalog, meshes: [string, PartMesh][], plateOf: [string, number][]): Promise<BambuExportResult> {
     const r = buildHandlesProject({ project, catalog, presets: await loadPresets(), meshes: new Map(meshes), plateOf: new Map(plateOf) });
+    return r.ok ? Comlink.transfer(r, [r.bytes.buffer as ArrayBuffer]) : r;
+  },
+  /** The parts of a figure as a Bambu Studio project with a filament for every colour. */
+  async figure(job: Omit<FigureInput, 'presets' | 'vendorPresets'>): Promise<FigureResult> {
+    const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
+    const r = buildFigureProject({ ...job, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
     return r.ok ? Comlink.transfer(r, [r.bytes.buffer as ArrayBuffer]) : r;
   },
   async build(job: ExportJob): Promise<BambuExportResult> {

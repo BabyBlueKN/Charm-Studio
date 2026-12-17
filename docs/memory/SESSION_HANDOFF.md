@@ -5,6 +5,7 @@
 - Done: five MCP tools for the 3D Splitter (`splitContract.ts`, `splitterBridge.ts`, `split/link.ts`, `AssistantSection.tsx`). The assistant sees pictures, points at things, splits off, repairs, turns, compares colours and shows a buying list. Steps are done at once, each can be undone; saving and buying stay with the user. [V]
 - Tried for real with Claude as the assistant on a private figure: apple and hair (with bow and band) split off and named by pointing, the apple mended, the rest split by itself. Machine time about a minute and a half. [V]
 - The first guess for an object depends on what is left of the part: the apple was right on the whole figure and the whole upper body once the hair was off. So the widths of all sizes are given, and `resize` jumps to one. [V]
+- Colours project (branch `claude/splitter-colours`, on top of the link): `buildFigureProject` writes Bambu's `paint_color` marks (1→4, 2→8, n≥3→hex(n-3)+C). Bambu Studio's command line drops standard 3MF colour groups but keeps `paint_color`. [V]
 - MCP version 2026-07-28 requires `ttlMs` and `cacheScope` in the replies to `server/discover` and `tools/list`; without them Codex silently has no tools. Codex 0.177.4 did a whole job through the link. [V]
 - Only works in the window of `npm run mcp` (port 4173), whose models and filaments are separate from other addresses. [V]
 - Next: 3MF with colours; suggest objects by colour without an assistant. [P]
