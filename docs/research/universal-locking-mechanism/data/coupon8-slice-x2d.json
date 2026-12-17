@@ -1,0 +1,29 @@
+{
+  "note": "Sliced, not printed. Time and weight are what Bambu Studio predicts.",
+  "ok": true,
+  "message": "Success.",
+  "printer": "Bambu Lab X2D 0.4 nozzle",
+  "process": "0.16mm Standard @BBL X2D",
+  "filament": "Bambu PLA Tough+ (GFA10), white",
+  "objects": [
+    "Ring",
+    "Disc",
+    "Slider A1",
+    "Slider A2",
+    "Slider A3",
+    "Slider B1",
+    "Slider B2",
+    "Slider B3",
+    "Button snug 1",
+    "Button snug 2",
+    "Button snug 3",
+    "Button easy 1",
+    "Button easy 2",
+    "Button easy 3"
+  ],
+  "minutes": 46,
+  "grams": [
+    16.45
+  ],
+  "warnings": "none"
+}

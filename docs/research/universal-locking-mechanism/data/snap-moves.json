@@ -1,0 +1,136 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed.",
+ "slider_way_out_of_empty_pocket": [
+  {
+   "tilt_deg": 0,
+   "shift_mm": 3.5,
+   "lift_mm": 0.25
+  },
+  {
+   "tilt_deg": 0,
+   "shift_mm": 3.5,
+   "lift_mm": 0.5
+  },
+  {
+   "tilt_deg": 2,
+   "shift_mm": 3.5,
+   "lift_mm": 0.75
+  },
+  {
+   "tilt_deg": 2,
+   "shift_mm": 3.5,
+   "lift_mm": 1.0
+  },
+  {
+   "tilt_deg": 4,
+   "shift_mm": 3.5,
+   "lift_mm": 1.25
+  },
+  {
+   "tilt_deg": 6,
+   "shift_mm": 3.5,
+   "lift_mm": 1.5
+  },
+  {
+   "tilt_deg": 8,
+   "shift_mm": 3.5,
+   "lift_mm": 1.75
+  },
+  {
+   "tilt_deg": 10,
+   "shift_mm": 3.5,
+   "lift_mm": 2.0
+  },
+  {
+   "tilt_deg": 12,
+   "shift_mm": 3.5,
+   "lift_mm": 2.25
+  },
+  {
+   "tilt_deg": 12,
+   "shift_mm": 3.5,
+   "lift_mm": 2.5
+  },
+  {
+   "tilt_deg": 14,
+   "shift_mm": 3.5,
+   "lift_mm": 2.75
+  },
+  {
+   "tilt_deg": 16,
+   "shift_mm": 3.5,
+   "lift_mm": 3.0
+  },
+  {
+   "tilt_deg": 18,
+   "shift_mm": 3.5,
+   "lift_mm": 3.25
+  },
+  {
+   "tilt_deg": 20,
+   "shift_mm": 3.5,
+   "lift_mm": 3.5
+  },
+  {
+   "tilt_deg": 20,
+   "shift_mm": 3.5,
+   "lift_mm": 3.75
+  },
+  {
+   "tilt_deg": 22,
+   "shift_mm": 3.5,
+   "lift_mm": 4.0
+  },
+  {
+   "tilt_deg": 24,
+   "shift_mm": 3.5,
+   "lift_mm": 4.25
+  },
+  {
+   "tilt_deg": 26,
+   "shift_mm": 3.5,
+   "lift_mm": 4.5
+  },
+  {
+   "tilt_deg": 26,
+   "shift_mm": 3.5,
+   "lift_mm": 4.75
+  },
+  {
+   "tilt_deg": 28,
+   "shift_mm": 3.75,
+   "lift_mm": 5.0
+  },
+  {
+   "tilt_deg": 28,
+   "shift_mm": 4.0,
+   "lift_mm": 5.25
+  },
+  {
+   "tilt_deg": 28,
+   "shift_mm": 4.25,
+   "lift_mm": 5.5
+  },
+  {
+   "tilt_deg": 28,
+   "shift_mm": 4.25,
+   "lift_mm": 5.75
+  },
+  {
+   "tilt_deg": 28,
+   "shift_mm": 4.5,
+   "lift_mm": 6.0
+  }
+ ],
+ "steps": 24,
+ "largest_tilt_deg": 28,
+ "overlap_past_the_stops_mm3": {
+  "out": 2.69,
+  "in": 6.97
+ },
+ "uncovered_slot": {
+  "shut": 0.0,
+  "half way": 0.0,
+  "open": 0.0
+ }
+}

@@ -19,12 +19,16 @@ import type { PrintPlan } from '@charm-studio/printopt';
 const here = 'docs/research/universal-locking-mechanism';
 const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
-/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) or `slider` (captive thumb bolt) as the argument makes that plate, otherwise the lever's.
+/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) or `slider` (captive thumb bolt) or `snap` (its version 3) as the argument makes that plate, otherwise the lever's.
  * `x2d` after it: for the X2D with its 0.4 mm nozzle, instead of the A1. */
-const slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = slider || both || thumb || solid || process.argv[2] === 'bolt', n = slider ? 7 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
+const snap = process.argv[2] === 'snap', slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = snap || slider || both || thumb || solid || process.argv[2] === 'bolt', n = snap ? 8 : slider ? 7 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
 const x2d = process.argv[3] === 'x2d';
-const NAME = (slider ? 'Captive thumb bolt test plate 7 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
-const parts: [string, string, number, number, number][] = slider ? [
+const NAME = (snap ? 'Snap-in thumb bolt test plate 8 - A1 0.4 - PLA Tough+' : slider ? 'Captive thumb bolt test plate 7 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
+const parts: [string, string, number, number, number][] = snap ? [
+  ['Ring', 'coupon8-ring', -42, 0, 8], ['Disc', 'coupon8-disc', 24, 22, 4],
+  ...['a', 'a', 'a', 'b', 'b', 'b'].map((k, i): [string, string, number, number, number] => [`Slider ${k.toUpperCase()}${(i % 3) + 1}`, `coupon8-slider-${k}`, 14 * i - 4, -18, 2.44]),
+  ...['', '', '', '-easy', '-easy', '-easy'].map((k, i): [string, string, number, number, number] => [`Button ${k ? 'easy' : 'snug'} ${(i % 3) + 1}`, `coupon8-button${k}`, 14 * i - 4, -42, k ? 5.96 : 5.8]),
+] : slider ? [
   ['Ring', 'coupon7-ring', -42, 0, 8], ['Disc', 'coupon7-disc', 24, 22, 4],
   ...['a', 'a', 'b', 'b', 'c', 'c'].map((k, i): [string, string, number, number, number] => [`Slider ${k.toUpperCase()}${(i % 2) + 1}`, `coupon7-slider-${k}`, 12 * i + 2, -18, 2.12]),
   ...[1, 2, 3, 4, 5, 6].map((i): [string, string, number, number, number] => [`Button ${i}`, 'coupon7-button', 12 * i - 10, -42, 5]),
@@ -72,7 +76,7 @@ ids.forEach((id, i) => { nodes[id] = { ...nodes[id]!, name: parts[i]![0] }; });
 const project: Project = { ...store.project, nodes, printing: { ...store.project.printing, printer: { ...makeSetup(model, 0.4), bedType: 'Textured PEI Plate' } } };
 /** Captive bolt: the sliding faces of hill and bumps in layers half as thick, so that their slopes are smooth. Heights above the bed, from cad/slider.py. */
 const fine = (name: string): PrintPlan['objects'][number]['ranges'] => {
-  const arm = { a: 1, b: 1.16, c: 1.32 }[/^coupon7-slider-(.)$/.exec(name)?.[1] ?? ''], z = name === 'coupon7-ring' ? [0.68, 1.16] : arm ? [arm, 2.12] : null;
+  const arm = { a: 1, b: 1.16, c: 1.32 }[/^coupon7-slider-(.)$/.exec(name)?.[1] ?? ''], z = name === 'coupon7-ring' ? [0.68, 1.16] : name.startsWith('coupon8-button') ? [1.96, name.endsWith('easy') ? 5.08 : 4.92] : arm ? [arm, 2.12] : null;
   return z ? [{ minZ: z[0]!, maxZ: z[1]!, kind: 'raised-detail', cls: 'precision', layerHeightMm: 0.08, layers: Math.round((z[1]! - z[0]!) / 0.08), settings: { layer_height: '0.08' } }] : [];
 };
 const plan: PrintPlan = {

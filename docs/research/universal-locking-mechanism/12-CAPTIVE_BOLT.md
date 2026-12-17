@@ -1,5 +1,7 @@
 # The captive thumb bolt
 
+> **Version 2 was printed and tried too (plate 7): loose even after gluing, tedious to glue, and it barely catches when shut.** Replaced by the [snap-in bolt](13-SNAP_BOLT.md). The text below was written before that test.
+
 > **Version 1 was printed and tried by the owner on 16 December 2026 (plate 6). Wishes: a button 2 thick, a stronger hold, and bigger, dimple-shaped places to click into. Version 2, below, answers them; [plate 7](TEST_SHEET_7.md) tests it.** The parts after "Version 2" were written for version 1; where they differ, version 2 counts.
 
 16 December 2026. Drawn after the owner's test of [plate 5](TEST_SHEET_5.md), the first printed result of this study.

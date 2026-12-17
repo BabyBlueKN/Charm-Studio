@@ -1,7 +1,7 @@
 """The bolt (runner-up) on three whole sets, places from data/set-*.json. Checks that an open lock leaves the bore free.
 Also the bolt's own test plate. Writes data/bolts.json, data/coupon2.json, coupons/coupon2-*, figures/bolts-*.png and figures/coupon2.png.
 
-    <CadQuery python with matplotlib and trimesh> docs/research/universal-locking-mechanism/cad/bolts.py [plate] [solid | thumb | under | both | slider]
+    <CadQuery python with matplotlib and trimesh> docs/research/universal-locking-mechanism/cad/bolts.py [plate] [solid | thumb | under | both | slider | snap]
 """
 import json
 import math
@@ -15,8 +15,12 @@ import trimesh
 from figures import CUT, FIG, MOVE, STAMP, show
 from parts import GAP, HERE, V, WALL, put, slab, vol
 
-THUMB, HIDDEN, BOTH, SLIDER = (w in sys.argv[1:] for w in ("thumb", "under", "both", "slider"))
-if SLIDER:
+THUMB, HIDDEN, BOTH, SLIDER, SNAP = (w in sys.argv[1:] for w in ("thumb", "under", "both", "slider", "snap"))
+if SNAP:
+    from snap import B, REST as SLIDE_HOME, Snap as Bar, TAG, TRAVEL, spring
+    from thumb import notch
+    PLATE, SLIDER = "coupon8", True
+elif SLIDER:
     from slider import B, REST as SLIDE_HOME, TAG, TRAVEL, Slider as Bar, spring
     from thumb import notch
     PLATE = "coupon7"
@@ -155,9 +159,12 @@ def captive(ring, bore, disc, mods, sites):
     m = mods[0]
     flat = lambda s: s.translate(V(-m.mid, 0, -s.BoundingBox().zmin))
     over = lambda s: flat(s.rotate(V(0, 0, 0), V(1, 0, 0), 180))
-    kinds = dict(a=0., b=.16, c=.32)
+    kinds = dict(a=0., b=.15) if SNAP else dict(a=0., b=.16, c=.32)
+    under = flat if SNAP else over          # version 3 lies on its other face
     res.update(note="Calculated from the CAD. Nothing printed.", spring={k: spring(v) for k, v in kinds.items()}, ring=save(ring, f"{PLATE}-ring"), disc=save(disc, f"{PLATE}-disc"),
-               slider={k: save(over(m.slide(extra=v, marks=i)), f"{PLATE}-slider-{k}") for i, (k, v) in enumerate(kinds.items())}, button=save(flat(m.button()), f"{PLATE}-button"))
+               slider={k: save(under(m.slide(extra=v, marks=i)), f"{PLATE}-slider-{k}") for i, (k, v) in enumerate(kinds.items())}, button=save(flat(m.button()), f"{PLATE}-button"))
+    if SNAP:
+        res["button_easy"] = save(flat(m.button(True)), f"{PLATE}-button-easy")
     (HERE/f"data/{PLATE}.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
     fig, at = plt.figure(figsize=(16, 5.4)), (0, 0, 0)
     show(fig.add_subplot(131), [(ring, CUT, at), *((x, MOVE, at) for x in away)], PRESS, "Open: the opening is clear", zoom=1.2)

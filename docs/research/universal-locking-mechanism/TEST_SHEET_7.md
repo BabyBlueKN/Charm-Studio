@@ -1,5 +1,7 @@
 # Test sheet: captive thumb bolt, plate 7
 
+> **Printed and tried, not passed.** The thin button is good. The bolt is loose even after gluing, gluing is tedious, and it drops into place reliably only when open; shut, it barely catches. Which of A, B and C was tried was not said. Next: [plate 8](TEST_SHEET_8.md), which needs no glue.
+
 **What it is for:** which arm holds well and still slides easily, and does the click now fall into place by itself?
 
 ![One ring, four bolts](figures/coupon7.png)
@@ -14,7 +16,7 @@
 | On the plate | One ring, one disc, six sliders (two each of A, B, C), six buttons, all alike and 2 mm high |
 | Bambu Studio predicts | 48 minutes, 16.3 g, no warnings |
 
-Sent to the owner's X2D on 16 December 2026 in yellow PLA Tough+; result not yet known.
+Sent to the owner's X2D on 16 December 2026 in yellow PLA Tough+; printed the same day.
 
 Keep the parts as they lie, and keep the layers: the file prints the sliding faces in thinner ones. **The ring has a real cutting edge.** Parts from plate 6 do not fit this ring.
 

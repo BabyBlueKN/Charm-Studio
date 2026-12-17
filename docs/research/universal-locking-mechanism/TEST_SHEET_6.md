@@ -1,6 +1,6 @@
 # Test sheet: captive thumb bolt, plate 6
 
-> **Printed and tried.** The owner's findings: the button could be 2 mm thick; the click should hold more strongly; the small grooves need too much precision and should be bigger and dimple-shaped. The table below was not filled in, so whether the bolt stays in under force, and how it wears, is not recorded. Next: [plate 7](TEST_SHEET_7.md).
+> **Printed and tried.** The owner's findings: the button could be 2 mm thick; the click should hold more strongly; the small grooves need too much precision and should be bigger and dimple-shaped. The table below was not filled in, so whether the bolt stays in under force, and how it wears, is not recorded. Next: [plate 7](TEST_SHEET_7.md), then [plate 8](TEST_SHEET_8.md).
 
 **What it is for:** does the bolt now stay in the cutter, whatever you do to it, and does it last?
 

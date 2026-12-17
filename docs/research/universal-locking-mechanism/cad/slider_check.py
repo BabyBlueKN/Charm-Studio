@@ -1,11 +1,17 @@
-"""Can the slider be laid in, and can the finished bolt come out? Rigid search. Writes data/slider-moves.json.
+"""Can the slider be laid in, and can the finished bolt come out? Rigid search. Writes data/slider-moves.json, or data/snap-moves.json for version 3.
 
-    <CadQuery python> docs/research/universal-locking-mechanism/cad/slider_check.py
+    <CadQuery python> docs/research/universal-locking-mechanism/cad/slider_check.py [snap]
 """
 import json
+import sys
 
 from parts import GAP, HERE, V, WALL, box, vol
-from slider import B, Slider, TOP, TRAVEL
+
+SNAP = "snap" in sys.argv[1:] or "snap_figure" in sys.argv[0]
+if SNAP:
+    from snap import B, Snap as Slider, TOP, TRAVEL
+else:
+    from slider import B, Slider, TOP, TRAVEL
 
 LIP = WALL + B["lipExtension"]
 
@@ -30,7 +36,7 @@ def way_in(m, cut):
             free[n] = vol(turned[a].translate(V(.25*x, 0, .25*z)), cut) < .002
         return free[n]
 
-    start = (0, 13, 1)          # 3.25 open, lifted by 0.25 so that the ridges are out of the grooves
+    start = (0, 14 if SNAP else 13, 1)          # 3.25 open, lifted by 0.25 so that the ridges are out of the grooves
     if not ok(start):
         start = (0, 13, 2)
     seen, todo = {start: None}, [start]
@@ -62,4 +68,4 @@ if __name__ == "__main__":
     bare = {k: round(slot.Volume() - vol(slot, m.button().translate(V(q, 0, 0))), 4) for k, q in (("shut", 0), ("half way", TRAVEL/2), ("open", TRAVEL))}
     res = dict(note="Calculated from the CAD, rigid. Nothing printed.", slider_way_out_of_empty_pocket=path, steps=path and len(path), largest_tilt_deg=path and max(p["tilt_deg"] for p in path), overlap_past_the_stops_mm3=hold, uncovered_slot=bare)
     print({k: v for k, v in res.items() if k != "slider_way_out_of_empty_pocket"}, path and path[::4])
-    (HERE/"data/slider-moves.json").write_text(json.dumps(res, indent=1) + "\n", newline="\n")
+    (HERE/"data/snap-moves.json" if SNAP else HERE/"data/slider-moves.json").write_text(json.dumps(res, indent=1) + "\n", newline="\n")
