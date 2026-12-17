@@ -98,6 +98,10 @@ export class ContourClient {
     return this.api.fixThin(design, ids, mode);
   }
 
+  lineWidth(design: CookieDesign, ids: string[], deltaMm: number) {
+    return this.api.lineWidth(design, ids, deltaMm);
+  }
+
   dispose(): void {
     this.worker.terminate();
   }

@@ -5,7 +5,7 @@
  */
 import * as Comlink from 'comlink';
 import type { CookieDesign } from '@charm-studio/document';
-import { removeThinFromPieces, thickenThinPieces, thinPieceIds } from '../state/designOps';
+import { changeLineWidth, removeThinFromPieces, thickenThinPieces, thinPieceIds } from '../state/designOps';
 import {
   analyzeWidths,
   crowdedGaps,
@@ -82,6 +82,12 @@ const api = {
     }
     const r = removeThinFromPieces(d, ids ?? undefined);
     return { design: d, changed: r.changed, stillThin: [], removedMm2: r.removedMm2 };
+  },
+
+  /** Every line of the chosen pieces wider or thinner (state/designOps.ts). */
+  lineWidth(design: CookieDesign, ids: string[], deltaMm: number): { design: CookieDesign; changed: string[]; blocked: string[] } {
+    const d = structuredClone(design);
+    return { design: d, ...changeLineWidth(d, ids, deltaMm) };
   },
 
   /** Lines closer together than the standard's minimum gap. */

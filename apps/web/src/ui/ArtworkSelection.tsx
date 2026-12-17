@@ -5,12 +5,14 @@
  * they are the whole panel: the piece's picture, size and depth, and the four things people do next.
  */
 import { useEffect, useState } from 'react';
+import { studioDefaults } from '@charm-studio/defaults';
 import type { StampNode } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
-import { copyPieces, movePieces, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, setPiecesLocked, solidPieces } from '../state/artwork';
+import { copyPieces, movePieces, removePieces, rotatePieces, scalePieces, setPiecesHeight, setPiecesHidden, setPiecesLocked, solidPieces, widenLines } from '../state/artwork';
 import { piecesBounds } from '../state/design';
+import { useLengths } from '../state/units';
 import { activeStamp, clearPieces, livePieces, useWorkspace } from '../state/workspace';
-import { ChevronLeft, CircleDot, Copy, Eye, EyeOff, Lock, Trash2 } from 'lucide-react';
+import { ChevronLeft, CircleDot, Copy, Eye, EyeOff, Lock, Minus, Plus, Trash2 } from 'lucide-react';
 import { useSimple } from '../state/uiMode';
 import { ThinNotice } from './DesignPieces';
 import { PiecePicture } from './PartPicture';
@@ -18,6 +20,28 @@ import { pieceName } from './simpleParts';
 import { GroupButtons } from './GroupButtons';
 import { NumberField, NumberHint } from './NumberField';
 import { Section } from './Section';
+
+/** Thicker and thinner lines: one step for each press, for every chosen piece. */
+function LineThickness({ stampId, ids, disabled, plain = false }: { stampId: string; ids: readonly string[]; disabled: boolean; plain?: boolean }) {
+  const L = useLengths();
+  const [busy, setBusy] = useState(false);
+  const step = studioDefaults.lineWidthStepMm;
+  const change = async (by: number) => {
+    setBusy(true);
+    await widenLines(stampId, ids, by);
+    setBusy(false);
+  };
+  const body = (
+    <>
+      <div className="simple-pair">
+        <button type="button" className="btn" disabled={disabled || busy} data-testid="piece-thinner" onClick={() => void change(-step)}><Minus aria-hidden /> Thinner</button>
+        <button type="button" className="btn" disabled={disabled || busy} data-testid="piece-thicker" onClick={() => void change(step)}><Plus aria-hidden /> Thicker</button>
+      </div>
+      <p className="hint">Each press changes the lines by {L.len(step, 2)}. Lines never run together or get too thin to print.</p>
+    </>
+  );
+  return plain ? body : <Section kind="shape" title="Line thickness" id="piece-lines">{body}</Section>;
+}
 
 export function ArtworkSelection() {
   const stamp = useApp((s) => activeStamp(s.project, s.selection));
@@ -58,7 +82,7 @@ export function ArtworkSelection() {
       <section className="panel inspector simple" aria-label="Properties" data-testid="piece-panel">
         <button type="button" className="btn btn-small simple-back" data-testid="piece-back" onClick={clearPieces}><ChevronLeft aria-hidden /> {stamp.name}</button>
         <header className="part-head">
-          <div className="part-frame"><PiecePicture design={d} ids={ids} size={76} /></div>
+          <div className="part-frame"><PiecePicture design={d} ids={ids} size={44} /></div>
           <div className="part-title">
             <h2>{one ? 'Piece of the picture' : 'Pieces of the picture'}</h2>
             <p className="piece-name" data-testid="piece-name">{one ? pieceName(first, d.entities.indexOf(first)) : `${ids.length} pieces`}</p>
@@ -89,6 +113,7 @@ export function ArtworkSelection() {
           <NumberField label="Height" value={round(h)} min={0.1} slider={[1, Math.max(60, Math.ceil(h * 1.5))]} step={0.5} disabled={off || h <= 0} testId="piece-h" onCommit={(v) => void scalePieces(stamp.id, ids, v / h, [cx, cy])} />
           <p className="hint">Width and height change together, so the shape stays the same.</p>
         </Section>
+        <LineThickness stampId={stamp.id} ids={ids} disabled={off || hidden} />
         <Section kind="turn" title="Turn" id="piece-turn">
           <NumberField label="Turned" value={turned} unit="deg" step={15} slider={[-180, 180]} disabled={off} testId="piece-rotate" onCommit={turnTo} />
         </Section>
@@ -114,6 +139,7 @@ export function ArtworkSelection() {
       <NumberField label="Rotate by" value={turned} unit="deg" step={15} slider={[-180, 180]} disabled={off} testId="piece-rotate"
         onCommit={turnTo} />
       <NumberField label="Raised height" value={height} min={0.1} step={0.1} disabled={off} testId="piece-height" onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
+      <LineThickness stampId={stamp.id} ids={ids} disabled={off} plain />
       <p className="hint">Width and height keep the proportions. Rotate by counts from the last other change. Height is measured from the stamp's working face, not from the build plate.</p>
     </Section>
   );

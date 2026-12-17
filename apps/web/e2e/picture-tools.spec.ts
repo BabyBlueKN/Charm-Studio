@@ -279,3 +279,68 @@ test('the tools fit a narrow view and can be read', async ({ page }) => {
     }
   }
 });
+
+test('thicker and thinner lines, and the sizes on the save page in inches', async ({ page }) => {
+  await openSet(page);
+  await page.getByTestId('artwork-make-pieces').click();
+  const start = await state(page);
+  await click(page, 0, -13);
+  const line = (s: Awaited<ReturnType<typeof state>>) => s.pieces.find((p) => p.min[1] < -10)!;
+  const wide = (s: Awaited<ReturnType<typeof state>>) => line(s).max[1] - line(s).min[1];
+  await page.getByTestId('piece-thicker').click();
+  await expect.poll(async () => wide(await state(page))).toBeCloseTo(2.2, 1);
+  const thick = await state(page);
+  expect(thick.errors).toEqual([]);
+  expect(thick.undo).toBe(start.undo + 1);
+  // The pressed picture takes more out of the stamp or adds to it, the cookie stays the same.
+  expect(Math.abs(thick.volume - start.volume)).toBeGreaterThan(1);
+  for (const k of [0, 1, 2]) expect(thick.bounds!.max[k]).toBeCloseTo(start.bounds!.max[k]!, 3);
+  // The other pieces did not change, and the line is still chosen for the next press.
+  expect(thick.pieces.filter((p) => p.id !== line(thick).id)).toEqual(start.pieces.filter((p) => p.id !== line(start).id));
+  for (let k = 0; k < 9; k++) {
+    const before = (await state(page)).undo;
+    await page.getByTestId('piece-thinner').click();
+    await expect(page.getByTestId('piece-thinner')).toBeEnabled();
+    await expect.poll(async () => (await state(page)).undo > before || (await page.locator('.toast').filter({ hasText: 'cannot be made thinner' }).count()) > 0).toBe(true);
+  }
+  const thin = await state(page);
+  expect(thin.errors).toEqual([]);
+  expect(wide(thin)).toBeGreaterThan(0.49);
+  expect(wide(thin)).toBeLessThan(0.75);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/line-thickness.png` });
+  const axe = await new AxeBuilder({ page }).include('[data-testid="piece-panel"]').withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+
+  // Inches reach the save page too; a nozzle stays in millimetres, as it is sold.
+  await page.evaluate(async () => { const at = '/src/state/workspace.ts'; ((await import(at)) as { setPrefs(p: object): void }).setPrefs({ units: 'in' }); });
+  await page.getByTestId('flow-export').click();
+  await expect(page.getByTestId('export-parts')).toContainText(/\d × [\d.]+ in, [\d.]+ in tall/);
+  await expect(page.getByTestId('export-parts')).not.toContainText(' mm');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/save-inches.png` });
+});
+
+test('every line of the goat thicker, then thinner: the stamp still builds', async ({ page }) => {
+  const svg = readFileSync(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)), 'utf8');
+  await page.evaluate((s) => (window as unknown as W).__charmStudio.pages.openImport({ file: new File([s], 'Goat.svg', { type: 'image/svg+xml' }), name: 'Goat', longestMm: 75 }), svg);
+  await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 90_000 });
+  await page.getByTestId('import-add').click();
+  await expect(page.getByTestId('set-edit-artwork')).toBeVisible({ timeout: 60_000 });
+  await state(page);
+  await page.getByTestId('set-edit-artwork').click();
+  await page.getByTestId('artwork-make-pieces').click();
+  const a = await state(page);
+  await page.getByTestId('artwork-canvas').focus();
+  await page.keyboard.press('Control+a');
+  await expect(page.getByTestId('piece-name')).toHaveText(`${a.pieces.length} pieces`);
+  let undo = a.undo;
+  for (const way of ['thicker', 'thicker', 'thinner', 'thinner', 'thinner']) {
+    const t0 = Date.now();
+    await page.getByTestId(`piece-${way}`).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as W).__charmStudio.docStore.undoStack.length), { timeout: 30_000 }).toBe(++undo);
+    console.log(`${way}: ${Date.now() - t0} ms`);
+    const s = await state(page);
+    expect(s.errors).toEqual([]);
+    for (const k of [0, 1, 2]) expect(s.bounds!.max[k]).toBeCloseTo(a.bounds!.max[k]!, 2);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/goat-${way}-${undo}.png` });
+  }
+});
