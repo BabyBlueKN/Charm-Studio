@@ -14,5 +14,5 @@
 
 - Unit tests: 526 passed (mesh, bambu3mf, web, defaults), including Bambu's paint marks, plates per colour, too-large parts, spools per colour and specks.
 - Browser: "which filaments" 2/2 (light 1440 px, dark 1024 px), saving both kinds and reading the files.
-- Bambu Studio 02.09.02.65, command line, sliced without errors: three balls, A1 and X2D. On the A1 the painted ball took 186 min and 49 g (83 filament changes); the same ball in one colour 39 min and 13 g. Princess figure (0.7 M triangles, 2 parts) saved in 7 s (one colour) and 8 s (painted); slicing results in the PR.
+- Bambu Studio 02.09.02.65, command line, sliced without errors: three balls, A1 and X2D. On the A1 the painted ball took 186 min and 49 g (83 filament changes); the same ball in one colour 39 min and 13 g. Princess figure (0.7 M triangles, 2 parts) saved in 7 s (one colour) and 8 s (painted). Sliced on the A1: one colour per part 1 plate, 235 min, 128 g, no filament change; painted 2 plates, 1606 + 835 min, 573 g, 882 + 400 changes.
 - Not done: nothing printed; not opened in the Bambu Studio window; the 2 mm² limit chosen by eye.
