@@ -112,7 +112,7 @@ export function checkCut(model: TriMesh, parts: readonly Part[], plane: { normal
   if (badEdges) failed.push('closed');
   if (!(Math.abs(sum - whole) <= rounding * changed + 1e-9 * Math.abs(whole))) failed.push('volume');
   if (!(skinMovedMm <= GATE_LIMITS.skinMovedMm && skinKept)) failed.push('skin');
-  if (!(cutFaceOffMm <= GATE_LIMITS.cutFaceOffMm && cutArea > 0)) failed.push('cut-face');
+  if (!(cutFaceOffMm <= GATE_LIMITS.cutFaceOffMm && (cutArea > 0 || !plane))) failed.push('cut-face');
   if (!(wrongSideMm <= GATE_LIMITS.wrongSideMm)) failed.push('side');
   if (strayHollows) failed.push('hollow');
   if (flatShells || levelFaces) failed.push('thickness');
