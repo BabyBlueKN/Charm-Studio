@@ -21,3 +21,5 @@ export { sliceRegion, slicePath, eraserArea, type CutLine } from './slice';
 export { designArtwork, type DesignArtwork, type DesignLike } from './design';
 export * from './centreline';
 export { measureLineArt, spotWords, type LineArtMeasure, type LineArtSpot } from './lineArt';
+export { shareByNearest, thinner } from './lineWidth';
+export { joinTouching } from './seams';

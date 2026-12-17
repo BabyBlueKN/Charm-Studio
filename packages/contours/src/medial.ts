@@ -17,6 +17,8 @@ import { marchingSquares } from './trace';
 import type { Region, Ring } from './types';
 
 const INF = 1e20;
+/** Fewer touching cells than this are the tip of a corner, not a line. */
+const TIP_CELLS = 24;
 
 /** Fill `mask` (nx × ny, pixel centres at x0 + (i + ½)·px, y0 + (j + ½)·px) with the even-odd interior of the rings. */
 export function rasterize(rs: Region[], x0: number, y0: number, px: number, nx: number, ny: number, mask: Uint8Array): void {
@@ -138,6 +140,15 @@ export function edt(site: Uint8Array, nx: number, ny: number): { d2: Float64Arra
 export interface MedialOptions {
   /** Width every thin stroke is widened to (mm). */
   widthMm: number;
+  /** Only where the artwork is narrower than this (mm); default `widthMm`: a wider part holds the disk anyway. */
+  below?: number;
+  /**
+   * How far apart the two nearest edge points must be, as a share of the distance to the edge, to
+   * count as the middle of a line; default 1.6. Two sides of a line give 2, a square corner 1.41.
+   */
+  jump?: number;
+  /** Leave out centre lines that are only raster noise in the tip of a corner; default false. */
+  noTips?: boolean;
   /** Raster cell (mm). */
   pixelMm: number;
   /** Most raster cells; the cell grows to stay under it. */
@@ -173,6 +184,7 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
   // makes only a small jump, so it adds no spur.
   const seed = new Uint8Array(n);
   const rPx = R / px;
+  const below = (o.below ?? o.widthMm) / 2 / px;
   let seeds = 0;
   const jump = (a: number, b: number) => {
     const fa = near[a]!, fb = near[b]!;
@@ -185,14 +197,15 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
       const k = j * nx + i;
       if (!inside[k] || !thinMask[k]) continue;
       const D = Math.sqrt(d2[k]!) - 0.5; // to the boundary, half a pixel nearer than the outside pixel centre
-      if (D >= rPx) continue; // a disk here would lie inside the artwork anyway
-      const lim = Math.max(3, 1.6 * D);
+      if (D >= below) continue; // a disk here would lie inside the artwork anyway
+      const lim = Math.max(3, (o.jump ?? 1.6) * D);
       const lim2 = lim * lim;
       if (jump(k, k + 1) > lim2 || jump(k, k - 1) > lim2 || jump(k, k + nx) > lim2 || jump(k, k - nx) > lim2) {
         seed[k] = 1;
         seeds++;
       }
     }
+  if (seeds && o.noTips) seeds -= dropTips(seed, nx, ny);
   if (!seeds) return [];
   // Distance to the nearest medial pixel; the envelope is where it is under the radius. The centre
   // line is marked about two pixels wide (both pixels beside it), so the radius is measured from
@@ -208,6 +221,31 @@ export function medialEnvelope(artwork: Region[], thin: Region[], o: MedialOptio
   const rings = marchingSquares(field, nx, ny, 0);
   const mm: Ring[] = rings.map((r) => r.map(([x, y]) => [x0 + x * px, y0 + y * px] as [number, number]));
   return ringsToRegions(mm);
+}
+
+/** Clear small groups of cells, as in the tip of a corner; returns how many cells went. */
+function dropTips(seed: Uint8Array, nx: number, ny: number): number {
+  const seen = new Uint8Array(seed.length);
+  let gone = 0;
+  for (let k0 = 0; k0 < seed.length; k0++) {
+    if (!seed[k0] || seen[k0]) continue;
+    const group = [k0];
+    seen[k0] = 1;
+    for (let q = 0; q < group.length; q++) {
+      const k = group[q]!, x = k % nx, y = Math.floor(k / nx);
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const i = x + dx, j = y + dy, n = j * nx + i;
+          if (i < 0 || j < 0 || i >= nx || j >= ny || !seed[n] || seen[n]) continue;
+          seen[n] = 1;
+          group.push(n);
+        }
+    }
+    if (group.length >= TIP_CELLS) continue;
+    for (const k of group) seed[k] = 0;
+    gone += group.length;
+  }
+  return gone;
 }
 
 function diskDistances(seed: Uint8Array, nx: number, ny: number, reach: number): Float64Array {

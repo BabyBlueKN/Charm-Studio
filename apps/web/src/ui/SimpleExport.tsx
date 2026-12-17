@@ -12,6 +12,7 @@ import * as A from '../state/actions';
 import { flowIssues } from '../state/flow';
 import { openPage } from '../state/pages';
 import { showAllTools } from '../state/tabs';
+import { useLengths } from '../state/units';
 import { GATES, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, nextSteps, plural } from '../state/wording';
 import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, savesHandles, slotOf, usePrinting, type ExportReport } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
@@ -22,7 +23,6 @@ import { PrinterPicture } from './PrinterPicture';
 import { printerShape } from './printerChoice';
 
 const KIND: Partial<Record<SceneNode['kind'], string>> = { stamp: 'Stamp', cutter: 'Cookie cutter', handle: 'Handle', lockPart: 'Lock part', text: 'Text', group: 'Group' };
-const mm = (v: number) => String(Math.round(v * 10) / 10);
 
 /** How a handle goes on the stamps in this file, and whether the file has handles. */
 function glueStep(p: Project): { glue?: 'in' | 'on' | 'both'; handles: boolean } {
@@ -37,6 +37,7 @@ const zipGroup = (n: SceneNode) => (n.kind === 'stamp' || n.kind === 'lockPart' 
 const list = (words: string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 
 export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => void }) {
+  const L = useLengths();
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   const meshes = useApp((s) => s.meshes);
@@ -169,7 +170,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                       <MeshPicture mesh={r?.meshKey ? meshes.get(r.meshKey) : undefined} colour={slotOf(project, n.id)?.hex ?? n.color} label={`Picture of ${n.name}`} />
                       <strong>{kind}</strong>
                       <span title={n.name}>{n.name}</span>
-                      <span>{b ? `${mm(b.max[0] - b.min[0])} × ${mm(b.max[1] - b.min[1])} mm, ${mm(b.max[2] - b.min[2])} mm tall` : r?.error ? 'Not ready' : 'Working…'}</span>
+                      <span>{b ? `${L.size([b.max[0] - b.min[0], b.max[1] - b.min[1]], 1)}, ${L.len(b.max[2] - b.min[2], 1)} tall` : r?.error ? 'Not ready' : 'Working…'}</span>
                     </li>
                   );
                 })}

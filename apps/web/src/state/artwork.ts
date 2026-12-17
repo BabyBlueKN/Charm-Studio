@@ -12,7 +12,7 @@ import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type CutL
 import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, designFromOutlines, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { docStore, kernel, staysHere, toast, useApp } from './app';
-import { isPictureFile, pictureRegions, textRegions } from './artworkSources';
+import { designChecks, isPictureFile, pictureRegions, textRegions } from './artworkSources';
 import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, combinePieces, duplicatePieces, erasePieces, fillPieceHoles, groupPieces, slicePieces, ungroupPieces, type HandEdit, type WaitingCuts, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from './workspace';
 import { type XY } from './artworkFrame';
@@ -157,6 +157,32 @@ export function setPiecesHeight(stampId: NodeId, ids: readonly string[], heightM
   ids = free(stampId, ids);
   if (!ids.length) return false;
   return edit(stampId, `Set ${count(ids, 'piece')} to ${heightMm} mm high`, (d) => setPieceHeight(d, ids, heightMm));
+}
+
+/**
+ * Every line of the pieces thicker (above 0) or thinner, in one undo step; the pieces stay chosen.
+ * Runs in the contour worker, so a detailed picture does not stall the page.
+ */
+export async function widenLines(stampId: NodeId, ids: readonly string[], deltaMm: number): Promise<boolean> {
+  const n = stampNode(stampId);
+  ids = free(stampId, ids);
+  if (!n || !ids.length) return false;
+  if (n.locked) return report({ ok: false, message: `${n.name} is locked. Unlock it to change it.` });
+  const thicker = deltaMm > 0;
+  try {
+    const r = await designChecks().lineWidth(designOf(n), [...ids], deltaMm);
+    if (stampNode(stampId) !== n) throw new Error('The picture changed while this ran. Try again.');
+    if (!r.changed.length) {
+      toast(thicker ? 'There is no room to make these lines thicker.' : 'These lines cannot be made thinner.', 'info');
+      return false;
+    }
+    if (!report(commitDesign(stampId, r.design, thicker ? 'Make lines thicker' : 'Make lines thinner'))) return false;
+    useWorkspace.setState({ pieceSel: { stampId, ids: [...r.changed, ...r.blocked] } });
+    return true;
+  } catch (e) {
+    toast(didNotWork(thicker ? 'Making the lines thicker' : 'Making the lines thinner', e), 'error');
+    return false;
+  }
 }
 
 export function solidPieces(stampId: NodeId, ids: readonly string[]): boolean {
