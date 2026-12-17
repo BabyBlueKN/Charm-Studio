@@ -144,6 +144,7 @@ test('choosing in the list or the view slides the properties out beside it, and 
   const before = (await page.locator('.parts-window').boundingBox())!;
   await rows.filter({ hasText: 'Heart cutter' }).click();
   await expect(name).toHaveValue('Heart cutter');
+  await page.waitForTimeout(300); // it slides in
   const list = (await page.locator('.parts-window .tree').boundingBox())!, props = (await page.locator('.props').boundingBox())!, view = (await page.locator('.center').boundingBox())!;
   expect(props.x).toBeGreaterThan(view.x + view.width - 2);
   expect(list.x).toBeGreaterThan(props.x + props.width - 2);
