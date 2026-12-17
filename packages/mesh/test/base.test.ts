@@ -61,6 +61,41 @@ describe('a flat, solid base', () => {
     // The room inside cannot be seen from below: it stays.
     expect(checkMesh(engine, r.mesh).shells).toBe(2);
   });
+  it('fills a cup and a box turned over, whose walls are upright', () => {
+    const { Manifold } = engine, cup = Manifold.cylinder(50, 30, 30, 64).subtract(Manifold.cylinder(40, 26, 26, 64)), box = Manifold.cube([60, 40, 50]).subtract(Manifold.cube([52, 32, 45]).translate([4, 4, 0]));
+    for (const [solid, full] of [[cup, Manifold.cylinder(50, 30, 30, 64)], [box, Manifold.cube([60, 40, 50])]] as const) {
+      const m = meshOf(solid), r = flatBase(engine, m, guessBase(m));
+      expect(Math.abs(r.volumeMm3 / full.volume() - 1)).toBeLessThan(0.002);
+    }
+  });
+  it('leaves no slits along the steep walls of a hollow', () => {
+    const { Manifold } = engine, whole = Manifold.cylinder(100, 30, 17, 96), m = meshOf(whole.subtract(Manifold.cylinder(90, 27, 14, 96)).refineToLength(3)), r = flatBase(engine, m, guessBase(m));
+    expect(Math.abs(r.volumeMm3 / whole.volume() - 1)).toBeLessThan(0.001);
+  });
+  it('keeps pieces that only touch apart, and thin loose ones', () => {
+    const { Manifold } = engine, sheet = (a: TriMesh, b: TriMesh): TriMesh => ({ positions: Float32Array.from([...a.positions, ...b.positions]), indices: Uint32Array.from([...a.indices, ...Array.from(b.indices, (i) => i + a.positions.length / 3)]) });
+    const inlay = Manifold.cube([10, 10, 5]).translate([15, 15, 5]), plate = Manifold.cube([40, 40, 10]).subtract(inlay), pin = Manifold.cube([0.5, 0.5, 3.9]);
+    for (const m of [sheet(meshOf(plate), meshOf(inlay)), sheet(meshOf(Manifold.cube([20, 20, 4]).translate([2, 0, 0])), meshOf(pin))]) {
+      const r = flatBase(engine, m, { at: 0.1, upTo: 1 });
+      expect(checkMesh(engine, r.mesh)).toMatchObject({ ready: true, shells: 2 });
+    }
+  });
+  it('fills around something that stands under the edge', () => {
+    const { Manifold } = engine, m = meshOf(Manifold.union([Manifold.cylinder(30, 20, 5, 64).translate([0, 0, 20]), Manifold.cylinder(6, 17, 17, 64), Manifold.cylinder(25, 4, 4, 32)])), r = flatBase(engine, m, { at: 0, upTo: 22 });
+    expect(r.addedMm3 / (Math.PI * (20 * 20 * 20 - 17 * 17 * 6 - 4 * 4 * 14))).toBeGreaterThan(0.98);
+  });
+  it('does not take the air under arms for a hollow, when something stands around it below', () => {
+    const { Manifold } = engine, ring = Manifold.cylinder(6, 45, 45, 64).subtract(Manifold.cylinder(6, 41, 41, 64));
+    const m = meshOf(Manifold.union([ring, Manifold.cube([90, 6, 3], true).translate([0, 0, 1.5]), Manifold.cylinder(60, 10, 10, 48), Manifold.cube([70, 6, 6], true).translate([0, 0, 50])]).refineToLength(3));
+    expect(flatBase(engine, m, { at: 0, upTo: 5 }).addedMm3).toBeLessThan(10);
+  });
+  it('does not propose to cut a figure in half', () => {
+    const { Manifold } = engine, leg = Manifold.cylinder(30, 4, 4, 24), girl = meshOf(Manifold.union([leg.translate([-6, 0, 0]), leg.translate([6, 0, 0]), Manifold.cylinder(25, 18, 6, 48).translate([0, 0, 25]), Manifold.sphere(28, 48).translate([0, 0, 70])]));
+    // At the hem, not at the wider head above it.
+    expect(guessBase(girl).at).toBeCloseTo(25, 0);
+    const table = meshOf(Manifold.union([Manifold.cube([100, 100, 5]).translate([0, 0, 70]), ...[[0, 0], [90, 0], [0, 90], [90, 90]].map(([x, y]) => Manifold.cube([10, 10, 71]).translate([x!, y!, 0]))]));
+    expect(guessBase(table)).toEqual({ at: 0, upTo: 0 });
+  });
   it('refuses heights outside the model', () => {
     const m = figure();
     expect(() => flatBase(engine, m, { at: 200, upTo: 210 })).toThrow(/flat bottom/);

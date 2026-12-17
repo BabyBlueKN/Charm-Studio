@@ -2,12 +2,14 @@
  * A flat, solid base for a figure: everything under it, such as feet below a dress, goes, and the space between its underside and the
  * plate is filled straight down. What can be seen from above keeps its shape.
  */
-import { findBodies, pick } from './bodies';
+import type { Manifold } from 'manifold-3d';
+import { pick } from './bodies';
+import { checkMesh } from './check';
 import { checkCut } from './gates';
-import { prepare, read, type Local } from './cut';
+import { concat, prepare, read, type Local, type Own } from './cut';
 import { withSolids, type Engine } from './engine';
 import { neighboursOf } from './regions';
-import { connect, edges, volume, volumes } from './topology';
+import { connect, edges, triangleArea, volume, volumes } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh } from './types';
 
@@ -32,18 +34,36 @@ export interface BaseResult {
 
 /** Steeper than this counts as a wall, not as something that looks down. */
 const LOOKS_DOWN = 1e-3;
-/** A loose piece smaller than this is dust from the fill. */
-const SPECK_MM3 = 1;
 /** Faces of neighbouring columns may pass through each other by this much, from rounding: far less than a printer can show. */
-const CROSSING_MM = 0.005;
+const CROSSING_MM = 0.002;
+/** A piece with new faces that is thinner than this on average is dust from the fill, or from the cut. */
+const DUST_MM = 1e-4;
+/** Triangles longer than the model divided by this are divided first: what is filled is decided for each. */
+const FINE = 60;
+/** The share of what stands on the plate that may stay open by mistake before the result is refused. */
+const OPEN_SHARE = 0.01;
 /** The map of the underside has this many cells along its longer side. */
-const CELLS = 320;
+const CELLS = 480;
+/** And is looked at in this many heights, to find out from where the open air comes in from the side. */
+const SLICES = 96;
 
+/** A foot is at most this share of what is seen from below, and the hem at most this share of the height above the lowest point. */
+const FOOT_SHARE = 0.08, FOOT_HIGH = 0.3;
+/** How much higher than its lowest point a hem may rise, as a share of the height. */
+const HEM_HIGH = 0.3;
+
+const SOLID = 0, CLOSED = 1, OPEN = 2;
 interface Under {
-  /** The lowest height over each cell, Infinity beside the model. */
+  /** The lowest height over each cell, the floor itself where the model is solid there, Infinity beside the model. */
   z: Float32Array;
-  /** From here up the room under the cell is closed all around: the height of the highest way out to the side. */
+  /** Where the model is solid at the floor. */
+  solid: Uint8Array;
+  /** From here up to what is above it the room over a cell is closed all around: the highest way out to the side. */
   out: Float32Array;
+  /** At each height over each cell: solid, air that is closed in, or air that reaches the side. */
+  air: Int8Array;
+  from: number;
+  thick: number;
   w: number;
   h: number;
   cell: number;
@@ -56,46 +76,71 @@ function underside({ positions: p, indices: x }: TriMesh, floor = -Infinity): Un
     lo[k] = Math.min(lo[k]!, p[i + k]!);
     hi[k] = Math.max(hi[k]!, p[i + k]!);
   }
-  const cell = Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / CELLS || 1, w = Math.ceil((hi[0]! - lo[0]!) / cell) + 1, h = Math.ceil((hi[1]! - lo[1]!) / cell) + 1;
-  const z = new Float32Array(w * h).fill(Infinity);
+  const cell = Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / CELLS || 1, w = Math.ceil((hi[0]! - lo[0]!) / cell) + 2, h = Math.ceil((hi[1]! - lo[1]!) / cell) + 2;
+  // Beside the corners of the model, so that no edge runs exactly through the middle of a row of cells.
+  lo[0]! -= 0.3719 * cell;
+  lo[1]! -= 0.6143 * cell;
+  const z = new Float32Array(w * h).fill(Infinity), ends = new Int16Array(w * h), solid = new Uint8Array(w * h), n = w * h;
+  const [low, high] = heights({ positions: p, indices: x }), from = Math.max(low, floor), thick = (high - from) / SLICES || 1, tops = new Int8Array(n * SLICES);
   for (let t = 0; t < x.length; t += 3) {
     const [a, b, c] = [3 * x[t]!, 3 * x[t + 1]!, 3 * x[t + 2]!] as const;
     const ax = (p[a]! - lo[0]!) / cell, ay = (p[a + 1]! - lo[1]!) / cell, bx = (p[b]! - lo[0]!) / cell, by = (p[b + 1]! - lo[1]!) / cell, cx = (p[c]! - lo[0]!) / cell, cy = (p[c + 1]! - lo[1]!) / cell;
     const d = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-    if (!(d < 0) || Math.max(p[a + 2]!, p[b + 2]!, p[c + 2]!) <= floor) continue; // looks up, or is a wall
+    if (!d || Math.max(p[a + 2]!, p[b + 2]!, p[c + 2]!) <= floor) continue; // a wall, or out of the way
     for (let j = Math.ceil(Math.min(ay, by, cy)); j <= Math.max(ay, by, cy); j++) for (let i = Math.ceil(Math.min(ax, bx, cx)); i <= Math.max(ax, bx, cx); i++) {
       const u = ((bx - i) * (cy - j) - (by - j) * (cx - i)) / d, v = ((cx - i) * (ay - j) - (cy - j) * (ax - i)) / d, s = 1 - u - v;
       if (u < 0 || v < 0 || s < 0) continue;
       const at = u * p[a + 2]! + v * p[b + 2]! + s * p[c + 2]!;
-      if (at < z[j * w + i]!) z[j * w + i] = at;
+      if (at <= floor) continue;
+      const side = d > 0 ? 1 : -1, slice = Math.min(SLICES - 1, Math.ceil((at - from) / thick - 0.5) - 1);
+      ends[j * w + i]! += side;
+      // How much more surface looks up than down above each height: one more where the model is solid.
+      if (slice >= 0) tops[slice * n + j * w + i]! += side;
+      if (d < 0 && at < z[j * w + i]!) z[j * w + i] = at;
     }
   }
-  return { z, out: waysOut(z, w), w, h, cell, lo };
+  // More tops than undersides above the floor: the floor is inside the model there.
+  ends.forEach((n, i) => {
+    if (n <= 0) return;
+    solid[i] = 1;
+    z[i] = floor;
+  });
+  // Height by height from the top: the air that reaches in from the side.
+  const out = Float32Array.from(z, (v) => (v === Infinity ? Infinity : -Infinity)), above = new Int16Array(n), seen = new Int16Array(n).fill(-1), stack: number[] = [];
+  for (let s = SLICES - 1; s >= 0; s--) {
+    const height = from + (s + 0.5) * thick, reach = (i: number): void => {
+      if (seen[i] === s || above[i]! > 0) return;
+      seen[i] = s;
+      stack.push(i);
+    };
+    for (let i = 0; i < n; i++) {
+      above[i]! += tops[s * n + i]!;
+      tops[s * n + i] = above[i]! > 0 ? SOLID : CLOSED;
+    }
+    for (let i = 0; i < w; i++) {
+      reach(i);
+      reach(n - 1 - i);
+    }
+    for (let j = 0; j < n; j += w) {
+      reach(j);
+      reach(j + w - 1);
+    }
+    while (stack.length) {
+      const i = stack.pop()!;
+      tops[s * n + i] = OPEN;
+      // Up to the ceiling itself when the air comes in right below it.
+      if (height < z[i]! && out[i] === -Infinity) out[i] = z[i]! - height <= thick ? z[i]! : height;
+      if (i % w) reach(i - 1);
+      if (i % w < w - 1) reach(i + 1);
+      if (i >= w) reach(i - w);
+      if (i + w < n) reach(i + w);
+    }
+  }
+  // Nearer to the floor than the lowest height: as good as open.
+  for (let i = 0; i < n; i++) if (out[i] === -Infinity) out[i] = solid[i] || z[i]! - from > thick / 2 ? from : z[i]!;
+  return { z, solid, out, air: tops, from, thick, w, h, cell, lo };
 }
 const beside = (i: number, w: number, n: number): number[] => [i % w ? i - 1 : -1, i % w < w - 1 ? i + 1 : -1, i - w, i + w < n ? i + w : -1];
-/** The way out from a cell is as high as the lowest spot on it, and the best way counts. From the outside in, highest first. */
-function waysOut(z: Float32Array, w: number): Float32Array {
-  let lo = Infinity, hi = -Infinity;
-  for (const v of z) if (v < Infinity) {
-    lo = Math.min(lo, v);
-    hi = Math.max(hi, v);
-  }
-  // In steps of height, rounded down: exact enough, and each spot is passed once.
-  const STEPS = 2048, step = (hi - lo) / STEPS || 1, level = new Int16Array(z.length).fill(-1), waiting: number[][] = Array.from({ length: STEPS + 1 }, () => []);
-  const reach = (i: number, from: number): void => {
-    const l = Math.min(from, z[i] === Infinity ? STEPS : Math.floor((z[i]! - lo) / step));
-    if (l <= level[i]!) return;
-    level[i] = l;
-    waiting[l]!.push(i);
-  };
-  for (let i = 0; i < z.length; i++) if (i < w || i >= z.length - w || i % w === 0 || i % w === w - 1) reach(i, STEPS);
-  for (let l = STEPS; l >= 0; l--) while (waiting[l]!.length) {
-    const i = waiting[l]!.pop()!;
-    if (level[i] === l) for (const n of beside(i, w, z.length)) if (n >= 0) reach(n, l);
-  }
-  return Float32Array.from(level, (l) => lo + l * step);
-}
-
 /**
  * Where the base of a figure probably goes: flat at the lowest edge of the dress, without the feet that stand under it, and filled as high
  * as its underside reaches.
@@ -108,129 +153,217 @@ export function guessBase(mesh: TriMesh): BaseHeights {
     high = Math.max(high, mesh.positions[i]!);
   }
   if (!under.length) return { at: low, upTo: low };
-  // What hangs together with the edge of the figure without a step in height is its underside. Anything else that is lower than what is around it stands under the figure: a foot.
-  const own = new Uint8Array(z.length), stack = under.filter((i) => beside(i, w, z.length).some((n) => n < 0 || z[n] === Infinity));
-  for (const i of stack) own[i] = 1;
-  while (stack.length) {
-    const i = stack.pop()!;
-    for (const n of beside(i, w, z.length)) if (n >= 0 && !own[n] && Math.abs(z[n]! - z[i]!) <= 3 * cell) {
-      own[n] = 1;
-      stack.push(n);
-    }
-  }
-  const foot = new Uint8Array(z.length), seen = own.slice();
+  // Islands without a step in height. A small one that is lower than all around it, and not at the edge of the figure, stands under it: a foot.
+  const foot = new Uint8Array(z.length), seen = new Uint8Array(z.length);
   for (const start of under) {
     if (seen[start]) continue;
-    const group = [start];
-    let step = 0;
+    const island = [start];
+    let step = 0, edge = false;
     seen[start] = 1;
-    for (let i = 0; i < group.length; i++) for (const n of beside(group[i]!, w, z.length)) {
-      if (own[n]) step += z[n]! - z[group[i]!]!;
+    for (let i = 0; i < island.length && !(edge && island.length > FOOT_SHARE * under.length); i++) for (const n of beside(island[i]!, w, z.length)) {
+      if (n < 0 || z[n] === Infinity) edge = true;
+      else if (Math.abs(z[n]! - z[island[i]!]!) > 3 * cell) step += z[n]! - z[island[i]!]!;
       else if (!seen[n]) {
         seen[n] = 1;
-        group.push(n);
+        island.push(n);
       }
     }
-    if (step > 0) for (const i of group) foot[i] = 1;
+    if (step > 0 && !edge && island.length <= FOOT_SHARE * under.length) for (const i of island) foot[i] = 1;
   }
   const body = under.filter((i) => !foot[i]), lows = body.map((i) => z[i]!).sort((a, b) => a - b), rest = body.map((i) => out[i]!).sort((a, b) => a - b);
   if (!rest.length) return { at: low, upTo: low };
+  const at = lows[Math.floor(0.001 * lows.length)]!;
+  // So high up it is no hem, but the edge of the hair or of a table. Then nothing is cut away unless the user says so.
+  if (at - low > FOOT_HIGH * (high - low)) return { at: low, upTo: low };
   // From the bottom up, until a good part of the figure has been met and nothing more comes for a while.
   const pause = 0.04 * (high - low);
-  let i = Math.floor(0.25 * rest.length);
+  let i = Math.floor(0.1 * rest.length);
   while (i + 1 < rest.length) {
     const next = Math.min(rest.length - 1, i + Math.max(1, Math.ceil(0.005 * rest.length)));
     if (rest[next]! - rest[i]! > pause) break;
     i = next;
   }
-  return { at: lows[Math.floor(0.001 * lows.length)]!, upTo: Math.min(high, rest[i]! + 0.5 * pause) };
+  const upTo = rest[i]! + 0.5 * pause;
+  // Edges that high up are no hem: a table top, or arms. Then only closed hollows are filled, until the user says otherwise.
+  return { at, upTo: upTo - at <= HEM_HIGH * (high - low) ? Math.max(at, upTo) : at };
 }
 
 /** Gives a model a flat, solid base. Throws instead of returning something that fails its checks. */
 export function flatBase(engine: Engine, mesh: TriMesh, { at, upTo }: BaseHeights): BaseResult {
-  const model = connect(mesh), { positions: p, indices: x } = model, count = x.length / 3;
+  const given = connect(mesh), [low, high] = heights(given), before = volume(given);
+  if (!(at >= low - 1e-3 && at < high)) throw new MeshError('misses-model', 'The flat bottom has to be between the lowest and the highest point of the model.');
+  if (!(upTo >= at)) throw new MeshError('bad-pick', 'The fill has to end above the flat bottom.');
+
+  return withSolids((own) => {
+    const model = fine(engine, given, own), { bodies, originalId } = prepare(engine, model, own), bodyOf = new Int32Array(model.source.length);
+    bodies.forEach(({ part }, b) => part.source.forEach((t) => { bodyOf[t] = b; }));
+    // A little off the lowest point: a flat face right there would leave a film.
+    const floor = Math.max(at, low + Math.min(0.02, 0.001 * (high - low)));
+    const fills: Manifold[][] = bodies.map(() => []);
+    for (const f of columns(model, floor, upTo)) fills[bodyOf[f.triangle]!]!.push(own(new engine.Manifold(new engine.Mesh64({ numProp: 3, vertProperties: f.positions, triVerts: f.indices }))));
+    // Each body on its own, so that pieces that only touch, such as an inlay and the plate around it, stay apart.
+    const taken: Manifold[] = [], whole = bodies.map((b, i) => {
+      if (!fills[i]!.length) return null;
+      let fill = own(engine.Manifold.union(fills[i]!));
+      if (bodies.length > 1) {
+        const near = bodies.filter((o) => o !== b && meet(fill, o.solid())).map((o) => o.solid()).concat(taken);
+        if (near.length) fill = own(fill.subtract(own(engine.Manifold.union(near))));
+        taken.push(fill);
+      }
+      return own(b.solid().add(fill));
+    });
+    let open = false;
+    for (const shift of [0, 0.02, 0.034, 0.06]) {
+      const height = floor + shift, parts: Local[] = [];
+      let removed = 0;
+      bodies.forEach((b, i) => {
+        const [from, to] = heights(b.part);
+        if (from < height) removed += to <= height ? b.volume : own(b.solid().trimByPlane([0, 0, -1], -height)).volume();
+        if (to <= height) return;
+        if (!whole[i] && from >= height) return void parts.push(b.part);
+        const cut = tidy(read(own((whole[i] ?? b.solid()).trimByPlane([0, 0, 1], height)), originalId), () => {
+          // What the cut alone leaves of this body: nothing smaller than its smallest piece is worth keeping.
+          const pieces = own(b.solid().trimByPlane([0, 0, 1], height)).decompose().map((q) => own(q).volume());
+          return 0.5 * Math.min(...pieces.filter((v) => v > 1e-6 * b.volume));
+        });
+        if (cut.indices.length) parts.push(cut);
+      });
+      if (!parts.length) break;
+      const out = concat(parts);
+      // Against itself: is it closed, sound, and free of surfaces that pass through each other?
+      const gates = checkCut({ positions: out.positions, indices: out.indices }, [{ ...out, source: out.source.map((s, t) => (s < 0 ? -1 : t)) }], null, false);
+      if (!checkMesh(engine, out).ready || gates.flatShells || gates.deepestCrossingMm > CROSSING_MM) continue;
+      if (!filled(out, height, upTo)) {
+        open = true;
+        continue;
+      }
+      const after = volume(out);
+      return { mesh: { ...out, source: out.source.map((s) => (s < 0 ? -1 : given.source[model.source[s]!]!)) }, volumeMm3: after, removedMm3: removed, addedMm3: Math.max(0, after - (before - removed)), atMm: height };
+    }
+    throw new MeshError('cut-failed', open ? 'Some of the space under the model could not be filled. Nothing was changed. Try another height.' : 'The flat base did not pass its checks. Nothing was changed. Move the bottom a little and try again.');
+  });
+}
+
+function heights({ positions: p }: TriMesh): [number, number] {
   let low = Infinity, high = -Infinity;
   for (let i = 2; i < p.length; i += 3) {
     low = Math.min(low, p[i]!);
     high = Math.max(high, p[i]!);
   }
-  if (!(at >= low - 1e-3 && at < high)) throw new MeshError('misses-model', 'The flat bottom has to be between the lowest and the highest point of the model.');
-  if (!(upTo >= at)) throw new MeshError('bad-pick', 'The fill has to end above the flat bottom.');
-  const floor = Math.max(at, low + 0.02), before = volume(model);
+  return [low, high];
+}
+const meet = (a: Manifold, b: Manifold): boolean => {
+  const p = a.boundingBox(), q = b.boundingBox();
+  return [0, 1, 2].every((k) => p.min[k]! <= q.max[k]! && q.min[k]! <= p.max[k]!);
+};
 
-  return withSolids((own) => {
-    const { bodies, originalId } = prepare(engine, model, own);
-    const fills = columns(model, count, floor, upTo).map((f) => own(new engine.Manifold(new engine.Mesh64({ numProp: 3, vertProperties: f.positions, triVerts: f.indices }))));
-    const all = own(engine.Manifold.union([...bodies.map((b) => b.solid()), ...fills]));
-    for (const shift of [0, 0.02, 0.034, 0.06]) {
-      const height = floor + shift, out = tidy(read(own(all.trimByPlane([0, 0, 1], height)), originalId));
-      if (!out.indices.length) break;
-      const e = edges(out.indices), found = findBodies(out, e);
-      // Against itself: is it closed, sound, and free of surfaces that pass through each other?
-      const gates = checkCut({ positions: out.positions, indices: out.indices }, [{ ...out, source: out.source.map((s, t) => (s < 0 ? -1 : t)) }], null, false);
-      if (e.open.length || e.nonManifold.length || e.flipped.length || found.insideOut.length || found.flat.length || gates.deepestCrossingMm > CROSSING_MM) continue;
-      const under = own(own(engine.Manifold.union(bodies.map((b) => b.solid()))).trimByPlane([0, 0, -1], -height)).volume(), after = volume(out);
-      return { mesh: { ...out, source: out.source.map((s) => (s < 0 ? -1 : model.source[s]!)) }, volumeMm3: after, removedMm3: under, addedMm3: Math.max(0, after - (before - under)), atMm: height };
-    }
-    throw new MeshError('cut-failed', 'The flat base did not pass its checks. Move the bottom a little and try again.');
+/** The same surface without large triangles. `source` names the triangles of the mesh that was given. */
+function fine(engine: Engine, mesh: Local, own: Own): Local {
+  const { positions: p, indices: x } = mesh, all = { ...mesh, source: Int32Array.from(mesh.source, (_, t) => t) };
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) {
+    lo[i % 3] = Math.min(lo[i % 3]!, p[i]!);
+    hi[i % 3] = Math.max(hi[i % 3]!, p[i]!);
+  }
+  const most = Math.max(...hi.map((v, k) => v - lo[k]!)) / FINE;
+  const large = x.some((v, i) => {
+    const a = 3 * v, b = 3 * x[i - (i % 3) + ((i + 1) % 3)]!;
+    return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!) > most;
   });
+  if (!large) return all;
+  const { bodies, originalId } = prepare(engine, mesh, own);
+  return concat(bodies.map((b) => read(own(b.solid().refineToLength(most)), originalId)));
 }
 
-/** Without the dust where columns meet: spaces closed off by the fill, which are filled too, and specks it left. Loose bodies and hollows of the model stay. */
-function tidy(mesh: Local): Local {
-  const { shell, shells } = edges(mesh.indices), size = volumes(mesh, shell, shells), made = new Uint8Array(shells);
-  mesh.source.forEach((s, t) => { if (s < 0) made[shell[t]!] = 1; });
-  const keep = [...size.keys()].filter((s) => !made[s] || size[s]! >= SPECK_MM3);
+/** Without what the fill left over: spaces it closed off, which are filled too, and pieces of it that hang on nothing. */
+function tidy(mesh: Local, smallest: () => number): Local {
+  const { shell, shells } = edges(mesh.indices), size = volumes(mesh, shell, shells), area = new Float64Array(shells), made = new Float64Array(shells);
+  mesh.source.forEach((s, t) => {
+    const a = triangleArea(mesh.positions, mesh.indices, t);
+    area[shell[t]!]! += a;
+    if (s < 0) made[shell[t]!]! += a;
+  });
+  const least = size.filter((v) => v > 0).length > 1 ? smallest() : 0;
+  const keep = [...size.keys()].filter((s) => !made[s] || (made[s]! < 0.98 * area[s]! && size[s]! > DUST_MM * area[s]! && size[s]! >= least));
   if (keep.length === shells) return mesh;
   const left = pick(mesh, shell, keep);
   return { ...left, source: left.source.map((t) => mesh.source[t]!) };
 }
 
+/** Whether nothing that should be filled is still open when the result is looked at from below. */
+function filled(mesh: TriMesh, height: number, upTo: number): boolean {
+  const under = underside(mesh, height + 1e-3), { z, solid, w, cell, lo } = under;
+  let open = 0, all = 0;
+  z.forEach((v, i) => {
+    if (solid[i]) all++;
+    else if (v < Infinity && v > height + cell && closedIn(under, lo[0]! + (i % w) * cell, lo[1]! + Math.floor(i / w) * cell, upTo - 2 * cell, v)) open++;
+  });
+  return open <= Math.max(8, OPEN_SHARE * all);
+}
+
 /** Whether the room under a spot is to be filled. */
-function below({ z, out, w, cell, lo }: Under, x: number, y: number, height: number, upTo: number): boolean {
-  if (height <= upTo) return true;
-  const i = Math.round((y - lo[1]!) / cell) * w + Math.round((x - lo[0]!) / cell);
-  // The ceiling of a hollow that is closed all around, not something else high above it.
-  return out[i]! <= upTo && height - z[i]! < 3 * cell;
+const closedIn = (under: Under, x: number, y: number, upTo: number, height: number): boolean => height <= upTo || wayOutAt(under, x, y, height) <= upTo;
+/** The highest way out to the side from the room right under a spot, looked up in the cells around it. The spot itself where nothing is known. */
+function wayOutAt({ air, from, thick, w, h, cell, lo }: Under, x: number, y: number, height: number): number {
+  const i = Math.max(0, Math.min(w - 2, Math.floor((x - lo[0]!) / cell))), j = Math.max(0, Math.min(h - 2, Math.floor((y - lo[1]!) / cell))), top = Math.min(SLICES - 1, Math.floor((height - from) / thick - 0.5));
+  let way = -Infinity, known = false;
+  for (const c of [j * w + i, j * w + i + 1, (j + 1) * w + i, (j + 1) * w + i + 1]) {
+    let s = top;
+    // On a slope the cell can lie in the model where the spot does not.
+    while (s >= 0 && s > top - 3 && air[s * w * h + c] === SOLID) s--;
+    if (s < 0 || air[s * w * h + c] === SOLID) continue;
+    known = true;
+    while (s >= 0 && air[s * w * h + c] === CLOSED) s--;
+    if (s >= 0 && air[s * w * h + c] === OPEN) way = Math.max(way, from + (s + 0.5) * thick);
+  }
+  return known ? way : height;
 }
 
 /** Solids from each part of the surface that can be seen from below, straight down past the floor. */
-function columns({ positions: p, indices: x }: TriMesh, count: number, floor: number, upTo: number): { positions: Float64Array; indices: Uint32Array }[] {
-  const down = new Uint8Array(count), flat = new Float64Array(count), under = underside({ positions: p, indices: x }, floor);
+function columns({ positions: p, indices: x }: TriMesh, floor: number, upTo: number): { positions: Float64Array; indices: Uint32Array; triangle: number }[] {
+  const count = x.length / 3, tree = new TriTree(p, x), down = new Uint8Array(count), open = new Uint8Array(count), flat = new Float64Array(count), under = underside({ positions: p, indices: x }, floor);
   for (let t = 0; t < count; t++) {
     const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!] as const;
     const u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!);
     const nx = u[1]! * v[2]! - u[2]! * v[1]!, ny = u[2]! * v[0]! - u[0]! * v[2]!, nz = u[0]! * v[1]! - u[1]! * v[0]!;
-    const top = Math.max(p[a + 2]!, p[b + 2]!, p[c + 2]!), mid = (p[a + 2]! + p[b + 2]! + p[c + 2]!) / 3;
-    if (nz < -LOOKS_DOWN * Math.hypot(nx, ny, nz) && top > floor && below(under, (p[a]! + p[b]! + p[c]!) / 3, (p[a + 1]! + p[b + 1]! + p[c + 1]!) / 3, mid, upTo)) {
-      down[t] = 1;
-      flat[t] = -nz / 2;
-    }
+    if (!(nz < -LOOKS_DOWN * Math.hypot(nx, ny, nz)) || Math.max(p[a + 2]!, p[b + 2]!, p[c + 2]!) <= floor) continue;
+    const mid = [0, 1, 2].map((k) => (p[a + k]! + p[b + k]! + p[c + k]!) / 3);
+    let clear = true;
+    tree.ray(mid, [0, 0, -1], (o, d) => { if (o !== t && d > 1e-3 && mid[2]! - d > floor) clear = false; });
+    if (!closedIn(under, mid[0]!, mid[1]!, upTo, mid[2]!)) continue;
+    down[t] = 1;
+    open[t] = clear ? 1 : 0;
+    flat[t] = -nz / 2;
   }
-  const next = neighboursOf(x, p.length / 3), tree = new TriTree(p, x), patch = new Int32Array(count).fill(-1), out: { tris: number[]; area: number }[] = [];
+  const next = neighboursOf(x, p.length / 3), patch = new Int32Array(count).fill(-1), work: number[][] = [];
   for (let s = 0; s < count; s++) {
     if (!down[s] || patch[s]! >= 0) continue;
-    const tris = [s], id = out.length;
-    patch[s] = id;
+    const tris = [s];
+    patch[s] = 0;
     let area = 0, seen = 0;
     for (let i = 0; i < tris.length; i++) {
-      const t = tris[i]!, from = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3);
-      let clear = true;
-      tree.ray(from, [0, 0, -1], (u, d) => { if (u !== t && d > 1e-3 && from[2]! - d > floor) clear = false; });
+      const t = tris[i]!;
       area += flat[t]!;
-      if (clear) seen += flat[t]!;
+      if (open[t]) seen += flat[t]!;
       for (let k = 0; k < 3; k++) {
         const n = next[3 * t + k]!;
         if (n >= 0 && down[n] && patch[n]! < 0) {
-          patch[n] = id;
+          patch[n] = 0;
           tris.push(n);
         }
       }
     }
-    out.push({ tris, area: seen >= area / 2 ? area : 0 });
+    // Mostly seen: all of it, which gives a clean edge. Mostly behind something else: what is seen, and a little more, so that no slit stays beside what is in front.
+    let use = tris;
+    if (seen < area / 2) {
+      const near = new Set(tris.filter((t) => open[t]));
+      for (let ring = 0; ring < 2; ring++) for (const t of [...near]) for (let k = 0; k < 3; k++) if (next[3 * t + k]! >= 0 && down[next[3 * t + k]!]) near.add(next[3 * t + k]!);
+      use = [...near];
+    }
+    if (use.length) work.push(use);
   }
   // Seen from below a patch may lie over itself, as a ruffle does. Its column would pass through itself, so it is taken in pieces.
-  const pieces: number[][] = [], work = out.filter((q) => q.area > 0).map((q) => q.tris);
+  const pieces: number[][] = [];
   patch.fill(-1);
   while (work.length) {
     const tris = work.pop()!, id = pieces.length;
@@ -242,7 +375,7 @@ function columns({ positions: p, indices: x }: TriMesh, count: number, floor: nu
     for (const t of tris) patch[t] = -1;
     work.push(...halves(p, x, tris));
   }
-  return pieces.map((tris) => column(p, x, tris, next, patch, floor));
+  return pieces.map((tris) => ({ ...column(p, x, tris, next, patch, floor), triangle: tris[0]! }));
 }
 
 /** Two halves along the longest side, the height included: that takes layers apart. */

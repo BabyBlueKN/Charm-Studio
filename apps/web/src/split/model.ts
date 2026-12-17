@@ -474,7 +474,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   const go = whole * splitterDefaults.apartShare * 0.8 ** depth, mid = (p: { min: Vec3; max: Vec3 }): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3;
   const taken = new Set(get().past.concat(from).flatMap((s) => (s.parts.length > 1 ? s.parts.map((p) => p.number) : [])));
   let next = Math.max(0, ...taken);
-  let made: ModelPart[], stored: CutStep, movedMm = 0;
+  let made: ModelPart[], stored: CutStep, movedMm = 0, based: { addedMm3: number; removedMm3: number } | null = null;
   if ('object' in step) {
     const { parts } = await ask((a) => a.cutOut(step.part, step.object, onStage && Comlink.proxy(onStage)));
     if (me !== session) return null;
@@ -489,6 +489,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     const r = await ask((a) => a.base(step.part, step.base));
     if (me !== session) return null;
     stored = step;
+    based = r;
     made = [partOf(r.part, old.way, old.number)];
   } else {
     const r = await ask((a) => a.cut(step.part, step.plane, step.at && { at: step.at, of })), n = step.plane.normal;
@@ -513,6 +514,11 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   asked++;
   set({ ...IDLE, choosing: s.choosing && 'object' in step, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0) });
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
+  // Only when it was asked for now, not when a kept model is opened.
+  if (based && isCutting()) {
+    const cm3 = (v: number): string => `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`, { addedMm3: more, removedMm3: less } = based;
+    toast(more < 50 && less < 50 ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${cm3(more)} filled, ${cm3(less)} taken away below it.`, 'success');
+  }
   return null;
 }
 

@@ -4,9 +4,9 @@
 
 - Done: `packages/mesh/src/base.ts` finds the hem above the feet (`guessBase`), cuts flat there and fills straight down from what can be seen from below (`flatBase`); the Splitter has "Flat, solid base". [V]
 - The owner's dresses are already solid inside; the feet and the slanted or ruffled underside were what stood in the way. [V]
-- Lessons: an underside that lies over itself has to be taken in pieces, or its column passes through itself; whether a hollow is closed is decided by the highest way out to the side, not by its height. [V]
+- Lessons: an underside that lies over itself has to be taken in pieces, or its column passes through itself; whether room is closed in is decided height by height, from the air that reaches in from the side, not from the rim or from what stands on the floor. Checking that a result is sound is not enough: check that it did what was asked. [V]
 - The same cuts in SnapSplit3D: [notes](../research/charm-split-studio/notes/snapsplit3d-pro-observed.md). It puts a peg in every joint and has smoother edges on simple rings; it could not cut objects held in the hands. [V]
-- Known: the ruffled figure takes about 65 s; the new surface has the part's colour, not the dress's. No part was sliced or printed. [V]
+- Known: the ruffled figure takes about 58 s; the new surface has the part's colour, not the dress's. No part was sliced or printed. [V]
 - Next: pegs with a switch and a test piece (owner prints), hollow with a solid bottom, repair with consent, best way up. [P]
 
 **Session 2026-12-16 (Claude, lead), objects by a click in the Splitter** — branch `claude/splitter-objects`, on top of the merged PR 113.

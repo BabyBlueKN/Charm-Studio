@@ -545,6 +545,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
     await expect(page.getByTestId('base-start')).toBeFocused();
+    await expect(page.getByText(/The base is made: [\d.]+ cm³ filled/)).toBeVisible();
     const saved = async () => {
       const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
       return stlVolume(readFileSync(await d.path()));
