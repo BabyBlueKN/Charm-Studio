@@ -13,3 +13,9 @@
 ### More room for the design (2026-12-17)
 
 - New Chrome test for the pin; the tests of the panels and of the realistic picture follow the new behaviour. Checked at 1440 and 1024 px, light and dark.
+
+## Compact properties (owner request, 2026-12-17)
+
+- Section headings 36 px instead of 52, number boxes 32 px instead of 38, smaller gaps and hints; still at least 12 px text and 32 px controls.
+- A number with a slider takes one line (name, slider, box); on a narrow panel the slider goes under.
+- The properties lie over the right edge of the view instead of shrinking it; the view cube and bars step aside.
