@@ -1,5 +1,12 @@
 # Session handoff
 
+**Session 2026-12-17 (Claude, lead), smooth a spot of a whole model** — branch `claude/splitter-spot`, on top of `claude/splitter-filaments` (PR 122). PR 121 (deeper cut, lines) merged at `d59a3c6`.
+
+- Done: `smoothSpots` and `spotAround` in `packages/mesh/src/repair.ts`; recipe step `smooth: { spots, keepColours }`. [V]
+- `finer` works on the piece around the place and puts it back in the original order of triangles, corners and points: saved recipes keep triangle numbers, so this order must not change. [V]
+- `checkMesh(…, only)` looks for crossings only at new skin; the whole is compared only when the new skin crosses something. [V]
+- Next: best way up, automatic split (also for models larger than the printer), Claude link. [P]
+
 **Session 2026-12-17 (Claude, lead), filaments for the colours of a model** — branch `claude/splitter-filaments`, on top of `claude/splitter-deeper` (PR 121).
 
 - Done: `paletteOf` in `packages/mesh` (few colours of a model), `match.ts` in `packages/catalog` (CIEDE2000, nearest spool), `apps/web/src/printing/spools.ts` (owned spools in the browser, plan and buying list), page `spools`. [V]

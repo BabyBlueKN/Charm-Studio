@@ -818,3 +818,71 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('spool')).toHaveCount(0);
   });
 }
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`spots made smooth: chosen, taken away, a ball gone, undone and kept (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    const count = page.getByTestId('spot-count'), canvas = page.getByTestId('parts-view').locator('canvas');
+    /** Height of the saved model, and its volume. */
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const b = readFileSync((await file.path())!), stl = b.readUInt32LE(0) === 0x04034b50 ? Object.entries(unzipSync(b)).find(([n]) => n.endsWith('.stl'))![1] : b, v = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+      let low = Infinity, high = -Infinity;
+      for (let c = 0; c < 3 * v.getUint32(80, true); c++) { const z = v.getFloat32(84 + 50 * Math.floor(c / 3) + 12 + 12 * (c % 3) + 8, true); low = Math.min(low, z); high = Math.max(high, z); }
+      return { tall: high - low, volume: stlVolume(stl) };
+    };
+    await page.getByTestId('spot-start').click();
+    await expect(count).toHaveText('Nothing chosen');
+    await expect(page.getByTestId('spot-go')).toBeDisabled();
+    await page.getByTestId('spot-size').fill('10');
+    await page.getByTestId('spot-size').press('Enter');
+    // With the keys, and the same place again takes it away.
+    await canvas.focus();
+    await page.keyboard.press('Enter');
+    await expect(count).toHaveText('1 spot chosen');
+    await page.keyboard.press('Enter');
+    await expect(count).toHaveText('Nothing chosen');
+    // The red ball at the top, somewhere in the upper middle of the view.
+    const box = (await page.getByTestId('parts-view').boundingBox())!, red = await page.screenshot({ clip: box }).then((png) => page.evaluate(async (src) => {
+      const i = new Image();
+      i.src = src;
+      await i.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!, hits: number[][] = [];
+      c.drawImage(i, 0, 0);
+      const { data } = c.getImageData(0, 0, i.width, i.height);
+      for (let y = 70; y < i.height - 90; y += 3) for (let x = 0; x < i.width; x += 3) { const [r, g, b] = data.subarray(4 * (y * i.width + x)); if (r! > 1.6 * g! && r! > 1.6 * b! && r! > 90) hits.push([x, y]); }
+      return hits[Math.floor(hits.length / 3)]!;
+    }, `data:image/png;base64,${png.toString('base64')}`));
+    await page.mouse.click(box.x + red[0]!, box.y + red[1]!);
+    await expect(count).toHaveText('1 spot chosen');
+    await page.getByTestId('spot-size').fill('42');
+    await page.getByTestId('spot-size').press('Enter');
+    await page.waitForTimeout(400);
+    await shot(page, `spot-${theme}`);
+    await fits(page);
+    await page.getByTestId('spot-go').click();
+    await expect(page.getByText(/The spot is smooth now/)).toBeVisible();
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    const smooth = await save();
+    expect(smooth.tall).toBeGreaterThan(94);
+    expect(smooth.tall).toBeLessThan(106);
+    await shot(page, `spot-done-${theme}`);
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('redo')).toBeEnabled();
+    await page.keyboard.press('Control+y');
+    await expect(page.getByTestId('redo')).toBeDisabled();
+    expect(await save()).toEqual(smooth);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /balls/ }).first().click();
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(page.getByTestId('undo')).toBeEnabled();
+    expect((await save()).volume).toBeCloseTo(smooth.volume, 0);
+    await page.getByTestId('spot-start').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('spot-start')).toBeVisible();
+  });
+}

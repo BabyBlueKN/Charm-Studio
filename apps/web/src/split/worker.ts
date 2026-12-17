@@ -8,7 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, rayHit, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -388,6 +388,30 @@ const api = {
   scars(key: string): { places: PlaceData[]; floors: number[]; kept: number[] } {
     const list = findScars(part(key));
     return { places: list.map((s, id) => placeOf({ ...s, id })), floors: list.flatMap((s, id) => (s.floor ? [id] : [])), kept: list.flatMap((s, id) => (s.base ? [id] : [])) };
+  },
+
+  /** The spots to be made smooth, as they lie on the part, with one more where a ray meets it. */
+  spots(key: string, before: SmoothSpot[], click: { from: Vec3; way: Vec3; radiusMm: number } | null): { spots: SmoothSpot[]; places: PlaceData[] } {
+    const mesh = part(key), spots = before.map(({ triangle, radiusMm }) => ({ triangle, radiusMm }));
+    if (click) {
+      const triangle = rayHit(mesh, click.from, click.way);
+      if (triangle >= 0 && mesh.source[triangle] === -1) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
+      if (triangle >= 0) spots.push({ triangle, radiusMm: click.radiusMm });
+    }
+    return { spots, places: spots.map((s, id) => {
+      const { centre, triangles } = spotAround(mesh, s), positions = new Float32Array(9 * triangles.length);
+      triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) positions.set(mesh.positions.subarray(3 * mesh.indices[3 * t + c]!, 3 * mesh.indices[3 * t + c]! + 3), 9 * i + 3 * c); });
+      return placeOf({ id, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(mesh.positions, mesh.indices, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } });
+    }) };
+  },
+  /** Makes spots of a part smooth. It is called like the first part of a cut. */
+  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean): Promise<{ part: PartData; addedMm3: number }> {
+    const engine = await ready(), mesh = part(key);
+    dropCutter(); // its memory is needed
+    const r = smoothSpots(engine, mesh, { spots, keepColours }, await (triangleColours ??= coloursByTriangle()));
+    parts.set(`${key}.1`, r.mesh);
+    const d = dataOf(`${key}.1`);
+    return Comlink.transfer({ part: d, addedMm3: r.addedMm3 }, buffersOf(d));
   },
 
   /** Makes a part whole where something was cut off it. `others`: the parts that make room for it. All are called like the first part of a cut. */

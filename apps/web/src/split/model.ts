@@ -74,6 +74,10 @@ export interface ModelState {
   base: { at: number; upTo: number } | null;
   /** A part being made whole: `places` are where something was cut off it, `kept` those that stay. `floors`: the part stands on them. */
   mend: { floors: number[] } | null;
+  /** Spots being chosen to be made smooth: a click adds one. They are the `places`. */
+  spots: { triangle: number; radiusMm: number }[] | null;
+  /** How far around the next click, mm. */
+  spotMm: number;
   /** Pegs that join the parts again, as the user wants them. */
   pegs: PegChoice;
   /** Parts to be hollow inside, as the user wants them: see `hollowOf`. */
@@ -90,11 +94,11 @@ export interface ModelState {
 }
 
 /** Nothing is being set up: no straight cut and no object. */
-const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, finding: null, problem: null } satisfies Partial<ModelState>;
+const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, links: [], pegProblem: null,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, links: [], pegProblem: null, spotMm: splitterDefaults.spot.radiusMm,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary();
@@ -353,7 +357,8 @@ useModel.subscribe((s, was) => {
 });
 
 export function togglePlace(id: number): void {
-  const { kept, places, busy } = get();
+  const { kept, places, busy, spots, selected } = get();
+  if (spots && selected) return void showSpots(selected, spots.filter((_, i) => i !== id), null);
   if (!places || (places.length < 2 && !get().mend) || busy) return;
   set({ kept: kept.includes(id) ? kept.filter((k) => k !== id) : [...kept, id], problem: null });
 }
@@ -403,7 +408,12 @@ export function startChoosing(): void {
 /** A click on a part, as a ray. */
 export function chooseAt(part: string, from: Vec3, way: Vec3): void {
   const s = get();
-  if (s.busy || !s.choosing) return;
+  if (s.busy) return;
+  if (s.spots) {
+    if (s.spots.length && s.selected !== part) return set({ problem: `The spots you chose are on ${partNamed(s, s.now.parts.find((p) => p.key === s.selected)!)}. Make them smooth or cancel first.` });
+    return void showSpots(part, s.spots, { from, way, radiusMm: s.spotMm });
+  }
+  if (!s.choosing) return;
   if (s.choice && s.choice.part !== part) return set({ problem: `What you chose is on ${partNamed(s, s.now.parts.find((p) => p.key === s.choice!.part)!)}. Split it off or clear it first, then choose on another part.` });
   if (s.selected !== part) {
     asked++;
@@ -512,6 +522,48 @@ export async function startMend(): Promise<void> {
     if (still()) set({ finding: null, problem: words(e) });
   }
 }
+/** Starts choosing spots to be made smooth. */
+export function startSpots(): void {
+  const s = get();
+  if (s.busy || !s.health?.ready) return;
+  clearTimeout(looking);
+  asked++;
+  set({ ...IDLE, spots: [], places: [] });
+}
+/** Works out where the spots lie. Clicks follow each other, so each waits for the one before. */
+let spotLine: Promise<void> = Promise.resolve();
+function showSpots(part: string, spots: { triangle: number; radiusMm: number }[] | null, click: { from: Vec3; way: Vec3; radiusMm: number } | null): void {
+  const me = session, turn = asked, still = (): boolean => me === session && turn === asked && !!get().spots && !get().busy;
+  spotLine = spotLine.then(async () => {
+    if (!still()) return;
+    try {
+      const r = await ask((a) => a.spots(part, (click ? get().spots : spots) ?? [], click));
+      if (still()) set({ selected: part, spots: r.spots, places: r.places, kept: [], problem: null });
+    } catch (e) {
+      if (still()) set({ problem: words(e) });
+    }
+  });
+}
+/** Another size for all the spots, and for the next one. */
+export function setSpotSize(radiusMm: number): void {
+  const { spots, selected } = get();
+  set({ spotMm: radiusMm });
+  if (spots?.length && selected) showSpots(selected, spots.map((s) => ({ ...s, radiusMm })), null);
+}
+export async function smoothModel(keepColours: boolean): Promise<void> {
+  const s = get(), me = session;
+  if (!s.spots?.length || !s.selected || s.busy) return;
+  cutting = me;
+  set({ busy: 'Making it smooth…', problem: null });
+  try {
+    await make({ part: s.selected, smooth: { spots: s.spots, keepColours } }, 0);
+    if (me === session) done(s.selected);
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
 /** `fit`: the other parts make room, so that it still goes back in its place. */
 export async function repairModel(aroundMm: number, fit: boolean): Promise<void> {
   const s = get(), me = session;
@@ -560,6 +612,12 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     const { addedMm3: more, removedMm3: less } = r, little = 1e-3 * r.part.volumeMm3;
     said = more < little && less < little ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${size(more)} filled, ${size(less)} taken away below it.`;
     made = [partOf(r.part, old.way, old.number)];
+  } else if ('smooth' in step) {
+    const r = await ask((a) => a.smooth(step.part, step.smooth.spots, step.smooth.keepColours));
+    if (me !== session) return null;
+    stored = step;
+    made = [partOf(r.part, old.way, old.number)];
+    said = `${step.smooth.spots.length === 1 ? 'The spot is' : 'The spots are'} smooth now: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'taken away' : 'filled'}.`;
   } else if ('repair' in step) {
     const r = await ask((a) => a.repair(step.part, step.repair.places, step.repair.aroundMm, step.repair.fit ? from.parts.filter((p) => p !== old).map((p) => p.key) : []));
     if (me !== session) return null;
@@ -621,7 +679,7 @@ export async function cutModel(): Promise<void> {
 function done(part: string): void {
   const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
   // Parts that are new in place of one: still the same part, under another key.
-  const same = 'base' in last || 'repair' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [], changed = [part, ...same];
+  const same = 'base' in last || 'repair' in last || 'smooth' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [], changed = [part, ...same];
   // Names and choices given to the parts of a cut that was undone do not belong to these.
   const others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !changed.some((c) => k.startsWith(`${c}.`))));
   set((n) => {

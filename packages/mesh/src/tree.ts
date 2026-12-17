@@ -182,7 +182,7 @@ export class TriTree {
 }
 
 /** Squared distance from a point to a triangle, by the part of it that is nearest: a corner, a side or the face. */
-function toTriangle(p: Float32Array, a: number, b: number, c: number, x: number, y: number, z: number): number {
+export function toTriangle(p: Float32Array, a: number, b: number, c: number, x: number, y: number, z: number): number {
   const ax = p[a]!, ay = p[a + 1]!, az = p[a + 2]!, ux = p[b]! - ax, uy = p[b + 1]! - ay, uz = p[b + 2]! - az, vx = p[c]! - ax, vy = p[c + 1]! - ay, vz = p[c + 2]! - az;
   const wx = x - ax, wy = y - ay, wz = z - az, d1 = ux * wx + uy * wy + uz * wz, d2 = vx * wx + vy * wy + vz * wz;
   let g = 0, h = 0;
