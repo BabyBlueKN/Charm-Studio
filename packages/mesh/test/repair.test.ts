@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { checkMesh, findScars, connect, flatBase, cutAtPlane, likeOf, loadEngine, makeRoom, MeshError, partPicture, repairPart, volume, type Engine } from '../src';
+import { checkMesh, findScars, smoothSpots, spotAround, connect, flatBase, cutAtPlane, likeOf, loadEngine, makeRoom, MeshError, partPicture, repairPart, volume, type Engine } from '../src';
 import { triangleArea } from '../src/topology';
 import { TriTree } from '../src/tree';
 
@@ -143,5 +143,46 @@ describe('making a part whole again', () => {
     const { part } = cutFrom(engine.Manifold.sphere(10, 32), engine.Manifold.cube([1, 1, 1]).translate([50, 0, 0]));
     expect(findScars(part)).toEqual([]);
     expect(() => repairPart(engine, part, { aroundMm: 1, places: [0] })).toThrow('no longer there');
+  });
+});
+
+describe('making a spot smooth', () => {
+  /** A body with a bump, the triangle at the top of the bump, and colours: the bump red, the rest blue. */
+  const bumped = (body: Manifold, bump: Manifold, bumpAt: [number, number, number], r: number) => {
+    const m = body.add(bump).refineToLength(1).getMesh(), mesh = connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts }), n = mesh.indices.length / 3, part = { ...mesh, source: Int32Array.from({ length: n }, (_, t) => t) };
+    const mid = (t: number) => [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + mesh.positions[3 * mesh.indices[3 * t + c]! + k]! / 3, 0));
+    const colours = new Uint8Array(3 * n), far = Array.from({ length: n }, (_, t) => Math.hypot(...mid(t).map((v, k) => v - bumpAt[k]!)));
+    far.forEach((d, t) => colours.set(d < r + 0.05 ? [220, 20, 20] : [20, 20, 220], 3 * t));
+    return { part, colours, mid };
+  };
+  const highest = (m: { positions: Float32Array }): number => m.positions.reduce((h, v, i) => (i % 3 === 2 ? Math.max(h, v) : h), -Infinity);
+  const red = (m: { source: Int32Array }, colours: Uint8Array): number => m.source.reduce((n, s) => n + Number(colours[3 * (s >= 0 ? s : likeOf(s))]! > 100), 0);
+
+  it('takes a bump off a ball, with the colour from around it or with its own', () => {
+    const { part, colours, mid } = bumped(engine.Manifold.sphere(20, 96), engine.Manifold.sphere(2, 32).translate([0, 0, 20]), [0, 0, 20], 2), n = part.source.length;
+    const top = part.source.reduce((b, t) => (mid(t)[2]! > mid(b)[2]! ? t : b), 0), spot = { triangle: top, radiusMm: 6 };
+    expect(highest(part)).toBeGreaterThan(21.9);
+    const r = smoothSpots(engine, part, { spots: [spot], keepColours: false }, colours);
+    expect(checkMesh(engine, r.mesh).issues).toEqual([]);
+    expect(highest(r.mesh)).toBeGreaterThan(19.7);
+    expect(highest(r.mesh)).toBeLessThan(20.3);
+    expect(r.addedMm3).toBeLessThan(-10);
+    expect(red(r.mesh, colours)).toBe(0);
+    // Further away nothing moved.
+    const kept = new Set(r.mesh.source.filter((s) => s >= 0)), { centre } = spotAround(part, spot);
+    for (let t = 0; t < n; t++) if (!kept.has(t)) expect(Math.hypot(...mid(t).map((v, k) => v - centre[k]!))).toBeLessThan(9);
+    const own = smoothSpots(engine, part, { spots: [spot], keepColours: true }, colours);
+    expect([...own.mesh.positions]).toEqual([...r.mesh.positions]);
+    expect(red(own.mesh, colours)).toBeGreaterThan(10);
+  });
+  it('makes a bump on a flat face of few large triangles flat, and leaves the cut faces alone', () => {
+    const box = engine.Manifold.cube([40, 40, 10], true), { part } = cutFrom(box.add(engine.Manifold.sphere(2, 24).translate([0, 0, 5])), engine.Manifold.cube([30, 60, 60]).translate([9, -30, -30]));
+    const { positions: p, indices: x } = part, high = (t: number): number => Math.max(...[0, 1, 2].map((k) => p[3 * x[3 * t + k]! + 2]!)), top = part.source.reduce((b, _, t) => (high(t) > high(b) ? t : b), 0);
+    const r = smoothSpots(engine, part, { spots: [{ triangle: top, radiusMm: 8 }], keepColours: false });
+    expect(checkMesh(engine, r.mesh).issues).toEqual([]);
+    expect(highest(r.mesh)).toBeLessThan(5.1);
+    expect(findScars(r.mesh).map((s) => Math.round(s.areaMm2))).toEqual(findScars(part).map((s) => Math.round(s.areaMm2)));
+    expect(() => smoothSpots(engine, part, { spots: [{ triangle: part.source.indexOf(-1), radiusMm: 0.1 }], keepColours: false })).toThrow('made by a cut');
+    expect(() => smoothSpots(engine, part, { spots: [{ triangle: 1e9, radiusMm: 1 }], keepColours: false })).toThrow('no longer there');
   });
 });

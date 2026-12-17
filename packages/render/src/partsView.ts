@@ -26,7 +26,7 @@ export interface PartItem {
   /** Only shown: clicks go through it. */
   loose?: boolean;
 }
-export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean }
+export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string }
 export interface CutPlane { normal: Vec3; offset: number }
 
 export interface PartsViewEvents {
@@ -186,7 +186,7 @@ export class PartsView {
       g.setAttribute('position', new THREE.BufferAttribute(p.positions, 3));
       g.setIndex(new THREE.BufferAttribute(p.indices, 1));
       // Seen through the model: the place is inside it.
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: p.chosen ? CUT : LEFT, transparent: true, opacity: p.chosen ? 0.75 : 0.45, side: THREE.DoubleSide, depthTest: false }));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: p.chosen ? (p.colour ?? CUT) : LEFT, transparent: true, opacity: p.chosen ? 0.75 : 0.45, side: THREE.DoubleSide, depthTest: false }));
       m.renderOrder = 3;
       m.userData = { place: p.id };
       this.places.add(m);
@@ -467,7 +467,11 @@ export class PartsView {
   /** The thing at a point of the view. False when there is nothing. */
   private spot(x: number, y: number): boolean {
     const hit = this.pick(x, y);
-    if (!hit || !('part' in hit)) return false;
+    if (hit && 'place' in hit) {
+      this.events.onPlace(hit.place);
+      return true;
+    }
+    if (!hit) return false;
     const off = this.offsetOf(hit.part), eye = this.camera.position, way = this.ray([x, y]);
     this.events.onSpot(hit.part, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], [way.x, way.y, way.z]);
     return true;
