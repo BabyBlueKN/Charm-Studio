@@ -47,7 +47,7 @@ function View() {
     let v: PartsView;
     try {
       v = new PartsView(host.current!, {
-        onPart: (id) => { if (id?.startsWith('peg ')) return; if (id || useModel.getState().now.parts.length > 1) selectPart(id); },
+        onPart: (id) => { if (id || useModel.getState().now.parts.length > 1) selectPart(id); },
         onPlace: togglePlace,
         onSpot: chooseAt,
         onLine: (line) => {
@@ -78,7 +78,7 @@ function View() {
     return [
       ...now.parts.map((p) => ({ id: p.key, shape: mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: colourOf(p) })),
       // A peg stays halfway between its two parts.
-      ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: splitterDefaults.pegs.colour })),
+      ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: splitterDefaults.pegs.colour, loose: true })),
     ];
   }, [now, hidden, joined]);
   useEffect(() => view.current?.setParts(items), [items]);
@@ -309,7 +309,7 @@ function BaseSection() {
   );
 }
 
-const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already' } as const;
+const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already', lock: 'with a peg here the parts could not be put together' } as const;
 
 function PegSection() {
   const L = useLengths(), s = useModel(), { now, pegs, joined, pegProblem, busy } = s;
@@ -318,7 +318,7 @@ function PegSection() {
   const mine = joined?.now === now ? joined : null, count = mine?.pegs.length ?? 0, without = mine?.joints.filter((j) => j.why) ?? [];
   return (
     <Section kind="shape" icon={Puzzle} title="Pegs" id="model-pegs">
-      <label className="check"><input type="checkbox" checked={pegs.on} data-testid="pegs-on" onChange={(e) => setPegs({ on: e.target.checked })} /> Join the parts with pegs</label>
+      <label className="check"><input type="checkbox" checked={pegs.on} disabled={!!busy} data-testid="pegs-on" onChange={(e) => setPegs({ on: e.target.checked })} /> Join the parts with pegs</label>
       {!pegs.on ? <p className="hint">Makes a hole in both parts and loose pegs that fit in them. The cut faces stay flat, so they can lie on the plate.</p> : (
         <>
           <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where pegs fit…' : count ? `${count} ${count === 1 ? 'peg' : 'pegs'}. They are saved with the parts, as one file.` : 'No place has room for a peg.')}</p>

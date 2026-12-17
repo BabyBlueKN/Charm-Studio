@@ -1,10 +1,11 @@
 # Session handoff
 
-**Session 2026-12-17 (Claude, lead), pegs in the Splitter** — branch `claude/splitter-pegs`, on top of `claude/splitter-fill` (PR 117).
+**Session 2026-12-17 (Claude, lead), pegs in the Splitter** — branch `claude/splitter-pegs`, PR 117 (solid base) merged at `6c17f13`.
 
-- Done: `packages/mesh/src/pegs.ts` finds where finished parts touch and gives each place one or two loose square pegs (`findPegs`, `makePegs`), and makes the test piece; a switch in the Splitter. [V]
+- Done: `packages/mesh/src/pegs.ts` finds where finished parts touch and gives each place one or two loose square pegs (`pegParts`), and makes the test piece; a switch in the Splitter. [V]
 - Pegs are no step in the recipe: they follow from the parts, in a worker of their own (`pegs.worker.ts`), so cuts never see a hole. [V]
 - Decision: loose pegs, not printed-on ones, because cut faces must stay flat to print without supports (the owner's reason to split). [V]
+- Lessons: place and check pegs one by one, so that each knows the holes before it; a sound mesh does not show that two holes have met; pegs fix a direction, so check that the parts still come apart (`comesApart`). [V]
 - Not print-tested: the owner prints `Peg test piece.stl` and tells which gap fits; then `splitterDefaults.pegs.gapMm` gets that value. [P]
 - Next: hollow with a solid bottom, repair with consent, best way up. [P]
 

@@ -182,6 +182,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     if (info.pictureMissing) toast('The colours of this model are in a picture that could not be read, so some of it shows without colour. Its shape is complete.', 'warning', 8000);
     if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
     if (!id) adding = add(fileName, data, name, me);
+    remaking = me;
     for (const [i, step] of r.cuts.entries()) {
       set({ busy: `Making cut ${i + 1} of ${r.cuts.length} again…` });
       let made = false;
@@ -191,9 +192,15 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
         console.warn('A kept cut could not be made again:', e);
       }
       if (!mine()) return;
-      if (!made) return set({ busy: null, problem: `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
+      if (!made) {
+        remaking = 0;
+        set({ busy: null, problem: `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
+        return placeSoon();
+      }
       set({ rest: r.cuts.slice(i + 1), ...(i + 1 === r.cuts.length ? { busy: null } : {}) });
     }
+    remaking = 0;
+    placeSoon();
   } catch (e) {
     if (!mine()) return;
     if (get().phase === 'opening') {
@@ -571,16 +578,22 @@ export function setPegs(change: Partial<PegChoice>): void {
 }
 /** What is being worked out, so that saving can wait for it. */
 let placing: Promise<void> = Promise.resolve(), soon = 0;
+/** The session whose kept cuts are being made again: its pegs wait for the last one. */
+let remaking = 0;
 // They belong to the parts in view, whatever made or unmade those: so they follow every change of them.
 useModel.subscribe((s, was) => {
-  if (s.now === was.now && s.pegs === was.pegs && s.rest === was.rest) return;
+  if (s.now === was.now && s.pegs === was.pegs) return;
   if (s.joined || s.pegProblem) set({ joined: null, pegProblem: null });
   clearTimeout(soon);
   if (was.pegs.on && desk) ask((a) => a.noPegs()).catch(() => undefined);
-  // A little later: several cuts often follow each other.
-  if (wanted(s)) soon = window.setTimeout(() => void place(), 500);
+  placeSoon();
 });
-const wanted = (s: ModelState): boolean => s.pegs.on && s.phase === 'open' && s.now.parts.length > 1 && !s.rest.length;
+/** A little later: several cuts often follow each other. */
+function placeSoon(): void {
+  clearTimeout(soon);
+  if (wanted(get())) soon = window.setTimeout(() => { if (wanted(get())) void place(); }, 500);
+}
+const wanted = (s: ModelState): boolean => s.pegs.on && s.phase === 'open' && s.now.parts.length > 1 && remaking !== session;
 function place(): Promise<void> {
   clearTimeout(soon);
   const { now, pegs } = get(), me = session, still = (): boolean => me === session && get().now === now && get().pegs === pegs;
@@ -680,13 +693,13 @@ export function keep(): void {
 /** The pegs being worked out, or started now. */
 const placingNow = async (): Promise<void> => {
   await placing;
-  if (!get().joined) await place();
+  if (!get().joined && get().pegs.on) await place();
 };
 
 export async function saveParts(only?: string): Promise<void> {
   const s = get(), me = session;
   if (s.busy) return;
-  set({ busy: 'Making the files…', problem: null });
+  set({ busy: 'Making the files…', ...(s.rest.length ? {} : { problem: null }) }); // cuts are still missing: that stays said
   try {
     const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: s.now.parts.length > 1 ? partNamed(s, p) : s.name }));
     const pegs = wanted(s);
@@ -699,7 +712,7 @@ export async function saveParts(only?: string): Promise<void> {
     if (me !== session) return;
     set({ busy: null });
     downloadBytes(f.bytes, f.name);
-    toast(`Saved ${f.name}. Open it in your printing program.`, 'success');
+    toast(`Saved ${f.name}. Open it in your printing program.${pegs && list.length === 1 && get().joined?.shapes[list[0]!.key] ? ' Its pegs come with “Save the parts”.' : ''}`, 'success');
   } catch (e) {
     if (me === session) fail(e);
   }

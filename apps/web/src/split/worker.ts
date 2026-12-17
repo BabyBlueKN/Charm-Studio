@@ -376,7 +376,7 @@ const api = {
       end = () => resolve(null);
       fails = reject;
     }), mine = (pegging = { end });
-    worker.onerror = () => fails(new Error('The pegs need more memory than this browser gives.'));
+    worker.onerror = () => fails(new Error('The pegs could not be worked out, perhaps because they need more memory than this browser gives.'));
     try {
       const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker).make(list, { ...splitterDefaults.pegs, gapMm }), stopped]);
       if (!r || pegging !== mine) return null;
@@ -399,15 +399,16 @@ const api = {
   async save(list: { key: string; name: string }[], title: string, withPegs: boolean): Promise<{ name: string; bytes: Uint8Array }> {
     if (withPegs && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The pegs are not ready. Turn them off and on again.');
     const pegs = withPegs && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
-    const used = new Set<string>();
-    const files = list.map(({ key, name }) => {
-      const base = safeFileName(name, '');
+    const used = new Set<string>(), freeName = (base: string): string => {
       let free = `${base}.stl`;
       for (let i = 2; used.has(free.toLowerCase()); i++) free = `${base} ${i}.stl`;
       used.add(free.toLowerCase());
-      return { name: free, bytes: writeBinaryStl([withPegs ? pegged!.parts.get(key)! : part(key)]) };
+      return free;
+    };
+    const files = list.map(({ key, name }) => {
+      return { name: freeName(safeFileName(name, '')), bytes: writeBinaryStl([withPegs ? pegged!.parts.get(key)! : part(key)]) };
     });
-    if (pegs.length) files.push({ name: used.has(`pegs (${pegs.length}).stl`) ? `Pegs (${pegs.length}) to print.stl` : `Pegs (${pegs.length}).stl`, bytes: writeBinaryStl([pegsToPrint(await ready(), pegs, splitterDefaults.pegs)]) });
+    if (pegs.length) files.push({ name: freeName(`Pegs (${pegs.length})`), bytes: writeBinaryStl([pegsToPrint(await ready(), pegs, splitterDefaults.pegs)]) });
     const out = files.length === 1 ? files[0]! : { name: safeFileName(`${title} parts`, '.zip'), bytes: zipSync(Object.fromEntries(files.map((f) => [f.name, f.bytes])), { level: 1 }) };
     return Comlink.transfer(out, [out.bytes.buffer as ArrayBuffer]);
   },

@@ -23,6 +23,8 @@ export interface PartItem {
   visible: boolean;
   /** Colour when parts are shown each in one colour, and of its cut faces. */
   tint: string;
+  /** Only shown: clicks go through it. */
+  loose?: boolean;
 }
 export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean }
 export interface CutPlane { normal: Vec3; offset: number }
@@ -402,9 +404,9 @@ export class PartsView {
   /** What is under the pointer, read from a picture of one pixel in which everything has a colour of its own. Needs no search tree, so a million triangles open at once. */
   private pick(x: number, y: number): { place: number } | { part: string } | null {
     const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [];
-    for (const [id, s] of this.shown) if (s.item.visible) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
+    for (const [id, s] of this.shown) if (s.item.visible && !s.item.loose) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, ...[...this.shown.values()].filter((s) => s.item.loose).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const n = i + 1;
       mesh.material = new THREE.ShaderMaterial({
