@@ -59,7 +59,7 @@ export function Toolbar() {
 function SimpleToolbar() {
   const { tip } = useKeyLabels();
   // With a 3D model in view, Undo, Redo and the main button are about the model.
-  const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1);
+  const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0);
   const back = useModel((s) => s.past.length > 0), forth = useModel((s) => s.future.length > 0);
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
@@ -69,7 +69,7 @@ function SimpleToolbar() {
   const welcome = useWelcome();
   const shows = useAppTab() === 'cookie', splitter = useAppTab() === 'splitter';
   const [input] = useOpenProject('open-input');
-  const [ref, step] = useFit<HTMLElement>(3, `${empty} ${welcome} ${shows} ${model} ${several}`);
+  const [ref, step] = useFit<HTMLElement>(3, `${empty} ${welcome} ${shows} ${model} ${several} ${changed}`);
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -105,9 +105,9 @@ function SimpleToolbar() {
       {!welcome && shows && <ViewSwitch />}
       <div className="tb-spacer" />
       {!splitter && <MenuButton className={`btn tb-main${empty && !welcome ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> Create</>} entries={createEntries} />}
-      {model && several && (
-        <button type="button" className="btn btn-primary tb-main" title="One STL file for each part, in a ZIP" data-testid="save-parts" disabled={!idle} onClick={() => void saveParts()}>
-          <Download aria-hidden /> Save the parts
+      {model && changed && (
+        <button type="button" className="btn btn-primary tb-main" title={several ? 'One STL file for each part, in a ZIP' : 'One STL file'} data-testid="save-parts" disabled={!idle} onClick={() => void saveParts()}>
+          <Download aria-hidden /> {several ? 'Save the parts' : 'Save the model'}
         </button>
       )}
       {!empty && !model && (

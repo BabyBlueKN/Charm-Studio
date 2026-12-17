@@ -9,7 +9,9 @@ export interface Plane { normal: Vec3; point: Vec3 }
 export interface StraightStep { part: string; plane: Plane; at: Spot[] | null }
 /** An object split off along its own edge: which triangles of the file were chosen, as text (`packChoice`). */
 export interface ObjectStep { part: string; object: string }
-export type CutStep = StraightStep | ObjectStep;
+/** A part given a flat, solid base: flat at `at`, and filled under what is open to the side up to `upTo`, mm in the model. */
+export interface BaseStep { part: string; base: { at: number; upTo: number } }
+export type CutStep = StraightStep | ObjectStep | BaseStep;
 export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string> }
 
 export const defaultRecipe = (o: Opened): Recipe => {
@@ -28,7 +30,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   const spot = (s: Spot | null): boolean => vec(s?.centre) && s!.areaMm2 > 0 && s!.reachMm > 0;
   const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot)));
   const object = (c: ObjectStep): boolean => typeof c.object === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(c.object);
-  if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : straight(c)))) return null;
+  const base = (c: BaseStep): boolean => Number.isFinite(c.base?.at) && Number.isFinite(c.base.upTo);
+  if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : straight(c)))) return null;
   return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 

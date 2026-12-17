@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
-import { checkMesh, choiceShape, connect, Cutter, cutObject, findSpots, inRegion, loadEngine, outlines, packChoice, partPicture, place, rayHit, regionsAt, regionTree, tidyChoice, unpackChoice, volume, wayOut, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, choiceShape, connect, Cutter, cutObject, findSpots, flatBase, guessBase, inRegion, loadEngine, outlines, packChoice, partPicture, place, rayHit, regionsAt, regionTree, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -51,6 +51,7 @@ export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null })[];
 }
+export interface BaseData { part: PartData; addedMm3: number; removedMm3: number }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null;
@@ -335,6 +336,21 @@ const api = {
       return { ...dataOf(name), chosen: p.chosen, out: wayOut(p.mesh) };
     });
     return Comlink.transfer({ parts: made }, made.flatMap(buffersOf));
+  },
+
+  /** Where a flat base probably goes: above the feet, at the edge of the dress. */
+  baseOf(key: string): BaseHeights {
+    return guessBase(part(key));
+  },
+
+  /** Gives a part a flat, solid base. It is called like the first part of a cut. */
+  async base(key: string, heights: BaseHeights): Promise<BaseData> {
+    const engine = await ready(), mesh = part(key);
+    dropCutter(); // its memory is needed
+    const r = flatBase(engine, mesh, heights), name = `${key}.1`;
+    parts.set(name, r.mesh);
+    const d = dataOf(name);
+    return Comlink.transfer({ part: d, addedMm3: r.addedMm3, removedMm3: r.removedMm3 }, buffersOf(d));
   },
 
   forget(keys: string[]): void {

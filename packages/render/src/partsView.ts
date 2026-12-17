@@ -240,13 +240,14 @@ export class PartsView {
   }
 
   /** Places the surface the model stands on. */
-  setGround(sizeMm: number): void {
+  /** The plate, at the lowest point of what stands on it. */
+  setGround(sizeMm: number, heightMm = 0): void {
     this.ground?.dispose();
     this.ground?.removeFromParent();
     const side = Math.max(50, Math.ceil((sizeMm * 1.6) / 50) * 50);
     this.ground = new THREE.GridHelper(side, side / 10, '#9aa3b2', '#c5ccd8');
     this.ground.rotation.x = Math.PI / 2;
-    this.ground.position.z = -0.05;
+    this.ground.position.z = heightMm - 0.05;
     this.scene.add(this.ground);
     this.draw();
   }

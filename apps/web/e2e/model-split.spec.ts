@@ -513,3 +513,56 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(await save()).toEqual(was);
   });
 }
+
+/** A dress on one leg, turned on a lathe, in one piece: the hem 15 high and 40 wide, hollow below up to 25, 60 high. */
+function dressObj(): string {
+  const line = [[5, 0], [5, 25], [20, 15], [5, 60]], n = 64, v: string[] = [], f: string[] = [];
+  // OBJ has y up.
+  for (const [r, z] of line) for (let i = 0; i < n; i++) v.push(`v ${r! * Math.cos((2 * Math.PI * i) / n)} ${z} ${-r! * Math.sin((2 * Math.PI * i) / n)}`);
+  v.push('v 0 0 0', 'v 0 60 0');
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    for (let k = 0; k < 3; k++) f.push(`f ${k * n + i + 1} ${k * n + j + 1} ${(k + 1) * n + j + 1}`, `f ${k * n + i + 1} ${(k + 1) * n + j + 1} ${(k + 1) * n + i + 1}`);
+    f.push(`f ${4 * n + 1} ${j + 1} ${i + 1}`, `f ${4 * n + 2} ${3 * n + i + 1} ${3 * n + j + 1}`);
+  }
+  return [...v, ...f].join('\n');
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`a flat, solid base under a dress: the foot goes, the hollow is filled, and it is kept (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'dress.obj', Buffer.from(dressObj()));
+    await page.getByTestId('base-start').click();
+    // It finds the hem by itself.
+    await expect(page.getByTestId('base-at')).toHaveValue(/^15(\.\d+)?$/);
+    await fits(page);
+    await shot(page, `base-${theme}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('base-at')).toHaveCount(0);
+    await page.getByTestId('base-start').click();
+    await page.getByTestId('base-go').click();
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    await expect(page.getByTestId('base-start')).toBeFocused();
+    await expect(page.getByText(/The base is made: [\d.]+ cm³ filled/)).toBeVisible();
+    const saved = async () => {
+      const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      return stlVolume(readFileSync(await d.path()));
+    };
+    const solid = (Math.PI * 45 * (20 * 20 + 20 * 5 + 5 * 5)) / 3;
+    const made = await saved();
+    expect(Math.abs(made / solid - 1)).toBeLessThan(0.02);
+    await shot(page, `based-${theme}`);
+    // Undone, the foot is back; done again, and found again after the page was closed.
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('save-parts')).toHaveCount(0); // nothing was changed
+    await page.keyboard.press('Control+y');
+    expect(await saved()).toBeCloseTo(made, 0);
+    await expect(page.getByText('With a solid base')).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await expect(page.getByText('With a solid base')).toBeVisible();
+  });
+}
