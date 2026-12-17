@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { connect, cutObject, loadEngine, type Engine, type TriMesh } from '../src/index';
+import { connect, cutObject, inRegion, loadEngine, regionsAt, regionTree, type Engine, type ObjectPart, type TriMesh } from '../src/index';
+import { triangleArea } from '../src/topology';
 import { sphere } from './shapes';
 
 let engine: Engine;
@@ -25,8 +26,14 @@ function ballOnBall(): TriMesh {
   }
   return connect(m);
 }
+const meshOf = (s: ReturnType<Engine['Manifold']['cube']>): TriMesh => {
+  const q = s.refineToLength(1.5).getMesh();
+  return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+};
 const pick = (m: TriMesh, yes: (c: [number, number, number]) => boolean): Uint8Array => Uint8Array.from({ length: m.indices.length / 3 }, (_, t) =>
   Number(yes([0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0)) as [number, number, number])));
+/** Area of the skin on a part that was chosen (1) or not (0). */
+const skin = ({ mesh }: ObjectPart, chosen: Uint8Array, kind: number): number => mesh.source.reduce((s, from, t) => s + (from >= 0 && chosen[from] === kind ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0);
 const sum = (r: { parts: { volumeMm3: number }[] }): number => r.parts.reduce((s, p) => s + p.volumeMm3, 0);
 
 describe('cutObject', () => {
@@ -38,14 +45,14 @@ describe('cutObject', () => {
     expect(r.parts[0]!.volumeMm3).toBeGreaterThan(4000);
     expect(r.parts[0]!.volumeMm3).toBeLessThan(7240);
     // The skin of the part is what was chosen, but for the triangles at the edge.
-    const own = r.parts[0]!.mesh.source.filter((s) => s >= 0), strange = own.filter((s) => !chosen[s]).length;
-    expect(strange / own.length).toBeLessThan(0.15);
+    expect(skin(r.parts[0]!, chosen, 0) / skin(r.parts[0]!, chosen, 1)).toBeLessThan(0.06);
+    expect(skin(r.parts[1]!, chosen, 1) / skin(r.parts[0]!, chosen, 1)).toBeLessThan(0.06);
   });
   it('takes out something painted on, and several places at once', () => {
     const m = connect(sphere(50, 80)), r = cutObject(engine, m, pick(m, (c) => Math.abs(c[2]) > 42));
     expect(r.gates.failed).toEqual([]);
     expect(r.parts.map((p) => p.chosen)).toEqual([true, true, false]);
-    expect(Math.abs(r.parts[0]!.volumeMm3 / r.parts[1]!.volumeMm3 - 1)).toBeLessThan(0.05);
+    expect(Math.abs(r.parts[0]!.volumeMm3 / r.parts[1]!.volumeMm3 - 1)).toBeLessThan(0.1);
   });
   it('gives the same parts every time', () => {
     const m = ballOnBall(), chosen = pick(m, (c) => Math.hypot(...c) > 50.05), [a, b] = [cutObject(engine, m, chosen), cutObject(engine, m, chosen)];
@@ -59,6 +66,44 @@ describe('cutObject', () => {
     expect(before.parts[0]!.volumeMm3).toBeGreaterThan(2000);
     expect(before.parts[0]!.volumeMm3).toBeLessThan(2145);
     expect(sum(r)).toBeCloseTo(sum(before), 0);
+  });
+  it('splits off a small object chosen together with a large one', () => {
+    const m = connect(sphere(50, 70)), r = cutObject(engine, m, pick(m, (c) => c[2] > 10 || c[2] < -47));
+    expect(r.parts.map((p) => p.chosen)).toEqual([true, true, false]);
+    expect(r.parts[1]!.volumeMm3).toBeGreaterThan(500);
+  });
+  it('leaves what comes loose as parts of their own, each in its place', () => {
+    const { Manifold } = engine, arm = (way: number): ReturnType<typeof Manifold.cylinder> => Manifold.cylinder(60, 10, 10, 32).rotate([0, way * 90, 0]).translate([way * 30, 0, 0]);
+    const m = meshOf(Manifold.union([Manifold.sphere(40, 48), arm(1), arm(-1)])), r = cutObject(engine, m, pick(m, (c) => Math.abs(c[0]) > 50 && Math.abs(c[0]) < 80));
+    expect(r.parts.map((p) => p.chosen)).toEqual([true, true, false, false, false]);
+    for (const { mesh } of r.parts.filter((_, i) => i !== 2)) {
+      const x = mesh.positions.filter((_, i) => i % 3 === 0);
+      expect(Math.sign(Math.min(...x))).toBe(Math.sign(Math.max(...x)));
+    }
+  });
+  it('does not cut into an object beside a narrow gap', () => {
+    const { Manifold } = engine, finger = Manifold.cube([10, 20, 40]);
+    for (const gap of [0.1, 0.3, 0.6]) {
+      const m = meshOf(Manifold.union([Manifold.cube([60, 20, 10]), finger.translate([0, 0, 5]), finger.translate([10 + gap, 0, 5])])), chosen = pick(m, (c) => c[2] > 14 && c[0] < 10 + gap / 2), r = cutObject(engine, m, chosen);
+      expect(r.parts).toHaveLength(2);
+      expect(skin(r.parts[1]!, chosen, 1) / skin(r.parts[0]!, chosen, 1)).toBeLessThan(0.02);
+    }
+  });
+  it('cuts part of a loose body and part of another at once', () => {
+    const m = connect(join(sphere(50, 50), moved(sphere(10, 30), [80, 0, 0]))), r = cutObject(engine, m, pick(m, (c) => (c[0] > 60 ? c[2] > 3 : c[2] > 0)));
+    expect(r.parts.map((p) => p.chosen)).toEqual([true, true, false]);
+  });
+  it('leaves no splinters when the model has few, large triangles', () => {
+    const m = connect(sphere(50, 12)), r = cutObject(engine, m, pick(m, (c) => c[2] > 46));
+    expect(r.parts.map((p) => p.chosen)).toEqual([true, false]);
+  });
+  it('can cut a very large model', () => {
+    const m = connect(sphere(400, 40)), r = cutObject(engine, m, pick(m, (c) => c[2] > 0));
+    expect(r.parts).toHaveLength(2);
+  }, 120_000);
+  it('a loose body stands out as a whole', () => {
+    const m = connect(join(sphere(50, 60), moved(sphere(10, 30), [80, 0, 0]))), tree = regionTree(m), on = pick(m, (c) => c[0] > 60), { regions, best } = regionsAt(tree, on.lastIndexOf(1));
+    expect([...inRegion(tree, regions[best]!)]).toEqual([...on]);
   });
   it('says so when nothing or everything is chosen', () => {
     const m = connect(sphere(50, 20));

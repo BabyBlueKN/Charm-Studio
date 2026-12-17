@@ -45,7 +45,8 @@ export interface ChoiceData {
   /** The line around it, as pairs of points. */
   edge: Float32Array;
 }
-export type ChoiceChange = { ray: { from: Vec3; way: Vec3 } } | { grow: number; by: 1 | -1 } | { drop: number };
+export type ChoiceChange = { ray: { from: Vec3; way: Vec3 } } /** An object is named by the triangle that was clicked. */
+  | { grow: number; by: 1 | -1 } | { drop: number };
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null })[];
@@ -296,12 +297,13 @@ const api = {
   async choose(key: string, before: Pick[], change: ChoiceChange): Promise<ChoiceData> {
     const known = await objectsOf(key), { mesh, tree } = known;
     let picks = before.map(({ triangle, step }) => ({ triangle, step }));
-    if ('drop' in change) picks.splice(change.drop, 1);
+    if ('drop' in change) picks = picks.filter((p) => p.triangle !== change.drop);
     else if ('grow' in change) {
-      const p = picks[change.grow]!;
-      p.step = Math.max(0, Math.min(regionsAt(tree, p.triangle).regions.length - 1, p.step + change.by));
+      const p = picks.find((q) => q.triangle === change.grow);
+      if (p) p.step = Math.max(0, Math.min(regionsAt(tree, p.triangle).regions.length - 1, p.step + change.by));
     } else {
       const triangle = rayHit(mesh, change.ray.from, change.ray.way);
+      if (triangle >= 0 && mesh.source[triangle]! < 0) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
       if (triangle >= 0 && picks.length && chosenBy(known, picks).on[triangle]) {
         const own = picks.filter((p) => inRegion(tree, regionOf(tree, p))[triangle]);
         // A spot that only came along, such as a shine, stands for the thing clicked last.

@@ -126,8 +126,16 @@ export class TriTree {
     return found ? Math.sqrt(best) : Infinity;
   }
 
+  /** Whether a triangle lies across the straight line between two points. */
+  blocks(p: readonly number[], q: readonly number[]): boolean {
+    const way = [q[0]! - p[0]!, q[1]! - p[1]!, q[2]! - p[2]!];
+    let met = false;
+    this.ray(p, way, (_, s) => { if (s < 1) met = true; }, 1);
+    return met;
+  }
+
   /** Every triangle the ray passes through, with its distance and +1 when it leaves the solid there, -1 when it enters. */
-  ray(origin: readonly number[], dir: readonly number[], hit: (triangle: number, distance: number, side: 1 | -1) => void): void {
+  ray(origin: readonly number[], dir: readonly number[], hit: (triangle: number, distance: number, side: 1 | -1) => void, reach = Infinity): void {
     if (!this.order.length) return;
     const { bounds: b, stack, a, n, order, pos, idx } = this;
     const [ox, oy, oz] = origin as Vec, [dx, dy, dz] = dir as Vec;
@@ -135,9 +143,13 @@ export class TriTree {
     stack[top++] = 0;
     while (top) {
       const node = stack[--top]!, o = 6 * node;
-      let near = 0, far = Infinity;
+      let near = 0, far = reach;
       for (let k = 0; k < 3; k++) {
         const p = origin[k]!, d = dir[k]!;
+        if (!d) {
+          if (p < b[o + k]! || p > b[o + 3 + k]!) far = -1;
+          continue;
+        }
         const u = (b[o + k]! - p) / d, v = (b[o + 3 + k]! - p) / d;
         near = Math.max(near, Math.min(u, v));
         far = Math.min(far, Math.max(u, v));

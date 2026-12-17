@@ -31,6 +31,8 @@ const PATCH_MM2 = 40;
 const LOOSE = 0.6;
 /** How far an edge may move to find its crease, mm. */
 const SNAP_MM = 2;
+/** How much a body that touches nothing stands out. */
+const LOOSE_BODY = 600;
 /** Weight of a crease against a difference in colour (CIE Lab). */
 const CREASE = 40;
 
@@ -156,16 +158,23 @@ export function regionTree(mesh: TriMesh, colours?: Uint8Array): RegionTree {
 
 /** The regions around a triangle that are worth offering, from small to large, and which of them stands out as an object. */
 export function regionsAt(tree: RegionTree, triangle: number): { regions: number[]; best: number } {
-  const { parent, areaMm2, strength } = tree, path: number[] = [];
-  for (let r = tree.patch[triangle]!; r >= 0; r = parent[r]!) path.push(r);
+  const { parent, areaMm2, strength, patch } = tree, path: number[] = [], all = parent.reduce((s, up, r) => s + (up < 0 ? areaMm2[r]! : 0), 0);
+  for (let r = patch[triangle]!; r >= 0; r = parent[r]!) path.push(r);
   const whole = areaMm2[path.at(-1)!]!, regions: number[] = [];
   // Below this a difference is only noise in the surface or its colours.
   const noise = 60;
   let best = 0, most = -1;
   path.forEach((r, i) => {
     const bigger = path[i + 1];
+    // A loose body is a thing of its own, unless it is most of the model.
+    if (bigger === undefined) {
+      const stands = whole < all / 2 ? LOOSE_BODY / Math.max(noise, strength[r]!) : 0;
+      if (stands > most) best = regions.length;
+      if (whole < all) regions.push(r);
+      return;
+    }
     // Something larger than half is what is left, not an object.
-    if (bigger === undefined || areaMm2[r]! > whole / 2) return;
+    if (areaMm2[r]! > whole / 2) return;
     const stands = strength[bigger]! / Math.max(noise, strength[r]!);
     // Steps that change next to nothing are one step.
     if (areaMm2[bigger]! < 1.08 * areaMm2[r]! && stands < 1.3) return;

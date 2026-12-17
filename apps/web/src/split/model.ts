@@ -106,8 +106,11 @@ function newDesk(): Desk {
 }
 const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promise<T> => (desk ? Promise.race([job(desk.api), desk.lost]) : Promise.reject(new Error('This model was closed.')));
 
-const words = (e: unknown): string => (e instanceof Error ? (/memory|allocation|unreachable/i.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
+const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
+const words = (e: unknown): string => (e instanceof Error ? (OUT_OF_MEMORY.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
 function fail(e: unknown): void {
+  // After that the cutting library cannot be used again.
+  if (e instanceof Error && /unreachable|aborted\(/i.test(e.message)) desk?.end(new Error(`${words(e)} Close it and open it again.`));
   set({ busy: null, problem: words(e) });
 }
 
@@ -381,10 +384,9 @@ const picksNow = (): { triangle: number; step: number }[] => (get().choice?.pick
 export function changeChoice(change: Exclude<ChoiceChange, { ray: unknown }>): void {
   const { choice, busy } = get();
   if (!choice || busy) return;
-  const i = 'drop' in change ? change.drop : change.grow;
   inLine(choice.part, (a) => {
     const picks = picksNow();
-    return picks[i] ? a.choose(choice.part, picks, change) : Promise.resolve();
+    return picks.length ? a.choose(choice.part, picks, change) : Promise.resolve();
   });
 }
 export function clearChoice(): void {

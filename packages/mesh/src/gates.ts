@@ -7,7 +7,7 @@ import { crossings } from './crossings';
 import { distance, edges, triangleArea, volume } from './topology';
 import type { TriMesh } from './types';
 
-export type Gate = 'closed' | 'volume' | 'skin' | 'cut-face' | 'side' | 'hollow' | 'thickness' | 'crossing';
+export type Gate = 'closed' | 'volume' | 'skin' | 'cut-face' | 'side' | 'hollow' | 'thickness' | 'crossing' | 'choice';
 
 export interface GateReport {
   passed: boolean;
