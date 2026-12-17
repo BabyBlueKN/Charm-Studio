@@ -1,10 +1,12 @@
 # Session handoff
 
-**Session 2026-12-17 (Claude, lead), make a part whole again** — branch `claude/splitter-repair`, on top of `claude/splitter-hollow` (PR 119).
+**Session 2026-12-17 (Claude, lead), make a part whole again** — branch `claude/splitter-repair`, PR 119 (hollow parts) merged at `029ba00`.
 
 - Done: `packages/mesh/src/repair.ts`: `repairPart` makes the cut faces and a strip beside them new (even triangles, then the surface that bends least, solved exactly); `makeRoom` takes the gain out of the other parts. A step in the recipe (`repair`). [V]
 - `source` of a face is now -1 only for cut faces; made faces hold -2 - t, the original triangle that lends the colour (`madeLike`, `likeOf`). Test for `=== -1` when a cut face is meant. [V]
-- Lessons: the weights of the triangles may be below zero; kept above it, a flat side of long triangles counts as bent and the new skin becomes a balloon. Divide long triangles near the cut first, or the strip reaches across the model. [V]
+- Lessons: the weights of the triangles may be below zero; kept above it, a flat side of long triangles counts as bent and the new skin becomes a balloon. Divide long triangles near the cut first, or the strip reaches across the model; halve only across the longest side, or it never ends. [V]
+- A sound mesh can still have a spike of a metre: also check how far the new skin went and what the part lost. [V]
+- Places to fill are numbered by `findScars` (largest first); what the part stands on is left out unless chosen. [V]
 - Owner, 2026-12-17: wants (1) repair on a whole model as it comes from an image-to-3D tool, not only where something was cut; (2) an automatic split for printability and for models larger than the printer, locally or with AI help; (3) an object cut that goes deeper below the surface, with a slider (example: an eye with 5 mm behind it), so that it plugs in without pegs. [V]
 - Owner, 2026-12-17: also wants (4) the colours of a model found by the app, matched to the filaments they own (basic, matte, silk), with a list of what is missing to buy; Claude over the MCP link may analyse, fix and look up filaments on the web; as hands-off as possible. [V]
 - For (4) there is: the filament catalogue (Bambu and ten brands, with colours) and the paired MCP link, which knows only cutter designs so far. Missing: a list of owned spools, colours of a model as a short list, Splitter tools on the link. A first count by area in Lab on one private figure gave the colours the owner named. [V]

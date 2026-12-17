@@ -572,7 +572,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'dress.obj', Buffer.from(dressObj()));
-    await expect(page.getByTestId('repair-go')).toHaveCount(0); // nothing was cut yet
+    await expect(page.getByTestId('repair-start')).toHaveCount(0); // nothing was cut yet
     await page.getByTestId('model-cut-flat').click();
     await page.getByTestId('model-cut-go').click();
     const part = page.getByTestId('model-part');
@@ -586,10 +586,21 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByRole('button', { name: /^Change the name of/ }).first().click();
     await page.getByLabel('Name of the part').fill('Skirt');
     await page.getByLabel('Name of the part').press('Enter');
+    await page.getByTestId('repair-start').click();
+    const place = page.getByTestId('repair-place');
+    await expect(place).toHaveCount(1);
+    await shot(page, `repair-${theme}`);
+    await fits(page);
+    await page.keyboard.press('Escape');
+    await expect(place).toHaveCount(0);
+    await page.getByTestId('repair-start').click();
+    await place.uncheck();
+    await expect(page.getByTestId('repair-go')).toBeDisabled();
+    await place.check();
     await page.getByTestId('repair-go').click();
     await expect(page.getByText(/The part is whole again: [\d.]+ c?m+³ more than before\./)).toBeVisible();
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
-    await expect(page.getByTestId('repair-go')).toHaveCount(0); // no cut is left on it
+    await expect(page.getByTestId('repair-start')).toHaveCount(0); // no cut is left on it
     const alone = await save();
     expect(alone['Skirt.stl']).toBeGreaterThan(was[one]! + 10);
     expect(alone[two]).toBeCloseTo(was[two]!, 0);
@@ -599,6 +610,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // Undone, and once more so that both still fit together.
     await page.keyboard.press('Control+z');
     await part.first().click();
+    await page.getByTestId('repair-start').click();
     await page.getByTestId('repair-fit').check();
     await page.getByTestId('repair-go').click();
     await expect(page.getByText(/One other part made room for it/)).toBeVisible();

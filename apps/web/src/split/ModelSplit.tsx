@@ -8,7 +8,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, togglePlace, useModel,
+  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, startMend, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { dot, hollowOf, reach, sizeFromFile } from './recipe';
@@ -241,7 +241,7 @@ function ObjectSection() {
 
 function CutSection() {
   const L = useLengths();
-  const s = useModel(), part = selectedPart(s), { plane, places, kept, busy, health, drawing } = s;
+  const s = useModel(), part = selectedPart(s), { plane, kept, busy, health, drawing } = s, places = plane ? s.places : null;
   const way = plane && WAY_LIST.find((w) => WAYS[w.way] === plane.normal);
   if (health && !health.ready) return null;
   const blocked = !!busy || !health;
@@ -279,21 +279,38 @@ function CutSection() {
 }
 
 function RepairSection() {
-  const s = useModel(), part = selectedPart(s), { busy, finding, health } = s, { aroundMm: usual, aroundRangeMm: [min, max] } = splitterDefaults.repair;
-  const [around, setAround] = useState<number>(usual), [fit, setFit] = useState(false), more = s.now.parts.length > 1;
+  const L = useLengths(), s = useModel(), part = selectedPart(s), { busy, finding, health, mend, places, kept } = s, { aroundMm: usual, aroundRangeMm: [min, max] } = splitterDefaults.repair;
+  const [around, setAround] = useState<number>(usual), [fit, setFit] = useState(false), start = useRef<HTMLButtonElement>(null), was = useRef(mend), more = s.now.parts.length > 1;
+  // The buttons below go when it is done or given up: the keyboard goes on here.
+  useEffect(() => {
+    if (busy || finding) return;
+    if (was.current && !mend && (!document.activeElement || document.activeElement === document.body)) start.current?.focus();
+    was.current = mend;
+  }, [mend, busy, finding]);
   // Only once something was cut: a whole model has nothing to fill.
   if ((health && !health.ready) || !s.now.parts.some(isCut)) return null;
+  const blocked = !!busy || !health;
   return (
     <Section kind="shape" icon={Bandage} title="Make it whole again" id="model-repair">
-      {!part || !isCut(part) ? <p className="hint">{part ? 'Nothing was cut off this part. Click another one.' : 'Click the part that should be whole.'}</p> : (
+      {!part || !isCut(part) ? <p className="hint">{part ? 'Nothing was cut off this part. Click another one.' : 'Click the part that should be whole.'}</p> : !mend ? (
         <>
-          <p className="hint">Fills the places where this part was cut, such as the marks of fingers on an apple. The new surface carries on the shape and the colour around it. It makes up what was never in the model, so look at it from all sides.</p>
-          <NumberField label="Blend this far into the surface around" value={two(around)} min={min} max={max} step={0.5} disabled={!!busy} testId="repair-around" onCommit={setAround} />
-          {more && (
-            <label className="check"><input type="checkbox" checked={fit} disabled={!!busy} data-testid="repair-fit" onChange={(e) => setFit(e.target.checked)} /> Make room in the other parts</label>
-          )}
+          <p className="hint">Fills the places where this part was cut, such as the marks of fingers on an apple. The new surface carries on the shape and the colour around it.</p>
+          <button type="button" className="btn btn-main" ref={start} disabled={blocked || !!finding} data-testid="repair-start" onClick={() => void startMend()}><Bandage aria-hidden /> Show the places</button>
+        </>
+      ) : (
+        <>
+          <fieldset className="cut-places">
+            <legend>Choose the red places to fill, here or in the picture.</legend>
+            <ul>
+              {places!.map((p, i) => <li key={p.id}><label className="check"><input type="checkbox" checked={!kept.includes(p.id)} disabled={blocked} data-testid="repair-place" onChange={() => togglePlace(p.id)} /> Place {i + 1}<small>{mend.floors.includes(p.id) ? 'it stands on this' : `about ${L.len(2 * Math.sqrt(p.areaMm2 / Math.PI), 1)} wide`}</small></label></li>)}
+            </ul>
+          </fieldset>
+          <NumberField label="Blend this far into the surface around" value={two(around)} min={min} max={max} step={0.5} disabled={blocked} testId="repair-around" onCommit={setAround} />
+          {more && <label className="check"><input type="checkbox" checked={fit} disabled={blocked} data-testid="repair-fit" onChange={(e) => setFit(e.target.checked)} /> Make room in the other parts</label>}
           {more && <p className="hint">{fit ? 'What held it gets thinner where it touches, so that both fit together. Whether it can still be put in depends on the shape.' : 'The other parts stay as they are. It is then too large for the place it came from.'}</p>}
-          <button type="button" className="btn btn-main" disabled={!!busy || !health || !!finding} data-testid="repair-go" onClick={() => void repairModel(around, more && fit)}><Bandage aria-hidden /> Make it whole</button>
+          <p className="hint">This makes up a surface that was never in the model, so look at it from all sides. A hole that goes right through stays a hole.</p>
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked || kept.length >= places!.length} data-testid="repair-go" onClick={() => void repairModel(around, more && fit)}><Bandage aria-hidden /> Make it whole</button>
+          <button type="button" className="btn" disabled={blocked} data-testid="repair-stop" onClick={() => setPlane(null)}>Cancel</button>
         </>
       )}
     </Section>

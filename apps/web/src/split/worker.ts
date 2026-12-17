@@ -8,7 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { checkMesh, choiceShape, connect, Cutter, cutObject, findSpots, flatBase, guessBase, inRegion, likeOf, loadEngine, makeRoom, outlines, packChoice, partPicture, pegsToPrint, pegTestPiece, place, rayHit, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, choiceShape, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, likeOf, loadEngine, makeRoom, outlines, packChoice, partPicture, pegsToPrint, pegTestPiece, place, rayHit, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -327,7 +327,9 @@ const api = {
         picks = [...picks.filter((q) => !inRegion(tree, regionOf(tree, q)).every((v, t) => !v || on[t])), p];
       }
     }
-    const { on } = chosenBy(known, picks), shape = choiceShape(mesh, tree.neighbours, on);
+    const { on } = chosenBy(known, picks);
+    if (picks.length && !mesh.source.some((s, t) => s >= 0 && on[t])) throw new Error('That surface was made new by a repair and is no object of its own. Click beside it.');
+    const shape = choiceShape(mesh, tree.neighbours, on);
     const list = picks.map((p) => ({ ...p, steps: regionsAt(tree, p.triangle).regions.length, wideMm: widthOf(mesh, inRegion(tree, regionOf(tree, p))) }));
     return Comlink.transfer({ picks: list, ...shape }, [shape.positions.buffer as ArrayBuffer, shape.indices.buffer as ArrayBuffer, shape.edge.buffer as ArrayBuffer]);
   },
@@ -365,19 +367,24 @@ const api = {
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3, removedMm3: r.removedMm3 }, buffersOf(d));
   },
 
+  /** Where something was cut off a part, the largest place first. `floors`: the part stands on them. `kept`: those and what rises from them. */
+  scars(key: string): { places: PlaceData[]; floors: number[]; kept: number[] } {
+    const list = findScars(part(key));
+    return { places: list.map((s, id) => placeOf({ ...s, id })), floors: list.flatMap((s, id) => (s.floor ? [id] : [])), kept: list.flatMap((s, id) => (s.base ? [id] : [])) };
+  },
+
   /** Makes a part whole where something was cut off it. `others`: the parts that make room for it. All are called like the first part of a cut. */
-  async repair(key: string, aroundMm: number, others: string[]): Promise<RepairData> {
+  async repair(key: string, places: number[], aroundMm: number, others: string[]): Promise<RepairData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
-    const r = repairPart(engine, mesh, { aroundMm }, await (triangleColours ??= coloursByTriangle()));
-    if (!r) throw new Error('Nothing was cut off this part, so there is nothing to make whole.');
+    const r = repairPart(engine, mesh, { aroundMm, places }, await (triangleColours ??= coloursByTriangle()));
     // All of it is worked out before any part is changed.
     const room = others.flatMap((k) => {
       const made = makeRoom(engine, part(k), r.mesh);
       return made ? [{ from: k, ...made }] : [];
     });
-    const loose = room.filter((m) => m.loose > 0);
-    if (loose.length) throw new Error('Making room would cut another part into loose pieces. Turn off “Make room in the other parts” to repair only this one.');
+    if (room.some((m) => m.lost > 0)) throw new Error('A whole piece of another part lies inside the new surface. Turn off “Make room in the other parts” to repair only this one.');
+    if (room.some((m) => m.loose > 0)) throw new Error('Making room would cut another part into loose pieces. Turn off “Make room in the other parts” to repair only this one.');
     parts.set(`${key}.1`, r.mesh);
     for (const m of room) parts.set(`${m.from}.1`, m.mesh);
     const d = dataOf(`${key}.1`), changed = room.map((m) => ({ from: m.from, part: dataOf(`${m.from}.1`), removedMm3: m.removedMm3 }));

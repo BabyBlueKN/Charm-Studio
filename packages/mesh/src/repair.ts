@@ -5,10 +5,13 @@
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
+import { neighboursOf } from './regions';
 import { connect, triangleArea, volume } from './topology';
-import { likeOf, madeLike, MeshError } from './types';
+import { likeOf, madeLike, MeshError, type TriMesh, type Vec3 } from './types';
 
 export interface RepairSizes {
+  /** Which of the places that `findScars` gives. */
+  places: readonly number[];
   /** How wide the strip around a cut face is that is made new with it, mm. */
   aroundMm: number;
 }
@@ -19,33 +22,103 @@ const MOST_TRIANGLES = 8000;
 /** Shaped again this often, as the size of its triangles settles. */
 const ROUNDS = 4;
 
-/** `colours`: red, green and blue of every triangle of the original. Null when the part has no cut faces. */
-export function repairPart(engine: Engine, part: Local, { aroundMm }: RepairSizes, colours?: Uint8Array | null): RepairResult | null {
-  if (!part.source.includes(-1)) return null;
-  const patch = new Patch(finer(part, aroundMm), aroundMm);
+/** Dividing long triangles beside a cut stops here: such a strip is far too narrow for its model. */
+const MOST_DIVIDED = 400_000;
+/** New skin further from the old than this share of the size of its place is no carrying on. */
+const FURTHEST = 0.6;
+/** A part that would lose more than this share is not being made whole. */
+const MOST_LOST = 0.05;
+
+/** Cut faces smaller than this are crumbs of a cut beside them: no place of their own, and made new with the strip they lie in. */
+const CRUMB_MM2 = 0.05;
+
+/** One place where something was cut off. `floor`: the part stands on it. `base`: the floor, or what rises from it, such as the sides of a solid base. */
+export interface Scar { face: TriMesh; centre: Vec3; areaMm2: number; floor: boolean; base: boolean }
+
+/** The triangles of each place, the largest place first. A floor is a place of its own also where another cut runs into it. */
+function scarTriangles({ positions: p, indices: x, source }: Local): { triangles: number[]; area: number; floor: boolean; base: boolean }[] {
+  let low = Infinity;
+  for (let v = 2; v < p.length; v += 3) low = Math.min(low, p[v]!);
+  const kind = Uint8Array.from(source, (s, t) => {
+    if (s !== -1) return 0;
+    // Flat on the plate, to the rounding of its numbers.
+    return [0, 1, 2].every((k) => p[3 * x[3 * t + k]! + 2]! - low < 0.005) ? 2 : 1;
+  });
+  const near = neighboursOf(x, p.length / 3), out: { triangles: number[]; area: number; floor: boolean; base: boolean }[] = [], first = kind.slice();
+  for (let t = 0; t < source.length; t++) {
+    const mine = kind[t]!;
+    if (!mine) continue;
+    const triangles = [t];
+    let base = mine === 2;
+    kind[t] = 0;
+    for (const u of triangles) for (let k = 0; k < 3; k++) {
+      const o = near[3 * u + k]!;
+      if (o >= 0 && first[o] === 2) base = true;
+      if (o < 0 || kind[o] !== mine) continue;
+      kind[o] = 0;
+      triangles.push(o);
+    }
+    const area = triangles.reduce((n, u) => n + triangleArea(p, x, u), 0);
+    if (area >= CRUMB_MM2) out.push({ triangles, area, floor: mine === 2, base });
+  }
+  return out.sort((a, b) => b.area - a.area || a.triangles[0]! - b.triangles[0]!);
+}
+
+/** The places where something was cut off a part, the largest first. The same part always gives the same list. */
+export function findScars(part: Local): Scar[] {
+  const { positions: p, indices: x } = part;
+  return scarTriangles(part).map(({ triangles, area, floor, base }) => {
+    const centre: Vec3 = [0, 0, 0], positions = new Float32Array(9 * triangles.length);
+    triangles.forEach((t, i) => {
+      const a = triangleArea(p, x, t) / (area || 1);
+      for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) {
+        const v = (positions[9 * i + 3 * c + k] = p[3 * x[3 * t + c]! + k]!);
+        centre[k]! += (a * v) / 3;
+      }
+    });
+    return { face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) }, centre, areaMm2: area, floor, base };
+  });
+}
+
+/** `colours`: red, green and blue of every triangle of the original. */
+export function repairPart(engine: Engine, part: Local, { aroundMm, places }: RepairSizes, colours?: Uint8Array | null): RepairResult {
+  const scars = scarTriangles(part), mark = new Uint8Array(part.source.length);
+  if (!places.length || places.some((i) => !scars[i])) throw new MeshError('bad-pick', 'The place to fill is no longer there.');
+  scars.forEach(({ triangles }, i) => { for (const t of triangles) mark[t] = places.includes(i) ? FILL : KEEP; });
+  const patch = new Patch(finer({ ...part, mark }, aroundMm), aroundMm);
   for (let k = 0; k < ROUNDS; k++) {
     patch.even();
     patch.shape();
+    if (patch.strays()) throw new MeshError('cut-failed', 'The surface around this cut does not show what was there. Try another width for the strip around it.');
   }
-  const mesh = connect(patch.result(colours)) as Local, before = checkMesh(engine, part), after = checkMesh(engine, mesh);
+  const mesh = connect(patch.result(colours)) as Local, before = checkMesh(engine, part), after = checkMesh(engine, mesh), was = volume(part), now = volume(mesh);
   const crossed = (h: typeof before): number => h.issues.find((i) => i.kind === 'self-intersecting')?.count ?? 0;
   if (!after.ready || crossed(after) > crossed(before) || after.shells !== before.shells) throw new MeshError('cut-failed', 'The surface around this cut does not show what was there: carried on, it would run into the part itself.');
-  return { mesh, addedMm3: volume(mesh) - volume(part), newTriangles: patch.count };
+  if (now < (1 - MOST_LOST) * was) throw new MeshError('cut-failed', `The part would get smaller, not whole: it would lose ${Math.round(100 * (1 - now / was))} %. It may be too thin here, or too much of it is missing. Try a narrower strip.`);
+  return { mesh, addedMm3: now - was, newTriangles: patch.count };
 }
 
-/** How far each point is from a cut face along the edges, up to `most`; further ones are infinite. */
-function fromCut({ positions: p, indices: x, source }: Local, most: number): Float64Array {
-  const far = new Float64Array(p.length / 3).fill(Infinity), first = new Int32Array(p.length / 3).fill(-1), next = new Int32Array(x.length), queue: number[] = [];
+/** Faces to be made new, and cut faces that stay. */
+const FILL = 1, KEEP = 2;
+type Marked = Local & { mark: Uint8Array };
+
+/** How far each point is from a face to be filled, along the edges, up to `most`; further ones are infinite. Points of cut faces that stay do not count. */
+function fromCut({ positions: p, indices: x, mark }: Marked, most: number): Float64Array {
+  const far = new Float64Array(p.length / 3).fill(Infinity), first = new Int32Array(p.length / 3).fill(-1), next = new Int32Array(x.length), queue: number[] = [], stays = new Uint8Array(p.length / 3);
   for (let h = 0; h < x.length; h++) {
     next[h] = first[x[h]!]!;
     first[x[h]!] = h;
+    if (mark[(h / 3) | 0] === KEEP) stays[x[h]!] = 1;
   }
-  source.forEach((s, t) => { if (s === -1) for (let k = 0; k < 3; k++) if (far[x[3 * t + k]!]) { far[x[3 * t + k]!] = 0; queue.push(x[3 * t + k]!); } });
+  for (let h = 0; h < x.length; h++) if (mark[(h / 3) | 0] === FILL && far[x[h]!] && !stays[x[h]!]) {
+    far[x[h]!] = 0;
+    queue.push(x[h]!);
+  }
   for (let i = 0; i < queue.length; i++) {
     const v = queue[i]!;
     for (let h = first[v]!; h >= 0; h = next[h]!) for (let k = 1; k < 3; k++) {
       const w = x[h - (h % 3) + ((h + k) % 3)]!, d = far[v]! + Math.hypot(p[3 * v]! - p[3 * w]!, p[3 * v + 1]! - p[3 * w + 1]!, p[3 * v + 2]! - p[3 * w + 2]!);
-      if (d < far[w]! - 1e-9 && d < most) {
+      if (!stays[w] && d < far[w]! - 1e-9 && d < most) {
         far[w] = d;
         queue.push(w);
       }
@@ -54,39 +127,56 @@ function fromCut({ positions: p, indices: x, source }: Local, most: number): Flo
   return far;
 }
 
-/** The same surface with small triangles beside the cut faces: a long one would take the new skin far beyond its strip. */
-function finer(part: Local, around: number): Local {
+/**
+ * The same surface with small triangles beside the cut faces: a long one would take the new skin far beyond its strip. Triangles are only
+ * ever halved across their longest side, so that they do not get thinner, and the dividing comes to an end.
+ */
+function finer(part: Marked, around: number): Marked {
   let area = 0;
-  part.source.forEach((s, t) => { if (s === -1) area += triangleArea(part.positions, part.indices, t); });
+  part.mark.forEach((m, t) => { if (m === FILL) area += triangleArea(part.positions, part.indices, t); });
   const longest = Math.max(around / 2, Math.sqrt(area) / 60);
   for (let m = part; ; ) {
-    const { positions: p, indices: x, source } = m, far = fromCut(m, around + longest), n = p.length / 3, mid = new Map<number, number>(), more: number[] = [];
-    for (let h = 0; h < x.length; h++) {
-      const a = x[h]!, b = x[h % 3 === 2 ? h - 2 : h + 1]!, key = Math.min(a, b) * n + Math.max(a, b);
-      if ((far[a] === Infinity && far[b] === Infinity) || mid.has(key) || Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!) <= longest) continue;
-      mid.set(key, n + more.length / 3);
-      for (let k = 0; k < 3; k++) more.push((p[3 * a + k]! + p[3 * b + k]!) / 2);
+    const { positions: p, indices: x, source, mark } = m, far = fromCut(m, around + longest), n = p.length / 3, mid = new Map<number, number>(), more: number[] = [], tris = source.length;
+    const key = (a: number, b: number): number => Math.min(a, b) * n + Math.max(a, b), long = (a: number, b: number): number => Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!);
+    /** The corner where the longest side of a triangle begins. Of two alike, both neighbours take the same. */
+    const longSide = (t: number): number => {
+      let best = 0, l = -1, name = -1;
+      for (let k = 0; k < 3; k++) {
+        const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!, d = long(a, b), q = key(a, b);
+        if (d > l || (d === l && q > name)) [best, l, name] = [k, d, q];
+      }
+      return best;
+    };
+    const near = neighboursOf(x, n), halve = (t: number): void => {
+      // Across the longest side; the neighbour there has to be halved too, across its own.
+      for (let at = t; at >= 0; ) {
+        const k = longSide(at), a = x[3 * at + k]!, b = x[3 * at + ((k + 1) % 3)]!, q = key(a, b);
+        if (mid.has(q)) return;
+        mid.set(q, n + more.length / 3);
+        for (let c = 0; c < 3; c++) more.push((p[3 * a + c]! + p[3 * b + c]!) / 2);
+        at = near[3 * at + k]!;
+      }
+    };
+    for (let t = 0; t < tris; t++) {
+      if (far[x[3 * t]!] === Infinity && far[x[3 * t + 1]!] === Infinity && far[x[3 * t + 2]!] === Infinity) continue;
+      const k = longSide(t);
+      if (long(x[3 * t + k]!, x[3 * t + ((k + 1) % 3)]!) > longest) halve(t);
     }
     if (!mid.size) return m;
-    const tri: number[] = [], from: number[] = [], positions = new Float32Array(p.length + more.length), add = (t: number, ...v: number[]): void => {
-      tri.push(...v);
-      for (let i = 0; i < v.length; i += 3) from.push(source[t]!);
-    };
+    const tri: number[] = [], from: number[] = [], marks: number[] = [], positions = new Float32Array(p.length + more.length);
     positions.set(p);
     positions.set(more, p.length);
-    const apart = (a: number, b: number): number => Math.hypot(positions[3 * a]! - positions[3 * b]!, positions[3 * a + 1]! - positions[3 * b + 1]!, positions[3 * a + 2]! - positions[3 * b + 2]!);
-    for (let t = 0; t < source.length; t++) {
-      const v = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!], on = v.map((a, k) => mid.get(Math.min(a, v[(k + 1) % 3]!) * n + Math.max(a, v[(k + 1) % 3]!))), count = on.filter((q) => q !== undefined).length;
-      // Turned so that the sides that are halved come first.
-      const by = count === 1 ? on.findIndex((q) => q !== undefined) : count === 2 ? (on.findIndex((q) => q === undefined) + 1) % 3 : 0;
-      const [a, b, c] = [0, 1, 2].map((k) => v[(by + k) % 3]!) as [number, number, number], [ab, bc, ca] = [0, 1, 2].map((k) => on[(by + k) % 3]) as [number, number, number];
-      if (!count) add(t, a, b, c);
-      else if (count === 1) add(t, a, ab, c, ab, b, c);
-      else if (count === 3) add(t, a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
-      else if (apart(a, bc) < apart(ab, c)) add(t, ab, b, bc, a, ab, bc, a, bc, c);
-      else add(t, ab, b, bc, a, ab, c, ab, bc, c);
+    for (let t = 0; t < tris; t++) {
+      const k = longSide(t), [a, b, c] = [0, 1, 2].map((q) => x[3 * t + ((k + q) % 3)]!) as [number, number, number], ab = mid.get(key(a, b)), bc = mid.get(key(b, c)), ca = mid.get(key(c, a));
+      const made = ab === undefined ? [a, b, c] : [...(ca === undefined ? [c, a, ab] : [c, ca, ab, ca, a, ab]), ...(bc === undefined ? [b, c, ab] : [b, bc, ab, bc, c, ab])];
+      tri.push(...made);
+      for (let i = 0; i < made.length; i += 3) {
+        from.push(source[t]!);
+        marks.push(mark[t]!);
+      }
     }
-    m = { positions, indices: Uint32Array.from(tri), source: Int32Array.from(from) };
+    if (from.length > MOST_DIVIDED) throw new MeshError('cut-failed', 'The strip around the cut is too narrow for a model of this size. Choose a wider one.');
+    m = { positions, indices: Uint32Array.from(tri), source: Int32Array.from(from), mark: Uint8Array.from(marks) };
   }
 }
 
@@ -97,12 +187,13 @@ const FLAKE_MM = 0.2;
 
 /**
  * Takes out of `other` what `whole` needs, so that a part made whole again still fits in its place. Null when the two do not share any
- * space. Loose flakes thinner than a printer can make go; `loose` counts the pieces `other` is now in beyond those it had.
+ * space. Flakes that break off and are thinner than a printer can make go. `loose`: pieces that break off and stay. `lost`: bodies of which
+ * nothing is left.
  */
-export function makeRoom(engine: Engine, other: Local, whole: Local): { mesh: Local; removedMm3: number; loose: number } | null {
+export function makeRoom(engine: Engine, other: Local, whole: Local): { mesh: Local; removedMm3: number; loose: number; lost: number } | null {
   return withSolids((own) => {
     const a = prepare(engine, other, own), tool = own(engine.Manifold.union(prepare(engine, whole, own).bodies.map((b) => b.solid()))), box = tool.boundingBox();
-    let removed = 0, pieces = 0;
+    let removed = 0, loose = 0, lost = 0;
     const made = a.bodies.flatMap(({ part, solid }): Local[] => {
       const p = part.positions, far = [0, 1, 2].some((k) => {
         let lo = Infinity, hi = -Infinity;
@@ -113,20 +204,20 @@ export function makeRoom(engine: Engine, other: Local, whole: Local): { mesh: Lo
         return lo > box.max[k]! || hi < box.min[k]!;
       });
       const shared = far ? null : own(solid().intersect(tool));
-      if (!shared || 2 * shared.volume() <= FILM_MM * shared.surfaceArea()) {
-        pieces++;
-        return [part];
-      }
-      removed += shared.volume();
-      const left = own(solid().subtract(tool)).decompose().map(own).filter((m) => 2 * m.volume() > FLAKE_MM * m.surfaceArea());
-      pieces += left.length;
+      if (!shared || 2 * shared.volume() <= FILM_MM * shared.surfaceArea()) return [part];
+      const all = own(solid().subtract(tool)).decompose().map(own).sort((m, q) => q.volume() - m.volume());
+      // The largest piece always stays, however thin: it is the body.
+      const left = all.filter((m, i) => !i || 2 * m.volume() > FLAKE_MM * m.surfaceArea());
+      if (!left.length) lost++;
+      else loose += left.length - 1;
+      removed += solid().volume() - left.reduce((n, m) => n + m.volume(), 0);
       return left.map((m) => read(m, a.originalId));
     });
     if (!removed) return null;
     if (!made.length) throw new MeshError('cut-failed', 'Nothing would be left of another part.');
     const all = concat(made), mesh = { ...all, source: all.source.map((s) => (s < 0 ? -1 : other.source[s]!)) };
     if (!checkMesh(engine, mesh).ready) throw new MeshError('cut-failed', 'Making room in another part did not pass its checks. Nothing was changed.');
-    return { mesh, removedMm3: removed, loose: pieces - a.bodies.length };
+    return { mesh, removedMm3: removed, loose, lost };
   });
 }
 
@@ -143,13 +234,34 @@ class Patch {
   private readonly gone: Uint8Array;
   private readonly edge: number;
   private readonly beside: number[] = [];
+  /** Points of cut faces that stay: there the surface has an edge, and is not carried on. */
+  private readonly edgeAt = new Set<number>();
+  /** The box of what is made new, as it was. */
+  private readonly was: { lo: number[]; hi: number[] };
 
-  constructor(private readonly part: Local, around: number) {
-    const { positions, indices: x, source } = part, n = positions.length / 3;
+  constructor(private readonly part: Marked, around: number) {
+    const { positions, indices: x, source, mark } = part, n = positions.length / 3;
     this.p = Array.from(positions);
     const near: number[][] = Array.from({ length: n }, () => []);
     for (let i = 0; i < x.length; i++) near[x[i]!]!.push((i / 3) | 0);
     const far = fromCut(part, around);
+    mark.forEach((m, t) => { if (m === KEEP) for (let k = 0; k < 3; k++) this.edgeAt.add(x[3 * t + k]!); });
+    // A piece that lies in the strip altogether, such as a bead beside the cut, has nothing to carry on from: it stays.
+    const seen = new Uint8Array(n);
+    for (let v = 0; v < n; v++) if (far[v]! < Infinity && !seen[v]) {
+      const list = [v];
+      let held = false;
+      seen[v] = 1;
+      for (const u of list) for (const t of near[u]!) for (let k = 0; k < 3; k++) {
+        const w = x[3 * t + k]!;
+        if (far[w] === Infinity) held = true;
+        else if (!seen[w]) {
+          seen[w] = 1;
+          list.push(w);
+        }
+      }
+      if (!held) for (const u of list) far[u] = Infinity;
+    }
     this.gone = new Uint8Array(source.length);
     for (let v = 0; v < n; v++) if (far[v]! < Infinity) {
       this.free.add(v);
@@ -165,6 +277,7 @@ class Patch {
       for (const v of f) if (!this.free.has(v)) rim.add(v);
     });
     if (!rim.size) throw new MeshError('cut-failed', 'Nothing of the old surface is left here to carry on.');
+    this.was = this.box();
     const beside = new Set<number>();
     for (const v of rim) for (const t of near[v]!) if (!this.gone[t]) beside.add(t);
     for (const t of beside) {
@@ -179,6 +292,22 @@ class Patch {
 
   get count(): number {
     return this.faces.reduce((n, f, i) => n + Number(f !== null && !this.stays.has(i)), 0);
+  }
+
+  private box(): { lo: number[]; hi: number[] } {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    this.faces.forEach((f, i) => {
+      if (f && !this.stays.has(i)) for (const v of f) for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k]!, this.p[3 * v + k]!);
+        hi[k] = Math.max(hi[k]!, this.p[3 * v + k]!);
+      }
+    });
+    return { lo, hi };
+  }
+  /** Whether the new skin went far from where the old one was. */
+  strays(): boolean {
+    const { lo, hi } = this.was, now = this.box(), most = FURTHEST * Math.hypot(...hi.map((v, k) => v - lo[k]!));
+    return ![0, 1, 2].every((k) => now.lo[k]! > lo[k]! - most && now.hi[k]! < hi[k]! + most);
   }
 
   private long(a: number, b: number): number {
@@ -345,7 +474,7 @@ class Patch {
         area.set(o, (area.get(o) ?? 0) + twice / 6);
       }
     }
-    const inner = [...links.keys()].filter((v) => no.has(v) || [...links.get(v)!.keys()].some((w) => no.has(w))), usual = inner.reduce((s, v) => s + area.get(v)!, 0) / inner.length;
+    const inner = [...links.keys()].filter((v) => no.has(v) || !this.edgeAt.has(v) && [...links.get(v)!.keys()].some((w) => no.has(w))), usual = inner.reduce((s, v) => s + area.get(v)!, 0) / inner.length;
     const rows = Array.from({ length: n }, () => new Map<number, number>()), right = [0, 1, 2].map(() => new Float64Array(n));
     for (const v of inner) {
       const own = [...links.get(v)!], all: [number, number][] = [[v, -own.reduce((s, [, w]) => s + w, 0)], ...own], share = usual / Math.max(area.get(v)!, 0.1 * usual);

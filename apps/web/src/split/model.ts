@@ -72,6 +72,8 @@ export interface ModelState {
   choice: (ChoiceData & { part: string }) | null;
   /** A flat base being set up for the selected part: heights in the model, mm. */
   base: { at: number; upTo: number } | null;
+  /** A part being made whole: `places` are where something was cut off it, `kept` those that stay. `floors`: the part stands on them. */
+  mend: { floors: number[] } | null;
   /** Pegs that join the parts again, as the user wants them. */
   pegs: PegChoice;
   /** Parts to be hollow inside, as the user wants them: see `hollowOf`. */
@@ -86,7 +88,7 @@ export interface ModelState {
 }
 
 /** Nothing is being set up: no straight cut and no object. */
-const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, finding: null, problem: null } satisfies Partial<ModelState>;
+const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
@@ -350,7 +352,7 @@ useModel.subscribe((s, was) => {
 
 export function togglePlace(id: number): void {
   const { kept, places, busy } = get();
-  if (!places || places.length < 2 || busy) return;
+  if (!places || (places.length < 2 && !get().mend) || busy) return;
   set({ kept: kept.includes(id) ? kept.filter((k) => k !== id) : [...kept, id], problem: null });
 }
 
@@ -493,15 +495,29 @@ export async function makeBase(): Promise<void> {
 
 /** Whether something was cut off a part, so that there is a place to make whole. */
 export const isCut = (p: ModelPart): boolean => p.shape.cut.indices.length > 0;
+/** Shows the places where something was cut off the selected part. What it stands on stays as it is, unless it is chosen. */
+export async function startMend(): Promise<void> {
+  const s = get(), me = session;
+  if (s.busy || !s.selected || !s.health?.ready) return;
+  clearTimeout(looking);
+  const turn = ++asked, part = s.selected, still = (): boolean => me === session && turn === asked;
+  set({ ...IDLE, finding: 'Looking where it was cut…' });
+  try {
+    const { places, floors, kept } = await ask((a) => a.scars(part));
+    if (still()) set(places.length ? { finding: null, places, kept, mend: { floors } } : { finding: null, problem: 'There is nothing to fill on this part: the marks of its cuts are too small to see.' });
+  } catch (e) {
+    if (still()) set({ finding: null, problem: words(e) });
+  }
+}
 /** `fit`: the other parts make room, so that it still goes back in its place. */
 export async function repairModel(aroundMm: number, fit: boolean): Promise<void> {
   const s = get(), me = session;
-  if (!s.selected || s.busy || !s.health?.ready) return;
-  clearTimeout(looking);
+  const places = (s.places ?? []).map((p) => p.id).filter((id) => !s.kept.includes(id));
+  if (!s.mend || !places.length || !s.selected || s.busy) return;
   cutting = me;
-  set({ ...IDLE, busy: 'Making the part whole…' });
+  set({ busy: 'Making the part whole…', problem: null });
   try {
-    await make({ part: s.selected, repair: { aroundMm, fit } }, 0);
+    await make({ part: s.selected, repair: { places, aroundMm, fit } }, 0);
     if (me === session) done(s.selected);
   } catch (e) {
     if (me === session) fail(e);
@@ -541,7 +557,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     said = more < little && less < little ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${size(more)} filled, ${size(less)} taken away below it.`;
     made = [partOf(r.part, old.way, old.number)];
   } else if ('repair' in step) {
-    const r = await ask((a) => a.repair(step.part, step.repair.aroundMm, step.repair.fit ? from.parts.filter((p) => p !== old).map((p) => p.key) : []));
+    const r = await ask((a) => a.repair(step.part, step.repair.places, step.repair.aroundMm, step.repair.fit ? from.parts.filter((p) => p !== old).map((p) => p.key) : []));
     if (me !== session) return null;
     stored = step;
     made = [partOf(r.part, old.way, old.number)];
@@ -691,7 +707,7 @@ function step(from: 'past' | 'future'): void {
   const to = from === 'past' ? past.pop()! : future.pop()!;
   (from === 'past' ? future : past).push(s.now);
   asked++;
-  set({ ...IDLE, choosing: s.choosing, now: to, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
+  set({ ...IDLE, choosing: s.choosing, now: to, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
   keep();
 }
 export const undoModel = (): void => step('past');
