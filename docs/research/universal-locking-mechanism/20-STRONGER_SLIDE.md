@@ -86,7 +86,9 @@ The owner saw in the picture that the rib ran right up to the edge of the button
 
 - **The rib** stops 0.25 short of the button's sides and its end, so it is at least 0.26 from wall and ledge, in place and on the way in **[C]**. That shortens it a little: it started to give at about 15 N instead of 20 **[E]**; with the shallower groove below it is about 22 N. The check of this room is now part of `strong_check.py`, for the pin too.
 - **Where the bolt goes when it is drawn back.** Behind the button the bolt's back end goes into a recess; without it the bolt would reach 1.3 less into the stamp. It now has 0.25 room each side, 0.35 above and 0.3 behind (was 0.15, 0.14 and 0.12). Its opening is a wide funnel, 1.5 each side, and its roof slopes, so it prints without a flat bridge that could sag. The bolt's back end is bevelled.
-- **What keeps the bolt in line,** the owner asked. The lower part of the bolt runs in a track with 0.15 room each side, from the window in the cutter's wall right to the end, under the recess too. So about 5.2 of the bolt's length is guided, open and shut (5.9 for the pin's bolt); with the lock open it was 4 before, about as long as the bolt is wide, where a slider starts to tip. The bolt turned 1 degree is free, at 2 degrees it touches **[C]**.
+- **What keeps the bolt in line,** the owner asked. The lower part of the bolt runs in a track with 0.15 room each side, from the window in the cutter's wall right to the end, under the recess too. So 5.5 of the bolt's length is guided when shut and all of it, 8.5, when open; with the lock open it was 4 before, about as long as the bolt is wide, where a slider starts to tip. The bolt turned 1 degree is free, at 2 degrees it touches **[C]**.
+
+![The track](figures/strong-track.png)
 
 ## Printing the bolt
 
