@@ -75,11 +75,13 @@ describe('a hollow part', () => {
       expect(inTheAir(roomOf(part, r.mesh).room)).toBeLessThan(0.5);
     }
   });
-  it('misses no hole or hollow thinner than its cells in a large part', () => {
+  it('misses no hole thinner than its cells in a large part', () => {
     const { Manifold } = engine, thin = { ...sizes, wallMm: 0.8 };
     const holed = meshOf(Manifold.cube([260, 260, 40], true).subtract(Manifold.cylinder(270, 0.5, 0.5, 12, true).rotate([0, 90, 0]).translate([0, 0.3, 0.4]))), r = hollowPart(engine, holed, thin)!;
     expect(inTheAir(roomOf(holed, r.mesh).room, 3, 0.8, 8)).toBeLessThan(0.5);
-    const flat = meshOf(Manifold.cube([400, 400, 30], true).subtract(Manifold.cube([120, 120, 0.3], true).translate([0, 0, 1.2])));
+  }, 120_000);
+  it('misses no hollow thinner than its cells in a large part', () => {
+    const { Manifold } = engine, thin = { ...sizes, wallMm: 0.8 }, flat = meshOf(Manifold.cube([400, 400, 30], true).subtract(Manifold.cube([120, 120, 0.3], true).translate([0, 0, 1.2])));
     expect(checkMesh(engine, flat).ready).toBe(true);
     const q = hollowPart(engine, flat, thin)!;
     expect(checkMesh(engine, q.mesh).ready).toBe(true);

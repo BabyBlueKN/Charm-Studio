@@ -9,9 +9,14 @@ export interface TriMesh {
   positions: Float32Array;
   /** Three vertex numbers per triangle. */
   indices: Uint32Array;
-  /** Per triangle: the triangle of the original model it lies on, or -1 for a face made by a cut. */
+  /** Per triangle: the triangle of the original model it lies on, -1 for a face made by a cut, or what `madeLike` gives. */
   source?: Int32Array;
 }
+
+/** `source` of a face made by a repair: it takes its colour from triangle `t` of the original. */
+export const madeLike = (t: number): number => -2 - t;
+/** The triangle of the original that lends a made face its colour, or -1. */
+export const likeOf = (source: number): number => (source < -1 ? -2 - source : -1);
 
 export type MeshIssueKind =
   | 'bad-numbers' // not finite, or a vertex number out of range

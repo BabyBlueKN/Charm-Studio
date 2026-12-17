@@ -8,7 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { checkMesh, choiceShape, connect, Cutter, cutObject, findSpots, flatBase, guessBase, inRegion, loadEngine, outlines, packChoice, partPicture, pegsToPrint, pegTestPiece, place, rayHit, regionsAt, regionTree, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, choiceShape, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, likeOf, loadEngine, makeRoom, outlines, packChoice, partPicture, pegsToPrint, pegTestPiece, place, rayHit, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -53,6 +53,8 @@ export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null })[];
 }
+/** `room`: the other parts that were changed, by the name they had. */
+export interface RepairData { part: PartData; addedMm3: number; room: { from: string; part: PartData; removedMm3: number }[] }
 export interface BaseData { part: PartData; addedMm3: number; removedMm3: number }
 /** `parts` are those with holes, `shapes` the pegs in the order of the joints, where they sit. `roomsMm3`: how much of each part is hollow. */
 export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; roomsMm3: (number | null)[] }
@@ -111,7 +113,7 @@ async function objectsOf(key: string): Promise<Objects> {
   if (colours || cut) {
     own = new Uint8Array(3 * mesh.source.length).fill(204);
     // Faces made by a cut get a colour that nothing else has, so that they are a thing of their own.
-    mesh.source.forEach((s, t) => own!.set(s < 0 ? [255, 0, 255] : colours ? colours.subarray(3 * s, 3 * s + 3) : [204, 204, 204], 3 * t));
+    mesh.source.forEach((s, t) => own!.set(s === -1 ? [255, 0, 255] : colours ? colours.subarray(3 * Math.max(s, likeOf(s)), 3 * Math.max(s, likeOf(s)) + 3) : [204, 204, 204], 3 * t));
   }
   return (objects = { mesh, tree: regionTree(mesh, own), tidy: new Map() });
 }
@@ -314,7 +316,7 @@ const api = {
       if (p) p.step = Math.max(0, Math.min(regionsAt(tree, p.triangle).regions.length - 1, p.step + change.by));
     } else {
       const triangle = rayHit(mesh, change.ray.from, change.ray.way);
-      if (triangle >= 0 && mesh.source[triangle]! < 0) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
+      if (triangle >= 0 && mesh.source[triangle] === -1) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
       if (triangle >= 0 && picks.length && chosenBy(known, picks).on[triangle]) {
         const own = picks.filter((p) => inRegion(tree, regionOf(tree, p))[triangle]);
         // A spot that only came along, such as a shine, stands for the thing clicked last.
@@ -325,7 +327,9 @@ const api = {
         picks = [...picks.filter((q) => !inRegion(tree, regionOf(tree, q)).every((v, t) => !v || on[t])), p];
       }
     }
-    const { on } = chosenBy(known, picks), shape = choiceShape(mesh, tree.neighbours, on);
+    const { on } = chosenBy(known, picks);
+    if (picks.length && !mesh.source.some((s, t) => s >= 0 && on[t])) throw new Error('That surface was made new by a repair and is no object of its own. Click beside it.');
+    const shape = choiceShape(mesh, tree.neighbours, on);
     const list = picks.map((p) => ({ ...p, steps: regionsAt(tree, p.triangle).regions.length, wideMm: widthOf(mesh, inRegion(tree, regionOf(tree, p))) }));
     return Comlink.transfer({ picks: list, ...shape }, [shape.positions.buffer as ArrayBuffer, shape.indices.buffer as ArrayBuffer, shape.edge.buffer as ArrayBuffer]);
   },
@@ -361,6 +365,30 @@ const api = {
     parts.set(name, r.mesh);
     const d = dataOf(name);
     return Comlink.transfer({ part: d, addedMm3: r.addedMm3, removedMm3: r.removedMm3 }, buffersOf(d));
+  },
+
+  /** Where something was cut off a part, the largest place first. `floors`: the part stands on them. `kept`: those and what rises from them. */
+  scars(key: string): { places: PlaceData[]; floors: number[]; kept: number[] } {
+    const list = findScars(part(key));
+    return { places: list.map((s, id) => placeOf({ ...s, id })), floors: list.flatMap((s, id) => (s.floor ? [id] : [])), kept: list.flatMap((s, id) => (s.base ? [id] : [])) };
+  },
+
+  /** Makes a part whole where something was cut off it. `others`: the parts that make room for it. All are called like the first part of a cut. */
+  async repair(key: string, places: number[], aroundMm: number, others: string[]): Promise<RepairData> {
+    const engine = await ready(), mesh = part(key);
+    dropCutter(); // its memory is needed
+    const r = repairPart(engine, mesh, { aroundMm, places }, await (triangleColours ??= coloursByTriangle()));
+    // All of it is worked out before any part is changed.
+    const room = others.flatMap((k) => {
+      const made = makeRoom(engine, part(k), r.mesh);
+      return made ? [{ from: k, ...made }] : [];
+    });
+    if (room.some((m) => m.lost > 0)) throw new Error('A whole piece of another part lies inside the new surface. Turn off “Make room in the other parts” to repair only this one.');
+    if (room.some((m) => m.loose > 0)) throw new Error('Making room would cut another part into loose pieces. Turn off “Make room in the other parts” to repair only this one.');
+    parts.set(`${key}.1`, r.mesh);
+    for (const m of room) parts.set(`${m.from}.1`, m.mesh);
+    const d = dataOf(`${key}.1`), changed = room.map((m) => ({ from: m.from, part: dataOf(`${m.from}.1`), removedMm3: m.removedMm3 }));
+    return Comlink.transfer({ part: d, addedMm3: r.addedMm3, room: changed }, [...buffersOf(d), ...changed.flatMap((m) => buffersOf(m.part))]);
   },
 
   forget(keys: string[]): void {

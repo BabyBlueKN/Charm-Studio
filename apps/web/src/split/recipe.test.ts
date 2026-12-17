@@ -37,6 +37,12 @@ it('reads back a flat base', () => {
   for (const base of [null, 5, {}, { at: 1 }, { at: 'a', upTo: 2 }]) expect(readRecipe({ ...r, cuts: [{ part: '0', base }] })).toBeNull();
 });
 
+it('reads back a part made whole', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', object: 'BQo=' }, { part: '0.1', repair: { places: [0, 2], aroundMm: 2.5, fit: true } }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const repair of [null, 5, {}, { aroundMm: 2, fit: true }, { places: [0], aroundMm: 0, fit: true }, { places: [0], aroundMm: 2, fit: 1 }, { places: [], aroundMm: 2, fit: true }, { places: [-1], aroundMm: 2, fit: true }]) expect(readRecipe({ ...r, cuts: [{ part: '0', repair }] })).toBeNull();
+});
+
 it('reads back the pegs', () => {
   const r = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.2 } };
   expect(readRecipe(structuredClone(r))).toEqual(r);

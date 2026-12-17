@@ -372,8 +372,10 @@ export class PartsView {
       this.sheet.position.copy(centre).addScaledVector(n, c.plane.offset - n.dot(centre)).add(s.group.position);
       this.sheet.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
       this.sheet.scale.setScalar(size * 0.95);
-      this.places.position.copy(s.group.position);
     }
+    // Without a plane they are where something was cut off the part that is selected.
+    const on = s ?? (this.selected ? this.shown.get(this.selected) : undefined);
+    if (on) this.places.position.copy(on.group.position);
     this.draw();
   }
 

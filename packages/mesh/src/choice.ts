@@ -95,7 +95,7 @@ export function unpackChoice({ indices, positions, source }: Part, text: string,
     yes = !yes;
   }
   const out = Uint8Array.from(source, (s) => (s >= 0 ? on[s]! : 0));
-  if (!source.includes(-1)) return out;
+  if (!source.some((s) => s < 0)) return out;
   // From the rim of each cut face inwards, ring by ring.
   const near = neighbours ?? neighboursOf(indices, positions.length / 3), done = Uint8Array.from(source, (s) => (s >= 0 ? 1 : 0));
   let ring: number[] = [];
@@ -119,7 +119,7 @@ export function wayOut({ positions: p, indices: x, source }: Part): Vec3 | null 
   const sum: Vec3 = [0, 0, 0];
   let all = 0;
   for (let t = 0; t < source.length; t++) {
-    if (source[t]! < 0) continue;
+    if (source[t] === -1) continue;
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
     const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
     const n: Vec3 = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
