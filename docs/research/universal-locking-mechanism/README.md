@@ -20,8 +20,10 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 - **It stays in.** Its slot is closed at both ends, so it stops against solid plastic **[C]**. The thin spring only makes the click.
 - **Same thumb action** as the bolt that worked, and the same 3 mm nose.
 - **Never in the stamp's way.** With the bolts open the cutter's opening is free **[C]**.
-- **Fits 81 of the 84 shapes and sizes tried** (the lever 73), and several stamps can share one cutter **[C]**.
-- **The price:** a 7 mm rim, two small parts per bolt glued once, no taking it out for washing, and three buttons on the side you press on. A bolt left shut stops the stamp. Details: [12-CAPTIVE_BOLT.md](12-CAPTIVE_BOLT.md).
+- **The button hides the slot,** open and shut **[C]**.
+- **Made for repeated use, not yet proven:** the spring arms are not bent at rest, only during the click. The test asks for 500 strokes.
+- **Fits 82 of the 84 shapes and sizes tried** (the lever 73), and several stamps can share one cutter **[C]**.
+- **The price:** a 7 mm rim with a rounded bump of up to 4.9 mm more at each bolt **[C]**, two small parts per bolt glued once, no taking it out for washing, and three buttons on the side you press on. A bolt left shut stops the stamp. Details: [12-CAPTIVE_BOLT.md](12-CAPTIVE_BOLT.md).
 
 Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.md), [hidden](11-HIDDEN_BOLT.md).
 
@@ -48,7 +50,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Captive thumb bolt, plate 6,** on the X2D: one ring, a disc and four bolts with spares. Bambu Studio predicts **41 minutes and 15.8 g**. [Test sheet 6](TEST_SHEET_6.md).
+1. **Captive thumb bolt, plate 6,** on the X2D: one ring, a disc and four bolts with spares. Bambu Studio predicts **42 minutes and 16.5 g**. [Test sheet 6](TEST_SHEET_6.md).
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.

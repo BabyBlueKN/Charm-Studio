@@ -1,6 +1,6 @@
 # Test sheet: captive thumb bolt, plate 6
 
-**What it is for:** does the bolt now stay in the cutter, whatever you do to it?
+**What it is for:** does the bolt now stay in the cutter, whatever you do to it, and does it last?
 
 ![One ring, four bolts](figures/coupon6.png)
 
@@ -12,7 +12,7 @@
 | Material | Bambu PLA Tough+ |
 | File | `Captive thumb bolt test plate 6 - X2D 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts slider x2d` |
 | On the plate | One ring, one disc, six sliders (two firm, with a small dimple), six buttons (three high, three low) |
-| Bambu Studio predicts | 41 minutes, 15.8 g, no warnings |
+| Bambu Studio predicts | 42 minutes, 16.5 g, no warnings |
 
 Keep the parts as they lie, and keep the 0.16 mm layers. **The ring has a real cutting edge.**
 
@@ -37,7 +37,10 @@ Fit three normal sliders, two with high buttons and one with a low one, and one 
 | 5. All open: does the disc drop through without touching? | yes | |
 | 6. All shut: shake 10 times. Does the disc stay? | yes | |
 | 7. All open, press the ring on the table with your palm 20 times. Is every bolt still open? | yes | |
-| 8. Which click: normal or firm? Which button: high or low? | | |
+| 8. Is the slot hidden, open and shut? Does the bump on the rim bother you? | hidden, no | |
+| 9. Which click: normal or firm? Which button: high or low? | | |
+
+**Wear:** slide one normal bolt open and shut 500 times; stop and look at 100 and 250. Good: it still clicks, it stays open when you shake the ring, the button is still firm, and there are no white lines where the arms begin.
 
 **Do not push the disc hard against a shut bolt.** The nose does not give way.
 

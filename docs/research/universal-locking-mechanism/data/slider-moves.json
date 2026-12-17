@@ -125,7 +125,12 @@
  "steps": 24,
  "largest_tilt_deg": 28,
  "overlap_past_the_stops_mm3": {
-  "out": 3.91,
-  "in": 3.11
+  "out": 3.64,
+  "in": 2.27
+ },
+ "uncovered_slot": {
+  "shut": 0.0,
+  "half way": 0.0,
+  "open": 0.0
  }
 }

@@ -32,7 +32,8 @@ class Slider:
 
     def body(self, wall_pts):
         e, c = B["earWidth"]/2, B["corner"]
-        pts = np.array([(self.X0, -e), (self.X1 - c, -e), (self.X1, -e + c), (self.X1, e - c), (self.X1 - c, e), (self.X0, e), *wall_pts])
+        near, t = self.back + B["rimWall"], B["tongue"]/2        # only the middle reaches out, under the open button
+        pts = np.array([(self.X0, -e), (near - c, -e), (near, -e + c), (self.X1, -t + c), (self.X1, t - c), (near, e - c), (near - c, e), (self.X0, e), *wall_pts])
         return slab(pts[ConvexHull(pts).vertices], 0, B["earThickness"])
 
     @staticmethod
@@ -48,17 +49,18 @@ class Slider:
         return out + [r for x in (self.mid, self.mid + TRAVEL) for r in self._ridge(x, F + .001, B["grooveFloor"], .08, y0, w)]
 
     def slide(self, ridge=True, extra=0.0):
-        """`extra`: added to the ridges, one layer for the firm click."""
-        x0, x1, h, s, c, z1 = self.x0, self.x1, B["half"], B["shoulder"]/2, B["tipCorner"], LOW + B["block"]
-        wings = slab([(x0, -h), (x1 - c, -h), (x1, -h + c), (x1, h - c), (x1 - c, h), (x0, h)], z1 - B["thick"], z1)
+        """`extra`: thicker wings, one layer for the firm click. The bend stays the same, so the plastic is hardly strained more."""
+        x0, x1, h, s, z1, t = self.x0, self.x1, B["half"], B["shoulder"]/2, LOW + B["block"], B["thick"] + extra
+        w = B["armTip"]/2            # the arms narrow towards the tip, so that they bend along their whole length and not only at the root
+        wings = slab([(x0, -s), (self.mid - w, -h), (self.mid + w, -h), (x1, -s), (x1, s), (self.mid + w, h), (self.mid - w, h), (x0, s)], z1 - t, z1)
         # the wing grows out of the block with a 45 degree corner, where it bends most
         r = B["rootFillet"]
-        root = prism("YZ", [(-s - r, z1 - B["thick"] + .01), (-s, z1 - B["thick"] - r), (s, z1 - B["thick"] - r), (s + r, z1 - B["thick"] + .01)], x0, x1)
+        root = prism("YZ", [(-s - r, z1 - t + .01), (-s, z1 - t - r), (s, z1 - t - r), (s + r, z1 - t + .01)], x0, x1)
         a, k, b = GAP - B["reach"], B["nose"]/2, B["noseBevel"]
         nose = prism("XZ", [(x0 + .1, LOW), (a + b, LOW), (a, LOW + b), (a, z1 - b), (a + b, z1), (x0 + .1, z1)], -k, k)
         nose = nose.intersect(slab([(x0 + .1, -k), (a + b, -k), (a, -k + b), (a, k - b), (a + b, k), (x0 + .1, k)], 0, 9))
-        ridges = self._ridge(self.mid, z1 - B["thick"] + .01, LOW - B["ridge"] - extra, 0, h - B["ridgeLength"] - .1, h - .1) if ridge else []
-        ridges = [q.intersect(box(x0, x1, -h, h, 0, 9)) for q in ridges]
+        ridges = self._ridge(self.mid, z1 - t + .01, LOW - B["ridge"], 0, h - B["ridgeLength"] - .1, h - .1) if ridge else []
+        ridges = [q.intersect(box(self.mid - w, self.mid + w, -h, h, 0, 9)) for q in ridges]
         g = B["glue"]
         hole = box(self.p0 + B["tenonFrom"] - g, self.p0 + B["tenonFrom"] + B["tenonDepth"] + g, -B["tenon"]/2 - g, B["tenon"]/2 + g, 0, 9)
         s_ = wings.fuse(root, box(x0, x1, -s, s, LOW, z1), nose, *ridges).cut(hole)
@@ -67,9 +69,14 @@ class Slider:
         return s_.clean()
 
     def button(self, height=B["buttonHeight"], grooves=2):
+        """A skirt that hides the slot, open and shut, and a grip on it. The flanks lean about 45 degrees, so it prints grip down without support."""
         u, g, i, o = TOP - height, B["button"]/2, B["buttonInner"], B["buttonInner"] + B["buttonDepth"]
-        e = B["buttonEdge"]
-        b = cq.Workplane("XY", origin=((i + o)/2, 0, u)).rect(o - i, 2*g).extrude(height).edges("|Z").fillet(B["buttonRound"]).faces("<Z").edges().chamfer(e).val()
+        f, e = B["buttonFlare"], B["buttonEdge"]
+        side = [(i, TOP), (i, TOP - B["buttonSkirt"]), (i + f, TOP - B["buttonLow"]), (i + f, u + e), (i + f + e, u), (o - f - e, u), (o - f, u + e), (o - f, TOP - B["buttonLow"]), (o, TOP - B["buttonSkirt"]), (o, TOP)]
+        if height <= B["buttonLow"]:
+            side = [(i, TOP), (i, TOP - B["buttonSkirt"]), (i + f, u), (o - f, u), (o, TOP - B["buttonSkirt"]), (o, TOP)]
+        plan = cq.Workplane("XY", origin=((i + o)/2, 0, u)).rect(o - i, 2*g).extrude(height).edges("|Z").fillet(B["buttonRound"]).val()
+        b = prism("XZ", side, -g, g).intersect(plan).intersect(prism("YZ", [(-g, TOP), (-g, u + e), (-g + e, u), (g - e, u), (g, u + e), (g, TOP)], i, o))
         for j in range(grooves):
             q = (i + o)/2 + 1.3*(j - (grooves - 1)/2)
             b = b.cut(prism("XZ", [(q - .35, u - .01), (q, u + .35), (q + .35, u - .01)], -g - 1, g + 1))
@@ -83,9 +90,12 @@ class Slider:
 
 
 def spring(extra=0.0):
-    """As in thumb.py; the click now has 45 degrees on every side. `stop_N`: pull at the button that should break the post, across its layers."""
-    t, ln = B["thick"], B["half"] - .1 - B["ridgeLength"]/2 - B["shoulder"]/2
-    d = max(0., B["ridge"] - (B["stem"] - F) + extra)
-    f = 2*3*2000*(B["depth"]*t**3/12)*d/ln**3
+    """One arm bent by its ridge, as a beam that narrows towards the tip. `stop_N`: pull at the button that should break the post, across its layers."""
+    t, ln = B["thick"] + extra, B["half"] - .1 - B["ridgeLength"]/2 - B["shoulder"]/2
+    d = max(0., B["ridge"] - (B["stem"] - F))
+    q, n = B["armTip"]/B["depth"], 2000
+    flex = 3*sum(u*u/(q + (1 - q)*u) for u in ((k + .5)/n for k in range(n)))/n        # 1 for an arm of even width
+    f = 2*3*2000*(B["depth"]*t**3/12)*d/ln**3/flex
+    # the strain is highest where the arm is most loaded for its width, at the root
     w = B["post"]*B["postDepth"]**2/6
-    return dict(bend_mm=round(d, 2), strain_pct=round(150*t*d/ln**2, 2), push_N=round(f*1.35/.65, 1), stop_N=round(21*w/(F/2 - TOP + B["buttonHeight"]/2)))
+    return dict(bend_mm=round(d, 2), strain_pct=round(150*t*d/ln**2/flex, 2), push_N=round(f*1.35/.65, 1), stop_N=round(21*w/(F/2 - TOP + B["buttonHeight"]/2)))

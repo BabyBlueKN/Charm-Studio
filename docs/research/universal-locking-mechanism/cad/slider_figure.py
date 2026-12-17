@@ -18,9 +18,9 @@ HAND, BLADE = ((.75, -.75, -1.3), (0, 0, -1)), ((1.0, -.75, 1.1), (0, 0, 1))
 GLUE = "#d9b04e"
 fig = plt.figure(figsize=(17, 16))
 for i, (items, view, t) in enumerate((
-        ([(cut, CUT, at), (shut, MOVE, at), (st, STAMP, at)], HAND, "Shut, high button (3.1)"),
-        ([(cut, CUT, at), (low, MOVE, at), (st, STAMP, at)], HAND, "Shut, low button (2.0)"),
-        ([(cut, CUT, at), (away, MOVE, at), (st, STAMP, at)], HAND, "Open: the slot ends inside the rim"),
+        ([(cut, CUT, at), (shut, MOVE, at), (st, STAMP, at)], HAND, "Shut, high button (3.4)"),
+        ([(cut, CUT, at), (low, MOVE, at), (st, STAMP, at)], HAND, "Shut, low button (2.4)"),
+        ([(cut, CUT, at), (away, MOVE, at), (st, STAMP, at)], HAND, "Open: the button still hides the slot"),
         ([(cut, CUT, at), (shut, MOVE, at)], BLADE, "Blade side: the pocket is closed all round"),
         ([(cut, CUT, at), (m.slide(), MOVE, (2, 0, 9))], BLADE, "Putting it together, 1: lay the slider in, nose first"),
         ([(cut, CUT, at), (m.slide(), MOVE, at), (m.button(), GLUE, (0, 0, -9))], HAND, "2: one drop of glue, press the button in from the hand's side"))):

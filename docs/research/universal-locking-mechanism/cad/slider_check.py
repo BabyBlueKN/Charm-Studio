@@ -5,7 +5,7 @@
 import json
 
 from parts import GAP, HERE, V, WALL, box, vol
-from slider import B, Slider, TRAVEL
+from slider import B, Slider, TOP, TRAVEL
 
 LIP = WALL + B["lipExtension"]
 
@@ -57,6 +57,9 @@ if __name__ == "__main__":
     b = m.bolt(0, ridge=False)
     # finished bolt pushed 0.4 past its open stop, or 0.4 past shut, in every attitude its play allows: it must always hit
     hold = {k: round(min(vol(b.rotate(V(5, 0, .6), V(5, 1, .6), a).translate(V(q, y, z)), cut) for a in (-4, -2, 0, 2, 4) for y in (-.2, 0, .2) for z in (-.14, 0, .14)), 2) for k, q in (("out", TRAVEL + .5), ("in", -.5))}
-    res = dict(note="Calculated from the CAD, rigid. Nothing printed.", slider_way_out_of_empty_pocket=path, steps=path and len(path), largest_tilt_deg=path and max(p["tilt_deg"] for p in path), overlap_past_the_stops_mm3=hold)
+    # the slot seen from the hand's side: what of it the button leaves uncovered
+    slot = box(m.slot0, m.slot1, -B["post"]/2 - B["neckGap"], B["post"]/2 + B["neckGap"], TOP - .3, TOP - .2)
+    bare = {k: round(slot.Volume() - vol(slot, m.button().translate(V(q, 0, 0))), 4) for k, q in (("shut", 0), ("half way", TRAVEL/2), ("open", TRAVEL))}
+    res = dict(note="Calculated from the CAD, rigid. Nothing printed.", slider_way_out_of_empty_pocket=path, steps=path and len(path), largest_tilt_deg=path and max(p["tilt_deg"] for p in path), overlap_past_the_stops_mm3=hold, uncovered_slot=bare)
     print({k: v for k, v in res.items() if k != "slider_way_out_of_empty_pocket"}, path and path[::4])
     (HERE/"data/slider-moves.json").write_text(json.dumps(res, indent=1) + "\n", newline="\n")
