@@ -8,7 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, laid, layDown, type WayUp, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -470,6 +470,12 @@ const api = {
     return Comlink.transfer({ name: 'Peg test piece.stl', bytes }, [bytes.buffer as ArrayBuffer]);
   },
 
+  /** The cut that would help a part most, or null. */
+  async suggest(key: string, plate: PlateBox): Promise<{ idea: SplitIdea | null; fits: boolean }> {
+    const engine = await ready(), mesh = part(key);
+    dropCutter(); // its memory is needed
+    return suggestCut(engine, mesh, plate, { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit }, await (triangleColours ??= coloursByTriangle()));
+  },
   /** The way each part needs least support, beside the way it stands. `finished`: with its holes and rooms. */
   ways(keys: string[], finished: boolean): PartWay[] {
     return keys.map((key) => {

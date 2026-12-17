@@ -1,6 +1,6 @@
 # Memory index
 
-Compact entry point to project memory. Last sync: **2026-12-17** at main `2b935ef` (filaments for the colours of a model in the 3D Splitter).
+Compact entry point to project memory. Last sync: **2026-12-17** at main `94b01e9` (smooth a spot in the 3D Splitter, one list of owned filaments).
 Memory is a navigation layer: it records conclusions and points to the canonical source. When code or a newer owner decision contradicts memory, trust the source and fix the memory.
 
 ## Startup protocol (every session)

@@ -950,3 +950,46 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('lay-show')).toHaveCount(0);
   });
 }
+
+/** A long bar, 400 x 60 x 50. */
+const BAR = `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 400 : 0} ${i & 4 ? 50 : 0} ${i & 2 ? 0 : 60}`).join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`split by itself until it fits the printer, undone, stopped, and nothing to do (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'bar.obj', Buffer.from(BAR));
+    const go = page.getByTestId('auto-go'), parts = page.getByTestId('model-part');
+    await go.click();
+    await expect(page.getByText(/Made 1 cut\. Now there are 2 parts/)).toBeVisible();
+    await expect(parts).toHaveCount(2);
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    // The parts are then turned for printing, and fit.
+    await expect(page.getByTestId('lay-on')).toBeChecked();
+    await expect(page.getByTestId('lay-part')).toHaveCount(2);
+    await expect(page.getByTestId('lay-big')).toHaveCount(0);
+    await page.getByTestId('lay-show').click();
+    await page.waitForTimeout(400);
+    await shot(page, `auto-${theme}`);
+    await fits(page);
+    await page.getByTestId('lay-show').click();
+    // Again: nothing is left to do.
+    await go.click();
+    await expect(page.getByText(/Nothing was cut/)).toBeVisible();
+    await expect(parts).toHaveCount(2);
+    await page.getByTestId('undo').click();
+    await expect(parts).toHaveCount(0);
+    // A small printer needs more parts than two, which is said.
+    await page.getByTestId('auto-printer').selectOption({ label: 'Bambu Lab A1 mini' });
+    await page.getByTestId('auto-most').fill('2');
+    await page.getByTestId('auto-most').press('Enter');
+    await go.click();
+    await expect(page.getByText(/allow more parts/)).toBeVisible();
+    await expect(go).toBeDisabled();
+    await page.getByTestId('auto-most').fill('6');
+    await page.getByTestId('auto-most').press('Enter');
+    await go.click();
+    await expect(parts).toHaveCount(3);
+    await expect(page.getByTestId('lay-part')).toHaveCount(3);
+    await expect(page.getByTestId('lay-big')).toHaveCount(0);
+  });
+}

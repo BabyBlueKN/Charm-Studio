@@ -21,6 +21,8 @@ export interface WayUp {
   heightMm: number;
   /** Support that would be shut in inside, mm3: it can't be taken out. */
   shutInMm3: number;
+  /** All of it together, to compare one way with another: in mm3 of support. */
+  costMm3: number;
 }
 
 /** Cells across the longest side of a part. */
@@ -30,9 +32,10 @@ const LOW_MM = 0.3;
 /** What lies this near to the plate lies on it. */
 const ON_PLATE_MM = 0.15;
 
+type Seen = Omit<WayUp, 'costMm3'> & { shadeMm2: number };
 interface Ready { p: Float32Array; x: Uint32Array; n: Float32Array; inner: Uint8Array; cell: number }
 
-function readyFor(mesh: TriMesh): Ready {
+function readyFor(mesh: TriMesh, care = 1): Ready {
   const { positions: p, indices: x } = mesh, tris = x.length / 3, n = new Float32Array(x.length), inner = new Uint8Array(tris), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   if (!tris) throw new MeshError('bad-file', 'This part is empty.');
   for (let i = 0; i < p.length; i++) {
@@ -52,7 +55,7 @@ function readyFor(mesh: TriMesh): Ready {
     const space = volumes(mesh, shell, shells);
     for (let t = 0; t < tris; t++) inner[t] = Number(space[shell[t]!]! < 0);
   }
-  return { p, x, n, inner, cell: Math.max(0.25, Math.max(...hi.map((v, k) => v - lo[k]!)) / CELLS) };
+  return { p, x, n, inner, cell: Math.max(0.25, Math.max(...hi.map((v, k) => v - lo[k]!)) / (CELLS * Math.max(0.5, care))) };
 }
 
 /** Two directions across `up`. */
@@ -62,7 +65,7 @@ function across(up: Vec3): [Vec3, Vec3] {
   return [a, [up[1] * a[2] - up[2] * a[1], up[2] * a[0] - up[0] * a[2], up[0] * a[1] - up[1] * a[0]]];
 }
 
-function look({ p, x, n, inner, cell }: Ready, down: Vec3, overhangDeg: number): WayUp & { shadeMm2: number } {
+function look({ p, x, n, inner, cell }: Ready, down: Vec3, overhangDeg: number): Seen {
   const up = down.map((v) => -v) as Vec3, [u, v] = across(up), points = p.length / 3, a = new Float32Array(points), b = new Float32Array(points), h = new Float32Array(points);
   let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity, h0 = Infinity, h1 = -Infinity;
   for (let i = 0; i < points; i++) {
@@ -126,17 +129,17 @@ function look({ p, x, n, inner, cell }: Ready, down: Vec3, overhangDeg: number):
 }
 
 /** Support, a rough surface, support that stays inside, and hardly anything that holds the part on the plate, worse the taller it is: in mm3 of support. */
-const cost = (w: WayUp & { shadeMm2: number }): number => w.supportMm3 + w.touchedMm2 + 20 * w.shutInMm3 + (w.heightMm / 2) * Math.max(0, Math.min(0.05 * w.shadeMm2, 100) - w.contactMm2);
+const cost = (w: Seen): number => w.supportMm3 + w.touchedMm2 + 20 * w.shutInMm3 + (w.heightMm / 2) * Math.max(0, Math.min(0.05 * w.shadeMm2, 100) - w.contactMm2);
 
 /** What a part needs when a side of it points down. */
 export function wayOf(mesh: TriMesh, down: Vec3, { overhangDeg }: Pick<WaySizes, 'overhangDeg'>): WayUp {
   return plain(look(readyFor(mesh), down, overhangDeg));
 }
-const plain = ({ down, supportMm3, touchedMm2, contactMm2, heightMm, shutInMm3 }: WayUp): WayUp => ({ down, supportMm3, touchedMm2, contactMm2, heightMm, shutInMm3 });
+const plain = (w: Seen): WayUp => ({ down: w.down, supportMm3: w.supportMm3, touchedMm2: w.touchedMm2, contactMm2: w.contactMm2, heightMm: w.heightMm, shutInMm3: w.shutInMm3, costMm3: cost(w) });
 
-/** The part as it stands, and the way that needs least support; the same one when turning it would save little. */
-export function bestWayUp(mesh: TriMesh, { overhangDeg, leastMm3, leastShare }: WaySizes): { now: WayUp; best: WayUp } {
-  const ready = readyFor(mesh), now = look(ready, [0, 0, -1], overhangDeg), same = (a: Vec3, b: Vec3, cos: number): boolean => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > cos;
+/** The part as it stands, and the way that needs least support; the same one when turning it would save little. `care`: less than 1 looks less closely, 0 only at its six sides. */
+export function bestWayUp(mesh: TriMesh, { overhangDeg, leastMm3, leastShare }: WaySizes, care = 1): { now: WayUp; best: WayUp } {
+  const ready = readyFor(mesh, care), now = look(ready, [0, 0, -1], overhangDeg), same = (a: Vec3, b: Vec3, cos: number): boolean => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > cos;
   // The flat sides, such as cut faces: the normals that most of the surface shares.
   const bins = new Map<number, { area: number; sum: Vec3 }>();
   let all = 0;
@@ -151,9 +154,10 @@ export function bestWayUp(mesh: TriMesh, { overhangDeg, leastMm3, leastShare }: 
     const l = Math.hypot(...d), w = d.map((q) => q / l) as Vec3;
     if (l && !same(w, [0, 0, -1], 0.99999) && !ways.some((o) => same(o, w, cos))) ways.push(w);
   };
-  for (const { area, sum } of [...bins.values()].sort((a, b) => b.area - a.area).slice(0, 16)) if (area > 0.004 * all) add(sum, 0.9999);
+  if (!care) for (const d of [[0, 0, 1], [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0]] as Vec3[]) add(d, 1);
+  else for (const { area, sum } of [...bins.values()].sort((a, b) => b.area - a.area).slice(0, 16)) if (area > 0.004 * all) add(sum, 0.9999);
   // And all around, evenly.
-  const N = 72;
+  const N = Math.round(72 * care);
   for (let i = 0; i < N; i++) {
     const z = 1 - (2 * i + 1) / N, r = Math.sqrt(1 - z * z), f = i * Math.PI * (3 - Math.sqrt(5));
     add([r * Math.cos(f), r * Math.sin(f), z], 0.995);
@@ -165,7 +169,7 @@ export function bestWayUp(mesh: TriMesh, { overhangDeg, leastMm3, leastShare }: 
   };
   ways.forEach(attempt);
   // A little to every side of the best, unless it lies on a flat side.
-  for (const lean of [0.16, 0.07]) if (best.contactMm2 < 0.2 * best.shadeMm2) {
+  if (care) for (const lean of [0.16, 0.07]) if (best.contactMm2 < 0.2 * best.shadeMm2) {
     const at = best.down, [u, v] = across(at);
     for (let i = 0; i < 6; i++) {
       const d = at.map((q, k) => q + lean * (Math.cos((i * Math.PI) / 3) * u[k]! + Math.sin((i * Math.PI) / 3) * v[k]!)) as Vec3, l = Math.hypot(...d);

@@ -91,6 +91,10 @@ export const splitterDefaults = {
    * at least `leastMm3` and `leastShare`. Estimates to choose by, NOT compared with a slicer or a print yet.
    */
   wayUp: { overhangDeg: 50, leastMm3: 50, leastShare: 0.1 },
+  /**
+   * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
+   */
+  autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 6, mostRange: [2, 20] as const },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
