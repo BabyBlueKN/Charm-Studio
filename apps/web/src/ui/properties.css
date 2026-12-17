@@ -20,23 +20,23 @@
 .inspector [data-kind='colour'] { --sec: var(--sec-colour); --sec-bg: var(--sec-colour-bg); --sec-line: var(--sec-colour-line); }
 .inspector [data-kind='position'] { --sec: var(--sec-position); --sec-bg: var(--sec-position-bg); --sec-line: var(--sec-position-line); }
 .inspector [data-kind='turn'] { --sec: var(--sec-turn); --sec-bg: var(--sec-turn-bg); --sec-line: var(--sec-turn-line); }
-.inspector .section, .inspector > .disclosure { margin: 8px 0; padding: 0; border: 1px solid var(--sec-line); border-radius: var(--radius); background: var(--sec-bg); }
+.inspector .section, .inspector > .disclosure { margin: 6px 0; padding: 0; border: 1px solid var(--sec-line); border-radius: var(--radius); background: var(--sec-bg); }
 .inspector .section-head { margin: 0; }
-.inspector .section-toggle, .inspector > .disclosure > summary { display: flex; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 52px; padding: 8px 12px; border-radius: var(--radius); color: var(--sec); font-size: 18px; font-weight: 700; line-height: 1.25; white-space: normal; }
+.inspector .section-toggle, .inspector > .disclosure > summary { display: flex; align-items: center; gap: 10px; width: 100%; height: auto; min-height: 36px; padding: 4px 10px; border-radius: var(--radius); color: var(--sec); font-size: 15px; font-weight: 700; line-height: 1.2; white-space: normal; }
 .inspector .section-toggle:hover .section-name, .inspector > .disclosure > summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.inspector .section-icon { flex: none; width: 22px; height: 22px; stroke-width: 2; }
+.inspector .section-icon { flex: none; width: 18px; height: 18px; stroke-width: 2; }
 .inspector .section-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.inspector .section-hint { display: block; margin: 1px 0 0; padding: 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
-.inspector .section-chevron, .inspector .section-toggle:hover .section-chevron { flex: none; width: 24px; height: 24px; color: var(--sec); stroke-width: 2; }
-.inspector .section-body { padding: 0 12px 12px; }
-.inspector > .disclosure[open] { padding: 0 12px 12px; }
-.inspector > .disclosure[open] > summary { margin: 0 -12px; width: auto; }
+.inspector .section-hint { display: block; margin: 0; padding: 0; color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; }
+.inspector .section-chevron, .inspector .section-toggle:hover .section-chevron { flex: none; width: 18px; height: 18px; color: var(--sec); stroke-width: 2; }
+.inspector .section-body { padding: 0 10px 8px; }
+.inspector > .disclosure[open] { padding: 0 10px 8px; }
+.inspector > .disclosure[open] > summary { margin: 0 -10px; width: auto; }
 
 /* Inside a card: labels that are easy to read, tall white boxes and switches in the card's colour. */
-.inspector .field { gap: 4px 10px; min-height: 38px; margin: 6px 0; }
-.inspector .field-label { color: var(--text); font-size: 15px; font-weight: 600; }
-.inspector .field :where(.field-input, select, .text-input), .inspector .colour-code :where(.text-input, .btn, input[type='color']) { height: 38px; }
-.inspector .field-input input, .inspector .field select, .inspector .field .text-input { font-size: 15px; }
+.inspector .field { gap: 2px 8px; min-height: 32px; margin: 2px 0; }
+.inspector .field-label { color: var(--text); font-size: 14px; font-weight: 600; }
+.inspector .field :where(.field-input, select, .text-input), .inspector .colour-code :where(.text-input, .btn, input[type='color']) { height: 32px; }
+.inspector .field-input input, .inspector .field select, .inspector .field .text-input { font-size: 14px; }
 .inspector .field-unit { color: var(--text-2); font-size: var(--fs-sm); }
 .inspector .hint, .inspector .readout { color: var(--text-2); font-size: var(--fs-sm); }
 .inspector .axes, .inspector .xyz { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -45,9 +45,9 @@
 .inspector .cut-row .field, .inspector .grid-2 .field { grid-template-columns: 16px minmax(0, 1fr); gap: 4px; }
 .inspector > .field { grid-template-columns: auto minmax(0, 1fr); gap: 14px; }
 .inspector .section .segmented { border-color: var(--sec-line); background: var(--panel); }
-.inspector .segmented button { height: 34px; font-size: 15px; }
+.inspector .segmented button { height: 32px; font-size: 14px; }
 .inspector .section .segmented button.on { background: var(--sec-bg); color: var(--sec); box-shadow: 0 0 0 1px var(--sec); }
-.inspector .check { gap: 10px; min-height: 30px; align-items: center; font-size: 15px; line-height: 1.35; }
+.inspector .check { gap: 8px; min-height: 28px; align-items: center; font-size: 14px; line-height: 1.35; }
 .inspector .check > input { margin-top: 0; }
 .inspector .check small { color: var(--text-2); font-size: var(--fs-sm); }
 .inspector .mirror-flags > span { flex: 1 1 100%; }
@@ -57,9 +57,9 @@
 .inspector .design-pieces :where(.field) .field-input { height: 28px; }
 .inspector .design-pieces .field-input input { font-size: var(--fs-sm); }
 .inspector .design-pieces .check { min-height: 0; gap: 8px; font-size: var(--fs-sm); }
-.number-hint { margin: 10px 2px 4px; }
+.number-hint { margin: 6px 2px 2px; }
 
-.field-slider { --fill: 0%; grid-column: 1 / -1; appearance: none; height: 24px; background: transparent; cursor: pointer; }
+.field-slider { --fill: 0%; grid-column: 1 / -1; appearance: none; height: 20px; background: transparent; cursor: pointer; }
 .field-slider::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--sec) var(--fill), var(--sec-line) var(--fill)); }
 .field-slider::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--sec) var(--fill), var(--sec-line) var(--fill)); }
 .field-slider::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -7px; border: 3px solid var(--sec); border-radius: 50%; background: var(--field); }
@@ -67,7 +67,7 @@
 .field-slider:disabled { opacity: 0.45; cursor: default; }
 
 /* Colour: ready-made, used lately, and the exact code. */
-.colour-row { display: grid; gap: 10px; }
+.colour-row { display: grid; gap: 6px; }
 .inspector .colour-mixed { margin: 0; font-size: 15px; font-weight: 600; }
 .colour-row .swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
 .colour-row .swatch-btn { width: 100%; height: 28px; }
@@ -87,24 +87,24 @@
 .pp-stroke { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------------------------------------------------------------- simple mode: properties */
-.inspector.simple > .part-head { margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) 0; padding-inline: var(--sp-4); }
-.inspector.simple { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); }
+.inspector.simple > .part-head { margin: calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3)) 0; padding-inline: var(--sp-3); }
+.inspector.simple { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); }
 .inspector.simple :where(p, h2, h3) { margin: 0; }
 .inspector.simple .notices { margin: 0; }
 .inspector.simple .notice.design-thin { margin: 0; }
 .simple-title { font-size: var(--fs-lg); font-weight: 600; line-height: 1.25; }
-.simple-lead { margin-top: -8px !important; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
+.simple-lead { margin-top: -4px !important; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
 .simple-sub { margin: 0; color: var(--text); font-size: var(--fs-sm); font-weight: 600; }
 .simple-stack { display: grid; gap: var(--sp-2); }
 .simple-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
-.inspector.simple .btn-main { min-height: var(--ctl-h-lg); font-size: var(--fs-md); font-weight: 600; }
+.inspector.simple .btn-main { min-height: var(--ctl-h); font-size: var(--fs-sm); font-weight: 600; }
 .inspector.simple .btn-main > .lucide { width: var(--icon-lg); height: var(--icon-lg); }
 .simple-back { justify-self: start; align-self: flex-start; max-width: 100%; margin: -4px 0 -4px -8px; border-color: transparent; color: var(--accent); }
 
 /* Stays in sight, in the colour of the chosen row above it. */
-.part-head { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 10px; min-width: 0; margin: -10px -12px 4px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--accent-2); }
+.part-head { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 8px; min-width: 0; margin: -10px -12px 4px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--accent-2); }
 .part-up { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
-.part-frame { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--radius); background: var(--panel); color: var(--accent); }
+.part-frame { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius); background: var(--panel); color: var(--accent); }
 .part-title { min-width: 0; flex: 1; }
 .part-title h2 { color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; }
 .part-title p { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.35; }
@@ -114,12 +114,12 @@
 .name-input:focus { border-color: var(--accent); outline: none; background: var(--field); box-shadow: 0 0 0 2px var(--accent-ring); }
 
 .simple-fact > span { color: var(--text); font-weight: 600; }
-.simple-setting .hint { margin-top: 4px; }
-.simple-fact { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: 38px; font-size: 15px; }
+.simple-setting .hint { margin-top: 2px; font-size: var(--fs-xs); line-height: 1.35; }
+.simple-fact { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: 30px; font-size: 14px; }
 .simple-fact > b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .simple-changed { padding-left: 10px; border-left: 2px solid var(--border-strong); color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
 .inspector.simple .section { margin: 0; }
-.inspector.simple .section-body { display: grid; gap: var(--sp-2); }
+.inspector.simple .section-body { display: grid; gap: 6px; }
 .inspector.simple .section-body .field, .inspector.simple .section-body .segmented { margin: 0; }
 .simple-foot { display: grid; gap: var(--sp-2); padding: 0 2px; }
 .simple-foot .number-hint { margin: 0; }
@@ -223,3 +223,17 @@
 .ch-low { fill: var(--cookie-line); stroke: var(--cookie-line); }
 .ch-top { fill: var(--cookie-dough); }
 .side-choice { display: inline-flex; gap: 2px; pointer-events: none; }
+
+/* A number with a slider takes one line: name, slider, box. On a narrow panel the slider goes under. */
+.inspector .field.has-slider { grid-template-columns: 76px minmax(56px, 1fr) var(--field-w, 96px); column-gap: 10px; }
+.inspector .field.has-slider > .field-label { grid-column: 1; grid-row: 1; }
+.inspector .field.has-slider > .field-slider { grid-column: 2; grid-row: 1; }
+.inspector .field.has-slider > .field-input { grid-column: 3; grid-row: 1; }
+@container props (max-width: 250px) {
+  .inspector .field.has-slider { grid-template-columns: minmax(0, 1fr) var(--field-w, 96px); }
+  .inspector .field.has-slider > .field-input { grid-column: 2; }
+  .inspector .field.has-slider > .field-slider { grid-column: 1 / -1; grid-row: 2; }
+}
+/* Cookie Cutter names are longer words: they share the line with the slider. */
+.inspector.simple .field.has-slider { grid-template-columns: minmax(0, 1.2fr) minmax(48px, 1fr) var(--field-w, 88px); }
+.inspector .check small, .inspector .check .hint { font-size: var(--fs-xs); line-height: 1.35; }
