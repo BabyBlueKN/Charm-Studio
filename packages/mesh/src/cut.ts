@@ -127,6 +127,8 @@ function unit({ normal, point }: Plane): UnitPlane {
 const CLOSE = 0.009;
 /** How far the plane then moves, in mm: the first of these that is free of flat faces. */
 const MOVES = [0.02, 0.026, 0.034, 0.045, 0.06];
+/** A surface this close to level (cosine), and this large in all, counts as a flat face even when its corners are not quite at one height. */
+const NEARLY_LEVEL = 0.99, NEARLY_LEVEL_MM2 = 1;
 
 /**
  * Where to cut one body. Usually as asked. But where a tip, an arch, a notch or a flat face lies level with the plane, the cut would
@@ -138,23 +140,32 @@ function settle(body: TriMesh, plane: UnitPlane, split: (offset: number) => Mani
   const height = new Float64Array(p.length / 3);
   for (let v = 0; v < height.length; v++) height[v] = nx * p[3 * v]! + ny * p[3 * v + 1]! + nz * p[3 * v + 2]! - plane.offset;
   const rounding = roundingOf(p), close = Math.max(CLOSE, 4 * rounding);
-  if (!hasEvent(x, height, close)) return plane.offset;
 
   // Flat faces: the plane passes over what ends here and under what begins here, never shaving a wafer off either.
-  const flat = (at: number): { tops: boolean; undersides: boolean } => {
+  const flat = (from: number, to = from): { tops: boolean; undersides: boolean } => {
     const out = { tops: false, undersides: false };
+    let up = 0, down = 0; // area of nearly level faces
     for (let i = 0; i < x.length; i += 3) {
       const c = [x[i]!, x[i + 1]!, x[i + 2]!] as const;
-      if (c.some((v) => Math.abs(height[v]! - at) > 4 * rounding)) continue;
+      const h0 = height[c[0]]!, h1 = height[c[1]]!, h2 = height[c[2]]!, lowest = Math.min(h0, h1, h2), highest = Math.max(h0, h1, h2);
+      if (lowest < from - close || highest > to + close) continue;
       const [a, b, d] = c.map((v) => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!]) as [Vec3, Vec3, Vec3];
       const u = b.map((v, k) => v - a[k]!) as Vec3, w = d.map((v, k) => v - a[k]!) as Vec3;
       const facing = nx * (u[1] * w[2] - u[2] * w[1]) + ny * (u[2] * w[0] - u[0] * w[2]) + nz * (u[0] * w[1] - u[1] * w[0]);
-      if (facing > 0) out.tops = true;
-      if (facing < 0) out.undersides = true;
+      if (highest - lowest <= 8 * rounding) {
+        if (facing > 0) out.tops = true;
+        if (facing < 0) out.undersides = true;
+      } else if (Math.abs(facing) > NEARLY_LEVEL * Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])) {
+        if (facing > 0) up += facing / 2;
+        else down -= facing / 2;
+      }
     }
-    return out;
+    return { tops: out.tops || up > NEARLY_LEVEL_MM2, undersides: out.undersides || down > NEARLY_LEVEL_MM2 };
   };
-  const here = flat(0), scale = Math.max(1, (8 * rounding) / MOVES[0]!);
+  // A plain step has a flat face without anything beginning or ending there.
+  const here = flat(0);
+  if (!here.tops && !here.undersides && !hasEvent(x, height, close)) return plane.offset;
+  const scale = Math.max(1, (8 * rounding) / MOVES[0]!);
   const free = (side: 1 | -1): number | undefined =>
     MOVES.map((m) => side * m * scale).find((at) => {
       const f = flat(at);
@@ -163,14 +174,36 @@ function settle(body: TriMesh, plane: UnitPlane, split: (offset: number) => Mani
   const up = free(1), down = free(-1);
   if (up !== undefined && down !== undefined) {
     // Pieces on either side, hollow ones included, for the plane a little higher and a little lower.
-    const count = (at: number): [number, number] =>
-      split(plane.offset + at).map((half) => half.decompose().filter((s) => Math.abs(own(s).volume()) > rounding * s.surfaceArea()).length) as [number, number];
-    const high = count(up), low = count(down);
-    const upFits = !here.undersides && high[1] === low[1], downFits = !here.tops && low[0] === high[0];
+    const pieces = (at: number): [Manifold[], Manifold[]] =>
+      split(plane.offset + at).map((half) => half.decompose().filter((s) => Math.abs(own(s).volume()) > rounding * s.surfaceArea())) as [Manifold[], Manifold[]];
+    const high = pieces(up), low = pieces(down);
+    // Nor may it jump over a face it should stay below, or above: that would shave a wafer off too.
+    const upFits = !flat(0, up).undersides && samePieces(high[1], low[1], plane.normal, -1), downFits = !flat(down, 0).tops && samePieces(low[0], high[0], plane.normal, 1);
     if (upFits && !(downFits && here.undersides)) return plane.offset + up;
     if (downFits) return plane.offset + down;
   }
   throw new MeshError('level', 'Right at this height some of the model ends and some begins. Move the plane up or down a little.');
+}
+
+/**
+ * Whether two cuts at slightly different heights give the same pieces on one side. Equal numbers are not enough: two may join while another
+ * appears. A piece is known by its corner farthest from the plane; when pieces join, the corner of one of them is missing.
+ */
+function samePieces(a: readonly Manifold[], b: readonly Manifold[], [nx, ny, nz]: Vec3, side: 1 | -1): boolean {
+  if (a.length !== b.length) return false;
+  if (a.length < 2) return true;
+  const farthest = (solid: Manifold): string => {
+    const { vertProperties: p, numProp } = solid.getMesh64();
+    let best = 0, far = -Infinity;
+    for (let v = 0; v < p.length; v += numProp) {
+      const d = side * (nx * p[v]! + ny * p[v + 1]! + nz * p[v + 2]!);
+      const ahead = d - far || p[v]! - p[best]! || p[v + 1]! - p[best + 1]! || p[v + 2]! - p[best + 2]!;
+      if (ahead > 0) [best, far] = [v, d];
+    }
+    return `${p[best]},${p[best + 1]},${p[best + 2]}`;
+  };
+  const known = b.map(farthest).sort();
+  return a.map(farthest).sort().every((k, i) => k === known[i]);
 }
 
 /** Whether the outline on the plane changes its make-up within `close` of it: at a tip, a pit, a saddle or a flat face. */

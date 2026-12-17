@@ -138,6 +138,48 @@ describe('a plane level with a flat face', () => {
       }
     }
   });
+  it('cuts a plain step cleanly, whatever the rounding of its height', () => {
+    // An L lying on its back: the tread is a flat face, yet nothing begins or ends there.
+    for (const z of [10, 10.1, 10.3, 12.7, 20.2]) {
+      for (const d of [0, 1e-6, -1e-6, 0.004, -0.004]) {
+        const step = slab([[0, 0], [20, 0], [20, z], [10, z], [10, 40], [0, 40]]), under = slab([[0, 0], [10, 0], [10, z], [20, z], [20, 40], [0, 40]]);
+        for (const m of [step, under]) {
+          const r = cutAtPlane(engine, m, level(z + d));
+          expect([r.parts.length, r.places.map((p) => Math.round(p.areaMm2))], `at ${z + d}`).toEqual([2, [100]]);
+        }
+      }
+    }
+  });
+  it('never jumps over a second flat face close to the first', () => {
+    // A top at 10 and an underside just above it, then the same upside down. Right is 200 mm2, or a refusal.
+    let cut = 0;
+    for (let gap = 0.001; gap < 0.08; gap += 0.0017) {
+      const m = slab([[-20, 0], [20, 0], [20, 10 + gap], [40, 10 + gap], [40, 40], [0, 40], [0, 10], [-20, 10]]);
+      const over: TriMesh = { positions: m.positions.map((v, i) => (i % 3 ? -v : v)), indices: m.indices };
+      for (const [model, z] of [[m, 10], [m, 10 + gap], [over, -10], [over, -10 - gap]] as const) {
+        try {
+          expect(cutAtPlane(engine, model, level(z)).places.map((p) => Math.round(p.areaMm2)), `${gap} at ${z}`).toEqual([200]);
+          cut++;
+        } catch (e) {
+          if ((e as { code?: string }).code !== 'level') throw e;
+        }
+      }
+    }
+    expect(cut).toBeGreaterThan(80);
+  });
+  it('cuts a step that is not quite level', () => {
+    const r = cutAtPlane(engine, slab([[0, 0], [20, 0], [20, 10.1], [10, 10.104], [10, 40], [0, 40]]), level(10.102));
+    expect([r.parts.length, r.places.map((p) => Math.round(p.areaMm2))]).toEqual([2, [100]]);
+  });
+  it('is not misled when one thing ends where another begins', () => {
+    // The legs meet at 30 and a point hanging beside them ends at 30: as many pieces above that height as below, but not the same ones.
+    const both = (tip: number) => slab([[0, 0], [10, 0], [20, 30], [30, 0], [40, 0], [40, 40], [50, 40], [60, tip], [70, 40], [80, 40], [80, 60], [0, 60]]);
+    for (const tip of [30, 30.001, 29.999]) {
+      const r = cutAtPlane(engine, both(tip), level(30));
+      expect([r.parts.length, r.places.length], `${tip}`).toEqual([3, 2]);
+      expect(Math.min(...r.parts.map((p) => p.volumeMm3))).toBeGreaterThan(1000);
+    }
+  });
   const tilt = (z: number): Plane => ({ normal: [0, -Math.sin(0.7), Math.cos(0.7)], point: [0, -z * Math.sin(0.7), z * Math.cos(0.7)] });
   it('opens an arch that curves both ways, at any size', () => {
     for (let i = 0; i < 60; i++) {
@@ -201,6 +243,15 @@ describe('gates', () => {
     const add = (p: Part): Part => ({ ...join(p, hollow), source: Int32Array.from([...p.source, ...hollow.indices.slice(0, 12).map((_, t) => t + 12)]) });
     expect(checkCut(m, [low, add(high)], plane(15), true).failed).toEqual([]);
     expect(checkCut(m, [add(low), high], plane(15), true).failed).toContain('hollow');
+  });
+  it('a film where a flat face lies in the cut', () => {
+    const r = cutAtPlane(engine, box(10, 10, 20), level(10)), m = join(box(10, 10, 20), box(5, 5, 10, 50));
+    // The same two halves, but the model now has a face level with the cut, carried along by the upper part.
+    const film: Part = { positions: new Float32Array([50, 0, 10, 55, 0, 10, 55, 5, 10]), indices: new Uint32Array([0, 1, 2, 0, 2, 1]), source: new Int32Array([14, -1]) };
+    const parts = r.parts.map((p) => p.mesh as Part);
+    expect(checkCut(box(10, 10, 20), parts, plane(10), true).failed).toEqual([]);
+    const carried: Part = { ...join(parts[0]!, film), source: Int32Array.from([...parts[0]!.source, ...film.source]) };
+    expect(checkCut(m, [carried, parts[1]!], plane(10), true)).toMatchObject({ levelFaces: 1 });
   });
   it('a small body that went missing', () => {
     const large = sphere(50, 48), m = join(large, box(0.2, 0.2, 0.2, 80));

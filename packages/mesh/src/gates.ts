@@ -28,6 +28,8 @@ export interface GateReport {
   strayHollows: number;
   /** Parts, or shells of a part, that are empty or without thickness. */
   flatShells: number;
+  /** Flat faces of the model left lying in the cut: each would carry a film without thickness, or leave a wafer behind. */
+  levelFaces: number;
   /** Cut faces passing through skin or through each other, deeper than number rounding. */
   crossings: number;
   deepestCrossingMm: number;
@@ -45,7 +47,7 @@ type Part = TriMesh & { source: Int32Array };
 export function checkCut(model: TriMesh, parts: readonly Part[], plane: { normal: readonly number[]; offsets: readonly number[] }, everywhere: boolean): GateReport {
   const { positions: p, indices: x } = model;
   const area = new Float64Array(x.length / 3);
-  let badEdges = 0, cutArea = 0, wrongSideMm = 0, strayHollows = 0, flatShells = 0, sum = 0, skinMovedMm = 0, cutFaceOffMm = 0, count = 0, deepest = 0;
+  let badEdges = 0, cutArea = 0, wrongSideMm = 0, strayHollows = 0, flatShells = 0, levelFaces = 0, sum = 0, skinMovedMm = 0, cutFaceOffMm = 0, count = 0, deepest = 0;
   for (let t = 0; t < area.length; t++) area[t] = triangleArea(p, x, t);
   const before = area.slice(), rounding = roundingOf(p);
   const [nx, ny, nz] = plane.normal as [number, number, number];
@@ -67,8 +69,10 @@ export function checkCut(model: TriMesh, parts: readonly Part[], plane: { normal
       }
       wrongSideMm = Math.max(wrongSideMm, Math.min(lo, hi));
     }
+    const cut = source.includes(-1);
     for (let t = 0; t < source.length; t++) {
       const s = source[t]!;
+      if (cut && s >= 0 && [0, 1, 2].every((k) => Math.abs(nx * p[3 * x[3 * s + k]!]! + ny * p[3 * x[3 * s + k]! + 1]! + nz * p[3 * x[3 * s + k]! + 2]! - offset) <= 4 * rounding)) levelFaces++;
       if (s < 0) {
         cutArea += triangleArea(q, y, t);
         for (let k = 0; k < 3; k++) {
@@ -110,9 +114,9 @@ export function checkCut(model: TriMesh, parts: readonly Part[], plane: { normal
   if (!(cutFaceOffMm <= GATE_LIMITS.cutFaceOffMm && cutArea > 0)) failed.push('cut-face');
   if (!(wrongSideMm <= GATE_LIMITS.wrongSideMm)) failed.push('side');
   if (strayHollows) failed.push('hollow');
-  if (flatShells) failed.push('thickness');
+  if (flatShells || levelFaces) failed.push('thickness');
   if (count) failed.push('crossing');
-  return { passed: !failed.length, failed, badEdges, volumeError, skinMovedMm, skinAreaError, cutFaceOffMm, wrongSideMm, strayHollows, flatShells, crossings: count, deepestCrossingMm: deepest };
+  return { passed: !failed.length, failed, badEdges, volumeError, skinMovedMm, skinAreaError, cutFaceOffMm, wrongSideMm, strayHollows, flatShells, levelFaces, crossings: count, deepestCrossingMm: deepest };
 }
 
 function perimeter(p: Float32Array, x: Uint32Array, t: number): number {
