@@ -8,12 +8,12 @@
  * whatever was under the cursor.
  */
 import { libraryFile } from './cookieLibrary';
-import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type CutLine, type Region } from '@charm-studio/contours';
+import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type CutLine, type Push, type Region } from '@charm-studio/contours';
 import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, designFromOutlines, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { docStore, kernel, staysHere, toast, useApp } from './app';
 import { designChecks, isPictureFile, pictureRegions, textRegions } from './artworkSources';
-import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, combinePieces, duplicatePieces, erasePieces, fillPieceHoles, groupPieces, slicePieces, ungroupPieces, type HandEdit, type WaitingCuts, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
+import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, combinePieces, duplicatePieces, erasePieces, pushPieces, fillPieceHoles, groupPieces, slicePieces, ungroupPieces, type HandEdit, type WaitingCuts, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
 import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from './workspace';
 import { type XY } from './artworkFrame';
 import { didNotWork } from './wording';
@@ -395,17 +395,21 @@ function byHand(stampId: NodeId, label: string, change: (d: CookieDesign, ids?: 
   if (!n) return 'nothing';
   if (n.locked) return refuse(`${n.name} is locked. Unlock it to change it.`);
   const ids = livePieces(n, useWorkspace.getState().pieceSel);
+  // Cutting and rubbing out beside the chosen pieces work on what is there; a push never does.
+  const push = label === PUSH;
   let d = designOf(n), r: HandEdit | null = null, chosen = false;
   if (ids.length) {
     r = change(d, ids);
-    chosen = r.changed + r.whole + r.locked > 0;
-    if (!chosen) r = null;
+    chosen = !!r.tooFar || r.changed + r.whole + r.locked > 0;
+    if (!chosen && !push) r = null;
   }
   if (!r) {
     d = designOf(n);
     r = change(d);
   }
   if (!r.changed) {
+    if (push && !r.tooFar && !r.locked && !r.still) toast(ids.length ? 'That missed the chosen piece. To bend anything, click an empty spot first.' : 'There is nothing to bend here. Start on an edge or a line.', 'info');
+    if (r.tooFar) return refuse('That bends it too far. Try a shorter drag, or a larger size.');
     if (r.loops.length) return { loops: r.loops };
     if (r.locked) toast('That piece is locked. Unlock it to change it.', 'info');
     else if (r.whole) toast('Nothing was cut. Draw the line right across the piece, from one side to the other.', 'info');
@@ -417,10 +421,11 @@ function byHand(stampId: NodeId, label: string, change: (d: CookieDesign, ids?: 
   // so the next click picks one part.
   const now = stampNode(stampId);
   if (now && ids.length && label === ERASE) selectPieces(now, [...livePieces(now, { stampId, ids }), ...(chosen ? r.made : [])]);
+  else if (push) useWorkspace.setState({ pieceSel: { stampId, ids: [...ids] } });
   else clearPieces();
   return 'done';
 }
-const ERASE = 'Erase part of the picture';
+const ERASE = 'Erase part of the picture', PUSH = 'Push the picture';
 
 /** Cut what `line` passes all the way through, together with the cuts that freed nothing yet. */
 export const slicePicture = (stampId: NodeId, line: CutLine, waiting: WaitingCuts): HandDone =>
@@ -429,6 +434,9 @@ export const slicePicture = (stampId: NodeId, line: CutLine, waiting: WaitingCut
 /** Rub out what an eraser `widthMm` wide passes over. */
 export const erasePicture = (stampId: NodeId, pts: readonly XY[], widthMm: number): HandDone =>
   byHand(stampId, ERASE, (d, ids) => erasePieces(d, pts, widthMm, ids));
+
+/** Bend what lies around the pointer along a drag. The chosen pieces stay chosen. */
+export const pushPicture = (stampId: NodeId, push: Push): HandDone => byHand(stampId, PUSH, (d, ids) => pushPieces(d, push, ids));
 
 /** Split a line where it is nearest `at`; selects the parts. */
 export function splitLineAt(stampId: NodeId, id: string, at: XY): string[] {

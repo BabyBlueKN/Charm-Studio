@@ -23,3 +23,4 @@ export * from './centreline';
 export { measureLineArt, spotWords, type LineArtMeasure, type LineArtSpot } from './lineArt';
 export { shareByNearest, thinner } from './lineWidth';
 export { joinTouching } from './seams';
+export { pushPath, pushPoint, pushReaches, shareContacts, type Push } from './push';

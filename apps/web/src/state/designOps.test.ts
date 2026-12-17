@@ -3,7 +3,7 @@ import { cookieShape, type CutLine } from '@charm-studio/contours';
 import { designFromOutlines, validateDesign, type CookieDesign } from '@charm-studio/document';
 import { defaultContourOptions, designArtwork, importSvgArtwork, intersection, offset, thicken, thinLines, totalArea, union, type Region } from '@charm-studio/contours';
 import { readFileSync } from 'node:fs';
-import { changeLineWidth, addPieces, arrangePieces, combinePieces, pieceUnits, piecesRegions, removeThinFromPieces, thickenThinPieces, thinPieceIds, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, slicePieces, erasePieces, groupChoices, groupPieces, ungroupPieces } from './designOps';
+import { changeLineWidth, pushPieces, addPieces, arrangePieces, combinePieces, pieceUnits, piecesRegions, removeThinFromPieces, thickenThinPieces, thinPieceIds, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, slicePieces, erasePieces, groupChoices, groupPieces, ungroupPieces } from './designOps';
 
 const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 /** Two pieces: a 10 mm ring at the origin and a 2 mm square at (20, 0); the outline is 30 × 10 mm. */
@@ -642,4 +642,79 @@ describe('thicker and thinner lines (W-09)', () => {
       expect(JSON.stringify(d).length).toBeLessThan(points * 4.5);
     }
   }, 120_000);
+});
+
+describe('the Push tool (W-09)', () => {
+  const push = (from: [number, number], to: [number, number], radius: number) => ({ from, to, radius });
+  const area = (d: CookieDesign) => totalArea(piecesRegions(d, ids(d)));
+
+  it('bends the piece under the pointer and leaves the others alone', () => {
+    const d = design(), [a, b] = ids(d) as [string, string], other = geom(d, b);
+    expect(pushPieces(d, push([0, 5], [-2, 5], 4))).toMatchObject({ changed: 1, made: [a], tooFar: false });
+    expect(piecesBounds(d, [a])!.min[0]).toBeLessThan(-1.8);
+    expect(d.entities.find((e) => e.id === a)).toMatchObject({ holes: [{}] });
+    expect(geom(d, b)).toBe(other);
+    expect(validateDesign(d)).toEqual([]);
+    expect(pushPieces(d, push([50, 50], [52, 50], 4)).changed).toBe(0);
+  });
+
+  it('bends only the chosen pieces, never a hidden or a locked one', () => {
+    const d = design(), [a, b] = ids(d) as [string, string];
+    expect(pushPieces(d, push([10, 5], [22, 1], 5), [b]).made).toEqual([b]);
+    d.entities.find((e) => e.id === a)!.locked = true;
+    expect(pushPieces(d, push([0, 5], [-2, 5], 4))).toMatchObject({ changed: 0, locked: 1 });
+    d.entities.find((e) => e.id === a)!.excluded = true;
+    expect(pushPieces(d, push([0, 5], [-2, 5], 4))).toMatchObject({ changed: 0, locked: 0 });
+  });
+
+  it('a drawn line bends, keeps its width and gets few points', () => {
+    const d = designFromOutlines([{ outer: sq(0, 0, 2), holes: [] }], { heightMm: 3, draftDeg: 5, crownMm: 0.5 });
+    d.entities.push({ id: 'l', kind: 'stroke', treatmentId: d.treatments[0]!.id, widthMm: 1, cap: 'round', path: { id: 'w', closed: false, points: [{ id: 'p0', at: [10, 0] }, { id: 'p1', at: [40, 0] }] } });
+    pushPieces(d, push([25, 0], [25, 4], 5));
+    const l = d.entities.find((e) => e.id === 'l')!;
+    if (l.kind !== 'stroke') throw new Error('not a line');
+    expect(l.widthMm).toBe(1);
+    expect(l.path.points[0]!.at).toEqual([10, 0]);
+    expect(Math.max(...l.path.points.map((q) => q.at[1]))).toBeGreaterThan(3.4);
+    expect(l.path.points.length).toBeLessThan(40);
+    expect(validateDesign(d)).toEqual([]);
+  });
+
+  it('a drag back to the start changes nothing; a closed line keeps its middle open; many pushes leave a line with few points', () => {
+    const d = design(), was = JSON.stringify(d);
+    expect(pushPieces(d, push([0, 5], [0, 5], 4))).toMatchObject({ changed: 0, still: true });
+    expect(JSON.stringify(d)).toBe(was);
+    const e = designFromOutlines([{ outer: sq(0, 0, 2), holes: [] }], { heightMm: 3, draftDeg: 5, crownMm: 0.5 });
+    const round = Array.from({ length: 24 }, (_, i): { id: string; at: [number, number] } => ({ id: `q${i}`, at: [20 + 2 * Math.cos((i * Math.PI) / 12), 10 + 2 * Math.sin((i * Math.PI) / 12)] }));
+    e.entities.push({ id: 'o', kind: 'stroke', treatmentId: e.treatments[0]!.id, widthMm: 1, cap: 'round', path: { id: 'w', closed: true, points: round } });
+    expect(pushPieces(e, push([17, 10], [23, 10], 5))).toMatchObject({ changed: 0, tooFar: true });
+    e.entities.push({ id: 'l', kind: 'stroke', treatmentId: e.treatments[0]!.id, widthMm: 1, cap: 'round', path: { id: 'v', closed: false, points: [{ id: 'a', at: [40, 0] }, { id: 'b', at: [70, 0] }] } });
+    for (let k = 0; k < 100; k++) pushPieces(e, push([45 + (k % 5) * 5, 0], [45 + (k % 5) * 5, k % 2 ? 1 : -1], 5), ['l']);
+    const l = e.entities.find((x) => x.id === 'l')!;
+    expect(l.kind === 'stroke' && l.path.points.length).toBeLessThan(80);
+    expect(validateDesign(e)).toEqual([]);
+  });
+
+  it('cut parts stay together, and fifty pushes in all directions keep every piece and hole of the goat', () => {
+    const art = importSvgArtwork(readFileSync('fixtures/artwork/goat.svg', 'utf8'), defaultContourOptions());
+    const d = designFromOutlines(art.detail, { heightMm: 3, draftDeg: 5, crownMm: 0.5 });
+    const b = piecesBounds(d, ids(d))!, y = (b.min[1] + b.max[1]) / 2;
+    slicePieces(d, [[b.min[0] - 1, y], [b.max[0] + 1, y + 3]]);
+    const n = ids(d).length, holes = () => d.entities.map((e) => (e.kind === 'stroke' ? 0 : e.holes.length)), had = holes();
+    const whole = () => union(piecesRegions(d, ids(d)), []);
+    const before = whole();
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let k = 0; k < 50; k++) {
+      const from: [number, number] = [b.min[0] + rnd() * (b.max[0] - b.min[0]), b.min[1] + rnd() * (b.max[1] - b.min[1])], t = rnd() * 2 * Math.PI, far = 1 + rnd() * 5;
+      expect(pushPieces(d, push(from, [from[0] + far * Math.cos(t), from[1] + far * Math.sin(t)], [2, 5, 12][k % 3]!)).tooFar).toBe(false);
+    }
+    expect(ids(d)).toHaveLength(n);
+    expect(holes()).toEqual(had);
+    expect(whole()).toHaveLength(before.length);
+    expect(whole().map((g) => g.holes.length).reduce((s, x) => s + x, 0)).toBe(before.map((g) => g.holes.length).reduce((s, x) => s + x, 0));
+    // Nothing covers anything else, so the parts of the cut still meet along their edges.
+    expect(area(d)).toBeCloseTo(totalArea(whole()), 1);
+    expect(validateDesign(d)).toEqual([]);
+  }, 60_000);
 });

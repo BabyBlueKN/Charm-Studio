@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, closePath, countHoles, crowdedGaps, joinTouching, shareByNearest, simplify, thinner, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type CutLine, type Path, type Region } from '@charm-studio/contours';
+import { centrelines, closePath, countHoles, pushPath, pushReaches, shareContacts, type Push, crowdedGaps, joinTouching, shareByNearest, simplify, thinner, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type CutLine, type Path, type Region } from '@charm-studio/contours';
 import { alignOffsets, distributeOffsets, type AlignMode, type CookieDesign, type DesignContour, type DesignEntity, type DesignSource, type Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -765,6 +765,10 @@ export interface HandEdit {
   /** Of those, the ones this cut went right through in one place: a loop, which comes apart with a second cut. */
   loops: string[];
   locked: number;
+  /** The change was left out: a shape would have fallen apart. */
+  tooFar?: boolean;
+  /** The pointer came back to where it started. */
+  still?: boolean;
 }
 
 /** Cuts through one side of a loop that have freed nothing yet, by piece. */
@@ -845,5 +849,71 @@ export function erasePieces(d: CookieDesign, pts: readonly XY[], widthMm: number
   dropLoneGroups(d, left);
   const used = new Set(d.entities.map((e) => e.treatmentId));
   d.treatments = d.treatments.filter((t) => used.has(t.id));
+  return out;
+}
+
+/** A drawn line keeps few points, so they can still be dragged one by one. */
+const PUSHED_LINE_TOL_MM = 0.02;
+
+/** The path with only the points its shape needs (Douglas-Peucker). Points that did not move and the ends stay. */
+function fewer(pts: readonly (readonly [number, number])[], before: readonly XY[]): XY[] {
+  const still = new Set(before.map((p) => p.join()));
+  const keep = pts.map((p, i) => i === 0 || i === pts.length - 1 || still.has(p.join()));
+  const part = (a: number, b: number) => {
+    const p = pts[a]!, q = pts[b]!, dx = q[0] - p[0], dy = q[1] - p[1], l = dx * dx + dy * dy;
+    let far = PUSHED_LINE_TOL_MM / 2, at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const c = pts[i]!, t = l ? Math.min(1, Math.max(0, ((c[0] - p[0]) * dx + (c[1] - p[1]) * dy) / l)) : 0;
+      const off = Math.hypot(c[0] - p[0] - t * dx, c[1] - p[1] - t * dy);
+      if (off > far) [far, at] = [off, i];
+    }
+    if (at < 0) return;
+    keep[at] = true;
+    part(a, at);
+    part(at, b);
+  };
+  for (let a = 0, b = 1; b < pts.length; b++) if (keep[b]) {
+    part(a, b);
+    a = b;
+  }
+  return pts.filter((_, i) => keep[i]).map((p) => [p[0], p[1]]);
+}
+
+/**
+ * The pieces (all in reach, or those of `ids`) bent by a push. The design is not changed: the view
+ * shows the result while the pointer is still down (it needs no IDs: `name`). Locked pieces stay and are counted.
+ */
+export function pushedPieces(d: CookieDesign, push: Push, ids?: readonly string[], name: (kind: string) => string = newId): { pieces: DesignEntity[]; locked: number } {
+  const edges = (pts: readonly XY[], closed: boolean) => pts.some((p, i) => (i + 1 < pts.length || closed) && pushReaches(p, pts[(i + 1) % pts.length]!, push));
+  const rings = (e: DesignEntity) => (e.kind === 'stroke' ? [{ pts: e.path.points.map((q) => q.at), closed: e.path.closed }] : [e.outer, ...e.holes].map((c) => ({ pts: c.segments.map((s) => s.start), closed: true })));
+  const hit = reachable(d, ids).map((e) => ({ e, rings: rings(e) })).filter((x) => x.rings.some((r) => edges(r.pts, r.closed)));
+  const free = hit.filter((x) => !x.e.locked);
+  // Shapes share the points where they touch, so they bend as one. Drawn lines have an edge of their own.
+  const shapes = free.filter((x) => x.e.kind !== 'stroke'), shared = shareContacts(shapes.flatMap((x) => x.rings));
+  let k = 0;
+  const pieces = free.map(({ e, rings: own }): DesignEntity => {
+    if (e.kind === 'stroke') return { ...e, path: { ...e.path, points: fewer(pushPath(own[0]!.pts, own[0]!.closed, push, PUSHED_LINE_TOL_MM), own[0]!.pts).map((at) => ({ id: name('p'), at: [at[0], at[1]] as XY })) } };
+    const bent = own.map((): DesignContour => ({ id: name('c'), segments: pushPath(shared[k++]!, true, push).map((q) => ({ id: name('s'), start: [q[0], q[1]] as XY })) }));
+    return { ...e, outer: bent[0]!, holes: bent.slice(1) };
+  });
+  return { pieces, locked: hit.length - free.length };
+}
+
+/** Bend the pieces (see `pushedPieces`). Nothing changes when a shape would fall apart or lose a hole. */
+export function pushPieces(d: CookieDesign, push: Push, ids?: readonly string[]): HandEdit & { tooFar: boolean } {
+  if (Math.hypot(push.to[0] - push.from[0], push.to[1] - push.from[1]) < 1e-4) return { made: [], changed: 0, whole: 0, loops: [], locked: 0, tooFar: false, still: true };
+  const { pieces, locked } = pushedPieces(d, push, ids);
+  const out = { made: [] as string[], changed: 0, whole: 0, loops: [], locked, tooFar: false };
+  for (const e of pieces) if (e.kind === 'stroke') {
+    if (countHoles(union(asRegions(e), [])) !== countHoles(union(asRegions(d.entities.find((x) => x.id === e.id)!), []))) return { ...out, tooFar: true };
+  } else {
+    const g = pieceRegion(e)!, clean = union([g], []);
+    if (clean.length !== 1 || clean[0]!.holes.length !== g.holes.length) return { ...out, tooFar: true };
+  }
+  for (const e of pieces) {
+    d.entities[d.entities.findIndex((x) => x.id === e.id)] = e;
+    out.made.push(e.id);
+    out.changed++;
+  }
   return out;
 }
