@@ -114,6 +114,7 @@ export async function openModelFile(file: File): Promise<void> {
 export async function openKeptModel(id: string): Promise<void> {
   let kept: Awaited<ReturnType<ModelLibrary['open']>>;
   try {
+    await Promise.all([adding, saving]); // what was just done to it has to be there
     kept = await modelLibrary.open(id);
   } catch (e) {
     return toast(`This model could not be read: ${words(e)}`, 'error');
@@ -130,7 +131,9 @@ let adding: Promise<void> = Promise.resolve();
 let closedEarly: { session: number; recipe: Recipe; about: string } | null = null;
 
 async function load(fileName: string, name: string, read: () => Promise<ArrayBuffer>, id: string | null, recipe: Recipe | null): Promise<void> {
+  const note = setTimeout(() => toast('One moment: the model before is still being kept in the browser.'), 400);
   await adding;
+  clearTimeout(note);
   const open = get();
   if (open.phase === 'open') {
     if (open.busy) return toast(`Wait until “${open.name}” is ready, or close it first.`, 'warning');
@@ -160,7 +163,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
         console.warn('A kept cut could not be made again:', e);
       }
       if (!mine()) return;
-      if (!made) return set({ busy: null, problem: `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut or undo something.` });
+      if (!made) return set({ busy: null, problem: `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
       set({ rest: r.cuts.slice(i + 1), ...(i + 1 === r.cuts.length ? { busy: null } : {}) });
     }
   } catch (e) {
@@ -207,6 +210,8 @@ async function settle(tallMm: number, turns: number): Promise<boolean> {
 export async function resizeModel(tallMm: number, turns: number): Promise<void> {
   if (get().busy || get().now.cuts.length) return;
   const me = session;
+  // Cuts that could not be made again belong to the old size.
+  set({ rest: [] });
   try {
     if (await settle(tallMm, turns)) keep();
   } catch (e) {
@@ -229,7 +234,7 @@ function giveUp(): void {
   before = null;
   desk = back?.desk ?? null;
   session = back?.session ?? ++lastSession;
-  set(back ? { ...back.state, inView: true } : NOTHING);
+  set(back ? { ...back.state, inView: s.inView } : NOTHING);
   if (back?.state.plane && !back.state.places) void look();
 }
 export function closeModel(): void {

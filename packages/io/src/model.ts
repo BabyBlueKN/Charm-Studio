@@ -113,6 +113,8 @@ type M4 = readonly number[];
 const IDENTITY: M4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const times = (a: M4, b: M4): M4 => Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((s, k) => s + a[(i % 4) + 4 * k]! * b[4 * (i >> 2) + k]!, 0));
 
+const determinant = (m: M4): number => m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) - m[4]! * (m[1]! * m[10]! - m[2]! * m[9]!) + m[8]! * (m[1]! * m[6]! - m[2]! * m[5]!);
+
 function ownPlace(node: GltfNode): M4 {
   const [x, y, z, w] = (node.rotation ?? [0, 0, 0, 1]) as [number, number, number, number], [a, b, c] = (node.scale ?? [1, 1, 1]) as [number, number, number], t = node.translation ?? [0, 0, 0];
   return node.matrix ?? [
@@ -185,7 +187,7 @@ function readGlb(bytes: Uint8Array): ModelFile {
   if (!nodes.length) g.meshes?.forEach((_, mesh) => uses.push({ mesh, at: IDENTITY }));
 
   /** Points bent by a skeleton or set to a form, as the file says they are at rest. Null when there is nothing of the kind. */
-  const posed = (p: Primitive, node: GltfNode | undefined, formed: readonly number[] | undefined, pos: Numbers): Float32Array | null => {
+  const posed = (p: Primitive, node: GltfNode | undefined, formed: readonly number[] | undefined, pos: Numbers): { points: Float32Array; mirrored?: Float64Array } | null => {
     let points: Float32Array | null = null;
     formed?.forEach((weight, k) => {
       const target = p.targets?.[k]?.['POSITION'];
@@ -195,11 +197,13 @@ function readGlb(bytes: Uint8Array): ModelFile {
       points ??= threes(pos);
       for (let i = 0; i < points.length; i++) points[i]! += weight * move.values[i]!;
     });
-    if (node?.skin === undefined) return points;
+    if (node?.skin === undefined) return points && { points };
     const skin = g.skins?.[node.skin] ?? bad(DAMAGED), still = skin.inverseBindMatrices === undefined ? null : numbers(skin.inverseBindMatrices, 16);
     if (still && still.count < skin.joints.length) bad(DAMAGED);
     const bones = skin.joints.map((j, n) => times(nodes[j] ? placeOf(j) : bad(DAMAGED), still ? Array.from(still.values.subarray(16 * n, 16 * n + 16)) : IDENTITY));
-    const from = points ?? threes(pos), out = new Float32Array(from.length), total = new Float32Array(pos.count);
+    const flips = bones.map((m) => (determinant(m) < 0 ? -1 : 1));
+    // Summed in 64 bits: copies of one corner may name their bones in another order, and still have to end in the same place.
+    const from = points ?? threes(pos), sums = new Float64Array(from.length), total = new Float64Array(pos.count), mirrored = new Float64Array(pos.count);
     for (let set = 0; p.attributes[`JOINTS_${set}`] !== undefined; set++) {
       const joints = numbers(p.attributes[`JOINTS_${set}`]!, 4), weights = numbers(p.attributes[`WEIGHTS_${set}`] ?? -1, 4);
       if (joints.count !== pos.count || weights.count !== pos.count) bad(DAMAGED);
@@ -208,12 +212,12 @@ function readGlb(bytes: Uint8Array): ModelFile {
         if (!w) continue;
         const m = bones[joints.values[i]!] ?? bad(DAMAGED);
         total[v]! += w;
-        for (let k = 0; k < 3; k++) out[3 * v + k]! += w * (m[k]! * from[3 * v]! + m[4 + k]! * from[3 * v + 1]! + m[8 + k]! * from[3 * v + 2]! + m[12 + k]!);
+        mirrored[v]! += w * flips[joints.values[i]!]!;
+        for (let k = 0; k < 3; k++) sums[3 * v + k]! += w * (m[k]! * from[3 * v]! + m[4 + k]! * from[3 * v + 1]! + m[8 + k]! * from[3 * v + 2]! + m[12 + k]!);
       }
     }
     // Weights add up to one; packed ones only nearly. A point without any stays where it is.
-    for (let v = 0; v < total.length; v++) for (let k = 0; k < 3; k++) out[3 * v + k] = total[v] ? out[3 * v + k]! / total[v]! : from[3 * v + k]!;
-    return out;
+    return { points: Float32Array.from(sums, (s, i) => (total[Math.floor(i / 3)] ? s / total[Math.floor(i / 3)]! : from[i]!)), mirrored };
   };
 
   const out = new Collector();
@@ -230,17 +234,17 @@ function readGlb(bytes: Uint8Array): ModelFile {
       const list = p.indices === undefined ? Uint32Array.from({ length: pos.count }, (_, i) => i) : (numbers(p.indices, 1, true).values as Uint32Array);
       const tri = mode === 4 ? list.subarray(0, list.length - (list.length % 3)) : fan(list, mode);
       tooMany(out.triangles + tri.length / 3);
-      if ((out.points += pos.count) > 3 * MODEL_LIMITS.triangles) bad('This model has too many points.');
       const look = g.materials?.[p.material ?? -1], old = look?.extensions?.KHR_materials_pbrSpecularGlossiness;
       const factor = old ? old.diffuseFactor : look?.pbrMetallicRoughness?.baseColorFactor, picture = old ? old.diffuseTexture : look?.pbrMetallicRoughness?.baseColorTexture;
       const shift = picture?.extensions?.KHR_texture_transform, uv = picture ? p.attributes[`TEXCOORD_${shift?.texCoord ?? picture.texCoord ?? 0}`] : undefined, rgb = p.attributes['COLOR_0'];
       if (factor || picture || rgb !== undefined) coloured = true;
-      const mirrored = at[0]! * (at[5]! * at[10]! - at[6]! * at[9]!) - at[4]! * (at[1]! * at[10]! - at[2]! * at[9]!) + at[8]! * (at[1]! * at[6]! - at[2]! * at[5]!) < 0;
+      // Seen in a mirror a surface turns inside out: its triangles are turned back.
+      const flip = bent?.mirrored, mirrored = flip ? (a: number, b: number, c: number) => flip[a]! + flip[b]! + flip[c]! < 0 : determinant(at) < 0 ? () => true : null;
       const texture = picture && uv !== undefined ? g.textures?.[picture.index] : undefined;
       const source = texture?.extensions?.EXT_texture_webp?.source ?? texture?.source;
       out.add({
-        positions: bent ? moved(bent, 3, at) : moved(pos.values as Float32Array, pos.width, at),
-        indices: mirrored ? turned(tri) : tri,
+        positions: bent ? moved(bent.points, 3, at) : moved(pos.values as Float32Array, pos.width, at),
+        indices: mirrored ? turned(tri, mirrored) : tri,
         ...(uv !== undefined ? { uv: shifted(pairs(numbers(uv, 2)), shift) } : {}),
         ...(rgb !== undefined ? { colours: threes(numbers(rgb, 3)) } : {}),
         material: { colour: (factor?.slice(0, 3) ?? [1, 1, 1]) as [number, number, number], ...(source !== undefined ? { picture: source } : {}) },
@@ -277,9 +281,9 @@ function fan(list: Uint32Array, mode: number): Uint32Array {
   }
   return Uint32Array.from(out);
 }
-function turned(list: Uint32Array): Uint32Array {
+function turned(list: Uint32Array, which: (a: number, b: number, c: number) => boolean): Uint32Array {
   const out = list.slice();
-  for (let i = 0; i < out.length; i += 3) [out[i + 1], out[i + 2]] = [out[i + 2]!, out[i + 1]!];
+  for (let i = 0; i < out.length; i += 3) if (which(out[i]!, out[i + 1]!, out[i + 2]!)) [out[i + 1], out[i + 2]] = [out[i + 2]!, out[i + 1]!];
   return out;
 }
 function moved(v: Float32Array, width: number, m: M4): Float32Array {
@@ -304,10 +308,21 @@ interface Piece { positions: Float32Array; indices: Uint32Array; uv?: Float32Arr
 class Collector {
   private pieces: Piece[] = [];
   triangles = 0;
-  points = 0;
+  /** Keeps only the points a piece uses: many pieces of a file may share one long list. */
   add(p: Piece): void {
-    this.pieces.push(p);
-    this.triangles += p.indices.length / 3;
+    const count = p.positions.length / 3, at = new Int32Array(count).fill(-1), used: number[] = [];
+    const indices = p.indices.map((v) => {
+      if (v >= count) bad(DAMAGED);
+      if (at[v]! < 0) at[v] = used.push(v) - 1;
+      return at[v]!;
+    });
+    const some = (list: Float32Array, n: number): Float32Array => {
+      const out = new Float32Array(used.length * n);
+      used.forEach((v, i) => { for (let k = 0; k < n; k++) out[n * i + k] = list[n * v + k]!; });
+      return out;
+    };
+    this.pieces.push(used.length === count ? p : { ...p, indices, positions: some(p.positions, 3), ...(p.uv ? { uv: some(p.uv, 2) } : {}), ...(p.colours ? { colours: some(p.colours, 3) } : {}) });
+    this.triangles += indices.length / 3;
   }
   done(): Pick<ModelFile, 'positions' | 'indices' | 'uv' | 'colours' | 'material' | 'materials'> {
     const sum = (f: (p: Piece) => number): number => this.pieces.reduce((n, p) => n + f(p), 0);
@@ -337,8 +352,7 @@ class Collector {
 
 /** Shape, and colours written beside the points. Colours in a separate MTL file cannot be reached from here; `coloursElsewhere` says so. */
 function readObj(bytes: Uint8Array): ModelFile {
-  let text = new TextDecoder().decode(bytes);
-  if (/\\\r?\n/.test(text)) text = text.replace(/\\\r?\n/g, ' '); // a line that goes on in the next
+  const text = new TextDecoder().decode(bytes);
   const positions: number[] = [], colours: number[] = [], indices: number[] = [];
   let materials = false;
   for (let from = 0; from < text.length; ) {
@@ -348,6 +362,13 @@ function readObj(bytes: Uint8Array): ModelFile {
     const c = text.charCodeAt(from), next = text.charCodeAt(from + 1);
     if ((c === 118 || c === 102) && (next === 32 || next === 9)) {
       let line = text.slice(from + 2, to);
+      // A line that goes on in the next one. Only here: a comment or a name may end in a backslash too.
+      for (let more = /\\\r?$/; more.test(line) && !line.includes('#') && to < text.length; ) {
+        const start = to + 1;
+        to = text.indexOf('\n', start);
+        if (to < 0) to = text.length;
+        line = `${line.replace(more, ' ')}${text.slice(start, to)}`;
+      }
       if (line.includes('#')) line = line.slice(0, line.indexOf('#'));
       const w = line.trim().split(/\s+/);
       if (c === 118) {
@@ -406,7 +427,7 @@ function readStl(bytes: Uint8Array): ModelFile {
   // The length decides: files with numbers sometimes begin with the word "solid" too, and some end with a few bytes more.
   const words = /^\s*solid[^]*?\b(facet|endsolid)\b/i.test(new TextDecoder().decode(bytes.subarray(0, 2000)));
   if (count >= 0 && (more === 0 || !words)) {
-    if (more < 0 || more >= 50) bad('This STL file is not complete, or is damaged: it does not hold as many triangles as it says.');
+    if (more < 0 || more >= 50) bad('This STL file is not complete, or is damaged: the number of triangles in it is not the number it says.');
     tooMany(count);
     positions = new Float32Array(count * 9);
     for (let i = 0; i < count; i++) for (let k = 0; k < 9; k++) positions[9 * i + k] = view.getFloat32(84 + 50 * i + 12 + 4 * k, true);

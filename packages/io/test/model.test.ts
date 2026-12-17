@@ -91,6 +91,29 @@ describe('GLB, less usual files', () => {
     }));
     expect([...m.positions]).toEqual([-2, 0, 3, 0, 0, 3, -2, 2, 3]);
   });
+  it('a mirrored skeleton does not turn the surface inside out', () => {
+    const m = readModel('a.glb', more([
+      { data: new Uint8Array(12), type: 'VEC4', componentType: 5121, count: 3 }, { data: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), type: 'VEC4', componentType: 5126, count: 3 },
+    ], { scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0, skin: 0 }, { scale: [-1, 1, 1] }], skins: [{ joints: [1] }], meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 2, WEIGHTS_0: 3 }, indices: 1 }] }] }));
+    const corner = [...m.indices].map((v) => [m.positions[3 * v]!, m.positions[3 * v + 1]!]), [a, b, c] = corner as [number[], number[], number[]];
+    expect((b[0]! - a[0]!) * (c[1]! - a[1]!) - (b[1]! - a[1]!) * (c[0]! - a[0]!)).toBe(1);
+    expect(corner).toContainEqual([-1, 0]);
+  });
+  it('the order of the bones does not open a seam', () => {
+    const bones = [0.1, 0.7, 0.2], at = [[3.3, 1.7, 0.9], [-2.1, 5.3, 0.4], [7.7, -1.9, 2.2]];
+    const m = readModel('a.glb', more([
+      { data: new Float32Array([1, 2, 3, 1, 2, 3, 1, 2, 3]), type: 'VEC3', componentType: 5126, count: 3 }, { data: new Uint8Array([0, 1, 2, 0, 2, 1, 0, 0, 1, 0, 2, 0]), type: 'VEC4', componentType: 5121, count: 3 },
+      { data: new Float32Array([bones[0]!, bones[1]!, bones[2]!, 0, bones[2]!, bones[1]!, bones[0]!, 0, bones[1]!, bones[0]!, bones[2]!, 0]), type: 'VEC4', componentType: 5126, count: 3 },
+    ], { scenes: [{ nodes: [0, 1, 2, 3] }], nodes: [{ mesh: 0, skin: 0 }, ...at.map((translation) => ({ translation }))], skins: [{ joints: [1, 2, 3] }], meshes: [{ primitives: [{ attributes: { POSITION: 2, JOINTS_0: 3, WEIGHTS_0: 4 }, indices: 1 }] }] }));
+    expect([...m.positions.subarray(3, 6)]).toEqual([...m.positions.subarray(0, 3)]);
+    expect([...m.positions.subarray(6, 9)]).toEqual([...m.positions.subarray(0, 3)]);
+  });
+  it('pieces that share one list of points take only their own', () => {
+    const points = new Float32Array(3 * 2000);
+    points.set(POINTS);
+    const m = readModel('a.glb', more([{ data: points, type: 'VEC3', componentType: 5126, count: 2000 }], { meshes: [{ primitives: Array.from({ length: 18 }, () => ({ attributes: { POSITION: 2 }, indices: 1 })) }] }));
+    expect([m.indices.length, m.positions.length]).toEqual([54, 162]);
+  });
   it('a form that is on at rest', () => {
     const m = readModel('a.glb', more([{ data: new Float32Array([0, 0, 4, 0, 0, 0, 0, 0, 0]), type: 'VEC3', componentType: 5126, count: 3 }], { meshes: [{ weights: [0.5], primitives: [{ attributes: { POSITION: 0 }, targets: [{ POSITION: 2 }], indices: 1 }] }] }));
     expect([...m.positions]).toEqual([0, 0, 2, 1, 0, 0, 0, 1, 0]);
@@ -118,6 +141,10 @@ describe('OBJ', () => {
     const m = readModel('a.obj', text('  v 0 0 0 # one two three\n\tv 1 0 0\nv 1 1 0\nv 0 1 0\nusemtl skin\nf 1 2 3\\\n 4 # a face\n'));
     expect([...m.indices]).toEqual([0, 1, 2, 0, 2, 3]);
     expect(m).toMatchObject({ coloured: false, coloursElsewhere: true });
+  });
+  it('a comment or a name that ends in a backslash does not take the next line with it', () => {
+    const m = readModel('a.obj', text('# from C:\\models\\\r\nv 0 0 0\r\nv 1 0 0\r\nv 1 1 0\r\ng a\\\r\nf 1 \\\r\n2 \\\r\n3\r\n'));
+    expect([m.positions.length, [...m.indices]]).toEqual([9, [0, 1, 2]]);
   });
   it('a face with a notch does not fold over itself, from any first corner and either side', () => {
     const u = [[0, 0], [30, 0], [30, 30], [20, 30], [20, 10], [10, 10], [10, 30], [0, 30]];

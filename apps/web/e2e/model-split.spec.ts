@@ -368,3 +368,34 @@ test('a file that cannot be opened leaves the open model as it is', async ({ pag
   await page.waitForTimeout(100);
   expect((await view.screenshot()).equals(was)).toBe(false);
 });
+
+test('cuts that cannot be made again stay stored, until the size is changed', async ({ page }) => {
+  await start(page);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await page.waitForTimeout(500);
+  // A cut far above the model, as if the cutting had changed since.
+  const height = (z: number | null) => page.evaluate((z) => new Promise<number>((done, fail) => {
+    const r = indexedDB.open('charm-studio-models');
+    r.onerror = () => fail(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction('recipes', 'readwrite'), all = tx.objectStore('recipes').getAll();
+      all.onsuccess = () => {
+        const k = all.result[0] as { recipe: { cuts: { plane: { point: number[] } }[] } };
+        if (z !== null) { k.recipe.cuts[0]!.plane.point[2] = z; tx.objectStore('recipes').put(k); }
+        tx.oncomplete = () => { r.result.close(); done(k.recipe.cuts.length); };
+      };
+    };
+  }), z);
+  await height(500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-problem')).toContainText('Cut 1 of 1 could not be made again');
+  expect(await height(null)).toBe(1);
+  await page.getByTestId('model-height').fill('80');
+  await page.getByTestId('model-height').press('Enter');
+  await expect(page.getByTestId('model-size-note')).toContainText('80 mm');
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await expect.poll(() => height(null)).toBe(0);
+});

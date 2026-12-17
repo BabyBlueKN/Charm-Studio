@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { connect, Cutter, findSpots, loadEngine, outlines, spotOf, type Engine, type Plane, type TriMesh } from '../src/index';
-import { box, join } from './shapes';
+import { box, join, table } from './shapes';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -39,5 +39,16 @@ it('a loose body beside the plane goes with its side', () => {
   low.positions = low.positions.map((v, i) => v + [60, 0, 2][i % 3]!);
   const c = new Cutter(engine, join(block, eye, low)), r = c.cut({ normal: [0, 0, 1], point: [0, 0, 20.3] });
   expect(r.parts.map((p) => [Math.round(Math.min(...p.mesh.positions.filter((_, i) => i % 3 === 2))), p.side])).toEqual(expect.arrayContaining([[20, 1], [0, -1], [30, 1], [2, -1]]));
+  c.dispose();
+});
+
+it('what stays joined across the plane stays in place, with the loose bodies on it', () => {
+  const button = box(3, 3, 3), top = table();
+  const high = Math.max(...top.positions.filter((_, i) => i % 3 === 2));
+  button.positions = button.positions.map((v, i) => v + [5, 5, high + 5][i % 3]!);
+  const c = new Cutter(engine, join(top, button)), level: Plane = { normal: [0, 0, 1], point: [0, 0, 5.3] };
+  expect(c.places(level).length).toBeGreaterThan(1);
+  const sides = c.cut(level, [0]).parts.map((p) => p.side);
+  expect([...sides].sort()).toEqual([-1, 0, 0]);
   c.dispose();
 });

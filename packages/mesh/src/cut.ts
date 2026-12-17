@@ -164,16 +164,17 @@ function join(engine: Engine, model: Local, u: UnitPlane, { pieces, places, orig
 
   const gates = checkCut(model, local.map((l) => l.mesh), { normal: u.normal, offsets: local.map((l) => l.members[0]!.offset) }, pick.size === places.length);
   if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Move the plane a little and try again.`);
+  // A part on both sides of the plane stays where it is. A loose body beside the plane, such as an eye in a head, goes with the largest part there.
+  const sideOf = (l: (typeof local)[number]): -1 | 0 | 1 => (l.members.every((q) => q.side === 'above') ? 1 : l.members.every((q) => q.side === 'below') ? -1 : 0);
+  const reached = local.filter((l) => l.members.some((q) => q.places.length)).sort((a, b) => volume(b.mesh) - volume(a.mesh));
   const parts = local
     .map((l): CutPart => {
       const cutAt = l.members.flatMap((q) => q.places.filter((id) => pick.has(id)).map((place) => ({ place, side: q.side })));
-      // A loose body beside the plane, such as an eye in a head, goes with its side; unless that side is still joined to the other one.
-      const sides = new Set(cutAt.length ? cutAt.map((c) => c.side) : pick.size === places.length ? l.members.map((q) => q.side) : []);
       return {
         mesh: { ...l.mesh, source: l.mesh.source.map((s) => (s < 0 ? -1 : model.source[s]!)) },
         volumeMm3: volume(l.mesh),
         cutAt,
-        side: sides.size !== 1 ? 0 : sides.has('above') ? 1 : -1,
+        side: sideOf(reached.includes(l) ? l : (reached.find((r) => r.members.some((q) => q.side === l.members[0]!.side)) ?? l)),
       };
     })
     .sort((a, b) => b.volumeMm3 - a.volumeMm3);
