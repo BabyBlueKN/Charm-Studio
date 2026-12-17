@@ -57,3 +57,18 @@ OBJ without colour, about 262,000 triangles, 150 mm. Numbers: [ss3d-figures.json
 - Reloading the page restored the last project and its regions.
 
 Quota used in total: 52 of 2,400. Nothing was downloaded. Cloud storage stayed at 0 B; whether the AI step sends geometry to their server was not examined.
+
+### Same cuts as Charm's click-to-split (2026-12-17, asked for by the owner)
+
+One private figure, 262,000 triangles, as OBJ without colour (their studio does not take GLB). Charm cut the coloured original of 714,000 triangles, so times and the finding of objects are not like for like. Nothing exported, 6 quota used.
+
+| Object | SnapSplit3D | Charm (`cutObject`) |
+|---|---|---|
+| Something held in both hands | Picked whole with one click; "The parts could not be cut apart" in three tries (two as found by Detail and one as picked) | One solid, 8 s |
+| Forearm | Picked with one click; nothing was split after more than 12 s, message not seen | Both arms, 8 s |
+| Eye | The click took the whole face (no colour in the file) | One inlay, 7 s |
+| Bow | Two halves, each a part with a peg | One part with its band, 11 s; no peg |
+| Head | Off at the neck with a smooth round edge and a peg | Not a click yet; a straight cut does it |
+| Split All at Detail | 7 pieces in under 30 s, 16 regions left whole ("would not close cleanly", "where three parts meet") | No such button |
+
+Seen from the pictures only: their finished edges are smoother than ours where a part ends in one simple ring, and every joint gets a peg. Ours can cut objects that touch in several places. No part of either was sliced or printed.

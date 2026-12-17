@@ -11,7 +11,7 @@ import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape } from '@charm-studio/render';
 import { toast } from '../state/app';
 import { defaultRecipe, dot, reach, readRecipe, type CutStep, type Plane, type Recipe } from './recipe';
-import type { Health, ModelWorkerApi, Opened, PartData, PlaceData } from './worker';
+import type { ChoiceChange, ChoiceData, Health, ModelWorkerApi, Opened, PartData, PlaceData } from './worker';
 
 export interface ModelPart {
   key: string;
@@ -56,13 +56,21 @@ export interface ModelState {
   places: PlaceData[] | null;
   /** Places that are not to be cut. */
   kept: number[];
+  /** Clicks on the model choose an object to split off. */
+  choosing: boolean;
+  choice: (ChoiceData & { part: string }) | null;
+  /** What is being worked out about the choice, in words for the screen. Clicks and buttons stay free. */
+  finding: string | null;
   apart: number;
   byPart: boolean;
 }
 
+/** Nothing is being set up: no straight cut and no object. */
+const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
-  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, problem: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, plane: null, drawing: false, places: null, kept: [], apart: 0, byPart: false,
+  ...IDLE,
+  phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary();
@@ -98,8 +106,11 @@ function newDesk(): Desk {
 }
 const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promise<T> => (desk ? Promise.race([job(desk.api), desk.lost]) : Promise.reject(new Error('This model was closed.')));
 
-const words = (e: unknown): string => (e instanceof Error ? (/memory|allocation|unreachable/i.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
+const OUT_OF_MEMORY = /memory|allocation|unreachable|aborted\(/i;
+const words = (e: unknown): string => (e instanceof Error ? (OUT_OF_MEMORY.test(e.message) ? 'This model needs more memory than this browser gives.' : e.message) : String(e));
 function fail(e: unknown): void {
+  // After that the cutting library cannot be used again.
+  if (e instanceof Error && /unreachable|aborted\(/i.test(e.message)) desk?.end(new Error(`${words(e)} Close it and open it again.`));
   set({ busy: null, problem: words(e) });
 }
 
@@ -141,6 +152,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     before = { desk: desk!, session, state: open };
   } else desk?.end(); // another file that was still being opened
   clearTimeout(looking);
+  ready = null;
   const me = (session = ++lastSession), mine = (): boolean => me === session;
   desk = newDesk();
   set({ ...NOTHING, phase: 'opening', inView: true, name, id, busy: 'Opening the model…' });
@@ -193,7 +205,9 @@ async function add(fileName: string, data: ArrayBuffer, name: string, me: number
 async function settle(tallMm: number, turns: number): Promise<boolean> {
   const info = get().info!, me = session, high = info.size[turns % 2 ? 1 : 2]!;
   if (!(high > 0)) throw new Error('This model is flat. Only models with a height can be split.');
-  set({ busy: get().phase === 'open' ? 'Changing the size…' : 'Opening the model…', places: null, plane: null, health: null, problem: null });
+  ready = null;
+  asked++;
+  set({ ...IDLE, busy: get().phase === 'open' ? 'Changing the size…' : 'Opening the model…', health: null });
   const d = await ask((a) => a.settle(tallMm / high, turns));
   if (me !== session) return false;
   // From here on this is the model; the one before it is let go.
@@ -234,7 +248,9 @@ function giveUp(): void {
   before = null;
   desk = back?.desk ?? null;
   session = back?.session ?? ++lastSession;
-  set(back ? { ...back.state, inView: s.inView } : NOTHING);
+  ready = null;
+  asked++;
+  set(back ? { ...back.state, finding: null, inView: s.inView } : NOTHING);
   if (back?.state.plane && !back.state.places) void look();
 }
 export function closeModel(): void {
@@ -259,15 +275,21 @@ export function aim(normal: Vec3, share = 0.5): void {
 }
 
 let looking = 0;
-const CUTTING = 'Cutting…';
+/** The model a cut is being made in: what was set up for it stays until it is done. */
+let cutting = -1;
+const isCutting = (): boolean => cutting === session;
 /** Moves the cut. Where it goes through is worked out as soon as it stays still. */
 export function setPlane(plane: Plane | null): void {
-  if (get().busy === CUTTING) return;
-  set({ plane, places: null, kept: [], drawing: false, problem: null });
+  if (isCutting()) return;
+  asked++;
+  set({ ...IDLE, plane });
   clearTimeout(looking);
   if (plane) looking = window.setTimeout(() => void look(), splitterDefaults.lookAfterMs);
 }
-export const drawCut = (): void => set({ drawing: true, plane: null, places: null, kept: [], problem: null });
+export const drawCut = (): void => {
+  asked++;
+  set({ ...IDLE, drawing: true });
+};
 
 /** The model a look is running for. */
 let lookingFor = 0;
@@ -310,33 +332,140 @@ export function selectPart(key: string | null): void {
   if (s.busy || key === s.selected) return;
   // A cut is set up for one part; another part starts with its own.
   clearTimeout(looking);
-  set({ selected: key, plane: null, places: null, kept: [], drawing: false, problem: null });
+  asked++;
+  set({ ...IDLE, selected: key, choosing: s.choosing });
+}
+
+/* ------------------------------------------------------------------ choosing an object */
+
+/** Grows when what was asked about the choice no longer matters. */
+let asked = 0;
+/** The part whose objects the worker knows already. */
+let ready: string | null = null;
+/** Changes to the choice are made one after the other: each builds on the one before. */
+let choosingLine: Promise<void> = Promise.resolve();
+
+function inLine(part: string, job: (a: Comlink.Remote<ModelWorkerApi>) => Promise<ChoiceData | void>): void {
+  const me = session, turn = asked, still = (): boolean => me === session && turn === asked;
+  choosingLine = choosingLine.then(async () => {
+    if (!still()) return;
+    set({ finding: ready === part ? 'Choosing…' : 'Looking for the objects on it…', problem: null });
+    try {
+      const c = await ask(job);
+      if (me === session) ready = part;
+      if (still()) set({ finding: null, ...(c ? { choice: c.picks.length ? { ...c, part } : null } : {}) });
+    } catch (e) {
+      if (still()) set({ finding: null, problem: words(e) });
+    }
+  });
+}
+
+export function startChoosing(): void {
+  const s = get();
+  if (s.busy || !s.health?.ready) return;
+  clearTimeout(looking);
+  asked++;
+  set({ ...IDLE, choosing: true });
+  const part = s.selected ?? (s.now.parts.length === 1 ? s.now.parts[0]!.key : null);
+  if (part && ready !== part) inLine(part, (a) => a.prepare(part));
+}
+/** A click on a part, as a ray. */
+export function chooseAt(part: string, from: Vec3, way: Vec3): void {
+  const s = get();
+  if (s.busy || !s.choosing) return;
+  if (s.choice && s.choice.part !== part) return set({ problem: `What you chose is on ${partNamed(s, s.now.parts.find((p) => p.key === s.choice!.part)!)}. Split it off or clear it first, then choose on another part.` });
+  if (s.selected !== part) {
+    asked++;
+    set({ selected: part });
+  }
+  inLine(part, (a) => a.choose(part, picksNow(), { ray: { from, way } }));
+}
+const picksNow = (): { triangle: number; step: number }[] => (get().choice?.picks ?? []).map(({ triangle, step }) => ({ triangle, step }));
+export function changeChoice(change: Exclude<ChoiceChange, { ray: unknown }>): void {
+  const { choice, busy } = get();
+  if (!choice || busy) return;
+  inLine(choice.part, (a) => {
+    const picks = picksNow();
+    return picks.length ? a.choose(choice.part, picks, change) : Promise.resolve();
+  });
+}
+export function clearChoice(): void {
+  if (isCutting()) return;
+  asked++;
+  set({ choice: null, finding: null, problem: null });
+}
+/** Escape: one step back from what is being set up. */
+export function cancelModel(): void {
+  if (get().choice) clearChoice();
+  else setPlane(null);
+}
+
+export async function splitOff(): Promise<void> {
+  const s = get(), me = session;
+  if (!s.choice || s.busy || s.finding) return;
+  const { part } = s.choice, picks = picksNow();
+  const says = { shaping: 'Working out where to cut…', cutting: 'Cutting…', checking: 'Checking the parts…' };
+  cutting = me;
+  set({ busy: says.shaping, problem: null });
+  try {
+    const object = await ask((a) => a.choiceText(part, picks));
+    await make({ part, object }, 0, (stage, attempt) => {
+      if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
+    });
+    if (me !== session) return;
+    done(part);
+    // The next click is answered sooner when the objects on the rest are known.
+    const rest = get().selected;
+    if (get().choosing && rest) inLine(rest, (a) => a.prepare(rest));
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
 }
 
 /** Makes one step and shows its parts. `of`: how many places there were to choose from. Gives the exact places instead when those are others. */
-async function make(step: CutStep, of: number): Promise<PlaceData[] | null> {
+async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
-  const r = await ask((a) => a.cut(step.part, step.plane, step.at && { at: step.at, of }));
-  if (me !== session) return null;
-  if (!r.parts) return r.places;
-  const { parts } = r;
   const depth = step.part.split('.').length - 1, whole = Math.hypot(...old.max.map((v, k) => v - old.min[k]!));
-  const go = whole * splitterDefaults.apartShare * 0.8 ** depth, n = step.plane.normal, mid = (p: { min: Vec3; max: Vec3 }): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3;
+  const go = whole * splitterDefaults.apartShare * 0.8 ** depth, mid = (p: { min: Vec3; max: Vec3 }): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3;
   const taken = new Set(get().past.concat(from).flatMap((s) => s.parts.map((p) => p.number)));
   let next = Math.max(0, ...(from.cuts.length ? taken : []));
-  const made = parts.map((d) => {
-    // Along the cut, and a little away from the middle so that two arms cut at once do not go side by side.
-    const out = mid(d).map((v, k) => v - mid(old)[k]!) as Vec3, along = dot(out, n);
-    const way = old.way.map((w, k) => w + d.side * go * n[k]! + (parts.length > 2 ? 0.5 * (out[k]! - along * n[k]!) : 0)) as Vec3;
-    return partOf(d, way, ++next);
-  });
-  const i = from.parts.indexOf(old), s = get(), now = { parts: [...from.parts.slice(0, i), ...made, ...from.parts.slice(i + 1)], cuts: [...from.cuts, { ...step, at: r.at }] };
+  let made: ModelPart[], stored: CutStep, movedMm = 0;
+  if ('object' in step) {
+    const { parts } = await ask((a) => a.cutOut(step.part, step.object, onStage && Comlink.proxy(onStage)));
+    if (me !== session) return null;
+    stored = step;
+    // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.
+    const base = parts.find((p) => !p.chosen)!;
+    made = parts.map((d) => {
+      const away = mid(d).map((v, k) => v - mid(base)[k]!) as Vec3, far = Math.hypot(...away) || 1, out = (d.chosen && d.out) || (away.map((v) => v / far) as Vec3);
+      return partOf(d, d === base ? old.way : (old.way.map((w, k) => w + go * out[k]!) as Vec3), ++next);
+    });
+  } else {
+    const r = await ask((a) => a.cut(step.part, step.plane, step.at && { at: step.at, of })), n = step.plane.normal;
+    if (me !== session) return null;
+    if (!r.parts) return r.places;
+    const { parts } = r;
+    stored = { ...step, at: r.at };
+    movedMm = r.movedMm;
+    made = parts.map((d) => {
+      // Along the cut, and a little away from the middle so that two arms cut at once do not go side by side.
+      const out = mid(d).map((v, k) => v - mid(old)[k]!) as Vec3, along = dot(out, n);
+      const way = old.way.map((w, k) => w + d.side * go * n[k]! + (parts.length > 2 ? 0.5 * (out[k]! - along * n[k]!) : 0)) as Vec3;
+      return partOf(d, way, ++next);
+    });
+  }
+  const i = from.parts.indexOf(old), s = get(), now = { parts: [...from.parts.slice(0, i), ...made, ...from.parts.slice(i + 1)], cuts: [...from.cuts, stored] };
   const gone = s.future.flatMap((f) => f.parts.map((p) => p.key)).filter((k) => ![now, from, ...s.past].some((f) => f.parts.some((p) => p.key === k)));
   ask((a) => a.forget(gone)).catch(() => undefined);
   // Pieces now loose: show it, unless the slider was moved already.
-  set({ now, past: [...s.past, from], future: [], selected: made[0]!.key, plane: null, places: null, kept: [], apart: s.apart || splitterDefaults.apartAfterCut });
-  if (of && Math.abs(r.movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(r.movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
+  // After an object the rest is next in line, for the next object.
+  const onward = 'object' in step ? made.find((p) => p.way === old.way)! : made[0]!;
+  asked++;
+  set({ ...IDLE, choosing: s.choosing && 'object' in step, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || splitterDefaults.apartAfterCut });
+  if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
   return null;
 }
 
@@ -346,18 +475,25 @@ export async function cutModel(): Promise<void> {
   const chosen = s.places.filter((p) => !s.kept.includes(p.id));
   if (!chosen.length) return set({ problem: 'Choose at least one red spot to cut.' });
   const all = chosen.length === s.places.length;
-  set({ busy: CUTTING, problem: null });
+  cutting = me;
+  set({ busy: 'Cutting…', problem: null });
   try {
     const others = await make({ part: s.selected, plane: s.plane, at: all ? null : chosen.map(({ centre, areaMm2, reachMm }) => ({ centre, areaMm2, reachMm })) }, s.places.length);
     if (me !== session) return;
     if (others) return set({ busy: null, places: others, kept: [], problem: `Looked at closely, the cut goes through ${others.length} ${others.length === 1 ? 'place' : 'places'}. Choose again which ones to cut. Nothing was cut yet.` });
-    // Names given to the parts of a cut that was undone do not belong to these.
-    const own = `${s.selected}.`;
-    set((n) => ({ busy: null, rest: [], names: Object.fromEntries(Object.entries(n.names).filter(([k]) => !k.startsWith(own))), hidden: n.hidden.filter((k) => !k.startsWith(own)) }));
-    keep();
+    done(s.selected);
   } catch (e) {
     if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
   }
+}
+/** A cut by the user is made: it takes the place of cuts that could not be made again. */
+function done(part: string): void {
+  // Names given to the parts of a cut that was undone do not belong to these.
+  const own = `${part}.`;
+  set((n) => ({ busy: null, rest: [], names: Object.fromEntries(Object.entries(n.names).filter(([k]) => !k.startsWith(own))), hidden: n.hidden.filter((k) => !k.startsWith(own)) }));
+  keep();
 }
 
 /* ------------------------------------------------------------------ undo, names, saving */
@@ -369,7 +505,8 @@ function step(from: 'past' | 'future'): void {
   const past = [...s.past], future = [...s.future];
   const to = from === 'past' ? past.pop()! : future.pop()!;
   (from === 'past' ? future : past).push(s.now);
-  set({ now: to, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key, plane: null, places: null, kept: [], drawing: false, problem: null });
+  asked++;
+  set({ ...IDLE, choosing: s.choosing, now: to, past, future, rest: [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
   keep();
 }
 export const undoModel = (): void => step('past');

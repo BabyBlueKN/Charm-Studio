@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Download, Eye, EyeOff, Maximize, Palette, Pencil, PenLine, RotateCw, Scissors, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Download, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView } from '@charm-studio/render';
 import { useLengths } from '../state/units';
@@ -8,7 +8,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, closeModel, cutModel, drawCut, hidePart, leaveModel, partNamed, renamePart, resizeModel, saveParts, selectedPart, selectPart, setPlane, togglePlace, useModel,
+  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, leaveModel, partNamed, renamePart, resizeModel, saveParts, selectedPart, selectPart, setPlane, splitOff, startChoosing, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { dot, reach, sizeFromFile } from './recipe';
@@ -29,7 +29,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><SizeSection /><CutSection /><PartsSection /></>}
+        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><PartsSection /></>}
       </aside>
     </section>
   );
@@ -40,7 +40,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, tallMm, turns, phase, info } = useModel();
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, tallMm, turns, phase, info } = useModel();
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -49,6 +49,7 @@ function View() {
       v = new PartsView(host.current!, {
         onPart: (id) => { if (id || useModel.getState().now.parts.length > 1) selectPart(id); },
         onPlace: togglePlace,
+        onSpot: chooseAt,
         onLine: (line) => {
           const key = useModel.getState().selected;
           if (!line || !key) return;
@@ -80,6 +81,8 @@ function View() {
   useEffect(() => view.current?.setPlane(selected, plane && { normal: plane.normal, offset: dot(plane.point, plane.normal) }), [selected, plane]);
   useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id) }))), [places, kept]);
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
+  useEffect(() => view.current?.setChoosing(choosing), [choosing]);
+  useEffect(() => view.current?.setChoice(choice?.part ?? null, choice, splitterDefaults.choiceColour), [choice]);
   // Another size or way up: show all of it again.
   useEffect(() => {
     const p = useModel.getState().now.parts[0];
@@ -89,7 +92,7 @@ function View() {
   }, [phase, tallMm, turns]);
 
   return (
-    <div className="parts-view" ref={host} data-testid="parts-view">
+    <div className={`parts-view${choosing ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
       {phase === 'open' && !lost && <button type="button" className="btn model-fit" title="Show the whole model" data-testid="model-fit" onClick={() => view.current?.fit()}><Maximize aria-hidden /> Show all</button>}
     </div>
@@ -97,10 +100,11 @@ function View() {
 }
 
 function Busy() {
-  const busy = useModel((s) => s.busy), opening = useModel((s) => s.phase === 'opening'), drawing = useModel((s) => s.drawing);
+  const busy = useModel((s) => s.busy), opening = useModel((s) => s.phase === 'opening'), drawing = useModel((s) => s.drawing), finding = useModel((s) => s.finding);
   return (
     <div className="model-note" role="status">
       {busy ? <span className="model-busy" data-testid="model-busy"><span className="spinner" aria-hidden="true" /> {busy} {opening && <button type="button" className="btn" onClick={closeModel}>Cancel</button>}</span>
+        : finding ? <span className="model-busy" data-testid="model-finding"><span className="spinner" aria-hidden="true" /> {finding}</span>
         : drawing ? <span className="model-busy">Drag a line across the model. <button type="button" className="btn" onClick={() => setPlane(null)} data-testid="draw-stop">Cancel</button></span> : null}
     </div>
   );
@@ -180,6 +184,51 @@ const WAY_LIST: { way: keyof typeof WAYS; label: string; from: string }[] = [
   { way: 'front', label: 'Front and back', from: 'From the front' },
   { way: 'flat', label: 'Top and bottom', from: 'From the bottom' },
 ];
+
+function ObjectSection() {
+  const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [];
+  const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
+  // A button that disappears with what it did hands the keyboard on.
+  useEffect(() => {
+    if (busy || gone.current === undefined || gone.current === choice) return;
+    gone.current = undefined;
+    stop.current?.focus();
+  }, [choice, busy]);
+  if (health && !health.ready) return null;
+  const blocked = !!busy || !health, on = choice && s.now.parts.length > 1 ? s.now.parts.find((p) => p.key === choice.part) : undefined;
+  return (
+    <Section kind="shape" icon={MousePointerClick} title="Split off an object" id="model-object">
+      {!choosing ? (
+        <>
+          <p className="hint">Take off an arm, an eye or something held in the hands, along its own edge.</p>
+          <button type="button" className="btn btn-main" disabled={blocked} data-testid="model-choose" onClick={startChoosing}><MousePointerClick aria-hidden /> Choose an object</button>
+        </>
+      ) : (
+        <>
+          <p className="hint">{picks.length ? 'Click more to add it, or click something chosen to take it away.' : 'Click the object on the model. Without a mouse: go to the model, turn it with the arrow keys until the object is in the middle, and press Enter.'}</p>
+          <p className="sr-only" role="status">{picks.length ? `${picks.length} chosen${on ? ` on ${partNamed(s, on)}` : ''}` : 'Nothing chosen'}</p>
+          {picks.length > 0 && (
+            <ul className="choice-list" data-testid="choice-list">
+              {picks.map((p, i) => (
+                <li key={`${p.triangle}`} data-testid="choice">
+                  <span>Object {i + 1}<small>{L.len(p.wideMm, 1)} long</small></span>
+                  <button type="button" className="btn" disabled={blocked || p.step === 0} aria-label={`Make object ${i + 1} smaller`} data-testid="choice-smaller" onClick={() => changeChoice({ grow: p.triangle, by: -1 })}><Minus aria-hidden /> Smaller</button>
+                  <button type="button" className="btn" disabled={blocked || p.step === p.steps - 1} aria-label={`Make object ${i + 1} larger`} data-testid="choice-larger" onClick={() => changeChoice({ grow: p.triangle, by: 1 })}><Plus aria-hidden /> Larger</button>
+                  <button type="button" className="icon-btn" disabled={blocked} title="Take it away" aria-label={`Take away object ${i + 1}`} data-testid="choice-drop" onClick={() => { gone.current = choice; changeChoice({ drop: p.triangle }); }}><X size={16} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(); }}><Scissors aria-hidden /> Split off</button>}
+          <div className="choice-end">
+            {picks.length > 0 && <button type="button" className="btn" disabled={blocked} data-testid="choice-clear" onClick={() => { gone.current = choice; clearChoice(); }}>Clear</button>}
+            <button type="button" className="btn" disabled={blocked} ref={stop} data-testid="choose-stop" onClick={() => setPlane(null)}>Stop choosing</button>
+          </div>
+        </>
+      )}
+    </Section>
+  );
+}
 
 function CutSection() {
   const L = useLengths();

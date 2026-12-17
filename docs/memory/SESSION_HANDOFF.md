@@ -1,5 +1,14 @@
 # Session handoff
 
+**Session 2026-12-16 (Claude, lead), objects by a click in the Splitter** — branch `claude/splitter-objects`, on top of the merged PR 113.
+
+- Done: `packages/mesh` finds objects by colour and crease (`regions.ts`), pulls their edge into the crease and cuts them off with a curved cut (`object.ts`); the Splitter has "Split off an object". [V]
+- A kept object cut is the list of original triangles as text (`choice.ts`); always cut with what `unpackChoice` gives, so that it repeats exactly. [V]
+- Lessons: right behind a crease every point is as near to one side as to the other, so a soap film decides there, not the distance; tidy each chosen thing on its own, or a small one counts as a speck. [V]
+- Review found wrong parts that passed every gate, so each part is now compared with the choice (gate `choice`). Skin that crosses a grid link holds the film; without that a gap narrower than the grid lets the cut run through the object, and hairlines fray. [V]
+- Known: opening a model repeats its cuts (58 s for five objects on a 0.7 million triangle figure); keeping the finished parts would avoid it. [V]
+- Next: fill under the dress, pegs with a switch and a test piece (owner prints), hollow with a solid bottom, repair with consent, best way up. [P]
+
 **Session 2026-12-16 (Claude, lead), picture tools** — main at `c1ede73` (PRs 111, 112, 114 merged on green CI).
 
 - Line thickness (`contours/lineWidth.ts`, `changeLineWidth`), rulers (`ui/Rulers.tsx`) and the Push tool (`contours/push.ts`, `pushPieces`). With Cut, Eraser, Group and Merge this completes W-09 as far as planned before C4. Limits found by the reviews are in the change notes. [V]

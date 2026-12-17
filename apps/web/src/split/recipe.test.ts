@@ -25,6 +25,12 @@ it('reads back a recipe, and refuses one it does not understand', () => {
   for (const bad of [null, {}, { ...r, version: 2 }, { ...r, tallMm: 0 }, { ...r, cuts: 'x' }, { ...r, cuts: [cut, { part: '0.1' }, cut] }, { ...r, cuts: [{ ...cut, at: [[1, 2, 3]] }] }]) expect(readRecipe(bad)).toBeNull();
 });
 
+it('reads back an object that was split off, beside straight cuts', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', object: 'BQo=' }, { part: '0.2', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const object of ['', 'not text of ours!', 5, null]) expect(readRecipe({ ...r, cuts: [{ part: '0', object }] })).toBeNull();
+});
+
 it('knows how far a plane can go through a part', () => {
   const p = { min: [0, 0, 10], max: [10, 20, 40] } as { min: [number, number, number]; max: [number, number, number] };
   expect(reach(p, [0, 0, 1])).toEqual([10, 40]);

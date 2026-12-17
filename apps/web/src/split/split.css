@@ -52,3 +52,13 @@
 .kept-model .icon-btn { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; background: var(--panel); }
 [data-theme='dark'] .kept-model .design-picture img { filter: none; }
 .welcome .split-start h2 { margin-bottom: var(--sp-2); text-align: center; }
+/* Choosing an object. The small ring shows what Enter takes, so only with the keyboard. */
+.parts-view.choosing:has(.parts-canvas:focus-visible)::after { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000; pointer-events: none; }
+.choice-list { margin: 8px 0; padding: 0; list-style: none; }
+.choice-list li { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.choice-list li > span { flex: 1; min-width: 0; font-size: 15px; }
+.choice-list small { display: block; color: var(--text-2); font-size: var(--fs-sm); }
+.choice-list .btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 8px; font-size: var(--fs-sm); white-space: nowrap; }
+.choice-list .btn svg { width: 14px; height: 14px; }
+.choice-list .icon-btn { flex: none; width: 32px; height: 32px; }
+.choice-end { display: flex; gap: 8px; margin-top: 8px; }

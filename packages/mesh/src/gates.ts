@@ -7,7 +7,7 @@ import { crossings } from './crossings';
 import { distance, edges, triangleArea, volume } from './topology';
 import type { TriMesh } from './types';
 
-export type Gate = 'closed' | 'volume' | 'skin' | 'cut-face' | 'side' | 'hollow' | 'thickness' | 'crossing';
+export type Gate = 'closed' | 'volume' | 'skin' | 'cut-face' | 'side' | 'hollow' | 'thickness' | 'crossing' | 'choice';
 
 export interface GateReport {
   passed: boolean;
@@ -42,18 +42,19 @@ type Part = TriMesh & { source: Int32Array };
 
 /**
  * `source` of each part must number the triangles of `model`; -1 marks cut faces. `normal` must have length 1; `offsets` says where each part was cut.
+ * Without a `plane` the cut may have any shape.
  * `everywhere`: every place was cut, so each part must lie on one side of the plane.
  */
-export function checkCut(model: TriMesh, parts: readonly Part[], plane: { normal: readonly number[]; offsets: readonly number[] }, everywhere: boolean): GateReport {
+export function checkCut(model: TriMesh, parts: readonly Part[], plane: { normal: readonly number[]; offsets: readonly number[] } | null, everywhere: boolean): GateReport {
   const { positions: p, indices: x } = model;
   const area = new Float64Array(x.length / 3);
   let badEdges = 0, cutArea = 0, wrongSideMm = 0, strayHollows = 0, flatShells = 0, levelFaces = 0, sum = 0, skinMovedMm = 0, cutFaceOffMm = 0, count = 0, deepest = 0;
   for (let t = 0; t < area.length; t++) area[t] = triangleArea(p, x, t);
   const before = area.slice(), rounding = roundingOf(p);
-  const [nx, ny, nz] = plane.normal as [number, number, number];
+  const [nx, ny, nz] = (plane?.normal ?? [0, 0, 0]) as [number, number, number];
 
   for (const [i, part] of parts.entries()) {
-    const offset = plane.offsets[i]!, { positions: q, indices: y, source } = part;
+    const offset = plane?.offsets[i] ?? 0, { positions: q, indices: y, source } = part;
     const e = edges(y);
     badEdges += e.open.length + e.nonManifold.length + e.flipped.length;
     sum += volume(part);
@@ -69,13 +70,13 @@ export function checkCut(model: TriMesh, parts: readonly Part[], plane: { normal
       }
       wrongSideMm = Math.max(wrongSideMm, Math.min(lo, hi));
     }
-    const cut = source.includes(-1);
+    const cut = !!plane && source.includes(-1);
     for (let t = 0; t < source.length; t++) {
       const s = source[t]!;
       if (cut && s >= 0 && [0, 1, 2].every((k) => Math.abs(nx * p[3 * x[3 * s + k]!]! + ny * p[3 * x[3 * s + k]! + 1]! + nz * p[3 * x[3 * s + k]! + 2]! - offset) <= 4 * rounding)) levelFaces++;
       if (s < 0) {
         cutArea += triangleArea(q, y, t);
-        for (let k = 0; k < 3; k++) {
+        for (let k = 0; plane && k < 3; k++) {
           const v = 3 * y[3 * t + k]!;
           cutFaceOffMm = Math.max(cutFaceOffMm, Math.abs(nx * q[v]! + ny * q[v + 1]! + nz * q[v + 2]! - offset));
         }
@@ -111,7 +112,7 @@ export function checkCut(model: TriMesh, parts: readonly Part[], plane: { normal
   if (badEdges) failed.push('closed');
   if (!(Math.abs(sum - whole) <= rounding * changed + 1e-9 * Math.abs(whole))) failed.push('volume');
   if (!(skinMovedMm <= GATE_LIMITS.skinMovedMm && skinKept)) failed.push('skin');
-  if (!(cutFaceOffMm <= GATE_LIMITS.cutFaceOffMm && cutArea > 0)) failed.push('cut-face');
+  if (!(cutFaceOffMm <= GATE_LIMITS.cutFaceOffMm && (cutArea > 0 || !plane))) failed.push('cut-face');
   if (!(wrongSideMm <= GATE_LIMITS.wrongSideMm)) failed.push('side');
   if (strayHollows) failed.push('hollow');
   if (flatShells || levelFaces) failed.push('thickness');

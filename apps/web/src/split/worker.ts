@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
-import { checkMesh, connect, Cutter, findSpots, loadEngine, outlines, partPicture, place, volume, type Engine, type MeshIssueKind, type Look, type PartPicture, type Plane, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, choiceShape, connect, Cutter, cutObject, findSpots, inRegion, loadEngine, outlines, packChoice, partPicture, place, rayHit, regionsAt, regionTree, tidyChoice, unpackChoice, volume, wayOut, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -36,12 +36,31 @@ export interface CutData {
   /** How far the cut moved so that it leaves no film, mm. */
   movedMm: number;
 }
+/** One thing that was clicked: the triangle, and how far the choice has grown from it, as a step from small to large. */
+export interface Pick { triangle: number; step: number }
+export interface ChoiceData {
+  picks: (Pick & { steps: number; wideMm: number })[];
+  positions: Float32Array;
+  indices: Uint32Array;
+  /** The line around it, as pairs of points. */
+  edge: Float32Array;
+}
+export type ChoiceChange = { ray: { from: Vec3; way: Vec3 } } /** An object is named by the triangle that was clicked. */
+  | { grow: number; by: 1 | -1 } | { drop: number };
+export interface ObjectCutData {
+  /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. */
+  parts: (PartData & { chosen: boolean; out: Vec3 | null })[];
+}
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null;
 let file: ModelFile | null = null;
 let look: Look | undefined;
 let missing = false;
+/** The one picture of the model as it came, until its colours are asked for. */
+let onlyPicture: { bytes: Uint8Array; mime: string } | null = null;
+/** Red, green and blue of every triangle of the file. */
+let triangleColours: Promise<Uint8Array | null> | null = null;
 /** The file's triangles at their place in mm: what colours are looked up in. */
 let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
@@ -66,6 +85,74 @@ async function cutterOf(key: string): Promise<Cutter> {
   const tool = new Cutter(engine, mesh);
   cutter = { mesh, tool };
   return tool;
+}
+
+/** The objects on the part being looked at. Worked out once, the first time one is asked for. */
+interface Objects { mesh: Mesh; tree: RegionTree; /** Regions with their edge made smooth, as they were asked for. */ tidy: Map<number, Uint8Array> }
+let objects: Objects | null = null;
+async function objectsOf(key: string): Promise<Objects> {
+  const mesh = part(key);
+  if (objects?.mesh === mesh) return objects;
+  objects = null;
+  const colours = await (triangleColours ??= coloursByTriangle()), cut = mesh.source.includes(-1);
+  let own: Uint8Array | undefined;
+  if (colours || cut) {
+    own = new Uint8Array(3 * mesh.source.length).fill(204);
+    // Faces made by a cut get a colour that nothing else has, so that they are a thing of their own.
+    mesh.source.forEach((s, t) => own!.set(s < 0 ? [255, 0, 255] : colours ? colours.subarray(3 * s, 3 * s + 3) : [204, 204, 204], 3 * t));
+  }
+  return (objects = { mesh, tree: regionTree(mesh, own), tidy: new Map() });
+}
+async function coloursByTriangle(): Promise<Uint8Array | null> {
+  const { indices } = file!, n = indices.length / 3, out = new Uint8Array(3 * n);
+  if (!look) return null;
+  if ('colours' in look) {
+    for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) out[3 * t + k] = Math.round((look.colours[3 * indices[3 * t]! + k]! + look.colours[3 * indices[3 * t + 1]! + k]! + look.colours[3 * indices[3 * t + 2]! + k]!) / 3);
+    return out;
+  }
+  const image = onlyPicture && (await decode(onlyPicture.bytes, onlyPicture.mime)), { uv } = look;
+  onlyPicture = null;
+  if (!image) return null;
+  const { width: w, height: h, data } = image;
+  // The middle, and halfway from there to each corner.
+  const at = [[1 / 3, 1 / 3, 1 / 3], [2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]] as const;
+  for (let t = 0; t < n; t++) {
+    const [a, b, c] = [2 * indices[3 * t]!, 2 * indices[3 * t + 1]!, 2 * indices[3 * t + 2]!] as const, sum = [0, 0, 0];
+    for (const [i, j, k] of at) {
+      const u = i * uv[a]! + j * uv[b]! + k * uv[c]!, v = i * uv[a + 1]! + j * uv[b + 1]! + k * uv[c + 1]!;
+      const px = 4 * (Math.min(h - 1, Math.floor((v - Math.floor(v)) * h)) * w + Math.min(w - 1, Math.floor((u - Math.floor(u)) * w)));
+      for (let q = 0; q < 3; q++) sum[q]! += data[px + q]! / 4;
+    }
+    out.set(sum, 3 * t);
+  }
+  return out;
+}
+/** The triangles that some picks stand for. Through the text that is kept, so that what is shown is what is cut, now and later. */
+function chosenBy({ mesh, tree, tidy }: Objects, picks: readonly Pick[]): { text: string; on: Uint8Array } {
+  const both = new Uint8Array(mesh.source.length), add = (to: Uint8Array, from: Uint8Array): void => from.forEach((v, t) => { if (v) to[t] = 1; });
+  for (const p of picks) add(both, inRegion(tree, regionOf(tree, p)));
+  // Each on its own too: beside a head of hair, an eye would be taken for a speck.
+  const all = picks.length > 1 ? tidyChoice(tree, both) : both;
+  for (const p of picks) {
+    const r = regionOf(tree, p), own = tidy.get(r) ?? tidyChoice(tree, inRegion(tree, r));
+    tidy.set(r, own);
+    if (picks.length === 1) all.set(own);
+    else add(all, own);
+  }
+  const text = packChoice(mesh, all);
+  return { text, on: unpackChoice(mesh, text, tree.neighbours) };
+}
+const regionOf = (tree: RegionTree, { triangle, step }: Pick): number => regionsAt(tree, triangle).regions[step]!;
+function widthOf({ positions: p, indices: x }: Mesh, on: Uint8Array): number {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  on.forEach((yes, t) => {
+    if (yes) for (let c = 0; c < 3; c++) for (let k = 0; k < 3; k++) {
+      const v = p[3 * x[3 * t + c]! + k]!;
+      min[k] = Math.min(min[k]!, v);
+      max[k] = Math.max(max[k]!, v);
+    }
+  });
+  return Math.max(...max.map((v, k) => v - min[k]!));
 }
 
 const placeOf = (p: { id: number; areaMm2: number; centre: Vec3; face: TriMesh }): PlaceData => ({ id: p.id, ...spotOf(p), positions: p.face.positions, indices: p.face.indices });
@@ -154,6 +241,9 @@ const api = {
     const m = readModel(name, new Uint8Array(data));
     missing = false;
     const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m);
+    const one = picture && m.pictures[m.materials[0]!.picture!]!;
+    onlyPicture = one && { bytes: one.bytes.slice(), mime: one.mime };
+    triangleColours = objects = null;
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
     const { min, max } = bounds(m.positions);
@@ -165,6 +255,7 @@ const api = {
   settle(scale: number, turns: number): PartData {
     if (!file) throw new Error('No model is open.');
     dropCutter();
+    objects = null;
     parts.clear();
     placed = { positions: place(file.positions, { scale, turns }), indices: file.indices };
     parts.set('0', connect(placed));
@@ -195,6 +286,55 @@ const api = {
       return { ...dataOf(name), side: p.side };
     });
     return Comlink.transfer({ parts: made, places: [], at: chosen && chosen.map((id) => spots[id]!), movedMm: r.planeMovedMm }, made.flatMap(buffersOf));
+  },
+
+  /** Finds the objects on a part, so that the first click is answered at once. */
+  async prepare(key: string): Promise<void> {
+    await objectsOf(key);
+  },
+
+  /** Changes what is chosen on a part. A click on something chosen takes it away again. */
+  async choose(key: string, before: Pick[], change: ChoiceChange): Promise<ChoiceData> {
+    const known = await objectsOf(key), { mesh, tree } = known;
+    let picks = before.map(({ triangle, step }) => ({ triangle, step }));
+    if ('drop' in change) picks = picks.filter((p) => p.triangle !== change.drop);
+    else if ('grow' in change) {
+      const p = picks.find((q) => q.triangle === change.grow);
+      if (p) p.step = Math.max(0, Math.min(regionsAt(tree, p.triangle).regions.length - 1, p.step + change.by));
+    } else {
+      const triangle = rayHit(mesh, change.ray.from, change.ray.way);
+      if (triangle >= 0 && mesh.source[triangle]! < 0) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
+      if (triangle >= 0 && picks.length && chosenBy(known, picks).on[triangle]) {
+        const own = picks.filter((p) => inRegion(tree, regionOf(tree, p))[triangle]);
+        // A spot that only came along, such as a shine, stands for the thing clicked last.
+        picks = picks.filter((p) => (own.length ? !own.includes(p) : p !== picks.at(-1)));
+      } else if (triangle >= 0) {
+        const p = { triangle, step: regionsAt(tree, triangle).best }, on = inRegion(tree, regionOf(tree, p));
+        // What lies within the new thing is part of it.
+        picks = [...picks.filter((q) => !inRegion(tree, regionOf(tree, q)).every((v, t) => !v || on[t])), p];
+      }
+    }
+    const { on } = chosenBy(known, picks), shape = choiceShape(mesh, tree.neighbours, on);
+    const list = picks.map((p) => ({ ...p, steps: regionsAt(tree, p.triangle).regions.length, wideMm: widthOf(mesh, inRegion(tree, regionOf(tree, p))) }));
+    return Comlink.transfer({ picks: list, ...shape }, [shape.positions.buffer as ArrayBuffer, shape.indices.buffer as ArrayBuffer, shape.edge.buffer as ArrayBuffer]);
+  },
+
+  /** What is chosen, as the text that is kept with the model. */
+  async choiceText(key: string, picks: Pick[]): Promise<string> {
+    return chosenBy(await objectsOf(key), picks).text;
+  },
+
+  /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
+  async cutOut(key: string, object: string, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
+    const engine = await ready(), mesh = part(key);
+    dropCutter(); // its memory is needed
+    const r = cutObject(engine, mesh, unpackChoice(mesh, object), onStage);
+    const made = r.parts.map((p, i) => {
+      const name = `${key}.${i + 1}`;
+      parts.set(name, p.mesh);
+      return { ...dataOf(name), chosen: p.chosen, out: wayOut(p.mesh) };
+    });
+    return Comlink.transfer({ parts: made }, made.flatMap(buffersOf));
   },
 
   forget(keys: string[]): void {

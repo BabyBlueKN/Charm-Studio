@@ -7,3 +7,6 @@ export { connect, volume } from './topology';
 export { partPicture, place, type Look, type PartPicture, type Placement } from './display';
 export { outlines, type Outline } from './outline';
 export { findSpots, spotOf, type Spot } from './spots';
+export { inRegion, regionsAt, regionTree, tidyChoice, type RegionTree } from './regions';
+export { cutObject, type ObjectCut, type ObjectPart, type ObjectStage } from './object';
+export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';

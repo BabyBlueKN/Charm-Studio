@@ -94,8 +94,48 @@ export class TriTree {
     }
   }
 
+  /** Distance from a point to the nearest triangle, or Infinity when nothing is closer than `within`. */
+  nearest(x: number, y: number, z: number, within = Infinity): number {
+    if (!this.order.length) return Infinity;
+    const { bounds: b, stack, a, n, order, pos, idx } = this;
+    const away = (node: number): number => {
+      const o = 6 * node, dx = Math.max(b[o]! - x, 0, x - b[o + 3]!), dy = Math.max(b[o + 1]! - y, 0, y - b[o + 4]!), dz = Math.max(b[o + 2]! - z, 0, z - b[o + 5]!);
+      return dx * dx + dy * dy + dz * dz;
+    };
+    let best = within * within, found = false, top = 0;
+    stack[top++] = 0;
+    while (top) {
+      const node = stack[--top]!;
+      if (away(node) >= best) continue;
+      const c = n[node]!;
+      if (!c) {
+        // The nearer half last, so that it is looked at first.
+        const l = a[node]!, near = away(l) <= away(l + 1) ? l : l + 1;
+        stack[top++] = near === l ? l + 1 : l;
+        stack[top++] = near;
+        continue;
+      }
+      for (let i = a[node]!, e = i + c; i < e; i++) {
+        const t = 3 * order[i]!, d = toTriangle(pos, 3 * idx[t]!, 3 * idx[t + 1]!, 3 * idx[t + 2]!, x, y, z);
+        if (d < best) {
+          best = d;
+          found = true;
+        }
+      }
+    }
+    return found ? Math.sqrt(best) : Infinity;
+  }
+
+  /** Whether a triangle lies across the straight line between two points. */
+  blocks(p: readonly number[], q: readonly number[]): boolean {
+    const way = [q[0]! - p[0]!, q[1]! - p[1]!, q[2]! - p[2]!];
+    let met = false;
+    this.ray(p, way, (_, s) => { if (s < 1) met = true; }, 1);
+    return met;
+  }
+
   /** Every triangle the ray passes through, with its distance and +1 when it leaves the solid there, -1 when it enters. */
-  ray(origin: readonly number[], dir: readonly number[], hit: (triangle: number, distance: number, side: 1 | -1) => void): void {
+  ray(origin: readonly number[], dir: readonly number[], hit: (triangle: number, distance: number, side: 1 | -1) => void, reach = Infinity): void {
     if (!this.order.length) return;
     const { bounds: b, stack, a, n, order, pos, idx } = this;
     const [ox, oy, oz] = origin as Vec, [dx, dy, dz] = dir as Vec;
@@ -103,9 +143,13 @@ export class TriTree {
     stack[top++] = 0;
     while (top) {
       const node = stack[--top]!, o = 6 * node;
-      let near = 0, far = Infinity;
+      let near = 0, far = reach;
       for (let k = 0; k < 3; k++) {
         const p = origin[k]!, d = dir[k]!;
+        if (!d) {
+          if (p < b[o + k]! || p > b[o + 3 + k]!) far = -1;
+          continue;
+        }
         const u = (b[o + k]! - p) / d, v = (b[o + 3 + k]! - p) / d;
         near = Math.max(near, Math.min(u, v));
         far = Math.min(far, Math.max(u, v));
@@ -135,6 +179,30 @@ export class TriTree {
       }
     }
   }
+}
+
+/** Squared distance from a point to a triangle, by the part of it that is nearest: a corner, a side or the face. */
+function toTriangle(p: Float32Array, a: number, b: number, c: number, x: number, y: number, z: number): number {
+  const ax = p[a]!, ay = p[a + 1]!, az = p[a + 2]!, ux = p[b]! - ax, uy = p[b + 1]! - ay, uz = p[b + 2]! - az, vx = p[c]! - ax, vy = p[c + 1]! - ay, vz = p[c + 2]! - az;
+  const wx = x - ax, wy = y - ay, wz = z - az, d1 = ux * wx + uy * wy + uz * wz, d2 = vx * wx + vy * wy + vz * wz;
+  let g = 0, h = 0;
+  if (d1 > 0 || d2 > 0) {
+    const uu = ux * ux + uy * uy + uz * uz, uv = ux * vx + uy * vy + uz * vz, vv = vx * vx + vy * vy + vz * vz;
+    const d3 = d1 - uu, d4 = d2 - uv, d5 = d1 - uv, d6 = d2 - vv, vc = d1 * d4 - d3 * d2, vb = d5 * d2 - d1 * d6, va = d3 * d6 - d5 * d4;
+    if (d3 >= 0 && d4 <= d3) g = 1;
+    else if (d6 >= 0 && d5 <= d6) h = 1;
+    else if (vc <= 0 && d1 >= 0 && d3 <= 0) g = d1 / (d1 - d3 || 1);
+    else if (vb <= 0 && d2 >= 0 && d6 <= 0) h = d2 / (d2 - d6 || 1);
+    else if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
+      h = (d4 - d3) / (d4 - d3 + (d5 - d6) || 1);
+      g = 1 - h;
+    } else {
+      g = vb / (va + vb + vc);
+      h = vc / (va + vb + vc);
+    }
+  }
+  const ex = wx - g * ux - h * vx, ey = wy - g * uy - h * vy, ez = wz - g * uz - h * vz;
+  return ex * ex + ey * ey + ez * ez;
 }
 
 type Vec = [number, number, number];
