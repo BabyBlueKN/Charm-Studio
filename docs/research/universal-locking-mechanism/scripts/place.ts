@@ -119,7 +119,7 @@ const turnAt = (e: Edge, g: Region, d: number, hand: 1 | -1): Site | null => {
     const c = Math.cos((a * Math.PI) / 180), q = Math.sin((a * Math.PI) / 180), tip = at(T.pivotAt - (r + T.notchGap) * c, (r + T.notchGap) * q), deeper = at(T.pivotAt - (r + T.notchGap + 1.2) * c, (r + T.notchGap + 1.2) * q);
     if (pointInRing(tip, g.outer) && dist(e, tip) > 0.3 && !pointInRing(deeper, g.outer) && a < 40) return null;
   }
-  s.beyond = Math.max(...[-T.tail, 0, T.tail].map((y) => dist(e, at(T.edge, y))), dist(e, at(T.pivotAt + w, r)) + 0.4) - BOLT_LIP;
+  s.beyond = Math.max(...[-T.tail, 0, T.tail, 7].map((y) => dist(e, at(T.edge, y))), dist(e, at(T.pivotAt + w, r)) + 0.4) - BOLT_LIP;
   return s;
 };
 /** The owner offered a 5 mm rim for the bolt, so that its ear hardly sticks out. */

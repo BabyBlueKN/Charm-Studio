@@ -2,11 +2,11 @@
  "note": "Calculated from the CAD. Nothing printed.",
  "ring": {
   "size": [
-   55.49,
-   54.79,
-   8.04
+   55.6,
+   55.44,
+   8.05
   ],
-  "volume_mm3": 4024.9,
+  "volume_mm3": 3813.3,
   "one_solid": true
  },
  "disc": {
@@ -30,7 +30,6 @@
    0
   ],
   "turning_without_dot": [
-   0,
    0,
    0,
    0,

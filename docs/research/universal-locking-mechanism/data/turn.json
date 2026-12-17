@@ -1,11 +1,10 @@
 {
- "note": "Calculated from the CAD, rigid. Nothing printed. 0 degrees is shut, 90 open, 150 the way in.",
+ "note": "Calculated from the CAD, rigid. Nothing printed. 0 degrees is shut, 90 open, -45 the way in.",
  "one_solid": [
   true,
   true
  ],
  "without_the_dot_mm3": [
-  0,
   0,
   0,
   0,
@@ -35,46 +34,43 @@
   "0.15": [
    0,
    0.019,
+   0.019,
+   0,
+   0.019,
    0.028,
    0.028,
    0.028,
    0.019,
-   0,
-   0.019,
-   0.013,
-   0,
    0
   ],
   "0.25": [
    0,
    0.076,
+   0.076,
+   0,
+   0.076,
    0.107,
    0.107,
    0.107,
    0.076,
-   0,
-   0.076,
-   0.05,
-   0,
    0
   ],
   "0.35": [
    0,
    0.165,
+   0.165,
+   0,
+   0.165,
    0.221,
    0.221,
    0.221,
    0.165,
-   0,
-   0.165,
-   0.104,
-   0,
    0
   ]
  },
  "way_in_mm3": [
   0,
-  0,
+  0.023,
   0,
   0,
   0,
@@ -88,39 +84,49 @@
  "in_the_opening_when_open_mm3": 0,
  "in_stamp_mm3": 0,
  "pulled_by_mm3": {
+  "-20_deg": {
+   "outwards_1": 0.49,
+   "straight_out_1": 2.08,
+   "up_0_6": 3.01,
+   "down_0_6": 4.1
+  },
   "0_deg": {
-   "outwards_1": 0.58,
-   "straight_out_1": 1.74,
-   "up_0_6": 2.97,
-   "down_0_6": 7.02
+   "outwards_1": 0.77,
+   "straight_out_1": 2.8,
+   "up_0_6": 3.27,
+   "down_0_6": 4.64
   },
   "30_deg": {
-   "outwards_1": 1.07,
-   "straight_out_1": 2.47,
-   "up_0_6": 4.91,
-   "down_0_6": 9.55
+   "outwards_1": 1.39,
+   "straight_out_1": 4.1,
+   "up_0_6": 5.09,
+   "down_0_6": 6.42
   },
   "60_deg": {
-   "outwards_1": 1.57,
-   "straight_out_1": 2.47,
-   "up_0_6": 8.19,
-   "down_0_6": 10.68
+   "outwards_1": 1.39,
+   "straight_out_1": 3.67,
+   "up_0_6": 8.17,
+   "down_0_6": 7.19
   },
   "90_deg": {
-   "outwards_1": 1.07,
-   "straight_out_1": 1.51,
-   "up_0_6": 7.93,
-   "down_0_6": 6.99
-  },
-  "110_deg": {
-   "outwards_1": 0.71,
-   "straight_out_1": 0.69,
-   "up_0_6": 6.94,
-   "down_0_6": 6.18
+   "outwards_1": 1.91,
+   "straight_out_1": 3.27,
+   "up_0_6": 7.4,
+   "down_0_6": 6.41
   }
  },
- "bolt_pushed_back_0_4_mm3": 0.48,
- "past_shut_10_deg_mm3": 0.78,
+ "bolt_pushed_back_0_4_mm3": 0.8,
+ "past_open_mm3": {
+  "5": 0.48,
+  "10": 1.34,
+  "20": 1.89,
+  "40": 0.57
+ },
+ "past_shut_with_a_stamp_mm3": {
+  "10": 2.14,
+  "20": 4.71,
+  "45": 3.47
+ },
  "bolt_moves_back_when_the_knob_turns_20_deg_mm": 0.43,
  "size_mm": {
   "beyond_the_5_mm_rim": 0.75,

@@ -28,7 +28,7 @@ def ring():
     g = [((R + WALL - .5)*math.cos(a) - R, (R + WALL - .5)*math.sin(a)) for a in np.linspace(-.3, .36, 30)]
     e = T["edge"]
     out = lambda y: math.sqrt((R + LIP - .1)**2 - y*y) - R
-    ear = t.slab(g + [(out(9.6), 9.6), (e, 4.0), (e, -4.0), (out(8.6), -8.6)], 0, 2.5)
+    ear = t.slab(g + [(out(10.5), 10.5), (e - .1, 7.6), (e + .3, 5.0), (e, 2), (e, -4.0), (out(8.6), -8.6)], 0, 2.5)
     for q in sites:
         s = s.fuse(put(ear, q))
     s = s.cut(cyl(R + GAP, -1, TOP + 1))
@@ -52,10 +52,10 @@ if __name__ == "__main__":
     home, path = disc.translate(V(0, 0, HOME)), cq.Solid.makeCylinder(R + GAP, 40, V(0, 0, -12))
     at_, save = lambda a: [put(t.button(a), q) for q in sites], lambda x, n: save_(x, f"coupon12-{n}")
     shut, away = at_(0), at_(90)
-    turning = [put(t.button(a, dot=0), sites[0]) for a in range(0, 151, 15)]
+    turning = [put(t.button(a, dot=0), sites[0]) for a in range(-45, 91, 15)]
     res = dict(note="Calculated from the CAD. Nothing printed.", ring=save(s, "ring"), disc=save(disc, "disc"),
                in_ring_mm3=dict(shut=[round(vol(p, s), 3) for p in shut], open=[round(vol(p, s), 3) for p in away], turning_without_dot=[round(vol(p, s), 3) for p in turning]),
-               in_disc_mm3=[round(vol(p, home), 3) for p in shut + turning[:7]], in_the_opening_when_open_mm3=[round(vol(p, path), 3) for p in away],
+               in_disc_mm3=[round(vol(p, home), 3) for p in shut + turning[3:]], in_the_opening_when_open_mm3=[round(vol(p, path), 3) for p in away],
                buttons={n: save(lying(t.button(0, d)), f"button-{n}") for n, d in DOTS.items()})
     print(json.dumps(res, indent=1))
     (HERE/"data/coupon12.json").write_text(json.dumps(res, indent=1) + "\n", newline="\n")
@@ -72,7 +72,7 @@ if __name__ == "__main__":
     d = 8*math.cos(math.radians(T["slotDeg"]))
     up, below = ((1.1, .5, -1.5), (0, 0, -1)), ((1.3, .5, 1.1), (0, 0, 1))
     views = [("The only moving part", [(t.button(180), MOVE, at)], ((.35, -1, -.45), (0, 0, -1))),
-             ("1. Slide it in at an angle", [(c, CUT, at), (t.button(150), MOVE, (d, 8*math.sin(math.radians(T["slotDeg"])), 0))], up),
+             ("1. Slide it in at an angle", [(c, CUT, at), (t.button(-45), MOVE, (d, 8*math.sin(math.radians(T["slotDeg"])), 0))], up),
              ("2. Turn it: open", [(c, CUT, at), (t.button(90), MOVE, at)], up),
              ("3. Turn it a quarter: shut", [(c, CUT, at), (t.button(0), MOVE, at)], up),
              ("Open, from the blade's side", [(c, CUT, at), (t.button(90), MOVE, at)], below), ("Shut, from the blade's side", [(c, CUT, at), (t.button(0), MOVE, at)], below)]

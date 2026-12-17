@@ -8,7 +8,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **There is no recommended lock at present. Four test plates with thumb bolts have been printed, and none passed.** The last one, the [snap-in bolt](13-SNAP_BOLT.md), binds when it is opened and its button comes off. That was a fault in its design.
 
-**Proposed next: the [turn button](17-TURN_BUTTON.md).** One small solid piece in the rim, without spring, pin, cover or glue. Along the rim it is open; a quarter turn puts its tab into the stamp. Pushing cannot open it, and at every angle it is used at, solid plastic holds it in. The rim can go back to 5 mm. There is room for three on all 84 outlines tried, from 40 mm up. It is drawn and sliced, not printed. The stamp needs a new notch.
+**Proposed next: the [turn button](17-TURN_BUTTON.md).** One small solid piece in the rim, without spring, pin, cover or glue. Along the rim it is open; a quarter turn puts its tab into the stamp. Pushing cannot open it. It comes out at one angle only, past shut; a stamp in the cutter blocks that angle, and a solid stop guards the other side. The rim can go back to 5 mm. There is room for three on all 84 outlines tried, from 40 mm up. It is drawn and sliced, not printed. The stamp needs a new notch.
 
 ![The turn button](figures/turn.png)
 
@@ -48,7 +48,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Turn button, plate 12,** on the X2D: a 40 mm ring, its disc and 12 buttons. **37 minutes and 12.8 g**. [Test sheet 12](TEST_SHEET_12.md).
+1. **Turn button, plate 12,** on the X2D: a 40 mm ring, its disc and 12 buttons. **38 minutes and 12.6 g**. [Test sheet 12](TEST_SHEET_12.md).
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
