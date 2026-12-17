@@ -996,3 +996,110 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('lay-big')).toHaveCount(0);
   });
 }
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`an assistant looks, points, splits off and advises, only as far as it may (${theme}, ${width} px)`, async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.setViewportSize({ width, height });
+    // The companion, played by this test.
+    let companion = false, asking: ((job: object) => void) | null = null, answered: ((a: { ok: boolean; text: string; pictures?: string[] }) => void) | null = null, n = 0;
+    await page.route('**/__charm_status', (r) => r.fulfill({ json: { mcp: companion } }));
+    await page.route('**/__charm_splitter', async (r) => {
+      expect(r.request().headers()['authorization']).toBe(`Bearer ${'p'.repeat(40)}`);
+      const body = r.request().postDataJSON() as { wait?: true; answer: { ok: boolean; text: string } };
+      if (!body.wait) { answered!(body.answer); return r.fulfill({ json: {} }); }
+      const job = await new Promise<object>((ok) => { asking = ok; });
+      await r.fulfill({ json: job }).catch(() => undefined);
+    });
+    const ask = async (name: string, args: object = {}) => {
+      await expect.poll(() => !!asking).toBe(true);
+      const said = new Promise<{ ok: boolean; text: string; pictures?: string[] }>((ok) => { answered = ok; }), go = asking!;
+      asking = null;
+      go({ id: `${++n}`, name, args });
+      const a = await said;
+      return { ...a, json: () => JSON.parse(a.text) as Record<string, never> };
+    };
+    const step = (s: string, more: object = {}) => ask('splitter_step', { step: s, ...more });
+    type State = { parts: { key: string; name: string; supportCm3?: object }[]; stepsToUndo: number; choice?: object };
+    await page.addInitScript(() => localStorage.setItem('charm.mcp.pairing', 'p'.repeat(40)));
+    await start(page, theme);
+    await open(page, 'Balls.obj', Buffer.from(ballsObj()));
+
+    const on = page.getByTestId('link-on');
+    await on.click();
+    await expect(page.getByTestId('link-how')).toContainText('npm run mcp');
+    await expect(on).not.toBeChecked();
+    companion = true;
+    await on.click();
+    await expect(page.getByTestId('link-state')).toContainText('Connected');
+    expect((await ask('splitter_state')).json() as unknown as State).toMatchObject({ model: 'Balls', canBeCut: true, hasColours: true, stepsToUndo: 0 });
+    // No picture before the user says so.
+    expect(await ask('splitter_views')).toMatchObject({ ok: false, text: expect.stringContaining('has not allowed pictures') });
+    expect(await ask('splitter_save')).toMatchObject({ ok: false });
+    await page.getByTestId('link-pictures').check();
+    const seen = await ask('splitter_views', { sides: ['front', 'left'] }), [front] = (seen.json() as unknown as { pictures: { picture: number }[] }).pictures;
+    expect(seen.pictures).toHaveLength(2);
+    /** The middle of what is red in a picture, from 0 to 1. */
+    const redIn = (data: string) => page.evaluate(async (src) => {
+      const i = new Image();
+      i.src = src;
+      await i.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!;
+      c.drawImage(i, 0, 0);
+      const { data } = c.getImageData(0, 0, i.width, i.height);
+      let x = 0, y = 0, k = 0;
+      for (let p = 0; p < data.length; p += 4) if (data[p]! > 90 && data[p]! > 1.6 * data[p + 1]! && data[p]! > 1.6 * data[p + 2]!) { x += (p / 4) % i.width; y += Math.floor(p / 4 / i.width); k++; }
+      return { x: x / k / i.width, y: y / k / i.height, share: k / i.width / i.height };
+    }, `data:image/jpeg;base64,${data}`);
+    const red = await redIn(seen.pictures![0]!), at = { picture: front!.picture, x: red.x, y: red.y };
+    expect(red.share).toBeGreaterThan(0.005);
+    // Closer: the same thing is larger there, and can be pointed at there too.
+    const half = Math.min(0.15, red.y), box = [red.x - half, red.y - half, red.x + half, red.y + half].map((v) => Math.round(v * 1000) / 1000), near = await ask('splitter_views', { closer: { picture: front!.picture, box } });
+    const there = await redIn(near.pictures![0]!);
+    expect(there.share).toBeGreaterThan(3 * red.share);
+    expect(await step('choose', { at: [{ picture: front!.picture, x: 0.001, y: 0.001 }] })).toMatchObject({ ok: false, text: expect.stringContaining('shows nothing') });
+    const closer = (near.json() as unknown as { pictures: { picture: number }[] }).pictures[0]!.picture, choice = await step('choose', { at: [{ picture: closer, x: there.x, y: there.y }] });
+    expect(choice).toMatchObject({ ok: true, text: expect.stringMatching(/"widthsMm":\[.*\b(39|4[01])/) });
+    expect(choice.pictures).toHaveLength(3); // front, back, and where it was pointed at
+    await expect(page.getByTestId('choice')).toHaveCount(1);
+    await expect(page.getByTestId('choice')).toContainText(/(39|4[01])(\.\d)? mm/);
+    // A speck is no object, and the choice stays as it was.
+    const { size } = (choice.json() as unknown as { choice: { objects: { size: number }[] } }).choice.objects[0]!;
+    expect(size).toBeGreaterThan(1);
+    expect(await step('resize', { size: 1 })).toMatchObject({ ok: false, text: expect.stringContaining('too small to be split off') });
+    expect((await step('resize', { size: size - 1 })).text).toContain(`"size":${size - 1}`);
+    expect((await step('resize', { size })).text).toContain(`"size":${size}`);
+    expect(await step('resize', { size: 99 })).toMatchObject({ ok: false });
+    // Pointed at once more, it stays, unless it is to be let go.
+    expect((await step('choose', { at: [at] })).text).toContain('"object":1');
+    expect((await step('let_go', { at: [at] })).text).toContain('Nothing is chosen');
+    await step('choose', { at: [at] });
+    expect(((await step('split_off', { name: 'Nose' })).json() as unknown as State).parts.map((p) => p.name)).toEqual(['Nose', 'Part 2']);
+    await expect(page.getByTestId('link-done')).toContainText('Split off “Nose”.');
+    // Pictures of the model as it was no longer count.
+    expect(await step('choose', { at: [at] })).toMatchObject({ ok: false, text: expect.stringContaining('out of date') });
+    expect(await step('hollow', { part: '0.1', wallMm: 0.01 })).toMatchObject({ ok: false, text: expect.stringContaining('wallMm must be from') });
+    expect(await step('cut', { part: '7', direction: 'side' })).toMatchObject({ ok: false, text: expect.stringContaining('0.1, 0.2') });
+    const turned = (await step('turn_for_printing')).json() as unknown as State;
+    expect(turned.parts[0]!.supportCm3).toBeTruthy();
+    expect(((await step('cut', { part: '0.2', direction: 'flat', share: 0.5 })).json() as unknown as State).parts).toHaveLength(3);
+    expect(((await step('undo')).json() as unknown as State).stepsToUndo).toBe(1);
+
+    const inks = (await ask('splitter_colours')).json() as unknown as { colours: { toBuy: unknown[] }[]; userOwns: unknown[] };
+    expect(inks.colours.length).toBeGreaterThan(1);
+    expect(inks.userOwns).toEqual([]);
+    expect(await ask('splitter_advice', { filaments: [{ colour: '#ff0000', name: 'Red', have: false, shop: 'http://shop.example' }] })).toMatchObject({ ok: false });
+    await ask('splitter_advice', { filaments: [{ colour: '#c03020', name: 'PLA Matte Red', have: false, shop: 'https://shop.example/red', price: '20 a roll', note: '<b>In stock</b>' }, { colour: '#208040', name: 'PLA Green', have: true }], notes: ['Look at the seam.'] });
+    const advice = page.getByTestId('link-advice');
+    await expect(advice).toContainText('To buy: PLA Matte Red');
+    await expect(advice).toContainText('<b>In stock</b>'); // words, never markup
+    await expect(advice.getByRole('link')).toHaveAttribute('href', 'https://shop.example/red');
+    await page.getByTestId('link-copy').click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('PLA Matte Red https://shop.example/red');
+    await advice.scrollIntoViewIfNeeded();
+    await shot(page, `assistant-${theme}`);
+    await fits(page);
+    await on.click();
+    await expect(on).not.toBeChecked();
+  });
+}

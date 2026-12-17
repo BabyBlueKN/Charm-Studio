@@ -47,8 +47,9 @@ export interface ChoiceData {
   /** The line around it, as pairs of points. */
   edge: Float32Array;
 }
-export type ChoiceChange = { ray: { from: Vec3; way: Vec3 } } /** An object is named by the triangle that was clicked. */
-  | { grow: number; by: 1 | -1 } | { drop: number };
+/** `only`: a ray that just adds, or just takes away; else a click does what fits. */
+export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'drop' } /** An object is named by the triangle that was clicked. */
+  | { grow: number; by: number } | { drop: number };
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null })[];
@@ -329,18 +330,25 @@ const api = {
       if (triangle >= 0 && picks.length && chosenBy(known, picks).on[triangle]) {
         const own = picks.filter((p) => inRegion(tree, regionOf(tree, p))[triangle]);
         // A spot that only came along, such as a shine, stands for the thing clicked last.
-        picks = picks.filter((p) => (own.length ? !own.includes(p) : p !== picks.at(-1)));
-      } else if (triangle >= 0) {
+        if (change.only !== 'add') picks = picks.filter((p) => (own.length ? !own.includes(p) : p !== picks.at(-1)));
+      } else if (triangle >= 0 && change.only !== 'drop') {
         const p = { triangle, step: regionsAt(tree, triangle).best }, on = inRegion(tree, regionOf(tree, p));
         // What lies within the new thing is part of it.
         picks = [...picks.filter((q) => !inRegion(tree, regionOf(tree, q)).every((v, t) => !v || on[t])), p];
       }
     }
     const { on } = chosenBy(known, picks);
+    if (picks.length && !on.includes(1)) throw new Error('That is too small to be split off. Choose something larger.');
     if (picks.length && !mesh.source.some((s, t) => s >= 0 && on[t])) throw new Error('That surface was made new by a repair and is no object of its own. Click beside it.');
     const shape = choiceShape(mesh, tree.neighbours, on);
     const list = picks.map((p) => ({ ...p, steps: regionsAt(tree, p.triangle).regions.length, wideMm: widthOf(mesh, inRegion(tree, regionOf(tree, p))) }));
     return Comlink.transfer({ picks: list, ...shape }, [shape.positions.buffer as ArrayBuffer, shape.indices.buffer as ArrayBuffer, shape.edge.buffer as ArrayBuffer]);
+  },
+
+  /** How wide the thing around a triangle is at each of its steps, from small to large, mm. */
+  async widths(key: string, triangle: number): Promise<number[]> {
+    const { mesh, tree } = await objectsOf(key);
+    return regionsAt(tree, triangle).regions.map((_, step) => widthOf(mesh, inRegion(tree, regionOf(tree, { triangle, step }))));
   },
 
   /** What is chosen, as the text that is kept with the model. */
