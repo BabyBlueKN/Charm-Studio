@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, closePath, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type CutLine, type Path, type Region } from '@charm-studio/contours';
+import { centrelines, closePath, countHoles, crowdedGaps, joinTouching, shareByNearest, simplify, thinner, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type CutLine, type Path, type Region } from '@charm-studio/contours';
 import { alignOffsets, distributeOffsets, type AlignMode, type CookieDesign, type DesignContour, type DesignEntity, type DesignSource, type Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -318,6 +318,116 @@ export function thickenThinPieces(d: CookieDesign, ids?: readonly string[]): { c
     if (thinLines(mine, w).length) stillThin.push(...made);
   });
   return { changed, stillThin };
+}
+
+/** Two pieces this close touch; also covers the rounding of offset arcs (mm). */
+const EDGE = 0.005;
+
+/**
+ * Make every line of the chosen pieces `deltaMm` wider (or thinner, below 0): half of it on each
+ * side. Wider never goes past the cookie's edge, over another piece, or nearer to one than the
+ * minimum gap, and never closes a hole. Thinner keeps every line wide enough to print (or as it was)
+ * and every piece whole. Pieces that touch, such as the parts of a cut, are worked out as the one
+ * shape they make, so they keep touching. Hidden and locked pieces stay as they are. `blocked` are
+ * the chosen pieces that did not change.
+ */
+export function changeLineWidth(d: CookieDesign, ids: readonly string[], deltaMm: number): { changed: string[]; blocked: string[] } {
+  const by = Math.abs(deltaMm) / 2, min = minWidth(), gap = contourDefaults.minGapMm;
+  const live = d.entities.filter((e) => !e.excluded);
+  const chosen = live.filter((e) => ids.includes(e.id) && !e.locked);
+  const out = { changed: [] as string[], blocked: ids.filter((id) => !chosen.some((e) => e.id === id)) };
+  if (!(by > 0) || !chosen.length) return out;
+  const shape = new Map(live.map((e) => [e.id, asRegions(e)]));
+  const edge = new Map(live.map((e) => [e.id, offset(shape.get(e.id)!, EDGE)]));
+  const meet = (a: Region[], b: Region[]) => touching(a, b, 1e-9).length > 0;
+  const beside = new Map(chosen.map((e) => [e.id, live.filter((x) => x !== e && meet(edge.get(x.id)!, edge.get(e.id)!))]));
+  const isChosen = new Set(chosen.map((e) => e.id));
+  // The chosen pieces with what they touch, as the shapes they make together.
+  const near = live.filter((e) => isChosen.has(e.id) || chosen.some((c) => beside.get(c.id)!.includes(e)));
+  const body = joinTouching(near.flatMap((e) => shape.get(e.id)!));
+  const next = new Map<string, Region[]>();
+  const width = new Map<string, number>();
+  const line = (e: DesignEntity, w: number) => (e.kind === 'stroke' ? asRegions({ ...e, widthMm: w }) : []);
+  const overlaps = (a: DesignEntity, b: DesignEntity) => totalArea(intersection(offset(shape.get(a.id)!, -2 * EDGE), shape.get(b.id)!)) > 1e-3;
+
+  if (deltaMm > 0) {
+    let room = thicken(body, { minFeatureWidthMm: 0, minGapMm: gap, stepMm: contourDefaults.thickenStepMm, extraOutlineMm: by }).regions;
+    for (const e of live) if (!near.includes(e)) room = difference(room, offset(shape.get(e.id)!, gap));
+    if (d.outline?.length) room = intersection(room, union(d.outline.map((c) => ({ outer: ringOf(c), holes: [] })), []));
+    room = union(room, body);
+    // Beside a drawn line, a space that is nearly too narrow already stays as it is; `thicken` may
+    // take one for a notch and fill it.
+    const spaces = chosen.some((e) => e.kind === 'stroke') ? crowdedGaps(body, gap + 2 * by) : [];
+    if (spaces.length) room = difference(room, spaces);
+    for (const e of chosen) if (e.kind === 'stroke') {
+      // A drawn line has one width: all of it changes, or nothing. Right beside a line it runs into
+      // there is no gap to keep.
+      const w = e.widthMm + deltaMm;
+      const joints = beside.get(e.id)!.flatMap((x) => intersection(edge.get(e.id)!, edge.get(x.id)!));
+      const free = union(offset(room, 4 * EDGE), joints.length ? offset(joints, w / 2) : []);
+      const over = beside.get(e.id)!.some((x) => !isChosen.has(x.id) && x.treatmentId !== e.treatmentId && !overlaps(e, x));
+      if (!over && totalArea(difference(line(e, w), free)) < 1e-3) width.set(e.id, w);
+    }
+    // All new widths together may not close a hole either.
+    const lines = chosen.filter((e) => width.has(e.id));
+    if (lines.length && countHoles(union(body, lines.flatMap((e) => line(e, width.get(e.id)!)))) < countHoles(union(body, []))) width.clear();
+    const shares = shareByNearest(difference(room, body), near.map((e) => shape.get(e.id)!), by + EDGE);
+    near.forEach((e, k) => {
+      if (!isChosen.has(e.id) || e.kind === 'stroke') return;
+      const mine = shape.get(e.id)!;
+      let now = shares[k]!.length ? touching(union(mine, offset(shares[k]!, 2e-4)), mine, 1e-9) : mine;
+      for (const x of near) if (x !== e) now = union(difference(now, shape.get(x.id)!), overlaps(e, x) ? mine : []);
+      for (const x of lines) if (beside.get(e.id)!.includes(x) && !overlaps(e, x)) now = difference(now, line(x, width.get(x.id)!));
+      next.set(e.id, now);
+    });
+  } else {
+    const thin = thinner(body, by, min);
+    for (const e of chosen) {
+      if (e.kind === 'stroke') {
+        const w = Math.max(min, e.widthMm + deltaMm);
+        if (w < e.widthMm - 1e-9) width.set(e.id, w);
+      } else next.set(e.id, intersection(shape.get(e.id)!, thin));
+    }
+    // A shape that stands on a line follows its edge.
+    for (const e of chosen) if (width.has(e.id)) {
+      const off = difference(shape.get(e.id)!, line(e, width.get(e.id)!));
+      for (const x of beside.get(e.id)!) {
+        const now = next.get(x.id);
+        if (now && !overlaps(e, x)) next.set(x.id, union(now, intersection(off, offset(now, by + EDGE))));
+      }
+    }
+  }
+  const tidy = (g: Region[], was: Region[]) => {
+    const whole = simplify(g, 0.002).filter((x) => totalArea([x]) > 0.01);
+    return whole.length === 1 && countHoles(whole) === countHoles(was) ? whole : null;
+  };
+  for (const e of chosen) if (e.kind !== 'stroke') {
+    const was = shape.get(e.id)!, now = tidy(next.get(e.id)!, was);
+    if (now && totalArea(difference(now, was)) + totalArea(difference(was, now)) > Math.min(0.06, 0.06 * totalArea(was))) next.set(e.id, now);
+    else next.delete(e.id);
+  }
+  // Nothing that touched may come loose: the pieces at such a place stay as they were.
+  const after = (e: DesignEntity) => (e.kind === 'stroke' && width.has(e.id) ? line(e, width.get(e.id)!) : (next.get(e.id) ?? shape.get(e.id)!));
+  for (let again = true; again; ) {
+    again = false;
+    for (const e of chosen) {
+      if (!next.has(e.id) && !width.has(e.id)) continue;
+      const mine = offset(after(e), EDGE);
+      if (beside.get(e.id)!.every((x) => meet(mine, offset(after(x), EDGE)))) continue;
+      next.delete(e.id);
+      width.delete(e.id);
+      again = true;
+    }
+  }
+  for (const e of chosen) {
+    const w = width.get(e.id), now = next.get(e.id);
+    if (e.kind === 'stroke' && w !== undefined) {
+      e.widthMm = w;
+      out.changed.push(e.id);
+    } else if (now) out.changed.push(...replaceGeometry(d, e, now));
+    else out.blocked.push(e.id);
+  }
+  return out;
 }
 
 /**
