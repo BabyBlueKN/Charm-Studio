@@ -41,6 +41,8 @@ export interface PartsViewEvents {
 }
 /** Two parts that were one before, and where they met. */
 export interface PartLink { between: readonly [string, string]; at: Vec3 }
+/** Parts as they lie on the plates: turned by the rows of `turn`, then moved to `at`. Plates by their middle. */
+export interface LaidOut { parts: Record<string, { turn: readonly [Vec3, Vec3, Vec3]; at: Vec3 }>; plates: readonly { x: number; y: number; widthMm: number; depthMm: number }[] }
 /** Triangles to show as chosen, and the line around them as pairs of points. */
 export interface ChosenShape { positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 
@@ -65,6 +67,8 @@ export class PartsView {
   private readonly lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ dashSize: 2, gapSize: 1.4 }));
   private links: readonly PartLink[] = [];
   private ground: THREE.GridHelper | null = null;
+  private laid: LaidOut | null = null;
+  private readonly plates = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true }));
   private apart = 0;
   /** Raises everything, so that no part sinks through the ground when parts move apart. */
   private lift = 0;
@@ -99,7 +103,8 @@ export class PartsView {
     this.sheet.renderOrder = 2;
     this.sheet.visible = false;
     this.lines.frustumCulled = false;
-    this.scene.add(sky, key, this.camera, this.places, this.choice, this.sheet, this.lines);
+    this.scene.add(sky, key, this.camera, this.places, this.choice, this.sheet, this.lines, this.plates);
+    this.plates.visible = false;
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
     this.controls.addEventListener('change', () => this.draw());
@@ -141,6 +146,29 @@ export class PartsView {
   /** 0: together, 1: fully apart. */
   setApart(apart: number): void {
     this.apart = apart;
+    this.restyle();
+  }
+
+  /** Shows the parts as they lie on the plates; null: in their own places again. */
+  setLaid(laid: LaidOut | null): void {
+    if (laid === this.laid) return;
+    this.laid = laid;
+    this.plates.geometry.dispose();
+    const points: number[] = [], colours: number[] = [], thin = new THREE.Color('#c5ccd8'), thick = new THREE.Color('#5b6577');
+    for (const { x, y, widthMm: w, depthMm: d } of laid?.plates ?? []) {
+      const line = (x0: number, y0: number, x1: number, y1: number, c: THREE.Color): void => {
+        points.push(x + x0, y + y0, -0.05, x + x1, y + y1, -0.05);
+        colours.push(c.r, c.g, c.b, c.r, c.g, c.b);
+      };
+      for (let a = 0; a < w / 2; a += 20) for (const s of a ? [a, -a] : [0]) line(s, -d / 2, s, d / 2, thin);
+      for (let b = 0; b < d / 2; b += 20) for (const s of b ? [b, -b] : [0]) line(-w / 2, s, w / 2, s, thin);
+      for (const s of [-1, 1]) {
+        line((s * w) / 2, -d / 2, (s * w) / 2, d / 2, thick);
+        line(-w / 2, (s * d) / 2, w / 2, (s * d) / 2, thick);
+      }
+    }
+    this.plates.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)).setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+    this.renderer.domElement.dataset['plates'] = String(laid?.plates.length ?? 0);
     this.restyle();
   }
 
@@ -241,7 +269,7 @@ export class PartsView {
     const box = this.box();
     if (box.isEmpty()) return;
     const ball = box.getBoundingSphere(new THREE.Sphere()), aspect = Math.min(1, this.camera.aspect);
-    const way = fromFront ? new THREE.Vector3(0.28, -1, 0.22) : this.camera.position.clone().sub(this.controls.target);
+    const way = fromFront ? (this.laid ? new THREE.Vector3(0.1, -1, 0.75) : new THREE.Vector3(0.28, -1, 0.22)) : this.camera.position.clone().sub(this.controls.target);
     // Some room around it, also for the bar at the bottom.
     const far = (ball.radius * 1.12) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / aspect;
     this.controls.target.copy(ball.center);
@@ -262,12 +290,15 @@ export class PartsView {
     this.ground = new THREE.GridHelper(side, side / 10, '#9aa3b2', '#c5ccd8');
     this.ground.rotation.x = Math.PI / 2;
     this.ground.position.z = heightMm - 0.05;
+    this.ground.visible = !this.laid;
     this.scene.add(this.ground);
     this.draw();
   }
 
   /** A small picture for the list of models: the parts from the front, without what only helps while cutting. */
   picture(size = 240): string {
+    const laid = this.laid;
+    this.setLaid(null);
     const canvas = this.renderer.domElement, c = document.createElement('canvas'), eye = this.camera.position.clone(), target = this.controls.target.clone();
     const { near, far } = this.camera, helpers = [this.ground, this.sheet, this.places, this.choice, this.lines].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     c.width = c.height = size;
@@ -277,6 +308,7 @@ export class PartsView {
     const side = Math.min(canvas.width, canvas.height);
     c.getContext('2d')!.drawImage(canvas, (canvas.width - side) / 2, (canvas.height - side) / 2, side, side, 0, 0, size, size);
     for (const o of helpers) o.visible = true;
+    this.setLaid(laid);
     Object.assign(this.camera, { near, far });
     this.camera.updateProjectionMatrix();
     this.camera.position.copy(eye);
@@ -305,6 +337,8 @@ export class PartsView {
     this.ground?.dispose();
     this.lines.geometry.dispose();
     this.lines.material.dispose();
+    this.plates.geometry.dispose();
+    this.plates.material.dispose();
     this.sheet.geometry.dispose();
     this.sheet.material.dispose();
     this.surface?.dispose();
@@ -358,8 +392,12 @@ export class PartsView {
     const several = this.shown.size > 1;
     this.lift = Math.max(0, ...[...this.shown.values()].map((s) => -(boxOf(s.skin.geometry).min.z + s.item.way[2] * this.apart)));
     for (const [id, s] of this.shown) {
-      s.group.position.set(...this.offsetOf(id));
-      s.group.visible = s.item.visible;
+      const lies = this.laid?.parts[id];
+      s.group.position.set(...(lies?.at ?? this.offsetOf(id)));
+      if (lies) s.group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(...(lies.turn.map((r) => new THREE.Vector3(...r)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3])).transpose());
+      else s.group.quaternion.identity();
+      // On the plate there is nothing but the parts.
+      s.group.visible = s.item.visible && (!this.laid || !!lies);
       const m = s.skin.material, colours = !!s.item.shape.colours && !this.single, map = s.item.shape.uv && !this.single ? this.surface : null;
       if (m.vertexColors !== colours || m.map !== map) {
         m.vertexColors = colours;
@@ -374,7 +412,9 @@ export class PartsView {
       const on = this.cutting?.id === id ? 1 : 0;
       ((s.skin.userData['cutOn'] ??= { value: 0 }) as { value: number }).value = on;
     }
-    const ends = this.apart ? this.links.filter(({ between }) => between.every((id) => this.shown.get(id)?.item.visible)).flatMap(({ between, at }) => between.flatMap((id) => this.offsetOf(id).map((v, k) => v + at[k]!))) : [];
+    if (this.ground) this.ground.visible = !this.laid;
+    this.plates.visible = !!this.laid;
+    const ends = this.apart && !this.laid ? this.links.filter(({ between }) => between.every((id) => this.shown.get(id)?.item.visible)).flatMap(({ between, at }) => between.flatMap((id) => this.offsetOf(id).map((v, k) => v + at[k]!))) : [];
     this.lines.visible = ends.length > 0;
     if (ends.length) {
       this.lines.geometry.dispose();
@@ -403,7 +443,11 @@ export class PartsView {
 
   private box(): THREE.Box3 {
     const box = new THREE.Box3();
-    for (const s of this.shown.values()) if (s.item.visible) box.union(boxOf(s.skin.geometry).clone().translate(s.group.position));
+    for (const s of this.shown.values()) if (s.group.visible) {
+      s.group.updateMatrixWorld();
+      box.union(boxOf(s.skin.geometry).clone().applyMatrix4(s.group.matrixWorld));
+    }
+    if (this.laid) for (const { x, y, widthMm: w, depthMm: d } of this.laid.plates) box.union(new THREE.Box3(new THREE.Vector3(x - w / 2, y - d / 2, 0), new THREE.Vector3(x + w / 2, y + d / 2, 0)));
     return box;
   }
 
@@ -428,9 +472,9 @@ export class PartsView {
   /** What is under the pointer, read from a picture of one pixel in which everything has a colour of its own. Needs no search tree, so a million triangles open at once. */
   private pick(x: number, y: number): { place: number } | { part: string } | null {
     const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [];
-    for (const [id, s] of this.shown) if (s.item.visible && !s.item.loose) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
+    for (const [id, s] of this.shown) if (s.group.visible && !s.item.loose) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.lines, ...[...this.shown.values()].filter((s) => s.item.loose).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.lines, this.plates, ...[...this.shown.values()].filter((s) => s.item.loose).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const n = i + 1;
       mesh.material = new THREE.ShaderMaterial({

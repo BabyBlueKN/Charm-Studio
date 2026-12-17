@@ -78,3 +78,9 @@
 .buy-list li { padding: 3px 0; font-size: var(--fs-md); user-select: text; }
 .spools li { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--border); }
 .spools li > span:nth-child(2) { flex: 1; min-width: 0; }
+.lay-verdict { margin: 10px 0; font-size: 15px; font-weight: 600; }
+.lay-list { margin: 10px 0; padding: 0; list-style: none; }
+.lay-list li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); font-size: var(--fs-md); }
+.lay-list li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lay-list small { display: block; color: var(--text-2); font-size: var(--fs-sm); }
+.lay-list small.warn { color: var(--warn-text); }

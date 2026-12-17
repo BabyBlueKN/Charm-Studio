@@ -10,9 +10,9 @@ import { downloadBytes, MODEL_LIMITS, modelFormat } from '@charm-studio/io';
 import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape } from '@charm-studio/render';
 import { toast } from '../state/app';
-import { defaultRecipe, dot, reach, readRecipe, hollowOf, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
+import { defaultRecipe, dot, reach, readRecipe, hollowOf, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
 import type { NoPeg } from '@charm-studio/mesh';
-import type { ChoiceChange, ChoiceData, Health, Ink, ModelWorkerApi, Opened, PartData, PlaceData } from './worker';
+import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartWay, Opened, PartData, PlaceData } from './worker';
 
 export interface ModelPart {
   key: string;
@@ -35,6 +35,8 @@ export interface Joined {
   /** How much of a part is hollow, for parts that should be. 0: no room for it. null: it failed. */
   roomsMm3: Record<string, number | null>;
 }
+/** How the parts in view would stand on the plate. */
+export interface Ways { now: Shown; joined: Joined | null; parts: Record<string, PartWay> }
 interface Shown { parts: ModelPart[]; cuts: CutStep[] }
 
 export interface ModelState {
@@ -84,6 +86,11 @@ export interface ModelState {
   hollow: Record<string, HollowChoice>;
   /** The pegs and rooms of the parts in view, once they are worked out. */
   joined: Joined | null;
+  lay: LayChoice;
+  ways: Ways | null;
+  wayProblem: string | null;
+  /** The parts are shown on the plate, as they would be printed. */
+  onPlate: boolean;
   /** Where parts were one before, for the lines between them. */
   links: { between: [string, string]; at: Vec3 }[];
   pegProblem: string | null;
@@ -94,11 +101,11 @@ export interface ModelState {
 }
 
 /** Nothing is being set up: no straight cut and no object. */
-const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, finding: null, problem: null } satisfies Partial<ModelState>;
+const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, mend: null, spots: null, onPlate: false, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, links: [], pegProblem: null, spotMm: splitterDefaults.spot.radiusMm,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, links: [], pegProblem: null, spotMm: splitterDefaults.spot.radiusMm,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary();
@@ -189,7 +196,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     const info = await ask((a) => a.open(fileName, data));
     if (!mine()) return;
     const r = recipe ?? defaultRecipe(info);
-    set({ info, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: r.pegs }), hollow: r.hollow ?? {} });
+    set({ info, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: r.pegs }), hollow: r.hollow ?? {}, ...(r.lay && { lay: r.lay }) });
     if (!(await settle(r.tallMm, r.turns))) return;
     if (info.pictureMissing) toast('The colours of this model are in a picture that could not be read, so some of it shows without colour. Its shape is complete.', 'warning', 8000);
     if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
@@ -207,12 +214,14 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
       if (!made) {
         remaking = 0;
         set({ busy: null, problem: `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
-        return placeSoon();
+        placeSoon();
+        return layLater();
       }
       set({ rest: r.cuts.slice(i + 1), ...(i + 1 === r.cuts.length ? { busy: null } : {}) });
     }
     remaking = 0;
     placeSoon();
+    layLater();
   } catch (e) {
     if (!mine()) return;
     if (get().phase === 'opening') {
@@ -369,7 +378,7 @@ export function selectPart(key: string | null): void {
   // A cut is set up for one part; another part starts with its own.
   clearTimeout(looking);
   asked++;
-  set({ ...IDLE, selected: key, choosing: s.choosing });
+  set({ ...IDLE, selected: key, choosing: s.choosing, onPlate: s.onPlate });
 }
 
 /* ------------------------------------------------------------------ choosing an object */
@@ -688,7 +697,8 @@ function done(part: string): void {
       if (names[k]) names[`${k}.1`] = names[k];
       if (hidden.includes(k)) hidden.push(`${k}.1`);
     }
-    return { busy: null, rest: [], names, hollow: others(n.hollow), hidden };
+    const stay = n.lay.stay.flatMap((k) => (same.includes(k) ? [k, `${k}.1`] : changed.some((c) => k.startsWith(`${c}.`)) ? [] : [k]));
+    return { busy: null, rest: [], names, hollow: others(n.hollow), hidden, lay: { ...n.lay, stay } };
   });
   keep();
 }
@@ -760,6 +770,57 @@ function place(): Promise<void> {
     }
   })());
 }
+
+/* ------------------------------------------------------------------ the best way up */
+
+/** Turns the parts for printing, or leaves them. */
+export function setLay(on: boolean): void {
+  set((s) => ({ lay: { ...s.lay, on }, ...(!on && { onPlate: false }) }));
+  keep();
+}
+/** Leaves one part as it stands, or turns it after all. */
+export function setStay(key: string, stays: boolean): void {
+  set((s) => ({ lay: { ...s.lay, stay: [...s.lay.stay.filter((k) => k !== key), ...(stays ? [key] : [])] } }));
+  keep();
+}
+/** Shows the parts on the plate, or together again. What was being set up ends. */
+export function showOnPlate(on: boolean): void {
+  if (get().busy) return;
+  clearTimeout(looking);
+  asked++;
+  set({ ...IDLE, onPlate: on });
+}
+/** They belong to the shapes in view, with their holes and rooms. */
+export const waysNow = (s: ModelState): Ways | null => (s.ways?.now === s.now && s.ways.joined === s.joined ? s.ways : null);
+const mayLay = (s: ModelState): boolean => s.lay.on && s.phase === 'open' && !!s.health?.ready && remaking !== session && (!asks(s) || !!s.joined || !!s.pegProblem);
+let laying: Promise<void> = Promise.resolve(), laySoon = 0;
+useModel.subscribe((s, was) => {
+  if (s.now === was.now && s.joined === was.joined && s.lay.on === was.lay.on && s.health === was.health && s.pegProblem === was.pegProblem && s.phase === was.phase) return;
+  if (s.wayProblem) return set({ wayProblem: null });
+  layLater();
+});
+function layLater(): void {
+  clearTimeout(laySoon);
+  if (mayLay(get()) && !waysNow(get())) laySoon = window.setTimeout(() => void findWays(), 200);
+}
+function findWays(): Promise<void> {
+  clearTimeout(laySoon);
+  const { now, joined } = get(), me = session, still = (): boolean => me === session && get().now === now && get().joined === joined;
+  return (laying = laying.then(async () => {
+    if (!still() || !mayLay(get()) || waysNow(get())) return;
+    try {
+      const keys = now.parts.map((p) => p.key), list = await ask((a) => a.ways(keys, !!joined));
+      if (still()) set({ wayProblem: null, ways: { now, joined, parts: Object.fromEntries(keys.map((k, i) => [k, list[i]!])) } });
+    } catch (e) {
+      if (still()) set({ wayProblem: words(e) });
+    }
+  }));
+}
+/** How a part is laid on the plate. */
+export const layOf = (s: ModelState, key: string): Lay | null => {
+  const w = waysNow(s)?.parts[key];
+  return w ? (s.lay.stay.includes(key) ? w.stands : w.turned) : null;
+};
 /** The few colours of the model in view. */
 export const inksOfModel = (most: number): Promise<Ink[] | null> => ask((a) => a.inks(get().now.parts.map((p) => p.key), most));
 export async function saveTestPiece(): Promise<void> {
@@ -801,7 +862,7 @@ export const hidePart = (key: string): void => set((s) => ({ hidden: s.hidden.in
 
 const recipeNow = (): Recipe => {
   const s = get();
-  return { version: 1, tallMm: s.tallMm, turns: s.turns, cuts: [...s.now.cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }) };
+  return { version: 1, tallMm: s.tallMm, turns: s.turns, cuts: [...s.now.cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
 export const viewOfModel: { picture: (() => string) | null } = { picture: null };
@@ -859,7 +920,12 @@ export async function saveParts(only?: string): Promise<void> {
     }
     const failed = s.now.parts.filter((p) => list.some((l) => l.key === p.key) && pegs && get().joined?.roomsMm3[p.key] === null);
     if (failed.length) throw new Error(`${failed.map((p) => partNamed(s, p)).join(', ')} could not be made hollow. Try another wall, or turn “hollow” off for it.`);
-    const f = await ask((a) => a.save(list, s.name, pegs));
+    if (s.lay.on && !waysNow(get())) {
+      await findWays();
+      if (me !== session) return;
+      if (!waysNow(get())) throw new Error('The best way up could not be found. Turn it off to save the parts as they stand.');
+    }
+    const f = await ask((a) => a.save(list.map((l) => ({ ...l, ...(s.lay.on && { lay: layOf(get(), l.key)! }) })), s.name, pegs));
     if (me !== session) return;
     set({ busy: null });
     downloadBytes(f.bytes, f.name);
