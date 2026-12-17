@@ -94,6 +94,8 @@ export const SHORTCUTS = def([
   { id: 'layoutArtwork', label: 'Layout: Artwork editing', group: 'Workspace', context: 'app', keys: [], direct: true },
   { id: 'help', label: 'Help and keyboard shortcuts', group: 'Workspace', context: 'app', keys: ['?'] },
 
+  { id: 'artCut', label: 'Cut tool: draw a line across a piece', group: '2D artwork view', context: 'art', keys: ['C'] },
+  { id: 'artErase', label: 'Eraser', group: '2D artwork view', context: 'art', keys: ['E'] },
   { id: 'cutLine', label: 'Delete part of the selected line', group: '2D artwork view', context: 'art', keys: ['K'] },
   { id: 'cutApply', label: 'Delete the highlighted part', group: '2D artwork view', context: 'cut', keys: ['Enter'] },
   { id: 'cutSide', label: 'Pick the other part of the loop', group: '2D artwork view', context: 'cut', keys: ['O'] },

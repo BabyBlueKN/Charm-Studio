@@ -36,6 +36,8 @@ export const workspaceDefaults = {
   fitMargin: 0.12,
   /** Rotation handle: angle step while Shift is held, degrees. */
   rotateStepDeg: 15,
+  /** Eraser sizes in the 2D view, mm: small, medium, large. An editing aid, not a manufacturing limit. */
+  eraserMm: [1, 2.5, 6] as const,
 } as const;
 
 export const modelingDefaults = {
@@ -134,6 +136,11 @@ export const studioDefaults = {
 
 export const stampDefaults = {
   nominalLongestMm: 65,
+  /**
+   * Gap left where two pieces of different depths touch, so each keeps walls of its own (mm). Far
+   * narrower than a nozzle line. [Interp: not sliced or printed yet]
+   */
+  depthStepGapMm: 0.08,
   debossing: {
     backingThicknessMm: 4.0,
     detailHeightMm: 3.0,

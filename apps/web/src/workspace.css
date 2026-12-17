@@ -303,7 +303,18 @@
 .art-gap path { fill: none; stroke: var(--guide); stroke-width: 1px; }
 .art-gap text { fill: var(--guide); font-size: 10.5px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; }
 .art-marquee { fill: var(--accent-ring); stroke: var(--accent); stroke-width: 1px; pointer-events: none; }
-.art-canvas.cutting { cursor: crosshair; }
+.art-canvas.cutting, .art-canvas.cutting .art-piece { cursor: crosshair; }
+.art-canvas .art-slice { fill: none; stroke: var(--error); stroke-width: 2px; stroke-dasharray: 6 4; pointer-events: none; }
+.art-eraser { fill: none; stroke: var(--error); pointer-events: none; }
+/* The picture's own tools, at the left edge as everywhere else. */
+.art-tools { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); }
+.art-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 50px; min-height: 46px; padding: 4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: 11.5px; cursor: pointer; }
+.art-tool svg { width: 18px; height: 18px; }
+.art-tool:hover:not(:disabled) { background: var(--hover); }
+.art-tool:disabled { opacity: 0.5; cursor: default; }
+.art-tool.on, .art-tool.on:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+.art-tip { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; width: max-content; max-width: calc(100% - 16px); padding: 6px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: 12.5px; text-align: center; }
+.art-sizes { display: flex; gap: 4px; }
 /* The part of a line that a cut will remove (W-09): wider than the line, in the danger colour. */
 .art-canvas .art-cut { fill: none; stroke: var(--error); stroke-opacity: 0.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .art-cut-point { fill: var(--panel); stroke: var(--error); pointer-events: none; }

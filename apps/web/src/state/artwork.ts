@@ -8,13 +8,13 @@
  * whatever was under the cursor.
  */
 import { libraryFile } from './cookieLibrary';
-import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type Region } from '@charm-studio/contours';
+import { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type CutLine, type Region } from '@charm-studio/contours';
 import { stampDefaults, studioDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings, designFromOutlines, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { docStore, kernel, staysHere, toast, useApp } from './app';
 import { isPictureFile, pictureRegions, textRegions } from './artworkSources';
-import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, duplicatePieces, fillPieceHoles, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
-import { activeStamp, clearPieces, livePieces, useWorkspace } from './workspace';
+import { addPieces, arrangePieces, commitDesign, deletePathPoint, designBounds, deletePieces, insertPathPoint, movePathPoint, splitLine, combinePieces, duplicatePieces, erasePieces, fillPieceHoles, groupPieces, slicePieces, ungroupPieces, type HandEdit, type WaitingCuts, piecesBounds, placePieces, setPieceHeight, type Arrangement, type DesignResult } from './design';
+import { activeStamp, clearPieces, livePieces, selectPieces, useWorkspace } from './workspace';
 import { type XY } from './artworkFrame';
 import { didNotWork } from './wording';
 
@@ -337,6 +337,73 @@ export function addLinePoint(stampId: NodeId, id: string, at: XY): boolean {
 export function removeLinePoint(stampId: NodeId, id: string, k: number): boolean {
   return edit(stampId, 'Remove a line point', (d) => deletePathPoint(d, id, k));
 }
+/** Make the pieces one group, or take their groups apart: one undo step, and the pieces stay selected. */
+export function setPiecesGrouped(stampId: NodeId, ids: readonly string[], together: boolean): boolean {
+  const ok = edit(stampId, together ? `Group ${count(ids, 'piece')}` : 'Ungroup pieces', (d) => (together ? groupPieces(d, ids) : ungroupPieces(d, ids)));
+  if (ok) useWorkspace.setState({ pieceSel: { stampId, ids: [...ids] } });
+  return ok;
+}
+
+/** Make one piece of several. It gets the height of the first. */
+export function mergePieces(stampId: NodeId, ids: readonly string[]): boolean {
+  if (free(stampId, ids).length < ids.length) return report({ ok: false, message: 'One of these pieces is locked. Unlock it first.' });
+  let made: string[] = [];
+  const ok = edit(stampId, 'Merge pieces', (d) => { made = combinePieces(d, ids, 'union'); });
+  if (ok) {
+    useWorkspace.setState({ pieceSel: { stampId, ids: made } });
+    if (made.length > 1) toast('These pieces do not all touch, so they are one group now.', 'info');
+  }
+  return ok;
+}
+
+/** What a stroke by hand did: changed the picture, nothing, or went through the loops with these ids and left them in one piece. */
+export type HandDone = 'done' | 'nothing' | { loops: string[] };
+const refuse = (message: string): HandDone => {
+  report({ ok: false, message });
+  return 'nothing';
+};
+
+/** The selected pieces when the stroke meets one of them, otherwise whatever it meets. */
+function byHand(stampId: NodeId, label: string, change: (d: CookieDesign, ids?: readonly string[]) => HandEdit): HandDone {
+  const n = stampNode(stampId);
+  if (!n) return 'nothing';
+  if (n.locked) return refuse(`${n.name} is locked. Unlock it to change it.`);
+  const ids = livePieces(n, useWorkspace.getState().pieceSel);
+  let d = designOf(n), r: HandEdit | null = null, chosen = false;
+  if (ids.length) {
+    r = change(d, ids);
+    chosen = r.changed + r.whole + r.locked > 0;
+    if (!chosen) r = null;
+  }
+  if (!r) {
+    d = designOf(n);
+    r = change(d);
+  }
+  if (!r.changed) {
+    if (r.loops.length) return { loops: r.loops };
+    if (r.locked) toast('That piece is locked. Unlock it to change it.', 'info');
+    else if (r.whole) toast('Nothing was cut. Draw the line right across the piece, from one side to the other.', 'info');
+    return 'nothing';
+  }
+  if (!d.entities.length) return refuse('That would leave nothing on the stamp. Keep at least one piece.');
+  if (!report(commitDesign(stampId, d, label))) return 'nothing';
+  // After the eraser the chosen pieces stay chosen, as what is left of them; after a cut nothing is,
+  // so the next click picks one part.
+  const now = stampNode(stampId);
+  if (now && ids.length && label === ERASE) selectPieces(now, [...livePieces(now, { stampId, ids }), ...(chosen ? r.made : [])]);
+  else clearPieces();
+  return 'done';
+}
+const ERASE = 'Erase part of the picture';
+
+/** Cut what `line` passes all the way through, together with the cuts that freed nothing yet. */
+export const slicePicture = (stampId: NodeId, line: CutLine, waiting: WaitingCuts): HandDone =>
+  byHand(stampId, 'Cut the picture', (d, ids) => slicePieces(d, line, ids, waiting));
+
+/** Rub out what an eraser `widthMm` wide passes over. */
+export const erasePicture = (stampId: NodeId, pts: readonly XY[], widthMm: number): HandDone =>
+  byHand(stampId, ERASE, (d, ids) => erasePieces(d, pts, widthMm, ids));
+
 /** Split a line where it is nearest `at`; selects the parts. */
 export function splitLineAt(stampId: NodeId, id: string, at: XY): string[] {
   let made: string[] = [];
