@@ -47,7 +47,7 @@ export interface CutResult {
   gates: GateReport;
 }
 
-interface Piece {
+export interface Piece {
   /** Where its body was cut, along the normal. */
   offset: number;
   /** None for a body the plane does not reach. */
@@ -58,7 +58,7 @@ interface Piece {
   volume: number;
   places: number[];
 }
-type Local = TriMesh & { source: Int32Array };
+export type Local = TriMesh & { source: Int32Array };
 
 /** Places the plane passes through, largest first. Ids are stable for the same model and plane. */
 export function findPlaces(engine: Engine, mesh: TriMesh, plane: Plane): CutPlace[] {
@@ -293,13 +293,13 @@ function hasEvent(x: Uint32Array, height: Float64Array, close: number): boolean 
   return false;
 }
 
-type Own = <S extends Manifold>(solid: S) => S;
+export type Own = <S extends Manifold>(solid: S) => S;
 
-interface Prepared { originalId: number; bodies: { part: Local; volume: number; split(offset: number, normal: Vec3, own: Own): Manifold[] }[] }
+interface Prepared { originalId: number; bodies: { part: Local; volume: number; solid(): Manifold; split(offset: number, normal: Vec3, own: Own): Manifold[] }[] }
 interface Division { pieces: Piece[]; places: CutPlace[]; originalId: number }
 
 /** All that is the same for every plane. */
-function prepare(engine: Engine, model: TriMesh, own: Own): Prepared {
+export function prepare(engine: Engine, model: TriMesh, own: Own): Prepared {
   const e = edges(model.indices);
   if (!e.shells || e.open.length || e.nonManifold.length || e.flipped.length) throw new MeshError('not-closed', 'The model has holes or faulty edges. Repair it before cutting.');
   const { bodies, insideOut, flat } = findBodies(model, e);
@@ -323,7 +323,7 @@ function prepare(engine: Engine, model: TriMesh, own: Own): Prepared {
           }),
         ),
       ));
-      return { part, volume: volume(part), split: (offset, normal, mine) => solid().splitByPlane(normal, offset).map(mine) };
+      return { part, volume: volume(part), solid, split: (offset, normal, mine) => solid().splitByPlane(normal, offset).map(mine) };
     }),
   };
 }
@@ -394,7 +394,7 @@ function matchFaces(pieces: readonly Piece[]): { face: TriMesh; pieces: [Piece, 
 }
 
 /** Triangles of a solid, with the model triangle each one lies on, or -1 on a cut face. */
-function read(solid: Manifold, originalId: number): Local {
+export function read(solid: Manifold, originalId: number): Local {
   const m = solid.getMesh64();
   if (m.numProp !== 3) throw new MeshError('cut-failed', 'Unexpected vertex data from the cutting library.');
   const source = new Int32Array(m.triVerts.length / 3).fill(-1);
@@ -406,7 +406,7 @@ function read(solid: Manifold, originalId: number): Local {
   return connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts, source });
 }
 
-function concat(meshes: Local[]): Local {
+export function concat(meshes: Local[]): Local {
   if (meshes.length === 1) return meshes[0]!;
   const sum = (f: (m: Local) => number): number => meshes.reduce((n, m) => n + f(m), 0);
   const out: Local = { positions: new Float32Array(sum((m) => m.positions.length)), indices: new Uint32Array(sum((m) => m.indices.length)), source: new Int32Array(sum((m) => m.source.length)) };
@@ -453,7 +453,7 @@ function measure({ positions: p, indices: x }: TriMesh): { areaMm2: number; cent
 }
 
 /** The piece of the same body, on the same side, that surrounds a hollow one. */
-function around(pieces: readonly Piece[], hollow: number): number {
+export function around(pieces: readonly Piece[], hollow: number): number {
   const h = pieces[hollow]!;
   const near = pieces.flatMap((q, i) => (q.volume > -h.volume && q.body === h.body && q.side === h.side ? [i] : [])).sort((a, b) => pieces[a]!.volume - pieces[b]!.volume);
   const home = near.find((i) => {
