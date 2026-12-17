@@ -1,7 +1,7 @@
 import { checkMesh } from './check';
 import { concat, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
-import { connect, volume } from './topology';
+import { connect, edges, triangleArea, volume } from './topology';
 import { TriTree } from './tree';
 import { MeshError } from './types';
 
@@ -12,6 +12,8 @@ export interface HollowSizes {
   solidMm: number;
   /** Rooms smaller than this stay filled. */
   leastMm3: number;
+  /** Under a wide flat lid the roof is made of ridges this far apart, with ribs between them. */
+  ridgeMm: number;
 }
 export interface HollowResult { mesh: Local; hollowMm3: number; rooms: number }
 
@@ -25,15 +27,16 @@ const OFF_MM = 0.02;
  * has a roof that leans 45 degrees and rests on the walls, so that it prints without supports inside when the part stands as it does here.
  * Null when there is no room worth it.
  */
-export function hollowPart(engine: Engine, part: Local, { wallMm, solidMm, leastMm3 }: HollowSizes): HollowResult | null {
+export function hollowPart(engine: Engine, part: Local, { wallMm, solidMm, leastMm3, ridgeMm }: HollowSizes): HollowResult | null {
   if (!(wallMm > 0) || !(solidMm >= 0)) throw new MeshError('level', 'The wall of a hollow part needs a thickness.');
   const grid = gridOf(part, wallMm), inside = insideOf(part, grid), tree = new TriTree(part.positions, part.indices), far = distances(part, grid, tree, wallMm, inside), floor = grid.low[2] + solidMm;
-  let more = 0.15 * grid.h;
-  for (let round = 0; round < 4; round++) {
+  let more = 0.25 * grid.h;
+  const shells = firstOf(part);
+  for (let round = 0; round < 6; round++) {
     const made = withSolids((own) => {
-      const field = roomOf(grid, far, inside, wallMm + more, floor);
+      const field = roomOf(grid, far, inside, wallMm + more, floor, ridgeMm);
       if (!field) return null;
-      const solid = own(engine.Manifold.levelSet(field.at, { min: field.min, max: field.max }, 1.25 * grid.h)), rooms = solid.decompose().map(own).filter((r) => r.volume() >= leastMm3);
+      const solid = own(engine.Manifold.levelSet(field.at, { min: field.min, max: field.max }, 1.6 * grid.h)), rooms = solid.decompose().map(own).filter((r) => r.volume() >= leastMm3);
       return rooms.map((r): Local => {
         // With fewer triangles, unless that lets the surface pass through itself.
         const mesh = (q: typeof r): Local => {
@@ -44,12 +47,14 @@ export function hollowPart(engine: Engine, part: Local, { wallMm, solidMm, least
       });
     });
     if (!made?.length) return null;
-    const room = concat(made), short = wallMm - thinnest(part, tree, room, wallMm);
-    if (short > OFF_MM) {
-      more += short + 0.05 * grid.h;
+    const room = concat(made), other = new TriTree(room.positions, room.indices), short = wallMm - thinnest(part, tree, room, other, wallMm, grid.h);
+    // Nothing of the skin may be in the room either: a hollow much thinner than a cell can be missed by all of them.
+    const lost = shells.some((v) => within(other, part.positions, v));
+    if (short > OFF_MM || lost) {
+      more += Math.max(short, 0) + (lost ? 0.5 : 0.05) * grid.h;
       continue;
     }
-    // The skin was sound before and no triangle of it changes, and the room nowhere comes near it: so only the room itself is checked.
+    // The skin was sound before and no triangle of it changes, and the room nowhere comes near it or around it: so only the room itself is checked.
     const hollowMm3 = volume(room), sound = checkMesh(engine, room);
     if (!sound.ready || !(hollowMm3 < volume(part))) break;
     for (let i = 0; i < room.indices.length; i += 3) [room.indices[i + 1], room.indices[i + 2]] = [room.indices[i + 2]!, room.indices[i + 1]!];
@@ -66,7 +71,7 @@ function gridOf({ positions: p }: Local, wallMm: number): Grid {
     lo[i % 3] = Math.min(lo[i % 3]!, p[i]!);
     hi[i % 3] = Math.max(hi[i % 3]!, p[i]!);
   }
-  const size = hi.map((v, k) => v - lo[k]!), h = Math.max(wallMm / 4, Math.cbrt((size[0]! * size[1]! * size[2]!) / CELLS));
+  const size = hi.map((v, k) => v - lo[k]!), h = Math.max(Math.min(wallMm / 3, 0.8), Math.cbrt((size[0]! * size[1]! * size[2]!) / CELLS));
   const n = size.map((v) => Math.ceil(v / h) + 3) as [number, number, number];
   // A little off, so that no edge of the model runs exactly through the middle of cells.
   return { h, low: lo, from: lo.map((v, k) => v - h * (1 + [0.01371, 0.02297, 0.00713][k]!)) as [number, number, number], n };
@@ -97,28 +102,51 @@ function insideOf({ positions: p, indices: x }: Local, { h, from, n: [nx, ny, nz
   return inside;
 }
 
+const between = (p: Float32Array, q: number, r: number): number => Math.hypot(p[r]! - p[q]!, p[r + 1]! - p[q + 1]!, p[r + 2]! - p[q + 2]!);
+/**
+ * Points spread over a triangle, about `step` apart: in rows across its shortest side. Many long thin ones beside each other share them:
+ * `left` carries what is left over from one to the next.
+ */
+function sprinkle(p: Float32Array, x: Uint32Array, t: number, step: number, left: { n: number }, take: (x: number, y: number, z: number) => void): void {
+  let a = 3 * x[t]!, b = 3 * x[t + 1]!, c = 3 * x[t + 2]!;
+  let ab = between(p, a, b), bc = between(p, b, c), ca = between(p, c, a);
+  // Turned so that b-c is the shortest side and a the far corner.
+  if (ab <= bc && ab <= ca) [a, b, c, ab, bc, ca] = [c, a, b, ca, ab, bc];
+  else if (ca <= bc && ca <= ab) [a, b, c, ab, bc, ca] = [b, c, a, bc, ca, ab];
+  const rows = Math.max(1, Math.ceil(Math.max(ab, ca) / step));
+  for (let i = 0; i < rows; i++) {
+    const s = (i + 0.5) / rows, share = (s * bc) / step;
+    let n = Math.ceil(share);
+    if (share < 1) {
+      left.n += rows > 2 ? share : 1;
+      if (left.n < 1) continue;
+      left.n = Math.max(0, left.n - 1);
+      n = 1;
+    }
+    for (let j = 0; j < n; j++) {
+      const r = (s * (j + 0.5)) / n, q = s - r;
+      take(p[a]! * (1 - s) + p[b]! * q + p[c]! * r, p[a + 1]! * (1 - s) + p[b + 1]! * q + p[c + 1]! * r, p[a + 2]! * (1 - s) + p[b + 2]! * q + p[c + 2]! * r);
+    }
+  }
+}
+
 /** For every cell, how far its middle is from the skin: exact where the wall ends, up to a cell too much elsewhere. */
 function distances({ positions: p, indices: x }: Local, { h, from, n }: Grid, tree: TriTree, wall: number, inside: Uint8Array): Float32Array {
   const [nx, ny, nz] = n, all = nx * ny * nz, near = new Int32Array(all).fill(-1), points: number[] = [], how = new Float32Array(all).fill(Infinity);
-  for (let t = 0; t < x.length; t += 3) {
-    const [a, b, c] = [3 * x[t]!, 3 * x[t + 1]!, 3 * x[t + 2]!], u = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], v = [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!];
-    const long = Math.max(Math.hypot(u[0]!, u[1]!, u[2]!), Math.hypot(v[0]!, v[1]!, v[2]!)), m = Math.ceil(long / h) || 1;
-    // The middle of small ones, else the middles of m times m equal pieces.
-    for (let i = 0; i < m; i++) for (let j = 0; j < m - i; j++) for (let half = 0; half < (j < m - i - 1 ? 2 : 1); half++) {
-      const s = (i + (1 + half) / 3) / m, r = (j + (1 + half) / 3) / m, q0 = p[a]! + s * u[0]! + r * v[0]!, q1 = p[a + 1]! + s * u[1]! + r * v[1]!, q2 = p[a + 2]! + s * u[2]! + r * v[2]!;
-      const w0 = Math.round((q0 - from[0]) / h), w1 = Math.round((q1 - from[1]) / h), w2 = Math.round((q2 - from[2]) / h), at = (w2 * ny + w1) * nx + w0, d = Math.hypot(q0 - from[0] - w0 * h, q1 - from[1] - w1 * h, q2 - from[2] - w2 * h);
-      if (d >= how[at]!) continue;
-      how[at] = d;
-      if (near[at]! < 0) {
-        near[at] = points.length;
-        points.push(q0, q1, q2);
-      } else {
-        points[near[at]!] = q0;
-        points[near[at]! + 1] = q1;
-        points[near[at]! + 2] = q2;
-      }
+  const left = { n: 0 };
+  for (let t = 0; t < x.length; t += 3) sprinkle(p, x, t, h, left, (q0, q1, q2) => {
+    const w0 = Math.round((q0 - from[0]) / h), w1 = Math.round((q1 - from[1]) / h), w2 = Math.round((q2 - from[2]) / h), at = (w2 * ny + w1) * nx + w0, d = Math.hypot(q0 - from[0] - w0 * h, q1 - from[1] - w1 * h, q2 - from[2] - w2 * h);
+    if (d >= how[at]!) return;
+    how[at] = d;
+    if (near[at]! < 0) {
+      near[at] = points.length;
+      points.push(q0, q1, q2);
+    } else {
+      points[near[at]!] = q0;
+      points[near[at]! + 1] = q1;
+      points[near[at]! + 2] = q2;
     }
-  }
+  });
   // The nearest filled cell for every cell, one direction after the other (Felzenszwalb and Huttenlocher).
   const square = new Float64Array(all).fill(1e12);
   for (let i = 0; i < all; i++) if (near[i]! >= 0) square[i] = 0;
@@ -164,8 +192,8 @@ interface Field { at: (p: readonly [number, number, number]) => number; min: [nu
  * so its roof leans 45 degrees. All that is printed has to lie on something printed before: where a piece of the roof would begin in the air,
  * a rib or pillar stays below it, down to the floor.
  */
-function roomOf({ h, from, n: [nx, ny, nz] }: Grid, far: Float32Array, inside: Uint8Array, wall: number, floor: number): Field | null {
-  const flat = nx * ny, room = new Uint8Array(flat * nz), first = Math.max(1, Math.ceil((floor - from[2]) / h - 0.5));
+function roomOf({ h, from, n: [nx, ny, nz] }: Grid, far: Float32Array, inside: Uint8Array, wall: number, floor: number, ridgeMm: number): Field | null {
+  const flat = nx * ny, room = new Uint8Array(flat * nz), reach = Math.max(8, ridgeMm / 2 / h), first = Math.max(1, Math.ceil((floor - from[2]) / h - 0.5));
   const min = [nx, ny, nz], max = [-1, -1, -1], open = new Uint8Array(flat), rib = new Uint8Array(flat), list = new Int32Array(flat), held: number[] = [], around = [-nx - 1, -nx, -nx + 1, -1, 0, 1, nx - 1, nx, nx + 1];
   for (let k = nz - 2; k >= first; k--) {
     const here = k * flat, above = here + flat, corners = k % 2 === 0;
@@ -176,37 +204,34 @@ function roomOf({ h, from, n: [nx, ny, nz] }: Grid, far: Float32Array, inside: U
       const a = above + at;
       if (room[a] || room[a - 1] || room[a + 1] || room[a - nx] || room[a + nx] || (corners && (room[a - nx - 1] || room[a - nx + 1] || room[a + nx - 1] || room[a + nx + 1]))) room[here + at] = 1;
     }
-    // Where a room can begin: one tip, in the deepest place.
+    // Where a room can begin: along the middle line of a place that has none yet, and on lines beside its rim when it is wide.
+    let rim: Float32Array | null = null;
     for (let start = 0; start < flat; start++) {
       if (open[start] !== 1) continue;
-      let count = 1, has = false, deep = 0, u = 0, v = 0;
+      let count = 1, has = false, deep = start;
       list[0] = start;
       open[start] = 2;
       for (let q = 0; q < count; q++) {
         const at = list[q]!;
         if (room[here + at]) has = true;
-        deep = Math.max(deep, far[here + at]!);
-        u += at % nx;
-        v += Math.floor(at / nx);
         for (const o of [at - 1, at + 1, at - nx, at + nx]) if (open[o] === 1) {
           open[o] = 2;
           list[count++] = o;
         }
       }
       if (has) continue;
-      // Under a flat lid many places are as deep: the one nearest to the middle.
-      let tip = start, off = Infinity;
+      const d = (rim ??= toRim(open, nx));
       for (let q = 0; q < count; q++) {
-        const at = list[q]!, d = Math.hypot((at % nx) - u / count, Math.floor(at / nx) - v / count);
-        if (d < off && far[here + at]! > deep - 0.25 * h) {
-          off = d;
-          tip = at;
-        }
+        const at = list[q]!, v = d[at]!, lap = v % (2 * reach);
+        if (v > d[deep]!) deep = at;
+        const ridge = [1, nx].some((o) => 2 * v - d[at - o]! - d[at + o]! > 0.7);
+        if (v > reach - 0.6 && Math.abs(lap - reach) <= 0.6) room[here + at] = 1;
+        else if (ridge && lap > 2 && lap < reach) room[here + at] = 1;
       }
-      room[here + tip] = 1;
+      room[here + deep] = 1;
     }
     held.length = 0;
-    for (let at = nx + 1; at < flat - nx - 1; at++) if (!room[above + at] && room[here + at] && inside[above + at] && around.every((o) => room[here + at + o])) held.push(at);
+    for (let at = nx + 1; at < flat - nx - 1; at++) if (!room[above + at] && room[here + at] && around.every((o) => room[here + at + o])) held.push(at);
     // Once begun, a rib goes on as wide down to the floor.
     for (const at of held) for (const o of around) {
       room[here + at + o] = 0;
@@ -243,16 +268,51 @@ function roomOf({ h, from, n: [nx, ny, nz] }: Grid, far: Float32Array, inside: U
   };
 }
 
+/** How many cells each open cell is from the rim of its place, corners counted as 1.4. */
+function toRim(open: Uint8Array, nx: number): Float32Array {
+  const d = new Float32Array(open.length), n = open.length;
+  for (let at = nx + 1; at < n; at++) if (open[at]) d[at] = Math.min(d[at - 1]! + 1, d[at - nx]! + 1, d[at - nx - 1]! + Math.SQRT2, d[at - nx + 1]! + Math.SQRT2);
+  for (let at = n - nx - 2; at >= 0; at--) if (open[at]) d[at] = Math.min(d[at]!, d[at + 1]! + 1, d[at + nx]! + 1, d[at + nx + 1]! + Math.SQRT2, d[at + nx - 1]! + Math.SQRT2);
+  return d;
+}
+
+/** A corner of every closed shell. */
+function firstOf({ indices }: Local): number[] {
+  const { shell, shells } = edges(indices), out = new Array<number>(shells).fill(-1);
+  for (let t = 0; t < shell.length; t++) if (out[shell[t]!]! < 0) out[shell[t]!] = indices[3 * t]!;
+  return out;
+}
+/** Whether a corner lies inside the room. */
+function within(room: TriTree, p: Float32Array, v: number): boolean {
+  let wound = 0;
+  room.ray([p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!], [0.5377, 0.3319, 0.7751], (_, __, side) => { wound += side; });
+  return wound !== 0;
+}
+
 /** The least distance between the room and the skin, looked for up to `wall`, from both sides. */
-function thinnest(part: Local, skin: TriTree, room: Local, wall: number): number {
+function thinnest(part: Local, skin: TriTree, room: Local, other: TriTree, wall: number, h: number): number {
   let least = wall;
-  const { positions: p, indices: x } = room, other = new TriTree(p, x);
-  for (let i = 0; i < p.length; i += 3) least = Math.min(least, skin.nearest(p[i]!, p[i + 1]!, p[i + 2]!, least));
-  for (let t = 0; t < x.length; t += 3) {
-    const [a, b, c] = [3 * x[t]!, 3 * x[t + 1]!, 3 * x[t + 2]!];
-    least = Math.min(least, skin.nearest((p[a]! + p[b]! + p[c]!) / 3, (p[a + 1]! + p[b + 1]! + p[c + 1]!) / 3, (p[a + 2]! + p[b + 2]! + p[c + 2]!) / 3, least));
+  for (const [{ positions: p, indices: x }, tree] of [[room, skin], [part, other]] as const) {
+    const look = (a: number, b: number, c: number): void => { least = Math.min(least, tree.nearest(a, b, c, least)); };
+    for (let i = 0; i < p.length; i += 3) look(p[i]!, p[i + 1]!, p[i + 2]!);
+    const left = { n: 0 }, also = { n: 0 };
+    for (let t = 0; t < x.length; t += 3) {
+      const q = [3 * x[t]!, 3 * x[t + 1]!, 3 * x[t + 2]!] as const;
+      // The corners are enough for small ones.
+      if (Math.max(between(p, q[0], q[1]), between(p, q[1], q[2]), between(p, q[2], q[0])) < 0.6 * h) continue;
+      const twice = 2 * triangleArea(p, x, t / 3);
+      sprinkle(p, x, t, h, left, look);
+      // Along long edges, each of which belongs to two triangles; fewer where the triangle is a thin one among many.
+      for (const [a, b] of [[q[0], q[1]], [q[1], q[2]], [q[2], q[0]]] as const) {
+        const long = between(p, a, b), n = Math.ceil(long / h), share = Math.min(1, twice / long / h);
+        for (let i = 1; i < n; i++) {
+          also.n += share;
+          if (also.n < 1) continue;
+          also.n -= 1;
+          look(p[a]! + (i / n) * (p[b]! - p[a]!), p[a + 1]! + (i / n) * (p[b + 1]! - p[a + 1]!), p[a + 2]! + (i / n) * (p[b + 2]! - p[a + 2]!));
+        }
+      }
+    }
   }
-  const q = part.positions;
-  for (let i = 0; i < q.length; i += 3) least = Math.min(least, other.nearest(q[i]!, q[i + 1]!, q[i + 2]!, least));
   return least;
 }

@@ -11,7 +11,7 @@ const meshOf = (s: Manifold): Local => {
   const m = s.getMesh();
   return { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts), source: Int32Array.from({ length: m.triVerts.length / 3 }, (_, i) => i) };
 };
-const d = splitterDefaults.hollow, sizes: HollowSizes = { wallMm: 2, solidMm: 0, leastMm3: d.leastMm3 };
+const d = splitterDefaults.hollow, sizes: HollowSizes = { wallMm: 2, solidMm: 0, leastMm3: d.leastMm3, ridgeMm: d.ridgeMm };
 /** The room itself, as a solid, and the corners of its surface. */
 const roomOf = (part: Local, made: Local): { room: Manifold; points: number[][] } => {
   const at = part.indices.length, x = made.indices.slice(at);
@@ -21,13 +21,13 @@ const roomOf = (part: Local, made: Local): { room: Manifold; points: number[][] 
 };
 const thinnest = (part: Local, points: number[][]): number => {
   const tree = new TriTree(part.positions, part.indices);
-  return Math.min(...points.map((p) => tree.nearest(p[0]!, p[1]!, p[2]!)));
+  return points.reduce((least, p) => Math.min(least, tree.nearest(p[0]!, p[1]!, p[2]!, least)), 30);
 };
-/** Roof that is further than `lean` from everything printed in the layer before: its largest piece, mm2. */
-const inTheAir = (room: Manifold, lean = 0.8): number => {
+/** Roof that is further than `lean` from everything printed in the layer before, within `near` of the middle: its largest piece, mm2. */
+const inTheAir = (room: Manifold, lean = 0.8, step = 0.2, near = Infinity): number => {
   const { min, max } = room.boundingBox();
   let most = 0;
-  for (let z = min[2] + 0.1; z < max[2] - 1; z += 0.2) for (const c of room.slice(z).offset(-lean, 'Round').subtract(room.slice(z + 0.2)).decompose()) most = Math.max(most, c.area());
+  for (let z = Math.max(-near, min[2] + 0.1); z < Math.min(near, max[2] - 1); z += step) for (const c of room.slice(z).offset(-lean, 'Round').subtract(room.slice(z + step)).decompose()) most = Math.max(most, c.area());
   return most;
 };
 
@@ -35,7 +35,7 @@ describe('a hollow part', () => {
   it('keeps the wall all around and the skin as it is, and needs no support inside', () => {
     for (const solid of [engine.Manifold.cube([40, 40, 40], true), engine.Manifold.sphere(22, 64), engine.Manifold.cylinder(40, 22, 8, 64, true).rotate([0, 25, 0])]) {
       const part = meshOf(solid), r = hollowPart(engine, part, sizes)!, { room, points } = roomOf(part, r.mesh);
-      expect(checkMesh(engine, r.mesh)).toMatchObject({ ready: true, shells: 2, issues: [] });
+      expect(checkMesh(engine, r.mesh)).toMatchObject({ ready: true, issues: [] });
       expect(r.mesh.positions.subarray(0, part.positions.length)).toEqual(part.positions);
       expect(r.mesh.indices.subarray(0, part.indices.length)).toEqual(part.indices);
       expect(thinnest(part, points)).toBeGreaterThan(1.97);
@@ -68,6 +68,23 @@ describe('a hollow part', () => {
     expect(joined.joints[0]!.pegs).toHaveLength(2);
     for (const part of joined.parts) expect(thinnest(part, roomOf(part, hollowPart(engine, part, sizes)!.mesh).points)).toBeGreaterThan(1.97);
   });
+  it('makes a good part of a flat-topped or lying part hollow', () => {
+    for (const [solid, share] of [[engine.Manifold.cube([100, 20, 20], true), 0.4], [engine.Manifold.cube([70, 70, 20], true), 0.4], [engine.Manifold.cylinder(100, 10, 10, 64).rotate([0, 90, 0]), 0.4]] as const) {
+      const part = meshOf(solid), r = hollowPart(engine, part, sizes)!;
+      expect(r.hollowMm3 / volume(part)).toBeGreaterThan(share);
+      expect(inTheAir(roomOf(part, r.mesh).room)).toBeLessThan(0.5);
+    }
+  });
+  it('misses no hole or hollow thinner than its cells in a large part', () => {
+    const { Manifold } = engine, thin = { ...sizes, wallMm: 0.8 };
+    const holed = meshOf(Manifold.cube([260, 260, 40], true).subtract(Manifold.cylinder(270, 0.5, 0.5, 12, true).rotate([0, 90, 0]).translate([0, 0.3, 0.4]))), r = hollowPart(engine, holed, thin)!;
+    expect(inTheAir(roomOf(holed, r.mesh).room, 3, 0.8, 8)).toBeLessThan(0.5);
+    const flat = meshOf(Manifold.cube([400, 400, 30], true).subtract(Manifold.cube([120, 120, 0.3], true).translate([0, 0, 1.2])));
+    expect(checkMesh(engine, flat).ready).toBe(true);
+    const q = hollowPart(engine, flat, thin)!;
+    expect(checkMesh(engine, q.mesh).ready).toBe(true);
+    expect(thinnest(flat, roomOf(flat, q.mesh).points)).toBeGreaterThan(0.77);
+  }, 120_000);
   it('says so when there is no room for it', () => {
     expect(hollowPart(engine, meshOf(engine.Manifold.cube([40, 40, 3.9])), sizes)).toBeNull();
     expect(hollowPart(engine, meshOf(engine.Manifold.cube([40, 40, 40])), { ...sizes, solidMm: 40 })).toBeNull();

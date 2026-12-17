@@ -55,7 +55,7 @@ export interface ObjectCutData {
 }
 export interface BaseData { part: PartData; addedMm3: number; removedMm3: number }
 /** `parts` are those with holes, `shapes` the pegs in the order of the joints, where they sit. `roomsMm3`: how much of each part is hollow. */
-export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; roomsMm3: number[] }
+export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; roomsMm3: (number | null)[] }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null;

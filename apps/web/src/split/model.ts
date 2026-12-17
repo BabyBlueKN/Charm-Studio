@@ -32,8 +32,8 @@ export interface Joined {
   shapes: Record<string, PartShape>;
   pegs: { id: string; shape: PartShape; between: [string, string] }[];
   joints: { between: [string, string]; pegs: number; why: NoPeg | null }[];
-  /** How much of a part is hollow, for parts that should be. 0: no room for it. */
-  roomsMm3: Record<string, number>;
+  /** How much of a part is hollow, for parts that should be. 0: no room for it. null: it failed. */
+  roomsMm3: Record<string, number | null>;
 }
 interface Shown { parts: ModelPart[]; cuts: CutStep[] }
 
@@ -568,9 +568,9 @@ export async function cutModel(): Promise<void> {
 }
 /** A cut by the user is made: it takes the place of cuts that could not be made again. */
 function done(part: string): void {
-  // Names given to the parts of a cut that was undone do not belong to these.
-  const own = `${part}.`;
-  set((n) => ({ busy: null, rest: [], names: Object.fromEntries(Object.entries(n.names).filter(([k]) => !k.startsWith(own))), hidden: n.hidden.filter((k) => !k.startsWith(own)) }));
+  // Names and choices given to the parts of a cut that was undone do not belong to these.
+  const own = `${part}.`, others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith(own)));
+  set((n) => ({ busy: null, rest: [], names: others(n.names), hollow: others(n.hollow), hidden: n.hidden.filter((k) => !k.startsWith(own)) }));
   keep();
 }
 
@@ -616,7 +616,7 @@ function place(): Promise<void> {
       const keys = now.parts.map((p) => p.key), inside = keys.map((k) => hollowOf(hollow, k)), r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm } : null))));
       if (!r || !still()) return;
       const between = r.joints.map((j) => j.parts.map((i) => keys[i]!) as [string, string]), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));
-      set({ joined: {
+      set({ pegProblem: null, joined: {
         now,
         shapes: Object.fromEntries(r.parts.map((p) => [p.key, p.picture])),
         pegs: r.shapes.map((s, i) => ({ id: `peg ${i}`, between: of[i]!, shape: { ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } } })),
@@ -719,10 +719,12 @@ export async function saveParts(only?: string): Promise<void> {
     const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: s.now.parts.length > 1 ? partNamed(s, p) : s.name }));
     const pegs = wanted(s);
     if (pegs && get().joined?.now !== s.now) {
-      await (get().pegProblem ? placing : placingNow());
+      await placingNow();
       if (me !== session) return;
       if (get().joined?.now !== s.now) throw new Error('The pegs or the hollow parts could not be made. Turn them off to save the parts without them.');
     }
+    const failed = s.now.parts.filter((p) => list.some((l) => l.key === p.key) && pegs && get().joined?.roomsMm3[p.key] === null);
+    if (failed.length) throw new Error(`${failed.map((p) => partNamed(s, p)).join(', ')} could not be made hollow. Try another wall, or turn “hollow” off for it.`);
     const f = await ask((a) => a.save(list, s.name, pegs));
     if (me !== session) return;
     set({ busy: null });

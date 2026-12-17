@@ -656,7 +656,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // A wall too thick for any room says so.
     await page.getByTestId('hollow-wall').fill('20');
     await page.getByTestId('hollow-wall').press('Enter');
-    await expect(page.getByTestId('hollow-found')).toContainText('too thin to be hollow');
+    await expect(page.getByTestId('hollow-found')).toContainText('there is no room left inside');
     const full = await save();
     expect(full).toBeGreaterThan(1.02 * bottom);
     await page.getByTestId('hollow-wall').fill('2');

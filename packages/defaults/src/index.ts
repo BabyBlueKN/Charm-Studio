@@ -90,6 +90,8 @@ export const splitterDefaults = {
     solidMm: 0,
     /** Rooms smaller than this stay filled. */
     leastMm3: 200,
+    /** How far apart the ridges of the roof inside are, under a wide flat lid. */
+    ridgeMm: 20,
   },
 } as const;
 
