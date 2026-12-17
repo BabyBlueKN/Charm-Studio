@@ -80,6 +80,31 @@ describe('a flat, solid base', () => {
       expect(checkMesh(engine, r.mesh)).toMatchObject({ ready: true, shells: 2 });
     }
   });
+  it('leaves no wall inside a round hollow once it is filled', () => {
+    const { Manifold } = engine;
+    // The second and third were refused once: the fill only touched the walls, which rounding had made uneven.
+    for (const [sides, wide, thick, edge] of [[96, 60, 4, 1000], [48, 100, 4, 1000], [24, 100, 1, 1000], [96, 60, 4, 3]] as const) {
+      const m = meshOf(Manifold.cylinder(wide, wide / 2, wide / 2, sides).subtract(Manifold.cylinder(wide - 5, wide / 2 - thick, wide / 2 - thick, sides).translate([0, 0, -1])).refineToLength(edge));
+      const { positions: p, indices: x } = flatBase(engine, m, { at: 0, upTo: 4 }).mesh;
+      let inside = 0;
+      for (let t = 0; t < x.length; t += 3) {
+        const c = [0, 1, 2].map((k) => (p[3 * x[t]! + k]! + p[3 * x[t + 1]! + k]! + p[3 * x[t + 2]! + k]!) / 3);
+        if (Math.hypot(c[0]!, c[1]!) < wide / 2 - thick / 2 && c[2]! > 1 && c[2]! < wide - 1) inside++;
+      }
+      expect(inside).toBe(0);
+    }
+  });
+  it('fills a hollow whose upright wall is thinner than a cell of the map', () => {
+    const { Manifold } = engine, r = flatBase(engine, meshOf(Manifold.cylinder(200, 100, 100, 96).subtract(Manifold.cylinder(195, 99.6, 99.6, 96).translate([0, 0, -1]))), { at: 0, upTo: 4 });
+    expect(Math.abs(r.volumeMm3 / Manifold.cylinder(200, 100, 100, 96).volume() - 1)).toBeLessThan(0.001);
+  });
+  it('keeps a small loose piece high above the plate, on its column', () => {
+    const { Manifold } = engine, block = meshOf(Manifold.cube([20, 20, 60])), ball = meshOf(Manifold.sphere(0.5, 24).translate([26, 10, 40]));
+    const m = { positions: Float32Array.from([...block.positions, ...ball.positions]), indices: Uint32Array.from([...block.indices, ...Array.from(ball.indices, (i) => i + block.positions.length / 3)]) };
+    const r = flatBase(engine, m, { at: 0, upTo: 50 });
+    expect(checkMesh(engine, r.mesh)).toMatchObject({ ready: true, shells: 2 });
+    expect(r.addedMm3).toBeGreaterThan(25);
+  });
   it('fills around something that stands under the edge', () => {
     const { Manifold } = engine, m = meshOf(Manifold.union([Manifold.cylinder(30, 20, 5, 64).translate([0, 0, 20]), Manifold.cylinder(6, 17, 17, 64), Manifold.cylinder(25, 4, 4, 32)])), r = flatBase(engine, m, { at: 0, upTo: 22 });
     expect(r.addedMm3 / (Math.PI * (20 * 20 * 20 - 17 * 17 * 6 - 4 * 4 * 14))).toBeGreaterThan(0.98);

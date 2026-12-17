@@ -516,8 +516,8 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
   // Only when it was asked for now, not when a kept model is opened.
   if (based && isCutting()) {
-    const cm3 = (v: number): string => `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`, { addedMm3: more, removedMm3: less } = based;
-    toast(more < 50 && less < 50 ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${cm3(more)} filled, ${cm3(less)} taken away below it.`, 'success');
+    const size = (v: number): string => (v < 100 ? `${v.toFixed(v < 10 ? 1 : 0)} mm³` : `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`), { addedMm3: more, removedMm3: less } = based, little = 1e-3 * made[0]!.volumeMm3;
+    toast(more < little && less < little ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${size(more)} filled, ${size(less)} taken away below it.`, 'success');
   }
   return null;
 }
