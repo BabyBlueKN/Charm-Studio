@@ -196,29 +196,28 @@
 .app {
   --lw: var(--left-w, 244px);
   --rw: var(--right-w, 300px);
-  grid-template-columns: var(--rail-w) var(--lw) minmax(0, 1fr) var(--rw);
-  grid-template-rows: var(--bar-h) minmax(0, 1fr) var(--status-h);
-  grid-template-areas: 'top top top top' 'rail left center right' 'status status status status';
+  --docs-h: 36px;
+  --flow-h: 34px;
+  grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) var(--rw);
+  grid-template-rows: var(--bar-h) var(--docs-h) var(--flow-h) minmax(0, 1fr) var(--status-h);
+  grid-template-areas: 'top top top top' 'docs docs docs docs' 'flow flow flow flow' 'rail left center right' 'status status status status';
 }
-.app.left-closed { --lw: 0px; }
 .app.right-closed { --rw: 0px; }
+/* Pinned, the Add panel has a place of its own; else it lies over the view and nothing moves. */
+.app.add-docked { grid-template-columns: var(--rail-w) var(--lw) minmax(0, 1fr) var(--rw); }
 @media (max-width: 1280px) {
-  .app { grid-template-columns: var(--rail-w) min(var(--lw), 220px) minmax(0, 1fr) min(var(--rw), 280px); }
+  .app { --lw: min(var(--left-w, 244px), 220px); --rw: min(var(--right-w, 300px), 280px); }
 }
 
 .toolbar { padding: 0 6px; gap: 2px; box-shadow: none; border-bottom: 1px solid var(--border); }
-.brand { gap: 6px; margin: 0 2px; }
 .brand-mark { width: 20px; height: 20px; border-radius: 5px; box-shadow: none; }
-.project-name { font-size: var(--fs-md); padding: 4px 6px; width: 170px; }
 .tb-btn { height: 30px; min-width: 30px; padding: 0 6px; border-radius: var(--radius-sm); }
 .tb-btn:hover:not(:disabled) { background: var(--hover); border-color: transparent; }
 .tb-btn.active { border-color: transparent; }
 .tb-group { padding: 0 4px; gap: 1px; }
-/* Small windows: the buttons give way first, so the project name and its unsaved dot keep their place. */
 @media (max-width: 1100px) {
   .toolbar .tb-btn:not(.tb-cta) { min-width: 28px; padding: 0 4px; }
   .toolbar .tb-group { padding: 0 2px; gap: 0; }
-  .project-name { min-width: 32px; }
 }
 .tb-cta { background: var(--accent); color: var(--on-accent); padding: 0 12px; margin: 0 4px; }
 .tb-cta:hover:not(:disabled), .tb-cta.active { background: var(--accent-hover); color: var(--on-accent); }
@@ -253,6 +252,9 @@
 .divider:hover::after, .divider:active::after { background: var(--accent); width: 2px; left: 2px; }
 .divider.edge-right { right: -4px; }
 .divider.edge-left { left: -4px; }
+.divider.row { position: relative; flex: none; top: auto; bottom: auto; width: auto; height: 9px; margin: -4px 0; cursor: row-resize; }
+.divider.row::after { top: 4px; bottom: auto; left: 0; right: 0; width: auto; height: 1px; background: var(--border); }
+.divider.row:hover::after, .divider.row:active::after { top: 3px; left: 0; width: auto; height: 2px; }
 
 .plate-bar { left: 12px; }
 .plate-chip { height: var(--ctl-h); border-radius: var(--radius); background: var(--overlay); color: var(--text); box-shadow: var(--shadow-float); }
@@ -301,7 +303,18 @@
 .art-gap path { fill: none; stroke: var(--guide); stroke-width: 1px; }
 .art-gap text { fill: var(--guide); font-size: 10.5px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; }
 .art-marquee { fill: var(--accent-ring); stroke: var(--accent); stroke-width: 1px; pointer-events: none; }
-.art-canvas.cutting { cursor: crosshair; }
+.art-canvas.cutting, .art-canvas.cutting .art-piece { cursor: crosshair; }
+.art-canvas .art-slice { fill: none; stroke: var(--error); stroke-width: 2px; stroke-dasharray: 6 4; pointer-events: none; }
+.art-eraser { fill: none; stroke: var(--error); pointer-events: none; }
+/* The picture's own tools, at the left edge as everywhere else. */
+.art-tools { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); }
+.art-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 50px; min-height: 46px; padding: 4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: 11.5px; cursor: pointer; }
+.art-tool svg { width: 18px; height: 18px; }
+.art-tool:hover:not(:disabled) { background: var(--hover); }
+.art-tool:disabled { opacity: 0.5; cursor: default; }
+.art-tool.on, .art-tool.on:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+.art-tip { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; width: max-content; max-width: calc(100% - 16px); padding: 6px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: 12.5px; text-align: center; }
+.art-sizes { display: flex; gap: 4px; }
 /* The part of a line that a cut will remove (W-09): wider than the line, in the danger colour. */
 .art-canvas .art-cut { fill: none; stroke: var(--error); stroke-opacity: 0.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .art-cut-point { fill: var(--panel); stroke: var(--error); pointer-events: none; }
@@ -343,11 +356,6 @@
 .design-selection.compact .field { display: none; }
 
 /* ---------------------------------------------------------------- cookie flow (W-13) */
-.app {
-  --flow-h: 34px;
-  grid-template-rows: var(--bar-h) var(--flow-h) minmax(0, 1fr) var(--status-h);
-  grid-template-areas: 'top top top top' 'flow flow flow flow' 'rail left center right' 'status status status status';
-}
 .flowbar { grid-area: flow; position: relative; display: flex; align-items: center; padding: 0 10px; background: var(--panel); border-bottom: 1px solid var(--border); min-width: 0; z-index: 30; }
 .flowbar ol { display: flex; align-items: center; gap: 2px; margin: 0; padding: 0; list-style: none; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .flowbar li { flex: none; }
@@ -411,14 +419,19 @@
 .ctx-menu:focus { outline: none; }
 
 /* ---------------------------------------------------------------- left panel by task (W-14 S2) */
-.sidebar-left { position: relative; }
-.sidebar-left > .tree { flex: 1 1 0; min-height: 0; }
+.sidebar-left { position: relative; overflow: visible; }
+.app:not(.add-docked) .sidebar-left { grid-area: center; justify-self: start; z-index: 12; width: var(--lw); max-width: 100%; box-shadow: var(--shadow-pop); }
+/* With something in hand the panel steps aside, so that what is under it can be reached; after a moment, so a double-click does not put the thing down. */
+.app:not(.add-docked) .sidebar-left.aside { opacity: 0; visibility: hidden; transition: opacity 0.15s 0.2s, visibility 0s 0.35s; }
+/* The list takes what its rows need, up to a part of the column; the rest is for the properties. */
+.sidebar-right > .tree { flex: 0 1 auto; max-height: 38%; min-height: 80px; }
+.sidebar-right.shared > .tree { flex: none; height: var(--list); max-height: none; }
+.sidebar-right.list-only > .tree { flex: 1 1 0; max-height: none; }
 .tree-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .tree-head .btn-small { gap: 4px; }
 .tree-empty { display: grid; gap: 8px; justify-items: start; padding: 12px; }
 .tree-empty p { margin: 0; color: var(--text-2); }
-/* The Add panel covers the object list while open. */
-.sidebar-left > .add-panel { position: absolute; inset: 0; z-index: 5; max-height: none; overflow-y: auto; background: var(--panel); padding: 8px 10px; border-bottom: none; box-shadow: var(--shadow-pop); }
+.sidebar-left > .add-panel { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; background: var(--panel); padding: 8px 10px; border-bottom: none; }
 .add-head { display: flex; align-items: center; gap: 4px; }
 .add-head .panel-title { flex: 1; margin: 0; }
 .add-head .icon-btn.on { color: var(--accent); }

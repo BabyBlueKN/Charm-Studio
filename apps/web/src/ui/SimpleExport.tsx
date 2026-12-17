@@ -4,14 +4,14 @@
  */
 import { useMemo, useState } from 'react';
 import { Check, Circle, CircleCheck, Download, FlaskConical, X } from 'lucide-react';
-import { handleRevision, type NodeId, type Project, type SceneNode } from '@charm-studio/document';
+import { handleRevision, sideOf, type NodeId, type PrintSide, type Project, type SceneNode } from '@charm-studio/document';
 import { STRATEGIES } from '@charm-studio/printopt';
 import { flatHandle, handlePrintDefaults, isGluedMount, printOptDefaults } from '@charm-studio/defaults';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { flowIssues } from '../state/flow';
 import { openPage } from '../state/pages';
-import { setUiMode } from '../state/uiMode';
+import { showAllTools } from '../state/tabs';
 import { GATES, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, nextSteps, plural } from '../state/wording';
 import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, savesHandles, slotOf, usePrinting, type ExportReport } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
@@ -45,7 +45,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   const catalogError = usePrinting((s) => s.catalogError);
   const exporting = usePrinting((s) => s.exporting);
   /** The file saved from this page, for the design as it was then. */
-  const [saved, setSaved] = useState<{ file: string; project: typeof project } | null>(null);
+  const [saved, setSaved] = useState<{ files: string[]; project: typeof project } | null>(null);
   const shapesOnly = requiresGeometryOnly(project);
   /** Handles alone are saved with their print settings. */
   const handlesOnly = savesHandles(project);
@@ -64,7 +64,11 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   const notes = current ? flowIssues(project, results, parts.map((n) => n.id)).filter((i) => i.severity === 'warning') : [];
   const isSet = parts.some((n) => n.kind === 'stamp' || n.kind === 'cutter');
   const what = isSet ? 'cookie set' : 'design';
-  const done = saved && saved.project === project ? saved.file : null;
+  const files = saved && saved.project === project ? saved.files : null;
+  const done = files ? list(files) : null;
+  // Stamps and cutters on plates of their own: a file for each, and one for handles.
+  const apart = !!project.printing.apart && !handlesOnly;
+  const has = (side: PrintSide) => parts.some((n) => sideOf(project, n.id) === side);
 
   const title = done
     ? 'Saved! Here is what to do next'
@@ -80,11 +84,12 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               ? `${plural(blocking, 'thing')} to fix before you save`
               : 'Getting your parts ready…';
 
-  const save = async () => {
-    const file = await exportBambu();
+  const save = async (only?: PrintSide) => {
+    const files = await exportBambu(only);
     // Nothing may have changed while the file was written: the steps describe that file.
-    if (!file) return;
-    setSaved({ file, project: useApp.getState().project });
+    if (!files) return;
+    // Saving one of them again keeps the list of all.
+    setSaved((s) => ({ files: only && s ? s.files : files, project: useApp.getState().project }));
     // This page now says the same and more; the short message would only cover it.
     useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.kind !== 'success') }));
   };
@@ -94,7 +99,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
     A.fitSelection();
   };
   const allTools = () => {
-    setUiMode('full');
+    showAllTools();
     openPage('printing', 'plates');
   };
 
@@ -122,11 +127,11 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
           <div className="finish-main">
             <div role="status" data-testid="export-title">
               <h3 className="finish-title">{done && <CircleCheck size={26} aria-hidden="true" />}{title}</h3>
-              {done && <p className="finish-lead">Your file is <strong>{done}</strong>. Look in your Downloads folder, unless your browser asked you for another place.</p>}
+              {done && <p className="finish-lead">{files!.length > 1 ? 'Your files are' : 'Your file is'} <strong>{done}</strong>. Look in your Downloads folder, unless your browser asked you for another place.{files!.length > 1 && ' If your browser asks whether this page may save several files, choose Allow.'}</p>}
             </div>
             {!done && (parts.length ? (
               <p className="finish-lead">
-                {parts.length === 1 ? 'This part goes' : `These ${parts.length} parts go`} into {handlesOnly ? 'one file, with the print settings' : shapesOnly ? `one ZIP file, as shapes only${settled.size ? ', with print settings for the handle' : ''}` : 'one file'}{failed.length ? ' when everything is ready' : ''}.
+                {parts.length === 1 ? 'This part goes' : `These ${parts.length} parts go`} into {handlesOnly ? 'one file, with the print settings' : apart ? `${has('stamps') && has('cutters') ? 'two files: the stamps in one and the cutters in the other' : 'one file'}${shapesOnly ? ', as shapes only' : ''}${settled.size ? '. The handles get a file with their print settings' : ''}` : shapesOnly ? `one ZIP file, as shapes only${settled.size ? ', with print settings for the handle' : ''}` : 'one file'}{failed.length ? ' when everything is ready' : ''}.
                 {hidden > 0 && ` ${plural(hidden, 'hidden part')} ${hidden === 1 ? 'is' : 'are'} left out.`}
               </p>
             ) : (
@@ -149,7 +154,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             </div>
             {done ? (
               <ol className="finish-steps" data-testid="export-next-steps">
-                {nextSteps(done, { shapesOnly, handlesOnly, ...glueStep(project), files: inZip }).map((s) => (
+                {nextSteps(done, { ...(apart ? { apart: files! } : {}), shapesOnly, handlesOnly, ...glueStep(project), files: inZip }).map((s) => (
                   <li key={s.title}><div><strong>{s.title}</strong><p>{s.body}</p></div></li>
                 ))}
               </ol>
@@ -181,7 +186,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               <details className="disclosure finish-more" data-testid="export-more">
                 <summary>More options</summary>
                 <div className="more-row">
-                  <span className="more-text"><strong>STL file</strong><span>One file with every part, for other print programs.</span></span>
+                  <span className="more-text"><strong>STL file</strong><span>{apart ? 'The stamps in one file and the cutters in another' : 'One file with every part'}, for other print programs.</span></span>
                   <button type="button" className="btn" disabled={!ready} onClick={() => void A.exportStl(false)} data-testid="simple-stl">Save STL</button>
                 </div>
                 <div className="more-row">
@@ -235,7 +240,9 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
           <span className="hint">{!parts.length ? '' : done ? 'You can come back and save again at any time.' : shapesOnly && !handlesOnly ? 'Saves the shapes only. You choose the printer in Bambu Studio.' : 'Saves a 3MF file for Bambu Studio. Your design stays open.'}</span>
           {done ? (
             <>
-              <button type="button" className="btn" disabled={!ready || exporting} onClick={() => void save()} data-testid="export-3mf">{exporting ? 'Saving…' : 'Save again'}</button>
+              {apart && files!.length > 1
+                ? (['stamps', 'cutters'] as const).filter(has).map((s) => <button key={s} type="button" className="btn" disabled={!ready || exporting} onClick={() => void save(s)} data-testid={`export-again-${s}`}>{exporting ? 'Saving…' : `Save the ${s} again`}</button>)
+                : <button type="button" className="btn" disabled={!ready || exporting} onClick={() => void save()} data-testid="export-3mf">{exporting ? 'Saving…' : 'Save again'}</button>}
               <button type="button" className="btn btn-primary" onClick={close} data-testid="export-finish"><Check size={16} /> Back to my design</button>
             </>
           ) : parts.length || hidden ? (

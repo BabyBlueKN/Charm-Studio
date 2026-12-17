@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
-import { rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
+import { onSide, rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
 import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@charm-studio/render';
 import { PhotorealPanel } from './PhotorealPanel';
 import { DetailPanel } from './DetailPanel';
@@ -16,7 +16,8 @@ import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFr
 import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
 import { piecesRegions } from '../state/design';
 import { livePieces, useWorkspace } from '../state/workspace';
-import { useSimple } from '../state/uiMode';
+import { cutLine, useSplit } from '../state/split';
+import { useAppTab, useSimple, useUiMode } from '../state/uiMode';
 import { BoxSelect, Compass, Maximize, Plus } from 'lucide-react';
 import { openAddPanel } from './Library';
 import { sideEntries } from './partMenus';
@@ -24,6 +25,7 @@ import * as A from '../state/actions';
 import { rightClickTracker, showMenu } from './ContextMenu';
 import { showObjectMenu } from './objectMenu';
 import { useCookiePreview } from './cookiePreview';
+import { CookieHover, useCookieOnHover } from './CookieHover';
 import {
   commitGizmo,
   measurePick,
@@ -59,11 +61,21 @@ export function ViewportPanel() {
   const measure = useApp((s) => s.measure);
   const lineCut = useWorkspace((s) => s.lineCut);
   const pieceSel = useWorkspace((s) => s.pieceSel);
-  const cutting = !!lineCut;
+  const splitter = useAppTab() === 'splitter';
+  const split = useSplit();
+  const cutting = !!lineCut || (splitter && split.cutting);
+  // 3D Splitter: where the chosen part would be cut.
+  const splitLine = useMemo(() => {
+    const n = selection.length === 1 ? project.nodes[selection[0]!] : undefined;
+    const b = splitter && split.cutting && n?.parentId === null && resultsProject === project ? results.get(n.id)?.bounds : null;
+    return b ? cutLine(b, split.axis, split.at) : null;
+  }, [splitter, split, selection, project, results, resultsProject]);
   const simple = useSimple();
   const flatView = useWorkspace((s) => s.flatView);
   const cubeCorner = useWorkspace((s) => s.cubeCorner);
-  useCookiePreview();
+  const side = useApp((s) => s.side);
+  // The 3D Splitter is about cutting parts; a cookie on the plate would be in the way.
+  useCookiePreview(useCookieOnHover() || splitter);
 
   useEffect(() => {
     const vp = new Viewport(host.current!);
@@ -153,13 +165,14 @@ export function ViewportPanel() {
     const stamp = lineCut ? project.nodes[lineCut.stampId] : undefined;
     const d = stamp?.kind === 'stamp' ? stamp.artwork.design : undefined;
     const cut = stamp?.kind === 'stamp' && d ? activeLineCut(stamp, lineCut, pieceSel) : null;
+    if (splitLine) return void vp.setMarks([splitLine]);
     if (!cut || !d || stamp?.kind !== 'stamp') return void vp.setMarks([]);
     const line = d.entities.find((e) => e.id === cut.id);
     const lift = stamp.settings.mode === 'emboss' ? (d.treatments.find((t) => t.id === line?.treatmentId)?.heightMm ?? 0) : 0;
     const w = (at: readonly [number, number]) => worldPointFromArtwork(project, stamp, [at[0], at[1]], lift);
     const span = cutSpan(d, cut);
     vp.setMarks(span ? [span.map(w)] : [], cut.pts.filter(complete).map(w));
-  }, [project, lineCut, pieceSel]);
+  }, [project, lineCut, pieceSel, splitLine]);
 
   // Artwork pieces selected in the 2D view (or the pieces panel): their outlines on the stamp, at
   // each piece's top, so the same selection shows in 3D.
@@ -180,6 +193,10 @@ export function ViewportPanel() {
     vp.setHighlight(loops);
   }, [pieceSel, project]);
 
+  // The row under the pointer in the object list: its part stands out here.
+  const pointedRow = useWorkspace((s) => s.pointedRow);
+  useEffect(() => { viewportRef.current?.setPointed(pointedRow && project.nodes[pointedRow] ? rootOf(project, pointedRow) : null); }, [pointedRow, project]);
+
   // Measure tool: the picked exact points and the distance between them.
   useEffect(() => {
     const on = tool === 'measure';
@@ -192,9 +209,10 @@ export function ViewportPanel() {
     if (!vp) return;
     const selRoots = new Set(topLevelSelection(project, selection));
     const items: ViewItem[] = [];
+    const shown = onSide(project, side).nodes;
     for (const id of project.rootIds) {
       const n = project.nodes[id];
-      if (!n || !n.visible) continue;
+      if (!n || !shown[id]!.visible) continue;
       const r = results.get(id);
       let key = r?.meshKey ?? undefined;
       if (!key || !meshes.has(key)) key = shownMeshKey.get(id);
@@ -217,7 +235,7 @@ export function ViewportPanel() {
       });
     }
     vp.setItems(items);
-  }, [project, results, meshes, selection]);
+  }, [project, results, meshes, selection, side]);
 
   // Plates: size from the printer, one per project plate, with excluded zones.
   useEffect(() => {
@@ -249,8 +267,9 @@ export function ViewportPanel() {
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
+    const shown = onSide(project, side).nodes;
     const roots = topLevelSelection(project, selection).filter((id) => {
-      const n = project.nodes[id];
+      const n = shown[id];
       return n && n.visible && !n.locked;
     });
     // While a line is being cut the clicks on the stamp pick points, so the move handles are hidden.
@@ -266,7 +285,7 @@ export function ViewportPanel() {
       move: s.snapEnabled ? s.snapMm : null,
       rotateDeg: s.snapEnabled ? s.rotationSnapDeg : null,
     });
-  }, [project, selection, gizmoMode, tool, cutting]);
+  }, [project, selection, gizmoMode, tool, cutting, side]);
 
   // Dropped from the Add panel or from outside: the same plan as the preview (state/carry).
   const onDrop = (e: React.DragEvent) => {
@@ -292,7 +311,7 @@ export function ViewportPanel() {
     const id = hit ? rootOf(p, hit.id) : null;
     if (!id) {
       showMenu(e.clientX, e.clientY, '3D view', [
-        { label: 'Add something', icon: Plus, testId: 'menu-add', run: openAddPanel },
+        useUiMode.getState().tab !== 'splitter' && { label: 'Add something', icon: Plus, testId: 'menu-add', run: openAddPanel },
         { label: 'Select everything', icon: BoxSelect, keys: keyLabel('selectAll'), disabled: !p.rootIds.length, testId: 'menu-select-all', run: () => A.selectAll() },
         { label: 'Show everything', icon: Maximize, keys: keyLabel('fitAll'), disabled: !p.rootIds.length, testId: 'menu-fit-all', run: () => A.fitAll() },
         { label: 'Look from', icon: Compass, testId: 'menu-look', items: sideEntries() },
@@ -325,6 +344,7 @@ export function ViewportPanel() {
       {ready && <ViewCube />}
       {renderMode === 'photoreal' && <PhotorealPanel />}
       <DetailPanel />
+      {!splitter && <CookieHover host={host} />}
       {tool !== 'select' && (
         <div className="viewport-hint">
           {tool === 'workplane'

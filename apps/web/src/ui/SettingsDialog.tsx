@@ -33,12 +33,13 @@ export function SettingsDialog() {
 
 const ICONS: Record<SettingsSection, LucideIcon> = { look: Monitor, mouse: Mouse, toolbar: PanelTop, snapping: Magnet, printer: Printer, saving: Save };
 const NOTES: Partial<Record<SettingsSection, string>> = {
-  toolbar: 'The groups of tools at the top of the 3D Editor tab.',
+  toolbar: 'The groups of tools on the left of the 3D Editor.',
   snapping: 'Parts jump to the nearest useful place while you move them.',
 };
 
 const THEMES: { id: ThemeChoice; label: string }[] = [{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
 const UNITS: { id: LengthUnit; label: string }[] = [{ id: 'mm', label: 'Millimetres' }, { id: 'in', label: 'Inches' }];
+const COOKIES: { id: 'plate' | 'point'; label: string }[] = [{ id: 'plate', label: 'On the plate' }, { id: 'point', label: 'When I point' }];
 const VIEWS: { id: 'depth' | 'flat'; label: string }[] = [{ id: 'depth', label: 'With depth' }, { id: 'flat', label: 'Flat' }];
 const DRAWING: { id: RenderMode; label: string }[] = [{ id: 'performance', label: 'Fast' }, { id: 'quality', label: 'Smooth' }, { id: 'photoreal', label: 'Realistic' }];
 const SHOW: Record<DetailKey, { label: string; text: string }> = {
@@ -57,7 +58,6 @@ const GROUP_TEXT: Record<RibbonGroup, string> = {
   edges: 'Round the edges, or make a shape hollow.',
   arrange: 'Line shapes up, or space them evenly.',
   measure: 'Find out a distance or an angle.',
-  view: 'Look from the top, the front or the side.',
 };
 const SNAPS: { id: keyof Omit<SnapPrefs, 'insetMm'>; label: string; text: string }[] = [
   { id: 'edges', label: 'Edges and middles', text: 'Lines a piece up with the edges and middles of other pieces, in the 2D view.' },
@@ -133,6 +133,7 @@ function useOptions(say: Say): Option[] {
   const units = useWorkspace((s) => s.units);
   const flatView = useWorkspace((s) => s.flatView);
   const cubeCorner = useWorkspace((s) => s.cubeCorner);
+  const cookieOnHover = useWorkspace((s) => s.cookieOnHover);
   const renderMode = useApp((s) => s.renderMode);
   const detail = useApp((s) => s.detail);
   const settings = useApp((s) => s.project.settings);
@@ -155,7 +156,7 @@ function useOptions(say: Say): Option[] {
     if (to < 0 || to >= order.length) return;
     order.splice(from, 1);
     order.splice(to, 0, id);
-    setRibbon({ order, hidden: ribbon.hidden });
+    setRibbon({ order });
     say(`${RIBBON_GROUPS.find((g) => g.id === id)!.label} is now number ${to + 1} of ${order.length}.`);
     // The row has moved, or its button is at the end now: the keyboard stays with this group.
     requestAnimationFrame(() => {
@@ -175,6 +176,7 @@ function useOptions(say: Say): Option[] {
   return [
     { id: 'theme', section: 'look', title: 'Colours', text: 'Automatic follows your computer.', words: 'theme dark light night', control: <Choice id="theme" value={theme} options={THEMES} set={(v) => setPrefs({ theme: v })} /> },
     { id: 'units', section: 'look', title: 'Sizes in', text: 'For the sizes you see and type. Your design stays exactly the same. Printer and nozzle sizes are always in millimetres.', words: 'units mm millimeters inch imperial metric measure', control: <Choice id="units" value={units} options={UNITS} set={(v) => setPrefs({ units: v })} /> },
+    { id: 'cookie', section: 'look', title: 'Picture of the cookie', text: 'On the plate, beside your parts, or only when you point at a stamp.', words: 'preview hover dough pop up', control: <Choice id="cookie" value={cookieOnHover ? 'point' : 'plate'} options={COOKIES} set={(v) => setPrefs({ cookieOnHover: v === 'point' })} /> },
     { id: 'view', section: 'look', title: '3D view', text: 'With depth looks like a photo: what is further away is smaller. Flat looks like a drawing: equal sizes look equal.', words: 'perspective orthographic parallel camera', control: <Choice id="view" value={flatView ? 'flat' : 'depth'} options={VIEWS} set={(v) => setPrefs({ flatView: v === 'flat' })} /> },
     {
       id: 'cube', section: 'look', title: 'Where the view cube sits', text: 'The cube in the 3D view that you click to look from another side.', words: 'corner position navigation',
@@ -205,12 +207,12 @@ function useOptions(say: Say): Option[] {
     ...ribbon.order.map((id, i): Option => {
       const { label } = RIBBON_GROUPS.find((g) => g.id === id)!;
       return {
-        id: `group-${id}`, section: 'toolbar', title: label, text: GROUP_TEXT[id], words: 'tools group show hide order ribbon',
+        id: `group-${id}`, section: 'toolbar', title: label, text: GROUP_TEXT[id], words: 'tools group show hide order',
         control: (
           <>
             <button type="button" className="icon-btn" disabled={i === 0} title="Move up" aria-label={`Move ${label} up`} onClick={() => move(id, -1)} data-testid={`set-group-${id}-up`}><ArrowUp size={16} /></button>
             <button type="button" className="icon-btn" disabled={i === ribbon.order.length - 1} title="Move down" aria-label={`Move ${label} down`} onClick={() => move(id, 1)} data-testid={`set-group-${id}-down`}><ArrowDown size={16} /></button>
-            <Switch id={`group-${id}`} on={!ribbon.hidden.includes(id)} set={(on) => setRibbon({ order: ribbon.order, hidden: on ? ribbon.hidden.filter((g) => g !== id) : [...ribbon.hidden, id] })} />
+            <Switch id={`group-${id}`} on={!ribbon.hidden.includes(id)} set={(on) => setRibbon({ hidden: on ? ribbon.hidden.filter((g) => g !== id) : [...ribbon.hidden, id] })} />
           </>
         ),
       };
@@ -249,7 +251,7 @@ function useOptions(say: Say): Option[] {
 }
 
 const RESETS: Partial<Record<SettingsSection, () => void>> = {
-  look: () => { const { theme, units, flatView, cubeCorner } = parsePrefs(null); setPrefs({ theme, units, flatView, cubeCorner }); setDetail(defaultDetail()); setRenderMode('quality'); },
+  look: () => { const { theme, units, flatView, cubeCorner, cookieOnHover } = parsePrefs(null); setPrefs({ theme, units, flatView, cubeCorner, cookieOnHover }); setDetail(defaultDetail()); setRenderMode('quality'); },
   mouse: resetAllKeys,
   toolbar: resetRibbon,
   snapping: () => {

@@ -180,10 +180,22 @@ export const SHAPES_ONLY = 'The file is not made for this printer: it holds the 
 /** Handles alone are saved ready to slice (owner, 2026-12-16). */
 export const HANDLE_SETTINGS = 'The file has its own settings: a 0.4 mm nozzle and Bambu PLA Tough+. The part that goes into the stamp prints in fine layers, the rest in normal ones.';
 
+const list = (words: readonly string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+
 /** What to do after saving, step by step. `shapesOnly`: the ZIP of a new set, which is on hold. `glue`: how a handle goes on these stamps later; `handles`: the file has handles in it. */
 const FULL = `${charmProcessTargets.common.infillPercent}%`;
-export function nextSteps(file: string, o: { shapesOnly: boolean; /** The design is a plate of handles, saved with its settings. */ handlesOnly?: boolean; glue?: 'in' | 'on' | 'both'; handles?: boolean; files?: readonly { file: string; parts: string }[] }): Step[] {
-  const glue = o.glue ? [{ title: o.glue === 'both' ? 'Later: glue the handles' : `Later: glue the handle ${o.glue}`, body: `Once the parts are printed${o.glue === 'both' ? ', for a stamp with a hole' : ''}${o.glue === 'on' ? '' : ', put a little glue in the hole at the back of the stamp, push the handle in and turn it until it stops'}${o.glue === 'both' ? '. For a stamp with a flat back' : ''}${o.glue === 'in' ? '' : ', put a little glue on the flat side of the handle and press it onto the back of the stamp, in the middle of the picture'}. ${o.handles ? 'Each stamp needs its own handle.' : 'This file has no handle in it. Make handles many at once in the Handles tab.'}` }] : [];
+export function nextSteps(file: string, o: { /** Stamps and cutters apart: every saved file, for a print each. */ apart?: readonly string[];  shapesOnly: boolean; /** The design is a plate of handles, saved with its settings. */ handlesOnly?: boolean; glue?: 'in' | 'on' | 'both'; handles?: boolean; files?: readonly { file: string; parts: string }[] }): Step[] {
+  const glue = o.glue ? [{ title: o.glue === 'both' ? 'Later: glue the handles' : `Later: glue the handle ${o.glue}`, body: `Once the parts are printed${o.glue === 'both' ? ', for a stamp with a hole' : ''}${o.glue === 'on' ? '' : ', put a little glue in the hole at the back of the stamp, push the handle in and turn it until it stops'}${o.glue === 'both' ? '. For a stamp with a flat back' : ''}${o.glue === 'in' ? '' : ', put a little glue on the flat side of the handle and press it onto the back of the stamp, in the middle of the picture'}. ${o.handles ? 'Each stamp needs its own handle.' : 'This file has no handle in it. Make handles many at once on the Handles page.'}` }] : [];
+  if (o.apart)
+    return [
+      { title: o.apart.length === 1 ? 'Open the file' : 'Open one file at a time', body: `Find ${list(o.apart)} in your Downloads folder. Double-click ${o.apart.length === 1 ? 'it' : 'the one you want to print first'} and Bambu Studio opens.${o.apart.length === 1 ? '' : ' Each file is a print of its own.'}` },
+      o.shapesOnly
+        ? { title: 'Choose your printer and arrange', body: `The files named GeometryOnly hold shapes only, with no print settings. Choose your printer and filament (we plan these parts in Bambu PLA Tough+), then press “Arrange” to place the parts; what does not fit goes on a second plate.${o.handles ? ' The handles have their settings already: a 0.4 mm nozzle and Bambu PLA Tough+.' : ''}` }
+        : { title: 'Check printer and filament', body: 'Make sure they match your printer and the filament you have loaded.' },
+      ...(o.shapesOnly ? [{ title: `Fill the parts: ${FULL}`, body: `Under “Strength”, set “Sparse infill density” to ${FULL} for every part. Bambu Studio starts lower.` }] : []),
+      { title: 'Press “Slice plate” and look', body: `Look through the layers and read any warning.${o.apart.length > 1 ? ' Then do the same with the next file.' : ''}${o.shapesOnly ? ' Print one set first and check that the parts fit before you print them all: these parts have not been tested as a full set yet.' : ''}` },
+      ...glue,
+    ];
   if (o.handlesOnly)
     return [
       { title: 'Open the file', body: `Find ${file} in your Downloads folder and double-click it. Bambu Studio opens with the handles in place.` },

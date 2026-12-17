@@ -81,7 +81,8 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
     await page.goto('/');
     await page.waitForFunction(() => !!(window as unknown as Partial<W>).__charmStudio?.kernel);
-    await page.getByTestId('tab-handles').click();
+    await page.getByTestId('tab-cookie').click();
+    await page.getByTestId('welcome-handles').click();
     await page.getByTestId('sub-locks').click();
     await expect(page.getByTestId('you-get')).toContainText('You get locks for 1 stamp');
     await page.getByTestId('locks-count-more').click();
@@ -101,7 +102,8 @@ for (const theme of ['light', 'dark'] as const) {
     await shot(page, `locks-save-${theme}`);
     const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('export-3mf').click()]);
     expect(Object.keys(unzipSync(readFileSync(await file.path())))).toContain('X2D-GeometryOnly.3mf');
-    // The tab opens on the page last used.
+    // Handles opens on the page last used.
+    await page.keyboard.press('Escape');
     await page.getByTestId('tab-handles').click();
     await expect(page.getByTestId('locks-make')).toBeVisible();
   });

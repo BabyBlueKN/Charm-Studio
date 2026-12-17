@@ -4,7 +4,7 @@
  * opened for: they are made the selection again first, and nothing happens if one of them is gone.
  */
 import { AlignCenter, AlignHorizontalSpaceAround, Copy, Eye, EyeOff, FlipHorizontal2, Focus, Group, Hand, Lock, LockOpen, Palette, PenLine, Ruler, TextCursorInput, Trash, Ungroup } from 'lucide-react';
-import { commands, type NodeId } from '@charm-studio/document';
+import { commands, isPiece, type NodeId } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
 import { setSelection } from '../state/actions';
 import * as A from '../state/actions';
@@ -52,7 +52,7 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
     ids.length > 2 && { label: 'Space evenly', icon: AlignHorizontalSpaceAround, disabled: locked, testId: 'menu-space', items: spaceEntries(on) },
     !simple && { label: 'Mirror', icon: FlipHorizontal2, disabled: locked, testId: 'menu-mirror', items: mirrorEntries(on) },
     many && !simple && { label: 'Join', icon: Group, keys: keyLabel('group'), disabled: locked, testId: 'menu-group', run: on(() => void A.groupSelection()) },
-    nodes.some((x) => x.kind === 'group') && { label: 'Split up', icon: Ungroup, keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
+    nodes.some((x) => x.kind === 'group') && { label: nodes.every((x) => x.kind !== 'group' || isPiece(x)) ? 'Put it back together' : 'Split up', icon: Ungroup, keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
     'separator',
     !simple && { label: many ? 'Zoom to these parts' : 'Zoom to this part', icon: Focus, keys: keyLabel('fit'), testId: 'menu-fit', run: on(() => A.fitSelection()) },
     { label: hidden ? 'Show' : 'Hide', icon: hidden ? Eye : EyeOff, keys: keyLabel('hide'), testId: 'menu-hide', run: on(() => commands.setVisible(docStore, ids, hidden)) },

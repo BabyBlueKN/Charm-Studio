@@ -1,4 +1,4 @@
-/** Choosing a handle: the design from a list with pictures, and its size in steps of 1 mm. Used by the stamp's settings and the Handles tab. */
+/** Choosing a handle: the design from a list with pictures, and its size in steps of 1 mm. Used by the stamp's settings and the Handles page. */
 import { useId } from 'react';
 import { ChevronDown, Minus, Plus } from 'lucide-react';
 import { fixedHandleSpec, handleSizes, handleType, handleTypes, twistLock, type HandleTypeId } from '@charm-studio/defaults';
@@ -26,7 +26,7 @@ export function HandleThumb({ type }: { type: HandleTypeId }) {
 }
 const ICONS = { twist: () => <HandleThumb type="twist" />, flat: () => <HandleThumb type="flat" />, pin: () => <HandleThumb type="pin" /> } as const;
 
-/** `plateOnly`: only the designs the Handles tab makes. */
+/** `plateOnly`: only the designs the Handles page makes. */
 export function HandleTypeSelect({ value, onChange, testId, disabled, plateOnly }: { value: HandleTypeId; onChange: (id: HandleTypeId) => void; testId: string; disabled?: boolean; plateOnly?: boolean }) {
   const t = handleType(value);
   return (

@@ -15,6 +15,7 @@ import { useSimple } from '../state/uiMode';
 import { ThinNotice } from './DesignPieces';
 import { PiecePicture } from './PartPicture';
 import { pieceName } from './simpleParts';
+import { GroupButtons } from './GroupButtons';
 import { NumberField, NumberHint } from './NumberField';
 import { Section } from './Section';
 
@@ -81,6 +82,7 @@ export function ArtworkSelection() {
           {holes
             ? <button type="button" className="btn" disabled={off} data-testid="piece-solid" title="Fill in the middle of this piece" onClick={() => solidPieces(stamp.id, ids)}><CircleDot aria-hidden /> Fill in</button>
             : <button type="button" className="btn" disabled={off} data-testid="piece-lock" title="Keep it as it is until you unlock it" onClick={() => setPiecesLocked(stamp.id, ids, true)}><Lock aria-hidden /> Lock</button>}
+          <GroupButtons stampId={stamp.id} design={d} ids={ids} disabled={off} merge />
         </div>
         <Section kind="size" title="Size" id="piece-size">
           <NumberField label="Width" value={round(w)} min={0.1} slider={[1, Math.max(60, Math.ceil(w * 1.5))]} step={0.5} disabled={off || w <= 0} testId="piece-w" onCommit={(v) => void scalePieces(stamp.id, ids, v / w, [cx, cy])} />

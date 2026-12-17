@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { cookieShape } from '@charm-studio/contours';
+import { cookieShape, type CutLine } from '@charm-studio/contours';
 import { designFromOutlines, validateDesign, type CookieDesign } from '@charm-studio/document';
 import { designArtwork, totalArea } from '@charm-studio/contours';
-import { addPieces, arrangePieces, combinePieces, pieceUnits, piecesRegions, removeThinFromPieces, thickenThinPieces, thinPieceIds, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from './designOps';
+import { addPieces, arrangePieces, combinePieces, pieceUnits, piecesRegions, removeThinFromPieces, thickenThinPieces, thinPieceIds, convertToLines, cutLine, deletePieces, designBounds, duplicatePieces, fillPieceHoles, lineSpan, mirrorPieces, nearestLine, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, slicePieces, erasePieces, groupChoices, groupPieces, ungroupPieces } from './designOps';
 
 const sq = (x: number, y: number, s: number): [number, number][] => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
 /** Two pieces: a 10 mm ring at the origin and a 2 mm square at (20, 0); the outline is 30 × 10 mm. */
@@ -319,5 +319,144 @@ describe('lining pieces up (W-10)', () => {
     expect([0, 1, 2].map((i) => box(d, i).min[0])).toEqual([13, 18, 20]);
     expect(() => arrangePieces(d, all.slice(0, 2), { kind: 'align', axis: 0, mode: 'max' })).toThrow(/two or more/);
     expect(() => arrangePieces(d, all.slice(0, 3), { kind: 'space', axis: 0 })).toThrow(/three or more/);
+  });
+});
+
+describe('cutting, erasing and grouping by hand', () => {
+  const bar = () => designFromOutlines([{ outer: [[0, 0], [20, 0], [20, 2], [0, 2]], holes: [] }, { outer: sq(0, 10, 4), holes: [] }], { heightMm: 3, draftDeg: 5, crownMm: 0.5, silhouette: [{ outer: sq(-2, -2, 24), holes: [] }] });
+
+  /** The bar as a drawn line of the same width. */
+  const asLine = (d: CookieDesign): string => {
+    const { id, treatmentId } = d.entities[0]!;
+    d.entities[0] = { id, treatmentId, kind: 'stroke', widthMm: 2, cap: 'round', path: { id: 'p1', closed: false, points: [{ id: 'q1', at: [0, 1] }, { id: 'q2', at: [20, 1] }] } };
+    return id;
+  };
+
+  it('cuts a traced line that is too long; the end can be deleted and the cookie keeps its size', () => {
+    const d = bar();
+    const [, b] = ids(d) as [string, string];
+    const other = geom(d, b), outline = JSON.stringify(d.outline);
+    const r = slicePieces(d, [[15, -1], [15, 3]]);
+    expect(r).toMatchObject({ changed: 1, whole: 0, loops: [], locked: 0 });
+    expect(r.made).toHaveLength(2);
+    expect(validateDesign(d)).toEqual([]);
+    expect(totalArea(piecesRegions(d, r.made))).toBeCloseTo(40, 6);
+    const end = r.made.find((id) => piecesBounds(d, [id])!.max[0] === 20)!;
+    expect(piecesBounds(d, [end])).toEqual({ min: [15, 0], max: [20, 2] });
+    deletePieces(d, [end]);
+    expect(piecesBounds(d, r.made)).toEqual({ min: [0, 0], max: [15, 2] });
+    expect(geom(d, b)).toBe(other);
+    expect(JSON.stringify(d.outline)).toBe(outline);
+  });
+
+  it('parts of a grouped piece leave the group; hidden and locked pieces are not cut', () => {
+    const d = bar();
+    const [a, b] = ids(d) as [string, string];
+    groupPieces(d, [a, b]);
+    expect(d.entities[0]!.groupId).toBe(d.entities[1]!.groupId);
+    slicePieces(d, [[15, -1], [15, 3]]);
+    expect(d.entities.every((e) => !e.groupId)).toBe(true);
+    d.entities.find((e) => e.id === b)!.locked = true;
+    expect(slicePieces(d, [[-1, 12], [5, 12]])).toMatchObject({ changed: 0, locked: 1 });
+    d.entities.find((e) => e.id === b)!.excluded = true;
+    expect(slicePieces(d, [[-1, 12], [5, 12]])).toEqual({ made: [], changed: 0, whole: 0, loops: [], locked: 0 });
+  });
+
+  it('cuts a drawn line into lines', () => {
+    const d = bar();
+    const line = asLine(d);
+    const w = d.entities.find((e) => e.id === line)!;
+    const r = slicePieces(d, [[10, -1], [10, 3]], [line]);
+    expect(r.made).toHaveLength(2);
+    expect(r.made.every((id) => d.entities.find((e) => e.id === id)!.kind === 'stroke')).toBe(true);
+    expect(w.kind).toBe('stroke');
+  });
+
+  it('erases the middle of a line and a side of a loop, and drops crumbs', () => {
+    const d = bar();
+    const r = erasePieces(d, [[10, -1], [10, 3]], 2);
+    expect(r.made).toHaveLength(2);
+    expect(totalArea(piecesRegions(d, r.made))).toBeCloseTo(36, 3);
+    // Only 0.01 mm is left beyond the eraser: far too small to print, so it goes too.
+    const e = bar();
+    const end = erasePieces(e, [[18.99, -1], [18.99, 3]], 2);
+    expect(end.made).toHaveLength(1);
+    expect(piecesBounds(e, end.made)!.max[0]).toBeCloseTo(17.99, 3);
+    const loop = design();
+    const l = erasePieces(loop, [[-1, 5], [3, 5]], 2);
+    expect(l).toMatchObject({ changed: 1 });
+    expect(l.made).toHaveLength(1);
+    expect((loop.entities.find((x) => x.id === l.made[0]) as { holes: unknown[] }).holes).toHaveLength(0);
+    // Rubbed out completely.
+    const gone = bar();
+    expect(erasePieces(gone, [[0, 12], [4, 12]], 10, [ids(gone)[1]!])).toMatchObject({ made: [], changed: 1 });
+    expect(gone.entities).toHaveLength(1);
+  });
+
+  it('two cuts through a loop free the part between; only that loop remembers the first cut', () => {
+    const d = design();
+    const [ring, square] = ids(d) as [string, string];
+    const first: CutLine = [[-1, 2], [23, 2 - 1e-9]];
+    const one: CutLine = [[-1, 4], [4, 4]];
+    expect(slicePieces(d, one)).toMatchObject({ changed: 0, loops: [ring] });
+    // A stroke that misses, or stops inside, is no second cut.
+    expect(slicePieces(d, [[-1, 30], [4, 30]], undefined, { [ring]: [one] })).toMatchObject({ changed: 0, whole: 0, loops: [] });
+    expect(slicePieces(d, [[-1, 6], [1, 6]], undefined, { [ring]: [one] })).toMatchObject({ changed: 0, whole: 1, loops: [] });
+    const r = slicePieces(d, [[-1, 6], [4, 6]], undefined, { [ring]: [one], other: [first] });
+    expect(r.made).toHaveLength(2);
+    expect(d.entities.some((e) => e.id === square)).toBe(true);
+    expect(r.made.map((id) => Math.round(totalArea(piecesRegions(d, [id])))).sort((x, y) => x - y)).toEqual([6, 78]);
+  });
+
+  it('a locked piece left alone in its group never stops a cut somewhere else', () => {
+    const d = bar();
+    const [a, b] = ids(d) as [string, string];
+    groupPieces(d, [a, b]);
+    const was = (d.entities[1]!.locked = true, geom(d, b));
+    slicePieces(d, [[15, -1], [15, 3]]);
+    erasePieces(d, [[5, -1], [5, 3]], 1);
+    expect(geom(d, b)).toBe(was);
+    expect(groupChoices(d, ids(d))).toEqual({ group: false, ungroup: false, merge: false });
+  });
+
+  it('keeps names short and different however often a piece is cut, and leaves no slivers', () => {
+    const d = bar();
+    d.entities[0]!.name = 'Leg 4';
+    for (let x = 19.5; x > 0.5; x -= 0.5) slicePieces(d, [[x, -1], [x, 3]]);
+    const names = d.entities.map((e) => e.name);
+    expect(names.length).toBeGreaterThan(35);
+    expect(new Set(names).size).toBe(names.length);
+    expect(Math.max(...names.map((n) => n?.length ?? 0))).toBeLessThan(9);
+    const r = bar();
+    r.entities[0]!.name = 'Route 66';
+    slicePieces(r, [[5, -1], [5, 3]]);
+    slicePieces(r, [[10, -1], [10, 3]]);
+    expect(r.entities.map((e) => e.name).filter((n) => n?.startsWith('Route')).sort()).toEqual(['Route 66 1', 'Route 66 2', 'Route 66 3']);
+    const s = bar();
+    expect(slicePieces(s, [[-1, 1.99], [21, 1.99]])).toMatchObject({ changed: 0, loops: [] });
+  });
+
+  it('a copied group is a new group, and ungrouping takes the whole group apart', () => {
+    const d = bar();
+    groupPieces(d, ids(d));
+    const made = duplicatePieces(d, ids(d), 5, 5);
+    const g = made.map((id) => d.entities.find((e) => e.id === id)!.groupId);
+    expect(g[0]).toBeTruthy();
+    expect(g[1]).toBe(g[0]);
+    expect(g[0]).not.toBe(d.entities[0]!.groupId);
+    ungroupPieces(d, [made[0]!]);
+    expect(made.map((id) => d.entities.find((e) => e.id === id)!.groupId)).toEqual([undefined, undefined]);
+    expect(d.entities[0]!.groupId).toBeTruthy();
+    expect(() => groupPieces(d, [made[0]!])).toThrow('at least two');
+  });
+
+  it('merges a line with a shape', () => {
+    const d = bar();
+    const b = ids(d)[1]!;
+    const line = asLine(d);
+    placePieces(d, [b], { cx: 5, cy: 2 });
+    const made = combinePieces(d, [b, line], 'union');
+    expect(made).toHaveLength(1);
+    expect(d.entities).toHaveLength(1);
   });
 });

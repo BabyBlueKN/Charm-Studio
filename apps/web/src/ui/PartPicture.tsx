@@ -10,16 +10,16 @@ import type { CookieDesign, DesignEntity, HandleNode, ProfileRegion, SceneNode, 
 type Pt = readonly [number, number];
 /** A small picture never needs every traced point. */
 const MAX_POINTS = 160;
-function ring(points: readonly Pt[], close = true): string {
-  const step = Math.max(1, Math.ceil(points.length / MAX_POINTS));
+function ring(points: readonly Pt[], close = true, max = MAX_POINTS): string {
+  const step = Math.max(1, Math.ceil(points.length / max));
   let d = '';
   for (let i = 0; i < points.length; i += step) d += `${d ? 'L' : 'M'}${points[i]![0].toFixed(2)} ${(-points[i]![1]).toFixed(2)}`;
   return d + (close ? 'Z' : '');
 }
-const regionPath = (rs: readonly ProfileRegion[]) => rs.map((g) => [g.outer, ...g.holes].map((r) => ring(r as unknown as Pt[])).join('')).join('');
+export const regionPath = (rs: readonly ProfileRegion[], max = MAX_POINTS) => rs.map((g) => [g.outer, ...g.holes].map((r) => ring(r as unknown as Pt[], true, max)).join('')).join('');
 
 /** A square view box with a margin around these points (y down, as drawn). */
-function viewBox(points: Iterable<Pt>, margin = 0.06): { box: string; size: number } {
+export function viewBox(points: Iterable<Pt>, margin = 0.06): { box: string; size: number } {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of points) {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, -y); y1 = Math.max(y1, -y);

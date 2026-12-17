@@ -81,6 +81,10 @@ for (const theme of ['light', 'dark'] as const) {
 
     await page.getByRole('button', { name: 'Make a copy of Wedding hearts' }).click();
     await expect(cards(page)).toHaveCount(3);
+    // It is open in a tab, so it cannot be deleted from here before that tab is closed.
+    await expect(page.getByRole('button', { name: 'Delete Wedding hearts', exact: true })).toHaveCount(0);
+    await page.getByTestId('doc-tab').filter({ hasText: 'Wedding hearts' }).getByTestId('doc-close').click();
+    await menu(page, 'open');
     await page.getByRole('button', { name: 'Delete Wedding hearts', exact: true }).click();
     await expect(cards(page)).toHaveCount(2);
     expect(asked).toBe(1); // only the delete
@@ -104,6 +108,8 @@ test('a reload goes on with the same design; two windows never overwrite each ot
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('designs-page')).toHaveCount(0);
 
+  // The box finds a free place, which is kept too, before the other window opens the design.
+  await page.waitForTimeout(3000);
   const other = await context.newPage();
   await start(other);
   await other.getByTestId('welcome-design').click();
@@ -151,7 +157,13 @@ test('when the browser cannot keep designs, it says so and asks before anything 
   page.on('dialog', (d) => { asked.push(d.message()); void d.dismiss(); });
   await start(page);
   await heart(page);
+  // A new design is a tab of its own, so only closing one can lose anything.
   await menu(page, 'new-project');
+  await expect.poll(() => count(page)).toBe(0);
+  expect(asked).toEqual([]);
+  await page.getByTestId('doc-name').first().click();
+  await expect.poll(() => count(page)).toBe(2);
+  await page.getByTestId('doc-close').first().click();
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]).toContain('will be lost');
   expect(await count(page)).toBe(2);

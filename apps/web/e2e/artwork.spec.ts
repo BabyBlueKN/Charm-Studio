@@ -176,8 +176,8 @@ test('2D view: select, drag, type exact values, change one height, undo', async 
   await page.mouse.up();
   await page.keyboard.up('Alt');
   const moved = await snap(page, stampId);
-  expect(moved.pieces[1]!.cx).toBeCloseTo(10 + dxPx / v.s, 6);
-  expect(moved.pieces[1]!.cy).toBeCloseTo(9 - dyPx / v.s, 6);
+  expect(moved.pieces[1]!.cx).toBeCloseTo(10 + dxPx / v.s, 4); // the scale is read from the screen, in rounded pixels
+  expect(moved.pieces[1]!.cy).toBeCloseTo(9 - dyPx / v.s, 4);
   expect(moved.pieces[1]!.w).toBeCloseTo(12, 9);
   // Nothing else moved, and the stamp still builds.
   expect(moved.pieces[0]).toEqual(before.pieces[0]);
@@ -1071,7 +1071,7 @@ test('shell: views, panels and theme are remembered', async ({ page }) => {
   await page.getByTestId('theme-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByTestId('toggle-left').click();
-  await expect(page.locator('.sidebar-left')).toHaveCount(0);
+  await expect(page.locator('.sidebar-right .tree')).toHaveCount(0);
   await page.getByTestId('toggle-right').click();
   await expect(page.locator('.sidebar-right')).toHaveCount(0);
 
@@ -1079,7 +1079,7 @@ test('shell: views, panels and theme are remembered', async ({ page }) => {
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '2d');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('.sidebar-left')).toHaveCount(0);
+  await expect(page.locator('.sidebar-right .tree')).toHaveCount(0);
 
   // The 3D view comes back with its viewport intact.
   await page.getByTestId('view-3d').click();

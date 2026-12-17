@@ -87,6 +87,7 @@
 .pp-stroke { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------------------------------------------------------------- simple mode: properties */
+.inspector.simple > .part-head { margin: calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) 0; padding-inline: var(--sp-4); }
 .inspector.simple { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); }
 .inspector.simple :where(p, h2, h3) { margin: 0; }
 .inspector.simple .notices { margin: 0; }
@@ -100,8 +101,10 @@
 .inspector.simple .btn-main > .lucide { width: var(--icon-lg); height: var(--icon-lg); }
 .simple-back { justify-self: start; align-self: flex-start; max-width: 100%; margin: -4px 0 -4px -8px; border-color: transparent; color: var(--accent); }
 
-.part-head { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
-.part-frame { flex: none; display: grid; place-items: center; width: 88px; height: 88px; border-radius: var(--radius); background: var(--panel-2); color: var(--accent); }
+/* Stays in sight, in the colour of the chosen row above it. */
+.part-head { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 10px; min-width: 0; margin: -10px -12px 4px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--accent-2); }
+.part-up { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); }
+.part-frame { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--radius); background: var(--panel); color: var(--accent); }
 .part-title { min-width: 0; flex: 1; }
 .part-title h2 { color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; }
 .part-title p { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.35; }
@@ -188,14 +191,15 @@
 /* ---------------------------------------------------------------- 2D artwork view */
 /* `clip`, not `hidden`: giving the canvas the keyboard must never scroll the view sideways. */
 .art-view { overflow: clip; container: art / inline-size; }
-.art-bar.simple { right: 8px; gap: 6px; height: auto; min-height: 40px; padding: 4px 6px 4px 12px; box-shadow: var(--shadow-float); }
+/* With a wide font it takes a second row: nothing is cut off. */
+.art-bar.simple { right: 8px; flex-wrap: wrap; gap: 6px; height: auto; min-height: 40px; padding: 4px 6px 4px 12px; box-shadow: var(--shadow-float); }
 .art-bar.simple .art-title { flex: 1 1 0; min-width: 0; max-width: none; font-size: var(--fs-sm); }
 .art-bar.simple .btn { flex: none; }
 .art-bar.simple .snap-menu { margin: 0; }
-.art-bar.simple .snap-panel { top: 46px; left: auto; right: 0; width: min(250px, 100%); box-shadow: var(--shadow-pop); }
+.art-bar.simple .snap-panel { top: calc(100% + 6px); left: auto; right: 0; width: min(250px, 100%); box-shadow: var(--shadow-pop); }
 .art-bar.simple .snap-panel .simple-sub { margin-bottom: 4px; }
 @container art (max-width: 440px) { .art-bar.simple .art-title { display: none; } .art-bar.simple { justify-content: space-between; padding-left: 6px; } }
-@container art (max-width: 330px) { .art-show-all, .art-bar.simple .btn-primary > svg, .art-context > .btn > svg { display: none; } .art-bar.simple .btn, .art-context > .btn { gap: 4px; padding: 1px 6px; } }
+@container art (max-width: 370px) { .art-show-all, .art-bar.simple .btn-primary > svg, .art-context > .btn > svg { display: none; } .art-bar.simple .btn, .art-context > .btn { gap: 4px; padding: 1px 6px; } }
 .art-context { max-width: calc(100% - 16px); }
 .art-context:has(> .btn) { gap: 4px; height: 38px; padding: 0 5px; }
 .art-banner { max-width: calc(100% - 16px); font-size: var(--fs-sm); }
@@ -211,3 +215,11 @@
 .arrange-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .arrange-row .btn { justify-content: center; min-height: 32px; min-width: 0; padding: 0 4px; }
 .arrange-pieces .hint, .arrange-pieces.hint { margin: 0; padding-inline: 0; }
+
+/* The cookie of the part under the pointer, over the 3D view. */
+.cookie-hover { position: absolute; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 208px; padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-sm); pointer-events: none; }
+.cookie-hover svg { width: 190px; height: 190px; }
+.cookie-hover span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-low { fill: var(--cookie-line); stroke: var(--cookie-line); }
+.ch-top { fill: var(--cookie-dough); }
+.side-choice { display: inline-flex; gap: 2px; pointer-events: none; }

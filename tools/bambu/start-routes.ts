@@ -10,8 +10,8 @@
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { chromium, type Page } from '@playwright/test';
+import { basename, join, resolve } from 'node:path';
+import { chromium, type Download, type Page } from '@playwright/test';
 import { resolvePreset } from '@charm-studio/catalog';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { strFromU8, unzipSync } from 'fflate';
@@ -33,7 +33,7 @@ const picture = async (page: Page, file: string) => {
   await page.getByTestId('import-add').click({ timeout: 90_000 });
 };
 const handles = async (page: Page, rows: readonly { kind: 'twist' | 'flat'; size?: number; count?: number }[]) => {
-  await page.getByTestId('tab-handles').click();
+  await page.getByTestId('welcome-handles').click();
   for (const [i, r] of rows.entries()) {
     if (i) await page.getByTestId('handles-add').click();
     if (r.kind === 'flat') {
@@ -52,7 +52,7 @@ const handles = async (page: Page, rows: readonly { kind: 'twist' | 'flat'; size
   await page.getByTestId('handles-make').click();
 };
 /** The parts a route makes; every other one a stamp and a cutter. */
-const EXPECTED: Record<string, string> = { sizes: 'stamp,cutter,stamp,cutter,stamp,cutter', flat: 'stamp,cutter,handle', 'handles-mixed': Array(22).fill('handle').join(), 'handles-full': Array(169).fill('handle').join(), 'handle-18': 'stamp,cutter,handle', locks: Array(10).fill('lockPart').join() };
+const EXPECTED: Record<string, string> = { sizes: 'stamp,cutter,stamp,cutter,stamp,cutter', flat: 'stamp,cutter,handle', 'handles-mixed': Array(22).fill('handle').join(), 'handles-full': Array(169).fill('handle').join(), 'handle-18': 'stamp,cutter,handle', locks: Array(10).fill('lockPart').join(), together: Array(10).fill('stamp,cutter').join() };
 const routes: Record<string, (page: Page) => Promise<void>> = {
   shape: async (page) => {
     await page.getByTestId('welcome-shape').click();
@@ -107,7 +107,7 @@ const routes: Record<string, (page: Page) => Promise<void>> = {
     await page.getByTestId('set-with-duolock').check();
   },
   locks: async (page) => {
-    await page.getByTestId('tab-handles').click();
+    await page.getByTestId('welcome-handles').click();
     await page.getByTestId('sub-locks').click();
     await page.getByTestId('locks-make').click();
   },
@@ -120,6 +120,32 @@ const routes: Record<string, (page: Page) => Promise<void>> = {
     await page.getByTestId('studio-handle-size').press('Enter');
     await page.getByTestId('studio-with-handle').check();
     await page.getByTestId('studio-create').click({ timeout: 60_000 });
+  },
+  // Ten kept designs opened together: the stamps are saved in one file and the cutters in another.
+  together: async (page) => {
+    const shape = async (id: string) => {
+      await page.getByTestId('welcome-shape').click();
+      await page.getByTestId(id).click();
+      await page.getByTestId('studio-create').click({ timeout: 60_000 });
+    };
+    const ids = ['studio-library-bunny', ...['heart', 'star', 'circle'].map((s) => `studio-shape-${s}`)];
+    const made = [() => picture(page, 'goat.png'), () => picture(page, 'jumpsuit.jpg'), ...[...ids, ...ids].map((id) => () => shape(id))];
+    for (const [i, make] of made.entries()) {
+      if (i) {
+        if (!(await page.getByTestId('new-project').isVisible())) await page.getByTestId('project-menu').click();
+        await page.getByTestId('new-project').click();
+      }
+      await make();
+      await page.waitForFunction(() => !document.querySelector('.page') && (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } } } }).__charmStudio.docStore.project.rootIds.length === 2, undefined, { timeout: 90_000 });
+      await page.evaluate(() => (window as unknown as { __charmStudio: { kernel: { whenIdle(): Promise<unknown> } } }).__charmStudio.kernel.whenIdle());
+    }
+    await page.getByTestId('open').click();
+    await page.getByTestId('designs-choose').click();
+    await page.getByTestId('designs-all').click();
+    const t = Date.now();
+    await page.getByTestId('designs-together').click();
+    await page.getByTestId('designs-page').waitFor({ state: 'detached', timeout: 180_000 });
+    console.log(`together: ten designs opened in ${((Date.now() - t) / 1000).toFixed(1)} s`);
   },
   photo: async (page) => {
     await page.getByTestId('welcome-photo').click();
@@ -176,18 +202,24 @@ for (const [name, go] of Object.entries(routes)) {
     for (const p of parts) if (p.error) problems.push(`${p.name}: ${p.error}`);
     await save.click();
     await page.getByTestId('export-3mf').waitFor({ timeout: 60_000 });
-    const download = page.waitForEvent('download', { timeout: 120_000 });
+    const downloads: Download[] = [];
+    page.on('download', (d) => downloads.push(d));
     await page.getByTestId('export-3mf').click({ timeout: 60_000 });
-    const d = await download;
-    const file = join(dir, d.suggestedFilename());
-    await d.saveAs(file);
-    await page.getByTestId('export-next-steps').waitFor();
+    await page.getByTestId('export-next-steps').waitFor({ timeout: 120_000 });
+    await page.waitForTimeout(500);
+    const expected = name === 'together' ? 2 : 1;
+    if (downloads.length !== expected) problems.push(`${downloads.length} files saved, not ${expected}`);
+    const files: string[] = [];
+    for (const d of downloads) {
+      files.push(join(dir, d.suggestedFilename()));
+      await d.saveAs(files.at(-1)!);
+    }
     await page.screenshot({ path: join(dir, 'saved.png') });
     const seconds = ((Date.now() - t0) / 1000).toFixed(1);
     const warnings = parts.flatMap((p) => p.issues.map((i) => `${p.name}: ${i}`));
-    console.log(`${name}: ${d.suggestedFilename()}, ${seconds} s from the first click to the saved file${warnings.length ? `\n    notes: ${warnings.join('\n           ')}` : ''}`);
+    console.log(`${name}: ${downloads.map((d) => d.suggestedFilename()).join(', ')}, ${seconds} s from the first click to the saved file${warnings.length ? `\n    notes: ${warnings.join('\n           ')}` : ''}`);
     // A plate of handles is one project; everything else a ZIP with one or more files.
-    const models: [string, Uint8Array][] = file.endsWith('.3mf') ? [[d.suggestedFilename(), readFileSync(file)]] : Object.entries(unzipSync(readFileSync(file))).filter(([n]) => n.endsWith('.3mf'));
+    const models = files.flatMap((file): [string, Uint8Array][] => (file.endsWith('.3mf') ? [[basename(file), readFileSync(file)]] : Object.entries(unzipSync(readFileSync(file))).filter(([n]) => n.endsWith('.3mf'))));
     if (!models.length) problems.push('no 3MF in the download');
     for (const [n, bytes] of models) {
       const base = n.replace(/.*\//, '').replace(/\.3mf$/, '');

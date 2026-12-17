@@ -14,6 +14,8 @@ export const workspaceDefaults = {
   leftWidthPx: 244,
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,
+  /** Share of the right column the object list can be given. */
+  listShareRange: [0.15, 0.75] as const,
   /** Share of the split view given to the 2D side, and how far the divider can go. */
   split: 0.5,
   splitRange: [0.25, 0.75] as const,
@@ -34,6 +36,8 @@ export const workspaceDefaults = {
   fitMargin: 0.12,
   /** Rotation handle: angle step while Shift is held, degrees. */
   rotateStepDeg: 15,
+  /** Eraser sizes in the 2D view, mm: small, medium, large. An editing aid, not a manufacturing limit. */
+  eraserMm: [1, 2.5, 6] as const,
 } as const;
 
 export const modelingDefaults = {
@@ -132,6 +136,11 @@ export const studioDefaults = {
 
 export const stampDefaults = {
   nominalLongestMm: 65,
+  /**
+   * Gap left where two pieces of different depths touch, so each keeps walls of its own (mm). Far
+   * narrower than a nozzle line. [Interp: not sliced or printed yet]
+   */
+  depthStepGapMm: 0.08,
   debossing: {
     backingThicknessMm: 4.0,
     detailHeightMm: 3.0,
@@ -557,6 +566,8 @@ export const printingDefaults = {
   maxPlates: 50,
   /** Most filaments one project may list (a limit against hostile files). */
   maxFilaments: 32,
+  /** Most designs opened together. A saved design is built in one go within 60 s; 30 traced pictures took 42 s (2026-12-16). */
+  maxJoinedDesigns: 24,
 } as const;
 
 /** Print optimisation (spec §15). Ratios scale with the nozzle; settings themselves come from Bambu Studio presets. */

@@ -6,13 +6,13 @@
 import { create } from 'zustand';
 import { parsePrefs, setPrefs, useWorkspace, type WorkspacePrefs } from './workspace';
 
-export type Arrangement = Omit<WorkspacePrefs, 'theme' | 'snap' | 'units' | 'flatView' | 'cubeCorner'>;
+export type Arrangement = Omit<WorkspacePrefs, 'theme' | 'snap' | 'units' | 'flatView' | 'cubeCorner' | 'cookieOnHover'>;
 export interface SavedLayout { name: string; arrangement: Arrangement }
 
 export const LAYOUTS_STORAGE_KEY = 'charm-studio:layouts';
 export const LAYOUT_NAME_MAX = 40;
 
-const KEYS = ['view', 'leftOpen', 'rightOpen', 'leftWidth', 'rightWidth', 'split', 'flowOpen', 'printOpen'] as const satisfies readonly (keyof Arrangement)[];
+const KEYS = ['view', 'leftOpen', 'rightOpen', 'leftWidth', 'rightWidth', 'listShare', 'split', 'flowOpen', 'printOpen'] as const satisfies readonly (keyof Arrangement)[];
 
 /** The arrangement part of a set of preferences, and nothing else. */
 export function arrangementOf(p: Arrangement): Arrangement {
