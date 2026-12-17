@@ -1,69 +1,116 @@
-# The sideways slide, made stronger
+# The sideways slide, redrawn after the trial
 
-17 December 2026. The owner likes the sliding button and the sliding bolt, and asked how to make them more robust. This is the [sideways slide](18-SIDEWAYS_SLIDE.md) of plate 13 with its weak points redrawn. It is still two parts, a button and a bolt, and is used in the same way.
+17 December 2026. The owner tried plate 13, the [sideways slide](18-SIDEWAYS_SLIDE.md). This is the next version. It is used in the same way: slide the button one way and the bolt comes out, the other way and it goes back. It is still two parts.
 
-Marks: **[C]** calculated, **[E]** estimated, **[S]** published. Lengths in mm. Not printed. Plate 13 is printed but not tried, so nothing here is based on a test of it.
+Marks: **[T]** tried by hand by the owner, **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. This version is not printed.
 
-![The stronger slide](figures/strong.png)
+![The parts](figures/strong.png)
 
-## What was weak, and what changed
+## What the trial showed **[T]**
 
-| Weak point in plate 13 | Change | Before | Now |
+1. **The button binds both ways.** It takes two hands: one pushes the button, the other straightens the bolt. With a stamp in place that cannot be done.
+2. **The bolt is flimsy,** most of all at its open end.
+
+## Why it bound **[C]**
+
+Two faults add up. `cad/bind.py` works them out.
+
+- **The slot was too steep.** The bolt moves 1.4 for every 1 of the button. The pin then pushes the bolt more sideways, against its channel, than forwards.
+- **The pin pushed beside the middle.** That twists the bolt until its corners stand against the channel. This is what the owner straightened by hand.
+
+| Friction between the parts **[A]** | Plate 13, out | Plate 13, back | Now, both ways |
 |---|---|---|---|
-| **The pin.** If the bolt cannot move, for example because the stamp is not fully home, the whole push goes through a thin round pin | A thicker, diamond-shaped pin with a flared foot. The slot in the bolt is now closed all round | starts to give at about 7 N **[E]** | **about 18 N [E]** |
-| **The stop at the shut end.** It was a small catch on the spring | **The pocket is closed at both ends.** The button meets a solid wall each way | 1.5 mm² **[C]**, about 50 N **[E]** | **9.2 mm² [C], about 76 N [E]** |
-| **The spring.** The only thing that stopped the button was on it | The stops are off it. It bends less at each click | bends 1.2 % at each click, 2.3 % once **[C]** | **0.9 % at each click, 2.1 % once [C]** |
+| 0.15, very smooth | 8.6 | 3.4 | 1.1 |
+| 0.20 | **binds** | 5.0 | 1.4 |
+| 0.30 | **binds** | 27 | 2.1 |
+| 0.35, our usual guess for printed PLA | **binds** | **binds** | 2.7 |
+| 0.45, rough | **binds** | **binds** | 5.4 |
 
-The pin was the surprise: 7 N, 700 g, is an easy push for a finger. The earlier study looked at the catch and missed the pin. These sums are careful; short, thick pins usually hold more.
+The numbers are the push on the button for each newton that holds the bolt back, at best. "Binds" means that no push moves it. The version drawn on the morning of the same day had the same slot and would very likely have bound as well.
 
-## How the button goes in once and stays in
+**This is a calculation, not a proof.** It counts every way the parts can touch. In the new version there is always an easy way to move. There are also unlucky ways, with the bolt twisted between rib and channel, that need far more. Only a print can tell.
 
-The owner asked for this: ledges without gaps on both sides, on the pocket and on the button, a chamfer on the rim's outer side, and a button that goes in once and only comes out by breaking it. The version before it, the same day, had small feet that dropped through gaps in the ledges; half way, the button could be lifted out.
+## What changed
+
+| | Plate 13 | Now |
+|---|---|---|
+| **Drive** | a thin pin on the button, in a slot through the bolt | **a slanted rib under the button, in a groove across the bolt.** It pushes near the bolt's middle |
+| Bolt travel for 1 of the button **[C]** | 1.4 | 0.6 |
+| **Bolt** | two thin arms, open at one end, 1.56 thick | **a solid bar, 2.06 thick,** 1.11 under the groove |
+| Button's drive starts to give, bolt blocked **[E]** | about 7 N | about 20 N |
+| **Ends of the way** | a catch on the spring at one end | a solid wall at both ends, about 97 N **[E]** |
+
+The bolt's nose keeps its thickness of 1.56, because it has to fit the notch in the stamps that are already printed. Behind the cutter's wall the bolt is thicker.
+
+## How the button goes in and stays in
 
 ![How it snaps in](figures/strong-snap.png)
 
-- **On the blade's side** a stiff foot runs the whole length of the button, under a ledge that runs the whole length of the pocket.
-- **On the rim's side** the ledge also runs through. The long foot under it sits on the spring and gets deeper towards the spring's tip. It is slanted below, so that it slips past the ledge on the way in, and nearly flat above, so that it does not slip back.
-- **The chamfer** along the rim's outer side does two jobs. It leads the button in, and afterwards the button's two ends rest on it, which keeps the button pressed towards the blade.
-- **Pulling makes it hold better.** Lifting pushes the button outwards, and the long foot goes deeper under its ledge: 0.45 at rest, up to 0.8 when lifted **[C]**.
+The owner set the rules for this:
 
-Pressing it in takes about 7 N **[E]**, once. Pulling it out needs about 15 N **[E]** before the spring starts to give, careful sum. It is the same at every place of the button, also half way.
+- The button goes in once and is not meant to come out.
+- The ledges of the housing run through without gaps and are square. So are the button's feet, where they hold.
+- The button's feet have one chamfer, at the bottom edge that faces outwards.
+- One of the three housings on the test ring has a matching chamfer on top of its outer ledge. The other two have none.
+- The button has a relief cut along its middle. A solid button was drawn too and dropped: it would hardly go in.
 
-**What is left as a weak point:** the long foot has to be on something that bends, or the button could not go in. If the spring broke off, the button could come out. Nothing wears it much: the feet only slide lightly along the ledges. A worn or broken button can be cut out and a new one pressed in; the cutter stays good.
+The cut leaves a strip on the outer side that bends aside on the way in, about 2.2 % once **[C]**. It also makes the click. Pressing in takes about 5 N **[E]**; pulling out about 16 N **[E]** before the strip starts to give. The foot on the blade's side is stiff and runs the whole length. The foot on the outer side is on the strip only, and gets deeper towards its tip.
 
-## Size
+**What is left as a weak point:** if the strip broke off, the button could come out. Then it can be cut out and a new one pressed in.
 
-| | Plate 13 | Stronger |
+## A second version with a round pin
+
+The owner asked for both: one with the thin rib, one without it. In the second version a round pin, 2.2 thick, runs in the same slanted groove. Ledges, cut, spring, click and travel are the same, so the plate compares only the drive.
+
+![Rib and pin](figures/strong-rib-pin.png)
+
+| | Rib | Pin |
 |---|---|---|
-| Parts per lock | 2 | 2 |
-| Button, length and width seen **[C]** | 8.0 × 3.55 | 9.0 × 4.35 |
-| Whole lock, along the rim **[C]** | 14.0 | 14.5 |
-| Beyond a 5 mm rim, straight edge **[C]** | 1.05 | 1.46 |
-| The same, on the most curved edge **[C]** | 3.0 | 3.1 |
-| Push to slide, normal spring **[C]** | 3.9 N | 2.9 N |
-| Three fit, of 84 outlines **[C]** | 83 | 83 |
+| Touches the bolt | along a line, which helps to keep it straight | at one place, which can still twist it |
+| Push for each newton at the bolt, friction 0.20, at best **[C]** | 1.4 | 2.0 |
+| The same, friction 0.35 | 2.7 | 10.8 |
+| The same, friction 0.40 and 0.45 | 3.6 and 5.4 | **binds** |
+| Drive starts to give, bolt blocked **[E]** | about 20 N | about 42 N |
+| Bolt, width behind the wall **[C]** | 4.0 | 6.2 |
+| Window in the cutter's wall **[C]** | 4.3 wide | 6.5 wide |
+| Beyond a 5 mm rim, straight edge and most curved **[C]** | 2.0 and 4.0 | 2.6 and 5.0 |
+| Three fit, of 84 outlines **[C]** | 82 | 82 |
+
+**What we expect:** the rib slides more easily, the pin is stronger. The pin stands only 1.15 out of the button and has a wider foot. It was drawn 1.8 thick first, at about 23 N; the owner doubted that it would last, so it was made thicker. Wear is not known for either.
+
+## What it costs
+
+This is the version with the rib.
+
+| | Plate 13 | Now |
+|---|---|---|
+| Button's way **[C]** | 2.9 | 5.2 |
+| Button, length and width seen **[C]** | 8.0 × 3.55 | 8.8 × 3.9 |
+| Whole lock, along the rim **[C]** | 14.0 | 16.5 |
+| Beyond a 5 mm rim, straight edge **[C]** | 1.05 | 2.0 |
+| The same, on the most curved edge **[C]** | 3.0 | 4.0 |
+| Housing, height **[C]** | 5.4 | 5.9 |
+| Push to slide over the click, normal spring **[C]** | 3.9 N | 3.9 N |
+| Three fit, of 84 outlines **[C]** | 83 | 82 |
 | Old stamp discs fit | yes | yes |
 
-On the one that fails, the 40 mm goat, plate 13's lock fits twice and this one not at all. It no longer needs a free stretch of rim beside it, because the button comes from above.
+A gentle slant needs a longer way. That is where the extra length comes from. The two cutters where three do not fit are the 40 mm star (none) and the 40 mm goat (two).
 
-## Three drawings that were dropped the same day
-
-1. **A gate dropped in behind the button.** Only a small snap held it, and its way out pointed down at the cookie. The owner asked whether it could fall off. It could have.
-2. **The same gate, slid in from the side.** It could not fall, but it stood out at the rim's edge. The owner found it obtrusive.
-3. **No gate, small feet through gaps in the ledges.** The owner feared that the small feet would wear or break, and that the button would fall out in the end.
+**The bolt could be pushed back, in theory.** On plate 13 the slot ran straight at the end, so the bolt could not move the button. A straight groove cannot do that. Friction holds it from about 0.3 up, whatever the push; below that the click holds about 25 N at friction 0.2 **[C]**. Pushing and pulling on the stamp does not push the bolt back, because that force goes across it.
 
 ## Checked in the CAD **[C]**
 
-- Straight edge, 45 mm test ring, circle 40, heart 50, goat 75: all parts are single valid solids. No overlap at any place of the button or on the way in, except the bump over its hill.
+- Straight edge, 45 mm test ring, circle 40, heart 50, goat 75 (the pin only on the first two): all parts are single valid solids. Nothing overlaps on the way in or while sliding, except where the spring is meant to press.
 - 0 in the opening when open. The stamp is held both ways. Shut, the bolt reaches 2.65 into it, as before.
-- Test plate 15, sliced for the X2D in PLA Tough+: success, no warnings, 47 minutes, 14.9 g, with two rings. The toolpaths were looked at. They showed that a still thicker pin would leave the bolt hanging on almost nothing, so pin and bolt were balanced again.
+- Test plate 15, sliced for the X2D in PLA Tough+: success, no warnings, 52 minutes, 16.4 g. The toolpaths were looked at.
 
 ## Not known
 
-- Whether the softer click is strong enough. The plate has three strengths; the firm one is close to plate 13's normal one.
-- Whether the button snaps in well, and whether the ledges, about one line of plastic wide, print cleanly.
-- How it wears. The pocket is open towards the dough and can collect flour, and the button no longer comes out for washing. It has to be rinsed in place.
+- Whether it really slides with one hand, and which of the two does it better. That is the first thing to try.
+- How cleanly the square ledges print. They hang over by about one line of plastic, with nothing below.
+- Whether the matching chamfer helps. That is why only one housing has it.
+- How it wears, and how much flour the pocket collects. The button does not come out for washing.
 
-![The ring](figures/coupon15.png)
+![The rings](figures/coupon15.png)
 
 ![Three cutters](figures/strong-sets.png)

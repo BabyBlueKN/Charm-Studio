@@ -14,7 +14,7 @@
 | On the plate | One 45 mm ring, 8 high, with three places; 6 bolts; 12 buttons: 4 each with a soft, normal and firm spring |
 | Bambu Studio predicts | 33 minutes, 8.0 g, no warnings |
 
-Printed on 17 December 2026, not tried yet. To print it again: keep the parts as they lie, no supports. **No new stamp: use a disc from plates 5 to 8.**
+Printed and tried on 17 December 2026. **Result: not passed.** It binds both ways and needs two hands; the bolt is flimsy. See the [redrawn version](20-STRONGER_SLIDE.md). To print it again: keep the parts as they lie, no supports. **No new stamp: use a disc from plates 5 to 8.**
 
 The buttons lie in three rows, from the back of the plate to the front: soft, normal, firm. The bolts are in front of them. Keep the rows apart when you take them off.
 

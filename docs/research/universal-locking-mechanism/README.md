@@ -1,16 +1,16 @@
 # A simpler lock between stamp and cutter
 
-Study of 16 and 17 December 2026, for the [owner's brief](BRIEF.md). **This is a proposal. The standard (R23.5), the program and its defaults are unchanged. Five test plates have been printed. Four were tried and none passed; the fifth, plate 13, is not tried yet.**
+Study of 16 and 17 December 2026, for the [owner's brief](BRIEF.md). **This is a proposal. The standard (R23.5), the program and its defaults are unchanged. Five test plates have been printed and tried, and none passed.**
 
 Every number is marked: **[C]** calculated from the drawings, **[E]** estimated by hand, **[A]** assumed, **[S]** published by someone else. There is no **[M]** (measured). **[T]** is what the owner found by hand.
 
 ## 1. Summary
 
-**There is no recommended lock at present. Four test plates with thumb bolts have been printed and tried, and none passed.** The last one, the [snap-in bolt](13-SNAP_BOLT.md), binds when it is opened and its button comes off. That was a fault in its design.
+**There is no recommended lock at present. Five test plates have been printed and tried, and none passed.** The last one, the [sideways slide](18-SIDEWAYS_SLIDE.md), binds both ways: it needs a second hand to straighten the bolt. The bolt is also flimsy.
 
-**Being tested: the [sideways slide](18-SIDEWAYS_SLIDE.md),** the owner's idea. A small button under the rim, on the cutting side, slides along the rim. One way pushes a bolt into the stamp, the other way draws it back, with a click at both ends. From the hand's side nothing shows. The bolt cannot be pushed back, and the button has a solid stop at both ends. The rim can go back to 5 mm. Three fit on 83 of 84 outlines tried. Plate 13 is printed and waits to be tried. The stamp keeps its notch. The [turn button](17-TURN_BUTTON.md) before it was turned down for its looks.
+**The idea stays: the [sideways slide](18-SIDEWAYS_SLIDE.md),** the owner's idea. A small button under the rim, on the cutting side, slides along the rim. One way pushes a bolt into the stamp, the other way draws it back, with a click at both ends. From the hand's side nothing shows. The bolt cannot be pushed back, and the button has a solid stop at both ends. The rim can go back to 5 mm. Three fit on 83 of 84 outlines tried. The stamp keeps its notch. The [turn button](17-TURN_BUTTON.md) before it was turned down for its looks.
 
-**Its next version is drawn: the [stronger slide](20-STRONGER_SLIDE.md).** Same button and bolt, with a thicker pin, a pocket closed at both ends in place of the catch, and a spring that bends less. Still two parts. The button snaps in once, under ledges without gaps, and is not meant to come out. Sliced, not printed.
+**Print next: its [redrawn version](20-STRONGER_SLIDE.md), plate 15.** The binding has a clear cause: the slot was too steep and the pin pushed beside the bolt's middle. Now a slanted rib pushes near the middle of a solid, thicker bolt, at a gentler slant. The button snaps in once, under ledges without gaps, and is not meant to come out. It costs size: 16.5 mm along the rim instead of 14, and about 1 mm more beyond it. Three fit on 82 of 84 outlines. A second version with a round pin in place of the rib is on the same plate: stronger, but it should slide less easily. Sliced, not printed.
 
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 
@@ -52,7 +52,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Sideways slide, plate 13,** on the X2D (printed on 17 December, now to be tried): a 45 mm ring, 6 bolts and 12 buttons; the old stamp discs fit. **33 minutes and 8.0 g**. [Test sheet 13](TEST_SHEET_13.md).
+1. **Redrawn sideways slide, plate 15,** on the X2D: two 45 mm rings, one with a rib and one with a pin, 12 bolts and 12 buttons; the old stamp discs fit. **52 minutes and 16.4 g**. [Test sheet 15](TEST_SHEET_15.md). Plate 13 was tried on 17 December and binds.
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -87,7 +87,7 @@ Please do not print full sets before that.
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
 | `cad/turnbutton.py`, `turn_check.py`, `turn_sets.py`, `turn_plate.py` | The turn button: shape, checks, three whole cutters, test plate 12 and pictures |
-| `cad/strongslide.py`, `strong_check.py`, `strong_sets.py`, `strong_plate.py`, `strong_snap.py` | The stronger slide: shape, checks, three whole cutters, test plate 15 and pictures |
+| `cad/strongslide.py`, `strong_check.py`, `strong_sets.py`, `strong_plate.py`, `strong_snap.py`, `bind.py` | The stronger slide: shape, checks, three whole cutters, test plate 15 and pictures |
 | `cad/swinghook.py`, `plugslide.py`, `backup_check.py`, `backup_sets.py`, `backup_plate.py` | The two backups: shapes, checks, three whole cutters, test plate 14 and pictures |
 | `cad/sideslide.py`, `side_check.py`, `side_sets.py`, `side_plate.py` | The sideways slide: shape, checks, three whole cutters, test plate 13 and pictures |
 | `cad/rocker.py`, `rocker_check.py`, `rocker_plate.py` | The hidden rocker: shape and click, checks, test plate 11 and pictures |

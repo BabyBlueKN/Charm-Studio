@@ -1,91 +1,183 @@
 {
  "note": "Calculated from the CAD. Nothing printed.",
- "ring": {
-  "size": [
-   61.21,
-   60.54,
-   8.04
-  ],
-  "volume_mm3": 5249.2,
-  "one_solid": true
- },
- "in_ring_mm3": {
-  "shut": [
-   0,
-   0,
-   0,
-   0,
-   0,
-   0
-  ],
-  "open": [
-   0,
-   0,
-   0,
-   0,
-   0,
-   0
-  ],
-  "button_on_the_way_in": [
-   0,
-   0,
-   0,
-   0,
-   0
-  ]
- },
- "in_disc_mm3": [
-  0,
-  0,
-  0,
-  0,
-  0,
-  0
- ],
- "in_the_opening_when_open_mm3": [
-  0,
-  0,
-  0,
-  0,
-  0,
-  0
- ],
- "bolt": {
-  "size": [
-   7.64,
-   6.4,
-   1.56
-  ],
-  "volume_mm3": 40.1,
-  "one_solid": true
- },
- "buttons": {
-  "soft": {
+ "rib": {
+  "ring": {
    "size": [
-    4.9,
-    9.0,
-    5.85
+    61.75,
+    62.26,
+    8.04
    ],
-   "volume_mm3": 120.0,
+   "volume_mm3": 5522.9,
    "one_solid": true
   },
-  "normal": {
-   "size": [
-    4.9,
-    9.0,
-    5.85
+  "in_ring_mm3": {
+   "shut": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
    ],
-   "volume_mm3": 120.0,
+   "open": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "button_on_the_way_in": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "in_disc_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "in_the_opening_when_open_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "bolt": {
+   "size": [
+    8.18,
+    4.0,
+    2.06
+   ],
+   "volume_mm3": 52.9,
    "one_solid": true
   },
-  "firm": {
+  "buttons": {
+   "soft": {
+    "size": [
+     4.9,
+     8.8,
+     5.35
+    ],
+    "volume_mm3": 134.7,
+    "one_solid": true
+   },
+   "normal": {
+    "size": [
+     4.9,
+     8.8,
+     5.35
+    ],
+    "volume_mm3": 134.8,
+    "one_solid": true
+   },
+   "firm": {
+    "size": [
+     4.9,
+     8.8,
+     5.35
+    ],
+    "volume_mm3": 134.8,
+    "one_solid": true
+   }
+  }
+ },
+ "pin": {
+  "ring": {
    "size": [
-    4.9,
-    9.0,
-    5.85
+    62.33,
+    63.27,
+    8.04
    ],
-   "volume_mm3": 119.9,
+   "volume_mm3": 5606.1,
    "one_solid": true
+  },
+  "in_ring_mm3": {
+   "shut": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "open": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "button_on_the_way_in": [
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "in_disc_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "in_the_opening_when_open_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "bolt": {
+   "size": [
+    8.77,
+    6.2,
+    2.06
+   ],
+   "volume_mm3": 71.7,
+   "one_solid": true
+  },
+  "buttons": {
+   "soft": {
+    "size": [
+     4.9,
+     8.8,
+     5.35
+    ],
+    "volume_mm3": 130.0,
+    "one_solid": true
+   },
+   "normal": {
+    "size": [
+     4.9,
+     8.8,
+     5.35
+    ],
+    "volume_mm3": 130.1,
+    "one_solid": true
+   },
+   "firm": {
+    "size": [
+     4.9,
+     8.8,
+     5.35
+    ],
+    "volume_mm3": 130.1,
+    "one_solid": true
+   }
   }
  }
 }

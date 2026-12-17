@@ -28,22 +28,22 @@ def outlines(s, y):
 
 
 if __name__ == "__main__":
-    c, b, h = edge(10), k.button(), k.Y_SHUT
-    tip, end = h + k.TIP_Y - .15, h + k.H - .5
+    c, b, h = edge(10, counter=True), k.button(), k.Y_SHUT
+    tip, end = h + k.TIP_Y + .15, h + k.FRONT - .5
     fig, axes = plt.subplots(1, 4, figsize=(17, 5))
-    for ax, (name, y, move) in zip(axes, [("Going in: the spring bends aside", tip, 1.3), ("In place, at the spring's tip", tip, 0), ("In place, at the button's ends", end, 0), ("Pulled: the long foot bites deeper", tip, "lift")]):
+    for ax, (name, y, move) in zip(axes, [("Going in: the spring bends aside", tip, 1.3), ("In place, at the spring's tip", tip, 0), ("In place, in the button's stiff half", end, 0), ("Pulled: flat against flat", tip, "lift")]):
         for p in outlines(c, y):
             ax.fill(*p.T, fc=CUT, ec="#345", lw=.8)
-        d = k.way(move) if move != "lift" else V(.12, 0, .1)
+        d = k.way(move) if move != "lift" else V(0, 0, k.K["under"])
         for p in outlines(b, y):
             p = p + (d.x, d.z)
             if move == 1.3 and p[:, 0].min() > k.FACE - 1 + d.x:
                 p[:, 0] -= k.snap()["tip_gives_way_mm"]
             ax.fill(*p.T, fc=MOVE, ec="#345", lw=.8)
-        ax.set(aspect="equal", xlim=(0, 9.3), ylim=(-.3, 9.3))
+        ax.set(aspect="equal", xlim=(0, 10), ylim=(-.3, 9.3))
         ax.set_title(name, fontsize=11)
         ax.axis("off")
     axes[0].text(1.35, 7.5, "blade", ha="center", fontsize=9)
-    axes[0].text(8.1, 5.7, "rim's edge", ha="center", fontsize=9)
+    axes[0].text(8.8, 6.1, "rim's edge", ha="center", fontsize=9)
     fig.subplots_adjust(.01, .01, .99, .9, .03)
     fig.savefig(FIG/"strong-snap.png", dpi=95)

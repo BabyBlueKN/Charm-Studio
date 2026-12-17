@@ -32,7 +32,7 @@ if __name__ == "__main__":
     for i, name in enumerate(("circle40", "heart50", "goat75")):
         d, sites, s, stamp = whole(name)
         home, bore, at = stamp.translate(V(0, 0, HOME)), slab(d["bore"], -9, 30), (0, 0, 0)
-        both = lambda p, q: put(k.bolt(p), q).fuse(put(k.button(p, bump=False), q))
+        both = lambda p, q: put(k.bolt(p), q).fuse(put(k.button(p, bump=False, barb=False), q))
         steps = [o + k.STROKE*j/4 for j in range(5)]
         res[name] = dict(locks=len(sites), one_solid=[bool(x.isValid() and len(x.Solids()) == 1) for x in (s, stamp)],
                          moving_in_cutter_mm3=[r(max(vol(both(p, q), s) for p in steps)) for q in sites], moving_in_stamp_mm3=[r(max(vol(both(p, q), home) for p in steps)) for q in sites],

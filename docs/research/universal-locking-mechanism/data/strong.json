@@ -16,7 +16,7 @@
   0,
   0
  ],
- "button_in_cutter_without_bump_mm3": [
+ "button_in_cutter_without_its_spring_parts_mm3": [
   0,
   0,
   0,
@@ -27,16 +27,27 @@
   0,
   0
  ],
+ "leaf_presses_lightly_mm3": [
+  0.111,
+  0.106,
+  0.106,
+  0.106,
+  0.106,
+  0.106,
+  0.106,
+  0.106,
+  0.111
+ ],
  "bump_over_the_hill_mm3": [
-  0,
-  0.017,
-  0.035,
-  0.04,
-  0.04,
-  0.04,
-  0.035,
-  0.017,
-  0
+  0.111,
+  0.138,
+  0.145,
+  0.145,
+  0.145,
+  0.145,
+  0.145,
+  0.138,
+  0.111
  ],
  "button_in_bolt_mm3": [
   0,
@@ -77,127 +88,270 @@
   0,
   0,
   0,
+  0,
   0
  ],
  "button_lifted_0_5_mm3": [
-  1.28,
-  1.28,
-  1.28,
-  1.28,
-  1.28,
-  1.28,
-  1.28,
-  1.28,
-  1.28
+  1.04,
+  1.03,
+  1.03,
+  1.03,
+  1.03,
+  1.03,
+  1.03,
+  1.03,
+  1.04
  ],
  "button_lifted_0_5_and_moved_out_by_mm3": {
-  "-0.1": 1.87,
-  "0": 1.28,
-  "0.1": 0.86,
-  "0.2": 0.64,
-  "0.3": 0.65,
-  "0.4": 0.9
+  "-0.1": 1.24,
+  "0": 1.04,
+  "0.1": 0.95,
+  "0.2": 1.01,
+  "0.3": 1.41,
+  "0.4": 2.6
  },
- "without_the_long_foot_moved_out_0_3_mm3": 0.22,
+ "button_can_move_outwards_against_the_spring_mm": 0.3,
  "button_pulled_0_5_mm3": {
   "open": {
-   "outwards": 1.54,
-   "inwards": 7.88,
-   "to_the_hand": 5.05,
-   "to_the_blade": 1.28
+   "outwards": 3.35,
+   "inwards": 8.58,
+   "to_the_hand": 1.95,
+   "to_the_blade": 1.04
   },
   "shut": {
-   "outwards": 1.54,
-   "inwards": 7.88,
-   "to_the_hand": 5.13,
-   "to_the_blade": 1.28
+   "outwards": 4.11,
+   "inwards": 8.08,
+   "to_the_hand": 1.88,
+   "to_the_blade": 1.04
   }
  },
  "bolt_pushed_0_4_mm3": {
   "open": {
-   "outwards": 2.26,
-   "inwards": 0.18,
-   "to_the_hand": 8.21,
-   "to_the_blade": 2.87
+   "outwards": 3.0,
+   "inwards": 0.64,
+   "to_the_hand": 9.39,
+   "to_the_blade": 3.26
   },
   "shut": {
-   "outwards": 0.43,
-   "inwards": 0.49,
-   "to_the_hand": 5.49,
-   "to_the_blade": 1.34
+   "outwards": 0.63,
+   "inwards": 0.76,
+   "to_the_hand": 6.22,
+   "to_the_blade": 3.89
   }
  },
  "stop_areas_mm2": {
-  "towards_shut": 9.2,
-  "towards_open": 9.2
+  "towards_shut": 9.7,
+  "towards_open": 8.4
  },
  "stamp_lifted_0_8_mm3": [
-  2.94,
-  5.89
+  3.34,
+  6.31
  ],
- "pin_starts_to_give_N_estimated": {
-  "plate_13": 7.4,
-  "now": 18.4
+ "push_on_the_button_per_N_at_the_nose": {
+  "0.15": {
+   "plate_13": [
+    [
+     8.6,
+     15.7
+    ],
+    [
+     3.4,
+     6.7
+    ]
+   ],
+   "now": [
+    [
+     1.1,
+     1029.5
+    ],
+    [
+     1.1,
+     80.9
+    ]
+   ]
+  },
+  "0.2": {
+   "plate_13": [
+    null,
+    [
+     5.0,
+     8.3
+    ]
+   ],
+   "now": [
+    [
+     1.4,
+     21.1
+    ],
+    [
+     1.4,
+     40.1
+    ]
+   ]
+  },
+  "0.25": {
+   "plate_13": [
+    null,
+    [
+     8.5,
+     11.0
+    ]
+   ],
+   "now": [
+    [
+     1.7,
+     23.8
+    ],
+    [
+     1.7,
+     32.5
+    ]
+   ]
+  },
+  "0.3": {
+   "plate_13": [
+    null,
+    [
+     26.8,
+     26.8
+    ]
+   ],
+   "now": [
+    [
+     2.1,
+     204.1
+    ],
+    [
+     2.1,
+     131.1
+    ]
+   ]
+  },
+  "0.35": {
+   "plate_13": [
+    null,
+    null
+   ],
+   "now": [
+    [
+     2.7,
+     167.9
+    ],
+    [
+     2.7,
+     101.5
+    ]
+   ]
+  },
+  "0.4": {
+   "plate_13": [
+    null,
+    null
+   ],
+   "now": [
+    [
+     3.6,
+     31.5
+    ],
+    [
+     3.6,
+     46.9
+    ]
+   ]
+  },
+  "0.45": {
+   "plate_13": [
+    null,
+    null
+   ],
+   "now": [
+    [
+     5.4,
+     22.2
+    ],
+    [
+     5.4,
+     85.3
+    ]
+   ]
+  }
  },
- "end_wall_starts_to_give_N_estimated": 76,
+ "bolt_pushed_back_slides_at_N": {
+  "0.15": 15,
+  "0.2": 25,
+  "0.25": 72,
+  "0.3": null,
+  "0.35": null
+ },
+ "drive_starts_to_give_N_estimated": 20,
+ "end_wall_starts_to_give_N_estimated": 97,
  "snap_in_estimated": {
   "soft": {
-   "leaf": 0.65,
-   "tip_gives_way_mm": 0.81,
-   "strain_once_pct": 1.79,
-   "press_in_N": 4.4,
-   "foot_under_the_ledge_mm": 0.45,
-   "and_when_lifted_mm": 0.81,
-   "ledge_gives_N": 16,
+   "leaf": 0.6,
+   "tip_gives_way_mm": 0.61,
+   "strain_once_pct": 1.93,
+   "press_in_N": 3.0,
+   "foot_under_the_ledge_mm": 0.35,
+   "and_when_lifted_mm": 0.61,
+   "ledge_gives_N": 26,
    "leaf_gives_N": 13
   },
   "normal": {
-   "leaf": 0.75,
-   "tip_gives_way_mm": 0.81,
-   "strain_once_pct": 2.06,
-   "press_in_N": 6.8,
-   "foot_under_the_ledge_mm": 0.45,
-   "and_when_lifted_mm": 0.81,
-   "ledge_gives_N": 16,
-   "leaf_gives_N": 15
+   "leaf": 0.7,
+   "tip_gives_way_mm": 0.61,
+   "strain_once_pct": 2.19,
+   "press_in_N": 4.6,
+   "foot_under_the_ledge_mm": 0.35,
+   "and_when_lifted_mm": 0.61,
+   "ledge_gives_N": 26,
+   "leaf_gives_N": 16
   },
   "firm": {
-   "leaf": 0.85,
-   "tip_gives_way_mm": 0.81,
-   "strain_once_pct": 2.34,
-   "press_in_N": 9.9,
-   "foot_under_the_ledge_mm": 0.45,
-   "and_when_lifted_mm": 0.81,
-   "ledge_gives_N": 16,
-   "leaf_gives_N": 17
+   "leaf": 0.8,
+   "tip_gives_way_mm": 0.61,
+   "strain_once_pct": 2.44,
+   "press_in_N": 6.7,
+   "foot_under_the_ledge_mm": 0.35,
+   "and_when_lifted_mm": 0.61,
+   "ledge_gives_N": 26,
+   "leaf_gives_N": 18
   }
+ },
+ "with_the_counter_chamfer": {
+  "one_solid": true,
+  "away_mm3": 1.37
  },
  "click_calculated": {
   "soft": {
-   "leaf": 0.65,
-   "push_N": 1.9,
-   "strain_pct": 0.75
+   "leaf": 0.6,
+   "push_N": 2.5,
+   "strain_pct": 1.05
   },
   "normal": {
-   "leaf": 0.75,
-   "push_N": 2.9,
-   "strain_pct": 0.87
+   "leaf": 0.7,
+   "push_N": 3.9,
+   "strain_pct": 1.19
   },
   "firm": {
-   "leaf": 0.85,
-   "push_N": 4.2,
-   "strain_pct": 0.98
+   "leaf": 0.8,
+   "push_N": 5.7,
+   "strain_pct": 1.34
   }
  },
  "size_mm": {
   "button": [
-   9.0,
+   8.8,
    3.9
   ],
-  "button_travel": 2.91,
+  "bolt": [
+   8.18,
+   4.0,
+   2.06
+  ],
+  "button_travel": 5.17,
   "bolt_travel": 3.1,
-  "beyond_the_5_mm_rim": 1.46,
-  "along_the_rim": 14.5,
+  "beyond_the_5_mm_rim": 2.0,
+  "along_the_rim": 16.5,
   "button_stands_out": 1.8
  }
 }

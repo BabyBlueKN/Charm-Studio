@@ -2,7 +2,9 @@
 
 17 December 2026. The owner did not like the look of the [turn button](17-TURN_BUTTON.md) and proposed this one: a button on the cutting side that slides along the rim; one way pushes the bolt out, the other way draws it back. Then: as compact as possible, a click at both ends, and it must not come off when pushed hard.
 
-Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. Plate 13 was printed on 17 December 2026; it has not been tried yet. A [stronger version](20-STRONGER_SLIDE.md) is drawn; if sliding itself fails, see the [two backups](19-BACKUPS.md).
+Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. Plate 13 was printed on 17 December 2026.
+
+> **Tried the same day: not passed.** The button binds both ways. It needs a second hand to straighten the bolt, which cannot be done with a stamp in place. The bolt is flimsy, most of all at its open end. The [redrawn version](20-STRONGER_SLIDE.md) says why and what changed. If sliding itself fails, see the [two backups](19-BACKUPS.md).
 
 ![The sideways slide](figures/side.png)
 

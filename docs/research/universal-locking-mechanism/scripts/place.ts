@@ -9,14 +9,12 @@ import { decodePng } from '../../../../packages/contours/test/png';
 
 const here = new URL('..', import.meta.url);
 const P = JSON.parse(readFileSync(new URL('data/params.json', here), 'utf8'));
-/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt; `under`: the hidden one; `slider`: the captive thumb bolt; `snap`: its version 3; `turn`: the turn button; `side`: the sideways slide; `plug`: the same with an end plug; `strong`: its stronger version; `swing`: the swing hook. Each into files of its own. */
-const PLUG = process.argv[2] === 'plug', STRONG = process.argv[2] === 'strong', SIDE = PLUG || STRONG || process.argv[2] === 'side', SWING = process.argv[2] === 'swing', TURN = SWING || process.argv[2] === 'turn', UNDER = process.argv[2] === 'under', SNAP = process.argv[2] === 'snap', SLIDER = SNAP || process.argv[2] === 'slider', THUMB = SIDE || TURN || UNDER || SLIDER || process.argv[2] === 'thumb', TAG = STRONG ? '-strong' : PLUG ? '-plug' : SIDE ? '-side' : SWING ? '-swing' : TURN ? '-turn' : SNAP ? '-snap' : SLIDER ? '-slider' : UNDER ? '-under' : THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
+/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt; `under`: the hidden one; `slider`: the captive thumb bolt; `snap`: its version 3; `turn`: the turn button; `side`: the sideways slide; `plug`: the same with an end plug; `strong`: its stronger version; `strongpin`: that one with a pin; `swing`: the swing hook. Each into files of its own. */
+const PLUG = process.argv[2] === 'plug', PIN = process.argv[2] === 'strongpin', STRONG = PIN || process.argv[2] === 'strong', SIDE = PLUG || STRONG || process.argv[2] === 'side', SWING = process.argv[2] === 'swing', TURN = SWING || process.argv[2] === 'turn', UNDER = process.argv[2] === 'under', SNAP = process.argv[2] === 'snap', SLIDER = SNAP || process.argv[2] === 'slider', THUMB = SIDE || TURN || UNDER || SLIDER || process.argv[2] === 'thumb', TAG = PIN ? '-strong-pin' : STRONG ? '-strong' : PLUG ? '-plug' : SIDE ? '-side' : SWING ? '-swing' : TURN ? '-turn' : SNAP ? '-snap' : SLIDER ? '-slider' : UNDER ? '-under' : THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
 if (PLUG) P.sideslide.earTo += P.plug.length - 1.76;
 if (STRONG) {
-  const T = P.strong, shut = T.y0 + T.dwellOpen + T.travel / T.slope + T.dwellShut;
-  const end = T.half + T.endGap + T.wall, foot = T.neckFrom - T.lip;
-  // no way in along the rim: the button drops in from above
-  P.sideslide = { ...T, earFrom: T.y0 - end, earTo: shut + end, wayIn: 0, inner: foot - T.gap, slant: 0, edge: foot + 2 * T.pin + T.slotGap + T.web + T.travel + 0.72 };
+  // no way in along the rim: the button is pressed in from above
+  P.sideslide = { ...P.strong, ...(PIN ? P.strong.pin : {}), y0: (PIN ? P.strong.pin : P.strong).earFrom + P.strong.wall, half: 0, endGap: 0, wayIn: 0, slant: 0 };
 }
 if (SWING) P.turn = { ...P.turn, ...P.swing, tail: P.swing.foot, earBack: 4.6, earFront: 8.4 };
 if (THUMB) P.bar = SIDE ? { ...P.thumb, ...P.sideslide } : TURN ? { ...P.thumb, ...P.turn } : UNDER ? { ...P.thumb, ...P.under } : SLIDER ? { ...P.thumb, ...P.slider, ...(SNAP ? P.snap : {}) } : P.thumb;

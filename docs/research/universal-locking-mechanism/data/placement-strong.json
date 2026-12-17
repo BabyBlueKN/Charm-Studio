@@ -5,9 +5,9 @@
   "duolockTwo": 73,
   "clickThree": 84,
   "clickTwoOrMore": 84,
-  "slideThree": 83,
+  "slideThree": 82,
   "slideTwoOrMore": 83,
-  "slideShortThree": 83,
+  "slideShortThree": 82,
   "slideShortTwoOrMore": 83,
   "podThree": 82,
   "podTwoOrMore": 82
@@ -67,10 +67,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.3,
+   "slideBeyondLipMm": 3,
    "pod": 3,
    "thumbRoomMm": 12.5,
-   "ms": 254
+   "ms": 266
   },
   {
    "shape": "circle",
@@ -84,10 +84,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.2,
+   "slideBeyondLipMm": 2.8,
    "pod": 3,
    "thumbRoomMm": 17.5,
-   "ms": 236
+   "ms": 246
   },
   {
    "shape": "circle",
@@ -101,10 +101,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.1,
+   "slideBeyondLipMm": 2.7,
    "pod": 3,
    "thumbRoomMm": 25,
-   "ms": 350
+   "ms": 431
   },
   {
    "shape": "circle",
@@ -118,10 +118,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2,
+   "slideBeyondLipMm": 2.6,
    "pod": 3,
    "thumbRoomMm": 30,
-   "ms": 456
+   "ms": 540
   },
   {
    "shape": "circle",
@@ -135,10 +135,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.9,
+   "slideBeyondLipMm": 2.5,
    "pod": 3,
    "thumbRoomMm": 37.5,
-   "ms": 594
+   "ms": 677
   },
   {
    "shape": "circle",
@@ -152,10 +152,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.9,
+   "slideBeyondLipMm": 2.5,
    "pod": 3,
    "thumbRoomMm": 47.5,
-   "ms": 775
+   "ms": 813
   },
   {
    "shape": "flutedCircle",
@@ -169,10 +169,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.8,
+   "slideBeyondLipMm": 3.7,
    "pod": 3,
-   "thumbRoomMm": 12.3,
-   "ms": 54
+   "thumbRoomMm": 12.4,
+   "ms": 50
   },
   {
    "shape": "flutedCircle",
@@ -186,10 +186,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 3.1,
+   "slideBeyondLipMm": 3.3,
    "pod": 3,
-   "thumbRoomMm": 17.4,
-   "ms": 227
+   "thumbRoomMm": 17.3,
+   "ms": 224
   },
   {
    "shape": "flutedCircle",
@@ -203,10 +203,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.8,
+   "slideBeyondLipMm": 3.2,
    "pod": 3,
-   "thumbRoomMm": 24.6,
-   "ms": 609
+   "thumbRoomMm": 24.5,
+   "ms": 632
   },
   {
    "shape": "flutedCircle",
@@ -220,10 +220,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.4,
+   "slideBeyondLipMm": 3.1,
    "pod": 3,
-   "thumbRoomMm": 29.5,
-   "ms": 795
+   "thumbRoomMm": 29.6,
+   "ms": 866
   },
   {
    "shape": "flutedCircle",
@@ -237,10 +237,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.3,
+   "slideBeyondLipMm": 3,
    "pod": 3,
-   "thumbRoomMm": 36.7,
-   "ms": 1085
+   "thumbRoomMm": 36.6,
+   "ms": 1282
   },
   {
    "shape": "flutedCircle",
@@ -254,10 +254,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.1,
+   "slideBeyondLipMm": 2.8,
    "pod": 3,
-   "thumbRoomMm": 46.1,
-   "ms": 1278
+   "thumbRoomMm": 45.8,
+   "ms": 1413
   },
   {
    "shape": "square",
@@ -271,10 +271,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 12.6,
-   "ms": 344
+   "thumbRoomMm": 12.7,
+   "ms": 389
   },
   {
    "shape": "square",
@@ -288,10 +288,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 17.7,
-   "ms": 476
+   "thumbRoomMm": 17.5,
+   "ms": 527
   },
   {
    "shape": "square",
@@ -305,10 +305,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 25,
-   "ms": 707
+   "thumbRoomMm": 25.1,
+   "ms": 749
   },
   {
    "shape": "square",
@@ -322,10 +322,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
    "thumbRoomMm": 30.1,
-   "ms": 874
+   "ms": 847
   },
   {
    "shape": "square",
@@ -339,10 +339,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 38.7,
-   "ms": 989
+   "thumbRoomMm": 37.7,
+   "ms": 1041
   },
   {
    "shape": "square",
@@ -356,10 +356,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 49.5,
-   "ms": 1097
+   "thumbRoomMm": 47.6,
+   "ms": 1281
   },
   {
    "shape": "roundedSquare",
@@ -373,10 +373,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2.1,
    "pod": 3,
-   "thumbRoomMm": 13.6,
-   "ms": 303
+   "thumbRoomMm": 13.2,
+   "ms": 360
   },
   {
    "shape": "roundedSquare",
@@ -390,10 +390,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2.1,
    "pod": 3,
-   "thumbRoomMm": 19.1,
-   "ms": 417
+   "thumbRoomMm": 19,
+   "ms": 498
   },
   {
    "shape": "roundedSquare",
@@ -407,10 +407,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2.1,
    "pod": 3,
-   "thumbRoomMm": 26.8,
-   "ms": 586
+   "thumbRoomMm": 27.4,
+   "ms": 687
   },
   {
    "shape": "roundedSquare",
@@ -424,10 +424,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.6,
+   "slideBeyondLipMm": 2.1,
    "pod": 3,
-   "thumbRoomMm": 31,
-   "ms": 619
+   "thumbRoomMm": 32.2,
+   "ms": 735
   },
   {
    "shape": "roundedSquare",
@@ -441,10 +441,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2.1,
    "pod": 3,
-   "thumbRoomMm": 38.5,
-   "ms": 776
+   "thumbRoomMm": 39.3,
+   "ms": 868
   },
   {
    "shape": "roundedSquare",
@@ -458,9 +458,9 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.7,
+   "slideBeyondLipMm": 2.1,
    "pod": 3,
-   "thumbRoomMm": 48.3,
+   "thumbRoomMm": 49.4,
    "ms": 942
   },
   {
@@ -475,10 +475,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.2,
+   "slideBeyondLipMm": 3.1,
    "pod": 3,
-   "thumbRoomMm": 8.7,
-   "ms": 362
+   "thumbRoomMm": 8,
+   "ms": 370
   },
   {
    "shape": "heart",
@@ -492,10 +492,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.1,
+   "slideBeyondLipMm": 3,
    "pod": 3,
-   "thumbRoomMm": 12,
-   "ms": 420
+   "thumbRoomMm": 12.6,
+   "ms": 439
   },
   {
    "shape": "heart",
@@ -509,10 +509,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.4,
+   "slideBeyondLipMm": 3.1,
    "pod": 3,
-   "thumbRoomMm": 20,
-   "ms": 572
+   "thumbRoomMm": 19.3,
+   "ms": 680
   },
   {
    "shape": "heart",
@@ -526,10 +526,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.3,
+   "slideBeyondLipMm": 3,
    "pod": 3,
-   "thumbRoomMm": 24.7,
-   "ms": 671
+   "thumbRoomMm": 24.5,
+   "ms": 678
   },
   {
    "shape": "heart",
@@ -543,10 +543,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.2,
+   "slideBeyondLipMm": 2.9,
    "pod": 3,
    "thumbRoomMm": 32.2,
-   "ms": 837
+   "ms": 852
   },
   {
    "shape": "heart",
@@ -560,10 +560,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.1,
+   "slideBeyondLipMm": 2.8,
    "pod": 3,
-   "thumbRoomMm": 41.7,
-   "ms": 992
+   "thumbRoomMm": 43.6,
+   "ms": 1019
   },
   {
    "shape": "star",
@@ -574,13 +574,13 @@
    "clickSpreadMm": 17.7,
    "clickEdgeShare": 0.53,
    "clickBeyondLipMm": 2.2,
-   "slide": 3,
-   "slideShortOnly": 3,
-   "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slide": 0,
+   "slideShortOnly": 0,
+   "slideLongBolts": 0,
+   "slideBeyondLipMm": null,
    "pod": 3,
-   "thumbRoomMm": 6.7,
-   "ms": 423
+   "thumbRoomMm": null,
+   "ms": 431
   },
   {
    "shape": "star",
@@ -594,10 +594,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
    "thumbRoomMm": 11.5,
-   "ms": 697
+   "ms": 809
   },
   {
    "shape": "star",
@@ -611,10 +611,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
    "thumbRoomMm": 20.2,
-   "ms": 887
+   "ms": 1089
   },
   {
    "shape": "star",
@@ -628,10 +628,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
    "thumbRoomMm": 20.8,
-   "ms": 1012
+   "ms": 1040
   },
   {
    "shape": "star",
@@ -645,10 +645,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 28.1,
-   "ms": 1265
+   "thumbRoomMm": 29.1,
+   "ms": 1275
   },
   {
    "shape": "star",
@@ -662,10 +662,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 43.4,
-   "ms": 1538
+   "thumbRoomMm": 43.6,
+   "ms": 1550
   },
   {
    "shape": "egg",
@@ -679,10 +679,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.2,
+   "slideBeyondLipMm": 2.9,
    "pod": 3,
-   "thumbRoomMm": 11.8,
-   "ms": 220
+   "thumbRoomMm": 11.9,
+   "ms": 224
   },
   {
    "shape": "egg",
@@ -696,10 +696,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.1,
+   "slideBeyondLipMm": 2.7,
    "pod": 3,
-   "thumbRoomMm": 16.6,
-   "ms": 252
+   "thumbRoomMm": 16.9,
+   "ms": 248
   },
   {
    "shape": "egg",
@@ -713,10 +713,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.1,
+   "slideBeyondLipMm": 2.7,
    "pod": 3,
-   "thumbRoomMm": 25.4,
-   "ms": 343
+   "thumbRoomMm": 24.8,
+   "ms": 354
   },
   {
    "shape": "egg",
@@ -730,10 +730,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.1,
+   "slideBeyondLipMm": 2.7,
    "pod": 3,
    "thumbRoomMm": 30.8,
-   "ms": 452
+   "ms": 494
   },
   {
    "shape": "egg",
@@ -747,10 +747,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2,
+   "slideBeyondLipMm": 2.7,
    "pod": 3,
    "thumbRoomMm": 38.6,
-   "ms": 561
+   "ms": 565
   },
   {
    "shape": "egg",
@@ -764,10 +764,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.9,
+   "slideBeyondLipMm": 2.5,
    "pod": 3,
-   "thumbRoomMm": 48.8,
-   "ms": 797
+   "thumbRoomMm": 48.5,
+   "ms": 778
   },
   {
    "shape": "oval",
@@ -781,10 +781,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.3,
+   "slideBeyondLipMm": 3,
    "pod": 3,
    "thumbRoomMm": 12.5,
-   "ms": 224
+   "ms": 242
   },
   {
    "shape": "oval",
@@ -798,10 +798,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.2,
+   "slideBeyondLipMm": 2.8,
    "pod": 3,
    "thumbRoomMm": 17.5,
-   "ms": 228
+   "ms": 238
   },
   {
    "shape": "oval",
@@ -815,10 +815,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.1,
+   "slideBeyondLipMm": 2.7,
    "pod": 3,
    "thumbRoomMm": 25,
-   "ms": 342
+   "ms": 365
   },
   {
    "shape": "oval",
@@ -832,10 +832,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2,
+   "slideBeyondLipMm": 2.6,
    "pod": 3,
    "thumbRoomMm": 30,
-   "ms": 453
+   "ms": 466
   },
   {
    "shape": "oval",
@@ -849,7 +849,7 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.9,
+   "slideBeyondLipMm": 2.5,
    "pod": 3,
    "thumbRoomMm": 37.5,
    "ms": 550
@@ -866,10 +866,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.9,
+   "slideBeyondLipMm": 2.5,
    "pod": 3,
    "thumbRoomMm": 47.5,
-   "ms": 749
+   "ms": 760
   },
   {
    "shape": "hexagon",
@@ -883,10 +883,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 11,
-   "ms": 310
+   "thumbRoomMm": 10.6,
+   "ms": 308
   },
   {
    "shape": "hexagon",
@@ -900,10 +900,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 15.8,
-   "ms": 406
+   "thumbRoomMm": 15.2,
+   "ms": 425
   },
   {
    "shape": "hexagon",
@@ -917,10 +917,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 23.3,
-   "ms": 610
+   "thumbRoomMm": 22.4,
+   "ms": 722
   },
   {
    "shape": "hexagon",
@@ -934,10 +934,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 28.2,
-   "ms": 681
+   "thumbRoomMm": 27.8,
+   "ms": 868
   },
   {
    "shape": "hexagon",
@@ -951,10 +951,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 35.7,
-   "ms": 881
+   "thumbRoomMm": 35.1,
+   "ms": 1050
   },
   {
    "shape": "hexagon",
@@ -968,10 +968,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2.1,
    "pod": 3,
-   "thumbRoomMm": 45.4,
-   "ms": 1119
+   "thumbRoomMm": 44.9,
+   "ms": 1303
   },
   {
    "shape": "plaque",
@@ -985,10 +985,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 13.1,
-   "ms": 339
+   "thumbRoomMm": 13.3,
+   "ms": 391
   },
   {
    "shape": "plaque",
@@ -1002,10 +1002,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
    "thumbRoomMm": 17.8,
-   "ms": 384
+   "ms": 427
   },
   {
    "shape": "plaque",
@@ -1019,10 +1019,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
    "thumbRoomMm": 25.3,
-   "ms": 569
+   "ms": 618
   },
   {
    "shape": "plaque",
@@ -1036,10 +1036,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
-   "thumbRoomMm": 30,
-   "ms": 729
+   "thumbRoomMm": 30.2,
+   "ms": 786
   },
   {
    "shape": "plaque",
@@ -1053,10 +1053,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2,
    "pod": 3,
    "thumbRoomMm": 37.5,
-   "ms": 884
+   "ms": 1032
   },
   {
    "shape": "plaque",
@@ -1070,10 +1070,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2.1,
    "pod": 3,
    "thumbRoomMm": 47.5,
-   "ms": 1217
+   "ms": 1833
   },
   {
    "shape": "cloud",
@@ -1087,10 +1087,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2,
+   "slideBeyondLipMm": 3,
    "pod": 3,
-   "thumbRoomMm": 13.2,
-   "ms": 247
+   "thumbRoomMm": 12,
+   "ms": 266
   },
   {
    "shape": "cloud",
@@ -1104,10 +1104,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.3,
+   "slideBeyondLipMm": 3.2,
    "pod": 3,
-   "thumbRoomMm": 18,
-   "ms": 334
+   "thumbRoomMm": 19.3,
+   "ms": 399
   },
   {
    "shape": "cloud",
@@ -1121,10 +1121,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.2,
+   "slideBeyondLipMm": 3,
    "pod": 3,
-   "thumbRoomMm": 25.6,
-   "ms": 538
+   "thumbRoomMm": 27.6,
+   "ms": 881
   },
   {
    "shape": "cloud",
@@ -1138,10 +1138,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.2,
+   "slideBeyondLipMm": 2.9,
    "pod": 3,
-   "thumbRoomMm": 30.8,
-   "ms": 643
+   "thumbRoomMm": 32.4,
+   "ms": 913
   },
   {
    "shape": "cloud",
@@ -1155,10 +1155,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.1,
+   "slideBeyondLipMm": 2.8,
    "pod": 3,
-   "thumbRoomMm": 38.4,
-   "ms": 733
+   "thumbRoomMm": 40,
+   "ms": 947
   },
   {
    "shape": "cloud",
@@ -1172,10 +1172,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.3,
+   "slideBeyondLipMm": 2.6,
    "pod": 3,
-   "thumbRoomMm": 49.5,
-   "ms": 894
+   "thumbRoomMm": 48.9,
+   "ms": 1422
   },
   {
    "shape": "gingerbread",
@@ -1189,10 +1189,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.8,
+   "slideBeyondLipMm": 3.4,
    "pod": 0,
-   "thumbRoomMm": 8.3,
-   "ms": 222
+   "thumbRoomMm": 10.2,
+   "ms": 243
   },
   {
    "shape": "gingerbread",
@@ -1206,10 +1206,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.3,
+   "slideBeyondLipMm": 3.3,
    "pod": 0,
-   "thumbRoomMm": 10.3,
-   "ms": 388
+   "thumbRoomMm": 13.6,
+   "ms": 394
   },
   {
    "shape": "gingerbread",
@@ -1223,10 +1223,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.7,
+   "slideBeyondLipMm": 2.7,
    "pod": 3,
-   "thumbRoomMm": 12.5,
-   "ms": 686
+   "thumbRoomMm": 15.1,
+   "ms": 738
   },
   {
    "shape": "gingerbread",
@@ -1240,10 +1240,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2.1,
    "pod": 3,
    "thumbRoomMm": 17,
-   "ms": 833
+   "ms": 926
   },
   {
    "shape": "gingerbread",
@@ -1257,10 +1257,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.6,
+   "slideBeyondLipMm": 2.2,
    "pod": 3,
-   "thumbRoomMm": 19.8,
-   "ms": 1087
+   "thumbRoomMm": 20.4,
+   "ms": 1158
   },
   {
    "shape": "gingerbread",
@@ -1274,10 +1274,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.5,
+   "slideBeyondLipMm": 2.1,
    "pod": 3,
-   "thumbRoomMm": 26.2,
-   "ms": 1380
+   "thumbRoomMm": 25.3,
+   "ms": 1405
   },
   {
    "shape": "goat",
@@ -1288,13 +1288,13 @@
    "clickSpreadMm": 22.2,
    "clickEdgeShare": 0.11,
    "clickBeyondLipMm": 2.2,
-   "slide": 0,
-   "slideShortOnly": 0,
-   "slideLongBolts": 0,
-   "slideBeyondLipMm": null,
+   "slide": 2,
+   "slideShortOnly": 2,
+   "slideLongBolts": 2,
+   "slideBeyondLipMm": 4,
    "pod": 3,
-   "thumbRoomMm": null,
-   "ms": 87
+   "thumbRoomMm": 10.3,
+   "ms": 105
   },
   {
    "shape": "goat",
@@ -1308,10 +1308,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.6,
+   "slideBeyondLipMm": 3.4,
    "pod": 3,
-   "thumbRoomMm": 13.6,
-   "ms": 246
+   "thumbRoomMm": 14.8,
+   "ms": 310
   },
   {
    "shape": "goat",
@@ -1325,10 +1325,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.5,
+   "slideBeyondLipMm": 3.3,
    "pod": 3,
-   "thumbRoomMm": 19.5,
-   "ms": 583
+   "thumbRoomMm": 20.8,
+   "ms": 682
   },
   {
    "shape": "goat",
@@ -1342,10 +1342,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.4,
+   "slideBeyondLipMm": 3.2,
    "pod": 3,
-   "thumbRoomMm": 23.8,
-   "ms": 636
+   "thumbRoomMm": 24.6,
+   "ms": 802
   },
   {
    "shape": "goat",
@@ -1359,10 +1359,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.6,
+   "slideBeyondLipMm": 3.3,
    "pod": 3,
-   "thumbRoomMm": 30.7,
-   "ms": 955
+   "thumbRoomMm": 30.2,
+   "ms": 1124
   },
   {
    "shape": "goat",
@@ -1376,10 +1376,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.5,
+   "slideBeyondLipMm": 3.2,
    "pod": 3,
-   "thumbRoomMm": 39.1,
-   "ms": 1201
+   "thumbRoomMm": 38.4,
+   "ms": 1401
   },
   {
    "shape": "jumpsuit",
@@ -1393,10 +1393,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2,
+   "slideBeyondLipMm": 2.9,
    "pod": 3,
-   "thumbRoomMm": 5.7,
-   "ms": 162
+   "thumbRoomMm": 5.8,
+   "ms": 175
   },
   {
    "shape": "jumpsuit",
@@ -1410,10 +1410,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2,
+   "slideBeyondLipMm": 2.8,
    "pod": 3,
    "thumbRoomMm": 8.8,
-   "ms": 275
+   "ms": 333
   },
   {
    "shape": "jumpsuit",
@@ -1427,10 +1427,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.2,
+   "slideBeyondLipMm": 3.2,
    "pod": 3,
-   "thumbRoomMm": 14.2,
-   "ms": 502
+   "thumbRoomMm": 15.7,
+   "ms": 584
   },
   {
    "shape": "jumpsuit",
@@ -1444,10 +1444,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 2.1,
+   "slideBeyondLipMm": 3,
    "pod": 3,
-   "thumbRoomMm": 16.7,
-   "ms": 610
+   "thumbRoomMm": 18.6,
+   "ms": 970
   },
   {
    "shape": "jumpsuit",
@@ -1461,10 +1461,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.9,
+   "slideBeyondLipMm": 2.9,
    "pod": 3,
-   "thumbRoomMm": 25.6,
-   "ms": 869
+   "thumbRoomMm": 23.6,
+   "ms": 947
   },
   {
    "shape": "jumpsuit",
@@ -1478,10 +1478,10 @@
    "slide": 3,
    "slideShortOnly": 3,
    "slideLongBolts": 3,
-   "slideBeyondLipMm": 1.8,
+   "slideBeyondLipMm": 2.5,
    "pod": 3,
-   "thumbRoomMm": 27.8,
-   "ms": 1143
+   "thumbRoomMm": 28.1,
+   "ms": 1411
   }
  ]
 }

@@ -1,10 +1,10 @@
 # Two backups, in case the sideways slide fails
 
-17 December 2026. Plate 13, the [sideways slide](18-SIDEWAYS_SLIDE.md), is printed but not tried yet. The owner asked for other designs to have ready. Each of these two answers a different way in which plate 13 could fail.
+17 December 2026. Plate 13, the [sideways slide](18-SIDEWAYS_SLIDE.md), was printed but not tried yet when this was written. The owner asked for other designs to have ready. Each of these two answers a different way in which plate 13 could fail.
 
 Marks: **[C]** calculated, **[E]** estimated, **[S]** published. Lengths in mm. Neither backup has been printed.
 
-> **Later the same day:** the [stronger slide](20-STRONGER_SLIDE.md) replaces the slide with end plug. It stops the button just as solidly, with two parts instead of four, and also strengthens the pin.
+> **Later the same day:** plate 13 was tried and binds both ways. The [redrawn slide](20-STRONGER_SLIDE.md) comes next. The slide with end plug below has the same steep slot as plate 13 and would very likely bind too, so it is dropped. The swing hook stays as the backup.
 
 ![Both backups](figures/backups.png)
 
