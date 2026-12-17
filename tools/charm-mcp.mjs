@@ -56,16 +56,18 @@ for await (const line of input) {
     const requested = params._meta?.['io.modelcontextprotocol/protocolVersion'];
     const modern = requested === version;
     const result = (value) => send({ result: modern ? { resultType: 'complete', ...value } : value });
+    // Required in version 2026-07-28: Codex ends the connection without them.
+    const fresh = modern ? { ttlMs: 0, cacheScope: 'private' } : {};
     if (requested && !modern) {
       send({ error: { code: -32022, message: 'Unsupported protocol version', data: { requested, supported: [version, legacy] } } });
     } else if (method === 'server/discover') {
-      result({ supportedVersions: [version, legacy], capabilities: { tools: {} }, _meta: { 'io.modelcontextprotocol/serverInfo': info } });
+      result({ ...fresh, supportedVersions: [version, legacy], capabilities: { tools: {} }, _meta: { 'io.modelcontextprotocol/serverInfo': info } });
     } else if (method === 'initialize') {
       initialized = true;
       result({ protocolVersion: legacy, capabilities: { tools: {} }, serverInfo: info });
     } else if (method === 'ping') result({});
     else if (!initialized && !modern) send({ error: { code: -32600, message: 'Initialize first' } });
-    else if (method === 'tools/list') result({ tools });
+    else if (method === 'tools/list') result({ ...fresh, tools });
     else if (method === 'tools/call' && isSplitTool(params.name)) result(await splitter(params.name, params.arguments));
     else if (method === 'tools/call' && tools.some((t) => t.name === params.name)) {
       let response;

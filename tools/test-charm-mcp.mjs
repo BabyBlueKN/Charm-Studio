@@ -74,6 +74,11 @@ try {
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
   assert.equal((await rpc('server/discover', { _meta: meta })).result.resultType, 'complete');
   assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 8);
+  // Without these Codex ends the connection and has no tools.
+  for (const method of ['server/discover', 'tools/list']) {
+    const { ttlMs, cacheScope } = (await rpc(method, { _meta: meta })).result;
+    assert.deepEqual([ttlMs, cacheScope], [0, 'private'], method);
+  }
   await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   const inspect = () => rpc('tools/call', { name: 'inspect_selection', arguments: {} });
   assert.equal((await inspect()).result.isError, true);
