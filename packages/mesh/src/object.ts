@@ -3,9 +3,10 @@
  * through the inside is not. Every point inside belongs to the surface that is nearer; deeper in, where that would leave ridges, the border is
  * relaxed like a soap film, which the skin of the model holds and cuts off. That the parts have the skin that was chosen is checked afterwards.
  */
-import type { Manifold } from 'manifold-3d';
+import type { CrossSection, Manifold } from 'manifold-3d';
 import { around, concat, prepare, read, type Local, type Own, type Piece } from './cut';
 import { roundingOf } from './bodies';
+import { wayOut } from './choice';
 import { withSolids, type Engine } from './engine';
 import { checkCut, type GateReport } from './gates';
 import { neighboursOf } from './regions';
@@ -18,12 +19,23 @@ export interface ObjectCut {
   /** What was chosen first, then the rest, each largest first. */
   parts: ObjectPart[];
   gates: GateReport;
+  /** Only of a deeper cut: something of the rest lies in front of the object, so that it cannot be pulled straight out. */
+  blocked: boolean;
 }
+/** Takes more of the inside along with each object: straight back from where it was joined, with a flat end. `gapMm`: room around that and behind it. */
+export interface Deeper { depthMm: number; gapMm: number }
 
 export type ObjectStage = 'shaping' | 'cutting' | 'checking';
 
+/** Around the edge of the object this much stays flat, so that its edge lies on something and a ragged one does not go on down, mm. */
+const LEDGE_MM = 0.2;
+/** So far in front of an object something in its way is looked for, mm. */
+const AHEAD_MM = 10;
+/** Material that stays behind a deeper cut, mm. */
+const BEHIND_MM = 0.8;
+
 /** Cuts off the triangles with a 1 in `chosen`. Throws instead of returning a result that fails a gate. `onStage` hears what is being done, and at which try. */
-export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined): ObjectCut {
+export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, deeper: Deeper | null = null): ObjectCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!);
   const hollow = hollowOf(model);
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
@@ -32,7 +44,12 @@ export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onS
   // Where the grid of the cut happens to lie decides about faults of a thousandth of a millimetre: then it is laid another way.
   for (const [i, shift] of [0.37, 0.11, 0.73].entries()) {
     try {
-      return withSolids((own) => attempt(engine, model, mine, hollow, shift, own, mesh.source, (stage) => onStage(stage, i + 1)));
+      return withSolids((own) => {
+        const shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, (stage) => onStage(stage, i + 1), shapes, deeper, room), r = cut(true);
+        if (!deeper) return r;
+        // Cut twice, each time checked: the rest with room for the object, and the object as it is.
+        return { ...r, parts: [...cut(false).parts.filter((p) => p.chosen), ...r.parts.filter((p) => !p.chosen)], blocked: [...shapes.values()].some((c) => c.shafts.some((h) => h.blocked)) };
+      });
     } catch (e) {
       if (!(e instanceof MeshError) || e.code !== 'cut-failed') throw e;
       last = e;
@@ -41,7 +58,59 @@ export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onS
   throw last!;
 }
 
-function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, onStage: (stage: ObjectStage) => void): ObjectCut {
+interface Shaft { room: Manifold; plug: Manifold; blocked: boolean }
+/** What cuts each body, worked out once. */
+type Shapes = Map<number, { cutter: Manifold; shafts: Shaft[] }>;
+
+/** Straight back from every object that the cutter takes off a body. */
+function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, { depthMm, gapMm }: Deeper): Shaft[] {
+  const [taken, left] = whole.split(cutter).map(own) as [Manifold, Manifold], flat: CrossSection[] = [], keep = (c: CrossSection): CrossSection => (flat.push(c), c);
+  try {
+    const all = taken.decompose().map(own).sort((a, b) => b.volume() - a.volume()), least = Math.min(CRUMB_MM3, 0.02 * (all[0]?.volume() ?? 0));
+    const shafts = all.filter((s) => s.volume() >= least).map((s): Shaft => {
+      const mesh = read(s, originalId), w = wayOut(mesh), { positions: p, indices: x } = mesh;
+      if (!w) throw new MeshError('too-deep', 'What you chose is held from all around, so it has no straight way in. Set “Cut deeper” to 0.');
+      const least = w.map(Math.abs).indexOf(Math.min(...w.map(Math.abs))), e = [0, 1, 2].map((k) => Number(k === least)) as Vec3, cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const n = cross(w, e), l = Math.hypot(...n), u = n.map((v) => v / l) as Vec3, v = cross(w, u), on = (i: number, a: Vec3): number => p[3 * i]! * a[0] + p[3 * i + 1]! * a[1] + p[3 * i + 2]! * a[2];
+      // The face it was cut along, seen along the way out.
+      const outlines: [number, number][][] = [];
+      let low = Infinity, high = -Infinity;
+      mesh.source.forEach((from, t) => {
+        if (from >= 0) return;
+        const c = [0, 1, 2].map((k) => x[3 * t + k]!), q = c.map((i): [number, number] => [on(i, u), on(i, v)]), area = (q[1]![0] - q[0]![0]) * (q[2]![1] - q[0]![1]) - (q[1]![1] - q[0]![1]) * (q[2]![0] - q[0]![0]);
+        for (const i of c) {
+          low = Math.min(low, on(i, w));
+          high = Math.max(high, on(i, w));
+        }
+        if (area) outlines.push(area > 0 ? q : q.reverse());
+      });
+      const face = keep(new engine.CrossSection(outlines)), smooth = 0.06 * Math.sqrt(face.area()), room = keep(keep(keep(face.offset(-LEDGE_MM - smooth, 'Round')).offset(smooth, 'Round')).simplify(0.02)), plug = keep(room.offset(-gapMm, 'Round'));
+      if (plug.isEmpty() || plug.area() < 0.25 * face.area()) throw new MeshError('too-deep', 'What you chose is too small to be cut deeper. Set “Cut deeper” to 0.');
+      const back = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0];
+      const block = (c: CrossSection, from: number, to: number): Manifold => own(own(own(c.extrude(to - from)).translate([0, 0, from])).transform(back));
+      const floor = low - depthMm, fits = (depth: number): boolean => {
+        const b = block(room, low - depth - BEHIND_MM, low);
+        return own(b.subtract(whole)).volume() <= Math.max(0.05, 2e-3 * b.volume());
+      };
+      if (!fits(depthMm)) {
+        let [yes, no] = [0, depthMm];
+        while (no - yes > 0.25) [yes, no] = fits((yes + no) / 2) ? [(yes + no) / 2, no] : [yes, (yes + no) / 2];
+        const most = Math.floor(2 * yes) / 2;
+        throw new MeshError('too-deep', `So deep the cut would come out of the model somewhere else. ${most >= 1 ? `Here it can be ${most} mm at most.` : 'There is no room behind this object.'}`);
+      }
+      // The face goes right across, so what is left of the rest falls apart into what is behind it and what is in front of it, such as a lip. That stays.
+      const top = (m: Manifold): number => { const { vertProperties: q, numProp } = m.getMesh(); let d = Infinity; for (let i = 0; i < q.length; i += numProp) d = Math.min(d, q[i]! * w[0] + q[i + 1]! * w[1] + q[i + 2]! * w[2]); return d; };
+      const front = own(left.intersect(block(room, low - 0.5, high))).decompose().map(own).filter((m) => m.volume() > 0.01 && top(m) > low - 0.4), without = (b: Manifold): Manifold => front.reduce((m, f) => own(m.subtract(f)), b);
+      return { room: without(block(room, floor, high)), plug: without(block(plug, floor + gapMm, high)), blocked: front.reduce((n, m) => n + m.volume(), 0) + own(left.intersect(block(room, high, high + AHEAD_MM))).volume() > Math.max(0.1, 0.01 * face.area()) };
+    });
+    shafts.forEach((a, i) => { if (shafts.some((b, k) => k > i && own(a.room.intersect(b.room)).volume() > 0)) throw new MeshError('too-deep', 'So deep the cuts behind two of the objects would meet. Choose less depth, or split them off one after the other.'); });
+    return shafts;
+  } finally {
+    for (const c of flat) c.delete();
+  }
+}
+
+function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean): ObjectCut {
   const skin = skinOf(model, mine, hollow);
   const { originalId, bodies } = prepare(engine, model, own), pieces: Piece[] = [];
   const add = (mesh: Local, body: number, taken: boolean, solid?: Manifold): void => {
@@ -51,7 +120,13 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
   bodies.forEach(({ part, solid }, body) => {
     const on = Uint8Array.from(part.source, (t) => mine[t]!);
     if (!on.includes(1) || part.source.every((t) => mine[t] || hollow[t])) return add(part, body, on.includes(1));
-    const cutter = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift)), whole = solid();
+    const whole = solid();
+    let shape = shapes.get(body);
+    if (!shape) {
+      const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift));
+      shapes.set(body, shape = { cutter: natural, shafts: deeper ? shaftsOf(engine, own, whole, natural, originalId, deeper) : [] });
+    }
+    const cutter = shape.shafts.length ? own(engine.Manifold.union([shape.cutter, ...shape.shafts.map((h) => (room ? h.room : h.plug))])) : shape.cutter;
     onStage('cutting');
     const [taken, left] = whole.split(cutter).map((s) => own(s).decompose().map(own)) as [Manifold[], Manifold[]];
     if (!taken.some((s) => s.volume() > 0)) throw new MeshError('cut-failed', 'What was chosen is too thin to cut off.');
@@ -124,6 +199,7 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Ar
       .map(({ mesh, chosen }) => ({ mesh: { ...mesh, source: mesh.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(mesh), chosen }))
       .sort((a, b) => Number(b.chosen) - Number(a.chosen) || b.volumeMm3 - a.volumeMm3),
     gates,
+    blocked: false,
   };
 }
 

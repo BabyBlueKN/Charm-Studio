@@ -80,6 +80,8 @@ export interface ModelState {
   hollow: Record<string, HollowChoice>;
   /** The pegs and rooms of the parts in view, once they are worked out. */
   joined: Joined | null;
+  /** Where parts were one before, for the lines between them. */
+  links: { between: [string, string]; at: Vec3 }[];
   pegProblem: string | null;
   /** What is being worked out about the choice, in words for the screen. Clicks and buttons stay free. */
   finding: string | null;
@@ -92,7 +94,7 @@ const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: fa
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, pegProblem: null,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, links: [], pegProblem: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary();
@@ -429,7 +431,8 @@ export function cancelModel(): void {
   else setPlane(null);
 }
 
-export async function splitOff(): Promise<void> {
+/** `depthMm`: how much of the inside goes along behind the object, 0 for only as much as it needs. */
+export async function splitOff(depthMm = 0): Promise<void> {
   const s = get(), me = session;
   if (!s.choice || s.busy || s.finding) return;
   const { part } = s.choice, picks = picksNow();
@@ -438,7 +441,7 @@ export async function splitOff(): Promise<void> {
   set({ busy: says.shaping, problem: null });
   try {
     const object = await ask((a) => a.choiceText(part, picks));
-    await make({ part, object }, 0, (stage, attempt) => {
+    await make({ part, object, ...(depthMm > 0 && { deeper: { depthMm, gapMm: s.pegs.gapMm } }) }, 0, (stage, attempt) => {
       if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
     });
     if (me !== session) return;
@@ -540,9 +543,10 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   /** Other parts that changed with it, by the name they had. */
   const also = new Map<string, ModelPart>();
   if ('object' in step) {
-    const { parts } = await ask((a) => a.cutOut(step.part, step.object, onStage && Comlink.proxy(onStage)));
+    const { parts, blocked } = await ask((a) => a.cutOut(step.part, step.object, step.deeper ?? null, onStage && Comlink.proxy(onStage)));
     if (me !== session) return null;
     stored = step;
+    if (blocked) said = 'Split off. Something lies a little in front of it, so it may not slide straight out.';
     // An object comes out the way it was set in. The largest piece of the rest stays; what else came loose goes away from it.
     const base = parts.find((p) => !p.chosen)!;
     made = parts.map((d) => {
@@ -590,7 +594,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   set({ ...IDLE, choosing: s.choosing && 'object' in step, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0) });
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
   // Only when it was asked for now, not when a kept model is opened.
-  if (said && isCutting()) toast(said, 'success');
+  if (said && isCutting()) toast(said, 'object' in step ? 'info' : 'success');
   return null;
 }
 
@@ -656,6 +660,19 @@ useModel.subscribe((s, was) => {
   clearTimeout(soon);
   if (asks(was) && desk) ask((a) => a.noPegs()).catch(() => undefined);
   placeSoon();
+});
+/** The lines between the parts: they only help the eye, so a failure just leaves them away. */
+let linking = 0;
+useModel.subscribe((s, was) => {
+  if (s.now === was.now) return;
+  clearTimeout(linking);
+  if (s.links.length) set({ links: [] });
+  if (s.now.parts.length < 2) return;
+  const now = s.now, me = session;
+  linking = window.setTimeout(() => {
+    if (me !== session || get().now !== now || !desk) return;
+    ask((a) => a.links(now.parts.map((p) => p.key))).then((links) => { if (me === session && get().now === now) set({ links }); }, () => undefined);
+  }, 300);
 });
 /** A little later: several cuts often follow each other. */
 function placeSoon(): void {

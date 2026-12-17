@@ -7,8 +7,8 @@ import type { Opened } from './worker';
 export interface Plane { normal: Vec3; point: Vec3 }
 /** One straight cut. `at`: the places that were cut, null for all of them. */
 export interface StraightStep { part: string; plane: Plane; at: Spot[] | null }
-/** An object split off along its own edge: which triangles of the file were chosen, as text (`packChoice`). */
-export interface ObjectStep { part: string; object: string }
+/** An object split off along its own edge: which triangles of the file were chosen, as text (`packChoice`). `deeper`: it takes more of the inside along, with room around that. */
+export interface ObjectStep { part: string; object: string; deeper?: { depthMm: number; gapMm: number } }
 /** A part given a flat, solid base: flat at `at`, and filled under what is open to the side up to `upTo`, mm in the model. */
 export interface BaseStep { part: string; base: { at: number; upTo: number } }
 /** A part made whole where something was cut off it. `places`: which of the places that `findScars` gives. `fit`: the other parts make room for what it gained. */
@@ -35,7 +35,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (!r || r.version !== 1 || !(r.tallMm > 0) || !Number.isInteger(r.turns) || !Array.isArray(r.cuts)) return null;
   const spot = (s: Spot | null): boolean => vec(s?.centre) && s!.areaMm2 > 0 && s!.reachMm > 0;
   const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot)));
-  const object = (c: ObjectStep): boolean => typeof c.object === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(c.object);
+  const object = (c: ObjectStep): boolean => typeof c.object === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(c.object) && (c.deeper === undefined || (c.deeper?.depthMm > 0 && c.deeper.gapMm >= 0 && Number.isFinite(c.deeper.depthMm + c.deeper.gapMm)));
   const base = (c: BaseStep): boolean => Number.isFinite(c.base?.at) && Number.isFinite(c.base.upTo);
   const repair = (c: RepairStep): boolean => c.repair?.aroundMm > 0 && Number.isFinite(c.repair.aroundMm) && typeof c.repair.fit === 'boolean' && Array.isArray(c.repair.places) && c.repair.places.length > 0 && c.repair.places.every((i) => Number.isInteger(i) && i >= 0);
   if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : straight(c)))) return null;
