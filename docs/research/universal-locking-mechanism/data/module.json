@@ -1,0 +1,210 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed.",
+ "one_solid": {
+  "slider": true,
+  "frame": true,
+  "cutter": true
+ },
+ "smallest_gap_as_printed_mm": 0.235,
+ "shut_bumps_lean_mm3": 0.2,
+ "shut_without_bumps_mm3": 0,
+ "travel_without_bumps_mm3": 0,
+ "past_the_stops_mm3": {
+  "out": 10.18,
+  "into_the_opening": 3.89
+ },
+ "lifted_off_the_spine_mm3": {
+  "to the hand": 3.19,
+  "to the blade": 3.87
+ },
+ "in_the_opening_when_open_mm3": 0,
+ "nose_in_the_stamp_already_printed_mm3": 0,
+ "module_in_cutter_mm3": 0,
+ "module_held_mm3": {
+  "pulled to the hand": 1.15,
+  "pushed to the blade": 1.03,
+  "pulled outwards": 13.7
+ },
+ "size_mm": {
+  "beyond_7mm_rim": 3.59,
+  "width": 17.54,
+  "thickness": 2.96
+ },
+ "spring": {
+  "friction 0.2": {
+   "leg_mm": 0.9,
+   "bend_mm": 0.35,
+   "jams_only_if_push_ratio_above": 44.7,
+   "push_ratio_on_the_ramp": 1.19,
+   "open": {
+    "click_N": 2.8,
+    "glide_N": 0.5,
+    "strain_pct": 1.05
+   },
+   "shut": {
+    "click_N": 2.6,
+    "glide_N": 0.5,
+    "strain_pct": 1.14
+   }
+  },
+  "friction 0.35": {
+   "leg_mm": 0.9,
+   "bend_mm": 0.35,
+   "jams_only_if_push_ratio_above": 44.7,
+   "push_ratio_on_the_ramp": 1.6,
+   "open": {
+    "click_N": 3.7,
+    "glide_N": 1.0,
+    "strain_pct": 1.25
+   },
+   "shut": {
+    "click_N": 3.5,
+    "glide_N": 1.0,
+    "strain_pct": 1.32
+   }
+  },
+  "friction 0.5": {
+   "leg_mm": 0.9,
+   "bend_mm": 0.35,
+   "jams_only_if_push_ratio_above": 44.7,
+   "push_ratio_on_the_ramp": 2.17,
+   "open": {
+    "click_N": 5.1,
+    "glide_N": 1.4,
+    "strain_pct": 1.54
+   },
+   "shut": {
+    "click_N": 4.7,
+    "glide_N": 1.4,
+    "strain_pct": 1.56
+   }
+  }
+ },
+ "way_out": [
+  {
+   "tilt_deg": 0,
+   "x": 0.0,
+   "z": 0.0
+  },
+  {
+   "tilt_deg": 3,
+   "x": 0.0,
+   "z": 0.0
+  },
+  {
+   "tilt_deg": 6,
+   "x": 0.0,
+   "z": 0.0
+  },
+  {
+   "tilt_deg": 9,
+   "x": -0.1,
+   "z": 0.0
+  },
+  {
+   "tilt_deg": 12,
+   "x": -0.2,
+   "z": 0.0
+  },
+  {
+   "tilt_deg": 15,
+   "x": -0.3,
+   "z": 0.0
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.3,
+   "z": -0.2
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.4,
+   "z": -0.2
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.5,
+   "z": -0.2
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -0.2
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -0.4
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -0.6
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -0.8
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -1.0
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -1.2
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -1.4
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -1.6
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -1.8
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -2.0
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -2.2
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -2.4
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -2.6
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -2.8
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -3.0
+  },
+  {
+   "tilt_deg": 18,
+   "x": -0.6,
+   "z": -3.2
+  }
+ ]
+}

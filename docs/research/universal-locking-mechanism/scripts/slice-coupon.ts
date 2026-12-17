@@ -19,12 +19,15 @@ import type { PrintPlan } from '@charm-studio/printopt';
 const here = 'docs/research/universal-locking-mechanism';
 const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
-/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) or `slider` (captive thumb bolt) or `snap` (its version 3) as the argument makes that plate, otherwise the lever's.
+/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) or `slider` (captive thumb bolt) or `snap` (its version 3) or `module` (lock modules) as the argument makes that plate, otherwise the lever's.
  * `x2d` after it: for the X2D with its 0.4 mm nozzle, instead of the A1. */
-const snap = process.argv[2] === 'snap', slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = snap || slider || both || thumb || solid || process.argv[2] === 'bolt', n = snap ? 8 : slider ? 7 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
+const module_ = process.argv[2] === 'module', snap = process.argv[2] === 'snap', slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = module_ || snap || slider || both || thumb || solid || process.argv[2] === 'bolt', n = module_ ? 9 : snap ? 8 : slider ? 7 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
 const x2d = process.argv[3] === 'x2d';
-const NAME = (snap ? 'Snap-in thumb bolt test plate 8 - A1 0.4 - PLA Tough+' : slider ? 'Captive thumb bolt test plate 7 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
-const parts: [string, string, number, number, number][] = snap ? [
+const NAME = (module_ ? 'Lock module test plate 9 - A1 0.4 - PLA Tough+' : snap ? 'Snap-in thumb bolt test plate 8 - A1 0.4 - PLA Tough+' : slider ? 'Captive thumb bolt test plate 7 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
+const parts: [string, string, number, number, number][] = module_ ? [
+  ['Rim piece', 'coupon9-rim', -50, 0, 8],
+  ...['a', 'b', 'c', 'a', 'b', 'c'].map((k, i): [string, string, number, number, number] => [`Module ${k.toUpperCase()}${i < 3 ? 1 : 2}`, `coupon9-module-${k}`, i < 3 ? 12 : 34, 22 * (i % 3) - 22, 4.86]),
+] : snap ? [
   ['Ring', 'coupon8-ring', -42, 0, 8], ['Disc', 'coupon8-disc', 24, 22, 4],
   ...['a', 'a', 'a', 'b', 'b', 'b'].map((k, i): [string, string, number, number, number] => [`Slider ${k.toUpperCase()}${(i % 3) + 1}`, `coupon8-slider-${k}`, 14 * i - 4, -18, 2.44]),
   ...['', '', '', '-easy', '-easy', '-easy'].map((k, i): [string, string, number, number, number] => [`Button ${k ? 'easy' : 'snug'} ${(i % 3) + 1}`, `coupon8-button${k}`, 14 * i - 4, -42, k ? 5.96 : 5.8]),

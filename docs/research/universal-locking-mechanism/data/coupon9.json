@@ -1,0 +1,56 @@
+{
+ "note": "Calculated from the CAD. Nothing printed.",
+ "rim": {
+  "size": [
+   17.45,
+   39.45,
+   8.04
+  ],
+  "volume_mm3": 1044.9,
+  "one_solid": true
+ },
+ "modules": {
+  "a": {
+   "gap_at_the_spine_mm": 0.2,
+   "smallest_gap_mm": 0.2,
+   "overlap_mm3": 0,
+   "size": [
+    11.57,
+    15.4,
+    4.86
+   ],
+   "volume_mm3": 315.7,
+   "one_solid": false,
+   "slider_one_solid": true
+  },
+  "b": {
+   "gap_at_the_spine_mm": 0.25,
+   "smallest_gap_mm": 0.235,
+   "overlap_mm3": 0,
+   "size": [
+    11.57,
+    15.4,
+    4.86
+   ],
+   "volume_mm3": 313.4,
+   "one_solid": false,
+   "slider_one_solid": true
+  },
+  "c": {
+   "gap_at_the_spine_mm": 0.3,
+   "smallest_gap_mm": 0.235,
+   "overlap_mm3": 0,
+   "size": [
+    11.57,
+    15.4,
+    4.86
+   ],
+   "volume_mm3": 311.1,
+   "one_solid": false,
+   "slider_one_solid": true
+  }
+ },
+ "module_in_rim_mm3": 0,
+ "nose_in_disc_mm3": 0,
+ "open_in_disc_path_mm3": 0
+}
