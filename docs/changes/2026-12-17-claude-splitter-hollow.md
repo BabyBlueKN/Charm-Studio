@@ -14,5 +14,5 @@
 
 - New unit tests (`hollow.test.ts`, 4): wall and skin, nothing that begins in the air, solid bottom, hollows and peg holes, no room. `recipe.test.ts`: one more.
 - `model-split.spec.ts`: 2 new tests (light 1440 px, dark 1024 px): saved, solid bottom, too thick a wall, parts cut later, open again, off. No WCAG A/AA violations.
-- Six private figures, wall 2 mm: 61 to 68 % of the volume is hollow, in 14 to 23 s each. Thinnest wall 2.0 mm or more. Layer by layer (0.2 mm): less than 0.1 mm² of roof further than 0.8 mm from what is below it. Ribs thinner than 0.8 mm in at most 2 layers.
+- Six private figures, wall 2 mm: 61 to 68 % of the volume is hollow, in 14 to 23 s each. Thinnest wall 2.0 mm or more. Layer by layer (0.2 mm): less than 0.1 mm² of roof further than 0.8 mm from what is below it. Ribs thinner than 0.8 mm in at most 2 layers, slits between ribs narrower than 0.8 mm in a few (up to 7 mm²).
 - Not done: nothing was sliced or printed.

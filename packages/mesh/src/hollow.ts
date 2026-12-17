@@ -212,6 +212,11 @@ function roomOf({ h, from, n: [nx, ny, nz] }: Grid, far: Float32Array, inside: U
       room[here + at + o] = 0;
       rib[at + o] = 1;
     }
+    // A slit between two ribs is of no use, and would not print.
+    if (held.length) for (let at = 2 * nx; at < flat - 2 * nx; at++) if (!rib[at] && [1, nx].some((o) => (rib[at - o] || rib[at - 2 * o]) && (rib[at + o] || rib[at + 2 * o]))) {
+      room[here + at] = 0;
+      rib[at] = 1;
+    }
     for (let at = 0; at < flat; at++) if (room[here + at]) for (const [q, v] of [at % nx, Math.floor(at / nx), k].entries()) {
       min[q] = Math.min(min[q]!, v);
       max[q] = Math.max(max[q]!, v);
