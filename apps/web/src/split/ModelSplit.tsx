@@ -40,7 +40,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info } = useModel();
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links } = useModel();
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -82,6 +82,7 @@ function View() {
     ];
   }, [now, hidden, joined]);
   useEffect(() => view.current?.setParts(items), [items]);
+  useEffect(() => view.current?.setLinks(links), [links]);
   useEffect(() => view.current?.setApart(apart), [apart]);
   useEffect(() => view.current?.select(selected), [selected]);
   useEffect(() => view.current?.setSingleColours(byPart), [byPart]);
@@ -195,7 +196,7 @@ const WAY_LIST: { way: keyof typeof WAYS; label: string; from: string }[] = [
 ];
 
 function ObjectSection() {
-  const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [];
+  const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
   useEffect(() => {
@@ -228,7 +229,13 @@ function ObjectSection() {
               ))}
             </ul>
           )}
-          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(); }}><Scissors aria-hidden /> Split off</button>}
+          {picks.length > 0 && (
+            <>
+              <NumberField label="Cut deeper" value={two(deep)} min={splitterDefaults.deeper.rangeMm[0]} max={splitterDefaults.deeper.rangeMm[1]} step={0.5} slider={splitterDefaults.deeper.sliderMm} disabled={blocked} testId="choice-deep" onCommit={setDeep} />
+              <p className="hint">{deep > 0 ? `It gets a straight block behind it, ${L.len(deep, 1)} beyond its edge, that slides into a hole in the rest with ${L.len(s.pegs.gapMm, 2)} room around it. That gap can be changed under pegs.` : 'Move this up and the object gets a block behind it that slides into the rest, so that it needs no pegs.'}</p>
+            </>
+          )}
+          {picks.length > 0 && <button type="button" className="btn btn-primary btn-main" disabled={blocked || !!finding} data-testid="split-off" onClick={() => { gone.current = choice; void splitOff(deep); }}><Scissors aria-hidden /> Split off</button>}
           <div className="choice-end">
             {picks.length > 0 && <button type="button" className="btn" disabled={blocked} data-testid="choice-clear" onClick={() => { gone.current = choice; clearChoice(); }}>Clear</button>}
             <button type="button" className="btn" disabled={blocked} ref={stop} data-testid="choose-stop" onClick={() => setPlane(null)}>Stop choosing</button>

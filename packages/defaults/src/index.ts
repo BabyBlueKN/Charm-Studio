@@ -82,6 +82,8 @@ export const splitterDefaults = {
     /** Slanted edges of the peg, times its width. */
     edge: 0.15,
   },
+  /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
+  deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */

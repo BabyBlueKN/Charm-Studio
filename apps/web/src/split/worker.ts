@@ -8,7 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { checkMesh, choiceShape, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, likeOf, loadEngine, makeRoom, outlines, packChoice, partPicture, pegsToPrint, pegTestPiece, place, rayHit, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, choiceShape, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, partPicture, pegsToPrint, pegTestPiece, place, rayHit, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -52,6 +52,8 @@ export type ChoiceChange = { ray: { from: Vec3; way: Vec3 } } /** An object is n
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null })[];
+  /** Something of the rest lies in front of what was chosen. Only known of a deeper cut. */
+  blocked: boolean;
 }
 /** `room`: the other parts that were changed, by the name they had. */
 export interface RepairData { part: PartData; addedMm3: number; room: { from: string; part: PartData; removedMm3: number }[] }
@@ -340,16 +342,21 @@ const api = {
   },
 
   /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
-  async cutOut(key: string, object: string, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
+  async cutOut(key: string, object: string, deeper: Deeper | null, onStage?: (stage: ObjectStage, attempt: number) => void): Promise<ObjectCutData> {
     const engine = await ready(), mesh = part(key);
     dropCutter(); // its memory is needed
-    const r = cutObject(engine, mesh, unpackChoice(mesh, object), onStage);
+    const r = cutObject(engine, mesh, unpackChoice(mesh, object), onStage, deeper);
     const made = r.parts.map((p, i) => {
       const name = `${key}.${i + 1}`;
       parts.set(name, p.mesh);
       return { ...dataOf(name), chosen: p.chosen, out: wayOut(p.mesh) };
     });
-    return Comlink.transfer({ parts: made }, made.flatMap(buffersOf));
+    return Comlink.transfer({ parts: made, blocked: r.blocked }, made.flatMap(buffersOf));
+  },
+
+  /** Which parts were joined, and where. */
+  links(keys: string[]): { between: [string, string]; at: Vec3 }[] {
+    return joinsOf(keys.map(part)).map((j) => ({ between: j.parts.map((i) => keys[i]!) as [string, string], at: j.centre }));
   },
 
   /** Where a flat base probably goes: above the feet, at the edge of the dress. */

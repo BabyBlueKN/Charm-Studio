@@ -1,5 +1,13 @@
 # Session handoff
 
+**Session 2026-12-17 (Claude, lead), cut deeper and lines between parts** — branch `claude/splitter-deeper`, PR 120 (make whole again) merged at `328238c`.
+
+- Done: `cutObject(…, { depthMm, gapMm })` cuts twice with one worked-out shape, once with room (the rest) and once without (the object), each through all checks; `joinsOf` gives which parts were joined, for the dashed lines. Step `deeper` in the recipe. [V]
+- Straight back along the way out (`wayOut`), flat end, 0.2 mm inside the edge so that the edge rests on a ledge. Objects joined in several directions (arm, bow, held apple) are refused. [V]
+- Manifold is very slow with long thin boxes against a large model (50 s for one of 200 mm): keep helper solids short. [V]
+- Owner, 2026-12-17: likes lines between parts that are moved apart. [O]
+- Next: match colours to owned filaments (local part), repair at a chosen spot of a whole model, best way up, automatic split, Claude link. [P]
+
 **Session 2026-12-17 (Claude, lead), make a part whole again** — branch `claude/splitter-repair`, PR 119 (hollow parts) merged at `029ba00`.
 
 - Done: `packages/mesh/src/repair.ts`: `repairPart` makes the cut faces and a strip beside them new (even triangles, then the surface that bends least, solved exactly); `makeRoom` takes the gain out of the other parts. A step in the recipe (`repair`). [V]

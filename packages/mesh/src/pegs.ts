@@ -58,13 +58,8 @@ const unit = (a: Vec3): Vec3 => {
 interface Contact { parts: [number, number]; faces: Face[]; area: number }
 interface Placed { contact: Contact; way: Vec3; pegs: Peg[] }
 
-/**
- * Places the pegs and makes their holes, the largest joint first. Every peg is checked against the exact parts and the holes already there
- * before it counts, so what comes later knows what is taken.
- */
-export function pegParts(engine: Engine, parts: readonly Local[], given: PegSizes): { parts: Local[]; joints: PegJoint[] } {
-  // Never less room at the end than at the sides.
-  const sizes = { ...given, endGapMm: Math.max(given.endGapMm, given.gapMm) };
+/** Where parts were one before they were cut, the largest first. */
+function contactsOf(parts: readonly Local[]): { contacts: Contact[]; tree: (i: number) => TriTree } {
   const cut = parts.map((p) => only(p, (t) => p.source[t]! < 0)), trees: (TriTree | undefined)[] = [], box = parts.map((p, i) => boxOf(p, cut[i]!));
   const tree = (i: number): TriTree => (trees[i] ??= new TriTree(parts[i]!.positions, cut[i]!));
   const contacts: Contact[] = [];
@@ -74,6 +69,19 @@ export function pegParts(engine: Engine, parts: readonly Local[], given: PegSize
     if (area >= LEAST_MM2) contacts.push({ parts: [a, b], faces, area });
   }
   contacts.sort((a, b) => b.area - a.area);
+  return { contacts, tree };
+}
+/** Which parts were joined, and the middle of their largest common face. */
+export const joinsOf = (parts: readonly Local[]): { parts: [number, number]; centre: Vec3 }[] => contactsOf(parts).contacts.map((c) => ({ parts: c.parts, centre: c.faces[0]!.centre }));
+
+/**
+ * Places the pegs and makes their holes, the largest joint first. Every peg is checked against the exact parts and the holes already there
+ * before it counts, so what comes later knows what is taken.
+ */
+export function pegParts(engine: Engine, parts: readonly Local[], given: PegSizes): { parts: Local[]; joints: PegJoint[] } {
+  // Never less room at the end than at the sides.
+  const sizes = { ...given, endGapMm: Math.max(given.endGapMm, given.gapMm) };
+  const { contacts, tree } = contactsOf(parts);
 
   return withSolids((own) => {
     const ready = new Map<number, ReturnType<typeof prepare>>();
