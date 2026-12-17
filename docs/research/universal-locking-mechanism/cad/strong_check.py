@@ -24,6 +24,13 @@ def edge(height=17.0, counter=False, pin=False):
     return s.clean()
 
 
+def room(pin):
+    """The least distance, mm, from what hangs under the button (rib or pin) to the housing beside it: in place, and on the way in."""
+    c, under = edge(pin=pin), box(-20, 30, -30, 30, 0, k.ZB - .01)
+    side, part = c.intersect(box(-20, 30, -30, 30, k.K["grooveFloor"] + .02, 30)), lambda s: k.button(s, bump=False, barb=False, pin=pin).intersect(under)
+    return dict(in_place=[round(part(s).distance(side), 2) for s in (k.Y_OPEN, 0, k.Y_SHUT)], on_the_way_in=[round(part(k.Y_SHUT).translate(k.way(d)).distance(side), 2) for d in (.2, .6, 1, 1.5, 2, 2.5)])
+
+
 def check(pin):
     bolt, button = lambda s=k.Y_SHUT: k.bolt(s, pin), lambda *a, **b: k.button(*a, pin=pin, **b)
     c, one, R = edge(pin=pin), lambda s: bool(s.isValid() and len(s.Solids()) == 1), lambda v, n=3: round(v, n)
@@ -37,6 +44,8 @@ def check(pin):
                button_in_bolt_mm3=[R(vol(button(s), bolt(s))) for s in steps], in_stamp_mm3=[R(vol(bolt(s).fuse(button(s)), STAMP)) for s in steps],
                in_the_opening_when_open_mm3=R(vol(bolt(o).fuse(button(o)), BORE)), bite_in_the_stamp_mm=R(-k.TIP, 2),
                bolt_goes_in_first_mm3=[R(vol(bolt(h).translate(V(-d, 0, 0)), c)) for d in (0, 3, 6, 9, 12)], then_the_button_goes_in_leaf_bent_mm3=[R(vol(button(h, bump=False, barb=False).translate(k.way(d)), c.fuse(bolt(h).translate(V(k.way(d).x, 0, 0))))) for d in (0, .06, .12, .2, .35, .6, 1, 2, 4)],
+               rib_or_pin_to_the_housing_mm=room(pin),
+               bolt_drawn_back_turned_by_degrees_mm3={str(d): R(vol(bolt(o).rotate(V(3, 0, 0), V(3, 0, 1), d), c)) for d in (-3, -2, -1, 1, 2, 3)},
                button_lifted_0_5_mm3=[R(vol(up(s, .5), c), 2) for s in steps],
                button_lifted_0_5_and_moved_out_by_mm3={str(x): R(vol(button(h).translate(V(x, 0, .5)), c), 2) for x in (-.1, 0, .1, .2, .3, .4)},
                button_can_move_outwards_against_the_spring_mm=R(k.OUT + k.K["gap"] - k.FACE, 2),

@@ -91,6 +91,29 @@
   0,
   0
  ],
+ "rib_or_pin_to_the_housing_mm": {
+  "in_place": [
+   0.36,
+   0.36,
+   0.33
+  ],
+  "on_the_way_in": [
+   0.33,
+   0.33,
+   0.27,
+   0.27,
+   0.27,
+   0.28
+  ]
+ },
+ "bolt_drawn_back_turned_by_degrees_mm3": {
+  "-3": 0.096,
+  "-2": 0.001,
+  "-1": 0,
+  "1": 0,
+  "2": 0.002,
+  "3": 0.114
+ },
  "button_lifted_0_5_mm3": [
   1.04,
   1.03,
@@ -108,7 +131,7 @@
   "0.1": 0.95,
   "0.2": 1.01,
   "0.3": 1.41,
-  "0.4": 2.6
+  "0.4": 2.59
  },
  "button_can_move_outwards_against_the_spring_mm": 0.3,
  "button_pulled_0_5_mm3": {
@@ -119,7 +142,7 @@
    "to_the_blade": 1.04
   },
   "shut": {
-   "outwards": 4.11,
+   "outwards": 3.86,
    "inwards": 8.08,
    "to_the_hand": 0.58,
    "to_the_blade": 1.04
@@ -127,20 +150,20 @@
  },
  "bolt_pushed_0_4_mm3": {
   "open": {
-   "outwards": 3.7,
+   "outwards": 1.1,
    "inwards": 0.19,
-   "to_the_hand": 13.83,
-   "to_the_blade": 3.79
+   "to_the_hand": 13.95,
+   "to_the_blade": 1.71
   },
   "shut": {
    "outwards": 0.05,
    "inwards": 0.23,
-   "to_the_hand": 10.66,
-   "to_the_blade": 4.0
+   "to_the_hand": 10.78,
+   "to_the_blade": 3.96
   }
  },
  "stop_areas_mm2": {
-  "towards_shut": 9.9,
+  "towards_shut": 9.7,
   "towards_open": 8.4
  },
  "stamp_lifted_0_8_mm3": [
@@ -162,11 +185,11 @@
    "now": [
     [
      1.4,
-     12.8
+     212.8
     ],
     [
      1.5,
-     4.4
+     3.1
     ]
    ]
   },
@@ -181,11 +204,11 @@
    "now": [
     [
      1.9,
-     4.1
+     26.3
     ],
     [
-     2.0,
-     5.0
+     2.2,
+     4.7
     ]
    ]
   },
@@ -199,12 +222,12 @@
    ],
    "now": [
     [
-     2.7,
-     19.2
+     2.8,
+     10.2
     ],
     [
-     2.8,
-     5.9
+     3.3,
+     6.3
     ]
    ]
   },
@@ -218,12 +241,12 @@
    ],
    "now": [
     [
-     4.4,
+     4.9,
      12.8
     ],
     [
-     4.3,
-     7.2
+     5.5,
+     7.0
     ]
    ]
   },
@@ -234,12 +257,12 @@
    ],
    "now": [
     [
-     10.8,
+     14.6,
      27.4
     ],
     [
-     7.7,
-     9.1
+     13.2,
+     13.2
     ]
    ]
   },
@@ -250,10 +273,7 @@
    ],
    "now": [
     null,
-    [
-     24.9,
-     24.9
-    ]
+    null
    ]
   },
   "0.45": {
@@ -335,13 +355,13 @@
    3.9
   ],
   "bolt": [
-   8.77,
+   8.87,
    6.2,
    2.06
   ],
   "button_travel": 5.17,
   "bolt_travel": 3.1,
-  "beyond_the_5_mm_rim": 2.59,
+  "beyond_the_5_mm_rim": 2.87,
   "along_the_rim": 16.5,
   "button_stands_out": 1.8
  }

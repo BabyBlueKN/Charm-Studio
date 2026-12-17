@@ -3,12 +3,13 @@
  "rib": {
   "ring": {
    "size": [
-    61.75,
-    62.26,
+    61.93,
+    62.57,
     8.04
    ],
-   "volume_mm3": 5522.9,
-   "one_solid": true
+   "volume_mm3": 5557.9,
+   "one_solid": true,
+   "closed_mesh": true
   },
   "in_ring_mm3": {
    "shut": [
@@ -57,8 +58,9 @@
     4.0,
     2.06
    ],
-   "volume_mm3": 52.9,
-   "one_solid": true
+   "volume_mm3": 52.3,
+   "one_solid": true,
+   "closed_mesh": true
   },
   "buttons": {
    "soft": {
@@ -67,8 +69,9 @@
      8.8,
      5.35
     ],
-    "volume_mm3": 134.7,
-    "one_solid": true
+    "volume_mm3": 135.0,
+    "one_solid": true,
+    "closed_mesh": true
    },
    "normal": {
     "size": [
@@ -76,8 +79,9 @@
      8.8,
      5.35
     ],
-    "volume_mm3": 134.8,
-    "one_solid": true
+    "volume_mm3": 135.1,
+    "one_solid": true,
+    "closed_mesh": true
    },
    "firm": {
     "size": [
@@ -85,20 +89,22 @@
      8.8,
      5.35
     ],
-    "volume_mm3": 134.8,
-    "one_solid": true
+    "volume_mm3": 135.1,
+    "one_solid": true,
+    "closed_mesh": true
    }
   }
  },
  "pin": {
   "ring": {
    "size": [
-    62.33,
-    63.27,
+    62.61,
+    63.75,
     8.04
    ],
-   "volume_mm3": 5606.1,
-   "one_solid": true
+   "volume_mm3": 5657.5,
+   "one_solid": true,
+   "closed_mesh": true
   },
   "in_ring_mm3": {
    "shut": [
@@ -143,12 +149,13 @@
   ],
   "bolt": {
    "size": [
-    8.77,
+    8.87,
     6.2,
     2.06
    ],
-   "volume_mm3": 71.7,
-   "one_solid": true
+   "volume_mm3": 72.2,
+   "one_solid": true,
+   "closed_mesh": true
   },
   "buttons": {
    "soft": {
@@ -158,7 +165,8 @@
      5.35
     ],
     "volume_mm3": 130.0,
-    "one_solid": true
+    "one_solid": true,
+    "closed_mesh": true
    },
    "normal": {
     "size": [
@@ -166,8 +174,9 @@
      8.8,
      5.35
     ],
-    "volume_mm3": 130.1,
-    "one_solid": true
+    "volume_mm3": 130.0,
+    "one_solid": true,
+    "closed_mesh": true
    },
    "firm": {
     "size": [
@@ -176,7 +185,8 @@
      5.35
     ],
     "volume_mm3": 130.1,
-    "one_solid": true
+    "one_solid": true,
+    "closed_mesh": true
    }
   }
  }

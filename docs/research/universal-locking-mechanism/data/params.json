@@ -516,9 +516,9 @@
     "nose": 4.0,
     "slope": 0.6,
     "rib": 1.1,
-    "ribAt": 3.1,
+    "ribAt": 3.0,
     "slotGap": 0.08,
-    "web": 0.5,
+    "web": 0.6,
     "grooveFloor": 2.25,
     "z0": 3.5,
     "railTop": 5.9,
@@ -546,7 +546,7 @@
     "earFrom": -8.863,
     "earTo": 7.663,
     "inner": 2.45,
-    "edge": 9.355,
+    "edge": 9.535,
     "flare": 0.3,
     "pin": {
       "radius": 1.1,
@@ -554,11 +554,21 @@
       "along": 2.4,
       "first": -1.2,
       "side": 4.2,
-      "web": 0.4,
+      "web": 0.5,
       "shoulder": 0.45,
       "earFrom": -9.88,
       "earTo": 6.646,
-      "edge": 9.936
+      "edge": 10.216
+    },
+    "ribRoom": 0.25,
+    "ribOff": 0.15,
+    "recess": {
+      "behind": 0.3,
+      "beside": 0.25,
+      "above": 0.35,
+      "mouth": 1.5,
+      "bevel": 0.3,
+      "bevelLow": 0.6
     }
   }
 }

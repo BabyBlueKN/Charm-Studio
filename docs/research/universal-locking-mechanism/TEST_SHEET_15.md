@@ -10,7 +10,7 @@
 | Material | Bambu PLA Tough+ |
 | File | `Stronger slide test plate 15 - X2D 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts strong x2d` |
 | On the plate | Two 45 mm rings, 8 high, with three places each: one for the rib, one for the pin. For each 6 bolts and 6 buttons: 1 soft, 4 normal, 1 firm |
-| Bambu Studio predicts | 52 minutes, 16.4 g, no warnings |
+| Bambu Studio predicts | 53 minutes, 16.5 g, no warnings |
 
 Not printed. No supports. **No new stamp: use a disc from plates 5 to 8.** At the back of the plate lies everything for the **rib** (one small pit in the ring's rim), in front everything for the **pin** (two pits, and wider bolts). In each row of buttons, from left to right: soft, four normal, firm.
 

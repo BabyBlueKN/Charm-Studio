@@ -52,7 +52,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Redrawn sideways slide, plate 15,** on the X2D: two 45 mm rings, one with a rib and one with a pin, 12 bolts and 12 buttons; the old stamp discs fit. **52 minutes and 16.4 g**. [Test sheet 15](TEST_SHEET_15.md). Plate 13 was tried on 17 December and binds.
+1. **Redrawn sideways slide, plate 15,** on the X2D: two 45 mm rings, one with a rib and one with a pin, 12 bolts and 12 buttons; the old stamp discs fit. **53 minutes and 16.5 g**. [Test sheet 15](TEST_SHEET_15.md). Plate 13 was tried on 17 December and binds.
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -87,7 +87,7 @@ Please do not print full sets before that.
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
 | `cad/turnbutton.py`, `turn_check.py`, `turn_sets.py`, `turn_plate.py` | The turn button: shape, checks, three whole cutters, test plate 12 and pictures |
-| `cad/strongslide.py`, `strong_check.py`, `strong_sets.py`, `strong_plate.py`, `strong_snap.py`, `bind.py` | The stronger slide: shape, checks, three whole cutters, test plate 15 and pictures |
+| `cad/strongslide.py`, `strong_check.py`, `strong_sets.py`, `strong_plate.py`, `strong_snap.py`, `strong_room.py`, `bind.py` | The stronger slide: shape, checks, three whole cutters, test plate 15 and pictures |
 | `cad/swinghook.py`, `plugslide.py`, `backup_check.py`, `backup_sets.py`, `backup_plate.py` | The two backups: shapes, checks, three whole cutters, test plate 14 and pictures |
 | `cad/sideslide.py`, `side_check.py`, `side_sets.py`, `side_plate.py` | The sideways slide: shape, checks, three whole cutters, test plate 13 and pictures |
 | `cad/rocker.py`, `rocker_check.py`, `rocker_plate.py` | The hidden rocker: shape and click, checks, test plate 11 and pictures |

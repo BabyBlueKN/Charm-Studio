@@ -37,7 +37,7 @@ The numbers are the push on the button for each newton that holds the bolt back,
 | **Drive** | a thin pin on the button, in a slot through the bolt | **a slanted rib under the button, in a groove across the bolt.** It pushes near the bolt's middle |
 | Bolt travel for 1 of the button **[C]** | 1.4 | 0.6 |
 | **Bolt** | two thin arms, open at one end, 1.56 thick | **a solid bar, 2.06 thick,** 1.11 under the groove |
-| Button's drive starts to give, bolt blocked **[E]** | about 7 N | about 20 N |
+| Button's drive starts to give, bolt blocked **[E]** | about 7 N | about 15 N |
 | **Ends of the way** | a catch on the spring at one end | a solid wall at both ends, about 97 N **[E]** |
 
 The bolt's nose keeps its thickness of 1.56, because it has to fit the notch in the stamps that are already printed. Behind the cutter's wall the bolt is thicker.
@@ -68,15 +68,25 @@ The owner asked for both: one with the thin rib, one without it. In the second v
 |---|---|---|
 | Touches the bolt | along a line, which helps to keep it straight | at one place, which can still twist it |
 | Push for each newton at the bolt, friction 0.20, at best **[C]** | 1.4 | 2.0 |
-| The same, friction 0.35 | 2.7 | 10.8 |
+| The same, friction 0.35 | 2.7 | 14.6 |
 | The same, friction 0.40 and 0.45 | 3.6 and 5.4 | **binds** |
-| Drive starts to give, bolt blocked **[E]** | about 20 N | about 42 N |
+| Room to the housing's walls and ledges, in place and going in **[C]** | 0.26 or more | 0.27 or more |
+| Drive starts to give, bolt blocked **[E]** | about 15 N | about 42 N |
 | Bolt, width behind the wall **[C]** | 4.0 | 6.2 |
 | Window in the cutter's wall **[C]** | 4.3 wide | 6.5 wide |
-| Beyond a 5 mm rim, straight edge and most curved **[C]** | 2.0 and 4.0 | 2.6 and 5.0 |
+| Beyond a 5 mm rim, straight edge and most curved **[C]** | 2.2 and 4.1 | 2.9 and 5.2 |
 | Three fit, of 84 outlines **[C]** | 82 | 82 |
 
 **What we expect:** the rib slides more easily, the pin is stronger. The pin stands only 1.15 out of the button and has a wider foot. It was drawn 1.8 thick first, at about 23 N; the owner doubted that it would last, so it was made thicker. Wear is not known for either.
+
+## Room round the moving parts
+
+The owner saw in the picture that the rib ran right up to the edge of the button's foot. It did: in place it was 0.1 from the housing's wall, and on the way in it passed the ledge with 0.01 to spare. The overlap check could not see that, because the parts did not touch. Now:
+
+- **The rib** stops 0.25 short of the button's sides and its end, so it is at least 0.26 from wall and ledge, in place and on the way in **[C]**. That shortens it a little: it starts to give at about 15 N instead of 20 **[E]**. The check of this room is now part of `strong_check.py`, for the pin too.
+- **Where the bolt goes when it is drawn back.** Behind the button the bolt's back end goes into a recess; without it the bolt would reach 1.3 less into the stamp. It now has 0.25 room each side, 0.35 above and 0.3 behind (was 0.15, 0.14 and 0.12). Its opening is a wide funnel, 1.5 each side, and its roof slopes, so it prints without a flat bridge that could sag. The bolt's back end is bevelled. The track under the well's floor still guides the bolt the whole way, so it cannot come far out of line: turned 1 degree it is free, at 2 degrees it just touches **[C]**.
+
+![Room round rib, pin and bolt](figures/strong-room.png)
 
 ## What it costs
 
@@ -87,8 +97,8 @@ This is the version with the rib.
 | Button's way **[C]** | 2.9 | 5.2 |
 | Button, length and width seen **[C]** | 8.0 × 3.55 | 8.8 × 3.9 |
 | Whole lock, along the rim **[C]** | 14.0 | 16.5 |
-| Beyond a 5 mm rim, straight edge **[C]** | 1.05 | 2.0 |
-| The same, on the most curved edge **[C]** | 3.0 | 4.0 |
+| Beyond a 5 mm rim, straight edge **[C]** | 1.05 | 2.2 |
+| The same, on the most curved edge **[C]** | 3.0 | 4.1 |
 | Housing, height **[C]** | 5.4 | 5.9 |
 | Push to slide over the click, normal spring **[C]** | 3.9 N | 3.9 N |
 | Three fit, of 84 outlines **[C]** | 83 | 82 |
@@ -102,7 +112,7 @@ A gentle slant needs a longer way. That is where the extra length comes from. Th
 
 - Straight edge, 45 mm test ring, circle 40, heart 50, goat 75 (the pin only on the first two): all parts are single valid solids. Nothing overlaps on the way in or while sliding, except where the spring is meant to press.
 - 0 in the opening when open. The stamp is held both ways. Shut, the bolt reaches 2.65 into it, as before.
-- Test plate 15, sliced for the X2D in PLA Tough+: success, no warnings, 52 minutes, 16.4 g. The toolpaths were looked at.
+- Test plate 15, sliced for the X2D in PLA Tough+: success, no warnings, 53 minutes, 16.5 g. The toolpaths were looked at.
 
 ## Not known
 

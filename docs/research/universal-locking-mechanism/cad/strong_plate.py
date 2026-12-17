@@ -10,10 +10,11 @@ import math
 import cadquery as cq
 import matplotlib.pyplot as plt
 import numpy as np
+import trimesh
 
 import strongslide as k
 from figures import CUT, FIG, MOVE, STAMP as TAN, show
-from module_coupon import save
+from module_coupon import save as write
 from parts import GAP, HERE, HOME, V, WALL, box, put, slab, vol
 from side_plate import GOLD, LIP, R, TOP, flat
 from sideslide import rim_plan
@@ -21,14 +22,21 @@ from strong_check import edge
 from thumb import notch
 
 
+def save(s, name):
+    """Also checks that the print file is closed, without holes in its skin."""
+    res = write(s, name)
+    return res | dict(closed_mesh=bool(trimesh.load(HERE/f"coupons/{name}.stl").is_watertight))
+
+
 def ring(pin=False):
     """The first of the three housings also has the counter chamfer, and a small pit in the rim beside it as a mark; two pits on the ring for the pin."""
     cyl = lambda q, a, b: cq.Solid.makeCylinder(q, b - a, V(0, 0, a))
     cone = lambda r0, r1, a, b: cq.Solid.makeCone(r0, r1, b - a, V(0, 0, a))
     s = cyl(R + WALL, 0, 4).fuse(cone(R + WALL, R + GAP + 2 - 1.5*(TOP - 4)/13, 4, TOP), cyl(R + LIP, 0, 2.5), cone(R + LIP, R + WALL, 2.5, 4))
+    # h: how fine the rim is worked out; set for each ring so that its print file comes out closed
     sites = [dict(p=(R*math.cos(a), R*math.sin(a)), angle=math.degrees(a), house=k.house_plan(pin=pin)) for a in (0, 2*math.pi/3, 4*math.pi/3)]
     plain = [((R + LIP)*math.cos(a), (R + LIP)*math.sin(a)) for a in np.linspace(0, 2*math.pi, 361)[:-1]]
-    s = s.fuse(slab(rim_plan(plain, sites), 0, 2.5), *[put(k.body(pin), q) for q in sites]).cut(cyl(R + GAP, -1, TOP + 1))
+    s = s.fuse(slab(rim_plan(plain, sites, h=.2 if pin else .22), 0, 2.5), *[put(k.body(pin), q) for q in sites]).cut(cyl(R + GAP, -1, TOP + 1))
     disc = cyl(R, 0, 4)
     for i, q in enumerate(sites):
         for c in k.cuts(i == 0, pin):

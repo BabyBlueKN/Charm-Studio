@@ -11,11 +11,11 @@ import numpy as np
 
 def push(slope, low, high, at, mu, way=1, nose=0.0, tip=0.0):
     """Push on the button per newton at the nose: (the least, the most) over all ways to touch, or None if it binds. `slope`: bolt travel per button travel.
-    `low`, `high`: the bolt's two straight sides in the channel, as (y, x from, x to). `at`: where the drive presses, (x, y): one point for a pin, the two ends
-    of the engaged part for a rib. `way`: 1 the bolt goes out to the stamp (-x, button +y), -1 back. `nose`, `tip`: y and x where the nose is held back."""
+    `low`, `high`: the bolt's two straight sides in the channel, as (y, x from, x to). `at`: where the drive presses, (x, y): one point for a pin; for a rib the
+    ends of both its sides in the groove, as (x, y, 1 for the side to the stamp or -1). `way`: 1 the bolt goes out to the stamp (-x, button +y), -1 back. `nose`, `tip`: y and x where the nose is held back."""
     n, t = np.array([-1, slope])/math.hypot(1, slope), np.array([slope, 1])/math.hypot(1, slope)          # square to the slot, and along it
     move = np.array([-way, 0])
-    touch = [(True, way*(side*n + mu*t), p) for p in at for side in ((1, -1) if len(at) > 1 else (1,))]
+    touch = [(True, way*(side*n + mu*t), p) for p in at for side in (p[2:] or (1,))]
     touch += [(False, np.array([0, s]) - mu*move, (x, y)) for (y, *xs), s in ((low, 1), (high, -1)) for x in xs]
     found = []
     for trio in itertools.combinations(touch, 3):
