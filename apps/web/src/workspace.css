@@ -444,7 +444,7 @@
 .parts-tile:hover { border-color: var(--accent); color: var(--accent); }
 .parts-tile .lucide { width: 18px; height: 18px; }
 .props-window { animation: props-in 0.16s ease-out; }
-@keyframes props-in { from { transform: translateX(28px); opacity: 0; } }
+@keyframes props-in { from { transform: translateX(28px); } }
 @media (prefers-reduced-motion: reduce) { .props-window { animation: none; } }
 .tree-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .tree-head .btn-small { gap: 4px; }

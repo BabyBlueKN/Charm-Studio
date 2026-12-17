@@ -228,6 +228,10 @@ test('layouts: save the arrangement, switch to a built-in one and back, also aft
   await page.getByTestId('layout-My 2 desk').click();
   await expect(ws).toHaveAttribute('data-view', 'split');
   await expect(right).toHaveCount(0);
+  // The reload let go of the part. Choosing it opens its properties, as wide as they were kept.
+  await page.locator('.parts-window .tree-row').first().click();
+  await expect(right).toBeVisible();
+  await page.waitForTimeout(300);
   expect(await width()).toBe(wide);
 
   await openView(page);
