@@ -2,7 +2,7 @@
 
 17 December 2026. The owner did not like the look of the [turn button](17-TURN_BUTTON.md) and proposed this one: a button on the cutting side that slides along the rim; one way pushes the bolt out, the other way draws it back. Then: as compact as possible, a click at both ends, and it must not come off when pushed hard.
 
-Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. Plate 13 was printed on 17 December 2026; it has not been tried yet. If it fails, see the [two backups](19-BACKUPS.md).
+Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. Plate 13 was printed on 17 December 2026; it has not been tried yet. A [stronger version](20-STRONGER_SLIDE.md) is drawn; if sliding itself fails, see the [two backups](19-BACKUPS.md).
 
 ![The sideways slide](figures/side.png)
 
@@ -23,7 +23,7 @@ Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. Pl
 | Pulled off, towards the blade | The button's foot sits under both sides of its rails |
 | Bolt pushed or pulled | The pin, in the straight end of the slot |
 
-The catch is the weakest of these. It snaps in once, when the button is put in. The first drawing had a catch of about 0.5 mm²; it was made three times bigger after the owner asked about pushing too hard. To take the button out for washing, press the catch inwards with a thin tool and slide the button out.
+The catch is the weakest of these. (Found later: with the bolt blocked, the pin is weaker still, about 7 N **[E]**; see the [stronger version](20-STRONGER_SLIDE.md).) It snaps in once, when the button is put in. The first drawing had a catch of about 0.5 mm²; it was made three times bigger after the owner asked about pushing too hard. To take the button out for washing, press the catch inwards with a thin tool and slide the button out.
 
 ## Size
 

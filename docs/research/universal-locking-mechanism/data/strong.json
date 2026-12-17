@@ -1,0 +1,161 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed. Steps go from open to shut.",
+ "one_solid": [
+  true,
+  true,
+  true
+ ],
+ "bolt_in_cutter_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "button_in_cutter_without_bump_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "bump_over_the_hill_mm3": [
+  0,
+  0.051,
+  0.107,
+  0.124,
+  0.124,
+  0.124,
+  0.105,
+  0.043,
+  0
+ ],
+ "button_in_bolt_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_stamp_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_the_opening_when_open_mm3": 0,
+ "bite_in_the_stamp_mm": 2.65,
+ "bolt_goes_in_first_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "then_the_button_drops_in_at_the_middle_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "button_lifted_0_5_mm3": [
+  0.88,
+  0.67,
+  0.45,
+  0.23,
+  0.03,
+  0.23,
+  0.45,
+  0.67,
+  0.88
+ ],
+ "button_pulled_0_5_mm3": {
+  "open": {
+   "outwards": 4.86,
+   "inwards": 4.23,
+   "to_the_hand": 5.25,
+   "to_the_blade": 0.88
+  },
+  "shut": {
+   "outwards": 4.99,
+   "inwards": 4.23,
+   "to_the_hand": 5.05,
+   "to_the_blade": 0.88
+  }
+ },
+ "bolt_pushed_0_4_mm3": {
+  "open": {
+   "outwards": 2.27,
+   "inwards": 0.18,
+   "to_the_hand": 8.21,
+   "to_the_blade": 3.66
+  },
+  "shut": {
+   "outwards": 0.43,
+   "inwards": 0.49,
+   "to_the_hand": 5.49,
+   "to_the_blade": 1.32
+  }
+ },
+ "stop_areas_mm2": {
+  "towards_shut": 9.3,
+  "towards_open": 9.3
+ },
+ "stamp_lifted_0_8_mm3": [
+  2.94,
+  5.89
+ ],
+ "pin_starts_to_give_N_estimated": {
+  "plate_13": 7.4,
+  "now": 18.4
+ },
+ "end_wall_starts_to_give_N_estimated": 80,
+ "held_at_the_middle_by_friction_N_estimated": 0.75,
+ "click_calculated": {
+  "soft": {
+   "leaf": 0.55,
+   "push_N": 1.6,
+   "strain_pct": 0.78
+  },
+  "normal": {
+   "leaf": 0.65,
+   "push_N": 2.6,
+   "strain_pct": 0.92
+  },
+  "firm": {
+   "leaf": 0.75,
+   "push_N": 3.9,
+   "strain_pct": 1.06
+  }
+ },
+ "size_mm": {
+  "button": [
+   9.0,
+   3.6
+  ],
+  "button_travel": 2.91,
+  "bolt_travel": 3.1,
+  "beyond_the_5_mm_rim": 1.46,
+  "along_the_rim": 14.5,
+  "button_stands_out": 1.8
+ }
+}

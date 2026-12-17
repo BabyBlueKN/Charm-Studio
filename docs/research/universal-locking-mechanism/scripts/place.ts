@@ -9,9 +9,15 @@ import { decodePng } from '../../../../packages/contours/test/png';
 
 const here = new URL('..', import.meta.url);
 const P = JSON.parse(readFileSync(new URL('data/params.json', here), 'utf8'));
-/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt; `under`: the hidden one; `slider`: the captive thumb bolt; `snap`: its version 3; `turn`: the turn button; `side`: the sideways slide; `plug`: the same with an end plug; `swing`: the swing hook. Each into files of its own. */
-const PLUG = process.argv[2] === 'plug', SIDE = PLUG || process.argv[2] === 'side', SWING = process.argv[2] === 'swing', TURN = SWING || process.argv[2] === 'turn', UNDER = process.argv[2] === 'under', SNAP = process.argv[2] === 'snap', SLIDER = SNAP || process.argv[2] === 'slider', THUMB = SIDE || TURN || UNDER || SLIDER || process.argv[2] === 'thumb', TAG = PLUG ? '-plug' : SIDE ? '-side' : SWING ? '-swing' : TURN ? '-turn' : SNAP ? '-snap' : SLIDER ? '-slider' : UNDER ? '-under' : THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
+/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt; `under`: the hidden one; `slider`: the captive thumb bolt; `snap`: its version 3; `turn`: the turn button; `side`: the sideways slide; `plug`: the same with an end plug; `strong`: its stronger version; `swing`: the swing hook. Each into files of its own. */
+const PLUG = process.argv[2] === 'plug', STRONG = process.argv[2] === 'strong', SIDE = PLUG || STRONG || process.argv[2] === 'side', SWING = process.argv[2] === 'swing', TURN = SWING || process.argv[2] === 'turn', UNDER = process.argv[2] === 'under', SNAP = process.argv[2] === 'snap', SLIDER = SNAP || process.argv[2] === 'slider', THUMB = SIDE || TURN || UNDER || SLIDER || process.argv[2] === 'thumb', TAG = STRONG ? '-strong' : PLUG ? '-plug' : SIDE ? '-side' : SWING ? '-swing' : TURN ? '-turn' : SNAP ? '-snap' : SLIDER ? '-slider' : UNDER ? '-under' : THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
 if (PLUG) P.sideslide.earTo += P.plug.length - 1.76;
+if (STRONG) {
+  const T = P.strong, shut = T.y0 + T.dwellOpen + T.travel / T.slope + T.dwellShut;
+  const end = T.half + T.endGap + T.wall, foot = T.neckFrom - T.lip;
+  // no way in along the rim: the button drops in from above
+  P.sideslide = { ...T, earFrom: T.y0 - end, earTo: shut + end, wayIn: 0, inner: foot - T.gap, slant: 0, edge: foot + 2 * T.pin + T.slotGap + T.web + T.travel + 0.72 };
+}
 if (SWING) P.turn = { ...P.turn, ...P.swing, tail: P.swing.foot, earBack: 4.6, earFront: 8.4 };
 if (THUMB) P.bar = SIDE ? { ...P.thumb, ...P.sideslide } : TURN ? { ...P.thumb, ...P.turn } : UNDER ? { ...P.thumb, ...P.under } : SLIDER ? { ...P.thumb, ...P.slider, ...(SNAP ? P.snap : {}) } : P.thumb;
 else if (TAG) Object.assign(P.bar, P.barSolid);
@@ -130,7 +136,7 @@ const sideAt = (e: Edge, g: Region, d: number, hand: 1 | -1): Site | null => {
   if (!k) return null;
   const s: Site = { d, hand, ...k, tilt: 0, stand: 0, beyond: 0 }, at = (x: number, y: number) => mod(s, y, x);
   const free = (x: number, y: number, min: number) => !pointInRing(at(x, y), g.outer) && dist(e, at(x, y)) >= min;
-  for (let y = T.y0 - T.half - T.endGap; y <= T.earTo + 2 * T.half + 0.3; y += 0.5) if (!free(T.inner + T.slant, y, WALL - (y < T.earTo ? 0.3 : 0.05))) return null;
+  for (let y = T.y0 - T.half - T.endGap; y <= T.earTo + (T.wayIn ?? 2 * T.half + 0.3); y += 0.5) if (!free(T.inner + T.slant, y, WALL - (y < T.earTo ? 0.3 : 0.05))) return null;
   // the broad back of the bolt stays out of the stamp
   for (let y = 2.2; y <= 5.6; y += 0.4) if (!free(0.4 + (0.8 * (y - 2.2)) / 3.3, y, 0.15)) return null;
   s.beyond = Math.max(...[T.earFrom + 1.2, -3, 0, 3, 6, T.earTo - 1.2].map((y) => dist(e, at(T.edge, y)))) - BOLT_LIP;

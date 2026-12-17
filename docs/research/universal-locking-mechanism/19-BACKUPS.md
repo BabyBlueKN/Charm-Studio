@@ -4,6 +4,8 @@
 
 Marks: **[C]** calculated, **[E]** estimated, **[S]** published. Lengths in mm. Neither backup has been printed.
 
+> **Later the same day:** the [stronger slide](20-STRONGER_SLIDE.md) replaces the slide with end plug. It stops the button just as solidly, with two parts instead of four, and also strengthens the pin.
+
 ![Both backups](figures/backups.png)
 
 ## Which one, when
