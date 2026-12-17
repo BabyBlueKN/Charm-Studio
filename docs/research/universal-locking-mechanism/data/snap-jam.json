@@ -1,0 +1,33 @@
+{
+ "note": "Estimated: thin beams, friction 0.35. Plate 8 itself was only tried by hand.",
+ "A": {
+  "jams_when_push_ratio_above": 1.88,
+  "open": {
+   "jams": true,
+   "jams_until_bend_mm": 0.26,
+   "push_ratio_at_start": 4.35,
+   "push_N": null
+  },
+  "shut": {
+   "jams": false,
+   "jams_until_bend_mm": null,
+   "push_ratio_at_start": 4.35,
+   "push_N": 2.3
+  }
+ },
+ "B": {
+  "jams_when_push_ratio_above": 1.87,
+  "open": {
+   "jams": true,
+   "jams_until_bend_mm": 0.26,
+   "push_ratio_at_start": 4.35,
+   "push_N": null
+  },
+  "shut": {
+   "jams": false,
+   "jams_until_bend_mm": null,
+   "push_ratio_at_start": 4.35,
+   "push_N": 3.8
+  }
+ }
+}

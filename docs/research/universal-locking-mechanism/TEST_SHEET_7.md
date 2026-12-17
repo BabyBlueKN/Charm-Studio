@@ -1,6 +1,6 @@
 # Test sheet: captive thumb bolt, plate 7
 
-> **Printed and tried, not passed.** The thin button is good. The bolt is loose even after gluing, gluing is tedious, and it drops into place reliably only when open; shut, it barely catches. Which of A, B and C was tried was not said. Next: [plate 8](TEST_SHEET_8.md), which needs no glue.
+> **Printed and tried, not passed.** The thin button is good. The bolt is loose even after gluing, gluing is tedious, and it drops into place reliably only when open; shut, it barely catches. Which of A, B and C was tried was not said. Next was [plate 8](TEST_SHEET_8.md), which failed.
 
 **What it is for:** which arm holds well and still slides easily, and does the click now fall into place by itself?
 

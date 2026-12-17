@@ -1,5 +1,15 @@
 # The snap-in thumb bolt (version 3)
 
+> **Printed and tried by the owner on 16 December 2026: failed, worse than version 2. Dropped.** It worked once, and only towards shut. When opened it binds, and the button comes off **[T]**.
+>
+> **Why it binds: a design fault.** The free ends of the L-shaped legs point outward. When the bolt is opened, the hill pushes back on those ends and turns the legs outward, harder into the hill. When it is shut, the same push turns them away. With friction, the leg jams as soon as the push along the slide is more than about 1.9 times the sideways push; at the start of opening it is about 4 times **[E]** ([data/snap-jam.json](data/snap-jam.json), `cad/snap_jam.py`). The forces further down left this out and are wrong.
+>
+> **Why the button comes off [E]:** only two hooks at the open ends of the tines pull the slider outward. A hard pull on a jammed slider spreads them, and that lets go of the button's head.
+>
+> **Lessons:** work out a spring in both directions, with the push along the slide included. Never let the part that carries the pull also be the part that has to spring open. Try one lock on a small piece of rim before a whole ring.
+>
+> The text below was written before that test.
+
 16 December 2026. Drawn after the owner's test of [plate 7](TEST_SHEET_7.md). It replaces the glued [captive bolt](12-CAPTIVE_BOLT.md).
 
 Marks: **[C]** calculated, **[E]** estimated, **[T]** the owner's finding by hand or on video. Lengths are in mm. The 7 mm rim is a proposal for cutters with this lock only.

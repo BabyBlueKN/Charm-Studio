@@ -1,14 +1,14 @@
 # A simpler lock between stamp and cutter
 
-Study of 16 December 2026, for the [owner's brief](BRIEF.md). **This is a proposal. The standard (R23.5), the program and its defaults are unchanged. Three test plates have been printed and none passed fully. Each led to changes, and the design proposed now has not been printed, so it is not proven.**
+Study of 16 December 2026, for the [owner's brief](BRIEF.md). **This is a proposal. The standard (R23.5), the program and its defaults are unchanged. Four test plates have been printed and none passed.**
 
 Every number is marked: **[C]** calculated from the drawings, **[E]** estimated by hand, **[A]** assumed, **[S]** published by someone else. There is no **[M]** (measured). **[T]** is what the owner found by hand.
 
 ## 1. Summary
 
-**Recommendation: the snap-in thumb bolt. You slide it with your thumb, on the side away from the blade. It goes together without glue and is built so that it cannot come out of the cutter. The redesigned lever is ready as the alternative. Print a small test before any set.**
+**There is no recommended lock at present. Four test plates with thumb bolts have been printed, and none passed.** The last one, the [snap-in bolt](13-SNAP_BOLT.md), binds when it is opened and its button comes off. That was a fault in its design.
 
-![Shut, open, and how it goes together](figures/snap-3d.png)
+**Proposed next step, not drawn yet:** a slider that is printed already in place inside the cutter's rim, in one piece with its grip. Nothing to glue, press in or lose. It would first be tried as one small piece of rim, not as a whole ring. The price: the recess it slides in would show at one end. The [redesigned lever](#the-lever-redesigned) is drawn and sliced as the alternative, but not printed either.
 
 ### What the prints taught
 
@@ -16,20 +16,9 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 - **The hidden bolt** was nearly impossible to unlock and could come off **[T]**. It is dropped.
 - **The captive bolt, first version:** the button could be thinner, the click should hold more strongly, and its small grooves needed too much precision **[T]**.
 - **The captive bolt, second version:** the thin button is good, but the bolt was loose, gluing was tedious, and it barely caught when shut **[T]**. Its click worked up and down and bit only 0.2 mm deep.
+- **The snap-in bolt:** it worked once, only towards shut; opening it makes it bind and the button comes off **[T]**.
 
-### The snap-in thumb bolt
-
-- **It stays in.** Its slot is closed at both ends, so it stops against solid plastic **[C]**. The thin spring only makes the click.
-- **Same thumb action** as the bolt that worked, and the same 3 mm nose.
-- **Never in the stamp's way.** With the bolts open the cutter's opening is free **[C]**.
-- **The button hides the slot,** open and shut **[C]**.
-- **No glue.** The button is pressed in once and snaps.
-- **A deeper click that pulls itself home:** it works sideways now and bites 0.5 mm deep. Rails keep the bolt straight **[C]**.
-- **Made for repeated use, not yet proven:** firmer legs hold better but may tire sooner **[E]**, so the test tries two. At rest they are hardly bent.
-- **Fits 82 of the 84 shapes and sizes tried** (the lever 73), and several stamps can share one cutter **[C]**.
-- **The price:** a 7 mm rim with a bump of up to 4.3 mm more at each bolt **[C]**, two small parts per bolt, no taking it out for washing, and three buttons on the side you press on. A bolt left shut stops the stamp. Details: [13-SNAP_BOLT.md](13-SNAP_BOLT.md).
-
-Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.md), [hidden](11-HIDDEN_BOLT.md), [captive, glued](12-CAPTIVE_BOLT.md).
+Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.md), [hidden](11-HIDDEN_BOLT.md), [captive, glued](12-CAPTIVE_BOLT.md), [snap-in](13-SNAP_BOLT.md).
 
 ### The lever, redesigned
 
@@ -48,13 +37,13 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 - **The post is printed standing up,** where plastic is weakest. It is thick (5 mm), and a 10 N push loads it to about 14 N/mm² **[E]**; the material's data sheet gives 21 in that direction **[S]**. The old pin's 3 mm neck would have seen 65.
 - **Small shapes.** The lever fits where the present lock fits: 73 of 84 shapes and sizes **[C]**. Most misses are 40 mm cutters, where the levers would touch the handle.
 - **With the lever, stamps that share one cutter still do not work,** because its places still depend on where the handle sits.
-- **The snap-in bolt has not been printed.** Nobody knows yet how well it snaps or how long its click lasts.
+- **Whether any thumb bolt can do it all** (stay in, click at both ends, need no glue) is open.
 
 ### What to print first
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Snap-in thumb bolt, plate 8,** on the X2D: one ring, a disc and bolts with two strengths of click. Bambu Studio predicts **46 minutes and 16.5 g**. [Test sheet 8](TEST_SHEET_8.md).
+1. Nothing more of the thumb bolts drawn so far. The next one is to be a small piece of rim with a single lock.
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
