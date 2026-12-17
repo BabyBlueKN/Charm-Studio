@@ -479,10 +479,23 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // It goes on with the rest: the green one, then undo and redo.
     await clickOn(green);
     await expect(choice).toHaveCount(1);
+    // With more of the inside behind it; far too deep is refused in words and changes nothing.
+    await page.getByTestId('choice-deep').fill('99');
+    await page.getByTestId('choice-deep').press('Enter');
+    await page.getByTestId('split-off').click();
+    await expect(page.getByTestId('model-problem')).toContainText(/Here it can be .* at most/);
+    await expect(part).toHaveCount(2);
+    await page.getByTestId('choice-deep').fill('8');
+    await page.getByTestId('choice-deep').press('Enter');
+    await shot(page, `deeper-${theme}`);
     await page.getByTestId('split-off').click();
     await expect(part).toHaveCount(3);
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await page.getByTestId('apart').fill('0');
+    await expect(canvas).toHaveAttribute('data-lines', '0');
     await page.getByTestId('apart').fill('100');
+    // A line from each object to the rest it came from.
+    await expect(canvas).toHaveAttribute('data-lines', '2');
     await page.getByTestId('model-fit').click();
     await shot(page, `objects-${theme}`);
     await fits(page);

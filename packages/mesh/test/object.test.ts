@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { connect, cutObject, inRegion, loadEngine, regionsAt, regionTree, type Engine, type ObjectPart, type TriMesh } from '../src/index';
+import { checkMesh, connect, cutObject, inRegion, joinsOf, loadEngine, regionsAt, regionTree, type Engine, type ObjectPart, type TriMesh } from '../src/index';
 import { triangleArea } from '../src/topology';
 import { sphere } from './shapes';
 
@@ -53,6 +53,34 @@ describe('cutObject', () => {
     expect(r.gates.failed).toEqual([]);
     expect(r.parts.map((p) => p.chosen)).toEqual([true, true, false]);
     expect(Math.abs(r.parts[0]!.volumeMm3 / r.parts[1]!.volumeMm3 - 1)).toBeLessThan(0.1);
+  });
+  it('takes a straight block along behind an object, with room around it', () => {
+    const m = ballOnBall(), chosen = pick(m, (c) => Math.hypot(...c) > 50.05), flat = cutObject(engine, m, chosen), r = cutObject(engine, m, chosen, undefined, { depthMm: 10, gapMm: 0.2 }), tight = cutObject(engine, m, chosen, undefined, { depthMm: 10, gapMm: 0 });
+    expect(r.parts.map((p) => p.chosen)).toEqual([true, false]);
+    expect(r.blocked).toBe(false);
+    for (const p of r.parts) expect(checkMesh(engine, p.mesh).issues).toEqual([]);
+    // It ends flat, the gap short of 10 mm below its edge, and the skin is the same as before.
+    const low = (p: ObjectPart): number => p.mesh.positions.reduce((a, v, i) => (i % 3 === 2 ? Math.min(a, v) : a), Infinity), rim = low(flat.parts[0]!);
+    expect(low(r.parts[0]!)).toBeGreaterThan(rim - 9.9);
+    expect(low(r.parts[0]!)).toBeLessThan(rim - 9.5);
+    expect(skin(r.parts[0]!, chosen, 1)).toBeCloseTo(skin(flat.parts[0]!, chosen, 1), 0);
+    // Nothing is lost without a gap. With one, the room is missing, and the hole is the same.
+    expect(sum(tight)).toBeCloseTo(sum(flat), 0);
+    expect(sum(r)).toBeLessThan(sum(tight) - 50);
+    expect(r.parts[1]!.volumeMm3).toBeCloseTo(tight.parts[1]!.volumeMm3, 0);
+    // Still known as one joint.
+    expect(joinsOf(r.parts.map((p) => p.mesh as never)).map((j) => j.parts)).toEqual([[0, 1]]);
+    // The object does not run into the rest, where it is and on the way out.
+    const solid = (p: ObjectPart) => new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: p.mesh.positions, triVerts: p.mesh.indices }));
+    const [a, b] = r.parts.map(solid);
+    for (const up of [0, 0.5, 3, 8, 15]) expect(a!.translate([0, 0, up]).intersect(b!).volume()).toBeLessThan(0.5);
+  });
+  it('says how deep it can go when that would come out on the other side', () => {
+    const m = ballOnBall(), chosen = pick(m, (c) => Math.hypot(...c) > 50.05);
+    expect(() => cutObject(engine, m, chosen, undefined, { depthMm: 120, gapMm: 0.15 })).toThrow(/Here it can be 9\d(\.5)? mm at most/);
+    // Two cuts towards the middle of a ball would meet there.
+    const ball = connect(sphere(50, 80));
+    expect(() => cutObject(engine, ball, pick(ball, (c) => c[2] > 42 || c[0] > 42), undefined, { depthMm: 45, gapMm: 0.15 })).toThrow('would meet');
   });
   it('gives the same parts every time', () => {
     const m = ballOnBall(), chosen = pick(m, (c) => Math.hypot(...c) > 50.05), [a, b] = [cutObject(engine, m, chosen), cutObject(engine, m, chosen)];

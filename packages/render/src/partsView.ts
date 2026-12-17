@@ -39,6 +39,8 @@ export interface PartsViewEvents {
   /** While choosing: a click on a part, as a ray from the eye in the part's own place. */
   onSpot(id: string, from: Vec3, way: Vec3): void;
 }
+/** Two parts that were one before, and where they met. */
+export interface PartLink { between: readonly [string, string]; at: Vec3 }
 /** Triangles to show as chosen, and the line around them as pairs of points. */
 export interface ChosenShape { positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 
@@ -59,6 +61,9 @@ export class PartsView {
   private readonly pickTarget = new THREE.WebGLRenderTarget(1, 1);
   private readonly resize: ResizeObserver;
   private readonly plane = { value: new THREE.Vector4(0, 0, 1, 1e9) };
+  /** From each part to where it came from, as in an assembly drawing. */
+  private readonly lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ dashSize: 2, gapSize: 1.4 }));
+  private links: readonly PartLink[] = [];
   private ground: THREE.GridHelper | null = null;
   private apart = 0;
   /** Raises everything, so that no part sinks through the ground when parts move apart. */
@@ -93,7 +98,8 @@ export class PartsView {
     this.camera.add(head);
     this.sheet.renderOrder = 2;
     this.sheet.visible = false;
-    this.scene.add(sky, key, this.camera, this.places, this.choice, this.sheet);
+    this.lines.frustumCulled = false;
+    this.scene.add(sky, key, this.camera, this.places, this.choice, this.sheet, this.lines);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
     this.controls.addEventListener('change', () => this.draw());
@@ -111,6 +117,7 @@ export class PartsView {
 
   setTheme(theme: 'light' | 'dark'): void {
     this.scene.background = new THREE.Color(theme === 'dark' ? '#171a20' : '#e9edf3');
+    this.lines.material.color.set(theme === 'dark' ? '#c3cbd9' : '#3d4656');
     this.draw();
   }
 
@@ -134,6 +141,11 @@ export class PartsView {
   /** 0: together, 1: fully apart. */
   setApart(apart: number): void {
     this.apart = apart;
+    this.restyle();
+  }
+
+  setLinks(links: readonly PartLink[]): void {
+    this.links = links;
     this.restyle();
   }
 
@@ -257,7 +269,7 @@ export class PartsView {
   /** A small picture for the list of models: the parts from the front, without what only helps while cutting. */
   picture(size = 240): string {
     const canvas = this.renderer.domElement, c = document.createElement('canvas'), eye = this.camera.position.clone(), target = this.controls.target.clone();
-    const { near, far } = this.camera, helpers = [this.ground, this.sheet, this.places, this.choice].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const { near, far } = this.camera, helpers = [this.ground, this.sheet, this.places, this.choice, this.lines].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     c.width = c.height = size;
     for (const o of helpers) o.visible = false;
     this.fit(true);
@@ -291,6 +303,8 @@ export class PartsView {
     for (const s of this.shown.values()) this.free(s);
     this.shown.clear();
     this.ground?.dispose();
+    this.lines.geometry.dispose();
+    this.lines.material.dispose();
     this.sheet.geometry.dispose();
     this.sheet.material.dispose();
     this.surface?.dispose();
@@ -360,6 +374,14 @@ export class PartsView {
       const on = this.cutting?.id === id ? 1 : 0;
       ((s.skin.userData['cutOn'] ??= { value: 0 }) as { value: number }).value = on;
     }
+    const ends = this.apart ? this.links.filter(({ between }) => between.every((id) => this.shown.get(id)?.item.visible)).flatMap(({ between, at }) => between.flatMap((id) => this.offsetOf(id).map((v, k) => v + at[k]!))) : [];
+    this.lines.visible = ends.length > 0;
+    if (ends.length) {
+      this.lines.geometry.dispose();
+      this.lines.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(ends, 3));
+      this.lines.computeLineDistances();
+    }
+    this.renderer.domElement.dataset['lines'] = String(ends.length / 6);
     const chosenOn = this.choiceOf ? this.shown.get(this.choiceOf) : undefined;
     this.choice.visible = !!chosenOn?.item.visible;
     if (chosenOn) this.choice.position.copy(chosenOn.group.position);
@@ -408,7 +430,7 @@ export class PartsView {
     const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [];
     for (const [id, s] of this.shown) if (s.item.visible && !s.item.loose) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, ...[...this.shown.values()].filter((s) => s.item.loose).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.lines, ...[...this.shown.values()].filter((s) => s.item.loose).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const n = i + 1;
       mesh.material = new THREE.ShaderMaterial({

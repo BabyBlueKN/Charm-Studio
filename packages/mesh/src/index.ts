@@ -8,9 +8,9 @@ export { partPicture, place, type Look, type PartPicture, type Placement } from 
 export { outlines, type Outline } from './outline';
 export { findSpots, spotOf, type Spot } from './spots';
 export { inRegion, regionsAt, regionTree, tidyChoice, type RegionTree } from './regions';
-export { cutObject, type ObjectCut, type ObjectPart, type ObjectStage } from './object';
+export { cutObject, type Deeper, type ObjectCut, type ObjectPart, type ObjectStage } from './object';
 export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
 export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
-export { pegMesh, pegParts, pegsToPrint, pegTestPiece, type NoPeg, type Peg, type PegJoint, type PegSizes } from './pegs';
+export { joinsOf, pegMesh, pegParts, pegsToPrint, pegTestPiece, type NoPeg, type Peg, type PegJoint, type PegSizes } from './pegs';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { findScars, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
