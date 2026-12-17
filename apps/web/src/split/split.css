@@ -65,3 +65,16 @@
 .peg-list { margin: 0 0 8px; font-size: var(--fs-md); }
 .peg-list summary { min-height: 32px; line-height: 32px; cursor: pointer; }
 .peg-list ul { margin: 0; padding-left: 18px; color: var(--text-2); }
+/* Colours and filaments */
+.inks-verdict { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+.inks, .buy-list, .spools { margin: 10px 0; padding: 0; list-style: none; }
+.inks li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: var(--fs-md); }
+.inks small, .spools small { display: block; color: var(--text-2); font-size: var(--fs-sm); }
+.ink-says { flex: 1; min-width: 0; }
+.inks .left-out .ink-pair { opacity: 0.4; }
+.ink-pair { display: flex; flex: none; width: 52px; height: 32px; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+.ink-pair i { flex: 1; }
+.buy-head { margin: 12px 0 0; font-size: 15px; }
+.buy-list li { padding: 3px 0; font-size: var(--fs-md); user-select: text; }
+.spools li { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--border); }
+.spools li > span:nth-child(2) { flex: 1; min-width: 0; }

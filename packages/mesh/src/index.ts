@@ -14,3 +14,4 @@ export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
 export { joinsOf, pegMesh, pegParts, pegsToPrint, pegTestPiece, type NoPeg, type Peg, type PegJoint, type PegSizes } from './pegs';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { findScars, makeRoom, repairPart, type Scar, type RepairResult, type RepairSizes } from './repair';
+export { coloursOfPart, paletteOf, type Palette, type PaletteColour } from './palette';
