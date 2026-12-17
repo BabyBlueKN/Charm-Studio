@@ -219,4 +219,18 @@ describe('a filament as a part\'s colour (W-23a)', () => {
     commands.printWith(s, [a], matte('Lemon', '#F7D959'));
     expect(s.project.printing.filaments.map((f) => f.colourName)).toEqual(['Plum', 'Jade White', 'Lemon']);
   });
+
+  it('a custom filament keeps its settings, locked parts keep their filament, and the same choice is no step', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addPrimitive(s, 'box');
+    commands.addFilament(s, { ...pla, vendor: 'Mine', name: 'My PLA', productId: null, colourName: 'Red', colourCode: null, hex: '#ff0000', custom: { nozzleTempC: { min: 200, max: 215 }, bedTempC: 55, maxVolumetricSpeedMm3S: 9, densityGcm3: 1.24 } as never });
+    commands.printWith(s, [a], matte('Plum', '#950051'));
+    expect(s.project.printing.filaments.map((f) => f.name)).toEqual(['My PLA', 'Bambu PLA Matte']);
+    const steps = s.historyMark();
+    commands.printWith(s, [a], matte('Plum', '#950051'));
+    expect(s.stepsSince(steps)).toBe(0);
+    commands.setLocked(s, [a], true);
+    expect(() => commands.printWith(s, [a], matte('Lemon', '#F7D959'))).toThrow(/locked/);
+    expect(() => commands.clearFilaments(s)).toThrow(/locked/);
+  });
 });

@@ -72,7 +72,7 @@ function FullInspector() {
           <button type="button" className="btn" onClick={() => A.setRole('hole')}>Hole</button>
         </div>
         <ColorRow ids={selection} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
-        {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} />}
+        {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />}
         {selection.length === 2 && <MeasureSection count={2} />}
         <p className="hint">Use Line up on the left, or right-click the parts, to line them up.</p>
       </section>

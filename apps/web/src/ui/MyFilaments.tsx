@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, FolderOpen } from 'lucide-react';
 import { downloadBytes } from '@charm-studio/io';
 import { isVendorId, type FilamentColour } from '@charm-studio/catalog';
-import { changeOwned, ownedFileText, readList, useOwned, withRolls, type ReadList } from '../printing/ownedFilaments';
+import { changeOwned, LIST_MAX, ownedFileText, readList, useOwned, withRead, type ReadList } from '../printing/ownedFilaments';
 import { loadVendorCatalog, usePrinting } from '../printing/printing';
 
 /** A spool's colours: hard edges for several colours side by side, a blend for a gradient. */
@@ -44,18 +44,22 @@ export function MyFilamentTools() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<(ReadList & { kept: boolean }) | { problem: string } | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const file = useRef<HTMLInputElement>(null);
 
   const read = async (given: string) => {
     if (!given.trim()) return;
+    if (given.length > LIST_MAX) return setSaid({ problem: 'This text is too long to be a list of filaments.' });
     setBusy(true);
-    const cat = (await loadVendorCatalog()) ?? usePrinting.getState().catalog;
+    const cat = await loadVendorCatalog();
     setBusy(false);
-    if (!cat) return setSaid({ problem: 'The filament catalogue did not load. Reload the page and try again.' });
+    // Without the other brands their filaments would be read as something else.
+    if (!cat) return setSaid({ problem: 'The list of all filaments did not load, so nothing was added. Reload the page and try again.' });
     const r = readList(given, cat.filaments);
-    const kept = !r.found.length || changeOwned((l) => r.found.reduce((all, o) => withRolls(all, o.productId, o.colour, o.rolls), [...l]));
+    const kept = !r.found.length || changeOwned((l) => withRead(l, r));
     if (r.found.length) { setText(''); useOwned.setState({ mine: true }); }
     setSaid({ ...r, kept });
+    box.current?.focus();
   };
   const openFile = async (f: File | undefined) => {
     if (!f) return;
@@ -70,7 +74,7 @@ export function MyFilamentTools() {
     <details className="disclosure mine-tools" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="mine-tools">
       <summary>Add from a list or an order</summary>
       <p className="hint">Paste your order, or type one filament on each line, for example "Bambu PLA Matte Plum x2".</p>
-      <textarea className="text-input" rows={4} aria-label="Your filaments, one on each line" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-testid="mine-text" />
+      <textarea ref={box} className="text-input" rows={4} aria-label="Your filaments, one on each line" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-testid="mine-text" />
       <div className="mine-buttons">
         <button type="button" className="btn btn-primary" disabled={!text.trim() || busy} onClick={() => void read(text)} data-testid="mine-add">{busy ? 'Reading…' : 'Add to my filaments'}</button>
         <button type="button" className="btn" disabled={busy} onClick={() => file.current!.click()}><FolderOpen aria-hidden /> Open a list</button>
@@ -80,8 +84,8 @@ export function MyFilamentTools() {
       <div role="status" data-testid="mine-said">
         {said && ('problem' in said ? <p>{said.problem}</p> : (
           <>
-            <p>{said.found.length ? `Added ${colours(said.found.length)}.` : 'No filament was recognised. Write the brand, the name and the colour.'}{said.kept ? '' : ' This browser does not keep data, so the list is gone when you close the page. Save it to a file.'}</p>
-            {said.found.length > 0 && said.unknown.length > 0 && <p>Not recognised: {said.unknown.slice(0, 5).join('; ')}{said.unknown.length > 5 ? ` and ${said.unknown.length - 5} more` : ''}</p>}
+            <p>{said.found.length ? `Added ${colours(said.found.length)}, ${said.found.reduce((n, o) => n + o.rolls, 0)} rolls.`.replace(' 1 rolls', ' 1 roll') : 'No filament was recognised. Write the brand, the name and the colour.'}{said.kept ? '' : ' This browser does not keep data, so the list is gone when you close the page. Save it to a file.'}</p>
+            {said.unknown.length > 0 && <p>Not recognised: {said.unknown.slice(0, 5).join('; ')}{said.unknown.length > 5 ? ` and ${said.unknown.length - 5} more` : ''}</p>}
           </>
         ))}
       </div>

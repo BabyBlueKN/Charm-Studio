@@ -112,7 +112,7 @@ test('any colour takes the filaments off; a saved list opens again', async ({ pa
   await page.getByTestId('filaments-mine').click();
   await page.getByTestId('mine-text').fill('PLA Matte Plum\nsomething else');
   await page.getByTestId('mine-add').click();
-  await expect(page.getByTestId('mine-said')).toContainText(/Added 1 colour\.\s*Not recognised: something else/, { timeout: 20_000 });
+  await expect(page.getByTestId('mine-said')).toContainText(/Added 1 colour, 1 roll\.\s*Not recognised: something else/, { timeout: 20_000 });
   await expect(page.getByTestId('mine-said')).toBeVisible();
   const saved = page.waitForEvent('download');
   await page.getByTestId('mine-save').click();

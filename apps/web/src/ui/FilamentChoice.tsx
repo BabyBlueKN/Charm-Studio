@@ -2,7 +2,7 @@
  * A real filament as a part's colour (W-23a): every brand, to look at one before buying it, or the
  * filaments someone has. A choice sets the colour and finish in 3D and the filament in the project.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { filamentById, isVendorId, slotFor, type FilamentColour, type FilamentProduct } from '@charm-studio/catalog';
 import { commands, type NodeId } from '@charm-studio/document';
@@ -32,6 +32,12 @@ function useSlot(ids: readonly NodeId[]) {
   return slots.length && slots.every((s) => s?.id === slots[0]?.id) ? slots[0]! : null;
 }
 
+/** The number can be cleared while a new one is typed; the list changes with every whole number. */
+function Rolls({ rolls, set }: { rolls: number; set: (n: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return <input type="number" className="text-input" min={1} max={ROLLS_MAX} value={draft ?? rolls} onKeyDown={(e) => e.stopPropagation()} onBlur={() => setDraft(null)} onChange={(e) => { setDraft(e.target.value); if (e.target.valueAsNumber >= 1) set(e.target.valueAsNumber); }} data-testid="filament-rolls" />;
+}
+
 function Chosen({ product, colour }: { product: FilamentProduct; colour: FilamentColour }) {
   const rolls = useOwned((s) => s.list.find((o) => o.productId === product.id && o.colour === colour.name)?.rolls ?? 0);
   const set = (n: number) => { if (!changeOwned((l) => withRolls(l, product.id, colour.name, n))) toast('This browser does not keep data, so your list is gone when you close the page.', 'warning'); };
@@ -46,7 +52,7 @@ function Chosen({ product, colour }: { product: FilamentProduct; colour: Filamen
         <span>{colour.name}{product.finish ? ` · ${product.finish}` : ''}</span>
         <div className="filament-have">
           <label className="check"><input type="checkbox" checked={rolls > 0} onChange={(e) => mark(e.target.checked)} data-testid="filament-have" /> I have this one</label>
-          {rolls > 0 && <label className="filament-rolls">Rolls <input type="number" className="text-input" min={1} max={ROLLS_MAX} value={rolls} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => { const n = e.target.valueAsNumber; if (n >= 1) set(n); }} data-testid="filament-rolls" /></label>}
+          {rolls > 0 && <label className="filament-rolls">Rolls <Rolls key={`${product.id} ${colour.name}`} rolls={rolls} set={set} /></label>}
         </div>
         {note && <p className="hint">{note.text}</p>}
       </div>
@@ -56,6 +62,7 @@ function Chosen({ product, colour }: { product: FilamentProduct; colour: Filamen
 
 export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disabled?: boolean }) {
   const cat = usePrinting((s) => s.catalog);
+  const failed = usePrinting((s) => s.catalogError);
   const vendors = usePrinting((s) => s.vendors);
   const owned = useOwned((s) => s.list);
   const mine = useMine();
@@ -70,14 +77,15 @@ export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disa
   const have = useMemo(() => new Map(owned.map((o) => [`${o.productId} ${o.colour}`, o.rolls])), [owned]);
   const product = slot?.productId && cat ? filamentById(cat, slot.productId) : undefined;
   const colour = product?.colours.find((c) => c.name === slot!.colourName);
-  const loading = !cat || (vendors === 'loading' && (!mine || owned.some((o) => isVendorId(o.productId))));
+  const others = owned.some((o) => isVendorId(o.productId));
+  const loading = (!cat && !failed) || (vendors === 'loading' && (!mine || others));
   const first = () => { setLimit(PRODUCTS); setOpen([]); };
 
   const pick = (f: FilamentProduct, c: FilamentColour) => attempt(() => {
     const p = docStore.project;
-    const others = !p.printing.filaments.length && p.rootIds.some((id) => !ids.includes(id));
+    const alone = !p.printing.filaments.length && p.rootIds.some((id) => !ids.includes(id));
     commands.printWith(docStore, ids, slotFor(f, c));
-    if (others) toast('The other parts show this filament too, until you choose one for them.', 'info');
+    if (alone) toast('The other parts show this filament too, until you choose one for them.', 'info');
   });
 
   return (
@@ -111,13 +119,13 @@ export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disa
                   );
                 })}
               </div>
-              {shown.length < colours.length && <button type="button" className="link-btn" onClick={() => setOpen((o) => [...o, f.id])} aria-label={`All ${colours.length} colours of ${f.name}`}>All {colours.length} colours</button>}
+              {shown.length < colours.length && <button type="button" className="link-btn" onClick={(e) => { const all = e.currentTarget.closest('section')!; setOpen((o) => [...o, f.id]); setTimeout(() => all.querySelectorAll<HTMLElement>('.filament-colour')[shown.length]?.focus()); }} aria-label={`All ${colours.length} colours of ${f.name}`}>All {colours.length} colours</button>}
             </section>
           );
         })}
         {list.length > limit && <button type="button" className="btn" onClick={() => setLimit(limit + PRODUCTS)}>Show more</button>}
-        {loading ? <p className="hint">Loading the filaments…</p> : !list.length && <p className="hint">No filament matches. Try fewer words.</p>}
-        {!mine && vendors === 'failed' && <p className="hint">The other brands did not load. Reload the page to try again.</p>}
+        {loading ? <p className="hint">Loading the filaments…</p> : failed ? <p className="hint">The filaments did not load. Reload the page to try again.</p> : !list.length && <p className="hint">No filament matches. Try fewer words.</p>}
+        {(!mine || others) && vendors === 'failed' && <p className="hint">The other brands did not load. Reload the page to try again.</p>}
       </div>}
       {mine && <MyFilamentTools />}
       <p className="hint">Colours are the maker's values. A real print can look a little different.</p>
@@ -128,18 +136,19 @@ export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disa
 /** For Cookie Cutter: any colour, or a filament. */
 export function ColourOrFilament({ ids, disabled }: { ids: readonly NodeId[]; disabled?: boolean }) {
   const used = useApp((s) => s.project.printing.filaments.length > 0);
+  const any = useRef<HTMLButtonElement>(null);
   const [filament, setFilament] = useState(used);
   useEffect(() => setFilament(used), [used]);
   return (
     <>
       <div className="segmented" role="group" aria-label="What sets the colour">
-        <button type="button" className={filament ? '' : 'on'} aria-pressed={!filament} onClick={() => setFilament(false)} data-testid="colour-any">Any colour</button>
+        <button ref={any} type="button" className={filament ? '' : 'on'} aria-pressed={!filament} onClick={() => setFilament(false)} data-testid="colour-any">Any colour</button>
         <button type="button" className={filament ? 'on' : ''} aria-pressed={filament} onClick={() => setFilament(true)} data-testid="colour-filament">Filament</button>
       </div>
       {filament ? <FilamentChoice ids={ids} disabled={disabled} /> : used ? (
         <div className="filament-off">
-          <p className="hint">The parts show their filaments now.</p>
-          <button type="button" className="btn" onClick={() => commands.clearFilaments(docStore)} data-testid="filament-clear">Use any colour instead</button>
+          <p className="hint">The parts show their filaments now. To use any colour, take the filaments off all parts.</p>
+          <button type="button" className="btn" disabled={disabled} onClick={() => attempt(() => { commands.clearFilaments(docStore); any.current?.focus(); })} data-testid="filament-clear">Take all filaments off</button>
         </div>
       ) : <ColourRow ids={ids} disabled={disabled} />}
     </>

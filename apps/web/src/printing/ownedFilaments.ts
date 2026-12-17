@@ -56,27 +56,91 @@ export function ownedProducts(all: readonly FilamentProduct[], owned: readonly O
 
 // ---------------------------------------------------------------- reading a list
 
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
-const WORD = /[\p{L}\p{N}+]/u;
-/** The phrase stands in the text as whole words; "PLA Tough" is not in "PLA Tough+". */
-function holds(text: string, phrase: string): boolean {
-  if (!phrase) return false;
-  for (let i = text.indexOf(phrase); i >= 0; i = text.indexOf(phrase, i + 1)) if (!WORD.test(text[i - 1] ?? ' ') && !WORD.test(text[i + phrase.length] ?? ' ')) return true;
-  return false;
+/** Small letters, no accents, and only letters, digits, "+" and dots inside numbers; everything else is a space. */
+const norm = (s: string) => ` ${s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/×/g, 'x').replace(/[^\p{L}\p{N}+.]+/gu, ' ').replace(/(?<!\d)\.|\.(?!\d)/g, ' ').replace(/\bgrey\b/g, 'gray').replace(/\s+/g, ' ').trim()} `;
+
+/** Amounts that are never a number of rolls: money, discounts, weights and the filament's width. */
+const plainOf = (s: string) => s
+  .replace(/[$€£¥]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[$€£¥%](?!\s?\d)|(?:eur|usd|gbp|jpy|cad|aud|chf|cny)\b)|(?<![\d.,])\d+[.,]\d{2}(?![\d\p{L}]|[.,]\d)/giu, ' ')
+  .replace(/(?<![\d.,])\d+(?:[.,]\d+)?\s?(?:kg|g|mm|cm|lbs?|°\s?c)(?![\p{L}\d])/giu, ' ');
+
+/** The number of rolls named in the words around one filament; null when they name none. */
+function rollsIn(words: string): number | null {
+  const m = /(?<![\d.])(\d{1,2}) ?x(?![\p{L}])/u.exec(words) ?? /(?<![\p{L}\d])x ?(\d{1,2})(?![\d.])/u.exec(words) ?? /(?<![\d.])(\d{1,2}) (?:rolls?|spools?)(?![\p{L}])/u.exec(words) ?? /(?:qty|quantity) (\d{1,2})(?![\d.])/.exec(words);
+  if (m) return Math.max(1, Number(m[1]));
+  const alone = words.match(/(?<=^| )\d{1,2}(?= |$)/g) ?? [];
+  return alone.length === 1 && Number(alone[0]) ? Number(alone[0]) : null;
 }
 
-/** "x2", "2 rolls", "Qty 2", or the number after the weight in an order. */
-function rollsIn(text: string): number {
-  const m = /(?:^|\s)[x×]\s?(\d{1,2})(?!\d)/i.exec(text) ?? /(?:^|\s)(\d{1,2})\s?(?:[x×]|rolls?|spools?)(?=\s|$)/i.exec(text) ?? /\b(?:qty|quantity)\W{0,3}(\d{1,2})(?!\d)/i.exec(text) ?? /\b1\s?kg\s+(\d{1,2})(?![\d.,])/i.exec(text);
-  return Math.max(1, Number(m?.[1] ?? 1));
+/** In an order the number stands on a line of its own, shortly after the filament. */
+function rollsBelow(lines: readonly string[], at: number, taken: (i: number) => boolean): number | null {
+  let seen = 0;
+  for (let i = at + 1; i < lines.length && seen < 4; i++) {
+    const line = norm(plainOf(lines[i]!)).trim();
+    if (!lines[i]!.trim()) continue;
+    if (taken(i)) return null;
+    const m = /^(?:qty |quantity |x ?)?(\d{1,2})(?: ?x| rolls?| spools?)?$/.exec(line);
+    if (m && Number(m[1])) return Number(m[1]);
+    seen++;
+  }
+  return null;
 }
 
-export interface ReadList { found: OwnedFilament[]; unknown: string[] }
+/** Words that may stand beside a product and its colour without meaning another one. */
+const BESIDE = new Set('x qty quantity roll rolls spool spools filament filaments refill with without and und of the in color colour variant sku a 1.75 2.85'.split(' '));
+const MATERIAL = /\b(?:pla|petg?|tpu|abs|asa|pa\d*|pc|pva|hips)\b/;
+const LINE_MAX = 400;
+/** Far longer than any order; keeps a wrong file from stopping the page. */
+export const LIST_MAX = 200_000;
+
+export interface ReadList {
+  found: OwnedFilament[];
+  /** Lines that name something the catalogue does not have. */
+  unknown: string[];
+  /** From a saved list: its numbers are the stock, not more rolls. */
+  saved?: true;
+}
+
+interface Hit { f: FilamentProduct; c: FilamentColour; rolls: number | null }
+
+const indexes = new WeakMap<readonly FilamentProduct[], ReturnType<typeof makeIndex>>();
+function makeIndex(all: readonly FilamentProduct[]) {
+  const byCode = new Map<string, { f: FilamentProduct; c: FilamentColour }>();
+  for (const f of all) for (const c of f.colours) if (/^\d{5}$/.test(c.code) && !byCode.has(c.code)) byCode.set(c.code, { f, c });
+  const products = all.map((f) => ({
+    f,
+    names: [...new Set([norm(f.name), norm(f.name.replace(/^Bambu /, ''))])],
+    vendor: new Set(norm(f.vendor).trim().split(' ')),
+    colours: f.colours.map((c) => ({ c, name: norm(c.name) })).sort((a, b) => b.name.length - a.name.length),
+  }));
+  return { byCode, products };
+}
+
+/** The filaments a line names in words: one product and its colours, with nothing left that could mean another one. */
+function named(line: string, { products }: ReturnType<typeof makeIndex>): Hit[] {
+  const words = norm(plainOf(line));
+  const asWritten = norm(line);
+  const options = products.flatMap((p) => { const name = p.names.find((n) => words.includes(n) || asWritten.includes(n)); return name ? [{ p, name }] : []; }).sort((a, b) => b.name.length - a.name.length);
+  // As written second: a few colours have a percentage in their name.
+  for (const { p, name } of options) for (const from of words === asWritten ? [words] : [words, asWritten]) {
+    if (!from.includes(name)) continue;
+    let rest = from.replace(name, ' ');
+    const got: FilamentColour[] = [];
+    // Longest names first, so "Baby Blue" is not read as "Blue". Letters of a private alphabet mark the places.
+    for (const { c, name: colour } of p.colours) if (rest.includes(colour)) { rest = rest.replace(colour, ` #${got.length}# `); got.push(p.colours.find((x) => x.name === colour && line.toLowerCase().includes(x.c.name.toLowerCase()))?.c ?? c); }
+    if (!got.length) continue;
+    const left = rest.split(/[ #]+/).filter((w) => w && !/^\d+$|^x\d+$|^\d+x$/.test(w) && !BESIDE.has(w) && !p.vendor.has(w));
+    if (left.length) continue;
+    if (got.length === 1) return [{ f: p.f, c: got[0]!, rolls: rollsIn(rest.replace('#0#', '/').replace(/(?<!\d)\d{5}(?!\d)/g, ' ').trim()) }];
+    return got.map((c, k) => ({ f: p.f, c, rolls: rollsIn(rest.split(`#${k}#`)[1]!.split('#')[0]!.trim()), at: rest.indexOf(`#${k}#`) })).sort((a, b) => a.at - b.at).map(({ f, c, rolls }) => ({ f, c, rolls }));
+  }
+  return [];
+}
 
 /**
- * Filaments named in a text: Bambu Lab's five-digit colour codes anywhere in it (an order), and
- * lines that name a product and one of its colours. `unknown` are the lines that name something
- * the catalogue does not have.
+ * Filaments named in a text. Bambu Lab's five-digit colour codes count in brackets, as in its
+ * orders, or beside the name of their colour: an order also holds post codes and prices. Other
+ * lines must name a product and its colours and nothing else.
  */
 export function readList(text: string, all: readonly FilamentProduct[]): ReadList {
   const found: OwnedFilament[] = [];
@@ -95,38 +159,51 @@ export function readList(text: string, all: readonly FilamentProduct[]): ReadLis
       if (f && c) add(f, c, o.rolls);
       else unknown.push(o.colour);
     }
-    return { found, unknown };
+    return { found, unknown, saved: true };
   }
 
-  const byCode = new Map<string, { f: FilamentProduct; c: FilamentColour }>();
-  for (const f of all) for (const c of f.colours) if (/^\d{5}$/.test(c.code) && !byCode.has(c.code)) byCode.set(c.code, { f, c });
-  const codes = [...text.matchAll(/(?<![\d#.-])\d{5}(?![\d.-])/g)].filter((m) => byCode.has(m[0]) || (text[m.index - 1] === '(' && text[m.index + 5] === ')'));
-  const taken = new Set<string>();
-  codes.forEach((m, i) => {
-    const hit = byCode.get(m[0]);
-    const line = text.slice(text.lastIndexOf('\n', m.index) + 1).split('\n', 1)[0]!;
-    taken.add(line);
-    if (hit) add(hit.f, hit.c, rollsIn(`${line.slice(0, line.indexOf(m[0]))} ${text.slice(m.index + 5, codes[i + 1]?.index)}`));
-    else unknown.push(line.trim());
+  let index = indexes.get(all);
+  if (!index) indexes.set(all, (index = makeIndex(all)));
+  const { byCode } = index;
+  const lines = text.slice(0, LIST_MAX).split(/\r\n|\r|\n/);
+  const bad = new Set<number>();
+  const coded = lines.map((line, i): Hit[] => {
+    if (line.length > LINE_MAX) return [];
+    const words = norm(line);
+    const codes = [...line.matchAll(/(?<![\d#.,-])\d{5}(?![\d.-])/g)].flatMap((m) => {
+      const bracket = line[m.index - 1] === '(' && line[m.index + 5] === ')';
+      const hit = byCode.get(m[0]);
+      if (!hit) { if (bracket && (/\bvariant\b|kg\b/i.test(line) || MATERIAL.test(words))) bad.add(i); return []; }
+      return words.includes(norm(hit.c.name)) && (bracket || MATERIAL.test(words)) ? [{ at: m.index, ...hit }] : [];
+    });
+    return codes.map((h, k) => {
+      const after = norm(plainOf(line.slice(h.at + 5, codes[k + 1]?.at)));
+      const before = k ? '' : norm(plainOf(line.slice(0, h.at)));
+      return { f: h.f, c: h.c, rolls: rollsIn(after.trim()) ?? (/ x ?\d| \d{1,2} ?x /.test(before) ? rollsIn(before.trim()) : null) };
+    });
   });
+  const order = coded.some((h) => h.length) || bad.size > 0;
+  const spoken = lines.map((line, i): Hit[] => (coded[i]!.length || bad.has(i) || line.length > LINE_MAX || !/\p{L}/u.test(line) ? [] : named(line, index)));
 
-  const products = all.map((f) => ({ f, names: [fold(f.name), fold(f.name.replace(/^Bambu /, ''))] }));
-  for (const raw of text.split(/\r?\n/)) {
-    const line = fold(raw);
-    if (!line || [...taken].some((t) => t.trim() === raw.trim())) continue;
-    let best: { f: FilamentProduct; c: FilamentColour; n: number } | null = null;
-    for (const { f, names } of products) {
-      const name = names.find((n) => holds(line, n));
-      if (!name) continue;
-      const rest = line.replace(name, ' ');
-      for (const c of f.colours) {
-        const n = name.length * 1000 + c.name.length;
-        if (holds(rest, fold(c.name)) && n > (best?.n ?? 0)) best = { f, c, n };
+  for (let i = 0; i < lines.length; i++) {
+    const hits = coded[i]!.length ? coded[i]! : spoken[i]!;
+    for (const h of hits) {
+      // An order names the filament as a title and again with its code: that is one filament.
+      if (hits === spoken[i]) {
+        const again = [1, 2, 3].flatMap((k) => coded[i + k] ?? []).find((x) => x.f === h.f && x.c === h.c);
+        if (again) { again.rolls ??= h.rolls; continue; }
       }
+      add(h.f, h.c, h.rolls ?? (hits.length === 1 ? rollsBelow(lines, i, (k) => coded[k]!.length > 0 || spoken[k]!.length > 0 || bad.has(k)) : null) ?? 1);
     }
-    if (best) add(best.f, best.c, rollsIn(raw));
-    // An order has many lines that name nothing; only a plain list is checked line by line.
-    else if (!codes.length) unknown.push(raw.trim());
+    if (hits.length) continue;
+    const line = lines[i]!.trim();
+    if (bad.has(i)) unknown.push(line);
+    else if (/\p{L}/u.test(line)) {
+      // In an order only lines that name a material, and more than a product, are worth a word.
+      const words = norm(plainOf(line));
+      const title = index.products.some((p) => p.names.some((n) => words.includes(n) && words.replace(n, ' ').split(' ').every((w) => !w || /^\d+$/.test(w) || BESIDE.has(w) || p.vendor.has(w))));
+      if (!order || (MATERIAL.test(words) && !title && !/^\s*sku\b/i.test(line))) unknown.push(line.slice(0, LINE_MAX));
+    }
   }
   return { found, unknown };
 }
@@ -158,17 +235,24 @@ function read(): OwnedFilament[] {
 
 export const useOwned = create<{ list: OwnedFilament[]; /** The switch: null follows the list (mine when there is one). */ mine: boolean | null }>(() => ({ list: read(), mine: null }));
 
+/** The last change could not be stored, so the list here is the newer one. */
+let unsaved = false;
+
 /** Change the list, starting from what is stored: another window may have changed it. Returns false when it could not be kept. */
 export function changeOwned(change: (list: readonly OwnedFilament[]) => OwnedFilament[]): boolean {
-  const kept = read();
-  const list = change(kept.length ? kept : useOwned.getState().list);
+  const list = change(unsaved ? useOwned.getState().list : read());
   useOwned.setState({ list });
   try {
     localStorage.setItem(OWNED_KEY, JSON.stringify(list));
-    return true;
+    unsaved = false;
   } catch {
-    return false;
+    unsaved = true;
   }
+  return !unsaved;
 }
 
-if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === OWNED_KEY || e.key === null) useOwned.setState({ list: read() }); });
+/** Put what was read on the list: an order adds its rolls, a saved list sets them. */
+export const withRead = (list: readonly OwnedFilament[], r: ReadList): OwnedFilament[] =>
+  r.found.reduce((all, o) => withRolls(all, o.productId, o.colour, o.rolls + (r.saved ? 0 : all.find((x) => same(x, o))?.rolls ?? 0)), [...list]);
+
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === OWNED_KEY || e.key === null) { unsaved = false; useOwned.setState({ list: read() }); } });
