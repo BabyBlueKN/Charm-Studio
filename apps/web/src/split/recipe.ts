@@ -19,8 +19,10 @@ export interface SmoothStep { part: string; smooth: { spots: { triangle: number;
 export interface PegChoice { on: boolean; gapMm: number }
 /** Parts made hollow inside, by part. Not a step either: cuts always go through solid parts, and the rooms are made at the end. */
 export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
+/** Each part turned the way it needs least support when it is saved. Which way follows from its shape. `stay`: parts that are left as they stand. */
+export interface LayChoice { on: boolean; stay: string[] }
 export type CutStep = StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep;
-export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice> }
+export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
 
 export const defaultRecipe = (o: Opened): Recipe => {
   const turns = o.up === 'y' ? 1 : 0, high = o.size[turns ? 1 : 2]!, { shortestMm, tallestMm, usualMm } = splitterDefaults.height;
@@ -44,7 +46,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : straight(c)))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
-  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+  if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string'))) return null;
+  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 
 /** What was chosen for a part, or else for the part it was cut from. */

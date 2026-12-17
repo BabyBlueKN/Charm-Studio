@@ -43,6 +43,8 @@ it('reads back a part made whole', () => {
   const smoothed = (smooth: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', smooth }] });
   expect(smoothed({ spots: [{ triangle: 4, radiusMm: 5 }], keepColours: true })).not.toBeNull();
   for (const bad of [null, {}, { spots: [], keepColours: true }, { spots: [{ triangle: 4, radiusMm: 5 }] }, { spots: [{ triangle: -1, radiusMm: 5 }], keepColours: true }, { spots: [{ triangle: 1, radiusMm: 0 }], keepColours: true }]) expect(smoothed(bad)).toBeNull();
+  expect(readRecipe({ ...r, lay: { on: true, stay: ['0.1'] } })?.lay).toEqual({ on: true, stay: ['0.1'] });
+  for (const lay of [null, {}, { on: true }, { on: 1, stay: [] }, { on: true, stay: [3] }]) expect(readRecipe({ ...r, lay })).toBeNull();
   const deep = (deeper: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', deeper }] });
   expect(deep({ depthMm: 5, gapMm: 0 })).not.toBeNull();
   for (const bad of [null, 5, {}, { depthMm: 5 }, { depthMm: 0, gapMm: 0.1 }, { depthMm: 5, gapMm: -1 }]) expect(deep(bad)).toBeNull();

@@ -886,3 +886,67 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('spot-start')).toBeVisible();
   });
 }
+
+/** Narrow below and wide above: 20 x 20 at the bottom, 60 x 60 at the top, 10 high. */
+const FUNNEL = `${[[0, 10], [10, 30]].map(([y, r]) => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, z]) => `v ${x! * r!} ${y} ${z! * r!}`).join('\n')).join('\n')}\nf 4 3 2 1\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n`;
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`parts turned for least support, shown on the plate and saved like that (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'funnel.obj', Buffer.from(FUNNEL));
+    const verdict = page.getByTestId('lay-verdict'), part = page.getByTestId('lay-part'), canvas = page.getByTestId('parts-view').locator('canvas');
+    /** How wide each saved part is on the plate, and its height. */
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const b = readFileSync((await file.path())!), files = b.readUInt32LE(0) === 0x04034b50 ? Object.values(unzipSync(b)) : [b];
+      return files.map((f) => {
+        const v = new DataView(f.buffer, f.byteOffset, f.byteLength), at = Array.from({ length: 3 * v.getUint32(80, true) }, (_, c) => [0, 1, 2].map((k) => v.getFloat32(84 + 50 * Math.floor(c / 3) + 12 + 12 * (c % 3) + 4 * k, true)));
+        const low = Math.min(...at.map((q) => q[2]!)), on = at.filter((q) => q[2]! < low + 0.01).map((q) => q[0]!);
+        return { low: Math.round(low * 100) / 100, high: Math.round(Math.max(...at.map((q) => q[2]!)) - low), wide: Math.round(Math.max(...on) - Math.min(...on)), volume: stlVolume(f) };
+      });
+    };
+    await page.getByTestId('lay-on').check();
+    await expect(verdict).toHaveText(/Now hardly any support instead of 19 cm³/);
+    await expect(part).toHaveCount(1);
+    await expect(part).toContainText('Turned');
+    const [turned] = await save();
+    expect(turned).toMatchObject({ low: 0, high: 10, wide: 60 });
+    expect(turned!.volume).toBeGreaterThan(17_000); // not mirrored, which would be less than nothing
+    await page.getByTestId('lay-turn').click();
+    await expect(part).toContainText('Stays as it stands');
+    expect((await save())[0]).toMatchObject({ low: 0, high: 10, wide: 20 });
+    await page.getByTestId('lay-turn').click();
+    // Cut in two: the halves are looked at again, and both lie on the plate.
+    await page.getByTestId('model-cut-side').click();
+    await page.getByTestId('model-cut-go').click();
+    await expect(part).toHaveCount(2);
+    await page.getByTestId('lay-show').click();
+    await expect(canvas).toHaveAttribute('data-plates', '1');
+    await page.waitForTimeout(400);
+    await shot(page, `plate-${theme}`);
+    await fits(page);
+    // A part is still chosen with a click, and setting up a cut puts them together again.
+    await page.getByTestId('model-part').first().click();
+    await expect(canvas).toHaveAttribute('data-plates', '1');
+    await page.getByTestId('model-cut-flat').click();
+    await expect(canvas).toHaveAttribute('data-plates', '0');
+    await page.keyboard.press('Escape');
+    for (const f of await save()) expect(f.low).toBe(0);
+    // Too big for the printer.
+    await page.getByTestId('lay-printer').selectOption({ label: 'Bambu Lab A1 mini' });
+    await expect(page.getByTestId('lay-big')).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /funnel/ }).first().click();
+    await expect(page.getByTestId('lay-on')).toBeChecked();
+    await expect(part).toHaveCount(2);
+    for (let i = 0; i < 2; i++) await page.getByTestId('undo').click({ timeout: 2000 }).catch(() => undefined);
+    await expect(page.getByTestId('model-part')).toHaveCount(0);
+    await page.getByTestId('model-height').fill('100');
+    await page.getByTestId('model-height').press('Enter');
+    await expect(page.getByTestId('lay-big')).toContainText('too big for this printer');
+    await page.getByTestId('lay-on').uncheck();
+    await expect(page.getByTestId('lay-show')).toHaveCount(0);
+  });
+}

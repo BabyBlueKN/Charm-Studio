@@ -59,7 +59,7 @@ export function Toolbar() {
 function SimpleToolbar() {
   const { tip } = useKeyLabels();
   // With a 3D model in view, Undo, Redo and the main button are about the model.
-  const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0 || hollowed(s));
+  const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0 || hollowed(s) || s.lay.on);
   const back = useModel((s) => s.past.length > 0), forth = useModel((s) => s.future.length > 0);
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);

@@ -1,5 +1,10 @@
 # Session handoff
 
+**Session 2026-12-17 (Claude, lead), best way up and the plate** — branch `claude/splitter-wayup`, on top of `claude/splitter-spot` (PR 124). PR 122 (filaments) merged at `2b935ef`.
+
+- Done: `packages/mesh/src/wayUp.ts` (`bestWayUp`, `wayOf`, `layDown`, `laid`), `apps/web/src/split/plates.ts` (layout, printer kept in the browser), `PrintSection.tsx`, `PartsView.setLaid`. Recipe: `lay: { on, stay }`; which way follows from the shape and is not stored. [V]
+- Support is an estimate on a grid of about 110 cells: space under surfaces leaning over more than 50° (`splitterDefaults.wayUp`). Not compared with a slicer. [P]
+
 **Session 2026-12-17 (Claude, lead), smooth a spot of a whole model** — branch `claude/splitter-spot`, on top of `claude/splitter-filaments` (PR 122). PR 121 (deeper cut, lines) merged at `d59a3c6`.
 
 - Done: `smoothSpots` and `spotAround` in `packages/mesh/src/repair.ts`; recipe step `smooth: { spots, keepColours }`. [V]
