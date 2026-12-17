@@ -1,5 +1,7 @@
 # The lock module: a slider printed in place, in a part you can swap
 
+> **Turned down by the owner on 17 December 2026, before printing:** its springs and slits lie open on both faces. Kept as a record. Next: [four locks on one plate](15-FOUR_LOCKS.md).
+
 17 December 2026. Drawn after [plate 8](TEST_SHEET_8.md) failed. The owner asked to see a printed-in-place mechanism, was concerned that it could not be serviced, and asked for other modular designs.
 
 Marks: **[C]** calculated, **[E]** estimated, **[T]** found by the owner by hand. Lengths in mm. Nothing here has been printed.

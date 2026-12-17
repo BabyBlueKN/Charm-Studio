@@ -1,0 +1,134 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed.",
+ "socket_one_solid": true,
+ "switch": {
+  "one_solid": [
+   true,
+   true,
+   true
+  ],
+  "fixed_parts_overlap_mm3": 0,
+  "travel_overlap_without_bumps_mm3": 0,
+  "bump_lean_at_both_ends_mm3": [
+   0.12,
+   0.12
+  ],
+  "bump_on_the_hill_mm3": 0.763,
+  "past_the_stops_mm3": {
+   "shut": 0.43,
+   "open": 3.42,
+   "open_on_cover": 0.84
+  },
+  "pulled_up_mm3": 1.21,
+  "in_stamp_mm3": 0,
+  "in_the_opening_when_open_mm3": 0,
+  "tilt_to_put_in_deg": 42,
+  "spring": {
+   "soft": {
+    "arm_mm": 1.0,
+    "bend_mm": 0.35,
+    "jams_only_if_push_ratio_above": 12.8,
+    "push_ratio_on_the_ramp": 1.6,
+    "open": {
+     "click_N": 3.3,
+     "glide_N": 0.8,
+     "strain_pct": 0.99
+    },
+    "shut": {
+     "click_N": 2.6,
+     "glide_N": 0.7,
+     "strain_pct": 1.07
+    }
+   },
+   "middle": {
+    "arm_mm": 1.2,
+    "bend_mm": 0.35,
+    "jams_only_if_push_ratio_above": 31.2,
+    "push_ratio_on_the_ramp": 1.6,
+    "open": {
+     "click_N": 3.9,
+     "glide_N": 1.0,
+     "strain_pct": 1.09
+    },
+    "shut": {
+     "click_N": 3.6,
+     "glide_N": 1.0,
+     "strain_pct": 0.98
+    }
+   },
+   "firm": {
+    "arm_mm": 1.4,
+    "bend_mm": 0.35,
+    "jams_only_if_push_ratio_above": 197.2,
+    "push_ratio_on_the_ramp": 1.6,
+    "open": {
+     "click_N": 4.3,
+     "glide_N": 1.2,
+     "strain_pct": 1.19
+    },
+    "shut": {
+     "click_N": 4.4,
+     "glide_N": 1.2,
+     "strain_pct": 0.89
+    }
+   }
+  }
+ },
+ "dial": {
+  "one_solid": [
+   true,
+   true,
+   true
+  ],
+  "all_the_way_round_mm3": 0,
+  "bolt_pushed_back_by_0_4_mm3": {
+   "shut": 0.43,
+   "open": 0.43
+  },
+  "pulled_up_mm3": 2.51,
+  "pushed_in_mm3": 9.75,
+  "in_the_opening_when_open_mm3": 0,
+  "in_stamp_mm3": 0,
+  "bolt_moves_if_the_knob_turns_20_deg_mm": 0.1,
+  "tilt_to_put_bolt_in_deg": 42
+ },
+ "lever": {
+  "one_solid": [
+   true,
+   true,
+   true
+  ],
+  "all_the_way_round_mm3": 0,
+  "bolt_pushed_back_by_0_4_mm3": {
+   "shut": 0.43,
+   "open": 0.43
+  },
+  "pulled_up_mm3": 2.51,
+  "pushed_in_mm3": 9.75,
+  "in_the_opening_when_open_mm3": 0,
+  "in_stamp_mm3": 0,
+  "bolt_moves_if_the_knob_turns_20_deg_mm": 0.1
+ },
+ "cover": {
+  "pulled_up_mm3": 0.68,
+  "pulled_out_mm3": 0.132,
+  "hooks_only": true
+ },
+ "stopper": {
+  "one_solid": [
+   true,
+   true,
+   true
+  ],
+  "stopper_in_cutter_mm3": 0,
+  "travel_mm3": 0,
+  "past_open_mm3": 6.31,
+  "stopper_pushed_out_mm3": 0.86,
+  "in_stamp_mm3": 0,
+  "in_the_opening_when_open_mm3": 0
+ },
+ "size_beyond_7mm_rim": {
+  "stopper": 2.1,
+  "others": 4.0
+ }
+}

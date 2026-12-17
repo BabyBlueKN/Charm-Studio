@@ -1,5 +1,7 @@
 # Test sheet: lock module, plate 9
 
+> **Do not print.** The owner turned this design down. Use [test sheet 10](TEST_SHEET_10.md).
+
 **What it is for:** does a slider printed in place come free, and does it click the same way in both directions?
 
 ![The test piece](figures/coupon9.png)

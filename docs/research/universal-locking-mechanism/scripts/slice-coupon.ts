@@ -19,12 +19,20 @@ import type { PrintPlan } from '@charm-studio/printopt';
 const here = 'docs/research/universal-locking-mechanism';
 const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
-/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) or `slider` (captive thumb bolt) or `snap` (its version 3) or `module` (lock modules) as the argument makes that plate, otherwise the lever's.
+/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) or `slider` (captive thumb bolt) or `snap` (its version 3) or `module` (lock modules) or `options` (four different locks) as the argument makes that plate, otherwise the lever's.
  * `x2d` after it: for the X2D with its 0.4 mm nozzle, instead of the A1. */
-const module_ = process.argv[2] === 'module', snap = process.argv[2] === 'snap', slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = module_ || snap || slider || both || thumb || solid || process.argv[2] === 'bolt', n = module_ ? 9 : snap ? 8 : slider ? 7 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
+const options = process.argv[2] === 'options', module_ = process.argv[2] === 'module', snap = process.argv[2] === 'snap', slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = options || module_ || snap || slider || both || thumb || solid || process.argv[2] === 'bolt', n = options ? 10 : module_ ? 9 : snap ? 8 : slider ? 7 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
 const x2d = process.argv[3] === 'x2d';
-const NAME = (module_ ? 'Lock module test plate 9 - A1 0.4 - PLA Tough+' : snap ? 'Snap-in thumb bolt test plate 8 - A1 0.4 - PLA Tough+' : slider ? 'Captive thumb bolt test plate 7 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
-const parts: [string, string, number, number, number][] = module_ ? [
+const NAME = (options ? 'Four locks test plate 10 - A1 0.4 - PLA Tough+' : module_ ? 'Lock module test plate 9 - A1 0.4 - PLA Tough+' : snap ? 'Snap-in thumb bolt test plate 8 - A1 0.4 - PLA Tough+' : slider ? 'Captive thumb bolt test plate 7 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
+const parts: [string, string, number, number, number][] = options ? [
+  ['Ring', 'coupon10-ring', -42, 0, 8],
+  ...([
+    ['A bolt normal', 'a-bolt-normal', 0, 40, 8.4], ['A bolt firm', 'a-bolt-firm', 26, 40, 8.4], ['A stopper loose', 'a-stopper-loose', 52, 40, 3], ['A stopper middle', 'a-stopper-middle', 72, 40, 3], ['A stopper tight', 'a-stopper-tight', 92, 40, 3],
+    ['B slider', 'b-slider', 0, 18, 12.4], ['B spring soft', 'b-spring-soft', 28, 18, 1.71], ['B spring middle', 'b-spring-middle', 54, 18, 1.71], ['B spring firm', 'b-spring-firm', 80, 18, 1.71],
+    ['B cover normal', 'b-cover-normal', 0, -2, 1], ['B cover loose', 'b-cover-loose', 30, -2, 1], ['CD bolt', 'cd-bolt', 60, -2, 1.64],
+    ['CD cover normal', 'cd-cover-normal', 0, -22, 1], ['CD cover loose', 'cd-cover-loose', 30, -22, 1], ['C dial', 'c-dial', 60, -22, 4.96], ['D lever', 'd-lever', 0, -48, 4.96],
+  ] as [string, string, number, number, number][]).flatMap(([name, file, x, y, h]) => [0, 1].map((i): [string, string, number, number, number] => [`${name} ${i + 1}`, `coupon10-${file}`, x + i * (file.startsWith('a-') ? (file.includes('stop') ? 9 : 12) : file.includes('cover') || file.includes('cd-') || file.includes('dial') || file.includes('lever') ? 15 : 13), y, h])),
+] : module_ ? [
   ['Rim piece', 'coupon9-rim', -50, 0, 8],
   ...['a', 'b', 'c', 'a', 'b', 'c'].map((k, i): [string, string, number, number, number] => [`Module ${k.toUpperCase()}${i < 3 ? 1 : 2}`, `coupon9-module-${k}`, i < 3 ? 12 : 34, 22 * (i % 3) - 22, 4.86]),
 ] : snap ? [
@@ -82,13 +90,15 @@ const fine = (name: string): PrintPlan['objects'][number]['ranges'] => {
   const arm = { a: 1, b: 1.16, c: 1.32 }[/^coupon7-slider-(.)$/.exec(name)?.[1] ?? ''], z = name === 'coupon7-ring' ? [0.68, 1.16] : name.startsWith('coupon8-button') ? [1.96, name.endsWith('easy') ? 5.08 : 4.92] : arm ? [arm, 2.12] : null;
   return z ? [{ minZ: z[0]!, maxZ: z[1]!, kind: 'raised-detail', cls: 'precision', layerHeightMm: 0.08, layers: Math.round((z[1]! - z[0]!) / 0.08), settings: { layer_height: '0.08' } }] : [];
 };
+/** The slider of lock B stands on a narrow end: a brim keeps it upright. */
+const brim = (name: string): Record<string, string> => (name === 'coupon10-b-slider' ? { brim_type: 'outer_only', brim_width: '3', brim_object_gap: '0' } : {});
 const plan: PrintPlan = {
   strategy: 'custom', machinePreset, process: process_, structural: process_, precision: process_, structuralLayerMm: 0.16, precisionLayerMm: 0.16, nozzle: null, notes: [],
   globalSettings: {
     layer_height: '0.16', initial_layer_print_height: '0.2', wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag',
     xy_hole_compensation: '0', xy_contour_compensation: '0', enable_support: '0', brim_type: 'no_brim',
   },
-  objects: ids.map((id, i) => ({ id, name: parts[i]![0], role: 'part', heightMm: parts[i]![4], layerHeightMm: 0.16, note: null, settings: {}, ranges: fine(parts[i]![1]) })),
+  objects: ids.map((id, i) => ({ id, name: parts[i]![0], role: 'part', heightMm: parts[i]![4], layerHeightMm: 0.16, note: null, settings: brim(parts[i]![1]), ranges: fine(parts[i]![1]) })),
 };
 const built = buildBambuProject({ project, catalog: cat, presets: bambuPresets, plan, geometry: plateGeometry(model, { width: 256, depth: 256, height: 256 }, printingDefaults.plateGapRatio), plateOf: new Map(ids.map((id) => [id, 0])), meshes });
 for (const i of built.issues) console.log(`${i.severity}: ${i.message}`);

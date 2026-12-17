@@ -1,0 +1,176 @@
+{
+ "note": "Calculated from the CAD. Nothing printed.",
+ "ring": {
+  "size": [
+   69.8,
+   71.7,
+   8.04
+  ],
+  "volume_mm3": 5928.7,
+  "one_solid": true
+ },
+ "in_ring_mm3": {
+  "A  Stopper": 0,
+  "B  Switch": 0,
+  "C  Dial": 0,
+  "D  Lever": 0
+ },
+ "in_disc_mm3": {
+  "A  Stopper": 0,
+  "B  Switch": 0,
+  "C  Dial": 0,
+  "D  Lever": 0
+ },
+ "in_the_opening_when_open_mm3": {
+  "A  Stopper": 0,
+  "B  Switch": 0,
+  "C  Dial": 0,
+  "D  Lever": 0
+ },
+ "parts": {
+  "a-bolt-normal": {
+   "size": [
+    5.13,
+    17.2,
+    8.4
+   ],
+   "volume_mm3": 201.4,
+   "one_solid": true
+  },
+  "a-bolt-firm": {
+   "size": [
+    5.13,
+    17.2,
+    8.4
+   ],
+   "volume_mm3": 199.2,
+   "one_solid": true
+  },
+  "a-stopper-loose": {
+   "size": [
+    2.2,
+    10.0,
+    3.0
+   ],
+   "volume_mm3": 52.8,
+   "one_solid": true
+  },
+  "a-stopper-middle": {
+   "size": [
+    2.2,
+    10.0,
+    3.0
+   ],
+   "volume_mm3": 53.1,
+   "one_solid": true
+  },
+  "a-stopper-tight": {
+   "size": [
+    2.2,
+    10.0,
+    3.0
+   ],
+   "volume_mm3": 53.4,
+   "one_solid": true
+  },
+  "b-slider": {
+   "size": [
+    5.56,
+    9.0,
+    12.4
+   ],
+   "volume_mm3": 261.3,
+   "one_solid": false
+  },
+  "b-spring-soft": {
+   "size": [
+    6.96,
+    8.6,
+    1.71
+   ],
+   "volume_mm3": 41.7,
+   "one_solid": true
+  },
+  "b-spring-middle": {
+   "size": [
+    6.96,
+    9.0,
+    1.71
+   ],
+   "volume_mm3": 46.0,
+   "one_solid": true
+  },
+  "b-spring-firm": {
+   "size": [
+    6.96,
+    9.4,
+    1.71
+   ],
+   "volume_mm3": 50.3,
+   "one_solid": true
+  },
+  "b-cover-normal": {
+   "size": [
+    10.63,
+    14.2,
+    1.0
+   ],
+   "volume_mm3": 100.0,
+   "one_solid": true
+  },
+  "b-cover-loose": {
+   "size": [
+    10.63,
+    14.04,
+    1.0
+   ],
+   "volume_mm3": 98.3,
+   "one_solid": true
+  },
+  "cd-cover-normal": {
+   "size": [
+    10.63,
+    14.2,
+    1.02
+   ],
+   "volume_mm3": 66.8,
+   "one_solid": true
+  },
+  "cd-cover-loose": {
+   "size": [
+    10.63,
+    14.04,
+    1.02
+   ],
+   "volume_mm3": 65.1,
+   "one_solid": true
+  },
+  "cd-bolt": {
+   "size": [
+    11.25,
+    8.8,
+    1.64
+   ],
+   "volume_mm3": 59.4,
+   "one_solid": true
+  },
+  "c-dial": {
+   "size": [
+    11.0,
+    11.0,
+    4.96
+   ],
+   "volume_mm3": 241.8,
+   "one_solid": true
+  },
+  "d-lever": {
+   "size": [
+    11.0,
+    18.5,
+    4.96
+   ],
+   "volume_mm3": 364.2,
+   "one_solid": true
+  }
+ }
+}
