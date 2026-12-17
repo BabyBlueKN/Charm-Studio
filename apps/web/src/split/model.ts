@@ -59,6 +59,8 @@ export interface ModelState {
   /** Clicks on the model choose an object to split off. */
   choosing: boolean;
   choice: (ChoiceData & { part: string }) | null;
+  /** A flat base being set up for the selected part: heights in the model, mm. */
+  base: { at: number; upTo: number } | null;
   /** What is being worked out about the choice, in words for the screen. Clicks and buttons stay free. */
   finding: string | null;
   apart: number;
@@ -66,7 +68,7 @@ export interface ModelState {
 }
 
 /** Nothing is being set up: no straight cut and no object. */
-const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, finding: null, problem: null } satisfies Partial<ModelState>;
+const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: false, choice: null, base: null, finding: null, problem: null } satisfies Partial<ModelState>;
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
@@ -263,7 +265,7 @@ export const showModel = (): void => set({ inView: true });
 /* ------------------------------------------------------------------ the cut */
 
 const partOf = ({ key, volumeMm3, min, max, picture }: PartData, way: Vec3, number: number): ModelPart => ({ key, volumeMm3, min, max, shape: picture, way, number });
-export const partNamed = (s: Pick<ModelState, 'names'>, p: ModelPart): string => s.names[p.key] ?? (p.key === '0' ? 'Whole model' : `Part ${p.number}`);
+export const partNamed = (s: Pick<ModelState, 'names' | 'now'>, p: ModelPart): string => s.names[p.key] ?? (s.now.parts.length < 2 ? 'Whole model' : `Part ${p.number}`);
 export const selectedPart = (s: ModelState): ModelPart | undefined => s.now.parts.find((p) => p.key === s.selected);
 
 export const WAYS: Record<'side' | 'front' | 'flat', Vec3> = { side: [1, 0, 0], front: [0, 1, 0], flat: [0, 0, 1] };
@@ -424,14 +426,54 @@ export async function splitOff(): Promise<void> {
   }
 }
 
+/* ------------------------------------------------------------------ a flat, solid base */
+
+/** Starts setting up a base, with the heights that seem right for this part. */
+export async function startBase(): Promise<void> {
+  const s = get(), me = session;
+  if (s.busy || !s.selected || !s.health?.ready) return;
+  clearTimeout(looking);
+  const turn = ++asked, part = s.selected, still = (): boolean => me === session && turn === asked;
+  set({ ...IDLE, finding: 'Looking under the model…' });
+  try {
+    const base = await ask((a) => a.baseOf(part));
+    if (still()) set({ finding: null, base });
+  } catch (e) {
+    if (still()) set({ finding: null, problem: words(e) });
+  }
+}
+export function setBase(change: Partial<{ at: number; upTo: number }>): void {
+  const { base, busy } = get();
+  if (!base || busy) return;
+  const next = { ...base, ...change };
+  set({ base: { at: next.at, upTo: Math.max(next.at, next.upTo) }, problem: null });
+}
+export async function makeBase(): Promise<void> {
+  const s = get(), me = session;
+  if (!s.base || !s.selected || s.busy) return;
+  const part = s.selected, name = s.names[part];
+  cutting = me;
+  set({ busy: 'Making the base. This can take a minute…', problem: null });
+  try {
+    await make({ part, base: s.base }, 0);
+    if (me !== session) return;
+    done(part);
+    if (name) renamePart(`${part}.1`, name); // still the same part
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
+
 /** Makes one step and shows its parts. `of`: how many places there were to choose from. Gives the exact places instead when those are others. */
 async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void): Promise<PlaceData[] | null> {
   const me = session, from = get().now, old = from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
   const depth = step.part.split('.').length - 1, whole = Math.hypot(...old.max.map((v, k) => v - old.min[k]!));
   const go = whole * splitterDefaults.apartShare * 0.8 ** depth, mid = (p: { min: Vec3; max: Vec3 }): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3;
-  const taken = new Set(get().past.concat(from).flatMap((s) => s.parts.map((p) => p.number)));
-  let next = Math.max(0, ...(from.cuts.length ? taken : []));
+  const taken = new Set(get().past.concat(from).flatMap((s) => (s.parts.length > 1 ? s.parts.map((p) => p.number) : [])));
+  let next = Math.max(0, ...taken);
   let made: ModelPart[], stored: CutStep, movedMm = 0;
   if ('object' in step) {
     const { parts } = await ask((a) => a.cutOut(step.part, step.object, onStage && Comlink.proxy(onStage)));
@@ -443,6 +485,11 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
       const away = mid(d).map((v, k) => v - mid(base)[k]!) as Vec3, far = Math.hypot(...away) || 1, out = (d.chosen && d.out) || (away.map((v) => v / far) as Vec3);
       return partOf(d, d === base ? old.way : (old.way.map((w, k) => w + go * out[k]!) as Vec3), ++next);
     });
+  } else if ('base' in step) {
+    const r = await ask((a) => a.base(step.part, step.base));
+    if (me !== session) return null;
+    stored = step;
+    made = [partOf(r.part, old.way, old.number)];
   } else {
     const r = await ask((a) => a.cut(step.part, step.plane, step.at && { at: step.at, of })), n = step.plane.normal;
     if (me !== session) return null;
@@ -462,9 +509,9 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   ask((a) => a.forget(gone)).catch(() => undefined);
   // Pieces now loose: show it, unless the slider was moved already.
   // After an object the rest is next in line, for the next object.
-  const onward = 'object' in step ? made.find((p) => p.way === old.way)! : made[0]!;
+  const onward = 'object' in step ? made.find((p) => p.way === old.way)! : made[0]!, loose = now.parts.length > 1;
   asked++;
-  set({ ...IDLE, choosing: s.choosing && 'object' in step, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || splitterDefaults.apartAfterCut });
+  set({ ...IDLE, choosing: s.choosing && 'object' in step, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0) });
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
   return null;
 }
@@ -528,8 +575,8 @@ const recipeNow = (): Recipe => {
 /** The view gives the picture for the list of models. */
 export const viewOfModel: { picture: (() => string) | null } = { picture: null };
 const aboutNow = (): string => {
-  const n = get().now.parts.length;
-  return n > 1 ? `${n} parts` : 'Not cut yet';
+  const { parts, cuts } = get().now;
+  return parts.length > 1 ? `${parts.length} parts` : cuts.length ? 'With a solid base' : 'Not cut yet';
 };
 let saving = Promise.resolve();
 export function keep(): void {

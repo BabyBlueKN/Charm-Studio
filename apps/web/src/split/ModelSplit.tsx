@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Download, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, Download, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView } from '@charm-studio/render';
 import { useLengths } from '../state/units';
@@ -8,7 +8,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, leaveModel, partNamed, renamePart, resizeModel, saveParts, selectedPart, selectPart, setPlane, splitOff, startChoosing, togglePlace, useModel,
+  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, leaveModel, makeBase, partNamed, renamePart, resizeModel, saveParts, selectedPart, selectPart, setBase, setPlane, splitOff, startBase, startChoosing, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { dot, reach, sizeFromFile } from './recipe';
@@ -29,7 +29,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><PartsSection /></>}
+        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><BaseSection /><PartsSection /></>}
       </aside>
     </section>
   );
@@ -40,7 +40,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, tallMm, turns, phase, info } = useModel();
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, tallMm, turns, phase, info } = useModel();
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -78,7 +78,7 @@ function View() {
   useEffect(() => view.current?.setApart(apart), [apart]);
   useEffect(() => view.current?.select(selected), [selected]);
   useEffect(() => view.current?.setSingleColours(byPart), [byPart]);
-  useEffect(() => view.current?.setPlane(selected, plane && { normal: plane.normal, offset: dot(plane.point, plane.normal) }), [selected, plane]);
+  useEffect(() => view.current?.setPlane(selected, plane ? { normal: plane.normal, offset: dot(plane.point, plane.normal) } : base && { normal: WAYS.flat, offset: base.at }), [selected, plane, base]);
   useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id) }))), [places, kept]);
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
   useEffect(() => view.current?.setChoosing(choosing), [choosing]);
@@ -87,9 +87,10 @@ function View() {
   useEffect(() => {
     const p = useModel.getState().now.parts[0];
     if (phase !== 'open' || !p) return;
-    view.current?.setGround(Math.max(p.max[0] - p.min[0], p.max[1] - p.min[1]));
     view.current?.fit(true);
   }, [phase, tallMm, turns]);
+  const low = Math.min(...now.parts.map((p) => p.min[2])), wide = now.parts.length ? Math.max(...[0, 1].map((k) => Math.max(...now.parts.map((p) => p.max[k]!)) - Math.min(...now.parts.map((p) => p.min[k]!)))) : 0;
+  useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
   return (
     <div className={`parts-view${choosing ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
@@ -161,10 +162,11 @@ function SizeSection() {
   const { info, tallMm, turns, now, busy } = useModel();
   if (!info) return null;
   const high = info.size[turns % 2 ? 1 : 2], deep = info.size[turns % 2 ? 2 : 1], k = tallMm / high;
-  const size = L.size([info.size[0] * k, deep * k, tallMm], 1);
+  const only = now.cuts.length && now.parts.length === 1 ? now.parts[0]! : null; // a base makes it lower
+  const size = L.size(only ? (only.max.map((v, i) => v - only.min[i]!) as [number, number, number]) : [info.size[0] * k, deep * k, tallMm], 1);
   return (
     <Section kind="size" title="Size" id="model-size" hint={L.len(tallMm, 1)}>
-      {now.cuts.length > 0 ? <p className="hint">The model is {size}. To change its size, undo the cuts first.</p> : (
+      {now.cuts.length > 0 ? <p className="hint">The model is {size}. To change its size, undo what you did to it first.</p> : (
         <>
           <NumberField label="Height" value={two(tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={(v) => void resizeModel(v, turns)} />
           <p className="hint" data-testid="model-size-note">{sizeFromFile(info, tallMm) ? 'This is the size in the file.' : 'Type how tall it should be.'} It is now {size}.</p>
@@ -263,6 +265,37 @@ function CutSection() {
           {!!places?.length && (
             <button type="button" className="btn btn-primary btn-main" disabled={blocked || !chosen} data-testid="model-cut-go" onClick={() => void cutModel()}><Scissors aria-hidden /> {several && kept.length ? `Cut ${chosen} of ${places.length} places` : 'Cut here'}</button>
           )}
+        </>
+      )}
+    </Section>
+  );
+}
+
+function BaseSection() {
+  const s = useModel(), part = selectedPart(s), { base, busy, finding, health } = s, start = useRef<HTMLButtonElement>(null), was = useRef(base);
+  // The buttons below go when the base is made or given up: the keyboard goes on here.
+  useEffect(() => {
+    if (busy || finding) return; // the button cannot take it yet
+    if (was.current && !base && (!document.activeElement || document.activeElement === document.body)) start.current?.focus();
+    was.current = base;
+  }, [base, busy, finding]);
+  if (health && !health.ready) return null;
+  const blocked = !!busy || !health, low = part?.min[2] ?? 0, high = part ? two(part.max[2] - low) : 0;
+  return (
+    <Section kind="shape" icon={ArrowDownToLine} title="Flat, solid base" id="model-base">
+      {!part ? <p className="hint">Click the part that should get a base.</p> : !base ? (
+        <>
+          <p className="hint">Takes away the feet, makes the bottom flat and fills the space under a dress, so that it stands flat on the plate and needs no supports there.</p>
+          <button type="button" className="btn btn-main" ref={start} disabled={blocked || !!finding} data-testid="base-start" onClick={() => void startBase()}><ArrowDownToLine aria-hidden /> Make a base</button>
+        </>
+      ) : (
+        <>
+          <p className="hint">Everything below the red plane goes. The space under the dress is filled down to it.</p>
+          <NumberField label="Flat bottom, from the lowest point" value={two(base.at - low)} min={0} max={high} step={0.5} disabled={blocked} testId="base-at" onCommit={(v) => setBase({ at: low + v })} />
+          <NumberField label="Fill under edges up to" value={two(base.upTo - low)} min={two(base.at - low)} max={high} step={1} disabled={blocked} testId="base-up" onCommit={(v) => setBase({ upTo: low + v })} />
+          <p className="hint">Edges higher than this, such as arms or loose hair, are left as they are. A hollow that is closed all around is filled to its top.</p>
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="base-go" onClick={() => void makeBase()}><ArrowDownToLine aria-hidden /> Make the base</button>
+          <button type="button" className="btn" disabled={blocked} data-testid="base-stop" onClick={() => setPlane(null)}>Cancel</button>
         </>
       )}
     </Section>
