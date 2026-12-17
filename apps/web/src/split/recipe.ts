@@ -1,0 +1,36 @@
+/** What is kept of a model beside its file: its size, the cuts as a list of steps, and names. Plain functions, without the app around them. */
+import type { Vec3 } from '@charm-studio/core';
+import { splitterDefaults } from '@charm-studio/defaults';
+import type { Spot } from '@charm-studio/mesh';
+import type { Opened } from './worker';
+
+export interface Plane { normal: Vec3; point: Vec3 }
+/** One cut. `at`: the places that were cut, null for all of them. */
+export interface CutStep { part: string; plane: Plane; at: Spot[] | null }
+export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string> }
+
+export const defaultRecipe = (o: Opened): Recipe => {
+  const turns = o.up === 'y' ? 1 : 0, high = o.size[turns ? 1 : 2]!, { shortestMm, tallestMm, usualMm } = splitterDefaults.height;
+  // Some programs write millimetres where the file kind says metres.
+  const likely = [high * o.unitMm, high].find((v) => v >= shortestMm && v <= tallestMm);
+  return { version: 1, tallMm: likely ?? usualMm, turns, cuts: [], names: {} };
+};
+/** Whether the size comes from the file, or is only the usual one. */
+export const sizeFromFile = (o: Opened, tallMm: number): boolean => Math.abs(tallMm - defaultRecipe(o).tallMm) < 1e-6 && defaultRecipe(o).tallMm !== splitterDefaults.height.usualMm;
+
+/** A recipe as it was kept, or null when any of it cannot be understood: a newer version may have written it. Never a part of it without saying so. */
+export function readRecipe(raw: unknown): Recipe | null {
+  const r = raw as Recipe | null, vec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n));
+  if (!r || r.version !== 1 || !(r.tallMm > 0) || !Number.isInteger(r.turns) || !Array.isArray(r.cuts)) return null;
+  const spot = (s: Spot | null): boolean => vec(s?.centre) && s!.areaMm2 > 0 && s!.reachMm > 0;
+  if (!r.cuts.every((c) => typeof c?.part === 'string' && vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot))))) return null;
+  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+}
+
+export const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** How far the plane can go along its normal, for the box of a part. */
+export function reach(p: { min: Vec3; max: Vec3 }, n: Vec3): [number, number] {
+  const mid = p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3, half = p.min.reduce((s, v, k) => s + (Math.abs(n[k]!) * (p.max[k]! - v)) / 2, 0);
+  return [dot(mid, n) - half, dot(mid, n) + half];
+}

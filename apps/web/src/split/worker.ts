@@ -1,0 +1,220 @@
+/**
+ * Everything heavy about one opened model: reading the file, its colours, the check, the cuts and the saved files. One worker
+ * holds one model; closing the model ends the worker, which also gives its memory back and makes late answers impossible.
+ */
+import * as Comlink from 'comlink';
+import { zipSync } from 'fflate';
+import wasmUrl from 'manifold-3d/manifold.wasm?url';
+import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
+import { checkMesh, connect, Cutter, findSpots, loadEngine, outlines, partPicture, place, volume, type Engine, type MeshIssueKind, type Look, type PartPicture, type Plane, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+
+export interface Opened {
+  triangles: number;
+  coloured: boolean;
+  /** The picture on its surface, when the whole model has one. Otherwise parts come with a colour for each point. */
+  picture: ImageBitmap | null;
+  /** The file has a picture for its surface that this browser cannot read, or that lies in another file. */
+  pictureMissing: boolean;
+  /** Its colours are in another file beside it. */
+  coloursElsewhere: boolean;
+  /** Size in the file's own units, as it lies there. */
+  size: Vec3;
+  up: 'y' | 'z';
+  unitMm: number;
+}
+export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
+export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
+export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number }[] }
+/** The places to cut, and how many places there were to choose from (0: not known). */
+export interface Choice { at: Spot[]; of: number }
+export interface CutData {
+  /** Null when the exact cut has other places than the ones chosen from: then `places` has the exact ones, and nothing was cut. */
+  parts: (PartData & { side: -1 | 0 | 1 })[] | null;
+  places: PlaceData[];
+  /** The exact places that were cut, null for all. */
+  at: Spot[] | null;
+  /** How far the cut moved so that it leaves no film, mm. */
+  movedMm: number;
+}
+type Mesh = TriMesh & { source: Int32Array };
+
+let engine: Promise<Engine> | null = null;
+let file: ModelFile | null = null;
+let look: Look | undefined;
+let missing = false;
+/** The file's triangles at their place in mm: what colours are looked up in. */
+let placed: TriMesh | null = null;
+const parts = new Map<string, Mesh>();
+
+const ready = (): Promise<Engine> => (engine ??= loadEngine(wasmUrl));
+const part = (key: string): Mesh => {
+  const m = parts.get(key);
+  if (!m) throw new Error('This part is no longer there.');
+  return m;
+};
+
+/** The part being looked at, kept ready: moving the cut then only costs the cut. */
+let cutter: { mesh: Mesh; tool: Cutter } | null = null;
+function dropCutter(): void {
+  cutter?.tool.dispose();
+  cutter = null;
+}
+async function cutterOf(key: string): Promise<Cutter> {
+  const engine = await ready(), mesh = part(key);
+  if (cutter?.mesh === mesh) return cutter.tool;
+  dropCutter();
+  const tool = new Cutter(engine, mesh);
+  cutter = { mesh, tool };
+  return tool;
+}
+
+const placeOf = (p: { id: number; areaMm2: number; centre: Vec3; face: TriMesh }): PlaceData => ({ id: p.id, ...spotOf(p), positions: p.face.positions, indices: p.face.indices });
+function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
+  const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) {
+    const k = i % 3;
+    if (p[i]! < min[k]!) min[k] = p[i]!;
+    if (p[i]! > max[k]!) max[k] = p[i]!;
+  }
+  return { min, max };
+}
+
+function dataOf(key: string): PartData {
+  const m = part(key);
+  return { key, volumeMm3: volume(m), ...bounds(m.positions), picture: partPicture(m, placed!, look) };
+}
+const buffersOf = ({ picture: p }: PartData): Transferable[] => [p.positions, p.normals, p.indices, p.cut.positions, p.cut.indices, ...(p.colours ? [p.colours] : []), ...(p.uv ? [p.uv] : [])].map((a) => a.buffer as ArrayBuffer);
+
+const toScreen = Uint8Array.from({ length: 4096 }, (_, i) => Math.round(255 * (i / 4095 <= 0.0031308 ? (i / 4095) * 12.92 : 1.055 * (i / 4095) ** (1 / 2.4) - 0.055)));
+const fromScreen = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
+
+/** The colour of every point: material, colour beside the point, and the picture at that spot. */
+async function coloursOf(m: ModelFile): Promise<Uint8Array | undefined> {
+  if (!m.coloured) return undefined;
+  const pictures = new Map<number, ImageData | null>();
+  for (const { picture } of m.materials) {
+    if (picture === undefined || pictures.has(picture)) continue;
+    const p = m.pictures[picture];
+    const image = p?.bytes.length ? await decode(p.bytes, p.mime) : null;
+    missing ||= !image;
+    pictures.set(picture, image);
+  }
+  const out = new Uint8Array(m.positions.length).fill(204), { uv, colours, indices } = m;
+  for (let t = 0; t < m.material.length; t++) {
+    const { colour, picture } = m.materials[m.material[t]!]!, image = picture === undefined || !uv ? null : pictures.get(picture);
+    for (let c = 0; c < 3; c++) {
+      const v = indices[3 * t + c]!;
+      let px = -1;
+      if (image) {
+        const a = uv![2 * v]!, b = uv![2 * v + 1]!;
+        px = 4 * (Math.min(image.height - 1, Math.floor((b - Math.floor(b)) * image.height)) * image.width + Math.min(image.width - 1, Math.floor((a - Math.floor(a)) * image.width)));
+      }
+      for (let k = 0; k < 3; k++) {
+        const light = colour[k]! * (colours ? colours[3 * v + k]! : 1) * (px >= 0 ? fromScreen[image!.data[px + k]!]! : 1);
+        out[3 * v + k] = toScreen[Math.round(4095 * Math.min(1, Math.max(0, light || 0)))]!;
+      }
+    }
+  }
+  return out;
+}
+
+const bitmapOf = (bytes: Uint8Array, mime: string, size: ImageBitmapOptions = {}): Promise<ImageBitmap> => createImageBitmap(new Blob([bytes as BlobPart], { type: mime }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...size });
+
+/** Most files have one picture for everything: then the graphics card can show it as it is, sharper than a colour for each point. */
+async function onePicture(m: ModelFile): Promise<ImageBitmap | null> {
+  const first = m.materials[0]?.picture, p = first === undefined ? undefined : m.pictures[first];
+  if (!m.uv || m.colours || !p?.bytes.length || m.materials.some((x) => x.picture !== first || x.colour.some((c) => Math.abs(c - 1) > 0.01))) return null;
+  try {
+    const b = await bitmapOf(p.bytes, p.mime), shrink = 4096 / Math.max(b.width, b.height);
+    if (shrink >= 1) return b;
+    const resizeWidth = Math.max(1, Math.round(b.width * shrink)), resizeHeight = Math.max(1, Math.round(b.height * shrink));
+    b.close();
+    return await bitmapOf(p.bytes, p.mime, { resizeWidth, resizeHeight, resizeQuality: 'high' });
+  } catch {
+    return null;
+  }
+}
+
+async function decode(bytes: Uint8Array, mime: string): Promise<ImageData | null> {
+  try {
+    const bitmap = await bitmapOf(bytes, mime);
+    // Points of a figure lie further apart than the pixels of a large picture.
+    const shrink = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height)), w = Math.max(1, Math.round(bitmap.width * shrink)), h = Math.max(1, Math.round(bitmap.height * shrink));
+    const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    bitmap.close();
+    return ctx.getImageData(0, 0, w, h);
+  } catch {
+    return null; // a picture this browser cannot read: the shape is still right
+  }
+}
+
+const api = {
+  async open(name: string, data: ArrayBuffer): Promise<Opened> {
+    const m = readModel(name, new Uint8Array(data));
+    missing = false;
+    const picture = await onePicture(m), colours = picture ? undefined : await coloursOf(m);
+    look = picture ? { uv: m.uv! } : colours && { colours };
+    file = { ...m, pictures: [] };
+    const { min, max } = bounds(m.positions);
+    const opened: Opened = { triangles: m.indices.length / 3, coloured: m.coloured, picture, pictureMissing: missing, coloursElsewhere: !!m.coloursElsewhere, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], up: m.up, unitMm: m.unitMm };
+    return Comlink.transfer(opened, picture ? [picture] : []);
+  },
+
+  /** Puts the whole model at its place and size. Parts made before are gone. */
+  settle(scale: number, turns: number): PartData {
+    if (!file) throw new Error('No model is open.');
+    dropCutter();
+    parts.clear();
+    placed = { positions: place(file.positions, { scale, turns }), indices: file.indices };
+    parts.set('0', connect(placed));
+    const d = dataOf('0');
+    return Comlink.transfer(d, buffersOf(d));
+  },
+
+  async check(): Promise<Health> {
+    const h = checkMesh(await ready(), part('0'));
+    return { ready: h.ready, bodies: h.shells, issues: h.issues.map(({ kind, count }) => ({ kind, count })) };
+  },
+
+  /** The places the plane goes through, largest first: quick, to follow the slider. The cut looks for itself. */
+  places(key: string, { normal, point }: Plane): PlaceData[] {
+    return outlines(part(key), normal, normal[0] * point[0] + normal[1] * point[1] + normal[2] * point[2]).map((p, id) => placeOf({ ...p, id }));
+  },
+
+  /** Cuts one part. The new parts are called after it: 0.1, 0.2 and so on, largest first. */
+  async cut(key: string, plane: Plane, choice: Choice | null): Promise<CutData> {
+    const tool = await cutterOf(key), exact = tool.places(plane);
+    const spots = exact.map(spotOf), chosen = choice && (choice.of && choice.of !== exact.length ? null : findSpots(choice.at, spots));
+    if (choice && !chosen) return { parts: null, places: exact.map(placeOf), at: null, movedMm: 0 };
+    const r = tool.cut(plane, chosen ?? undefined);
+    dropCutter();
+    const made = r.parts.map((p, i) => {
+      const name = `${key}.${i + 1}`;
+      parts.set(name, p.mesh as Mesh);
+      return { ...dataOf(name), side: p.side };
+    });
+    return Comlink.transfer({ parts: made, places: [], at: chosen && chosen.map((id) => spots[id]!), movedMm: r.planeMovedMm }, made.flatMap(buffersOf));
+  },
+
+  forget(keys: string[]): void {
+    for (const k of keys) parts.delete(k);
+  },
+
+  /** One STL for one part, else a ZIP with an STL for each. In millimetres, at the size shown. */
+  save(list: { key: string; name: string }[], title: string): { name: string; bytes: Uint8Array } {
+    const used = new Set<string>();
+    const files = list.map(({ key, name }) => {
+      const base = safeFileName(name, '');
+      let free = `${base}.stl`;
+      for (let i = 2; used.has(free.toLowerCase()); i++) free = `${base} ${i}.stl`;
+      used.add(free.toLowerCase());
+      return { name: free, bytes: writeBinaryStl([part(key)]) };
+    });
+    const out = files.length === 1 ? files[0]! : { name: safeFileName(`${title} parts`, '.zip'), bytes: zipSync(Object.fromEntries(files.map((f) => [f.name, f.bytes])), { level: 1 }) };
+    return Comlink.transfer(out, [out.bytes.buffer as ArrayBuffer]);
+  },
+};
+
+export type ModelWorkerApi = typeof api;
+Comlink.expose(api);

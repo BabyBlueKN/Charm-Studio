@@ -6,6 +6,7 @@ import { useApp } from '../state/app';
 import { closePages } from '../state/pages';
 import { closeTab, openIn, showTab, tabsIn, useTabs, type DocTab } from '../state/tabs';
 import { APP_TABS, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
+import { closeModel, leaveModel, showModel, useModel } from '../split/model';
 import { goToTab } from './AppTabs';
 import { showMenu } from './ContextMenu';
 
@@ -14,12 +15,16 @@ export function DocTabs() {
   const all = useTabs((s) => s.tabs), active = useTabs((s) => s.active);
   const name = useApp((s) => s.project.name), dirty = useApp((s) => s.dirty);
   const [renaming, setRenaming] = useState(false);
+  // A 3D model is open beside the designs of the Splitter, in a tab of its own.
+  const opened = useModel((s) => s.phase !== 'none'), modelName = useModel((s) => s.name), inView = useModel((s) => s.inView);
+  const model = opened && space === 'splitter', modelOn = model && inView;
   const row = tabsIn(all, space);
   const host = useRef<HTMLUListElement>(null);
-  useEffect(() => { host.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, row.length]);
+  useEffect(() => { host.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, row.length, modelOn]);
 
   const show = (key: number) => {
     closePages();
+    leaveModel();
     // A tab is a design, so its place in this workspace makes way for it.
     goToTab(space);
     void showTab(key);
@@ -45,7 +50,7 @@ export function DocTabs() {
     <nav className="doc-tabs" aria-label="Open designs" data-testid="doc-tabs">
       <ul ref={host}>
         {row.map((t) => {
-          const on = t.key === active;
+          const on = t.key === active && !modelOn;
           return (
             <li key={t.key} className={`doc-tab${on ? ' on' : ''}`} data-testid="doc-tab" onContextMenu={(e) => menu(e, t)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void closeTab(t.key); } }}>
               {on && renaming ? (
@@ -69,6 +74,12 @@ export function DocTabs() {
             </li>
           );
         })}
+        {model && (
+          <li className={`doc-tab${modelOn ? ' on' : ''}`} data-testid="model-tab" onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModel(); } }}>
+            <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { closePages(); showModel(); }}>{modelName}</button>
+            <button type="button" className="doc-btn" aria-label={`Close ${modelName}`} title="Close. It stays in Your 3D models" data-testid="model-close" onClick={closeModel}><X aria-hidden /></button>
+          </li>
+        )}
       </ul>
       <button type="button" className="doc-btn doc-new" aria-label="New design" title="Start a new design in a tab of its own" data-testid="doc-new" onClick={() => { goToTab(space); A.newProject(); }}><Plus aria-hidden /></button>
     </nav>

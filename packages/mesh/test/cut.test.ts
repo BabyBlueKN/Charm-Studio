@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkCut, checkMesh, cutAtPlane, findPlaces, loadEngine, type CutPart, type Engine, type Gate, type MeshError, type Plane, type TriMesh } from '../src/index';
+import { checkCut, checkMesh, cutAtPlane, Cutter, findPlaces, loadEngine, type CutPart, type Engine, type Gate, type MeshError, type Plane, type TriMesh } from '../src/index';
 import { box, invert, join, ring, soup, sphere, table } from './shapes';
 
 let engine: Engine;
@@ -169,4 +169,20 @@ describe('gates catch planted faults', () => {
       a!.source = Int32Array.from([...a!.source.slice(0, t), ...a!.source.slice(t + 1), -1, -1, -1]);
     })).toContain('crossing');
   });
+});
+
+it('a model kept ready gives the same as starting afresh, for one plane after another', () => {
+  const m = sphere(10, 24), tool = new Cutter(engine, m), bytes = (r: ReturnType<typeof cutAtPlane>) => r.parts.map((p) => [[...p.mesh.positions], [...p.mesh.indices], [...p.mesh.source!], p.cutAt]);
+  try {
+    for (const z of [3, -2, 0, 3]) {
+      const plane = { normal: [0.2, 0, 1] as [number, number, number], point: [0, 0, z] as [number, number, number] };
+      expect(tool.places(plane)).toEqual(findPlaces(engine, m, plane));
+      expect(bytes(tool.cut(plane))).toEqual(bytes(cutAtPlane(engine, m, plane)));
+      expect(bytes(tool.cut(plane, [0]))).toEqual(bytes(cutAtPlane(engine, m, plane, [0])));
+    }
+    expect(() => tool.places({ normal: [0, 0, 1], point: [0, 0, 50] })).toThrow(/does not pass/);
+    expect(tool.places({ normal: [0, 0, 1], point: [0, 0, 1.1] })).toHaveLength(1);
+  } finally {
+    tool.dispose();
+  }
 });

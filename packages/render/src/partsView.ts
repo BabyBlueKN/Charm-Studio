@@ -1,0 +1,490 @@
+/**
+ * The 3D view of a split model: its parts in their own colours, the plane about to cut, the places it goes through, and the
+ * parts moved apart. Separate from `Viewport`, which shows the exact solids of a design. It only draws: it never changes a part.
+ */
+import * as THREE from 'three';
+import type { Vec3 } from '@charm-studio/core';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+export interface PartShape {
+  positions: Float32Array;
+  normals: Float32Array;
+  colours?: Uint8Array;
+  /** Place in the model's picture (`setPicture`), from the top left. */
+  uv?: Float32Array;
+  indices: Uint32Array;
+  cut: { positions: Float32Array; indices: Uint32Array };
+}
+export interface PartItem {
+  id: string;
+  shape: PartShape;
+  /** Where the part goes when everything is fully apart, in mm. */
+  way: Vec3;
+  visible: boolean;
+  /** Colour when parts are shown each in one colour, and of its cut faces. */
+  tint: string;
+}
+export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean }
+export interface CutPlane { normal: Vec3; offset: number }
+
+export interface PartsViewEvents {
+  /** A click on a part, or on nothing. */
+  onPart(id: string | null): void;
+  /** A click on one of the places the plane goes through. */
+  onPlace(id: number): void;
+  /** A line drawn across the view, as the plane through it, seen from the camera; null when it was too short. */
+  onLine(plane: { normal: Vec3; point: Vec3 } | null): void;
+}
+
+const CUT = '#e02424', LEFT = '#8a94a6';
+/** Fewer triangles than this: a technical shape, shown with hard edges. */
+const FLAT_BELOW = 20000;
+
+interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> }
+
+export class PartsView {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.5, 5000);
+  private readonly controls: OrbitControls;
+  private readonly shown = new Map<string, Shown>();
+  private readonly places = new THREE.Group();
+  private readonly sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: CUT, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
+  private readonly pickTarget = new THREE.WebGLRenderTarget(1, 1);
+  private readonly resize: ResizeObserver;
+  private readonly plane = { value: new THREE.Vector4(0, 0, 1, 1e9) };
+  private ground: THREE.GridHelper | null = null;
+  private apart = 0;
+  /** Raises everything, so that no part sinks through the ground when parts move apart. */
+  private lift = 0;
+  private selected: string | null = null;
+  private cutting: { id: string; plane: CutPlane } | null = null;
+  private single = false;
+  private surface: THREE.Texture | null = null;
+  private drawing = false;
+  private line: { from: [number, number]; svg: SVGSVGElement } | null = null;
+  private down: [number, number] | null = null;
+  private frame = 0;
+  private tipping = 0;
+  private gone = false;
+
+  constructor(private readonly host: HTMLElement, private readonly events: PartsViewEvents) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const canvas = this.renderer.domElement;
+    canvas.className = 'parts-canvas';
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'application');
+    canvas.setAttribute('aria-label', 'The model in 3D. Drag or use the arrow keys to turn it, scroll or use plus and minus to zoom.');
+    host.appendChild(canvas);
+    this.camera.up.set(0, 0, 1);
+    const sky = new THREE.HemisphereLight('#ffffff', '#a0a0a0', 1.5), key = new THREE.DirectionalLight('#ffffff', 1.3), head = new THREE.DirectionalLight('#ffffff', 0.7);
+    sky.position.set(0, 0, 1);
+    key.position.set(150, -200, 300);
+    this.camera.add(head);
+    this.sheet.renderOrder = 2;
+    this.sheet.visible = false;
+    this.scene.add(sky, key, this.camera, this.places, this.sheet);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.zoomToCursor = true;
+    this.controls.addEventListener('change', () => this.draw());
+    canvas.addEventListener('pointerdown', this.onDown);
+    canvas.addEventListener('pointermove', this.onMove);
+    canvas.addEventListener('pointerup', this.onUp);
+    canvas.addEventListener('pointercancel', this.stopLine);
+    canvas.addEventListener('keydown', this.onKey);
+    canvas.addEventListener('webglcontextrestored', () => this.draw());
+    this.resize = new ResizeObserver(() => this.fitCanvas());
+    this.resize.observe(host);
+    this.setTheme('light');
+    this.fitCanvas();
+  }
+
+  setTheme(theme: 'light' | 'dark'): void {
+    this.scene.background = new THREE.Color(theme === 'dark' ? '#171a20' : '#e9edf3');
+    this.draw();
+  }
+
+  /** Keeps what is already drawn; shapes are only sent to the graphics card once. */
+  setParts(items: readonly PartItem[]): void {
+    const keep = new Set(items.map((i) => i.id));
+    for (const [id, s] of this.shown) {
+      const now = items.find((i) => i.id === id);
+      if (keep.has(id) && now!.shape === s.item.shape) continue;
+      this.free(s);
+      this.shown.delete(id);
+    }
+    for (const item of items) {
+      const s = this.shown.get(item.id) ?? this.build(item);
+      s.item = item;
+      this.shown.set(item.id, s);
+    }
+    this.restyle();
+  }
+
+  /** 0: together, 1: fully apart. */
+  setApart(apart: number): void {
+    this.apart = apart;
+    this.restyle();
+  }
+
+  select(id: string | null): void {
+    this.selected = id;
+    this.restyle();
+  }
+
+  /** The picture on the surface of the model, for shapes with `uv`. */
+  setPicture(picture: ImageBitmap | null): void {
+    this.surface?.dispose();
+    this.surface = picture && new THREE.Texture(picture);
+    if (this.surface) {
+      Object.assign(this.surface, { flipY: false, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4, needsUpdate: true });
+    }
+    this.restyle();
+  }
+
+  /** Each part in one colour of its own, instead of the colours of the model. */
+  setSingleColours(on: boolean): void {
+    this.single = on;
+    this.restyle();
+  }
+
+  setPlane(id: string | null, plane: CutPlane | null): void {
+    this.cutting = id && plane ? { id, plane } : null;
+    this.restyle();
+  }
+
+  setPlaces(list: readonly PlaceItem[]): void {
+    for (const m of [...this.places.children] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
+      m.geometry.dispose();
+      m.material.dispose();
+      m.removeFromParent();
+    }
+    for (const p of list) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(p.positions, 3));
+      g.setIndex(new THREE.BufferAttribute(p.indices, 1));
+      // Seen through the model: the place is inside it.
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: p.chosen ? CUT : LEFT, transparent: true, opacity: p.chosen ? 0.75 : 0.45, side: THREE.DoubleSide, depthTest: false }));
+      m.renderOrder = 3;
+      m.userData = { place: p.id };
+      this.places.add(m);
+    }
+    this.restyle();
+  }
+
+  /** While on, a drag draws a straight line instead of turning the view. */
+  setDrawing(on: boolean): void {
+    this.drawing = on;
+    this.controls.enabled = !on;
+    this.renderer.domElement.style.cursor = on ? 'crosshair' : '';
+    if (!on) this.stopLine();
+  }
+
+  /** Shows everything, from the front and a little above, or from where the camera is. */
+  fit(fromFront = false): void {
+    const box = this.box();
+    if (box.isEmpty()) return;
+    const ball = box.getBoundingSphere(new THREE.Sphere()), aspect = Math.min(1, this.camera.aspect);
+    const way = fromFront ? new THREE.Vector3(0.28, -1, 0.22) : this.camera.position.clone().sub(this.controls.target);
+    // Some room around it, also for the bar at the bottom.
+    const far = (ball.radius * 1.12) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / aspect;
+    this.controls.target.copy(ball.center);
+    this.camera.position.copy(ball.center).addScaledVector(way.normalize(), far);
+    this.camera.near = Math.max(0.05, ball.radius / 200);
+    this.camera.far = ball.radius * 40;
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.draw();
+  }
+
+  /** Places the surface the model stands on. */
+  setGround(sizeMm: number): void {
+    this.ground?.dispose();
+    this.ground?.removeFromParent();
+    const side = Math.max(50, Math.ceil((sizeMm * 1.6) / 50) * 50);
+    this.ground = new THREE.GridHelper(side, side / 10, '#9aa3b2', '#c5ccd8');
+    this.ground.rotation.x = Math.PI / 2;
+    this.ground.position.z = -0.05;
+    this.scene.add(this.ground);
+    this.draw();
+  }
+
+  /** A small picture for the list of models: the parts from the front, without what only helps while cutting. */
+  picture(size = 240): string {
+    const canvas = this.renderer.domElement, c = document.createElement('canvas'), eye = this.camera.position.clone(), target = this.controls.target.clone();
+    const { near, far } = this.camera, helpers = [this.ground, this.sheet, this.places].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    c.width = c.height = size;
+    for (const o of helpers) o.visible = false;
+    this.fit(true);
+    this.render();
+    const side = Math.min(canvas.width, canvas.height);
+    c.getContext('2d')!.drawImage(canvas, (canvas.width - side) / 2, (canvas.height - side) / 2, side, side, 0, 0, size, size);
+    for (const o of helpers) o.visible = true;
+    Object.assign(this.camera, { near, far });
+    this.camera.updateProjectionMatrix();
+    this.camera.position.copy(eye);
+    this.controls.target.copy(target);
+    this.controls.update();
+    this.draw();
+    return c.toDataURL('image/jpeg', 0.8);
+  }
+
+  /** Where a part is drawn now, away from its own place. */
+  offsetOf(id: string): Vec3 {
+    const w = this.shown.get(id)?.item.way ?? [0, 0, 0];
+    return [w[0] * this.apart, w[1] * this.apart, w[2] * this.apart + this.lift];
+  }
+
+  dispose(): void {
+    this.gone = true;
+    cancelAnimationFrame(this.frame);
+    cancelAnimationFrame(this.tipping);
+    this.resize.disconnect();
+    this.stopLine();
+    this.setPlaces([]);
+    for (const s of this.shown.values()) this.free(s);
+    this.shown.clear();
+    this.ground?.dispose();
+    this.sheet.geometry.dispose();
+    this.sheet.material.dispose();
+    this.surface?.dispose();
+    this.controls.dispose();
+    this.pickTarget.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+
+  /* ---------------------------------------------------------------- inside */
+
+  private build(item: PartItem): Shown {
+    const g = new THREE.BufferGeometry(), { shape } = item;
+    g.setAttribute('position', new THREE.BufferAttribute(shape.positions, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(shape.normals, 3));
+    if (shape.colours) g.setAttribute('color', new THREE.BufferAttribute(linear(shape.colours), 3, true));
+    if (shape.uv) g.setAttribute('uv', new THREE.BufferAttribute(shape.uv, 2));
+    g.setIndex(new THREE.BufferAttribute(shape.indices, 1));
+    const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: shape.indices.length / 3 < FLAT_BELOW, side: THREE.DoubleSide }));
+    // The line where the plane meets the surface, drawn by the graphics card: it follows the slider without any work.
+    skin.material.onBeforeCompile = (shader) => {
+      shader.uniforms['cutPlane'] = this.plane;
+      shader.uniforms['cutOn'] = (skin.userData['cutOn'] ??= { value: 0 }) as { value: number };
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOwn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn = position;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vOwn;\nuniform vec4 cutPlane;\nuniform float cutOn;')
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>
+          float cutFar = dot(cutPlane.xyz, vOwn) - cutPlane.w;
+          float cutLine = cutOn * (1.0 - smoothstep(1.5, 2.5, abs(cutFar) / max(fwidth(cutFar), 1e-6)));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.75, 0.02, 0.02), cutLine);`);
+    };
+    const c = new THREE.BufferGeometry();
+    c.setAttribute('position', new THREE.BufferAttribute(shape.cut.positions, 3));
+    c.setIndex(new THREE.BufferAttribute(shape.cut.indices, 1));
+    const cut = new THREE.Mesh(c, new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, flatShading: true, side: THREE.DoubleSide }));
+    const group = new THREE.Group();
+    group.add(skin, cut);
+    this.scene.add(group);
+    return { item, group, skin, cut };
+  }
+
+  private free(s: Shown): void {
+    s.group.removeFromParent();
+    for (const m of [s.skin, s.cut]) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+  }
+
+  private restyle(): void {
+    const several = this.shown.size > 1;
+    this.lift = Math.max(0, ...[...this.shown.values()].map((s) => -(boxOf(s.skin.geometry).min.z + s.item.way[2] * this.apart)));
+    for (const [id, s] of this.shown) {
+      s.group.position.set(...this.offsetOf(id));
+      s.group.visible = s.item.visible;
+      const m = s.skin.material, colours = !!s.item.shape.colours && !this.single, map = s.item.shape.uv && !this.single ? this.surface : null;
+      if (m.vertexColors !== colours || m.map !== map) {
+        m.vertexColors = colours;
+        m.map = map;
+        m.needsUpdate = true;
+      }
+      m.color.set(colours || map ? '#ffffff' : s.item.tint);
+      const chosen = several && id === this.selected;
+      m.emissive.set(chosen ? '#2f6fed' : '#000000');
+      m.emissiveIntensity = chosen ? 0.07 : 0;
+      s.cut.material.color.set(s.item.tint);
+      const on = this.cutting?.id === id ? 1 : 0;
+      ((s.skin.userData['cutOn'] ??= { value: 0 }) as { value: number }).value = on;
+    }
+    const c = this.cutting, s = c && this.shown.get(c.id);
+    this.sheet.visible = !!s && s.item.visible;
+    if (c && s) {
+      const n = new THREE.Vector3(...c.plane.normal), box = boxOf(s.skin.geometry);
+      this.plane.value.set(n.x, n.y, n.z, c.plane.offset);
+      const centre = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+      this.sheet.position.copy(centre).addScaledVector(n, c.plane.offset - n.dot(centre)).add(s.group.position);
+      this.sheet.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+      this.sheet.scale.setScalar(size * 0.95);
+      this.places.position.copy(s.group.position);
+    }
+    this.draw();
+  }
+
+  private box(): THREE.Box3 {
+    const box = new THREE.Box3();
+    for (const s of this.shown.values()) if (s.item.visible) box.union(boxOf(s.skin.geometry).clone().translate(s.group.position));
+    return box;
+  }
+
+  private fitCanvas(): void {
+    const { clientWidth: w, clientHeight: h } = this.host;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.draw();
+  }
+
+  private draw(): void {
+    if (!this.frame && !this.gone) this.frame = requestAnimationFrame(() => this.render());
+  }
+  private render(): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** What is under the pointer, read from a picture of one pixel in which everything has a colour of its own. Needs no search tree, so a million triangles open at once. */
+  private pick(x: number, y: number): { place: number } | { part: string } | null {
+    const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [];
+    for (const [id, s] of this.shown) if (s.item.visible) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
+    for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    list.forEach(({ mesh, hit }, i) => {
+      const n = i + 1;
+      mesh.material = new THREE.ShaderMaterial({
+        vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `void main() { gl_FragColor = vec4(${(n & 255) / 255}, ${((n >> 8) & 255) / 255}, 0.0, 1.0); }`.replace(/vec4\(([\d.]+), ([\d.]+)/, (_, a: string, b: string) => `vec4(${Number(a).toFixed(6)}, ${Number(b).toFixed(6)}`),
+        side: THREE.DoubleSide, depthTest: !('place' in hit),
+      });
+    });
+    for (const o of hidden) o.visible = false;
+    this.scene.background = null;
+    const { clientWidth: w, clientHeight: h } = this.host, px = new Uint8Array(4);
+    this.camera.setViewOffset(w, h, x, y, 1, 1);
+    this.renderer.setRenderTarget(this.pickTarget);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.clear();
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.readRenderTargetPixels(this.pickTarget, 0, 0, 1, 1, px);
+    this.renderer.setRenderTarget(null);
+    this.camera.clearViewOffset();
+    this.scene.background = background;
+    for (const o of hidden) o.visible = true;
+    list.forEach(({ mesh }, i) => {
+      (mesh.material as THREE.Material).dispose();
+      mesh.material = own[i]!;
+    });
+    this.draw();
+    return list[px[0]! + 256 * px[1]! - 1]?.hit ?? null;
+  }
+
+  private place(e: PointerEvent): [number, number] {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  }
+  private readonly onKey = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const turn = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], zoom = { '+': 1 / 1.15, '=': 1 / 1.15, '-': 1.15 }[e.key];
+    if (!turn && !zoom) return;
+    e.preventDefault();
+    e.stopPropagation();
+    cancelAnimationFrame(this.tipping);
+    const away = this.camera.position.clone().sub(this.controls.target);
+    if (zoom) away.multiplyScalar(zoom);
+    if (turn) {
+      away.applyAxisAngle(this.camera.up, turn[0]! * 0.12);
+      // Never over the top, where left and right would change places.
+      const tall = away.angleTo(this.camera.up), to = Math.min(Math.PI - 0.05, Math.max(0.05, tall + turn[1]! * 0.12));
+      const axis = new THREE.Vector3().crossVectors(this.camera.up, away).normalize();
+      away.applyAxisAngle(axis, to - tall);
+    }
+    this.camera.position.copy(this.controls.target).add(away);
+    this.controls.update();
+    this.draw();
+  };
+  private readonly onDown = (e: PointerEvent): void => {
+    if (e.button !== 0) return;
+    cancelAnimationFrame(this.tipping);
+    const at = this.place(e);
+    this.down = at;
+    if (!this.drawing) return;
+    this.renderer.domElement.setPointerCapture(e.pointerId);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'parts-line');
+    svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'line'));
+    this.host.appendChild(svg);
+    this.line = { from: at, svg };
+  };
+  private readonly onMove = (e: PointerEvent): void => {
+    if (!this.line) return;
+    const [x, y] = this.place(e), l = this.line.svg.firstElementChild!;
+    for (const [k, v] of [['x1', this.line.from[0]], ['y1', this.line.from[1]], ['x2', x], ['y2', y]] as const) l.setAttribute(k, String(v));
+  };
+  private readonly onUp = (e: PointerEvent): void => {
+    const from = this.down, to = this.place(e);
+    this.down = null;
+    if (!from) return;
+    const far = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    if (this.line) {
+      this.stopLine();
+      const plane = far < 12 ? null : this.through(from, to);
+      this.events.onLine(plane);
+      if (plane) this.tip(plane.normal);
+      return;
+    }
+    if (far > 4) return; // the view was turned
+    const hit = this.pick(to[0], to[1]);
+    if (hit && 'place' in hit) this.events.onPlace(hit.place);
+    else this.events.onPart(hit ? hit.part : null);
+  };
+  private readonly stopLine = (): void => {
+    this.line?.svg.remove();
+    this.line = null;
+  };
+
+  /** Seen along a plane, its places are lines. This moves the eye a little to one side of it, so that they can be seen. */
+  private tip(normal: Vec3): void {
+    const n = new THREE.Vector3(...normal), { target } = this.controls, from = this.camera.position.clone().sub(target), far = from.length();
+    const to = from.clone().addScaledVector(n, far * 0.45).setLength(far), time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350, start = performance.now();
+    const step = (now: number): void => {
+      const t = time ? Math.min(1, (now - start) / time) : 1;
+      this.camera.position.copy(target).add(from.clone().lerp(to, t * (2 - t)).setLength(far));
+      this.controls.update();
+      this.draw();
+      if (t < 1) this.tipping = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(this.tipping);
+    this.tipping = requestAnimationFrame(step);
+  }
+
+  /** The plane through the eye and two points of the screen. Its normal points up, else to the right, else to the back. */
+  private through(a: readonly [number, number], b: readonly [number, number]): { normal: Vec3; point: Vec3 } {
+    const { clientWidth: w, clientHeight: h } = this.host, eye = this.camera.position;
+    this.camera.updateMatrixWorld();
+    const ray = ([x, y]: readonly [number, number]): THREE.Vector3 => new THREE.Vector3((2 * x) / w - 1, 1 - (2 * y) / h, 0.5).unproject(this.camera).sub(eye).normalize();
+    const n = ray(a).cross(ray(b)).normalize(), lead = [n.z, n.x, n.y].find((v) => Math.abs(v) > 0.3) ?? 1;
+    if (lead < 0) n.negate();
+    return { normal: [n.x, n.y, n.z], point: [eye.x, eye.y, eye.z] };
+  }
+}
+
+const boxOf = (g: THREE.BufferGeometry): THREE.Box3 => {
+  if (!g.boundingBox) g.computeBoundingBox();
+  return g.boundingBox!;
+};
+
+/** Screen colours to the linear light the shader works with, still one byte each. */
+const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)));
+function linear(c: Uint8Array): Uint8Array {
+  return c.map((v) => LINEAR[v]!);
+}

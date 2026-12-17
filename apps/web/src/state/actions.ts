@@ -1,5 +1,6 @@
 import { objectsChosen } from './workspace';
 import { closePages } from './pages';
+import { leaveModel } from '../split/model';
 import { planArrange, tellUnplaced } from '../printing/printing';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
@@ -478,6 +479,7 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
 /** A new design in a tab of its own; an empty tab is used again. */
 export function newProject(): void {
   closePages();
+  leaveModel();
   roomForDesign();
   loadEmpty();
 }
@@ -544,6 +546,7 @@ export async function openProjectFile(file: File): Promise<void> {
     // Validate first, then protect edits made while the file was being read.
     if (docStore.loadEpoch !== epoch) return;
     closePages();
+    leaveModel();
     roomForDesign();
     docStore.load(p);
     openedDesign(null, true);
@@ -563,6 +566,7 @@ export async function openDesign(id: string): Promise<void> {
   const epoch = docStore.loadEpoch;
   try {
     closePages();
+    leaveModel();
     if (await showDesign(id)) return;
     const d = await designs.open(id);
     if (!d) throw new Error('This design is not here any more.');

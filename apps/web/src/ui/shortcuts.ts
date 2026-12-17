@@ -15,6 +15,8 @@ import { keyOverrides } from '../state/keyBindings';
 import { applyLayout, BUILT_IN_LAYOUTS } from '../state/layouts';
 import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type KeyLike, type Resolved, type ShortcutContext } from '../state/shortcutRegistry';
 import { chooseGizmo } from '../state/split';
+import { modelInView, redoModel, setPlane, undoModel } from '../split/model';
+import { useUiMode } from '../state/uiMode';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -188,6 +190,14 @@ export function useShortcuts(): void {
       }
       const r = resolve(e);
       if (!r) return;
+      // A 3D model covers the design: the keys that mean something for it work on it, the others do nothing.
+      if (useUiMode.getState().tab === 'splitter' && modelInView()) {
+        if (isTextEntry(e.target)) return;
+        const forModel: Partial<Record<string, () => void>> = { undo: undoModel, redo: redoModel, cancel: () => setPlane(null), open: () => openPage('designs'), newProject: () => A.newProject(), help: () => useApp.setState({ helpOpen: true }) };
+        forModel[r.id]?.();
+        if (forModel[r.id] || ['save', 'saveAs', 'export'].includes(r.id)) e.preventDefault();
+        return;
+      }
       // Switches and sliders keep their own keys, but Undo works right after one was used.
       if (isTyping(e.target) && (isTextEntry(e.target) || (r.id !== 'undo' && r.id !== 'redo'))) return;
       const press = defaultPress(r);
