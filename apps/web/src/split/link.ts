@@ -10,8 +10,8 @@ import { pairingCode } from '../ai/pairing';
 import { checkArgs, LIMITS, shopLink, type Advice, type Answer, type Side, type Step, type Views } from '../ai/splitContract';
 import { loadCatalog, loadVendorCatalog } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
-import { nearness, planInks, spoolName } from '../printing/spools';
-import { findSpool } from '@charm-studio/catalog';
+import { atHand, nearness, planInks, spoolName } from '../printing/spools';
+import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
   aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself,
   splitOff, startBase, startChoosing, startMend, startSpots, undoModel, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
@@ -117,11 +117,11 @@ async function colours(most: number): Promise<Answer> {
   const owned = useOwned.getState().list, others = owned.some((o) => o.productId.startsWith('v:'));
   const inks = await inksOfModel(most), catalog = (others && (await loadVendorCatalog())) || (await loadCatalog());
   if (!catalog) return stop('The list of filaments could not be loaded.');
-  const plan = inks && planInks(inks.map((i) => i.hex), owned, catalog, null);
+  const plan = inks && planInks(inks.map((i) => i.hex), owned, catalog, null), mine = atHand(owned, catalog);
   return { ok: true, text: JSON.stringify({
     colours: plan?.map((p, i) => ({
       colour: p.hex, sharePercent: round(100 * inks![i]!.share), onParts: Object.entries(inks![i]!.parts).filter(([, v]) => v >= 0.005).map(([key, v]) => ({ key, percent: round(100 * v) })),
-      owned: p.own && { name: spoolName(p.own.spool), colour: p.own.spool.hex, near: nearness(p.own.distance) }, nearEnough: p.has, toBuy: p.buy.map((b) => ({ name: spoolName(b.spool), colour: b.spool.hex, near: nearness(b.distance) })),
+      owned: nearestSpools(p.hex, mine, 3).map((m) => ({ name: spoolName(m.spool), colour: m.spool.hex, near: nearness(m.distance) })), nearEnough: p.has, toBuy: p.buy.map((b) => ({ name: spoolName(b.spool), colour: b.spool.hex, near: nearness(b.distance) })),
     })) ?? 'This file has no colours.',
     userOwns: owned.map((o) => { const f = findSpool(catalog.filaments, o.productId, o.colour); return { name: f ? spoolName(f) : o.colour, ...(f && { colour: f.hex, finish: f.finish }), rolls: o.rolls }; }),
     notes: 'Codes in brackets are the maker’s colour codes. Whether a shop has them, and for how much, is not known here: look it up.',

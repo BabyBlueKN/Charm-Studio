@@ -22,6 +22,12 @@ describe('spools at hand', () => {
     // Special ones such as marble or wood are only suggested when they are at hand.
     expect(planInks(all.map((s) => s.hex), [], cat, null).every((p) => p.buy.every((m) => ['Standard', 'Matte', 'Silk'].includes(m.spool.finish)))).toBe(true);
   });
+  it('does not mix another material into a PLA figure, unless there is no PLA', () => {
+    const spool = (type: string, hex: string) => cat.filaments.flatMap((f) => (f.type === type ? f.colours.filter((c) => c.hex[0] === hex).map((c) => ({ productId: f.id, colour: c.name })) : []))[0]!;
+    const pla = spool('PLA', '#000000'), petg = spool('PETG', '#000000');
+    expect(planInks(['#000000'], [petg, pla], cat, null)[0]!.own!.spool.type).toBe('PLA');
+    expect(planInks(['#000000'], [petg], cat, null)[0]!.own!.spool.type).toBe('PETG');
+  });
   it('leaves out a spool that the catalogue does not know', () => {
     expect(planInks(['#ff0000'], [{ productId: 'gone', colour: 'Red' }], cat, null)[0]!.own).toBeNull();
   });

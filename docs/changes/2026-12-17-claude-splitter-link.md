@@ -5,6 +5,7 @@
 - Claude or Codex can work on the model in the 3D Splitter through the local link (`npm run mcp`), with your own subscription and no key: look at the model from all sides, split off hair, arms or things held in the hands and name them, make spots smooth, mend, hollow, turn and split the parts.
 - It compares the colours of the model with your filaments, can look up what is missing on the web, and shows a list with shop pages and prices in the app.
 - Every step can be undone. Pictures are only shared after you allow it, for one model. Saving and buying stay with you.
+- Only PLA spools are matched to the colours of a figure when you have PLA, so black PET-CF is not proposed for hair. PLA Lite is no longer proposed to buy, as it is not sold everywhere.
 - Making a chosen object too small now says so, instead of blaming a repair.
 
 ## Test results
