@@ -37,6 +37,12 @@ it('reads back a flat base', () => {
   for (const base of [null, 5, {}, { at: 1 }, { at: 'a', upTo: 2 }]) expect(readRecipe({ ...r, cuts: [{ part: '0', base }] })).toBeNull();
 });
 
+it('reads back the pegs', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.2 } };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const pegs of [null, true, { on: 1, gapMm: 0.1 }, { on: true }, { on: true, gapMm: -1 }]) expect(readRecipe({ ...r, pegs })).toBeNull();
+});
+
 it('knows how far a plane can go through a part', () => {
   const p = { min: [0, 0, 10], max: [10, 20, 40] } as { min: [number, number, number]; max: [number, number, number] };
   expect(reach(p, [0, 0, 1])).toEqual([10, 40]);

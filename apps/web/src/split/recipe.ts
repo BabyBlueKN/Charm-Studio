@@ -11,8 +11,10 @@ export interface StraightStep { part: string; plane: Plane; at: Spot[] | null }
 export interface ObjectStep { part: string; object: string }
 /** A part given a flat, solid base: flat at `at`, and filled under what is open to the side up to `upTo`, mm in the model. */
 export interface BaseStep { part: string; base: { at: number; upTo: number } }
+/** Pegs that join the parts again. They are not a step: they follow from the parts. */
+export interface PegChoice { on: boolean; gapMm: number }
 export type CutStep = StraightStep | ObjectStep | BaseStep;
-export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string> }
+export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice }
 
 export const defaultRecipe = (o: Opened): Recipe => {
   const turns = o.up === 'y' ? 1 : 0, high = o.size[turns ? 1 : 2]!, { shortestMm, tallestMm, usualMm } = splitterDefaults.height;
@@ -32,7 +34,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   const object = (c: ObjectStep): boolean => typeof c.object === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(c.object);
   const base = (c: BaseStep): boolean => Number.isFinite(c.base?.at) && Number.isFinite(c.base.upTo);
   if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : straight(c)))) return null;
-  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
+  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 
 export const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

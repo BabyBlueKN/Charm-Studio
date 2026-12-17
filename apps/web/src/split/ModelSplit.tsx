@@ -1,6 +1,6 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, Download, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, Download, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { PartsView } from '@charm-studio/render';
 import { useLengths } from '../state/units';
@@ -8,7 +8,7 @@ import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, leaveModel, makeBase, partNamed, renamePart, resizeModel, saveParts, selectedPart, selectPart, setBase, setPlane, splitOff, startBase, startChoosing, togglePlace, useModel,
+  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, leaveModel, makeBase, partNamed, renamePart, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setPegs, setPlane, splitOff, startBase, startChoosing, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { dot, reach, sizeFromFile } from './recipe';
@@ -29,7 +29,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><BaseSection /><PartsSection /></>}
+        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><BaseSection /><PegSection /><PartsSection /></>}
       </aside>
     </section>
   );
@@ -40,7 +40,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, tallMm, turns, phase, info } = useModel();
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info } = useModel();
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -73,7 +73,14 @@ function View() {
 
   useEffect(() => view.current?.setTheme(theme), [theme]);
   useEffect(() => view.current?.setPicture(picture), [picture]);
-  const items = useMemo(() => now.parts.map((p) => ({ id: p.key, shape: p.shape, way: p.way, visible: !hidden.includes(p.key), tint: colourOf(p) })), [now, hidden]);
+  const items = useMemo(() => {
+    const mine = joined?.now === now ? joined : null, part = (key: string): ModelPart => now.parts.find((p) => p.key === key)!;
+    return [
+      ...now.parts.map((p) => ({ id: p.key, shape: mine?.shapes[p.key] ?? p.shape, way: p.way, visible: !hidden.includes(p.key), tint: colourOf(p) })),
+      // A peg stays halfway between its two parts.
+      ...(mine?.pegs ?? []).map(({ id, shape, between: [a, b] }) => ({ id, shape, way: part(a).way.map((v, k) => (v + part(b).way[k]!) / 2) as [number, number, number], visible: !hidden.includes(a) && !hidden.includes(b), tint: splitterDefaults.pegs.colour, loose: true })),
+    ];
+  }, [now, hidden, joined]);
   useEffect(() => view.current?.setParts(items), [items]);
   useEffect(() => view.current?.setApart(apart), [apart]);
   useEffect(() => view.current?.select(selected), [selected]);
@@ -296,6 +303,34 @@ function BaseSection() {
           <p className="hint">Edges higher than this, such as arms or loose hair, are left as they are. A hollow that is closed all around is filled to its top.</p>
           <button type="button" className="btn btn-primary btn-main" disabled={blocked} data-testid="base-go" onClick={() => void makeBase()}><ArrowDownToLine aria-hidden /> Make the base</button>
           <button type="button" className="btn" disabled={blocked} data-testid="base-stop" onClick={() => setPlane(null)}>Cancel</button>
+        </>
+      )}
+    </Section>
+  );
+}
+
+const NO_PEG = { 'no-room': 'too little room for a peg', around: 'one lies around the other', held: 'held by the other parts already', lock: 'with a peg here the parts could not be put together' } as const;
+
+function PegSection() {
+  const L = useLengths(), s = useModel(), { now, pegs, joined, pegProblem, busy } = s;
+  if (now.parts.length < 2) return null;
+  const name = (key: string): string => { const p = now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : ''; };
+  const mine = joined?.now === now ? joined : null, count = mine?.pegs.length ?? 0, without = mine?.joints.filter((j) => j.why) ?? [];
+  return (
+    <Section kind="shape" icon={Puzzle} title="Pegs" id="model-pegs">
+      <label className="check"><input type="checkbox" checked={pegs.on} disabled={!!busy} data-testid="pegs-on" onChange={(e) => setPegs({ on: e.target.checked })} /> Join the parts with pegs</label>
+      {!pegs.on ? <p className="hint">Makes a hole in both parts and loose pegs that fit in them. The cut faces stay flat, so they can lie on the plate.</p> : (
+        <>
+          <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where pegs fit…' : count ? `${count} ${count === 1 ? 'peg' : 'pegs'}. They are saved with the parts, as one file.` : 'No place has room for a peg.')}</p>
+          {without.length > 0 && (
+            <details className="peg-list">
+              <summary>{without.length} {without.length === 1 ? 'place has' : 'places have'} no peg</summary>
+              <ul>{without.map((j, i) => <li key={i}>{name(j.between[0])} and {name(j.between[1])}: {NO_PEG[j.why!]}.</li>)}</ul>
+            </details>
+          )}
+          <NumberField label="Room around a peg, each side" value={pegs.gapMm} min={splitterDefaults.pegs.gapRangeMm[0]} max={splitterDefaults.pegs.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
+          <p className="hint">This fit has not been print-tested yet. The test piece has six holes, from {L.len(splitterDefaults.pegs.testGapsMm[0], 2)} (one dot) to {L.len(splitterDefaults.pegs.testGapsMm.at(-1)!, 2)} (six dots). Type the one that fits best above.</p>
+          <button type="button" className="btn" disabled={!!busy} data-testid="pegs-test" onClick={() => void saveTestPiece()}><Download aria-hidden /> Save the test piece</button>
         </>
       )}
     </Section>

@@ -57,6 +57,31 @@ export const splitterDefaults = {
   choiceColour: '#8b2cf5',
   /** Colours of the parts, light enough for the shape to show. */
   partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642'] as const,
+  /**
+   * Loose square pegs, with a hole for them in both parts: the cut faces stay flat and print without support, and a peg prints lying down.
+   * Start values from docs/research/charm-split-studio/09 (0.4 mm nozzle, PLA). NOT TESTED: nothing has been printed with them yet.
+   */
+  pegs: {
+    /** Widths to choose from, the widest that fits first. */
+    widthsMm: [6, 5, 4, 3] as const,
+    /** How deep a peg goes into each part, times its width: the longest that fits first. */
+    deep: [1.5, 1] as const,
+    /** Room between peg and hole on each side. */
+    gapMm: 0.15,
+    /** The gaps the user can choose, and those of the test piece. */
+    gapRangeMm: [0, 0.6] as const,
+    testGapsMm: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3] as const,
+    /** Holes are this much deeper than the peg. */
+    endGapMm: 0.4,
+    /** Material that stays around a hole. */
+    wallMm: 1.2,
+    /** The mouth of a hole is this much wider on each side, as the first layer spreads a little. */
+    mouthMm: 0.4,
+    /** Colour of the pegs in the view. */
+    colour: '#f2c230',
+    /** Slanted edges of the peg, times its width. */
+    edge: 0.15,
+  },
 } as const;
 
 export const modelingDefaults = {

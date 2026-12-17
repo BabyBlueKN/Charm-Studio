@@ -11,3 +11,4 @@ export { inRegion, regionsAt, regionTree, tidyChoice, type RegionTree } from './
 export { cutObject, type ObjectCut, type ObjectPart, type ObjectStage } from './object';
 export { choiceShape, packChoice, rayHit, unpackChoice, wayOut } from './choice';
 export { flatBase, guessBase, type BaseHeights, type BaseResult } from './base';
+export { pegMesh, pegParts, pegsToPrint, pegTestPiece, type NoPeg, type Peg, type PegJoint, type PegSizes } from './pegs';

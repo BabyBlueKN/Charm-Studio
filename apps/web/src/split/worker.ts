@@ -4,9 +4,11 @@
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
+import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
-import { checkMesh, choiceShape, connect, Cutter, cutObject, findSpots, flatBase, guessBase, inRegion, loadEngine, outlines, packChoice, partPicture, place, rayHit, regionsAt, regionTree, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import type { PegWorkerApi } from './pegs.worker';
+import { checkMesh, choiceShape, connect, Cutter, cutObject, findSpots, flatBase, guessBase, inRegion, loadEngine, outlines, packChoice, partPicture, pegsToPrint, pegTestPiece, place, rayHit, regionsAt, regionTree, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -52,9 +54,18 @@ export interface ObjectCutData {
   parts: (PartData & { chosen: boolean; out: Vec3 | null })[];
 }
 export interface BaseData { part: PartData; addedMm3: number; removedMm3: number }
+/** `parts` are those with holes, `shapes` the pegs in the order of the joints, where they sit. */
+export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[] }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null;
+/** The parts with holes for pegs, and the pegs, as long as they belong to the parts in view. */
+let pegged: { parts: Map<string, Mesh>; joints: PegJoint[] } | null = null;
+let pegging: { end(): void } | null = null;
+function dropPegs(): void {
+  pegging?.end();
+  pegging = pegged = null;
+}
 let file: ModelFile | null = null;
 let look: Look | undefined;
 let missing = false;
@@ -167,8 +178,7 @@ function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
   return { min, max };
 }
 
-function dataOf(key: string): PartData {
-  const m = part(key);
+function dataOf(key: string, m = part(key)): PartData {
   return { key, volumeMm3: volume(m), ...bounds(m.positions), picture: partPicture(m, placed!, look) };
 }
 const buffersOf = ({ picture: p }: PartData): Transferable[] => [p.positions, p.normals, p.indices, p.cut.positions, p.cut.indices, ...(p.colours ? [p.colours] : []), ...(p.uv ? [p.uv] : [])].map((a) => a.buffer as ArrayBuffer);
@@ -357,16 +367,48 @@ const api = {
     for (const k of keys) parts.delete(k);
   },
 
-  /** One STL for one part, else a ZIP with an STL for each. In millimetres, at the size shown. */
-  save(list: { key: string; name: string }[], title: string): { name: string; bytes: Uint8Array } {
-    const used = new Set<string>();
-    const files = list.map(({ key, name }) => {
-      const base = safeFileName(name, '');
+  /** Finds and makes the pegs between parts, beside this worker. Null when they were asked for again, or turned off, before they were ready. */
+  async pegs(keys: string[], gapMm: number): Promise<PegData | null> {
+    dropPegs();
+    const list = keys.map(part), worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'pegs' });
+    let end!: () => void, fails!: (e: Error) => void;
+    const stopped = new Promise<null>((resolve, reject) => {
+      end = () => resolve(null);
+      fails = reject;
+    }), mine = (pegging = { end });
+    worker.onerror = () => fails(new Error('The pegs could not be worked out, perhaps because they need more memory than this browser gives.'));
+    try {
+      const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker).make(list, { ...splitterDefaults.pegs, gapMm }), stopped]);
+      if (!r || pegging !== mine) return null;
+      pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints };
+      const changed = new Set(r.joints.filter((j) => j.pegs.length).flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.parts[i]!));
+      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes }, [...made.flatMap(buffersOf), ...r.shapes.flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
+    } finally {
+      worker.terminate();
+      if (pegging === mine) pegging = null;
+    }
+  },
+  noPegs: dropPegs,
+  /** A block with a hole for each gap, and two pegs to try in them. */
+  async testPiece(): Promise<{ name: string; bytes: Uint8Array }> {
+    const { testGapsMm, ...sizes } = splitterDefaults.pegs, bytes = writeBinaryStl([pegTestPiece(await ready(), testGapsMm, sizes)]);
+    return Comlink.transfer({ name: 'Peg test piece.stl', bytes }, [bytes.buffer as ArrayBuffer]);
+  },
+
+  /** One STL for one part, else a ZIP with an STL for each, and one with all pegs. In millimetres, at the size shown. */
+  async save(list: { key: string; name: string }[], title: string, withPegs: boolean): Promise<{ name: string; bytes: Uint8Array }> {
+    if (withPegs && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The pegs are not ready. Turn them off and on again.');
+    const pegs = withPegs && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
+    const used = new Set<string>(), freeName = (base: string): string => {
       let free = `${base}.stl`;
       for (let i = 2; used.has(free.toLowerCase()); i++) free = `${base} ${i}.stl`;
       used.add(free.toLowerCase());
-      return { name: free, bytes: writeBinaryStl([part(key)]) };
+      return free;
+    };
+    const files = list.map(({ key, name }) => {
+      return { name: freeName(safeFileName(name, '')), bytes: writeBinaryStl([withPegs ? pegged!.parts.get(key)! : part(key)]) };
     });
+    if (pegs.length) files.push({ name: freeName(`Pegs (${pegs.length})`), bytes: writeBinaryStl([pegsToPrint(await ready(), pegs, splitterDefaults.pegs)]) });
     const out = files.length === 1 ? files[0]! : { name: safeFileName(`${title} parts`, '.zip'), bytes: zipSync(Object.fromEntries(files.map((f) => [f.name, f.bytes])), { level: 1 }) };
     return Comlink.transfer(out, [out.bytes.buffer as ArrayBuffer]);
   },
