@@ -141,14 +141,15 @@ test('choosing in the list or the view slides the properties out beside it, and 
   const rows = page.locator('.tree-row'), name = page.getByTestId('part-name');
   await page.evaluate(() => (window as unknown as { __charmStudio: { actions: { setSelection: (ids: string[]) => void } } }).__charmStudio.actions.setSelection([]));
   await expect(page.locator('.props')).toHaveCount(0);
-  const before = (await page.locator('.parts-window').boundingBox())!;
+  const before = (await page.locator('.parts-window').boundingBox())!, viewBefore = (await page.locator('.center').boundingBox())!;
   await rows.filter({ hasText: 'Heart cutter' }).click();
   await expect(name).toHaveValue('Heart cutter');
   await page.waitForTimeout(300); // it slides in
   const list = (await page.locator('.parts-window .tree').boundingBox())!, props = (await page.locator('.props').boundingBox())!, view = (await page.locator('.center').boundingBox())!;
-  expect(props.x).toBeGreaterThan(view.x + view.width - 2);
+  // Over the edge of the view, which keeps its size, and beside the list, which stays under the pointer.
+  expect(props.x + props.width).toBeCloseTo(view.x + view.width, 0);
   expect(list.x).toBeGreaterThan(props.x + props.width - 2);
-  // The list stays under the pointer.
+  expect(view.width).toBe(viewBefore.width);
   expect((await page.locator('.parts-window').boundingBox())!).toEqual(before);
   // The name stays in sight while the properties scroll.
   await page.locator('.props').evaluate((e) => e.scrollTo(0, 400));
@@ -177,7 +178,6 @@ test('the parts list: unpinned it waits behind a button, opens from it, and goes
   await pin.click();
   await expect(list).toHaveCount(0);
   await expect(tile).toContainText('2');
-  const wide = (await page.locator('.center').boundingBox())!.width;
   await tile.click();
   // Choosing a part and changing it keep the list; a click in the view puts it away.
   await page.locator('.tree-row').filter({ hasText: 'Heart cutter' }).click();
@@ -188,7 +188,6 @@ test('the parts list: unpinned it waits behind a button, opens from it, and goes
   await page.mouse.click(v.x + 30, v.y + 30);
   await expect(list).toHaveCount(0);
   await expect(page.locator('.props')).toHaveCount(0);
-  expect((await page.locator('.center').boundingBox())!.width).toBeGreaterThanOrEqual(wide);
   // Escape puts it away too. It is remembered, and pinned again it stays.
   await tile.click();
   await expect(page.locator('.tree-row').first()).toBeFocused();

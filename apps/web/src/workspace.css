@@ -198,13 +198,15 @@
   --rw: var(--right-w, 300px);
   --docs-h: 30px;
   --flow-h: 34px;
-  grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) var(--rw) auto;
+  grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) auto;
   grid-template-rows: var(--bar-h) var(--docs-h) var(--flow-h) minmax(0, 1fr) var(--status-h);
-  grid-template-areas: 'top top top top top' 'docs docs docs docs docs' 'flow flow flow flow flow' 'rail left center right parts' 'status status status status status';
+  grid-template-areas: 'top top top top' 'docs docs docs docs' 'flow flow flow flow' 'rail left center parts' 'status status status status';
 }
-.app.right-closed { --rw: 0px; }
 /* Pinned, the Add panel has a place of its own; else it lies over the view and nothing moves. */
-.app.add-docked { grid-template-columns: var(--rail-w) var(--lw) minmax(0, 1fr) var(--rw) auto; }
+.app.add-docked { grid-template-columns: var(--rail-w) var(--lw) minmax(0, 1fr) auto; }
+/* The properties lie over the right edge of the view, so nothing under the pointer moves when they come and go. What is drawn at that edge steps aside. */
+.app:not(.right-closed) :is(.ws-3d, .view-2d > .ws-2d) { --over: var(--rw); }
+.props-window { grid-area: center; justify-self: end; z-index: 12; width: var(--rw); max-width: 100%; box-shadow: var(--shadow-pop); }
 @media (max-width: 1280px) {
   .app { --lw: min(var(--left-w, 244px), 220px); --rw: min(var(--right-w, 300px), 280px); }
 }

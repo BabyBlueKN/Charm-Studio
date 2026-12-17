@@ -192,7 +192,7 @@
 /* `clip`, not `hidden`: giving the canvas the keyboard must never scroll the view sideways. */
 .art-view { overflow: clip; container: art / inline-size; }
 /* With a wide font it takes a second row: nothing is cut off. */
-.art-bar.simple { right: 8px; flex-wrap: wrap; gap: 6px; height: auto; min-height: 40px; padding: 4px 6px 4px 12px; box-shadow: var(--shadow-float); }
+.art-bar.simple { right: calc(8px + var(--over, 0px)); flex-wrap: wrap; gap: 6px; height: auto; min-height: 40px; padding: 4px 6px 4px 12px; box-shadow: var(--shadow-float); }
 .art-bar.simple .art-title { flex: 1 1 0; min-width: 0; max-width: none; font-size: var(--fs-sm); }
 .art-bar.simple .btn { flex: none; }
 .art-bar.simple .snap-menu { margin: 0; }

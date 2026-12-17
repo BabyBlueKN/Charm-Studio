@@ -182,7 +182,8 @@ test('layouts: save the arrangement, switch to a built-in one and back, also aft
   const ws = page.getByTestId('workspace');
   const list = page.locator('.parts-window .tree');
   const right = page.locator('.props');
-  const width = async () => Math.round((await page.locator('.center').boundingBox())!.x + (await page.locator('.center').boundingBox())!.width);
+  // How wide the properties are: they lie over the edge of the view.
+  const width = async () => -Math.round((await right.boundingBox())!.width);
   // The properties are there once something is chosen.
   await page.evaluate(() => { const w = (window as unknown as { __charmStudio: { docStore: unknown; commands: { addPrimitive: (...a: unknown[]) => string }; actions: { setSelection: (ids: string[]) => void } } }).__charmStudio; w.actions.setSelection([w.commands.addPrimitive(w.docStore, 'box', {})]); });
   await page.waitForTimeout(300);

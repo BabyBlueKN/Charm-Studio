@@ -370,7 +370,7 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 /* ---------------------------------------------------------------- panels floating on the 3D view */
 .measure-panel, .detail-panel { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-sm); z-index: 5; }
 .measure-panel { position: fixed; left: 300px; bottom: calc(var(--status-h) + 48px); min-width: 240px; gap: 0; }
-.detail-panel { position: absolute; top: 12px; right: 124px; width: 230px; z-index: 6; }
+.detail-panel { position: absolute; top: 12px; right: calc(124px + var(--over, 0px)); width: 230px; z-index: 6; }
 .photoreal-panel { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 5px 12px; border-bottom: 1px solid var(--border); background: var(--panel); font-size: var(--fs-sm); }
 :is(.measure-panel, .detail-panel) .modal-head { position: static; height: 22px; margin: 0; padding: 0; border: none; background: none; }
 :is(.measure-panel, .detail-panel) h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; }

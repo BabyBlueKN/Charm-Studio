@@ -54,7 +54,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* The parts list at the right edge, and beside it the properties of what is chosen. Each scrolls by itself.
    No scroll anchoring: notes come and go below the sliders, and Chrome would keep what is under them in place and move the slider away from the pointer. */
 .props-window, .parts-window { position: relative; border-left: 1px solid var(--border); overflow: visible; }
-.props-window { grid-area: right; }
 .parts-window { grid-area: parts; }
 /* What is scrolled to stops below the name of the part, which stays at the top. */
 .props { scroll-padding-top: 104px; flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overflow-anchor: none; }
@@ -91,7 +90,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   position: absolute; top: 10px; left: 50%; padding: 5px 12px; transform: translateX(-50%); border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--overlay); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-sm); pointer-events: none;
 }
-.plate-bar { position: absolute; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: none; }
+.plate-bar { position: absolute; right: calc(12px + var(--over, 0px)); bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: none; }
 .plate-chip { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--border); font-size: var(--fs-sm); white-space: nowrap; pointer-events: auto; cursor: pointer; }
 .plate-chip:hover { border-color: var(--text-3); }
 .plate-chip.on { border-color: var(--accent); background: var(--accent); }
