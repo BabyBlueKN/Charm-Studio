@@ -1,5 +1,7 @@
 # The turn button: one small solid piece
 
+> Turned down by the owner for its looks, before printing. See the [sideways slide](18-SIDEWAYS_SLIDE.md).
+
 17 December 2026. The owner found the [rocker](16-ROCKER.md) too long for small cutters with strong curves and asked for something better: simple, compact and reliable, and then that it cannot be forced out by accident.
 
 Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. Nothing here has been printed.

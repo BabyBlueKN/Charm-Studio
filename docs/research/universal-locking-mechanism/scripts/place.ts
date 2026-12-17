@@ -9,9 +9,9 @@ import { decodePng } from '../../../../packages/contours/test/png';
 
 const here = new URL('..', import.meta.url);
 const P = JSON.parse(readFileSync(new URL('data/params.json', here), 'utf8'));
-/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt; `under`: the hidden one; `slider`: the captive thumb bolt; `snap`: its version 3; `turn`: the turn button. Each into files of its own. */
-const TURN = process.argv[2] === 'turn', UNDER = process.argv[2] === 'under', SNAP = process.argv[2] === 'snap', SLIDER = SNAP || process.argv[2] === 'slider', THUMB = TURN || UNDER || SLIDER || process.argv[2] === 'thumb', TAG = TURN ? '-turn' : SNAP ? '-snap' : SLIDER ? '-slider' : UNDER ? '-under' : THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
-if (THUMB) P.bar = TURN ? { ...P.thumb, ...P.turn } : UNDER ? { ...P.thumb, ...P.under } : SLIDER ? { ...P.thumb, ...P.slider, ...(SNAP ? P.snap : {}) } : P.thumb;
+/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt; `under`: the hidden one; `slider`: the captive thumb bolt; `snap`: its version 3; `turn`: the turn button; `side`: the sideways slide. Each into files of its own. */
+const SIDE = process.argv[2] === 'side', TURN = process.argv[2] === 'turn', UNDER = process.argv[2] === 'under', SNAP = process.argv[2] === 'snap', SLIDER = SNAP || process.argv[2] === 'slider', THUMB = SIDE || TURN || UNDER || SLIDER || process.argv[2] === 'thumb', TAG = SIDE ? '-side' : TURN ? '-turn' : SNAP ? '-snap' : SLIDER ? '-slider' : UNDER ? '-under' : THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
+if (THUMB) P.bar = SIDE ? { ...P.thumb, ...P.sideslide } : TURN ? { ...P.thumb, ...P.turn } : UNDER ? { ...P.thumb, ...P.under } : SLIDER ? { ...P.thumb, ...P.slider, ...(SNAP ? P.snap : {}) } : P.thumb;
 else if (TAG) Object.assign(P.bar, P.barSolid);
 const R = P.placement, C = P.click, cut = P.cutter;
 const WALL = cut.clearance + cut.wall, LIP = WALL + cut.lipExtension;
@@ -122,12 +122,24 @@ const turnAt = (e: Edge, g: Region, d: number, hand: 1 | -1): Site | null => {
   s.beyond = Math.max(...[-T.tail, 0, T.tail, 7].map((y) => dist(e, at(T.edge, y))), dist(e, at(T.pivotAt + w, r)) + 0.4) - BOLT_LIP;
   return s;
 };
+/** The sideways slide: straight rails along the rim, so the wall must stay clear of them, also on the way in. One hand only, so that all parts are alike. */
+const sideAt = (e: Edge, g: Region, d: number, hand: 1 | -1): Site | null => {
+  const k = hand > 0 ? deepNub(e, g, d) : null, T = P.sideslide;
+  if (!k) return null;
+  const s: Site = { d, hand, ...k, tilt: 0, stand: 0, beyond: 0 }, at = (x: number, y: number) => mod(s, y, x);
+  const free = (x: number, y: number, min: number) => !pointInRing(at(x, y), g.outer) && dist(e, at(x, y)) >= min;
+  for (let y = T.y0 - T.half - T.endGap; y <= T.earTo + 2 * T.half + 0.3; y += 0.5) if (!free(T.inner + T.slant, y, WALL - (y < T.earTo ? 0.3 : 0.05))) return null;
+  // the broad back of the bolt stays out of the stamp
+  for (let y = 2.2; y <= 5.6; y += 0.4) if (!free(0.4 + (0.8 * (y - 2.2)) / 3.3, y, 0.15)) return null;
+  s.beyond = Math.max(...[T.earFrom + 1.2, -3, 0, 3, 6, T.earTo - 1.2].map((y) => dist(e, at(T.edge, y)))) - BOLT_LIP;
+  return s;
+};
 /** The owner offered a 5 mm rim for the bolt, so that its ear hardly sticks out. */
 const BOLT_LIP = WALL + P.bar.lipExtension;
 const SLIDE = P.bar.earWidth / 2, CHEEK = P.pod.fit + P.pod.tongue + P.pod.cheek;
 const SHORT = P.bar.stands[0], LONG = P.bar.stands[1] ?? SHORT;
-const slideShort: typeof click = (e, g, d, h) => TURN ? turnAt(e, g, d, h) : (h > 0 ? boltAt(e, g, d, SHORT) : null);
-const slide: typeof click = (e, g, d, h) => TURN ? turnAt(e, g, d, h) : (h > 0 ? boltAt(e, g, d, SHORT) ?? boltAt(e, g, d, LONG) : null);
+const slideShort: typeof click = (e, g, d, h) => SIDE ? sideAt(e, g, d, h) : TURN ? turnAt(e, g, d, h) : (h > 0 ? boltAt(e, g, d, SHORT) : null);
+const slide: typeof click = (e, g, d, h) => SIDE ? sideAt(e, g, d, h) : TURN ? turnAt(e, g, d, h) : (h > 0 ? boltAt(e, g, d, SHORT) ?? boltAt(e, g, d, LONG) : null);
 const POD0 = BACK - CHEEK, POD1 = C.armLength + P.pod.rootBlock + CHEEK;
 const pod = fitter(POD0, POD1, BACK - P.pod.fit - P.pod.tongue, C.armLength + P.pod.rootBlock + P.pod.fit + P.pod.tongue, DEEP + 0.2, R.tiltsDeg);
 
@@ -179,7 +191,7 @@ for (const [name, make] of shapes) for (const mm of [40, 50, 65, 75, 90, 110]) {
   const find = (f: typeof click) => { const r: Site[] = []; for (let d = 0; d < e.total; d += R.stepMm) for (const h of [1, -1] as const) { const s = f(e, g, d, h); if (s) r.push(s); } return r; };
   const run = (f: typeof click, back: number, front: number, flush = 0) => { const all = find(f); return { share: +(new Set(all.map((s) => s.d)).size / Math.ceil(e.total / R.stepMm)).toFixed(2), ...choose(e, all, mid, size, back, front, flush) }; };
   const a = region.length > 1 ? null : run(click, BACK, FRONT), ms = performance.now() - t0;
-  const b0 = TURN ? -P.turn.earBack : -SLIDE, b1 = TURN ? P.turn.earFront : SLIDE, b = region.length > 1 ? null : run(slide, b0, b1, 12), bShort = region.length > 1 ? null : run(slideShort, b0, b1, 12), c = region.length > 1 ? null : run(pod, POD0, POD1);
+  const b0 = SIDE ? P.sideslide.earFrom - 1.5 : TURN ? -P.turn.earBack : -SLIDE, b1 = SIDE ? P.sideslide.earTo + 1.5 : TURN ? P.turn.earFront : SLIDE, b = region.length > 1 ? null : run(slide, b0, b1, 12), bShort = region.length > 1 ? null : run(slideShort, b0, b1, 12), c = region.length > 1 ? null : run(pod, POD0, POD1);
   const now = placeLocks(region, { handle: { center: handle, diameterMm: 15 } });
   rows.push({ shape: name, mm, duolock: now.sites ? 2 : 0, duolockReason: now.code ?? null, click: a?.sites.length ?? 0, clickSpreadMm: +(a?.spreadMm ?? 0).toFixed(1), clickEdgeShare: a?.share ?? 0, clickBeyondLipMm: a?.sites.length ? +Math.max(...a.sites.map((x) => x.beyond)).toFixed(1) : null, slide: b?.sites.length ?? 0, slideShortOnly: bShort?.sites.length ?? 0, slideLongBolts: b?.sites.filter((x) => x.stand !== SHORT).length ?? 0, slideBeyondLipMm: b?.sites.length ? +Math.max(...b.sites.map((x) => x.beyond)).toFixed(1) : null, pod: c?.sites.length ?? 0, ...(THUMB ? { thumbRoomMm: b?.sites.length ? +Math.min(...b.sites.map((x) => Math.hypot(x.p[0] - handle[0], x.p[1] - handle[1]) - 7.5)).toFixed(1) : null } : {}), ms: Math.round(ms) });
   console.error(`${name} ${mm}: now ${now.sites ? 2 : 0}, click ${a?.sites.length}, slide ${b?.sites.length} (short only ${bShort?.sites.length}), insert ${c?.sites.length}, ${Math.round(performance.now() - t0)} ms`);

@@ -1,5 +1,7 @@
 # Test sheet: turn button, plate 12
 
+> Do not print: replaced by [plate 13](TEST_SHEET_13.md).
+
 **What it is for:** does the one-piece button turn, click and stay in, on a cutter of the smallest size?
 
 ![The ring](figures/coupon12.png)

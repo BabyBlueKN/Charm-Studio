@@ -8,9 +8,9 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **There is no recommended lock at present. Four test plates with thumb bolts have been printed, and none passed.** The last one, the [snap-in bolt](13-SNAP_BOLT.md), binds when it is opened and its button comes off. That was a fault in its design.
 
-**Proposed next: the [turn button](17-TURN_BUTTON.md).** One small solid piece in the rim, without spring, pin, cover or glue. Along the rim it is open; a quarter turn puts its tab into the stamp. Pushing cannot open it. It comes out at one angle only, past shut; a stamp in the cutter blocks that angle, and a solid stop guards the other side. The rim can go back to 5 mm. There is room for three on all 84 outlines tried, from 40 mm up. It is drawn and sliced, not printed. The stamp needs a new notch.
+**Proposed next: the [sideways slide](18-SIDEWAYS_SLIDE.md),** the owner's idea. A small button under the rim, on the cutting side, slides along the rim. One way pushes a bolt into the stamp, the other way draws it back, with a click at both ends. From the hand's side nothing shows. The bolt cannot be pushed back, and the button has a solid stop at both ends. The rim can go back to 5 mm. Three fit on 83 of 84 outlines tried. It is drawn and sliced, not printed. The stamp keeps its notch. The [turn button](17-TURN_BUTTON.md) before it was turned down for its looks.
 
-![The turn button](figures/turn.png)
+![The sideways slide](figures/side.png)
 
 ### What the prints taught
 
@@ -42,13 +42,13 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 - **The post is printed standing up,** where plastic is weakest. It is thick (5 mm), and a 10 N push loads it to about 14 N/mm² **[E]**; the material's data sheet gives 21 in that direction **[S]**. The old pin's 3 mm neck would have seen 65.
 - **Small shapes.** The lever fits where the present lock fits: 73 of 84 shapes and sizes **[C]**. Most misses are 40 mm cutters, where the levers would touch the handle.
 - **With the lever, stamps that share one cutter still do not work,** because its places still depend on where the handle sits.
-- **The turn button has not been printed.** How its click feels, whether the gaps are right and how long it lasts are not known.
+- **The sideways slide has not been printed.** How its click feels, whether its catch holds a hard push and how long its spring lasts are not known.
 
 ### What to print first
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Turn button, plate 12,** on the X2D: a 40 mm ring, its disc and 12 buttons. **38 minutes and 12.6 g**. [Test sheet 12](TEST_SHEET_12.md).
+1. **Sideways slide, plate 13,** on the X2D: a 45 mm ring, 6 bolts and 12 buttons; the old stamp discs fit. **33 minutes and 8.0 g**. [Test sheet 13](TEST_SHEET_13.md).
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -67,7 +67,7 @@ Please do not print full sets before that.
 | 3 | Root causes | [01-AUDIT.md](01-AUDIT.md#root-causes) |
 | 4 | Research on alternatives | [02-ALTERNATIVES.md](02-ALTERNATIVES.md) |
 | 5 | Weighted decision matrix | [03-MATRIX.md](03-MATRIX.md) |
-| 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md), [09-FLAT_BOLT.md](09-FLAT_BOLT.md), [10-THUMB_BOLT.md](10-THUMB_BOLT.md), [11-HIDDEN_BOLT.md](11-HIDDEN_BOLT.md), [12-CAPTIVE_BOLT.md](12-CAPTIVE_BOLT.md), [13-SNAP_BOLT.md](13-SNAP_BOLT.md), [14-LOCK_MODULE.md](14-LOCK_MODULE.md), [15-FOUR_LOCKS.md](15-FOUR_LOCKS.md), [16-ROCKER.md](16-ROCKER.md), [17-TURN_BUTTON.md](17-TURN_BUTTON.md) |
+| 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md), [09-FLAT_BOLT.md](09-FLAT_BOLT.md), [10-THUMB_BOLT.md](10-THUMB_BOLT.md), [11-HIDDEN_BOLT.md](11-HIDDEN_BOLT.md), [12-CAPTIVE_BOLT.md](12-CAPTIVE_BOLT.md), [13-SNAP_BOLT.md](13-SNAP_BOLT.md), [14-LOCK_MODULE.md](14-LOCK_MODULE.md), [15-FOUR_LOCKS.md](15-FOUR_LOCKS.md), [16-ROCKER.md](16-ROCKER.md), [17-TURN_BUTTON.md](17-TURN_BUTTON.md), [18-SIDEWAYS_SLIDE.md](18-SIDEWAYS_SLIDE.md) |
 | 7 | Recommended design and why | [05-RECOMMENDATION.md](05-RECOMMENDATION.md) |
 | 8 | Dimensions and tolerances | [05-RECOMMENDATION.md](05-RECOMMENDATION.md#dimensions-and-tolerances), [data/params.json](data/params.json) |
 | 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md), [TEST_SHEET_5.md](TEST_SHEET_5.md), [TEST_SHEET_6.md](TEST_SHEET_6.md), [TEST_SHEET_7.md](TEST_SHEET_7.md), [TEST_SHEET_8.md](TEST_SHEET_8.md), [TEST_SHEET_9.md](TEST_SHEET_9.md), [TEST_SHEET_10.md](TEST_SHEET_10.md), [TEST_SHEET_11.md](TEST_SHEET_11.md), [TEST_SHEET_12.md](TEST_SHEET_12.md) |
@@ -83,6 +83,7 @@ Please do not print full sets before that.
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
 | `cad/turnbutton.py`, `turn_check.py`, `turn_sets.py`, `turn_plate.py` | The turn button: shape, checks, three whole cutters, test plate 12 and pictures |
+| `cad/sideslide.py`, `side_check.py`, `side_sets.py`, `side_plate.py` | The sideways slide: shape, checks, three whole cutters, test plate 13 and pictures |
 | `cad/rocker.py`, `rocker_check.py`, `rocker_plate.py` | The hidden rocker: shape and click, checks, test plate 11 and pictures |
 | `cad/options.py`, `options_check.py`, `options_plate.py`, `options_figure.py` | The four locks: shapes and spring, checks, test plate 10, pictures |
 | `cad/module.py`, `module_check.py`, `module_coupon.py`, `module_figure.py`, `module_ways.py` | The lock module: shape and spring, checks, test plate 9, pictures |

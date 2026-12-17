@@ -1,0 +1,149 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed. Steps go from open to shut.",
+ "one_solid": [
+  true,
+  true,
+  true
+ ],
+ "bolt_in_cutter_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "button_in_cutter_without_barb_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "barb_over_the_hill_mm3": [
+  0,
+  0.022,
+  0.174,
+  0.339,
+  0.476,
+  0.406,
+  0.246,
+  0.08,
+  0
+ ],
+ "button_in_bolt_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_stamp_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_the_opening_when_open_mm3": 0,
+ "bite_in_the_stamp_mm": 2.65,
+ "bolt_goes_in_first_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "then_the_button_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "button_pulled_0_5_mm3": {
+  "open": {
+   "outwards": 5.11,
+   "inwards": 12.47,
+   "to_the_hand": 4.67,
+   "to_the_blade": 1.92
+  },
+  "shut": {
+   "outwards": 3.53,
+   "inwards": 12.49,
+   "to_the_hand": 3.01,
+   "to_the_blade": 1.92
+  }
+ },
+ "pushed_past_open_0_1_mm3": {
+  "on_the_housing": 0.19,
+  "on_the_bolt": 0
+ },
+ "catch_area_mm2": 1.54,
+ "housing_end_area_mm2": 9.48,
+ "bolt_pushed_0_4_mm3": {
+  "open": {
+   "outwards": 2.06,
+   "inwards": 0.23,
+   "to_the_hand": 7.4,
+   "to_the_blade": 3.52
+  },
+  "shut": {
+   "outwards": 0.31,
+   "inwards": 0.28,
+   "to_the_hand": 4.8,
+   "to_the_blade": 1.12
+  }
+ },
+ "stamp_lifted_0_8_mm3": [
+  2.94,
+  5.61
+ ],
+ "click_calculated": {
+  "soft": {
+   "leaf": 0.65,
+   "push_N": 2.6,
+   "strain_pct": 1.02,
+   "strain_once_pct": 1.95
+  },
+  "normal": {
+   "leaf": 0.75,
+   "push_N": 3.9,
+   "strain_pct": 1.18,
+   "strain_once_pct": 2.25
+  },
+  "firm": {
+   "leaf": 0.85,
+   "push_N": 5.7,
+   "strain_pct": 1.33,
+   "strain_once_pct": 2.55
+  }
+ },
+ "size_mm": {
+  "button": [
+   8.0,
+   3.55
+  ],
+  "button_travel": 3.11,
+  "bolt_travel": 3.1,
+  "beyond_the_5_mm_rim": 1.05,
+  "along_the_rim": 14.0,
+  "button_stands_out": 1.8
+ }
+}

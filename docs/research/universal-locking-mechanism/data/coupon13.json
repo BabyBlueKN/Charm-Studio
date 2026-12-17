@@ -1,0 +1,92 @@
+{
+ "note": "Calculated from the CAD. Nothing printed.",
+ "ring": {
+  "size": [
+   60.8,
+   60.54,
+   8.04
+  ],
+  "volume_mm3": 5002.4,
+  "one_solid": true
+ },
+ "in_ring_mm3": {
+  "shut": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "open": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "button_on_the_way_in": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "in_disc_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_the_opening_when_open_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "bolt": {
+  "size": [
+   7.14,
+   6.4,
+   1.56
+  ],
+  "volume_mm3": 36.5,
+  "one_solid": true
+ },
+ "buttons": {
+  "soft": {
+   "size": [
+    5.5,
+    8.0,
+    5.85
+   ],
+   "volume_mm3": 116.1,
+   "one_solid": true
+  },
+  "normal": {
+   "size": [
+    5.5,
+    8.0,
+    5.85
+   ],
+   "volume_mm3": 116.1,
+   "one_solid": true
+  },
+  "firm": {
+   "size": [
+    5.5,
+    8.0,
+    5.85
+   ],
+   "volume_mm3": 116.2,
+   "one_solid": true
+  }
+ }
+}
