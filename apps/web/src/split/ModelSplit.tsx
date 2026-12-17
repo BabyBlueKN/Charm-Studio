@@ -493,7 +493,7 @@ function PartsSection() {
           );
         })}
       </ul>
-      <p className="hint">“Save the parts” gives one STL file for each part, hidden ones too. These files have the shape but not the colours.</p>
+      <p className="hint">“Save the parts” gives one STL file for each part, hidden ones too. These files have the shape but not the colours. For colours, use “Save for Bambu Studio” under “Colours and filaments”.</p>
     </Section>
   );
 }

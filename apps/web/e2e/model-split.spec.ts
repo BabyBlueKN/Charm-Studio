@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { unzipSync } from 'fflate';
+import { strFromU8, unzipSync } from 'fflate';
 import { ring, sphere } from '../../../packages/mesh/test/shapes';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
@@ -797,6 +797,28 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(ink.nth(1)).toContainText('Not needed');
     await expect(verdict).toContainText('1 of 2 colours is missing');
     await page.getByTestId('ink-on').nth(1).check();
+    // All of it for Bambu Studio: one colour for the whole model, then painted.
+    await expect(page.getByTestId('project-save')).toBeDisabled();
+    await page.getByTestId('project-printer').selectOption('N2S');
+    await expect(page.getByTestId('project-colours')).toHaveValue('painted');
+    const project = async (): Promise<{ filaments: string[]; marks: Set<string | undefined> }> => {
+      const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('project-save').click()]);
+      expect(d.suggestedFilename()).toBe('balls.3mf');
+      const z = unzipSync(new Uint8Array(readFileSync((await d.path())!))), cfg = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { filament_colour: string[]; printer_settings_id: string };
+      expect(cfg.printer_settings_id).toBe('Bambu Lab A1 0.4 nozzle');
+      return { filaments: cfg.filament_colour, marks: new Set([...strFromU8(z['3D/Objects/object_1.model']!).matchAll(/paint_color="([^"]+)"/g)].map((m) => m[1])) };
+    };
+    const paintedFile = await project();
+    expect(paintedFile.filaments).toHaveLength(3);
+    expect(paintedFile.marks.size).toBe(2);
+    await expect(page.getByTestId('project-said')).toContainText('1 plate for the Bambu Lab A1. It changes filament while printing');
+    await page.getByTestId('project-save').scrollIntoViewIfNeeded();
+    await shot(page, `project-${theme}`);
+    await fits(page);
+    await page.getByTestId('project-colours').selectOption('plain');
+    const plain = await project();
+    expect([plain.filaments.length, plain.marks.size]).toEqual([1, 0]);
+    await expect(page.getByTestId('project-said')).toContainText('No plate changes filament');
     // Fewer colours, then another kind of filament: what is at hand no longer counts.
     await page.getByTestId('inks-most').fill('1');
     await page.getByTestId('inks-most').press('Enter');
