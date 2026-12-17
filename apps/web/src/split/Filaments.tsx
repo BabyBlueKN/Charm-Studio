@@ -4,11 +4,13 @@ import { ArrowLeft, Copy, Palette, SwatchBook, Trash2 } from 'lucide-react';
 import { findSpool } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
-import { addSpool, dropSpool, FINISHES, nearness, planInks, spoolName, toBuy, useSpools, type Finish } from '../printing/spools';
+import { changeOwned, useOwned, withRolls } from '../printing/ownedFilaments';
+import { FINISHES, nearness, planInks, spoolName, toBuy, type Finish } from '../printing/spools';
 import { toast } from '../state/app';
 import { closePages, openPage } from '../state/pages';
 import { dialogFocus } from '../ui/dialogFocus';
 import { FilamentPicker } from '../ui/FilamentPicker';
+import { MyFilamentTools, Rolls } from '../ui/MyFilaments';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { inksOfModel, partNamed, useModel } from './model';
@@ -19,7 +21,7 @@ const FINISH_NAMES: Record<Finish, string> = { Standard: 'Basic and other plain 
 const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.round(100 * v)} %`);
 
 export function FilamentSection() {
-  const s = useModel(), { now, busy, health } = s, owned = useSpools((o) => o.owned), { catalog, catalogError } = usePrinting();
+  const s = useModel(), { now, busy, health } = s, owned = useOwned((o) => o.list), { catalog, catalogError } = usePrinting();
   const [on, setOn] = useState(false), [most, setMost] = useState<number>(D.most), [finish, setFinish] = useState<Finish | null>(null);
   const [found, setFound] = useState<{ of: typeof now; most: number; inks: Ink[] | null; failed?: string } | null>(null);
   useEffect(() => {
@@ -91,7 +93,9 @@ export function FilamentSection() {
 
 /** The spools the user owns. */
 export function SpoolsPage() {
-  const open = usePrinting((s) => s.spoolsOpen), cat = usePrinting((s) => s.catalog), error = usePrinting((s) => s.catalogError), owned = useSpools((o) => o.owned);
+  const open = usePrinting((s) => s.spoolsOpen), cat = usePrinting((s) => s.catalog), error = usePrinting((s) => s.catalogError), owned = useOwned((o) => o.list);
+  const others = owned.some((o) => o.productId.startsWith('v:'));
+  useEffect(() => { if (open && others) void loadVendorCatalog(); }, [open, others]);
   useEffect(() => {
     if (!open) return;
     void loadCatalog();
@@ -104,6 +108,7 @@ export function SpoolsPage() {
     if (!ok) toast('This browser does not keep the list. It lasts until you close the page.', 'warning');
     return true;
   };
+  const set = (o: { productId: string; colour: string }, rolls: number): true => kept(changeOwned((l) => withRolls(l, o.productId, o.colour, rolls)));
   return (
     <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label="My filaments" data-testid="spools-page" onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}>
@@ -124,14 +129,16 @@ export function SpoolsPage() {
                     <li key={`${o.productId} ${o.colour}`} data-testid="spool">
                       <span className="swatch" style={{ background: s?.hex ?? 'transparent' }} />
                       <span>{name}{!s && <small>Loading it, or no longer in the list</small>}</span>
-                      <button type="button" className="icon-btn" aria-label={`Remove ${name}`} title="Remove" onClick={() => kept(dropSpool(o))}><Trash2 size={16} /></button>
+                      <label className="filament-rolls">Rolls <Rolls rolls={o.rolls} set={(n) => set(o, n)} label={`Rolls of ${name}`} /></label>
+                      <button type="button" className="icon-btn" aria-label={`Remove ${name}`} title="Remove" onClick={() => set(o, 0)}><Trash2 size={16} /></button>
                     </li>
                   );
                 })}
               </ul>
+              <MyFilamentTools />
               <p className="hint">Kept in this browser on this computer.</p>
             </fieldset>
-            <FilamentPicker cat={cat} to="your filaments" onAdd={(slot) => (slot.productId && slot.colourName !== 'Unspecified' ? kept(addSpool({ productId: slot.productId, colour: slot.colourName })) : (toast('Choose a colour.', 'warning'), false))} />
+            <FilamentPicker cat={cat} own to="your filaments" onAdd={(slot) => (slot.productId && slot.colourName !== 'Unspecified' ? set({ productId: slot.productId, colour: slot.colourName }, owned.find((o) => o.productId === slot.productId && o.colour === slot.colourName)?.rolls ?? 1) : (toast('Choose a colour.', 'warning'), false))} />
           </div>
         )}
       </div>

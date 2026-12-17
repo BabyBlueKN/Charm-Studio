@@ -814,6 +814,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('inks-most').press('Enter');
     await expect(verdict).toContainText('2 of 3 colours are missing');
     await page.getByTestId('spools-open').click();
+    // It is the same list as in the other workspaces.
+    await page.getByTestId('spool').getByRole('spinbutton').fill('3');
+    expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:my-filaments')!) as { rolls: number }[]).map((o) => o.rolls))).toEqual([3]);
     await page.getByTestId('spool').getByRole('button').click();
     await expect(page.getByTestId('spool')).toHaveCount(0);
   });
