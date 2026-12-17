@@ -109,7 +109,7 @@
   --icon-md: 16px;
   --icon-lg: 18px;
   --icon-stroke: 1.75;
-  --bar-h: 52px;
+  --bar-h: 42px;
   --rail-w: 44px;
   --status-h: 28px;
 }
@@ -196,7 +196,7 @@
 .app {
   --lw: var(--left-w, 244px);
   --rw: var(--right-w, 300px);
-  --docs-h: 36px;
+  --docs-h: 30px;
   --flow-h: 34px;
   grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) var(--rw);
   grid-template-rows: var(--bar-h) var(--docs-h) var(--flow-h) minmax(0, 1fr) var(--status-h);
