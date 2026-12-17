@@ -87,6 +87,5 @@ export function changedSettings(n: SceneNode, len: (mm: number) => string = (mm)
   } else if (n.kind === 'handle' && differs(n.settings, defaultHandleSettings(n.settings.standard, handleSize(n.settings)))) out.push('handle size and shape');
   if (t.rotation.some((r) => r !== 0)) out.push('turned');
   if (t.mirror.some(Boolean)) out.push('mirrored');
-  if (n.filamentId) out.push('filament');
   return out;
 }

@@ -29,3 +29,29 @@
 .filament-added { min-height: 18px; margin: 6px 0; color: var(--text); font-weight: 500; }
 .filament-picker > .hint { padding: 0; }
 .filament-credit { font-size: 12px; }
+
+/* My filaments and the choice in the properties panel (W-23a). */
+.filament-choice { display: grid; gap: 10px; }
+.filament-choice > .segmented, .filament-choice > .hint { margin: 0; }
+.filament-choice .hint { font-size: 12px; }
+.filament-chosen { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: start; }
+.filament-chosen > .swatch { width: 44px; height: 44px; border-radius: 50%; }
+.filament-chosen strong, .filament-chosen div > span { display: block; overflow-wrap: anywhere; }
+.filament-chosen div > span { color: var(--text-2); font-size: var(--fs-sm); }
+.filament-have { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 32px; }
+.filament-rolls { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.filament-rolls .text-input { width: 58px; height: 32px; }
+.filament-groups { max-height: 360px; overflow-y: auto; padding: 0 8px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--field); }
+.filament-groups h4 { position: sticky; top: 0; z-index: 1; margin: 0 -8px; padding: 8px 8px 4px; background: var(--field); font-size: var(--fs-sm); font-weight: 600; }
+.filament-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 2px 4px; }
+.filament-colour.on { border-color: var(--accent); background: var(--info-bg); }
+.filament-colour:disabled { opacity: 0.5; cursor: default; }
+.filament-owned { flex: none; width: 14px; height: 14px; margin-left: auto; color: var(--accent); }
+.filament-colour > small { flex: none; margin-left: auto; font-size: 12px; }
+.filament-groups .link-btn, .filament-groups > .btn { margin: 6px 0 0 5px; font-size: 12px; }
+.mine-tools textarea { width: 100%; height: auto; padding: 8px; resize: vertical; }
+.mine-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.filament-off { display: grid; gap: 8px; justify-items: start; }
+.segmented.mine-switch button { height: auto; min-height: 34px; padding: 2px 4px; line-height: 1.2; white-space: normal; }
+.inspector .mine-switch button { font-size: var(--fs-md); }
+.filament-search > .lucide { width: 16px; height: 16px; }

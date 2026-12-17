@@ -1,52 +1,10 @@
-/** The spools the user owns, kept in this browser, and which of them fit the colours of a model. */
-import { create } from 'zustand';
+/** Which of the filaments someone owns (`ownedFilaments.ts`) fit the colours of a model, and what to buy. */
 import { findSpool, nearestSpools, plainSpools, type BambuCatalog, type Spool, type SpoolMatch } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
+import type { OwnedFilament } from './ownedFilaments';
 
-/** A spool as it is kept: by the names in the catalogue. */
-export interface OwnedSpool { productId: string; colour: string }
-export const SPOOLS_KEY = 'charm-studio:my-spools';
-
-/** Read the stored list; anything broken is dropped. */
-export function parseSpools(raw: string | null): OwnedSpool[] {
-  try {
-    const list = JSON.parse(raw ?? '[]') as unknown, seen = new Set<string>();
-    if (!Array.isArray(list)) return [];
-    return (list as Partial<OwnedSpool>[]).flatMap((x) => {
-      if (typeof x?.productId !== 'string' || typeof x.colour !== 'string' || seen.has(`${x.productId} ${x.colour}`)) return [];
-      seen.add(`${x.productId} ${x.colour}`);
-      return [{ productId: x.productId, colour: x.colour }];
-    });
-  } catch {
-    return [];
-  }
-}
-function read(): OwnedSpool[] {
-  try {
-    return parseSpools(localStorage.getItem(SPOOLS_KEY));
-  } catch {
-    return []; // storage is off in this browser
-  }
-}
-
-export const useSpools = create<{ owned: OwnedSpool[] }>(() => ({ owned: read() }));
-// Another tab may have changed the list: never write over that.
-if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === SPOOLS_KEY) useSpools.setState({ owned: parseSpools(e.newValue) }); });
-/** False when the list could not be kept: it then lasts until the page closes. */
-function keep(owned: OwnedSpool[]): boolean {
-  useSpools.setState({ owned });
-  try {
-    localStorage.setItem(SPOOLS_KEY, JSON.stringify(owned));
-    return true;
-  } catch {
-    return false;
-  }
-}
-const same = (a: OwnedSpool, b: OwnedSpool): boolean => a.productId === b.productId && a.colour === b.colour;
-export const addSpool = (s: OwnedSpool): boolean => keep([...useSpools.getState().owned.filter((o) => !same(o, s)), { productId: s.productId, colour: s.colour }]);
-export const dropSpool = (s: OwnedSpool): boolean => keep(useSpools.getState().owned.filter((o) => !same(o, s)));
-
-/* ------------------------------------------------------------------ the colours of a model */
+/** A spool by the names in the catalogue. */
+export type OwnedSpool = Pick<OwnedFilament, 'productId' | 'colour'>;
 
 export const FINISHES = ['Standard', 'Matte', 'Silk'] as const;
 export type Finish = (typeof FINISHES)[number];
