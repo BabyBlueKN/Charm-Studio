@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultRecipe, reach, readRecipe, sizeFromFile } from './recipe';
+import { hollowOf, defaultRecipe, reach, readRecipe, sizeFromFile } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -41,6 +41,16 @@ it('reads back the pegs', () => {
   const r = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.2 } };
   expect(readRecipe(structuredClone(r))).toEqual(r);
   for (const pegs of [null, true, { on: 1, gapMm: 0.1 }, { on: true }, { on: true, gapMm: -1 }]) expect(readRecipe({ ...r, pegs })).toBeNull();
+});
+
+it('reads back hollow parts, and gives a part what was chosen for the one it came from', () => {
+  const whole = { on: true, wallMm: 2.5, solidMm: 10 }, off = { on: false, wallMm: 2, solidMm: 0 }, r = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, hollow: { '0': whole, '0.2': off } };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const h of [null, 5, {}, { on: true, wallMm: 0, solidMm: 1 }, { on: true, wallMm: 1 }]) expect(readRecipe({ ...r, hollow: { '0': h } })).toBeNull();
+  expect(hollowOf(r.hollow, '0')).toBe(whole);
+  expect(hollowOf(r.hollow, '0.1.2')).toBe(whole);
+  expect(hollowOf(r.hollow, '0.2.1')).toBe(off);
+  expect(hollowOf({}, '0.1').on).toBe(false);
 });
 
 it('knows how far a plane can go through a part', () => {

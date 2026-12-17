@@ -1,5 +1,17 @@
 # Session handoff
 
+**Session 2026-12-17 (Claude, lead), hollow parts in the Splitter** — branch `claude/splitter-hollow`; PR 118 (pegs) merged at `1e5fc13`.
+
+- Done: `packages/mesh/src/hollow.ts` (`hollowPart`): distances on a grid, exact where the wall ends; the room is made from the top down so that its roof rests on the walls; the skin is never touched. [V]
+- Like pegs, hollow is no step in the recipe: cuts go through solid parts, and `pegs.worker.ts` finishes them (pegs, then rooms). [V]
+- Lessons: a roof of many tents has points that begin in the air, although every ceiling is narrow: measure what each layer rests on. Simplifying a level-set surface can make it pass through itself. [V]
+- A grid misses what is thinner than its cells: hollows and holes are checked against the real triangles afterwards, from both sides. Sample triangles by area, not by edge length. [V]
+- Not print-tested. The inside is not shown in the view. [P]
+- Owner, 2026-12-17: wants repair next: a split-off object made whole where something covered it (fill by carrying on its curve), in the colour around it, without visible lines. [V]
+- Tried outside the app on one private object: a fair surface (least bending, weights from the real triangle shapes, solved again as the shape settles) over the cut faces and 1.2 mm around them, with the colour spread in from outside, leaves no visible line; weights that ignore the triangle shapes leave an edge. About 30 s unoptimised. [V]
+- The inside needs no supports only when the part stands as in the view; nothing warns yet when it is turned. Belongs to "best way up". [P]
+- Next: repair, then best way up. [P]
+
 **Session 2026-12-17 (Claude, lead), pegs in the Splitter** — branch `claude/splitter-pegs`, PR 117 (solid base) merged at `6c17f13`.
 
 - Done: `packages/mesh/src/pegs.ts` finds where finished parts touch and gives each place one or two loose square pegs (`pegParts`), and makes the test piece; a switch in the Splitter. [V]

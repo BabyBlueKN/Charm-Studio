@@ -8,7 +8,7 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { openPage } from '../state/pages';
-import { modelInView, redoModel, saveParts, undoModel, useModel } from '../split/model';
+import { hollowed, modelInView, redoModel, saveParts, undoModel, useModel } from '../split/model';
 import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
 import { useAppTab, useSimple } from '../state/uiMode';
@@ -59,7 +59,7 @@ export function Toolbar() {
 function SimpleToolbar() {
   const { tip } = useKeyLabels();
   // With a 3D model in view, Undo, Redo and the main button are about the model.
-  const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0);
+  const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0 || hollowed(s));
   const back = useModel((s) => s.past.length > 0), forth = useModel((s) => s.future.length > 0);
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);

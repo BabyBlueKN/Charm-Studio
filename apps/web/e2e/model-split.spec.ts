@@ -630,3 +630,55 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(total(await save(), false)).toBeCloseTo(total(plain, false), 0);
   });
 }
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`hollow inside, with a solid bottom: saved, kept for parts cut later, and off again (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'My ring.glb', ringGlb());
+    await page.getByTestId('model-height').fill('100');
+    await page.getByTestId('model-height').press('Enter');
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]), data = readFileSync(await file.path());
+      return file.suggestedFilename().endsWith('.zip') ? Object.values(unzipSync(data)).reduce((s, f) => s + stlVolume(f), 0) : stlVolume(data);
+    };
+    await page.getByTestId('hollow-on').check();
+    const room = await save(); // right away: it waits for the room
+    await expect(page.getByTestId('hollow-found')).toContainText(/^\d+ % is hollow/);
+    await page.getByTestId('hollow-on').scrollIntoViewIfNeeded();
+    await shot(page, `hollow-${theme}`);
+    await fits(page);
+    await page.getByTestId('hollow-solid').fill('30');
+    await page.getByTestId('hollow-solid').press('Enter');
+    const bottom = await save();
+    expect(bottom).toBeGreaterThan(1.02 * room);
+    // A wall too thick for any room says so.
+    await page.getByTestId('hollow-wall').fill('20');
+    await page.getByTestId('hollow-wall').press('Enter');
+    await expect(page.getByTestId('hollow-found')).toContainText('there is no room left inside');
+    const full = await save();
+    expect(full).toBeGreaterThan(1.02 * bottom);
+    await page.getByTestId('hollow-wall').fill('2');
+    await page.getByTestId('hollow-wall').press('Enter');
+
+    // Cut in two, both parts are hollow, also another day.
+    await page.getByTestId('model-cut-flat').click();
+    await expect(page.getByTestId('cut-place')).toHaveCount(2);
+    await page.getByTestId('model-cut-go').click();
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    await expect(page.getByTestId('hollow-on')).toBeChecked();
+    expect(await save()).toBeLessThan(0.98 * full);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /My ring/ }).first().click();
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    for (const part of await page.getByTestId('model-part').all()) {
+      await part.click();
+      await expect(page.getByTestId('hollow-on')).toBeChecked();
+      await page.getByTestId('hollow-on').uncheck();
+    }
+    expect(await save()).toBeCloseTo(full, -1);
+  });
+}

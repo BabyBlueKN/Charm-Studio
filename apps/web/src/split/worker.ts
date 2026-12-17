@@ -54,12 +54,12 @@ export interface ObjectCutData {
   parts: (PartData & { chosen: boolean; out: Vec3 | null })[];
 }
 export interface BaseData { part: PartData; addedMm3: number; removedMm3: number }
-/** `parts` are those with holes, `shapes` the pegs in the order of the joints, where they sit. */
-export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[] }
+/** `parts` are those with holes, `shapes` the pegs in the order of the joints, where they sit. `roomsMm3`: how much of each part is hollow. */
+export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; roomsMm3: (number | null)[] }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null;
-/** The parts with holes for pegs, and the pegs, as long as they belong to the parts in view. */
+/** The parts with holes for pegs and rooms inside, and the pegs, as long as they belong to the parts in view. */
 let pegged: { parts: Map<string, Mesh>; joints: PegJoint[] } | null = null;
 let pegging: { end(): void } | null = null;
 function dropPegs(): void {
@@ -367,8 +367,8 @@ const api = {
     for (const k of keys) parts.delete(k);
   },
 
-  /** Finds and makes the pegs between parts, beside this worker. Null when they were asked for again, or turned off, before they were ready. */
-  async pegs(keys: string[], gapMm: number): Promise<PegData | null> {
+  /** Finds and makes the pegs between parts (with a gap) and the rooms inside, beside this worker. Null when they were asked for again, or turned off, before they were ready. */
+  async pegs(keys: string[], gapMm: number | null, hollow: ({ wallMm: number; solidMm: number } | null)[]): Promise<PegData | null> {
     dropPegs();
     const list = keys.map(part), worker = new Worker(new URL('./pegs.worker.ts', import.meta.url), { type: 'module', name: 'pegs' });
     let end!: () => void, fails!: (e: Error) => void;
@@ -376,13 +376,14 @@ const api = {
       end = () => resolve(null);
       fails = reject;
     }), mine = (pegging = { end });
-    worker.onerror = () => fails(new Error('The pegs could not be worked out, perhaps because they need more memory than this browser gives.'));
+    worker.onerror = () => fails(new Error('The parts could not be finished, perhaps because that needs more memory than this browser gives.'));
     try {
-      const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker).make(list, { ...splitterDefaults.pegs, gapMm }), stopped]);
+      const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker)
+        .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h })), stopped]);
       if (!r || pegging !== mine) return null;
       pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints };
-      const changed = new Set(r.joints.filter((j) => j.pegs.length).flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.parts[i]!));
-      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes }, [...made.flatMap(buffersOf), ...r.shapes.flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
+      const changed = new Set(r.joints.filter((j) => j.pegs.length).flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
+      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, roomsMm3: r.roomsMm3 }, [...made.flatMap(buffersOf), ...r.shapes.flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
     } finally {
       worker.terminate();
       if (pegging === mine) pegging = null;
@@ -396,9 +397,9 @@ const api = {
   },
 
   /** One STL for one part, else a ZIP with an STL for each, and one with all pegs. In millimetres, at the size shown. */
-  async save(list: { key: string; name: string }[], title: string, withPegs: boolean): Promise<{ name: string; bytes: Uint8Array }> {
-    if (withPegs && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The pegs are not ready. Turn them off and on again.');
-    const pegs = withPegs && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
+  async save(list: { key: string; name: string }[], title: string, finished: boolean): Promise<{ name: string; bytes: Uint8Array }> {
+    if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
+    const pegs = finished && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
     const used = new Set<string>(), freeName = (base: string): string => {
       let free = `${base}.stl`;
       for (let i = 2; used.has(free.toLowerCase()); i++) free = `${base} ${i}.stl`;
@@ -406,7 +407,7 @@ const api = {
       return free;
     };
     const files = list.map(({ key, name }) => {
-      return { name: freeName(safeFileName(name, '')), bytes: writeBinaryStl([withPegs ? pegged!.parts.get(key)! : part(key)]) };
+      return { name: freeName(safeFileName(name, '')), bytes: writeBinaryStl([finished ? pegged!.parts.get(key)! : part(key)]) };
     });
     if (pegs.length) files.push({ name: freeName(`Pegs (${pegs.length})`), bytes: writeBinaryStl([pegsToPrint(await ready(), pegs, splitterDefaults.pegs)]) });
     const out = files.length === 1 ? files[0]! : { name: safeFileName(`${title} parts`, '.zip'), bytes: zipSync(Object.fromEntries(files.map((f) => [f.name, f.bytes])), { level: 1 }) };

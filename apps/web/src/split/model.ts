@@ -10,7 +10,7 @@ import { downloadBytes, MODEL_LIMITS, modelFormat } from '@charm-studio/io';
 import { ModelLibrary } from '@charm-studio/persistence';
 import type { PartShape } from '@charm-studio/render';
 import { toast } from '../state/app';
-import { defaultRecipe, dot, reach, readRecipe, type CutStep, type PegChoice, type Plane, type Recipe } from './recipe';
+import { defaultRecipe, dot, reach, readRecipe, hollowOf, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
 import type { NoPeg } from '@charm-studio/mesh';
 import type { ChoiceChange, ChoiceData, Health, ModelWorkerApi, Opened, PartData, PlaceData } from './worker';
 
@@ -32,6 +32,8 @@ export interface Joined {
   shapes: Record<string, PartShape>;
   pegs: { id: string; shape: PartShape; between: [string, string] }[];
   joints: { between: [string, string]; pegs: number; why: NoPeg | null }[];
+  /** How much of a part is hollow, for parts that should be. 0: no room for it. null: it failed. */
+  roomsMm3: Record<string, number | null>;
 }
 interface Shown { parts: ModelPart[]; cuts: CutStep[] }
 
@@ -72,7 +74,9 @@ export interface ModelState {
   base: { at: number; upTo: number } | null;
   /** Pegs that join the parts again, as the user wants them. */
   pegs: PegChoice;
-  /** The pegs of the parts in view, once they are worked out. */
+  /** Parts to be hollow inside, as the user wants them: see `hollowOf`. */
+  hollow: Record<string, HollowChoice>;
+  /** The pegs and rooms of the parts in view, once they are worked out. */
   joined: Joined | null;
   pegProblem: string | null;
   /** What is being worked out about the choice, in words for the screen. Clicks and buttons stay free. */
@@ -86,7 +90,7 @@ const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: fa
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, joined: null, pegProblem: null,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, pegProblem: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary();
@@ -177,7 +181,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     const info = await ask((a) => a.open(fileName, data));
     if (!mine()) return;
     const r = recipe ?? defaultRecipe(info);
-    set({ info, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: r.pegs }) });
+    set({ info, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: r.pegs }), hollow: r.hollow ?? {} });
     if (!(await settle(r.tallMm, r.turns))) return;
     if (info.pictureMissing) toast('The colours of this model are in a picture that could not be read, so some of it shows without colour. Its shape is complete.', 'warning', 8000);
     if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
@@ -564,16 +568,21 @@ export async function cutModel(): Promise<void> {
 }
 /** A cut by the user is made: it takes the place of cuts that could not be made again. */
 function done(part: string): void {
-  // Names given to the parts of a cut that was undone do not belong to these.
-  const own = `${part}.`;
-  set((n) => ({ busy: null, rest: [], names: Object.fromEntries(Object.entries(n.names).filter(([k]) => !k.startsWith(own))), hidden: n.hidden.filter((k) => !k.startsWith(own)) }));
+  // Names and choices given to the parts of a cut that was undone do not belong to these.
+  const own = `${part}.`, others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith(own)));
+  set((n) => ({ busy: null, rest: [], names: others(n.names), hollow: others(n.hollow), hidden: n.hidden.filter((k) => !k.startsWith(own)) }));
   keep();
 }
 
-/* ------------------------------------------------------------------ pegs */
+/* ------------------------------------------------------------------ pegs, and rooms inside */
 
 export function setPegs(change: Partial<PegChoice>): void {
   set((s) => ({ pegs: { ...s.pegs, ...change } }));
+  keep();
+}
+/** Makes a part hollow or solid. Parts cut from it later get the same. */
+export function setHollow(key: string, change: Partial<HollowChoice>): void {
+  set((s) => ({ hollow: { ...s.hollow, [key]: { ...hollowOf(s.hollow, key), ...change } } }));
   keep();
 }
 /** What is being worked out, so that saving can wait for it. */
@@ -582,10 +591,13 @@ let placing: Promise<void> = Promise.resolve(), soon = 0;
 let remaking = 0;
 // They belong to the parts in view, whatever made or unmade those: so they follow every change of them.
 useModel.subscribe((s, was) => {
-  if (s.now === was.now && s.pegs === was.pegs) return;
+  if (s.now === was.now && s.pegs === was.pegs && s.hollow === was.hollow) {
+    if (s.health !== was.health && !s.joined) placeSoon();
+    return;
+  }
   if (s.joined || s.pegProblem) set({ joined: null, pegProblem: null });
   clearTimeout(soon);
-  if (was.pegs.on && desk) ask((a) => a.noPegs()).catch(() => undefined);
+  if (asks(was) && desk) ask((a) => a.noPegs()).catch(() => undefined);
   placeSoon();
 });
 /** A little later: several cuts often follow each other. */
@@ -593,20 +605,23 @@ function placeSoon(): void {
   clearTimeout(soon);
   if (wanted(get())) soon = window.setTimeout(() => { if (wanted(get())) void place(); }, 500);
 }
-const wanted = (s: ModelState): boolean => s.pegs.on && s.phase === 'open' && s.now.parts.length > 1 && remaking !== session;
+export const hollowed = (s: ModelState): boolean => s.now.parts.some((p) => hollowOf(s.hollow, p.key).on);
+const asks = (s: ModelState): boolean => (s.pegs.on && s.now.parts.length > 1) || hollowed(s);
+const wanted = (s: ModelState): boolean => asks(s) && s.phase === 'open' && !!s.health?.ready && remaking !== session;
 function place(): Promise<void> {
   clearTimeout(soon);
-  const { now, pegs } = get(), me = session, still = (): boolean => me === session && get().now === now && get().pegs === pegs;
+  const { now, pegs, hollow } = get(), me = session, still = (): boolean => me === session && get().now === now && get().pegs === pegs && get().hollow === hollow;
   return (placing = (async () => {
     try {
-      const keys = now.parts.map((p) => p.key), r = await ask((a) => a.pegs(keys, pegs.gapMm));
+      const keys = now.parts.map((p) => p.key), inside = keys.map((k) => hollowOf(hollow, k)), r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm } : null))));
       if (!r || !still()) return;
       const between = r.joints.map((j) => j.parts.map((i) => keys[i]!) as [string, string]), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));
-      set({ joined: {
+      set({ pegProblem: null, joined: {
         now,
         shapes: Object.fromEntries(r.parts.map((p) => [p.key, p.picture])),
         pegs: r.shapes.map((s, i) => ({ id: `peg ${i}`, between: of[i]!, shape: { ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } } })),
         joints: r.joints.map((j, i) => ({ between: between[i]!, pegs: j.pegs.length, why: j.why })),
+        roomsMm3: Object.fromEntries(keys.flatMap((k, i) => (inside[i]!.on ? [[k, r.roomsMm3[i]!]] : []))),
       } });
     } catch (e) {
       if (still()) set({ pegProblem: words(e) });
@@ -652,13 +667,13 @@ export const hidePart = (key: string): void => set((s) => ({ hidden: s.hidden.in
 
 const recipeNow = (): Recipe => {
   const s = get();
-  return { version: 1, tallMm: s.tallMm, turns: s.turns, cuts: [...s.now.cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm) && { pegs: s.pegs }) };
+  return { version: 1, tallMm: s.tallMm, turns: s.turns, cuts: [...s.now.cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }) };
 };
 /** The view gives the picture for the list of models. */
 export const viewOfModel: { picture: (() => string) | null } = { picture: null };
 const aboutNow = (): string => {
   const { parts, cuts } = get().now;
-  return parts.length > 1 ? `${parts.length} parts` : cuts.length ? 'With a solid base' : 'Not cut yet';
+  return parts.length > 1 ? `${parts.length} parts` : cuts.length ? 'With a solid base' : hollowed(get()) ? 'Hollow' : 'Not cut yet';
 };
 let saving = Promise.resolve();
 export function keep(): void {
@@ -690,10 +705,10 @@ export function keep(): void {
   });
 }
 
-/** The pegs being worked out, or started now. */
+/** What is being worked out, or started now. */
 const placingNow = async (): Promise<void> => {
   await placing;
-  if (!get().joined && get().pegs.on) await place();
+  if (!get().joined && asks(get())) await place();
 };
 
 export async function saveParts(only?: string): Promise<void> {
@@ -704,10 +719,12 @@ export async function saveParts(only?: string): Promise<void> {
     const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: s.now.parts.length > 1 ? partNamed(s, p) : s.name }));
     const pegs = wanted(s);
     if (pegs && get().joined?.now !== s.now) {
-      await (get().pegProblem ? placing : placingNow());
+      await placingNow();
       if (me !== session) return;
-      if (get().joined?.now !== s.now) throw new Error('The pegs could not be made. Turn them off to save the parts without them.');
+      if (get().joined?.now !== s.now) throw new Error('The pegs or the hollow parts could not be made. Turn them off to save the parts without them.');
     }
+    const failed = s.now.parts.filter((p) => list.some((l) => l.key === p.key) && pegs && get().joined?.roomsMm3[p.key] === null);
+    if (failed.length) throw new Error(`${failed.map((p) => partNamed(s, p)).join(', ')} could not be made hollow. Try another wall, or turn “hollow” off for it.`);
     const f = await ask((a) => a.save(list, s.name, pegs));
     if (me !== session) return;
     set({ busy: null });

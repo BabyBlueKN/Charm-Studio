@@ -82,6 +82,17 @@ export const splitterDefaults = {
     /** Slanted edges of the peg, times its width. */
     edge: 0.15,
   },
+  /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */
+  hollow: {
+    wallMm: 2,
+    wallRangeMm: [0.8, 20] as const,
+    /** Solid from the bottom of the part up to here. */
+    solidMm: 0,
+    /** Rooms smaller than this stay filled. */
+    leastMm3: 200,
+    /** How far apart the ridges of the roof inside are, under a wide flat lid. */
+    ridgeMm: 20,
+  },
 } as const;
 
 export const modelingDefaults = {
