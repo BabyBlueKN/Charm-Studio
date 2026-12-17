@@ -19,16 +19,18 @@ export interface ObjectCut {
   gates: GateReport;
 }
 
-/** Cuts off the triangles with a 1 in `chosen`. Throws instead of returning a result that fails a gate. */
-export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array): ObjectCut {
+export type ObjectStage = 'shaping' | 'cutting' | 'checking';
+
+/** Cuts off the triangles with a 1 in `chosen`. Throws instead of returning a result that fails a gate. `onStage` hears what is being done, and at which try. */
+export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined): ObjectCut {
   const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!);
   if (!mine.includes(1)) throw new MeshError('bad-pick', 'Choose something to cut off.');
   if (!mine.includes(0)) throw new MeshError('bad-pick', 'Everything is chosen. Leave something to cut it off from.');
   let last: MeshError | undefined;
   // Where the grid of the cut happens to lie decides about faults of a thousandth of a millimetre: then it is laid another way.
-  for (const shift of [0.37, 0.11, 0.73]) {
+  for (const [i, shift] of [0.37, 0.11, 0.73].entries()) {
     try {
-      return withSolids((own) => attempt(engine, model, mine, shift, own, mesh.source));
+      return withSolids((own) => attempt(engine, model, mine, shift, own, mesh.source, (stage) => onStage(stage, i + 1)));
     } catch (e) {
       if (!(e instanceof MeshError) || e.code !== 'cut-failed') throw e;
       last = e;
@@ -37,15 +39,17 @@ export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array): Ob
   throw last!;
 }
 
-function attempt(engine: Engine, model: Local, mine: Uint8Array, shift: number, own: Own, source: Int32Array | undefined): ObjectCut {
+function attempt(engine: Engine, model: Local, mine: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, onStage: (stage: ObjectStage) => void): ObjectCut {
   const { originalId, bodies } = prepare(engine, model, own), pieces: Piece[] = [];
   const add = (mesh: Local, body: number, taken: boolean, solid?: Manifold): void => {
     pieces.push({ offset: 0, ...(solid ? { solid } : {}), body, side: taken ? 'above' : 'below', mesh, volume: volume(mesh), places: [] });
   };
+  onStage('shaping');
   bodies.forEach(({ part, solid }, body) => {
     const on = Uint8Array.from(part.source, (t) => mine[t]!);
     if (!on.includes(1) || !on.includes(0)) return add(part, body, on.includes(1));
     const cutter = own(cutterFor(engine, part, on, shift)), whole = solid();
+    onStage('cutting');
     const [taken, left] = whole.split(cutter).map((s) => own(s).decompose().map(own)) as [Manifold[], Manifold[]];
     if (!taken.some((s) => s.volume() > 0)) throw new MeshError('cut-failed', 'What was chosen is too thin to cut off.');
     for (const s of taken) add(read(s, originalId), body, true, s);
@@ -71,6 +75,7 @@ function attempt(engine: Engine, model: Local, mine: Uint8Array, shift: number, 
     const body = fused.length ? read(own(engine.Manifold.union([q.solid!, ...fused.map((o) => o.solid!)])), originalId) : q.mesh;
     return { mesh: concat([body, ...q.hollows, ...q.joined.filter((o) => !fused.includes(o)).map((o) => o.mesh)]), chosen: q.side === 'above' };
   });
+  onStage('checking');
   const gates = checkCut(model, done.map((d) => d.mesh), null, false);
   if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Choose a little more or less and try again.`);
   return {

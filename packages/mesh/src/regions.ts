@@ -188,7 +188,11 @@ export function inRegion(tree: RegionTree, region: number): Uint8Array {
  * such as the shine painted on an apple, come along.
  */
 export function tidyChoice(tree: RegionTree, chosen: Uint8Array): Uint8Array {
-  return clean(tree, snap(tree, clean(tree, chosen)));
+  const before = clean(tree, chosen), after = snap(tree, before), { island, sizes } = islands(tree, before), left = new Float64Array(sizes.length);
+  // The edge may move, but nothing that was chosen may go by it: what is hardly more than its edge stays as it was.
+  after.forEach((v, t) => { if (v && before[t]) left[island[t]!]! += tree.triangleMm2[t]!; });
+  before.forEach((v, t) => { if (v && left[island[t]!]! < 0.5 * sizes[island[t]!]!) after[t] = 1; });
+  return clean(tree, after);
 }
 
 /**
@@ -225,7 +229,9 @@ function snap({ neighbours, sideCost, across }: RegionTree, chosen: Uint8Array):
       // Beyond the band nothing moves.
       if (o >= 0 && place[o]! < 0) tie[i] = 1e6;
     }
-    tie[i]! += 0.02 * mean * mean * (far[t]! / SNAP_MM) ** 2;
+    // A triangle as large as the way the edge may move stays where it is.
+    const off = far[t]! + mean / 2;
+    tie[i]! += off > SNAP_MM ? 1e6 : 0.02 * mean * mean * (off / SNAP_MM) ** 2;
   });
   const back = new Int32Array(3 * m).fill(-1), to = new Int32Array(3 * m).fill(-1);
   near.forEach((t, i) => {
@@ -287,12 +293,13 @@ function snap({ neighbours, sideCost, across }: RegionTree, chosen: Uint8Array):
   return out;
 }
 
-function clean({ neighbours, triangleMm2 }: RegionTree, chosen: Uint8Array): Uint8Array {
+function clean(tree: RegionTree, chosen: Uint8Array): Uint8Array {
+  const { neighbours } = tree;
   let now = chosen.slice();
-  const n = now.length;
-  for (let round = 0; round < 20; round++) {
-    const then = now.slice();
-    for (let t = 0; t < n; t++) {
+  // A triangle can only change in the round after one beside it did.
+  for (let round = 0, look: Iterable<number> = now.keys(), more = true; round < 20 && more; round++) {
+    const then = now.slice(), next = new Set<number>();
+    for (const t of look) {
       let yes = 0, no = 0;
       for (let k = 0; k < 3; k++) {
         const o = neighbours[3 * t + k]!;
@@ -300,10 +307,24 @@ function clean({ neighbours, triangleMm2 }: RegionTree, chosen: Uint8Array): Uin
       }
       if (yes >= 2) then[t] = 1;
       else if (no >= 2) then[t] = 0;
+      if (then[t] === now[t]) continue;
+      next.add(t);
+      for (let k = 0; k < 3; k++) if (neighbours[3 * t + k]! >= 0) next.add(neighbours[3 * t + k]!);
     }
     now = then;
+    look = next;
+    more = next.size > 0;
   }
-  const island = new Int32Array(n).fill(-1), sizes: number[] = [], kinds: number[] = [], stack: number[] = [];
+  const { island, sizes, kinds } = islands(tree, now);
+  const largest = [0, 1].map((kind) => sizes.reduce((m, v, i) => (kinds[i] === kind ? Math.max(m, v) : m), 0));
+  // A spot inside, up to a quarter of the choice. Loose bits of the choice itself: only specks, since two arms are two islands.
+  const swap = sizes.map((v, i) => (kinds[i] ? v < 0.02 * largest[1]! : v < largest[0]! && v < 0.25 * largest[1]!));
+  return now.map((v, t) => (swap[island[t]!] ? 1 - v : v));
+}
+
+/** The connected pieces of a choice and of what is not chosen: the piece of each triangle, and the area and kind of each piece. */
+function islands({ neighbours, triangleMm2 }: RegionTree, now: Uint8Array): { island: Int32Array; sizes: number[]; kinds: number[] } {
+  const n = now.length, island = new Int32Array(n).fill(-1), sizes: number[] = [], kinds: number[] = [], stack: number[] = [];
   for (let s = 0; s < n; s++) {
     if (island[s]! >= 0) continue;
     const id = sizes.push(0) - 1;
@@ -321,10 +342,7 @@ function clean({ neighbours, triangleMm2 }: RegionTree, chosen: Uint8Array): Uin
       }
     }
   }
-  const largest = [0, 1].map((kind) => sizes.reduce((m, v, i) => (kinds[i] === kind ? Math.max(m, v) : m), 0));
-  // A spot inside, up to a quarter of the choice. Loose bits of the choice itself: only specks, since two arms are two islands.
-  const swap = sizes.map((v, i) => (kinds[i] ? v < 0.02 * largest[1]! : v < largest[0]! && v < 0.25 * largest[1]!));
-  return now.map((v, t) => (swap[island[t]!] ? 1 - v : v));
+  return { island, sizes, kinds };
 }
 
 function scaleOf(p: Float32Array): number {
@@ -336,7 +354,8 @@ function scaleOf(p: Float32Array): number {
   return USUAL_MM / (Math.max(...hi.map((v, k) => v - lo[k]!)) || USUAL_MM);
 }
 
-function neighboursOf(x: Uint32Array, points: number): Int32Array {
+/** The triangle across each side of each triangle, -1 for none. */
+export function neighboursOf(x: Uint32Array, points: number): Int32Array {
   const out = new Int32Array(x.length).fill(-1), open = new Map<number, number>();
   for (let i = 0; i < x.length; i++) {
     const t = i - (i % 3), a = x[i]!, b = x[t + ((i + 1) % 3)]!, other = open.get(b * points + a);

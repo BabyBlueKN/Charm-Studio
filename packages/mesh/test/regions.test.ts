@@ -63,3 +63,11 @@ it('tidyChoice leaves two separate pieces alone and drops specks', () => {
   expect(tidy[speck]).toBe(0);
   for (let t = 0; t < n; t++) if (Math.abs(Math.abs(centreOf(m, t)[2]!) - 35) > 3) expect(tidy[t]).toBe(Math.abs(centreOf(m, t)[2]!) > 35 ? 1 : 0);
 });
+
+it('tidyChoice never loses what was chosen on a coarse model, where it is hardly more than its edge', () => {
+  const m = connect(sphere(50, 12)), tree = regionTree(m), n = m.indices.length / 3;
+  // One ring of triangles around the middle, and a cap far from it.
+  const chosen = Uint8Array.from({ length: n }, (_, t) => Number(Math.abs(centreOf(m, t)[2]!) < 6 || centreOf(m, t)[2]! > 40)), tidy = tidyChoice(tree, chosen);
+  expect(areaOf(tree, tidy) / areaOf(tree, chosen)).toBeGreaterThan(0.7);
+  expect([...tidy.keys()].some((t) => tidy[t] && Math.abs(centreOf(m, t)[2]!) < 6)).toBe(true);
+});

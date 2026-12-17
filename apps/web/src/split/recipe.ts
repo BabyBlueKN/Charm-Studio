@@ -5,8 +5,11 @@ import type { Spot } from '@charm-studio/mesh';
 import type { Opened } from './worker';
 
 export interface Plane { normal: Vec3; point: Vec3 }
-/** One cut. `at`: the places that were cut, null for all of them. */
-export interface CutStep { part: string; plane: Plane; at: Spot[] | null }
+/** One straight cut. `at`: the places that were cut, null for all of them. */
+export interface StraightStep { part: string; plane: Plane; at: Spot[] | null }
+/** An object split off along its own edge: which triangles of the file were chosen, as text (`packChoice`). */
+export interface ObjectStep { part: string; object: string }
+export type CutStep = StraightStep | ObjectStep;
 export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string> }
 
 export const defaultRecipe = (o: Opened): Recipe => {
@@ -23,7 +26,9 @@ export function readRecipe(raw: unknown): Recipe | null {
   const r = raw as Recipe | null, vec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n));
   if (!r || r.version !== 1 || !(r.tallMm > 0) || !Number.isInteger(r.turns) || !Array.isArray(r.cuts)) return null;
   const spot = (s: Spot | null): boolean => vec(s?.centre) && s!.areaMm2 > 0 && s!.reachMm > 0;
-  if (!r.cuts.every((c) => typeof c?.part === 'string' && vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot))))) return null;
+  const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot)));
+  const object = (c: ObjectStep): boolean => typeof c.object === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(c.object);
+  if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : straight(c)))) return null;
   return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 

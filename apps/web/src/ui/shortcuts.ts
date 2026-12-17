@@ -15,7 +15,7 @@ import { keyOverrides } from '../state/keyBindings';
 import { applyLayout, BUILT_IN_LAYOUTS } from '../state/layouts';
 import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type KeyLike, type Resolved, type ShortcutContext } from '../state/shortcutRegistry';
 import { chooseGizmo } from '../state/split';
-import { modelInView, redoModel, setPlane, undoModel } from '../split/model';
+import { cancelModel, modelInView, redoModel, undoModel } from '../split/model';
 import { useUiMode } from '../state/uiMode';
 
 function isTyping(t: EventTarget | null): boolean {
@@ -193,7 +193,7 @@ export function useShortcuts(): void {
       // A 3D model covers the design: the keys that mean something for it work on it, the others do nothing.
       if (useUiMode.getState().tab === 'splitter' && modelInView()) {
         if (isTextEntry(e.target)) return;
-        const forModel: Partial<Record<string, () => void>> = { undo: undoModel, redo: redoModel, cancel: () => setPlane(null), open: () => openPage('designs'), newProject: () => A.newProject(), help: () => useApp.setState({ helpOpen: true }) };
+        const forModel: Partial<Record<string, () => void>> = { undo: undoModel, redo: redoModel, cancel: cancelModel, open: () => openPage('designs'), newProject: () => A.newProject(), help: () => useApp.setState({ helpOpen: true }) };
         forModel[r.id]?.();
         if (forModel[r.id] || ['save', 'saveAs', 'export'].includes(r.id)) e.preventDefault();
         return;

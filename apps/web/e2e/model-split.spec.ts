@@ -4,7 +4,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
-import { ring } from '../../../packages/mesh/test/shapes';
+import { ring, sphere } from '../../../packages/mesh/test/shapes';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(150_000);
@@ -399,3 +399,116 @@ test('cuts that cannot be made again stay stored, until the size is changed', as
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect.poll(() => height(null)).toBe(0);
 });
+
+/** A blue ball of radius 50 with a red one of 20 half sunk in its top and a green one in its right side, as one closed surface. */
+function ballsObj(): string {
+  const m = sphere(1, 80), v: string[] = [], f: string[] = [], bumps = [{ at: [0, 0, 1], colour: '0.9 0.1 0.1' }, { at: [1, 0, 0], colour: '0.1 0.7 0.2' }];
+  for (let i = 0; i < m.positions.length; i += 3) {
+    const d = [...m.positions.subarray(i, i + 3)], r = { far: 50, colour: '0.2 0.3 0.8' };
+    for (const b of bumps) {
+      const to = d.reduce((s, x, k) => s + x * b.at[k]!, 0), inside = 45 * 45 * (to * to - 1) + 20 * 20, far = inside > 0 && to > 0 ? 45 * to + Math.sqrt(inside) : 0;
+      if (far > r.far) Object.assign(r, { far, colour: b.colour });
+    }
+    // OBJ has y up.
+    v.push(`v ${d[0]! * r.far} ${d[2]! * r.far} ${-d[1]! * r.far} ${r.colour}`);
+  }
+  for (let t = 0; t < m.indices.length; t += 3) f.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
+  return [...v, ...f].join('\n');
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`click objects, grow and shrink them, split them off, and find it all again (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    const box = (await page.getByTestId('parts-view').boundingBox())!;
+    const choice = page.getByTestId('choice'), part = page.getByTestId('model-part');
+    /** Looks for a spot of one colour in the view, and clicks its middle. */
+    const clickOn = async (is: (c: [number, number, number]) => boolean) => {
+      const spots = await page.screenshot({ clip: box }).then((png) => page.evaluate(async (src) => {
+        const i = new Image();
+        i.src = src;
+        await i.decode();
+        const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!, out: number[][] = [];
+        c.drawImage(i, 0, 0);
+        const { data } = c.getImageData(0, 0, i.width, i.height);
+        for (let y = 70; y < i.height - 90; y += 3) for (let x = 0; x < i.width; x += 3) out.push([x, y, ...data.subarray(4 * (y * i.width + x), 4 * (y * i.width + x) + 3)]);
+        return out;
+      }, `data:image/png;base64,${png.toString('base64')}`));
+      const all = spots.filter(([, , r, g, b]) => is([r!, g!, b!])), hits = all.filter(([x, y]) => Math.hypot(x! - all[0]![0]!, y! - all[0]![1]!) < 90), mid = [0, 1].map((k) => hits.reduce((s, h) => s + h[k]!, 0) / hits.length);
+      expect(hits.length).toBeGreaterThan(5);
+      await page.mouse.click(box.x + mid[0]!, box.y + mid[1]!);
+    };
+    const red = ([r, g, b]: [number, number, number]) => r > 1.6 * g && r > 1.6 * b && r > 90, green = ([r, g, b]: [number, number, number]) => g > 1.35 * r && g > 1.35 * b && g > 70;
+    const violet = ([r, g, b]: [number, number, number]) => r > 1.3 * g && b > 1.3 * g && r > 80;
+
+    await page.getByTestId('model-choose').click();
+    await expect(page.getByTestId('split-off')).toHaveCount(0);
+    await clickOn(red);
+    await expect(choice).toHaveCount(1);
+    await expect(choice).toContainText(/(39|4[01])(\.\d)? mm/); // 40 wide where it meets the large one
+    await clickOn(green);
+    await expect(choice).toHaveCount(2);
+    await shot(page, `chosen-${theme}`);
+    await fits(page);
+    // Clicked again it is not chosen any more.
+    await clickOn(violet);
+    await expect(choice).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(choice).toHaveCount(0);
+    // With the keys: turn the red one to the middle, and take it with Enter. The big ball cannot be missed, so this only has to choose something.
+    const canvas = page.getByTestId('parts-view').locator('canvas');
+    await canvas.focus();
+    await page.keyboard.press('Enter');
+    await expect(choice).toHaveCount(1);
+    await page.getByTestId('choice-drop').click();
+    await expect(choice).toHaveCount(0);
+
+    await clickOn(red);
+    await expect(choice).toHaveCount(1);
+    const wide = await choice.innerText();
+    await page.getByTestId('choice-smaller').click();
+    await expect(choice).not.toHaveText(wide, { useInnerText: true });
+    await page.getByTestId('choice-larger').click();
+    await expect.poll(() => choice.innerText()).toBe(wide);
+    await page.getByTestId('split-off').click();
+    await expect(part).toHaveCount(2);
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    // It goes on with the rest: the green one, then undo and redo.
+    await clickOn(green);
+    await expect(choice).toHaveCount(1);
+    await page.getByTestId('split-off').click();
+    await expect(part).toHaveCount(3);
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await page.getByTestId('apart').fill('100');
+    await page.getByTestId('model-fit').click();
+    await shot(page, `objects-${theme}`);
+    await fits(page);
+    await page.getByTestId('undo').click();
+    await expect(part).toHaveCount(2);
+    await page.keyboard.press('Control+y');
+    await expect(part).toHaveCount(3);
+    // A straight cut of what is left.
+    await page.getByTestId('choose-stop').click();
+    await part.filter({ hasText: /× 100 × 9\d|× 100 × 100/ }).first().click();
+    await page.getByTestId('model-cut-side').click();
+    await page.getByTestId('model-cut-go').click();
+    await expect(part).toHaveCount(4);
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      return Object.entries(unzipSync(readFileSync(await file.path()))).map(([name, b]) => [name, Buffer.from(b).toString('base64')] as const);
+    };
+    const was = await save();
+    expect(was.reduce((s, [, b]) => s + stlVolume(Buffer.from(b, 'base64')), 0)).toBeGreaterThan(520_000);
+    // Another day the same cuts give the same files, to the last byte.
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await expect(page.getByTestId('kept-model')).toContainText('4 parts');
+    await page.getByTestId('kept-model').click();
+    await expect(part).toHaveCount(4);
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    expect(await save()).toEqual(was);
+  });
+}

@@ -34,7 +34,11 @@ export interface PartsViewEvents {
   onPlace(id: number): void;
   /** A line drawn across the view, as the plane through it, seen from the camera; null when it was too short. */
   onLine(plane: { normal: Vec3; point: Vec3 } | null): void;
+  /** While choosing: a click on a part, as a ray from the eye in the part's own place. */
+  onSpot(id: string, from: Vec3, way: Vec3): void;
 }
+/** Triangles to show as chosen, and the line around them as pairs of points. */
+export interface ChosenShape { positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 
 const CUT = '#e02424', LEFT = '#8a94a6';
 /** Fewer triangles than this: a technical shape, shown with hard edges. */
@@ -62,6 +66,9 @@ export class PartsView {
   private single = false;
   private surface: THREE.Texture | null = null;
   private drawing = false;
+  private choosing = false;
+  private readonly choice = new THREE.Group();
+  private choiceOf: string | null = null;
   private line: { from: [number, number]; svg: SVGSVGElement } | null = null;
   private down: [number, number] | null = null;
   private frame = 0;
@@ -84,7 +91,7 @@ export class PartsView {
     this.camera.add(head);
     this.sheet.renderOrder = 2;
     this.sheet.visible = false;
-    this.scene.add(sky, key, this.camera, this.places, this.sheet);
+    this.scene.add(sky, key, this.camera, this.places, this.choice, this.sheet);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
     this.controls.addEventListener('change', () => this.draw());
@@ -181,6 +188,40 @@ export class PartsView {
     if (!on) this.stopLine();
   }
 
+  /** While on, a click asks for the thing under the pointer (`onSpot`), and Enter for the one in the middle of the view. */
+  setChoosing(on: boolean): void {
+    this.choosing = on;
+    this.renderer.domElement.style.cursor = on ? 'pointer' : '';
+    // So that the arrow keys and Enter work at once.
+    if (on) this.renderer.domElement.focus({ preventScroll: true });
+  }
+
+  /** Lights up what is chosen on a part. */
+  setChoice(id: string | null, shape: ChosenShape | null, colour = '#ffffff'): void {
+    this.dropChoice();
+    this.choiceOf = id;
+    if (id && shape?.indices.length) {
+      // A hair's breadth before the skin, so that the two do not flicker.
+      const before = (shader: { vertexShader: string }): void => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position = projectionMatrix * vec4(0.9992 * mvPosition.xyz, 1.0);'); };
+      const area = new THREE.BufferGeometry(), line = new THREE.BufferGeometry();
+      area.setAttribute('position', new THREE.BufferAttribute(shape.positions, 3));
+      area.setIndex(new THREE.BufferAttribute(shape.indices, 1));
+      line.setAttribute('position', new THREE.BufferAttribute(shape.edge, 3));
+      const fill = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.5, depthWrite: false }), rim = new THREE.LineBasicMaterial({ color: '#ffffff', depthWrite: false });
+      fill.onBeforeCompile = rim.onBeforeCompile = before;
+      this.choice.add(new THREE.Mesh(area, fill), new THREE.LineSegments(line, rim));
+      this.choice.children.forEach((c, i) => { c.renderOrder = 4 + i; });
+    }
+    this.restyle();
+  }
+  private dropChoice(): void {
+    for (const c of [...this.choice.children] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]) {
+      c.geometry.dispose();
+      c.material.dispose();
+      c.removeFromParent();
+    }
+  }
+
   /** Shows everything, from the front and a little above, or from where the camera is. */
   fit(fromFront = false): void {
     const box = this.box();
@@ -213,7 +254,7 @@ export class PartsView {
   /** A small picture for the list of models: the parts from the front, without what only helps while cutting. */
   picture(size = 240): string {
     const canvas = this.renderer.domElement, c = document.createElement('canvas'), eye = this.camera.position.clone(), target = this.controls.target.clone();
-    const { near, far } = this.camera, helpers = [this.ground, this.sheet, this.places].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const { near, far } = this.camera, helpers = [this.ground, this.sheet, this.places, this.choice].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     c.width = c.height = size;
     for (const o of helpers) o.visible = false;
     this.fit(true);
@@ -243,6 +284,7 @@ export class PartsView {
     this.resize.disconnect();
     this.stopLine();
     this.setPlaces([]);
+    this.dropChoice();
     for (const s of this.shown.values()) this.free(s);
     this.shown.clear();
     this.ground?.dispose();
@@ -315,6 +357,9 @@ export class PartsView {
       const on = this.cutting?.id === id ? 1 : 0;
       ((s.skin.userData['cutOn'] ??= { value: 0 }) as { value: number }).value = on;
     }
+    const chosenOn = this.choiceOf ? this.shown.get(this.choiceOf) : undefined;
+    this.choice.visible = !!chosenOn?.item.visible;
+    if (chosenOn) this.choice.position.copy(chosenOn.group.position);
     const c = this.cutting, s = c && this.shown.get(c.id);
     this.sheet.visible = !!s && s.item.visible;
     if (c && s) {
@@ -358,7 +403,7 @@ export class PartsView {
     const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [];
     for (const [id, s] of this.shown) if (s.item.visible) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const n = i + 1;
       mesh.material = new THREE.ShaderMaterial({
@@ -392,8 +437,26 @@ export class PartsView {
     const r = this.renderer.domElement.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
   }
+  /** The thing at a point of the view. False when there is nothing. */
+  private spot(x: number, y: number): boolean {
+    const hit = this.pick(x, y);
+    if (!hit || !('part' in hit)) return false;
+    const off = this.offsetOf(hit.part), eye = this.camera.position, way = this.ray([x, y]);
+    this.events.onSpot(hit.part, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], [way.x, way.y, way.z]);
+    return true;
+  }
+  private ray([x, y]: readonly [number, number]): THREE.Vector3 {
+    this.camera.updateMatrixWorld();
+    return new THREE.Vector3((2 * x) / this.host.clientWidth - 1, 1 - (2 * y) / this.host.clientHeight, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
+  }
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (this.choosing && e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) this.spot(this.host.clientWidth / 2, this.host.clientHeight / 2);
+      return;
+    }
     const turn = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], zoom = { '+': 1 / 1.15, '=': 1 / 1.15, '-': 1.15 }[e.key];
     if (!turn && !zoom) return;
     e.preventDefault();
@@ -443,6 +506,7 @@ export class PartsView {
       return;
     }
     if (far > 4) return; // the view was turned
+    if (this.choosing) return void this.spot(to[0], to[1]);
     const hit = this.pick(to[0], to[1]);
     if (hit && 'place' in hit) this.events.onPlace(hit.place);
     else this.events.onPart(hit ? hit.part : null);
@@ -469,10 +533,7 @@ export class PartsView {
 
   /** The plane through the eye and two points of the screen. Its normal points up, else to the right, else to the back. */
   private through(a: readonly [number, number], b: readonly [number, number]): { normal: Vec3; point: Vec3 } {
-    const { clientWidth: w, clientHeight: h } = this.host, eye = this.camera.position;
-    this.camera.updateMatrixWorld();
-    const ray = ([x, y]: readonly [number, number]): THREE.Vector3 => new THREE.Vector3((2 * x) / w - 1, 1 - (2 * y) / h, 0.5).unproject(this.camera).sub(eye).normalize();
-    const n = ray(a).cross(ray(b)).normalize(), lead = [n.z, n.x, n.y].find((v) => Math.abs(v) > 0.3) ?? 1;
+    const eye = this.camera.position, n = this.ray(a).cross(this.ray(b)).normalize(), lead = [n.z, n.x, n.y].find((v) => Math.abs(v) > 0.3) ?? 1;
     if (lead < 0) n.negate();
     return { normal: [n.x, n.y, n.z], point: [eye.x, eye.y, eye.z] };
   }

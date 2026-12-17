@@ -1,5 +1,13 @@
 # Session handoff
 
+**Session 2026-12-16 (Claude, lead), objects by a click in the Splitter** — branch `claude/splitter-objects`, on top of the merged PR 113.
+
+- Done: `packages/mesh` finds objects by colour and crease (`regions.ts`), pulls their edge into the crease and cuts them off with a curved cut (`object.ts`); the Splitter has "Split off an object". [V]
+- A kept object cut is the list of original triangles as text (`choice.ts`); always cut with what `unpackChoice` gives, so that it repeats exactly. [V]
+- Lessons: right behind a crease every point is as near to one side as to the other, so a soap film decides there, not the distance; tidy each chosen thing on its own, or a small one counts as a speck. [V]
+- Known: opening a model repeats its cuts (58 s for five objects on a 0.7 million triangle figure); keeping the finished parts would avoid it. [V]
+- Next: fill under the dress, pegs with a switch and a test piece (owner prints), hollow with a solid bottom, repair with consent, best way up. [P]
+
 **Session 2026-12-16 (Claude, lead), 3D models in the Splitter** — branch `claude/splitter-open-models`, `apps/web/src/split`.
 
 - Done: open GLB, OBJ and STL in colour, check, cut straight (three ways or a drawn line, all places or chosen ones), Together–Apart slider, undo, names, kept in the browser, parts saved as STL in a ZIP. [V]
