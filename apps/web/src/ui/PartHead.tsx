@@ -1,6 +1,6 @@
 /**
  * The top of the properties: which part they are about. It stays in sight while the rest scrolls, and has
- * the colour of the chosen row in the list above it, so the two read as one thing.
+ * the colour of the chosen row in the list beside it, so the two read as one thing.
  */
 import type { ReactNode } from 'react';
 import { CornerLeftUp } from 'lucide-react';

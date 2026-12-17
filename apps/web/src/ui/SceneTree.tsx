@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Scissors, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Type } from 'lucide-react';
 import { commands, isPiece, sideOf, type Project, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
-import { setSelection, toggleSelection } from '../state/actions';
+import { resetWorkplane, setSelection, toggleSelection } from '../state/actions';
 import { ArrangePieces } from './ArrangePieces';
 import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
@@ -20,19 +20,19 @@ import { useLengths } from '../state/units';
  * Editable scene hierarchy with rename, visibility, locking and drag-to-reparent. In simple mode it
  * is the list of parts: a picture of each, and hide, lock and rename as words under the chosen one.
  */
-export function SceneTree() {
+export function SceneTree({ tools }: { /** Buttons at the end of its head. */ tools?: React.ReactNode }) {
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   const simple = useSimple();
-  const side = useApp((s) => s.side);
-  // With stamps and cutters apart the list has the parts that are shown.
-  const rows = project.rootIds.filter((id) => !project.printing.apart || sideOf(project, id) === side);
+  const { rows, count } = useListed();
+  const idle = useApp((s) => s.selection.length === 0);
   return (
     <section className={`panel tree${simple ? ' simple' : ''}`} aria-label={simple ? 'Parts' : 'Objects'}>
       <div className="tree-head">
         <h2 className="panel-title">
-          {simple ? 'Parts' : 'Objects'} <span className="count">{(project.printing.apart ? rows.length : simple ? shownParts(project) : Object.keys(project.nodes).length) || (simple ? '' : 0)}</span>
+          {simple ? 'Parts' : 'Objects'} <span className="count">{count || (simple ? '' : 0)}</span>
         </h2>
+        {tools}
       </div>
       <div
         className="tree-body"
@@ -58,8 +58,17 @@ export function SceneTree() {
         ))}
       </div>
       <ArrangePieces />
+      {idle && rows.length > 0 && <p className="hint parts-hint">Click a part to change it.</p>}
+      {!simple && project.settings.workplane && <button type="button" className="btn" onClick={resetWorkplane}>Build on the plate again</button>}
     </section>
   );
+}
+
+/** The parts in the list, and how many a person sees. With stamps and cutters apart the list has the parts that are shown. */
+export function useListed(): { rows: NodeId[]; count: number } {
+  const project = useApp((s) => s.project), side = useApp((s) => s.side), simple = useSimple();
+  const rows = project.rootIds.filter((id) => !project.printing.apart || sideOf(project, id) === side);
+  return { rows, count: project.printing.apart ? rows.length : simple ? shownParts(project) : Object.keys(project.nodes).length };
 }
 
 /** How many parts a person sees in the list. */
@@ -305,7 +314,7 @@ function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i
 
 /**
  * Keys on a focused object row (W-14 S6). Up and Down move to the next row and select it, Home and
- * End go to the first and last row, F2 renames, Enter goes on to the properties below (Escape there
+ * End go to the first and last row, F2 renames, Enter goes on to the properties beside it (Escape there
  * comes back), and the Menu key or Shift+F10 opens the right-click menu. Returns whether the key was used. Delete, Ctrl+D and
  * the other object shortcuts are the app's own and work here as everywhere.
  */

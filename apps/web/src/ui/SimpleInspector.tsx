@@ -9,7 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { aabb } from '@charm-studio/core';
 import { StampTypePicker } from './StampTypePicker';
 import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
-import { Cookie, Copy, Download, Image, PenLine, Plus, Ruler, Trash2, Type } from 'lucide-react';
+import { Copy, Image, PenLine, Ruler, Trash2, Type } from 'lucide-react';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { editDesign, resizeDesign, setPieceHeight } from '../state/design';
@@ -24,7 +24,6 @@ import { CutPanel } from './CutPanel';
 import { Issues } from './CookieInspector';
 import { ThinNotice } from './DesignPieces';
 import { HistorySection } from './FeatureInspector';
-import { openAddPanel } from './Library';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { PartHead } from './PartHead';
 import { partPicture } from './PartPicture';
@@ -54,7 +53,7 @@ export function SimpleInspector() {
   const cutting = useSplit((s) => s.cutting) && splitter;
   if (selection.length > 1) return <Several ids={selection} />;
   const n = selection.length ? project.nodes[selection[0]!] : undefined;
-  if (!n) return <Nothing />;
+  if (!n) return null;
   // Pieces of the picture are the selection: their panel takes over until the user goes back.
   if (!splitter && n.kind === 'stamp' && livePieces(n, pieceSel).length) return <ArtworkSelection />;
   if (cutting) return <Cut key={n.id} n={n} />;
@@ -88,39 +87,6 @@ function Panel({ label, children }: { label: string; children: ReactNode }) {
   return <section className="panel inspector simple" aria-label={label}>{children}</section>;
 }
 
-/* ---------------------------------------------------------------- nothing selected */
-
-function Nothing() {
-  const splitter = useAppTab() === 'splitter';
-  const project = useApp((s) => s.project);
-  const stamps = Object.values(project.nodes).filter((n): n is StampNode => n.kind === 'stamp');
-  if (!project.rootIds.length) {
-    return (
-      <Panel label="Properties">
-        <h2 className="simple-title">Start with a cookie</h2>
-        <p className="simple-lead">Pick a shape, use a picture or type some words. You get a cutter and a stamp.</p>
-        <div className="simple-stack">
-          <button type="button" className="btn btn-primary btn-main" data-testid="next-shape" onClick={() => openPage('studio')}><Cookie aria-hidden /> Pick a shape</button>
-          <button type="button" className="btn" data-testid="next-picture" onClick={() => openPage('picture')}><Image aria-hidden /> Use a picture</button>
-          <button type="button" className="btn" data-testid="next-words" onClick={() => openPage('text')}><Type aria-hidden /> Type some words</button>
-        </div>
-      </Panel>
-    );
-  }
-  return (
-    <Panel label="Properties">
-      <h2 className="simple-title">Click a part to change it</h2>
-      <p className="simple-lead">Click it in the 3D view or in the list above. What you can change about it shows here.</p>
-      <h3 className="simple-sub">Or</h3>
-      <div className="simple-stack">
-        {!splitter && stamps.length === 1 && <button type="button" className="btn" data-testid="next-edit" onClick={() => editPicture(stamps[0]!.id)}><PenLine aria-hidden /> Edit the picture</button>}
-        {!splitter && <button type="button" className="btn" data-testid="next-add" onClick={openAddPanel}><Plus aria-hidden /> Add something</button>}
-        <button type="button" className="btn" data-testid="next-save" onClick={() => openPage('export')}><Download aria-hidden /> Save for printing</button>
-      </div>
-    </Panel>
-  );
-}
-
 /* ---------------------------------------------------------------- several selected */
 
 function Several({ ids }: { ids: readonly NodeId[] }) {
@@ -135,7 +101,7 @@ function Several({ ids }: { ids: readonly NodeId[] }) {
         <button type="button" className="btn" disabled={locked} onClick={() => A.deleteSelection()}><Trash2 aria-hidden /> Delete</button>
       </div>
       <Colour ids={ids} />
-      {locked && <p className="hint">One of them is locked. Unlock it in the list above to change it.</p>}
+      {locked && <p className="hint">One of them is locked. Unlock it in the list of parts to change it.</p>}
     </Panel>
   );
 }

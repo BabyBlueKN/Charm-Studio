@@ -135,15 +135,20 @@ test('a tab is renamed in place and closed; its design stays in My designs', asy
   expect(asked).toBe(0);
 });
 
-test('choosing in the list or the view shows the properties under it, and the keyboard goes there and back', async ({ page }) => {
+test('choosing in the list or the view slides the properties out beside it, and the keyboard goes there and back', async ({ page }) => {
   await start(page, 'cookie');
   await heart(page);
   const rows = page.locator('.tree-row'), name = page.getByTestId('part-name');
+  await page.evaluate(() => (window as unknown as { __charmStudio: { actions: { setSelection: (ids: string[]) => void } } }).__charmStudio.actions.setSelection([]));
+  await expect(page.locator('.props')).toHaveCount(0);
+  const before = (await page.locator('.parts-window').boundingBox())!;
   await rows.filter({ hasText: 'Heart cutter' }).click();
   await expect(name).toHaveValue('Heart cutter');
-  const list = (await page.locator('.sidebar-right .tree').boundingBox())!, props = (await page.locator('.props').boundingBox())!, view = (await page.locator('.center').boundingBox())!;
-  expect(list.x).toBeGreaterThan(view.x + view.width - 2);
-  expect(props.y).toBeGreaterThanOrEqual(list.y + list.height - 5);
+  const list = (await page.locator('.parts-window .tree').boundingBox())!, props = (await page.locator('.props').boundingBox())!, view = (await page.locator('.center').boundingBox())!;
+  expect(props.x).toBeGreaterThan(view.x + view.width - 2);
+  expect(list.x).toBeGreaterThan(props.x + props.width - 2);
+  // The list stays under the pointer.
+  expect((await page.locator('.parts-window').boundingBox())!).toEqual(before);
   // The name stays in sight while the properties scroll.
   await page.locator('.props').evaluate((e) => e.scrollTo(0, 400));
   await expect(name).toBeInViewport();
@@ -154,15 +159,46 @@ test('choosing in the list or the view shows the properties under it, and the ke
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.props'))).toBe(true);
   await page.keyboard.press('Escape');
   await expect.poll(() => page.evaluate(() => document.activeElement?.className ?? '')).toContain('tree-row');
-  // More room for the list, and back to automatic.
+  // A wider list.
   const d = (await page.getByTestId('list-divider').boundingBox())!;
-  await page.mouse.move(d.x + 80, d.y + 4);
+  await page.mouse.move(d.x + 4, d.y + 300);
   await page.mouse.down();
-  await page.mouse.move(d.x + 80, d.y + 154, { steps: 4 });
+  await page.mouse.move(d.x - 60, d.y + 300, { steps: 4 });
   await page.mouse.up();
-  expect((await page.locator('.sidebar-right .tree').boundingBox())!.height).toBeGreaterThan(list.height + 100);
-  await page.getByTestId('list-divider').dblclick();
-  expect((await page.locator('.sidebar-right .tree').boundingBox())!.height).toBeCloseTo(list.height, 0);
+  expect((await page.locator('.parts-window').boundingBox())!.width).toBeGreaterThan(before.width + 50);
+});
+
+test('the parts list: unpinned it waits behind a button, opens from it, and goes away again', async ({ page }) => {
+  await start(page, 'cookie');
+  await heart(page);
+  const list = page.getByTestId('parts-window'), tile = page.getByTestId('parts-tile'), pin = page.getByTestId('parts-pin');
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await pin.click();
+  await expect(list).toHaveCount(0);
+  await expect(tile).toContainText('2');
+  const wide = (await page.locator('.center').boundingBox())!.width;
+  await tile.click();
+  // Choosing a part and changing it keep the list; a click in the view puts it away.
+  await page.locator('.tree-row').filter({ hasText: 'Heart cutter' }).click();
+  await expect(page.getByTestId('part-name')).toHaveValue('Heart cutter');
+  await page.getByTestId('part-name').click();
+  await expect(list).toBeVisible();
+  const v = (await page.locator('.center').boundingBox())!;
+  await page.mouse.click(v.x + 30, v.y + 30);
+  await expect(list).toHaveCount(0);
+  await expect(page.locator('.props')).toHaveCount(0);
+  expect((await page.locator('.center').boundingBox())!.width).toBeGreaterThanOrEqual(wide);
+  // Escape puts it away too. It is remembered, and pinned again it stays.
+  await tile.click();
+  await expect(page.locator('.tree-row').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(tile).toBeFocused();
+  await page.waitForTimeout(800);
+  await page.reload();
+  await tile.click();
+  await pin.click();
+  await page.mouse.click(v.x + 30, v.y + 30);
+  await expect(list).toBeVisible();
 });
 
 test('3D Splitter: choose a design, cut a part in two, and undo it', async ({ page }) => {

@@ -175,12 +175,12 @@ test('changed keys work in the 2D artwork view, on pieces, and never on the stam
   expect((await nodes(page))[0]!.x).toBe(x);
   // A workspace command works from inside the editor too.
   await page.keyboard.press('Control+b');
-  await expect(page.locator('.sidebar-right .tree')).toHaveCount(0);
+  await expect(page.locator('.parts-window .tree')).toHaveCount(0);
 });
 
 test('layouts: save the arrangement, switch to a built-in one and back, also after a reload', async ({ page }) => {
   const ws = page.getByTestId('workspace');
-  const list = page.locator('.sidebar-right .tree');
+  const list = page.locator('.parts-window .tree');
   const right = page.locator('.props');
   const width = async () => Math.round((await page.locator('.center').boundingBox())!.x + (await page.locator('.center').boundingBox())!.width);
   const usual = await width();

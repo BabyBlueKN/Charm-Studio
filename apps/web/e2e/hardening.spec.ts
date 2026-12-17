@@ -45,6 +45,7 @@ async function churn(page: Page, round: number) {
     for (const m of ['performance', 'photoreal', 'quality']) {
       w.actions.setRenderMode(m);
       await w.kernel.whenIdle();
+      (w.viewport as unknown as { takePicture: () => void }).takePicture();
       await new Promise((r) => setTimeout(r, 150));
     }
     w.commands.delete!(w.docStore, [...w.docStore.project.rootIds]);

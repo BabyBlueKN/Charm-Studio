@@ -1071,15 +1071,15 @@ test('shell: views, panels and theme are remembered', async ({ page }) => {
   await page.getByTestId('theme-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByTestId('toggle-left').click();
-  await expect(page.locator('.sidebar-right .tree')).toHaveCount(0);
+  await expect(page.locator('.parts-window .tree')).toHaveCount(0);
   await page.getByTestId('toggle-right').click();
-  await expect(page.locator('.sidebar-right')).toHaveCount(0);
+  await expect(page.locator('.props-window')).toHaveCount(0);
 
   await page.reload();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '2d');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('.sidebar-right .tree')).toHaveCount(0);
+  await expect(page.locator('.parts-window .tree')).toHaveCount(0);
 
   // The 3D view comes back with its viewport intact.
   await page.getByTestId('view-3d').click();

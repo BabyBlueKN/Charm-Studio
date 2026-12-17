@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
 import { onSide, rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
 import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@charm-studio/render';
-import { PhotorealPanel } from './PhotorealPanel';
 import { DetailPanel } from './DetailPanel';
 import { useLengths } from '../state/units';
 import { docStore, useApp, viewportRef } from '../state/app';
@@ -121,8 +120,9 @@ export function ViewportPanel() {
     vp.onGizmoEnd = (r) => commitGizmo(r);
     vp.onProgress = (samples, total) => {
       // Throttled: the panel shows progress in steps, and always the final count.
-      if (samples === total || samples % 4 === 1) useApp.setState({ photoreal: { samples, total } });
+      if (samples === total || samples % 4 === 1) useApp.setState({ photoreal: { samples, total, on: true } });
     };
+    vp.onPicture = (on) => useApp.setState({ photoreal: { samples: 0, total: 0, on } });
     vp.onHover = (hit) => {
       const id = hit ? rootOf(docStore.project, hit.id) : null;
       if (useApp.getState().hoverId !== id) useApp.setState({ hoverId: id });
@@ -342,7 +342,6 @@ export function ViewportPanel() {
     >
       <PlateBar />
       {ready && <ViewCube />}
-      {renderMode === 'photoreal' && <PhotorealPanel />}
       <DetailPanel />
       {!splitter && <CookieHover host={host} />}
       {tool !== 'select' && (

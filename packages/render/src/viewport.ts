@@ -286,6 +286,14 @@ export class Viewport {
   onHover: (hit: PickHit | null) => void = () => {};
   /** Photorealistic progress: samples accumulated of the total. */
   onProgress: (samples: number, total: number) => void = () => {};
+  /** The photorealistic picture came up, or was put away. */
+  onPicture: (on: boolean) => void = () => {};
+  /** Photorealistic mode shows the working view until a picture is asked for. */
+  private pictureOn = false;
+  private pictureAt: string | null = null;
+  private get look(): RenderMode {
+    return this.renderMode === 'photoreal' && !this.pictureOn ? 'quality' : this.renderMode;
+  }
 
   constructor(private readonly container: HTMLElement) {
     // No preserveDrawingBuffer: it forces a full framebuffer copy per frame. screenshot()
@@ -367,11 +375,14 @@ export class Viewport {
         if (this.frameTimes.length > 240) this.frameTimes.shift();
         this.lastFrame = t;
       };
-      if (this.renderMode === 'photoreal') {
-        if (this.needsRender) {
-          this.needsRender = false;
-          this.photo.reset();
-        }
+      // Moving the view or changing a part puts the picture away; the next one is made when asked for.
+      if (this.pictureOn && this.needsRender) {
+        const now = this.pictureOf();
+        this.pictureAt ??= now;
+        if (now !== this.pictureAt) this.setPicture(false);
+        else this.needsRender = false;
+      }
+      if (this.pictureOn) {
         if (!this.photo.done) {
           this.renderPhotoreal();
           record();
@@ -426,7 +437,7 @@ export class Viewport {
 
   /** Quality mode: while frames take longer than 25 ms (under 40 FPS), draw at pixel ratio 1. */
   private adaptPixelRatio(): void {
-    if (this.renderMode !== 'quality' || this.reducedRatio || this.renderer.getPixelRatio() <= 1) return;
+    if (this.look !== 'quality' || this.reducedRatio || this.renderer.getPixelRatio() <= 1) return;
     const recent = this.frameTimes.slice(-8);
     if (recent.length < 8) return;
     if (recent.reduce((s, x) => s + x, 0) / recent.length > 25) {
@@ -446,6 +457,35 @@ export class Viewport {
   setRenderMode(mode: RenderMode): void {
     if (mode === this.renderMode) return;
     this.renderMode = mode;
+    if (this.pictureOn) this.onPicture((this.pictureOn = false));
+    this.restyle();
+  }
+
+  /** Make the photorealistic picture of the view as it is now. Only in photorealistic mode. */
+  takePicture(): void {
+    if (this.renderMode !== 'photoreal') return;
+    this.pictureAt = null;
+    this.photo.reset();
+    this.setPicture(true);
+  }
+
+  private setPicture(on: boolean): void {
+    if (on !== this.pictureOn) {
+      this.pictureOn = on;
+      this.restyle();
+      this.onPicture(on);
+    }
+    this.requestRender();
+  }
+
+  /** Everything a picture shows: the view, its size and the parts. */
+  private pictureOf(): string {
+    const parts = [...this.entries.values()].map(({ item, group }) => [item.id, item.meshKey, item.color, item.finish, item.role, item.error, group.visible, ...item.matrix]);
+    const c = this.camera;
+    return JSON.stringify([...c.position.toArray(), ...c.quaternion.toArray(), ...c.projectionMatrix.elements, this.container.clientWidth, this.container.clientHeight, parts, [...this.cookieKeys.keys()]]);
+  }
+
+  private restyle(): void {
     this.reducedRatio = false;
     this.applyLighting();
     for (const e of this.entries.values()) this.styleEntry(e);
@@ -455,7 +495,7 @@ export class Viewport {
 
   /** Lights, environment and shadows for the current mode. */
   private applyLighting(): void {
-    const mode = this.renderMode;
+    const mode = this.look;
     const photo = mode === 'photoreal';
     if (this.renderer.shadowMap.enabled !== photo) {
       this.renderer.shadowMap.enabled = photo;
@@ -485,14 +525,15 @@ export class Viewport {
     this.plate.traverse((o) => (o.receiveShadow = true));
   }
 
-  /** Photorealistic settings (background, samples); restarts the render. */
+  /** Photorealistic settings (background, samples) for the next picture. */
   setPhotoreal(s: Partial<PhotorealSettings>): void {
     this.photo.settings = { ...this.photo.settings, ...s };
+    if (this.pictureOn) this.setPicture(false);
     this.requestRender();
   }
 
-  get photoreal(): { settings: PhotorealSettings; samples: number; done: boolean } {
-    return { settings: { ...this.photo.settings }, samples: this.photo.count, done: this.photo.done };
+  get photoreal(): { settings: PhotorealSettings; on: boolean; samples: number; done: boolean } {
+    return { settings: { ...this.photo.settings }, on: this.pictureOn, samples: this.photo.count, done: this.pictureOn && this.photo.done };
   }
 
   private renderPhotoreal(): void {
@@ -607,7 +648,7 @@ export class Viewport {
     this.workplaneGrid?.traverse(apply);
     this.overlays.traverse(apply);
     for (const e of this.entries.values()) {
-      e.edges.visible = this.renderMode !== 'photoreal' && this.detail.edges;
+      e.edges.visible = this.look !== 'photoreal' && this.detail.edges;
       this.tintEntry(e);
     }
     this.syncGizmo();
@@ -631,7 +672,7 @@ export class Viewport {
 
   /** Place the HTML labels over their world points after a render. */
   private updateLabels(): void {
-    const show = this.renderMode !== 'photoreal';
+    const show = this.look !== 'photoreal';
     this.labelLayer.hidden = !show;
     if (!show) return;
     const w = this.container.clientWidth;
@@ -1076,14 +1117,14 @@ export class Viewport {
   }
 
   private materialKey(item: ViewItem): string {
-    return `${this.renderMode}:${item.finish ?? 'basic'}`;
+    return `${this.look}:${item.finish ?? 'basic'}`;
   }
 
   private makeMaterial(item: ViewItem): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial {
     const f = FINISHES[item.finish ?? 'basic'];
     const common = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
-    if (this.renderMode === 'performance') return new THREE.MeshLambertMaterial(common);
-    if (this.renderMode === 'quality') {
+    if (this.look === 'performance') return new THREE.MeshLambertMaterial(common);
+    if (this.look === 'quality') {
       // A plain plastic sheen would lay white over the chosen colour; shiny finishes keep theirs.
       const shiny = f.metalness > 0 || f.sheen > 0 || f.clearcoat > 0.2;
       return new THREE.MeshPhysicalMaterial({ ...common, roughness: f.roughness, metalness: f.metalness, specularIntensity: shiny ? 1 : 0.1 });
@@ -1107,7 +1148,7 @@ export class Viewport {
    * selected object is tinted only while outlines are off.
    */
   private tintEntry(e: Entry): void {
-    const tint = e.item.selected && this.renderMode !== 'photoreal' && !this.detail.edges;
+    const tint = e.item.selected && this.look !== 'photoreal' && !this.detail.edges;
     const pointed = e.item.id === this.pointedId && !e.item.selected;
     (e.mesh.material as THREE.MeshStandardMaterial).emissive.set(e.item.error ? '#7a0000' : tint ? '#4a3200' : pointed ? '#16264f' : '#000000');
   }
@@ -1133,7 +1174,7 @@ export class Viewport {
     const lm = e.edges.material as THREE.LineBasicMaterial;
     const { item } = e;
     const f = FINISHES[item.finish ?? 'basic'];
-    const photo = this.renderMode === 'photoreal';
+    const photo = this.look === 'photoreal';
     if (item.role === 'hole') {
       m.color.set('#9aa3b2');
       m.transparent = true;
@@ -1544,7 +1585,7 @@ export class Viewport {
 
   /** PNG of the view. In photorealistic mode, the image accumulated so far (without the gizmo). */
   screenshot(): string {
-    if (this.renderMode === 'photoreal') {
+    if (this.pictureOn) {
       if (this.photo.count === 0) this.renderPhotoreal();
       this.photo.present();
     } else {

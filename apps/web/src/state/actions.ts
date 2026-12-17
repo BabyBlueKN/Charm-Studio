@@ -670,6 +670,13 @@ export function setRenderMode(mode: RenderMode): void {
   kernel.update(project(), tessellationFor(mode));
 }
 
+/** Make the photorealistic picture of the view as it is now, once the finest shapes are there. */
+export async function takePicture(): Promise<void> {
+  await kernel.whenIdle();
+  await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  viewportRef.current?.takePicture();
+}
+
 /** Download the current view as a PNG (the photorealistic image when that mode is on). */
 export function saveViewImage(): void {
   const vp = viewportRef.current;

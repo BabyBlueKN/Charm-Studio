@@ -87,7 +87,7 @@ test('large scene and photorealistic sampling', async ({ page }) => {
       kernel: { whenIdle: () => Promise<void> };
       actions: { viewFrom: (d: number[]) => void; setRenderMode: (m: string) => void };
       commands: Record<string, (...a: unknown[]) => unknown>;
-      viewport: { benchmarkOrbit: (ms: number) => Promise<{ fps: number; avgMs: number; p95Ms: number; triangles: number }>; photoreal: { samples: number; done: boolean }; setPhotoreal: (s: unknown) => void };
+      viewport: { benchmarkOrbit: (ms: number) => Promise<{ fps: number; avgMs: number; p95Ms: number; triangles: number }>; photoreal: { samples: number; done: boolean }; takePicture: () => void; setPhotoreal: (s: unknown) => void };
     };
     const w = (window as unknown as { __charmStudio: W }).__charmStudio;
     const kinds = ['box', 'roundedBox', 'cylinder', 'tube', 'sphere', 'cone', 'pyramid', 'torus', 'wedge', 'polygon'];
@@ -110,6 +110,7 @@ test('large scene and photorealistic sampling', async ({ page }) => {
       }
       w.actions.setRenderMode('photoreal');
       w.viewport.setPhotoreal({ samples: 256 });
+      w.viewport.takePicture();
       const s0 = performance.now();
       while (!w.viewport.photoreal.done && performance.now() - s0 < 120_000) await new Promise((res) => setTimeout(res, 50));
       r.photoreal256 = { seconds: +((performance.now() - s0) / 1000).toFixed(1), samples: w.viewport.photoreal.samples };

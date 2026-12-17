@@ -99,6 +99,7 @@ test('dimensions follow parameter edits and selection, and hide in the photoreal
   await openView(page);
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();
+  await page.getByTestId('photoreal-make').click();
   await expect(page.getByTestId('dimension-x')).toBeHidden();
   await openView(page);
   await page.getByTestId('render-mode').click();

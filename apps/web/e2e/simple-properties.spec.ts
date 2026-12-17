@@ -37,7 +37,7 @@ const NOT_SAID = /deboss|emboss|footprint|longest side|backing|raised height|rel
 async function plainWords(page: Page, where: string) {
   const said = await page.evaluate(() => {
     const out: string[] = [];
-    for (const root of document.querySelectorAll<HTMLElement>('.sidebar-left, .sidebar-right, .art-view, .ctx-menu')) {
+    for (const root of document.querySelectorAll<HTMLElement>('.sidebar-left, .parts-window, .props-window, .art-view, .ctx-menu')) {
       out.push(...root.innerText.split('\n'));
       for (const el of root.querySelectorAll<HTMLElement>('[title], [aria-label], [placeholder]')) {
         if (!el.checkVisibility()) continue;
@@ -53,13 +53,13 @@ async function plainWords(page: Page, where: string) {
 /** Nothing in these panels is cut off sideways or too low in contrast. */
 async function fitsAndReads(page: Page, where: string) {
   // The panel's resize grip sits across its edge on purpose.
-  const wide = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.sidebar-left, .sidebar-right, .art-bar, .art-context')].filter((el) => el.checkVisibility()).flatMap((el) => {
+  const wide = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.sidebar-left, .parts-window, .props-window, .art-bar, .art-context')].filter((el) => el.checkVisibility()).flatMap((el) => {
     const edge = el.getBoundingClientRect().right + 0.5;
     return [...el.querySelectorAll('*')].filter((c) => !c.closest('.divider') && c.checkVisibility() && c.getBoundingClientRect().right > edge).map((c) => `${el.className}: ${c.getAttribute('class') ?? c.tagName}`);
   }));
   expect(wide, where).toEqual([]);
   let axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']);
-  for (const s of ['.sidebar-left', '.sidebar-right', '.art-view']) if (await page.locator(s).first().isVisible()) axe = axe.include(s);
+  for (const s of ['.sidebar-left', '.parts-window', '.props-window', '.art-view']) if (await page.locator(s).first().isVisible()) axe = axe.include(s);
   expect((await axe.analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`), where).toEqual([]);
 }
 
@@ -81,7 +81,7 @@ async function makeBunny(page: Page, theme: 'light' | 'dark') {
 for (const theme of ['light', 'dark'] as const) {
   test(`a first-time user changes a cookie (${theme})`, async ({ page }) => {
     await makeBunny(page, theme);
-    const panel = page.locator('.sidebar-right');
+    const panel = page.locator('.behind-page');
 
     // Nothing selected: help and the parts, not grid settings.
     await select(page, null);

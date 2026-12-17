@@ -15,7 +15,7 @@ export function focusProperties(): void {
   requestAnimationFrame(() => document.querySelector<HTMLElement>('.props :is(input, select, button):not(:disabled)')?.focus());
 }
 export function backToList(e: { key: string; target: EventTarget; stopPropagation: () => void }): void {
-  const row = document.querySelector<HTMLElement>('.sidebar-right .tree-row[tabindex="0"]');
+  const row = document.querySelector<HTMLElement>('.parts-window .tree-row[tabindex="0"]');
   // Escape first ends what is going on: a line cut, chosen pieces, a tool.
   const w = useWorkspace.getState();
   if (e.key !== 'Escape' || !row || w.lineCut || w.pieceSel.ids.length || useApp.getState().tool !== 'select') return;
