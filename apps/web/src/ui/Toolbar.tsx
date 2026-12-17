@@ -8,6 +8,7 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { openPage } from '../state/pages';
+import { modelInView, redoModel, saveParts, undoModel, useModel } from '../split/model';
 import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
 import { useAppTab, useSimple } from '../state/uiMode';
@@ -57,6 +58,9 @@ export function Toolbar() {
  */
 function SimpleToolbar() {
   const { tip } = useKeyLabels();
+  // With a 3D model in view, Undo, Redo and the main button are about the model.
+  const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1);
+  const back = useModel((s) => s.past.length > 0), forth = useModel((s) => s.future.length > 0);
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
   const undoLabel = useApp((s) => s.undoLabel);
@@ -65,7 +69,7 @@ function SimpleToolbar() {
   const welcome = useWelcome();
   const shows = useAppTab() === 'cookie', splitter = useAppTab() === 'splitter';
   const [input] = useOpenProject('open-input');
-  const [ref, step] = useFit<HTMLElement>(3, `${empty} ${welcome} ${shows}`);
+  const [ref, step] = useFit<HTMLElement>(3, `${empty} ${welcome} ${shows} ${model} ${several}`);
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -76,27 +80,37 @@ function SimpleToolbar() {
           <>
             <Btn title={newTitle} label="New" onClick={() => A.newProject()} testId="new-project"><FilePlus /></Btn>
             <Btn title={openTitle} label="My designs" onClick={() => openPage('designs')} testId="open"><FolderOpen /></Btn>
-            <Btn title={saveTitle} label="Save" onClick={() => void A.saveProject()} testId="save"><Save /></Btn>
+            {!model && <Btn title={saveTitle} label="Save" onClick={() => void A.saveProject()} testId="save"><Save /></Btn>}
           </>
         ) : (
           <MenuButton title="New, open or save a project" menu="File" label={<>File <ChevronDown /></>} testId="project-menu" entries={() => [
             { label: 'New', hint: 'This design stays open in its tab', icon: FilePlus, keys: keyLabel('newProject'), testId: 'new-project', run: () => A.newProject() },
             { label: 'My designs', hint: 'Open one again, or a file', icon: FolderOpen, keys: keyLabel('open'), testId: 'open', run: () => openPage('designs') },
-            { label: 'Save', hint: 'As a file, to keep a copy or move it', icon: Save, keys: keyLabel('save'), testId: 'save', run: () => void A.saveProject() },
+            !model && { label: 'Save', hint: 'As a file, to keep a copy or move it', icon: Save, keys: keyLabel('save'), testId: 'save', run: () => void A.saveProject() },
           ]} />
         )}
         {input}
       </div>
       <div className="tb-group">
-        <Btn title={tip(canUndo ? `Undo: ${undoLabel ?? ''}` : 'Nothing to undo', 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
-        <Btn title={tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
+        {model ? <>
+          <Btn title={tip(back ? 'Undo the last cut' : 'Nothing to undo', 'undo')} onClick={undoModel} disabled={!back || !idle} testId="undo"><Undo2 /></Btn>
+          <Btn title={tip(forth ? 'Make the cut again' : 'Nothing to redo', 'redo')} onClick={redoModel} disabled={!forth || !idle} testId="redo"><Redo2 /></Btn>
+        </> : <>
+          <Btn title={tip(canUndo ? `Undo: ${undoLabel ?? ''}` : 'Nothing to undo', 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
+          <Btn title={tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
+        </>}
       </div>
       <div className="tb-spacer" />
       {/* Switching views changes nothing where no design is shown. */}
       {!welcome && shows && <ViewSwitch />}
       <div className="tb-spacer" />
       {!splitter && <MenuButton className={`btn tb-main${empty && !welcome ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> Create</>} entries={createEntries} />}
-      {!empty && (
+      {model && several && (
+        <button type="button" className="btn btn-primary tb-main" title="One STL file for each part, in a ZIP" data-testid="save-parts" disabled={!idle} onClick={() => void saveParts()}>
+          <Download aria-hidden /> Save the parts
+        </button>
+      )}
+      {!empty && !model && (
         <button type="button" className="btn btn-primary tb-main" title="Choose your printer and save a file for it" data-testid="export-menu" onClick={() => openPage('export')}>
           <Download aria-hidden /> Save for printing
         </button>

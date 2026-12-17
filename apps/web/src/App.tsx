@@ -9,6 +9,8 @@ import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
 import { backToList } from './ui/openPanel';
 import { SplitStart } from './ui/SplitStart';
+import { ModelSplit } from './split/ModelSplit';
+import { modelInView, useModel } from './split/model';
 import { ToolPanel } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
@@ -53,8 +55,10 @@ export function App() {
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
   const carried = useCarry((s) => s.item !== null);
   const welcome = useWelcome();
-  const splitStart = useSplitStart();
-  const start = (welcome && cookie) || splitStart;
+  // A 3D model in view covers the design, also its start page.
+  const model = useModel(modelInView) && splitter;
+  const splitStart = useSplitStart() && !model;
+  const start = (welcome && cookie) || splitStart || model;
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
   const listShare = useWorkspace((s) => s.listShare);
@@ -158,6 +162,7 @@ export function App() {
       </div>
       {welcome && cookie && <Welcome />}
       {splitStart && <SplitStart />}
+      {model && <ModelSplit />}
       {sketch && !page && <SketchStart />}
       {handles && !page && <HandlesStart />}
       <StatusBar />

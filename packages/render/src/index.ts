@@ -6,3 +6,4 @@ export * from './detail';
 export { dimensionLines, dimensionGap, type DimensionLabel, type DimensionLines } from './dimensions';
 export { meshFace, vertexFaces, type FaceMeshSource, type MeshFace } from './meshFace';
 export * from './viewCube';
+export { PartsView, type PartItem, type PartShape, type PartsViewEvents, type PlaceItem } from './partsView';

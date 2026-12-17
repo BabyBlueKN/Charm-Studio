@@ -4,6 +4,7 @@ import { parseProject, serializeProject, validateFilamentSlot, validatePrinterSe
 import type { KeptLink } from './designs';
 
 export * from './designs';
+export * from './models';
 
 /**
  * Local-first storage with one autosave record per browser tab.

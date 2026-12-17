@@ -13,13 +13,23 @@ export async function loadEngine(wasmUrl?: string): Promise<Engine> {
 
 /** Runs `job` and frees every solid handed to `own`, also when it throws. WebAssembly objects are not garbage collected. */
 export function withSolids<T>(job: (own: <S extends Manifold>(solid: S) => S) => T): T {
-  const all: Manifold[] = [];
+  const all = new Solids();
   try {
-    return job((s) => {
-      all.push(s);
-      return s;
-    });
+    return job(all.own);
   } finally {
-    for (const s of all) s.delete();
+    all.free();
+  }
+}
+
+/** Solids that live longer than one job. */
+export class Solids {
+  private all: Manifold[] = [];
+  readonly own = <S extends Manifold>(solid: S): S => {
+    this.all.push(solid);
+    return solid;
+  };
+  free(): void {
+    for (const s of this.all) s.delete();
+    this.all = [];
   }
 }

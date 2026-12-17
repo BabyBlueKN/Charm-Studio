@@ -40,6 +40,21 @@ export const workspaceDefaults = {
   eraserMm: [1, 2.5, 6] as const,
 } as const;
 
+/** Models opened in the 3D Splitter (lead, 2026-12-16). How they are shown and first sized; no manufacturing dimension. */
+export const splitterDefaults = {
+  /** A height read from a file is believed between these; otherwise the model starts at the usual one and the user is told. */
+  height: { shortestMm: 10, tallestMm: 1000, usualMm: 150 },
+  heightRangeMm: [5, 2000] as const,
+  /** How long a cut has to stay still before its places are looked for. */
+  lookAfterMs: 40,
+  /** Fully apart: how far the parts of a cut go each way, as a share of the size of what was cut. */
+  apartShare: 0.25,
+  /** Where the Together-Apart slider goes after the first cut. */
+  apartAfterCut: 0.25,
+  /** Colours of the parts, light enough for the shape to show. */
+  partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642'] as const,
+} as const;
+
 export const modelingDefaults = {
   /** Build plate shown when no printer is selected (Bambu A1/X1/X2D class: 256 mm). */
   buildPlate: { width: 256, depth: 256 },

@@ -1,0 +1,257 @@
+/** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Download, Eye, EyeOff, Maximize, Palette, Pencil, PenLine, RotateCw, Scissors, TriangleAlert } from 'lucide-react';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { PartsView } from '@charm-studio/render';
+import { useLengths } from '../state/units';
+import { NumberField } from '../ui/NumberField';
+import { Section } from '../ui/Section';
+import { useShownTheme } from '../ui/theme';
+import {
+  aim, closeModel, cutModel, drawCut, hidePart, leaveModel, partNamed, renamePart, resizeModel, saveParts, selectedPart, selectPart, setPlane, togglePlace, useModel,
+  viewOfModel, WAYS, type ModelPart,
+} from './model';
+import { dot, reach, sizeFromFile } from './recipe';
+import type { Health } from './worker';
+import './split.css';
+
+const colourOf = (p: ModelPart): string => splitterDefaults.partColours[(p.number - 1) % splitterDefaults.partColours.length]!;
+const two = (v: number): number => Math.round(v * 100) / 100;
+
+export function ModelSplit() {
+  const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name);
+  return (
+    <section className="model-split" aria-label={`3D model ${name}`} data-testid="model-split">
+      <div className="model-view">
+        <View />
+        <Busy />
+        {!opening && <ViewBar />}
+      </div>
+      <aside className="model-side inspector" aria-label="Cut and parts">
+        <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
+        {!opening && <><Problem /><SizeSection /><CutSection /><PartsSection /></>}
+      </aside>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ the 3D view */
+
+function View() {
+  const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
+  const [lost, setLost] = useState(false);
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, tallMm, turns, phase, info } = useModel();
+  const picture = info?.picture ?? null;
+
+  useLayoutEffect(() => {
+    let v: PartsView;
+    try {
+      v = new PartsView(host.current!, {
+        onPart: (id) => { if (id || useModel.getState().now.parts.length > 1) selectPart(id); },
+        onPlace: togglePlace,
+        onLine: (line) => {
+          const key = useModel.getState().selected;
+          if (!line || !key) return;
+          // The line was drawn where the part is shown; the cut belongs where the part really is.
+          const off = v.offsetOf(key);
+          setPlane({ normal: line.normal, point: line.point.map((x, k) => x - off[k]!) as [number, number, number] });
+        },
+      });
+    } catch {
+      setLost(true); // no graphics in this browser
+      return;
+    }
+    view.current = v;
+    viewOfModel.picture = () => v.picture();
+    return () => {
+      viewOfModel.picture = null;
+      view.current = null;
+      v.dispose();
+    };
+  }, []);
+
+  useEffect(() => view.current?.setTheme(theme), [theme]);
+  useEffect(() => view.current?.setPicture(picture), [picture]);
+  const items = useMemo(() => now.parts.map((p) => ({ id: p.key, shape: p.shape, way: p.way, visible: !hidden.includes(p.key), tint: colourOf(p) })), [now, hidden]);
+  useEffect(() => view.current?.setParts(items), [items]);
+  useEffect(() => view.current?.setApart(apart), [apart]);
+  useEffect(() => view.current?.select(selected), [selected]);
+  useEffect(() => view.current?.setSingleColours(byPart), [byPart]);
+  useEffect(() => view.current?.setPlane(selected, plane && { normal: plane.normal, offset: dot(plane.point, plane.normal) }), [selected, plane]);
+  useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id) }))), [places, kept]);
+  useEffect(() => view.current?.setDrawing(drawing), [drawing]);
+  // Another size or way up: show all of it again.
+  useEffect(() => {
+    const p = useModel.getState().now.parts[0];
+    if (phase !== 'open' || !p) return;
+    view.current?.setGround(Math.max(p.max[0] - p.min[0], p.max[1] - p.min[1]));
+    view.current?.fit(true);
+  }, [phase, tallMm, turns]);
+
+  return (
+    <div className="parts-view" ref={host} data-testid="parts-view">
+      {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
+      {phase === 'open' && !lost && <button type="button" className="btn model-fit" title="Show the whole model" data-testid="model-fit" onClick={() => view.current?.fit()}><Maximize aria-hidden /> Show all</button>}
+    </div>
+  );
+}
+
+function Busy() {
+  const busy = useModel((s) => s.busy), opening = useModel((s) => s.phase === 'opening'), drawing = useModel((s) => s.drawing);
+  return (
+    <div className="model-note" role="status">
+      {busy ? <span className="model-busy" data-testid="model-busy"><span className="spinner" aria-hidden="true" /> {busy} {opening && <button type="button" className="btn" onClick={closeModel}>Cancel</button>}</span>
+        : drawing ? <span className="model-busy">Drag a line across the model. <button type="button" className="btn" onClick={() => setPlane(null)} data-testid="draw-stop">Cancel</button></span> : null}
+    </div>
+  );
+}
+
+function ViewBar() {
+  const apart = useModel((s) => s.apart), byPart = useModel((s) => s.byPart), several = useModel((s) => s.now.parts.length > 1), coloured = useModel((s) => !!s.info?.coloured);
+  if (!several) return null;
+  return (
+    <div className="model-bar">
+      <label className="apart">
+        <span>Together</span>
+        <input type="range" min={0} max={100} step={1} value={Math.round(apart * 100)} aria-label="Move the parts apart" aria-valuetext={apart === 0 ? 'Together' : apart === 1 ? 'Fully apart' : `${Math.round(apart * 100)} percent apart`} data-testid="apart" onChange={(e) => useModel.setState({ apart: Number(e.target.value) / 100 })} />
+        <span>Apart</span>
+      </label>
+      {coloured && <button type="button" className={`btn${byPart ? ' on' : ''}`} aria-pressed={byPart} title="Show each part in a colour of its own" data-testid="by-part" onClick={() => useModel.setState({ byPart: !byPart })}><Palette aria-hidden /> Colour by part</button>}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ the right side */
+
+const FAULTS: Record<Health['issues'][number]['kind'], string> = {
+  'bad-numbers': 'Some of it is damaged.',
+  open: 'Its surface has holes.',
+  'non-manifold': 'Some surfaces meet in a way no real object can.',
+  flipped: 'Some of its surface is inside out.',
+  duplicates: 'Some of its surface is there twice.',
+  'inside-out': 'Some of it is inside out.',
+  flat: 'Some pieces have no thickness.',
+  'overlapping-shells': 'Some of its pieces run into each other.',
+  'self-intersecting': 'Its surface passes through itself in some places.',
+};
+
+function Problem() {
+  const problem = useModel((s) => s.problem), health = useModel((s) => s.health);
+  return (
+    <>
+      {problem && <p className="model-warning" role="alert" data-testid="model-problem"><TriangleAlert aria-hidden /> {problem}</p>}
+      {health && !health.ready && (
+        <div className="model-warning" role="alert" data-testid="model-faults">
+          <TriangleAlert aria-hidden />
+          <div>
+            <strong>This model can’t be cut yet.</strong> {health.issues.map((i) => FAULTS[i.kind]).join(' ')} Repair it in another program and open it again. Your file was not changed.
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function SizeSection() {
+  const L = useLengths();
+  const { info, tallMm, turns, now, busy } = useModel();
+  if (!info) return null;
+  const high = info.size[turns % 2 ? 1 : 2], deep = info.size[turns % 2 ? 2 : 1], k = tallMm / high;
+  const size = L.size([info.size[0] * k, deep * k, tallMm], 1);
+  return (
+    <Section kind="size" title="Size" id="model-size" hint={L.len(tallMm, 1)}>
+      {now.cuts.length > 0 ? <p className="hint">The model is {size}. To change its size, undo the cuts first.</p> : (
+        <>
+          <NumberField label="Height" value={two(tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="model-height" onCommit={(v) => void resizeModel(v, turns)} />
+          <p className="hint" data-testid="model-size-note">{sizeFromFile(info, tallMm) ? 'This is the size in the file.' : 'Type how tall it should be.'} It is now {size}.</p>
+          <button type="button" className="btn" disabled={!!busy} data-testid="model-turn" onClick={() => {
+            // The same model on its side: its size stays, so its height is another one.
+            const next = (turns + 1) % 4;
+            void resizeModel(info.size[next % 2 ? 1 : 2] * k, next);
+          }}><RotateCw aria-hidden /> Lying down? Turn it</button>
+        </>
+      )}
+    </Section>
+  );
+}
+
+const WAY_LIST: { way: keyof typeof WAYS; label: string; from: string }[] = [
+  { way: 'side', label: 'Left and right', from: 'From the left' },
+  { way: 'front', label: 'Front and back', from: 'From the front' },
+  { way: 'flat', label: 'Top and bottom', from: 'From the bottom' },
+];
+
+function CutSection() {
+  const L = useLengths();
+  const s = useModel(), part = selectedPart(s), { plane, places, kept, busy, health, drawing } = s;
+  const way = plane && WAY_LIST.find((w) => WAYS[w.way] === plane.normal);
+  if (health && !health.ready) return null;
+  const blocked = !!busy || !health;
+  const ends = part && plane ? reach(part, plane.normal) : null, long = ends ? ends[1] - ends[0] : 0, at = plane && ends ? dot(plane.point, plane.normal) - ends[0] : 0;
+  const several = (places?.length ?? 0) > 1, chosen = places ? places.length - kept.length : 0;
+  return (
+    <Section kind="shape" icon={Scissors} title="Cut straight" id="model-cut">
+      {!part ? <p className="hint">Click the part you want to cut.</p> : (
+        <>
+          <p className="hint">{s.now.parts.length > 1 ? <>Cutting <strong>{partNamed(s, part)}</strong>. Click another part to cut that one.</> : 'Choose a way to cut, or draw a line across the model.'}</p>
+          <div className="split-ways" role="group" aria-label="Which way to cut">
+            {WAY_LIST.map((w) => <button key={w.way} type="button" aria-pressed={way === w} className={way === w ? 'on' : ''} disabled={blocked} data-testid={`model-cut-${w.way}`} onClick={() => aim(WAYS[w.way])}>{w.label}</button>)}
+            <button type="button" aria-pressed={drawing || (!!plane && !way)} className={drawing || (plane && !way) ? 'on' : ''} disabled={blocked} data-testid="model-cut-draw" onClick={drawCut}><PenLine aria-hidden /> Draw a line</button>
+          </div>
+          {plane && ends && <NumberField label={way ? way.from : 'Move the cut'} value={two(at)} min={0} max={two(long)} step={0.5} disabled={blocked} testId="model-cut-at" onCommit={(v) => aim(plane.normal, v / long)} />}
+          {/* Not the slider of the number: this one moves the cut while it is dragged. */}
+          {plane && ends && <input type="range" className="cut-slider" min={0} max={1000} value={Math.round((1000 * at) / long)} aria-label="Move the cut" aria-valuetext={L.len(at, 1)} disabled={blocked} data-testid="model-cut-slide" onChange={(e) => aim(plane.normal, Number(e.target.value) / 1000)} />}
+          {plane && !places && !s.problem && !busy && <p className="hint">Looking where it cuts…</p>}
+          {places?.length === 0 && <p className="hint" data-testid="model-misses">The cut does not go through this part. Move it.</p>}
+          {several && (
+            <fieldset className="cut-places" data-testid="cut-places">
+              <legend>It goes through {places!.length} places. Turn off the ones to leave whole, or click them in the picture.</legend>
+              <ul>
+                {places!.map((p, i) => <li key={p.id}><label className="check"><input type="checkbox" checked={!kept.includes(p.id)} disabled={blocked} data-testid="cut-place" onChange={() => togglePlace(p.id)} /> Place {i + 1}<small>about {L.len(2 * Math.sqrt(p.areaMm2 / Math.PI), 1)} wide</small></label></li>)}
+              </ul>
+            </fieldset>
+          )}
+          {!!places?.length && (
+            <button type="button" className="btn btn-primary btn-main" disabled={blocked || !chosen} data-testid="model-cut-go" onClick={() => void cutModel()}><Scissors aria-hidden /> {several && kept.length ? `Cut ${chosen} of ${places.length} places` : 'Cut here'}</button>
+          )}
+        </>
+      )}
+    </Section>
+  );
+}
+
+function PartsSection() {
+  const L = useLengths(), s = useModel(), [renaming, setRenaming] = useState<string | null>(null);
+  const { parts } = s.now;
+  if (parts.length < 2) return null;
+  return (
+    <Section kind="parts" title={`${parts.length} parts`} id="model-parts">
+      <ul className="model-parts" data-testid="model-parts">
+        {parts.map((p) => {
+          const name = partNamed(s, p), hidden = s.hidden.includes(p.key);
+          return (
+            <li key={p.key} className={`${p.key === s.selected ? 'on' : ''}${hidden ? ' hidden-part' : ''}`}>
+              {renaming === p.key ? (
+                <input className="text-input" aria-label="Name of the part" autoFocus defaultValue={name} maxLength={80} onFocus={(e) => e.target.select()} onBlur={(e) => { if (e.target.value !== name) renamePart(p.key, e.target.value); setRenaming(null); }} onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === 'Escape') e.currentTarget.value = name;
+                  if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+                }} />
+              ) : (
+                <button type="button" className="model-part" aria-pressed={p.key === s.selected} data-testid="model-part" onClick={() => selectPart(p.key)}>
+                  <i style={{ background: colourOf(p) }} aria-hidden="true" />
+                  <span>{name}</span>
+                  <small>{L.size([p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]], 0)}</small>
+                </button>
+              )}
+              <button type="button" className="icon-btn" title="Change the name" aria-label={`Change the name of ${name}`} onClick={() => setRenaming(p.key)}><Pencil size={16} /></button>
+              <button type="button" className="icon-btn" title="Save only this part" aria-label={`Save only ${name}`} disabled={!!s.busy} onClick={() => void saveParts(p.key)}><Download size={16} /></button>
+              <button type="button" className="icon-btn" title={hidden ? 'Show' : 'Hide'} aria-label={hidden ? `Show ${name}` : `Hide ${name}`} onClick={() => hidePart(p.key)}>{hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="hint">“Save the parts” gives one STL file for each part, hidden ones too. These files have the shape but not the colours.</p>
+    </Section>
+  );
+}

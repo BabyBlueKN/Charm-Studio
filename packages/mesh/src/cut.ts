@@ -8,7 +8,7 @@
  */
 import type { Manifold } from 'manifold-3d';
 import { findBodies, pick as pickShells, roundingOf } from './bodies';
-import { withSolids, type Engine } from './engine';
+import { Solids, withSolids, type Engine } from './engine';
 import { checkCut, type GateReport } from './gates';
 import { connect, edges, triangleArea, volume } from './topology';
 import { MeshError, type TriMesh, type Vec3 } from './types';
@@ -60,55 +60,116 @@ type Local = TriMesh & { source: Int32Array };
 
 /** Places the plane passes through, largest first. Ids are stable for the same model and plane. */
 export function findPlaces(engine: Engine, mesh: TriMesh, plane: Plane): CutPlace[] {
-  return withSolids((own) => divide(engine, connect(mesh), unit(plane), own).places);
+  return withCutter(engine, mesh, (c) => c.places(plane));
 }
 
 /** Cuts at the chosen places, or at all of them. Throws instead of returning a result that fails a gate. */
 export function cutAtPlane(engine: Engine, mesh: TriMesh, plane: Plane, chosen?: readonly number[]): CutResult {
-  return withSolids((own) => {
-    const model = connect(mesh), u = unit(plane);
-    const { pieces, places, originalId } = divide(engine, model, u, own);
-    const pick = new Set(chosen ?? places.map((p) => p.id));
-    if (!pick.size) throw new MeshError('bad-pick', 'Choose at least one place to cut.');
-    for (const id of pick) if (!places[id]) throw new MeshError('bad-pick', `The plane has no place ${id}.`);
+  return withCutter(engine, mesh, (c) => c.cut(plane, chosen));
+}
 
-    // Pieces that stay joined: same group.
-    const group = pieces.map((_, i) => i);
-    const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i]!)));
-    const ends = places.map((p) => pieces.flatMap((q, i) => (q.places.includes(p.id) ? [i] : [])));
-    for (const p of places) if (!pick.has(p.id)) group[root(ends[p.id]![0]!)] = root(ends[p.id]![1]!);
-    for (const id of pick) {
-      if (root(ends[id]![0]!) === root(ends[id]![1]!)) {
-        throw new MeshError('still-joined', 'The model is still joined at another place the plane passes through. Choose that place too.');
-      }
+function withCutter<T>(engine: Engine, mesh: TriMesh, job: (c: Cutter) => T): T {
+  const c = new Cutter(engine, mesh);
+  try {
+    return job(c);
+  } finally {
+    c.dispose();
+  }
+}
+
+/**
+ * One model, ready to be cut again and again: what does not depend on the plane is worked out once, and the last plane is remembered, so
+ * looking for places while a plane is moved, and then cutting there, do not repeat each other's work. Holds memory until `dispose`.
+ */
+export class Cutter {
+  private readonly model: Local;
+  private readonly solids = new Solids();
+  private prepared: Prepared | null = null;
+  private last: { plane: UnitPlane; division: Division; solids: Solids } | null = null;
+
+  constructor(private readonly engine: Engine, mesh: TriMesh) {
+    this.model = connect(mesh);
+  }
+
+  places(plane: Plane): CutPlace[] {
+    return this.divide(unit(plane)).places;
+  }
+
+  cut(plane: Plane, chosen?: readonly number[]): CutResult {
+    const u = unit(plane);
+    return withSolids((own) => join(this.engine, this.model, u, this.divide(u), chosen, own));
+  }
+
+  dispose(): void {
+    this.forget();
+    this.prepared = null;
+    this.solids.free();
+  }
+
+  private forget(): void {
+    this.last?.solids.free();
+    this.last = null;
+  }
+
+  private divide(u: UnitPlane): Division {
+    const l = this.last;
+    if (l && l.plane.offset === u.offset && l.plane.normal.every((v, k) => v === u.normal[k])) return l.division;
+    this.forget();
+    this.prepared ??= prepare(this.engine, this.model, this.solids.own);
+    const solids = new Solids();
+    try {
+      const division = divide(this.prepared, u, solids.own);
+      this.last = { plane: u, division, solids };
+      return division;
+    } catch (e) {
+      solids.free();
+      throw e;
     }
-    // Hollow spaces go with the piece around them.
-    pieces.forEach((q, i) => {
-      if (q.volume < 0) group[i] = root(around(pieces, i));
-    });
+  }
+}
 
-    const members = new Map<number, Piece[]>();
-    pieces.forEach((q, i) => {
-      const r = root(i);
-      members.set(r, [...(members.get(r) ?? []), q]);
-    });
-    const local = [...members.values()].map((m) => {
-      const solid = m.filter((q) => q.volume > 0), hollow = m.filter((q) => q.volume < 0);
-      const body = solid.length === 1 ? solid[0]!.mesh : read(own(engine.Manifold.union(solid.map((q) => q.solid!))), originalId);
-      return { mesh: concat([body, ...hollow.map((q) => q.mesh)]), members: m };
-    });
+/** Puts the pieces together again at the places that are not cut, and checks the result. */
+function join(engine: Engine, model: Local, u: UnitPlane, { pieces, places, originalId }: Division, chosen: readonly number[] | undefined, own: Own): CutResult {
+  const pick = new Set(chosen ?? places.map((p) => p.id));
+  if (!pick.size) throw new MeshError('bad-pick', 'Choose at least one place to cut.');
+  for (const id of pick) if (!places[id]) throw new MeshError('bad-pick', `The plane has no place ${id}.`);
 
-    const gates = checkCut(model, local.map((l) => l.mesh), { normal: u.normal, offsets: local.map((l) => l.members[0]!.offset) }, pick.size === places.length);
-    if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Move the plane a little and try again.`);
-    const parts = local
-      .map((l): CutPart => ({
-        mesh: { ...l.mesh, source: l.mesh.source.map((s) => (s < 0 ? -1 : model.source[s]!)) },
-        volumeMm3: volume(l.mesh),
-        cutAt: l.members.flatMap((q) => q.places.filter((id) => pick.has(id)).map((place) => ({ place, side: q.side }))),
-      }))
-      .sort((a, b) => b.volumeMm3 - a.volumeMm3);
-    return { parts, places, planeMovedMm: pieces.reduce((m, q) => (q.places.length && Math.abs(q.offset - u.offset) > Math.abs(m) ? q.offset - u.offset : m), 0), gates };
+  // Pieces that stay joined: same group.
+  const group = pieces.map((_, i) => i);
+  const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i]!)));
+  const ends = places.map((p) => pieces.flatMap((q, i) => (q.places.includes(p.id) ? [i] : [])));
+  for (const p of places) if (!pick.has(p.id)) group[root(ends[p.id]![0]!)] = root(ends[p.id]![1]!);
+  for (const id of pick) {
+    if (root(ends[id]![0]!) === root(ends[id]![1]!)) {
+      throw new MeshError('still-joined', 'The model is still joined at another place the plane passes through. Choose that place too.');
+    }
+  }
+  // Hollow spaces go with the piece around them.
+  pieces.forEach((q, i) => {
+    if (q.volume < 0) group[i] = root(around(pieces, i));
   });
+
+  const members = new Map<number, Piece[]>();
+  pieces.forEach((q, i) => {
+    const r = root(i);
+    members.set(r, [...(members.get(r) ?? []), q]);
+  });
+  const local = [...members.values()].map((m) => {
+    const solid = m.filter((q) => q.volume > 0), hollow = m.filter((q) => q.volume < 0);
+    const body = solid.length === 1 ? solid[0]!.mesh : read(own(engine.Manifold.union(solid.map((q) => q.solid!))), originalId);
+    return { mesh: concat([body, ...hollow.map((q) => q.mesh)]), members: m };
+  });
+
+  const gates = checkCut(model, local.map((l) => l.mesh), { normal: u.normal, offsets: local.map((l) => l.members[0]!.offset) }, pick.size === places.length);
+  if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Move the plane a little and try again.`);
+  const parts = local
+    .map((l): CutPart => ({
+      mesh: { ...l.mesh, source: l.mesh.source.map((s) => (s < 0 ? -1 : model.source[s]!)) },
+      volumeMm3: volume(l.mesh),
+      cutAt: l.members.flatMap((q) => q.places.filter((id) => pick.has(id)).map((place) => ({ place, side: q.side }))),
+    }))
+    .sort((a, b) => b.volumeMm3 - a.volumeMm3);
+  return { parts, places, planeMovedMm: pieces.reduce((m, q) => (q.places.length && Math.abs(q.offset - u.offset) > Math.abs(m) ? q.offset - u.offset : m), 0), gates };
 }
 
 interface UnitPlane {
@@ -225,31 +286,43 @@ function hasEvent(x: Uint32Array, height: Float64Array, close: number): boolean 
 
 type Own = <S extends Manifold>(solid: S) => S;
 
-function divide(engine: Engine, model: TriMesh, plane: UnitPlane, own: Own): { pieces: Piece[]; places: CutPlace[]; originalId: number } {
+interface Prepared { originalId: number; bodies: { part: Local; volume: number; split(offset: number, normal: Vec3, own: Own): Manifold[] }[] }
+interface Division { pieces: Piece[]; places: CutPlace[]; originalId: number }
+
+/** All that is the same for every plane. */
+function prepare(engine: Engine, model: TriMesh, own: Own): Prepared {
   const e = edges(model.indices);
   if (!e.shells || e.open.length || e.nonManifold.length || e.flipped.length) throw new MeshError('not-closed', 'The model has holes or faulty edges. Repair it before cutting.');
   const { bodies, insideOut, flat } = findBodies(model, e);
   if (insideOut.length || flat.length) throw new MeshError('not-closed', 'The model has a shell that is inside out or has no thickness. Repair it before cutting.');
   const originalId = engine.Manifold.reserveIDs(1);
-  const pieces: Piece[] = [], found: { face: TriMesh; pieces: [Piece, Piece] }[] = [];
+  return {
+    originalId,
+    // One body at a time: the library would fuse bodies that touch exactly, such as an inlay and the plate around it.
+    bodies: bodies.map((shells) => {
+      const part = pickShells(model, e.shell, shells);
+      let whole: Manifold | undefined;
+      const solid = (): Manifold => (whole ??= own(
+        new engine.Manifold(
+          new engine.Mesh64({
+            numProp: 3,
+            vertProperties: Float64Array.from(part.positions),
+            triVerts: part.indices,
+            runIndex: new Uint32Array([0, part.indices.length]),
+            runOriginalID: new Uint32Array([originalId]),
+            faceID: Uint32Array.from(part.source), // keeps every triangle recognisable
+          }),
+        ),
+      ));
+      return { part, volume: volume(part), split: (offset, normal, mine) => solid().splitByPlane(normal, offset).map(mine) };
+    }),
+  };
+}
 
-  // One body at a time: the library would fuse bodies that touch exactly, such as an inlay and the plate around it.
-  bodies.forEach((shells, body) => {
-    const part = pickShells(model, e.shell, shells), { positions: p } = part;
-    let whole: Manifold | undefined;
-    const solid = (): Manifold => (whole ??= own(
-      new engine.Manifold(
-        new engine.Mesh64({
-          numProp: 3,
-          vertProperties: Float64Array.from(p),
-          triVerts: part.indices,
-          runIndex: new Uint32Array([0, part.indices.length]),
-          runOriginalID: new Uint32Array([originalId]),
-          faceID: Uint32Array.from(part.source), // keeps every triangle recognisable
-        }),
-      ),
-    ));
-    const split = (offset: number): Manifold[] => solid().splitByPlane(plane.normal, offset).map(own);
+function divide({ originalId, bodies }: Prepared, plane: UnitPlane, own: Own): Division {
+  const pieces: Piece[] = [], found: { face: TriMesh; pieces: [Piece, Piece] }[] = [];
+  bodies.forEach(({ part, volume: whole, split: splitBody }, body) => {
+    const { positions: p } = part, split = (offset: number): Manifold[] => splitBody(offset, plane.normal, own);
     const offset = settle(part, plane, split, own);
     let lo = Infinity, hi = -Infinity;
     for (let v = 0; v < p.length; v += 3) {
@@ -258,7 +331,7 @@ function divide(engine: Engine, model: TriMesh, plane: UnitPlane, own: Own): { p
       hi = Math.max(hi, d);
     }
     if (lo >= 0 || hi <= 0) {
-      pieces.push({ offset, body, side: lo >= 0 ? 'above' : 'below', mesh: part, volume: volume(part), places: [] });
+      pieces.push({ offset, body, side: lo >= 0 ? 'above' : 'below', mesh: part, volume: whole, places: [] });
       return;
     }
     const mine: Piece[] = [];
