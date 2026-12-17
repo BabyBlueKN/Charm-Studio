@@ -344,3 +344,49 @@ test('every line of the goat thicker, then thinner: the stamp still builds', asy
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/goat-${way}-${undo}.png` });
   }
 });
+
+test('rulers: numbers at the right places, the chosen piece marked, inches, and off', async ({ page }) => {
+  await openSet(page);
+  await page.getByTestId('artwork-make-pieces').click();
+  const rulers = page.getByTestId('artwork-rulers');
+  await expect(rulers).toBeVisible();
+  const view = async () => {
+    const [cx, cy, s] = (await page.getByTestId('artwork-canvas').getAttribute('data-view'))!.split(' ').map(Number) as [number, number, number];
+    const box = (await page.getByTestId('artwork-canvas').boundingBox())!;
+    return { cx, cy, s, box, x: (mm: number) => box.x + box.width / 2 + (mm - cx) * s, y: (mm: number) => box.y + box.height / 2 - (mm - cy) * s };
+  };
+  const middle = async (ruler: string, word: string, nth = 0) => {
+    const b = (await page.getByTestId(ruler).getByText(word, { exact: true }).nth(nth).boundingBox())!;
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  let v = await view();
+  expect(Math.abs((await middle('ruler-across', '0')).x - v.x(0))).toBeLessThan(1);
+  expect(Math.abs((await middle('ruler-across', '20')).x - v.x(-20))).toBeLessThan(1);
+  expect(Math.abs((await middle('ruler-across', '20', 1)).x - v.x(20))).toBeLessThan(1);
+  expect(Math.abs((await middle('ruler-up', '20')).y - v.y(-20))).toBeLessThan(2);
+  // The picture is drawn clear of the rulers.
+  const shape = (await page.locator('.art-outline').first().boundingBox())!;
+  expect(shape.y + shape.height).toBeLessThan(v.box.y + v.box.height - 20);
+
+  await click(page, 0, -13);
+  const frame = (await page.getByTestId('artwork-frame').locator('rect').first().boundingBox())!;
+  const band = (await page.getByTestId('ruler-band-across').boundingBox())!;
+  expect(Math.abs(band.x - frame.x)).toBeLessThan(1.5);
+  expect(Math.abs(band.width - frame.width)).toBeLessThan(2.5);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/rulers.png` });
+
+  const prefs = (p: object) => page.evaluate(async (p) => { const at = '/src/state/workspace.ts'; ((await import(at)) as { setPrefs(p: object): void }).setPrefs(p); }, p);
+  await prefs({ units: 'in' });
+  v = await view();
+  expect(Math.abs((await middle('ruler-across', '1', 1)).x - v.x(25.4))).toBeLessThan(1);
+  await prefs({ theme: 'dark', view: 'split' });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/rulers-inch-dark-split.png` });
+  await prefs({ theme: 'light', view: '2d', units: 'mm' });
+
+  await page.getByTestId('snap-menu').click();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/rulers-menu.png` });
+  await page.getByTestId('show-rulers').uncheck();
+  await expect(rulers).toHaveCount(0);
+  // A choice of this browser: it is still off after a reload.
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:workspace')!) as { rulers: boolean }).rulers)).toBe(false);
+});
