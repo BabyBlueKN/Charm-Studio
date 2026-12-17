@@ -62,3 +62,6 @@
 .choice-list .btn svg { width: 14px; height: 14px; }
 .choice-list .icon-btn { flex: none; width: 32px; height: 32px; }
 .choice-end { display: flex; gap: 8px; margin-top: 8px; }
+.peg-list { margin: 0 0 8px; font-size: var(--fs-md); }
+.peg-list summary { min-height: 32px; line-height: 32px; cursor: pointer; }
+.peg-list ul { margin: 0; padding-left: 18px; color: var(--text-2); }

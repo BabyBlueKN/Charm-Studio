@@ -566,3 +566,67 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByText('With a solid base')).toBeVisible();
   });
 }
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`pegs between the parts: on, saved, off, and kept (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'My ring.glb', ringGlb());
+    await page.getByTestId('model-height').fill('100');
+    await page.getByTestId('model-height').press('Enter');
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(page.getByTestId('pegs-on')).toHaveCount(0); // nothing to join yet
+    await page.getByTestId('model-cut-flat').click();
+    await expect(page.getByTestId('cut-place')).toHaveCount(2);
+    await page.getByTestId('model-cut-go').click();
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      return unzipSync(readFileSync(await file.path()));
+    };
+    const total = (files: Record<string, Uint8Array>, pegs: boolean) => Object.entries(files).filter(([n]) => n.startsWith('Pegs') === pegs).reduce((s, [, f]) => s + stlVolume(f), 0);
+    const plain = await save();
+    expect(Object.keys(plain)).toHaveLength(2);
+
+    // Saved right away: it waits for the pegs.
+    await page.getByTestId('pegs-on').check();
+    const joined = await save();
+    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs\. They are saved/);
+    const pegFile = Object.keys(joined).find((n) => n.startsWith('Pegs'))!;
+    expect(Object.keys(joined)).toHaveLength(3);
+    expect(pegFile).toMatch(/^Pegs \([2-4]\)\.stl$/);
+    const holes = total(plain, false) - total(joined, false), pegs = total(joined, true);
+    expect(pegs).toBeGreaterThan(100);
+    expect(holes).toBeGreaterThan(pegs);
+    expect(holes).toBeLessThan(1.5 * pegs);
+    await page.getByTestId('apart').fill('100');
+    await page.getByTestId('pegs-on').scrollIntoViewIfNeeded();
+    await shot(page, `pegs-${theme}`);
+    await fits(page);
+
+    const [piece] = await Promise.all([page.waitForEvent('download'), page.getByTestId('pegs-test').click()]);
+    expect(piece.suggestedFilename()).toBe('Peg test piece.stl');
+    expect(stlVolume(readFileSync(await piece.path()))).toBeGreaterThan(10_000);
+
+    // More room: thinner is not needed, only a larger hole.
+    await page.getByTestId('pegs-gap').fill('0.3');
+    await page.getByTestId('pegs-gap').press('Enter');
+    const wide = await save();
+    expect(total(plain, false) - total(wide, false)).toBeGreaterThan(holes);
+
+    // Undone there is nothing to join; the cut made again brings the pegs back, also another day.
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('pegs-on')).toHaveCount(0);
+    await page.keyboard.press('Control+y');
+    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs/);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /My ring/ }).first().click();
+    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs/);
+    await expect(page.getByTestId('pegs-gap')).toHaveValue('0.3');
+    // Off: the parts as they were.
+    await page.getByTestId('pegs-on').uncheck();
+    expect(total(await save(), false)).toBeCloseTo(total(plain, false), 0);
+  });
+}
