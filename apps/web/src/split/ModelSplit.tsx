@@ -221,7 +221,7 @@ function CutSection() {
 }
 
 function PartsSection() {
-  const L = useLengths(), s = useModel(), [renaming, setRenaming] = useState<string | null>(null);
+  const L = useLengths(), s = useModel(), [renaming, setRenaming] = useState<string | null>(null), back = useRef<HTMLButtonElement | null>(null);
   const { parts } = s.now;
   if (parts.length < 2) return null;
   return (
@@ -235,7 +235,9 @@ function PartsSection() {
                 <input className="text-input" aria-label="Name of the part" autoFocus defaultValue={name} maxLength={80} onFocus={(e) => e.target.select()} onBlur={(e) => { if (e.target.value !== name) renamePart(p.key, e.target.value); setRenaming(null); }} onKeyDown={(e) => {
                   e.stopPropagation();
                   if (e.key === 'Escape') e.currentTarget.value = name;
-                  if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur();
+                  if (e.key !== 'Enter' && e.key !== 'Escape') return;
+                  e.preventDefault(); // or Enter would press the button that gets the focus
+                  back.current?.focus(); // which also ends the typing
                 }} />
               ) : (
                 <button type="button" className="model-part" aria-pressed={p.key === s.selected} data-testid="model-part" onClick={() => selectPart(p.key)}>
@@ -244,7 +246,7 @@ function PartsSection() {
                   <small>{L.size([p.max[0] - p.min[0], p.max[1] - p.min[1], p.max[2] - p.min[2]], 0)}</small>
                 </button>
               )}
-              <button type="button" className="icon-btn" title="Change the name" aria-label={`Change the name of ${name}`} onClick={() => setRenaming(p.key)}><Pencil size={16} /></button>
+              <button type="button" className="icon-btn" title="Change the name" aria-label={`Change the name of ${name}`} ref={renaming === p.key ? back : undefined} onClick={() => setRenaming(p.key)}><Pencil size={16} /></button>
               <button type="button" className="icon-btn" title="Save only this part" aria-label={`Save only ${name}`} disabled={!!s.busy} onClick={() => void saveParts(p.key)}><Download size={16} /></button>
               <button type="button" className="icon-btn" title={hidden ? 'Show' : 'Hide'} aria-label={hidden ? `Show ${name}` : `Hide ${name}`} onClick={() => hidePart(p.key)}>{hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
             </li>

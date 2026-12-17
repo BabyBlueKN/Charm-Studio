@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultRecipe, reach, readRecipe, sizeFromFile } from './recipe';
 import type { Opened } from './worker';
 
-const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, picture: null, pictureMissing: false, size, up, unitMm });
+const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
 
 describe('first size of a model', () => {
   it('takes the height in the file, exactly', () => {
@@ -19,11 +19,10 @@ describe('first size of a model', () => {
   });
 });
 
-it('reads back a recipe, and leaves out what it does not understand', () => {
-  const cut = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null }, r = { version: 1, tallMm: 100, turns: 1, cuts: [cut, { ...cut, part: '0.1', at: [[1, 2, 3]] }], names: { '0.1': 'Head' } };
+it('reads back a recipe, and refuses one it does not understand', () => {
+  const cut = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null }, r = { version: 1, tallMm: 100, turns: 1, cuts: [cut, { ...cut, part: '0.1', at: [{ centre: [1, 2, 3], areaMm2: 4, reachMm: 2 }] }], names: { '0.1': 'Head' } };
   expect(readRecipe(structuredClone(r))).toEqual(r);
-  expect(readRecipe({ ...r, cuts: [cut, { part: '0.1' }, cut] })!.cuts).toEqual([cut]);
-  for (const bad of [null, {}, { ...r, version: 2 }, { ...r, tallMm: 0 }, { ...r, cuts: 'x' }]) expect(readRecipe(bad)).toBeNull();
+  for (const bad of [null, {}, { ...r, version: 2 }, { ...r, tallMm: 0 }, { ...r, cuts: 'x' }, { ...r, cuts: [cut, { part: '0.1' }, cut] }, { ...r, cuts: [{ ...cut, at: [[1, 2, 3]] }] }]) expect(readRecipe(bad)).toBeNull();
 });
 
 it('knows how far a plane can go through a part', () => {

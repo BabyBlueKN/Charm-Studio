@@ -34,6 +34,8 @@ export interface CutPart {
   volumeMm3: number;
   /** Chosen places where this part came loose: above (it lies on the side the normal points to) or below. */
   cutAt: { place: number; side: 'above' | 'below' }[];
+  /** Where it goes when the parts move apart: 1 the way the normal points, -1 the other way, 0 nowhere. */
+  side: -1 | 0 | 1;
 }
 
 export interface CutResult {
@@ -163,11 +165,17 @@ function join(engine: Engine, model: Local, u: UnitPlane, { pieces, places, orig
   const gates = checkCut(model, local.map((l) => l.mesh), { normal: u.normal, offsets: local.map((l) => l.members[0]!.offset) }, pick.size === places.length);
   if (!gates.passed) throw new MeshError('cut-failed', `The cut did not pass its checks (${gates.failed.join(', ')}). Move the plane a little and try again.`);
   const parts = local
-    .map((l): CutPart => ({
-      mesh: { ...l.mesh, source: l.mesh.source.map((s) => (s < 0 ? -1 : model.source[s]!)) },
-      volumeMm3: volume(l.mesh),
-      cutAt: l.members.flatMap((q) => q.places.filter((id) => pick.has(id)).map((place) => ({ place, side: q.side }))),
-    }))
+    .map((l): CutPart => {
+      const cutAt = l.members.flatMap((q) => q.places.filter((id) => pick.has(id)).map((place) => ({ place, side: q.side })));
+      // A loose body beside the plane, such as an eye in a head, goes with its side; unless that side is still joined to the other one.
+      const sides = new Set(cutAt.length ? cutAt.map((c) => c.side) : pick.size === places.length ? l.members.map((q) => q.side) : []);
+      return {
+        mesh: { ...l.mesh, source: l.mesh.source.map((s) => (s < 0 ? -1 : model.source[s]!)) },
+        volumeMm3: volume(l.mesh),
+        cutAt,
+        side: sides.size !== 1 ? 0 : sides.has('above') ? 1 : -1,
+      };
+    })
     .sort((a, b) => b.volumeMm3 - a.volumeMm3);
   return { parts, places, planeMovedMm: pieces.reduce((m, q) => (q.places.length && Math.abs(q.offset - u.offset) > Math.abs(m) ? q.offset - u.offset : m), 0), gates };
 }

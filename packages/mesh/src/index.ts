@@ -6,3 +6,4 @@ export { checkCut, GATE_LIMITS, type Gate, type GateReport } from './gates';
 export { connect, volume } from './topology';
 export { partPicture, place, type Look, type PartPicture, type Placement } from './display';
 export { outlines, type Outline } from './outline';
+export { findSpots, spotOf, type Spot } from './spots';

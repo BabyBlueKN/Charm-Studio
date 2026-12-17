@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
-import { checkMesh, connect, Cutter, loadEngine, outlines, partPicture, place, volume, type Engine, type MeshIssueKind, type Look, type PartPicture, type Plane, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, connect, Cutter, findSpots, loadEngine, outlines, partPicture, place, volume, type Engine, type MeshIssueKind, type Look, type PartPicture, type Plane, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -15,22 +15,26 @@ export interface Opened {
   picture: ImageBitmap | null;
   /** The file has a picture for its surface that this browser cannot read, or that lies in another file. */
   pictureMissing: boolean;
+  /** Its colours are in another file beside it. */
+  coloursElsewhere: boolean;
   /** Size in the file's own units, as it lies there. */
   size: Vec3;
   up: 'y' | 'z';
   unitMm: number;
 }
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
-export interface PlaceData { id: number; areaMm2: number; centre: Vec3; positions: Float32Array; indices: Uint32Array }
+export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
 export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number }[] }
-/** The places to cut, by their middles, and how many places there were to choose from (0: not known). */
-export interface Choice { at: Vec3[]; of: number }
+/** The places to cut, and how many places there were to choose from (0: not known). */
+export interface Choice { at: Spot[]; of: number }
 export interface CutData {
   /** Null when the exact cut has other places than the ones chosen from: then `places` has the exact ones, and nothing was cut. */
   parts: (PartData & { side: -1 | 0 | 1 })[] | null;
   places: PlaceData[];
-  /** Exact middles of the places that were cut, null for all. */
-  at: Vec3[] | null;
+  /** The exact places that were cut, null for all. */
+  at: Spot[] | null;
+  /** How far the cut moved so that it leaves no film, mm. */
+  movedMm: number;
 }
 type Mesh = TriMesh & { source: Int32Array };
 
@@ -64,13 +68,7 @@ async function cutterOf(key: string): Promise<Cutter> {
   return tool;
 }
 
-const placeOf = (p: { id: number; areaMm2: number; centre: Vec3; face: TriMesh }): PlaceData => ({ id: p.id, areaMm2: p.areaMm2, centre: p.centre, positions: p.face.positions, indices: p.face.indices });
-/** The place whose middle is at `c`, or -1. The plane itself may have moved by up to 0.1 mm. */
-function nearest(c: Vec3, places: readonly { centre: Vec3 }[]): number {
-  const far = places.map((p) => Math.hypot(p.centre[0] - c[0], p.centre[1] - c[1], p.centre[2] - c[2])), best = Math.min(...far);
-  return best < 1 ? far.indexOf(best) : -1;
-}
-
+const placeOf = (p: { id: number; areaMm2: number; centre: Vec3; face: TriMesh }): PlaceData => ({ id: p.id, ...spotOf(p), positions: p.face.positions, indices: p.face.indices });
 function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
   const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) {
@@ -159,7 +157,7 @@ const api = {
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
     const { min, max } = bounds(m.positions);
-    const opened: Opened = { triangles: m.indices.length / 3, coloured: m.coloured, picture, pictureMissing: missing, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], up: m.up, unitMm: m.unitMm };
+    const opened: Opened = { triangles: m.indices.length / 3, coloured: m.coloured, picture, pictureMissing: missing, coloursElsewhere: !!m.coloursElsewhere, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], up: m.up, unitMm: m.unitMm };
     return Comlink.transfer(opened, picture ? [picture] : []);
   },
 
@@ -187,16 +185,16 @@ const api = {
   /** Cuts one part. The new parts are called after it: 0.1, 0.2 and so on, largest first. */
   async cut(key: string, plane: Plane, choice: Choice | null): Promise<CutData> {
     const tool = await cutterOf(key), exact = tool.places(plane);
-    const chosen = choice?.at.map((c) => nearest(c, exact));
-    if (choice && chosen && ((choice.of && choice.of !== exact.length) || chosen.includes(-1) || new Set(chosen).size !== chosen.length)) return { parts: null, places: exact.map(placeOf), at: null };
-    const r = tool.cut(plane, chosen);
+    const spots = exact.map(spotOf), chosen = choice && (choice.of && choice.of !== exact.length ? null : findSpots(choice.at, spots));
+    if (choice && !chosen) return { parts: null, places: exact.map(placeOf), at: null, movedMm: 0 };
+    const r = tool.cut(plane, chosen ?? undefined);
     dropCutter();
     const made = r.parts.map((p, i) => {
-      const name = `${key}.${i + 1}`, above = p.cutAt.some((c) => c.side === 'above'), below = p.cutAt.some((c) => c.side === 'below');
+      const name = `${key}.${i + 1}`;
       parts.set(name, p.mesh as Mesh);
-      return { ...dataOf(name), side: (above === below ? 0 : above ? 1 : -1) as -1 | 0 | 1 };
+      return { ...dataOf(name), side: p.side };
     });
-    return Comlink.transfer({ parts: made, places: [], at: chosen ? chosen.map((id) => exact[id]!.centre) : null }, made.flatMap(buffersOf));
+    return Comlink.transfer({ parts: made, places: [], at: chosen && chosen.map((id) => spots[id]!), movedMm: r.planeMovedMm }, made.flatMap(buffersOf));
   },
 
   forget(keys: string[]): void {

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, FolderOpen, Trash2 } from 'lucide-react';
 import type { ModelCard } from '@charm-studio/persistence';
 import { toast } from '../state/app';
-import { closeModel, modelLibrary, openKeptModel, openModelFile, showModel, useModel } from './model';
+import { closeModel, modelLibrary, openKeptModel, openModelFile, showModel, useLibraryVersion, useModel } from './model';
 import './split.css';
 
 export function OpenModel() {
@@ -41,9 +41,9 @@ export function useModelDrop(): [boolean, Pick<React.DOMAttributes<HTMLElement>,
 }
 
 export function KeptModels() {
-  const [cards, setCards] = useState<ModelCard[]>([]), open = useModel((s) => s.id);
+  const [cards, setCards] = useState<ModelCard[]>([]), open = useModel((s) => s.id), version = useLibraryVersion((s) => s.version);
   const load = () => modelLibrary.list().then(setCards, () => setCards([]));
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [version]);
   if (!cards.length) return null;
   const remove = (c: ModelCard) => {
     if (!confirm(`Delete “${c.name}” and its cuts from this browser? This cannot be undone. The file you opened stays where it is.`)) return;

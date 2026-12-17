@@ -246,3 +246,125 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   await page.getByRole('button', { name: 'Delete box' }).click();
   await expect(page.getByTestId('kept-model')).toHaveCount(1);
 });
+
+/** A box 40 high, with a cut-out for a post: a cup whose wall and post share their middle. */
+function cupObj(sides = 32): string {
+  const rings: [number, number][] = [[20, 0], [20, 40], [16, 40], [16, 10], [4, 10], [4, 40]], v: string[] = [], f: string[] = [];
+  for (const [r, z] of rings) for (let i = 0; i < sides; i++) v.push(`v ${r * Math.cos((2 * Math.PI * i) / sides)} ${z} ${-r * Math.sin((2 * Math.PI * i) / sides)}`);
+  for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < sides; i++) f.push(`f ${[k * sides + i, k * sides + ((i + 1) % sides), (k + 1) * sides + ((i + 1) % sides), (k + 1) * sides + i].map((n) => n + 1).join(' ')}`);
+  const cap = (k: number) => Array.from({ length: sides }, (_, i) => k * sides + i + 1);
+  return [...v, ...f, `f ${cap(0).reverse().join(' ')}`, `f ${cap(5).join(' ')}`].join('\n');
+}
+/** Holds back one kind of question to the worker, or the end of writing to the store, for some time. */
+const slow = (page: Page, what: 'places' | 'cut' | 'store', ms: number) => page.evaluate(([what, ms]) => {
+  if (what === 'store') {
+    const listen = IDBTransaction.prototype.addEventListener;
+    IDBTransaction.prototype.addEventListener = function (this: IDBTransaction, type: string, f: never, o?: never) { return listen.call(this, type, type === 'complete' && this.db.name.includes('models') ? (e: Event) => setTimeout(f as TimerHandler, ms as number, e) : f, o); } as never;
+    return;
+  }
+  const post = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (this: Worker, m: { path?: string[] }, t: never) { if (m?.path?.[0] === what) setTimeout(() => post.call(this, m, t), ms as number); else post.call(this, m, t); } as never;
+}, [what, ms] as const);
+const cutFlat = async (page: Page, parts: number) => {
+  await page.getByTestId('model-cut-flat').click();
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(parts);
+};
+
+test('cuts the place that was chosen when two have the same middle', async ({ page }) => {
+  await start(page);
+  await open(page, 'cup.obj', Buffer.from(cupObj()));
+  await page.getByTestId('model-cut-flat').click();
+  await expect(page.getByTestId('cut-place')).toHaveCount(2);
+  await page.getByTestId('cut-place').first().uncheck(); // the wall stays whole
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await expect(page.getByTestId('model-part').nth(0)).toContainText('40 × 40 × 40');
+  await expect(page.getByTestId('model-part').nth(1)).toContainText('8 × 8 × 20');
+});
+
+test('closing a model while its cut is looked at does not stop the next one, and moving a cut while saving is looked at later', async ({ page }) => {
+  await start(page);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await slow(page, 'places', 1500);
+  await page.getByTestId('model-cut-flat').click();
+  await page.waitForTimeout(200);
+  await page.getByTestId('model-close').click();
+  await open(page, 'box 2.obj', Buffer.from(boxObj()));
+  await page.getByTestId('model-cut-flat').click();
+  await expect(page.getByTestId('model-cut-go')).toBeVisible();
+  // Escape while the parts are being made does not take the cut away.
+  await slow(page, 'cut', 600);
+  await page.getByTestId('model-cut-go').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+});
+
+test('a name given while the cuts are made again does not lose the others, and they can still be undone', async ({ page }) => {
+  await start(page);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await cutFlat(page, 3);
+  await cutFlat(page, 4);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await slow(page, 'cut', 1500);
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-busy')).toContainText('Making cut 2 of 3 again');
+  await page.getByRole('button', { name: /Change the name of/ }).last().click();
+  await page.getByLabel('Name of the part').fill('Foot');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Change the name of Foot' })).toBeFocused();
+  await expect(page.getByTestId('model-part')).toHaveCount(4);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await expect(page.getByTestId('kept-model')).toContainText('4 parts');
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(4);
+  await expect(page.getByTestId('model-parts')).toContainText('Foot');
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  for (const n of [3, 2]) {
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('model-part')).toHaveCount(n);
+  }
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('model-height')).toHaveValue('40');
+});
+
+test('work done while the file is still being written is kept, also when the model is closed', async ({ page }) => {
+  await start(page);
+  await slow(page, 'store', 2500);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await expect(page.getByTestId('model-kept')).toHaveCount(0);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
+  await expect(page.getByTestId('undo')).toBeEnabled();
+  await page.getByTestId('model-close').click();
+  await open(page, 'box 2.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await page.getByTestId('model-close').click();
+  await expect(page.getByTestId('kept-model')).toHaveCount(2);
+  await expect(page.getByTestId('kept-model').first()).toContainText('2 parts');
+});
+
+test('a file that cannot be opened leaves the open model as it is', async ({ page }) => {
+  await start(page);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await page.getByTestId('model-back').click();
+  await page.getByTestId('model-input').setInputFiles({ name: 'bad.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('this is no model at all, only words') });
+  await expect(page.getByText('This is not a GLB file.')).toBeVisible();
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await cutFlat(page, 3); // its worker is still there
+  await page.getByTestId('undo').click();
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('model-height')).toHaveValue('40');
+  // The keys turn the picture.
+  const view = page.getByTestId('parts-view').locator('canvas'), was = await view.screenshot();
+  await view.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(100);
+  expect((await view.screenshot()).equals(was)).toBe(false);
+});

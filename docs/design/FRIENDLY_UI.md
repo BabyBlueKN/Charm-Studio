@@ -91,6 +91,8 @@ The owner asked for several designs open as tabs under each workspace, "similar 
 
 **Tool groups of the 3D Editor** (`state/ribbon.ts`, `ui/ToolPanel.tsx`): each a rounded box with its name above in the group's colour; the name folds it. Colour marks the group only, icons stay neutral, and every button has a word. Settings chooses the groups and their order; a hidden group is one button at the end. What changes only the view is one button in the top bar. Tools that cannot be used now are dimmed and say why on hover.
 
-**3D Splitter** shows only what works: a straight cut through a part, in three directions, at a typed or dragged place. Its start page says what comes later.
+**3D Splitter** shows only what works, and its start page says what comes later. A Charm design gets a straight cut through a part, in three directions, at a typed or dragged place.
+
+**3D models in the Splitter** (`apps/web/src/split`). "Open a 3D model" is the one main button of the start page; a file can also be dropped there, and models opened before are listed under it. A model fills the window in a tab of its own: the 3D view with the Together–Apart slider at its foot, and on the right Size, Cut straight and the parts. Size asks for the height when the file has no usable one. The cut is aimed with three directions, a slider or a drawn line; a red line shows it on the surface and each place it goes through lights up and can be left whole, in the picture or in the list. After a cut the parts stand a little apart. Undo, Redo and the main button in the top bar ("Save the parts") belong to the model while it is in view.
 
 **Settings** (`state/settingsUi.ts`): one window from the gear at the top right. Sections down the left, a search box above them, one plain sentence under every option, changes at once. Only options that work are listed. Existing dialogs keep their content and are linked from here, not copied. Reset for one section, and all settings to a file and back.

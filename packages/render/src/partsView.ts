@@ -74,8 +74,8 @@ export class PartsView {
     const canvas = this.renderer.domElement;
     canvas.className = 'parts-canvas';
     canvas.tabIndex = 0;
-    canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', 'The model in 3D. Drag to turn it, scroll to zoom.');
+    canvas.setAttribute('role', 'application');
+    canvas.setAttribute('aria-label', 'The model in 3D. Drag or use the arrow keys to turn it, scroll or use plus and minus to zoom.');
     host.appendChild(canvas);
     this.camera.up.set(0, 0, 1);
     const sky = new THREE.HemisphereLight('#ffffff', '#a0a0a0', 1.5), key = new THREE.DirectionalLight('#ffffff', 1.3), head = new THREE.DirectionalLight('#ffffff', 0.7);
@@ -92,6 +92,8 @@ export class PartsView {
     canvas.addEventListener('pointermove', this.onMove);
     canvas.addEventListener('pointerup', this.onUp);
     canvas.addEventListener('pointercancel', this.stopLine);
+    canvas.addEventListener('keydown', this.onKey);
+    canvas.addEventListener('webglcontextrestored', () => this.draw());
     this.resize = new ResizeObserver(() => this.fitCanvas());
     this.resize.observe(host);
     this.setTheme('light');
@@ -198,7 +200,7 @@ export class PartsView {
 
   /** Places the surface the model stands on. */
   setGround(sizeMm: number): void {
-    this.ground?.geometry.dispose();
+    this.ground?.dispose();
     this.ground?.removeFromParent();
     const side = Math.max(50, Math.ceil((sizeMm * 1.6) / 50) * 50);
     this.ground = new THREE.GridHelper(side, side / 10, '#9aa3b2', '#c5ccd8');
@@ -243,7 +245,9 @@ export class PartsView {
     this.setPlaces([]);
     for (const s of this.shown.values()) this.free(s);
     this.shown.clear();
-    this.ground?.geometry.dispose();
+    this.ground?.dispose();
+    this.sheet.geometry.dispose();
+    this.sheet.material.dispose();
     this.surface?.dispose();
     this.controls.dispose();
     this.pickTarget.dispose();
@@ -388,6 +392,26 @@ export class PartsView {
     const r = this.renderer.domElement.getBoundingClientRect();
     return [e.clientX - r.left, e.clientY - r.top];
   }
+  private readonly onKey = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const turn = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], zoom = { '+': 1 / 1.15, '=': 1 / 1.15, '-': 1.15 }[e.key];
+    if (!turn && !zoom) return;
+    e.preventDefault();
+    e.stopPropagation();
+    cancelAnimationFrame(this.tipping);
+    const away = this.camera.position.clone().sub(this.controls.target);
+    if (zoom) away.multiplyScalar(zoom);
+    if (turn) {
+      away.applyAxisAngle(this.camera.up, turn[0]! * 0.12);
+      // Never over the top, where left and right would change places.
+      const tall = away.angleTo(this.camera.up), to = Math.min(Math.PI - 0.05, Math.max(0.05, tall + turn[1]! * 0.12));
+      const axis = new THREE.Vector3().crossVectors(this.camera.up, away).normalize();
+      away.applyAxisAngle(axis, to - tall);
+    }
+    this.camera.position.copy(this.controls.target).add(away);
+    this.controls.update();
+    this.draw();
+  };
   private readonly onDown = (e: PointerEvent): void => {
     if (e.button !== 0) return;
     cancelAnimationFrame(this.tipping);

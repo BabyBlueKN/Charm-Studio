@@ -22,7 +22,7 @@ Everyone changing a manufacturing standard, including Claude and Codex, must imp
 A professional, local-first, web-based CAD application for FDM 3D printing, with first-class Cookie Cutter Studio, Text & Stamp Studio, and Bambu Studio-compatible 3MF export. Production-quality, long-term. Not a prototype, not an STL toy.
 
 ## Hard rules
-1. **Exact geometry is the truth.** OCCT B-rep in `packages/kernel` is the source of manufacturing dimensions. Never measure or export from display meshes.
+1. **Exact geometry is the truth.** OCCT B-rep in `packages/kernel` is the source of manufacturing dimensions. Never measure or export from display meshes. A 3D model opened from a file (GLB, OBJ, STL) has no exact solid: there the stored triangles are the truth. It is never repaired, simplified or scaled without the user choosing that, and it is cut only by `packages/mesh`, whose gates must pass.
 2. **Millimetres** everywhere internally. Degrees in documents/UI, radians only inside math/kernel.
 3. **No heavy work on the UI thread.** Kernel runs in a Web Worker. Cancel stale jobs.
 4. **No placeholder UI.** Every visible control must work. Hide unfinished workspaces.

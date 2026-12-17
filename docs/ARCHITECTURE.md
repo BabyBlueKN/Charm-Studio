@@ -43,7 +43,7 @@ OCCT is LGPL-2.1 with the Open CASCADE exception. We load it as a separate, unmo
     packages/printopt        feature regions per part, print strategies, print plan
     packages/bambu3mf        Bambu Studio 3MF project export: writer, configuration, prime tower (fflate)
     packages/sketch          2D sketches: constraint solver, profiles (closed regions, holes, paths), editing helpers (pure TS)
-    packages/mesh            imported models as triangle meshes: health check, straight cut, proof of the result (Manifold; not used by the app yet)
+    packages/mesh            imported models as triangle meshes: health check, straight cut, proof of the result (Manifold). Runs in the model worker, `apps/web/src/split/worker.ts`
     packages/io              file formats (STL writer/reader now; 3MF, OBJ, DXF, SVG later)
     tools/validate           independent Python validation scripts (not shipped)
 
@@ -63,6 +63,8 @@ Dependency direction (enforced by package.json deps and, since Phase 10, by `npm
                  render ---+     io --+
                           ^
                      apps/web (may import everything)
+
+**Opened 3D models** (`apps/web/src/split`). A model from a file is not part of a project and changes no project schema. One worker holds one model: the file read by `packages/io`, its parts as meshes, the cutting library. The page keeps only what it draws (`PartsView` in `render`) and a recipe: height, quarter turns, and the cuts as planes with the middles of the chosen places. The original file and the recipe are kept in their own browser database (`ModelLibrary`); opening a model again makes its cuts again. Closing a model ends its worker, which frees the memory and drops late answers. While the cut is moved, `outlines` finds its places in well under 0.2 s; the cut finds them again exactly, and asks again when the two differ.
 
 `render` never imports `kernel` internals; it consumes plain mesh buffers. `kernel` never imports React or Three.js.
 

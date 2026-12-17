@@ -1,5 +1,13 @@
 # Session handoff
 
+**Session 2026-12-16 (Claude, lead), 3D models in the Splitter** — branch `claude/splitter-open-models`, `apps/web/src/split`.
+
+- Done: open GLB, OBJ and STL in colour, check, cut straight (three ways or a drawn line, all places or chosen ones), Together–Apart slider, undo, names, kept in the browser, parts saved as STL in a ZIP. [V]
+- A model is its file plus a recipe, in its own browser database (`charm-studio-models`), not in the project format. [V]
+- Lessons: one colour per corner point smears; draw the file's own picture instead. Cutting exactly to show the places took 2 to 6 s; `outlines` takes under 0.2 s and the exact cut checks it. [V]
+- Tried on a private figure holding an object (one fused body): the head comes off at the neck alone, hair whole, at the right height. Upright cuts at the sides only shave slices off the sleeves; arms, held object, eyes and hair cannot be split off as objects yet. [V]
+- Next, in order (owner's use, see DECISIONS): click an object and split it off along its edge (colour and crease, curved cut e11); switch for automatic pegs with a small test piece (owner prints); repair with consent; which way up needs least support; fit to printer; 3MF with colours. [P]
+
 **Session 2026-12-16 (Claude, lead), splitting engine, first slice** — branch `claude/mesh-engine`, package `packages/mesh`, not used by the app.
 
 - Done: `checkMesh`, `findPlaces`, `cutAtPlane` (all places or chosen ones), `checkCut` (eight gates, without Manifold). Cut result is never returned when a gate fails. [V]

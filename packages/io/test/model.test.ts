@@ -63,7 +63,75 @@ describe('GLB', () => {
   });
 });
 
+/** A triangle with extra numbers behind it: `parts` become the accessors 2, 3 and so on. */
+function more(parts: { data: ArrayBufferView; type: string; componentType: number; count: number }[], json: object): Uint8Array {
+  let at = 44;
+  const bin = [...bytesOf(POINTS), ...bytesOf(INDEX), 0, 0], views: object[] = [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 6 }];
+  for (const { data } of parts) {
+    views.push({ buffer: 0, byteOffset: at, byteLength: data.byteLength });
+    bin.push(...bytesOf(data), ...Array.from({ length: (4 - (data.byteLength % 4)) % 4 }, () => 0));
+    at = bin.length;
+  }
+  return glb({
+    scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], bufferViews: views,
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' }, ...parts.map(({ type, componentType, count }, i) => ({ bufferView: i + 2, componentType, count, type }))],
+    ...json,
+  }, Uint8Array.from(bin));
+}
+
+describe('GLB, less usual files', () => {
+  it('a skeleton says where the points are, not the node of the mesh', () => {
+    const still = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 1]);
+    const m = readModel('a.glb', more([
+      { data: new Uint8Array(12), type: 'VEC4', componentType: 5121, count: 3 }, { data: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), type: 'VEC4', componentType: 5126, count: 3 },
+      { data: still, type: 'MAT4', componentType: 5126, count: 1 },
+    ], {
+      scenes: [{ nodes: [0, 1] }], nodes: [{ mesh: 0, skin: 0, scale: [5, 5, 5] }, { scale: [2, 2, 2], translation: [0, 0, 3] }], skins: [{ joints: [1], inverseBindMatrices: 4 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 2, WEIGHTS_0: 3 }, indices: 1 }] }],
+    }));
+    expect([...m.positions]).toEqual([-2, 0, 3, 0, 0, 3, -2, 2, 3]);
+  });
+  it('a form that is on at rest', () => {
+    const m = readModel('a.glb', more([{ data: new Float32Array([0, 0, 4, 0, 0, 0, 0, 0, 0]), type: 'VEC3', componentType: 5126, count: 3 }], { meshes: [{ weights: [0.5], primitives: [{ attributes: { POSITION: 0 }, targets: [{ POSITION: 2 }], indices: 1 }] }] }));
+    expect([...m.positions]).toEqual([0, 0, 2, 1, 0, 0, 0, 1, 0]);
+  });
+  it('without a scene the nodes still count', () => {
+    expect([...readModel('a.glb', triangle({ scenes: undefined, nodes: [{ children: [1], scale: [2, 2, 2] }, { mesh: 0, translation: [5, 0, 0] }] })).positions]).toEqual([10, 0, 0, 12, 0, 0, 10, 2, 0]);
+  });
+  it('moved and sized places in the picture, and the older kind of material', () => {
+    const use = { index: 0, extensions: { KHR_texture_transform: { offset: [0.5, 0], scale: [1 / 4096, 1 / 4096] } } }, uv = { data: new Uint16Array([0, 0, 1024, 0, 0, 2048]), type: 'VEC2', componentType: 5123, count: 3 };
+    for (const look of [{ pbrMetallicRoughness: { baseColorTexture: use } }, { extensions: { KHR_materials_pbrSpecularGlossiness: { diffuseTexture: use } } }]) {
+      const m = readModel('a.glb', more([uv], { extensionsRequired: ['KHR_texture_transform'], materials: [look], meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 2 }, indices: 1, material: 0 }] }] }));
+      expect([...m.uv!]).toEqual([0.5, 0, 0.75, 0, 0.5, 0.5]);
+      expect(m.coloured).toBe(true);
+    }
+  });
+  it('nodes that would multiply without end, and copies made by an extension, are refused', () => {
+    const doubling = Array.from({ length: 24 }, (_, i) => ({ children: [i + 1, i + 1] }));
+    expect(() => readModel('a.glb', triangle({ nodes: [...doubling, { mesh: 0 }] }))).toThrow(ModelFileError);
+    expect(() => readModel('a.glb', triangle({ nodes: [{ mesh: 0, extensions: { EXT_mesh_gpu_instancing: {} } }] }))).toThrow(/copies/);
+  });
+});
+
 describe('OBJ', () => {
+  it('lines that go on, comments and indents', () => {
+    const m = readModel('a.obj', text('  v 0 0 0 # one two three\n\tv 1 0 0\nv 1 1 0\nv 0 1 0\nusemtl skin\nf 1 2 3\\\n 4 # a face\n'));
+    expect([...m.indices]).toEqual([0, 1, 2, 0, 2, 3]);
+    expect(m).toMatchObject({ coloured: false, coloursElsewhere: true });
+  });
+  it('a face with a notch does not fold over itself, from any first corner and either side', () => {
+    const u = [[0, 0], [30, 0], [30, 30], [20, 30], [20, 10], [10, 10], [10, 30], [0, 30]];
+    for (const back of [false, true]) for (let first = 0; first < 8; first++) {
+      const order = u.map((_, i) => ((first + i) % 8) + 1), m = readModel('a.obj', text(`${u.map(([x, y]) => `v 5 ${x} ${y}`).join('\n')}\nf ${(back ? order.reverse() : order).join(' ')}`));
+      let area = 0, all = 0;
+      for (let t = 0; t < m.indices.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => u[m.indices[t + k]!]!) as [number[], number[], number[]], s = ((b[0]! - a[0]!) * (c[1]! - a[1]!) - (b[1]! - a[1]!) * (c[0]! - a[0]!)) / 2;
+        area += s;
+        all += Math.abs(s);
+      }
+      expect([area, all]).toEqual([back ? -700 : 700, 700]);
+    }
+  });
   it('faces of four, numbers from the end, and texture numbers', () => {
     const m = readModel('a.obj', text('# x\nv 0 0 0\nv 1 0 0\r\nv 1 1 0\nv 0 1 0\nvt 0 0\nvn 0 0 1\nf 1/1/1 2/1/1 3//1 4\nf -4 -3 -2\n'));
     expect([...m.indices]).toEqual([0, 1, 2, 0, 2, 3, 0, 1, 2]);
@@ -85,7 +153,13 @@ describe('STL', () => {
     expect([...readModel('a.stl', writeBinaryStl([body], 'solid but with numbers')).positions]).toEqual([...POINTS]);
     const words = 'solid a\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1e0 0\nendloop\nendfacet\nendsolid';
     expect([...readModel('a.stl', text(words)).positions]).toEqual([...POINTS]);
+    expect(readModel('a.stl', text(words.toUpperCase())).indices).toHaveLength(3);
     expect(() => readModel('a.stl', text('solid nothing'))).toThrow(ModelFileError);
+    // A few bytes more at the end do no harm; another number of triangles than the file says does.
+    const file = writeBinaryStl([body], 'solid but with numbers');
+    expect(readModel('a.stl', Uint8Array.from([...file, 0, 0])).indices).toHaveLength(3);
+    expect(() => readModel('a.stl', Uint8Array.from([...file, ...file.subarray(84)]))).toThrow(ModelFileError);
+    expect(() => readModel('a.stl', file.subarray(0, 120))).toThrow(ModelFileError);
   });
 });
 
