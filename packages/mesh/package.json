@@ -1,0 +1,15 @@
+{
+  "name": "@charm-studio/mesh",
+  "version": "1.0.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "manifold-3d": "4.0.0"
+  }
+}

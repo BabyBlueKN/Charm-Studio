@@ -1,5 +1,14 @@
 # Session handoff
 
+**Session 2026-12-16 (Claude, lead), splitting engine, first slice** — branch `claude/mesh-engine`, package `packages/mesh`, not used by the app.
+
+- Done: `checkMesh`, `findPlaces`, `cutAtPlane` (all places or chosen ones), `checkCut` (eight gates, without Manifold). Cut result is never returned when a gate fails. [V]
+- Six private figures at full size pass, 2.5 to 7.8 s a cut in Node. `checkMesh` takes 4 to 6 s at 1.1M triangles; the plan wanted 3 s at 1M. [V]
+- Lessons from the review: cut one body at a time (Manifold fuses bodies that touch exactly); find shared space by intersecting bodies and looking for the deepest point, not by crossing triangles, total volume or average thickness; where something begins or ends at the plane's height, compare what hangs together just above and just below instead of judging the shape there. Compare which pieces, not how many, and look at everything the moved plane passes over. [V]
+- Known limit: nearly level faces under 1 mm2 at the plane's height are not noticed (lip of about 0.02 mm). [V]
+- Simplified copies of those figures have doubled triangles and are refused: repair is needed before splitting is useful for such files.
+- Next, in order: importer (GLB, OBJ, 3MF), repair with consent, pegs, then the curved cut (e11) as a module. Not yet: worker, browser run, second opinion by other code (task E), colours. [P]
+
 **Session 2026-12-16 (Claude, lead), other splitting tools** — branch `claude/splitter-ideas`, documents only.
 
 - Rivlo3D and Multipart3D tried with their own demo models, seven more read from public pages: [document 20](../research/charm-split-studio/20-OTHER-SPLITTERS-AND-IDEAS.md), with twelve ideas in order. First three: show the cut surface before cutting, always show what splitting gains, click a feature and it grows to its crease. [V for what was seen, P for the ideas]

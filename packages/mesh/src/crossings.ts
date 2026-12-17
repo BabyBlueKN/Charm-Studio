@@ -1,0 +1,63 @@
+/** Triangles that pass through each other. An edge must go strictly through the other triangle; touching does not count,
+ * and neither does passing exactly through an edge or a corner, which real coordinates practically never do. */
+import { TriTree } from './tree';
+
+export interface Crossing {
+  a: number;
+  b: number;
+  /** How far one of the two must move to be free of the other, in mm: the edge back out, or sideways past the border. */
+  depthMm: number;
+}
+
+/** Six times the signed volume of the tetrahedron a, b, c, d, from vertex offsets into `p`. */
+function orient(p: Float32Array, a: number, b: number, c: number, d: number): number {
+  const dx = p[d]!, dy = p[d + 1]!, dz = p[d + 2]!;
+  const ax = p[a]! - dx, ay = p[a + 1]! - dy, az = p[a + 2]! - dz;
+  const bx = p[b]! - dx, by = p[b + 1]! - dy, bz = p[b + 2]! - dz;
+  const cx = p[c]! - dx, cy = p[c + 1]! - dy, cz = p[c + 2]! - dz;
+  return ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+}
+
+function edgeThrough(pos: Float32Array, p: number, q: number, a: number, b: number, c: number): number {
+  if (p === a || p === b || p === c || q === a || q === b || q === c) return 0;
+  const s = orient(pos, a, b, c, p), t = orient(pos, a, b, c, q);
+  if (!((s > 0 && t < 0) || (s < 0 && t > 0))) return 0;
+  const x = orient(pos, p, q, a, b), y = orient(pos, p, q, b, c), z = orient(pos, p, q, c, a);
+  if (!((x > 0 && y > 0 && z > 0) || (x < 0 && y < 0 && z < 0))) return 0;
+  const ux = pos[b]! - pos[a]!, uy = pos[b + 1]! - pos[a + 1]!, uz = pos[b + 2]! - pos[a + 2]!;
+  const vx = pos[c]! - pos[a]!, vy = pos[c + 1]! - pos[a + 1]!, vz = pos[c + 2]! - pos[a + 2]!;
+  const area2 = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+  if (!area2) return 0;
+  const side = (i: number, j: number, part: number): number => (part / (x + y + z)) * (area2 / Math.hypot(pos[j]! - pos[i]!, pos[j + 1]! - pos[i + 1]!, pos[j + 2]! - pos[i + 2]!));
+  return Math.min(Math.abs(s) / area2, Math.abs(t) / area2, side(a, b, x), side(b, c, y), side(c, a, z));
+}
+
+/**
+ * Crossing pairs, each once. `only` limits the search to pairs with at least one marked triangle.
+ * Stops after `limit` pairs.
+ */
+export function crossings(pos: Float32Array, idx: Uint32Array, only?: (triangle: number) => boolean, limit = Infinity, tree = new TriTree(pos, idx)): Crossing[] {
+  const out: Crossing[] = [];
+  const n = idx.length / 3;
+  for (let t = 0; t < n && out.length < limit; t++) {
+    const marked = only?.(t) ?? true;
+    if (!marked) continue;
+    const a = 3 * idx[3 * t]!, b = 3 * idx[3 * t + 1]!, c = 3 * idx[3 * t + 2]!;
+    const x0 = Math.min(pos[a]!, pos[b]!, pos[c]!), x1 = Math.max(pos[a]!, pos[b]!, pos[c]!);
+    const y0 = Math.min(pos[a + 1]!, pos[b + 1]!, pos[c + 1]!), y1 = Math.max(pos[a + 1]!, pos[b + 1]!, pos[c + 1]!);
+    const z0 = Math.min(pos[a + 2]!, pos[b + 2]!, pos[c + 2]!), z1 = Math.max(pos[a + 2]!, pos[b + 2]!, pos[c + 2]!);
+    tree.query(x0, y0, z0, x1, y1, z1, (u) => {
+      if (u === t || (u < t && (only?.(u) ?? true))) return; // the pair was seen from the other side
+      const d = 3 * idx[3 * u]!, e = 3 * idx[3 * u + 1]!, f = 3 * idx[3 * u + 2]!;
+      if (Math.min(pos[d]!, pos[e]!, pos[f]!) > x1 || Math.max(pos[d]!, pos[e]!, pos[f]!) < x0) return;
+      if (Math.min(pos[d + 1]!, pos[e + 1]!, pos[f + 1]!) > y1 || Math.max(pos[d + 1]!, pos[e + 1]!, pos[f + 1]!) < y0) return;
+      if (Math.min(pos[d + 2]!, pos[e + 2]!, pos[f + 2]!) > z1 || Math.max(pos[d + 2]!, pos[e + 2]!, pos[f + 2]!) < z0) return;
+      const depthMm = Math.max(
+        edgeThrough(pos, a, b, d, e, f), edgeThrough(pos, b, c, d, e, f), edgeThrough(pos, c, a, d, e, f),
+        edgeThrough(pos, d, e, a, b, c), edgeThrough(pos, e, f, a, b, c), edgeThrough(pos, f, d, a, b, c),
+      );
+      if (depthMm > 0) out.push({ a: t, b: u, depthMm });
+    });
+  }
+  return out;
+}

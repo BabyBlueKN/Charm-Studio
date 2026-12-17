@@ -51,7 +51,7 @@ Tags: **O** seen by us in the running tool, **D** stated in the tool's own help 
 
 | Feature | Rivlo3D | Multipart3D | ModelSplitter | SpliceSTL | PrintPal | Charm plan |
 |---|---|---|---|---|---|---|
-| Flat cut | O | C | C | C | C | built as a module, not yet merged, not in the app |
+| Flat cut | O | C | C | C | C | built as a module, not in the app |
 | Cut limited to one place | - | C | C | - | - | same module |
 | Curved cut | by colour O | by crease O | C | drawn seam C | - | tested (S1) |
 | Split by colour | O | C | - | - | - | phase 6 |
