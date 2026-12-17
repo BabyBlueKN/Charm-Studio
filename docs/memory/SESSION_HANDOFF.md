@@ -1,5 +1,12 @@
 # Session handoff
 
+**Session 2026-12-17 (Claude, lead), automatic split** — branch `claude/splitter-auto`, on top of `claude/splitter-wayup` (PR 125). PR 124 (smooth a spot) merged at `94b01e9`.
+
+- Done: `suggestCut` in `packages/mesh/src/autoSplit.ts`: judges 39 straight cuts on a simplified copy, the best 4 closely; `splitByItself` in the app makes them as ordinary steps. Limits in `splitterDefaults.autoSplit`, chosen on six figures by eye. [V]
+- Without weighing the front, the best cut for support goes right through the middle of the face; hence `frontTimes`. The front is -y. [V]
+- Manifold's `simplify` keeps triangles that have a `faceID` of their own: call `asOriginal()` first, or nothing gets simpler. [V]
+- Next: Claude link for the Splitter (stock and prices, checks); suggest objects (hair, arms) by colour in the automatic split. [P]
+
 **Session 2026-12-17 (Claude, lead), best way up and the plate** — branch `claude/splitter-wayup`, on top of `claude/splitter-spot` (PR 124). PR 122 (filaments) merged at `2b935ef`.
 
 - Done: `packages/mesh/src/wayUp.ts` (`bestWayUp`, `wayOf`, `layDown`, `laid`), `apps/web/src/split/plates.ts` (layout, printer kept in the browser), `PrintSection.tsx`, `PartsView.setLaid`. Recipe: `lay: { on, stay }`; which way follows from the shape and is not stored. [V]

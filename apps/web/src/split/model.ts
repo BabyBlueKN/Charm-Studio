@@ -12,6 +12,7 @@ import type { PartShape } from '@charm-studio/render';
 import { toast } from '../state/app';
 import { defaultRecipe, dot, reach, readRecipe, hollowOf, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
 import type { NoPeg } from '@charm-studio/mesh';
+import { fitsHow, type PlateSize } from './plates';
 import type { ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartWay, Opened, PartData, PlaceData } from './worker';
 
 export interface ModelPart {
@@ -89,6 +90,8 @@ export interface ModelState {
   lay: LayChoice;
   ways: Ways | null;
   wayProblem: string | null;
+  /** The automatic split is at work. It can be stopped between two cuts. */
+  splitting: 'on' | 'stopping' | null;
   /** The parts are shown on the plate, as they would be printed. */
   onPlate: boolean;
   /** Where parts were one before, for the lines between them. */
@@ -105,7 +108,7 @@ const IDLE = { plane: null, places: null, kept: [], drawing: false, choosing: fa
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, health: null, busy: null, unsaved: false, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, links: [], pegProblem: null, spotMm: splitterDefaults.spot.radiusMm,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm }, hollow: {}, joined: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, splitting: null, links: [], pegProblem: null, spotMm: splitterDefaults.spot.radiusMm,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary();
@@ -684,6 +687,67 @@ export async function cutModel(): Promise<void> {
     if (cutting === me) cutting = -1;
   }
 }
+/**
+ * Cuts all parts that are shown until everything fits the plate and no cut would save much support. Every cut is a step like one by
+ * hand: it can be undone, and is made again when the model is opened.
+ */
+export async function splitByItself(most: number, plate: PlateSize): Promise<void> {
+  const s = get(), me = session;
+  if (s.busy || s.phase !== 'open' || !s.health?.ready) return;
+  clearTimeout(looking);
+  asked++;
+  cutting = me;
+  const { widthMm, depthMm, heightMm } = plate, ideas = new Map<string, Awaited<ReturnType<ModelWorkerApi['suggest']>>>();
+  let mine = s.now.parts.map((p) => p.key).filter((k) => !s.hidden.includes(k)), cuts = 0;
+  set({ ...IDLE, splitting: 'on', busy: 'Looking for the best cut…' });
+  const goesOn = (): boolean => me === session && get().splitting === 'on';
+  try {
+    while (goesOn() && get().now.parts.length < most) {
+      for (const key of mine) {
+        if (!ideas.has(key)) ideas.set(key, await ask((a) => a.suggest(key, { widthMm, depthMm, heightMm })));
+        if (!goesOn()) break;
+      }
+      if (!goesOn()) break;
+      // What does not fit comes first, then what saves most.
+      const worth = (k: string): number => { const i = ideas.get(k)!.idea!; return i.why === 'size' ? Infinity : i.beforeMm3 - i.afterMm3; };
+      const key = mine.filter((k) => ideas.get(k)!.idea).sort((a, b) => worth(b) - worth(a) || 0)[0];
+      if (!key) break;
+      const was = new Set(get().now.parts.map((p) => p.key));
+      set({ busy: `Making cut ${cuts + 1}…` });
+      try {
+        const others = await make({ part: key, plane: ideas.get(key)!.idea!.plane, at: null }, 0);
+        if (me !== session) return;
+        if (others) throw new Error('The cut goes through other places than expected.');
+      } catch (e) {
+        if (me !== session) return;
+        if (e instanceof Error && OUT_OF_MEMORY.test(e.message)) throw e;
+        ideas.set(key, { ...ideas.get(key)!, idea: null }); // no clean cut there: this part stays
+        continue;
+      }
+      cuts++;
+      done(key);
+      mine = [...mine.filter((k) => k !== key), ...get().now.parts.map((p) => p.key).filter((k) => !was.has(k))];
+      set({ busy: 'Looking for the next cut…' });
+    }
+    if (me !== session) return;
+    const stopped = get().splitting === 'stopping', unseen = stopped ? [] : mine.filter((k) => !ideas.has(k)), sizes = unseen.length ? await ask((a) => a.ways(unseen, false)) : [];
+    if (me !== session) return;
+    const left = mine.filter((k) => ideas.get(k)?.fits === false).length + sizes.filter((w) => !fitsHow(w.turned.size, plate) && !fitsHow(w.stands.size, plate)).length;
+    set((n) => ({ busy: null, splitting: null, ...(cuts && { lay: { ...n.lay, on: true } }) }));
+    if (cuts) keep();
+    toast(`${cuts ? `Made ${cuts} ${cuts === 1 ? 'cut' : 'cuts'}. Now there are ${get().now.parts.length} parts.` : stopped ? 'Stopped. Nothing was cut.' : 'Nothing was cut: no straight cut would save enough support.'}${left ? ` ${left === 1 ? 'One part is' : `${left} parts are`} still too big for the printer: allow more parts.` : ''}`, left ? 'warning' : 'success', 8000);
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+    if (me === session) {
+      if (get().splitting) set({ splitting: null });
+      placeSoon();
+      layLater();
+    }
+  }
+}
+export const stopSplitting = (): void => { if (get().splitting) set({ splitting: 'stopping', busy: 'Stopping…' }); };
 /** A cut by the user is made: it takes the place of cuts that could not be made again. */
 function done(part: string): void {
   const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
@@ -749,7 +813,7 @@ function placeSoon(): void {
 }
 export const hollowed = (s: ModelState): boolean => s.now.parts.some((p) => hollowOf(s.hollow, p.key).on);
 const asks = (s: ModelState): boolean => (s.pegs.on && s.now.parts.length > 1) || hollowed(s);
-const wanted = (s: ModelState): boolean => asks(s) && s.phase === 'open' && !!s.health?.ready && remaking !== session;
+const wanted = (s: ModelState): boolean => asks(s) && !s.splitting && s.phase === 'open' && !!s.health?.ready && remaking !== session;
 function place(): Promise<void> {
   clearTimeout(soon);
   const { now, pegs, hollow } = get(), me = session, still = (): boolean => me === session && get().now === now && get().pegs === pegs && get().hollow === hollow;
@@ -792,7 +856,7 @@ export function showOnPlate(on: boolean): void {
 }
 /** They belong to the shapes in view, with their holes and rooms. */
 export const waysNow = (s: ModelState): Ways | null => (s.ways?.now === s.now && s.ways.joined === s.joined ? s.ways : null);
-const mayLay = (s: ModelState): boolean => s.lay.on && s.phase === 'open' && !!s.health?.ready && remaking !== session && (!asks(s) || !!s.joined || !!s.pegProblem);
+const mayLay = (s: ModelState): boolean => s.lay.on && !s.splitting && s.phase === 'open' && !!s.health?.ready && remaking !== session && (!asks(s) || !!s.joined || !!s.pegProblem);
 let laying: Promise<void> = Promise.resolve(), laySoon = 0;
 useModel.subscribe((s, was) => {
   if (s.now === was.now && s.joined === was.joined && s.lay.on === was.lay.on && s.health === was.health && s.pegProblem === was.pegProblem && s.phase === was.phase) return;

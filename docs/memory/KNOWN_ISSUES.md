@@ -49,3 +49,4 @@
 - Raising Playwright timeouts without measuring (CX-01 is told not to).
 - V6 spring/dimple/cone seat studies → V6.0/V6.1 → V7 wedge; do not revive springs without new justification.
 - Readable-face onesie withdrawn in R23.5 (impression reverses).
+- `text.spec.ts` “a Bút Lụa text stamp” fails now and then on GitHub (PR 124 and 125, 2026-12-17): the last click on Apply does nothing, the dialog stays open with the button ready and no error. Passes when run again and locally, also 12 of 12 with the browser slowed six times. Cause not found. [V]
