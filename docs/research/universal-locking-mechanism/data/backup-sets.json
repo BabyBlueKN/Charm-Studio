@@ -1,0 +1,135 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed.",
+ "circle40": {
+  "locks": 3,
+  "one_solid": [
+   true,
+   true
+  ],
+  "turning_in_cutter_mm3": [
+   0,
+   0,
+   0
+  ],
+  "turning_in_stamp_mm3": [
+   0,
+   0,
+   0
+  ],
+  "in_the_opening_when_open_mm3": [
+   0,
+   0,
+   0
+  ],
+  "goes_in_mm3": [
+   0,
+   0,
+   0
+  ],
+  "bite_in_stamp_mm3": [
+   11.2,
+   11.2,
+   11.2
+  ],
+  "stamp_lifted_0_8_mm3": {
+   "to_the_hand": [
+    4.11,
+    4.12,
+    4.12
+   ],
+   "to_the_cookie": [
+    5.04,
+    5.05,
+    5.06
+   ]
+  }
+ },
+ "heart50": {
+  "locks": 3,
+  "one_solid": [
+   true,
+   true
+  ],
+  "turning_in_cutter_mm3": [
+   0,
+   0,
+   0
+  ],
+  "turning_in_stamp_mm3": [
+   0,
+   0,
+   0
+  ],
+  "in_the_opening_when_open_mm3": [
+   0,
+   0,
+   0
+  ],
+  "goes_in_mm3": [
+   0,
+   0,
+   0
+  ],
+  "bite_in_stamp_mm3": [
+   11.2,
+   11.2,
+   11.3
+  ],
+  "stamp_lifted_0_8_mm3": {
+   "to_the_hand": [
+    4.1,
+    4.1,
+    4.16
+   ],
+   "to_the_cookie": [
+    5.03,
+    5.03,
+    5.12
+   ]
+  }
+ },
+ "goat75": {
+  "locks": 3,
+  "one_solid": [
+   true,
+   true
+  ],
+  "turning_in_cutter_mm3": [
+   0,
+   0.0,
+   0
+  ],
+  "turning_in_stamp_mm3": [
+   0,
+   0,
+   0
+  ],
+  "in_the_opening_when_open_mm3": [
+   0,
+   0,
+   0
+  ],
+  "goes_in_mm3": [
+   0,
+   0.005,
+   0.003
+  ],
+  "bite_in_stamp_mm3": [
+   11.1,
+   11.4,
+   11.4
+  ],
+  "stamp_lifted_0_8_mm3": {
+   "to_the_hand": [
+    4.09,
+    4.17,
+    4.19
+   ],
+   "to_the_cookie": [
+    5.01,
+    5.14,
+    5.15
+   ]
+  }
+ }
+}

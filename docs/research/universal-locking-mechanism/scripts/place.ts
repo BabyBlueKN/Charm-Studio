@@ -9,8 +9,10 @@ import { decodePng } from '../../../../packages/contours/test/png';
 
 const here = new URL('..', import.meta.url);
 const P = JSON.parse(readFileSync(new URL('data/params.json', here), 'utf8'));
-/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt; `under`: the hidden one; `slider`: the captive thumb bolt; `snap`: its version 3; `turn`: the turn button; `side`: the sideways slide. Each into files of its own. */
-const SIDE = process.argv[2] === 'side', TURN = process.argv[2] === 'turn', UNDER = process.argv[2] === 'under', SNAP = process.argv[2] === 'snap', SLIDER = SNAP || process.argv[2] === 'slider', THUMB = SIDE || TURN || UNDER || SLIDER || process.argv[2] === 'thumb', TAG = SIDE ? '-side' : TURN ? '-turn' : SNAP ? '-snap' : SLIDER ? '-slider' : UNDER ? '-under' : THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
+/** `solid` as the argument: the bolt without a gap; `thumb`: the thumb bolt; `under`: the hidden one; `slider`: the captive thumb bolt; `snap`: its version 3; `turn`: the turn button; `side`: the sideways slide; `plug`: the same with an end plug; `swing`: the swing hook. Each into files of its own. */
+const PLUG = process.argv[2] === 'plug', SIDE = PLUG || process.argv[2] === 'side', SWING = process.argv[2] === 'swing', TURN = SWING || process.argv[2] === 'turn', UNDER = process.argv[2] === 'under', SNAP = process.argv[2] === 'snap', SLIDER = SNAP || process.argv[2] === 'slider', THUMB = SIDE || TURN || UNDER || SLIDER || process.argv[2] === 'thumb', TAG = PLUG ? '-plug' : SIDE ? '-side' : SWING ? '-swing' : TURN ? '-turn' : SNAP ? '-snap' : SLIDER ? '-slider' : UNDER ? '-under' : THUMB ? '-thumb' : process.argv[2] === 'solid' ? '-solid' : '';
+if (PLUG) P.sideslide.earTo += P.plug.length - 1.76;
+if (SWING) P.turn = { ...P.turn, ...P.swing, tail: P.swing.foot, earBack: 4.6, earFront: 8.4 };
 if (THUMB) P.bar = SIDE ? { ...P.thumb, ...P.sideslide } : TURN ? { ...P.thumb, ...P.turn } : UNDER ? { ...P.thumb, ...P.under } : SLIDER ? { ...P.thumb, ...P.slider, ...(SNAP ? P.snap : {}) } : P.thumb;
 else if (TAG) Object.assign(P.bar, P.barSolid);
 const R = P.placement, C = P.click, cut = P.cutter;

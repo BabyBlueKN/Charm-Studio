@@ -1,0 +1,77 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed. 0 degrees is shut, 90 open, -45 the way in.",
+ "one_solid": [
+  true,
+  true
+ ],
+ "turning_mm3": {
+  "-45": 0,
+  "-30": 0,
+  "-15": 0,
+  "0": 0,
+  "15": 0,
+  "30": 0,
+  "45": 0,
+  "60": 0,
+  "75": 0,
+  "90": 0
+ },
+ "dot_mm3": {
+  "0": 0,
+  "15": 0.072,
+  "45": 0.107,
+  "75": 0.072,
+  "90": 0
+ },
+ "way_in_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_the_opening_when_open_mm3": 0,
+ "in_stamp_mm3": 0,
+ "pulled_mm3": {
+  "0": {
+   "along_the_slot_1": 1.23,
+   "straight_out_1": 3.95,
+   "to_the_blade_0_5": 0.47,
+   "tab_end_tilted_up_6_deg": 1.63
+  },
+  "30": {
+   "along_the_slot_1": 1.25,
+   "straight_out_1": 4.64,
+   "to_the_blade_0_5": 0.78,
+   "tab_end_tilted_up_6_deg": 2.14
+  },
+  "60": {
+   "along_the_slot_1": 0.92,
+   "straight_out_1": 3.51,
+   "to_the_blade_0_5": 0.78,
+   "tab_end_tilted_up_6_deg": 2.2
+  },
+  "90": {
+   "along_the_slot_1": 3.54,
+   "straight_out_1": 4.51,
+   "to_the_blade_0_5": 0.53,
+   "tab_end_tilted_up_6_deg": 2.0
+  }
+ },
+ "past_open_mm3": {
+  "5": 0.96,
+  "10": 2.55,
+  "20": 4.24
+ },
+ "past_shut_with_a_stamp_mm3": {
+  "10": 2.31,
+  "20": 5.08,
+  "45": 3.14
+ },
+ "stamp_lifted_0_8_mm3": [
+  4.15,
+  5.1
+ ]
+}

@@ -473,5 +473,36 @@
     "earFrom": -5.5,
     "earTo": 8.5,
     "endGap": 0.08
+  },
+  "swing": {
+    "lipExtension": 5.0,
+    "pivotAt": 4.6,
+    "width": 3.2,
+    "reach": 3.0,
+    "roof": 1.3,
+    "low": 1.4,
+    "high": 2.9,
+    "foot": 3.05,
+    "neck": 2.2,
+    "coneFrom": 1.9,
+    "gap": 0.12,
+    "house": 3.5,
+    "knobFrom": 3.6,
+    "knobTo": 5.5,
+    "knobReach": 4.1,
+    "edge": 8.6,
+    "slotDeg": 45,
+    "dot": 0.25,
+    "dotAt": 3.2,
+    "hollow": 0.36,
+    "ledge": 0.7,
+    "notchGap": 0.3,
+    "windowGap": 0.2
+  },
+  "plug": {
+    "length": 3.2,
+    "pin": 1.85,
+    "pinX": 5.2,
+    "gap": 0.08
   }
 }

@@ -1,0 +1,137 @@
+{
+ "note": "Calculated from the CAD. Nothing printed.",
+ "ring": {
+  "size": [
+   61.0,
+   61.26,
+   8.04
+  ],
+  "volume_mm3": 4742.8,
+  "one_solid": true
+ },
+ "disc": {
+  "size": [
+   45.02,
+   45.01,
+   4.02
+  ],
+  "volume_mm3": 6269.0,
+  "one_solid": true
+ },
+ "in_ring_mm3": {
+  "shut": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "open": [
+   0.001,
+   0.001,
+   0,
+   0,
+   0,
+   0
+  ],
+  "hook_turning": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0.001
+  ],
+  "hook_way_in": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "button_way_in": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "in_disc_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_the_opening_when_open_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "hooks": {
+  "low": {
+   "size": [
+    11.35,
+    4.25,
+    3.21
+   ],
+   "volume_mm3": 91.2,
+   "one_solid": true
+  },
+  "middle": {
+   "size": [
+    11.35,
+    4.35,
+    3.21
+   ],
+   "volume_mm3": 91.3,
+   "one_solid": true
+  },
+  "high": {
+   "size": [
+    11.35,
+    4.45,
+    3.21
+   ],
+   "volume_mm3": 91.4,
+   "one_solid": true
+  }
+ },
+ "bolt": {
+  "size": [
+   7.14,
+   6.4,
+   1.56
+  ],
+  "volume_mm3": 36.5,
+  "one_solid": true
+ },
+ "button": {
+  "size": [
+   5.5,
+   8.0,
+   5.85
+  ],
+  "volume_mm3": 116.1,
+  "one_solid": true
+ },
+ "plug": {
+  "size": [
+   5.46,
+   3.2,
+   2.4
+  ],
+  "volume_mm3": 28.5,
+  "one_solid": true
+ }
+}

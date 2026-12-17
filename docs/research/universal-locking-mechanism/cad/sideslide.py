@@ -94,23 +94,23 @@ def button(s=Y_SHUT, leaf=K["leaf"], squeezed=False):
     return b.clean().translate(V(0, s, 0))
 
 
-def house_plan(r0=2.2, r1=1.0):
+def house_plan(r0=2.2, r1=1.0, end=None):
     """The housing for the rails, outer corners rounded; less at +y, where the block stands that stops the button."""
-    a, b, e = K["earFrom"], K["earTo"], K["edge"]
+    a, b, e = K["earFrom"], end or K["earTo"], K["edge"]
     arc = lambda x, y, q, t0, t1: [(x + q*math.cos(t), y + q*math.sin(t)) for t in np.linspace(t0, t1, 9)]
     return [(WALL - .6, a), *arc(e - r0, a + r0, r0, -math.pi/2, 0), *arc(e - r1, b - r1, r1, 0, math.pi/2), (WALL - .6, b)]
 
 
-def body():
-    return slab(house_plan(), 0, ZT).cut(box(0, K["inner"] + 2, Y_SHUT + 3, 20, ZB, 20))          # no thin fin beside the wall at the open end
+def body(end=None):
+    return slab(house_plan(end=end), 0, ZT).cut(box(0, K["inner"] + 2, Y_SHUT + 3, 20, ZB, 20))          # no thin fin beside the wall at the open end
 
 
 def rim_plan(rim, sites, blend=30.0, h=.2):
     """Outline of the rim with the housings blended in by wide curves: near them, hollows are filled up to this radius. `rim`: the plain rim's outline.
     Worked out on a distance map with points `h` apart."""
-    house = np.array([p for p in house_plan()])
     places = []
-    for q in sites:
+    for q in sites:          # a site may bring the outline of another kind of housing
+        house = np.array(q.get("house") or house_plan())
         a = math.radians(q["angle"])
         x, y = house[:, 0], house[:, 1]*q.get("hand", 1)
         places.append(np.c_[q["p"][0] + x*math.cos(a) - y*math.sin(a), q["p"][1] + x*math.sin(a) + y*math.cos(a)])
@@ -142,7 +142,8 @@ def rim_plan(rim, sites, blend=30.0, h=.2):
     return keep
 
 
-def cuts():
+def cuts(end=None):
+    """`end`: the rails and the barb's lane run on to there, open: for the version with an end plug."""
     g, n = K["gap"], K["nose"]/2
     open_tail = TAIL + K["travel"]
     pocket = prism([(WALL - .6, K["roof"]), (open_tail + .12, K["roof"]), (open_tail + .12, K["high"] - .75 + .12), (K["outer"] + g, ZB - g + .02), (K["outer"] + g, ZB + .1), (WALL - .6, ZB + .1)], -n - .15, YB + .15)
@@ -150,7 +151,7 @@ def cuts():
     a, b, i, o = Y_OPEN - K["half"] - K["endGap"], K["earTo"] + 2*K["half"] + .3, K["inner"] + K["slant"] - g, K["outer"] - K["slant"] + g
     groove = prism(rail(g), a, b).intersect(box(-9, 40, a, b, 0, ZT + .01)).fuse(box(i, o, a, b, ZT - .1, K["bottom"] + .3))
     # the barb runs in this lane, open to the blade's side. Its end is a solid block as high as the housing; a low hill in the middle makes the click
-    q, y0, y1 = K["barb"] + .12, Y_OPEN + BARB_Y - 2.2, Y_SHUT + BARB_Y + K["endGap"]
+    q, y0, y1 = K["barb"] + .12, Y_OPEN + BARB_Y - 2.2, (end + 1 if end else Y_SHUT + BARB_Y + K["endGap"])
     lane = prism([*flank(q, 20), (LEAF_X - .3, 20)], y0, y1)
     h, m, o = K["ridge"] + .12, (Y_OPEN + Y_SHUT)/2 + BARB_Y - .6, LEAF_X + q
     w = STROKE/2 - .6 - h - .08          # the hill touches the flat top of the barb, 1.2 long
