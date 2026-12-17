@@ -6,7 +6,9 @@
 - `source` of a face is now -1 only for cut faces; made faces hold -2 - t, the original triangle that lends the colour (`madeLike`, `likeOf`). Test for `=== -1` when a cut face is meant. [V]
 - Lessons: the weights of the triangles may be below zero; kept above it, a flat side of long triangles counts as bent and the new skin becomes a balloon. Divide long triangles near the cut first, or the strip reaches across the model. [V]
 - Owner, 2026-12-17: wants (1) repair on a whole model as it comes from an image-to-3D tool, not only where something was cut; (2) an automatic split for printability and for models larger than the printer, locally or with AI help; (3) an object cut that goes deeper below the surface, with a slider (example: an eye with 5 mm behind it), so that it plugs in without pegs. [V]
-- Next: (3), then (1) by choosing a spot, then best way up, then (2). [P]
+- Owner, 2026-12-17: also wants (4) the colours of a model found by the app, matched to the filaments they own (basic, matte, silk), with a list of what is missing to buy; Claude over the MCP link may analyse, fix and look up filaments on the web; as hands-off as possible. [V]
+- For (4) there is: the filament catalogue (Bambu and ten brands, with colours) and the paired MCP link, which knows only cutter designs so far. Missing: a list of owned spools, colours of a model as a short list, Splitter tools on the link. A first count by area in Lab on one private figure gave the colours the owner named. [V]
+- Next: (3), then (4) its local part, then (1) by choosing a spot, best way up, (2), and the link for the Splitter. [P]
 
 **Session 2026-12-17 (Claude, lead), hollow parts in the Splitter** — branch `claude/splitter-hollow`; PR 118 (pegs) merged at `1e5fc13`.
 
