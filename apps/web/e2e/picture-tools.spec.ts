@@ -269,6 +269,8 @@ test('the tools fit a narrow view and can be read', async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
     for (const t of ['select', 'cut', 'erase'] as const) {
       await page.getByTestId(`artwork-tool-${t}`).click();
+      // Colours fade from one theme to the other; they are judged once they have arrived.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
       const out = await page.evaluate(() => {
         const v = document.querySelector('.art-view')!.getBoundingClientRect();
         return [...document.querySelectorAll('.art-tools, .art-tools *, .art-tip, .art-tip *')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < v.left - 0.5 || r.right > v.right + 0.5 || r.bottom > v.bottom + 0.5; }).length;

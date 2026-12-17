@@ -12,3 +12,4 @@
 
 - `rulerScale.test.ts`: distance between lines and between numbers, and round numbers, at every zoom in millimetres and inches.
 - 70 Chrome tests around the picture view pass (2 speed tests skipped). `picture-tools.spec.ts`: numbers at the right places in the view, the band as wide as the chosen piece, inches, and switching the rulers off.
+- Two tests depended on timing and failed on GitHub's slower machine: the contrast check of the picture tools now waits until the colours have changed theme (it failed on main as well, after PR 111), and the two-window test waits for its message from the change on.
