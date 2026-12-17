@@ -410,5 +410,33 @@
     "bump": 0.5,
     "bumpFlat": 0.5,
     "window": 0.2
+  },
+  "turn": {
+    "lipExtension": 5.0,
+    "pivotAt": 4.5,
+    "width": 3.2,
+    "reach": 3.0,
+    "tail": 3.3,
+    "neck": 4.8,
+    "hole": 2.5,
+    "holeGap": 0.1,
+    "edge": 8.1,
+    "slotDeg": 30,
+    "slotGap": 0.12,
+    "roof": 1.5,
+    "low": 1.6,
+    "high": 3.05,
+    "play": 0.12,
+    "knobHalf": 4.5,
+    "knobHeight": 2.0,
+    "notchLow": 1.48,
+    "notchHigh": 3.2,
+    "notchGap": 0.3,
+    "windowGap": 0.2,
+    "earBack": 5.2,
+    "earFront": 8.6,
+    "dot": 0.25,
+    "dotAt": 3.4,
+    "hollow": 0.38
   }
 }

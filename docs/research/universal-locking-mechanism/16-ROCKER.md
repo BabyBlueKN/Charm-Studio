@@ -1,5 +1,7 @@
 # A rocker hidden under the rim
 
+> **Turned down by the owner on 17 December 2026, before printing:** too long for small cutters with strong curves. Kept as a record. Next: the [turn button](17-TURN_BUTTON.md).
+
 17 December 2026. After seeing the [four locks](15-FOUR_LOCKS.md) the owner liked A best for its looks, feared that the others could lose parts, liked that the dial cannot be pushed back, and asked for a lever hidden underneath. All of them stick out too far: the cutter's rim is already wide.
 
 Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. Nothing here has been printed.

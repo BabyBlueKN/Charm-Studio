@@ -8,9 +8,9 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **There is no recommended lock at present. Four test plates with thumb bolts have been printed, and none passed.** The last one, the [snap-in bolt](13-SNAP_BOLT.md), binds when it is opened and its button comes off. That was a fault in its design.
 
-**Proposed next: a [rocker hidden under the rim](16-ROCKER.md).** Press one end in and it locks; press the other end in and it opens. It lies along the rim, so the rim can go back to 5 mm with a bulge of 1 mm. A pin with a key holds it in, without glue, and it fits the stamps already printed. It is drawn and sliced, not printed. Lock A, the bolt that worked with a stopper behind it, is on the same test ring.
+**Proposed next: the [turn button](17-TURN_BUTTON.md).** One small solid piece in the rim, without spring, pin, cover or glue. Along the rim it is open; a quarter turn puts its tab into the stamp. Pushing cannot open it, and at every angle it is used at, solid plastic holds it in. The rim can go back to 5 mm. There is room for three on all 84 outlines tried, from 40 mm up. It is drawn and sliced, not printed. The stamp needs a new notch.
 
-![The rocker](figures/rocker.png)
+![The turn button](figures/turn.png)
 
 ### What the prints taught
 
@@ -21,6 +21,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 - **The snap-in bolt:** it worked once, only towards shut; opening it makes it bind and the button comes off **[T]**.
 - **The lock printed in place:** turned down by the owner before printing, because its springs lie open on both faces.
 - **Switch, dial and lever on the hand's side:** [drawn](15-FOUR_LOCKS.md), not printed. The owner found that they stick out too far and look as if parts could fall out.
+- **The [rocker hidden under the rim](16-ROCKER.md):** drawn, not printed. At 41 mm it is too long for small, curved cutters.
 
 Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.md), [hidden](11-HIDDEN_BOLT.md), [captive, glued](12-CAPTIVE_BOLT.md), [snap-in](13-SNAP_BOLT.md), [printed in place](14-LOCK_MODULE.md).
 
@@ -41,13 +42,13 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 - **The post is printed standing up,** where plastic is weakest. It is thick (5 mm), and a 10 N push loads it to about 14 N/mm² **[E]**; the material's data sheet gives 21 in that direction **[S]**. The old pin's 3 mm neck would have seen 65.
 - **Small shapes.** The lever fits where the present lock fits: 73 of 84 shapes and sizes **[C]**. Most misses are 40 mm cutters, where the levers would touch the handle.
 - **With the lever, stamps that share one cutter still do not work,** because its places still depend on where the handle sits.
-- **The rocker has not been printed.** Nobody knows yet how it fits, feels or lasts. It is about 41 mm long with its bulge, and which cutter shapes have room for it was not computed.
+- **The turn button has not been printed.** How its click feels, whether the gaps are right and how long it lasts are not known.
 
 ### What to print first
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Hidden rocker and lock A, plate 11,** on the X2D. **38 minutes and 8.0 g**. [Test sheet 11](TEST_SHEET_11.md).
+1. **Turn button, plate 12,** on the X2D: a 40 mm ring, its disc and 12 buttons. **37 minutes and 12.8 g**. [Test sheet 12](TEST_SHEET_12.md).
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -66,10 +67,10 @@ Please do not print full sets before that.
 | 3 | Root causes | [01-AUDIT.md](01-AUDIT.md#root-causes) |
 | 4 | Research on alternatives | [02-ALTERNATIVES.md](02-ALTERNATIVES.md) |
 | 5 | Weighted decision matrix | [03-MATRIX.md](03-MATRIX.md) |
-| 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md), [09-FLAT_BOLT.md](09-FLAT_BOLT.md), [10-THUMB_BOLT.md](10-THUMB_BOLT.md), [11-HIDDEN_BOLT.md](11-HIDDEN_BOLT.md), [12-CAPTIVE_BOLT.md](12-CAPTIVE_BOLT.md), [13-SNAP_BOLT.md](13-SNAP_BOLT.md), [14-LOCK_MODULE.md](14-LOCK_MODULE.md), [15-FOUR_LOCKS.md](15-FOUR_LOCKS.md), [16-ROCKER.md](16-ROCKER.md) |
+| 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md), [09-FLAT_BOLT.md](09-FLAT_BOLT.md), [10-THUMB_BOLT.md](10-THUMB_BOLT.md), [11-HIDDEN_BOLT.md](11-HIDDEN_BOLT.md), [12-CAPTIVE_BOLT.md](12-CAPTIVE_BOLT.md), [13-SNAP_BOLT.md](13-SNAP_BOLT.md), [14-LOCK_MODULE.md](14-LOCK_MODULE.md), [15-FOUR_LOCKS.md](15-FOUR_LOCKS.md), [16-ROCKER.md](16-ROCKER.md), [17-TURN_BUTTON.md](17-TURN_BUTTON.md) |
 | 7 | Recommended design and why | [05-RECOMMENDATION.md](05-RECOMMENDATION.md) |
 | 8 | Dimensions and tolerances | [05-RECOMMENDATION.md](05-RECOMMENDATION.md#dimensions-and-tolerances), [data/params.json](data/params.json) |
-| 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md), [TEST_SHEET_5.md](TEST_SHEET_5.md), [TEST_SHEET_6.md](TEST_SHEET_6.md), [TEST_SHEET_7.md](TEST_SHEET_7.md), [TEST_SHEET_8.md](TEST_SHEET_8.md), [TEST_SHEET_9.md](TEST_SHEET_9.md), [TEST_SHEET_10.md](TEST_SHEET_10.md), [TEST_SHEET_11.md](TEST_SHEET_11.md) |
+| 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md), [TEST_SHEET_5.md](TEST_SHEET_5.md), [TEST_SHEET_6.md](TEST_SHEET_6.md), [TEST_SHEET_7.md](TEST_SHEET_7.md), [TEST_SHEET_8.md](TEST_SHEET_8.md), [TEST_SHEET_9.md](TEST_SHEET_9.md), [TEST_SHEET_10.md](TEST_SHEET_10.md), [TEST_SHEET_11.md](TEST_SHEET_11.md), [TEST_SHEET_12.md](TEST_SHEET_12.md) |
 | 10 | Software roadmap | [07-INTEGRATION.md](07-INTEGRATION.md) |
 | 11 | Repository and module architecture | [07-INTEGRATION.md](07-INTEGRATION.md#modules) |
 | 12 | Implementation specification | [08-IMPLEMENTATION_SPEC.md](08-IMPLEMENTATION_SPEC.md) |
@@ -81,6 +82,7 @@ Please do not print full sets before that.
 | `data/params.json` | Every dimension, in one place. The other `data/` files are results |
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
+| `cad/turnbutton.py`, `turn_check.py`, `turn_sets.py`, `turn_plate.py` | The turn button: shape, checks, three whole cutters, test plate 12 and pictures |
 | `cad/rocker.py`, `rocker_check.py`, `rocker_plate.py` | The hidden rocker: shape and click, checks, test plate 11 and pictures |
 | `cad/options.py`, `options_check.py`, `options_plate.py`, `options_figure.py` | The four locks: shapes and spring, checks, test plate 10, pictures |
 | `cad/module.py`, `module_check.py`, `module_coupon.py`, `module_figure.py`, `module_ways.py` | The lock module: shape and spring, checks, test plate 9, pictures |

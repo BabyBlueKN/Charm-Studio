@@ -1,5 +1,7 @@
 # Test sheet: hidden rocker and lock A, plate 11
 
+> **Do not print.** Use [test sheet 12](TEST_SHEET_12.md).
+
 **What it is for:** does the hidden rocker work and stay in, and which click is right? Is lock A still nicer in the hand?
 
 ![The ring](figures/coupon11.png)
