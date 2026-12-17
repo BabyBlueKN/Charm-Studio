@@ -96,6 +96,7 @@ export const SHORTCUTS = def([
 
   { id: 'artCut', label: 'Cut tool: draw a line across a piece', group: '2D artwork view', context: 'art', keys: ['C'] },
   { id: 'artErase', label: 'Eraser', group: '2D artwork view', context: 'art', keys: ['E'] },
+  { id: 'artPush', label: 'Push tool: drag an edge to bend it', group: '2D artwork view', context: 'art', keys: ['P'] },
   { id: 'cutLine', label: 'Delete part of the selected line', group: '2D artwork view', context: 'art', keys: ['K'] },
   { id: 'cutApply', label: 'Delete the highlighted part', group: '2D artwork view', context: 'cut', keys: ['Enter'] },
   { id: 'cutSide', label: 'Pick the other part of the loop', group: '2D artwork view', context: 'cut', keys: ['O'] },

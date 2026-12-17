@@ -237,7 +237,7 @@ test('group, move together, ungroup and merge', async ({ page }) => {
   expect(merged.pieces.filter((p) => p.group)).toHaveLength(2);
 });
 
-test('the goat picture: cut a raised line of it and take the end off', async ({ page }) => {
+async function openGoat(page: Page) {
   const svg = readFileSync(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)), 'utf8');
   await page.evaluate((s) => (window as unknown as W).__charmStudio.pages.openImport({ file: new File([s], 'Goat.svg', { type: 'image/svg+xml' }), name: 'Goat', longestMm: 75 }), svg);
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 90_000 });
@@ -245,6 +245,10 @@ test('the goat picture: cut a raised line of it and take the end off', async ({ 
   await expect(page.getByTestId('set-edit-artwork')).toBeVisible({ timeout: 60_000 });
   await state(page);
   await page.getByTestId('set-edit-artwork').click();
+}
+
+test('the goat picture: cut a raised line of it and take the end off', async ({ page }) => {
+  await openGoat(page);
   await page.getByTestId('artwork-tool-cut').click();
   const a = await state(page);
   expect(a.pieces.length).toBeGreaterThan(1);
@@ -267,7 +271,7 @@ test('the tools fit a narrow view and can be read', async ({ page }) => {
   await openSet(page);
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    for (const t of ['select', 'cut', 'erase'] as const) {
+    for (const t of ['select', 'cut', 'erase', 'push'] as const) {
       await page.getByTestId(`artwork-tool-${t}`).click();
       // Colours fade from one theme to the other; they are judged once they have arrived.
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
@@ -391,4 +395,101 @@ test('rulers: numbers at the right places, the chosen piece marked, inches, and 
   await expect(rulers).toHaveCount(0);
   // A choice of this browser: it is still off after a reload.
   expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:workspace')!) as { rulers: boolean }).rulers)).toBe(false);
+});
+
+test('the Push tool bends what is under it, or only the chosen piece, and the stamp follows', async ({ page }) => {
+  await openSet(page);
+  await page.getByTestId('artwork-make-pieces').click();
+  const start = await state(page);
+  const line = (s: Awaited<ReturnType<typeof state>>) => s.pieces.find((p) => p.min[0] < -17)!;
+  const px = (x: number, y: number) => toPx(page, x, y);
+  const bend = async (a: XY, b: XY, during?: () => Promise<void>) => {
+    await page.mouse.move(...(await px(...a)));
+    await page.mouse.down();
+    await page.mouse.move(...(await px((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)));
+    await page.mouse.move(...(await px(...b)));
+    await during?.();
+    await page.mouse.up();
+  };
+  const canvas = page.getByTestId('artwork-canvas');
+  await canvas.focus();
+  await page.keyboard.press('p');
+  await expect(page.getByTestId('artwork-tool-push')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('artwork-tip')).toContainText('Drag an edge or a line');
+
+  // The picture bends while the button is down; the design changes once, on release.
+  const shape = async () => page.locator('[data-testid^="artwork-piece-"]').evaluateAll((es) => es.map((e) => e.getAttribute('d')).sort());
+  const before = await shape();
+  let live: (string | null)[] = [];
+  await bend([0, -13], [0, -19], async () => {
+    live = await shape();
+    expect(live).not.toEqual(before);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/push-during.png` });
+  });
+  const bent = await state(page);
+  expect(await shape()).toEqual(live);
+  expect(bent.undo).toBe(start.undo + 1);
+  expect(bent.errors).toEqual([]);
+  expect(line(bent).min[1]).toBeLessThan(-18.5);
+  expect(line(bent).min[0]).toBeCloseTo(-18, 3);
+  expect(Math.abs(bent.volume - start.volume)).toBeGreaterThan(0.5);
+  for (const k of [0, 1, 2]) expect(bent.bounds!.max[k]).toBeCloseTo(start.bounds!.max[k]!, 3);
+
+  // With a piece chosen, a push beside it leaves the others alone; a click chooses.
+  await page.getByTestId('artwork-push-2').click();
+  await page.mouse.click(...(await px(12, 8)));
+  await expect(page.getByTestId('artwork-tip')).toContainText('the chosen piece');
+  const ring = (s: Awaited<ReturnType<typeof state>>) => s.pieces.find((p) => p.min[0] < -12 && p.max[1] > 10)!;
+  await page.getByTestId('artwork-push-1').click();
+  await bend([9, 8], [5, 8]);
+  const one = await state(page);
+  expect(one.undo).toBe(bent.undo + 1);
+  expect(ring(one)).toEqual(ring(bent));
+  expect(one.pieces).not.toEqual(bent.pieces);
+  await expect(page.getByTestId('artwork-tip')).toContainText('the chosen piece');
+
+  // A drag that misses the chosen piece changes nothing and says so.
+  await bend([-6, 1], [-6, -2]);
+  await expect(page.locator('.toast').filter({ hasText: 'missed the chosen piece' })).toBeVisible();
+  expect((await state(page)).undo).toBe(one.undo);
+
+  // Escape gives the drag up, and undo takes the pushes back.
+  await page.mouse.move(...(await px(0, -17)));
+  await page.mouse.down();
+  await page.mouse.move(...(await px(0, -8)));
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  expect((await state(page)).undo).toBe(one.undo);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect((await state(page)).pieces).toEqual(start.pieces);
+});
+
+test('pushing the goat stays quick', async ({ page }) => {
+  await openGoat(page);
+  const at = (await page.getByTestId('artwork-canvas').boundingBox())!;
+  await page.getByTestId('artwork-tool-push').click();
+  await page.getByTestId('artwork-push-2').click();
+  const x = at.x + at.width / 2, y = at.y + at.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  const ms = await page.evaluate(async ([x, y]) => {
+    const el = document.querySelector('[data-testid="artwork-canvas"]')!, times: number[] = [];
+    for (let k = 1; k <= 20; k++) {
+      const t = performance.now();
+      el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, pointerType: 'mouse', buttons: 1, clientX: x! + 3 * k, clientY: y! + k }));
+      await new Promise(requestAnimationFrame);
+      await new Promise((r) => setTimeout(r, 0));
+      times.push(performance.now() - t);
+    }
+    return times.sort((a, b) => a - b)[10]!;
+  }, [x, y]);
+  console.log(`push: ${ms.toFixed(0)} ms a move`);
+  // Generous: test machines draw without a graphics card.
+  expect(ms).toBeLessThan(600);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/push-goat.png` });
+  await page.mouse.up();
+  const s = await state(page);
+  expect(s.errors).toEqual([]);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/push-goat-after.png` });
 });

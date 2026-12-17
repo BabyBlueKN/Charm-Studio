@@ -38,6 +38,8 @@ export const workspaceDefaults = {
   rotateStepDeg: 15,
   /** Eraser sizes in the 2D view, mm: small, medium, large. An editing aid, not a manufacturing limit. */
   eraserMm: [1, 2.5, 6] as const,
+  /** How far around the pointer the Push tool takes the picture along, mm: small, medium, large. */
+  pushMm: [2, 5, 12] as const,
 } as const;
 
 /** Models opened in the 3D Splitter (lead, 2026-12-16). How they are shown and first sized; no manufacturing dimension. */

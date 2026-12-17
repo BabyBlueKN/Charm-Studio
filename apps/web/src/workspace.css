@@ -306,6 +306,7 @@
 .art-canvas.cutting, .art-canvas.cutting .art-piece { cursor: crosshair; }
 .art-canvas .art-slice { fill: none; stroke: var(--error); stroke-width: 2px; stroke-dasharray: 6 4; pointer-events: none; }
 .art-eraser { fill: none; stroke: var(--error); pointer-events: none; }
+.art-eraser.soft { fill: var(--accent); fill-opacity: 0.08; stroke: var(--accent); }
 /* Rulers (W-12): along the left and the bottom edge; what floats over the view keeps clear of them. */
 .art-view.ruled { --ruler-left: 26px; --ruler-bottom: 20px; }
 .art-rulers { position: absolute; inset: 0; pointer-events: none; user-select: none; }
