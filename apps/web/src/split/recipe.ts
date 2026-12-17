@@ -11,11 +11,13 @@ export interface StraightStep { part: string; plane: Plane; at: Spot[] | null }
 export interface ObjectStep { part: string; object: string }
 /** A part given a flat, solid base: flat at `at`, and filled under what is open to the side up to `upTo`, mm in the model. */
 export interface BaseStep { part: string; base: { at: number; upTo: number } }
+/** A part made whole where something was cut off it. `fit`: the other parts make room for what it gained. */
+export interface RepairStep { part: string; repair: { aroundMm: number; fit: boolean } }
 /** Pegs that join the parts again. They are not a step: they follow from the parts. */
 export interface PegChoice { on: boolean; gapMm: number }
 /** Parts made hollow inside, by part. Not a step either: cuts always go through solid parts, and the rooms are made at the end. */
 export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
-export type CutStep = StraightStep | ObjectStep | BaseStep;
+export type CutStep = StraightStep | ObjectStep | BaseStep | RepairStep;
 export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice> }
 
 export const defaultRecipe = (o: Opened): Recipe => {
@@ -35,7 +37,8 @@ export function readRecipe(raw: unknown): Recipe | null {
   const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot)));
   const object = (c: ObjectStep): boolean => typeof c.object === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(c.object);
   const base = (c: BaseStep): boolean => Number.isFinite(c.base?.at) && Number.isFinite(c.base.upTo);
-  if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : straight(c)))) return null;
+  const repair = (c: RepairStep): boolean => c.repair?.aroundMm > 0 && Number.isFinite(c.repair.aroundMm) && typeof c.repair.fit === 'boolean';
+  if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : straight(c)))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
   return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };

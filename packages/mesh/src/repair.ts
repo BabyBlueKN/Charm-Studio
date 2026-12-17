@@ -1,0 +1,480 @@
+/**
+ * Makes a part whole again where a cut went through it: new skin carries on the curve of the surface around, over the cut faces and a
+ * narrow strip beside them, so that no line stays. Everything further away keeps its shape and its triangles.
+ */
+import { checkMesh } from './check';
+import { concat, prepare, read, type Local } from './cut';
+import { withSolids, type Engine } from './engine';
+import { connect, triangleArea, volume } from './topology';
+import { likeOf, madeLike, MeshError } from './types';
+
+export interface RepairSizes {
+  /** How wide the strip around a cut face is that is made new with it, mm. */
+  aroundMm: number;
+}
+export interface RepairResult { mesh: Local; /** Can be less than nothing: a bump goes too. */ addedMm3: number; newTriangles: number }
+
+/** More triangles than this would only make it slow: the new skin is smooth. */
+const MOST_TRIANGLES = 8000;
+/** Shaped again this often, as the size of its triangles settles. */
+const ROUNDS = 4;
+
+/** `colours`: red, green and blue of every triangle of the original. Null when the part has no cut faces. */
+export function repairPart(engine: Engine, part: Local, { aroundMm }: RepairSizes, colours?: Uint8Array | null): RepairResult | null {
+  if (!part.source.includes(-1)) return null;
+  const patch = new Patch(finer(part, aroundMm), aroundMm);
+  for (let k = 0; k < ROUNDS; k++) {
+    patch.even();
+    patch.shape();
+  }
+  const mesh = connect(patch.result(colours)) as Local, before = checkMesh(engine, part), after = checkMesh(engine, mesh);
+  const crossed = (h: typeof before): number => h.issues.find((i) => i.kind === 'self-intersecting')?.count ?? 0;
+  if (!after.ready || crossed(after) > crossed(before) || after.shells !== before.shells) throw new MeshError('cut-failed', 'The surface around this cut does not show what was there: carried on, it would run into the part itself.');
+  return { mesh, addedMm3: volume(mesh) - volume(part), newTriangles: patch.count };
+}
+
+/** How far each point is from a cut face along the edges, up to `most`; further ones are infinite. */
+function fromCut({ positions: p, indices: x, source }: Local, most: number): Float64Array {
+  const far = new Float64Array(p.length / 3).fill(Infinity), first = new Int32Array(p.length / 3).fill(-1), next = new Int32Array(x.length), queue: number[] = [];
+  for (let h = 0; h < x.length; h++) {
+    next[h] = first[x[h]!]!;
+    first[x[h]!] = h;
+  }
+  source.forEach((s, t) => { if (s === -1) for (let k = 0; k < 3; k++) if (far[x[3 * t + k]!]) { far[x[3 * t + k]!] = 0; queue.push(x[3 * t + k]!); } });
+  for (let i = 0; i < queue.length; i++) {
+    const v = queue[i]!;
+    for (let h = first[v]!; h >= 0; h = next[h]!) for (let k = 1; k < 3; k++) {
+      const w = x[h - (h % 3) + ((h + k) % 3)]!, d = far[v]! + Math.hypot(p[3 * v]! - p[3 * w]!, p[3 * v + 1]! - p[3 * w + 1]!, p[3 * v + 2]! - p[3 * w + 2]!);
+      if (d < far[w]! - 1e-9 && d < most) {
+        far[w] = d;
+        queue.push(w);
+      }
+    }
+  }
+  return far;
+}
+
+/** The same surface with small triangles beside the cut faces: a long one would take the new skin far beyond its strip. */
+function finer(part: Local, around: number): Local {
+  let area = 0;
+  part.source.forEach((s, t) => { if (s === -1) area += triangleArea(part.positions, part.indices, t); });
+  const longest = Math.max(around / 2, Math.sqrt(area) / 60);
+  for (let m = part; ; ) {
+    const { positions: p, indices: x, source } = m, far = fromCut(m, around + longest), n = p.length / 3, mid = new Map<number, number>(), more: number[] = [];
+    for (let h = 0; h < x.length; h++) {
+      const a = x[h]!, b = x[h % 3 === 2 ? h - 2 : h + 1]!, key = Math.min(a, b) * n + Math.max(a, b);
+      if ((far[a] === Infinity && far[b] === Infinity) || mid.has(key) || Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!) <= longest) continue;
+      mid.set(key, n + more.length / 3);
+      for (let k = 0; k < 3; k++) more.push((p[3 * a + k]! + p[3 * b + k]!) / 2);
+    }
+    if (!mid.size) return m;
+    const tri: number[] = [], from: number[] = [], positions = new Float32Array(p.length + more.length), add = (t: number, ...v: number[]): void => {
+      tri.push(...v);
+      for (let i = 0; i < v.length; i += 3) from.push(source[t]!);
+    };
+    positions.set(p);
+    positions.set(more, p.length);
+    const apart = (a: number, b: number): number => Math.hypot(positions[3 * a]! - positions[3 * b]!, positions[3 * a + 1]! - positions[3 * b + 1]!, positions[3 * a + 2]! - positions[3 * b + 2]!);
+    for (let t = 0; t < source.length; t++) {
+      const v = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!], on = v.map((a, k) => mid.get(Math.min(a, v[(k + 1) % 3]!) * n + Math.max(a, v[(k + 1) % 3]!))), count = on.filter((q) => q !== undefined).length;
+      // Turned so that the sides that are halved come first.
+      const by = count === 1 ? on.findIndex((q) => q !== undefined) : count === 2 ? (on.findIndex((q) => q === undefined) + 1) % 3 : 0;
+      const [a, b, c] = [0, 1, 2].map((k) => v[(by + k) % 3]!) as [number, number, number], [ab, bc, ca] = [0, 1, 2].map((k) => on[(by + k) % 3]) as [number, number, number];
+      if (!count) add(t, a, b, c);
+      else if (count === 1) add(t, a, ab, c, ab, b, c);
+      else if (count === 3) add(t, a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+      else if (apart(a, bc) < apart(ab, c)) add(t, ab, b, bc, a, ab, bc, a, bc, c);
+      else add(t, ab, b, bc, a, ab, c, ab, bc, c);
+    }
+    m = { positions, indices: Uint32Array.from(tri), source: Int32Array.from(from) };
+  }
+}
+
+/** Overlaps thinner than this on average are rounding, or the two surfaces lying against each other. */
+const FILM_MM = 0.01;
+/** Loose pieces thinner than this on average cannot be printed. */
+const FLAKE_MM = 0.2;
+
+/**
+ * Takes out of `other` what `whole` needs, so that a part made whole again still fits in its place. Null when the two do not share any
+ * space. Loose flakes thinner than a printer can make go; `loose` counts the pieces `other` is now in beyond those it had.
+ */
+export function makeRoom(engine: Engine, other: Local, whole: Local): { mesh: Local; removedMm3: number; loose: number } | null {
+  return withSolids((own) => {
+    const a = prepare(engine, other, own), tool = own(engine.Manifold.union(prepare(engine, whole, own).bodies.map((b) => b.solid()))), box = tool.boundingBox();
+    let removed = 0, pieces = 0;
+    const made = a.bodies.flatMap(({ part, solid }): Local[] => {
+      const p = part.positions, far = [0, 1, 2].some((k) => {
+        let lo = Infinity, hi = -Infinity;
+        for (let v = k; v < p.length; v += 3) {
+          lo = Math.min(lo, p[v]!);
+          hi = Math.max(hi, p[v]!);
+        }
+        return lo > box.max[k]! || hi < box.min[k]!;
+      });
+      const shared = far ? null : own(solid().intersect(tool));
+      if (!shared || 2 * shared.volume() <= FILM_MM * shared.surfaceArea()) {
+        pieces++;
+        return [part];
+      }
+      removed += shared.volume();
+      const left = own(solid().subtract(tool)).decompose().map(own).filter((m) => 2 * m.volume() > FLAKE_MM * m.surfaceArea());
+      pieces += left.length;
+      return left.map((m) => read(m, a.originalId));
+    });
+    if (!removed) return null;
+    if (!made.length) throw new MeshError('cut-failed', 'Nothing would be left of another part.');
+    const all = concat(made), mesh = { ...all, source: all.source.map((s) => (s < 0 ? -1 : other.source[s]!)) };
+    if (!checkMesh(engine, mesh).ready) throw new MeshError('cut-failed', 'Making room in another part did not pass its checks. Nothing was changed.');
+    return { mesh, removedMm3: removed, loose: pieces - a.bodies.length };
+  });
+}
+
+/** The part of the surface that is made new. Points are numbered as in the part, new ones after them. */
+class Patch {
+  private p: number[];
+  private readonly faces: ([number, number, number] | null)[] = [];
+  /** Faces at each point: the new ones, and those beside them. */
+  private readonly at = new Map<number, Set<number>>();
+  /** Faces that stay as they are. They are here because the new skin carries on their curve. */
+  private readonly stays = new Set<number>();
+  /** Points that may move. */
+  private readonly free = new Set<number>();
+  private readonly gone: Uint8Array;
+  private readonly edge: number;
+  private readonly beside: number[] = [];
+
+  constructor(private readonly part: Local, around: number) {
+    const { positions, indices: x, source } = part, n = positions.length / 3;
+    this.p = Array.from(positions);
+    const near: number[][] = Array.from({ length: n }, () => []);
+    for (let i = 0; i < x.length; i++) near[x[i]!]!.push((i / 3) | 0);
+    const far = fromCut(part, around);
+    this.gone = new Uint8Array(source.length);
+    for (let v = 0; v < n; v++) if (far[v]! < Infinity) {
+      this.free.add(v);
+      for (const t of near[v]!) this.gone[t] = 1;
+    }
+    let area = 0;
+    const rim = new Set<number>(), lengths: number[] = [];
+    this.gone.forEach((yes, t) => {
+      if (!yes) return;
+      const f: [number, number, number] = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!];
+      this.add(f);
+      area += Math.hypot(...this.normal(f)) / 2;
+      for (const v of f) if (!this.free.has(v)) rim.add(v);
+    });
+    if (!rim.size) throw new MeshError('cut-failed', 'Nothing of the old surface is left here to carry on.');
+    const beside = new Set<number>();
+    for (const v of rim) for (const t of near[v]!) if (!this.gone[t]) beside.add(t);
+    for (const t of beside) {
+      const f: [number, number, number] = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!];
+      this.beside.push(t);
+      this.stays.add(this.add(f));
+      for (let k = 0; k < 3; k++) if (rim.has(f[k]!) && rim.has(f[(k + 1) % 3]!)) lengths.push(this.long(f[k]!, f[(k + 1) % 3]!));
+    }
+    lengths.sort((a, b) => a - b);
+    this.edge = Math.max(lengths[lengths.length >> 1] ?? 0, Math.sqrt((area * 4) / Math.sqrt(3) / MOST_TRIANGLES));
+  }
+
+  get count(): number {
+    return this.faces.reduce((n, f, i) => n + Number(f !== null && !this.stays.has(i)), 0);
+  }
+
+  private long(a: number, b: number): number {
+    const p = this.p;
+    return Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!);
+  }
+  private normal([a, b, c]: readonly [number, number, number]): [number, number, number] {
+    const p = this.p, ux = p[3 * b]! - p[3 * a]!, uy = p[3 * b + 1]! - p[3 * a + 1]!, uz = p[3 * b + 2]! - p[3 * a + 2]!;
+    const vx = p[3 * c]! - p[3 * a]!, vy = p[3 * c + 1]! - p[3 * a + 1]!, vz = p[3 * c + 2]! - p[3 * a + 2]!;
+    return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+  }
+  private add(f: [number, number, number]): number {
+    const i = this.faces.push(f) - 1;
+    for (const v of f) {
+      const s = this.at.get(v);
+      if (s) s.add(i);
+      else this.at.set(v, new Set([i]));
+    }
+    return i;
+  }
+  private drop(i: number): void {
+    for (const v of this.faces[i]!) this.at.get(v)!.delete(i);
+    this.faces[i] = null;
+  }
+  /** The faces on both sides of an edge, when both are new: first the one that goes from a to b. */
+  private sides(a: number, b: number): [number, number] | null {
+    let one = -1, two = -1;
+    for (const i of this.at.get(a) ?? []) {
+      const f = this.faces[i]!, k = f.indexOf(b);
+      if (k < 0) continue;
+      if (this.stays.has(i)) return null;
+      if (f[(k + 2) % 3] === a) one = i;
+      else two = i;
+    }
+    return one >= 0 && two >= 0 ? [one, two] : null;
+  }
+  private around(v: number): Set<number> {
+    const out = new Set<number>();
+    for (const i of this.at.get(v)!) for (const w of this.faces[i]!) if (w !== v) out.add(w);
+    return out;
+  }
+  private third(i: number, a: number, b: number): number {
+    return this.faces[i]!.find((v) => v !== a && v !== b)!;
+  }
+  private edges(): [number, number][] {
+    const out: [number, number][] = [];
+    this.faces.forEach((f, i) => {
+      if (f && !this.stays.has(i)) for (let k = 0; k < 3; k++) if (f[k]! < f[(k + 1) % 3]!) out.push([f[k]!, f[(k + 1) % 3]!]);
+    });
+    return out;
+  }
+
+  /** Gives the new skin triangles of about the same size and good shape. */
+  even(): void {
+    for (let k = 0; k < 5; k++) {
+      this.split();
+      this.join();
+      this.turn();
+      this.relax();
+    }
+    this.turn();
+  }
+  private split(): void {
+    const list = this.edges().map((e) => ({ e, l: this.long(...e) })).filter((q) => q.l > (4 / 3) * this.edge).sort((q, r) => r.l - q.l);
+    for (const { e: [a, b] } of list) {
+      const s = this.sides(a, b);
+      if (!s) continue;
+      const m = this.p.length / 3, c = this.third(s[0], a, b), d = this.third(s[1], a, b);
+      for (let k = 0; k < 3; k++) this.p.push((this.p[3 * a + k]! + this.p[3 * b + k]!) / 2);
+      this.free.add(m);
+      this.drop(s[0]);
+      this.drop(s[1]);
+      for (const f of [[a, m, c], [m, b, c], [m, a, d], [b, m, d]] as [number, number, number][]) this.add(f);
+    }
+  }
+  private join(): void {
+    const short = this.edges().map((e) => ({ e, l: this.long(...e) })).filter((q) => q.l < (4 / 5) * this.edge).sort((q, r) => q.l - r.l);
+    for (const { e } of short) {
+      if (!this.sides(...e) || this.long(...e) >= (4 / 5) * this.edge) continue;
+      const [a, b] = this.free.has(e[0]) ? e : [e[1], e[0]]; // a goes
+      if (!this.free.has(a)) continue;
+      const mine = this.around(a), other = this.around(b), both = [...mine].filter((v) => other.has(v));
+      if (both.length !== 2 || mine.size < 4) continue;
+      const to = this.free.has(b) ? [0, 1, 2].map((k) => (this.p[3 * a + k]! + this.p[3 * b + k]!) / 2) : this.p.slice(3 * b, 3 * b + 3);
+      const old = [a, b].map((v) => this.p.slice(3 * v, 3 * v + 3)), move = (v: number, q: number[]): void => { for (let k = 0; k < 3; k++) this.p[3 * v + k] = q[k]!; };
+      const touched = [...this.at.get(a)!, ...(this.free.has(b) ? this.at.get(b)! : [])].filter((i) => !(this.faces[i]!.includes(a) && this.faces[i]!.includes(b)));
+      const was = touched.map((i) => this.normal(this.faces[i]!));
+      move(a, to);
+      move(b, to);
+      const fine = touched.every((i, q) => {
+        const n = this.normal(this.faces[i]!), w = was[q]!;
+        return n[0] * w[0] + n[1] * w[1] + n[2] * w[2] > 0.2 * Math.hypot(...n) * Math.hypot(...w);
+      }) && [...mine].every((v) => v === b || this.long(a, v) < 1.4 * this.edge);
+      if (!fine) {
+        move(a, old[0]!);
+        move(b, old[1]!);
+        continue;
+      }
+      for (const i of [...this.at.get(a)!]) {
+        const f = this.faces[i]!;
+        this.drop(i);
+        if (!f.includes(b)) this.add(f.map((v) => (v === a ? b : v)) as [number, number, number]);
+      }
+      this.at.delete(a);
+      this.free.delete(a);
+    }
+  }
+  /** Turns the edge between two triangles where that gives both a better shape. */
+  private turn(): void {
+    const angle = (at: number, a: number, b: number): number => {
+      const p = this.p, u = [0, 1, 2].map((k) => p[3 * a + k]! - p[3 * at + k]!), v = [0, 1, 2].map((k) => p[3 * b + k]! - p[3 * at + k]!);
+      return Math.acos(Math.max(-1, Math.min(1, (u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!) / (Math.hypot(...u) * Math.hypot(...v) || 1))));
+    };
+    for (let round = 0; round < 4; round++) {
+      let turned = 0;
+      for (const [a, b] of this.edges()) {
+        const s = this.sides(a, b);
+        if (!s) continue;
+        const c = this.third(s[0], a, b), d = this.third(s[1], a, b);
+        if (c === d || angle(c, a, b) + angle(d, a, b) <= Math.PI + 1e-3 || this.around(c).has(d)) continue;
+        const one: [number, number, number] = [a, d, c], two: [number, number, number] = [d, b, c], n = this.normal(one), m = this.normal(two);
+        const o = this.normal(this.faces[s[0]]!), q = this.normal(this.faces[s[1]]!), was = [0, 1, 2].map((k) => o[k]! + q[k]!);
+        if ([n, m].some((z) => z[0] * was[0]! + z[1] * was[1]! + z[2] * was[2]! <= 0.2 * Math.hypot(...z) * Math.hypot(...was))) continue;
+        this.drop(s[0]);
+        this.drop(s[1]);
+        this.add(one);
+        this.add(two);
+        turned++;
+      }
+      if (!turned) break;
+    }
+  }
+  /** Moves the points along the surface to the middle of those around them. */
+  private relax(): void {
+    const next = new Map<number, number[]>(), p = this.p;
+    for (const v of this.free) {
+      const near = [...this.around(v)], n = [0, 0, 0];
+      for (const i of this.at.get(v)!) this.normal(this.faces[i]!).forEach((q, k) => { n[k]! += q; });
+      const l = Math.hypot(...n) || 1, to = [0, 1, 2].map((k) => near.reduce((s, w) => s + p[3 * w + k]!, 0) / near.length - p[3 * v + k]!);
+      const up = (to[0]! * n[0]! + to[1]! * n[1]! + to[2]! * n[2]!) / l;
+      next.set(v, to.map((q, k) => p[3 * v + k]! + 0.5 * (q - (up * n[k]!) / l)));
+    }
+    for (const [v, q] of next) for (let k = 0; k < 3; k++) p[3 * v + k] = q[k]!;
+  }
+
+  /** Moves the new skin to where it bends least, going on smoothly from the surface around it. */
+  shape(): void {
+    const p = this.p, order = this.ordered(), no = new Map(order.map((v, i) => [v, i])), n = order.length;
+    // How the surface bends at a point: the difference from those around it, weighed by the shape of the triangles, for its share of the area.
+    const links = new Map<number, Map<number, number>>(), area = new Map<number, number>(), link = (a: number, b: number, w: number): void => {
+      const m = links.get(a) ?? new Map<number, number>();
+      links.set(a, m);
+      m.set(b, (m.get(b) ?? 0) + w);
+    };
+    for (const f of this.faces) if (f) {
+      const twice = Math.hypot(...this.normal(f)) + 1e-12;
+      for (let k = 0; k < 3; k++) {
+        const o = f[k]!, i = f[(k + 1) % 3]!, j = f[(k + 2) % 3]!;
+        let d = 0;
+        for (let q = 0; q < 3; q++) d += (p[3 * i + q]! - p[3 * o + q]!) * (p[3 * j + q]! - p[3 * o + q]!);
+        const w = Math.max(-20, Math.min(20, d / twice)) / 2; // also below zero: only then is something flat found flat
+        link(i, j, w);
+        link(j, i, w);
+        area.set(o, (area.get(o) ?? 0) + twice / 6);
+      }
+    }
+    const inner = [...links.keys()].filter((v) => no.has(v) || [...links.get(v)!.keys()].some((w) => no.has(w))), usual = inner.reduce((s, v) => s + area.get(v)!, 0) / inner.length;
+    const rows = Array.from({ length: n }, () => new Map<number, number>()), right = [0, 1, 2].map(() => new Float64Array(n));
+    for (const v of inner) {
+      const own = [...links.get(v)!], all: [number, number][] = [[v, -own.reduce((s, [, w]) => s + w, 0)], ...own], share = usual / Math.max(area.get(v)!, 0.1 * usual);
+      for (const [a, wa] of all) {
+        const i = no.get(a);
+        if (i === undefined) continue;
+        for (const [b, wb] of all) {
+          const j = no.get(b), w = wa * wb * share;
+          if (j === undefined) for (let k = 0; k < 3; k++) right[k]![i]! -= w * p[3 * b + k]!;
+          else if (j <= i) rows[i]!.set(j, (rows[i]!.get(j) ?? 0) + w);
+        }
+      }
+    }
+    solve(rows, right);
+    order.forEach((v, i) => { for (let k = 0; k < 3; k++) p[3 * v + k] = right[k]![i]!; });
+  }
+  /** The free points so that those near each other have near numbers: the equations then stay in a narrow band. */
+  private ordered(): number[] {
+    const seen = new Set<number>(), out: number[] = [];
+    const walk = (from: number, into: Set<number>): number[] => {
+      const list = [from];
+      into.add(from);
+      for (let h = 0; h < list.length; h++) for (const w of this.around(list[h]!)) if (this.free.has(w) && !into.has(w)) {
+        into.add(w);
+        list.push(w);
+      }
+      return list;
+    };
+    for (const v of this.free) if (!seen.has(v)) {
+      // From one far end to the other.
+      const end = walk(v, new Set()).at(-1)!;
+      for (const w of walk(walk(end, new Set()).at(-1)!, seen)) out.push(w);
+    }
+    return out;
+  }
+
+  result(colours?: Uint8Array | null): Local {
+    const { indices: x, source } = this.part, tri: number[] = [], from: number[] = [];
+    source.forEach((s, t) => {
+      if (this.gone[t]) return;
+      tri.push(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!);
+      from.push(s);
+    });
+    const made = this.faces.flatMap((f, i) => (f && !this.stays.has(i) ? [f] : [])), like = this.painted(made, colours);
+    made.forEach((f, i) => {
+      tri.push(...f);
+      from.push(madeLike(like[i]!));
+    });
+    const used = new Map<number, number>(), positions: number[] = [];
+    const indices = Uint32Array.from(tri, (v) => {
+      let i = used.get(v);
+      if (i === undefined) {
+        used.set(v, (i = used.size));
+        positions.push(this.p[3 * v]!, this.p[3 * v + 1]!, this.p[3 * v + 2]!);
+      }
+      return i;
+    });
+    return { positions: Float32Array.from(positions), indices, source: Int32Array.from(from) };
+  }
+  /** For every new face the triangle of the original that it looks like: colours flow in from the surface around it. */
+  private painted(made: [number, number, number][], colours?: Uint8Array | null): number[] {
+    const own = this.beside.map((t) => { const s = this.part.source[t]!; return s >= 0 ? s : likeOf(s); }), known = own.filter((s) => s >= 0);
+    if (!known.length) return made.map(() => 0);
+    if (!colours) return made.map(() => known[0]!);
+    const key = (a: number, b: number): string => (a < b ? `${a},${b}` : `${b},${a}`), across = new Map<string, number[]>();
+    const all = [...made, ...this.beside.map((t) => [0, 1, 2].map((k) => this.part.indices[3 * t + k]!) as [number, number, number])];
+    all.forEach((f, i) => { for (let k = 0; k < 3; k++) { const e = key(f[k]!, f[(k + 1) % 3]!); across.set(e, [...(across.get(e) ?? []), i]); } });
+    const near = all.map((f, i) => [0, 1, 2].flatMap((k) => across.get(key(f[k]!, f[(k + 1) % 3]!))!.filter((j) => j !== i))), c = new Float64Array(3 * all.length), done = new Uint8Array(all.length), order: number[] = [];
+    own.forEach((s, q) => {
+      if (s < 0) return;
+      const i = made.length + q;
+      done[i] = 1;
+      order.push(i);
+      for (let k = 0; k < 3; k++) c[3 * i + k] = colours[3 * s + k]!;
+    });
+    const fixed = order.length;
+    for (let h = 0; h < order.length; h++) for (const j of near[order[h]!]!) if (!done[j] && j < made.length) {
+      done[j] = 1;
+      order.push(j);
+      for (let k = 0; k < 3; k++) c[3 * j + k] = c[3 * order[h]! + k]!;
+    }
+    for (let round = 0; round < 400; round++) for (let h = fixed; h < order.length; h++) {
+      const i = order[round % 2 ? fixed + order.length - 1 - h : h]!, l = near[i]!.filter((j) => done[j]);
+      for (let k = 0; k < 3; k++) c[3 * i + k] = l.reduce((s, j) => s + c[3 * j + k]!, 0) / l.length;
+    }
+    const inks = [...new Map(known.map((s) => [colours.subarray(3 * s, 3 * s + 3).join(), s])).values()];
+    return made.map((_, i) => {
+      let best = known[0]!, least = Infinity;
+      for (const s of inks) {
+        const d = (colours[3 * s]! - c[3 * i]!) ** 2 + (colours[3 * s + 1]! - c[3 * i + 1]!) ** 2 + (colours[3 * s + 2]! - c[3 * i + 2]!) ** 2;
+        if (d < least) {
+          least = d;
+          best = s;
+        }
+      }
+      return best;
+    });
+  }
+}
+
+/** Cholesky, row by row from the first entry of each. `rows` holds the lower half; `right` becomes the answer. */
+function solve(rows: Map<number, number>[], right: Float64Array[]): void {
+  const n = rows.length, first = new Int32Array(n), l: Float64Array[] = [];
+  for (let i = 0; i < n; i++) {
+    let from = i;
+    for (const j of rows[i]!.keys()) if (j < from) from = j;
+    first[i] = from;
+    const a = new Float64Array(i - from + 1);
+    for (const [j, v] of rows[i]!) a[j - from] = v;
+    l.push(a);
+    for (let j = from; j <= i; j++) {
+      const b = l[j]!, fj = first[j]!, start = Math.max(from, fj);
+      let s = a[j - from]!;
+      for (let k = start, u = start - from, w = start - fj; k < j; k++) s -= a[u++]! * b[w++]!;
+      if (j < i) a[j - from] = s / b[j - fj]!;
+      else if (s > 0) a[j - from] = Math.sqrt(s);
+      else throw new MeshError('cut-failed', 'The new surface could not be worked out here.');
+    }
+  }
+  for (const x of right) {
+    for (let i = 0; i < n; i++) {
+      const a = l[i]!, f = first[i]!;
+      let s = x[i]!;
+      for (let k = f; k < i; k++) s -= a[k - f]! * x[k]!;
+      x[i] = s / a[i - f]!;
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const a = l[i]!, f = first[i]!, v = (x[i]! /= a[i - f]!);
+      for (let k = f; k < i; k++) x[k]! -= a[k - f]! * v;
+    }
+  }
+}

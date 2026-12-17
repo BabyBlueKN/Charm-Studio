@@ -476,20 +476,41 @@ export function setBase(change: Partial<{ at: number; upTo: number }>): void {
 export async function makeBase(): Promise<void> {
   const s = get(), me = session;
   if (!s.base || !s.selected || s.busy) return;
-  const part = s.selected, name = s.names[part];
   cutting = me;
   set({ busy: 'Making the base. This can take a minute…', problem: null });
   try {
-    await make({ part, base: s.base }, 0);
+    await make({ part: s.selected, base: s.base }, 0);
     if (me !== session) return;
-    done(part);
-    if (name) renamePart(`${part}.1`, name); // still the same part
+    done(s.selected);
   } catch (e) {
     if (me === session) fail(e);
   } finally {
     if (cutting === me) cutting = -1;
   }
 }
+
+/* ------------------------------------------------------------------ a part made whole again */
+
+/** Whether something was cut off a part, so that there is a place to make whole. */
+export const isCut = (p: ModelPart): boolean => p.shape.cut.indices.length > 0;
+/** `fit`: the other parts make room, so that it still goes back in its place. */
+export async function repairModel(aroundMm: number, fit: boolean): Promise<void> {
+  const s = get(), me = session;
+  if (!s.selected || s.busy || !s.health?.ready) return;
+  clearTimeout(looking);
+  cutting = me;
+  set({ ...IDLE, busy: 'Making the part whole…' });
+  try {
+    await make({ part: s.selected, repair: { aroundMm, fit } }, 0);
+    if (me === session) done(s.selected);
+  } catch (e) {
+    if (me === session) fail(e);
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
+
+const size = (v: number): string => (v < 100 ? `${v.toFixed(v < 10 ? 1 : 0)} mm³` : `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`);
 
 /** Makes one step and shows its parts. `of`: how many places there were to choose from. Gives the exact places instead when those are others. */
 async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void): Promise<PlaceData[] | null> {
@@ -499,7 +520,9 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   const go = whole * splitterDefaults.apartShare * 0.8 ** depth, mid = (p: { min: Vec3; max: Vec3 }): Vec3 => p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3;
   const taken = new Set(get().past.concat(from).flatMap((s) => (s.parts.length > 1 ? s.parts.map((p) => p.number) : [])));
   let next = Math.max(0, ...taken);
-  let made: ModelPart[], stored: CutStep, movedMm = 0, based: { addedMm3: number; removedMm3: number } | null = null;
+  let made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null;
+  /** Other parts that changed with it, by the name they had. */
+  const also = new Map<string, ModelPart>();
   if ('object' in step) {
     const { parts } = await ask((a) => a.cutOut(step.part, step.object, onStage && Comlink.proxy(onStage)));
     if (me !== session) return null;
@@ -514,8 +537,19 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
     const r = await ask((a) => a.base(step.part, step.base));
     if (me !== session) return null;
     stored = step;
-    based = r;
+    const { addedMm3: more, removedMm3: less } = r, little = 1e-3 * r.part.volumeMm3;
+    said = more < little && less < little ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${size(more)} filled, ${size(less)} taken away below it.`;
     made = [partOf(r.part, old.way, old.number)];
+  } else if ('repair' in step) {
+    const r = await ask((a) => a.repair(step.part, step.repair.aroundMm, step.repair.fit ? from.parts.filter((p) => p !== old).map((p) => p.key) : []));
+    if (me !== session) return null;
+    stored = step;
+    made = [partOf(r.part, old.way, old.number)];
+    for (const { from: key, part } of r.room) {
+      const was = from.parts.find((p) => p.key === key)!;
+      also.set(key, partOf(part, was.way, was.number));
+    }
+    said = `The part is whole again: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'less' : 'more'} than before.${also.size ? ` ${also.size === 1 ? 'One other part' : `${also.size} other parts`} made room for it.` : ''}`;
   } else {
     const r = await ask((a) => a.cut(step.part, step.plane, step.at && { at: step.at, of })), n = step.plane.normal;
     if (me !== session) return null;
@@ -530,7 +564,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
       return partOf(d, way, ++next);
     });
   }
-  const i = from.parts.indexOf(old), s = get(), now = { parts: [...from.parts.slice(0, i), ...made, ...from.parts.slice(i + 1)], cuts: [...from.cuts, stored] };
+  const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, now = { parts: [...from.parts.slice(0, i).map(others), ...made, ...from.parts.slice(i + 1).map(others)], cuts: [...from.cuts, stored] };
   const gone = s.future.flatMap((f) => f.parts.map((p) => p.key)).filter((k) => ![now, from, ...s.past].some((f) => f.parts.some((p) => p.key === k)));
   ask((a) => a.forget(gone)).catch(() => undefined);
   // Pieces now loose: show it, unless the slider was moved already.
@@ -540,10 +574,7 @@ async function make(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cu
   set({ ...IDLE, choosing: s.choosing && 'object' in step, now, past: [...s.past, from], future: [], selected: onward.key, apart: s.apart || (loose ? splitterDefaults.apartAfterCut : 0) });
   if (of && Math.abs(movedMm) >= 0.0005) toast(`The cut was moved by ${Math.max(0.01, Math.abs(movedMm)).toFixed(2)} mm, so that it leaves no thin film.`);
   // Only when it was asked for now, not when a kept model is opened.
-  if (based && isCutting()) {
-    const size = (v: number): string => (v < 100 ? `${v.toFixed(v < 10 ? 1 : 0)} mm³` : `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`), { addedMm3: more, removedMm3: less } = based, little = 1e-3 * made[0]!.volumeMm3;
-    toast(more < little && less < little ? 'The base is flat. There was nothing to fill and nothing to take away.' : `The base is made: ${size(more)} filled, ${size(less)} taken away below it.`, 'success');
-  }
+  if (said && isCutting()) toast(said, 'success');
   return null;
 }
 
@@ -568,9 +599,19 @@ export async function cutModel(): Promise<void> {
 }
 /** A cut by the user is made: it takes the place of cuts that could not be made again. */
 function done(part: string): void {
+  const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
+  // Parts that are new in place of one: still the same part, under another key.
+  const same = 'base' in last || 'repair' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [], changed = [part, ...same];
   // Names and choices given to the parts of a cut that was undone do not belong to these.
-  const own = `${part}.`, others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith(own)));
-  set((n) => ({ busy: null, rest: [], names: others(n.names), hollow: others(n.hollow), hidden: n.hidden.filter((k) => !k.startsWith(own)) }));
+  const others = <T>(all: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !changed.some((c) => k.startsWith(`${c}.`))));
+  set((n) => {
+    const names = others(n.names), hidden = n.hidden.filter((k) => !changed.some((c) => k.startsWith(`${c}.`)));
+    for (const k of same) {
+      if (names[k]) names[`${k}.1`] = names[k];
+      if (hidden.includes(k)) hidden.push(`${k}.1`);
+    }
+    return { busy: null, rest: [], names, hollow: others(n.hollow), hidden };
+  });
   keep();
 }
 
@@ -673,7 +714,7 @@ const recipeNow = (): Recipe => {
 export const viewOfModel: { picture: (() => string) | null } = { picture: null };
 const aboutNow = (): string => {
   const { parts, cuts } = get().now;
-  return parts.length > 1 ? `${parts.length} parts` : cuts.length ? 'With a solid base' : hollowed(get()) ? 'Hollow' : 'Not cut yet';
+  return parts.length > 1 ? `${parts.length} parts` : cuts.length ? 'base' in cuts[0]! ? 'With a solid base' : 'Changed' : hollowed(get()) ? 'Hollow' : 'Not cut yet';
 };
 let saving = Promise.resolve();
 export function keep(): void {

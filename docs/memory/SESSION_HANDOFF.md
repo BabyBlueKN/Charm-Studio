@@ -1,5 +1,13 @@
 # Session handoff
 
+**Session 2026-12-17 (Claude, lead), make a part whole again** — branch `claude/splitter-repair`, on top of `claude/splitter-hollow` (PR 119).
+
+- Done: `packages/mesh/src/repair.ts`: `repairPart` makes the cut faces and a strip beside them new (even triangles, then the surface that bends least, solved exactly); `makeRoom` takes the gain out of the other parts. A step in the recipe (`repair`). [V]
+- `source` of a face is now -1 only for cut faces; made faces hold -2 - t, the original triangle that lends the colour (`madeLike`, `likeOf`). Test for `=== -1` when a cut face is meant. [V]
+- Lessons: the weights of the triangles may be below zero; kept above it, a flat side of long triangles counts as bent and the new skin becomes a balloon. Divide long triangles near the cut first, or the strip reaches across the model. [V]
+- Owner, 2026-12-17: wants (1) repair on a whole model as it comes from an image-to-3D tool, not only where something was cut; (2) an automatic split for printability and for models larger than the printer, locally or with AI help; (3) an object cut that goes deeper below the surface, with a slider (example: an eye with 5 mm behind it), so that it plugs in without pegs. [V]
+- Next: (3), then (1) by choosing a spot, then best way up, then (2). [P]
+
 **Session 2026-12-17 (Claude, lead), hollow parts in the Splitter** — branch `claude/splitter-hollow`; PR 118 (pegs) merged at `1e5fc13`.
 
 - Done: `packages/mesh/src/hollow.ts` (`hollowPart`): distances on a grid, exact where the wall ends; the room is made from the top down so that its roof rests on the walls; the skin is never touched. [V]

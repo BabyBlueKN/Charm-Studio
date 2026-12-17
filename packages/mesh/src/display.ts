@@ -1,5 +1,5 @@
 /** Placing an imported model in millimetres, and what the 3D view needs to draw its parts in their own colours. */
-import type { TriMesh } from './types';
+import { likeOf, type TriMesh } from './types';
 
 export interface Placement {
   /** Millimetres for one unit of the file. */
@@ -48,7 +48,7 @@ export function partPicture(part: TriMesh & { source: Int32Array }, original: Tr
   const normal = new Float32Array(p.length);
   let skin = 0;
   for (let t = 0; t < source.length; t++) {
-    if (source[t]! < 0) continue;
+    if (source[t] === -1) continue;
     skin++;
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
     const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, wx = p[c]! - p[a]!, wy = p[c + 1]! - p[a + 1]!, wz = p[c + 2]! - p[a + 2]!;
@@ -68,11 +68,12 @@ export function partPicture(part: TriMesh & { source: Int32Array }, original: Tr
   const first = new Int32Array(points).fill(-1), next: number[] = [], now = [0, 0, 0];
   let n = 0;
   for (let t = 0; t < source.length; t++) {
-    const s = source[t]!;
-    if (s < 0) continue;
+    const s = source[t]!, like = likeOf(s);
+    if (s === -1) continue;
+    if (values && like >= 0) middle(original, like, values, w, now);
     for (let k = 0; k < 3; k++) {
       const v = x[3 * t + k]!;
-      if (values) valueAt(p, 3 * v, original, s, values, w, now);
+      if (values && like < 0) valueAt(p, 3 * v, original, s, values, w, now);
       let i = first[v]!;
       while (i >= 0 && values && differs(i)) i = next[i]!;
       if (i < 0) {
@@ -99,10 +100,15 @@ export function partPicture(part: TriMesh & { source: Int32Array }, original: Tr
 function cutFaces({ positions: p, indices: x, source }: TriMesh & { source: Int32Array }, count: number): PartPicture['cut'] {
   const positions = new Float32Array(9 * count);
   let n = 0;
-  for (let t = 0; t < source.length; t++) if (source[t]! < 0) for (let k = 0; k < 3; k++) {
+  for (let t = 0; t < source.length; t++) if (source[t] === -1) for (let k = 0; k < 3; k++) {
     positions.set(p.subarray(3 * x[3 * t + k]!, 3 * x[3 * t + k]! + 3), 3 * n++);
   }
   return { positions, indices: Uint32Array.from({ length: n }, (_, i) => i) };
+}
+
+/** The values in the middle of triangle `s`: a made face has one colour all over. */
+function middle({ indices: y }: TriMesh, s: number, values: Uint8Array | Float32Array, width: number, out: number[]): void {
+  for (let k = 0; k < width; k++) out[k] = (values[width * y[3 * s]! + k]! + values[width * y[3 * s + 1]! + k]! + values[width * y[3 * s + 2]! + k]!) / 3;
 }
 
 /** The `width` values on triangle `s` of the original at a point lying on it. */
