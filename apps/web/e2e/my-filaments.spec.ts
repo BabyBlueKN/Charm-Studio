@@ -131,7 +131,8 @@ test('any colour takes the filaments off; a saved list opens again', async ({ pa
 for (const theme of ['light', 'dark'] as const) test(`it fits and can be read, ${theme}`, async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-  await page.addInitScript((t) => { localStorage.setItem('charm-studio:my-filaments', JSON.stringify([{ productId: 'GFA01', colour: 'Plum', rolls: 2 }, { productId: 'GFA01', colour: 'Charcoal', rolls: 1 }])); localStorage.setItem('charm-studio.theme', t); }, theme);
+  // The light one starts from the list the Splitter kept first, which is taken over.
+  await page.addInitScript((t) => { localStorage.setItem(t === 'light' ? 'charm-studio:my-spools' : 'charm-studio:my-filaments', JSON.stringify([{ productId: 'GFA01', colour: 'Plum', rolls: 2 }, { productId: 'GFA01', colour: 'Charcoal', rolls: 1 }])); localStorage.setItem('charm-studio.theme', t); }, theme);
   await goat(page);
   await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
   await select(page, 'stamp');

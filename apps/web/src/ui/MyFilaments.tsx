@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, FolderOpen } from 'lucide-react';
 import { downloadBytes } from '@charm-studio/io';
 import { isVendorId, type FilamentColour } from '@charm-studio/catalog';
-import { changeOwned, LIST_MAX, ownedFileText, readList, useOwned, withRead, type ReadList } from '../printing/ownedFilaments';
+import { changeOwned, LIST_MAX, ownedFileText, readList, ROLLS_MAX, useOwned, withRead, type ReadList } from '../printing/ownedFilaments';
 import { loadVendorCatalog, usePrinting } from '../printing/printing';
 
 /** A spool's colours: hard edges for several colours side by side, a blend for a gradient. */
@@ -33,6 +33,12 @@ export function MineSwitch({ onChange }: { onChange?: () => void }) {
       <button type="button" className={mine ? 'on' : ''} aria-pressed={mine} onClick={() => set(true)} data-testid="filaments-mine">My filaments</button>
     </div>
   );
+}
+
+/** The number can be cleared while a new one is typed; the list changes with every whole number. */
+export function Rolls({ rolls, set, label }: { label?: string; rolls: number; set: (n: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return <input type="number" aria-label={label} className="text-input" min={1} max={ROLLS_MAX} value={draft ?? rolls} onKeyDown={(e) => e.stopPropagation()} onBlur={() => setDraft(null)} onChange={(e) => { setDraft(e.target.value); if (e.target.valueAsNumber >= 1) set(e.target.valueAsNumber); }} data-testid="filament-rolls" />;
 }
 
 const colours = (n: number) => `${n} ${n === 1 ? 'colour' : 'colours'}`;

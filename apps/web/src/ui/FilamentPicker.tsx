@@ -79,7 +79,7 @@ function Detail({ cat, p, printer, machine, search, onPick }: { cat: BambuCatalo
 }
 
 /** `onAdd` puts the filament in the project and says whether that worked. */
-export function FilamentPicker({ cat, onAdd, to = 'this project' }: { cat: BambuCatalog; /** What it is added to, as words. */ to?: string; onAdd: (slot: Omit<FilamentSlot, 'id'>) => boolean }) {
+export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }: { cat: BambuCatalog; /** What it is added to, as words. */ to?: string; /** It fills the own list, so it always shows every brand. */ own?: boolean; onAdd: (slot: Omit<FilamentSlot, 'id'>) => boolean }) {
   const printer = useApp((s) => s.project.printing.printer);
   const vendors = usePrinting((s) => s.vendors);
   const [text, setText] = useState('');
@@ -93,7 +93,7 @@ export function FilamentPicker({ cat, onAdd, to = 'this project' }: { cat: Bambu
   useEffect(() => void loadVendorCatalog(), []);
 
   const machine = useMemo(() => (printer ? checkSetup(cat, printer).preset : null), [cat, printer]);
-  const mine = useMine();
+  const mine = useMine() && !own;
   const owned = useOwned((s) => s.list);
   const source = useMemo(() => (mine ? ownedProducts(cat.filaments, owned) : cat.filaments), [cat, mine, owned]);
   const brands = useMemo(() => [...new Set(cat.filaments.map((f) => f.vendor))], [cat]);
@@ -131,7 +131,7 @@ export function FilamentPicker({ cat, onAdd, to = 'this project' }: { cat: Bambu
   return (
     <fieldset className="section filament-picker" data-testid="filament-picker">
       <legend>Add a filament</legend>
-      <MineSwitch onChange={() => change(() => { setBrand(''); setMaterial(''); })} />
+      {!own && <MineSwitch onChange={() => change(() => { setBrand(''); setMaterial(''); })} />}
       {mine && <MyFilamentTools />}
       <label className="filament-search">
         <Search size={16} aria-hidden="true" />

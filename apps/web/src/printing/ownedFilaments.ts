@@ -9,6 +9,8 @@ import type { FilamentColour, FilamentProduct } from '@charm-studio/catalog';
 export interface OwnedFilament { productId: string; colour: string; rolls: number }
 
 export const OWNED_KEY = 'charm-studio:my-filaments';
+/** Where the Splitter kept its own list on 2026-12-17, before there was one for the whole app. */
+const OLD_KEY = 'charm-studio:my-spools';
 export const OWNED_FILE_FORMAT = 'charm-studio-filaments';
 export const OWNED_MAX = 2000;
 export const ROLLS_MAX = 99;
@@ -227,7 +229,7 @@ export function ownedFileText(list: readonly OwnedFilament[], all: readonly Fila
 
 function read(): OwnedFilament[] {
   try {
-    return parseOwned(localStorage.getItem(OWNED_KEY));
+    return parseOwned(localStorage.getItem(OWNED_KEY) ?? localStorage.getItem(OLD_KEY));
   } catch {
     return []; // storage is off in this browser
   }

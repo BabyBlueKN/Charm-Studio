@@ -52,6 +52,6 @@
 .mine-tools textarea { width: 100%; height: auto; padding: 8px; resize: vertical; }
 .mine-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .filament-off { display: grid; gap: 8px; justify-items: start; }
-.mine-switch button { padding: 0 4px; }
+.segmented.mine-switch button { height: auto; min-height: 34px; padding: 2px 4px; line-height: 1.2; white-space: normal; }
 .inspector .mine-switch button { font-size: var(--fs-md); }
 .filament-search > .lucide { width: 16px; height: 16px; }

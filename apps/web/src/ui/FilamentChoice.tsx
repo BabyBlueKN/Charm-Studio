@@ -6,12 +6,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { filamentById, isVendorId, slotFor, type FilamentColour, type FilamentProduct } from '@charm-studio/catalog';
 import { commands, type NodeId } from '@charm-studio/document';
-import { changeOwned, ownedProducts, ROLLS_MAX, useOwned, withRolls } from '../printing/ownedFilaments';
+import { changeOwned, ownedProducts, useOwned, withRolls } from '../printing/ownedFilaments';
 import { coloursFor, searchFilaments } from '../printing/filamentSearch';
 import { loadCatalog, loadVendorCatalog, slotOf, usePrinting } from '../printing/printing';
 import { docStore, toast, useApp } from '../state/app';
 import { ColourRow } from './ColourRow';
-import { MineSwitch, MyFilamentTools, paint, useMine, useOwnedData } from './MyFilaments';
+import { MineSwitch, MyFilamentTools, paint, Rolls, useMine, useOwnedData } from './MyFilaments';
 import './filamentPicker.css';
 
 const PRODUCTS = 12;
@@ -30,12 +30,6 @@ function useSlot(ids: readonly NodeId[]) {
   const project = useApp((s) => s.project);
   const slots = ids.map((id) => slotOf(project, id));
   return slots.length && slots.every((s) => s?.id === slots[0]?.id) ? slots[0]! : null;
-}
-
-/** The number can be cleared while a new one is typed; the list changes with every whole number. */
-function Rolls({ rolls, set }: { rolls: number; set: (n: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  return <input type="number" className="text-input" min={1} max={ROLLS_MAX} value={draft ?? rolls} onKeyDown={(e) => e.stopPropagation()} onBlur={() => setDraft(null)} onChange={(e) => { setDraft(e.target.value); if (e.target.valueAsNumber >= 1) set(e.target.valueAsNumber); }} data-testid="filament-rolls" />;
 }
 
 function Chosen({ product, colour }: { product: FilamentProduct; colour: FilamentColour }) {
