@@ -26,6 +26,7 @@ export function SnapSettings() {
   const settings = useApp((s) => s.project.settings);
   const snap = useWorkspace((s) => s.snap);
   const set = (patch: Partial<SnapPrefs>) => setPrefs({ snap: { ...snap, ...patch } });
+  const rulers = useWorkspace((s) => s.rulers);
   const simple = useSimple();
   const any = settings.snapEnabled || KINDS.some((k) => snap[k.id]);
 
@@ -39,6 +40,7 @@ export function SnapSettings() {
     return () => window.removeEventListener('pointerdown', away, true);
   }, [open]);
 
+  const showRulers = <label className="check snap-rulers"><input type="checkbox" checked={rulers} data-testid="show-rulers" onChange={(e) => setPrefs({ rulers: e.target.checked })} /> Show rulers</label>;
   return (
     <div className="snap-menu" ref={host}
       onKeyDown={(e) => {
@@ -58,6 +60,7 @@ export function SnapSettings() {
           <label className="check"><input type="checkbox" checked={snap.inset} data-testid="snap-inset" onChange={(e) => set({ inset: e.target.checked })} /> The edge of the cookie</label>
           <label className="check"><input type="checkbox" checked={settings.snapEnabled} data-testid="snap-grid" onChange={(e) => commands.setSettings(docStore, { snapEnabled: e.target.checked })} /> The squares in the background</label>
           <p className="hint">Hold Alt while you drag to place a piece freely.</p>
+          {showRulers}
         </div>
       )}
       {open && !simple && (
@@ -75,6 +78,7 @@ export function SnapSettings() {
           ))}
           <NumberField label="Margin" value={snap.insetMm} min={workspaceDefaults.snapInsetRangeMm[0]} max={workspaceDefaults.snapInsetRangeMm[1]} step={0.1} disabled={!snap.inset} testId="snap-inset-mm" onCommit={(v) => set({ insetMm: v })} />
           <p className="hint">Hold Alt while dragging to place freely.</p>
+          {showRulers}
         </div>
       )}
     </div>

@@ -306,14 +306,24 @@
 .art-canvas.cutting, .art-canvas.cutting .art-piece { cursor: crosshair; }
 .art-canvas .art-slice { fill: none; stroke: var(--error); stroke-width: 2px; stroke-dasharray: 6 4; pointer-events: none; }
 .art-eraser { fill: none; stroke: var(--error); pointer-events: none; }
+/* Rulers (W-12): along the left and the bottom edge; what floats over the view keeps clear of them. */
+.art-view.ruled { --ruler-left: 26px; --ruler-bottom: 20px; }
+.art-rulers { position: absolute; inset: 0; pointer-events: none; user-select: none; }
+.art-rulers text { fill: var(--text-2); font-size: 10px; font-variant-numeric: tabular-nums; }
+.ruler-strip { fill: var(--panel); }
+.ruler-ticks { fill: none; stroke: var(--text-3); stroke-width: 1px; }
+.ruler-edge { fill: none; stroke: var(--border); stroke-width: 1px; }
+.ruler-band { fill: var(--accent); fill-opacity: 0.22; }
+.ruler-pointer { fill: none; stroke: var(--accent); stroke-width: 1px; }
+.snap-panel .snap-rulers { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 /* The picture's own tools, at the left edge as everywhere else. */
-.art-tools { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); }
+.art-tools { position: absolute; left: calc(8px + var(--ruler-left, 0px)); top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); }
 .art-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 50px; min-height: 46px; padding: 4px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: 11.5px; cursor: pointer; }
 .art-tool svg { width: 18px; height: 18px; }
 .art-tool:hover:not(:disabled) { background: var(--hover); }
 .art-tool:disabled { opacity: 0.5; cursor: default; }
 .art-tool.on, .art-tool.on:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
-.art-tip { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; width: max-content; max-width: calc(100% - 16px); padding: 6px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: 12.5px; text-align: center; }
+.art-tip { position: absolute; left: 50%; bottom: calc(12px + var(--ruler-bottom, 0px)); transform: translateX(-50%); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; width: max-content; max-width: calc(100% - 16px); padding: 6px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: 12.5px; text-align: center; }
 .art-sizes { display: flex; gap: 4px; }
 /* The part of a line that a cut will remove (W-09): wider than the line, in the danger colour. */
 .art-canvas .art-cut { fill: none; stroke: var(--error); stroke-opacity: 0.75; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
@@ -329,7 +339,7 @@
 .art-size { fill: var(--accent); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; }
 
 .art-zoom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.art-bar { position: absolute; left: 8px; top: 8px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 10px; background: var(--overlay); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; }
+.art-bar { position: absolute; left: calc(8px + var(--ruler-left, 0px)); top: 8px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 10px; background: var(--overlay); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; }
 .art-title { font-weight: 600; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The panel hangs from the whole bar, so it fits a narrow split view. */
 .snap-menu { display: flex; margin-right: 2px; }
@@ -339,7 +349,7 @@
 .snap-panel .field { margin: 2px 0 4px 20px; grid-template-columns: minmax(0, 1fr) 88px; }
 .snap-panel .hint { margin: 6px 0 0; padding: 6px 0 0; border-top: 1px solid var(--border); }
 .art-zoom { color: var(--text-2); padding-right: 6px; font-variant-numeric: tabular-nums; }
-.art-banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; background: var(--overlay); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: 12px; white-space: nowrap; }
+.art-banner { position: absolute; left: 50%; bottom: calc(16px + var(--ruler-bottom, 0px)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; background: var(--overlay); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); font-size: 12px; white-space: nowrap; }
 .art-context { position: absolute; display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 4px 0 8px; background: var(--overlay); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-float); }
 .art-context .field { margin: 0 4px 0 0; grid-template-columns: auto 78px; gap: 6px; }
 .art-context .field-label { white-space: nowrap; font-size: 11.5px; }

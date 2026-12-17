@@ -117,11 +117,13 @@ test('a reload goes on with the same design; two windows never overwrite each ot
   await box(other);
   await menu(other, 'open');
   await expect(cards(other)).toContainText('2 more');
+  // The message goes after a few seconds, so it is awaited from the change on, not after the menu.
+  const told = expect(page.locator('body')).toContainText('Both are in My designs', { timeout: 60_000 });
   await box(page);
   await box(page);
   await menu(page, 'open');
   await expect(cards(page)).toHaveCount(2);
-  await expect(page.locator('body')).toContainText('Both are in My designs');
+  await told;
   await expect(cards(page).filter({ hasText: '3 more' })).toContainText('Open now');
   await expect(cards(page).filter({ hasText: '2 more' })).toHaveCount(1);
 });

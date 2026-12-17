@@ -39,6 +39,8 @@ import { activeLineCut, applyLineCut, cancelLineCut, cutSpan, flipCutSide, putCu
 const rightClick = rightClickTracker();
 import { NumberField } from './NumberField';
 import { SnapSettings } from './SnapSettings';
+import { rulerScale } from './rulerScale';
+import { Rulers, RULER_BOTTOM_PX, RULER_LEFT_PX, rulersFit } from './Rulers';
 import { useLengths } from '../state/units';
 
 export const ART_SHAPE_MIME = 'application/x-charm-studio-artshape';
@@ -97,12 +99,6 @@ type Drag =
 const TOOLS_PX = 68;
 type Tool = 'select' | 'cut' | 'erase';
 const ERASER_WORDS = ['Small', 'Medium', 'Large'] as const;
-
-/** Grid step (mm) whose lines are at least ~9 px apart, from 0.1, 0.5, 1, 5, 10, 50. */
-function gridStep(s: number): number {
-  for (const step of [0.1, 0.5, 1, 5, 10, 50]) if (step * s >= 9) return step;
-  return 100;
-}
 
 export function ArtworkView() {
   const project = useApp((s) => s.project);
@@ -175,6 +171,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   /** What the gesture in progress snaps to, and the moved pieces' own path points. */
   const snapTo = useRef<{ scene: SnapScene; own: XY[] } | null>(null);
   const snapPrefs = useWorkspace((s) => s.snap);
+  const ruled = useWorkspace((s) => s.rulers) && rulersFit(size);
   const { tip } = useKeyLabels();
   const [chosenTool, setTool] = useState<Tool>('select');
   // Without pieces (an undo can take the split back) and during a line cut there is nothing for the tools to work on.
@@ -233,11 +230,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
   const fit = useCallback(() => {
     if (!extent || !size[0] || !size[1]) return;
-    const m = 1 - 2 * workspaceDefaults.fitMargin, left = size[0] > 3 * TOOLS_PX ? TOOLS_PX : 0;
+    const m = 1 - 2 * workspaceDefaults.fitMargin, below = ruled ? RULER_BOTTOM_PX : 0;
+    const left = (size[0] > 3 * TOOLS_PX ? TOOLS_PX : 0) + (ruled ? RULER_LEFT_PX : 0);
     const w = Math.max(extent.max[0] - extent.min[0], 1), h = Math.max(extent.max[1] - extent.min[1], 1);
-    const s = Math.min(((size[0] - left) * m) / w, (size[1] * m) / h);
-    setView({ cx: (extent.min[0] + extent.max[0]) / 2 - left / 2 / s, cy: (extent.min[1] + extent.max[1]) / 2, s });
-  }, [extent, size]);
+    const s = Math.min(((size[0] - left) * m) / w, ((size[1] - below) * m) / h);
+    setView({ cx: (extent.min[0] + extent.max[0]) / 2 - left / 2 / s, cy: (extent.min[1] + extent.max[1]) / 2 - below / 2 / s, s });
+  }, [extent, size, ruled]);
 
   // Fit once the view has a size and something to show; afterwards the user's pan and zoom stay.
   useEffect(() => {
@@ -560,12 +558,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   // ---- drawing
   const v = view;
   const v0 = view;
-  const step = v ? gridStep(v.s) : 1;
+  const scale = useMemo(() => rulerScale(v?.s ?? 1, L.unit), [v?.s, L.unit]);
+  const { step, every } = scale;
   const grid = useMemo(() => {
     if (!v || !size[0]) return { minor: '', major: '' };
     const x0 = v.cx - size[0] / 2 / v.s, x1 = v.cx + size[0] / 2 / v.s, y0 = v.cy - size[1] / 2 / v.s, y1 = v.cy + size[1] / 2 / v.s;
     let minor = '', major = '';
-    const every = step === 0.5 || step === 5 || step === 50 ? 2 : step === 100 ? 5 : 10;
     for (let i = Math.ceil(x0 / step); i * step <= x1; i++) {
       const seg = `M${i * step} ${y0}V${y1}`;
       if (i % every === 0) major += seg;
@@ -577,7 +575,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       else minor += seg;
     }
     return { minor, major };
-  }, [v, size, step]);
+  }, [v, size, step, every]);
 
   const preview = drag && (drag.kind === 'move' || drag.kind === 'scale' || drag.kind === 'rotate') ? drag : null;
   const guides = drag?.kind === 'move' || drag?.kind === 'scale' || drag?.kind === 'point' ? drag.guides : null;
@@ -608,11 +606,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     const e = d.entities.find((x) => x.id === id);
     return !!e && e.kind !== 'stroke' && e.holes.length > 0;
   });
+  const inset = 8 + (ruled ? RULER_LEFT_PX : 0);
   const contextWidth = simple && !cut ? 224 : 300;
   const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
 
   return (
-    <div className="art-view" ref={host} data-testid="artwork-view" onDragOver={(e) => { if (carriesArtwork(e.dataTransfer)) { e.preventDefault(); dragTo(e, '2d'); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragEnd(); }} onDrop={onDrop} onContextMenu={onMenu} onKeyDown={onKeyDown}>
+    <div className={`art-view${ruled ? ' ruled' : ''}`} ref={host} data-testid="artwork-view" onDragOver={(e) => { if (carriesArtwork(e.dataTransfer)) { e.preventDefault(); dragTo(e, '2d'); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragEnd(); }} onDrop={onDrop} onContextMenu={onMenu} onKeyDown={onKeyDown}>
       <svg
         ref={svg}
         className={`art-canvas${drag?.kind === 'pan' ? ' panning' : ''}${cut || tool !== 'select' ? ' cutting' : ''}`}
@@ -712,6 +711,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
           <text className="art-size" x={toPx(drag.c)[0]} y={toPx(drag.c)[1]} textAnchor="middle">{fmt(drag.deg, 1)}°</text>
         )}
       </svg>
+      {ruled && v && <Rulers size={size} view={v} scale={scale} box={liveBox} />}
 
       {simple ? (
         <div className="art-bar simple" role="toolbar" aria-label="Picture">
@@ -766,7 +766,7 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
 
       {d && frame && first && !preview && tool !== 'erase' && drag?.kind !== 'cut' && (
         <div className="art-context" role="toolbar" aria-label="Selected pieces" data-testid="artwork-context"
-          style={{ left: Math.min(Math.max(8, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(8, size[0] - contextWidth - 8)), top: frame.a[1] - 74 > 40 ? frame.a[1] - 74 : Math.min(size[1] - 44, frame.b[1] + 26) }}>
+          style={{ left: Math.min(Math.max(inset, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(inset, size[0] - contextWidth - 8)), top: frame.a[1] - 74 > 40 ? frame.a[1] - 74 : Math.min(size[1] - 44 - (ruled ? RULER_BOTTOM_PX : 0), frame.b[1] + 26) }}>
           {cut ? (
             <>
               <span className="art-cut-hint" data-testid="artwork-cut-hint">{span ? 'Highlighted part goes' : cut.pts.length && cut.pts[0]?.[1] !== undefined ? 'Click the second point' : 'Click the first point'}</span>
