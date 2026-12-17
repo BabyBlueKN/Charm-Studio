@@ -90,6 +90,45 @@ export const printingCommands = {
     });
   },
 
+  /**
+   * Print these parts with a filament, as one undo step: the slot is used if the project has it and
+   * added if not. Slots that these parts alone used go, so trying colours leaves nothing behind;
+   * one that was given a nozzle stays. Returns the slot's id.
+   */
+  printWith(store: DocumentStore, ids: readonly NodeId[], slot: Omit<FilamentSlot, 'id'>): string {
+    const p = store.project;
+    const slots = p.printing.filaments;
+    const made: FilamentSlot = { ...slot, id: newId('f') };
+    const err = validateFilamentSlot(made);
+    if (err) throw new Error(err);
+    const have = slots.find((f) => !f.custom && !slot.custom && f.productId === slot.productId && f.colourName === slot.colourName && f.hex === slot.hex);
+    const target = have ?? made;
+    const chosen = new Set(ids);
+    const first = slots[0]?.id ?? target.id;
+    const of = (id: NodeId) => { const f = p.nodes[id]?.filamentId; return f && slots.some((x) => x.id === f) ? f : first; };
+    const before = new Set(ids.map(of));
+    const used = new Set(Object.values(p.nodes).filter((n) => !chosen.has(n.id) && (n.parentId === null || n.filamentId)).map((n) => of(n.id)));
+    const keep = slots.filter((f) => f.id === target.id || used.has(f.id) || !before.has(f.id) || f.extruder !== 'auto');
+    if (!have && keep.length >= printingDefaults.maxFilaments) throw new Error(`At most ${printingDefaults.maxFilaments} filaments.`);
+    store.transact('Filament', (d) => {
+      // The first slot is what parts without a choice use: it is in `used` then, so it stays first.
+      d.printing.filaments = (have ? keep : [...keep, made]).map((f) => ({ ...f }));
+      for (const id of ids) {
+        const n = d.nodes[id];
+        if (n) n.filamentId = target.id;
+      }
+    });
+    return target.id;
+  },
+
+  /** Take every filament out of the project, so parts show their own colours again. */
+  clearFilaments(store: DocumentStore): void {
+    store.transact('Take the filaments off', (d) => {
+      d.printing.filaments = [];
+      for (const n of Object.values(d.nodes)) if (n.filamentId) n.filamentId = null;
+    });
+  },
+
   addPlate(store: DocumentStore): string {
     const plates = store.project.printing.plates;
     checkPlates([...plates, { id: '', name: '' }]);

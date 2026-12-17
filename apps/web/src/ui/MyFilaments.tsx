@@ -1,0 +1,91 @@
+/** The switch between every brand and the filaments someone has, and the tools to fill that list (W-23a). */
+import './filamentPicker.css';
+import { useEffect, useRef, useState } from 'react';
+import { Download, FolderOpen } from 'lucide-react';
+import { downloadBytes } from '@charm-studio/io';
+import { isVendorId, type FilamentColour } from '@charm-studio/catalog';
+import { changeOwned, ownedFileText, readList, useOwned, withRolls, type ReadList } from '../printing/ownedFilaments';
+import { loadVendorCatalog, usePrinting } from '../printing/printing';
+
+/** A spool's colours: hard edges for several colours side by side, a blend for a gradient. */
+export function paint(c: FilamentColour): string {
+  if (c.hex.length < 2) return c.hex[0] ?? 'transparent';
+  if (c.kind === 'gradient') return `linear-gradient(135deg, ${c.hex.join(', ')})`;
+  const step = 100 / c.hex.length;
+  return `linear-gradient(135deg, ${c.hex.map((h, i) => `${h} ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
+}
+
+/** Whether only the own filaments are shown: what was chosen last, else yes as soon as there are some. */
+export const useMine = (): boolean => useOwned((s) => s.mine ?? s.list.length > 0);
+
+/** Other brands on the list need their data to be shown. */
+export function useOwnedData(): void {
+  const wants = useOwned((s) => s.list.some((o) => isVendorId(o.productId)));
+  useEffect(() => { if (wants) void loadVendorCatalog(); }, [wants]);
+}
+
+export function MineSwitch({ onChange }: { onChange?: () => void }) {
+  const mine = useMine();
+  const set = (v: boolean) => { useOwned.setState({ mine: v }); onChange?.(); };
+  return (
+    <div className="segmented mine-switch" role="group" aria-label="Which filaments to show">
+      <button type="button" className={mine ? '' : 'on'} aria-pressed={!mine} onClick={() => set(false)} data-testid="filaments-all">All brands</button>
+      <button type="button" className={mine ? 'on' : ''} aria-pressed={mine} onClick={() => set(true)} data-testid="filaments-mine">My filaments</button>
+    </div>
+  );
+}
+
+const colours = (n: number) => `${n} ${n === 1 ? 'colour' : 'colours'}`;
+
+/** Fill the list from text or a file, and save it. Open when the list is empty. */
+export function MyFilamentTools() {
+  const list = useOwned((s) => s.list);
+  const [open, setOpen] = useState(list.length === 0);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<(ReadList & { kept: boolean }) | { problem: string } | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+
+  const read = async (given: string) => {
+    if (!given.trim()) return;
+    setBusy(true);
+    const cat = (await loadVendorCatalog()) ?? usePrinting.getState().catalog;
+    setBusy(false);
+    if (!cat) return setSaid({ problem: 'The filament catalogue did not load. Reload the page and try again.' });
+    const r = readList(given, cat.filaments);
+    const kept = !r.found.length || changeOwned((l) => r.found.reduce((all, o) => withRolls(all, o.productId, o.colour, o.rolls), [...l]));
+    if (r.found.length) { setText(''); useOwned.setState({ mine: true }); }
+    setSaid({ ...r, kept });
+  };
+  const openFile = async (f: File | undefined) => {
+    if (!f) return;
+    if (f.size > 1_000_000) return setSaid({ problem: 'This file is too big to be a list of filaments.' });
+    await read(await f.text());
+  };
+
+  const rolls = list.reduce((n, o) => n + o.rolls, 0);
+  return (
+    <>
+    {list.length > 0 && <p className="hint" data-testid="mine-count">You have {colours(list.length)}, {rolls} {rolls === 1 ? 'roll' : 'rolls'}.</p>}
+    <details className="disclosure mine-tools" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} data-testid="mine-tools">
+      <summary>Add from a list or an order</summary>
+      <p className="hint">Paste your order, or type one filament on each line, for example "Bambu PLA Matte Plum x2".</p>
+      <textarea className="text-input" rows={4} aria-label="Your filaments, one on each line" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-testid="mine-text" />
+      <div className="mine-buttons">
+        <button type="button" className="btn btn-primary" disabled={!text.trim() || busy} onClick={() => void read(text)} data-testid="mine-add">{busy ? 'Reading…' : 'Add to my filaments'}</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => file.current!.click()}><FolderOpen aria-hidden /> Open a list</button>
+        {list.length > 0 && <button type="button" className="btn" onClick={() => downloadBytes(new TextEncoder().encode(ownedFileText(list, usePrinting.getState().catalog?.filaments ?? [])), 'my-filaments.json', 'application/json')} data-testid="mine-save"><Download aria-hidden /> Save my list</button>}
+        <input ref={file} type="file" hidden accept=".json,.txt,.csv,text/plain" data-testid="mine-file" onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = ''; }} />
+      </div>
+      <div role="status" data-testid="mine-said">
+        {said && ('problem' in said ? <p>{said.problem}</p> : (
+          <>
+            <p>{said.found.length ? `Added ${colours(said.found.length)}.` : 'No filament was recognised. Write the brand, the name and the colour.'}{said.kept ? '' : ' This browser does not keep data, so the list is gone when you close the page. Save it to a file.'}</p>
+            {said.found.length > 0 && said.unknown.length > 0 && <p>Not recognised: {said.unknown.slice(0, 5).join('; ')}{said.unknown.length > 5 ? ` and ${said.unknown.length - 5} more` : ''}</p>}
+          </>
+        ))}
+      </div>
+    </details>
+    </>
+  );
+}

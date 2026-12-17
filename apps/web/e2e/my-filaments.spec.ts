@@ -1,0 +1,169 @@
+/** W-23a: a filament as a part's colour, from every brand or from the own list, in both workspaces. The list here is made up. */
+import { readFileSync } from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 860 } });
+test.setTimeout(180_000);
+
+const errors: string[] = [];
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+});
+test.afterEach(() => expect(errors, 'console errors').toEqual([]));
+
+const ORDER = `Items Qty
+PLA Matte
+SKU: A01-R3-1.75-1000-SPLFREE
+Variant: Plum (11204) / Refill / 1kg
+2
+PLA Silk+
+SKU: A06-R2-1.75-1000-SPL
+Variant: Pink (13207) / Filament with spool / 1 kg
+1
+Polymaker G-Flex PETG Black`;
+
+interface Slot { id: string; name: string; colourName: string; hex: string }
+interface Node { id: string; kind: string; parentId: string | null; filamentId?: string | null }
+type W = { __charmStudio: {
+  kernel: { whenIdle(): Promise<void> };
+  docStore: { undoStack: unknown[]; undo(): void; project: { nodes: Record<string, Node>; printing: { filaments: Slot[] } } };
+  actions: { setSelection(ids: string[]): void };
+  pages: { openImport(o: object): void };
+} };
+const seen = (page: Page) => page.evaluate(() => {
+  const d = (window as unknown as W).__charmStudio.docStore;
+  const f = d.project.printing.filaments;
+  const of = (kind: string) => { const n = Object.values(d.project.nodes).find((x) => x.kind === kind)!; return (f.find((s) => s.id === n.filamentId) ?? f[0])?.colourName ?? null; };
+  return { steps: d.undoStack.length, slots: f.map((s) => s.colourName), stamp: of('stamp'), cutter: of('cutter') };
+});
+const select = (page: Page, kind: string) => page.evaluate((k) => {
+  const cs = (window as unknown as W).__charmStudio;
+  cs.actions.setSelection(Object.values(cs.docStore.project.nodes).filter((n) => n.kind === k).map((n) => n.id));
+}, kind);
+
+async function goat(page: Page) {
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as unknown as Partial<W>).__charmStudio);
+  const svg = readFileSync('../../fixtures/artwork/goat.svg', 'utf8');
+  await page.evaluate((s) => (window as unknown as W).__charmStudio.pages.openImport({ file: new File([s], 'goat.svg', { type: 'image/svg+xml' }), autoAdd: true }), svg);
+  await page.waitForFunction(() => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).some((n) => n.kind === 'cutter'), undefined, { timeout: 90_000 });
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
+}
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+
+test('an order becomes my filaments; a colour goes on one part; all brands shows what is owned', async ({ page }) => {
+  await goat(page);
+  await select(page, 'stamp');
+  await page.getByTestId('section-simple-colour').click();
+  await page.getByTestId('colour-filament').click();
+  await page.getByTestId('filaments-mine').click();
+  await page.getByTestId('mine-text').fill(ORDER);
+  await page.getByTestId('mine-add').click();
+  await expect(page.getByTestId('mine-count')).toHaveText('You have 3 colours, 4 rolls.', { timeout: 20_000 });
+  const groups = page.getByTestId('filament-groups');
+  await expect(groups.getByRole('button')).toHaveCount(3);
+
+  // The first choice colours the whole set and says so; the next one only the chosen part.
+  await groups.getByRole('button', { name: 'Bambu PLA Matte Plum' }).click();
+  await expect(page.locator('.toast').filter({ hasText: 'other parts show this filament too' })).toBeVisible();
+  expect(await seen(page)).toMatchObject({ stamp: 'Plum', cutter: 'Plum' });
+  await expect(page.getByTestId('filament-chosen')).toContainText('Plum · Matte');
+  await expect(page.getByTestId('filament-rolls')).toHaveValue('2');
+  await select(page, 'cutter');
+  const before = await seen(page);
+  await groups.getByRole('button', { name: 'Bambu PLA Silk+ Pink' }).click();
+  await groups.getByRole('button', { name: 'G-Flex' }).click();
+  expect(await seen(page)).toEqual({ steps: before.steps + 2, slots: ['Plum', 'Black'], stamp: 'Plum', cutter: 'Black' });
+  await page.evaluate(() => (window as unknown as W).__charmStudio.docStore.undo());
+  expect((await seen(page)).cutter).toBe('Pink');
+  await shot(page, 'mine');
+
+  // Every brand: search, see what is owned, look at a colour that is not, then mark it.
+  await page.getByTestId('filaments-all').click();
+  await page.getByTestId('choice-search').fill('matte plum');
+  await expect(groups.getByRole('button', { name: 'Bambu PLA Matte Plum, you have this one' })).toBeVisible();
+  await page.getByTestId('choice-search').fill('matte sky blue');
+  await groups.getByRole('button', { name: 'Bambu PLA Matte Sky Blue' }).click();
+  await expect(page.getByTestId('filament-have')).not.toBeChecked();
+  await page.getByTestId('filament-have').check();
+  await expect(page.getByTestId('filaments-all')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('choice-search').fill('');
+  await shot(page, 'all');
+
+  // The list is kept, and saving the set still works.
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.waitForFunction(() => !!(window as unknown as Partial<W>).__charmStudio);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('charm-studio:my-filaments')!).length)).toBe(4);
+  expect((await seen(page)).cutter).toBe('Sky Blue');
+  await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
+  await page.getByTestId('open-export').or(page.getByRole('button', { name: 'Save for printing' })).first().click();
+  await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
+});
+
+test('any colour takes the filaments off; a saved list opens again', async ({ page }) => {
+  await goat(page);
+  await select(page, 'stamp');
+  await page.getByTestId('section-simple-colour').click();
+  await page.getByTestId('colour-filament').click();
+  await page.getByTestId('filaments-mine').click();
+  await page.getByTestId('mine-text').fill('PLA Matte Plum\nsomething else');
+  await page.getByTestId('mine-add').click();
+  await expect(page.getByTestId('mine-said')).toContainText(/Added 1 colour\.\s*Not recognised: something else/, { timeout: 20_000 });
+  await expect(page.getByTestId('mine-said')).toBeVisible();
+  const saved = page.waitForEvent('download');
+  await page.getByTestId('mine-save').click();
+  const file = await (await saved).path();
+  await page.getByTestId('filament-groups').getByRole('button').first().click();
+  await page.getByTestId('filament-have').uncheck();
+  await expect(page.getByTestId('mine-count')).toHaveCount(0);
+  await page.getByTestId('mine-file').setInputFiles({ name: 'my-filaments.json', mimeType: 'application/json', buffer: readFileSync(file) });
+  await expect(page.getByTestId('mine-count')).toHaveText('You have 1 colour, 1 roll.');
+  await page.getByTestId('colour-any').click();
+  await page.getByTestId('filament-clear').click();
+  await expect(page.getByTestId('colour-hex')).toBeVisible();
+  expect((await seen(page)).slots).toEqual([]);
+});
+
+for (const theme of ['light', 'dark'] as const) test(`it fits and can be read, ${theme}`, async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+  await page.addInitScript((t) => { localStorage.setItem('charm-studio:my-filaments', JSON.stringify([{ productId: 'GFA01', colour: 'Plum', rolls: 2 }, { productId: 'GFA01', colour: 'Charcoal', rolls: 1 }])); localStorage.setItem('charm-studio.theme', t); }, theme);
+  await goat(page);
+  await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+  await select(page, 'stamp');
+  await page.getByTestId('section-simple-colour').click();
+  await page.getByTestId('colour-filament').click();
+  await page.getByTestId('filament-groups').getByRole('button').first().click();
+  for (const which of ['mine', 'all']) {
+    await page.getByTestId(`filaments-${which}`).click();
+    await expect(page.getByTestId('filament-groups').getByRole('button').first()).toBeVisible();
+    await page.waitForTimeout(400);
+    await shot(page, `${which}-${theme}`);
+    const r = await new AxeBuilder({ page }).include('[data-testid="filament-choice"]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`), which).toEqual([]);
+    expect(await page.locator('.mine-switch button').evaluateAll((l) => l.filter((b) => b.scrollWidth > b.clientWidth).length), 'cut off').toBe(0);
+    expect(await page.getByTestId('filament-choice').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  }
+});
+
+test('the 3D Editor: the same choice for a part, and the switch in the printing page', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('charm-studio:my-filaments', JSON.stringify([{ productId: 'GFA01', colour: 'Plum', rolls: 2 }])); });
+  await goat(page);
+  await page.getByRole('tab', { name: '3D Editor' }).or(page.getByRole('button', { name: '3D Editor' })).first().click();
+  await select(page, 'stamp');
+  const section = page.getByTestId('section-part-filament');
+  if ((await section.getAttribute('aria-expanded')) === 'false') await section.click();
+  await page.getByTestId('filament-groups').getByRole('button', { name: 'Bambu PLA Matte Plum' }).click();
+  expect((await seen(page)).stamp).toBe('Plum');
+  await page.getByTestId('open-printing').click();
+  await page.getByRole('tab', { name: /Filaments/ }).or(page.getByRole('button', { name: /^Filaments/ })).first().click();
+  await expect(page.getByTestId('filament-row')).toHaveCount(1);
+  await expect(page.getByTestId('filament-colours').getByRole('button')).toHaveCount(1);
+  await shot(page, 'editor');
+  await page.getByTestId('filament-picker').getByTestId('filaments-all').click();
+  await expect(page.getByTestId('filament-status')).toContainText(/^\d{2,} filaments/, { timeout: 20_000 });
+});
