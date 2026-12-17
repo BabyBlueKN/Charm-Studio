@@ -73,7 +73,7 @@ try {
   assert.equal((await post(pair, {}, 'https://example.com')).status, 403);
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
   assert.equal((await rpc('server/discover', { _meta: meta })).result.resultType, 'complete');
-  assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 3);
+  assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 8);
   await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
   const inspect = () => rpc('tools/call', { name: 'inspect_selection', arguments: {} });
   assert.equal((await inspect()).result.isError, true);
@@ -113,6 +113,17 @@ try {
   const ops = [{ op: 'delete', pieces: ['p2'], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null, text: null }];
   assert.equal((await designEdit(ops)).result.isError, false);
   assert.deepEqual((await (await designWait).json()).args.operations, ops);
+  // The 3D Splitter: the same adapter and secrets, its own line. Nobody connected, then a window that answers with a picture.
+  const step = (args) => rpc('tools/call', { name: 'splitter_step', arguments: args });
+  const nobody = (await step({ step: 'undo' })).result;
+  assert.equal(nobody.isError, true);
+  assert.match(nobody.content[0].text, /not connected/);
+  const line = (credential, body) => fetch('http://127.0.0.1:4173/__charm_splitter', { method: 'POST', headers: { origin: 'http://127.0.0.1:4173', Authorization: 'Bearer ' + credential, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });
+  assert.equal((await line(token, { wait: true })).status, 403);
+  const window = line(pair, { wait: true }), said = step({ step: 'undo' }), job = await (await window).json();
+  assert.deepEqual([job.name, job.args], ['splitter_step', { step: 'undo' }]);
+  await line(pair, { id: job.id, answer: { ok: true, text: 'Done', pictures: ['AAAA'] } });
+  assert.deepEqual((await said).result, { isError: false, content: [{ type: 'text', text: 'Done' }, { type: 'image', data: 'AAAA', mimeType: 'image/jpeg' }] });
   console.log('MCP transport and one-shot permission checks passed');
   if (process.argv.includes('--browser')) {
     const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' });

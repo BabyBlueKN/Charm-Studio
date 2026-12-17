@@ -1,5 +1,7 @@
 # 12. Working with an assistant (MCP)
 
+> Built 2026-12-17 in a simpler form: see [CHARM_ASSISTANT.md](../../CHARM_ASSISTANT.md), “The 3D Splitter”. Steps are carried out at once and can be undone, as the owner asked for as little work as possible. What follows is the plan from before.
+
 Today (verified in `tools/charm-mcp.mjs`): three tools (`inspect_selection`, `set_dimensions`, `edit_design`), local address only, pairing code, one-use ticket, proposal that the user applies by hand, messages up to 32 KB, no pictures. Keep this model and extend it.
 
 ## Rules

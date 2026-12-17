@@ -2,6 +2,7 @@
 import { createInterface } from 'node:readline';
 import { fields, schema } from '../apps/web/src/ai/contract.ts';
 import { designInstructions, designSchema } from '../apps/web/src/ai/designContract.ts';
+import { isSplitTool, splitTools } from '../apps/web/src/ai/splitContract.ts';
 
 import { loadSecrets } from './mcp-secrets.mjs';
 
@@ -22,7 +23,24 @@ const tools = [
   { name: 'inspect_selection', description: 'Read the currently shared dimensions and one-use ticket.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'set_dimensions', description: 'Submit one dimension proposal for manual review using the inspected ticket. Millimetres and degrees.', inputSchema: spec },
   { name: 'edit_design', description: 'When the shared selection has kind "design": submit one set of artwork piece edits using the inspected ticket. ' + designInstructions, inputSchema: design },
+  ...splitTools,
 ];
+/** A step or a question for the 3D Splitter: the app answers in words, and with pictures if the user allows them. */
+async function splitter(name, args) {
+  let response;
+  try {
+    response = await fetch('http://127.0.0.1:4173/__charm_splitter', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(59_000),
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ name, args }),
+    });
+  } catch { /* Offline */ }
+  if (!response?.ok) {
+    const why = { 409: 'The 3D Splitter is not connected. Ask the user to open a model in the 3D Splitter and turn on "Let Claude or Codex work on this model".', 429: 'Another request is still being answered. Try again in a moment.', 504: 'The app did not answer in time. Call splitter_state.' };
+    return { isError: true, content: [{ type: 'text', text: why[response?.status] ?? 'Charm Studio is not running with its link. Ask the user to start it with "npm run mcp".' }] };
+  }
+  const { ok, text, pictures = [] } = await response.json();
+  return { isError: !ok, content: [{ type: 'text', text: String(text) }, ...pictures.map((data) => ({ type: 'image', data, mimeType: 'image/jpeg' }))] };
+}
 let initialized = false;
 const input = createInterface({ input: process.stdin });
 for await (const line of input) {
@@ -48,6 +66,7 @@ for await (const line of input) {
     } else if (method === 'ping') result({});
     else if (!initialized && !modern) send({ error: { code: -32600, message: 'Initialize first' } });
     else if (method === 'tools/list') result({ tools });
+    else if (method === 'tools/call' && isSplitTool(params.name)) result(await splitter(params.name, params.arguments));
     else if (method === 'tools/call' && tools.some((t) => t.name === params.name)) {
       let response;
       try {

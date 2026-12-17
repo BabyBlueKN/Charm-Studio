@@ -1,5 +1,13 @@
 # Session handoff
 
+**Session 2026-12-17 (Claude, lead), Claude link for the Splitter** — branch `claude/splitter-link`, on top of `claude/splitter-auto`.
+
+- Done: five MCP tools for the 3D Splitter (`splitContract.ts`, `splitterBridge.ts`, `split/link.ts`, `AssistantSection.tsx`). The assistant sees pictures, points at things, splits off, repairs, turns, compares colours and shows a buying list. Steps are done at once, each can be undone; saving and buying stay with the user. [V]
+- Tried for real with Claude as the assistant on a private figure: apple and hair (with bow and band) split off and named by pointing, the apple mended, the rest split by itself. Machine time about a minute and a half. [V]
+- The first guess for an object depends on what is left of the part: the apple was right on the whole figure and the whole upper body once the hair was off. So the widths of all sizes are given, and `resize` jumps to one. [V]
+- Only works in the window of `npm run mcp` (port 4173), whose models and filaments are separate from other addresses. [V]
+- Next: 3MF with colours; suggest objects by colour without an assistant. [P]
+
 **Session 2026-12-17 (Claude, lead), automatic split** — branch `claude/splitter-auto`, on top of `claude/splitter-wayup` (PR 125). PR 124 (smooth a spot) merged at `94b01e9`.
 
 - Done: `suggestCut` in `packages/mesh/src/autoSplit.ts`: judges 39 straight cuts on a simplified copy, the best 4 closely; `splitByItself` in the app makes them as ordinary steps. Limits in `splitterDefaults.autoSplit`, chosen on six figures by eye. [V]

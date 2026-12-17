@@ -8,7 +8,7 @@ import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { downloadBytes, MODEL_LIMITS, modelFormat } from '@charm-studio/io';
 import { ModelLibrary } from '@charm-studio/persistence';
-import type { PartShape } from '@charm-studio/render';
+import type { PartShape, PartsView } from '@charm-studio/render';
 import { toast } from '../state/app';
 import { defaultRecipe, dot, reach, readRecipe, hollowOf, type LayChoice, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
 import type { NoPeg } from '@charm-studio/mesh';
@@ -418,7 +418,7 @@ export function startChoosing(): void {
   if (part && ready !== part) inLine(part, (a) => a.prepare(part));
 }
 /** A click on a part, as a ray. */
-export function chooseAt(part: string, from: Vec3, way: Vec3): void {
+export function chooseAt(part: string, from: Vec3, way: Vec3, only?: 'add' | 'drop'): void {
   const s = get();
   if (s.busy) return;
   if (s.spots) {
@@ -431,7 +431,7 @@ export function chooseAt(part: string, from: Vec3, way: Vec3): void {
     asked++;
     set({ selected: part });
   }
-  inLine(part, (a) => a.choose(part, picksNow(), { ray: { from, way } }));
+  inLine(part, (a) => a.choose(part, picksNow(), { ray: { from, way }, ...(only && { only }) }));
 }
 const picksNow = (): { triangle: number; step: number }[] => (get().choice?.picks ?? []).map(({ triangle, step }) => ({ triangle, step }));
 export function changeChoice(change: Exclude<ChoiceChange, { ray: unknown }>): void {
@@ -447,6 +447,8 @@ export function clearChoice(): void {
   asked++;
   set({ choice: null, finding: null, problem: null });
 }
+/** How wide each thing chosen would be at each of its steps, mm. */
+export const choiceWidths = (): Promise<number[][]> => { const { choice } = get(); return ask(async (a) => (choice ? Promise.all(choice.picks.map((p) => a.widths(choice.part, p.triangle))) : [])); };
 /** Escape: one step back from what is being set up. */
 export function cancelModel(): void {
   if (get().choice) clearChoice();
@@ -857,6 +859,17 @@ export function showOnPlate(on: boolean): void {
 /** They belong to the shapes in view, with their holes and rooms. */
 export const waysNow = (s: ModelState): Ways | null => (s.ways?.now === s.now && s.ways.joined === s.joined ? s.ways : null);
 const mayLay = (s: ModelState): boolean => s.lay.on && !s.splitting && s.phase === 'open' && !!s.health?.ready && remaking !== session && (!asks(s) || !!s.joined || !!s.pegProblem);
+/** Waits until nothing is being worked out any more. */
+export async function quiet(): Promise<void> {
+  for (;;) {
+    await Promise.all([choosingLine, spotLine, placing]);
+    const s = get();
+    if (s.phase === 'none') return;
+    const open = s.phase === 'open' && !!s.health && !s.busy && !s.finding && !s.splitting && remaking !== session;
+    if (open && !(wanted(s) && !s.joined && !s.pegProblem) && !(mayLay(s) && !waysNow(s) && !s.wayProblem) && !(s.plane && !s.places && !s.problem)) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
 let laying: Promise<void> = Promise.resolve(), laySoon = 0;
 useModel.subscribe((s, was) => {
   if (s.now === was.now && s.joined === was.joined && s.lay.on === was.lay.on && s.health === was.health && s.pegProblem === was.pegProblem && s.phase === was.phase) return;
@@ -929,7 +942,7 @@ const recipeNow = (): Recipe => {
   return { version: 1, tallMm: s.tallMm, turns: s.turns, cuts: [...s.now.cuts, ...s.rest], names: s.names, ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...((s.lay.on || s.lay.stay.length > 0) && { lay: s.lay }) };
 };
 /** The view gives the picture for the list of models. */
-export const viewOfModel: { picture: (() => string) | null } = { picture: null };
+export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'pointIn' | 'around'> | null } = { picture: null, view: null };
 const aboutNow = (): string => {
   const { parts, cuts } = get().now;
   return parts.length > 1 ? `${parts.length} parts` : cuts.length ? 'base' in cuts[0]! ? 'With a solid base' : 'Changed' : hollowed(get()) ? 'Hollow' : 'Not cut yet';
