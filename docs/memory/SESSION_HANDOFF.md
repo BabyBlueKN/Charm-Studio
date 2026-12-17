@@ -9,6 +9,11 @@
 - Simplified copies of those figures have doubled triangles and are refused: repair is needed before splitting is useful for such files.
 - Next, in order: importer (GLB, OBJ, 3MF), repair with consent, pegs, then the curved cut (e11) as a module. Not yet: worker, browser run, second opinion by other code (task E), colours. [P]
 
+**Session 2026-12-16 (Claude, lead), other splitting tools** — branch `claude/splitter-ideas`, documents only.
+
+- Rivlo3D and Multipart3D tried with their own demo models, seven more read from public pages: [document 20](../research/charm-split-studio/20-OTHER-SPLITTERS-AND-IDEAS.md), with twelve ideas in order. First three: show the cut surface before cutting, always show what splitting gains, click a feature and it grows to its crease. [V for what was seen, P for the ideas]
+- Rivlo3D's terms forbid automated access beyond normal use and copying its features for a similar service: no more hands-on work there without the operator's permission. [V]
+
 **Session 2026-12-16 (Claude, lead), research on splitting imported models** — branch `claude/split-studio-research`, documents only.
 
 - Package: [docs/research/charm-split-studio](../research/charm-split-studio/00-EXECUTIVE-SUMMARY.md). Based on `4c9e7f8`; no app code changed. [V]

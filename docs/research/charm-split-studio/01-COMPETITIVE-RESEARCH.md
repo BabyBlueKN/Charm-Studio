@@ -1,6 +1,6 @@
 # 01. Competitive research
 
-Accessed 2026-12-16. Full evidence with commit links: [notes/competitors.md](notes/competitors.md). No slicer was run for this comparison; slicer behaviour was read from source.
+Accessed 2026-12-16. Full evidence with commit links: [notes/competitors.md](notes/competitors.md). Rivlo3D, Multipart3D and newer tools: [20](20-OTHER-SPLITTERS-AND-IDEAS.md). No slicer was run for this comparison; slicer behaviour was read from source.
 
 Tags: **O** observed by us, **S** confirmed in source, **D** documented, **C** vendor or press claim, **I** inferred, **-** not found.
 
@@ -16,7 +16,7 @@ Tags: **O** observed by us, **S** confirmed in source, **D** documented, **C** v
 | AI part detection | O (19 parts, no names) | no | dead code (S) | no | - | yes, through MCP, with names |
 | Fit to printer | D (grid, Smart Split) | equal slices only (S) | no | no | C | yes, best orientation first |
 | Split to save time, supports, purge | - | no | no | no | - | **yes, checked by the slicer** |
-| Split by filament colour | - | no | open request | closed as not planned | - (Split3MF claims it, C) | yes |
+| Split by filament colour | - | no | open request | closed as not planned | - (Rivlo3D does it, O) | yes |
 | Connectors kept in the exported mesh | D | S | no, holes are lost in STL (S) | no (S) | C | yes |
 | Paint or colour kept | no colour import documented | lost by Planar Split (S) | yes since 2.7 (S) | opt-in / lost in 2.9.8 (S) | - | yes |
 

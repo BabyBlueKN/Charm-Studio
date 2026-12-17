@@ -56,6 +56,8 @@ Follows [FRIENDLY_UI](../../design/FRIENDLY_UI.md), which wins over this page. O
 
 Buttons **never move** when the selection changes.
 
+**Added 2026-12-16** from the look at other splitters ([20](20-OTHER-SPLITTERS-AND-IDEAS.md)): the cut surface is shown before cutting, one line says what to do next, and now and after stand side by side.
+
 ## Comparing plans
 
 ```

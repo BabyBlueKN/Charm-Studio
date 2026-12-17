@@ -25,6 +25,9 @@ Read on 2026-12-16. Links sit next to the claims in the notes; this page lists t
 |---|---|---|
 | SnapSplit3D Pro | Hands-on, owner's account | [studio](https://studio.snapsplit3d.com), [observations](notes/snapsplit3d-pro-observed.md) |
 | ModelSplitter | Articles | [VoxelMatters](https://www.voxelmatters.com/modelsplitter-splits-3d-models-into-parts-and-shows-you-how-to-put-them-back-together/) |
+| Rivlo3D | Own demo model, terms, prices | [editor](https://rivlo3d.com), [notes](20-OTHER-SPLITTERS-AND-IDEAS.md) |
+| Multipart3D | Own demo model | [site](https://multipart3d.com) |
+| PrintPal, SupaVoxel, SpliceSTL and others | Public pages, claims only | [20](20-OTHER-SPLITTERS-AND-IDEAS.md) |
 | Meshy Auto Split | Guide | [guide](https://docs.meshy.ai/en/webapp/guides/3d-model/auto-split) |
 | Hi3D, 3D AI Studio, Tripo, Luban and others | Pages and articles | [notes/competitors.md](notes/competitors.md) |
 
