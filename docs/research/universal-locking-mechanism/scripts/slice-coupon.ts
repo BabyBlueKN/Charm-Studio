@@ -25,9 +25,9 @@ const strong = process.argv[2] === 'strong', backup = process.argv[2] === 'backu
 const x2d = process.argv[3] === 'x2d';
 const NAME = (strong ? 'Stronger slide test plate 15 - A1 0.4 - PLA Tough+' : backup ? 'Backup locks test plate 14 - A1 0.4 - PLA Tough+' : side ? 'Sideways slide test plate 13 - A1 0.4 - PLA Tough+' : turn ? 'Turn button test plate 12 - A1 0.4 - PLA Tough+' : rocker ? 'Hidden rocker test plate 11 - A1 0.4 - PLA Tough+' : options ? 'Four locks test plate 10 - A1 0.4 - PLA Tough+' : module_ ? 'Lock module test plate 9 - A1 0.4 - PLA Tough+' : snap ? 'Snap-in thumb bolt test plate 8 - A1 0.4 - PLA Tough+' : slider ? 'Captive thumb bolt test plate 7 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
 const parts: [string, string, number, number, number][] = strong ? [
-  ['Ring', 'coupon15-ring', -36, 0, 8],
+  ['Ring 1', 'coupon15-ring', -36, 32, 8], ['Ring 2', 'coupon15-ring', -36, -32, 8],
   ...['soft', 'normal', 'firm'].flatMap((k, j) => [0, 1, 2, 3].map((i): [string, string, number, number, number] => [`Button ${k} ${i + 1}`, `coupon15-button-${k}`, 12 * i + 14, 28 - 14 * j, 5.85])),
-  ...[0, 1, 2, 3, 4, 5].map((i): [string, string, number, number, number] => [`Bolt ${i + 1}`, 'coupon15-bolt', 13 * (i % 3) + 14, -16 - 13 * Math.floor(i / 3), 1.56]),
+  ...[0, 1, 2, 3, 4, 5, 6, 7].map((i): [string, string, number, number, number] => [`Bolt ${i + 1}`, 'coupon15-bolt', 13 * (i % 3) + 14, -16 - 13 * Math.floor(i / 3), 1.56]),
 ] : backup ? [
   ['Ring', 'coupon14-ring', -38, 0, 8], ['Disc', 'coupon14-disc', 30, 28, 4],
   ...['low', 'middle', 'high'].flatMap((k, j) => [0, 1, 2, 3].map((i): [string, string, number, number, number] => [`Hook ${k} ${i + 1}`, `coupon14-hook-${k}`, 16 * i + 6, -6 - 10 * j, 3.2])),

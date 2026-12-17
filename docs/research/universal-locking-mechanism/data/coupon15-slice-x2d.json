@@ -6,7 +6,8 @@
   "process": "0.16mm Standard @BBL X2D",
   "filament": "Bambu PLA Tough+ (GFA10), white",
   "objects": [
-    "Ring",
+    "Ring 1",
+    "Ring 2",
     "Button soft 1",
     "Button soft 2",
     "Button soft 3",
@@ -24,11 +25,13 @@
     "Bolt 3",
     "Bolt 4",
     "Bolt 5",
-    "Bolt 6"
+    "Bolt 6",
+    "Bolt 7",
+    "Bolt 8"
   ],
-  "minutes": 36,
+  "minutes": 47,
   "grams": [
-    8.51
+    14.86
   ],
   "warnings": "none"
 }

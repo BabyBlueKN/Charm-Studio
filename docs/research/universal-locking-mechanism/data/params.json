@@ -524,20 +524,22 @@
     "flare": 0.35,
     "z0": 3.0,
     "neckFrom": 2.9,
-    "neckTo": 6.5,
+    "neckTo": 6.8,
     "lip": 0.45,
     "flank": 0.5,
     "gap": 0.1,
     "bottom": 7.2,
     "railTop": 5.4,
     "half": 4.5,
-    "foot": 1.4,
-    "midFoot": 1.45,
-    "leaf": 0.65,
-    "slit": 0.5,
+    "leaf": 0.75,
+    "slit": 0.9,
     "bump": 0.45,
     "ridge": 0.25,
     "endGap": 0.08,
-    "wall": 1.2
+    "wall": 1.2,
+    "block": 1.0,
+    "barb": 0.85,
+    "back": 0.3,
+    "shoulder": 0.45
   }
 }

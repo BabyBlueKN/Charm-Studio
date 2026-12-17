@@ -6,7 +6,7 @@
    60.54,
    8.04
   ],
-  "volume_mm3": 5268.3,
+  "volume_mm3": 5249.2,
   "one_solid": true
  },
  "in_ring_mm3": {
@@ -62,29 +62,29 @@
  "buttons": {
   "soft": {
    "size": [
-    4.5,
+    4.9,
     9.0,
     5.85
    ],
-   "volume_mm3": 127.5,
+   "volume_mm3": 120.0,
    "one_solid": true
   },
   "normal": {
    "size": [
-    4.5,
+    4.9,
     9.0,
     5.85
    ],
-   "volume_mm3": 127.5,
+   "volume_mm3": 120.0,
    "one_solid": true
   },
   "firm": {
    "size": [
-    4.5,
+    4.9,
     9.0,
     5.85
    ],
-   "volume_mm3": 127.4,
+   "volume_mm3": 119.9,
    "one_solid": true
   }
  }

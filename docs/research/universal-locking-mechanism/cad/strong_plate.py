@@ -41,7 +41,7 @@ if __name__ == "__main__":
     trio = lambda p: [x for q in sites for x in (put(k.bolt(p), q), put(k.button(p), q))]
     shut, away = trio(k.Y_SHUT), trio(k.Y_OPEN)
     res = dict(note="Calculated from the CAD. Nothing printed.", ring=save(s, "coupon15-ring"),
-               in_ring_mm3=dict(shut=[r3(vol(p, s)) for p in shut], open=[r3(vol(p, s)) for p in away], button_on_the_way_in=[r3(vol(put(k.button(k.MID, bump=False).translate(V(0, 0, d)), sites[0]), s)) for d in (0, .5, 1, 2, 4)]),
+               in_ring_mm3=dict(shut=[r3(vol(p, s)) for p in shut], open=[r3(vol(p, s)) for p in away], button_on_the_way_in=[r3(vol(put(k.button(bump=False, barb=False).translate(k.way(d)), sites[0]), s)) for d in (0, .5, 1, 2, 4)]),
                in_disc_mm3=[r3(vol(p, home)) for p in shut], in_the_opening_when_open_mm3=[r3(vol(p, path)) for p in away],
                bolt=save(flat(k.bolt()), "coupon15-bolt"), buttons={n: save(flat(k.button(leaf=t), True), f"coupon15-button-{n}") for n, t in k.LEAVES.items()})
     print(json.dumps(res))
@@ -62,7 +62,7 @@ if __name__ == "__main__":
     cut = lambda p: [(cover, CUT, at), (k.bolt(p), GOLD, at), (k.button(p).intersect(low), MOVE, at)]
     all_ = lambda p: [(c, CUT, at), (k.bolt(p), GOLD, at), (k.button(p), MOVE, at)]
     views = [("The two parts", [(k.bolt(h), GOLD, (0, 14, 0)), (k.button(h).rotate(V(0, 0, 0), V(0, 1, 0), 180), MOVE, (9, -4, 4))], ((.7, -.6, 1.3), (0, 0, 1))),
-             ("The button drops in at the middle", [(c, CUT, at), (k.bolt(k.MID), GOLD, at), (k.button(k.MID), MOVE, (0, 0, 7))], below), ("Shut", all_(h), below),
+             ("The button is pressed in, once", [(c, CUT, at), (k.bolt(h), GOLD, at), (k.button(h), MOVE, (0, 0, 7))], below), ("Shut", all_(h), below),
              ("Cut open, open: bolt drawn back", cut(o), top), ("Cut open, shut: bolt out", cut(h), top), ("Open", all_(o), below)]
     fig = plt.figure(figsize=(17, 9.5))
     for i, (name, items, view) in enumerate(views):

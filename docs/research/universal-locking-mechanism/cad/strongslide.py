@@ -1,12 +1,14 @@
 """The sideways slide, made stronger. Same movement as sideslide.py and again two parts. What is different:
 
 1. The pocket is closed at both ends, so the button meets a solid wall each way. No catch.
-2. The button drops straight in, with the pin in the middle of its way: its feet pass through gaps in the pocket's two ledges. Moved to either side, the feet
-   are under solid ledges. Nothing springy holds it.
+2. The button is pressed in once, for good. Both ledges run through without a gap, and so does the button's foot on the blade's side. It goes in upright,
+   because the pin has to go straight into the bolt: first a little outwards, so that the stiff foot passes the blade's ledge, while the leaf with the long
+   foot springs aside; then inwards under the ledge, and the long foot springs out under the other one. The rim's outer edge of the pocket is chamfered, and
+   the button's two ends rest on it with a shoulder: that keeps the button inwards. Lifting it pushes it outwards, so the long foot bites deeper.
 3. The pin is a diamond instead of a 1.6 round, with a flared foot, and the slot in the bolt is closed.
-4. The spring only clicks, and bends less.
+4. The spring bends less at each click.
 
-Frame as in parts.py. `s`: the pin's place along the rim, from Y_OPEN to Y_SHUT; MID is where the button goes in.
+Frame as in parts.py. `s`: the pin's place along the rim, from Y_OPEN to Y_SHUT.
 """
 import math
 
@@ -26,16 +28,19 @@ Y_SHUT = Y2 + K["dwellShut"]
 STROKE, MID = Y_SHUT - Y_OPEN, (Y_OPEN + Y_SHUT)/2
 ZB, ZT, LO, H, FLARE = K["z0"], K["railTop"], K["low"], K["half"], K["flare"]
 IN, OUT = K["neckFrom"], K["neckTo"]          # the button between the ledges
-FI, FO = IN - K["lip"], OUT + K["lip"]          # its feet
+FACE = OUT - K["back"]          # its outer side, set back by what it moves outwards on the way in
+FI, FO = IN - K["lip"], FACE + K["barb"]          # its feet
+ASIDE = K["lip"] - K["gap"] + .01          # how far outwards the button goes on its way in
 PIN_X = FI + K["pin"]          # the pin stands on the inner foot
 TAIL = PIN_X + K["pin"] + K["slotGap"] + K["web"]
 YB = Y_SHUT + K["pinTrim"] + K["slotGap"] + K["web"]
 EDGE = TAIL + K["travel"] + .12 + .6
 A0, B0 = Y_OPEN - H - K["endGap"], Y_SHUT + H + K["endGap"]          # the pocket's ends
 START, END = A0 - K["wall"], B0 + K["wall"]
-ROOT, TIP_Y = -H + K["foot"], H - K["foot"] - .35          # the leaf, seen from the pin
-BUMP_Y = TIP_Y - .7
-LEAVES = dict(soft=.55, normal=.65, firm=.75)
+ROOT, TIP_Y = -H + K["block"], H - K["block"] - .35          # the leaf, seen from the pin
+BUMP_Y = TIP_Y - .95
+LEAVES = dict(soft=.65, normal=.75, firm=.85)
+HOLD = ZB + .75          # the long foot is flat from here, rising .2 towards the leaf
 
 
 def drawn_back(s):
@@ -79,31 +84,50 @@ def bolt(s=Y_SHUT):
     return s0.cut(*slot()).clean().translate(V(drawn_back(s), 0, 0))
 
 
-def feet(y0, y1, g=0.0, inner=True, outer=True):
-    """Foot under the ledges, 45 degrees on top. `g`: room round it."""
-    m, f, t, a, b = (IN + OUT)/2, ZB + K["flank"] + .4*g, K["lip"], ZB - g, 12
-    i, o, u, w = (FI - g, FO + g, IN - g, OUT + g)
-    left = [(m, a), (i, a), (i, f), (u, f + t), (m, f + t)] if inner else [(m, a), (m, f + t)]
-    right = [(w, f + t), (o, f), (o, a)] if outer else [(w, f + t), (w, a)]
-    return prism([*left, *right], y0, y1)
+def way(d):
+    """Where the button is on its way in, d above its place: out and up at 45 degrees, then straight up."""
+    return V(min(d, ASIDE), 0, d)
 
 
-def button(s=Y_SHUT, leaf=K["leaf"], bump=True):
-    """Printed upside down, the pin up."""
-    e, zb, g, n = .4, K["bottom"], K["slit"], K["foot"]
-    b = prism([(IN, ZB), (OUT, ZB), (OUT, zb - e), (OUT - e, zb), (IN + e, zb), (IN, zb - e)], -H, H)
+def bent(y):
+    """How far the leaf is out of the way at y, as a part of what it is at its tip."""
+    u = np.clip((y - ROOT)/(TIP_Y - ROOT), 0, 1)
+    return (3*u*u - u**3)/2
+
+
+def inner_foot(g=0.0):
+    f, t = ZB + K["flank"] + .4*g, K["lip"]
+    return [(OUT - 1, ZB - g), (FI - g, ZB - g), (FI - g, f), (IN - g, f + t), (OUT - 1, f + t)]
+
+
+def long_foot():
+    """On the leaf, deeper towards the tip, as the leaf bends. Slanted below, so that it springs aside on the way in; nearly flat above."""
+    b, ys = K["barb"], np.linspace(ROOT + 1, TIP_Y, 12)
+    side = prism([(FACE - .3, ZB), (FACE + .05, ZB), (FO, HOLD - .1), (FO, HOLD), (FACE, HOLD + .2), (FACE - .3, HOLD + .2)], -H, H)
+    return side.intersect(slab([(FACE - .3, ys[0]), *[(FACE + b*bent(y), y) for y in ys], (FACE - .3, TIP_Y)], 0, 20))
+
+
+def button(s=Y_SHUT, leaf=K["leaf"], bump=True, barb=True):
+    """Printed upside down, the pin up. Without `barb`: as if the leaf were bent out of the way."""
+    e, zb, g, n, w = .4, K["bottom"], K["slit"], K["block"], K["shoulder"]
+    c = OUT + K["gap"] - (ZT - w) - .1          # the shoulder's slant: x - z
+    top = OUT + w
+    b = prism([(IN, ZB), (FACE, ZB), (FACE, FACE - c), (top, top - c), (top, zb - e), (top - e, zb), (IN + e, zb), (IN, zb - e)], -H, H)
     b = b.intersect(cq.Workplane("YZ", origin=(-9, 0, 0)).polyline([(-H, 0), (-H, zb - e), (-H + e, zb), (H - e, zb), (H, zb - e), (H, 0)]).close().extrude(30).val())
-    b = b.fuse(feet(-H, -H + n), feet(H - n, H), feet(-K["midFoot"], K["midFoot"], outer=False))
-    x0 = OUT - leaf
-    b = b.cut(box(x0 - g, x0, ROOT + g/2, H - n, 0, 20), cq.Solid.makeCylinder(g/2, 20, V(x0 - g/2, ROOT + g/2, 0)), box(x0 - .1, 20, TIP_Y, H - n, 0, 20))
+    b = b.fuse(prism(inner_foot(), -H, H)).cut(prism([(FI - 1, ZB - .75), (FI + .25, ZB), (FI, ZB + .25), (FI - 1, ZB + 1.25)], -H, H).intersect(box(-9, 20, -H, H, ZB, 20)))
+    x0 = FACE - leaf
+    b = b.cut(box(x0 - g, x0, ROOT + g/2, H - n, 0, 20), cq.Solid.makeCylinder(g/2, 20, V(x0 - g/2, ROOT + g/2, 0)), box(x0 - .1, 20, TIP_Y, H - n, 0, 20),
+              box(FACE, 20, ROOT, H - n, 0, 20))
     for q in np.arange(-H + 1.4, H - 1, 1.9):
         b = b.cut(cq.Workplane("YZ", origin=(-9, 0, 0)).polyline([(q - .45, zb + .01), (q, zb - .45), (q + .45, zb + .01)]).close().extrude(9 + x0 - g).val())
+    if barb:
+        b = b.fuse(long_foot())
     if bump:
-        q = K["bump"]
-        side = prism([(OUT - .3, 4.35), (OUT + q, 4.35), (OUT + q, 5.25), (OUT, 5.25 + q), (OUT - .3, 5.25 + q)], BUMP_Y - .7, BUMP_Y + .7)
-        b = b.fuse(side.intersect(slab([(OUT - .3, BUMP_Y - .7), (OUT, BUMP_Y - .7), (OUT + q, BUMP_Y - .25), (OUT + q, BUMP_Y + .25), (OUT, BUMP_Y + .7), (OUT - .3, BUMP_Y + .7)], 0, 20)))
+        t, q = OUT + K["bump"], OUT + K["bump"] - FACE
+        side = prism([(FACE - .3, 4.8), (t, 4.8), (t, 5.25), (FACE, 5.25 + q), (FACE - .3, 5.25 + q)], BUMP_Y - 1, BUMP_Y + 1)
+        b = b.fuse(side.intersect(slab([(FACE - .3, BUMP_Y - .25 - q), (FACE, BUMP_Y - .25 - q), (t, BUMP_Y - .25), (t, BUMP_Y + .25), (FACE, BUMP_Y + .25 + q), (FACE - .3, BUMP_Y + .25 + q)], 0, 20)).intersect(box(0, 20, -H, TIP_Y, 0, 20)))
     pin = [(PIN_X + x, y) for x, y in diamond()]
-    b = b.fuse(slab(pin, LO + .05, ZB + .05), flared(pin, ZB - FLARE, FLARE + .02).intersect(box(FI, 20, -20, 20, 0, 20)))
+    b = b.fuse(slab(pin, LO + .05, ZB + .3), flared(pin, ZB - FLARE, FLARE + .02).intersect(box(FI, 20, -20, 20, 0, 20)))
     return b.clean().translate(V(0, s, 0))
 
 
@@ -122,15 +146,15 @@ def cuts():
     tail = TAIL + K["travel"]
     pocket = prism([(WALL - .6, r), (tail + .12, r), (tail + .12, K["high"] - .75 + .12), (FO + g, ZB - g + .02), (FO + g, ZB + .1), (WALL - .6, ZB + .1)], -n - .15, YB + .15)
     window = box(-3, WALL + .1, -n - .15, YB + .15, r, K["high"] + .34)
-    well = feet(A0, B0, g).fuse(box(IN - g, OUT + g, A0, B0, ZB, 30))
-    c, f, m = .05, K["foot"], K["midFoot"]
-    gaps = [box(WALL, FO + g, MID + q0 - c, MID + q1 + c, ZB, 30) for q0, q1 in ((-H, -H + f), (H - f, H))] + [box(WALL, IN, MID - m - c, MID + m + c, ZB, 30)]
+    e, w = OUT + g, K["shoulder"]
+    well = prism([*inner_foot(g), (e, HOLD + .2 + g), (FO + g, HOLD + g), (FO + g, ZB - g)], A0, B0).fuse(box(IN - g, e, A0, B0, ZB, 30))
     # the bump's lane lies above the ledge's lower part, which stays whole. The hill makes the click; its top slopes, so that the button can be pressed in
     o, y = OUT + K["bump"] + .12, BUMP_Y
-    lane = box(OUT, o, Y_OPEN + y - .85, Y_SHUT + y + .85, 4.25, 30)
-    h, w, u = K["ridge"] + .12, STROKE/2 - .25 - K["ridge"] - .06, MID + y
-    hill = slab([(o - h, u - w), (o - h, u + w), (o + .5, u + w + h + .5), (o + .5, u - w - h - .5)], 4, 20).intersect(prism([(o - h, 4), (o + 1, 4), (o + 1, ZT + 1), (o - h + .5, ZT), (o - h, ZT - .5)], -30, 30))
-    return [pocket, window, well, *gaps, lane.cut(hill)]
+    lane = box(OUT, o, Y_OPEN + y - .85, Y_SHUT + y + .85, 4.7, 30)
+    h, u0, u1 = K["ridge"] + .12, Y_OPEN + y + .25 + K["ridge"] + .06, Y_SHUT + y - .25 - K["ridge"] - .06
+    hill = slab([(o - h, u0), (o - h, u1), (o + .5, u1 + h + .5), (o + .5, u0 - h - .5)], 4, 20).intersect(prism([(o - h, 4), (o + 1, 4), (o + 1, ZT + 1), (o - h + .5, ZT), (o - h, ZT - .5)], -30, 30))
+    chamfer = prism([(e - .1, ZT - w - .1), (e + w + 1, ZT + 1), (e - .1, ZT + 1)], A0, B0)
+    return [pocket, window, well, lane.cut(hill), chamfer]
 
 
 def click(leaf=K["leaf"], mu=.35):
@@ -155,3 +179,13 @@ def wall_holds(flat=35.0, upright=21.0):
     """Push on the button, N, at which the pocket's end wall starts to give: held at both sides like a beam, and at its foot like a shelf."""
     wide, high, t = OUT - IN + .2, ZT - ZB, K["wall"]
     return round(flat*(high*t*t/6)*12/wide + upright*(wide*t*t/6)/(high/2))
+
+
+def snap(leaf=K["leaf"], mu=.35, flat=35.0):
+    """Pressing the button in, once: the leaf's tip gives way to the ledge. And the pull, N, at which the long foot's side starts to give: the ledge as a
+    shelf, and the leaf bent upwards at its root."""
+    under = FO - OUT - K["gap"]          # at rest
+    d, ln, h, wide = under + ASIDE, TIP_Y - ROOT, K["bottom"] - ZB, 3.0
+    f, t = 3*2000*(h*leaf**3/12)/ln**3*d, (HOLD - .1 - ZB)/(K["barb"] - .05)
+    return dict(leaf=leaf, tip_gives_way_mm=round(d, 2), strain_once_pct=round(150*leaf*d/ln**2, 2), press_in_N=round(f*(1 + mu*t)/(t - mu), 1), foot_under_the_ledge_mm=round(under, 2),
+                and_when_lifted_mm=round(d, 2), ledge_gives_N=round(flat*wide*(4.7 - HOLD - .2 - K["gap"])**2/6/(d/2 + .05)), leaf_gives_N=round(flat*leaf*h*h/6/(ln - wide/2)))
