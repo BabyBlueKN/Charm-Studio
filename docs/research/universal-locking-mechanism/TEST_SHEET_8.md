@@ -14,7 +14,9 @@
 | On the plate | One ring, one disc, six sliders (three A, three B), six buttons (three snug, three easy) |
 | Bambu Studio predicts | 46 minutes, 16.5 g, no warnings |
 
-Not printed yet. Keep the parts as they lie, and keep the layers. **The ring has a real cutting edge.** Parts from earlier plates do not fit.
+Sent to the owner's X2D on 16 December 2026 in yellow PLA Tough+; result not yet known.
+
+Keep the parts as they lie, and keep the layers. **The ring has a real cutting edge.** Parts from earlier plates do not fit.
 
 | Part | How to tell | Difference |
 |---|---|---|
