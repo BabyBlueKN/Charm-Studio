@@ -1,0 +1,140 @@
+/** Which filaments the colours of a model need: what is at hand, and what to buy. And the page with the spools the user owns. */
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Copy, Palette, SwatchBook, Trash2 } from 'lucide-react';
+import { findSpool } from '@charm-studio/catalog';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
+import { addSpool, dropSpool, FINISHES, nearness, planInks, spoolName, toBuy, useSpools, type Finish } from '../printing/spools';
+import { toast } from '../state/app';
+import { closePages, openPage } from '../state/pages';
+import { dialogFocus } from '../ui/dialogFocus';
+import { FilamentPicker } from '../ui/FilamentPicker';
+import { NumberField } from '../ui/NumberField';
+import { Section } from '../ui/Section';
+import { inksOfModel, partNamed, useModel } from './model';
+import type { Ink } from './worker';
+
+const D = splitterDefaults.filaments;
+const FINISH_NAMES: Record<Finish, string> = { Standard: 'Basic and other plain ones', Matte: 'Matte', Silk: 'Silk' };
+const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.round(100 * v)} %`);
+
+export function FilamentSection() {
+  const s = useModel(), { now, busy, health } = s, owned = useSpools((o) => o.owned), { catalog, catalogError } = usePrinting();
+  const [on, setOn] = useState(false), [most, setMost] = useState<number>(D.most), [finish, setFinish] = useState<Finish | null>(null);
+  const [found, setFound] = useState<{ of: typeof now; most: number; inks: Ink[] | null; failed?: string } | null>(null);
+  useEffect(() => {
+    if (!on || busy || (found?.of === now && found.most === most)) return;
+    let gone = false;
+    inksOfModel(most).then((inks) => { if (!gone) setFound({ of: now, most, inks }); }, (e: unknown) => { if (!gone) setFound({ of: now, most, inks: [], failed: e instanceof Error ? e.message : String(e) }); });
+    return () => { gone = true; };
+  }, [on, busy, now, most, found]);
+  /** Colours the user does not need, such as thin painted lines. */
+  const [left, setLeft] = useState<readonly string[]>([]);
+  const others = owned.some((o) => o.productId.startsWith('v:'));
+  useEffect(() => { if (on) void (others ? loadVendorCatalog() : loadCatalog()); }, [on, others]);
+  const inks = found?.inks ?? null, all = useMemo(() => (inks && catalog ? planInks(inks.map((i) => i.hex), owned, catalog, finish) : null), [inks, catalog, owned, finish]);
+  if (health && !health.ready) return null;
+  const plan = all?.filter((p) => !left.includes(p.hex)), missing = plan?.filter((p) => !p.has).length ?? 0, buy = plan ? toBuy(plan) : [];
+  const copy = (): void => void navigator.clipboard.writeText(buy.map(spoolName).join('\n')).then(() => toast('Copied the buying list.', 'info'), () => toast('Copying did not work. Select the list and press Ctrl+C.', 'warning'));
+  return (
+    <Section kind="colour" icon={Palette} title="Colours and filaments" id="model-filaments">
+      {!on ? (
+        <>
+          <p className="hint">Finds the colours of the model, and tells which of your filaments fit and which ones to buy.</p>
+          <button type="button" className="btn btn-main" disabled={!!busy || !health} data-testid="inks-start" onClick={() => setOn(true)}><Palette aria-hidden /> Check the colours</button>
+        </>
+      ) : found?.inks === null ? <p className="hint" data-testid="inks-none">This file has no colours. GLB files usually bring them along.</p> : (
+        <>
+          <p className={plan?.length && !missing ? 'inks-verdict good' : 'inks-verdict'} role="status" data-testid="inks-verdict">
+            {found?.failed ?? catalogError ?? (!plan ? 'Looking at the colours…' : !owned.length ? `The model has ${plan.length} ${plan.length === 1 ? 'colour' : 'colours'}. Add your filaments to see which you have.` : plan.length > 0 && !missing ? `You have a filament for ${plan.length === 1 ? 'its one colour' : `all ${plan.length} colours`}.` : !plan.length ? 'No colour is needed.' : plan.length === 1 ? 'Its one colour is missing.' : `${missing} of ${plan.length} colours ${missing === 1 ? 'is' : 'are'} missing.`)}
+          </p>
+          <button type="button" className="btn btn-main" data-testid="spools-open" onClick={() => openPage('spools')}><SwatchBook aria-hidden /> My filaments ({owned.length})</button>
+          {all && inks && (
+            <ul className="inks" data-testid="inks">
+              {all.map((p, i) => {
+                const ink = inks[i]!, at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005), best = p.has ? p.own! : p.buy[0], out = left.includes(p.hex);
+                return (
+                  <li key={p.hex} className={out ? 'left-out' : undefined} data-testid="ink">
+                    <span className="ink-pair" aria-hidden><i style={{ background: p.hex }} /><i style={{ background: best?.spool.hex ?? 'transparent' }} /></span>
+                    <span className="ink-says">
+                      {out ? <b>Not needed</b> : best ? <><b>{p.has ? 'You have' : 'Missing'}</b> {p.has ? spoolName(best.spool) : `Nearest to buy: ${spoolName(best.spool)}`}</> : <b>Missing</b>}
+                      <small>{best && !out ? `${nearness(best.distance)}, ` : ''}{percent(ink.share)} of the surface{now.parts.length > 1 && at.length ? `, on ${at.length > 3 ? `${at.length} parts` : at.map((q) => partNamed(s, q)).join(', ')}` : ''}</small>
+                      {!out && !p.has && p.buy.slice(1).map((m) => <small key={spoolName(m.spool)}>or {spoolName(m.spool)}, {nearness(m.distance)}</small>)}
+                    </span>
+                    <input type="checkbox" checked={!out} aria-label={`Colour ${i + 1} is needed`} title="Turn it off when you do not need this colour" data-testid="ink-on" onChange={() => setLeft(out ? left.filter((h) => h !== p.hex) : [...left, p.hex])} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <label className="field">
+            <span>Kind of filament</span>
+            <select value={finish ?? ''} data-testid="inks-finish" onChange={(e) => setFinish((e.target.value || null) as Finish | null)}>
+              <option value="">Any</option>
+              {FINISHES.map((f) => <option key={f} value={f}>{FINISH_NAMES[f]}</option>)}
+            </select>
+          </label>
+          <NumberField label="Colours at most" unit="" integer value={most} min={D.mostRange[0]} max={D.mostRange[1]} step={1} testId="inks-most" onCommit={setMost} />
+          {buy.length > 0 && (
+            <>
+              <h3 className="buy-head">To buy</h3>
+              <ul className="buy-list" data-testid="buy-list">{buy.map((b) => <li key={spoolName(b)}>{spoolName(b)}</li>)}</ul>
+              <button type="button" className="btn" data-testid="buy-copy" onClick={copy}><Copy aria-hidden /> Copy the list</button>
+            </>
+          )}
+          <p className="hint">Compared with the colours {D.brand} gives for its {D.type}. A printed piece looks a little different from the screen, and a colour may be sold out.</p>
+        </>
+      )}
+    </Section>
+  );
+}
+
+/** The spools the user owns. */
+export function SpoolsPage() {
+  const open = usePrinting((s) => s.spoolsOpen), cat = usePrinting((s) => s.catalog), error = usePrinting((s) => s.catalogError), owned = useSpools((o) => o.owned);
+  useEffect(() => {
+    if (!open) return;
+    void loadCatalog();
+    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') closePages(); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [open]);
+  if (!open) return null;
+  const kept = (ok: boolean): true => {
+    if (!ok) toast('This browser does not keep the list. It lasts until you close the page.', 'warning');
+    return true;
+  };
+  return (
+    <div className="modal-backdrop page">
+      <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label="My filaments" data-testid="spools-page" onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}>
+        <div className="modal-head">
+          <button type="button" className="btn" data-testid="spools-back" onClick={closePages}><ArrowLeft aria-hidden /> Back</button>
+          <h2>My filaments</h2>
+        </div>
+        {error && <p className="hint">The list of filaments did not load. Reload the page to try again.</p>}
+        {cat && (
+          <div className="printing-grid">
+            <fieldset className="section">
+              <legend>What I have</legend>
+              {!owned.length && <p className="hint">Nothing yet. Find your filament beside this list and click its colour.</p>}
+              <ul className="spools" data-testid="spools">
+                {owned.map((o) => {
+                  const s = findSpool(cat.filaments, o.productId, o.colour), name = s ? spoolName(s) : o.colour;
+                  return (
+                    <li key={`${o.productId} ${o.colour}`} data-testid="spool">
+                      <span className="swatch" style={{ background: s?.hex ?? 'transparent' }} />
+                      <span>{name}{!s && <small>Loading it, or no longer in the list</small>}</span>
+                      <button type="button" className="icon-btn" aria-label={`Remove ${name}`} title="Remove" onClick={() => kept(dropSpool(o))}><Trash2 size={16} /></button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="hint">Kept in this browser on this computer.</p>
+            </fieldset>
+            <FilamentPicker cat={cat} to="your filaments" onAdd={(slot) => (slot.productId && slot.colourName !== 'Unspecified' ? kept(addSpool({ productId: slot.productId, colour: slot.colourName })) : (toast('Choose a colour.', 'warning'), false))} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

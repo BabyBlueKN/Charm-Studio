@@ -12,7 +12,7 @@ import type { PartShape } from '@charm-studio/render';
 import { toast } from '../state/app';
 import { defaultRecipe, dot, reach, readRecipe, hollowOf, type CutStep, type HollowChoice, type PegChoice, type Plane, type Recipe } from './recipe';
 import type { NoPeg } from '@charm-studio/mesh';
-import type { ChoiceChange, ChoiceData, Health, ModelWorkerApi, Opened, PartData, PlaceData } from './worker';
+import type { ChoiceChange, ChoiceData, Health, Ink, ModelWorkerApi, Opened, PartData, PlaceData } from './worker';
 
 export interface ModelPart {
   key: string;
@@ -702,6 +702,8 @@ function place(): Promise<void> {
     }
   })());
 }
+/** The few colours of the model in view. */
+export const inksOfModel = (most: number): Promise<Ink[] | null> => ask((a) => a.inks(get().now.parts.map((p) => p.key), most));
 export async function saveTestPiece(): Promise<void> {
   const me = session;
   try {

@@ -49,6 +49,8 @@ export interface PrintingUiState {
   activePlate: number;
   /** Bambu Studio export dialog open. */
   exportOpen: boolean;
+  /** The page with the spools the user owns is open. */
+  spoolsOpen: boolean;
   /** An export is being built. */
   exporting: boolean;
   /** Summary of the last export made in this session. */
@@ -64,6 +66,7 @@ export const usePrinting = create<PrintingUiState>(() => ({
   dialog: null,
   activePlate: 0,
   exportOpen: false,
+  spoolsOpen: false,
   exporting: false,
   lastExport: null,
 }));

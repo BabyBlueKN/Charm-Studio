@@ -755,3 +755,66 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(await save()).toBeCloseTo(full, -1);
   });
 }
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`which filaments the colours need: none at hand, one added, and the buying list (${theme}, ${width} px)`, async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    await page.getByTestId('inks-start').click();
+    // Between the balls the colours of the points run into each other: those few are left out.
+    await page.getByTestId('inks-most').fill('3');
+    await page.getByTestId('inks-most').press('Enter');
+    const verdict = page.getByTestId('inks-verdict'), ink = page.getByTestId('ink');
+    await expect(verdict).toContainText('The model has 3 colours');
+    await expect(ink).toHaveCount(3);
+    await expect(ink.first()).toContainText('Missing');
+    await expect(page.getByTestId('buy-list').locator('li')).toHaveCount(3);
+    // The nearest to the large blue ball goes on the list of what is at hand.
+    const name = (await page.getByTestId('buy-list').locator('li').first().innerText()).replace(/ \(\d+\)$/, '');
+    await page.getByTestId('spools-open').click();
+    await expect(page.getByTestId('spools-page')).toBeVisible();
+    const product = /^Bambu PLA (Basic|Matte|Silk\+?|Lite|Tough\+?|Pure|Palette|Dynamic)/.exec(name)![0], colour = name.slice(product.length + 1);
+    await page.getByTestId('filament-search').fill(product);
+    await page.getByTestId('filament-row').filter({ hasText: new RegExp(`^${product.replace('+', '\\+')}PLA`) }).click();
+    await page.getByTestId('filament-colours').getByRole('button', { name: `${product} ${colour}`, exact: true }).click();
+    await expect(page.getByTestId('spool')).toHaveCount(1);
+    await expect(page.getByTestId('filament-added')).toContainText('to your filaments');
+    await shot(page, `spools-${theme}`);
+    await fits(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('spools-page')).toHaveCount(0);
+    await expect(verdict).toContainText('2 of 3 colours are missing');
+    await expect(ink.first()).toContainText(`You have ${name}`);
+    await page.getByTestId('buy-copy').click();
+    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toHaveLength(2);
+    await ink.first().scrollIntoViewIfNeeded();
+    await shot(page, `filaments-${theme}`);
+    await fits(page);
+    // A colour that is not needed does not count.
+    await page.getByTestId('ink-on').nth(1).uncheck();
+    await expect(ink.nth(1)).toContainText('Not needed');
+    await expect(verdict).toContainText('1 of 2 colours is missing');
+    await page.getByTestId('ink-on').nth(1).check();
+    // Fewer colours, then another kind of filament: what is at hand no longer counts.
+    await page.getByTestId('inks-most').fill('1');
+    await page.getByTestId('inks-most').press('Enter');
+    await expect(ink).toHaveCount(1);
+    await expect(verdict).toContainText('You have a filament for its one colour');
+    await page.getByTestId('inks-finish').selectOption(product.includes('Matte') ? 'Silk' : 'Matte');
+    await expect(verdict).toContainText('Its one colour is missing');
+    // Kept for another day, and taken away again.
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /balls/ }).first().click();
+    await page.getByTestId('inks-start').click();
+    await page.getByTestId('inks-most').fill('3');
+    await page.getByTestId('inks-most').press('Enter');
+    await expect(verdict).toContainText('2 of 3 colours are missing');
+    await page.getByTestId('spools-open').click();
+    await page.getByTestId('spool').getByRole('button').click();
+    await expect(page.getByTestId('spool')).toHaveCount(0);
+  });
+}

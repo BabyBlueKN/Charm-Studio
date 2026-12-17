@@ -79,7 +79,7 @@ function Detail({ cat, p, printer, machine, search, onPick }: { cat: BambuCatalo
 }
 
 /** `onAdd` puts the filament in the project and says whether that worked. */
-export function FilamentPicker({ cat, onAdd }: { cat: BambuCatalog; onAdd: (slot: Omit<FilamentSlot, 'id'>) => boolean }) {
+export function FilamentPicker({ cat, onAdd, to = 'this project' }: { cat: BambuCatalog; /** What it is added to, as words. */ to?: string; onAdd: (slot: Omit<FilamentSlot, 'id'>) => boolean }) {
   const printer = useApp((s) => s.project.printing.printer);
   const vendors = usePrinting((s) => s.vendors);
   const [text, setText] = useState('');
@@ -121,7 +121,7 @@ export function FilamentPicker({ cat, onAdd }: { cat: BambuCatalog; onAdd: (slot
   };
   const pick = (p: FilamentProduct, c: FilamentColour | null) => {
     if (!onAdd(slotFor(p, c))) return;
-    setAdded(`Added ${p.name}${c ? ` ${c.name}` : ''} to this project.`);
+    setAdded(`Added ${p.name}${c ? ` ${c.name}` : ''} to ${to}.`);
     if (!c) return;
     const next = withRecent(recent, { productId: p.id, colour: c.name });
     setRecent(next);

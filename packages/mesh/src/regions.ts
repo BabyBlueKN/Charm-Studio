@@ -404,7 +404,7 @@ function smooth(from: Float32Array, neighbours: Int32Array, unit = false, rounds
 }
 
 /** Colours as the eye tells them apart: CIE Lab. */
-function labOf(rgb: Uint8Array): Float32Array {
+export function labOf(rgb: Uint8Array): Float32Array {
   const light = Float32Array.from({ length: 256 }, (_, i) => (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
   const f = (t: number): number => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116), out = new Float32Array(rgb.length);
   for (let i = 0; i < rgb.length; i += 3) {
