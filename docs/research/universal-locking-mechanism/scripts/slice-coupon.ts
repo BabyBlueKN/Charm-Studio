@@ -19,12 +19,18 @@ import type { PrintPlan } from '@charm-studio/printopt';
 const here = 'docs/research/universal-locking-mechanism';
 const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
-/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) or `slider` (captive thumb bolt) or `snap` (its version 3) or `module` (lock modules) or `options` (four different locks) as the argument makes that plate, otherwise the lever's.
+/** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) or `slider` (captive thumb bolt) or `snap` (its version 3) or `module` (lock modules) or `options` (four different locks) or `rocker` (hidden rocker) as the argument makes that plate, otherwise the lever's.
  * `x2d` after it: for the X2D with its 0.4 mm nozzle, instead of the A1. */
-const options = process.argv[2] === 'options', module_ = process.argv[2] === 'module', snap = process.argv[2] === 'snap', slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = options || module_ || snap || slider || both || thumb || solid || process.argv[2] === 'bolt', n = options ? 10 : module_ ? 9 : snap ? 8 : slider ? 7 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
+const rocker = process.argv[2] === 'rocker', options = process.argv[2] === 'options', module_ = process.argv[2] === 'module', snap = process.argv[2] === 'snap', slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = rocker || options || module_ || snap || slider || both || thumb || solid || process.argv[2] === 'bolt', n = rocker ? 11 : options ? 10 : module_ ? 9 : snap ? 8 : slider ? 7 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
 const x2d = process.argv[3] === 'x2d';
-const NAME = (options ? 'Four locks test plate 10 - A1 0.4 - PLA Tough+' : module_ ? 'Lock module test plate 9 - A1 0.4 - PLA Tough+' : snap ? 'Snap-in thumb bolt test plate 8 - A1 0.4 - PLA Tough+' : slider ? 'Captive thumb bolt test plate 7 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
-const parts: [string, string, number, number, number][] = options ? [
+const NAME = (rocker ? 'Hidden rocker test plate 11 - A1 0.4 - PLA Tough+' : options ? 'Four locks test plate 10 - A1 0.4 - PLA Tough+' : module_ ? 'Lock module test plate 9 - A1 0.4 - PLA Tough+' : snap ? 'Snap-in thumb bolt test plate 8 - A1 0.4 - PLA Tough+' : slider ? 'Captive thumb bolt test plate 7 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
+const parts: [string, string, number, number, number][] = rocker ? [
+  ['Ring', 'coupon11-ring', -42, 0, 8],
+  ...[1, 2, 3, 4].map((i): [string, string, number, number, number] => [`Rocker ${i}`, 'coupon11-rocker', 16 * i - 10, 22, 4.7]),
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((i): [string, string, number, number, number] => [`Pin ${i < 5 ? 'normal' : 'tight'} ${((i - 1) % 4) + 1}`, `coupon11-pin-${i < 5 ? 'normal' : 'tight'}`, 11 * i - 8, -6, 2.6]),
+  ...[1, 2, 3, 4, 5, 6].map((i): [string, string, number, number, number] => [`Key ${i}`, 'coupon11-key', 9 * i - 6, -18, 1.6]),
+  ...['bolt-normal', 'bolt-firm', 'stopper-loose', 'stopper-middle', 'stopper-tight'].flatMap((k, j) => [0, 1].map((i): [string, string, number, number, number] => [`A ${k} ${i + 1}`, `coupon10-a-${k}`, j < 2 ? 24 * j + 12 * i + 2 : 18 * (j - 2) + 9 * i + 2, j < 2 ? -34 : -54, j < 2 ? 8.4 : 3])),
+] : options ? [
   ['Ring', 'coupon10-ring', -42, 0, 8],
   ...([
     ['A bolt normal', 'a-bolt-normal', 0, 40, 8.4], ['A bolt firm', 'a-bolt-firm', 26, 40, 8.4], ['A stopper loose', 'a-stopper-loose', 52, 40, 3], ['A stopper middle', 'a-stopper-middle', 72, 40, 3], ['A stopper tight', 'a-stopper-tight', 92, 40, 3],
@@ -87,7 +93,7 @@ ids.forEach((id, i) => { nodes[id] = { ...nodes[id]!, name: parts[i]![0] }; });
 const project: Project = { ...store.project, nodes, printing: { ...store.project.printing, printer: { ...makeSetup(model, 0.4), bedType: 'Textured PEI Plate' } } };
 /** Captive bolt: the sliding faces of hill and bumps in layers half as thick, so that their slopes are smooth. Heights above the bed, from cad/slider.py. */
 const fine = (name: string): PrintPlan['objects'][number]['ranges'] => {
-  const arm = { a: 1, b: 1.16, c: 1.32 }[/^coupon7-slider-(.)$/.exec(name)?.[1] ?? ''], z = name === 'coupon7-ring' ? [0.68, 1.16] : name.startsWith('coupon8-button') ? [1.96, name.endsWith('easy') ? 5.08 : 4.92] : arm ? [arm, 2.12] : null;
+  const arm = { a: 1, b: 1.16, c: 1.32 }[/^coupon7-slider-(.)$/.exec(name)?.[1] ?? ''], z = name === 'coupon7-ring' ? [0.68, 1.16] : name.startsWith('coupon8-button') ? [1.96, name.endsWith('easy') ? 5.08 : 4.92] : name === 'coupon11-ring' ? [1.16, 1.8] : arm ? [arm, 2.12] : null;
   return z ? [{ minZ: z[0]!, maxZ: z[1]!, kind: 'raised-detail', cls: 'precision', layerHeightMm: 0.08, layers: Math.round((z[1]! - z[0]!) / 0.08), settings: { layer_height: '0.08' } }] : [];
 };
 /** The slider of lock B stands on a narrow end: a brim keeps it upright. */

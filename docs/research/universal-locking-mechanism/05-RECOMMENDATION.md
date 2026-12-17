@@ -2,7 +2,7 @@
 
 Deliverables 7 and 8. Marks: **[C]** calculated, **[E]** estimated, **[A]** assumed, **[S]** published.
 
-> **Latest:** plate 5 was printed and neither bolt passed. The [captive thumb bolt](12-CAPTIVE_BOLT.md) was printed next, on plate 6, and improved on plate 7, which was still loose and barely caught when shut. The [snap-in bolt](13-SNAP_BOLT.md), plate 8, binds when opened and is dropped. The [lock module](14-LOCK_MODULE.md), plate 9, was turned down before printing. [Four different locks](15-FOUR_LOCKS.md) on one plate, plate 10, are proposed next.
+> **Latest:** plate 5 was printed and neither bolt passed. The [captive thumb bolt](12-CAPTIVE_BOLT.md) was printed next, on plate 6, and improved on plate 7, which was still loose and barely caught when shut. The [snap-in bolt](13-SNAP_BOLT.md), plate 8, binds when opened and is dropped. The [lock module](14-LOCK_MODULE.md), plate 9, was turned down before printing. [Four different locks](15-FOUR_LOCKS.md) were drawn for plate 10; the owner found most of them too big. A [rocker hidden under the rim](16-ROCKER.md), plate 11, is proposed next.
 >
 > **Update, same day:** the owner likes the bolt's clean look, and it was redrawn twice, last as the [thumb bolt](10-THUMB_BOLT.md). Print test plate 5 (thumb bolt and its [hidden sister](11-HIDDEN_BOLT.md)) first. This page is the lever, which stays ready as the alternative.
 

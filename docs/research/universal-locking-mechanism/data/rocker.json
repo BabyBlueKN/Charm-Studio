@@ -1,0 +1,153 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed.",
+ "click": {
+  "0.4": {
+   "bump_mm": 0.4,
+   "bend_mm": 0.3,
+   "strain_pct": 0.63,
+   "press_at_pad_N": 2.3
+  },
+  "0.5": {
+   "bump_mm": 0.5,
+   "bend_mm": 0.4,
+   "strain_pct": 0.84,
+   "press_at_pad_N": 3.1
+  },
+  "0.6": {
+   "bump_mm": 0.6,
+   "bend_mm": 0.5,
+   "strain_pct": 1.05,
+   "press_at_pad_N": 3.9
+  }
+ },
+ "pin_strain_once_pct": 2.02,
+ "test_ring_45": {
+  "turn_deg": 14.4,
+  "one_solid": [
+   true,
+   true,
+   true
+  ],
+  "rocker_in_cutter_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rocker_on_bump_mm3": [
+   0,
+   0.191,
+   0.506,
+   0.628,
+   0.505,
+   0.184,
+   0
+  ],
+  "pin_in_cutter_mm3": 0,
+  "pin_in_rocker_mm3": 0,
+  "rocker_in_stamp_mm3": 0,
+  "in_the_opening_when_open_mm3": 0,
+  "held_by_the_pin_mm3": {
+   "rocker_pulled_off": 0.5,
+   "pin_pulled_out": 0.5
+  },
+  "past_open_2_deg_mm3": 5.891,
+  "past_shut_2_deg_mm3": 3.81,
+  "sticks_out_from_the_stamp_edge_mm": {
+   "rim": 7.35,
+   "ear": 8.35,
+   "shut": 9.15,
+   "open": 8.24
+  },
+  "length_along_the_rim_mm": 41.3
+ },
+ "circle_75": {
+  "turn_deg": 13.9,
+  "one_solid": [
+   true,
+   true,
+   true
+  ],
+  "rocker_in_cutter_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rocker_on_bump_mm3": [
+   0,
+   0.181,
+   0.485,
+   0.619,
+   0.485,
+   0.177,
+   0
+  ],
+  "pin_in_cutter_mm3": 0,
+  "pin_in_rocker_mm3": 0,
+  "rocker_in_stamp_mm3": 0,
+  "in_the_opening_when_open_mm3": 0,
+  "held_by_the_pin_mm3": {
+   "rocker_pulled_off": 0.5,
+   "pin_pulled_out": 0.5
+  },
+  "past_open_2_deg_mm3": 4.807,
+  "past_shut_2_deg_mm3": 4.148,
+  "sticks_out_from_the_stamp_edge_mm": {
+   "rim": 7.35,
+   "ear": 8.35,
+   "shut": 9.15,
+   "open": 8.26
+  },
+  "length_along_the_rim_mm": 41.3
+ },
+ "straight_edge": {
+  "turn_deg": 13.4,
+  "one_solid": [
+   true,
+   true,
+   true
+  ],
+  "rocker_in_cutter_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rocker_on_bump_mm3": [
+   0,
+   0.162,
+   0.456,
+   0.599,
+   0.456,
+   0.162,
+   0
+  ],
+  "pin_in_cutter_mm3": 0,
+  "pin_in_rocker_mm3": 0,
+  "rocker_in_stamp_mm3": 0,
+  "in_the_opening_when_open_mm3": 0,
+  "held_by_the_pin_mm3": {
+   "rocker_pulled_off": 0.5,
+   "pin_pulled_out": 0.5
+  },
+  "past_open_2_deg_mm3": 2.382,
+  "past_shut_2_deg_mm3": 4.703,
+  "sticks_out_from_the_stamp_edge_mm": {
+   "rim": 7.35,
+   "ear": 8.35,
+   "shut": 9.15,
+   "open": 8.27
+  },
+  "length_along_the_rim_mm": 41.3
+ }
+}

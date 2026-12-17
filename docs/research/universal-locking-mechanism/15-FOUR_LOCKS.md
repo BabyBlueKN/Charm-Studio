@@ -1,5 +1,7 @@
 # Four different locks on one test plate
 
+> **Replaced the same day, before printing.** The owner liked A; the others stick out too far and look as if parts could fall out. A moves to plate 11, beside a [rocker hidden under the rim](16-ROCKER.md).
+
 17 December 2026. The owner turned down the [lock printed in place](14-LOCK_MODULE.md) before printing it: its springs and slits lie open on both faces. The request was to start again and to test several designs at once. No glue is preferred; glue is allowed if the design is better for it.
 
 Marks: **[C]** calculated, **[E]** estimated, **[S]** published, **[T]** found by the owner by hand. Lengths in mm. Nothing here has been printed.

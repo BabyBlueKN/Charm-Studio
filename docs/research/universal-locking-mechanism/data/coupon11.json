@@ -1,0 +1,104 @@
+{
+ "note": "Calculated from the CAD. Nothing printed.",
+ "ring": {
+  "size": [
+   61.69,
+   64.8,
+   8.05
+  ],
+  "volume_mm3": 3931.9,
+  "one_solid": true
+ },
+ "in_ring_mm3": {
+  "shut": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "open": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "in_disc_when_shut_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_the_opening_when_open_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "parts": {
+  "rocker": {
+   "size": [
+    13.01,
+    32.67,
+    4.7
+   ],
+   "volume_mm3": 267.4,
+   "one_solid": true
+  },
+  "pin-normal": {
+   "size": [
+    7.05,
+    6.4,
+    2.6
+   ],
+   "volume_mm3": 45.1,
+   "one_solid": true
+  },
+  "pin-tight": {
+   "size": [
+    7.05,
+    6.4,
+    2.64
+   ],
+   "volume_mm3": 46.5,
+   "one_solid": true
+  },
+  "key": {
+   "size": [
+    2.4,
+    5.7,
+    1.6
+   ],
+   "volume_mm3": 21.2,
+   "one_solid": true
+  }
+ }
+}

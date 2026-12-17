@@ -1,5 +1,7 @@
 # Test sheet: four locks, plate 10
 
+> **Do not print.** Use [test sheet 11](TEST_SHEET_11.md).
+
 **What it is for:** to find out in one print which way of locking works.
 
 ![The ring](figures/coupon10.png)
