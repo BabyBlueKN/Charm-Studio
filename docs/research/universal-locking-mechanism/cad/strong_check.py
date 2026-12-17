@@ -56,6 +56,7 @@ def check(pin):
                push_on_the_button_per_N_at_the_nose={str(m): dict(plate_13=bind.plate13(m), now=k.drive(m, pin)) for m in (.15, .2, .25, .3, .35, .4, .45)},
                bolt_pushed_back_slides_at_N={str(m): k.pushed_back(m) for m in (.15, .2, .25, .3, .35)},
                drive_starts_to_give_N_estimated=k.rib_holds(pin=pin),
+               bolt_wall_behind_the_groove_gives_N_estimated=k.web_holds(pin),
                end_wall_starts_to_give_N_estimated=k.wall_holds(), snap_in_estimated={n: k.snap(t) for n, t in k.LEAVES.items()},
                with_the_counter_chamfer=dict(one_solid=one(edge(counter=True, pin=pin)), away_mm3=R(c.Volume() - edge(counter=True, pin=pin).Volume(), 2)),
                click_calculated={n: k.click(t) for n, t in k.LEAVES.items()},

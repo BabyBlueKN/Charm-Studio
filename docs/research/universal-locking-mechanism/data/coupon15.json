@@ -3,11 +3,11 @@
  "rib": {
   "ring": {
    "size": [
-    61.93,
-    62.57,
+    62.23,
+    63.09,
     8.04
    ],
-   "volume_mm3": 5557.9,
+   "volume_mm3": 5693.8,
    "one_solid": true,
    "closed_mesh": true
   },
@@ -54,11 +54,11 @@
   ],
   "bolt": {
    "size": [
-    8.18,
+    8.48,
     4.0,
     2.06
    ],
-   "volume_mm3": 52.3,
+   "volume_mm3": 56.5,
    "one_solid": true,
    "closed_mesh": true
   },
@@ -67,9 +67,9 @@
     "size": [
      4.9,
      8.8,
-     5.35
+     5.05
     ],
-    "volume_mm3": 135.0,
+    "volume_mm3": 132.7,
     "one_solid": true,
     "closed_mesh": true
    },
@@ -77,9 +77,9 @@
     "size": [
      4.9,
      8.8,
-     5.35
+     5.05
     ],
-    "volume_mm3": 135.1,
+    "volume_mm3": 132.7,
     "one_solid": true,
     "closed_mesh": true
    },
@@ -87,9 +87,9 @@
     "size": [
      4.9,
      8.8,
-     5.35
+     5.05
     ],
-    "volume_mm3": 135.1,
+    "volume_mm3": 132.8,
     "one_solid": true,
     "closed_mesh": true
    }
@@ -98,11 +98,11 @@
  "pin": {
   "ring": {
    "size": [
-    62.61,
-    63.75,
+    63.11,
+    64.62,
     8.04
    ],
-   "volume_mm3": 5657.5,
+   "volume_mm3": 5835.9,
    "one_solid": true,
    "closed_mesh": true
   },
@@ -149,11 +149,11 @@
   ],
   "bolt": {
    "size": [
-    8.87,
+    9.37,
     6.2,
     2.06
    ],
-   "volume_mm3": 72.2,
+   "volume_mm3": 83.7,
    "one_solid": true,
    "closed_mesh": true
   },
@@ -162,9 +162,9 @@
     "size": [
      4.9,
      8.8,
-     5.35
+     5.05
     ],
-    "volume_mm3": 130.0,
+    "volume_mm3": 128.8,
     "one_solid": true,
     "closed_mesh": true
    },
@@ -172,9 +172,9 @@
     "size": [
      4.9,
      8.8,
-     5.35
+     5.05
     ],
-    "volume_mm3": 130.0,
+    "volume_mm3": 128.9,
     "one_solid": true,
     "closed_mesh": true
    },
@@ -182,9 +182,9 @@
     "size": [
      4.9,
      8.8,
-     5.35
+     5.05
     ],
-    "volume_mm3": 130.1,
+    "volume_mm3": 128.9,
     "one_solid": true,
     "closed_mesh": true
    }

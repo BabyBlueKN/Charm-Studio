@@ -10,7 +10,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **The idea stays: the [sideways slide](18-SIDEWAYS_SLIDE.md),** the owner's idea. A small button under the rim, on the cutting side, slides along the rim. One way pushes a bolt into the stamp, the other way draws it back, with a click at both ends. From the hand's side nothing shows. The bolt cannot be pushed back, and the button has a solid stop at both ends. The rim can go back to 5 mm. Three fit on 83 of 84 outlines tried. The stamp keeps its notch. The [turn button](17-TURN_BUTTON.md) before it was turned down for its looks.
 
-**Print next: its [redrawn version](20-STRONGER_SLIDE.md), plate 15.** The binding has a clear cause: the slot was too steep and the pin pushed beside the bolt's middle. Now a slanted rib pushes near the middle of a solid, thicker bolt, at a gentler slant. The button snaps in once, under ledges without gaps, and is not meant to come out. It costs size: 16.5 mm along the rim instead of 14, and about 1 mm more beyond it. Three fit on 82 of 84 outlines. A second version with a round pin in place of the rib is on the same plate: stronger, but it should slide less easily. Sliced, not printed.
+**Print next: its [redrawn version](20-STRONGER_SLIDE.md), plate 15.** The binding has a clear cause: the slot was too steep and the pin pushed beside the bolt's middle. Now a slanted rib pushes near the middle of a solid, thicker bolt, at a gentler slant. The button snaps in once, under ledges without gaps, and is not meant to come out. It costs size: 16.5 mm along the rim instead of 14, and about 1.5 mm more beyond it. Three fit on 82 of 84 outlines. A second version with a round pin in place of the rib is on the same plate: stronger, but it should slide less easily. Sliced, not printed.
 
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 
@@ -52,7 +52,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Redrawn sideways slide, plate 15,** on the X2D: two 45 mm rings, one with a rib and one with a pin, 12 bolts and 12 buttons; the old stamp discs fit. **53 minutes and 16.5 g**. [Test sheet 15](TEST_SHEET_15.md). Plate 13 was tried on 17 December and binds.
+1. **Redrawn sideways slide, plate 15,** on the X2D: two 45 mm rings, one with a rib and one with a pin, 12 bolts and 12 buttons; the old stamp discs fit. **54 minutes and 17.0 g**. [Test sheet 15](TEST_SHEET_15.md). Plate 13 was tried on 17 December and binds.
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.

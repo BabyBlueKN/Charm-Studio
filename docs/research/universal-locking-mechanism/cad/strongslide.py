@@ -166,11 +166,11 @@ def cuts(counter=False, pin=False):
     g, n, e = K["gap"], N + .15, OUT + K["gap"]
     lo, hi, mouth, end = -N, HIGH if pin else N, FO + g, tail(pin) + K["travel"] + RC["behind"]
     pocket = box(-3, mouth, -n, hi + .15, K["roof"], TOP + .14)          # for the bolt, and its window in the wall
-    # behind the button the bolt's end goes into a wide, sloping opening of the well: nothing it has to find. Only the track below the well's floor guides it
+    # behind the button the bolt's end goes into a wide, sloping opening of the well: nothing it has to find. The track below the well's floor, as tight as in front, runs on to the end and guides it all the way
     a, d, z = RC["beside"], SHIFT if pin else 0, TOP + RC["above"]
     m0, m1 = max(lo - RC["mouth"], A0 + d), min(hi + RC["mouth"], B0 + d)
     ceiling = prism([(mouth - .1, K["grooveFloor"]), (mouth - .1, HOLD + K["under"]), (mouth, HOLD + K["under"]), (mouth + HOLD + K["under"] - z, z), (end, z), (end, K["grooveFloor"])], -30, 30)
-    pocket = pocket.fuse(box(mouth, end, lo - a, hi + a, K["roof"], K["grooveFloor"]),
+    pocket = pocket.fuse(box(mouth, end, -n, hi + .15, K["roof"], K["grooveFloor"]),
                          slab([(mouth - .1, m0), (mouth, m0), (end, lo - a), (end, hi + a), (mouth, m1), (mouth - .1, m1)], 0, 20).intersect(ceiling))
     well = box(FI - g, FO + g, A0, B0, K["grooveFloor"], HOLD + K["under"]).fuse(box(IN - g, e, A0, B0, ZB, 30))
     # the bump's lane lies above the ledge's lower part, which stays whole. The hill makes the click; its top slopes, so that the button can be pressed in
@@ -235,6 +235,14 @@ def rib_holds(mu=.35, upright=21.0, pin=False):
         return round(upright*math.pi*PR**3/4/arm*(Q + mu)/math.hypot(1, Q))
     long = min(b - a for s, e in ((Y_SHUT, -HALF), (Y_OPEN, HALF), (Y_OPEN, -HALF), (Y_SHUT, HALF)) for a, b in [rib_in_groove(s, e)])*math.hypot(1, Q) + arm
     return round(upright*long*K["rib"]**2/6/arm*(Q + mu)/math.hypot(1, Q))
+
+
+def web_holds(pin=False, upright=21.0):
+    """Push on the button, N, at which the bolt's wall behind the groove starts to give when unlocking: a wall standing on the groove's floor, pushed
+    across the layers, over the length the rib or pin presses on, spreading at 45 degrees."""
+    high, t = TOP - K["grooveFloor"], PIN["web"] if pin else K["web"]
+    long = (2*PR if pin else 2*N - .4) + high
+    return round(upright*long*t*t/6/high*(1 - .35*Q)/math.hypot(1, Q))
 
 
 def wall_holds(flat=35.0, upright=21.0):
