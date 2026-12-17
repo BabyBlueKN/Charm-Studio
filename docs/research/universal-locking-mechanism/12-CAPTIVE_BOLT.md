@@ -1,5 +1,7 @@
 # The captive thumb bolt
 
+> **Version 1 was printed and tried by the owner on 16 December 2026 (plate 6). Wishes: a button 2 thick, a stronger hold, and bigger, dimple-shaped places to click into. Version 2, below, answers them; [plate 7](TEST_SHEET_7.md) tests it.** The parts after "Version 2" were written for version 1; where they differ, version 2 counts.
+
 16 December 2026. Drawn after the owner's test of [plate 5](TEST_SHEET_5.md), the first printed result of this study.
 
 Marks: **[C]** calculated, **[E]** estimated, **[T]** the owner's hands-on finding, no instrument. Lengths are in mm. The 7 mm rim is a proposal for cutters with this lock only; the standard's 4.00 is unchanged.
@@ -17,10 +19,37 @@ Printed on the X2D in PLA Tough+.
 
 The lesson for every later version: **a spring may make the click, but must never be what keeps a part in place.**
 
-## The new design
+## Version 2, after plate 6
+
+The owner's findings **[T]**: the button could be 2 thick. The spring should hold more strongly, with arms twice as thick or bumps taller and bigger. The four small grooves per bolt need high precision before the click falls into place; bigger, dimple-like ones should glide better.
+
+![Sections, and one bump in its hollow](figures/slider-section.png)
+
+| | Version 1, plate 6 | Version 2, plate 7 |
+|---|---|---|
+| Button height | 3.4 or 2.44 | **1.96**, three grip grooves |
+| Arms, thick | 0.68 (firm 0.84) | **A 1.00, B 1.16, C 1.32** (C is twice as thick) |
+| Arms, wide at root and tip | 2.5, 1.4 | 3.0, 2.0 |
+| Bump | ridge 0.3 wide at the tip, 0.8 long | 0.7 flat with rounded edges, 2.0 at the foot, 1.2 long |
+| Place to click into | four narrow grooves | **two wide hollows on each side, with one low hill between them** |
+| Slopes | 45 degrees, in layers of 0.16 | 40 degrees, in layers of 0.08 |
+| Push to leave either end | 2.6 N, firm 4.8 N **[E]** | A 5.7 N, B 8.9 N, C 13 N **[E]** |
+| Push while gliding | 0.7 N **[E]** | A 2.6 N, B 4.0 N, C 5.9 N **[E]** |
+| Bending in the arms | 0.69 %, firm 0.85 % **[E]** | A 0.97 %, B 1.13 %, C 1.29 % **[E]** |
+
+Pushes are higher than first written for version 1 (2.2 and 4.1 N), because they now count the friction of the button on the rim as well.
+
+**Why it needs less precision.** The hollows run on past both ends of the travel. So the bump has no exact place to find: over the hill, it drops. Where the bolt stops is set by the post alone.
+
+**Thicker arms, not a deeper bend.** A taller bump would bend the arms more and tire them sooner. The bump is therefore wider and longer, but bends the arms by the same 0.2.
+
+**The price of a strong hold.** All three bend more than the estimated limit for frequent use, 0.79 %; C comes close to the one for single use, 1.31 %. So C may hold best when new and tire first. Even a worn-out click cannot let the bolt out. The estimates are rough for arms this short, so the thumb and 500 strokes decide.
+
+The slot, post, nose, stamp notch, width and bump on the rim are unchanged, and so are the 82 of 84 outlines **[C]**. The same checks were run again: 0 in the opening, no overlap, not past either stop, slot always hidden **[C]**. Plate 7: **48 minutes, 16.3 g, no warnings** ([data/coupon7-slice-x2d.json](data/coupon7-slice-x2d.json)). Toolpaths of the hollows, sliders A and B and a button were looked at: no supports. A first drawing had round bumps; the hold faded before the top of the hill, and the tips would have printed as thin towers, so it was changed.
+
+## The design
 
 ![Shut, open, and how it goes together](figures/slider-3d.png)
-![Sections: open and shut](figures/slider-section.png)
 
 The thumb movement, the nose and the notch in the stamp are as before. What differs:
 
@@ -58,10 +87,10 @@ The toolpaths of one slider and one button were looked at: no supports. A first 
 - **Shut, the button reaches 0.85 over the stamp's edge.** It does not touch it.
 - As before: three buttons on the side you press on, and a bolt left shut stops the stamp instead of giving way.
 
-## Test plate 6
+## Test plate 6 (version 1)
 
 ![Ring, disc and bolts](figures/coupon6.png)
 
-X2D, 0.4 mm, PLA Tough+: **42 minutes, 16.5 g, no warnings** ([data/coupon6-slice-x2d.json](data/coupon6-slice-x2d.json)). Not printed. Steps: [test sheet 6](TEST_SHEET_6.md).
+X2D, 0.4 mm, PLA Tough+: **42 minutes, 16.5 g, no warnings** ([data/coupon6-slice-x2d.json](data/coupon6-slice-x2d.json)). Printed. Steps and findings: [test sheet 6](TEST_SHEET_6.md).
 
-Dimensions are in [data/params.json](data/params.json) under `slider`, on top of `thumb`. Drawn by `cad/slider.py`; checks in `cad/slider_check.py`; pictures by `cad/slider_figure.py`; `cad/bolts.py`, `scripts/place.ts` and `scripts/slice-coupon.ts` take the word `slider`.
+Dimensions of version 2 are in [data/params.json](data/params.json) under `slider`, on top of `thumb`. Drawn by `cad/slider.py`; checks in `cad/slider_check.py`; pictures by `cad/slider_figure.py`; `cad/bolts.py`, `scripts/place.ts` and `scripts/slice-coupon.ts` take the word `slider`.

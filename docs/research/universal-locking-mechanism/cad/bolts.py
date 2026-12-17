@@ -19,7 +19,7 @@ THUMB, HIDDEN, BOTH, SLIDER = (w in sys.argv[1:] for w in ("thumb", "under", "bo
 if SLIDER:
     from slider import B, REST as SLIDE_HOME, TAG, TRAVEL, Slider as Bar, spring
     from thumb import notch
-    PLATE = "coupon6"
+    PLATE = "coupon7"
 elif HIDDEN or BOTH:
     import thumb
     import under
@@ -150,14 +150,14 @@ def plate():
 
 
 def captive(ring, bore, disc, mods, sites):
-    """Plate 6: the captive thumb bolt. Sliders with a normal and a firm click, high and low buttons."""
+    """Plate 7: the captive thumb bolt, version 2. Arms of three thicknesses, told apart by dimples; one kind of button."""
     shut, away, home, res = check("plate", ring, bore, disc, mods, sites)
     m = mods[0]
     flat = lambda s: s.translate(V(-m.mid, 0, -s.BoundingBox().zmin))
     over = lambda s: flat(s.rotate(V(0, 0, 0), V(1, 0, 0), 180))
-    res.update(note="Calculated from the CAD. Nothing printed.", spring=dict(normal=spring(), firm=spring(.16)), ring=save(ring, f"{PLATE}-ring"), disc=save(disc, f"{PLATE}-disc"),
-               slider=save(over(m.slide()), f"{PLATE}-slider"), slider_firm=save(over(m.slide(extra=.16)), f"{PLATE}-slider-firm"),
-               button=save(flat(m.button()), f"{PLATE}-button"), button_low=save(flat(m.button(B["buttonLow"])), f"{PLATE}-button-low"))
+    kinds = dict(a=0., b=.16, c=.32)
+    res.update(note="Calculated from the CAD. Nothing printed.", spring={k: spring(v) for k, v in kinds.items()}, ring=save(ring, f"{PLATE}-ring"), disc=save(disc, f"{PLATE}-disc"),
+               slider={k: save(over(m.slide(extra=v, marks=i)), f"{PLATE}-slider-{k}") for i, (k, v) in enumerate(kinds.items())}, button=save(flat(m.button()), f"{PLATE}-button"))
     (HERE/f"data/{PLATE}.json").write_text(json.dumps(res, indent=2) + "\n", newline="\n")
     fig, at = plt.figure(figsize=(16, 5.4)), (0, 0, 0)
     show(fig.add_subplot(131), [(ring, CUT, at), *((x, MOVE, at) for x in away)], PRESS, "Open: the opening is clear", zoom=1.2)

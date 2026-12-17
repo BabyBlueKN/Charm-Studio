@@ -1,6 +1,6 @@
 # A simpler lock between stamp and cutter
 
-Study of 16 December 2026, for the [owner's brief](BRIEF.md). **This is a proposal. The standard (R23.5), the program and its defaults are unchanged. One test plate has been printed, and neither bolt on it passed. The design proposed now has not been printed, so it is not proven.**
+Study of 16 December 2026, for the [owner's brief](BRIEF.md). **This is a proposal. The standard (R23.5), the program and its defaults are unchanged. Two test plates have been printed. Neither bolt on the first passed. The second led to changes, and the changed design has not been printed, so it is not proven.**
 
 Every number is marked: **[C]** calculated from the drawings, **[E]** estimated by hand, **[A]** assumed, **[S]** published by someone else. There is no **[M]** (measured). **[T]** is what the owner found by hand.
 
@@ -10,10 +10,11 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 ![Shut, open, and how it goes together](figures/slider-3d.png)
 
-### What the first print taught
+### What the prints taught
 
 - **The thumb bolt** locked and unlocked well, but was easily pulled out by accident **[T]**. Only its click held it in.
 - **The hidden bolt** was nearly impossible to unlock and could come off **[T]**. It is dropped.
+- **The captive bolt, first version:** the button could be thinner, the click should hold more strongly, and its small grooves needed too much precision **[T]**. All three are changed.
 
 ### The captive thumb bolt
 
@@ -21,7 +22,8 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 - **Same thumb action** as the bolt that worked, and the same 3 mm nose.
 - **Never in the stamp's way.** With the bolts open the cutter's opening is free **[C]**.
 - **The button hides the slot,** open and shut **[C]**.
-- **Made for repeated use, not yet proven:** the spring arms are not bent at rest, only during the click. The test asks for 500 strokes.
+- **A stronger click that finds its own place:** thicker arms, and a big bump that rides over one low hill between two wide hollows. The button is now 2 mm high.
+- **Made for repeated use, not yet proven:** thicker arms hold better but may tire sooner **[E]**, so the test tries three. They are not bent at rest, only during the click.
 - **Fits 82 of the 84 shapes and sizes tried** (the lever 73), and several stamps can share one cutter **[C]**.
 - **The price:** a 7 mm rim with a rounded bump of up to 4.9 mm more at each bolt **[C]**, two small parts per bolt glued once, no taking it out for washing, and three buttons on the side you press on. A bolt left shut stops the stamp. Details: [12-CAPTIVE_BOLT.md](12-CAPTIVE_BOLT.md).
 
@@ -44,13 +46,13 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 - **The post is printed standing up,** where plastic is weakest. It is thick (5 mm), and a 10 N push loads it to about 14 N/mm² **[E]**; the material's data sheet gives 21 in that direction **[S]**. The old pin's 3 mm neck would have seen 65.
 - **Small shapes.** The lever fits where the present lock fits: 73 of 84 shapes and sizes **[C]**. Most misses are 40 mm cutters, where the levers would touch the handle.
 - **With the lever, stamps that share one cutter still do not work,** because its places still depend on where the handle sits.
-- **The captive bolt has not been printed either.** Its click depends on a tenth of a millimetre, and its button is held on by glue.
+- **The changed captive bolt has not been printed.** Nobody knows yet how long its click lasts, and its button is held on by glue.
 
 ### What to print first
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Captive thumb bolt, plate 6,** on the X2D: one ring, a disc and four bolts with spares. Bambu Studio predicts **42 minutes and 16.5 g**. [Test sheet 6](TEST_SHEET_6.md).
+1. **Captive thumb bolt, plate 7,** on the X2D: one ring, a disc and bolts with three strengths of click. Bambu Studio predicts **48 minutes and 16.3 g**. [Test sheet 7](TEST_SHEET_7.md).
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -72,7 +74,7 @@ Please do not print full sets before that.
 | 6 | Three finalists with diagrams | [04-FINALISTS.md](04-FINALISTS.md), [09-FLAT_BOLT.md](09-FLAT_BOLT.md), [10-THUMB_BOLT.md](10-THUMB_BOLT.md), [11-HIDDEN_BOLT.md](11-HIDDEN_BOLT.md), [12-CAPTIVE_BOLT.md](12-CAPTIVE_BOLT.md) |
 | 7 | Recommended design and why | [05-RECOMMENDATION.md](05-RECOMMENDATION.md) |
 | 8 | Dimensions and tolerances | [05-RECOMMENDATION.md](05-RECOMMENDATION.md#dimensions-and-tolerances), [data/params.json](data/params.json) |
-| 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md), [TEST_SHEET_5.md](TEST_SHEET_5.md), [TEST_SHEET_6.md](TEST_SHEET_6.md) |
+| 9 | Prototype and validation plan | [06-VALIDATION.md](06-VALIDATION.md), [TEST_SHEET.md](TEST_SHEET.md), [TEST_SHEET_5.md](TEST_SHEET_5.md), [TEST_SHEET_6.md](TEST_SHEET_6.md), [TEST_SHEET_7.md](TEST_SHEET_7.md) |
 | 10 | Software roadmap | [07-INTEGRATION.md](07-INTEGRATION.md) |
 | 11 | Repository and module architecture | [07-INTEGRATION.md](07-INTEGRATION.md#modules) |
 | 12 | Implementation specification | [08-IMPLEMENTATION_SPEC.md](08-IMPLEMENTATION_SPEC.md) |
@@ -84,7 +86,7 @@ Please do not print full sets before that.
 | `data/params.json` | Every dimension, in one place. The other `data/` files are results |
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
-| `cad/slider.py`, `cad/slider_check.py`, `cad/slider_figure.py` | The captive thumb bolt, its checks and pictures; its cutters and plate 6 come from `cad/bolts.py slider` |
+| `cad/slider.py`, `cad/slider_check.py`, `cad/slider_figure.py` | The captive thumb bolt, its checks and pictures; its cutters and plate 7 come from `cad/bolts.py slider` |
 | `cad/thumb.py`, `cad/thumb_figure.py` | The thumb bolt and its pictures; its cutters and plate come from `cad/bolts.py thumb` |
 | `cad/under.py`, `cad/under_figure.py` | The hidden bolt and its pictures; plate 5 comes from `cad/bolts.py both` |
 | `cad/bar.py`, `cad/bolts.py`, `cad/bar_figure.py`, `cad/bar_compare.py` | The flat bolt, both versions; its whole cutters and test plates; its pictures |

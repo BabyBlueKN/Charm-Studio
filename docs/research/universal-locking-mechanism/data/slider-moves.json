@@ -33,72 +33,72 @@
   },
   {
    "tilt_deg": 10,
-   "shift_mm": 3.5,
+   "shift_mm": 3.25,
    "lift_mm": 1.75
   },
   {
    "tilt_deg": 12,
-   "shift_mm": 3.75,
+   "shift_mm": 3.25,
    "lift_mm": 2.0
   },
   {
    "tilt_deg": 14,
-   "shift_mm": 3.75,
+   "shift_mm": 3.25,
    "lift_mm": 2.25
   },
   {
    "tilt_deg": 16,
-   "shift_mm": 3.75,
+   "shift_mm": 3.25,
    "lift_mm": 2.5
   },
   {
    "tilt_deg": 18,
-   "shift_mm": 3.75,
+   "shift_mm": 3.25,
    "lift_mm": 2.75
   },
   {
    "tilt_deg": 20,
-   "shift_mm": 4.0,
+   "shift_mm": 3.5,
    "lift_mm": 3.0
   },
   {
    "tilt_deg": 22,
-   "shift_mm": 4.0,
+   "shift_mm": 3.5,
    "lift_mm": 3.25
   },
   {
    "tilt_deg": 24,
-   "shift_mm": 4.0,
+   "shift_mm": 3.5,
    "lift_mm": 3.5
   },
   {
    "tilt_deg": 26,
-   "shift_mm": 4.0,
+   "shift_mm": 3.5,
    "lift_mm": 3.75
   },
   {
    "tilt_deg": 28,
-   "shift_mm": 4.0,
+   "shift_mm": 3.75,
    "lift_mm": 4.0
   },
   {
    "tilt_deg": 28,
-   "shift_mm": 4.25,
+   "shift_mm": 4.0,
    "lift_mm": 4.25
   },
   {
    "tilt_deg": 28,
-   "shift_mm": 4.5,
+   "shift_mm": 4.25,
    "lift_mm": 4.5
   },
   {
    "tilt_deg": 28,
-   "shift_mm": 4.75,
+   "shift_mm": 4.5,
    "lift_mm": 4.75
   },
   {
    "tilt_deg": 28,
-   "shift_mm": 4.75,
+   "shift_mm": 4.5,
    "lift_mm": 5.0
   },
   {
@@ -125,8 +125,8 @@
  "steps": 24,
  "largest_tilt_deg": 28,
  "overlap_past_the_stops_mm3": {
-  "out": 3.64,
-  "in": 2.27
+  "out": 3.68,
+  "in": 2.28
  },
  "uncovered_slot": {
   "shut": 0.0,

@@ -1,0 +1,101 @@
+{
+  "bolts": 4,
+  "stands": [
+    2.6,
+    2.6,
+    2.6,
+    2.6
+  ],
+  "cutter_valid_one_body": true,
+  "stamp_valid_one_body": true,
+  "in_bore_open_mm3": 0,
+  "in_bore_shut_mm3": 97.34,
+  "shut_overlap": 0,
+  "open_overlap": 0,
+  "stamp_passing_overlap": 0,
+  "travel_hits_except_ridge_mm3": 0,
+  "open_bolt_behind_ear_edge_mm": 0.2,
+  "note": "Calculated from the CAD. Nothing printed.",
+  "spring": {
+    "a": {
+      "arm_mm": 1.0,
+      "bend_mm": 0.2,
+      "strain_pct": 0.97,
+      "click_N": 5.7,
+      "glide_N": 2.6,
+      "stop_N": 42
+    },
+    "b": {
+      "arm_mm": 1.16,
+      "bend_mm": 0.2,
+      "strain_pct": 1.13,
+      "click_N": 8.9,
+      "glide_N": 4.0,
+      "stop_N": 42
+    },
+    "c": {
+      "arm_mm": 1.32,
+      "bend_mm": 0.2,
+      "strain_pct": 1.29,
+      "click_N": 13.1,
+      "glide_N": 5.9,
+      "stop_N": 42
+    }
+  },
+  "ring": {
+    "volume_mm3": 5594,
+    "size_mm": [
+      69.2,
+      69.2,
+      8.0
+    ],
+    "watertight": true
+  },
+  "disc": {
+    "volume_mm3": 6235,
+    "size_mm": [
+      45.0,
+      44.99,
+      4.0
+    ],
+    "watertight": true
+  },
+  "slider": {
+    "a": {
+      "volume_mm3": 88,
+      "size_mm": [
+        8.4,
+        17.0,
+        2.12
+      ],
+      "watertight": true
+    },
+    "b": {
+      "volume_mm3": 91,
+      "size_mm": [
+        8.4,
+        17.0,
+        2.12
+      ],
+      "watertight": true
+    },
+    "c": {
+      "volume_mm3": 94,
+      "size_mm": [
+        8.4,
+        17.0,
+        2.12
+      ],
+      "watertight": true
+    }
+  },
+  "button": {
+    "volume_mm3": 157,
+    "size_mm": [
+      9.45,
+      9.0,
+      5.0
+    ],
+    "watertight": true
+  }
+}

@@ -1,5 +1,7 @@
 # Test sheet: captive thumb bolt, plate 6
 
+> **Printed and tried.** The owner's findings: the button could be 2 mm thick; the click should hold more strongly; the small grooves need too much precision and should be bigger and dimple-shaped. The table below was not filled in, so whether the bolt stays in under force, and how it wears, is not recorded. Next: [plate 7](TEST_SHEET_7.md).
+
 **What it is for:** does the bolt now stay in the cutter, whatever you do to it, and does it last?
 
 ![One ring, four bolts](figures/coupon6.png)
@@ -10,11 +12,11 @@
 |---|---|
 | Printer | X2D, main nozzle 0.4, textured plate |
 | Material | Bambu PLA Tough+ |
-| File | `Captive thumb bolt test plate 6 - X2D 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts slider x2d` |
+| File | `Captive thumb bolt test plate 6 - X2D 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts slider x2d` as it was then; the script now makes plate 7 |
 | On the plate | One ring, one disc, six sliders (two firm, with a small dimple), six buttons (three high, three low) |
 | Bambu Studio predicts | 42 minutes, 16.5 g, no warnings |
 
-Sent to the owner's X2D on 16 December 2026 in yellow PLA Tough+; result not yet known.
+Sent to the owner's X2D on 16 December 2026 in yellow PLA Tough+; printed the same day.
 
 Keep the parts as they lie, and keep the 0.16 mm layers. **The ring has a real cutting edge.**
 

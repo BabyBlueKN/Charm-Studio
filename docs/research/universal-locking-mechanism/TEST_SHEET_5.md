@@ -1,6 +1,6 @@
 # Test sheet: both bolts, plate 5
 
-> **Done: neither bolt passed.** The thumb bolt works but is easily pulled out by accident; the hidden bolt is nearly impossible to unlock and can come off. Next: [plate 6](TEST_SHEET_6.md).
+> **Done: neither bolt passed.** The thumb bolt works but is easily pulled out by accident; the hidden bolt is nearly impossible to unlock and can come off. Next: [plate 6](TEST_SHEET_6.md), then [plate 7](TEST_SHEET_7.md).
 
 **What it is for:** which bolt do you like better, the thumb bolt on top or the hidden one underneath? Plate 5 replaces plates 2, 3 and 4.
 

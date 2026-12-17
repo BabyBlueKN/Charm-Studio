@@ -6,20 +6,20 @@ import matplotlib.pyplot as plt
 
 from figures import CUT, FIG, MOVE, STAMP, fill, frame, note, show
 from parts import V, box
-from slider import B, REST, Slider, TRAVEL
+from slider import B, F, REST, Slider, TRAVEL
 from slider_check import edge
 from thumb import notch
 
 m, at = Slider(), (0, 0, 0)
 cut = edge(m)
 st = box(-11, 0, -17, 17, 0, 4).cut(notch()).translate(V(0, 0, REST))
-shut, away, low = m.bolt(0), m.bolt(TRAVEL), m.bolt(0, height=B["buttonLow"])
+shut, away = m.bolt(0), m.bolt(TRAVEL)
 HAND, BLADE = ((.75, -.75, -1.3), (0, 0, -1)), ((1.0, -.75, 1.1), (0, 0, 1))
 GLUE = "#d9b04e"
 fig = plt.figure(figsize=(17, 16))
 for i, (items, view, t) in enumerate((
-        ([(cut, CUT, at), (shut, MOVE, at), (st, STAMP, at)], HAND, "Shut, high button (3.4)"),
-        ([(cut, CUT, at), (low, MOVE, at), (st, STAMP, at)], HAND, "Shut, low button (2.4)"),
+        ([(cut, CUT, at), (shut, MOVE, at), (st, STAMP, at)], HAND, "Shut: the button is 2 high"),
+        ([(cut, CUT, at), (m.slide().rotate(V(m.mid, 0, 0), V(m.mid, 1, 0), 180), MOVE, (1.5, 0, 16))], BLADE, "The slider turned over: thick arms, big bumps; below, the two hollows on each side"),
         ([(cut, CUT, at), (away, MOVE, at), (st, STAMP, at)], HAND, "Open: the button still hides the slot"),
         ([(cut, CUT, at), (shut, MOVE, at)], BLADE, "Blade side: the pocket is closed all round"),
         ([(cut, CUT, at), (m.slide(), MOVE, (2, 0, 9))], BLADE, "Putting it together, 1: lay the slider in, nose first"),
@@ -29,7 +29,13 @@ fig.subplots_adjust(0, 0, 1, .97, .01, .05)
 fig.savefig(FIG/"slider-3d.png", dpi=100)
 plt.close(fig)
 
-fig, ax = plt.subplots(1, 2, figsize=(15, 7))
+fig, ax = plt.subplots(1, 3, figsize=(21, 6.6))
+y = B["half"] - .1 - B["bumpLength"]/2          # through one bump
+for q, c in ((0, MOVE), (TRAVEL, "#eec2b8")):
+    fill(ax[2], m.slide().intersect(box(-9, 20, y - .05, y + .05, 0, 9)).translate(V(q, -y, 0)), "xz", 0, c)
+fill(ax[2], cut.intersect(box(-9, 20, y - .05, y + .05, -1, 9)).translate(V(0, -y, 0)), "xz", 0, CUT)
+frame(ax[2], (1.6, 12.6), (3.8, -.6), "Through one bump: shut (dark) and open (pale)")
+note(ax[2], "one low hill\nbetween two hollows", (m.mid + TRAVEL/2, F), (5.9, 3.4))
 for a, q, t in ((ax[0], TRAVEL, "Open: the post stands against solid plastic"), (ax[1], 0, "Shut: the stamp is held")):
     for s, c in ((cut, CUT), (st, STAMP), (m.slide().translate(V(q, 0, 0)), MOVE), (m.button().translate(V(q, 0, 0)), GLUE)):
         fill(a, s, "xz", 0, c)

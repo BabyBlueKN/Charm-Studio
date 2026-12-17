@@ -21,13 +21,13 @@ const out = resolve('tools/validate/out/lock-coupon');
 const exe = 'C:/Program Files/Bambu Studio/bambu-studio.exe';
 /** `bolt`, `solid`, `thumb` or `both` (thumb bolt and hidden bolt) or `slider` (captive thumb bolt) as the argument makes that plate, otherwise the lever's.
  * `x2d` after it: for the X2D with its 0.4 mm nozzle, instead of the A1. */
-const slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = slider || both || thumb || solid || process.argv[2] === 'bolt', n = slider ? 6 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
+const slider = process.argv[2] === 'slider', both = process.argv[2] === 'both', thumb = process.argv[2] === 'thumb', solid = process.argv[2] === 'solid', bolt = slider || both || thumb || solid || process.argv[2] === 'bolt', n = slider ? 7 : both ? 5 : thumb ? 4 : solid ? 3 : 2;
 const x2d = process.argv[3] === 'x2d';
-const NAME = (slider ? 'Captive thumb bolt test plate 6 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
+const NAME = (slider ? 'Captive thumb bolt test plate 7 - A1 0.4 - PLA Tough+' : both ? 'Two bolts test plate 5 - A1 0.4 - PLA Tough+' : thumb ? 'Thumb bolt test plate 4 - A1 0.4 - PLA Tough+' : solid ? 'Solid flat bolt test plate 3 - A1 0.4 - PLA Tough+' : bolt ? 'Flat bolt test plate 2 version 2 - A1 0.4 - PLA Tough+' : 'Lever lock test plate 1 - A1 0.4 - PLA Tough+').replace('A1', x2d ? 'X2D' : 'A1');
 const parts: [string, string, number, number, number][] = slider ? [
-  ['Ring', 'coupon6-ring', -42, 0, 8], ['Disc', 'coupon6-disc', 24, 22, 4],
-  ...['', '', '', '', '-firm', '-firm'].map((k, i): [string, string, number, number, number] => [`Slider${k ? ' firm' : ''} ${i + 1}`, `coupon6-slider${k}`, 12 * i + 2, -18, 2.12]),
-  ...['', '', '', '-low', '-low', '-low'].map((k, i): [string, string, number, number, number] => [`Button ${k ? 'low' : 'high'} ${(i % 3) + 1}`, `coupon6-button${k}`, 12 * i + 2, -42, k ? 5 : 6.1]),
+  ['Ring', 'coupon7-ring', -42, 0, 8], ['Disc', 'coupon7-disc', 24, 22, 4],
+  ...['a', 'a', 'b', 'b', 'c', 'c'].map((k, i): [string, string, number, number, number] => [`Slider ${k.toUpperCase()}${(i % 2) + 1}`, `coupon7-slider-${k}`, 12 * i + 2, -18, 2.12]),
+  ...[1, 2, 3, 4, 5, 6].map((i): [string, string, number, number, number] => [`Button ${i}`, 'coupon7-button', 12 * i - 10, -42, 5]),
 ] : both ? [
   ['Ring', 'coupon5-ring', -42, 0, 17], ['Disc', 'coupon5-disc', 24, 22, 4],
   ...['thumb', 'hidden'].flatMap((d, j) => ['light', 'normal', 'normal', 'firm'].map((k, i): [string, string, number, number, number] => [`${j ? 'Hidden' : 'Thumb'} bolt ${k}${i === 2 ? ' 2' : ''}`, `coupon5-${d}-${k}`, 13 * i + 4, -14 - 22 * j, j ? 9.7 : 8.4])),
@@ -70,13 +70,18 @@ const meshes = new Map(ids.map((id, i) => [id, stl(parts[i]![1], parts[i]![2], p
 const nodes = { ...store.project.nodes };
 ids.forEach((id, i) => { nodes[id] = { ...nodes[id]!, name: parts[i]![0] }; });
 const project: Project = { ...store.project, nodes, printing: { ...store.project.printing, printer: { ...makeSetup(model, 0.4), bedType: 'Textured PEI Plate' } } };
+/** Captive bolt: the sliding faces of hill and bumps in layers half as thick, so that their slopes are smooth. Heights above the bed, from cad/slider.py. */
+const fine = (name: string): PrintPlan['objects'][number]['ranges'] => {
+  const arm = { a: 1, b: 1.16, c: 1.32 }[/^coupon7-slider-(.)$/.exec(name)?.[1] ?? ''], z = name === 'coupon7-ring' ? [0.68, 1.16] : arm ? [arm, 2.12] : null;
+  return z ? [{ minZ: z[0]!, maxZ: z[1]!, kind: 'raised-detail', cls: 'precision', layerHeightMm: 0.08, layers: Math.round((z[1]! - z[0]!) / 0.08), settings: { layer_height: '0.08' } }] : [];
+};
 const plan: PrintPlan = {
   strategy: 'custom', machinePreset, process: process_, structural: process_, precision: process_, structuralLayerMm: 0.16, precisionLayerMm: 0.16, nozzle: null, notes: [],
   globalSettings: {
     layer_height: '0.16', initial_layer_print_height: '0.2', wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag',
     xy_hole_compensation: '0', xy_contour_compensation: '0', enable_support: '0', brim_type: 'no_brim',
   },
-  objects: ids.map((id, i) => ({ id, name: parts[i]![0], role: 'part', heightMm: parts[i]![4], layerHeightMm: 0.16, note: null, settings: {}, ranges: [] })),
+  objects: ids.map((id, i) => ({ id, name: parts[i]![0], role: 'part', heightMm: parts[i]![4], layerHeightMm: 0.16, note: null, settings: {}, ranges: fine(parts[i]![1]) })),
 };
 const built = buildBambuProject({ project, catalog: cat, presets: bambuPresets, plan, geometry: plateGeometry(model, { width: 256, depth: 256, height: 256 }, printingDefaults.plateGapRatio), plateOf: new Map(ids.map((id) => [id, 0])), meshes });
 for (const i of built.issues) console.log(`${i.severity}: ${i.message}`);
