@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { difference, totalArea, union } from './clip';
 import { pathLength } from './paths';
+import { mergeOverlaps } from './stamp';
 import { eraserArea, slicePath, sliceRegion } from './slice';
 import type { Region, Vec2 } from './types';
 
@@ -76,4 +77,33 @@ it('the eraser covers a dot or a stroke with round ends', () => {
   expect(totalArea(eraserArea([[0, 0]], 2))).toBeCloseTo(Math.PI, 1);
   expect(totalArea(eraserArea([[0, 0], [10, 0]], 2))).toBeCloseTo(20 + Math.PI, 1);
   expect(eraserArea([], 2)).toEqual([]);
+});
+
+it('two strokes on the same straight line, one through each side of a loop, open it', () => {
+  const ring: Region = { outer: box(0, 0, 10, 10), holes: [[...box(2, 2, 6, 6)].reverse()] };
+  for (const dy of [0, 0.0003, 0.02]) expect(sliceRegion(ring, [[[7, 5], [12, 5]], [[-1, 5 + dy], [3, 5 + dy]]]).parts).toHaveLength(2);
+  // The second stroke must reach the far side: one that stops inside the wall frees nothing.
+  expect(sliceRegion(ring, [[[7, 5], [12, 5]], [[-1, 5], [1, 5]]]).parts).toHaveLength(1);
+});
+
+describe('joining pieces that touch', () => {
+  it('gives back the outline a shape had before it was cut, without extra points', () => {
+    const whole: Region = { outer: box(0, 0, 20, 10), holes: [[...box(4, 3, 5, 4)].reverse()] };
+    let parts = [whole];
+    for (const line of [[[2, -1], [11, 12]], [[-1, 8.37], [21, 2.91]], [[16, -1], [5, 11]]] as const) parts = parts.flatMap((g) => sliceRegion(g, [line as never]).parts);
+    expect(parts.length).toBeGreaterThan(4);
+    const joined = mergeOverlaps(parts);
+    expect(joined).toHaveLength(1);
+    expect(joined[0]!.outer).toHaveLength(4);
+    expect(joined[0]!.holes.map((h) => h.length)).toEqual([4]);
+  });
+
+  it('bridges two pieces that meet at one point and leaves separate pieces alone', () => {
+    const a: Region = { outer: box(0, 0, 5, 5), holes: [] }, b: Region = { outer: box(5, 5, 5, 5), holes: [] };
+    const joined = mergeOverlaps([a, b]);
+    expect(joined).toHaveLength(1);
+    expect(totalArea(joined)).toBeCloseTo(50, 1);
+    const far = [a, { outer: box(5.01, 0, 5, 5), holes: [] }];
+    expect(mergeOverlaps(far)).toBe(far);
+  });
 });

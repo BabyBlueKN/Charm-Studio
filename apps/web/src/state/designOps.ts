@@ -617,8 +617,11 @@ function dropLoneGroups(d: CookieDesign, groups: readonly (string | undefined)[]
 
 /** Names for the parts of a piece: "Leg 2", "Leg 3"; a part of "Leg 2" is again a "Leg". */
 function partNames(d: CookieDesign, e: DesignEntity, n: number): string[] {
-  const base = (e.name ?? 'Piece').replace(/(?: \d+)+$/, '').slice(0, 60) || 'Piece';
   const taken = new Set(d.entities.filter((x) => x !== e).map((x) => x.name));
+  const name = e.name ?? 'Piece', stem = name.replace(/ \d+$/, '');
+  // A number is part of the name ("Route 66") unless other pieces count on from the same word.
+  const counted = [...taken].some((x) => x?.startsWith(`${stem} `) && /^\d+$/.test(x.slice(stem.length + 1)));
+  const base = (counted ? stem : name).slice(0, 60) || 'Piece';
   const out: string[] = [];
   for (let k = 1; out.length < n; k++) if (!taken.has(`${base} ${k}`)) out.push(`${base} ${k}`);
   return out;

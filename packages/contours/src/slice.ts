@@ -10,6 +10,8 @@ import type { Region, Ring, Vec2 } from './types';
 const CRUMB_MM2 = 1e-3;
 /** How far beside a cut to look for the part on that side; the booleans round to 1e-4 mm. */
 const BESIDE_MM = 1e-3;
+/** Two lines this close along their whole length are one straight line, drawn in two strokes. */
+const SAME_LINE_MM = 5e-4;
 
 export type CutLine = readonly [Vec2, Vec2];
 
@@ -76,6 +78,12 @@ export function sliceRegion(r: Region, lines: readonly CutLine[]): SliceResult {
       return o === c || Math.abs(d) < 1e-9 ? [] : [-cross(o.a, o.u, a) / d];
     });
     for (const [s, e] of open) {
+      // Another line that runs on the same straight line may cut the stretch this one leaves.
+      if (cuts.some((o) => {
+        if (o === c || Math.abs(cross(a, u, o.a)) > SAME_LINE_MM || Math.abs(cross(a, u, [o.a[0] + o.u[0] * o.len, o.a[1] + o.u[1] * o.len])) > SAME_LINE_MM) return false;
+        const f = (o.a[0] - a[0]) * u[0] + (o.a[1] - a[1]) * u[1], t = f + (o.u[0] * u[0] + o.u[1] * u[1]) * o.len;
+        return Math.min(f, t) <= s + BESIDE_MM && Math.max(f, t) >= e - BESIDE_MM;
+      })) continue;
       const stops = [s, ...marks.filter((m) => m > s && m < e).sort((x, y) => x - y), e];
       for (let i = 0; i + 1 < stops.length; i++) {
         const m = (stops[i]! + stops[i + 1]!) / 2;

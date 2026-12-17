@@ -426,7 +426,12 @@ describe('cutting, erasing and grouping by hand', () => {
     const names = d.entities.map((e) => e.name);
     expect(names.length).toBeGreaterThan(35);
     expect(new Set(names).size).toBe(names.length);
-    expect(Math.max(...names.map((n) => n?.length ?? 0))).toBeLessThan(8);
+    expect(Math.max(...names.map((n) => n?.length ?? 0))).toBeLessThan(9);
+    const r = bar();
+    r.entities[0]!.name = 'Route 66';
+    slicePieces(r, [[5, -1], [5, 3]]);
+    slicePieces(r, [[10, -1], [10, 3]]);
+    expect(r.entities.map((e) => e.name).filter((n) => n?.startsWith('Route')).sort()).toEqual(['Route 66 1', 'Route 66 2', 'Route 66 3']);
     const s = bar();
     expect(slicePieces(s, [[-1, 1.99], [21, 1.99]])).toMatchObject({ changed: 0, loops: [] });
   });
