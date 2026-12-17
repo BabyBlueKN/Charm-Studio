@@ -92,12 +92,21 @@ export const splitterDefaults = {
    * at least `leastMm3` and `leastShare`. Estimates to choose by, NOT compared with a slicer or a print yet.
    */
   wayUp: { overhangDeg: 50, leastMm3: 50, leastShare: 0.1 },
+  /**
+   * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
+   */
+  autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 6, mostRange: [2, 20] as const },
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
   filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, brand: 'Bambu Lab', type: 'PLA',
-    /** What is suggested to buy: the plain ones for figures. */
-    products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+', 'Bambu PLA Lite'] as readonly string[] },
+    /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
+    products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[] },
+  /**
+   * The parts as a Bambu Studio project. Patches smaller than `leastPatchMm2` take the colour around them: a nozzle cannot print them cleanly, and
+   * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
+   */
+  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)' } as Record<string, string> },
   /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
   repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */

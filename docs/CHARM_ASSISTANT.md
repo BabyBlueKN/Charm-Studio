@@ -26,6 +26,18 @@ Use Node 26. Set CHARM_MCP_TOKEN to an independent random secret in the server e
 
 Open http://127.0.0.1:4173/?assistant&mcp and select the part. Enter the local pairing code and choose Share dimensions. Any client holding that token may now read the displayed dimensions for up to 45 seconds. Treat client data sharing as external disclosure. Cancel to end sharing. The adapter supports discovery and the 2025-11-25 initialize handshake. Use inspect_selection for a snapshot and ticket. Call set_dimensions with that ticket and changes to propose one edit. The client receives a delivery acknowledgment. The browser still rebuilds the draft and requires manual Apply even with live edit on. Changing the document expires the draft. Restart with a new token to revoke a client. No public endpoint, remote OAuth, file access or automatic approval. This subset was tested with a local JSON-RPC harness, not third-party clients.
 
+## The 3D Splitter
+
+Open a model in the 3D Splitter of the window that `npm run mcp` opened and turn on **Let Claude or Codex work on this model**. The same client and secrets are used; there is nothing more to set up. **Copy what to ask** gives a request for the whole way from a file to parts that can be printed.
+
+Five tools: `splitter_state`, `splitter_colours`, `splitter_views`, `splitter_step` and `splitter_advice` (`apps/web/src/ai/splitContract.ts`). Unlike the tools above, steps are carried out at once, since each is an ordinary step that undo takes back. There is no tool to open, save, delete or buy.
+
+- Sizes, colours, part names and the list of owned filaments can be read while the link is on. Pictures only after **It may see pictures of this model**, for that model only. Both go to the provider of the assistant.
+- The assistant points at things in numbered pictures (x and y from 0 to 1). A picture is refused once the parts have changed.
+- Every request is checked against its schema in the browser. Part names are data. Shop pages must be https, and everything the assistant writes is shown as plain words.
+- Prices and stock come from the assistant's own look at the web. Charm Studio does not check them, and says so.
+- An answer comes within 40 s. A longer step goes on, and `splitter_state` waits for it. One window and one request at a time (`apps/web/splitterBridge.ts`).
+
 ## Second opinion
 
 Before applying a provider proposal, specify a model for the other provider and choose Review. This sends the original dimensions, proposed changes, measured draft bounds, volume, kernel measurements and up to five warning codes. The reviewer has no tools and cannot apply a change. Review is limited to dimensional evidence. It does not inspect rendered artwork.

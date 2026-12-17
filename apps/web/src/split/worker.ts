@@ -8,7 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, laid, layDown, type WayUp, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -24,6 +24,8 @@ export interface Opened {
   up: 'y' | 'z';
   unitMm: number;
 }
+/** A part as it is printed: its filament, and those of its triangles where they differ (0 for its own). Both count from 1. */
+export interface PaintedPart { name: string; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array }
 export interface PartData { key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
 export interface PlaceData extends Spot { id: number; positions: Float32Array; indices: Uint32Array }
 export interface Health { ready: boolean; bodies: number; issues: { kind: MeshIssueKind; count: number }[] }
@@ -47,8 +49,9 @@ export interface ChoiceData {
   /** The line around it, as pairs of points. */
   edge: Float32Array;
 }
-export type ChoiceChange = { ray: { from: Vec3; way: Vec3 } } /** An object is named by the triangle that was clicked. */
-  | { grow: number; by: 1 | -1 } | { drop: number };
+/** `only`: a ray that just adds, or just takes away; else a click does what fits. */
+export type ChoiceChange = { ray: { from: Vec3; way: Vec3 }; only?: 'add' | 'drop' } /** An object is named by the triangle that was clicked. */
+  | { grow: number; by: number } | { drop: number };
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null })[];
@@ -329,18 +332,25 @@ const api = {
       if (triangle >= 0 && picks.length && chosenBy(known, picks).on[triangle]) {
         const own = picks.filter((p) => inRegion(tree, regionOf(tree, p))[triangle]);
         // A spot that only came along, such as a shine, stands for the thing clicked last.
-        picks = picks.filter((p) => (own.length ? !own.includes(p) : p !== picks.at(-1)));
-      } else if (triangle >= 0) {
+        if (change.only !== 'add') picks = picks.filter((p) => (own.length ? !own.includes(p) : p !== picks.at(-1)));
+      } else if (triangle >= 0 && change.only !== 'drop') {
         const p = { triangle, step: regionsAt(tree, triangle).best }, on = inRegion(tree, regionOf(tree, p));
         // What lies within the new thing is part of it.
         picks = [...picks.filter((q) => !inRegion(tree, regionOf(tree, q)).every((v, t) => !v || on[t])), p];
       }
     }
     const { on } = chosenBy(known, picks);
+    if (picks.length && !on.includes(1)) throw new Error('That is too small to be split off. Choose something larger.');
     if (picks.length && !mesh.source.some((s, t) => s >= 0 && on[t])) throw new Error('That surface was made new by a repair and is no object of its own. Click beside it.');
     const shape = choiceShape(mesh, tree.neighbours, on);
     const list = picks.map((p) => ({ ...p, steps: regionsAt(tree, p.triangle).regions.length, wideMm: widthOf(mesh, inRegion(tree, regionOf(tree, p))) }));
     return Comlink.transfer({ picks: list, ...shape }, [shape.positions.buffer as ArrayBuffer, shape.indices.buffer as ArrayBuffer, shape.edge.buffer as ArrayBuffer]);
+  },
+
+  /** How wide the thing around a triangle is at each of its steps, from small to large, mm. */
+  async widths(key: string, triangle: number): Promise<number[]> {
+    const { mesh, tree } = await objectsOf(key);
+    return regionsAt(tree, triangle).regions.map((_, step) => widthOf(mesh, inRegion(tree, regionOf(tree, { triangle, step }))));
   },
 
   /** What is chosen, as the text that is kept with the model. */
@@ -470,6 +480,12 @@ const api = {
     return Comlink.transfer({ name: 'Peg test piece.stl', bytes }, [bytes.buffer as ArrayBuffer]);
   },
 
+  /** The cut that would help a part most, or null. */
+  async suggest(key: string, plate: PlateBox): Promise<{ idea: SplitIdea | null; fits: boolean }> {
+    const engine = await ready(), mesh = part(key);
+    dropCutter(); // its memory is needed
+    return suggestCut(engine, mesh, plate, { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit }, await (triangleColours ??= coloursByTriangle()));
+  },
   /** The way each part needs least support, beside the way it stands. `finished`: with its holes and rooms. */
   ways(keys: string[], finished: boolean): PartWay[] {
     return keys.map((key) => {
@@ -479,6 +495,42 @@ const api = {
       waysOf.set(mesh, w);
       return w;
     });
+  },
+  /**
+   * The parts with a filament each, and for `painted` also one for every triangle. `to`: the filament of each colour that `inks` gives for `most`,
+   * counted from 1. Faces made by a cut get the part's own.
+   */
+  async painted(list: { key: string; name: string; lay?: Lay }[], finished: boolean, most: number, to: number[], painted: boolean): Promise<PaintedPart[]> {
+    if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
+    const rgb = await (triangleColours ??= coloursByTriangle());
+    if (!rgb || !placed) throw new Error('This file has no colours.');
+    const { of } = paletteOf(placed, rgb, most), D = splitterDefaults.project;
+    let largest = { area: -1, filament: 1 };
+    const out = list.map(({ key, name, lay }): PaintedPart => {
+      const mesh = finished ? pegged!.parts.get(key)! : part(key), n = mesh.indices.length / 3, paint = new Uint8Array(n), area = new Map<number, number>();
+      for (let t = 0; t < n; t++) {
+        const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!));
+        if (s < 0) continue;
+        const f = to[of[s]!];
+        if (!f) throw new Error('The colours have changed. Try again.');
+        paint[t] = f;
+        area.set(f, (area.get(f) ?? 0) + triangleArea(mesh.positions, mesh.indices, t));
+      }
+      const [filament, most] = [...area].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] ?? [1, 0];
+      if (most > largest.area) largest = { area: most, filament };
+      if (painted) {
+        paint.forEach((f, t) => { if (!f) paint[t] = filament; });
+        withoutSpecks(mesh, paint, D.leastPatchMm2);
+        paint.forEach((f, t) => { if (f === filament) paint[t] = 0; });
+      }
+      return { name, filament, ...(painted && paint.some(Boolean) && { paint }), positions: lay ? laid(mesh.positions, lay) : mesh.positions.slice(), indices: mesh.indices.slice() };
+    });
+    const pegs = finished && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
+    if (pegs.length) {
+      const m = pegsToPrint(await ready(), pegs, splitterDefaults.pegs);
+      out.push({ name: `Pegs (${pegs.length})`, filament: largest.filament, positions: m.positions, indices: m.indices });
+    }
+    return Comlink.transfer(out, out.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => a.buffer as ArrayBuffer)));
   },
   /** One STL for one part, else a ZIP with an STL for each, and one with all pegs. In millimetres, at the size shown. */
   async save(list: { key: string; name: string; lay?: Lay }[], title: string, finished: boolean): Promise<{ name: string; bytes: Uint8Array }> {

@@ -1,7 +1,30 @@
 import { randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import type { Connect } from 'vite';
 import { parseChanges, type Kind } from './src/ai/contract.ts';
 import { looksLikeDesignEdit } from './src/ai/designContract.ts';
+
+const HOST = '127.0.0.1:4173';
+/** Who is asking: the app in the browser or a local client, each with its own secret. Null for anyone else. */
+export function caller(req: IncomingMessage, pairing: string, client: string): 'browser' | 'client' | null {
+  const { origin, host, authorization } = req.headers;
+  if (req.method !== 'POST' || req.socket.remoteAddress !== '127.0.0.1' || host !== HOST || req.headers['content-type'] !== 'application/json') return null;
+  if (origin === `http://${HOST}` && authorization === 'Bearer ' + pairing) return 'browser';
+  return !origin && authorization === 'Bearer ' + client ? 'client' : null;
+}
+/** The body of a request, null when it is too long. */
+export async function readJson(req: IncomingMessage, most: number): Promise<Record<string, unknown> | null> {
+  const parts: string[] = [];
+  let long = 0;
+  req.setEncoding('utf8');
+  for await (const chunk of req as AsyncIterable<string>) {
+    if ((long += chunk.length) > most) return null;
+    parts.push(chunk);
+  }
+  const data: unknown = JSON.parse(parts.join(''));
+  if (!data || typeof data !== 'object') throw new Error('Not an object');
+  return data as Record<string, unknown>;
+}
 
 /** One selected part, one proposal, one browser. No files or saved credentials. */
 export function mcpBridge(pairing: string, client: string): Connect.NextHandleFunction {
@@ -10,19 +33,12 @@ export function mcpBridge(pairing: string, client: string): Connect.NextHandleFu
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
     const fail = (code: number) => { res.statusCode = code; res.end('{}'); };
-    if (req.method !== 'POST' || req.socket.remoteAddress !== '127.0.0.1' || req.headers.host !== '127.0.0.1:4173' ||
-        req.headers['content-type'] !== 'application/json') return fail(403);
-    const browser = req.headers.origin === 'http://127.0.0.1:4173' && req.headers.authorization === 'Bearer ' + pairing;
-    const external = !req.headers.origin && req.headers.authorization === 'Bearer ' + client;
-    if (!browser && !external) return fail(403);
+    const who = caller(req, pairing, client), browser = who === 'browser';
+    if (!who) return fail(403);
     try {
-      let raw = '';
-      req.setEncoding('utf8');
-      for await (const chunk of req) {
-        raw += chunk;
-        if (raw.length > 16000) return fail(413);
-      }
-      const data = JSON.parse(raw);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- every field is checked below
+      const data = (await readJson(req, 16000)) as any;
+      if (!data) return fail(413);
       if (browser) {
         if (pending) return fail(409);
         if (!['stamp', 'cutter', 'region', 'design'].includes(data.kind) || typeof data.summary !== 'string' ||

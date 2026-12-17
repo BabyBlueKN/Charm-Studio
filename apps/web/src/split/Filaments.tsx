@@ -1,11 +1,11 @@
 /** Which filaments the colours of a model need: what is at hand, and what to buy. And the page with the spools the user owns. */
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Copy, Palette, SwatchBook, Trash2 } from 'lucide-react';
-import { findSpool } from '@charm-studio/catalog';
+import { ArrowLeft, Copy, Download, Palette, SwatchBook, Trash2 } from 'lucide-react';
+import { colourByCode, filamentById, findSpool, slotFor, type BambuCatalog } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { changeOwned, useOwned, withRolls } from '../printing/ownedFilaments';
-import { FINISHES, nearness, planInks, spoolName, toBuy, type Finish } from '../printing/spools';
+import { FINISHES, nearness, planInks, spoolName, spoolsToPrint, toBuy, type Finish, type InkPlan } from '../printing/spools';
 import { toast } from '../state/app';
 import { closePages, openPage } from '../state/pages';
 import { dialogFocus } from '../ui/dialogFocus';
@@ -13,12 +13,47 @@ import { FilamentPicker } from '../ui/FilamentPicker';
 import { MyFilamentTools, Rolls } from '../ui/MyFilaments';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
-import { inksOfModel, partNamed, useModel } from './model';
+import { inksOfModel, partNamed, saveProject, useModel } from './model';
+import { PrinterField } from './PrintSection';
+import { useSplitPrinter } from './plates';
 import type { Ink } from './worker';
 
 const D = splitterDefaults.filaments;
 const FINISH_NAMES: Record<Finish, string> = { Standard: 'Basic and other plain ones', Matte: 'Matte', Silk: 'Silk' };
 const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.round(100 * v)} %`);
+
+/** All parts in one file for Bambu Studio, with these filaments. */
+function ProjectSave({ catalog, plan, left, most }: { catalog: BambuCatalog; plan: readonly InkPlan[]; left: readonly string[]; most: number }) {
+  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), [chosen, setChosen] = useState<boolean | null>(null), painted = chosen ?? now.parts.length === 1;
+  const { spools, to } = useMemo(() => spoolsToPrint(plan, left), [plan, left]);
+  /** What was said about the last file, as long as nothing changed. */
+  const [said, setSaid] = useState<{ of: unknown[]; text: string } | null>(null), of = [now, printer, painted, plan, left], still = said?.of.every((v, i) => v === of[i]);
+  const save = async (): Promise<void> => {
+    const filaments = spools.map((s) => {
+      const product = filamentById(catalog, s.productId)!;
+      return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null);
+    });
+    const text = await saveProject({ catalog, printerId: printer!, filaments, most, to, painted });
+    if (text) setSaid({ of, text });
+  };
+  return (
+    <>
+      <h3 className="buy-head">Save for Bambu Studio</h3>
+      <p className="hint">One file with all parts on plates, your filaments and {D.type} settings for a {splitterDefaults.project.nozzleMm} mm nozzle, with supports turned on.</p>
+      <PrinterField testId="project-printer" />
+      <label className="field long-choice">
+        <span>Colours</span>
+        <select value={painted ? 'painted' : 'plain'} data-testid="project-colours" onChange={(e) => setChosen(e.target.value === 'painted')}>
+          <option value="plain">{now.parts.length > 1 ? 'One for each part' : 'One for the model'}</option>
+          <option value="painted">Painted like the model</option>
+        </select>
+      </label>
+      <p className="hint">{painted ? 'Changing filament within a part takes much longer and wastes filament.' : `${now.parts.length > 1 ? 'Each part gets' : 'It gets'} the colour it has most of. ${now.parts.length > 1 ? 'Parts of one colour lie on the same plate, so nothing is wasted on changing filament.' : ''}`}</p>
+      <button type="button" className="btn btn-main" disabled={!!busy || !printer} data-testid="project-save" onClick={() => void save()}><Download aria-hidden /> Save the project</button>
+      <p className="hint" role="status" data-testid="project-said">{!printer ? 'Choose your printer first.' : still ? said!.text : ''}</p>
+    </>
+  );
+}
 
 export function FilamentSection() {
   const s = useModel(), { now, busy, health } = s, owned = useOwned((o) => o.list), { catalog, catalogError } = usePrinting();
@@ -84,6 +119,7 @@ export function FilamentSection() {
               <button type="button" className="btn" data-testid="buy-copy" onClick={copy}><Copy aria-hidden /> Copy the list</button>
             </>
           )}
+          {catalog && all && all.length > left.length && <ProjectSave catalog={catalog} plan={all} left={left} most={most} />}
           <p className="hint">Compared with the colours {D.brand} gives for its {D.type}. A printed piece looks a little different from the screen, and a colour may be sold out.</p>
         </>
       )}

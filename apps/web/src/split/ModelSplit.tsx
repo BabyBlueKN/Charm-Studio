@@ -15,7 +15,8 @@ import {
 import { dot, hollowOf, reach, sizeFromFile } from './recipe';
 import { FilamentSection, SpoolsPage } from './Filaments';
 import { arrange, plateOf, useSplitPrinter } from './plates';
-import { PrintSection } from './PrintSection';
+import { AssistantSection } from './AssistantSection';
+import { AutoSection, PrintSection } from './PrintSection';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
 import './split.css';
@@ -34,7 +35,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><RepairSection /><SpotSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
+        {!opening && <><Problem /><SizeSection /><AutoSection /><AssistantSection /><ObjectSection /><CutSection /><RepairSection /><SpotSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
       </aside>
       <SpoolsPage />
     </section>
@@ -55,7 +56,7 @@ function View() {
       v = new PartsView(host.current!, {
         onPart: (id) => { if (id || useModel.getState().now.parts.length > 1) selectPart(id); },
         onPlace: togglePlace,
-        onSpot: chooseAt,
+        onSpot: (id, from, way) => chooseAt(id, from, way),
         onLine: (line) => {
           const key = useModel.getState().selected;
           if (!line || !key) return;
@@ -70,8 +71,9 @@ function View() {
     }
     view.current = v;
     viewOfModel.picture = () => v.picture();
+    viewOfModel.view = v;
     return () => {
-      viewOfModel.picture = null;
+      viewOfModel.picture = viewOfModel.view = null;
       view.current = null;
       v.dispose();
     };
@@ -491,7 +493,7 @@ function PartsSection() {
           );
         })}
       </ul>
-      <p className="hint">“Save the parts” gives one STL file for each part, hidden ones too. These files have the shape but not the colours.</p>
+      <p className="hint">“Save the parts” gives one STL file for each part, hidden ones too. These files have the shape but not the colours. For colours, use “Save for Bambu Studio” under “Colours and filaments”.</p>
     </Section>
   );
 }
