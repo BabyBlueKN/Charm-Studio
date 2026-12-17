@@ -8,7 +8,7 @@ import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
 import { cutterRevision, duoLock, duoLockCutter, handleSizes, hasHandleSizes, isBalancedMount, isTwistLock, twistLockSpec, charm, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
-import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import { sharedCutterOf, stampHandleSize } from '@charm-studio/document';
 import { addLockEars, cutLockGrooves } from './duolock';
 import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
@@ -123,7 +123,7 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
     const { depthMm, widthThresholdMm } = charm.delicateEngraving;
     const available = p.backingMm - (n.settings.recess.enabled ? n.settings.recess.depthMm : 0) - n.settings.minRemainingMm;
     const trial = Math.floor(100 * Math.min(depthMm, available) + 1e-8) / 100;
-    if (trial >= 0.1 && trial < p.detailMm && thinParts(n.artwork.detail, widthThresholdMm).length) {
+    if (trial >= 0.1 && trial < p.detailMm && thinParts(mergeOverlaps(n.artwork.detail), widthThresholdMm).length) {
       info.delicateDepthMm = trial;
       r.issues.push({ severity: 'warning', code: 'delicate-engraving',
         message: `Artwork has features below ${widthThresholdMm} mm. Try a ${trial} mm engraving and check release on a sample. The current depth has been kept.` });

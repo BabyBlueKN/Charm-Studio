@@ -3,7 +3,7 @@
  * orientation. Callers pass a copy; state/design commits it as one undo step.
  */
 import { contourDefaults, stampDefaults, studioDefaults } from '@charm-studio/defaults';
-import { centrelines, closePath, designArtwork, difference, joinPaths, splitAt, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type Path, type Region } from '@charm-studio/contours';
+import { centrelines, closePath, designArtwork, difference, joinPaths, splitAt, eraserArea, sliceRegion, slicePath, strokePolylines, removeThinParts, thicken, thinLines, touching, regionBounds, intersection, nearestOnPath, offset, removeSpan, spanBetween, totalArea, union, type ClosedSide, type CutLine, type Path, type Region } from '@charm-studio/contours';
 import { alignOffsets, distributeOffsets, type AlignMode, type CookieDesign, type DesignContour, type DesignEntity, type DesignSource, type Treatment } from '@charm-studio/document';
 import { newId } from '@charm-studio/core';
 
@@ -196,11 +196,16 @@ export function deletePieces(d: CookieDesign, ids: readonly string[]): void {
 /** Copy the chosen pieces with fresh IDs, offset by (dx, dy). Returns the copies' IDs. */
 export function duplicatePieces(d: CookieDesign, ids: readonly string[], dx: number, dy: number): string[] {
   const made: string[] = [];
+  // Pieces copied together with their group are a group of their own again.
+  const groups = new Map<string, string>();
+  for (const u of d.entities) if (u.groupId && ids.includes(u.id)) groups.set(u.groupId, groups.has(u.groupId) ? newId('g') : '');
   const contour = (c: DesignContour): DesignContour => ({ id: newId('c'), segments: c.segments.map((s) => ({ ...s, id: newId('s'), start: [s.start[0] + dx, s.start[1] + dy] as XY })) });
   for (const e of [...d.entities]) {
     if (!ids.includes(e.id)) continue;
     const base = { ...structuredClone(e), id: newId('e'), name: `${e.name ?? 'Piece'} copy` };
-    delete base.groupId;
+    const group = e.groupId && groups.get(e.groupId);
+    if (group) base.groupId = group;
+    else delete base.groupId;
     const copy: DesignEntity = e.kind === 'stroke'
       ? { ...(base as typeof e), path: { id: newId('p'), closed: e.path.closed, points: e.path.points.map((q) => ({ id: newId('q'), at: [q.at[0] + dx, q.at[1] + dy] as XY })) } }
       : { ...(base as typeof e), outer: contour(e.outer), holes: e.holes.map(contour) };
@@ -249,6 +254,11 @@ const ringOf = (c: DesignContour): XY[] => c.segments.map((q) => [q.start[0], q.
 export function piecesRegions(d: CookieDesign, ids: readonly string[]): Region[] {
   return designArtwork({ ...d, entities: d.entities.filter((e) => ids.includes(e.id)) }).detail.map((g) => ({ outer: g.outer, holes: g.holes }));
 }
+
+/** One piece as it is raised, also when it is hidden: a line at its width. */
+const asRegions = (e: DesignEntity): Region[] => (e.kind === 'stroke'
+  ? strokePolylines([e.path.points.map((q) => [q.at[0], q.at[1]] as XY)], e.widthMm, [e.path.closed], e.cap, 'round')
+  : [{ outer: ringOf(e.outer), holes: e.holes.map(ringOf) }]);
 
 const minWidth = () => contourDefaults.minFeatureWidthMm;
 const pieceRegion = (e: DesignEntity): Region | null => (e.kind === 'stroke' ? null : { outer: ringOf(e.outer), holes: e.holes.map(ringOf) });
@@ -341,17 +351,15 @@ export type Combine = 'union' | 'subtract' | 'intersect';
  * Boolean of shape pieces, in pick order: the first is the target. 'union' merges all of them,
  * 'subtract' cuts the others out of the target (they are used up, as in vector editors), 'intersect'
  * keeps only where the target overlaps the others. The result replaces the target with its height,
- * name and group; the other pieces are removed. Lines (strokes) are not accepted. Returns the new
- * pieces' IDs.
+ * name and group; the other pieces are removed. Lines count as wide as they are drawn and become
+ * shapes. Returns the new pieces' IDs.
  */
 export function combinePieces(d: CookieDesign, ids: readonly string[], mode: Combine): string[] {
   const picked = ids.map((id) => d.entities.find((e) => e.id === id)).filter((e): e is DesignEntity => !!e);
   if (picked.length < 2) throw new Error('Choose at least two pieces.');
-  if (picked.some((e) => e.kind === 'stroke')) throw new Error('Lines cannot be combined; choose shapes only.');
-  const reg = (e: DesignEntity): Region => (e.kind === 'stroke' ? { outer: [], holes: [] } : { outer: ringOf(e.outer), holes: e.holes.map(ringOf) });
   const [target, ...rest] = picked as [DesignEntity, ...DesignEntity[]];
-  const others = union(rest.map(reg), []);
-  const out = mode === 'union' ? union([reg(target), ...rest.map(reg)], []) : mode === 'subtract' ? difference([reg(target)], others) : intersection([reg(target)], others);
+  const others = union(rest.flatMap(asRegions), []);
+  const out = mode === 'union' ? union(asRegions(target), others) : mode === 'subtract' ? difference(asRegions(target), others) : intersection(asRegions(target), others);
   if (!out.length || totalArea(out) < 1e-6) throw new Error(mode === 'intersect' ? 'The pieces do not overlap.' : 'Nothing would be left.');
   const group = out.length > 1 ? (target.groupId ?? newId('g')) : target.groupId;
   const next: DesignEntity[] = out.map((g, k) => ({
@@ -566,4 +574,166 @@ export function splitLine(d: CookieDesign, id: string, at: XY): string[] {
   const next: DesignEntity[] = parts.map((r, k) => ({ ...structuredClone(e), id: newId('e'), name: parts.length > 1 ? `${e.name ?? 'Line'} ${k + 1}` : (e.name ?? 'Line'), path: pathPoints(r) } as DesignEntity));
   d.entities.splice(i, 1, ...next);
   return next.map((x) => x.id);
+}
+
+const lockedOf = (d: CookieDesign, ids: readonly string[]) => d.entities.some((e) => ids.includes(e.id) && e.locked);
+
+/** Give the chosen pieces one group: they then select and move together, and stay separate pieces. */
+export function groupPieces(d: CookieDesign, ids: readonly string[]): void {
+  const chosen = d.entities.filter((e) => ids.includes(e.id));
+  if (chosen.length < 2) throw new Error('Choose at least two pieces.');
+  if (lockedOf(d, ids)) throw new Error('One of these pieces is locked. Unlock it first.');
+  const left = chosen.map((e) => e.groupId);
+  const groupId = newId('g');
+  for (const e of chosen) e.groupId = groupId;
+  dropLoneGroups(d, left);
+}
+
+/** Take the groups of the chosen pieces apart. Locked pieces keep theirs. */
+export function ungroupPieces(d: CookieDesign, ids: readonly string[]): void {
+  const groups = new Set(d.entities.filter((e) => ids.includes(e.id) && e.groupId).map((e) => e.groupId));
+  for (const e of d.entities) if (e.groupId && groups.has(e.groupId) && !e.locked) delete e.groupId;
+}
+
+/** What can be done with these pieces together. Locked pieces stay out of it, and hidden ones would come back by merging. */
+export function groupChoices(d: CookieDesign, ids: readonly string[]): { group: boolean; ungroup: boolean; merge: boolean } {
+  const chosen = d.entities.filter((e) => ids.includes(e.id));
+  const g = chosen[0]?.groupId;
+  const free = !chosen.some((e) => e.locked);
+  return {
+    group: free && chosen.length > 1 && !(g && chosen.every((e) => e.groupId === g)),
+    ungroup: free && chosen.some((e) => e.groupId),
+    merge: free && chosen.length > 1 && !chosen.some((e) => e.excluded),
+  };
+}
+
+/** A group one piece is left of is no group any more. Only the groups this edit took pieces from. */
+function dropLoneGroups(d: CookieDesign, groups: readonly (string | undefined)[]): void {
+  for (const g of new Set(groups)) {
+    const left = g ? d.entities.filter((e) => e.groupId === g) : [];
+    if (left.length === 1 && !left[0]!.locked) delete left[0]!.groupId;
+  }
+}
+
+/** Names for the parts of a piece: "Leg 2", "Leg 3"; a part of "Leg 2" is again a "Leg". */
+function partNames(d: CookieDesign, e: DesignEntity, n: number): string[] {
+  const taken = new Set(d.entities.filter((x) => x !== e).map((x) => x.name));
+  const name = e.name ?? 'Piece', stem = name.replace(/ \d+$/, '');
+  // A number is part of the name ("Route 66") unless other pieces count on from the same word.
+  const counted = [...taken].some((x) => x?.startsWith(`${stem} `) && /^\d+$/.test(x.slice(stem.length + 1)));
+  const base = (counted ? stem : name).slice(0, 60) || 'Piece';
+  const out: string[] = [];
+  for (let k = 1; out.length < n; k++) if (!taken.has(`${base} ${k}`)) out.push(`${base} ${k}`);
+  return out;
+}
+
+type Part = { region: Region } | { path: Path };
+
+/** What one piece becomes after a cut or the eraser; parts of it leave its group, so each can be picked by itself. */
+function putParts(d: CookieDesign, e: DesignEntity, parts: Part[]): string[] {
+  const many = parts.length > 1;
+  const names = many ? partNames(d, e, parts.length) : [e.name ?? 'Piece'];
+  const next = parts.map((g, k): DesignEntity => {
+    const base = {
+      id: newId('e'), name: names[k]!, treatmentId: e.treatmentId,
+      ...(e.groupId && !many ? { groupId: e.groupId } : {}), ...(e.source ? { source: e.source } : {}),
+    };
+    if ('path' in g) return { ...base, kind: 'stroke', widthMm: e.kind === 'stroke' ? e.widthMm : minWidth(), cap: e.kind === 'stroke' ? e.cap : 'round', path: pathPoints(g.path) };
+    const ring = (r: readonly (readonly [number, number])[]): DesignContour => ({ id: newId('c'), segments: r.map((q) => ({ id: newId('s'), start: [q[0], q[1]] as XY })) });
+    return { ...base, outer: ring(g.region.outer), holes: g.region.holes.map(ring) };
+  });
+  d.entities.splice(d.entities.indexOf(e), 1, ...next);
+  return next.map((x) => x.id);
+}
+
+export interface HandEdit {
+  /** The pieces that took the place of the changed ones. */
+  made: string[];
+  changed: number;
+  /** Pieces under the stroke that stayed as they were: not cut all the way through. */
+  whole: number;
+  /** Of those, the ones this cut went right through in one place: a loop, which comes apart with a second cut. */
+  loops: string[];
+  locked: number;
+}
+
+/** Cuts through one side of a loop that have freed nothing yet, by piece. */
+export type WaitingCuts = Readonly<Record<string, readonly CutLine[]>>;
+
+/** Hidden pieces are never cut or erased: nobody can see it happen. */
+const reachable = (d: CookieDesign, ids?: readonly string[]) => d.entities.filter((e) => !e.excluded && (!ids || ids.includes(e.id)));
+
+/** A sliver nobody can see or print, left where a stroke ran along an edge. */
+const SLIVER_MM = 0.1;
+const isSliver = (g: Region) => !offset([g], -SLIVER_MM / 2).length;
+
+/**
+ * Cut the pieces (all of them, or `ids`) along a straight line. A piece with cuts waiting is cut
+ * along those as well, so two cuts through a loop free the part between them. The parts touch each
+ * other exactly, and the stamp is the same solid until one of them is moved, deleted or changed.
+ */
+export function slicePieces(d: CookieDesign, line: CutLine, ids?: readonly string[], waiting: WaitingCuts = {}): HandEdit {
+  const out: HandEdit = { made: [], changed: 0, whole: 0, loops: [], locked: 0 };
+  const left: (string | undefined)[] = [];
+  for (const e of reachable(d, ids)) {
+    let parts: Part[] = [];
+    let loop = false;
+    if (e.kind === 'stroke') {
+      const p = strokePath(e)!;
+      const cut = slicePath(p, line[0], line[1]);
+      if (!cut.length || cut[0] === p) continue;
+      parts = cut.map((path) => ({ path }));
+    } else {
+      const g = pieceRegion(e)!;
+      let cut = sliceRegion(g, [line]);
+      if (!cut.touched) continue;
+      loop = cut.across;
+      const before = waiting[e.id];
+      if (loop && before?.length && cut.parts.length < 2) cut = sliceRegion(g, [...before, line]);
+      const solid = cut.parts.filter((x) => !isSliver(x));
+      if (solid.length > 1) parts = solid.map((region) => ({ region }));
+      // Only a sliver came off along the edge: nothing worth a cut, and not a loop either.
+      else if (cut.parts.length > 1) loop = false;
+    }
+    if (e.locked) out.locked++;
+    else if (!parts.length) {
+      out.whole++;
+      if (loop) out.loops.push(e.id);
+    } else {
+      left.push(e.groupId);
+      out.made.push(...putParts(d, e, parts));
+      out.changed++;
+    }
+  }
+  dropLoneGroups(d, left);
+  return out;
+}
+
+/**
+ * Rub out what lies under an eraser `widthMm` wide dragged through `pts`. Crumbs too small to print
+ * go with it. A line that is rubbed out becomes a shape, because its edge is no longer even.
+ */
+export function erasePieces(d: CookieDesign, pts: readonly XY[], widthMm: number, ids?: readonly string[]): HandEdit {
+  const out: HandEdit = { made: [], changed: 0, whole: 0, loops: [], locked: 0 };
+  const rubbed = eraserArea(pts, widthMm);
+  if (!rubbed.length) return out;
+  const crumb = (minWidth() / 2) ** 2;
+  const left: (string | undefined)[] = [];
+  for (const e of reachable(d, ids)) {
+    const was = asRegions(e);
+    if (totalArea(intersection(was, rubbed)) < 1e-4) continue;
+    if (e.locked) {
+      out.locked++;
+      continue;
+    }
+    const rest = difference(was, rubbed).filter((g) => totalArea([g]) >= crumb && !isSliver(g));
+    out.changed++;
+    left.push(e.groupId);
+    if (rest.length) out.made.push(...putParts(d, e, rest.map((region) => ({ region }))));
+    else d.entities.splice(d.entities.indexOf(e), 1);
+  }
+  dropLoneGroups(d, left);
+  const used = new Set(d.entities.map((e) => e.treatmentId));
+  d.treatments = d.treatments.filter((t) => used.has(t.id));
+  return out;
 }

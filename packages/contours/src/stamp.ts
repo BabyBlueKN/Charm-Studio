@@ -10,8 +10,9 @@
  *
  * Every face is returned counter-clockwise seen from outside the solid (holes the other way).
  */
-import { bounds, difference, intersection, mapRegions, offset, regionArea, regionBounds, simplify, union } from './clip';
-import { backingDefaults } from '@charm-studio/defaults';
+import { bounds, difference, intersection, mapRegions, offset, regionArea, regionBounds, simplify, totalArea, union } from './clip';
+import { backingDefaults, stampDefaults } from '@charm-studio/defaults';
+import { bridgePoints, joinTouching } from './seams';
 import { connectBacking, fitBacking, type BackingSpec } from './backing';
 import { boundaryGrid, crossingPoints, draftInfluenceMm, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
 import type { Bounds2, Issue, Region, Ring, Vec2 } from './types';
@@ -259,13 +260,27 @@ export function recessFits(backing: Region[], pose: RecessPose, spec: RecessSpec
  * and the detail grown by the detail's full outward flare plus the edge clearance. Cheap (2D
  * only); the cutter is fitted around it.
  */
-/** Merge regions that overlap; non-overlapping artwork is returned unchanged. */
+/** Merge regions that overlap or touch (a piece that was cut); other artwork is returned unchanged. */
 export function mergeOverlaps(rs: Region[]): Region[] {
-  if (rs.length < 2) return rs;
-  const total = rs.reduce((a, r) => a + regionArea(r), 0);
-  const merged = union(rs, []);
-  const area = merged.reduce((a, r) => a + regionArea(r), 0);
-  return Math.abs(area - total) > 1e-6 * Math.max(1, total) ? merged : rs;
+  return bridgePoints(joinTouching(rs));
+}
+
+/** An overlap this thin is rounding along a shared edge, not two pieces on top of each other. */
+const SEAM_MM = 0.005;
+/** What stepping back leaves of a piece below this (mm²) is smaller than one dot of a 0.2 mm nozzle. */
+const CRUMB_MM2 = 0.04;
+
+/**
+ * Where pieces of different depths touch, the shallower one steps back by the standard's gap, so
+ * every piece has its own walls. Pieces further apart than that gap are returned as they are.
+ */
+function stepBack(byHeight: Map<number, Region[]>): void {
+  const order = [...byHeight.keys()].sort((a, b) => b - a);
+  for (let i = 1; i < order.length; i++) {
+    const deeper = offset(order.slice(0, i).flatMap((h) => byHeight.get(h)!), stampDefaults.depthStepGapMm);
+    byHeight.set(order[i]!, byHeight.get(order[i]!)!.flatMap((g) => (totalArea(intersection([g], deeper)) > 1e-6 ? difference([g], deeper).filter((x) => regionArea(x) > CRUMB_MM2) : [g])));
+    byHeight.set(order[i]!, bridgePoints(byHeight.get(order[i]!)!));
+  }
 }
 
 export function stampBacking(detailIn: Region[], silhouetteIn: Region[], p: StampParams): Region[] {
@@ -453,14 +468,12 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
     const h = hs ? hs[i]! : p.detailMm;
     byHeight.set(h, [...(byHeight.get(h) ?? []), g]);
   });
-  const detail: Region[] = [], heights: number[] = [];
-  for (const [h, rs] of byHeight) for (const g of mergeOverlaps(rs)) { detail.push(g); heights.push(h); }
   if (byHeight.size > 1) {
     const sets = [...byHeight.values()];
     for (let a = 0; a < sets.length; a++)
       for (let b = a + 1; b < sets.length; b++)
         for (const g of intersection(sets[a]!, sets[b]!)) {
-          if (Math.abs(regionArea(g)) <= 1e-6) continue;
+          if (Math.abs(regionArea(g)) <= 1e-6 || !offset([g], -SEAM_MM).length) continue;
           // Say where, in the design's own (unmirrored) coordinates, so the pieces can be found.
           const bb = regionBounds(g);
           const x = (bb.min[0] + bb.max[0]) / 2, y = (bb.min[1] + bb.max[1]) / 2;
@@ -469,6 +482,10 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
           break;
         }
   }
+  for (const [h, rs] of byHeight) byHeight.set(h, mergeOverlaps(rs));
+  if (byHeight.size > 1) stepBack(byHeight);
+  const detail: Region[] = [], heights: number[] = [];
+  for (const [h, rs] of byHeight) for (const g of rs) { detail.push(g); heights.push(h); }
   const B = p.backingMm, H = heights.length ? Math.max(...heights) : p.detailMm;
   if (emboss && H >= B) throw new Error(`The engraving depth (${H} mm) must be less than the backing thickness (${B} mm).`);
   const profile = (h: number) => (emboss ? pocketProfile(h, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02) : draftProfile(h, p.draftDeg, p.filletMm, p.arcTolMm ?? 0.02));

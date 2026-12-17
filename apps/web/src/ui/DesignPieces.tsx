@@ -16,6 +16,7 @@ import { designOf, showStamp } from '../state/artwork';
 import { useWorkspace } from '../state/workspace';
 import { applyLineCut, cancelLineCut, complete, cutSpan, flipCutSide, putCutPoint, startLineCut, type LineCut, type XY } from '../state/lineCut';
 import { deleteShape, saveShape, useShapeLibrary } from '../state/shapeLibrary';
+import { GroupButtons } from './GroupButtons';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
@@ -274,7 +275,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
                 <CircleDashed size={14} />
               </button>
             )}
-            {live.length > 1 && live.every((id) => d.entities.find((x) => x.id === id)!.kind !== 'stroke') && ([
+            {live.length > 1 && ([
               ['union', 'Merge into one piece', SquaresUnite, 'Merge pieces'],
               ['subtract', 'Cut the others out of the first chosen piece', SquaresSubtract, 'Cut out pieces'],
               ['intersect', 'Keep only where the first chosen piece overlaps the others', SquaresIntersect, 'Intersect pieces'],
@@ -287,6 +288,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
                 <Icon size={14} />
               </button>
             ))}
+            <GroupButtons stampId={n.id} design={d} ids={live} disabled={lockedSel} />
             {anyShapes && (
               <button type="button" className="btn" disabled={lockedSel || busy} data-testid="design-make-lines" title="Turn drawn lines into editable lines (centre line and width); wider parts stay shapes"
                 onClick={() => {
