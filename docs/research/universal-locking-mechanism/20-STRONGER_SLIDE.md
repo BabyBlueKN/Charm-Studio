@@ -94,6 +94,8 @@ The owner warned that a complicated bolt would not print as drawn. It lies flat,
 
 What was weak: the wall behind the groove was 0.6 thick, about one line, and when unlocking the rib pushes it across the layers. It would have started to give at about 5 N **[E]**. Now the groove is 0.8 deep instead of 1.1 and that wall is 0.9 thick (1.0 on the pin's bolt): about 10 N **[E]**. The floor under the groove is 1.25 thick, and the track is taller. It costs 0.3 more beyond the rim.
 
+![The wall behind the groove, before and now](figures/strong-wall.png)
+
 ![Room round rib, pin and bolt](figures/strong-room.png)
 
 ## What it costs
