@@ -11,7 +11,8 @@ const SHOWN = 200;
 /** Enough to say "this passes through itself"; the count is a lower bound beyond it. */
 const MOST_CROSSINGS = 10000;
 
-export function checkMesh(engine: Engine, input: TriMesh): MeshHealth {
+/** `only`: look for surfaces that cross only where one of the two is such a triangle; everything else is still checked whole. */
+export function checkMesh(engine: Engine, input: TriMesh, only?: (source: number) => boolean): MeshHealth {
   const issues: MeshIssue[] = [];
   const add = (kind: MeshIssueKind, count: number, at: Vec3[] = []): void => {
     if (count) issues.push({ kind, count, at: at.slice(0, SHOWN) });
@@ -46,7 +47,7 @@ export function checkMesh(engine: Engine, input: TriMesh): MeshHealth {
   add('flipped', e.flipped.length, e.flipped.slice(0, SHOWN).map(start));
 
   const total = volumes(m)[0]!, rounding = roundingOf(p);
-  const cross = crossings(p, x, undefined, MOST_CROSSINGS).filter((c) => c.depthMm > 4 * rounding);
+  const cross = crossings(p, x, only && ((t) => only(m.source[t]!)), MOST_CROSSINGS).filter((c) => c.depthMm > 4 * rounding);
   if (!e.open.length && !e.nonManifold.length && !e.flipped.length) {
     const b = findBodies(m, e);
     const shellStart = (s: number): Vec3 => start(3 * e.shell.indexOf(s));

@@ -20,6 +20,7 @@ import { useAppTab } from '../state/uiMode';
 import { livePieces, useWorkspace } from '../state/workspace';
 import { ArtworkSelection } from './ArtworkSelection';
 import { ColourRow } from './ColourRow';
+import { ColourOrFilament } from './FilamentChoice';
 import { CutPanel } from './CutPanel';
 import { Issues } from './CookieInspector';
 import { ThinNotice } from './DesignPieces';
@@ -134,7 +135,9 @@ function Changed({ n }: { n: SceneNode }) {
 /** The colour on screen; folded, because it changes nothing about the cookie. */
 function Colour({ ids }: { ids: readonly NodeId[] }) {
   const locked = useApp((s) => ids.some((id) => isEffectivelyLocked(s.project, id)));
-  return <Section kind="colour" title="Colour" id="simple-colour" defaultOpen={false}><ColourRow ids={ids} disabled={locked} /></Section>;
+  // A part inside a group is printed with the group's filament.
+  const whole = useApp((s) => ids.every((id) => s.project.nodes[id]?.parentId === null));
+  return <Section kind="colour" title="Colour" id="simple-colour" defaultOpen={false}>{whole ? <ColourOrFilament ids={ids} disabled={locked} /> : <ColourRow ids={ids} disabled={locked} />}</Section>;
 }
 
 /** The end of the panel: how numbers can be typed, and where everything else is. */

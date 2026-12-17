@@ -1,18 +1,22 @@
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownToLine, ArrowLeft, Bandage, Box, Download, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeft, Bandage, Box, Download, Eraser, Eye, EyeOff, Maximize, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, Puzzle, RotateCw, Scissors, TriangleAlert, X } from 'lucide-react';
+import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { PartsView } from '@charm-studio/render';
+import { PartsView, type LaidOut } from '@charm-studio/render';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
 import { useShownTheme } from '../ui/theme';
 import {
-  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, startMend, togglePlace, useModel,
+  aim, changeChoice, chooseAt, clearChoice, closeModel, cutModel, drawCut, hidePart, isCut, leaveModel, makeBase, partNamed, renamePart, repairModel, resizeModel, saveParts, saveTestPiece, selectedPart, selectPart, setBase, setHollow, setPegs, setPlane, splitOff, startBase, startChoosing, waysNow, setSpotSize, smoothModel, startMend, startSpots, togglePlace, useModel,
   viewOfModel, WAYS, type ModelPart,
 } from './model';
 import { dot, hollowOf, reach, sizeFromFile } from './recipe';
 import { FilamentSection, SpoolsPage } from './Filaments';
+import { arrange, plateOf, useSplitPrinter } from './plates';
+import { PrintSection } from './PrintSection';
+import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
 import './split.css';
 
@@ -30,7 +34,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Cut and parts">
         <button type="button" className="btn place-back" onClick={leaveModel} data-testid="model-back"><ArrowLeft aria-hidden /> Back</button>
-        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><RepairSection /><BaseSection /><HollowSection /><PegSection /><FilamentSection /><PartsSection /></>}
+        {!opening && <><Problem /><SizeSection /><ObjectSection /><CutSection /><RepairSection /><SpotSection /><BaseSection /><HollowSection /><PegSection /><PrintSection /><FilamentSection /><PartsSection /></>}
       </aside>
       <SpoolsPage />
     </section>
@@ -42,7 +46,7 @@ export function ModelSplit() {
 function View() {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
-  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links } = useModel();
+  const { now, hidden, selected, plane, places, kept, apart, byPart, drawing, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots } = useModel(), clicking = choosing || !!spots;
   const picture = info?.picture ?? null;
 
   useLayoutEffect(() => {
@@ -85,13 +89,29 @@ function View() {
   }, [now, hidden, joined]);
   useEffect(() => view.current?.setParts(items), [items]);
   useEffect(() => view.current?.setLinks(links), [links]);
+  const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), stay = useModel((s) => s.lay.stay), printer = useSplitPrinter((s) => s.id), catalog = usePrinting((s) => s.catalog);
+  const laid = useMemo(() => {
+    if (!shown) return null;
+    const plate = plateOf(catalog, printer), lays = shown.now.parts.filter((p) => !hidden.includes(p.key)).map(({ key }) => ({ id: key, ...shown.parts[key]![stay.includes(key) ? 'stands' : 'turned'] })), places = arrange(lays, plate), n = Math.max(0, ...places.map((p) => p.plate + 1)), pitch = plate.widthMm + splitterDefaults.plates.betweenMm, left = ((n - 1) * pitch) / -2;
+    return {
+      plates: Array.from({ length: n }, (_, i) => ({ x: left + i * pitch, y: 0, widthMm: plate.widthMm, depthMm: plate.depthMm })),
+      parts: Object.fromEntries(places.map((o) => {
+        const { turn: [a, b, up], move } = lays.find((l) => l.id === o.id)!, x = left + o.plate * pitch + o.x;
+        // A quarter turn: what went along x goes along y.
+        return [o.id, o.quarter ? { turn: [b.map((v) => -v) as Vec3, a, up], at: [x - move[1], o.y + move[0], move[2]] } : { turn: [a, b, up], at: [x + move[0], o.y + move[1], move[2]] }] as [string, LaidOut['parts'][string]];
+      })),
+    };
+  }, [shown, stay, printer, catalog, hidden]);
+  useEffect(() => view.current?.setLaid(laid), [laid]);
+  const plates = laid?.plates.length ?? 0, seen = plates ? printer : null;
+  useEffect(() => { if (useModel.getState().phase === 'open') view.current?.fit(true); }, [plates, seen]);
   useEffect(() => view.current?.setApart(apart), [apart]);
   useEffect(() => view.current?.select(selected), [selected]);
   useEffect(() => view.current?.setSingleColours(byPart), [byPart]);
   useEffect(() => view.current?.setPlane(selected, plane ? { normal: plane.normal, offset: dot(plane.point, plane.normal) } : base && { normal: WAYS.flat, offset: base.at }), [selected, plane, base]);
-  useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id) }))), [places, kept]);
+  useEffect(() => view.current?.setPlaces((places ?? []).map((p) => ({ id: p.id, positions: p.positions, indices: p.indices, chosen: !kept.includes(p.id), ...(spots && { colour: splitterDefaults.choiceColour }) }))), [places, kept, spots]);
   useEffect(() => view.current?.setDrawing(drawing), [drawing]);
-  useEffect(() => view.current?.setChoosing(choosing), [choosing]);
+  useEffect(() => view.current?.setChoosing(clicking), [clicking]);
   useEffect(() => view.current?.setChoice(choice?.part ?? null, choice, splitterDefaults.choiceColour), [choice]);
   // Another size or way up: show all of it again.
   useEffect(() => {
@@ -103,7 +123,7 @@ function View() {
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
   return (
-    <div className={`parts-view${choosing ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
+    <div className={`parts-view${clicking ? ' choosing' : ''}`} ref={host} data-testid="parts-view">
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
       {phase === 'open' && !lost && <button type="button" className="btn model-fit" title="Show the whole model" data-testid="model-fit" onClick={() => view.current?.fit()}><Maximize aria-hidden /> Show all</button>}
     </div>
@@ -122,15 +142,15 @@ function Busy() {
 }
 
 function ViewBar() {
-  const apart = useModel((s) => s.apart), byPart = useModel((s) => s.byPart), several = useModel((s) => s.now.parts.length > 1), coloured = useModel((s) => !!s.info?.coloured);
-  if (!several) return null;
+  const apart = useModel((s) => s.apart), byPart = useModel((s) => s.byPart), several = useModel((s) => s.now.parts.length > 1), onPlate = useModel((s) => s.onPlate && !!waysNow(s)), coloured = useModel((s) => !!s.info?.coloured);
+  if (!several || (onPlate && !coloured)) return null;
   return (
     <div className="model-bar">
-      <label className="apart">
+      {!onPlate && <label className="apart">
         <span>Together</span>
         <input type="range" min={0} max={100} step={1} value={Math.round(apart * 100)} aria-label="Move the parts apart" aria-valuetext={apart === 0 ? 'Together' : apart === 1 ? 'Fully apart' : `${Math.round(apart * 100)} percent apart`} data-testid="apart" onChange={(e) => useModel.setState({ apart: Number(e.target.value) / 100 })} />
         <span>Apart</span>
-      </label>
+      </label>}
       {coloured && <button type="button" className={`btn${byPart ? ' on' : ''}`} aria-pressed={byPart} title="Show each part in a colour of its own" data-testid="by-part" onClick={() => useModel.setState({ byPart: !byPart })}><Palette aria-hidden /> Colour by part</button>}
     </div>
   );
@@ -325,6 +345,38 @@ function RepairSection() {
     </Section>
   );
 }
+function SpotSection() {
+  const s = useModel(), { spots, spotMm, busy, health } = s, { radiusRangeMm: [min, max], sliderMm } = splitterDefaults.spot, [keep, setKeep] = useState(false);
+  const start = useRef<HTMLButtonElement>(null), was = useRef(spots), n = spots?.length ?? 0;
+  useEffect(() => {
+    if (busy) return;
+    if (was.current && !spots && (!document.activeElement || document.activeElement === document.body)) start.current?.focus();
+    was.current = spots;
+  }, [spots, busy]);
+  if (health && !health.ready) return null;
+  const blocked = !!busy || !health;
+  return (
+    <Section kind="shape" icon={Eraser} title="Smooth a spot" id="model-spot">
+      {!spots ? (
+        <>
+          <p className="hint">Takes a bump, a dent or a wrong detail away, and carries on the surface around it.</p>
+          <button type="button" className="btn btn-main" ref={start} disabled={blocked} data-testid="spot-start" onClick={startSpots}><Eraser aria-hidden /> Choose spots</button>
+        </>
+      ) : (
+        <>
+          <p className="hint">{n ? 'Click more to add them, or click a coloured one to take it away.' : 'Click the spot on the model. Without a mouse: go to the model, turn it with the arrow keys until the spot is in the middle, and press Enter.'}</p>
+          <p className="spot-count" role="status" data-testid="spot-count">{n ? `${n} ${n === 1 ? 'spot' : 'spots'} chosen` : 'Nothing chosen'}</p>
+          <NumberField label="Size, from the middle to the edge" value={two(spotMm)} min={min} max={max} step={0.5} slider={sliderMm} disabled={blocked} testId="spot-size" onCommit={setSpotSize} />
+          <label className="check"><input type="checkbox" checked={keep} disabled={blocked} data-testid="spot-keep" onChange={(e) => setKeep(e.target.checked)} /> Keep what is painted there</label>
+          {!keep && <p className="hint">The spot takes the colour from around it.</p>}
+          <button type="button" className="btn btn-primary btn-main" disabled={blocked || !n} data-testid="spot-go" onClick={() => void smoothModel(keep)}><Eraser aria-hidden /> Make it smooth</button>
+          <button type="button" className="btn" disabled={blocked} data-testid="spot-stop" onClick={() => setPlane(null)}>Cancel</button>
+        </>
+      )}
+    </Section>
+  );
+}
+
 function BaseSection() {
   const s = useModel(), part = selectedPart(s), { base, busy, finding, health } = s, start = useRef<HTMLButtonElement>(null), was = useRef(base);
   // The buttons below go when the base is made or given up: the keyboard goes on here.

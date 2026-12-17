@@ -8,7 +8,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { PegWorkerApi } from './pegs.worker';
-import { checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, rayHit, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, laid, layDown, type WayUp, rayHit, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type Deeper, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 export interface Opened {
   triangles: number;
@@ -173,6 +173,11 @@ function widthOf({ positions: p, indices: x }: Mesh, on: Uint8Array): number {
   return Math.max(...max.map((v, k) => v - min[k]!));
 }
 
+/** A part put on the plate: turned by the rows of `turn`, then moved. */
+export type Lay = ReturnType<typeof layDown>;
+export interface PartWay { now: WayUp; best: WayUp; stands: Lay; turned: Lay }
+/** Worked out once for each shape. */
+const waysOf = new WeakMap<TriMesh, PartWay>();
 const placeOf = (p: { id: number; areaMm2: number; centre: Vec3; face: TriMesh }): PlaceData => ({ id: p.id, ...spotOf(p), positions: p.face.positions, indices: p.face.indices });
 function bounds(p: Float32Array): { min: Vec3; max: Vec3 } {
   const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
@@ -390,6 +395,30 @@ const api = {
     return { places: list.map((s, id) => placeOf({ ...s, id })), floors: list.flatMap((s, id) => (s.floor ? [id] : [])), kept: list.flatMap((s, id) => (s.base ? [id] : [])) };
   },
 
+  /** The spots to be made smooth, as they lie on the part, with one more where a ray meets it. */
+  spots(key: string, before: SmoothSpot[], click: { from: Vec3; way: Vec3; radiusMm: number } | null): { spots: SmoothSpot[]; places: PlaceData[] } {
+    const mesh = part(key), spots = before.map(({ triangle, radiusMm }) => ({ triangle, radiusMm }));
+    if (click) {
+      const triangle = rayHit(mesh, click.from, click.way);
+      if (triangle >= 0 && mesh.source[triangle] === -1) throw new Error('That is a face made by a cut. Click on the surface of the model itself.');
+      if (triangle >= 0) spots.push({ triangle, radiusMm: click.radiusMm });
+    }
+    return { spots, places: spots.map((s, id) => {
+      const { centre, triangles } = spotAround(mesh, s), positions = new Float32Array(9 * triangles.length);
+      triangles.forEach((t, i) => { for (let c = 0; c < 3; c++) positions.set(mesh.positions.subarray(3 * mesh.indices[3 * t + c]!, 3 * mesh.indices[3 * t + c]! + 3), 9 * i + 3 * c); });
+      return placeOf({ id, centre, areaMm2: triangles.reduce((n, t) => n + triangleArea(mesh.positions, mesh.indices, t), 0), face: { positions, indices: Uint32Array.from({ length: 3 * triangles.length }, (_, i) => i) } });
+    }) };
+  },
+  /** Makes spots of a part smooth. It is called like the first part of a cut. */
+  async smooth(key: string, spots: SmoothSpot[], keepColours: boolean): Promise<{ part: PartData; addedMm3: number }> {
+    const engine = await ready(), mesh = part(key);
+    dropCutter(); // its memory is needed
+    const r = smoothSpots(engine, mesh, { spots, keepColours }, await (triangleColours ??= coloursByTriangle()));
+    parts.set(`${key}.1`, r.mesh);
+    const d = dataOf(`${key}.1`);
+    return Comlink.transfer({ part: d, addedMm3: r.addedMm3 }, buffersOf(d));
+  },
+
   /** Makes a part whole where something was cut off it. `others`: the parts that make room for it. All are called like the first part of a cut. */
   async repair(key: string, places: number[], aroundMm: number, others: string[]): Promise<RepairData> {
     const engine = await ready(), mesh = part(key);
@@ -441,8 +470,18 @@ const api = {
     return Comlink.transfer({ name: 'Peg test piece.stl', bytes }, [bytes.buffer as ArrayBuffer]);
   },
 
+  /** The way each part needs least support, beside the way it stands. `finished`: with its holes and rooms. */
+  ways(keys: string[], finished: boolean): PartWay[] {
+    return keys.map((key) => {
+      const mesh = (finished && pegged?.parts.get(key)) || part(key), known = waysOf.get(mesh);
+      if (known) return known;
+      const { now, best } = bestWayUp(mesh, splitterDefaults.wayUp), w = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down) };
+      waysOf.set(mesh, w);
+      return w;
+    });
+  },
   /** One STL for one part, else a ZIP with an STL for each, and one with all pegs. In millimetres, at the size shown. */
-  async save(list: { key: string; name: string }[], title: string, finished: boolean): Promise<{ name: string; bytes: Uint8Array }> {
+  async save(list: { key: string; name: string; lay?: Lay }[], title: string, finished: boolean): Promise<{ name: string; bytes: Uint8Array }> {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
     const pegs = finished && list.length > 1 ? pegged!.joints.flatMap((j) => j.pegs) : [];
     const used = new Set<string>(), freeName = (base: string): string => {
@@ -451,8 +490,9 @@ const api = {
       used.add(free.toLowerCase());
       return free;
     };
-    const files = list.map(({ key, name }) => {
-      return { name: freeName(safeFileName(name, '')), bytes: writeBinaryStl([finished ? pegged!.parts.get(key)! : part(key)]) };
+    const files = list.map(({ key, name, lay }) => {
+      const mesh = finished ? pegged!.parts.get(key)! : part(key);
+      return { name: freeName(safeFileName(name, '')), bytes: writeBinaryStl([lay ? { ...mesh, positions: laid(mesh.positions, lay) } : mesh]) };
     });
     if (pegs.length) files.push({ name: freeName(`Pegs (${pegs.length})`), bytes: writeBinaryStl([pegsToPrint(await ready(), pegs, splitterDefaults.pegs)]) });
     const out = files.length === 1 ? files[0]! : { name: safeFileName(`${title} parts`, '.zip'), bytes: zipSync(Object.fromEntries(files.map((f) => [f.name, f.bytes])), { level: 1 }) };

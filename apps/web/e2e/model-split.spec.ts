@@ -814,7 +814,142 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('inks-most').press('Enter');
     await expect(verdict).toContainText('2 of 3 colours are missing');
     await page.getByTestId('spools-open').click();
+    // It is the same list as in the other workspaces.
+    await page.getByTestId('spool').getByRole('spinbutton').fill('3');
+    expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:my-filaments')!) as { rolls: number }[]).map((o) => o.rolls))).toEqual([3]);
     await page.getByTestId('spool').getByRole('button').click();
     await expect(page.getByTestId('spool')).toHaveCount(0);
+  });
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`spots made smooth: chosen, taken away, a ball gone, undone and kept (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    const count = page.getByTestId('spot-count'), canvas = page.getByTestId('parts-view').locator('canvas');
+    /** Height of the saved model, and its volume. */
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const b = readFileSync((await file.path())!), stl = b.readUInt32LE(0) === 0x04034b50 ? Object.entries(unzipSync(b)).find(([n]) => n.endsWith('.stl'))![1] : b, v = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+      let low = Infinity, high = -Infinity;
+      for (let c = 0; c < 3 * v.getUint32(80, true); c++) { const z = v.getFloat32(84 + 50 * Math.floor(c / 3) + 12 + 12 * (c % 3) + 8, true); low = Math.min(low, z); high = Math.max(high, z); }
+      return { tall: high - low, volume: stlVolume(stl) };
+    };
+    await page.getByTestId('spot-start').click();
+    await expect(count).toHaveText('Nothing chosen');
+    await expect(page.getByTestId('spot-go')).toBeDisabled();
+    await page.getByTestId('spot-size').fill('10');
+    await page.getByTestId('spot-size').press('Enter');
+    // With the keys, and the same place again takes it away.
+    await canvas.focus();
+    await page.keyboard.press('Enter');
+    await expect(count).toHaveText('1 spot chosen');
+    await page.keyboard.press('Enter');
+    await expect(count).toHaveText('Nothing chosen');
+    // The red ball at the top, somewhere in the upper middle of the view.
+    const box = (await page.getByTestId('parts-view').boundingBox())!, red = await page.screenshot({ clip: box }).then((png) => page.evaluate(async (src) => {
+      const i = new Image();
+      i.src = src;
+      await i.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!, hits: number[][] = [];
+      c.drawImage(i, 0, 0);
+      const { data } = c.getImageData(0, 0, i.width, i.height);
+      for (let y = 70; y < i.height - 90; y += 3) for (let x = 0; x < i.width; x += 3) { const [r, g, b] = data.subarray(4 * (y * i.width + x)); if (r! > 1.6 * g! && r! > 1.6 * b! && r! > 90) hits.push([x, y]); }
+      return hits[Math.floor(hits.length / 3)]!;
+    }, `data:image/png;base64,${png.toString('base64')}`));
+    await page.mouse.click(box.x + red[0]!, box.y + red[1]!);
+    await expect(count).toHaveText('1 spot chosen');
+    await page.getByTestId('spot-size').fill('42');
+    await page.getByTestId('spot-size').press('Enter');
+    await page.waitForTimeout(400);
+    await shot(page, `spot-${theme}`);
+    await fits(page);
+    await page.getByTestId('spot-go').click();
+    await expect(page.getByText(/The spot is smooth now/)).toBeVisible();
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    const smooth = await save();
+    expect(smooth.tall).toBeGreaterThan(94);
+    expect(smooth.tall).toBeLessThan(106);
+    await shot(page, `spot-done-${theme}`);
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('redo')).toBeEnabled();
+    await page.keyboard.press('Control+y');
+    await expect(page.getByTestId('redo')).toBeDisabled();
+    expect(await save()).toEqual(smooth);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /balls/ }).first().click();
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(page.getByTestId('undo')).toBeEnabled();
+    expect((await save()).volume).toBeCloseTo(smooth.volume, 0);
+    await page.getByTestId('spot-start').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('spot-start')).toBeVisible();
+  });
+}
+
+/** Narrow below and wide above: 20 x 20 at the bottom, 60 x 60 at the top, 10 high. */
+const FUNNEL = `${[[0, 10], [10, 30]].map(([y, r]) => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, z]) => `v ${x! * r!} ${y} ${z! * r!}`).join('\n')).join('\n')}\nf 4 3 2 1\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n`;
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`parts turned for least support, shown on the plate and saved like that (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'funnel.obj', Buffer.from(FUNNEL));
+    const verdict = page.getByTestId('lay-verdict'), part = page.getByTestId('lay-part'), canvas = page.getByTestId('parts-view').locator('canvas');
+    /** How wide each saved part is on the plate, and its height. */
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const b = readFileSync((await file.path())!), files = b.readUInt32LE(0) === 0x04034b50 ? Object.values(unzipSync(b)) : [b];
+      return files.map((f) => {
+        const v = new DataView(f.buffer, f.byteOffset, f.byteLength), at = Array.from({ length: 3 * v.getUint32(80, true) }, (_, c) => [0, 1, 2].map((k) => v.getFloat32(84 + 50 * Math.floor(c / 3) + 12 + 12 * (c % 3) + 4 * k, true)));
+        const low = Math.min(...at.map((q) => q[2]!)), on = at.filter((q) => q[2]! < low + 0.01).map((q) => q[0]!);
+        return { low: Math.round(low * 100) / 100, high: Math.round(Math.max(...at.map((q) => q[2]!)) - low), wide: Math.round(Math.max(...on) - Math.min(...on)), volume: stlVolume(f) };
+      });
+    };
+    await page.getByTestId('lay-on').check();
+    await expect(verdict).toHaveText(/Now hardly any support instead of 19 cm³/);
+    await expect(part).toHaveCount(1);
+    await expect(part).toContainText('Turned');
+    const [turned] = await save();
+    expect(turned).toMatchObject({ low: 0, high: 10, wide: 60 });
+    expect(turned!.volume).toBeGreaterThan(17_000); // not mirrored, which would be less than nothing
+    await page.getByTestId('lay-turn').click();
+    await expect(part).toContainText('Stays as it stands');
+    expect((await save())[0]).toMatchObject({ low: 0, high: 10, wide: 20 });
+    await page.getByTestId('lay-turn').click();
+    // Cut in two: the halves are looked at again, and both lie on the plate.
+    await page.getByTestId('model-cut-side').click();
+    await page.getByTestId('model-cut-go').click();
+    await expect(part).toHaveCount(2);
+    await page.getByTestId('lay-show').click();
+    await expect(canvas).toHaveAttribute('data-plates', '1');
+    await page.waitForTimeout(400);
+    await shot(page, `plate-${theme}`);
+    await fits(page);
+    // A part is still chosen with a click, and setting up a cut puts them together again.
+    await page.getByTestId('model-part').first().click();
+    await expect(canvas).toHaveAttribute('data-plates', '1');
+    await page.getByTestId('model-cut-flat').click();
+    await expect(canvas).toHaveAttribute('data-plates', '0');
+    await page.keyboard.press('Escape');
+    for (const f of await save()) expect(f.low).toBe(0);
+    // Too big for the printer.
+    await page.getByTestId('lay-printer').selectOption({ label: 'Bambu Lab A1 mini' });
+    await expect(page.getByTestId('lay-big')).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /funnel/ }).first().click();
+    await expect(page.getByTestId('lay-on')).toBeChecked();
+    await expect(part).toHaveCount(2);
+    for (let i = 0; i < 2; i++) await page.getByTestId('undo').click({ timeout: 2000 }).catch(() => undefined);
+    await expect(page.getByTestId('model-part')).toHaveCount(0);
+    await page.getByTestId('model-height').fill('100');
+    await page.getByTestId('model-height').press('Enter');
+    await expect(page.getByTestId('lay-big')).toContainText('too big for this printer');
+    await page.getByTestId('lay-on').uncheck();
+    await expect(page.getByTestId('lay-show')).toHaveCount(0);
   });
 }

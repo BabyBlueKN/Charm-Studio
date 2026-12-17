@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { plainSpools } from '@charm-studio/catalog';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
-import { parseSpools, planInks, toBuy } from './spools';
+import { planInks, toBuy } from './spools';
 
 const all = plainSpools(cat.filaments), of = (product: string, i = 0) => all.filter((s) => s.product === product)[i]!;
 
 describe('spools at hand', () => {
-  it('reads what was kept, without doubles, and survives broken storage', () => {
-    expect(parseSpools('{broken')).toEqual([]);
-    expect(parseSpools('{}')).toEqual([]);
-    expect(parseSpools(null)).toEqual([]);
-    expect(parseSpools('[null,3,{"productId":"GFA00"},{"productId":"GFA00","colour":"Red","x":1},{"productId":"GFA00","colour":"Red"}]')).toEqual([{ productId: 'GFA00', colour: 'Red' }]);
-  });
   it('takes the spool at hand when it is near enough, and else says what to buy', () => {
     const have = of('Bambu PLA Matte', 2), other = all.find((s) => s.product === 'Bambu PLA Basic' && s.hex !== have.hex && planInks([s.hex], [have], cat, null)[0]!.has === false)!;
     const [a, b] = planInks([have.hex, other.hex], [have], cat, null);

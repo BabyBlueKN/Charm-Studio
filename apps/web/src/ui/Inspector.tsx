@@ -13,6 +13,7 @@ import { SetCard } from './SetCard';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 import { Section } from './Section';
 import { ColourRow } from './ColourRow';
+import { FilamentChoice } from './FilamentChoice';
 import { SimpleInspector } from './SimpleInspector';
 import { Cylinder } from 'lucide-react';
 import { stampFor } from './stampActions';
@@ -71,7 +72,7 @@ function FullInspector() {
           <button type="button" className="btn" onClick={() => A.setRole('hole')}>Hole</button>
         </div>
         <ColorRow ids={selection} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
-        {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} />}
+        {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />}
         {selection.length === 2 && <MeasureSection count={2} />}
         <p className="hint">Use Line up on the left, or right-click the parts, to line them up.</p>
       </section>
@@ -295,8 +296,8 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
     <Section kind="colour" icon={Cylinder} title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={!fold}>
       {slots.length === 0 ? (
         <p className="hint">
-          No filaments in this project yet.{' '}
-          <button type="button" className="link-btn" onClick={() => openPage('printing', 'filaments')}>Add filaments…</button>
+          No filaments in this project yet. Pick one here, or{' '}
+          <button type="button" className="link-btn" onClick={() => openPage('printing', 'filaments')}>add several with their print settings</button>.
         </p>
       ) : (
         <label className="field">
@@ -310,6 +311,7 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
           </select>
         </label>
       )}
+      <FilamentChoice ids={ids} disabled={disabled} />
     </Section>
   );
 }

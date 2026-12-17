@@ -85,6 +85,15 @@ export const splitterDefaults = {
   },
   /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
   deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
+  /** A spot of the surface made smooth: how far around a click. */
+  spot: { radiusMm: 5, radiusRangeMm: [0.5, 100] as const, sliderMm: [1, 25] as const },
+  /**
+   * The best way up. A surface leaning over more than `overhangDeg` from upright counts as needing support. A part is only turned when that saves
+   * at least `leastMm3` and `leastShare`. Estimates to choose by, NOT compared with a slicer or a print yet.
+   */
+  wayUp: { overhangDeg: 50, leastMm3: 50, leastShare: 0.1 },
+  /** Room between parts shown on the plate, and between plates. */
+  plates: { gapMm: 5, betweenMm: 40 },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
   filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, brand: 'Bambu Lab', type: 'PLA',
     /** What is suggested to buy: the plain ones for figures. */

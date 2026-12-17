@@ -184,3 +184,53 @@ describe('make room (moves folded into the change that caused them)', () => {
     expect(() => commands.makeRoom(s, [{ id: b, transform: s.project.nodes[b]!.transform }])).toThrow(/locked/);
   });
 });
+
+describe('a filament as a part\'s colour (W-23a)', () => {
+  const matte = (colourName: string, hex: string): Omit<FilamentSlot, 'id'> => ({ ...pla, name: 'Bambu PLA Matte', productId: 'GFA01', colourName, colourCode: null, hex });
+  it('trying colours leaves no slots behind, parts that use a slot keep it, and one undo takes it back', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addPrimitive(s, 'box'), b = commands.addPrimitive(s, 'box'), c = commands.addPrimitive(s, 'box');
+    const slots = () => s.project.printing.filaments.map((f) => f.colourName);
+    const of = (id: string) => s.project.printing.filaments.find((f) => f.id === s.project.nodes[id]!.filamentId)?.colourName ?? null;
+    commands.printWith(s, [a], matte('Plum', '#950051'));
+    commands.printWith(s, [a], matte('Charcoal', '#000000')); // b and c still use Plum, the first slot
+    expect(slots()).toEqual(['Plum', 'Charcoal']);
+    commands.printWith(s, [a], matte('Sky Blue', '#56B7E6'));
+    expect(slots()).toEqual(['Plum', 'Sky Blue']);
+    commands.printWith(s, [b], matte('Sky Blue', '#56B7E6'));
+    expect([slots(), of(a), of(b), of(c)]).toEqual([['Plum', 'Sky Blue'], 'Sky Blue', 'Sky Blue', null]);
+    commands.printWith(s, [a, b, c], matte('Lemon', '#F7D959'));
+    expect(slots()).toEqual(['Lemon']);
+    s.undo();
+    expect([slots(), of(c)]).toEqual([['Plum', 'Sky Blue'], null]);
+    expect(serializeProject(parseProject(serializeProject(s.project)))).toBe(serializeProject(s.project));
+    commands.clearFilaments(s);
+    expect([slots(), of(a)]).toEqual([[], null]);
+    s.undo();
+    expect(of(a)).toBe('Sky Blue');
+  });
+
+  it('a slot that was given a nozzle, and one no part uses, stay', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addPrimitive(s, 'box');
+    const first = commands.printWith(s, [a], matte('Plum', '#950051'));
+    commands.updateFilament(s, first, { extruder: 0 });
+    commands.addFilament(s, pla);
+    commands.printWith(s, [a], matte('Lemon', '#F7D959'));
+    expect(s.project.printing.filaments.map((f) => f.colourName)).toEqual(['Plum', 'Jade White', 'Lemon']);
+  });
+
+  it('a custom filament keeps its settings, locked parts keep their filament, and the same choice is no step', () => {
+    const s = new DocumentStore(createProject());
+    const a = commands.addPrimitive(s, 'box');
+    commands.addFilament(s, { ...pla, vendor: 'Mine', name: 'My PLA', productId: null, colourName: 'Red', colourCode: null, hex: '#ff0000', custom: { nozzleTempC: { min: 200, max: 215 }, bedTempC: 55, maxVolumetricSpeedMm3S: 9, densityGcm3: 1.24 } as never });
+    commands.printWith(s, [a], matte('Plum', '#950051'));
+    expect(s.project.printing.filaments.map((f) => f.name)).toEqual(['My PLA', 'Bambu PLA Matte']);
+    const steps = s.historyMark();
+    commands.printWith(s, [a], matte('Plum', '#950051'));
+    expect(s.stepsSince(steps)).toBe(0);
+    commands.setLocked(s, [a], true);
+    expect(() => commands.printWith(s, [a], matte('Lemon', '#F7D959'))).toThrow(/locked/);
+    expect(() => commands.clearFilaments(s)).toThrow(/locked/);
+  });
+});
