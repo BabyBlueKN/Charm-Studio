@@ -1,10 +1,8 @@
 /**
- * The top of the properties panel for a cookie set's parts (W-14): what the part is, its finished
- * size, and the two or three things people do next with it. Settings come below.
+ * Actions and set options for a cookie part. The stamp shows its settings before the set options.
  */
 import { LockChoices } from './LockChoices';
 import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
-import { aabb } from '@charm-studio/core';
 import { type CutterNode, type HandleNode, type StampNode, sharedHandleOf } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel';
 import { Image, PenLine, Ruler, Type } from 'lucide-react';
@@ -25,18 +23,9 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
   const stamp = stampFor(n, nodes);
   const cutter = n.kind === 'stamp' ? Object.values(nodes).find((c): c is CutterNode => c?.kind === 'cutter' && c.stampId === n.id) : undefined;
   const info = result?.info;
-  const size = result?.bounds ? aabb.size(result.bounds) : null;
-  const what = n.kind === 'stamp' ? 'Stamp' : n.kind === 'cutter' ? 'Cutter' : 'Handle';
   return (
     <div className="set-card" data-testid="set-card">
-      {n.kind === 'stamp' && info && !result?.error ? (
-        <p className="set-size" data-testid="stamp-info">
-          Stamp {L.size([info.widthMm!, info.depthMm!, info.heightMm!], 2)}
-          {info.minRemainingMm !== undefined && <> · {L.len(info.minRemainingMm, 2)} left under the engravings</>}
-        </p>
-      ) : size && !result?.error ? (
-        <p className="set-size" data-testid="part-size">{what} {L.size(size, 2)}</p>
-      ) : null}
+      {n.kind === 'stamp' && n.settings.mode === 'emboss' && info?.minRemainingMm !== undefined && !result?.error && <p className="hint" data-testid="stamp-remaining">{L.len(info.minRemainingMm, 2)} left under the engravings</p>}
       {n.kind === 'stamp' && (
         <p className="set-source">
           {n.artwork.text
@@ -72,7 +61,7 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
           ? <button type="button" className="link-btn" onClick={() => A.setSelection([stamp.id])}>Fits around {stamp.name}</button>
           : <span className="hint">Its stamp was deleted.</span>)}
       </p>
-      {stamp && <Section kind="parts" title="Parts in this set" id="set-parts"><SetSwitches stamp={stamp} locked={locked} /></Section>}
+      {stamp && n.kind !== 'stamp' && <SetOptions stamp={stamp} locked={locked} />}
     </div>
   );
 }
@@ -81,6 +70,10 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
  * The set's parts on an existing set (owner 2026-12-15): the same Cutter, Handle and Twist lock
  * switches as when making one, and the hole for the handle. Each change is one undo step.
  */
+export function SetOptions({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
+  return <Section kind="parts" title="Parts in this set" id="set-parts"><SetSwitches stamp={stamp} locked={locked} /></Section>;
+}
+
 function SetSwitches({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   const project = useApp((s) => s.project);
   const value = partsValue(project, stamp);

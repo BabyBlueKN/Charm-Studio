@@ -277,3 +277,10 @@
 .split-ways { display: grid; gap: 4px; }
 .split-ways button { min-height: 36px; padding: 0 12px; border: 1px solid var(--sec-line); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
 .split-ways button.on { border-color: var(--sec); box-shadow: inset 0 0 0 1px var(--sec); color: var(--sec); font-weight: 600; }
+
+.tool-rail.tool-panel { gap: 2px; padding: 4px; }
+.tool-panel .rb-group { gap: 0; }
+.tool-panel .rb-group h2 > button { min-height: 32px; font-size: 12px; }
+.tool-panel .rb-tools { padding: 1px; gap: 0; }
+.tool-panel .rb-btn { height: 32px; font-size: 12px; padding: 0; gap: 0; }
+.tool-panel .rb-btn > svg { width: 16px; height: 16px; }

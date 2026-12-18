@@ -31,13 +31,13 @@ function LineThickness({ stampId, ids, disabled, plain = false }: { stampId: str
     await widenLines(stampId, ids, by);
     setBusy(false);
   };
+  const help = `Each press changes the lines by ${L.len(step, 2)}.`;
   const body = (
     <>
       <div className="simple-pair">
-        <button type="button" className="btn" disabled={disabled || busy} data-testid="piece-thinner" onClick={() => void change(-step)}><Minus aria-hidden /> Thinner</button>
-        <button type="button" className="btn" disabled={disabled || busy} data-testid="piece-thicker" onClick={() => void change(step)}><Plus aria-hidden /> Thicker</button>
+        <button type="button" className="btn" disabled={disabled || busy} title={help} aria-description={help} data-testid="piece-thinner" onClick={() => void change(-step)}><Minus aria-hidden /> Thinner</button>
+        <button type="button" className="btn" disabled={disabled || busy} title={help} aria-description={help} data-testid="piece-thicker" onClick={() => void change(step)}><Plus aria-hidden /> Thicker</button>
       </div>
-      <p className="hint">Each press changes the lines by {L.len(step, 2)}. Lines never run together or get too thin to print.</p>
     </>
   );
   return plain ? body : <Section kind="shape" title="Line thickness" id="piece-lines">{body}</Section>;
@@ -58,12 +58,13 @@ export function ArtworkSelection() {
   useEffect(() => {
     setTurn((t) => (t.key === key ? t : { key, deg: 0, design: null }));
   }, [key]);
-  // In the 3D-only view the stamp's "Artwork pieces" section has these fields next to its map.
-  if (!stamp || !d || !ids.length || (view === '3d' && !simple)) return null;
+  if (!stamp || !d || !ids.length) return null;
   const b = piecesBounds(d, ids);
   if (!b) return null;
   const cx = (b.min[0] + b.max[0]) / 2, cy = (b.min[1] + b.max[1]) / 2, w = b.max[0] - b.min[0], h = b.max[1] - b.min[1];
   const first = d.entities.find((e) => e.id === ids[0])!;
+  const depthLabel = stamp.settings.mode === 'emboss' ? 'Depth' : simple ? 'Height' : 'Raised height';
+  const depthHelp = stamp.settings.mode === 'emboss' ? 'How far the picture stands out on the cookie.' : 'How deep the picture presses into the dough.';
   const height = d.treatments.find((t) => t.id === first.treatmentId)?.heightMm ?? 0;
   const off = stamp.locked || ids.some((id) => d.entities.find((e) => e.id === id)?.locked);
   const name = ids.length === 1 ? (first.name ?? 'Artwork piece') : `${ids.length} artwork pieces`;
@@ -86,7 +87,7 @@ export function ArtworkSelection() {
           <div className="part-title">
             <h2>{one ? 'Piece of the picture' : 'Pieces of the picture'}</h2>
             <p className="piece-name" data-testid="piece-name">{one ? pieceName(first, d.entities.indexOf(first)) : `${ids.length} pieces`}</p>
-            <p>Drag it in the picture to move it</p>
+
           </div>
         </header>
         {locked && !stamp.locked && (
@@ -96,6 +97,11 @@ export function ArtworkSelection() {
           </div>
         )}
         {stamp.locked && <div className="notice issue issue-info"><p>The stamp is locked. Go back to it to unlock it.</p></div>}
+        <Section kind="picture" title="Depth" id="piece-depth">
+          <NumberField label={depthLabel} description={depthHelp} value={height} min={0.1} step={0.1} slider={[0.5, 6]} disabled={off} testId="piece-height" onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
+          {depths.size > 1 && <p className="hint">These pieces have different depths; a new depth is given to all of them.</p>}
+        </Section>
+        <LineThickness stampId={stamp.id} ids={ids} disabled={off || hidden} />
         <ThinNotice n={stamp} picked={ids} locked={off === true} simple />
         <div className="simple-pair">
           <button type="button" className="btn" disabled={stamp.locked} data-testid="piece-copy" onClick={() => copyPieces(stamp.id, ids)}><Copy aria-hidden /> Copy</button>
@@ -113,13 +119,8 @@ export function ArtworkSelection() {
           <NumberField label="Height" value={round(h)} min={0.1} slider={[1, Math.max(60, Math.ceil(h * 1.5))]} step={0.5} disabled={off || h <= 0} testId="piece-h" onCommit={(v) => void scalePieces(stamp.id, ids, v / h, [cx, cy])} />
           <p className="hint">Width and height change together, so the shape stays the same.</p>
         </Section>
-        <LineThickness stampId={stamp.id} ids={ids} disabled={off || hidden} />
         <Section kind="turn" title="Turn" id="piece-turn">
           <NumberField label="Turned" value={turned} unit="deg" step={15} slider={[-180, 180]} disabled={off} testId="piece-rotate" onCommit={turnTo} />
-        </Section>
-        <Section kind="picture" title="Depth" id="piece-depth">
-          <NumberField label={stamp.settings.mode === 'emboss' ? 'How far it stands out' : 'How deep it presses'} value={height} min={0.1} step={0.5} slider={[0.5, 6]} disabled={off} testId="piece-height" onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
-          {depths.size > 1 && <p className="hint">These pieces have different depths; a new depth is given to all of them.</p>}
         </Section>
         <NumberHint />
       </section>
@@ -130,17 +131,18 @@ export function ArtworkSelection() {
       <p className="readout" data-testid="piece-name">
         {name} <button type="button" className="link-btn" onClick={clearPieces}>Clear</button>
       </p>
-      <div className="grid-2">
-        <NumberField label="X" value={cx} step={0.5} disabled={off} testId="piece-x" onCommit={(v) => void movePieces(stamp.id, ids, v - cx, 0)} />
-        <NumberField label="Y" value={cy} step={0.5} disabled={off} testId="piece-y" onCommit={(v) => void movePieces(stamp.id, ids, 0, v - cy)} />
-        <NumberField label="W" value={w} min={0.01} step={0.5} disabled={off || w <= 0} testId="piece-w" onCommit={(v) => void scalePieces(stamp.id, ids, v / w, [cx, cy])} />
-        <NumberField label="H" value={h} min={0.01} step={0.5} disabled={off || h <= 0} testId="piece-h" onCommit={(v) => void scalePieces(stamp.id, ids, v / h, [cx, cy])} />
-      </div>
-      <NumberField label="Rotate by" value={turned} unit="deg" step={15} slider={[-180, 180]} disabled={off} testId="piece-rotate"
-        onCommit={turnTo} />
-      <NumberField label="Raised height" value={height} min={0.1} step={0.1} disabled={off} testId="piece-height" onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
+      <NumberField label={depthLabel} description={depthHelp} value={height} min={0.1} step={0.1} disabled={off} testId={view === '3d' ? 'design-selected-height' : 'piece-height'} onCommit={(v) => void setPiecesHeight(stamp.id, ids, v)} />
       <LineThickness stampId={stamp.id} ids={ids} disabled={off} plain />
-      <p className="hint">Width and height keep the proportions. Rotate by counts from the last other change. Height is measured from the stamp's working face, not from the build plate.</p>
+      {view !== '3d' && <>
+        <div className="grid-2">
+          <NumberField label="X" value={cx} step={0.5} disabled={off} testId="piece-x" onCommit={(v) => void movePieces(stamp.id, ids, v - cx, 0)} />
+          <NumberField label="Y" value={cy} step={0.5} disabled={off} testId="piece-y" onCommit={(v) => void movePieces(stamp.id, ids, 0, v - cy)} />
+          <NumberField label="W" value={w} min={0.01} step={0.5} disabled={off || w <= 0} testId="piece-w" onCommit={(v) => void scalePieces(stamp.id, ids, v / w, [cx, cy])} />
+          <NumberField label="H" value={h} min={0.01} step={0.5} disabled={off || h <= 0} testId="piece-h" onCommit={(v) => void scalePieces(stamp.id, ids, v / h, [cx, cy])} />
+        </div>
+        <NumberField label="Rotate by" value={turned} unit="deg" step={15} slider={[-180, 180]} disabled={off} testId="piece-rotate"
+          onCommit={turnTo} />
+      </>}
     </Section>
   );
 }

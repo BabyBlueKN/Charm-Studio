@@ -88,7 +88,7 @@ export function App() {
   const start = (welcome && cookie) || splitStart || model;
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
-  const railWidth = editor || sketch ? 168 : 60;
+  const railWidth = editor || sketch ? 144 : 56;
 
   useEffect(() => {
     let cancelled = false;

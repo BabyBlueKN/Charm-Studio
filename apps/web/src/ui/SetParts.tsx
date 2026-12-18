@@ -21,15 +21,16 @@ export function SetParts({ value, onChange, prefix, cutterLabel = 'Cookie cutter
   shared?: boolean;
 }) {
   const set = (patch: Partial<SetPartsValue>) => onChange({ ...value, ...patch });
+  const handleHelp = value.handle ? 'One handle, in this design.' : shared ? 'Off. This stamp uses the handle of another cookie in this design.' : `Off. ${!value.hole || plate ? HANDLES_WHERE : HANDLE_OWN}`;
   return (
     <div className="set-parts">
       {showCutter && (
         <label className="check"><input type="checkbox" checked={value.cutter} onChange={(e) => set({ cutter: e.target.checked })} data-testid={`${prefix}-with-cutter`} /> {cutterLabel}</label>
       )}
       <HandleChoices value={value} onChange={set} prefix={prefix} holeNote={holeNote(value.hole, glued)} />
-      <label className="check">
-        <input type="checkbox" checked={value.handle} onChange={(e) => set({ handle: e.target.checked })} data-testid={`${prefix}-with-handle`} />
-        <span>Make a handle with this stamp<small>{value.handle ? 'One handle, in this design.' : shared ? 'Off. This stamp uses the handle of another cookie in this design.' : `Off. ${!value.hole || plate ? HANDLES_WHERE : HANDLE_OWN}`}</small></span>
+      <label className="check" title={handleHelp}>
+        <input aria-description={handleHelp} type="checkbox" checked={value.handle} onChange={(e) => set({ handle: e.target.checked })} data-testid={`${prefix}-with-handle`} />
+        <span>{prefix === 'set' ? 'Include handle' : <>Make a handle with this stamp<small>{handleHelp}</small></>}</span>
       </label>
     </div>
   );

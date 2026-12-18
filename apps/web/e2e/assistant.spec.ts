@@ -24,7 +24,7 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
   await page.getByTestId('import-add').click();
   const info = page.getByTestId('stamp-info');
   await expect(info).toContainText('× 7 mm');
-  await page.getByText('Charm design assistant').click();
+  await page.getByTestId('open-assistant').click();
   for (const provider of ['OpenAI', 'Claude']) {
     await page.getByLabel('Provider', { exact: true }).selectOption(provider);
     await page.getByLabel('Model', { exact: true }).fill('test-model');
@@ -74,7 +74,7 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await x.press('Tab');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
   await expect(x).toHaveValue('0.25');
-  await page.getByText('Charm design assistant').click();
+  await page.getByTestId('open-assistant').click();
   // On CI the model field has come back empty with the request intact (cause not found; it never
   // happens locally). Type again until the panel shows both.
   await expect(async () => {
@@ -118,11 +118,12 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
   await page.getByTestId('design-make-pieces').click();
-  const list = page.getByTestId('design-pieces').locator('li');
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  const list = page.locator('.piece-row');
   await expect(list.first()).toBeVisible({ timeout: 60000 });
   const count = await list.count();
-  await page.getByTestId('design-piece-0').locator('input[type=checkbox]').check();
-  await page.getByText('Charm design assistant').click();
+  await page.getByTestId('tree-piece-0').locator('.tree-name').click();
+  await page.getByTestId('open-assistant').click();
   await expect(page.getByText(/pieces · .* mm · 1 selected/)).toBeVisible();
   await page.getByLabel('Model', { exact: true }).fill('test-model');
   await page.getByLabel('Request', { exact: true }).fill('Make the selected piece 1.5 mm high and add a small heart in the middle');
@@ -150,16 +151,15 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await expect(page.getByTestId('design-sel-x')).toHaveValue(x);
   await expect(list).toHaveCount(count + 1);
   // Solid to outline on the added heart: same outer size, now an outline.
-  await page.getByTestId('design-piece-0').locator('input[type=checkbox]').uncheck();
-  await page.getByTestId(`design-piece-${count}`).locator('input[type=checkbox]').check();
+  await page.getByTestId(`tree-piece-${count}`).locator('.tree-name').click();
   const w = await page.getByTestId('design-sel-width').inputValue();
   await page.getByTestId('design-outline').click();
-  await expect(page.getByTestId(`design-piece-${count}`)).toContainText('heart outline');
+  await expect(page.getByTestId(`tree-piece-${count}`)).toContainText('heart outline');
   await expect(page.getByTestId('design-sel-width')).toHaveValue(w);
   // Duplicate it (the copy overlaps, 5 mm over), choose both, merge into one piece.
   await page.getByTestId('design-duplicate').click();
   await expect(list).toHaveCount(count + 2);
-  await page.getByTestId(`design-piece-${count}`).locator('input[type=checkbox]').check();
+  await page.getByTestId(`tree-piece-${count}`).locator('.tree-name').click({ modifiers: ['Shift'] });
   await expect(page.getByTestId('design-sel-size')).toContainText('2 selected');
   await page.getByTestId('design-union').click();
   await expect(list).toHaveCount(count + 1);
@@ -184,10 +184,11 @@ test('assistant adds lettering made by the text worker at the asked letter heigh
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
   await page.getByTestId('design-make-pieces').click();
-  const list = page.getByTestId('design-pieces').locator('li');
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  const list = page.locator('.piece-row');
   await expect(list.first()).toBeVisible({ timeout: 60000 });
   const count = await list.count();
-  await page.getByText('Charm design assistant').click();
+  await page.getByTestId('open-assistant').click();
   await expect(async () => {
     const model = page.getByLabel('Model', { exact: true }), request = page.getByLabel('Request', { exact: true });
     if (await model.inputValue() !== 'test-model') await model.fill('test-model');
@@ -213,4 +214,21 @@ test('assistant adds lettering made by the text worker at the asked letter heigh
   expect((Math.max(...ys) + Math.min(...ys)) / 2).toBeCloseTo(-34, 6);
   await page.getByTestId('undo').click();
   await expect(list).toHaveCount(count);
+});
+
+test('the top bar opens the assistant and Escape keeps the stamp selected', async ({ page, baseURL }) => {
+  test.skip(baseURL === 'http://127.0.0.1:4173', 'Checks the dev companion instructions');
+  await page.goto('/');
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
+  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
+  await page.getByTestId('import-add').click();
+  await expect(page.locator('.props .assistant')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Charm design assistant' }).click();
+  await expect(page.locator('.assistant')).toContainText('open it in the companion window');
+  await expect(page.locator('.assistant')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.assistant')).toBeHidden();
+  await expect(page.getByTestId('stamp-info')).toBeVisible();
 });
