@@ -1,0 +1,41 @@
+{
+  "note": "Sliced, not printed. Time and weight are what Bambu Studio predicts.",
+  "ok": true,
+  "message": "Success.",
+  "printer": "Bambu Lab A1 0.4 nozzle",
+  "process": "0.16mm Optimal @BBL A1",
+  "filament": "Bambu PLA Tough+ (GFA10), white",
+  "objects": [
+    "Ring rib",
+    "Ring pin",
+    "Button rib soft 1",
+    "Button rib normal 2",
+    "Button rib normal 3",
+    "Button rib normal 4",
+    "Button rib normal 5",
+    "Button rib firm 6",
+    "Bolt rib 1",
+    "Bolt rib 2",
+    "Bolt rib 3",
+    "Bolt rib 4",
+    "Bolt rib 5",
+    "Bolt rib 6",
+    "Button pin soft 1",
+    "Button pin normal 2",
+    "Button pin normal 3",
+    "Button pin normal 4",
+    "Button pin normal 5",
+    "Button pin firm 6",
+    "Bolt pin 1",
+    "Bolt pin 2",
+    "Bolt pin 3",
+    "Bolt pin 4",
+    "Bolt pin 5",
+    "Bolt pin 6"
+  ],
+  "minutes": 58,
+  "grams": [
+    16.54
+  ],
+  "warnings": "none"
+}

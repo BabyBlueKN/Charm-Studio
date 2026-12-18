@@ -1,5 +1,7 @@
 # Test sheet: the redrawn sideways slide, plate 15
 
+**Printed on 17 December 2026 on the A1, in orange Bambu PLA Basic, and tried by the owner: not passed [T].** The rib was better than the pin. What failed, and the next version: [the wedge slide](21-WEDGE_SLIDE.md), [test sheet 16](TEST_SHEET_16.md).
+
 **What it is for:** does the button now slide with one hand, both ways, without touching the bolt? And which is better, the rib or the pin? See [what changed](20-STRONGER_SLIDE.md).
 
 ![The rings](figures/coupon15.png)

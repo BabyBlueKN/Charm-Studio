@@ -1,0 +1,150 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed.",
+ "circle40": {
+  "locks": 3,
+  "one_solid": [
+   true,
+   true
+  ],
+  "moving_in_cutter_mm3": [
+   0,
+   0,
+   0
+  ],
+  "moving_in_stamp_mm3": [
+   0,
+   0,
+   0
+  ],
+  "in_the_opening_when_open_mm3": [
+   0,
+   0,
+   0
+  ],
+  "bolt_goes_in_mm3": [
+   0,
+   0,
+   0
+  ],
+  "button_goes_in_mm3": [
+   0,
+   0,
+   0
+  ],
+  "bite_in_stamp_mm3": [
+   15.1,
+   15.1,
+   15.1
+  ],
+  "stamp_lifted_0_8_mm3": {
+   "to_the_hand": [
+    3.29,
+    3.29,
+    3.29
+   ],
+   "to_the_cookie": [
+    6.23,
+    6.23,
+    6.22
+   ]
+  }
+ },
+ "heart50": {
+  "locks": 3,
+  "one_solid": [
+   true,
+   true
+  ],
+  "moving_in_cutter_mm3": [
+   0,
+   0,
+   0
+  ],
+  "moving_in_stamp_mm3": [
+   0,
+   0,
+   0
+  ],
+  "in_the_opening_when_open_mm3": [
+   0,
+   0,
+   0
+  ],
+  "bolt_goes_in_mm3": [
+   0,
+   0,
+   0
+  ],
+  "button_goes_in_mm3": [
+   0,
+   0,
+   0
+  ],
+  "bite_in_stamp_mm3": [
+   15.0,
+   14.9,
+   15.4
+  ],
+  "stamp_lifted_0_8_mm3": {
+   "to_the_hand": [
+    3.28,
+    3.26,
+    3.36
+   ],
+   "to_the_cookie": [
+    6.2,
+    6.16,
+    6.35
+   ]
+  }
+ },
+ "goat75": {
+  "locks": 3,
+  "one_solid": [
+   true,
+   true
+  ],
+  "moving_in_cutter_mm3": [
+   0,
+   0,
+   0
+  ],
+  "moving_in_stamp_mm3": [
+   0,
+   0,
+   0
+  ],
+  "in_the_opening_when_open_mm3": [
+   0,
+   0,
+   0
+  ],
+  "bolt_goes_in_mm3": [
+   0,
+   0,
+   0
+  ],
+  "button_goes_in_mm3": [
+   0,
+   0,
+   0
+  ],
+  "bite_in_stamp_mm3": [
+   14.9,
+   14.9,
+   14.7
+  ],
+  "stamp_lifted_0_8_mm3": {
+   "to_the_hand": [
+    3.24,
+    3.23,
+    3.21
+   ],
+   "to_the_cookie": [
+    6.13,
+    6.12,
+    6.07
+   ]
+  }
+ }
+}

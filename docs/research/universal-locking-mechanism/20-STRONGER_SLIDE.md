@@ -2,7 +2,9 @@
 
 17 December 2026. The owner tried plate 13, the [sideways slide](18-SIDEWAYS_SLIDE.md). This is the next version. It is used in the same way: slide the button one way and the bolt comes out, the other way and it goes back. It is still two parts.
 
-Marks: **[T]** tried by hand by the owner, **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. This version is not printed.
+Marks: **[T]** tried by hand by the owner, **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm.
+
+**Printed on the A1 in plain PLA and tried by the owner on 17 December: not passed [T].** The rib glided better than the pin and moved the bolt more exactly. But the feet barely caught under ledges that were too shallow, so the buttons fell through with the cutter turned over. The leaf barely sprang, the bolt moved by itself, and the wall behind the recess was far too thin. The next version keeps the rib: [the wedge slide](21-WEDGE_SLIDE.md).
 
 ![The parts](figures/strong.png)
 

@@ -1,16 +1,16 @@
 # A simpler lock between stamp and cutter
 
-Study of 16 and 17 December 2026, for the [owner's brief](BRIEF.md). **This is a proposal. The standard (R23.5), the program and its defaults are unchanged. Five test plates have been printed and tried, and none passed.**
+Study of 16 and 17 December 2026, for the [owner's brief](BRIEF.md). **This is a proposal. The standard (R23.5), the program and its defaults are unchanged. Six test plates have been printed and tried, and none passed.**
 
 Every number is marked: **[C]** calculated from the drawings, **[E]** estimated by hand, **[A]** assumed, **[S]** published by someone else. There is no **[M]** (measured). **[T]** is what the owner found by hand.
 
 ## 1. Summary
 
-**There is no recommended lock at present. Five test plates have been printed and tried, and none passed.** The last one, the [sideways slide](18-SIDEWAYS_SLIDE.md), binds both ways: it needs a second hand to straighten the bolt. The bolt is also flimsy.
+**There is no recommended lock at present. Six test plates have been printed and tried, and none passed.** The last one, the [redrawn slide](20-STRONGER_SLIDE.md) of plate 15, no longer binds with its slanted rib. But its button barely caught under shallow ledges and fell through with the cutter turned over. Its spring barely worked, the bolt moved by itself, and the wall behind the drawn-back bolt was far too thin **[T]**.
 
 **The idea stays: the [sideways slide](18-SIDEWAYS_SLIDE.md),** the owner's idea. A small button under the rim, on the cutting side, slides along the rim. One way pushes a bolt into the stamp, the other way draws it back, with a click at both ends. From the hand's side nothing shows. The bolt cannot be pushed back, and the button has a solid stop at both ends. The rim can go back to 5 mm. Three fit on 83 of 84 outlines tried. The stamp keeps its notch. The [turn button](17-TURN_BUTTON.md) before it was turned down for its looks.
 
-**Print next: its [redrawn version](20-STRONGER_SLIDE.md), plate 15.** The binding has a clear cause: the slot was too steep and the pin pushed beside the bolt's middle. Now a slanted rib pushes near the middle of a solid, thicker bolt, at a gentler slant. The button snaps in once, under ledges without gaps, and is not meant to come out. It costs size: 16.5 mm along the rim instead of 14, and about 1.5 mm more beyond it. Three fit on 82 of 84 outlines. A second version with a round pin in place of the rib is on the same plate: stronger, but it should slide less easily. Sliced, not printed.
+**Print next: the [wedge slide](21-WEDGE_SLIDE.md), plate 16.** It keeps plate 15's slanted rib, the owner's pick over the pin, and changes how the button is held, along the owner's idea of a wedge. The feet catch twice as deep, 0.5 under square ledges. Both feet are bevelled below, so that pressing the button straight down squeezes it in. The rim-side foot stands on a floor, so the button cannot tip. The leaf is longer and presses harder, the click bites twice as deep, and the wall behind the recess is 1.6 instead of 0.6. It costs 1 mm more beyond the rim. Three still fit on 82 of 84 outlines, as before. Sliced, not printed.
 
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 
@@ -23,6 +23,8 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 - **The captive bolt, first version:** the button could be thinner, the click should hold more strongly, and its small grooves needed too much precision **[T]**.
 - **The captive bolt, second version:** the thin button is good, but the bolt was loose, gluing was tedious, and it barely caught when shut **[T]**. Its click worked up and down and bit only 0.2 mm deep.
 - **The snap-in bolt:** it worked once, only towards shut; opening it makes it bind and the button comes off **[T]**.
+- **The sideways slide, plate 13:** binds both ways and needs two hands; the bolt is flimsy **[T]**.
+- **The redrawn slide, plate 15:** the slanted rib glides better than the pin and moves the bolt more exactly. The feet barely catch, the buttons fall through with the cutter turned over, the spring barely works, the bolt moves by itself, and the wall behind the recess is far too thin **[T]**.
 - **The lock printed in place:** turned down by the owner before printing, because its springs lie open on both faces.
 - **Switch, dial and lever on the hand's side:** [drawn](15-FOUR_LOCKS.md), not printed. The owner found that they stick out too far and look as if parts could fall out.
 - **The [rocker hidden under the rim](16-ROCKER.md):** drawn, not printed. At 41 mm it is too long for small, curved cutters.
@@ -52,7 +54,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Redrawn sideways slide, plate 15,** on the X2D: two 45 mm rings, one with a rib and one with a pin, 12 bolts and 12 buttons; the old stamp discs fit. **54 minutes and 17.0 g**. [Test sheet 15](TEST_SHEET_15.md). Plate 13 was tried on 17 December and binds.
+1. **Wedge slide, plate 16,** on the A1: one 45 mm ring, 6 bolts and 6 buttons; the old stamp discs fit. **35 minutes and 8.5 g**. [Test sheet 16](TEST_SHEET_16.md). Plate 15 was tried on 17 December, in plain PLA, and did not pass.
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -87,6 +89,7 @@ Please do not print full sets before that.
 | `cad/jaw.py` | The lever lock: lever with its pivot, jaw, seat, checks, pictures and the test plate |
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
 | `cad/turnbutton.py`, `turn_check.py`, `turn_sets.py`, `turn_plate.py` | The turn button: shape, checks, three whole cutters, test plate 12 and pictures |
+| `cad/wedgeslide.py`, `wedge_check.py`, `wedge_sets.py`, `wedge_plate.py`, `wedge_hold.py` | The wedge slide: shape, checks, three whole cutters, test plate 16 and pictures |
 | `cad/strongslide.py`, `strong_check.py`, `strong_sets.py`, `strong_plate.py`, `strong_snap.py`, `strong_room.py`, `strong_wall.py`, `strong_track.py`, `bind.py` | The stronger slide: shape, checks, three whole cutters, test plate 15 and pictures |
 | `cad/swinghook.py`, `plugslide.py`, `backup_check.py`, `backup_sets.py`, `backup_plate.py` | The two backups: shapes, checks, three whole cutters, test plate 14 and pictures |
 | `cad/sideslide.py`, `side_check.py`, `side_sets.py`, `side_plate.py` | The sideways slide: shape, checks, three whole cutters, test plate 13 and pictures |

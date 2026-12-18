@@ -1,0 +1,400 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed. Steps go from open to shut.",
+ "one_solid": [
+  true,
+  true,
+  true
+ ],
+ "bolt_in_cutter_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "button_in_cutter_without_its_spring_parts_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "leaf_presses_lightly_mm3": [
+  0.294,
+  0.31,
+  0.337,
+  0.353,
+  0.353,
+  0.346,
+  0.323,
+  0.3,
+  0.319
+ ],
+ "bump_over_the_hill_mm3": [
+  0.294,
+  0.393,
+  0.453,
+  0.469,
+  0.469,
+  0.462,
+  0.44,
+  0.383,
+  0.319
+ ],
+ "button_in_bolt_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_stamp_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_the_opening_when_open_mm3": 0,
+ "bite_in_the_stamp_mm": 2.65,
+ "bolt_goes_in_first_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "then_the_button_goes_in_leaf_bent_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "rib_to_the_housing_mm": {
+  "in_place": [
+   0.35,
+   0.35,
+   0.33
+  ],
+  "on_the_way_in": [
+   0.33,
+   0.33,
+   0.26,
+   0.26,
+   0.26,
+   0.26
+  ]
+ },
+ "bolt_drawn_back_turned_by_degrees_mm3": {
+  "-3": 0.278,
+  "-2": 0.037,
+  "-1": 0,
+  "1": 0,
+  "2": 0.053,
+  "3": 0.314
+ },
+ "button_lifted_0_5_mm3": [
+  2.25,
+  2.27,
+  2.3,
+  2.31,
+  2.31,
+  2.31,
+  2.29,
+  2.26,
+  2.28
+ ],
+ "button_lifted_0_5_and_moved_out_by_mm3": {
+  "-0.1": 2.41,
+  "0": 2.28,
+  "0.1": 2.23,
+  "0.2": 2.27,
+  "0.3": 2.41,
+  "0.4": 2.66
+ },
+ "button_can_move_outwards_against_the_spring_mm": 0.55,
+ "button_pulled_0_5_mm3": {
+  "open": {
+   "outwards": 2.88,
+   "inwards": 7.24,
+   "to_the_hand": 2.9,
+   "to_the_blade": 2.25
+  },
+  "shut": {
+   "outwards": 3.13,
+   "inwards": 7.14,
+   "to_the_hand": 2.35,
+   "to_the_blade": 2.28
+  }
+ },
+ "bolt_pushed_0_4_mm3": {
+  "open": {
+   "outwards": 1.2,
+   "inwards": 0.36,
+   "to_the_hand": 9.69,
+   "to_the_blade": 2.48
+  },
+  "shut": {
+   "outwards": 0.31,
+   "inwards": 0.67,
+   "to_the_hand": 6.51,
+   "to_the_blade": 4.12
+  }
+ },
+ "button_pressed_down_0_1_mm3": [
+  0.32,
+  0.5,
+  0.33
+ ],
+ "button_tipped_1_degree_mm3": {
+  "-1": 0.37,
+  "1": 0.57
+ },
+ "feet_overlap_with_the_ledges_seen_from_above_mm": {
+  "blade": 0.5,
+  "rim_at_the_tip": 0.55
+ },
+ "stop_areas_mm2": {
+  "towards_shut": 10.7,
+  "towards_open": 9.4
+ },
+ "stamp_lifted_0_8_mm3": [
+  3.34,
+  6.31
+ ],
+ "push_on_the_button_per_N_at_the_nose": {
+  "0.15": {
+   "plate_13": [
+    [
+     8.6,
+     15.7
+    ],
+    [
+     3.4,
+     6.7
+    ]
+   ],
+   "now": [
+    [
+     1.1,
+     25.7
+    ],
+    [
+     1.2,
+     18.6
+    ]
+   ]
+  },
+  "0.2": {
+   "plate_13": [
+    null,
+    [
+     5.0,
+     8.3
+    ]
+   ],
+   "now": [
+    [
+     1.4,
+     138.8
+    ],
+    [
+     1.4,
+     45.1
+    ]
+   ]
+  },
+  "0.25": {
+   "plate_13": [
+    null,
+    [
+     8.5,
+     11.0
+    ]
+   ],
+   "now": [
+    [
+     1.7,
+     24.4
+    ],
+    [
+     1.7,
+     85.0
+    ]
+   ]
+  },
+  "0.3": {
+   "plate_13": [
+    null,
+    [
+     26.8,
+     26.8
+    ]
+   ],
+   "now": [
+    [
+     2.1,
+     18.0
+    ],
+    [
+     2.1,
+     100.5
+    ]
+   ]
+  },
+  "0.35": {
+   "plate_13": [
+    null,
+    null
+   ],
+   "now": [
+    [
+     2.7,
+     52.0
+    ],
+    [
+     2.7,
+     39.0
+    ]
+   ]
+  },
+  "0.4": {
+   "plate_13": [
+    null,
+    null
+   ],
+   "now": [
+    [
+     3.6,
+     33.7
+    ],
+    [
+     3.6,
+     37.6
+    ]
+   ]
+  },
+  "0.45": {
+   "plate_13": [
+    null,
+    null
+   ],
+   "now": [
+    [
+     5.4,
+     14.1
+    ],
+    [
+     5.4,
+     13.6
+    ]
+   ]
+  }
+ },
+ "bolt_pushed_back_slides_at_N": {
+  "0.15": 11,
+  "0.2": 19,
+  "0.25": 55,
+  "0.3": null,
+  "0.35": null
+ },
+ "drive_starts_to_give_N_estimated": 22,
+ "bolt_wall_behind_the_groove_gives_N_estimated": 10,
+ "end_wall_starts_to_give_N_estimated": 84,
+ "snap_in_estimated": {
+  "soft": {
+   "leaf": 0.6,
+   "tip_gives_way_mm": 1.06,
+   "strain_once_pct": 2.56,
+   "press_in_N": 7.8,
+   "foot_under_the_ledge_mm": 0.55,
+   "blade_foot_under_its_ledge_mm": 0.5,
+   "ledge_gives_N": 18,
+   "leaf_gives_N": 10
+  },
+  "normal": {
+   "leaf": 0.7,
+   "tip_gives_way_mm": 1.06,
+   "strain_once_pct": 2.87,
+   "press_in_N": 11.9,
+   "foot_under_the_ledge_mm": 0.55,
+   "blade_foot_under_its_ledge_mm": 0.5,
+   "ledge_gives_N": 18,
+   "leaf_gives_N": 12
+  },
+  "firm": {
+   "leaf": 0.8,
+   "tip_gives_way_mm": 1.06,
+   "strain_once_pct": 3.17,
+   "press_in_N": 17.1,
+   "foot_under_the_ledge_mm": 0.55,
+   "blade_foot_under_its_ledge_mm": 0.5,
+   "ledge_gives_N": 18,
+   "leaf_gives_N": 14
+  }
+ },
+ "with_the_counter_chamfer": {
+  "one_solid": true,
+  "away_mm3": 1.36
+ },
+ "click_calculated": {
+  "soft": {
+   "leaf": 0.6,
+   "bite_mm": 0.35,
+   "push_N": 1.9,
+   "strain_pct": 1.48,
+   "pressed_in_place_N": 0.3
+  },
+  "normal": {
+   "leaf": 0.7,
+   "bite_mm": 0.35,
+   "push_N": 3.0,
+   "strain_pct": 1.67,
+   "pressed_in_place_N": 0.5
+  },
+  "firm": {
+   "leaf": 0.8,
+   "bite_mm": 0.35,
+   "push_N": 4.3,
+   "strain_pct": 1.86,
+   "pressed_in_place_N": 0.8
+  }
+ },
+ "size_mm": {
+  "button": [
+   8.8,
+   4.25
+  ],
+  "bolt": [
+   8.48,
+   4.0,
+   2.06
+  ],
+  "button_travel": 5.17,
+  "bolt_travel": 3.1,
+  "beyond_the_5_mm_rim": 3.48,
+  "along_the_rim": 16.5,
+  "button_stands_out": 1.8
+ }
+}
