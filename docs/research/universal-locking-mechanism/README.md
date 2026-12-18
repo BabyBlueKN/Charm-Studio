@@ -10,7 +10,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **The idea stays: the [sideways slide](18-SIDEWAYS_SLIDE.md),** the owner's idea. A small button under the rim, on the cutting side, slides along the rim. One way pushes a bolt into the stamp, the other way draws it back, with a click at both ends. From the hand's side nothing shows. The bolt cannot be pushed back, and the button has a solid stop at both ends. The rim can go back to 5 mm. Three fit on 83 of 84 outlines tried. The stamp keeps its notch. The [turn button](17-TURN_BUTTON.md) before it was turned down for its looks.
 
-**Print next: [plate 23](28-COMPACT_PAIR.md)**: the slide (plate 19) and the knob (plate 21) made compact, three of each on one ring, with a second knob that has a recessed cross slot for a screwdriver. Plate 22 was stopped on the printer before its first layer after Codex's review (LK-02) found faults (knobs printing on their pin, wrong knob instructions, travel just short of 3); plate 23 fixes them. Plates 19 and 21 are the same locks drawn larger and are superseded; plate 20 too. Codex's [reversed slide](24-REVERSE_SLIDE.md) works in the CAD but is the largest so far.
+**Plate 23 tried on 18 December ([results](TEST_SHEET_23.md)):** the knob failed (hard to print, turns past its stop and draws the bolt back; weak cover) and is dropped. The slide's cover barely stays in: its short end walls need to be thicker and its catch bigger. The lower bolt window works great. Codex is reviewing and optimizing the slide (LK-03).
 
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 

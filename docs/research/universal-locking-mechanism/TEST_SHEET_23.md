@@ -32,3 +32,12 @@ No supports. Covers print right side up; **knobs print upside down** (the grip k
 | Fully open: does the disc go in and out without catching? | | | |
 | Covers click in and stay? Springs free of the cover's top? | | | |
 | Plain or looser bolt better? | | | |
+
+## Owner's results (18 December 2026, PETG, A1) **[measured: owner's hands-on test]**
+
+![A slide cover from plate 23](photos/plate23-slide-cover.jpg)
+
+- **Knob: failed.** Hard to print, and it does not work as designed: it turns easily past its stop at a half turn and so draws the bolt back. Its cover is weak. The knob is dropped.
+- **Slide cover: weak.** It barely stays in its pocket. The two short end walls need to be thicker and the catch (barb and notch) bigger.
+- **Bolt hole: works great** (the window 0.5 lower than plate 17's, plate 19 onwards).
+- Next: Codex reviews the slide (button, cover, bolt) and proposes an optimized version (LK-03).
