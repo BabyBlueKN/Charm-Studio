@@ -46,6 +46,10 @@ export interface LaidOut { parts: Record<string, { turn: readonly [Vec3, Vec3, V
 /** Triangles to show as chosen, and the line around them as pairs of points. */
 export interface ChosenShape { positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 
+/** A picture of the parts from one side: `way` points from them to the eye. `box`: only this square of it, as shares from its top left. */
+export interface Sight { way: Vec3; apart: number; only?: string; box?: readonly [number, number, number, number] | undefined }
+
+const FRONT: Vec3 = [0.28, -1, 0.22];
 const CUT = '#e02424', LEFT = '#8a94a6';
 /** Fewer triangles than this: a technical shape, shown with hard edges. */
 const FLAT_BELOW = 20000;
@@ -264,12 +268,12 @@ export class PartsView {
     }
   }
 
-  /** Shows everything, from the front and a little above, or from where the camera is. */
-  fit(fromFront = false): void {
+  /** Shows everything, from where the camera is, from the front and a little above, or from a side. */
+  fit(from: boolean | Vec3 = false): void {
     const box = this.box();
     if (box.isEmpty()) return;
     const ball = box.getBoundingSphere(new THREE.Sphere()), aspect = Math.min(1, this.camera.aspect);
-    const way = fromFront ? (this.laid ? new THREE.Vector3(0.1, -1, 0.75) : new THREE.Vector3(0.28, -1, 0.22)) : this.camera.position.clone().sub(this.controls.target);
+    const way = from ? new THREE.Vector3(...(from !== true ? from : this.laid ? [0.1, -1, 0.75] as const : FRONT)) : this.camera.position.clone().sub(this.controls.target);
     // Some room around it, also for the bar at the bottom.
     const far = (ball.radius * 1.12) / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) / aspect;
     this.controls.target.copy(ball.center);
@@ -297,25 +301,62 @@ export class PartsView {
 
   /** A small picture for the list of models: the parts from the front, without what only helps while cutting. */
   picture(size = 240): string {
-    const laid = this.laid;
+    return this.look({ way: FRONT, apart: this.apart }, size);
+  }
+  /** A square picture from one side. `marks`: with what is chosen. */
+  look(sight: Sight, size: number, marks = false): string {
+    return this.seen(sight, marks, () => {
+      const canvas = this.renderer.domElement, c = document.createElement('canvas'), [x0, y0, x1] = sight.box ?? [0, 0, 1], { clientWidth: w, clientHeight: h } = this.host, side = Math.min(w, h), by = x1 - x0;
+      c.width = c.height = size;
+      if (sight.box) this.camera.setViewOffset(w, h, w / 2 + (x0 + by / 2 - 0.5) * side - (by * w) / 2, h / 2 + (y0 + by / 2 - 0.5) * side - (by * h) / 2, by * w, by * h);
+      this.render();
+      this.camera.clearViewOffset();
+      const px = Math.min(canvas.width, canvas.height);
+      c.getContext('2d')!.drawImage(canvas, (canvas.width - px) / 2, (canvas.height - px) / 2, px, px, 0, 0, size, size);
+      return c.toDataURL('image/jpeg', 0.8);
+    });
+  }
+  /** The square of such a picture that just holds the parts, as a `box`. */
+  around(sight: Sight): [number, number, number, number] {
+    return this.seen({ ...sight, box: undefined }, false, () => {
+      this.camera.updateMatrixWorld();
+      const box = this.box(), ends = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(this.camera));
+      const { clientWidth: w, clientHeight: h } = this.host, side = Math.min(w, h), xs = ends.map((p) => (p.x * w) / side / 2 + 0.5), ys = ends.map((p) => 0.5 - (p.y * h) / side / 2);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], half = 0.51 * Math.max(x1 - x0, y1 - y0), [x, y] = [(x0 + x1) / 2, (y0 + y1) / 2];
+      return [x - half, y - half, x + half, y + half];
+    });
+  }
+  /** What a point of such a picture shows, as a ray like `onSpot`. Null for nothing. */
+  pointIn(sight: Sight, x: number, y: number): { id: string; from: Vec3; way: Vec3 } | null {
+    return this.seen(sight, false, () => {
+      const [x0, y0, x1] = sight.box ?? [0, 0, 1], { clientWidth: w, clientHeight: h } = this.host, side = Math.min(w, h);
+      const at = [w / 2 + (x0 + x * (x1 - x0) - 0.5) * side, h / 2 + (y0 + y * (x1 - x0) - 0.5) * side] as const, hit = this.pick(...at);
+      return hit && 'part' in hit ? { id: hit.part, ...this.rayTo(hit.part, at) } : null;
+    });
+  }
+  /** Does something as seen from there, and puts the view back. */
+  private seen<T>(sight: Sight, marks: boolean, job: () => T): T {
+    const { laid, apart } = this, eye = this.camera.position.clone(), target = this.controls.target.clone(), { near, far } = this.camera;
     this.setLaid(null);
-    const canvas = this.renderer.domElement, c = document.createElement('canvas'), eye = this.camera.position.clone(), target = this.controls.target.clone();
-    const { near, far } = this.camera, helpers = [this.ground, this.sheet, this.places, this.choice, this.lines].filter((o): o is NonNullable<typeof o> => !!o?.visible);
-    c.width = c.height = size;
+    this.setApart(sight.apart);
+    const helpers = [this.ground, this.sheet, this.lines, ...(marks ? [] : [this.places, this.choice])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     for (const o of helpers) o.visible = false;
-    this.fit(true);
-    this.render();
-    const side = Math.min(canvas.width, canvas.height);
-    c.getContext('2d')!.drawImage(canvas, (canvas.width - side) / 2, (canvas.height - side) / 2, side, side, 0, 0, size, size);
-    for (const o of helpers) o.visible = true;
-    this.setLaid(laid);
-    Object.assign(this.camera, { near, far });
-    this.camera.updateProjectionMatrix();
-    this.camera.position.copy(eye);
-    this.controls.target.copy(target);
-    this.controls.update();
-    this.draw();
-    return c.toDataURL('image/jpeg', 0.8);
+    for (const s of this.shown.values()) s.skin.material.emissiveIntensity = 0; // true colours, also of the part that is selected
+    if (sight.only) for (const [id, s] of this.shown) s.group.visible = id === sight.only;
+    try {
+      this.fit(sight.way);
+      return job();
+    } finally {
+      for (const o of helpers) o.visible = true;
+      this.setLaid(laid);
+      this.setApart(apart);
+      Object.assign(this.camera, { near, far });
+      this.camera.updateProjectionMatrix();
+      this.camera.position.copy(eye);
+      this.controls.target.copy(target);
+      this.controls.update();
+      this.draw();
+    }
   }
 
   /** Where a part is drawn now, away from its own place. */
@@ -516,9 +557,14 @@ export class PartsView {
       return true;
     }
     if (!hit) return false;
-    const off = this.offsetOf(hit.part), eye = this.camera.position, way = this.ray([x, y]);
-    this.events.onSpot(hit.part, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], [way.x, way.y, way.z]);
+    const { from, way } = this.rayTo(hit.part, [x, y]);
+    this.events.onSpot(hit.part, from, way);
     return true;
+  }
+  /** From the eye through a point of the view, in the part's own place. */
+  private rayTo(id: string, at: readonly [number, number]): { from: Vec3; way: Vec3 } {
+    const off = this.offsetOf(id), eye = this.camera.position, way = this.ray(at);
+    return { from: [eye.x - off[0], eye.y - off[1], eye.z - off[2]], way: [way.x, way.y, way.z] };
   }
   private ray([x, y]: readonly [number, number]): THREE.Vector3 {
     this.camera.updateMatrixWorld();

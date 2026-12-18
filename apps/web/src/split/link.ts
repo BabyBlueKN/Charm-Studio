@@ -1,0 +1,356 @@
+/**
+ * Claude or Codex at work on the model in the 3D Splitter, through the companion on this computer (`splitterBridge.ts`). It asks and the
+ * app answers: only the steps the buttons also do, each of which can be undone. It cannot open, save or delete anything.
+ */
+import { create } from 'zustand';
+import { splitterDefaults } from '@charm-studio/defaults';
+import type { Vec3 } from '@charm-studio/core';
+import type { Sight } from '@charm-studio/render';
+import { pairingCode } from '../ai/pairing';
+import { checkArgs, LIMITS, shopLink, type Advice, type Answer, type Side, type Step, type Views } from '../ai/splitContract';
+import { loadCatalog, loadVendorCatalog } from '../printing/printing';
+import { useOwned } from '../printing/ownedFilaments';
+import { atHand, nearness, planInks, spoolName } from '../printing/spools';
+import { findSpool, nearestSpools } from '@charm-studio/catalog';
+import {
+  aim, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself,
+  splitOff, startBase, startChoosing, startMend, startSpots, undoModel, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
+} from './model';
+import { fitsHow, plateOf, useSplitPrinter } from './plates';
+import { hollowOf } from './recipe';
+
+export interface LinkState {
+  /** `away`: turned on, but the companion does not answer. */
+  link: 'off' | 'on' | 'away';
+  /** Why it was turned off by itself. */
+  why: string | null;
+  /** The model whose pictures may be sent. */
+  picturesOf: string | null;
+  /** What was done, the newest first. */
+  done: { id: number; of: string; text: string }[];
+  advice: (Advice & { of: string }) | null;
+}
+export const useLink = create<LinkState>(() => ({ link: 'off', why: null, picturesOf: null, done: [], advice: null }));
+const D = splitterDefaults, get = useModel.getState;
+/** A name for the model in view that another file does not share, also before it is kept. */
+export const modelNow = (s: ModelState = get()): string => s.info ? (names.get(s.info) ?? (names.set(s.info, `model ${++count}`), names.get(s.info)!)) : '';
+const names = new WeakMap<object, string>();
+let count = 0;
+
+/* ------------------------------------------------------------------ pictures */
+
+const FROM: Record<Side, Vec3> = { front: [0, -1, 0], back: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0], top: [0, -0.001, 1], bottom: [0, -0.001, -1] };
+/** Large enough to see an eye on a figure, small enough to send several. */
+const PICTURE_PX = 768, KEPT = 60;
+/** `close`: only a piece of what that side shows. */
+interface Seen { sight: Sight; side: Side; close: boolean; now: ModelState['now']; hidden: string }
+const pictures = new Map<number, Seen>();
+let last = 0;
+const stop = (say: string): never => { throw new Error(say); };
+const shownKeys = (): string => [...get().hidden].sort().join();
+function take(sight: Sight, side: Side, marks: boolean, close = false): { picture: number; side: Side; data: string } {
+  const data = viewOfModel.view!.look(sight, PICTURE_PX, marks).replace(/^data:image\/jpeg;base64,/, '');
+  pictures.set(++last, { sight, side, close, now: get().now, hidden: shownKeys() });
+  pictures.delete(last - KEPT);
+  return { picture: last, side, data };
+}
+function seenIn(picture: number): Seen {
+  const p = pictures.get(picture);
+  return p && p.now === get().now && p.hidden === shownKeys() ? p : stop(`Picture ${picture} is out of date, as the parts have changed, or was never taken. Take a new one with splitter_views.`);
+}
+function mayLook(): void {
+  if (useLink.getState().picturesOf !== modelNow()) stop('The user has not allowed pictures of this model. Ask them to turn on "It may see pictures of this model" in the app. Without pictures you can still use every step that needs no points.');
+  if (!viewOfModel.view) stop('This browser shows no 3D view, so there are no pictures.');
+}
+/** All that is shown, or one part, as large as it fits. */
+const whole = (side: Side, only?: string): Sight => {
+  const sight = { way: FROM[side], apart: 0, ...(only && { only }) };
+  return { ...sight, box: viewOfModel.view!.around(sight) };
+};
+/** The app draws what changed first. */
+const drawn = (): Promise<void> => new Promise((r) => { setTimeout(r, 80); });
+
+async function views({ sides = ['front', 'back'], part, closer }: Views): Promise<Answer> {
+  mayLook();
+  await drawn();
+  if (part) partOf(part);
+  let taken;
+  if (closer) {
+    const { sight, side } = seenIn(closer.picture), [x0, y0, x1, y1] = closer.box, [a, b, c] = sight.box ?? [0, 0, 1, 1], wide = c - a, w = x1 - x0;
+    if (w < 0.02 || Math.abs(w - (y1 - y0)) > 0.01) stop('The box must be square and at least 0.02 wide: x1 - x0 equal to y1 - y0.');
+    taken = [take({ ...sight, box: [a + x0 * wide, b + y0 * wide, a + x1 * wide, b + (y0 + w) * wide] }, side, false, true)];
+  } else taken = [...new Set(sides)].map((side) => take(whole(side, part), side, false));
+  return { ok: true, text: JSON.stringify({ pictures: taken.map(({ picture, side }) => ({ picture, side })), left: 'Seen from the front, the figure’s left arm is on the right of the picture.' }), pictures: taken.map((t) => t.data) };
+}
+
+/* ------------------------------------------------------------------ reading */
+
+const round = (v: number, n = 1): number => Number(v.toFixed(n));
+const partOf = (key: string | undefined): ModelPart => {
+  const { parts } = get().now;
+  return (key === undefined && parts.length === 1 ? parts[0] : parts.find((p) => p.key === key)) ?? stop(`${key === undefined ? 'Say which part' : 'There is no such part'}. The parts are ${parts.map((p) => p.key).join(', ')}.`);
+};
+
+async function state(): Promise<object> {
+  const s = get(), catalog = await loadCatalog(), plate = plateOf(catalog, useSplitPrinter.getState().id), ways = waysNow(s);
+  return {
+    model: s.name, hasColours: !!s.info?.coloured, canBeCut: !!s.health?.ready, ...(s.health && !s.health.ready && { faults: s.health.issues }), ...(s.problem && { problem: s.problem }),
+    parts: s.now.parts.map((p) => {
+      const w = ways?.parts[p.key], h = hollowOf(s.hollow, p.key), stays = s.lay.stay.includes(p.key), size = w?.[stays ? 'stands' : 'turned'].size;
+      return {
+        key: p.key, name: partNamed(s, p), from: p.min.map((v) => round(v)), to: p.max.map((v) => round(v)), volumeCm3: round(p.volumeMm3 / 1000), ...(s.hidden.includes(p.key) && { hidden: true }),
+        ...(h.on && { hollow: { wallMm: h.wallMm, solidMm: h.solidMm, ...(s.joined?.roomsMm3[p.key] !== undefined && { roomCm3: round((s.joined.roomsMm3[p.key] ?? 0) / 1000) }) } }),
+        ...(w && { supportCm3: { asItStands: round(w.now.supportMm3 / 1000), bestWayUp: round(w.best.supportMm3 / 1000) }, staysAsItStands: stays, onPlateMm: size!.map((v) => round(v)), fitsPrinter: fitsHow(size!, plate) !== null }),
+      };
+    }),
+    printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints }), ...(s.pegProblem && { problem: s.pegProblem }) },
+    ...(s.choice && { choice: await choiceNow() }), stepsToUndo: s.past.length, stepsToRedo: s.future.length,
+    notes: 'Support figures are estimates, not from a slicer. They are only there while turnedForPrinting is on.',
+  };
+}
+async function choiceNow(): Promise<object | null> {
+  const widths = await choiceWidths(), { choice } = get();
+  return choice && { part: choice.part, objects: choice.picks.map((p, i) => ({ object: i + 1, size: p.step + 1, widthsMm: widths[i]?.map((v) => round(v)) })) };
+}
+
+async function colours(most: number): Promise<Answer> {
+  const owned = useOwned.getState().list, others = owned.some((o) => o.productId.startsWith('v:'));
+  const inks = await inksOfModel(most), catalog = (others && (await loadVendorCatalog())) || (await loadCatalog());
+  if (!catalog) return stop('The list of filaments could not be loaded.');
+  const plan = inks && planInks(inks.map((i) => i.hex), owned, catalog, null), mine = atHand(owned, catalog);
+  return { ok: true, text: JSON.stringify({
+    colours: plan?.map((p, i) => ({
+      colour: p.hex, sharePercent: round(100 * inks![i]!.share), onParts: Object.entries(inks![i]!.parts).filter(([, v]) => v >= 0.005).map(([key, v]) => ({ key, percent: round(100 * v) })),
+      owned: nearestSpools(p.hex, mine, 3).map((m) => ({ name: spoolName(m.spool), colour: m.spool.hex, near: nearness(m.distance) })), nearEnough: p.has, toBuy: p.buy.map((b) => ({ name: spoolName(b.spool), colour: b.spool.hex, near: nearness(b.distance) })),
+    })) ?? 'This file has no colours.',
+    userOwns: owned.map((o) => { const f = findSpool(catalog.filaments, o.productId, o.colour); return { name: f ? spoolName(f) : o.colour, ...(f && { colour: f.hex, finish: f.finish }), rolls: o.rolls }; }),
+    notes: 'Codes in brackets are the maker’s colour codes. Whether a shop has them, and for how much, is not known here: look it up.',
+  }) };
+}
+
+/* ------------------------------------------------------------------ doing */
+
+const within = (v: number, [lo, hi]: readonly [number, number] | readonly number[], what: string): number => (v >= lo! && v <= hi! ? v : stop(`${what} must be from ${lo} to ${hi}.`));
+const say = (text: string): void => useLink.setState((s) => ({ done: [{ id: (s.done[0]?.id ?? 0) + 1, of: modelNow(), text }, ...s.done.filter((d) => d.of === modelNow())].slice(0, 30) }));
+
+/** The points as rays, before anything changes. All of them must show something. */
+function aimed(at: Step['at']): { id: string; from: Vec3; way: Vec3 }[] {
+  mayLook();
+  if (!at) return stop('This step needs "at": points in a picture.');
+  return at.map(({ picture, x, y }, i) => viewOfModel.view!.pointIn(seenIn(picture).sight, x, y) ?? stop(`Point ${i + 1} shows nothing of the model.`));
+}
+const wantPart = (key: string | undefined): ModelPart => {
+  const p = partOf(key);
+  selectPart(p.key);
+  return p;
+};
+async function step(a: Step): Promise<Answer> {
+  const s = get(), before = s.now, named = (key: string): string => partNamed(get(), get().now.parts.find((p) => p.key === key)!);
+  if (!s.health?.ready) stop('This model has faults and cannot be changed here.');
+  if (!s.rest.length && s.problem) useModel.setState({ problem: null });
+  const was = get().problem, missed = (): void => { const { problem } = get(); if (problem && problem !== was) stop(problem); };
+  const changed = (): void => { missed(); if (get().now === before) stop('Nothing was changed.'); };
+  switch (a.step) {
+    case 'choose': case 'let_go': {
+      const rays = aimed(a.at), seen = seenIn(a.at![0]!.picture);
+      if (rays.some((r) => r.id !== (get().choice?.part ?? rays[0]!.id))) stop('All points must be on one part. Split off or clear what is chosen on another part first.');
+      if (!get().choosing) startChoosing();
+      for (const r of rays) {
+        chooseAt(r.id, r.from, r.way, a.step === 'choose' ? 'add' : 'drop');
+        await quiet();
+        missed();
+      }
+      return chosen(seen);
+    }
+    case 'resize': {
+      const pick = get().choice?.picks[(a.object ?? 1) - 1] ?? stop('There is no such object in the choice.'), to = within(a.size ?? stop('Say which "size".'), [1, pick.steps], 'size') - 1;
+      if (to !== pick.step) changeChoice({ grow: pick.triangle, by: to - pick.step });
+      await quiet();
+      missed();
+      return chosen();
+    }
+    case 'clear_choice': clearChoice(); break;
+    case 'split_off': {
+      const part = get().choice?.part ?? stop('Nothing is chosen. Use "choose" first.');
+      await splitOff(within(a.deeperMm ?? 0, D.deeper.rangeMm, 'deeperMm'));
+      changed();
+      if (a.name) renamePart(`${part}.1`, a.name);
+      say(`Split off ${a.name ? `“${named(`${part}.1`)}”` : 'an object'}.`);
+      break;
+    }
+    case 'split_by_itself': {
+      await splitByItself(within(a.most ?? D.autoSplit.mostParts, D.autoSplit.mostRange, 'most'), plateOf(await loadCatalog(), useSplitPrinter.getState().id));
+      missed();
+      say(get().now === before ? 'Looked for cuts that save support: none is worth it.' : `Split the model by itself: now ${get().now.parts.length} parts.`);
+      break;
+    }
+    case 'cut': {
+      const p = wantPart(a.part), name = named(p.key);
+      aim(WAYS[a.direction ?? stop('A cut needs a "direction".')], a.share ?? 0.5);
+      await quiet();
+      missed();
+      if (!get().places?.length) stop('The cut does not go through this part.');
+      await cutModel();
+      changed();
+      say(`Cut ${name} in two.`);
+      break;
+    }
+    case 'smooth': {
+      const rays = aimed(a.at), radiusMm = within(a.radiusMm ?? D.spot.radiusMm, D.spot.radiusRangeMm, 'radiusMm');
+      if (rays.some((r) => r.id !== rays[0]!.id)) stop('All points must be on one part.');
+      const name = named(rays[0]!.id);
+      startSpots();
+      setSpotSize(radiusMm);
+      for (const r of rays) chooseAt(r.id, r.from, r.way);
+      await quiet();
+      missed();
+      await smoothModel(a.keepColours ?? false);
+      changed();
+      say(`Made ${rays.length === 1 ? 'a spot' : `${rays.length} spots`} smooth on ${name}.`);
+      break;
+    }
+    case 'mend': {
+      const p = wantPart(a.part), name = named(p.key);
+      await startMend();
+      missed();
+      await repairModel(within(a.aroundMm ?? D.repair.aroundMm, D.repair.aroundRangeMm, 'aroundMm'), (a.makeRoom ?? false) && before.parts.length > 1);
+      changed();
+      say(`Made ${name} whole again.`);
+      break;
+    }
+    case 'base': {
+      const p = wantPart(a.part), name = named(p.key);
+      await startBase();
+      missed();
+      setBase({ ...(a.atMm !== undefined && { at: within(a.atMm, [p.min[2], p.max[2]], 'atMm') }), ...(a.upToMm !== undefined && { upTo: within(a.upToMm, [p.min[2], p.max[2]], 'upToMm') }) });
+      await makeBase();
+      changed();
+      say(`Gave ${name} a flat, solid base.`);
+      break;
+    }
+    case 'hollow': {
+      const p = partOf(a.part), on = a.on ?? true;
+      setHollow(p.key, { on, ...(a.wallMm !== undefined && { wallMm: within(a.wallMm, D.hollow.wallRangeMm, 'wallMm') }), ...(a.solidMm !== undefined && { solidMm: within(a.solidMm, [0, p.max[2] - p.min[2]], 'solidMm') }) });
+      await quiet();
+      missed();
+      say(`Made ${named(p.key)} ${on ? 'hollow' : 'solid'}.`);
+      break;
+    }
+    case 'pegs': setPegs({ on: a.on ?? true, ...(a.gapMm !== undefined && { gapMm: within(a.gapMm, D.pegs.gapRangeMm, 'gapMm') }) }); say(`Turned pegs ${a.on ?? true ? 'on' : 'off'}.`); break;
+    case 'turn_for_printing': setLay(a.on ?? true); say(`${a.on ?? true ? 'Turned the parts the best way up' : 'Left the parts as they stand'}.`); break;
+    case 'leave_standing': { const p = partOf(a.part); setStay(p.key, a.on ?? true); say(`${a.on ?? true ? 'Left' : 'Turned'} ${named(p.key)}${a.on ?? true ? ' as it stands' : ' the best way up'}.`); break; }
+    case 'name': { const p = partOf(a.part), old = named(p.key); renamePart(p.key, a.name ?? ''); say(`Named ${old} “${named(p.key)}”.`); break; }
+    case 'show': { const p = partOf(a.part), hidden = get().hidden.includes(p.key); if (hidden === (a.on ?? true)) hidePart(p.key); break; }
+    case 'undo': case 'redo': {
+      if (a.step === 'undo') undoModel(); else redoModel();
+      changed();
+      say(a.step === 'undo' ? 'Took the last step back.' : 'Made the step again.');
+    }
+  }
+  await quiet();
+  return { ok: true, text: JSON.stringify({ done: a.step, ...(await state()) }) };
+}
+/** What is chosen, with a picture of it. */
+async function chosen(from?: Seen): Promise<Answer> {
+  await drawn();
+  const shots = (['front', 'back'] as const).map((side) => take(whole(side), side, true));
+  if (from && (from.close || (from.side !== 'front' && from.side !== 'back'))) shots.push(take(from.sight, from.side, true, from.close));
+  return { ok: true, text: JSON.stringify({ choice: (await choiceNow()) ?? 'Nothing is chosen.', pictures: shots.map(({ picture, side }) => ({ picture, side })), notes: 'What is chosen is purple with a white line around it. If too much or too little is chosen: resize, let_go, or choose more points.' }), pictures: shots.map((p) => p.data) };
+}
+
+function advise(a: Advice): Answer {
+  const short = (t: string | undefined): string | undefined => t?.trim().slice(0, LIMITS.words) || undefined;
+  const filaments = a.filaments.map((f, i) => {
+    const shop = f.shop === undefined ? undefined : shopLink(f.shop) ?? stop(`The shop page of filament ${i + 1} must be a full https address.`);
+    return { colour: f.colour.toLowerCase(), name: short(f.name) ?? stop(`Filament ${i + 1} needs a name.`), have: f.have, ...(shop && { shop }), ...(short(f.price) && { price: short(f.price)! }), ...(short(f.note) && { note: short(f.note)! }) };
+  });
+  useLink.setState({ advice: { of: modelNow(), filaments, notes: (a.notes ?? []).flatMap((n) => short(n) ?? []) } });
+  say('Made a list of filaments.');
+  return { ok: true, text: 'The user sees the list in the app now.' };
+}
+
+/** A step that takes longer than an answer may: it goes on, and the next question waits for it and gets its answer. */
+let late: { job: Promise<Answer>; what: string; answer: Answer | null } | null = null;
+const no = (e: unknown): Answer => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
+/** Null when it takes longer. */
+async function inTime(job: Promise<Answer>, ms: number): Promise<Answer | null> {
+  let timer = 0;
+  const first = await Promise.race([job, new Promise<null>((r) => { timer = window.setTimeout(() => r(null), ms); })]);
+  clearTimeout(timer);
+  return first;
+}
+async function work(name: string, args: Record<string, unknown>, of: string): Promise<Answer> {
+  await quiet(); // also for what the user is doing
+  if (modelNow() !== of) stop('The user has opened another model.');
+  switch (name) {
+    case 'splitter_state': return { ok: true, text: JSON.stringify(await state()) };
+    case 'splitter_colours': return colours(within((args['most'] as number | undefined) ?? D.filaments.most, D.filaments.mostRange, 'most'));
+    case 'splitter_views': return views(args as Views);
+    case 'splitter_advice': return advise(args as unknown as Advice);
+    default: return step(args as unknown as Step);
+  }
+}
+/** Never fails: what is wrong is said in the answer. */
+export async function answer(name: string, given: unknown, ms = LIMITS.answerMs): Promise<Answer> {
+  try {
+    const args = checkArgs(name, given), before = late;
+    if (before && !before.answer && name !== 'splitter_state') stop(`Still working on "${before.what}". Call splitter_state, which waits for it.`);
+    if (before?.answer && (name === 'splitter_state' || !before.answer.ok)) {
+      late = null;
+      return before.answer;
+    }
+    if (!before && (!modelInView() || get().phase !== 'open')) stop('No model is open in the 3D Splitter. Ask the user to open one.');
+    const what = name === 'splitter_step' ? (args as unknown as Step).step : name, job = before && !before.answer ? before.job : work(name, args, modelNow()).catch(no), said = await inTime(job, ms);
+    if (said) {
+      late = null;
+      return said;
+    }
+    if (late?.job !== job) {
+      const mine = (late = { job, what, answer: null as Answer | null });
+      void job.then((a) => { mine.answer = a; });
+    }
+    return { ok: true, text: JSON.stringify({ working: get().busy ?? get().finding ?? 'Still working', next: 'Call splitter_state. It waits until this is done.' }) };
+  } catch (e) {
+    return no(e);
+  }
+}
+
+/* ------------------------------------------------------------------ the line to the companion */
+
+let line: AbortController | null = null;
+const post = (body: object, signal: AbortSignal): Promise<Response> => fetch('/__charm_splitter', { method: 'POST', redirect: 'error', signal, headers: { Authorization: `Bearer ${pairingCode()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+export function unlink(why: string | null = null): void {
+  line?.abort();
+  line = null;
+  useLink.setState({ link: 'off', why, picturesOf: null });
+}
+/** Turns the link on. Says no when there is no companion, or this browser is not paired with it. */
+export async function linkUp(): Promise<void> {
+  if (line) return;
+  const here = (line = new AbortController()), { signal } = here;
+  try {
+    const r = await fetch('/__charm_status', { redirect: 'error', cache: 'no-store', signal });
+    if (!r.ok || ((await r.json()) as { mcp?: unknown }).mcp !== true || !pairingCode()) throw new Error();
+  } catch {
+    if (line === here) unlink('no companion');
+    return;
+  }
+  useLink.setState({ link: 'on', why: null });
+  while (line === here) {
+    try {
+      const r = await post({ wait: true }, signal);
+      if (r.status === 403) return unlink('not paired');
+      if (r.status === 409) return unlink('another window');
+      if (line === here && useLink.getState().link === 'away') useLink.setState({ link: 'on' });
+      if (r.status === 408) continue;
+      if (!r.ok) throw new Error();
+      const { id, name, args } = (await r.json()) as { id: string; name: string; args: unknown };
+      await post({ id, answer: await answer(name, args) }, signal);
+    } catch {
+      if (line !== here) return;
+      useLink.setState({ link: 'away' });
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+}

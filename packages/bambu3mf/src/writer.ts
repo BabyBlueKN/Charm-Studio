@@ -15,6 +15,8 @@ export interface Mesh {
   positions: ArrayLike<number>;
   /** Three vertex indices per triangle, counter-clockwise seen from outside. */
   indices: ArrayLike<number>;
+  /** The filament each triangle is painted with (1 is the first), 0 for the object's own. */
+  paint?: ArrayLike<number>;
 }
 
 export interface HeightRange {
@@ -71,6 +73,11 @@ const num = (x: number): string => {
 
 const uuid = (prefix: number, n: number) => `${prefix.toString(16).padStart(8, '0')}-${n.toString(16).padStart(4, '0')}-4c03-9d28-80fed5dfa1dc`;
 
+/** Most filaments that can be painted on a surface. */
+export const MOST_PAINTED = 16;
+/** Bambu Studio's mark for a triangle painted whole with filament `n` (1 is the first). */
+export const paintMark = (n: number): string => (n < 3 ? (n * 4).toString(16) : `${(n - 3).toString(16).toUpperCase()}C`);
+
 function objectModel(id: number, mesh: Mesh): string {
   const out: string[] = [];
   out.push(`<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" ${NS}>\n <metadata name="BambuStudio:3mfVersion">1</metadata>\n <resources>\n`);
@@ -85,7 +92,10 @@ export function appendTriangles(out: string[], mesh: Mesh) {
   for (let i = 0; i < p.length; i += 3) out.push(`     <vertex x="${num(p[i]!)}" y="${num(p[i + 1]!)}" z="${num(p[i + 2]!)}"/>\n`);
   out.push('    </vertices>\n    <triangles>\n');
   const t = mesh.indices;
-  for (let i = 0; i < t.length; i += 3) out.push(`     <triangle v1="${t[i]}" v2="${t[i + 1]}" v3="${t[i + 2]}"/>\n`);
+  for (let i = 0; i < t.length; i += 3) {
+    const paint = mesh.paint?.[i / 3];
+    out.push(`     <triangle v1="${t[i]}" v2="${t[i + 1]}" v3="${t[i + 2]}"${paint ? ` paint_color="${paintMark(paint)}"` : ''}/>\n`);
+  }
 }
 
 function validate(p: ProjectInput): void {
@@ -94,6 +104,7 @@ function validate(p: ProjectInput): void {
     if (o.mesh.positions.length % 3 || o.mesh.indices.length % 3 || o.mesh.indices.length === 0) throw new Error(`Object ${i + 1} ("${o.name}") has no valid mesh.`);
     const nv = o.mesh.positions.length / 3;
     for (let k = 0; k < o.mesh.indices.length; k++) if (!(o.mesh.indices[k]! >= 0 && o.mesh.indices[k]! < nv)) throw new Error(`Object ${i + 1} ("${o.name}") refers to a missing vertex.`);
+    if (o.mesh.paint && (o.mesh.paint.length !== o.mesh.indices.length / 3 || Array.prototype.some.call(o.mesh.paint, (n: number) => !Number.isInteger(n) || n < 0 || n > MOST_PAINTED))) throw new Error(`Object ${i + 1} ("${o.name}") is painted with a filament that does not exist.`);
     if (!(o.filament >= 1)) throw new Error(`Object ${i + 1} ("${o.name}") has no filament.`);
     for (const r of o.ranges) if (!(r.maxZ > r.minZ)) throw new Error(`Object ${i + 1} ("${o.name}") has an empty height range.`);
   });

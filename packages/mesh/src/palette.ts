@@ -1,5 +1,5 @@
 /** The few colours a model is painted in: light and shade of one colour are one, so that they can be matched to filaments. */
-import { labOf } from './regions';
+import { labOf, neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import type { TriMesh } from './types';
 
@@ -75,4 +75,48 @@ export function coloursOfPart(mesh: TriMesh, like: (t: number) => number, { colo
   }
   const all = area.reduce((a, b) => a + b, 0);
   return area.map((a) => (all ? a / all : 0));
+}
+
+/** Patches of one colour smaller than `leastMm2` take the colour they share most of their edge with. Changes `paint`, one value per triangle. */
+export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number): Uint8Array {
+  const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
+  const side = (i: number): number => {
+    const a = 3 * x[i]!, b = 3 * x[i - (i % 3) + ((i + 1) % 3)]!;
+    return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
+  };
+  // The smallest go first, so that specks beside each other end in the colour around all of them.
+  for (let round = 0; round < 8; round++) {
+    const seen = new Uint8Array(n), small: { area: number; list: number[] }[] = [];
+    for (let t = 0; t < n; t++) {
+      if (seen[t]) continue;
+      const list = [t];
+      let area = 0;
+      seen[t] = 1;
+      for (let i = 0; i < list.length; i++) {
+        area += triangleArea(p, x, list[i]!);
+        for (let k = 0; k < 3; k++) {
+          const o = near[3 * list[i]! + k]!;
+          if (o >= 0 && !seen[o] && paint[o] === paint[t]) {
+            seen[o] = 1;
+            list.push(o);
+          }
+        }
+      }
+      if (area < leastMm2) small.push({ area, list });
+    }
+    let changed = false;
+    for (const { list } of small.sort((a, b) => a.area - b.area)) {
+      const was = paint[list[0]!]!, edge = new Map<number, number>();
+      for (const t of list) for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o >= 0 && paint[o] !== was) edge.set(paint[o]!, (edge.get(paint[o]!) ?? 0) + side(3 * t + k));
+      }
+      const to = [...edge].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+      if (!to) continue; // a piece of its own
+      for (const t of list) paint[t] = to[0];
+      changed = true;
+    }
+    if (!changed) break;
+  }
+  return paint;
 }

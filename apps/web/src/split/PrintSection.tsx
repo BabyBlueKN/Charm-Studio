@@ -1,11 +1,12 @@
 /** How the parts are laid on the plate: which way up, for which printer, and whether they fit. */
-import { useEffect } from 'react';
-import { Layers, TriangleAlert } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Layers, TriangleAlert, WandSparkles } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
+import { NumberField } from '../ui/NumberField';
 import { Section } from '../ui/Section';
-import { partNamed, setLay, setStay, showOnPlate, useModel, waysNow } from './model';
+import { partNamed, setLay, setStay, showOnPlate, splitByItself, stopSplitting, useModel, waysNow } from './model';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
 
 const cm3 = (v: number): string => `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`;
@@ -16,9 +17,44 @@ const support = (v: number): string => (v < HARDLY_MM3 ? 'hardly any support' : 
 /** Less than this inside a closed room is the rounding of a roof. */
 const SHUT_IN_MM3 = 100;
 
+export function PrinterField({ testId }: { testId: string }) {
+  const catalog = usePrinting((p) => p.catalog), failed = usePrinting((p) => p.catalogError), printer = useSplitPrinter((p) => p.id);
+  useEffect(() => { void loadCatalog(); }, []);
+  return (
+    <>
+      <label className="field long-choice">
+        <span>Printer</span>
+        <select value={catalog && printer ? printer : ''} disabled={!catalog} data-testid={testId} onChange={(e) => choosePrinter(e.target.value || null)}>
+          <option value="">{plateOf(null, null).name}</option>
+          {catalog?.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      {failed && <p className="hint">The list of printers could not be loaded.</p>}
+    </>
+  );
+}
+
+export function AutoSection() {
+  const s = useModel(), { busy, health, splitting, now } = s, { mostParts, mostRange } = splitterDefaults.autoSplit, [most, setMost] = useState<number>(mostParts);
+  if (health && !health.ready) return null;
+  const go = async (): Promise<void> => splitByItself(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id));
+  return (
+    <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto">
+      <p className="hint">Cuts the model straight through until everything fits your printer and needs little support. Seams keep away from the front and from painted details.</p>
+      {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping…' : 'Stop after this step'}</button> : (
+        <>
+          <PrinterField testId="auto-printer" />
+          <NumberField label="Parts, at most" value={most} min={mostRange[0]} max={mostRange[1]} step={1} unit="" integer disabled={!!busy} testId="auto-most" onCommit={(v) => setMost(v)} />
+          <button type="button" className="btn btn-primary btn-main" disabled={!!busy || !health || now.parts.length >= most} data-testid="auto-go" onClick={() => void go()}><WandSparkles aria-hidden /> Split it</button>
+          <p className="hint">{now.parts.length >= most ? 'There are already as many parts as allowed.' : 'Takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone. To take off single things, such as an apple or hair, click them under “Split off an object”.'}</p>
+        </>
+      )}
+    </Section>
+  );
+}
+
 export function PrintSection() {
-  const L = useLengths(), s = useModel(), { lay, now, busy, health, onPlate, wayProblem } = s, catalog = usePrinting((p) => p.catalog), failed = usePrinting((p) => p.catalogError), printer = useSplitPrinter((p) => p.id);
-  useEffect(() => { if (lay.on) void loadCatalog(); }, [lay.on]);
+  const L = useLengths(), s = useModel(), { lay, now, busy, health, onPlate, wayProblem } = s, catalog = usePrinting((p) => p.catalog), printer = useSplitPrinter((p) => p.id);
   if (health && !health.ready) return null;
   const plate = plateOf(catalog, printer), ways = waysNow(s), list = ways ? now.parts.flatMap((p) => {
     const w = ways.parts[p.key];
@@ -32,14 +68,7 @@ export function PrintSection() {
       <label className="check"><input type="checkbox" checked={lay.on} disabled={!!busy || !health} data-testid="lay-on" onChange={(e) => setLay(e.target.checked)} /> Turn {now.parts.length > 1 ? 'each part' : 'the model'} the way that needs least support</label>
       {!lay.on ? <p className="hint">Looks at every way {now.parts.length > 1 ? 'a part' : 'the model'} can lie on the plate. Files are then saved already turned.</p> : (
         <>
-          <label className="field">
-            <span>Printer</span>
-            <select value={catalog && printer ? printer : ''} disabled={!catalog} data-testid="lay-printer" onChange={(e) => choosePrinter(e.target.value || null)}>
-              <option value="">{plateOf(null, null).name}</option>
-              {catalog?.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </label>
-          {failed && <p className="hint">The list of printers could not be loaded.</p>}
+          <PrinterField testId="lay-printer" />
           <p className="lay-verdict" role="status" data-testid="lay-verdict">{wayProblem ?? (!ways ? 'Looking for the best way up…' : before < HARDLY_MM3 ? 'Hardly any support is needed.' : after < before - 1 ? `Now ${support(after)} instead of ${cm3(before)}.` : `About ${cm3(before)} of support. No other way needs much less.`)}</p>
           {big.length > 0 && <p className="model-warning" role="alert" data-testid="lay-big"><TriangleAlert aria-hidden /> {big.map((p) => p.name).join(', ')} {big.length === 1 ? 'is' : 'are'} too big for this printer ({L.size([plate.widthMm, plate.depthMm, plate.heightMm], 0)}). Cut {big.length === 1 ? 'it' : 'them'} into more parts.</p>}
           {ways && (
