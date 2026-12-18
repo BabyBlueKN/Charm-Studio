@@ -888,16 +888,19 @@ test('text and pictures: typed text and a dropped picture become pieces where th
   };
   const added = (now: Snapshot, before: Snapshot) => now.pieces.filter((p) => !before.pieces.some((q) => q.id === p.id));
 
-  // Text dropped on the 2D view at (-6.3, 18.4) mm lands centred on the grid point (-6, 18).
+  // Text dropped on the 2D view at (-6.3, 22.4) mm, clear of the other pieces, lands on the grid next to that point.
   const v = await view2d(page);
-  await drop(page, 'artwork-view', 'Hi', ...toPx(v, -6.3, 18.4), { mime: ART_TEXT });
+  await drop(page, 'artwork-view', 'Hi', ...toPx(v, -6.3, 22.4), { mime: ART_TEXT });
   await expect(page.getByTestId('art-busy')).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(async () => (await snap(page, stampId)).pieces.length).toBeGreaterThan(4);
   const withText = await snap(page, stampId);
   const letters = added(withText, start);
   expect(letters.length).toBeGreaterThanOrEqual(2);
-  expect(union(letters).cx).toBeCloseTo(-6, 6);
-  expect(union(letters).cy).toBeCloseTo(18, 6);
+  // The grid step follows the zoom, so the letters land on whole millimetres within a step of where they were dropped.
+  const textAt = union(letters);
+  expect(textAt.cx).toBeCloseTo(-6, 6);
+  expect(Math.abs(textAt.cy - Math.round(textAt.cy))).toBeLessThan(1e-6);
+  expect(Math.abs(textAt.cy - 22.4)).toBeLessThanOrEqual(1);
   expect(letters.every((p) => p.heightMm === 3)).toBe(true);
   expect(withText.error).toBeUndefined();
   // The new letters are the selection, in the 2D view and the properties panel.
@@ -1071,15 +1074,15 @@ test('shell: views, panels and theme are remembered', async ({ page }) => {
   await page.getByTestId('theme-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByTestId('toggle-left').click();
-  await expect(page.locator('.sidebar-right .tree')).toHaveCount(0);
+  await expect(page.locator('.parts-window .tree')).toHaveCount(0);
   await page.getByTestId('toggle-right').click();
-  await expect(page.locator('.sidebar-right')).toHaveCount(0);
+  await expect(page.locator('.props-window')).toHaveCount(0);
 
   await page.reload();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await expect(page.getByTestId('workspace')).toHaveAttribute('data-view', '2d');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.locator('.sidebar-right .tree')).toHaveCount(0);
+  await expect(page.locator('.parts-window .tree')).toHaveCount(0);
 
   // The 3D view comes back with its viewport intact.
   await page.getByTestId('view-3d').click();

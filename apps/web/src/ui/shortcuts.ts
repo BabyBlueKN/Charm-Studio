@@ -219,7 +219,7 @@ export function useShortcuts(): void {
     const onPress = (e: Event) => {
       const t = e.target instanceof Element ? e.target : null;
       const w = useWorkspace.getState();
-      const keysTo = t?.closest('.ws-2d') ? 'art' : e.type === 'pointerdown' && !w.pieceSel.ids.length && t?.closest('.ws-3d, .sidebar-right .tree') ? 'app' : null;
+      const keysTo = t?.closest('.ws-2d') ? 'art' : e.type === 'pointerdown' && !w.pieceSel.ids.length && t?.closest('.ws-3d, .parts-window .tree') ? 'app' : null;
       if (keysTo && w.keysTo !== keysTo) useWorkspace.setState({ keysTo });
     };
     for (const t of ['pointerdown', 'pointerup', 'pointercancel']) window.addEventListener(t, onPointer, true);

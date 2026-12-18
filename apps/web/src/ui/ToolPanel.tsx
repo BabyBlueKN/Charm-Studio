@@ -29,7 +29,7 @@ import { useGizmo } from './Toolbar';
 const RENDER_MODES: { mode: RenderMode; label: string; hint: string; icon: typeof Gauge }[] = [
   { mode: 'performance', label: 'Fast', hint: 'For slow computers: simple light, coarser curves', icon: Gauge },
   { mode: 'quality', label: 'Smooth', hint: 'The usual one: smooth curves and filament finishes', icon: Sparkles },
-  { mode: 'photoreal', label: 'Like a photo', hint: 'Soft shadows. Gets sharper while the view is still', icon: Sun },
+  { mode: 'photoreal', label: 'Like a photo', hint: 'Soft shadows. Made when you press its button', icon: Sun },
 ];
 
 /** Outlines for the tools lucide has no clear sign for. */

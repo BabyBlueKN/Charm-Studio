@@ -33,6 +33,7 @@ test('kernel, modelling, STL export, text and photorealistic rendering work with
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();
   await page.getByTestId('photoreal-samples').selectOption('64');
+  await page.getByTestId('photoreal-make').click();
   await expect(page.getByTestId('photoreal-progress')).toContainText('Picture ready', { timeout: 60_000 });
   expect(errors).toEqual([]);
 });

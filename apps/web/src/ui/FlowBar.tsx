@@ -155,7 +155,8 @@ export function FlowBar() {
                 <span className="flow-label">{simple ? PLAIN_LABELS[s.id] : s.label}</span>
                 {/* The state is a colour and an icon on screen; in words for a screen reader. */}
                 <span className="flow-sr">{simple ? (hint ? ', ' : '') : `, ${STATE_WORDS[s.state]}${hint ? ', ' : ''}`}</span>
-                {hint && <span className="flow-hint">{hint}</span>}
+                {/* The tick already says done: no room is spent on the word. */}
+                {hint && <span className={simple && hint === 'Done' && s.state === 'done' ? 'flow-sr' : 'flow-hint'}>{hint}</span>}
               </button>
             </li>
           );

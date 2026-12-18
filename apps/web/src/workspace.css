@@ -109,7 +109,7 @@
   --icon-md: 16px;
   --icon-lg: 18px;
   --icon-stroke: 1.75;
-  --bar-h: 52px;
+  --bar-h: 42px;
   --rail-w: 44px;
   --status-h: 28px;
 }
@@ -196,15 +196,18 @@
 .app {
   --lw: var(--left-w, 244px);
   --rw: var(--right-w, 300px);
-  --docs-h: 36px;
+  --docs-h: 30px;
   --flow-h: 34px;
-  grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) var(--rw);
+  grid-template-columns: var(--rail-w) 0 minmax(0, 1fr) auto;
   grid-template-rows: var(--bar-h) var(--docs-h) var(--flow-h) minmax(0, 1fr) var(--status-h);
-  grid-template-areas: 'top top top top' 'docs docs docs docs' 'flow flow flow flow' 'rail left center right' 'status status status status';
+  grid-template-areas: 'top top top top' 'docs docs docs docs' 'flow flow flow flow' 'rail left center parts' 'status status status status';
 }
-.app.right-closed { --rw: 0px; }
 /* Pinned, the Add panel has a place of its own; else it lies over the view and nothing moves. */
-.app.add-docked { grid-template-columns: var(--rail-w) var(--lw) minmax(0, 1fr) var(--rw); }
+.app.add-docked { grid-template-columns: var(--rail-w) var(--lw) minmax(0, 1fr) auto; }
+/* The properties lie over the right edge of the view, so nothing under the pointer moves when they come and go. What is drawn at that edge steps aside. */
+.app:not(.right-closed) :is(.ws-3d, .view-2d > .ws-2d) { --over: var(--rw); }
+.app:not(.right-closed) .workspace:not(.view-split) { --hint-over: var(--rw); }
+.props-window { grid-area: center; justify-self: end; z-index: 12; width: var(--rw); max-width: 100%; box-shadow: var(--shadow-pop); }
 @media (max-width: 1280px) {
   .app { --lw: min(var(--left-w, 244px), 220px); --rw: min(var(--right-w, 300px), 280px); }
 }
@@ -252,9 +255,6 @@
 .divider:hover::after, .divider:active::after { background: var(--accent); width: 2px; left: 2px; }
 .divider.edge-right { right: -4px; }
 .divider.edge-left { left: -4px; }
-.divider.row { position: relative; flex: none; top: auto; bottom: auto; width: auto; height: 9px; margin: -4px 0; cursor: row-resize; }
-.divider.row::after { top: 4px; bottom: auto; left: 0; right: 0; width: auto; height: 1px; background: var(--border); }
-.divider.row:hover::after, .divider.row:active::after { top: 3px; left: 0; width: auto; height: 2px; }
 
 .plate-bar { left: 12px; }
 .plate-chip { height: var(--ctl-h); border-radius: var(--radius); background: var(--overlay); color: var(--text); box-shadow: var(--shadow-float); }
@@ -266,6 +266,8 @@
 .sb-cursor { font-variant-numeric: tabular-nums; min-width: 132px; }
 /* ---------------------------------------------------------------- centre: 3D, 2D, split */
 .workspace { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.ws-3d { display: flex; flex-direction: column; }
+.ws-3d > .viewport { position: relative; inset: auto; flex: 1 1 0; min-height: 0; }
 .ws-3d, .ws-2d { position: relative; min-width: 0; min-height: 0; grid-row: 1; }
 .workspace.view-2d .ws-2d { grid-column: 1; z-index: 1; }
 /* The 3D view keeps its size and state under the 2D view, so switching back is instant. */
@@ -434,10 +436,19 @@
 .app:not(.add-docked) .sidebar-left { grid-area: center; justify-self: start; z-index: 12; width: var(--lw); max-width: 100%; box-shadow: var(--shadow-pop); }
 /* With something in hand the panel steps aside, so that what is under it can be reached; after a moment, so a double-click does not put the thing down. */
 .app:not(.add-docked) .sidebar-left.aside { opacity: 0; visibility: hidden; transition: opacity 0.15s 0.2s, visibility 0s 0.35s; }
-/* The list takes what its rows need, up to a part of the column; the rest is for the properties. */
-.sidebar-right > .tree { flex: 0 1 auto; max-height: 38%; min-height: 80px; }
-.sidebar-right.shared > .tree { flex: none; height: var(--list); max-height: none; }
-.sidebar-right.list-only > .tree { flex: 1 1 0; max-height: none; }
+/* The parts list: a window of its own, or a button when it is not pinned. */
+.parts-window { width: var(--pw); }
+.parts-window.folded { width: 52px; align-items: center; padding-top: 6px; }
+.parts-window > .tree { flex: 1 1 0; min-height: 0; }
+.parts-window .parts-hint { flex: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--border); }
+.parts-pin { flex: none; width: 28px; height: 28px; color: var(--text-2); }
+.parts-pin.on { color: var(--accent); }
+.parts-tile { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 46px; padding: 8px 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
+.parts-tile:hover { border-color: var(--accent); color: var(--accent); }
+.parts-tile .lucide { width: 18px; height: 18px; }
+.props-window { animation: props-in 0.16s ease-out; }
+@keyframes props-in { from { transform: translateX(28px); } }
+@media (prefers-reduced-motion: reduce) { .props-window { animation: none; } }
 .tree-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .tree-head .btn-small { gap: 4px; }
 .tree-empty { display: grid; gap: 8px; justify-items: start; padding: 12px; }
@@ -522,7 +533,7 @@
 .carry-label { position: fixed; left: 0; top: 0; z-index: 40; max-width: 320px; padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .carry-label.bad { color: var(--error); }
 /* Centred in the space left of the view cube, so it never covers it. */
-.carry-help { position: absolute; left: calc(50% - 62px); top: 14px; z-index: 30; display: flex; width: max-content; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px; max-width: min(640px, calc(100% - 156px)); padding: 9px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text-2); box-shadow: var(--shadow-float); font-size: var(--fs-sm); transform: translateX(-50%); pointer-events: none; }
+.carry-help { position: absolute; left: calc(50% - 62px - var(--hint-over, 0px) / 2); top: 14px; z-index: 30; display: flex; width: max-content; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px; max-width: min(640px, calc(100% - 156px - var(--hint-over, 0px))); padding: 9px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text-2); box-shadow: var(--shadow-float); font-size: var(--fs-sm); transform: translateX(-50%); pointer-events: none; }
 .carry-help[hidden] { display: none; }
 [data-view='split'] > .carry-help, [data-view='2d'] > .carry-help { top: 52px; }
 [data-view='2d'] > .carry-help { left: 50%; }

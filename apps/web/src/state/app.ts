@@ -83,7 +83,7 @@ export interface AppState {
   sketchDialog: SketchDialogState | null;
   measure: MeasureState;
   /** Photorealistic render progress (samples so far of the total). */
-  photoreal: { samples: number; total: number };
+  photoreal: { samples: number; total: number; /** A picture is on screen, or being made. */ on: boolean };
   /** Detail level: which view overlays are drawn (a view preference, kept in this browser). */
   detail: DetailFlags;
   detailOpen: boolean;
@@ -147,7 +147,7 @@ export const useApp = create<AppState>(() => ({
   hoverId: null,
   sketchDialog: null,
   measure: { a: null, b: null },
-  photoreal: { samples: 0, total: 0 },
+  photoreal: { samples: 0, total: 0, on: false },
   detail: storedDetail(),
   detailOpen: false,
   detailPeek: false,

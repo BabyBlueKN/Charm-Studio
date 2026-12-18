@@ -58,7 +58,7 @@ function FullInspector() {
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   const current = useApp((s) => s.resultsProject === s.project);
-  if (selection.length === 0) return <ProjectPanel />;
+  if (selection.length === 0) return null;
   if (selection.length > 1) {
     const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
     const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
@@ -313,32 +313,5 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
       )}
       <FilamentChoice ids={ids} disabled={disabled} />
     </Section>
-  );
-}
-
-function ProjectPanel() {
-  const settings = useApp((s) => s.project.settings);
-  const count = useApp((s) => s.project.rootIds.length);
-  return (
-    <section className="panel inspector" aria-label="Project">
-      <h2 className="panel-title">Project</h2>
-      <p className="hint">
-        {count === 0
-          ? 'Pick a shape on the left and click where it should go. Right-drag to orbit, middle-drag to pan, scroll to zoom.'
-          : 'Click an object, in the 3D view or in the list above, and its properties show here. Shift-click or drag a box to select several.'}
-      </p>
-      <Section kind="more" title="Snapping">
-        <label className="check">
-          <input type="checkbox" checked={settings.snapEnabled} onChange={(e) => commands.setSettings(docStore, { snapEnabled: e.target.checked })} />
-          Snap to grid
-        </label>
-        <NumberField label="Grid step" value={settings.snapMm} min={0.001} max={100} onCommit={(v) => tryCommit(() => commands.setSettings(docStore, { snapMm: v }))} />
-        <NumberField label="Rotation step" value={settings.rotationSnapDeg} unit="deg" min={0.1} max={180} onCommit={(v) => tryCommit(() => commands.setSettings(docStore, { rotationSnapDeg: v }))} />
-      </Section>
-      <Section kind="position" title="Workplane">
-        <p className="readout">{settings.workplane ? 'Custom workplane active' : 'Build plate (Z = 0)'}</p>
-        {settings.workplane && <button type="button" className="btn" onClick={A.resetWorkplane}>Reset to build plate</button>}
-      </Section>
-    </section>
   );
 }

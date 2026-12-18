@@ -175,14 +175,18 @@ test('changed keys work in the 2D artwork view, on pieces, and never on the stam
   expect((await nodes(page))[0]!.x).toBe(x);
   // A workspace command works from inside the editor too.
   await page.keyboard.press('Control+b');
-  await expect(page.locator('.sidebar-right .tree')).toHaveCount(0);
+  await expect(page.locator('.parts-window .tree')).toHaveCount(0);
 });
 
 test('layouts: save the arrangement, switch to a built-in one and back, also after a reload', async ({ page }) => {
   const ws = page.getByTestId('workspace');
-  const list = page.locator('.sidebar-right .tree');
+  const list = page.locator('.parts-window .tree');
   const right = page.locator('.props');
-  const width = async () => Math.round((await page.locator('.center').boundingBox())!.x + (await page.locator('.center').boundingBox())!.width);
+  // How wide the properties are: they lie over the edge of the view.
+  const width = async () => -Math.round((await right.boundingBox())!.width);
+  // The properties are there once something is chosen.
+  await page.evaluate(() => { const w = (window as unknown as { __charmStudio: { docStore: unknown; commands: { addPrimitive: (...a: unknown[]) => string }; actions: { setSelection: (ids: string[]) => void } } }).__charmStudio; w.actions.setSelection([w.commands.addPrimitive(w.docStore, 'box', {})]); });
+  await page.waitForTimeout(300);
   const usual = await width();
 
   // Arrange by hand: a wider right side, no properties, split view.
@@ -225,6 +229,10 @@ test('layouts: save the arrangement, switch to a built-in one and back, also aft
   await page.getByTestId('layout-My 2 desk').click();
   await expect(ws).toHaveAttribute('data-view', 'split');
   await expect(right).toHaveCount(0);
+  // The reload let go of the part. Choosing it opens its properties, as wide as they were kept.
+  await page.locator('.parts-window .tree-row').first().locator('.tree-label').click();
+  await expect(right).toBeVisible();
+  await page.waitForTimeout(300);
   expect(await width()).toBe(wide);
 
   await openView(page);

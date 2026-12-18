@@ -1,10 +1,9 @@
 /* The view cube. Geometry adapted from layerling's viewCube.css (AGPL-3.0-only, see ViewCube.tsx). */
-.view-cube-corner { position: absolute; top: 14px; right: 14px; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.view-cube-corner { position: absolute; top: 14px; right: calc(14px + var(--over, 0px)); z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 /* At the bottom left it stands above the row of plates. */
 [data-cube$='-left'] > .view-cube-corner { right: auto; left: 14px; }
 [data-cube^='bottom-'] > .view-cube-corner { top: auto; bottom: 14px; }
 [data-cube='bottom-left'] > .view-cube-corner { bottom: 60px; }
-[data-cube='bottom-right'] > .photoreal-panel { right: 124px; }
 .view-cube { width: 96px; height: 96px; perspective: 480px; touch-action: none; cursor: grab; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.16)); }
 /* Far away, which looks flat. With `none`, Chrome gives a click on a tilted side to the box behind it. */
 .view-cube.flat { perspective: 20000px; }

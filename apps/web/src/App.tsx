@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
@@ -15,7 +15,7 @@ import { ToolPanel } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
-import { SceneTree } from './ui/SceneTree';
+import { PartsWindow } from './ui/PartsWindow';
 import { Inspector } from './ui/Inspector';
 import { Divider, Workspace } from './ui/Workspace';
 import { FlowBar } from './ui/FlowBar';
@@ -47,9 +47,9 @@ export function App() {
   const page = usePage() !== null;
   const tab = useAppTab();
   const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles';
-  // Cookie Cutter and 3D Splitter have no buttons to bring a hidden panel back, so all of them show there.
-  const listPref = useWorkspace((s) => s.leftOpen), propsPref = useWorkspace((s) => s.rightOpen);
-  const listOpen = listPref || !editor, propsOpen = propsPref || !editor;
+  // Properties slide out beside the parts list when something is chosen. Only the 3D Editor can keep them closed.
+  const propsPref = useWorkspace((s) => s.rightOpen), chosen = useApp((s) => s.selection.some((id) => s.project.nodes[id]));
+  const propsOpen = chosen && (propsPref || !editor);
   const flowPref = useWorkspace((s) => s.flowOpen);
   const flowOpen = cookie || (flowPref && editor);
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
@@ -61,9 +61,7 @@ export function App() {
   const start = (welcome && cookie) || splitStart || model;
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
-  const listShare = useWorkspace((s) => s.listShare);
-  const column = useRef<HTMLElement>(null);
-  const railWidth = editor || sketch ? 168 : 76;
+  const railWidth = editor || sketch ? 168 : 60;
 
   useEffect(() => {
     let cancelled = false;
@@ -131,7 +129,7 @@ export function App() {
 
   return (
     <div
-      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${listOpen || propsOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
+      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${propsOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `${railWidth}px` } as React.CSSProperties}
     >
       <Toolbar />
@@ -148,17 +146,13 @@ export function App() {
       <main className="center">
         <Workspace>{welcome && editor && <Welcome />}</Workspace>
       </main>
-      {(listOpen || propsOpen) && (
-        <aside className={`sidebar sidebar-right${listShare && listOpen && propsOpen ? ' shared' : ''}${propsOpen ? '' : ' list-only'}`} ref={column} style={{ '--list': `${listShare * 100}%` } as React.CSSProperties} onKeyDown={(e) => { if (e.target instanceof Element && e.target.closest('.props')) backToList(e); }}>
-          <Divider className="edge-left" label="Resize the right side" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: window.innerWidth - x })} />
-          {listOpen && <SceneTree />}
-          {listOpen && propsOpen && <Divider row className="between" label="Give the list or the properties more room. Double-click: automatic" testId="list-divider" onReset={() => setPrefs({ listShare: 0 })} onDrag={(_, y) => {
-            const r = column.current!.getBoundingClientRect();
-            setPrefs({ listShare: (y - r.top) / r.height });
-          }} />}
-          {propsOpen && <div className="props"><Inspector /></div>}
+      {propsOpen && (
+        <aside className="sidebar props-window" aria-label="Properties" onKeyDown={backToList}>
+          <Divider className="edge-left" label="Resize the properties" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: document.querySelector('.props-window')!.getBoundingClientRect().right - x })} />
+          <div className="props"><Inspector /></div>
         </aside>
       )}
+      <PartsWindow />
       </div>
       {welcome && cookie && <Welcome />}
       {splitStart && <SplitStart />}

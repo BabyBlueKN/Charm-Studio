@@ -6,7 +6,7 @@
 .project-name { height: var(--ctl-h); padding: 0 var(--sp-2); }
 .tb-btn { height: var(--ctl-h); min-width: var(--ctl-h); }
 .tb-group { height: var(--ctl-h); }
-.tb-cta, .tb-new { height: 36px; padding: 0 14px; }
+.tb-cta, .tb-new { height: var(--ctl-h); padding: 0 14px; }
 .view-switch button { height: 28px; padding: 0 10px; }
 .tb-dropdown { padding: 6px; }
 .tb-dropdown .menu-btn { min-height: var(--ctl-h); }
@@ -40,6 +40,7 @@
 .toolbar.simple .tb-btn { padding: 0 10px; font-weight: 500; }
 .toolbar.simple .tb-group:not(:has(.tb-label)) .tb-btn:not(:has(.menu-btn)) { padding: 0 6px; }
 .toolbar.simple.fit-1 .tb-btn { padding: 0 7px; }
+.toolbar .tb-main { min-height: var(--ctl-h); height: var(--ctl-h); }
 .tb-main { min-height: 36px; padding: 0 14px; font-weight: 600; white-space: nowrap; }
 .tb-main > .lucide { width: var(--icon-md); height: var(--icon-md); }
 .tb-main + .tb-main { margin-left: var(--sp-1); }
@@ -47,21 +48,21 @@
 /* ---------------------------------------------------------------- open designs, as tabs */
 .doc-tabs { grid-area: docs; display: flex; align-items: flex-end; gap: 4px; min-width: 0; padding: 0 var(--sp-2); border-bottom: 1px solid var(--border); background: var(--bg); }
 .doc-tabs ul { display: flex; align-items: flex-end; gap: 2px; min-width: 0; margin: 0 0 -1px; padding: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; list-style: none; }
-.doc-tab { flex: 0 1 auto; display: flex; align-items: center; gap: 2px; min-width: 96px; height: 31px; padding: 0 5px 0 0; border: 1px solid transparent; border-bottom: none; border-radius: 9px 9px 0 0; color: var(--text-2); }
+.doc-tab { flex: 0 1 auto; display: flex; align-items: center; gap: 2px; min-width: 96px; height: 27px; padding: 0 5px 0 0; border: 1px solid transparent; border-bottom: none; border-radius: 9px 9px 0 0; color: var(--text-2); }
 .doc-tab:hover { background: var(--hover); }
 .doc-tab.on { flex: none; border-color: var(--border); background: var(--panel); color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
 .doc-name { flex: 1 1 auto; min-width: 0; max-width: 220px; height: 100%; padding: 0 4px 0 12px; overflow: hidden; border: none; border-radius: 9px 9px 0 0; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .doc-tab.on .doc-name { font-weight: 600; }
 .doc-name:focus-visible { outline-offset: -3px; }
-.doc-tab .project-name { width: 200px; height: 24px; margin: 0 4px 0 6px; padding: 0 6px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--field); font-size: var(--fs-sm); font-weight: 600; }
+.doc-tab .project-name { width: 200px; height: 22px; margin: 0 4px 0 6px; padding: 0 6px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--field); font-size: var(--fs-sm); font-weight: 600; }
 .doc-btn { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: var(--radius-sm); background: none; color: var(--text-2); cursor: pointer; }
 .doc-btn:hover { background: var(--hover); color: var(--text); }
 .doc-btn .lucide { width: 14px; height: 14px; }
-.doc-new { width: 28px; height: 28px; margin-bottom: 2px; }
+.doc-new { width: 26px; height: 24px; margin-bottom: 2px; }
 .doc-new .lucide { width: 17px; height: 17px; }
 
 /* ---------------------------------------------------------------- tool panel of the 3D Editor */
-.tool-rail.tool-panel { align-items: stretch; gap: 8px; padding: var(--sp-2); scrollbar-width: thin; }
+.tool-rail.tool-panel { align-items: stretch; gap: 5px; padding: 6px var(--sp-2); scrollbar-width: thin; }
 .tp-add { flex: none; justify-content: center; width: 100%; min-height: 34px; font-weight: 600; }
 .tp-add.on { border-color: var(--accent); background: var(--accent-2); color: var(--accent); }
 /* The colour names the group and nothing else; the words say the same without it. */
@@ -80,7 +81,7 @@
 .rb-group > h2 .lucide { flex: none; width: 13px; height: 13px; }
 .rb-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; padding: 2px; border: 1px solid color-mix(in srgb, var(--group) 35%, var(--panel)); border-radius: var(--radius); background: color-mix(in srgb, var(--group) 7%, var(--panel)); }
 .rb-tools > .tb-menu, .rb-tools > .tb-menu > .rb-btn { width: 100%; }
-.rb-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; height: 46px; padding: 0 4px; border: none; border-radius: 9px; background: transparent; color: var(--text); font-size: var(--fs-xs); font-weight: 500; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: background 0.12s; }
+.rb-btn { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; height: 40px; padding: 0 4px; border: none; border-radius: 9px; background: transparent; color: var(--text); font-size: var(--fs-xs); font-weight: 500; line-height: 1.2; white-space: nowrap; cursor: pointer; transition: background 0.12s; }
 .rb-hidden { flex: none; display: flex; flex-wrap: wrap; gap: 4px; padding-top: 6px; border-top: 1px solid var(--border); }
 .rb-hidden .tb-btn { width: 34px; height: 34px; color: var(--group); }
 .rb-btn > svg { flex: none; width: 19px; height: 19px; }
@@ -109,11 +110,12 @@
 .sk-tube { fill: none; stroke: var(--cookie-dough); stroke-width: 24; stroke-linecap: round; }
 
 /* ---------------------------------------------------------------- tool rail */
-.tool-rail { padding: var(--sp-2) 0; gap: 2px; }
-.tool-rail.simple { gap: var(--sp-1); }
-.tool-rail.simple .tb-btn { flex-direction: column; gap: 3px; width: 66px; height: 52px; color: var(--text-2); }
+.tool-rail { padding: 6px 0; gap: 2px; }
+.tool-rail.simple { gap: 1px; }
+.tool-rail.simple .rail-sep { margin: 3px 0; }
+.tool-rail.simple .tb-btn { flex-direction: column; gap: 1px; width: 54px; height: 42px; color: var(--text-2); }
 .tool-rail.simple .tb-btn.active { color: var(--accent); }
-.tool-rail.simple .tb-btn > .lucide { width: 20px; height: 20px; }
+.tool-rail.simple .tb-btn > .lucide { width: 18px; height: 18px; }
 .tool-rail.simple .tb-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--fs-xs); }
 .tool-rail.simple .rail-sep { width: 36px; }
 
@@ -123,21 +125,17 @@
 .flow-step.on:hover:not(:disabled) { background: var(--accent-2); }
 /* Inside the button: the row of steps scrolls, which would cut an outer ring off. */
 .flow-step:focus-visible { outline-offset: -2px; }
-.app.simple { --flow-h: 56px; }
 .app.flow-closed { --flow-h: 0px; }
 .flowbar.simple { justify-content: center; padding: 0 var(--sp-4); }
-.flowbar.simple ol { gap: 0; width: min(1000px, 100%); }
+.flowbar.simple ol { gap: 0; width: min(960px, 100%); }
 .flowbar.simple ol > li { flex: 0 1 auto; gap: 0; }
 .flowbar.simple ol > li + li { flex: 1 1 auto; }
 /* A line joins each step to the next one; it is filled up to where the work is. */
 .flowbar.simple ol > li + li::before { content: ''; flex: 1 1 8px; min-width: 8px; height: 2px; margin: 0 var(--sp-1); border-radius: 1px; background: var(--border-strong); }
 .flowbar.simple ol > li.done + li::before { background: var(--ok); }
-.flowbar.simple .flow-step { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; align-content: center; gap: 1px var(--sp-2); height: 44px; padding: 0 10px 0 7px; text-align: left; }
-.flowbar.simple .flow-mark { grid-row: 1 / span 2; width: 26px; height: 26px; font-size: var(--fs-sm); }
-.flowbar.simple .flow-mark .lucide { width: 14px; height: 14px; }
-.flowbar.simple .flow-label { grid-column: 2; line-height: 1.2; }
-.flowbar.simple .flow-label:not(:has(~ .flow-hint)) { grid-row: 1 / span 2; }
-.flowbar.simple .flow-hint { display: block; grid-column: 2; max-width: none; font-size: var(--fs-xs); line-height: 1.2; }
+.flowbar.simple .flow-step { gap: 6px; height: 28px; padding: 0 8px 0 5px; }
+.flowbar.simple .flow-mark { width: 20px; height: 20px; }
+.flowbar.simple .flow-hint { display: block; max-width: none; font-size: var(--fs-xs); }
 .flowbar.simple .flow-step.on { border-color: transparent; }
 .flowbar.simple .flow-step.on.is-todo .flow-mark { background: var(--accent); border-color: transparent; color: var(--on-accent); }
 .flowbar.simple .flow-step.next .flow-mark { border: 2px solid var(--accent); background: transparent; color: var(--accent); }
