@@ -1,0 +1,66 @@
+{
+  "calculated": {
+    "rim_one_solid_mesh_mm": [
+      9.25,
+      40.0,
+      8.0
+    ],
+    "bolt_one_solid_mesh_mm": [
+      11.05,
+      3.9200000000000004,
+      4.640000000000001
+    ],
+    "fit_minima_mm": {
+      "stroke": 3.0000000000000004,
+      "pad_clear": 0.1,
+      "roof_overlap": 2.2500000000000004,
+      "open": 0.7000000000000002,
+      "seat_depth": 0.44999999999999984,
+      "engaged": 1.6500000000000001,
+      "tail_contact": 0.049999999999999295,
+      "reach_budget": 4.440892098500626e-16,
+      "click_drop": 0.4845000000000001,
+      "track": 0.13000000000000003,
+      "notch_side": 0.31999999999999984,
+      "notch_low": 0.2600000000000001,
+      "notch_high": 0.27000000000000035,
+      "roof": 0.21,
+      "stop_overlap": 0.47,
+      "slot_clear": 0.65,
+      "preload": 0.09
+    },
+    "estimated": {
+      "peak_strain": 0.02945533769063181,
+      "assembly_strain": 0.02941136422434336,
+      "min_peak_push_N": 0.35386243386243393,
+      "min_drop_N": 0.6380246913580251
+    },
+    "spread": {
+      "min_mm": 0.0,
+      "max_mm3": 0
+    },
+    "insert": {
+      "min_mm": 0.0,
+      "max_mm3": 0
+    },
+    "seat": {
+      "min_mm": 0.0,
+      "max_mm3": 0
+    },
+    "slide": {
+      "min_mm": 0.0,
+      "max_mm3": 0
+    },
+    "home": {
+      "min_mm": 0.41000000000000014,
+      "max_mm3": 0
+    },
+    "release": {
+      "min_mm": 1.5,
+      "max_mm3": 0
+    },
+    "capture_interference_mm3": 2.476799999999998,
+    "stops_interference_mm3": 0.2455199999999998,
+    "pull_interference_mm3": 1.6368000000000003
+  }
+}

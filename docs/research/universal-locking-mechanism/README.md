@@ -14,6 +14,8 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **Print next: [plate 24](29-SLIDE_V5.md)**, Codex's stronger slide (LK-03): cover end walls 0.75 → 1.10, hooks 0.28 → 0.52 deep with a flat catching top, catch 0.18 → 0.42, travel about 3.1 after play; 20.1 along the rim. A straight test rim with two housings and one spare of each part: 25 minutes, 3.9 g of PETG. [Test sheet 24](TEST_SHEET_24.md).
 
+**Also ready: [plate 25](30-ROBUST_LOCK.md)**, Codex's push bolt (LK-04): one loose part, the click and holding springs built into the rim, no cover or glue; 20 along the rim, 5.2 beyond it when open. Its click is light and its first fit fiddly (see the review). 18 minutes, 1.36 g of PETG. [Test sheet 25](TEST_SHEET_25.md).
+
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 
 ![The sideways slide](figures/side.png)

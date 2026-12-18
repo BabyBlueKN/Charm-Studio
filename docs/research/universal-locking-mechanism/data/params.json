@@ -1,6 +1,12 @@
 {
   "status": "Research proposal of 16 December 2026. Not a standard, not used by the program, nothing printed.",
   "units": "mm",
+  "lock6": {
+    "tip": -2.1, "travel": 3.6, "width": 3.2, "play": 0.28,
+    "floor": 1.56, "top": 2.88, "roofGap": 0.36,
+    "stop": 7.05, "leaf": 0.68, "root": 0.8, "rise": 0.72,
+    "ramp": 1.25, "preload": 0.24, "pitch": 20, "follower": 8.45
+  },
   "notch": {
     "depth": 0.7,
     "rootHalf": 0.15,

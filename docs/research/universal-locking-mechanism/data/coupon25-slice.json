@@ -1,0 +1,19 @@
+{
+  "note": "Sliced, not printed. Time and weight are what Bambu Studio predicts.",
+  "ok": true,
+  "message": "Success.",
+  "printer": "Bambu Lab A1 0.4 nozzle",
+  "process": "0.16mm Optimal @BBL A1",
+  "filament": "Bambu PETG HF (GFG02)",
+  "objects": [
+    "Rim",
+    "Bolt 1",
+    "Bolt 2",
+    "Bolt 3"
+  ],
+  "minutes": 18,
+  "grams": [
+    1.36
+  ],
+  "warnings": "none"
+}
