@@ -37,7 +37,7 @@ if __name__ == "__main__":
         res[name] = dict(locks=len(sites), one_solid=[bool(x.isValid() and len(x.Solids()) == 1) for x in (s, stamp)],
                          moving_in_cutter_mm3=[r(max(vol(both(p, q), s) for p in steps)) for q in sites], moving_in_stamp_mm3=[r(max(vol(both(p, q), home) for p in steps)) for q in sites],
                          in_the_opening_when_open_mm3=[r(vol(both(o, q), bore)) for q in sites],
-                         bolt_drops_in_from_above_mm3=[r(max(max(vol(put(k.dropped_in(z, 1.95), q), s) for z in (0, 2, 5)), max(vol(put(k.dropped_in(0, x), q), s) for x in (1.95, 1, 0)))) for q in sites],
+                         bolt_goes_in_mm3=[r(max(vol(put(k.bolt(h).translate(V(-x, 0, 0)), q), s) for x in (0, 3, 6))) for q in sites],
                          cover_and_button_go_in_mm3=[r(max(vol(put(k.cover(False).fuse(k.button(o)).translate(k.way(z)), q), s) for z in (0, .5, 1, 2, 4))) for q in sites],
                          bite_in_stamp_mm3=[r(vol(put(k.bolt(h), q), slab(d["outline"], 0, 9)), 1) for q in sites],
                          stamp_lifted_0_8_mm3={w: [r(vol(put(k.bolt(h), q), stamp.translate(V(0, 0, HOME + z))), 2) for q in sites] for w, z in (("to_the_hand", -.8), ("to_the_cookie", .8))})

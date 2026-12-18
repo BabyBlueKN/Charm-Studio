@@ -10,7 +10,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **The idea stays: the [sideways slide](18-SIDEWAYS_SLIDE.md),** the owner's idea. A small button under the rim, on the cutting side, slides along the rim. One way pushes a bolt into the stamp, the other way draws it back, with a click at both ends. From the hand's side nothing shows. The bolt cannot be pushed back, and the button has a solid stop at both ends. The rim can go back to 5 mm. Three fit on 83 of 84 outlines tried. The stamp keeps its notch. The [turn button](17-TURN_BUTTON.md) before it was turned down for its looks.
 
-**Print next: [plate 18](23-SLIDE_AND_PRESS.md), the slide tightened and a press-to-unlock button.** Plate 17, the [slide with a snap-in cover](22-SNAP_COVER.md), was tried on 17 December and works best so far, but was somewhat hard to slide and still bound a little. Plate 18 makes the owner's changes: a 1 mm lower window and a 0.2 mm narrower track, which fit the bolt closely; no cut-outs at the cover's ends; and a lighter click. The bolt now drops in from above, and a plug on the cover closes its way in. The same ring has one housing for a button that is pressed down to unlock and then slides, the owner's other idea. Three still fit on 82 of 84 outlines.
+**Print next: [plate 18](23-SLIDE_AND_PRESS.md), the slide tightened and a press-to-unlock button.** Plate 17, the [slide with a snap-in cover](22-SNAP_COVER.md), was tried on 17 December and works best so far, but was somewhat hard to slide and still bound a little. Plate 18 makes the owner's changes: a 1 mm lower window and a 0.2 mm narrower track, which fit the bolt closely; no cut-outs at the cover's ends; and a lighter click. The bolt is 1.7 thick to pass the lower window, with no cut in the back wall. The same ring has one housing for a button that is pressed down to unlock and then slides, the owner's other idea. Three still fit on 82 of 84 outlines.
 
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 
@@ -54,7 +54,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Slide and press button, plate 18,** on the A1: one 45 mm ring, 6 bolts, 4 slide buttons and covers, 2 press buttons and covers; the old stamp discs fit. 6 looser bolts to compare; **49 minutes and 10.5 g**. [Test sheet 18](TEST_SHEET_18.md). Plate 17 was tried on 17 December, in plain PLA: best so far, with changes to make.
+1. **Slide and press button, plate 18,** on the A1: one 45 mm ring, 6 bolts, 4 slide buttons and covers, 2 press buttons and covers; the old stamp discs fit. 6 looser bolts to compare; **45 minutes and 10.1 g**. [Test sheet 18](TEST_SHEET_18.md). Plate 17 was tried on 17 December, in plain PLA: best so far, with changes to make.
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.

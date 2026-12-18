@@ -1,12 +1,11 @@
 """The slide with a snap-in cover, second version (plate 18), after the owner tried plate 17: "works best so far".
 
 Changes from cartslide.py, the owner's three, and closer fits against the binding he still found:
-1. The window through the cutter's wall is 1 lower: 1.8 high, a close fit (`winGap` 0.12) on the bolt's thin nose. The bolt is therefore thin (1.56)
-   wherever it goes into the wall, and thick behind that.
+1. The window through the cutter's wall is 1 lower: 1.8 high, a close fit (`winGap` 0.12) on the bolt's nose and 0.05 on its body.
 2. The bolt's track and window are 0.2 narrower: `side` 0.05 each side instead of 0.15.
 3. The cover has no slots at its ends. Its snap arms hang from its top under a closed skin, down into slots in the pocket's floor, and catch under notches.
-4. The bolt cannot pass the low window, so it goes in from above before the cover: dropped into its track 1.95 further out than open, through a slot in
-   the housing's back wall, then slid in. A plug on the cover fills that slot and is the bolt's back stop.
+4. The bolt still goes in through the window from the stamp's side (the owner: no cut in the back wall), so it is at most 1.7 thick: its nose 1.56, as
+   before for the old stamp discs, and its body 1.7, with the groove 1.1 deep over a floor of 0.6. The whole button and cover sit 0.43 lower to meet it.
 5. A lighter click (bump 0.3), the button closer under its ledges (0.06) and its rib 0.05 over the groove's floor, so that it cannot tip.
 
 Frame as in parts.py. `s`: the button's place along the rim, from Y_OPEN to Y_SHUT. The bolt's middle is at y = 0.
@@ -57,7 +56,6 @@ CY0, CY1 = A0 - EL, B0 + EL
 ARM_X = (BR + K["armSide"], OR0 - K["armSide"])          # the arms, free of the rails
 ZA = K["armLow"]          # the arms' lower end, in the floor
 SN = N + K["side"]          # half the width of the track and window
-PN = N + K["plugGap"]          # half the width of the slot in the back wall
 YB = (A0 + B0)/2          # the beam's bump
 U_OPEN, U_SHUT = YB - Y_OPEN, YB - Y_SHUT          # the notches in the button that it drops into
 EDGE = max(CX1 + g + K["sideWall"], RECESS_END + K["backWall"])
@@ -78,13 +76,13 @@ def flared_strip(half, y0, y1, yc, z, h):
 
 
 def bolt(s=Y_SHUT, loose=0.0):
-    """Printed on its side. `loose`: that much narrower each side, with a pit as its mark. Thin where it goes into the wall, 2.06 thick behind that, and `deep` thicker below where it never goes into the wall. It goes in from above."""
+    """Printed on its side. `loose`: that much narrower each side, with a pit as its mark. Its nose 1.56 thick, its body 1.7, so that it passes the window."""
     n, b, x0 = N - loose, .5, GAP + .05
-    xw = x0 + WALL - GAP + .05          # thin up to here: this part goes into the wall when shut
+    BL = K["bodyLow"]
     e, f = RC["bevel"], RC["bevelLow"]
-    s0 = slab([(TIP + b, -n), (TIP, -n + b), (TIP, n - b), (TIP + b, n), (TAIL - e, n), (TAIL, n - e), (TAIL, f - n), (TAIL - f, -n)], LO - D, TOP)
+    s0 = slab([(TIP + b, -n), (TIP, -n + b), (TIP, n - b), (TIP + b, n), (TAIL - e, n), (TAIL, n - e), (TAIL, f - n), (TAIL - f, -n)], BL, TOP)
     z1 = K["high"]
-    s0 = s0.intersect(prism([(TIP, LO + b), (TIP + b, LO), (x0 + K["travel"] + .05, LO), (x0 + K["travel"] + .05 + D, LO - D), (TAIL, LO - D), (TAIL, TOP - e), (TAIL - e, TOP), (xw + TOP - z1, TOP), (xw, z1), (TIP + b, z1), (TIP, z1 - b)], -20, 20))
+    s0 = s0.intersect(prism([(TIP, LO + b), (TIP + b, LO), (x0, LO), (x0 + .1, BL), (TAIL, BL), (TAIL, TOP - e), (TAIL - e, TOP), (x0 + .1, TOP), (x0, z1), (TIP + b, z1), (TIP, z1 - b)], -20, 20))
     w = HALF + K["slotGap"]*math.hypot(1, Q)
     s0 = s0.cut(slab(strip(w, -9, 9, 0), K["grooveFloor"], 9), flared_strip(w, -9, 9, 0, ZB - K["flare"] - .04, .5))
     if loose:          # a pit on top near the back end tells the looser bolt apart
@@ -117,21 +115,16 @@ def barb(end):
     return prof.translate(V(0, CY1, 0)) if end > 0 else prof.mirror("XZ").translate(V(0, CY0, 0))
 
 
-def plug():
-    """Fills the slot in the housing's back wall, through which the bolt went in. It is the bolt's back stop."""
-    return box(CX1 - .01, EDGE, -PN + g, PN - g, K["roof"] + .05, ZT)
-
-
 def cover(barbs=True):
-    """Printed upside down. Rails with ledges, an end wall at each end and a closed skin over each end, an arm hanging from that skin into the floor, the
-    beam with its bump, and the plug. Only the beam is bridged in printing."""
+    """Printed upside down. Rails with ledges, an end wall at each end and a closed skin over each end, an arm hanging from that skin into the floor, and the
+    beam with its bump. Only the beam is bridged in printing."""
     t = ZT - K["skin"]
     s = box(CX0, BR, CY0, CY1, ZF, ZT).fuse(box(OR0, CX1, CY0, CY1, ZF, ZT), box(CX0, GR0 - g, CY0, CY1, LEDGE, ZT), box(GR1 + g, CX1, CY0, CY1, LEDGE, ZT),
                                              box(CX0, CX1, A0 - K["bridge"], A0, ZF, ZT), box(CX0, CX1, B0, B0 + K["bridge"], ZF, ZT),
                                              box(CX0, CX1, CY0, A0, t, ZT), box(CX0, CX1, B0, CY1, t, ZT),
                                              box(*ARM_X, CY0, CY0 + K["endArm"], ZA, t + .01), box(*ARM_X, CY1 - K["endArm"], CY1, ZA, t + .01),
                                              box(BM0, BM1, A0, B0, ZF, ARM_TOP), box(BM1 - .01, OR0 + .01, A0, A0 + .3, ZF, ARM_TOP), box(BM1 - .01, OR0 + .01, B0 - .3, B0, ZF, ARM_TOP),
-                                             slab([(BM0 + .01, YB - .6), (BM0 - K["bump"], YB), (BM0 + .01, YB + .6)], ZF, ARM_TOP), plug())
+                                             slab([(BM0 + .01, YB - .6), (BM0 - K["bump"], YB), (BM0 + .01, YB + .6)], ZF, ARM_TOP))
     if barbs:
         s = s.fuse(barb(1), barb(-1))
     return s.clean()
@@ -149,7 +142,6 @@ def body():
 def cuts():
     window = box(-3, WALL + .01, -SN, SN, LO - K["winGap"], K["high"] + K["winGap"])
     track = box(WALL - .01, RECESS_END, -SN, SN, K["roof"], ZF + .01)
-    back = box(RECESS_END - .01, EDGE + 1, -PN, PN, K["roof"], 30)
     pocket = box(WALL, CX1 + g, CY0 - g, CY1 + g, ZF, 30)
     lane = box(*LANE_X, A0 - .3, B0 + .3, K["grooveFloor"], ZF + .01)
     wells, notches = [], []
@@ -158,12 +150,7 @@ def cuts():
         wells.append(box(ARM_X[0] - .15, ARM_X[1] + .15, y0, y1, ZA - .1, ZF + .01))
         n0, n1 = (CY0 - g - K["barb"] - .1, CY0 - g + .01) if e < 0 else (CY1 + g - .01, CY1 + g + K["barb"] + .1)
         notches.append(box(ARM_X[0], ARM_X[1], n0, n1, ZA - .1, ZA + .85))
-    return [window, track, back, pocket, lane, *wells, *notches]
-
-
-def dropped_in(d=0.0, x=0.0):
-    """The bolt on its way in, before the cover: drawn back `x` beyond open, `d` above its track."""
-    return bolt(Y_OPEN).translate(V(x, 0, d))
+    return [window, track, pocket, lane, *wells, *notches]
 
 
 def way(d):
@@ -266,7 +253,7 @@ def press_cover(barbs=True):
     s = box(CX0, BR, CY0, CY1, ZF, ZT).fuse(box(OR0, CX1, CY0, CY1, ZF, ZT), box(CX0, GR0 - g, CY0, CY1, LEDGE, ZT), box(OL, CX1, CY0, CY1, LEDGE_B, ZT),
                                              box(CX0, CX1, A0 - K["bridge"], A0, ZF, ZT), box(CX0, CX1, B0, B0 + K["bridge"], ZF, ZT),
                                              box(CX0, CX1, CY0, A0, t, ZT), box(CX0, CX1, B0, CY1, t, ZT),
-                                             box(*ARM_X, CY0, CY0 + K["endArm"], ZA, t + .01), box(*ARM_X, CY1 - K["endArm"], CY1, ZA, t + .01), plug())
+                                             box(*ARM_X, CY0, CY0 + K["endArm"], ZA, t + .01), box(*ARM_X, CY1 - K["endArm"], CY1, ZA, t + .01))
     n = B["notchGap"]
     for s0 in (Y_OPEN, Y_SHUT):
         s = s.cut(box(OL - .01, AX1 + .01, TY[0] + s0 - n, TY[1] + s0 + n, LEDGE_B - .01, AZ1 + B["tooth"] + n))

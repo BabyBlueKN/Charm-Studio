@@ -32,9 +32,9 @@
     "Loose bolt 5",
     "Loose bolt 6"
   ],
-  "minutes": 49,
+  "minutes": 45,
   "grams": [
-    10.45
+    10.06
   ],
   "warnings": "It seems object Slide cover 2 has floating cantilever. Please re-orient the object or enable support generation."
 }

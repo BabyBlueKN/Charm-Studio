@@ -8,10 +8,12 @@ Marks: **[T]** tried by hand by the owner, **[C]** calculated, **[E]** estimated
 
 ## The slide: what changed
 
-1. **The window in the cutter's wall is 1 lower: 1.8 instead of 2.8.** It now fits the bolt's nose closely, 0.12 above and below. The bolt is therefore thin (1.56) wherever it goes into the wall, and 2.06 thick behind it, where the groove is.
+1. **The window in the cutter's wall is 1 lower: 1.8 instead of 2.8.** The bolt still goes in through it from the stamp's side, as on plate 17, so the bolt is now 1.7 thick (was 2.06), its nose 1.56. The button and cover sit 0.43 lower to meet it, so the housing is no taller.
 2. **The bolt's track and window are 0.2 narrower:** 4.1 instead of 4.3, 0.05 each side. Turned by 1 degree, the bolt now touches: it can no longer tip and bind.
 3. **No cut-outs at the cover's ends.** The snap arms now hang from under a closed top, down into wells in the pocket's floor, and catch under notches there. Nothing shows from above.
-4. **The bolt goes in from above.** It no longer passes the low window, so it is dropped into its track, 1.95 further out than open, through a slot in the housing's back wall, and slid in. A plug on the cover fills that slot and is the bolt's back stop. It shows as a flush block on the housing's back.
+4. **No cut in the housing's back wall** (the owner: "Dont include the cut out for the bolt"). The bolt goes in through the window from the inside of the ring, as on plate 17; the cover's end wall stops it at the back.
+
+**Strength of the thinner bolt [E]:** its groove is 1.1 deep over a 0.6 floor. The rib starts to give at about 17 N (plate 17: 14) and the wall behind the groove at about 12 N (plate 17: 11), because the groove and rib now run lower and longer. The 1.7 bolt is not weaker where the rib pushes.
 5. **Easier to slide, still clicking.** The click is lighter, about 2.6 N instead of 4. The button sits closer under its ledges (0.06 instead of 0.1), and its rib rides 0.05 over the groove's floor, so that it cannot tip either.
 
 ## The press-to-unlock button
@@ -27,7 +29,7 @@ On a straight piece of cutter ([data](data/cartridge2.json)) and on the 45 mm te
 
 - **All valid:** every part is one valid solid and every print file is closed.
 - **The slide:** nothing overlaps from open to shut; the only touch is the click's bump (0.05 mm³). The rib keeps 0.38 from the housing. The drive does not bind at friction 0.15 to 0.45. The stops still have 8 mm² each.
-- **The bolt goes in:** dropped from above and slid in, it touches nothing. Through the window from the stamp's side it no longer passes, on purpose.
+- **The bolt goes in:** through the window from the inside of the ring, it touches nothing, plain or loose. In the window it has 0.05 above and below and each side.
 - **The covers:** they go in with the button without touching, and only the barbs meet the pocket on the way. Lifted 0.3, a cover is caught. Pushed 0.3 along the rim, it runs into the pocket.
 - **The press button:**
   - At each end its tooth sits in its notch without touching. Pushed 0.3 along the rim, it is stopped after 0.1 by the tooth.
@@ -44,10 +46,12 @@ On a straight piece of cutter ([data](data/cartridge2.json)) and on the 45 mm te
 | Pulling a cover out | the barbs shear at about 140 N |
 | Slide: click at each end | about 2.6 N (plate 17: about 4) |
 | Press button: press to unlock | about 3.5 N; the arm bends with 2.7% strain |
-| The rib starts to give | about 14 N |
-| The wall behind the groove gives | about 11 N |
+| The rib starts to give | about 17 N (plate 17: 14) |
+| The wall behind the groove gives | about 12 N (plate 17: 11) |
 
-**Test plate 18, sliced for the A1** in PLA Tough+: success, 49 minutes, 10.5 g. It has a second set of six bolts, 0.05 narrower each side (0.10 room), marked by a small pit on top near the back end, in case 0.05 is too tight to print. One warning, on one slide cover: the slicer sees a part that hangs out on one side. It is most likely the click beam, which is bridged in printing; the press covers, which have no beam, have no warning.
+**Test plate 18, sliced for the A1** in PLA Tough+: success, 45 minutes, 10.1 g. It has a second set of six bolts, 0.05 narrower each side (0.10 room), marked by a small pit on top near the back end, in case 0.05 is too tight to print. One warning, on one slide cover: the slicer sees a part that hangs out on one side. It is most likely the click beam, which is bridged in printing; the press covers, which have no beam, have no warning.
+
+**The press cover:** the thin walls at its two ends are the snap arms that hold it in the pocket. It has no click beam; the button's spring arm and tooth do that job.
 
 ## What it costs
 
@@ -64,6 +68,6 @@ The press button is 1.2 wider than the slide button inside the same cover outlin
 ## Not known until printed
 
 - Whether 0.05 each side is a sliding fit for the bolt in PLA, or too tight. The plate has looser bolts with 0.10 to compare.
-- Whether the bolt drops in and the cover's plug goes into its slot easily.
+- Whether the 1.7 bolt slides through the 1.8 window without catching.
 - Whether the press button's arm springs back every time, and whether its 0.45 tooth holds a hard push.
 - Whether pressing and sliding with one finger feels natural.

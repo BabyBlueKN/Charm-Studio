@@ -77,7 +77,7 @@ if __name__ == "__main__":
     xm = (k.OL + k.AX1)/2
     side = lambda x: x.intersect(box(xm - .25, xm + .25, -40, 40, -9, 30))
     views = [("Slide: bolt, button, cover", [(k.bolt(h), GOLD, (0, 16, 0)), (k.button(h), MOVE, (12, 0, 0)), (flip(cv), LC, (24, 0, 8))], ((.7, -.6, 1.3), (0, 0, 1))),
-             ("The bolt drops in from above, then the cover", [(c, CUT, at), (k.dropped_in(3, 1.95), GOLD, at), (cv, LC, (0, 0, 9)), (k.button(o), MOVE, (0, 0, 9))], below),
+             ("Bolt in through the window; then the cover", [(c, CUT, at), (k.bolt(h), GOLD, at), (cv, LC, (0, 0, 9)), (k.button(o), MOVE, (0, 0, 9))], below),
              ("Slide, shut", [(c, CUT, at), (k.bolt(h), GOLD, at), (cv, LC, at), (k.button(h), MOVE, at)], below),
              ("Press button and its cover", [(k.press_button(h), MOVE, (0, 0, 0)), (flip(pc), LC, (12, 0, 8))], ((.7, -.6, 1.3), (0, 0, 1))),
              ("Press button, shut", [(c, CUT, at), (k.bolt(h), GOLD, at), (pc, LC, at), (k.press_button(h), MOVE, at)], below),

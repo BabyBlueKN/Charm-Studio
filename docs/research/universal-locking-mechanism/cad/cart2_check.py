@@ -38,7 +38,7 @@ def check():
                button_in_cover_only_where_the_bump_presses_mm3=[R(vol(k.button(s), cover)) for s in steps], button_in_bolt_mm3=[R(vol(k.button(s), k.bolt(s))) for s in steps],
                in_stamp_mm3=[R(vol(k.bolt(s).fuse(k.button(s)), STAMP)) for s in steps], in_the_opening_when_open_mm3=R(vol(k.bolt(o).fuse(k.button(o)), BORE)), bite_in_the_stamp_mm=R(-k.TIP, 2),
                rib_to_the_cutter_mm=[R(rib(s).distance(c.intersect(box(-20, 30, -30, 30, k.K["grooveFloor"] + .02, 30))), 2) for s in (o, 0, h)],
-               bolt_dropped_in_from_above_1_95_beyond_open_mm3=[R(vol(k.dropped_in(d, 1.95), c)) for d in (0, 1, 2, 4, 8)], then_slid_to_open_mm3=[R(vol(k.dropped_in(0, x), c)) for x in (1.95, 1.5, 1, .5, 0)], bolt_through_the_window_from_the_inside_mm3=R(vol(k.bolt(h).translate(V(-6, 0, 0)), c)), nose_room_in_the_window_mm=dict(above=R(k.K["winGap"], 2), each_side=k.K["side"]),
+               bolt_goes_in_from_the_inside_mm3=[R(vol(k.bolt(h).translate(V(-d, 0, 0)), c)) for d in (0, 3, 6, 9, 12)], loose_bolt_goes_in_mm3=[R(vol(k.bolt(h, .05).translate(V(-d, 0, 0)), c)) for d in (0, 6, 12)], room_in_the_window_mm=dict(nose_above_and_below=R(k.K["winGap"], 2), body_above_and_below=R((k.K["high"] - k.LO + 2*k.K["winGap"] - k.TOP + k.K["bodyLow"])/2, 2), each_side=k.K["side"]),
                button_goes_into_the_cover_from_below_mm3={n: [R(vol(k.button(s).translate(V(0, 0, -d)), cover)) for d in (0, .3, .6, 1, 2, 4)] for n, s in (("open", o), ("shut", h))},
                cover_with_button_goes_in_arms_bent_mm3=[R(vol(bare.fuse(k.button(o)).translate(k.way(d)), c.fuse(k.bolt(o)))) for d in (0, .3, .6, 1, 2, 3, 5)],
                with_the_barbs_only_they_meet_the_cutter_mm3=[R(vol(cover.translate(k.way(d)), c)) for d in (0, .3, .6, 1, 2, 3, 5)],
@@ -52,7 +52,7 @@ def check():
                drive_starts_to_give_N_estimated=k.rib_holds(), bolt_wall_behind_the_groove_gives_N_estimated=k.web_holds(),
                cover_end_wall_gives_N_estimated=k.stop_holds(), cover_snaps_in_estimated=k.snap_in(), click_estimated=k.click(),
                overlaps_mm=dict(button_under_each_ledge=k.K["ledge"], barb_under_its_notch=R(k.K["barb"] - k.g, 2)),
-               size_mm=dict(button=[R(k.FRONT - k.BACK, 1), R(k.FL1 - k.FL0, 2)], cover=[R(k.CX1 - k.CX0, 2), R(k.CY1 - k.CY0, 2), R(k.ZT - k.ZF, 2)], bolt=[R(k.TAIL - k.TIP, 2), 2*k.N, R(k.TOP - k.LO, 2)],
+               size_mm=dict(button=[R(k.FRONT - k.BACK, 1), R(k.FL1 - k.FL0, 2)], cover=[R(k.CX1 - k.CX0, 2), R(k.CY1 - k.CY0, 2), R(k.ZT - k.ZF, 2)], bolt=[R(k.TAIL - k.TIP, 2), 2*k.N, R(k.TOP - k.K["bodyLow"], 2)],
                             button_travel=R(k.STROKE, 2), bolt_travel=k.K["travel"], beyond_the_5_mm_rim=R(k.EDGE - WALL - 5, 2), along_the_rim=R(k.END - k.START, 1), button_stands_out=R(k.K["bottom"] - k.ZT, 1),
                             window=[R(2*k.SN, 2), R(k.K["high"] - k.LO + 2*k.K["winGap"], 2)]))
     pc, pb = k.press_cover(), k.press_cover(False)

@@ -688,10 +688,10 @@
   },
   "cartridge2": {
     "lipExtension": 5.0,
-    "roof": 0.7,
+    "roof": 1.13,
     "low": 1.3,
     "high": 2.86,
-    "thick": 3.36,
+    "thick": 2.93,
     "reach": 3.0,
     "travel": 3.1,
     "nose": 4.0,
@@ -699,8 +699,8 @@
     "rib": 1.2,
     "slotGap": 0.08,
     "web": 1.1,
-    "grooveFloor": 2.05,
-    "bottom": 7.7,
+    "grooveFloor": 1.83,
+    "bottom": 7.27,
     "gap": 0.1,
     "endGap": 0.08,
     "flare": 0.3,
@@ -713,10 +713,10 @@
       "bevel": 0.3,
       "bevelLow": 0.6
     },
-    "floor": 3.45,
-    "z0": 3.55,
+    "floor": 3.02,
+    "z0": 3.12,
     "flange": 0.9,
-    "railTop": 5.9,
+    "railTop": 5.47,
     "ledgeGap": 0.06,
     "ledge": 1.5,
     "grip": 2.2,
@@ -736,14 +736,13 @@
     "bridge": 1.4,
     "inner": 2.45,
     "wall": 1.2,
-    "deep": 0.5,
+    "deep": 0,
     "side": 0.05,
     "winGap": 0.12,
     "ribGap": 0.05,
     "skin": 0.6,
-    "armLow": 0.8,
+    "armLow": 0.4,
     "armSide": 1.0,
-    "plugGap": 0.1,
     "armGap": 0.3,
     "press": {
       "slit": 0.3,
@@ -758,6 +757,7 @@
     },
     "earFrom": -10.463,
     "earTo": 10.463,
-    "edge": 11.743
+    "edge": 11.743,
+    "bodyLow": 1.23
   }
 }

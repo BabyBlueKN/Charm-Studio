@@ -6,7 +6,7 @@
    68.6,
    8.04
   ],
-  "volume_mm3": 5998.7,
+  "volume_mm3": 5941.4,
   "one_solid": true,
   "closed_mesh": true
  },
@@ -60,20 +60,20 @@
  "bolt": {
   "size": [
    9.59,
-   2.56,
+   1.7,
    4.0
   ],
-  "volume_mm3": 64.6,
+  "volume_mm3": 54.7,
   "one_solid": true,
   "closed_mesh": true
  },
  "loose_bolt": {
   "size": [
    9.59,
-   2.56,
+   1.7,
    3.9
   ],
-  "volume_mm3": 62.8,
+  "volume_mm3": 53.1,
   "one_solid": true,
   "closed_mesh": true
  },
@@ -89,40 +89,40 @@
  "button": {
   "size": [
    5.2,
-   5.6,
+   5.39,
    8.0
   ],
-  "volume_mm3": 105.4,
+  "volume_mm3": 103.5,
   "one_solid": true,
   "closed_mesh": true
  },
  "cover": {
   "size": [
-   9.29,
+   7.9,
    19.03,
-   5.15
+   5.07
   ],
-  "volume_mm3": 255.3,
+  "volume_mm3": 226.3,
   "one_solid": true,
   "closed_mesh": true
  },
  "press_button": {
   "size": [
    6.4,
-   6.1,
+   5.89,
    8.0
   ],
-  "volume_mm3": 140.0,
+  "volume_mm3": 138.1,
   "one_solid": true,
   "closed_mesh": true
  },
  "press_cover": {
   "size": [
-   9.29,
+   7.9,
    19.03,
-   5.15
+   5.07
   ],
-  "volume_mm3": 210.4,
+  "volume_mm3": 181.4,
   "one_solid": true,
   "closed_mesh": true
  }

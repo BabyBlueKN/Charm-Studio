@@ -69,23 +69,21 @@
   0.45,
   0.45
  ],
- "bolt_dropped_in_from_above_1_95_beyond_open_mm3": [
+ "bolt_goes_in_from_the_inside_mm3": [
   0,
   0,
   0,
   0,
   0
  ],
- "then_slid_to_open_mm3": [
-  0,
-  0,
+ "loose_bolt_goes_in_mm3": [
   0,
   0,
   0
  ],
- "bolt_through_the_window_from_the_inside_mm3": 1.483,
- "nose_room_in_the_window_mm": {
-  "above": 0.12,
+ "room_in_the_window_mm": {
+  "nose_above_and_below": 0.12,
+  "body_above_and_below": 0.05,
   "each_side": 0.05
  },
  "button_goes_into_the_cover_from_below_mm3": {
@@ -144,21 +142,21 @@
  },
  "cover_lifted_0_3_mm3": 0.44,
  "cover_pulled_0_3_along_the_rim_mm3": [
-  6.65,
-  6.65
+  5.24,
+  5.24
  ],
  "bolt_pushed_0_4_mm3": {
   "open": {
-   "outwards": 1.72,
-   "inwards": 1.18,
-   "to_the_hand": 5.29,
-   "to_the_blade": 5.25
+   "outwards": 1.46,
+   "inwards": 0.98,
+   "to_the_hand": 10.54,
+   "to_the_blade": 7.64
   },
   "shut": {
-   "outwards": 0.54,
-   "inwards": 1.27,
-   "to_the_hand": 5.81,
-   "to_the_blade": 5.16
+   "outwards": 0.45,
+   "inwards": 1.03,
+   "to_the_hand": 8.21,
+   "to_the_blade": 5.96
   }
  },
  "stop_areas_mm2": {
@@ -170,10 +168,10 @@
   6.31
  ],
  "bolt_drawn_back_turned_by_degrees_mm3": {
-  "-2": 0.691,
-  "-1": 0.194,
-  "1": 0.228,
-  "2": 0.795
+  "-2": 0.424,
+  "-1": 0.116,
+  "1": 0.135,
+  "2": 0.486
  },
  "push_on_the_button_per_N_at_the_nose": {
   "0.15": [
@@ -217,13 +215,13 @@
    ]
   ]
  },
- "drive_starts_to_give_N_estimated": 14,
- "bolt_wall_behind_the_groove_gives_N_estimated": 11,
+ "drive_starts_to_give_N_estimated": 17,
+ "bolt_wall_behind_the_groove_gives_N_estimated": 12,
  "cover_end_wall_gives_N_estimated": 32,
  "cover_snaps_in_estimated": {
   "arm_springs_in_mm": 0.45,
-  "strain_once_pct": 2.01,
-  "press_in_N": 7.8,
+  "strain_once_pct": 2.04,
+  "press_in_N": 8.0,
   "barb_under_the_notch_mm": 0.25,
   "barbs_shear_off_N_estimated": 139
  },
@@ -249,7 +247,7 @@
   "bolt": [
    9.59,
    4.0,
-   2.06
+   1.7
   ],
   "button_travel": 5.17,
   "bolt_travel": 3.1,
