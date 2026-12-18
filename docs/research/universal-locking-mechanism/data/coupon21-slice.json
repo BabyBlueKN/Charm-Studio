@@ -1,0 +1,40 @@
+{
+  "note": "Sliced, not printed. Time and weight are what Bambu Studio predicts.",
+  "ok": true,
+  "message": "Success.",
+  "printer": "Bambu Lab A1 0.4 nozzle",
+  "process": "0.16mm Optimal @BBL A1",
+  "filament": "Bambu PLA Tough+ (GFA10), white",
+  "objects": [
+    "Ring",
+    "Knob 1",
+    "Knob 2",
+    "Knob 3",
+    "Knob 4",
+    "Knob 5",
+    "Knob 6",
+    "Cover 1",
+    "Cover 2",
+    "Cover 3",
+    "Cover 4",
+    "Cover 5",
+    "Cover 6",
+    "Bolt 1",
+    "Bolt 2",
+    "Bolt 3",
+    "Bolt 4",
+    "Bolt 5",
+    "Bolt 6",
+    "Loose bolt 1",
+    "Loose bolt 2",
+    "Loose bolt 3",
+    "Loose bolt 4",
+    "Loose bolt 5",
+    "Loose bolt 6"
+  ],
+  "minutes": 42,
+  "grams": [
+    9.52
+  ],
+  "warnings": "none"
+}

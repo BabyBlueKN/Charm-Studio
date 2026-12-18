@@ -6,6 +6,8 @@ Marks: **[C]** calculated, **[E]** estimated. Lengths in mm. Not printed.
 
 ![The parts](figures/rotary.png)
 
+> **Superseded by [plate 21](27-KNOB_UNDER_COVER.md) on 18 December; do not print.** Checking the click on the owner's questions, Claude found that the knob's spring, as drawn, is joined to the hub along its bottom edge: it would bend across the printed layers, like plate 18's tabs that broke, and the 13 N mm click below was wrongly estimated for an arm free at one end. Its one-sided arm would also have clicked differently in each direction, and a hand could twist it open against a light click. The owner then asked for the knob under a cover, with dimples on the knob and the springs in the cover.
+
 ## How it works
 
 - **Two loose parts:** the bolt and the knob. No cover, no spring arms.
