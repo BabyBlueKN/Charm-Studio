@@ -56,4 +56,4 @@
 - Test plate 14 with both backups, X2D: success, no warnings, 40 minutes and 15.3 g predicted. Toolpaths were looked at and led to a thicker lip and a closed hollow.
 - The program's tests were not run for this change: no program file changed. ESLint and the type check pass on the study's scripts.
 - Plate 23 tried by the owner in PETG (18 December): knob failed (hard to print, over-turns and draws the bolt back, weak cover), dropped; slide cover too weak (end walls and catch too small); lower bolt window works. Codex dispatched (LK-03) to review and optimize the slide.
-- LK-03 plate 24 research slide and straight coupon. All 34 CAD and mesh checks passed, including calculated travel of 3.087 mm after modeled play. A1 PETG HF slice, print and independent review pending.
+- LK-03 (Codex) plate 24 research slide and straight coupon. All 34 CAD and mesh checks passed, including calculated travel of 3.087 mm after modeled play; Claude re-ran them independently (same results) and sliced it for the A1 in Bambu PETG HF (25 min, 3.9 g, no warnings). Not printed.
