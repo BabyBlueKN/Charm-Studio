@@ -10,7 +10,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **The idea stays: the [sideways slide](18-SIDEWAYS_SLIDE.md),** the owner's idea. A small button under the rim, on the cutting side, slides along the rim. One way pushes a bolt into the stamp, the other way draws it back, with a click at both ends. From the hand's side nothing shows. The bolt cannot be pushed back, and the button has a solid stop at both ends. The rim can go back to 5 mm. Three fit on 83 of 84 outlines tried. The stamp keeps its notch. The [turn button](17-TURN_BUTTON.md) before it was turned down for its looks.
 
-**Print next: the [slide with a snap-in cover](22-SNAP_COVER.md), plate 17,** the owner's idea after plate 15. It replaces the [wedge slide](21-WEDGE_SLIDE.md) of plate 16, which was drawn but not printed. The housing's upper half is a cover that snaps into the cutter for good and forms the button's rail. The button is one solid piece with 1.5 lips on both sides, and a beam in the cover clicks it at both ends. The bolt is thicker behind the wall, with a groove 1.3 deep. It costs about 1 mm more beyond the rim than plate 16 and 5 mm more along it; three still fit on 81 of 84 outlines.
+**Print next: [plate 18](23-SLIDE_AND_PRESS.md), the slide tightened and a press-to-unlock button.** Plate 17, the [slide with a snap-in cover](22-SNAP_COVER.md), was tried on 17 December and works best so far, but was somewhat hard to slide and still bound a little. Plate 18 makes the owner's changes: a 1 mm lower window and a 0.2 mm narrower track, which fit the bolt closely; no cut-outs at the cover's ends; and a lighter click. The bolt now drops in from above, and a plug on the cover closes its way in. The same ring has one housing for a button that is pressed down to unlock and then slides, the owner's other idea. Three still fit on 82 of 84 outlines.
 
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 
@@ -54,7 +54,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Slide with a snap-in cover, plate 17,** on the A1: one 45 mm ring, 6 bolts, 6 buttons and 6 covers; the old stamp discs fit. **44 minutes and 10.1 g**. [Test sheet 17](TEST_SHEET_17.md). Plate 15 was tried on 17 December, in plain PLA, and did not pass; plate 16 is not printed.
+1. **Slide and press button, plate 18,** on the A1: one 45 mm ring, 6 bolts, 4 slide buttons and covers, 2 press buttons and covers; the old stamp discs fit. **46 minutes and 10.0 g**. [Test sheet 18](TEST_SHEET_18.md). Plate 17 was tried on 17 December, in plain PLA: best so far, with changes to make.
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -91,6 +91,7 @@ Please do not print full sets before that.
 | `cad/turnbutton.py`, `turn_check.py`, `turn_sets.py`, `turn_plate.py` | The turn button: shape, checks, three whole cutters, test plate 12 and pictures |
 | `cad/wedgeslide.py`, `wedge_check.py`, `wedge_sets.py`, `wedge_plate.py`, `wedge_hold.py` | The wedge slide: shape, checks, three whole cutters, test plate 16 and pictures |
 | `cad/cartslide.py`, `cart_check.py`, `cart_sets.py`, `cart_plate.py` | The slide with a snap-in cover: shape, checks, three whole cutters, test plate 17 and pictures |
+| `cad/cart2.py`, `cart2_check.py`, `cart2_sets.py`, `cart2_plate.py` | The slide tightened and the press-to-unlock button: shape, checks, three whole cutters, test plate 18 and pictures |
 | `cad/strongslide.py`, `strong_check.py`, `strong_sets.py`, `strong_plate.py`, `strong_snap.py`, `strong_room.py`, `strong_wall.py`, `strong_track.py`, `bind.py` | The stronger slide: shape, checks, three whole cutters, test plate 15 and pictures |
 | `cad/swinghook.py`, `plugslide.py`, `backup_check.py`, `backup_sets.py`, `backup_plate.py` | The two backups: shapes, checks, three whole cutters, test plate 14 and pictures |
 | `cad/sideslide.py`, `side_check.py`, `side_sets.py`, `side_plate.py` | The sideways slide: shape, checks, three whole cutters, test plate 13 and pictures |

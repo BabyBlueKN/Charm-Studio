@@ -1,0 +1,380 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed. Steps go from open to shut.",
+ "one_solid": {
+  "cutter": true,
+  "bolt": true,
+  "button": true,
+  "cover": true
+ },
+ "cover_in_cutter_mm3": 0,
+ "bolt_in_cutter_or_cover_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "button_in_cutter_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "button_in_cover_only_where_the_bump_presses_mm3": [
+  0,
+  0.033,
+  0.051,
+  0.051,
+  0.051,
+  0.051,
+  0.051,
+  0.033,
+  0
+ ],
+ "button_in_bolt_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_stamp_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "in_the_opening_when_open_mm3": 0,
+ "bite_in_the_stamp_mm": 2.65,
+ "rib_to_the_cutter_mm": [
+  0.38,
+  0.45,
+  0.45
+ ],
+ "bolt_dropped_in_from_above_1_95_beyond_open_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "then_slid_to_open_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "bolt_through_the_window_from_the_inside_mm3": 1.483,
+ "nose_room_in_the_window_mm": {
+  "above": 0.12,
+  "each_side": 0.05
+ },
+ "button_goes_into_the_cover_from_below_mm3": {
+  "open": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "shut": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "cover_with_button_goes_in_arms_bent_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "with_the_barbs_only_they_meet_the_cutter_mm3": [
+  0,
+  0.44,
+  0.963,
+  1.014,
+  1.014,
+  1.014,
+  0
+ ],
+ "button_pulled_0_4_mm3": {
+  "open": {
+   "outwards": 4.71,
+   "inwards": 5.5,
+   "to_the_hand": 1.69,
+   "to_the_blade": 7.44,
+   "to_open": 2.54,
+   "to_shut": 0.01
+  },
+  "shut": {
+   "outwards": 4.71,
+   "inwards": 5.5,
+   "to_the_hand": 2.09,
+   "to_the_blade": 7.44,
+   "to_open": 0.01,
+   "to_shut": 2.54
+  }
+ },
+ "cover_lifted_0_3_mm3": 0.44,
+ "cover_pulled_0_3_along_the_rim_mm3": [
+  6.65,
+  6.65
+ ],
+ "bolt_pushed_0_4_mm3": {
+  "open": {
+   "outwards": 1.72,
+   "inwards": 1.18,
+   "to_the_hand": 5.29,
+   "to_the_blade": 5.25
+  },
+  "shut": {
+   "outwards": 0.54,
+   "inwards": 1.27,
+   "to_the_hand": 5.81,
+   "to_the_blade": 5.16
+  }
+ },
+ "stop_areas_mm2": {
+  "towards_shut": 7.9,
+  "towards_open": 7.9
+ },
+ "stamp_lifted_0_8_mm3": [
+  3.34,
+  6.31
+ ],
+ "bolt_drawn_back_turned_by_degrees_mm3": {
+  "-2": 0.691,
+  "-1": 0.194,
+  "1": 0.228,
+  "2": 0.795
+ },
+ "push_on_the_button_per_N_at_the_nose": {
+  "0.15": [
+   [
+    1.1,
+    30.3
+   ],
+   [
+    1.1,
+    12.4
+   ]
+  ],
+  "0.25": [
+   [
+    1.7,
+    25.7
+   ],
+   [
+    1.7,
+    12.7
+   ]
+  ],
+  "0.35": [
+   [
+    2.7,
+    37.5
+   ],
+   [
+    2.7,
+    10.7
+   ]
+  ],
+  "0.45": [
+   [
+    5.4,
+    5.4
+   ],
+   [
+    5.4,
+    27.6
+   ]
+  ]
+ },
+ "drive_starts_to_give_N_estimated": 14,
+ "bolt_wall_behind_the_groove_gives_N_estimated": 11,
+ "cover_end_wall_gives_N_estimated": 32,
+ "cover_snaps_in_estimated": {
+  "arm_springs_in_mm": 0.45,
+  "strain_once_pct": 2.01,
+  "press_in_N": 7.8,
+  "barb_under_the_notch_mm": 0.25,
+  "barbs_shear_off_N_estimated": 139
+ },
+ "click_estimated": {
+  "beam_moves_mm": 0.2,
+  "strain_pct": 1.08,
+  "push_N": 2.6
+ },
+ "overlaps_mm": {
+  "button_under_each_ledge": 1.5,
+  "barb_under_its_notch": 0.25
+ },
+ "size_mm": {
+  "button": [
+   8.0,
+   5.2
+  ],
+  "cover": [
+   7.9,
+   18.33,
+   2.45
+  ],
+  "bolt": [
+   9.59,
+   4.0,
+   2.06
+  ],
+  "button_travel": 5.17,
+  "bolt_travel": 3.1,
+  "beyond_the_5_mm_rim": 4.39,
+  "along_the_rim": 20.9,
+  "button_stands_out": 1.8,
+  "window": [
+   4.1,
+   1.8
+  ]
+ },
+ "press": {
+  "note": "The press-to-unlock button in its own cover; same cutter and bolt. Rigid: the arm is bent by `pressed`.",
+  "one_solid": {
+   "button": true,
+   "cover": true
+  },
+  "cover_in_cutter_mm3": 0,
+  "at_the_ends_tooth_in_its_notch_mm3": [
+   0,
+   0
+  ],
+  "between_unpressed_only_the_tooth_meets_the_ledge_mm3": [
+   0.245,
+   0.449,
+   0.449,
+   0.449,
+   0.449,
+   0.449,
+   0.245
+  ],
+  "between_pressed_0_5_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "pressed_at_the_ends_mm3": [
+   0,
+   0
+  ],
+  "pressed_arm_over_the_bolt_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "button_in_bolt_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "locked_pushed_0_3_along_the_rim_mm3": {
+   "open": [
+    1.91,
+    0.09
+   ],
+   "shut": [
+    0.09,
+    2.55
+   ]
+  },
+  "button_pulled_0_4_mm3": {
+   "open": {
+    "outwards": 4.42,
+    "inwards": 5.5,
+    "to_the_hand": 1.69,
+    "to_the_blade": 6.58
+   },
+   "shut": {
+    "outwards": 4.59,
+    "inwards": 5.5,
+    "to_the_hand": 2.72,
+    "to_the_blade": 7.11
+   }
+  },
+  "button_goes_into_the_cover_from_below_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "cover_with_button_goes_in_mm3": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rib_to_the_cutter_mm": [
+   0.38,
+   0.45,
+   0.45
+  ],
+  "unlock_estimated": {
+   "tooth_drops_mm": 0.5,
+   "strain_pct": 2.7,
+   "press_N": 3.5,
+   "room_under_the_arm_over_the_bolt_mm": 0.64
+  },
+  "size_mm": {
+   "button": [
+    8.0,
+    6.4
+   ],
+   "pad_above_the_grip": 0.5,
+   "tooth": 0.45
+  }
+ }
+}

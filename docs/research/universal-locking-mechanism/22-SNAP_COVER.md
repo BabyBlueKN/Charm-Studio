@@ -2,7 +2,7 @@
 
 17 December 2026, the owner's idea after plate 15: instead of a button that springs into the cutter's housing, the housing's upper half is a separate cover that snaps in. The button becomes one solid piece with wide lips, the cover is its rail, and a new click holds the bolt open or shut. The slanted rib from plate 15 stays. Three parts: bolt, button, cover. The wedge slide of [plate 16](21-WEDGE_SLIDE.md) is not printed; this replaces it.
 
-Marks: **[T]** tried by hand by the owner, **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. This version is not printed.
+Marks: **[T]** tried by hand by the owner, **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. Plate 17 was printed in plain PLA and tried on 17 December: it works best so far, with changes to make; see [plate 18](23-SLIDE_AND_PRESS.md).
 
 ![The parts](figures/cartridge.png)
 
@@ -75,3 +75,7 @@ The cover's sides and the snap arms with their room cost about 1 outwards and 5 
 - Whether a 1.5 lip under a printed ledge holds the button with the cutter turned over and shaken.
 - How the click feels, and whether 4 N is enough to keep the bolt where it is left.
 - Whether the bump climbs the lip's notch every time, or wears in.
+
+## Tried by the owner **[T]**
+
+It works best of all so far. The click works at both ends, but the button is somewhat hard to slide, and there was still some binding, probably from the loose fit. The owner asked for a hole 1 mm shorter, a channel 0.2 mm narrower, no cut-outs at the cover's ends, and a button that is pushed down to unlock. All four are in [plate 18](23-SLIDE_AND_PRESS.md).

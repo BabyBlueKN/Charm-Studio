@@ -12,7 +12,7 @@
 | On the plate | One 45 mm ring, 8 high, with three places for the lock; 6 bolts, 6 buttons, 6 covers |
 | Bambu Studio predicts | 44 minutes, 10.1 g; one warning about a small overhang on one cover |
 
-Not printed. No supports. **No new stamp: use a disc from plates 5 to 8.** If it is printed in plain PLA instead, choose that filament in Bambu Studio before slicing. The covers print upside down, the buttons standing on end, the bolts on their side: leave them so.
+Printed and tried on 17 December 2026 in plain PLA: see the end. No supports. **No new stamp: use a disc from plates 5 to 8.** If it is printed in plain PLA instead, choose that filament in Bambu Studio before slicing. The covers print upside down, the buttons standing on end, the bolts on their side: leave them so.
 
 ## Put together
 
@@ -40,3 +40,15 @@ Then with a disc in the ring: twenty times open and shut.
 **Last, because it may break something:** hold a finger against the bolt so that it cannot come out, and push the button towards shut hard. Does the rib or the wall behind the groove give? And push the button hard against each end: do the stops hold?
 
 And: is the size all right? It stands out about 1 mm more than plate 15 and is 5 mm longer along the rim.
+
+## Tried by the owner, 17 December 2026 **[T]**
+
+Printed on the A1 in plain PLA (Bambu PLA Basic, slot 4). "This version works best so far, but some modifications are needed":
+
+- The hole the bolt goes through can be 1 mm shorter, and the channel 0.2 mm narrower.
+- The cover does not need the two cut-outs at its ends.
+- The button clicks when locked and unlocked, but is somewhat hard to slide.
+- Some binding still, probably from the loose fit of everything.
+- The owner would like a button that is pushed down to unlock, so that it can slide.
+
+What changed for it: [plate 18](23-SLIDE_AND_PRESS.md).
