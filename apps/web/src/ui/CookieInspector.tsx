@@ -13,6 +13,7 @@ import { neededThickness, pictureDepth } from './simpleParts';
 import { changeSetParts } from './setPartsChange';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
+import { PictureLooks } from './PictureLooks';
 import { Section } from './Section';
 import { openPage } from '../state/pages';
 import { DesignPieces } from './DesignPieces';
@@ -131,6 +132,7 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
   return (
     <>
       <Section kind="size" title="Stamp" id="stamp-main">
+        <PictureLooks key={n.id} stamp={n} locked={locked} />
         <div className="segmented" role="radiogroup" aria-label="Stamp type">
           <button type="button" role="radio" aria-checked={!emboss} className={!emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-deboss" title="Debossing stamp: the artwork stands up and presses into the dough" onClick={() => void set({ mode: 'deboss' })}>Raised</button>
           <button type="button" role="radio" aria-checked={emboss} className={emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-emboss" title="Embossing stamp: the artwork is cut into the face and stands up on the cookie" onClick={() => void set({ mode: 'emboss' })}>Engraved</button>

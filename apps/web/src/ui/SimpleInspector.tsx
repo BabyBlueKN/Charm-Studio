@@ -28,6 +28,7 @@ import { HistorySection } from './FeatureInspector';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { PartHead } from './PartHead';
 import { partPicture } from './PartPicture';
+import { PictureLooks } from './PictureLooks';
 import { Section } from './Section';
 import { HANDLE_OWN, HANDLES_WHERE, handleNote, holeNote } from './handleWords';
 import { HandleChoices } from './HandleChoice';
@@ -185,6 +186,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
               : <button type="button" className="btn" disabled={locked} data-testid="stamp-replace-artwork" title="Put another picture on this stamp. The cutter and the handle stay." onClick={() => openPage('picture', n.id)}><Image aria-hidden /> Use another picture</button>)}
           </div>
           {n.kind === 'stamp' && <Depth stamp={n} locked={locked} />}
+          {n.kind === 'stamp' && <PictureLooks key={n.id} stamp={n} locked={locked} />}
         </Section>
       )}
       {n.kind !== 'handle' && (stamp || n.kind === 'cutter') && (
