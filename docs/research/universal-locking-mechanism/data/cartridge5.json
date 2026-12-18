@@ -1,0 +1,272 @@
+{
+  "labels": "All dimensions, distances, counts and volumes calculated from nominal CAD unless marked assumed or estimated. No physical measurements.",
+  "checks": {
+    "rim_valid_one_solid_closed_mesh_size_mm": {
+      "value": [
+        12.196333265278342,
+        48.0,
+        8.0
+      ],
+      "passed": true
+    },
+    "bolt_valid_one_solid_closed_mesh_size_mm": {
+      "value": [
+        9.616333265278342,
+        2.060000200000001,
+        4.0000002000000014
+      ],
+      "passed": true
+    },
+    "button_valid_one_solid_closed_mesh_size_mm": {
+      "value": [
+        4.200000200000001,
+        5.550000100000002,
+        8.000000100000001
+      ],
+      "passed": true
+    },
+    "cover_valid_one_solid_closed_mesh_size_mm": {
+      "value": [
+        6.900000200000001,
+        18.200000199999998,
+        2.4500002000000003
+      ],
+      "passed": true
+    },
+    "seated": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.0
+      },
+      "passed": true
+    },
+    "bolt_insertion": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.10000000000000009
+      },
+      "passed": true
+    },
+    "estimated_bent_cover_valid": {
+      "value": 136.8175169155299,
+      "passed": true
+    },
+    "button_from_below_except_click": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.09999999999999964
+      },
+      "passed": true
+    },
+    "bent_ends_clear_centered_button": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 3.055649755979978
+      },
+      "passed": true
+    },
+    "compressed_cover_and_button_over_installed_bolt": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.0
+      },
+      "passed": true
+    },
+    "release_in_notches": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.0
+      },
+      "passed": true
+    },
+    "button_rim": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.10000000000000009
+      },
+      "passed": true
+    },
+    "bolt_rim": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.09999999999999964
+      },
+      "passed": true
+    },
+    "button_bolt": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.09899494936611491
+      },
+      "passed": true
+    },
+    "bolt_cover": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.08999999999999986
+      },
+      "passed": true
+    },
+    "button_cover_except_click": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.07778174593051983
+      },
+      "passed": true
+    },
+    "stamp_home": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.15000000000000013
+      },
+      "passed": true
+    },
+    "click_only_mm3": {
+      "value": [
+        0,
+        0.019057539225769887,
+        0.025410052301026578,
+        0.025410052301026494,
+        0.02541005230102654,
+        0.025410052301026574,
+        0.025410052301026553,
+        0.025410052301026526,
+        0.025410052301026574,
+        0.02541005230102652,
+        0.02541005230102649,
+        0.02541005230102658,
+        0.025410052301026533,
+        0.025410052301026557,
+        0.02541005230102653,
+        0.019057539225770026,
+        0
+      ],
+      "passed": true
+    },
+    "-1_hook_lift_min_interference_mm3": {
+      "value": 0.09009000000000256,
+      "passed": true
+    },
+    "-1_stop_backing_min_interference_mm3": {
+      "value": 1.5675665035858324,
+      "passed": true
+    },
+    "-1_button_stop_min_interference_mm3": {
+      "value": 1.1910585349308973,
+      "passed": true
+    },
+    "-1_button_lift_min_interference_mm3": {
+      "value": 2.580728040931004,
+      "passed": true
+    },
+    "-1_button_down_min_interference_mm3": {
+      "value": 1.0165566875692658,
+      "passed": true
+    },
+    "1_hook_lift_min_interference_mm3": {
+      "value": 0.09009000000000254,
+      "passed": true
+    },
+    "1_stop_backing_min_interference_mm3": {
+      "value": 1.5675665035858524,
+      "passed": true
+    },
+    "1_button_stop_min_interference_mm3": {
+      "value": 1.17606,
+      "passed": true
+    },
+    "1_button_lift_min_interference_mm3": {
+      "value": 2.580728040931003,
+      "passed": true
+    },
+    "1_button_down_min_interference_mm3": {
+      "value": 0.7312013676136009,
+      "passed": true
+    },
+    "stamp_lift_min_interference_mm3": {
+      "value": 3.339647999999989,
+      "passed": true
+    },
+    "centered_clicks_after_translational_play_mm": {
+      "value": {
+        "per_end": 0.49661903789690603,
+        "stroke": 3.086761924206188,
+        "nose_clear": 0.5833809621030942
+      },
+      "passed": true
+    },
+    "open_after_play": {
+      "value": {
+        "max_mm3": 0,
+        "min_mm": 0.5833809621030928
+      },
+      "passed": true
+    },
+    "stamp_lift_after_play_min_interference_mm3": {
+      "value": 2.6245165854284465,
+      "passed": true
+    },
+    "compressed_hook_throat_mm": {
+      "value": 0.05305513947755358,
+      "passed": true
+    },
+    "click_room_mm": {
+      "value": 0.27,
+      "passed": true
+    }
+  },
+  "estimated": {
+    "assumed_modulus_MPa": 2000,
+    "assumed_friction": 0.35,
+    "assumed_tip_motion_mm": 0.54,
+    "snap_strain_pct": 3.171947312210751,
+    "two_end_press_N": 9.999210268775334,
+    "click_strain_pct": 0.7811248197404261
+  },
+  "footprint_mm": [
+    20.06,
+    5.1963332652783425
+  ],
+  "estimated_drive_force_ratio_by_assumed_friction": {
+    "0.15": [
+      [
+        1.1,
+        60.5
+      ],
+      [
+        1.1,
+        80.8
+      ]
+    ],
+    "0.25": [
+      [
+        1.7,
+        15.9
+      ],
+      [
+        1.7,
+        14.3
+      ]
+    ],
+    "0.35": [
+      [
+        2.7,
+        44.2
+      ],
+      [
+        2.7,
+        24.2
+      ]
+    ],
+    "0.45": [
+      [
+        5.4,
+        5.4
+      ],
+      [
+        5.4,
+        55.8
+      ]
+    ]
+  }
+}

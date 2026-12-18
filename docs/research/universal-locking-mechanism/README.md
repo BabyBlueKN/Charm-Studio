@@ -12,6 +12,8 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **Plate 23 tried on 18 December ([results](TEST_SHEET_23.md)):** the knob failed (hard to print, turns past its stop and draws the bolt back; weak cover) and is dropped. The slide's cover barely stays in: its short end walls need to be thicker and its catch bigger. The lower bolt window works great. Codex is reviewing and optimizing the slide (LK-03).
 
+**Print next: [plate 24](29-SLIDE_V5.md)**, Codex's stronger slide (LK-03): cover end walls 0.75 → 1.10, hooks 0.28 → 0.52 deep with a flat catching top, catch 0.18 → 0.42, travel about 3.1 after play; 20.1 along the rim. A straight test rim with two housings and one spare of each part: 25 minutes, 3.9 g of PETG. [Test sheet 24](TEST_SHEET_24.md).
+
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 
 ![The sideways slide](figures/side.png)
