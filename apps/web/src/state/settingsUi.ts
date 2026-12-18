@@ -8,6 +8,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'snapping', label: 'Snapping' },
   { id: 'printer', label: 'Printer and plate' },
   { id: 'saving', label: 'Saving and backups' },
+  { id: 'assistant', label: 'Claude and Codex' },
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id'];
 
