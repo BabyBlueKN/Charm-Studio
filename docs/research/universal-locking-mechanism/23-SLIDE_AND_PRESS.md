@@ -2,7 +2,7 @@
 
 17 December 2026, after the owner tried [plate 17](22-SNAP_COVER.md): "This version works best so far, but some modifications are needed." Plate 18 has both on one ring: the slide with the owner's changes, and a button that is pressed down to unlock, so that it can slide. Same cutter pocket, same bolt.
 
-Marks: **[T]** tried by hand by the owner, **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. Not printed.
+Marks: **[T]** tried by hand by the owner, **[C]** calculated, **[E]** estimated, **[A]** assumed. Lengths in mm. **Printed in PETG and tried on 18 December 2026: failed** (see the end).
 
 ![The parts](figures/cartridge2.png)
 
@@ -71,3 +71,7 @@ The press button is 1.2 wider than the slide button inside the same cover outlin
 - Whether the 1.7 bolt slides through the 1.8 window without catching.
 - Whether the press button's arm springs back every time, and whether its 0.45 tooth holds a hard push.
 - Whether pressing and sliding with one finger feels natural.
+
+## Tried by the owner: failed **[T]**
+
+The covers' spring tabs broke off easily, the 1.8 window was too tight for the bolt, and the press-to-unlock button looked flimsy. The hanging arms bend across the printed layers, the weak way; plate 17's arms bend along them. Both the hanging arms and the press button are dropped. The owner: keep plate 17's cover without the small channels on top, and lower the window by 0.5 rather than 1.
