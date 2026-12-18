@@ -2,11 +2,11 @@
  "note": "Calculated from the CAD. Nothing printed.",
  "ring": {
   "size": [
-   68.52,
-   66.24,
+   68.87,
+   66.85,
    8.04
   ],
-  "volume_mm3": 6875.2,
+  "volume_mm3": 7040.3,
   "one_solid": true,
   "closed_mesh": true
  },
@@ -137,21 +137,21 @@
  ],
  "slide_bolt": {
   "size": [
-   9.57,
+   9.62,
    2.06,
    4.0
   ],
-  "volume_mm3": 62.0,
+  "volume_mm3": 62.1,
   "one_solid": true,
   "closed_mesh": true
  },
  "slide_bolt_loose": {
   "size": [
-   9.57,
+   9.62,
    2.06,
    3.9
   ],
-  "volume_mm3": 60.3,
+  "volume_mm3": 60.4,
   "one_solid": true,
   "closed_mesh": true
  },
@@ -167,31 +167,31 @@
  },
  "slide_cover": {
   "size": [
-   6.86,
-   15.39,
+   6.9,
+   15.72,
    2.45
   ],
-  "volume_mm3": 117.3,
+  "volume_mm3": 118.8,
   "one_solid": true,
   "closed_mesh": true
  },
  "knob_bolt": {
   "size": [
-   10.05,
+   9.95,
    2.06,
    4.0
   ],
-  "volume_mm3": 60.5,
+  "volume_mm3": 59.7,
   "one_solid": true,
   "closed_mesh": true
  },
  "knob_bolt_loose": {
   "size": [
-   10.05,
+   9.95,
    2.06,
    3.9
   ],
-  "volume_mm3": 58.8,
+  "volume_mm3": 58.0,
   "one_solid": true,
   "closed_mesh": true
  },
@@ -199,9 +199,9 @@
   "size": [
    6.41,
    6.39,
-   5.9
+   5.89
   ],
-  "volume_mm3": 91.7,
+  "volume_mm3": 103.4,
   "one_solid": true,
   "closed_mesh": true
  },
@@ -211,17 +211,17 @@
    6.39,
    3.7
   ],
-  "volume_mm3": 53.1,
+  "volume_mm3": 55.0,
   "one_solid": true,
   "closed_mesh": true
  },
  "knob_cover": {
   "size": [
    8.0,
-   10.66,
+   10.96,
    2.6
   ],
-  "volume_mm3": 106.5,
+  "volume_mm3": 108.3,
   "one_solid": true,
   "closed_mesh": true
  }

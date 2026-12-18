@@ -1,4 +1,6 @@
-"""The half-turn knob under a snap-in cover, made compact: plate 22 (plate 21 with thinner end walls and cutter walls, 18 December 2026).
+"""The half-turn knob under a snap-in cover, made compact: plate 23 (plate 21 with thinner end walls and cutter walls, 18 December 2026; revised after
+Codex's review LK-02: printed upside down, travel 3.3, more room behind the end walls and over the springs, a ridge grip, a thicker floor under the
+cross slot).
 
 `head`: "grip" (a bar to turn with the fingers) or "cross" (the owner's variant: a recessed cross slot for a Phillips or flat screwdriver, its top
 0.2 below the cover's top). Both fit the same housing and cover.
@@ -30,7 +32,7 @@ RC = RK + g          # the cover's round cavity
 RH = K["hole"]
 RN = RH - K["neckGap"]
 ZF = b.ZF
-KB = ZF + .05
+KB = ZF + K["floorGap"]
 ZS = ZF + K["hubTop"]          # the underside of the cover's top
 ZT = ZS + (RC - RH) + K["skinTop"]          # the top of the cover and the housing
 HT = ZS - K["topGap"]          # the top of the knob's hub
@@ -84,14 +86,16 @@ def vee(y_face, depth, out, z0, z1):
 
 
 def knob(t=0.0, head="grip"):
-    """Printed upright on its foot. Hub with a 45 degree top, a round neck through the cover's hole, the grip on top along the pin's line, a pin below, and
-    two dimples. The grip fits through the hole, corner to corner."""
+    """Printed upside down, on the top of its grip or its flat top, so that nothing overhangs more than 45 degrees and the pin is printed last. Hub with a
+    45 degree top, a round neck through the cover's hole, the grip on top along the pin's line, a pin below, and two dimples. The grip is a ridge with
+    45 degree sides inside the neck's circle, so it goes through the hole and prints upside down."""
     top = ZT + .1 if head == "grip" else ZT - K["sunk"]
     s = revolved([(0, KB), (RK - .3, KB), (RK, KB + .3), (RK, HT), (RN, HT + RK - RN), (RN, top), (0, top)])
     if head == "grip":
-        gl, gw = K["gripLong"]/2, K["gripWide"]/2
-        grip = box(XK - gl, XK + gl, -gw, gw, ZT + .09, ZT + .1 + K["grip"])
-        grip = grip.cut(cq.Solid.makeCylinder(.3, .5, V(XK - gl + .7, 0, ZT + .1 + K["grip"] - .4)))          # a pit at the pin's end: points at the stamp when shut
+        gw, gh, z0 = K["gripWide"]/2, K["grip"], ZT + .09
+        ridge = cq.Workplane("YZ", origin=(XK - RN - 1, 0, 0)).polyline([(-gw - gh, z0), (gw + gh, z0), (gw, z0 + gh), (-gw, z0 + gh)]).close().extrude(2*RN + 2).val()
+        grip = ridge.intersect(cq.Solid.makeCylinder(RN, gh + .2, V(XK, 0, z0 - .05)))
+        grip = grip.cut(cq.Solid.makeCylinder(.3, .5, V(XK - 1.5, 0, z0 + gh - .4)))          # a pit at the pin's end: points at the stamp when shut
         s = s.fuse(grip)
     else:
         s = s.cut(cross(top))

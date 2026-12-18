@@ -16,9 +16,11 @@ Not printed. No supports. Use a stamp disc from plates 5 to 8. Covers print righ
 
 ## Put together
 
-1. Ring blade side up. Bolt in from the inside of the ring, groove up, out through the window; leave it half way.
+*Corrected after Codex's review (LK-02): the bolt must be pushed fully out before the shut knob goes in; half way, the pin misses its groove by 1.55 mm.*
+
+1. Ring blade side up. Bolt in from the inside of the ring, groove up, out through the window, and push it **all the way out** (shut).
 2. Knob into the cover from below, grip up through the hole, grip along the cover's long sides.
-3. Grip pointing at the stamp; pin into the bolt's groove; press the cover down until both ends click.
+3. Grip pointing at the stamp (shut, like the bolt); pin into the bolt's groove (move the bolt a little until it drops in freely); press the cover down until both ends click.
 
 ## Try
 

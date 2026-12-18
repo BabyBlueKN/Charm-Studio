@@ -6,6 +6,8 @@ Marks: **[C]** calculated, **[E]** estimated. Lengths in mm. Not printed.
 
 ![The parts](figures/knob2.png)
 
+> **Superseded by [plate 23](28-COMPACT_PAIR.md); do not print plate 21.** Codex's review (LK-02) found that this knob's print file stands on its pin, with the hub's underside unsupported 1.35 mm above the bed. Plate 23 prints the knob upside down.
+
 ## How it works
 
 - **Three loose parts:** the bolt (as plate 19's, in through the window from the stamp's side), the knob and the cover.
@@ -17,9 +19,11 @@ Marks: **[C]** calculated, **[E]** estimated. Lengths in mm. Not printed.
 
 ## Put together
 
-1. Ring blade side up. Bolt in from the inside of the ring, groove up, out through the window; leave it about half way.
+*Corrected after Codex's review (LK-02): the bolt must be pushed fully out before the shut knob goes in; half way, the pin misses its groove by 1.55 mm.*
+
+1. Ring blade side up. Bolt in from the inside of the ring, groove up, out through the window, and push it **all the way out** (shut).
 2. Push the knob into the cover from below, grip up through the hole, grip lined up with the cover's long sides (the springs' ridges in the knob's grooves).
-3. Turn the knob so its grip points at the stamp, hold both over the pocket, let the pin drop into the bolt's groove, and press the cover down until both ends click.
+3. Turn the knob so its grip points at the stamp (shut, like the bolt), hold both over the pocket, let the pin drop into the bolt's groove (move the bolt a little if it does not drop in freely), and press the cover down until both ends click.
 
 ## Checked in the CAD **[C]**
 

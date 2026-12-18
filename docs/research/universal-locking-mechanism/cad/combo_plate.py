@@ -1,7 +1,7 @@
-"""Test plate 22: one 45 mm round cutter, 8 high, with six housings: three of the compact slide (cart4.py) at 0, 120 and 240 degrees and three of
+"""Test plate 23 (plate 22 revised after Codex's review LK-02; plate 22 was stopped before it printed): one 45 mm round cutter, 8 high, with six housings: three of the compact slide (cart4.py) at 0, 120 and 240 degrees and three of
 the compact knob (knob3.py) at 60, 180 and 300. A stamp disc from plates 5 to 8 has three notches, so it locks with the slides as it is and with the
 knobs turned 60 degrees. Loose parts: for the slides 3 bolts, 3 looser bolts, 4 buttons, 4 covers; for the knobs 3 bolts, 3 looser bolts, 3 knobs with
-a grip, 3 knobs with a cross slot, 4 covers. Writes coupons/coupon22-*, data/coupon22.json, figures/coupon22.png and figures/knob3.png.
+a grip, 3 knobs with a cross slot, 4 covers. Writes coupons/coupon23-*, data/coupon23.json, figures/coupon23.png and figures/knob3.png.
 
     <CadQuery python with matplotlib> docs/research/universal-locking-mechanism/cad/combo_plate.py
 """
@@ -61,7 +61,7 @@ if __name__ == "__main__":
     hand, blade = ((.5, -.9, -1.5), (0, 0, -1)), ((.5, -.9, 1.5), (0, 0, 1))
     for h in (.22, .2, .24, .18):
         s, disc, sites = ring(h)
-        res = dict(note="Calculated from the CAD. Nothing printed.", ring=save(s, "coupon22-ring"), rim_resolution=h)
+        res = dict(note="Calculated from the CAD. Nothing printed.", ring=save(s, "coupon23-ring"), rim_resolution=h)
         if res["ring"]["closed_mesh"]:
             break
     home = disc.translate(V(0, 0, HOME))
@@ -73,22 +73,23 @@ if __name__ == "__main__":
                 bite_in_disc_mm3=dict(slides=[r3(vol(put(sl.bolt(sl.Y_SHUT), q), cq.Solid.makeCylinder(R, 4, V(0, 0, HOME)))) for q in slides],
                                       knobs=[r3(vol(put(kn.bolt(0), q), cq.Solid.makeCylinder(R, 4, V(0, 0, HOME)))) for q in knobs]),
                 in_the_opening_when_open_mm3=[r3(vol(p, path)) for q in sites for p in parts(q, False)],
-                slide_bolt=save(standing(sl.bolt()), "coupon22-slide-bolt"), slide_bolt_loose=save(standing(sl.bolt(loose=.05)), "coupon22-slide-bolt-loose"),
-                button=save(standing(sl.button()), "coupon22-button"), slide_cover=save(flat(sl.cover()), "coupon22-slide-cover"),
-                knob_bolt=save(standing(kn.bolt()), "coupon22-knob-bolt"), knob_bolt_loose=save(standing(kn.bolt(loose=.05)), "coupon22-knob-bolt-loose"),
-                knob_grip=save(flat(kn.knob()), "coupon22-knob-grip"), knob_cross=save(flat(kn.knob(head="cross")), "coupon22-knob-cross"),
-                knob_cover=save(flat(kn.cover()), "coupon22-knob-cover"))
+                slide_bolt=save(standing(sl.bolt()), "coupon23-slide-bolt"), slide_bolt_loose=save(standing(sl.bolt(loose=.05)), "coupon23-slide-bolt-loose"),
+                button=save(standing(sl.button()), "coupon23-button"), slide_cover=save(flat(sl.cover()), "coupon23-slide-cover"),
+                knob_bolt=save(standing(kn.bolt()), "coupon23-knob-bolt"), knob_bolt_loose=save(standing(kn.bolt(loose=.05)), "coupon23-knob-bolt-loose"),
+                knob_grip=save(flat(kn.knob(), True), "coupon23-knob-grip"), knob_cross=save(flat(kn.knob(head="cross"), True), "coupon23-knob-cross"),
+                knob_cover=save(flat(kn.cover()), "coupon23-knob-cover"))
     print(json.dumps(res), flush=True)
-    (HERE/"data/coupon22.json").write_text(json.dumps(res, indent=1) + "\n", newline="\n")
+    (HERE/"data/coupon23.json").write_text(json.dumps(res, indent=1) + "\n", newline="\n")
     col = lambda ps: [(p, (GOLD, MOVE, BLUE)[i % 3], at) for i, p in enumerate(ps)]
     shut = [p for q in sites for p in parts(q, True, head="cross" if q is knobs[1] else "grip")]
+    slides_shut = [p for q in sites for p in parts(q, q in slides, head="cross" if q is knobs[1] else "grip")]
     away = [p for q in sites for p in parts(q, False, head="cross" if q is knobs[1] else "grip")]
     fig = plt.figure(figsize=(17, 6))
-    show(fig.add_subplot(1, 3, 1), [(s, CUT, at), (home, TAN, at), *col(shut)], hand, "Disc in, slides shut (hand's side)", zoom=1.25)
+    show(fig.add_subplot(1, 3, 1), [(s, CUT, at), (home, TAN, at), *col(slides_shut)], hand, "Disc in, slides shut, knobs open (hand's side)", zoom=1.25)
     show(fig.add_subplot(1, 3, 2), [(s, CUT, at), *col(away)], blade, "All open, from the cutting side", zoom=1.25)
     show(fig.add_subplot(1, 3, 3), [(s, CUT, at), *col(shut)], blade, "All shut, from the cutting side", zoom=1.25)
     fig.subplots_adjust(0, 0, 1, .93, .01, .04)
-    fig.savefig(FIG/"coupon22.png", dpi=90)
+    fig.savefig(FIG/"coupon23.png", dpi=90)
 
     c, cv = kn.edge(12), kn.cover()
     below, top = ((1.3, .55, 1.2), (0, 0, 1)), ((0, 0, 1), (1, 0, 0))
