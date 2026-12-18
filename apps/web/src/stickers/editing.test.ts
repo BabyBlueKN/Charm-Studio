@@ -3,10 +3,10 @@ import { describe,it,expect,vi } from 'vitest';
 import { loadFont,VIETNAMESE_LETTERS } from '@charm-studio/typography';
 import { stickerPresets,stickerSheet } from '@charm-studio/defaults';
 import { parseInstructions,applyTasks } from './instructions';
-import { offline,mock,route,http,type Input,type Provider } from './providers';
+import { offline,mock,route,http,serverless,type Input,type Provider } from './providers';
 import { painted,processEdit,rasterOf,unpack,type Operation } from './editing';
 import { renderLetters,straighten } from './lettering';
-import { outside,inspect,composite } from './quality';
+import { outside,inspect,composite,sampleBackground } from './quality';
 import { revise,readJob,type Item,type Job } from './model';
 import { resize } from './pixels';
 
@@ -130,7 +130,7 @@ describe('deterministic lettering',()=>{
     const b=renderLetters(base,mask,font,{...style,text:style.text.normalize('NFD')});
     expect(a.text).toBe('Mỹ Lệ');
     expect(b.text).toBe(a.text);
-    expect(Buffer.compare(a.image.data,b.image.data)).toBe(0);
+    expect(Buffer.compare(Buffer.from(a.image.data),Buffer.from(b.image.data))).toBe(0);
     expect(a.image.data.some(x=>x!==255)).toBe(true);
     expect(straighten(image,0,style.corners).data).toEqual(image.data);
   });
@@ -139,4 +139,51 @@ describe('deterministic lettering',()=>{
     expect(()=>renderLetters(base,mask,font,{...style,text:'\uFFFD'})).toThrow(/Malformed/);
     expect(()=>renderLetters(base,new Uint8Array(16000),font,style)).toThrow(/clipped/);
   });
+});
+
+it('samples the adjacent background and supports curved and projected Vietnamese lettering',()=>{
+  const source=raster(5,1);
+  source.data[0]=11;
+  expect(sampleBackground(source,Uint8Array.of(0,0,255,0,0))).toEqual([255,255,255]);
+  const font=loadFont(readFileSync('apps/web/public/fonts/dejavu-sans/DejaVuSans.ttf'));
+  const base=raster(200,80),mask=new Uint8Array(16000).fill(255);
+  const result=renderLetters(base,mask,font,{...style,arc:30,angle:5,corners:'0,0 1,0 .95,1 .05,1'});
+  expect(result.text).toBe('Mỹ Lệ');
+  expect(result.image.data).not.toEqual(base.data);
+  expect(()=>straighten(image,0,'0,0 1,1 1,0 0,1')).toThrow(/convex/);
+});
+
+it('carries RunPod usage through saved versions, excludes credentials and refuses reflected keys',async()=>{
+  const settings=offline();
+  settings.allow=true;
+  const key='synthetic-secret-019';
+  settings.gpu={...settings.gpu!,mode:'direct',endpoint:'unit',key,dollarsPerSecond:.005};
+  settings.routes.edit=['runpod'];
+  const logs=[vi.spyOn(console,'log'),vi.spyOn(console,'warn'),vi.spyOn(console,'error')];
+  let model='fixture';
+  const send=vi.fn(async (_url:string,opts:RequestInit)=>{
+    const {payload}=JSON.parse(String(opts.body)).input;
+    expect(opts.body).not.toContain(key);
+    return Response.json({status:'COMPLETED',id:'job',executionTime:2000,delayTime:900,
+      output:{model,revision:'pin',rgba:payload.rgba,account:key}});
+  });
+  vi.stubGlobal('fetch',send);
+  try {
+    const edited=(await processEdit(item,image,op,settings,signal)).item!;
+    const json=JSON.stringify({...job,items:[edited]});
+    expect(json).not.toContain(key);
+    const [record]=readJob(json).items[0]!.versions![0]!.records;
+    expect(record).toMatchObject({provider:'runpod',usage:{executionMs:2000,delayMs:900,estimatedUSD:.01}});
+    expect(rasterOf(edited.versions![0]!).data).toEqual(image.data);
+    model=key;
+    await expect(route(settings,input,signal)).rejects.toThrow(/No result/);
+    expect(JSON.stringify(logs.map(l=>l.mock.calls))).not.toContain(key);
+    const urls={rgba:'https://objects.invalid/pixels',mask:'https://objects.invalid/mask'};
+    model='ocr';
+    send.mockResolvedValueOnce(Response.json({status:'COMPLETED',id:'job',output:{model,revision:'1',text:'Test'}}));
+    expect((await serverless(settings).run({...input,urls,capability:'ocr'},signal)).text).toBe('Test');
+    const payload=JSON.parse(String(send.mock.calls[2]![1].body)).input.payload;
+    expect(payload.urls).toEqual(urls);
+    expect(payload.rgba).toBeUndefined();
+  } finally {vi.unstubAllGlobals();vi.restoreAllMocks();}
 });

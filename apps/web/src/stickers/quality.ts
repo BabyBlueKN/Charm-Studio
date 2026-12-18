@@ -12,7 +12,7 @@ export function outside(a:Raster,b:Raster,mask:Uint8Array,tolerance=0) {
 }
 
 export function composite(a:Raster,b:Raster,mask:Uint8Array):Raster {
-  outside(a,b,mask);
+  if (a.width!==b.width || a.height!==b.height || mask.length!==a.width*a.height) throw Error('Edit dimensions changed.');
   const data=a.data.slice();
   for (let i=0;i<mask.length;i++) {
     if (!mask[i]) continue;
@@ -21,6 +21,22 @@ export function composite(a:Raster,b:Raster,mask:Uint8Array):Raster {
     data[j+3]=Math.round(old+next);
   }
   return {width:a.width,height:a.height,data};
+}
+
+// Sample the exterior immediately beside the selection instead of a distant corner.
+export function sampleBackground(source:Raster,mask:Uint8Array) {
+  const {width:w,data}=source;
+  const bins=new Map<number,number>();
+  let best=0, sample:number[]|undefined;
+  for (let i=0;i<mask.length;i++) {
+    if (mask[i] || data[4*i+3]!==255 ||
+      !(mask[i-w] || mask[i+w] || (i%w && mask[i-1]) || (i%w<w-1 && mask[i+1]))) continue;
+    const key=(data[4*i]!>>4)*256+(data[4*i+1]!>>4)*16+(data[4*i+2]!>>4);
+    const n=(bins.get(key)??0)+1;
+    bins.set(key,n);
+    if (n>best) { best=n; sample=Array.from(data.subarray(4*i,4*i+3)); }
+  }
+  return sample;
 }
 
 export type Check = {status:'pass'|'warn'|'fail';reason:string};
@@ -34,7 +50,7 @@ export function inspect(source:Raster,image:Raster,item:Pick<Item,'width'|'heigh
   // Count enclosed transparent components separately from the exterior.
   for (let i=0;i<n;i++) {
     const a=alpha(i);
-    if (a) {
+    if (a && (audit.background || a<245)) {
       const adj=neighbours(i);
       if (a>=245 && audit.background && adj.some(j=>j<0||alpha(j)<128)
         && audit.background.every((v,c)=>Math.abs(v-d[4*i+c]!)<=16)) contamination++;

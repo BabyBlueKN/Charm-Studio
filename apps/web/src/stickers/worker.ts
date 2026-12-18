@@ -6,7 +6,7 @@ import { extract, manual, resize } from './pixels';
 import { pdf, png, svg } from './formats';
 import { contours, nest, type Page, type Shape } from './geometry';
 import { processEdit,provenance,rasterOf,unpack,type Operation } from './editing';
-import { inspect } from './quality';
+import { inspect,sampleBackground } from './quality';
 import { route,type Settings } from './providers';
 import { applyTasks,type Task,type Interpreter } from './instructions';
 import { validTask,type Provenance } from './model';
@@ -14,7 +14,7 @@ import { papers } from '@charm-studio/defaults';
 
 type Action = 'preview' | 'proof' | 'sheets' | 'png' | 'pdf' | 'svg' | 'archive' | 'save' | 'open' | 'add' | 'correct';
 export interface Request {
-  action: Action|'process'|'tasks'|'interpret'|'blank';
+  action: Action|'recover'|'process'|'tasks'|'interpret'|'blank';
   instruction?:string;
   interpretation?:Provenance;
   operation?:Operation;
@@ -64,6 +64,7 @@ const controller=new AbortController();
 async function run({ action,job,id,ref,stroke,page = 0,file,move,operation,settings,tasks,instruction,interpretation }: Request): Promise<Result> {
   if (action === 'open') return { job: readJob(await file!.text()) };
   const json = JSON.stringify(job);
+  if (action==='recover') return {job:readJob(json)};
   readJob(json);
   if (action === 'save') return { file: { name: 'project.json',data: strToU8(JSON.stringify({ ...job,provider: manual.id })) } };
   const item = job.items.find(i => i.id === id);
@@ -118,8 +119,7 @@ async function run({ action,job,id,ref,stroke,page = 0,file,move,operation,setti
     const v=item!.versions?.[item!.selected??-1];
     const raster=v?rasterOf(v):native;
     if (action === 'png') return { file: { name: (item!.approved?'':'draft-')+stem(item!)+'.png',data: await output(raster,item!) } };
-    const at=mask.findIndex((a,i)=>!a && source.data[i*4+3]===255);
-    const background=at<0?undefined:Array.from(source.data.slice(at*4,at*4+3));
+    const background=sampleBackground(source,mask);
     let overlay;
     if(v) {
       const data=new Uint8Array(v.width*v.height*4);
@@ -127,9 +127,12 @@ async function run({ action,job,id,ref,stroke,page = 0,file,move,operation,setti
       overlay=urlFor(await png({width:v.width,height:v.height,data}));
     }
     const url=urlFor(await png(raster));
+    const exportWidth=pixels(item!.width,item!.dpi),exportHeight=pixels(item!.height,item!.dpi);
+    const renderExport=action==='preview'&&item!.dpi&&exportWidth*exportHeight<=4000000
+      && Math.max(exportWidth,exportHeight)<=32768;
     return { preview: { url,width: raster.width,height: raster.height,x,y },
       comparison:{source:v?urlFor(await png(native)):url,width:native.width,height:native.height,
-        raw:v?.raw?urlFor(await png(rasterOf(v,true))):v?url:undefined,overlay,final:url},
+        raw:v?.raw?urlFor(await png(rasterOf(v,true))):v?url:undefined,overlay,final:renderExport?urlFor(await output(raster,item!)):url},
       checks:inspect(native,raster,item!,{...v,background}),
       proof: action === 'proof' ? contours(raster,item!) : undefined };
   }

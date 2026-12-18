@@ -11,8 +11,13 @@ const rgb=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
 // Project the unit square to TL, TR, BR, BL in normalised image coordinates.
 function projection(corners:string) {
   const v=corners.trim().split(/[\s,]+/).map(Number);
-  if (v.length!==8 || !v.every(Number.isFinite)) throw Error('Enter four x,y pairs.');
+  if (v.length!==8 || !v.every(n=>Number.isFinite(n)&&n>=0&&n<=1)) throw Error('Enter four x,y pairs.');
   const [x,y,a,b,c,d,e,f]=v as [number,number,number,number,number,number,number,number];
+  for(let i=0;i<8;i+=2) {
+    const dx=v[(i+2)%8]!-v[i]!,dy=v[(i+3)%8]!-v[i+1]!;
+    if(dx*(v[(i+5)%8]!-v[i+1]!)-dy*(v[(i+4)%8]!-v[i]!)<=0)
+      throw Error('Use four convex corners in TL TR BR BL order.');
+  }
   const det=(a-c)*(f-d)-(e-c)*(b-d);
   const g=((x-a+c-e)*(f-d)-(e-c)*(y-b+d-f))/det;
   const h=((a-c)*(y-b+d-f)-(x-a+c-e)*(b-d))/det;
@@ -54,6 +59,7 @@ function shape(font:TypeFont,input:string,arc=0,spacing=0) {
 export function renderLetters(image:Raster,mask:Uint8Array,font:TypeFont,style:Style) {
   const {width:w,height:h}=image;
   const {size,x,y,angle,spacing,arc}=style;
+  if (style.ink.toLowerCase()===style.paper.toLowerCase()) throw Error('Choose contrasting ink and paper.');
   const project=projection(style.corners);
   const {text,regions,box}=shape(font,style.text,arc,spacing*10/size);
   const t=angle*Math.PI/180,s=Math.sin(t),c=Math.cos(t);

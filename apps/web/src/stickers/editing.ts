@@ -50,9 +50,9 @@ async function hash(data:Raster['data']) {
   const digest=await crypto.subtle.digest('SHA-256',data as BufferSource);
   return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
 }
-export async function provenance(image:Raster,mask:Uint8Array,provider:string,answer:Pick<Answer,'model'|'revision'>,
+export async function provenance(image:Raster,mask:Uint8Array,provider:string,answer:Pick<Answer,'model'|'revision'|'usage'>,
   parameters:Record<string,unknown>,authorisation:string):Promise<Provenance> {
-  return {provider,model:answer.model,revision:answer.revision,parameters,authorisation,
+  return {provider,usage:answer.usage,model:answer.model,revision:answer.revision,parameters,authorisation,
     timestamp:new Date().toISOString(),inputHash:await hash(image.data),maskHash:await hash(mask)};
 }
 
@@ -74,8 +74,8 @@ export async function processEdit(item:Item,source:Raster,op:Operation,settings:
   for (let seed=1;seed<=count;seed++) {
     const records:Provenance[]=[];
     const infer=async(capability:Input['capability'],input=image)=>{
-      const params={prompt:capability==='ocr'?'':op.prompt,seed,mode,scale:capability==='ocr'?undefined:scale};
-      const area=input.width===w?mask:new Uint8Array(input.width*input.height).fill(255);
+      const params={prompt:['ocr','upscale','segment','matte'].includes(capability)?'':op.prompt,seed,mode,scale:capability==='ocr'?undefined:scale};
+      const area=input===image?mask:new Uint8Array(input.width*input.height).fill(255);
       const answer=await route(settings,{image:input,mask:area,capability,params},signal);
       records.push(await provenance(input,area,answer.provider,answer,{...params,capability,failed:answer.failed,
         confidence:answer.confidence},authorisation));
@@ -103,7 +103,7 @@ export async function processEdit(item:Item,source:Raster,op:Operation,settings:
         if(op.detection) records.push(op.detection);
       }
       records.unshift(await provenance(image,mask,'local',{model:mode==='A'?'rectify':'HarfBuzz',revision:'1'},
-        {mode,style,font:op.file&&op.font==='upload'?op.file.name:op.font},authorisation));
+        {mode,style:{...style,text:style.text.normalize()},font:op.file&&op.font==='upload'?op.file.name:op.font},authorisation));
     } else {
       const answer=await infer(mode==='upscale'||mode==='segment'||mode==='matte'?mode:mode==='B'?'inpaint':mode==='E'?'generate':'edit');
       const candidate=answer.image!;

@@ -4,6 +4,7 @@ import type { Task } from './instructions';
 import type { Audit } from './quality';
 
 export type Provenance = {
+  usage?:import('@charm-studio/core').GpuUsage;
   provider:string; model:string; revision:string; parameters:Record<string,unknown>;
   inputHash:string; maskHash:string; timestamp:string; authorisation:string;
 };
@@ -85,7 +86,8 @@ export function validTask(t:Task) {
 }
 
 function validRecord(r:Provenance) {
-  return !!r && [r.provider,r.model,r.revision,r.timestamp,r.authorisation].every(v=>typeof v==='string')
+  return !!r && (r.usage===undefined || !!r.usage &&
+    [r.usage.executionMs,r.usage.delayMs,r.usage.estimatedUSD].every(n=>Number.isFinite(n)&&n>=0)) && [r.provider,r.model,r.revision,r.timestamp,r.authorisation].every(v=>typeof v==='string')
     && !!r.parameters && typeof r.parameters==='object' && [r.inputHash,r.maskHash].every(s=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s));
 }
 

@@ -3,6 +3,7 @@ import type { Vec2 } from '@charm-studio/contours';
 import type { Item,Job } from './model';
 import type { Operation,Paint } from './editing';
 import type { Result } from './worker';
+import { Usage } from './Planning';
 import { Field } from './Settings';
 
 const modes={A:'A · Exact extraction',B:'B · Partial reconstruction',C:'C · High-resolution recreation',
@@ -80,6 +81,7 @@ export function Editor({item,job,view,run,background,review}:{
       {(mode==='upscale'||mode==='C')&&<label>Scale<select value={op.scale} onChange={e=>update({scale:+e.target.value as 2|4})}><option value="2">2×</option><option value="4">4×</option></select></label>}
       {mode==='text'&&<>
         <button onClick={()=>run({...op,mode:'ocr'},receive)}>Detect text</button>
+        <Usage usage={detection?.record.usage}/>
         {detection&&<small>{detection.record.provider} read “{detection.text}” · suggested {detection.font}</small>}
         {job.tasks?.map((t,i)=>t.kind==='replace'&&<button key={i} onClick={()=>format({text:t.to})}>{t.from} → {t.to}</button>)}
         <label>Replacement<input value={style.text} onChange={e=>format({text:e.target.value})}/></label>

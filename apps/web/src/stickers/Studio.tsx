@@ -3,7 +3,7 @@ import { stickerItem, stickerSheet } from '@charm-studio/defaults';
 import { downloadBytes } from '@charm-studio/io';
 import { applyPreset, revise, type Item, type Job, type Stroke } from './model';
 import { Editor } from './Editor';
-import { Planning,Routing } from './Planning';
+import { Planning,Routing,Usage } from './Planning';
 import { offline } from './providers';
 import { recovery } from './storage';
 import { path } from './formats';
@@ -25,7 +25,13 @@ function start(request: Request, receive: (r: Result) => void) {
   worker.onmessage = e => done(e.data);
   worker.onerror = e => done({ error: e.message || 'Image worker stopped.' });
   worker.postMessage(request);
-  return () => { worker.postMessage(null);worker.terminate(); };
+  return () => {
+    if (request.settings?.allow) {
+      worker.onmessage = worker.onerror = () => worker.terminate();
+      worker.postMessage(null);
+      setTimeout(() => worker.terminate(), 6000);
+    } else worker.terminate();
+  };
 }
 
 function read(file: File): Promise<Job['references'][number]> {
@@ -69,9 +75,12 @@ export default function Studio() {
 
   useEffect(() => {
     let live = true;
-    void recovery().then(j => {
+    void recovery().then(async draft => {
+      const j=draft?await new Promise<Job>((resolve,reject)=>{
+        start({action:'recover',job:draft},r=>r.job?resolve(r.job):reject(Error('Invalid draft')));
+      }):undefined;
       if (!live) return;
-      if (j) setJob({...j,version:2});
+      if (j) setJob(j);
       allowSave(true);
       setReady(true);
     }).catch(() => {
@@ -142,7 +151,7 @@ export default function Studio() {
   const preview = view.preview;
   const pad = item ? Math.max(1,item.preset.border+Math.max(item.preset.offset,item.preset.bleed)+1) : 1;
   const drawing = stage === 1 || (stage === 2 && !!item);
-  const nav = (index: number) => { setError(''); go(index); };
+  const nav = (index: number) => { setCorrecting(false); setError(''); go(index); };
   return <div className="st-studio">
     <header><a href="./">Charm Studio</a><strong>Photo &amp; Stickers</strong>
       <span role="status">{busy ? 'Processing…' : ready && saved === 'Opening…' ? 'Local project' : saved}</span>
@@ -210,10 +219,10 @@ export default function Studio() {
             </svg>
           </div>}
           {view.proof && <small>Pink shows the cut. Correct the source mask in Edit.</small>}
-          <small>{view.comparison?.width} × {view.comparison?.height} native · {preview.width} × {preview.height} working pixels · {item.width.toFixed(2)} × {item.height.toFixed(2)} mm</small>
+          <small>{view.comparison?.width} × {view.comparison?.height} native · {preview.width} × {preview.height} working pixels (before DPI resampling) · {item.width.toFixed(2)} × {item.height.toFixed(2)} mm</small>
           <div>{['Checker','Black','White'].map(b => <button key={b} aria-pressed={background === b} onClick={() => setBackground(b)}>{b}</button>)}</div>
         </> : <div><h2>{!reference ? 'Start with a cake photo' : !item ? 'Select a decoration in Extract' : view.error ? 'Check the artwork settings' : 'Preparing preview…'}</h2>
-          <p>{!reference && 'Add a PNG, JPEG or WebP. Originals stay on this device.'}</p></div>}
+          <p>{!reference && 'Add a PNG, JPEG or WebP. Processing starts offline.'}</p></div>}
       </main>
       <aside>
         <h2>{stages[stage]}</h2>
@@ -249,7 +258,7 @@ export default function Studio() {
               {item.versions.map((v,n)=><option key={n} value={n}>{n+1} · {v.records[0]!.provider} · {String(v.records[0]!.parameters.mode)}</option>)}
             </select></label>
             {item.versions[item.selected??-1]?.records.map((r,k)=><details key={k}><summary>{r.provider} · {r.model}</summary>
-              <pre>{JSON.stringify(r,null,2)}</pre></details>)}
+              <Usage usage={r.usage}/><pre>{JSON.stringify(r,null,2)}</pre></details>)}
           </>}
           {stage === 3 && <>
             {Object.entries(view.checks??{}).map(([name,c])=><p key={name} data-status={c.status}><b>{c.status} · {name}</b> {c.reason}</p>)}
