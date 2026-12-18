@@ -15,6 +15,7 @@ import { useAppTab, useSimple } from '../state/uiMode';
 import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../state/workspace';
 import { chooseGizmo, useSplit } from '../state/split';
 import { AppTabs, goToTab } from './AppTabs';
+import { AssistantButton } from './PartTools';
 import { Btn } from './BarControls';
 import { MenuButton } from './ContextMenu';
 import { closeAddPanel, openAddPanel } from './Library';
@@ -116,6 +117,7 @@ function SimpleToolbar() {
         </button>
       )}
       <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
+      {!splitter && <AssistantButton />}
       <Gear />
     </header>
   );
@@ -181,6 +183,7 @@ function FullToolbar() {
       <Btn title="Printer, filaments and plates" onClick={() => openPage('printing')} testId="open-printing"><Printer /></Btn>
       <Btn title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'} onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })} testId="theme-toggle" active={dark}>{dark ? <Sun /> : <Moon />}</Btn>
       <Btn title={tip('Help and keyboard shortcuts', 'help')} onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard /></Btn>
+      <AssistantButton />
       <Gear />
     </header>
   );

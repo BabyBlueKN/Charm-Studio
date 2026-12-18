@@ -54,7 +54,8 @@ test('jumpsuit: one piece edit rebuilds the exact set quickly', async ({ page })
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   const build = await timed(page, () => page.getByTestId('import-add').click());
   const editable = await timed(page, () => page.getByTestId('design-make-pieces').click());
-  await page.getByTestId('design-piece-3').getByRole('checkbox').check();
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  await page.getByTestId('tree-piece-3').locator('.tree-name').click();
   const heights: { total: number; worker: number }[] = [];
   for (const h of [2.5, 2, 1.5]) heights.push(await timed(page, () => enter(page, 'design-selected-height', () => h)));
   const move = await timed(page, () => enter(page, 'design-sel-x', (x) => x + 0.5));

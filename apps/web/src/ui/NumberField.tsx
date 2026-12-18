@@ -5,6 +5,7 @@ import { evaluateExpression, fmt } from './expr';
 
 interface Props {
   label: string;
+  description?: string;
   value: number | null;
   decimals?: number;
   /** 'mm' (the usual) is a length: shown and typed in the unit chosen in Settings, given and committed in millimetres. */
@@ -32,7 +33,7 @@ interface Props {
 /** Remove binary float noise from arithmetic (0.1 + 0.2) without touching meaningful digits. */
 const denoise = (v: number) => Number(v.toPrecision(15));
 
-export function NumberField({ label, value: stored, decimals, unit = 'mm', alwaysMm, hideUnit, min, max, step: storedStep = 1, integer, disabled, onCommit, testId, slider }: Props) {
+export function NumberField({ label, description, value: stored, decimals, unit = 'mm', alwaysMm, hideUnit, min, max, step: storedStep = 1, integer, disabled, onCommit, testId, slider }: Props) {
   const units = useWorkspace((s) => s.units);
   const shownIn = unit === 'mm' && !alwaysMm ? units : 'mm';
   const inches = shownIn === 'in';
@@ -90,11 +91,11 @@ export function NumberField({ label, value: stored, decimals, unit = 'mm', alway
   const nudge = (steps: number) => commitValue(denoise((evaluateExpression(text, value) ?? value ?? 0) + steps * step));
 
   return (
-    <label className={`field ${error ? 'field-error' : ''}${slider ? ' has-slider' : ''}`} title={error ?? undefined}>
+    <label className={`field ${error ? 'field-error' : ''}${slider ? ' has-slider' : ''}`} title={error ?? description}>
       <span className="field-label">{label}</span>
       <span className="field-input">
         <input
-          data-testid={testId}
+          aria-description={description} data-testid={testId}
           value={text}
           disabled={disabled}
           inputMode="decimal"

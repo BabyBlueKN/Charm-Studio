@@ -44,7 +44,7 @@ for (const theme of ['light', 'dark']) {
     await depth.fill('2');
     await depth.press('Enter');
     await idle();
-    await panel.getByText('Save as a preset?').click();
+    await panel.getByText('Save look').click();
     await panel.getByLabel('Preset name').fill('My look');
     await audit();
     await panel.getByRole('button', { name: 'Save', exact: true }).click();

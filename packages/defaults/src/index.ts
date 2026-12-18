@@ -15,7 +15,7 @@ export const workspaceDefaults = {
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,
   /** The window with the parts list. */
-  listWidthPx: 212,
+  listWidthPx: 192,
   listWidthRangePx: [180, 400] as const,
   /** Share of the split view given to the 2D side, and how far the divider can go. */
   split: 0.5,
