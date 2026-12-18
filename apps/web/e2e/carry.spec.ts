@@ -507,6 +507,9 @@ test('a shape stays where it stands when the object under it is resized, and wha
   const onTop = await place([5.3, 5.4, 30], [0, 0, 1]), onSide = await place([0.3, -19.6, 15], [0, -1, 0]);
   const beside = await put([50, 0, 0], { width: 20, depth: 20, height: 10 }, 'box');
   await idle(page);
+  // Nothing chosen: the properties, which lie over the right of the view, go away.
+  await page.evaluate(() => (window as unknown as W).__charmStudio.actions.setSelection([]));
+  await page.waitForTimeout(300);
   const p = await spot(page, beside, [(await roots(page)).at(-1)!.position[0], 0.5, 10], [0, 0, 1]);
   await page.getByTestId('add-cone').click();
   await hover(page, p);

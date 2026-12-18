@@ -482,7 +482,8 @@ export class Viewport {
   private pictureOf(): string {
     const parts = [...this.entries.values()].map(({ item, group }) => [item.id, item.meshKey, item.color, item.finish, item.role, item.error, group.visible, ...item.matrix]);
     const c = this.camera;
-    return JSON.stringify([...c.position.toArray(), ...c.quaternion.toArray(), ...c.projectionMatrix.elements, this.container.clientWidth, this.container.clientHeight, parts, [...this.cookieKeys.keys()]]);
+    // The size of the view is left out: a panel opening beside it makes the same picture again at the new size.
+    return JSON.stringify([...c.position.toArray(), ...c.quaternion.toArray(), c.zoom, 'fov' in c ? c.fov : this.flatCamera.top, parts, [...this.cookieKeys.keys()]]);
   }
 
   private restyle(): void {

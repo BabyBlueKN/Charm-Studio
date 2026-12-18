@@ -206,6 +206,7 @@
 .app.add-docked { grid-template-columns: var(--rail-w) var(--lw) minmax(0, 1fr) auto; }
 /* The properties lie over the right edge of the view, so nothing under the pointer moves when they come and go. What is drawn at that edge steps aside. */
 .app:not(.right-closed) :is(.ws-3d, .view-2d > .ws-2d) { --over: var(--rw); }
+.app:not(.right-closed) .workspace:not(.view-split) { --hint-over: var(--rw); }
 .props-window { grid-area: center; justify-self: end; z-index: 12; width: var(--rw); max-width: 100%; box-shadow: var(--shadow-pop); }
 @media (max-width: 1280px) {
   .app { --lw: min(var(--left-w, 244px), 220px); --rw: min(var(--right-w, 300px), 280px); }
@@ -532,7 +533,7 @@
 .carry-label { position: fixed; left: 0; top: 0; z-index: 40; max-width: 320px; padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .carry-label.bad { color: var(--error); }
 /* Centred in the space left of the view cube, so it never covers it. */
-.carry-help { position: absolute; left: calc(50% - 62px); top: 14px; z-index: 30; display: flex; width: max-content; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px; max-width: min(640px, calc(100% - 156px)); padding: 9px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text-2); box-shadow: var(--shadow-float); font-size: var(--fs-sm); transform: translateX(-50%); pointer-events: none; }
+.carry-help { position: absolute; left: calc(50% - 62px - var(--hint-over, 0px) / 2); top: 14px; z-index: 30; display: flex; width: max-content; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 14px; max-width: min(640px, calc(100% - 156px - var(--hint-over, 0px))); padding: 9px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text-2); box-shadow: var(--shadow-float); font-size: var(--fs-sm); transform: translateX(-50%); pointer-events: none; }
 .carry-help[hidden] { display: none; }
 [data-view='split'] > .carry-help, [data-view='2d'] > .carry-help { top: 52px; }
 [data-view='2d'] > .carry-help { left: 50%; }
