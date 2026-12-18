@@ -501,6 +501,55 @@ function boxPairs(x0: Float64Array, y0: Float64Array, x1: Float64Array, y1: Floa
 }
 
 /**
+ * Broad phase for nested details. A frame participates in every occupied hole.
+ * Test its segments once per round, then run the original group checks wherever
+ * a crossing is possible. Pad by twice the markCrossings epsilon to cover rounding:
+ * even a near-touch missed by one grid must be considered in another. Keep
+ * borderline self contacts too (the grid cell size changes with the group).
+ */
+export function possibleCrossings(drafts: DraftResult[]): Set<number>[] {
+  const rings: Vec2[][] = [], owners: number[] = [];
+  drafts.forEach(({ base }, i) => {
+    for (const ring of [base.outer, ...base.holes]) {
+      owners.push(i);
+      rings.push(ring);
+    }
+  });
+  const flat = flatRings(rings.map(r => r.length));
+  const { xs, ys, ringOf } = flat, n = xs.length;
+  const next = new Int32Array(n);
+  const x0 = new Float64Array(n), y0 = new Float64Array(n), x1 = new Float64Array(n), y1 = new Float64Array(n);
+  let k = 0;
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length; i++, k++) {
+      const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+      xs[k] = a[0];
+      ys[k] = a[1];
+      next[k] = i + 1 < ring.length ? k + 1 : k - i;
+      x0[k] = Math.min(a[0], b[0]) - 2e-12;
+      y0[k] = Math.min(a[1], b[1]) - 2e-12;
+      x1[k] = Math.max(a[0], b[0]);
+      y1[k] = Math.max(a[1], b[1]);
+    }
+  }
+  const pairs = boxPairs(x0, y0, x1, y1, (a, b) => next[a] === b || next[b] === a);
+  const possible = drafts.map(() => new Set<number>());
+  for (let i = 0; i < pairs.length; i += 2) {
+    const a = pairs[i]!, b = pairs[i + 1]!, u = owners[ringOf[a]!]!, v = owners[ringOf[b]!]!;
+    const c = next[a]!, d = next[b]!;
+    if (u === v && Math.min(xs[a]!, xs[c]!) <= x1[b]! && Math.min(xs[b]!, xs[d]!) <= x1[a]!
+      && Math.min(ys[a]!, ys[c]!) <= y1[b]! && Math.min(ys[b]!, ys[d]!) <= y1[a]!) continue;
+    // A containing piece comes first in its group even when it follows its
+    // child in the document. The near-collinear tolerance uses the first edge.
+    if (segmentsCross(xs, ys, a, c, b, d) || segmentsCross(xs, ys, b, d, a, c)) {
+      possible[u]!.add(v);
+      possible[v]!.add(u);
+    }
+  }
+  return possible;
+}
+
+/**
  * How far from its own outline `draftRegion` can look for other details: a flare point lies at
  * most `reach` from its vertex, and its clamp queries other boundaries within `reach + margin` of
  * that point. Anything farther away cannot change the result (used to key the draft cache).
@@ -717,13 +766,6 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     baseRings.push(base);
     for (const p of pts) maxFlare = Math.max(maxFlare, Math.min(sMax, p.sMax) * len(p.w));
   });
-  // Facets may be degenerate (repeated points where the flare is 0): drop repeated points / slivers.
-  // They were built "edge forward, then down", which faces into the material: reverse to face out.
-  // Where the clamp acts, a quad's corners are no longer coplanar: split it into two triangles.
-  const clean = walls
-    .map((f) => dedupe(f).reverse())
-    .flatMap((f) => (f.length === 4 && !planar(f) ? [[f[0]!, f[1]!, f[2]!], [f[0]!, f[2]!, f[3]!]] : [f]))
-    .filter((f) => f.length >= 3 && facetArea(f) > 1e-12);
   // Mean share of the full flare actually used (1 = full draft and fillet everywhere).
   let used = 0, possible = 0;
   for (const { pts } of built)
@@ -732,8 +774,7 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
       used += Math.min(sMax, p.sMax) * wl;
       possible += sMax * wl;
     }
-  return {
-    walls: clean,
+  return withDraftWalls(walls, {
     top: region,
     base: { outer: baseRings[0]!, holes: baseRings.slice(1) },
     maxFlareMm: maxFlare,
@@ -741,7 +782,33 @@ export function draftRegion(region: Region, levels: DraftLevel[], ctx: { grid: S
     draftScale: possible > 0 ? used / possible : 1,
     repairRounds,
     ...(clampOut ? { clamp: clampOut } : {}),
+  });
+}
+
+// Wider-margin retries only inspect the base. Clean the surviving draft once,
+// without retaining the segment grid or the per-level repair arrays.
+function withDraftWalls(walls: Facet[], result: Omit<DraftResult, 'walls'>): DraftResult {
+  let ready = false;
+  return {
+    get walls() {
+      if (!ready) {
+        walls = cleanWalls(walls);
+        ready = true;
+      }
+      return walls;
+    },
+    ...result,
   };
+}
+
+function cleanWalls(walls: Facet[]): Facet[] {
+  // Facets may be degenerate (repeated points where the flare is 0): drop repeated points / slivers.
+  // They were built "edge forward, then down", which faces into the material: reverse to face out.
+  // Where the clamp acts, a quad's corners are no longer coplanar: split it into two triangles.
+  return walls
+    .map((f) => dedupe(f).reverse())
+    .flatMap((f) => (f.length === 4 && !planar(f) ? [[f[0]!, f[1]!, f[2]!], [f[0]!, f[2]!, f[3]!]] : [f]))
+    .filter((f) => f.length >= 3 && facetArea(f) > 1e-12);
 }
 
 function dedupe(f: Facet): Facet {
