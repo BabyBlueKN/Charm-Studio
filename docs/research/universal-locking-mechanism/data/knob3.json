@@ -1,0 +1,143 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed. Turns in degrees, 0 shut, 180 open.",
+ "one_solid": {
+  "cutter": true,
+  "bolt": true,
+  "knob": true,
+  "cover": true
+ },
+ "cover_in_cutter_mm3": 0,
+ "knob_in_cutter_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "knob_in_cover_without_its_ridges_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "only_the_ridges_press_mm3": [
+  0,
+  0.053,
+  0.053,
+  0.053,
+  0.053,
+  0.053,
+  0.053,
+  0.053,
+  0
+ ],
+ "bolt_in_cutter_or_cover_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "knob_in_bolt_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "bolt_travel_mm": 3.1,
+ "bolt_goes_in_from_the_inside_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "knob_goes_into_the_cover_from_below_mm3": [
+  0,
+  0.0,
+  0.0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "cover_with_knob_goes_into_the_pocket_without_barbs_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "knob_lifted_0_3_mm3": {
+  "0": 0.582,
+  "90": 0.582,
+  "180": 0.582
+ },
+ "cover_lifted_0_3_mm3": 0.192,
+ "bolt_pushed_back_turns_the_knob_N_mm_per_N": {
+  "0": 0.0,
+  "5": 0.135,
+  "45": 1.096,
+  "90": 1.55,
+  "175": 0.135,
+  "180": 0.0
+ },
+ "stamp_lifted_0_8_mm3": [
+  16.77,
+  13.34
+ ],
+ "click_estimated": {
+  "beam_moves_mm": 0.15,
+  "strain_pct": 2.27,
+  "each_beam_N": 3.1,
+  "turn_out_of_a_click_N_mm": 41,
+  "push_at_the_grip_end_N": 17.3
+ },
+ "cover_snaps_in_estimated": {
+  "end_wall_springs_in_mm": 0.36,
+  "its_free_end_mm": 0.52,
+  "room_behind_it_mm": 0.45,
+  "strain_once_pct": 1.47,
+  "press_in_N": 2.0,
+  "barbs_shear_off_N_estimated": 71
+ },
+ "pin_gives_N_estimated": 40,
+ "size_mm": {
+  "knob": [
+   6.4,
+   4.55
+  ],
+  "cover": [
+   8.0,
+   10.1,
+   2.6
+  ],
+  "bolt": [
+   10.05,
+   4.0,
+   2.06
+  ],
+  "beyond_the_5_mm_rim": 4.65,
+  "along_the_rim": 12.26,
+  "housing_top_above_the_rim": 6.05,
+  "grip_top": 8.05
+ }
+}

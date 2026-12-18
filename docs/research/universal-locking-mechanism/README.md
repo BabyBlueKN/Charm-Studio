@@ -10,7 +10,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **The idea stays: the [sideways slide](18-SIDEWAYS_SLIDE.md),** the owner's idea. A small button under the rim, on the cutting side, slides along the rim. One way pushes a bolt into the stamp, the other way draws it back, with a click at both ends. From the hand's side nothing shows. The bolt cannot be pushed back, and the button has a solid stop at both ends. The rim can go back to 5 mm. Three fit on 83 of 84 outlines tried. The stamp keeps its notch. The [turn button](17-TURN_BUTTON.md) before it was turned down for its looks.
 
-**Print next: [plate 19](25-RIGID_COVER.md) and [plate 21](27-KNOB_UNDER_COVER.md).** Plate 18 failed on 18 December (spring tabs broke, window too tight, press button flimsy). Plate 19 is plate 17, the best so far, with the owner's changes: no side channels (each end wall is the spring), a closed top, 1.0 ledges with a closer fit, a window 0.5 lower, and 3.9 shorter along the rim. Plate 21 is a different lock: a half-turn knob, which the stamp cannot push open, under a snap-in cover whose two springs click into dimples on the knob (a firm twist, the same both ways). Plate 20, the knob without a cover, is superseded: its spring was wrongly drawn. Codex's [reversed slide](24-REVERSE_SLIDE.md) (push out to lock) works in the CAD but is the largest so far; not recommended to print yet.
+**Print next: [plate 22](28-COMPACT_PAIR.md)**: the slide (plate 19) and the knob (plate 21) made compact, three of each on one ring, with a second knob that has a recessed cross slot for a screwdriver. Plates 19 and 21 are its parts drawn larger; plate 20 is superseded. Codex's [reversed slide](24-REVERSE_SLIDE.md) works in the CAD but is the largest so far.
 
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 
@@ -54,8 +54,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Rigid cover slide, plate 19,** on the A1: one 45 mm ring, 6 bolts, 6 looser bolts, 6 buttons, 6 covers; the old stamp discs fit. **43 minutes and 9.7 g**. [Test sheet 19](TEST_SHEET_19.md).
-2. **Knob under a cover, plate 21,** on the A1: one 45 mm ring, 6 knobs, 6 covers, 6 bolts, 6 looser bolts. **42 minutes and 9.5 g**. [Test sheet 21](TEST_SHEET_21.md). Plate 20 (the knob without a cover) is superseded; do not print it. Plate 18 was tried on 18 December in PETG: failed.
+1. **Slide and knob, plate 22,** on the A1: one 45 mm ring with three slide and three knob housings and their parts. **52 minutes and 11 g** (PLA Tough+). [Test sheet 22](TEST_SHEET_22.md). Plates 19 and 21 ([test sheet 19](TEST_SHEET_19.md), [21](TEST_SHEET_21.md)) are the same locks drawn larger; plate 20 is superseded; plate 18 failed in PETG on 18 December.
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -96,6 +95,8 @@ Please do not print full sets before that.
 | `cad/cart3.py`, `cart3_check.py`, `cart3_sets.py`, `cart3_plate.py` | Plate 19, the slide with a rigid cover: shape, checks, three whole cutters, test plate and pictures |
 | `cad/rotary.py`, `rotary_check.py`, `rotary_sets.py`, `rotary_plate.py` | Plate 20, the half-turn knob: shape, checks, three whole cutters, test plate and pictures |
 | `cad/knob2.py`, `knob2_check.py`, `knob2_sets.py`, `knob2_plate.py` | Plate 21, the knob under a cover: shape, checks, three whole cutters, test plate and pictures |
+| `cad/cart4.py`, `knob3.py` and their `_check.py`, `_sets.py` | Plate 22's compact slide and knob (with the cross-slot head) |
+| `cad/combo_plate.py` | Plate 22: one ring with three of each, test plate and pictures |
 | `cad/reverse.py`, `reverse_check.py`, `reverse_plate.py` | Codex's reversed slide (LK-01): shape, checks and print files |
 | `cad/strongslide.py`, `strong_check.py`, `strong_sets.py`, `strong_plate.py`, `strong_snap.py`, `strong_room.py`, `strong_wall.py`, `strong_track.py`, `bind.py` | The stronger slide: shape, checks, three whole cutters, test plate 15 and pictures |
 | `cad/swinghook.py`, `plugslide.py`, `backup_check.py`, `backup_sets.py`, `backup_plate.py` | The two backups: shapes, checks, three whole cutters, test plate 14 and pictures |

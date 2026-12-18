@@ -1,0 +1,228 @@
+{
+ "note": "Calculated from the CAD. Nothing printed.",
+ "ring": {
+  "size": [
+   68.52,
+   66.24,
+   8.04
+  ],
+  "volume_mm3": 6875.2,
+  "one_solid": true,
+  "closed_mesh": true
+ },
+ "rim_resolution": 0.22,
+ "in_ring_mm3": {
+  "shut": {
+   "slides": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "knobs": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  "open": {
+   "slides": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "knobs": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "in_disc_mm3": {
+  "slides": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "knobs_with_the_disc_turned_60": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "bite_in_disc_mm3": {
+  "slides": [
+   15.128,
+   15.128,
+   15.128
+  ],
+  "knobs": [
+   15.128,
+   15.128,
+   15.128
+  ]
+ },
+ "in_the_opening_when_open_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "slide_bolt": {
+  "size": [
+   9.57,
+   2.06,
+   4.0
+  ],
+  "volume_mm3": 62.0,
+  "one_solid": true,
+  "closed_mesh": true
+ },
+ "slide_bolt_loose": {
+  "size": [
+   9.57,
+   2.06,
+   3.9
+  ],
+  "volume_mm3": 60.3,
+  "one_solid": true,
+  "closed_mesh": true
+ },
+ "button": {
+  "size": [
+   4.2,
+   5.55,
+   8.0
+  ],
+  "volume_mm3": 104.0,
+  "one_solid": true,
+  "closed_mesh": true
+ },
+ "slide_cover": {
+  "size": [
+   6.86,
+   15.39,
+   2.45
+  ],
+  "volume_mm3": 117.3,
+  "one_solid": true,
+  "closed_mesh": true
+ },
+ "knob_bolt": {
+  "size": [
+   10.05,
+   2.06,
+   4.0
+  ],
+  "volume_mm3": 60.5,
+  "one_solid": true,
+  "closed_mesh": true
+ },
+ "knob_bolt_loose": {
+  "size": [
+   10.05,
+   2.06,
+   3.9
+  ],
+  "volume_mm3": 58.8,
+  "one_solid": true,
+  "closed_mesh": true
+ },
+ "knob_grip": {
+  "size": [
+   6.41,
+   6.39,
+   5.9
+  ],
+  "volume_mm3": 91.7,
+  "one_solid": true,
+  "closed_mesh": true
+ },
+ "knob_cross": {
+  "size": [
+   6.41,
+   6.39,
+   3.7
+  ],
+  "volume_mm3": 53.1,
+  "one_solid": true,
+  "closed_mesh": true
+ },
+ "knob_cover": {
+  "size": [
+   8.0,
+   10.66,
+   2.6
+  ],
+  "volume_mm3": 106.5,
+  "one_solid": true,
+  "closed_mesh": true
+ }
+}
