@@ -1,3 +1,4 @@
+import { gpuDefaults,type GpuSettings,type GpuUsage } from '@charm-studio/core';
 import { useState } from 'react';
 import { papers,stickerPresets } from '@charm-studio/defaults';
 import { parseInstructions,type Task } from './instructions';
@@ -15,6 +16,7 @@ export function Planning({job,confirm,interpret}:{job:Job;confirm:(tasks:Task[],
     <button disabled={!input.trim()} onClick={()=>setPlan(parseInstructions(input))}>Parse instructions</button>
     <button disabled={!input.trim()} onClick={()=>interpret(input,p=>setPlan({...p,unknown:[]}))}>Ask provider · text only</button>
     {plan && <>
+      <Usage usage={plan.record?.usage}/>
       {!!plan.unknown.length && <p>Skipped · {plan.unknown.join(' / ')}</p>}
       {plan.tasks.map((task,i)=>{
         const update=(patch:Partial<Task>)=>setPlan({...plan,tasks:plan.tasks.map(t=>t===task?{...t,...patch} as Task:t)});
@@ -33,11 +35,18 @@ export function Planning({job,confirm,interpret}:{job:Job;confirm:(tasks:Task[],
       <button disabled={!plan.tasks.length||!plan.tasks.every(validTask)||!job.items.length&&plan.tasks.some(t=>['size','preset','border'].includes(t.kind))}
         onClick={()=>confirm(plan.tasks,plan.record)}>Confirm tasks</button>
     </>}
+    <Usage usage={job.interpretation?.usage}/>
     {!!job.tasks?.length && <ol>{job.tasks.map((t,i)=><li key={i}>{Object.values(t).join(' · ')}</li>)}</ol>}
   </details>;
 }
 
+export function Usage({usage}:{usage?:GpuUsage}) {
+  return usage?<p>RunPod · {usage.executionMs} ms execution · {usage.delayMs} ms delay · estimated ${usage.estimatedUSD.toFixed(5)}</p>:null;
+}
+
 export function Routing({settings,set}:{settings:Settings;set:(s:Settings)=>void}) {
+  const gpu=settings.gpu??gpuDefaults();
+  const update=(patch:Partial<GpuSettings>)=>set({...settings,gpu:{...gpu,...patch}});
   return <details>
     <summary>Providers · {settings.allow?'remote allowed':'offline'}</summary>
     <p>Mock creates test patterns and reports “Melissa” for OCR. It adds no real detail.</p>
@@ -45,11 +54,24 @@ export function Routing({settings,set}:{settings:Settings;set:(s:Settings)=>void
       onChange={e=>set({...settings,allow:e.target.checked})}/></label>
     {settings.allow && <>
       <p>Selected routes may send decoration pixels, masks and prompts to each listed service, including OCR after text edits. Use trusted endpoints only.</p>
-      {names.slice(1).map(name=>{
+      <details><summary>RunPod Serverless</summary>
+        <label>Connection<select aria-label="Connection" value={gpu.mode} onChange={e=>update({mode:e.target.value as GpuSettings['mode'],key:undefined})}>
+          <option value="proxy">Same-origin proxy</option><option value="direct">Direct · local only</option>
+        </select></label>
+        <label>Endpoint ID<input value={gpu.endpoint} onChange={e=>update({endpoint:e.target.value.trim()})}/></label>
+        {gpu.mode==='direct'&&<label>API key<input type="password" autoComplete="off" value={gpu.key??''}
+          onChange={e=>update({key:e.target.value.trim()})}/></label>}
+        <label>Estimated $/s<input type="number" min="0" step="any" value={gpu.dollarsPerSecond}
+          onChange={e=>update({dollarsPerSecond:Math.max(0,+e.target.value)})}/></label>
+        <small>Enter a rate for cost estimates. Settings last only for this session. Optional endpoint overrides</small>
+        {['sticker-edit','sticker-upscale','ocr'].map(k=><label key={k}>{k}<input placeholder="Use default" value={gpu.endpoints[k]??''}
+          onChange={e=>update({endpoints:{...gpu.endpoints,[k]:e.target.value.trim()}})}/></label>)}
+      </details>
+      {names.slice(2).map(name=>{
         const endpoint=settings.endpoints[name]??{url:'',token:''};
         return <details key={name}><summary>{name}</summary>
           {(['url','token'] as const).map(k=><label key={k}>{k}<input type={k==='token'?'password':'url'} autoComplete="off"
-            value={endpoint[k]} onChange={e=>set({...settings,endpoints:{...settings.endpoints,[name]:{...endpoint,[k]:e.target.value}}})}/></label>)}
+            value={endpoint[k]} onChange={e=>set({...settings,endpoints:{...settings.endpoints,[name]:{...endpoint,...(k==='url'?{token:''}:{}),[k]:e.target.value}}})}/></label>)}
         </details>;
       })}
       {capabilities.map(cap=>{

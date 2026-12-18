@@ -82,3 +82,62 @@ test('confirmed instructions, selective versions, NFC lettering and recovery sta
   expect(Object.keys(files).some(k=>k.includes('/Approved/')&&k.endsWith('.png'))).toBe(false);
   expect(external).toEqual([]);
 });
+
+test('direct credentials stay out of project backups and proxy mode clears the key',async({page})=>{
+  await page.goto('/?stickers');
+  await expect(page.getByRole('status')).toHaveText('Saved locally');
+  await page.getByText('Providers · offline').click();
+  await page.getByLabel('Allow remote for this job and session').check();
+  await page.getByText('RunPod Serverless',{exact:true}).click();
+  await page.getByLabel('Connection',{exact:true}).selectOption('direct');
+  await page.getByLabel('API key').fill('synthetic-private-key');
+  await page.getByLabel('Endpoint ID',{exact:true}).fill('dummy-endpoint');
+  const event=page.waitForEvent('download');
+  await page.getByText('Save project.json').click();
+  const saved=await readFile(await (await event).path(),'utf8');
+  expect(saved).not.toMatch(/synthetic-private-key|dummy-endpoint/);
+  await page.getByLabel('Connection',{exact:true}).selectOption('proxy');
+  await expect(page.getByLabel('API key')).toHaveCount(0);
+  await page.getByLabel('Connection',{exact:true}).selectOption('direct');
+  await expect(page.getByLabel('API key')).toHaveValue('');
+  await page.reload();
+  await expect(page.getByText('Providers · offline')).toBeVisible();
+});
+
+test('same-origin GPU review shows timing, cost and protected pixels',async({page})=>{
+  let requests=0;
+  await page.route('**/api/gpu/unit/run',async route=>{
+    const req=route.request();
+    expect(req.headers().authorization).toBeUndefined();
+    const {input}=req.postDataJSON();
+    expect(input.task).toBe('sticker-edit');
+    expect(input.payload.capability).toBe('inpaint');
+    requests++;
+    await route.fulfill({json:{id:'job',status:'IN_QUEUE'}});
+  });
+  await page.route('**/api/gpu/unit/status/job',async route=>{
+    const {deflateRawSync}=await import('node:zlib');
+    const rgba=deflateRawSync(Buffer.alloc(100*50*4,255)).toString('base64');
+    await route.fulfill({json:{id:'job',status:'COMPLETED',executionTime:2000,delayTime:500,
+      output:{model:'test',revision:'1',rgba:[rgba]}}});
+  });
+  const data=new Uint8Array(100*50*4).fill(255);
+  for(let i=0;i<data.length;i+=4) data[i]=0;
+  const buffer=Buffer.from(await png({width:100,height:50,data}));
+  await page.goto('/?stickers');
+  await expect(page.getByRole('status')).toHaveText('Saved locally');
+  await page.getByLabel('Add photos').setInputFiles({name:'test.png',mimeType:'image/png',buffer});
+  await page.locator('.st-photo svg').click();
+  await page.getByText('Providers · offline').click();
+  await page.getByLabel('Allow remote for this job and session').check();
+  await page.getByText('RunPod Serverless',{exact:true}).click();
+  await page.getByLabel('Endpoint ID',{exact:true}).fill('unit');
+  await page.getByLabel('Estimated $/s').fill('0.004');
+  await page.getByRole('group',{name:'inpaint'}).getByRole('combobox',{name:'First'}).selectOption('runpod');
+  await page.locator('.st-compare').click();
+  await page.getByText('Create version').click();
+  await expect(page.getByText('fail · outside')).toBeVisible();
+  await page.getByText('runpod · test',{exact:true}).click();
+  await expect(page.getByText(/2000 ms execution · 500 ms delay · estimated \$0.00800/)).toBeVisible();
+  expect(requests).toBe(1);
+});
