@@ -32,3 +32,53 @@ test('photo to approved sheet and portable project, with local recovery', async 
   expect(names).toContain(root+'CutFiles/sheet-001.svg');
   expect(JSON.parse(new TextDecoder().decode(files[root+'project.json'])).layout).toHaveLength(1);
 });
+
+test('confirmed instructions, selective versions, NFC lettering and recovery stay local',async({page})=>{
+  const external:string[]=[];
+  await page.route('**/*',route=>{
+    const u=new URL(route.request().url());
+    if(u.protocol.startsWith('http')&&u.hostname!=='localhost') {external.push(u.hostname);return route.abort();}
+    return route.continue();
+  });
+  const buffer=Buffer.from(await png({width:200,height:80,data:new Uint8Array(200*80*4).fill(255)}));
+  await page.goto('/?stickers');
+  await expect(page.getByRole('status')).toHaveText('Saved locally');
+  await page.getByLabel('Add photos').setInputFiles({name:'test.png',mimeType:'image/png',buffer});
+  await page.locator('.st-photo svg').click();
+  await expect(page.getByRole('combobox',{name:'Operation'})).toBeVisible();
+  await page.getByText('Production instructions',{exact:true}).click();
+  await page.getByLabel('Instructions',{exact:true}).fill('Make all items 1 inch tall. Change Melissa to Mỹ Lệ.');
+  await page.getByText('Parse instructions').click();
+  await expect(page.getByText(/50.00 × 20.00 mm/)).toBeVisible();
+  await page.getByLabel('mm',{exact:true}).fill('24');
+  await page.getByText('Confirm tasks').click();
+  await expect(page.getByText(/60.00 × 24.00 mm/)).toBeVisible();
+  await page.getByText('4 · Review').click();
+  await page.getByText('Approve artwork',{exact:true}).click();
+  await expect(page.getByText(/1 approved/)).toBeVisible();
+  await page.locator('.st-compare').click();
+  await page.getByText('Regenerate selection').click();
+  await expect(page.getByText(/0 approved/)).toBeVisible();
+  await page.getByLabel('Inferred in pink').check();
+  await page.getByLabel('Before / after').fill('50');
+  await page.getByRole('combobox',{name:'Operation'}).selectOption('text');
+  await page.getByText('Detect text').click();
+  await expect(page.getByText(/mock read/)).toBeVisible();
+  await page.getByText('Melissa → Mỹ Lệ').click();
+  await page.getByLabel('size px',{exact:true}).fill('15');
+  await page.getByLabel('spacing px',{exact:true}).fill('0');
+  await page.getByText('Render lettering').click();
+  await expect(page.getByText(/Expected “Mỹ Lệ”/)).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText('Saved locally');
+  await page.reload();
+  await page.getByText('4 · Review').click();
+  await expect(page.getByText(/Expected “Mỹ Lệ”/)).toBeVisible();
+  await page.getByText('8 · Print & Cut').click();
+  await expect(page.getByText('Sheet PDF')).toBeDisabled();
+  const event=page.waitForEvent('download');
+  await page.getByText('Project folder ZIP').click();
+  const files=unzipSync(await readFile(await (await event).path()));
+  expect(Object.keys(files).filter(k=>k.includes('/Reconstructed/')&&k.endsWith('.png'))).toHaveLength(2);
+  expect(Object.keys(files).some(k=>k.includes('/Approved/')&&k.endsWith('.png'))).toBe(false);
+  expect(external).toEqual([]);
+});

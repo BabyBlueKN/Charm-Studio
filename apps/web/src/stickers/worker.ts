@@ -5,10 +5,21 @@ import { pixels, readJob, size, slug, stem, type Item, type Job, type Move, type
 import { extract, manual, resize } from './pixels';
 import { pdf, png, svg } from './formats';
 import { contours, nest, type Page, type Shape } from './geometry';
+import { processEdit,provenance,rasterOf,unpack,type Operation } from './editing';
+import { inspect } from './quality';
+import { route,type Settings } from './providers';
+import { applyTasks,type Task,type Interpreter } from './instructions';
+import { validTask,type Provenance } from './model';
+import { papers } from '@charm-studio/defaults';
 
 type Action = 'preview' | 'proof' | 'sheets' | 'png' | 'pdf' | 'svg' | 'archive' | 'save' | 'open' | 'add' | 'correct';
 export interface Request {
-  action: Action;
+  action: Action|'process'|'tasks'|'interpret'|'blank';
+  instruction?:string;
+  interpretation?:Provenance;
+  operation?:Operation;
+  settings?:Settings;
+  tasks?:Task[];
   job: Job;
   id?: number;
   ref?: number;
@@ -18,6 +29,10 @@ export interface Request {
   move?: Move;
 }
 export interface Result {
+  proposal?:{tasks:Task[];record:Provenance};
+  detection?:Awaited<ReturnType<typeof processEdit>>['detection'];
+  checks?:ReturnType<typeof inspect>;
+  comparison?:{source:string;raw?:string;overlay?:string;final:string;width:number;height:number};
   job?: Job;
   error?: string;
   file?: { name: string; data: Uint8Array };
@@ -45,32 +60,77 @@ async function decode(url: string): Promise<Raster> {
 const urlFor = (data: Uint8Array) => new FileReaderSync().readAsDataURL(new Blob([data as BlobPart],{ type: 'image/png' }));
 const output = (r: Raster,i: Item) => png(i.dpi ? resize(r,pixels(i.width,i.dpi),pixels(i.height,i.dpi)) : r,i.dpi);
 
-async function run({ action,job,id,ref,stroke,page = 0,file,move }: Request): Promise<Result> {
+const controller=new AbortController();
+async function run({ action,job,id,ref,stroke,page = 0,file,move,operation,settings,tasks,instruction,interpretation }: Request): Promise<Result> {
   if (action === 'open') return { job: readJob(await file!.text()) };
   const json = JSON.stringify(job);
   readJob(json);
   if (action === 'save') return { file: { name: 'project.json',data: strToU8(JSON.stringify({ ...job,provider: manual.id })) } };
   const item = job.items.find(i => i.id === id);
-  if (action === 'add' || action === 'correct' || action === 'preview' || action === 'proof' || action === 'png') {
+  if(action==='blank') {
+    const width=1024,height=1024;
+    const url=urlFor(await png({width,height,data:new Uint8Array(width*height*4).fill(255)}));
+    job.references.push({name:'Blank canvas',url});
+    return run({action:'add',job,ref:job.references.length-1,stroke:{mode:'add',points:[[0,0]],tolerance:0}});
+  }
+  if(action==='interpret') {
+    let record:Provenance;
+    const interpreter:Interpreter={async propose(prompt) {
+      const image={width:1,height:1,data:new Uint8Array(4)},mask=new Uint8Array(1);
+      const params={mode:'instructions',seed:1,prompt};
+      const answer=await route(settings!,{capability:'understand',params,image,mask},controller.signal);
+      record=await provenance(image,mask,answer.provider,answer,params,'');
+      const list:Task[]=JSON.parse(answer.text!);
+      if(!Array.isArray(list)||!list.length||list.length>100||!list.every(t=>validTask(t)
+        && (t.kind!=='preset'||stickerPresets.some(p=>p.name===t.name))
+        && (t.kind!=='arrange'||Object.hasOwn(papers,t.paper)))) throw Error('Invalid proposal. Use the rule parser.');
+      return list;
+    }};
+    return {proposal:{tasks:await interpreter.propose(instruction!),record:record!}};
+  }
+  if(action==='tasks') return {job:readJob(JSON.stringify({...applyTasks(job,tasks!),interpretation}))};
+  if (action === 'process'||action === 'add' || action === 'correct' || action === 'preview' || action === 'proof' || action === 'png') {
     const index = action === 'add' ? ref! : item!.ref;
     const source = await decode(job.references[index]!.url);
     if (action === 'correct') item!.strokes.push(stroke!);
-    const { raster,x,y } = await extract(source,action === 'add' ? [stroke!] : item!.strokes);
+    const { raster:native,x,y,mask } = await extract(source,action === 'add' ? [stroke!] : item!.strokes);
+    if(action==='process'&&item) {
+      const result=await processEdit(item,native,operation!,settings!,controller.signal);
+      if(result.item) { Object.assign(item,result.item); return {job}; }
+      return {detection:result.detection};
+    }
     if (action === 'correct' && item) {
-      if (item.locked) Object.assign(item,size(raster.width,raster.height,'longest',Math.max(item.width,item.height),true));
+      if (item.locked) Object.assign(item,size(native.width,native.height,'longest',Math.max(item.width,item.height),true));
+      delete item.versions;
+      delete item.selected;
+      delete item.final;
       item.approved = false;
       item.revision++;
       return { job };
     }
     if (action === 'add') {
       job.items.push({ id: job.next, name: 'Decoration '+job.next++, ref: index, strokes: [stroke!],
-        ...size(raster.width,raster.height,'longest',stickerItem.longest,true), locked: true,
+        ...size(native.width,native.height,'longest',stickerItem.longest,true), locked: true,
         quantity: stickerItem.quantity, rotation: stickerItem.rotation, dpi: stickerItem.dpi,
         preset: { ...stickerPresets[0]! }, approved: false, revision: 1 });
       return { job };
     }
-    if (action === 'png') return { file: { name: stem(item!)+'.png',data: await output(raster,item!) } };
-    return { preview: { url: urlFor(await png(raster)),width: raster.width,height: raster.height,x,y },
+    const v=item!.versions?.[item!.selected??-1];
+    const raster=v?rasterOf(v):native;
+    if (action === 'png') return { file: { name: (item!.approved?'':'draft-')+stem(item!)+'.png',data: await output(raster,item!) } };
+    const at=mask.findIndex((a,i)=>!a && source.data[i*4+3]===255);
+    const background=at<0?undefined:Array.from(source.data.slice(at*4,at*4+3));
+    let overlay;
+    if(v) {
+      const data=new Uint8Array(v.width*v.height*4);
+      unpack(v.inferred,v.width*v.height).forEach((a,i)=>{if(a)data.set([255,30,150,140],4*i);});
+      overlay=urlFor(await png({width:v.width,height:v.height,data}));
+    }
+    const url=urlFor(await png(raster));
+    return { preview: { url,width: raster.width,height: raster.height,x,y },
+      comparison:{source:v?urlFor(await png(native)):url,width:native.width,height:native.height,
+        raw:v?.raw?urlFor(await png(rasterOf(v,true))):v?url:undefined,overlay,final:url},
+      checks:inspect(native,raster,item!,{...v,background}),
       proof: action === 'proof' ? contours(raster,item!) : undefined };
   }
 
@@ -95,12 +155,16 @@ async function run({ action,job,id,ref,stroke,page = 0,file,move }: Request): Pr
     if (!items.length) continue;
     const source = await decode(r.url);
     for (const i of items) {
-      const { raster,mask } = await extract(source,i.strokes);
+      const { raster:native,mask } = await extract(source,i.strokes);
+      const final=i.versions?.[i.final??-1];
+      const raster=final?rasterOf(final):native;
       if (archive) {
         const data = new Uint8Array(mask.length*4);
         mask.forEach((v,j) => { data.fill(v,4*j,4*j+3); data[4*j+3] = 255; });
         tree[root+'Masks/'+stem(i)+'.png'] = await png({ width: source.width,height: source.height,data });
-        tree[root+'Extracted/'+stem(i)+'.png'] = await png(raster);
+        tree[root+'Extracted/'+stem(i)+'.png'] = await png(native);
+        for(const [n,v] of (i.versions??[]).entries())
+          tree[root+'Reconstructed/'+stem(i)+'-v'+(n+1)+'.png']=await png(rasterOf(v));
         if (i.approved) tree[root+'Approved/'+stem(i)+'.png'] = await output(raster,i);
       }
       if (!i.approved) continue;
@@ -129,5 +193,6 @@ async function run({ action,job,id,ref,stroke,page = 0,file,move }: Request): Pr
 }
 
 self.onmessage = ({ data }: MessageEvent<Request>) => {
+  if(!data) { controller.abort(); return; }
   void run(data).then(result => self.postMessage(result)).catch(error => self.postMessage({ error: String(error) }));
 };

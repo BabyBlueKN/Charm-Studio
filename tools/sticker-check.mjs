@@ -109,11 +109,11 @@ test('portable job, preset exceptions, safe names and invalid input rejection',a
   const job = { version: 1,name: 'Cake',customer: 'Customer',next: 3,references: [{ name: 'original.png',url }],
     sheet,items: [item,{ ...item,id: 2 }],moves: [{ page: 0,index: 0,id: 1,x: 7,y: 9 }] };
   const next = applyPreset(job,stickerPresets[6],[2]);
-  assert.deepEqual(readJob(JSON.stringify(next)),next);
+  assert.deepEqual(readJob(JSON.stringify(next)),{...next,version:2});
   assert.equal(next.items[0].preset.name,stickerPresets[0].name);
   assert.equal(next.items[1].preset.name,'Photo Paper Cake Topper');
   assert.equal(stem(item),'1-Mỹ-Lệ-25.40x12.70mm-r2');
-  for (const bad of [{ version: 2 },{ items: [{ ...item,width: 0 }] },{ items: [item,item] },
+  for (const bad of [{ version: 3 },{ items: [{ ...item,width: 0 }] },{ items: [item,item] },
     { references: [{ name: 'remote',url: 'https://example.invalid' }] }]) {
     assert.throws(() => readJob(JSON.stringify({ ...job,...bad })));
   }
