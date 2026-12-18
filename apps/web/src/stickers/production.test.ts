@@ -97,9 +97,10 @@ describe('photo production',() => {
     expect(() => nest(shapes,sheet,[{ ...move,x: -1 }])).toThrow(/margin/);
   });
   it('reopens v1 recipes and rejects future versions',() => {
-    const job: Job = { version: 1,name: 'Cake',customer: 'Test',next: 2,sheet,items: [item],
+    const job: Job = { version: 2,name: 'Cake',customer: 'Test',next: 2,sheet,items: [item],
       references: [{ name: 'test.png',url: 'data:image/png;base64,AAAA' }] };
     expect(readJob(JSON.stringify(job))).toEqual(job);
-    expect(() => readJob(JSON.stringify({ ...job,version: 2 }))).toThrow();
+    expect(readJob(JSON.stringify({...job,version:1}))).toEqual(job);
+    expect(() => readJob(JSON.stringify({ ...job,version: 3 }))).toThrow();
   });
 });
