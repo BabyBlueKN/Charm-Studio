@@ -5,14 +5,14 @@ import { LockChoices } from './LockChoices';
 import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
 import { type CutterNode, type HandleNode, type StampNode, sharedHandleOf } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel';
-import { Image, PenLine, Ruler, Type } from 'lucide-react';
+import { Type } from 'lucide-react';
 import { toast, useApp } from '../state/app';
 import { Section } from './Section';
 import { SetParts, type SetPartsValue } from './SetParts';
 import * as A from '../state/actions';
 import { openPage } from '../state/pages';
 import { changeSetParts, partsValue } from './setPartsChange';
-import { editPicture, stampFor } from './stampActions';
+import { stampFor } from './stampActions';
 import { useLengths } from '../state/units';
 
 type Part = StampNode | CutterNode | HandleNode;
@@ -34,24 +34,9 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
         </p>
       )}
       <div className="set-actions">
-        {stamp && (
-          <button type="button" className="btn btn-primary" data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}>
-            <PenLine size={14} aria-hidden /> Edit the picture
-          </button>
-        )}
-        {n.kind === 'stamp' && !n.artwork.text && (
-          <button type="button" className="btn" disabled={locked} data-testid="stamp-replace-artwork" title="Put another picture on this stamp; its settings, cutter and handle stay" onClick={() => openPage('picture', n.id)}>
-            <Image size={14} aria-hidden /> Replace picture…
-          </button>
-        )}
         {n.kind === 'stamp' && n.artwork.text && (
           <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => openPage('text', n.id)}>
             <Type size={14} aria-hidden /> Edit text…
-          </button>
-        )}
-        {stamp && (
-          <button type="button" className="btn" data-testid="set-more-sizes" title="Add this cookie in other sizes; this one stays as it is" onClick={() => openPage('sizes', stamp.id)}>
-            <Ruler size={14} aria-hidden /> More sizes…
           </button>
         )}
       </div>
