@@ -10,7 +10,7 @@ See [what changed](28-COMPACT_PAIR.md). Plate 22 was stopped before printing; pl
 | Material | The owner's choice: PETG from AMS slot 2 (the file is set for PLA Tough+; choose the slot's PETG in Bambu Studio before slicing) |
 | File | `Slide and knob test plate 23 - A1 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts combo` |
 | On the plate | One 45 mm ring with 3 slide and 3 knob housings. Slides: 3 bolts, 3 looser bolts (pit on top), 4 buttons, 4 covers. Knobs: 3 bolts, 3 looser bolts, 3 grip knobs, 3 cross-slot knobs, 4 covers |
-| Bambu Studio predicts | 53 minutes, 11.3 g in PLA Tough+ |
+| Bambu Studio predicts | 53 minutes, 11.3 g in PLA Tough+; 57 minutes, 11.5 g in Generic PETG (as sent to the A1 on 18 December, slot A2) |
 
 No supports. Covers print right side up; **knobs print upside down** (the grip knobs with a small brim: peel it off). Use a stamp disc from plates 5 to 8. **Slide bolts and knob bolts differ:** slide bolts have a slanted groove, knob bolts a straight one.
 
