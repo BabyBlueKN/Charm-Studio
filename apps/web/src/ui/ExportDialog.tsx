@@ -44,6 +44,7 @@ export function ExportDialog() {
     const ready = current && !failed && solids.length > 0 && solids.length === rep.parts;
     return <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal" role="dialog" aria-label="Geometry only" data-testid="export-dialog">
+        <span role="status" className="sr-only">{exporting && 'Saving...'}</span>
         <div className="modal-head">
           <h2><Download size={18} /> Geometry only · Native preset required</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
@@ -74,6 +75,7 @@ export function ExportDialog() {
   return (
     <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal modal-wide" role="dialog" aria-label="Export for Bambu Studio" data-testid="export-dialog">
+        <span role="status" className="sr-only">{exporting && 'Saving...'}</span>
         <div className="modal-head">
           <h2><Download size={18} /> Export for Bambu Studio</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>

@@ -27,8 +27,9 @@ export function PhotorealPanel() {
   return (
     <div className="photoreal-panel" role="group" aria-label="Realistic picture" data-testid="photoreal-panel">
       <button type="button" className="btn btn-primary" disabled={busy} onClick={make} data-testid="photoreal-make"><Camera size={16} aria-hidden /> {done ? 'Make it again' : 'Make the picture'}</button>
-      <span className="pr-progress" data-testid="photoreal-progress" role="status">
-        {done ? 'Picture ready' : busy ? <>Making the picture… <progress max={all} value={samples} aria-label="Picture progress" /></> : 'Turn the view how you like it, then make the picture.'}
+      <span className="pr-progress" data-testid="photoreal-progress">
+        <span role="status">{done ? 'Picture ready' : busy ? 'Making the picture...' : 'Turn the view how you like it, then make the picture.'}</span>
+        {busy && <progress max={all} value={samples} aria-label="Picture progress" />}
       </span>
       <label>
         <span>Background</span>

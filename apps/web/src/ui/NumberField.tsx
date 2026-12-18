@@ -104,7 +104,7 @@ export function NumberField({ label, value: stored, decimals, unit = 'mm', alway
             draftDirty.current = false;
             setText(exactText(value));
             const el = e.currentTarget;
-            requestAnimationFrame(() => el.select());
+            requestAnimationFrame(() => { if (document.activeElement === el) el.select(); });
           }}
           onBlur={() => {
             commit(text);
