@@ -1,0 +1,35 @@
+.phone { height: 100%; overflow: auto; font-size: 16px; line-height: 1.45; scroll-padding-top: 76px; }
+.phone header, .phone h2, .phone-row, .phone label { display: flex; align-items: center; gap: 8px; }
+.phone header { position: sticky; top: 0; background: var(--panel); z-index: 5; padding: 10px 16px; border-bottom: 1px solid var(--border); color: var(--accent); }
+.phone h1 { flex: 1; margin: 0; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.phone main { counter-reset: step; padding: 14px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.phone section { padding: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 18px; }
+.phone h2 { font-size: 19px; margin: 0 0 14px; }
+.phone main h2::before { counter-increment: step; content: counter(step); background: var(--accent-2); color: var(--accent); font-size: 15px; text-align: center; line-height: 30px; width: 30px; border-radius: 50%; }
+.phone p, .phone footer { font-size: 15px; color: var(--text-2); margin: 12px 0 0; }
+.phone :is(button,input) { min-height: 46px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--field); padding: 8px; font-size: 16px; width: 100%; min-width: 0; }
+.phone button { font-weight: 600; cursor: pointer; }
+.phone button:disabled { opacity: .55; }
+.phone button[aria-pressed=true] { color: var(--accent); background: var(--accent-2); border-color: currentColor; }
+.phone .phone-primary, .phone header button { background: var(--accent); color: var(--on-accent); border: none; }
+.phone header button { width: auto; padding-inline: 20px; }
+.phone section > button, .phone-row + label { margin-top: 12px; }
+.phone-row { align-items: stretch; flex-wrap: wrap; }
+.phone-row button { flex: 1 0 28%; font-size: 14px; }
+.phone-row img, .phone-row svg { display: block; width: 48px; height: 48px; margin: 0 auto 6px; }
+.phone-row img { background: #fff; border-radius: 8px; padding: 3px; }
+.phone label { justify-content: space-between; }
+.phone input[type=number] { width: 96px; text-align: center; }
+.phone input[type=range] { padding: 0; margin: 6px 0; accent-color: var(--accent); }
+.phone input[type=range]::-webkit-slider-thumb { transform: scale(1.6); }
+.phone-picture { display: grid; place-items: center; min-height: 150px; background: var(--panel-2); padding: 12px; border-radius: 12px; text-align: center; }
+.phone-picture .cookie-picture { width: 100%; height: 170px; }
+.phone-view { position: relative; height: 45dvh; margin-inline: -16px; }
+.phone-view .viewport > :not(canvas) { display: none; }
+.phone footer { padding: 0 12px 20px; text-align: center; }
+.phone footer button { background: none; border: none; color: var(--accent); text-decoration: underline; }
+.phone .toasts { width: 94vw; bottom: 14px; }
+.phone .toast, .phone .problem, .phone .problem-details { font-size: 15px; }
+.phone .toast .icon-btn { width: 46px; }
+.phone .problem-details summary { min-height: 44px; padding-block: 10px; }
+.phone .modal-actions { flex-wrap: wrap; }
