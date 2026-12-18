@@ -269,6 +269,7 @@ export class Viewport {
   private marksObj: THREE.Object3D | null = null;
   private marksKey = '';
   private highlightObj: THREE.Object3D | null = null;
+  private hoverObj: THREE.Object3D | null = null;
   private dropObj: THREE.Group | null = null;
   /** The parts of the placement preview that stay while the pointer moves, by what they were made from. */
   private dropParts = new Map<string, { from: unknown; obj: THREE.Object3D }>();
@@ -821,11 +822,12 @@ export class Viewport {
    * Outlines of the artwork pieces selected in the 2D view, drawn over the model (world-space
    * closed loops; null or empty clears them). A view aid only.
    */
-  setHighlight(loops: readonly (readonly Vec3[])[] | null): void {
-    if (this.highlightObj) {
-      this.overlays.remove(this.highlightObj);
-      disposeObject(this.highlightObj);
-      this.highlightObj = null;
+  setHighlight(loops: readonly (readonly Vec3[])[] | null, hover = false): void {
+    const key = hover ? 'hoverObj' : 'highlightObj';
+    if (this[key]) {
+      this.overlays.remove(this[key]);
+      disposeObject(this[key]);
+      this[key] = null;
     }
     const segs: number[] = [];
     for (const loop of loops ?? [])
@@ -836,10 +838,10 @@ export class Viewport {
     if (segs.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
-      const line = new THREE.LineSegments(g, overlayMaterial(new THREE.LineBasicMaterial({ color: '#ff8a00' })));
+      const line = new THREE.LineSegments(g, overlayMaterial(new THREE.LineBasicMaterial({ color: hover ? '#009eca' : '#ff8a00' })));
       line.renderOrder = 12;
-      line.name = 'piece-highlight';
-      this.highlightObj = line;
+      line.name = hover ? 'piece-hover' : 'piece-highlight';
+      this[key] = line;
       this.overlays.add(line);
     }
     this.requestRender();
@@ -1379,9 +1381,15 @@ export class Viewport {
     return hit ? [p.x, p.y, p.z] : null;
   }
 
+  screenPoint(point: Vec3): [number, number] {
+    const v = new THREE.Vector3(...point).project(this.camera);
+    return [(1 + v.x) * this.container.clientWidth / 2, (1 - v.y) * this.container.clientHeight / 2];
+  }
+
   private installPointerHandlers(): void {
     const el = this.renderer.domElement;
     let down: { x: number; y: number; ev: PointerEvent } | null = null;
+    el.addEventListener('pointerleave', () => this.onHover(null));
     let marquee: HTMLDivElement | null = null;
     el.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || (this.gizmo as unknown as { axis: string | null }).axis) return;

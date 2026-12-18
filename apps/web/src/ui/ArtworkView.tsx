@@ -1,3 +1,4 @@
+import { PictureActions, PieceSliders } from './PieceSliders';
 /**
  * 2D artwork view: an orthographic editor aligned to the stamp's artwork face. It edits the same
  * design the 3D model is built from (schema 14 `StampArtwork.design`) through state/artwork, so
@@ -253,14 +254,26 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
   };
   const toPx = (p: Pt): [number, number] => [size[0] / 2 + (p[0] - view!.cx) * view!.s, size[1] / 2 - (p[1] - view!.cy) * view!.s];
 
-  const onWheel = (ev: React.WheelEvent) => {
-    if (!view) return;
-    const at = toMm(ev);
-    const [lo, hi] = workspaceDefaults.zoomRangePxPerMm;
-    const s = Math.min(hi, Math.max(lo, view.s * Math.exp(-ev.deltaY * 0.0015)));
-    // Keep the point under the cursor where it is.
-    setView({ s, cx: at[0] - ((at[0] - view.cx) * view.s) / s, cy: at[1] - ((at[1] - view.cy) * view.s) / s });
-  };
+  useEffect(() => {
+    const el = host.current!;
+    const onWheel = (ev: WheelEvent) => {
+      if (!ev.ctrlKey && !ev.metaKey && (ev.target as Element).closest('.art-tools')) return;
+      ev.preventDefault();
+      const rect = svg.current!.getBoundingClientRect();
+      const dx = ev.clientX - rect.left - rect.width / 2;
+      const dy = ev.clientY - rect.top - rect.height / 2;
+      setView(previous => {
+        if (!previous) return previous;
+        const [lo, hi] = workspaceDefaults.zoomRangePxPerMm;
+        const s = Math.min(hi, Math.max(lo, previous.s * Math.exp(-ev.deltaY * 0.0015)));
+        // Keep the artwork point under the cursor fixed across rapid wheel events.
+        const delta = 1 / previous.s - 1 / s;
+        return { s, cx: previous.cx + dx * delta, cy: previous.cy - dy * delta };
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
 
   /** Collect what a gesture on `ids` can snap to: the pieces that stay put, built ones only, and the outline. */
   const aimAt = (ids: readonly string[]) => {
@@ -622,11 +635,17 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
     return !!e && e.kind !== 'stroke' && e.holes.length > 0;
   });
   const inset = 8 + (ruled ? RULER_LEFT_PX : 0);
+  const contextTop = !frame ? 0 : frame.a[1] - 74 > 40 ? frame.a[1] - 74 : Math.min(size[1] - 44 - (ruled ? RULER_BOTTOM_PX : 0), frame.b[1] + 26);
+  // Prefer the outside of the picture so the bar leaves neighbouring pieces available for Shift-click.
+  const sliderTop = frame && contextTop < frame.a[1] && frame.a[1] + frame.b[1] > size[1] && frame.b[1] + 124 < size[1]
+    ? frame.b[1] + 18
+    : contextTop > 126 && (frame && contextTop < frame.a[1] || contextTop + 150 > size[1]) ? contextTop - 80 : contextTop + 44;
   const contextWidth = simple && !cut ? 224 : 300;
   const allHidden = !!d && picked.length > 0 && picked.every((id) => d.entities.find((e) => e.id === id)?.excluded);
 
   return (
     <div className={`art-view${ruled ? ' ruled' : ''}`} ref={host} data-testid="artwork-view" onDragOver={(e) => { if (carriesArtwork(e.dataTransfer)) { e.preventDefault(); dragTo(e, '2d'); } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dragEnd(); }} onDrop={onDrop} onContextMenu={onMenu} onKeyDown={onKeyDown}>
+      <style>{'.art-canvas .art-piece[data-piece]:hover { fill: var(--accent); filter: brightness(1.25); } .art-canvas .art-piece.line[data-piece]:hover { fill: none; stroke: var(--accent); }'}</style>
       <svg
         ref={svg}
         className={`art-canvas${drag?.kind === 'pan' ? ' panning' : ''}${cut || tool !== 'select' ? ' cutting' : ''}`}
@@ -637,7 +656,6 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         aria-label={`${simple ? 'Picture' : '2D artwork'} of ${stamp.name}: click a piece to select it, drag to move it`}
         data-testid="artwork-canvas"
         data-view={v0 ? `${v0.cx} ${v0.cy} ${v0.s}` : undefined}
-        onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -746,12 +764,13 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
       </div>
       )}
 
-      <div className="art-tools" role="toolbar" aria-orientation="vertical" aria-label="Picture tools" data-testid="artwork-tools">
+      <div className="art-tools" role="toolbar" aria-orientation="vertical" aria-label="Picture tools" data-testid="artwork-tools" style={{ maxHeight: "calc(100% - 110px)", overflowY: "auto" }}>
         {([['select', 'Select', MousePointer2, 'Click a piece to choose it, drag to move it'], ['cut', 'Cut', Scissors, tip('Draw a line across a piece to cut it in two', 'artCut')], ['erase', 'Eraser', Eraser, tip('Rub out part of the picture', 'artErase')], ['push', 'Push', Hand, tip('Drag an edge to bend it', 'artPush')]] as const).map(([id, word, Icon, title]) => (
-          <button key={id} type="button" className={`art-tool${tool === id ? ' on' : ''}`} aria-pressed={tool === id} disabled={locked && id !== 'select'} title={title} data-testid={`artwork-tool-${id}`} onClick={() => pickTool(id)}>
+          <button key={id} type="button" style={{ fontSize: 12 }} className={`art-tool${tool === id ? ' on' : ''}`} aria-pressed={tool === id} disabled={locked && id !== 'select'} title={title} data-testid={`artwork-tool-${id}`} onClick={() => pickTool(id)}>
             <Icon aria-hidden /> <span>{word}</span>
           </button>
         ))}
+        <PictureActions stamp={stamp} select={() => pickTool('select')} />
       </div>
 
       {d && tool !== 'select' && (
@@ -781,9 +800,12 @@ function ArtworkCanvas({ stamp }: { stamp: StampNode }) {
         </div>
       )}
 
+      {d && frame && first && !preview && !cut && (tool === 'select' || tool === 'cut') && !drag && (
+        <PieceSliders stamp={stamp} ids={picked} x={(frame.a[0] + frame.b[0]) / 2} y={sliderTop} />
+      )}
       {d && frame && first && !preview && tool !== 'erase' && tool !== 'push' && drag?.kind !== 'cut' && (
         <div className="art-context" role="toolbar" aria-label="Selected pieces" data-testid="artwork-context"
-          style={{ left: Math.min(Math.max(inset, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(inset, size[0] - contextWidth - 8)), top: frame.a[1] - 74 > 40 ? frame.a[1] - 74 : Math.min(size[1] - 44 - (ruled ? RULER_BOTTOM_PX : 0), frame.b[1] + 26) }}>
+          style={{ left: Math.min(Math.max(inset, (frame.a[0] + frame.b[0]) / 2 - contextWidth / 2), Math.max(inset, size[0] - contextWidth - 8)), top: contextTop }}>
           {cut ? (
             <>
               <span className="art-cut-hint" data-testid="artwork-cut-hint">{span ? 'Highlighted part goes' : cut.pts.length && cut.pts[0]?.[1] !== undefined ? 'Click the second point' : 'Click the first point'}</span>
