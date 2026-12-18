@@ -127,8 +127,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
         <div className="finish-body">
           <div className="finish-main">
             <div role="status" data-testid="export-title">
-              <h3 className="finish-title">{done && <CircleCheck size={26} aria-hidden="true" />}{title}</h3>
-              {done && <p className="finish-lead">{files!.length > 1 ? 'Your files are' : 'Your file is'} <strong>{done}</strong>. Look in your Downloads folder, unless your browser asked you for another place.{files!.length > 1 && ' If your browser asks whether this page may save several files, choose Allow.'}</p>}
+              <h3 className="finish-title">{!exporting && done && <CircleCheck size={26} aria-hidden="true" />}{exporting ? 'Saving...' : title}</h3>
+              {!exporting && done && <p className="finish-lead">{files!.length > 1 ? 'Your files are' : 'Your file is'} <strong>{done}</strong>. Look in your Downloads folder, unless your browser asked you for another place.{files!.length > 1 && ' If your browser asks whether this page may save several files, choose Allow.'}</p>}
             </div>
             {!done && (parts.length ? (
               <p className="finish-lead">

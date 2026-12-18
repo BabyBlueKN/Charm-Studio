@@ -162,6 +162,7 @@ export function FlowBar() {
           );
         })}
       </ol>
+      <span className="sr-only" role="status">{checking ? current ? problemWords(errors, warnings) : 'Checking your parts...' : null}</span>
       {checking && simple && (
         <div className="flow-check" role="region" aria-label="Check results" data-testid="flow-check-list">
           {!current ? (

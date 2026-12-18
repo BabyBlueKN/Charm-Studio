@@ -164,6 +164,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
           <input
             className="tree-rename"
             autoFocus
+            aria-label="Part name"
             defaultValue={n.name}
             onClick={(e) => e.stopPropagation()}
             onBlur={(e) => {
@@ -172,8 +173,12 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
             }}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-              if (e.key === 'Escape') setEditing(false);
+              if (e.key !== 'Enter' && e.key !== 'Escape') return;
+              e.preventDefault();
+              const parent = e.currentTarget.closest<HTMLElement>('.tree-row');
+              if (e.key === 'Enter') e.currentTarget.blur();
+              else setEditing(false);
+              requestAnimationFrame(() => parent?.focus());
             }}
           />
         ) : (
@@ -282,8 +287,12 @@ function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i
           onBlur={(ev) => { renamePiece(stamp.id, e.id, ev.target.value); setEditing(false); }}
           onKeyDown={(ev) => {
             ev.stopPropagation();
-            if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur();
-            if (ev.key === 'Escape') setEditing(false);
+            if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
+            ev.preventDefault();
+            const parent = ev.currentTarget.closest<HTMLElement>('.tree-row');
+            if (ev.key === 'Enter') ev.currentTarget.blur();
+            else setEditing(false);
+            requestAnimationFrame(() => parent?.focus());
           }} />
       ) : (
         <span className="tree-name" title={simple ? name : `${name}${e.kind === 'stroke' ? ' (line)' : ''}${height !== undefined ? ` · ${L.len(height)} above the stamp face` : ''}`}>
@@ -327,7 +336,8 @@ function rowKey(e: React.KeyboardEvent, row: HTMLElement, id: NodeId, rename: ()
     next.focus();
     next.click();
   };
-  if (e.key === 'ArrowDown') go(at + 1);
+  if (e.key === ' ') row.click();
+  else if (e.key === 'ArrowDown') go(at + 1);
   else if (e.key === 'ArrowUp') go(at - 1);
   else if (e.key === 'Home') go(0);
   else if (e.key === 'End') go(rows.length - 1);

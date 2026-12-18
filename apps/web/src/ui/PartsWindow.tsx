@@ -24,14 +24,25 @@ export function PartsWindow() {
     if (!peek) return;
     // The properties beside it and the menus of its rows belong to it.
     const away = (e: PointerEvent): void => { if (e.target instanceof Element && !e.target.closest('.parts-window, .props-window, .ctx-menu')) setPeek(false); };
+    // Tab can leave this non-modal panel. Menus and text fields get Escape first.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || pinned) return;
+      e.stopPropagation();
+      setPeek(false);
+      requestAnimationFrame(() => tile.current?.focus());
+    };
     window.addEventListener('pointerdown', away, true);
-    return () => window.removeEventListener('pointerdown', away, true);
-  }, [peek]);
+    document.addEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [peek, pinned]);
   if (!open) {
     return (
       <aside className="sidebar parts-window folded">
         <button ref={tile} type="button" className="parts-tile" aria-expanded={false} title={`Show the list of ${name.toLowerCase()}`} data-testid="parts-tile"
-          onClick={() => { setPeek(true); requestAnimationFrame(() => host.current?.querySelector<HTMLElement>('.tree-row[tabindex="0"]')?.focus({ preventScroll: true })); }}>
+          onClick={() => { setPeek(true); requestAnimationFrame(() => (host.current?.querySelector<HTMLElement>('.tree-row[tabindex="0"]') ?? host.current?.querySelector('button'))?.focus()); }}>
           <Layers aria-hidden /><span>{name}</span><span className="count">{count}</span>
           {errors && <span className="tag tag-error">fix</span>}
         </button>
@@ -39,18 +50,12 @@ export function PartsWindow() {
     );
   }
   return (
-    <aside className={`sidebar parts-window${pinned ? '' : ' peek'}`} ref={host} style={{ '--pw': `${width}px` } as React.CSSProperties} data-testid="parts-window"
-      onKeyDown={(e) => {
-        if (pinned || e.key !== 'Escape' || (e.target as Element).closest('input')) return;
-        e.stopPropagation();
-        setPeek(false);
-        requestAnimationFrame(() => tile.current?.focus());
-      }}>
-      <Divider className="edge-left" label={`Resize the list of ${name.toLowerCase()}`} testId="list-divider" onDrag={(x) => setPrefs({ listWidth: window.innerWidth - x })} />
+    <aside className={`sidebar parts-window${pinned ? '' : ' peek'}`} ref={host} style={{ '--pw': `${width}px` } as React.CSSProperties} data-testid="parts-window">
+      <Divider pref="listWidth" className="edge-left" label={`Resize the list of ${name.toLowerCase()}`} testId="list-divider" onDrag={(x) => setPrefs({ listWidth: window.innerWidth - x })} />
       <SceneTree tools={
         <button type="button" className={`icon-btn parts-pin${pinned ? ' on' : ''}`} aria-pressed={pinned} aria-label="Keep this list open" data-testid="parts-pin"
           title={pinned ? 'Unpin: hide the list behind a button' : 'Pin: keep the list open'}
-          onClick={() => { setPeek(false); setPrefs({ leftOpen: !pinned }); }}>
+          onClick={() => { setPeek(false); setPrefs({ leftOpen: !pinned }); if (pinned) requestAnimationFrame(() => tile.current?.focus()); }}>
           {pinned ? <Pin size={16} aria-hidden /> : <PinOff size={16} aria-hidden />}
         </button>
       } />

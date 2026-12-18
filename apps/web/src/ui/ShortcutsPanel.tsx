@@ -23,7 +23,7 @@ export function ShortcutsPanel() {
 
 const STEPS = [
   ['Choose a cookie', 'Press Create. Pick a shape, use a picture or a photo, or write a name.'],
-  ['Make it yours', 'Click the stamp or the cutter. Its size and parts show on the right, under the list.'],
+  ['Make it yours', 'Choose the stamp or cutter. Its size and parts appear beside the list.'],
   ['Check it', 'Press Check in the steps at the top. It lists anything that needs a fix.'],
   ['Print it', 'Press Save for printing, then open the file in the app of your 3D printer.'],
 ] as const;
@@ -59,6 +59,7 @@ function Guide() {
             <dl className="help-list help-keys">{HANDY.map(([t, id]) => <div key={id}><dt>{t}</dt><dd>{keysFor(overrides, id).length ? <kbd>{chordLabel(keysFor(overrides, id)[0]!)}</kbd> : 'No key'}</dd></div>)}</dl>
           </section>
         </div>
+        <p className="hint">In the parts list, use the up and down arrows to choose a part. Press Enter to change it or Tab to reach its buttons. Escape takes you back.</p>
         <p className="hint">Feel free to try things: Undo takes back your last steps. <button type="button" className="link-btn" data-testid="help-all" onClick={() => goToTab('editor')}>See and change every key in the 3D Editor</button></p>
       </div>
     </div>
