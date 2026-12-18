@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './styles.css';
@@ -9,8 +9,11 @@ import './ui/studio.css';
 import './ui/properties.css';
 import './ui/finish.css';
 
+const Stickers = lazy(() => import('./stickers/Studio'));
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {new URLSearchParams(location.search).has('stickers')
+      ? <Suspense fallback="Loading Photo & Stickers…"><Stickers /></Suspense>
+      : <App />}
   </StrictMode>,
 );

@@ -5,6 +5,7 @@
  */
 
 export const DEFAULTS_VERSION = 1;
+export * from './stickers';
 
 /**
  * Workspace layout and 2D artwork view (lead, 2026-12-14). Interface values only: none of these
