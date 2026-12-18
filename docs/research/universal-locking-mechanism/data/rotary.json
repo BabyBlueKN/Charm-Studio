@@ -1,0 +1,126 @@
+{
+ "note": "Calculated from the CAD, rigid. Nothing printed. Turns in degrees, 0 shut, 180 open.",
+ "one_solid": {
+  "cutter": true,
+  "bolt": true,
+  "knob": true
+ },
+ "knob_in_cutter_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "only_the_bump_presses_mm3": [
+  0,
+  0.024,
+  0.024,
+  0.024,
+  0,
+  0,
+  0,
+  0.01,
+  0
+ ],
+ "bolt_in_cutter_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "knob_in_bolt_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "bolt_travel_mm": 3.1,
+ "bolt_goes_in_from_the_inside_at_mid_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "knob_goes_in_at_the_release_turn_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "knob_lifted_0_3_mm3": {
+  "0": 0.622,
+  "45": 0.526,
+  "90": 0.197,
+  "135": 0.48,
+  "180": 0.622,
+  "225": 0.461,
+  "270": 0,
+  "315": 0.414
+ },
+ "bolt_pushed_back_turns_the_knob_N_mm_per_N": {
+  "0": 0.0,
+  "5": 0.135,
+  "45": 1.096,
+  "90": 1.55,
+  "175": 0.135,
+  "180": 0.0
+ },
+ "bolt_pushed_0_4_mm3": {
+  "shut": {
+   "outwards": 0.36,
+   "inwards": 0.36,
+   "to_the_hand": 8.78,
+   "to_the_blade": 4.77
+  },
+  "open": {
+   "outwards": 0.94,
+   "inwards": 0.36,
+   "to_the_hand": 11.95,
+   "to_the_blade": 4.75
+  }
+ },
+ "stamp_lifted_0_8_mm3": [
+  16.77,
+  13.34
+ ],
+ "click_estimated": {
+  "bump_moves_mm": 0.15,
+  "strain_pct": 2.07,
+  "spring_N": 1.9,
+  "turn_to_click_out_N_mm": 12.9
+ },
+ "pin_gives_N_estimated": 40,
+ "lugs_shear_N_estimated": 56,
+ "size_mm": {
+  "knob": [
+   6.4,
+   3.9
+  ],
+  "bolt": [
+   10.37,
+   4.0,
+   2.06
+  ],
+  "beyond_the_5_mm_rim": 5.17,
+  "along_the_rim": 10.6,
+  "housing_top_above_the_rim": 5.4,
+  "grip_stands_out": 2.0
+ }
+}

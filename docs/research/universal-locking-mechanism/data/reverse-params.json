@@ -1,0 +1,22 @@
+{
+  "stroke": 4.0,
+  "pivotX": 9.0,
+  "arm": 4.0,
+  "pivotRadius": 1.35,
+  "pinRadius": 1.0,
+  "jointGap": 0.10,
+  "guideGap": 0.15,
+  "rockerHalfWidth": 2.15,
+  "rockerHalfLength": 6.6,
+  "rockerBottom": 3.55,
+  "rockerTop": 5.25,
+  "buttonLength": 7.4,
+  "buttonBottom": 5.4,
+  "lip": 1.5,
+  "beam": 0.8,
+  "bump": 0.32,
+  "snapThickness": 0.8,
+  "barb": 0.55,
+  "E_MPa_estimated": 2000,
+  "friction_estimated": 0.3
+}
