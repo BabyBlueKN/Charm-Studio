@@ -31,6 +31,7 @@ const parts: [string, string, number, number, number][] = cart2 ? [
   ...[0, 1, 2, 3].map((i): [string, string, number, number, number] => [`Slide button ${i + 1}`, 'coupon18-button', 9 * i + 10, -4, 8]),
   ...[0, 1].map((i): [string, string, number, number, number] => [`Press button ${i + 1}`, 'coupon18-press-button', 9 * i + 46, -4, 8]),
   ...[0, 1, 2, 3, 4, 5].map((i): [string, string, number, number, number] => [`Bolt ${i + 1}`, 'coupon18-bolt', 14 * (i % 3) + 14, -16 - 10 * Math.floor(i / 3), 4]),
+  ...[0, 1, 2, 3, 4, 5].map((i): [string, string, number, number, number] => [`Loose bolt ${i + 1}`, 'coupon18-bolt-loose', 14 * (i % 3) + 14, -36 - 10 * Math.floor(i / 3), 4]),
 ] : cart ? [
   ['Ring', 'coupon17-ring', -36, 0, 8],
   ...[0, 1, 2, 3, 4, 5].map((i): [string, string, number, number, number] => [`Cover ${i + 1}`, 'coupon17-cover', 12 * (i % 3) + 14, 34 - 20 * Math.floor(i / 3), 2.45]),

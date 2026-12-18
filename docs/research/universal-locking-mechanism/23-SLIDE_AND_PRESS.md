@@ -47,7 +47,7 @@ On a straight piece of cutter ([data](data/cartridge2.json)) and on the 45 mm te
 | The rib starts to give | about 14 N |
 | The wall behind the groove gives | about 11 N |
 
-**Test plate 18, sliced for the A1** in PLA Tough+: success, 46 minutes, 10.0 g. One warning, on one slide cover: the slicer sees a part that hangs out on one side. It is most likely the click beam, which is bridged in printing; the press covers, which have no beam, have no warning.
+**Test plate 18, sliced for the A1** in PLA Tough+: success, 49 minutes, 10.5 g. It has a second set of six bolts, 0.05 narrower each side (0.10 room), marked by a small pit on top near the back end, in case 0.05 is too tight to print. One warning, on one slide cover: the slicer sees a part that hangs out on one side. It is most likely the click beam, which is bridged in printing; the press covers, which have no beam, have no warning.
 
 ## What it costs
 
@@ -63,7 +63,7 @@ The press button is 1.2 wider than the slide button inside the same cover outlin
 
 ## Not known until printed
 
-- Whether 0.05 each side is a sliding fit for the bolt in PLA, or too tight. If it sticks, that is the first number to open up.
+- Whether 0.05 each side is a sliding fit for the bolt in PLA, or too tight. The plate has looser bolts with 0.10 to compare.
 - Whether the bolt drops in and the cover's plug goes into its slot easily.
 - Whether the press button's arm springs back every time, and whether its 0.45 tooth holds a hard push.
 - Whether pressing and sliding with one finger feels natural.

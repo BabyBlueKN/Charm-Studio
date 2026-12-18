@@ -58,7 +58,8 @@ if __name__ == "__main__":
     shut, away = trio(k.Y_SHUT), trio(k.Y_OPEN)
     res |= dict(in_ring_mm3=dict(shut=[r3(vol(p, s)) for p in trio(k.Y_SHUT, False)], open=[r3(vol(p, s)) for p in trio(k.Y_OPEN, False)]),
                 in_disc_mm3=[r3(vol(p, home)) for p in shut], in_the_opening_when_open_mm3=[r3(vol(p, path)) for p in away],
-                bolt=save(standing(k.bolt(), 0), "coupon18-bolt"), button=save(standing(k.button()), "coupon18-button"), cover=save(flat(k.cover(), True), "coupon18-cover"),
+                bolt=save(standing(k.bolt(), 0), "coupon18-bolt"), loose_bolt=save(standing(k.bolt(loose=.05), 0), "coupon18-bolt-loose"),
+                loose_bolt_room_each_side_mm=round(k.K["side"] + .05, 2), loose_bolt_in_ring_mm3=[r3(vol(put(k.bolt(p, .05), q), s)) for q in sites for p in (k.Y_OPEN, k.Y_SHUT)], button=save(standing(k.button()), "coupon18-button"), cover=save(flat(k.cover(), True), "coupon18-cover"),
                 press_button=save(standing(k.press_button()), "coupon18-press-button"), press_cover=save(flat(k.press_cover(), True), "coupon18-press-cover"))
     print(json.dumps(res), flush=True)
     (HERE/"data/coupon18.json").write_text(json.dumps(res, indent=1) + "\n", newline="\n")

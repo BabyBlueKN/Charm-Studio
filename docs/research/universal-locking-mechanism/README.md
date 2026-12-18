@@ -54,7 +54,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Slide and press button, plate 18,** on the A1: one 45 mm ring, 6 bolts, 4 slide buttons and covers, 2 press buttons and covers; the old stamp discs fit. **46 minutes and 10.0 g**. [Test sheet 18](TEST_SHEET_18.md). Plate 17 was tried on 17 December, in plain PLA: best so far, with changes to make.
+1. **Slide and press button, plate 18,** on the A1: one 45 mm ring, 6 bolts, 4 slide buttons and covers, 2 press buttons and covers; the old stamp discs fit. 6 looser bolts to compare; **49 minutes and 10.5 g**. [Test sheet 18](TEST_SHEET_18.md). Plate 17 was tried on 17 December, in plain PLA: best so far, with changes to make.
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.

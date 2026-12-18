@@ -9,8 +9,8 @@
 | Printer | A1, 0.4 nozzle, textured plate |
 | Material | Bambu PLA Tough+ |
 | File | `Slide and press button test plate 18 - A1 0.4 - PLA Tough+.3mf`, made by `scripts/slice-coupon.ts cart2` |
-| On the plate | One 45 mm ring, 8 high, with three housings; 6 bolts; 4 slide buttons and covers; 2 press buttons and covers (the wider ones) |
-| Bambu Studio predicts | 46 minutes, 10.0 g; one warning about a small overhang on one slide cover |
+| On the plate | One 45 mm ring, 8 high, with three housings; 6 bolts with 0.05 room each side and 6 looser ones with 0.10 (a small pit on top near the back end); 4 slide buttons and covers; 2 press buttons and covers (the wider ones) |
+| Bambu Studio predicts | 49 minutes, 10.5 g; one warning about a small overhang on one slide cover |
 
 Not printed. No supports. **No new stamp: use a disc from plates 5 to 8.** If it is printed in plain PLA instead, choose that filament in Bambu Studio before slicing. Covers print upside down, buttons standing on end, bolts on their side: leave them so.
 
@@ -34,6 +34,8 @@ Not printed. No supports. **No new stamp: use a disc from plates 5 to 8.** If it
 | Clicks clearly at both ends? | | | |
 | Did the bolt drop in and slide into the window easily? | | | |
 | Did the cover snap in, and stay? | | | |
+
+**Bolts:** try a plain bolt first. If it sticks in its track, use a looser one, with the pit, and note which slid better.
 
 **Press button only:** does it stay locked until you press it? Does it unlock with one finger pressing and sliding? Does it lock again by itself at the other end?
 

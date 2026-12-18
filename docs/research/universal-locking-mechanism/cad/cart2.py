@@ -77,16 +77,19 @@ def flared_strip(half, y0, y1, yc, z, h):
     return cq.Solid.makeLoft([ring(0, z), ring(h*math.hypot(1, Q), z + h)], True)
 
 
-def bolt(s=Y_SHUT):
-    """Printed on its side. Thin where it goes into the wall, 2.06 thick behind that, and `deep` thicker below where it never goes into the wall. It goes in from above."""
-    n, b, x0 = N, .5, GAP + .05
+def bolt(s=Y_SHUT, loose=0.0):
+    """Printed on its side. `loose`: that much narrower each side, with a pit as its mark. Thin where it goes into the wall, 2.06 thick behind that, and `deep` thicker below where it never goes into the wall. It goes in from above."""
+    n, b, x0 = N - loose, .5, GAP + .05
     xw = x0 + WALL - GAP + .05          # thin up to here: this part goes into the wall when shut
     e, f = RC["bevel"], RC["bevelLow"]
     s0 = slab([(TIP + b, -n), (TIP, -n + b), (TIP, n - b), (TIP + b, n), (TAIL - e, n), (TAIL, n - e), (TAIL, f - n), (TAIL - f, -n)], LO - D, TOP)
     z1 = K["high"]
     s0 = s0.intersect(prism([(TIP, LO + b), (TIP + b, LO), (x0 + K["travel"] + .05, LO), (x0 + K["travel"] + .05 + D, LO - D), (TAIL, LO - D), (TAIL, TOP - e), (TAIL - e, TOP), (xw + TOP - z1, TOP), (xw, z1), (TIP + b, z1), (TIP, z1 - b)], -20, 20))
     w = HALF + K["slotGap"]*math.hypot(1, Q)
-    return s0.cut(slab(strip(w, -9, 9, 0), K["grooveFloor"], 9), flared_strip(w, -9, 9, 0, ZB - K["flare"] - .04, .5)).clean().translate(V(drawn_back(s), 0, 0))
+    s0 = s0.cut(slab(strip(w, -9, 9, 0), K["grooveFloor"], 9), flared_strip(w, -9, 9, 0, ZB - K["flare"] - .04, .5))
+    if loose:          # a pit on top near the back end tells the looser bolt apart
+        s0 = s0.cut(cq.Solid.makeCylinder(.4, 1, V(TAIL - .6, n - 1, TOP - .4)))
+    return s0.clean().translate(V(drawn_back(s), 0, 0))
 
 
 def notch_cut(u):

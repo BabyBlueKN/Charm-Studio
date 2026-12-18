@@ -67,6 +67,25 @@
   "one_solid": true,
   "closed_mesh": true
  },
+ "loose_bolt": {
+  "size": [
+   9.59,
+   2.56,
+   3.9
+  ],
+  "volume_mm3": 62.8,
+  "one_solid": true,
+  "closed_mesh": true
+ },
+ "loose_bolt_room_each_side_mm": 0.1,
+ "loose_bolt_in_ring_mm3": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
  "button": {
   "size": [
    5.2,

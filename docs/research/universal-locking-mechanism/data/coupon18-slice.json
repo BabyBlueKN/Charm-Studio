@@ -24,11 +24,17 @@
     "Bolt 3",
     "Bolt 4",
     "Bolt 5",
-    "Bolt 6"
+    "Bolt 6",
+    "Loose bolt 1",
+    "Loose bolt 2",
+    "Loose bolt 3",
+    "Loose bolt 4",
+    "Loose bolt 5",
+    "Loose bolt 6"
   ],
-  "minutes": 46,
+  "minutes": 49,
   "grams": [
-    10.02
+    10.45
   ],
-  "warnings": "It seems object Slide cover 1 has floating cantilever. Please re-orient the object or enable support generation."
+  "warnings": "It seems object Slide cover 2 has floating cantilever. Please re-orient the object or enable support generation."
 }
