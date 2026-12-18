@@ -152,6 +152,8 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await expect(list).toHaveCount(count + 1);
   // Solid to outline on the added heart: same outer size, now an outline.
   await page.getByTestId(`tree-piece-${count}`).locator('.tree-name').click();
+  // The heart was added 8 mm wide; wait for the selection to reach the fields before reading them.
+  await expect(page.getByTestId('design-sel-width')).toHaveValue('8');
   const w = await page.getByTestId('design-sel-width').inputValue();
   await page.getByTestId('design-outline').click();
   await expect(page.getByTestId(`tree-piece-${count}`)).toContainText('heart outline');
