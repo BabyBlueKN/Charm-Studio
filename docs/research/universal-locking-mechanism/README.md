@@ -10,7 +10,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **The idea stays: the [sideways slide](18-SIDEWAYS_SLIDE.md),** the owner's idea. A small button under the rim, on the cutting side, slides along the rim. One way pushes a bolt into the stamp, the other way draws it back, with a click at both ends. From the hand's side nothing shows. The bolt cannot be pushed back, and the button has a solid stop at both ends. The rim can go back to 5 mm. Three fit on 83 of 84 outlines tried. The stamp keeps its notch. The [turn button](17-TURN_BUTTON.md) before it was turned down for its looks.
 
-**Print next: the [wedge slide](21-WEDGE_SLIDE.md), plate 16.** It keeps plate 15's slanted rib, the owner's pick over the pin, and changes how the button is held, along the owner's idea of a wedge. The feet catch twice as deep, 0.5 under square ledges. Both feet are bevelled below, so that pressing the button straight down squeezes it in. The rim-side foot stands on a floor, so the button cannot tip. The leaf is longer and presses harder, the click bites twice as deep, and the wall behind the recess is 1.6 instead of 0.6. It costs 1 mm more beyond the rim. Three still fit on 82 of 84 outlines, as before. Sliced, not printed.
+**Print next: the [slide with a snap-in cover](22-SNAP_COVER.md), plate 17,** the owner's idea after plate 15. It replaces the [wedge slide](21-WEDGE_SLIDE.md) of plate 16, which was drawn but not printed. The housing's upper half is a cover that snaps into the cutter for good and forms the button's rail. The button is one solid piece with 1.5 lips on both sides, and a beam in the cover clicks it at both ends. The bolt is thicker behind the wall, with a groove 1.3 deep. It costs about 1 mm more beyond the rim than plate 16 and 5 mm more along it; three still fit on 81 of 84 outlines.
 
 **If sliding itself fails, [two backups](19-BACKUPS.md) are ready:** a hook in one solid piece with no spring, and the same slide closed with a solid plug. Both are drawn and sliced on one test plate, not printed.
 
@@ -54,7 +54,7 @@ Earlier bolts, kept as a record: [flat](09-FLAT_BOLT.md), [thumb](10-THUMB_BOLT.
 
 PLA Tough+, 0.4 mm nozzle:
 
-1. **Wedge slide, plate 16,** on the A1: one 45 mm ring, 6 bolts and 6 buttons; the old stamp discs fit. **35 minutes and 8.5 g**. [Test sheet 16](TEST_SHEET_16.md). Plate 15 was tried on 17 December, in plain PLA, and did not pass.
+1. **Slide with a snap-in cover, plate 17,** on the A1: one 45 mm ring, 6 bolts, 6 buttons and 6 covers; the old stamp discs fit. **44 minutes and 10.1 g**. [Test sheet 17](TEST_SHEET_17.md). Plate 15 was tried on 17 December, in plain PLA, and did not pass; plate 16 is not printed.
 2. **Lever, plate 1,** on the A1, only if you want to compare: **46 minutes and 11 g**. [Test sheet 1](TEST_SHEET.md).
 
 Please do not print full sets before that.
@@ -90,6 +90,7 @@ Please do not print full sets before that.
 | `cad/lever_sets.py` | The lever lock on three whole cutters |
 | `cad/turnbutton.py`, `turn_check.py`, `turn_sets.py`, `turn_plate.py` | The turn button: shape, checks, three whole cutters, test plate 12 and pictures |
 | `cad/wedgeslide.py`, `wedge_check.py`, `wedge_sets.py`, `wedge_plate.py`, `wedge_hold.py` | The wedge slide: shape, checks, three whole cutters, test plate 16 and pictures |
+| `cad/cartslide.py`, `cart_check.py`, `cart_sets.py`, `cart_plate.py` | The slide with a snap-in cover: shape, checks, three whole cutters, test plate 17 and pictures |
 | `cad/strongslide.py`, `strong_check.py`, `strong_sets.py`, `strong_plate.py`, `strong_snap.py`, `strong_room.py`, `strong_wall.py`, `strong_track.py`, `bind.py` | The stronger slide: shape, checks, three whole cutters, test plate 15 and pictures |
 | `cad/swinghook.py`, `plugslide.py`, `backup_check.py`, `backup_sets.py`, `backup_plate.py` | The two backups: shapes, checks, three whole cutters, test plate 14 and pictures |
 | `cad/sideslide.py`, `side_check.py`, `side_sets.py`, `side_plate.py` | The sideways slide: shape, checks, three whole cutters, test plate 13 and pictures |
