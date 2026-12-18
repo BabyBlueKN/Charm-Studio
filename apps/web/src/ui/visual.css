@@ -340,17 +340,7 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .feature-head { display: flex; align-items: center; gap: 2px; font-size: var(--fs-sm); font-weight: 600; }
 .feature-head .grow { flex: 1; }
 
-/* Artwork pieces: list, map and selection tools. */
-.design-pieces { max-height: 320px; margin: 4px 0; padding: 0; overflow-y: auto; list-style: none; }
-.design-pieces li { display: grid; grid-template-columns: minmax(0, 1fr) 76px repeat(3, 22px); align-items: center; gap: 4px; padding: 2px 4px; border-radius: var(--radius-sm); font-size: var(--fs-sm); }
-.design-pieces .check { min-width: 0; white-space: nowrap; }
-.design-pieces .check > span { overflow: hidden; text-overflow: ellipsis; }
-.design-pieces li:hover { background: var(--hover); }
-.design-pieces li.on { background: var(--accent-2); }
-/* The row's height field: one input column that fits its cell (the label stays for screen readers). */
-.design-pieces .field { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; }
-.design-pieces .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.design-pieces .muted { color: var(--text-2); text-decoration: line-through; }
+/* Artwork map and selection tools. */
 .design-map { display: block; width: 100%; max-height: 260px; margin: 4px 0 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--canvas); }
 .design-map-outline { fill: none; stroke: var(--art-outline); stroke-width: 0.25; stroke-dasharray: 1 0.6; pointer-events: none; }
 .design-map-piece { fill: var(--art); fill-rule: evenodd; cursor: pointer; }

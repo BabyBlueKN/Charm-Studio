@@ -45,8 +45,8 @@ export function Inspector() {
   const simple = useSimple();
   // Something else is selected: start reading at the top, not where the last part was left.
   const part = useApp((s) => s.selection.join());
-  const pieces = useWorkspace((s) => s.pieceSel.ids.length > 0);
-  const key = `${part} ${simple} ${simple && pieces}`;
+  const pieces = useWorkspace((s) => s.pieceSel.ids.join());
+  const key = `${part} ${simple} ${pieces}`;
   useEffect(() => { document.querySelector('.props')?.scrollTo(0, 0); }, [key]);
   return simple ? <SimpleInspector /> : <FullInspector />;
 }
@@ -112,31 +112,9 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
 
   return (
     <section className="panel inspector" aria-label="Properties">
-      <PartHead n={n} locked={locked} kind={<>
-        {n.kind === 'primitive'
-          ? primitiveDefs[n.primitive].label
-          : n.kind === 'profile'
-            ? 'Imported outline'
-            : n.kind === 'stamp'
-              ? n.settings.mode === 'emboss' ? 'Embossing stamp' : 'Debossing stamp'
-              : n.kind === 'cutter'
-                ? 'Cookie cutter'
-                : n.kind === 'handle'
-                  ? 'Stamp handle'
-                  : n.kind === 'text'
-                    ? '3D text'
-                  : n.kind === 'sketch'
-                    ? n.operation.kind === 'revolve' ? 'Revolved sketch' : 'Extruded sketch'
-                  : n.kind === 'loft'
-                    ? 'Loft'
-                  : n.kind === 'sweep'
-                    ? 'Sweep'
-                  : n.kind === 'lockPart'
-                    ? 'Lock part'
-                  : n.op === 'intersect' ? 'Intersection group' : 'Group'}
-        {locked && <span className="tag">{n.locked ? 'locked' : 'locked by group'}</span>}
-      </>} />
+      <PartHead n={n} locked={locked} />
 
+      {n.kind === 'stamp' && <ArtworkSelection />}
       {(n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && <SetCard n={n} result={result} locked={locked} />}
 
       {/* Solid or hole matters for modelling; a cookie set's parts are always solid parts. */}
@@ -145,11 +123,10 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         <button type="button" role="radio" aria-checked={n.role === 'hole'} className={n.role === 'hole' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'hole'))}>Hole</button>
       </div>}
 
-      {n.kind === 'stamp' && <ArtworkSelection />}
-      <Issues result={result} stamp={stampFor(n, project.nodes)} />
+      {n.kind !== 'stamp' && <Issues result={result} stamp={stampFor(n, project.nodes)} />}
       {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} />}
       {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} />}
-      {/* Region list and the design assistant: occasional tools, after the settings. */}
+      {/* Region list: occasional tools, after the settings. */}
       {!locked && (n.kind === 'stamp' || n.kind === 'cutter') && <PartTools key={n.id} node={n} />}
       {n.kind === 'handle' && <HandleSection n={n} locked={locked} />}
       {n.kind === 'text' && <TextSection n={n} locked={locked} />}
@@ -294,14 +271,14 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
   const value = values.size === 1 ? [...values][0]! : 'mixed';
   return (
     <Section kind="colour" icon={Cylinder} title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={!fold}>
+      <FilamentChoice ids={ids} disabled={disabled} />
       {slots.length === 0 ? (
         <p className="hint">
-          No filaments in this project yet. Pick one here, or{' '}
-          <button type="button" className="link-btn" onClick={() => openPage('printing', 'filaments')}>add several with their print settings</button>.
+          <button type="button" className="link-btn" onClick={() => openPage('printing', 'filaments')}>Project print settings</button>
         </p>
       ) : (
         <label className="field">
-          <span className="field-label">Prints with</span>
+          <span className="field-label">Project filament</span>
           <select value={value} disabled={disabled} data-testid="node-filament" onChange={(e) => act(() => commands.assignFilament(docStore, ids, e.target.value || null))()}>
             {value === 'mixed' && <option value="mixed" disabled>Several</option>}
             <option value="">First filament ({slots[0]!.name.replace('Bambu ', '')} {slots[0]!.colourName})</option>
@@ -311,7 +288,6 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
           </select>
         </label>
       )}
-      <FilamentChoice ids={ids} disabled={disabled} />
     </Section>
   );
 }

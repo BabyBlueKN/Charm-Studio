@@ -627,11 +627,11 @@ test('object list: artwork pieces under their stamp; select, rename, lock and le
   await expect(page.getByTestId('tree-piece-3')).toBeVisible();
   await expect(page.getByTestId('tree-piece-1')).toHaveAttribute('aria-selected', 'true');
   // Clicking a row selects that piece, shared with the 2D view.
-  await page.getByTestId('tree-piece-2').click();
+  await page.getByTestId('tree-piece-2').locator('.tree-name').click();
   await expect(page.getByTestId('artwork-piece-2')).toHaveClass(/\bon\b/);
   await expect(page.getByTestId('tree-piece-1')).toHaveAttribute('aria-selected', 'false');
   // Rename: the name is stored on the piece and shown.
-  await page.getByTestId('tree-piece-2').dblclick();
+  await page.getByTestId('tree-piece-2').locator('.tree-name').dblclick();
   await page.getByTestId('tree-piece-rename').fill('Bar');
   await page.getByTestId('tree-piece-rename').press('Enter');
   await expect(page.getByTestId('tree-piece-2')).toContainText('Bar');
@@ -639,7 +639,7 @@ test('object list: artwork pieces under their stamp; select, rename, lock and le
   // Lock: a locked piece does not move with the arrow keys or delete; the others still do.
   const before = (await snap(page, stampId)).pieces;
   await page.getByTestId('tree-piece-lock-2').click();
-  await page.getByTestId('tree-piece-2').click();
+  await page.getByTestId('tree-piece-2').locator('.tree-name').click();
   await page.getByTestId('artwork-canvas').focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Delete');

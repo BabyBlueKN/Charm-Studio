@@ -34,20 +34,20 @@ export function PictureLooks({ stamp, locked }: { stamp: StampNode; locked: bool
     manage(false);
   }
   return (
-    <div data-testid="picture-looks" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 6, fontSize: 13 }}>
+    <div className="picture-looks" data-testid="picture-looks" style={{ display: 'grid', gridTemplateColumns: !edit && !managing && !selected && !own.length ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr)', gap: 6, fontSize: 13 }}>
       <label>{managing ? 'My presets' : 'Look'}
         <select style={control} disabled={(!managing && locked) || !!edit} value={selected} onChange={e => {
           if (managing) return select(e.target.value);
           const p = all.find(item => item.name === e.target.value);
           if (p) attempt(() => { applyLook(docStore, stamp.id, p); select(p.name); });
         }}>
-          <option value="" disabled>{managing ? 'Choose a preset' : 'Choose a look to apply'}</option>
+          <option value="" disabled>{managing ? 'Choose a preset' : 'Choose a look'}</option>
           {(managing ? own : all).map(p => <option key={p.name} value={p.name}>{p.name}</option>)}
         </select>
       </label>
       {!edit ? <>
         {!managing && selected && <button type="button" className="btn" style={control} disabled={locked} onClick={() => attempt(() => applyLook(docStore, stamp.id, all.find(p => p.name === selected)!))}>Apply again</button>}
-        {!managing && <button type="button" className="btn" style={control} onClick={() => start('Save')}>Save as a preset?</button>}
+        {!managing && <button type="button" className="btn" style={control} title="Save this look as a preset in this browser." aria-description="Save this look as a preset in this browser." onClick={() => start('Save')}>Save look</button>}
         {own.length > 0 && <button type="button" className="btn" style={control} onClick={() => {
           select(managing ? '' : own[0]!.name);
           manage(!managing);

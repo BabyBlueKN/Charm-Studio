@@ -10,10 +10,11 @@ test('saves a piece as a custom shape, adds it to the design, keeps it after a r
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
   await page.getByTestId('design-make-pieces').click();
-  const list = page.getByTestId('design-pieces').locator('li');
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  const list = page.locator('.piece-row');
   await expect(list.first()).toBeVisible({ timeout: 60000 });
   const count = await list.count();
-  await page.getByTestId('design-piece-0').locator('input[type=checkbox]').check();
+  await page.getByTestId('tree-piece-0').locator('.tree-name').click();
   const w = await page.getByTestId('design-sel-width').inputValue();
   await page.getByTestId('design-save-shape').click();
   await page.getByTestId('design-save-shape-name').fill('My cow');

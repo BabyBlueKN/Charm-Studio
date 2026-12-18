@@ -1,8 +1,36 @@
 import { useEffect, useState } from 'react';
-import { commands, regionCenter, REGION_EDIT_POINT_LIMIT, profilePointCount, type CutterNode, type StampNode } from '@charm-studio/document';
+import { commands, isEffectivelyLocked, regionCenter, REGION_EDIT_POINT_LIMIT, profilePointCount, type CutterNode, type StampNode } from '@charm-studio/document';
+import { create } from 'zustand';
+import { Sparkles } from 'lucide-react';
 import { Assistant } from '../ai/Assistant';
-import { docStore } from '../state/app';
+import { docStore, useApp } from '../state/app';
 import { NumberField } from './NumberField';
+
+const useRegion = create<{ id?: string; index?: number; blocked?: boolean }>(() => ({}));
+
+export function AssistantButton() {
+  const node = useApp((s) => s.selection.length === 1 && !isEffectivelyLocked(s.project, s.selection[0]!) ? s.project.nodes[s.selection[0]!] : undefined);
+  const selected = useRegion();
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && document.querySelector('#design-assistant:popover-open')) event.stopPropagation();
+    };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, []);
+  if (!node || (node.kind !== 'stamp' && node.kind !== 'cutter')) return null;
+  const region = selected.id === node.id ? selected : undefined;
+  return <>
+    <button type="button" className="tb-btn" popoverTarget="design-assistant" disabled={region?.blocked}
+      title="Charm design assistant" aria-label="Charm design assistant" data-testid="open-assistant"><Sparkles aria-hidden /></button>
+    <div id="design-assistant" popover="auto" key={node.id} onToggle={(e) => {
+      const panel = e.currentTarget.querySelector('details');
+      if (panel) panel.open = e.currentTarget.matches(':popover-open');
+    }}>
+      {!region?.blocked && <Assistant key={region?.index ?? 'part'} id={node.id} region={region?.index} />}
+    </div>
+  </>;
+}
 
 export function PartTools({ node }: { node: StampNode | CutterNode }) {
   const [open, setOpen] = useState(false);
@@ -19,6 +47,10 @@ export function PartTools({ node }: { node: StampNode | CutterNode }) {
   }, [detail, silhouette, open]);
   const region = selection === undefined ? undefined : detail?.[selection];
   const editable = !!region && profilePointCount([region]) <= REGION_EDIT_POINT_LIMIT;
+  useEffect(() => {
+    useRegion.setState({ id: node.id, index: region ? selection : undefined, blocked: !!region && !editable });
+    return () => useRegion.setState({}, true);
+  }, [node.id, selection, region, editable]);
   const [centerX, centerY] = region && editable ? regionCenter(region) : [0, 0];
   const move = (x: number, y: number) => {
     try { commands.moveStampRegion(docStore, node.id, selection!, x, y); }
@@ -42,6 +74,5 @@ export function PartTools({ node }: { node: StampNode | CutterNode }) {
         <NumberField label="Centre Y" value={centerY} step={0.1} onCommit={(y) => move(centerX, y)} testId="region-y" />
       </> : region && <p>Regions over {REGION_EDIT_POINT_LIMIT.toLocaleString()} vertices are read-only.</p>}
     </details>}
-    {(!region || editable) && <Assistant key={selection ?? 'part'} id={node.id} region={selection} />}
   </>;
 }
