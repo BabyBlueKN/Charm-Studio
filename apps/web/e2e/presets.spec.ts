@@ -36,7 +36,7 @@ for (const theme of ['light', 'dark']) {
         });
       }, name);
       await page.getByTestId('import-add').click({ timeout: 90000 });
-      await page.getByTestId('tree-' + name + ' stamp').click();
+      await page.getByTestId('tree-' + name + ' stamp').locator('.tree-label').click();
       await idle();
     }
     await add('First');
