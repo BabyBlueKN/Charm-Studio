@@ -5,7 +5,9 @@
 - Chat failures were Claude Code not being installed as a command-line tool; the desktop app's bundled copy is not signed in outside the app. The owner installed it natively (`%USERPROFILE%\.local\bin\claude.exe`); Claude and Codex both answer live. [V]
 - Chat now edits picture stamps (split on apply), sends piece edits to the set's stamp from the cutter or with nothing selected, starts cookies in an empty project (`make_cookie`) and edits the 3D Editor (`edit_model`, one undo step). Tried live with Claude. [V]
 - The API-key and paired-app paths keep the old rule (pieces only for already-split stamps). [V]
-- Known: name-only cookies from the phone builder show a thin-letter warning; the 3D Editor tool cannot edit sketches/profiles or round edges yet. [P]
+- Known: the 3D Editor tool cannot edit sketches/profiles or round edges yet. [P]
+- 2026-12-19: PR 143 merged (memory test takes round two as the texture reference; it failed main locally and both sticker PRs in CI without a leak). Codex account 2 (account 1 paused): CX-25 → PR 144 (draft-aware combine boxes, all-or-nothing cookies), CX-26 → PR 145 (name cookies thickened, phone and chat). Both reviewed by Claude. PR 132/134 updated with main and waiting on CI, then merge in order. PR 93 updated with main, still waits for the owner (print settings in an unverified export). PR 9 memo: [PR9_OPTIONS.md](../management/PR9_OPTIONS.md). [V]
+- Dispatch lesson: run `npm ci` in a new worktree before dispatching (the Codex sandbox cannot reach the npm cache). [V]
 
 **Session 2026-12-17 (Claude, lead), Claude link for the Splitter** — branch `claude/splitter-link`, on top of `claude/splitter-auto`.
 
