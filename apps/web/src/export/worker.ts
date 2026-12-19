@@ -6,7 +6,7 @@ import * as Comlink from 'comlink';
 import type { BambuCatalog, PlateGeometry, PresetData, VendorPresetData } from '@charm-studio/catalog';
 import type { Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
-import { buildFigureProject, buildHandlesProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, type BambuExportResult, type FigureInput, type FigureResult, type PartMesh } from '@charm-studio/bambu3mf';
+import { buildFigureProject, buildHandlesProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type PartMesh } from '@charm-studio/bambu3mf';
 
 let presets: Promise<PresetData> | null = null;
 const loadPresets = () => (presets ??= import('@charm-studio/catalog/presets').then((m) => m.bambuPresets));
@@ -29,6 +29,11 @@ const api = {
     const r = catalog && ids.length ? buildHandlesProject({ project, catalog, presets: await loadPresets(), meshes: new Map(meshes) }) : null;
     const bytes = geometryPackage(project, meshes, r?.ok ? { ids, bytes: r.bytes } : undefined);
     return Comlink.transfer(bytes, [bytes.buffer as ArrayBuffer]);
+  },
+  /** Stamps for an X2D with two nozzle sizes (packages/bambu3mf/src/fineStamps.ts). */
+  async fineStamps(project: Project, catalog: BambuCatalog, meshes: [string, PartMesh][]): Promise<BambuExportResult> {
+    const result = buildFineStampProject({ project, catalog, presets: await loadPresets(), meshes: new Map(meshes) });
+    return result.ok ? Comlink.transfer(result, [result.bytes.buffer as ArrayBuffer]) : result;
   },
   /** One side of a design whose stamps and cutters are apart: its shapes, and its handles in a file of their own with print settings. */
   async side(project: Project, catalog: BambuCatalog | null, meshes: [string, PartMesh][]): Promise<{ shapes: Uint8Array | null; handles: Uint8Array | null }> {

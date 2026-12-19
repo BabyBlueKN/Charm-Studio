@@ -83,8 +83,8 @@ describe('stamps for an X2D with 0.2 and 0.4 mm nozzles', () => {
     if (n.kind !== 'stamp') throw new Error('not a stamp');
     const withSettings = (x: Partial<typeof n.settings>) => ({ ...t.s.project, nodes: { ...t.s.project.nodes, [id]: { ...n, settings: { ...n.settings, ...x } } } });
     expect(fineStampProblem(t.s.project, id)).toBeNull();
-    expect(fineStampProblem(withSettings({ detailMm: 2 }), id)).toContain('2 mm details');
-    expect(fineStampProblem(withSettings({ mode: 'emboss' }), id)).toContain('raised details');
+    expect(fineStampProblem(withSettings({ detailMm: 2 }), id)).toContain('under a 2 mm picture');
+    expect(fineStampProblem(withSettings({ mode: 'emboss' }), id)).toContain('raised picture');
   });
 
   it('says so when the stamps do not fit on one plate', () => {

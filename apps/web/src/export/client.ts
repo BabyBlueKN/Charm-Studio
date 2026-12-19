@@ -26,6 +26,10 @@ export function figureInWorker(job: Omit<FigureInput, 'presets' | 'vendorPresets
   return exportWorker().figure(Comlink.transfer(job, job.parts.flatMap((p) => [p.positions, p.indices, ...(p.paint ? [p.paint] : [])].map((a) => (a as Float32Array).buffer as ArrayBuffer))));
 }
 
+export function fineStampsInWorker(project: ExportJob['project'], catalog: ExportJob['catalog'], meshes: ExportJob['meshes']): Promise<BambuExportResult> {
+  return exportWorker().fineStamps(project, catalog, meshes);
+}
+
 export function buildInWorker(job: ExportJob): Promise<BambuExportResult> {
   const buffers = job.meshes.flatMap(([, m]) => [(m.positions as Float32Array).buffer, (m.indices as Uint32Array).buffer]) as ArrayBuffer[];
   return exportWorker().build(Comlink.transfer(job, buffers));
