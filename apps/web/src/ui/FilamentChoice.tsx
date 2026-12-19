@@ -1,3 +1,4 @@
+import { colourDescription, FinishFilter, Swatch, withFinish } from './FilamentFinish';
 /**
  * A real filament as a part's colour (W-23a): every brand, to look at one before buying it, or the
  * filaments someone has. A choice sets the colour and finish in 3D and the filament in the project.
@@ -11,7 +12,7 @@ import { coloursFor, searchFilaments } from '../printing/filamentSearch';
 import { loadCatalog, loadVendorCatalog, slotOf, usePrinting } from '../printing/printing';
 import { docStore, toast, useApp } from '../state/app';
 import { ColourRow } from './ColourRow';
-import { MineSwitch, MyFilamentTools, paint, Rolls, useMine, useOwnedData } from './MyFilaments';
+import { MineSwitch, MyFilamentTools, Rolls, useMine, useOwnedData } from './MyFilaments';
 import './filamentPicker.css';
 
 const PRODUCTS = 12;
@@ -40,10 +41,10 @@ function Chosen({ product, colour }: { product: FilamentProduct; colour: Filamen
   const note = product.vendorData?.notes[0];
   return (
     <div className="filament-chosen" data-testid="filament-chosen">
-      <span className="swatch" style={{ background: paint(colour) }} aria-hidden />
+      <Swatch p={product} c={colour} />
       <div>
         <strong>{product.name}</strong>
-        <span>{colour.name}{product.finish ? ` · ${product.finish}` : ''}</span>
+        <span>{colour.name} · {colourDescription(product, colour)}</span>
         <div className="filament-have">
           <label className="check"><input type="checkbox" checked={rolls > 0} onChange={(e) => mark(e.target.checked)} data-testid="filament-have" /> I have this one</label>
           {rolls > 0 && <label className="filament-rolls">Rolls <Rolls key={`${product.id} ${colour.name}`} rolls={rolls} set={set} /></label>}
@@ -61,6 +62,7 @@ export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disa
   const owned = useOwned((s) => s.list);
   const mine = useMine();
   const slot = useSlot(ids);
+  const [finish, setFinish] = useState('');
   const [text, setText] = useState('');
   const [limit, setLimit] = useState(PRODUCTS);
   const [open, setOpen] = useState<readonly string[]>([]);
@@ -68,7 +70,8 @@ export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disa
   useEffect(() => { if (mine) { setText(''); setLimit(PRODUCTS); setOpen([]); } }, [mine, owned]);
   useEffect(() => void (mine ? loadCatalog() : loadVendorCatalog()), [mine]);
 
-  const list = useMemo(() => (cat ? searchFilaments(mine ? ownedProducts(cat.filaments, owned) : cat.filaments.filter((f) => !f.support && f.colours.length), { text, brand: '', material: '' }) : []), [cat, mine, owned, text]);
+  const source = useMemo(() => !cat ? [] : mine ? ownedProducts(cat.filaments, owned) : cat.filaments.filter((f) => !f.support && f.colours.length), [cat, mine, owned]);
+  const list = useMemo(() => searchFilaments(withFinish(source, finish), { text, brand: '', material: '' }), [source, finish, text]);
   const have = useMemo(() => new Map(owned.map((o) => [`${o.productId} ${o.colour}`, o.rolls])), [owned]);
   const product = slot?.productId && cat ? filamentById(cat, slot.productId) : undefined;
   const colour = product?.colours.find((c) => c.name === slot!.colourName);
@@ -86,13 +89,14 @@ export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disa
   return (
     <div className="filament-choice" data-testid="filament-choice">
       {product && colour && <Chosen product={product} colour={colour} />}
-      <MineSwitch onChange={first} />
+      <MineSwitch onChange={() => { first(); setFinish(''); }} />
       {(!mine || owned.length > 0) && (
         <label className="filament-search">
           <Search aria-hidden="true" />
           <input type="search" className="text-input" placeholder="Brand, name or colour" aria-label="Search filaments by brand, name or colour" value={text} onChange={(e) => { setText(e.target.value); first(); }} onKeyDown={(e) => e.stopPropagation()} data-testid="choice-search" />
         </label>
       )}
+      {source.length > 0 && <FinishFilter products={source} value={finish} change={(v) => { setFinish(v); first(); }} />}
       {(!mine || owned.length > 0) && <div className="filament-groups" data-testid="filament-groups">
         {list.slice(0, limit).map((f) => {
           const { colours } = coloursFor(f, text);
@@ -105,9 +109,9 @@ export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disa
                   const on = f.id === slot?.productId && c.name === slot.colourName;
                   const rolls = have.get(`${f.id} ${c.name}`) ?? 0;
                   return (
-                    <button key={`${c.code} ${c.name}`} type="button" className={`filament-colour${on ? ' on' : ''}`} aria-pressed={on} disabled={disabled} title={`${f.name} ${c.name}${c.code ? ` (${c.code})` : ''}${rolls ? `, you have ${rolls === 1 ? '1 roll' : `${rolls} rolls`}` : ''}`} aria-label={`${f.name} ${c.name}${rolls && !mine ? ', you have this one' : ''}`} onClick={() => pick(f, c)}>
-                      <span className={`swatch${c.translucent ? ' see-through' : ''}`} style={{ background: paint(c) }} />
-                      <span className="filament-colour-name">{c.name}</span>
+                    <button key={`${c.code} ${c.name}`} type="button" className={`filament-colour${on ? ' on' : ''}`} aria-pressed={on} disabled={disabled} title={`${f.name} ${c.name} · ${colourDescription(f, c)}${c.code ? ` (${c.code})` : ''}${rolls ? `, you have ${rolls === 1 ? '1 roll' : `${rolls} rolls`}` : ''}`} aria-description={colourDescription(f, c)} aria-label={`${f.name} ${c.name}${rolls && !mine ? ', you have this one' : ''}`} onClick={() => pick(f, c)}>
+                      <Swatch p={f} c={c} />
+                      <span className="filament-colour-name" data-finish={colourDescription(f, c)}>{c.name}</span>
                       {rolls > 0 && !mine && <Check className="filament-owned" aria-hidden />}
                       {rolls > 1 && mine && <small>×{rolls}</small>}
                     </button>

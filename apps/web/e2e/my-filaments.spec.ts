@@ -66,6 +66,12 @@ test('an order becomes my filaments; a colour goes on one part; all brands shows
   const groups = page.getByTestId('filament-groups');
   await expect(groups.getByRole('button')).toHaveCount(3);
 
+  const filter = page.getByRole('combobox', { name: 'Finish', exact: true });
+  await filter.selectOption('Silk+');
+  await expect(groups.getByRole('button')).toHaveCount(1);
+  await expect(groups).toContainText('Pink');
+  await filter.selectOption('');
+
   // The first choice colours the whole set and says so; the next one only the chosen part.
   await groups.getByRole('button', { name: 'Bambu PLA Matte Plum' }).click();
   await expect(page.locator('.toast').filter({ hasText: 'other parts show this filament too' })).toBeVisible();
@@ -202,4 +208,60 @@ test('a list opened in Printing also populates the Properties picker', async ({ 
   await expect(groups.getByRole('button')).toHaveCount(3);
   await expect(groups).toContainText('G-Flex');
   expect((await seen(page)).slots).toEqual([]);
+});
+
+test('finish filter and silk gradient on the goat', async ({ page }) => {
+  await goat(page);
+  await select(page, 'stamp');
+  await page.getByTestId('section-simple-colour').click();
+  await page.getByTestId('colour-filament').click();
+  const finish = page.getByRole('combobox', { name: 'Finish', exact: true });
+  const groups = page.getByTestId('filament-groups');
+  const choose = async (label: string, name: string) => {
+    await finish.selectOption({ label });
+    await page.getByTestId('choice-search').fill('Bambu PLA ' + label + ' ' + name);
+    await groups.getByRole('button', { name: 'Bambu PLA ' + label + ' ' + name, exact: true }).click({ timeout: 15000 });
+    await expect(page.getByTestId('filament-chosen')).toContainText(name);
+  };
+  const orbit = async () => page.evaluate(async () => {
+    const vp = (window as unknown as { __charmStudio: { viewport: { benchmarkOrbit(ms: number): Promise<{ avgMs: number; frames: number; triangles: number }> } } }).__charmStudio.viewport;
+    await vp.benchmarkOrbit(1200);
+    return vp.benchmarkOrbit(5000);
+  });
+  await choose('Basic', 'Orange');
+  if (process.env.SPOOL_PERF) console.log('Basic', await orbit());
+  await choose('Silk', 'South Beach');
+  await expect(groups.getByText('PLA Basic')).toHaveCount(0);
+  await expect(page.getByTestId('filament-chosen')).toContainText('Silk · Gradient');
+  if (process.env.SPOOL_PERF) console.log('Silk gradient', await orbit());
+  await select(page, 'cutter');
+  await choose('Silk', 'Neon City');
+  await expect(page.getByTestId('filament-chosen')).toContainText('Side by side');
+  expect(await seen(page)).toMatchObject({ stamp: 'South Beach', cutter: 'Neon City' });
+  await page.setViewportSize({ width: 1600, height: 960 });
+  await page.getByTestId('cube-home').click();
+  // Read the WebGL canvas alone. Swatches and menu colours must not satisfy this check.
+  await expect.poll(() => page.evaluate(async () => {
+    const vp = (window as unknown as { __charmStudio: { viewport: { screenshot(): string } } }).__charmStudio.viewport;
+    const image = new Image();
+    image.src = vp.screenshot();
+    await image.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
+    let teal = 0, purple = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const r = pixels[i]!, g = pixels[i + 1]!, b = pixels[i + 2]!;
+      if (g > r + 20 && b > r + 15 && Math.abs(b - g) < 20) teal++;
+      if (r > g + 35 && b > g + 30) purple++;
+    }
+    return Math.min(teal, purple);
+  })).toBeGreaterThan(100);
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    await page.waitForTimeout(500);
+    await shot(page, 'silk-' + theme);
+  }
 });

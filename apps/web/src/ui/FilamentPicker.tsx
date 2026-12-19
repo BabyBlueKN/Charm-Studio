@@ -1,3 +1,4 @@
+import { colourDescription, FinishFilter, Swatch, withFinish } from './FilamentFinish';
 /**
  * Choosing a filament (W-22): search, brand and material, recently used, colours with their names,
  * and one sentence that says whose print settings the saved file will use. The other vendors'
@@ -12,7 +13,7 @@ import { coloursFor, readRecent, searchFilaments, storeRecent, withRecent, type 
 import { ownedProducts, useOwned } from '../printing/ownedFilaments';
 import { loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useApp } from '../state/app';
-import { MineSwitch, MyFilamentTools, paint, useMine } from './MyFilaments';
+import { MineSwitch, MyFilamentTools, useMine } from './MyFilaments';
 import './filamentPicker.css';
 
 const LIST_STEP = 40;
@@ -61,9 +62,9 @@ function Detail({ cat, p, printer, machine, search, onPick }: { cat: BambuCatalo
       <p className="filament-step">{colours.length ? `Click your colour to add it${matching ? `. ${matching} match${matching === 1 ? 'es' : ''} your search` : ''}.` : 'No colours are listed for this filament.'}</p>
       <div className="filament-colours" data-testid="filament-colours">
         {shown.map((c) => (
-          <button key={`${c.code} ${c.name}`} type="button" className="filament-colour" title={c.code ? `${c.name} (${c.code})` : c.name} aria-label={`${p.name} ${c.name}${c.translucent ? ', see-through' : ''}`} onClick={() => onPick(p, c)}>
-            <span className={`swatch${c.translucent ? ' see-through' : ''}`} style={{ background: paint(c) }} />
-            <span className="filament-colour-name">{c.name}</span>
+          <button key={`${c.code} ${c.name}`} type="button" className="filament-colour" title={`${c.name} ${c.code} · ${colourDescription(p, c)}`} aria-description={colourDescription(p, c)} aria-label={`${p.name} ${c.name}${c.translucent ? ', see-through' : ''}`} onClick={() => onPick(p, c)}>
+            <Swatch p={p} c={c} />
+            <span className="filament-colour-name" data-finish={colourDescription(p, c)}>{c.name}</span>
           </button>
         ))}
         {colours.length === 0 && <button type="button" className="btn" onClick={() => onPick(p, null)}>Add without a colour</button>}
@@ -82,6 +83,7 @@ function Detail({ cat, p, printer, machine, search, onPick }: { cat: BambuCatalo
 export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }: { cat: BambuCatalog; /** What it is added to, as words. */ to?: string; /** It fills the own list, so it always shows every brand. */ own?: boolean; onAdd: (slot: Omit<FilamentSlot, 'id'>) => boolean }) {
   const printer = useApp((s) => s.project.printing.printer);
   const vendors = usePrinting((s) => s.vendors);
+  const [finish, setFinish] = useState('');
   const [text, setText] = useState('');
   const [brand, setBrand] = useState('');
   const [material, setMaterial] = useState('');
@@ -101,7 +103,7 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
     const types = [...new Set(cat.filaments.map((f) => f.type))].sort();
     return [...FIRST_MATERIALS.filter((t) => types.includes(t)), ...types.filter((t) => !FIRST_MATERIALS.includes(t))];
   }, [cat]);
-  const found = useMemo(() => searchFilaments(source, { text, brand, material }), [source, text, brand, material]);
+  const found = useMemo(() => searchFilaments(withFinish(source, finish), { text, brand, material }), [source, finish, text, brand, material]);
   const usable = useMemo(() => (machine ? found.filter((f) => presetFor(f, machine.name)) : found), [found, machine]);
   const list = showAll ? found : usable;
   const without = found.length - usable.length;
@@ -131,7 +133,7 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
   return (
     <fieldset className="section filament-picker" data-testid="filament-picker">
       <legend>Add a filament</legend>
-      {!own && <MineSwitch onChange={() => change(() => { setBrand(''); setMaterial(''); })} />}
+      {!own && <MineSwitch onChange={() => change(() => { setBrand(''); setMaterial(''); setFinish(''); })} />}
       {mine && <MyFilamentTools />}
       <label className="filament-search">
         <Search size={16} aria-hidden="true" />
@@ -147,12 +149,13 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
           {materials.map((m) => <option key={m}>{m}</option>)}
         </select>
       </div>
-      {recents.length > 0 && !text && (
+      <FinishFilter products={source} value={finish} change={(v) => change(() => setFinish(v))} />
+      {recents.length > 0 && !mine && !finish && !text && (
         <div className="filament-recent" data-testid="filament-recent">
           <span className="hint">Used recently</span>
           {recents.map(({ p, c }) => (
             <button key={`${p.id} ${c.name}`} type="button" className="filament-colour" title={`${p.name} ${c.name}`} aria-label={`Add ${p.name} ${c.name} again`} onClick={() => pick(p, c)}>
-              <span className="swatch" style={{ background: paint(c) }} />
+              <Swatch p={p} c={c} />
               <span className="filament-colour-name">{p.name} · {c.name}</span>
             </button>
           ))}
@@ -163,7 +166,7 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
           <label key={f.id} className={`filament-row${f === product ? ' on' : ''}`} data-testid="filament-row">
             <input type="radio" name="filament-product" className="sr-only" checked={f === product} onChange={() => { setPicked(f.id); setAdded(''); }} />
             <span className="filament-row-name">{f.name}</span>
-            <span className="filament-dots" aria-hidden="true">{coloursFor(f, text).colours.slice(0, 5).map((c) => <span key={`${c.code} ${c.name}`} className="swatch" style={{ background: paint(c) }} />)}</span>
+            <span className="filament-dots" aria-hidden="true">{coloursFor(f, text).colours.slice(0, 5).map((c) => <Swatch key={`${c.code} ${c.name}`} p={f} c={c} />)}</span>
             <span className="filament-row-note">{f.type} · {f.colours.length === 1 ? '1 colour' : `${f.colours.length} colours`}</span>
           </label>
         ))}
