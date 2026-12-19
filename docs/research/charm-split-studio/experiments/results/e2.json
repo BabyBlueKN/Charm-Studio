@@ -1,0 +1,71 @@
+{
+ "env": {
+  "node": "v26.15.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "ramGB": 15.7
+ },
+ "hollow": {
+  "shellTris": 598416,
+  "makeShellMs": 968.9,
+  "cutMs": 762.3,
+  "ringAreaMm2": 1149.5,
+  "filledDiscAreaMm2": 11590.3,
+  "ringContours": 2,
+  "areaAddedByCut": 2299,
+  "expectedAreaAdded": 2299,
+  "volErrRel": 4.816471628352953e-12,
+  "status": [
+   "NoError",
+   "NoError"
+  ]
+ },
+ "regionLimited": {
+  "figTris": 296008,
+  "loopsAtPlane": 3,
+  "loopsPicked": 1,
+  "piecesFromInfinitePlane": 4,
+  "componentMethodMs": 943.6,
+  "keepPieces": 1,
+  "chosenPieces": 1,
+  "volErrRel": 1.7074180278978967e-11,
+  "keepStatus": "NoError",
+  "weldScarTris": 576
+ },
+ "regionLimitedBlade": {
+  "ms": 321.1,
+  "innPieces": 1,
+  "outPieces": 1,
+  "volErrRel": 9.28455878568554e-12,
+  "caution": "prism also cuts anything else inside its column"
+ },
+ "curved": {
+  "bladeStatus": "NoError",
+  "bladeTris": 37632,
+  "cutMs": 396.2,
+  "pieces": [
+   1,
+   1
+  ],
+  "volErrRel": 3.8741491375095893e-13,
+  "matedVolumeOverlapMm3": 0
+ },
+ "peg": {
+  "bothBooleansMs": 294.7,
+  "status": [
+   "NoError",
+   "NoError"
+  ],
+  "overlapMm3": 0,
+  "minGapMs": 114.9,
+  "minGapAfter0p01Lift": 0.01,
+  "minWallBeyondSocket": "not measured here"
+ },
+ "attributes": {
+  "cutMs": 688.3,
+  "numProp": 8,
+  "trisFromSource": 144398,
+  "capTris": 1214,
+  "maxUvError": 5.960464477539063e-8,
+  "validSourceFaceIds": "144398/144398"
+ }
+}

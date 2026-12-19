@@ -1,8 +1,9 @@
-/** The Sketch tab (W-20a): a start page for the drawing tools that exist today. The full sketch workspace comes later. */
+/** Sketch, opened from the tools of the 3D Editor (W-20a): a start page for the drawing tools that exist today. The full sketch workspace comes later. */
 import { useEffect, useRef } from 'react';
 import { docStore, useApp } from '../state/app';
 import { openSketchDialog } from '../sketch/SketchDialog';
 import { goToTab } from './AppTabs';
+import { usePageKeys } from './pageKeys';
 
 const WAYS = [
   { id: 'sketch', title: 'Draw a shape', text: 'Draw an outline with exact sizes, then pull it up or spin it round into a solid.', art: (
@@ -23,14 +24,6 @@ const WAYS = [
     </>) },
 ] as const;
 
-/** Keys that still work on this page; the rest would act on a design that is not on screen. */
-const keeps = (e: KeyboardEvent): boolean =>
-  ['Tab', 'Enter', ' ', 'Escape', '?', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)
-  || ((e.ctrlKey || e.metaKey) && ['z', 'y', 's', 'o'].includes(e.key.toLowerCase()))
-  // Arrow keys choose a tab, and only there.
-  || (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && e.target instanceof HTMLElement && e.target.getAttribute('role') === 'tab')
-  || (e.target instanceof HTMLElement && !!e.target.closest('input, [role="menu"], [role="dialog"], .ctx-menu'));
-
 export function SketchStart() {
   const parts = useApp((s) => s.project.rootIds.length);
   const name = useApp((s) => s.project.name);
@@ -48,11 +41,7 @@ export function SketchStart() {
     if (before !== null && docStore.revision !== before) goToTab('editor');
   }, [dialog]);
 
-  useEffect(() => {
-    const guard = (e: KeyboardEvent) => { if (!useApp.getState().sketchDialog && !keeps(e)) e.stopPropagation(); };
-    window.addEventListener('keydown', guard, true);
-    return () => window.removeEventListener('keydown', guard, true);
-  }, []);
+  usePageKeys();
 
   return (
     <section className="welcome" aria-labelledby="sketch-title" data-testid="sketch-start">
@@ -76,6 +65,7 @@ export function SketchStart() {
               “{name}” stays open, and what you draw is added to it. <button type="button" className="link-btn" onClick={() => goToTab('editor')}>Show it in the 3D Editor</button>
             </p>
           )}
+          {parts === 0 && <p><button type="button" className="link-btn" onClick={() => goToTab('editor')}>Back to the 3D Editor</button></p>}
           <p>For now each tool opens in its own window. A full drawing workspace comes later.</p>
         </div>
       </div>

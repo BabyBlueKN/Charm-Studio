@@ -1,8 +1,13 @@
 import { deserializeShape, makeBox, makeCompound, measureShapeVolumeProperties, type Face, type Shape3D, type Wire } from 'replicad';
 import type { P3, PolyFace } from '@charm-studio/contours';
+import { twistLockSpec, type TwistLockRevision } from '@charm-studio/defaults';
 import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { polyMesh } from './meshFaces';
+
+/** Revisions with a WedgeLock recess: the same faces at slightly different depths. */
+export type SeatRevision = Extract<TwistLockRevision, 'V7' | 'V7.1'>;
+export const isSeatRevision = (r: TwistLockRevision): r is SeatRevision => twistLockSpec(r).name === 'WedgeLock';
 
 interface Seat {
   mouth: Wire;
@@ -11,21 +16,21 @@ interface Seat {
 }
 
 /**
- * The fit and web checks guarantee the V7 tool intersects only the rear plane.
+ * The fit and web checks guarantee the WedgeLock tool intersects only the rear plane.
  * Cut the identical half-space locally. The five faces reaching the block top
  * are disposable. Keep the recess and the rear face's inner wire together so
  * the assembled shell shares the actual OCCT edges, including the curved ones.
  */
-export function withSeat<T>(x: number, y: number, diameter: number, use: (seat: Seat) => T): T {
+export function withSeat<T>(revision: SeatRevision, size: number, x: number, y: number, use: (seat: Seat) => T): T {
   const owned: { delete(): void }[] = [];
   function own<U extends { delete(): void }>(o: U): U {
     owned.push(o);
     return o;
   }
   try {
-    const d = diameter;
+    const d = size;
     const block = own(makeBox([x - d, y - d, 0], [x + d, y + d, d]));
-    const tool = own(deserializeShape(twistLockParts('V7').tool) as Shape3D);
+    const tool = own(deserializeShape(twistLockParts(revision, size).tool) as Shape3D);
     const placed = tool.translate([x, y, 0]);
     owned.pop(); // translate consumed tool
     own(placed);
@@ -43,7 +48,7 @@ export function withSeat<T>(x: number, y: number, diameter: number, use: (seat: 
         for (const wire of face.wires) if (!own(wire).isSame(outer)) mouths.push(wire);
       } else if (z < d / 2) walls.push(face);
     }
-    if (mouths.length !== 1 || walls.length !== faces.length - 6) throw new Error('Unexpected V7 seat topology.');
+    if (mouths.length !== 1 || walls.length !== faces.length - 6) throw new Error(`Unexpected ${revision} seat topology.`);
     return use({ walls, mouth: mouths[0]!, removed: 4 * d * d * d - props.volume });
   } finally {
     for (const o of owned.reverse()) o.delete();
@@ -53,23 +58,23 @@ export function withSeat<T>(x: number, y: number, diameter: number, use: (seat: 
 /**
  * The seat's shape does not depend on where it sits (the handle follows the pressing balance point,
  * which moves with the artwork), so its removed volume and its tessellated walls are computed once
- * per diameter at the origin and moved into place. That skips the OCCT cut (about 0.1 s) on every
+ * per revision and size at the origin and moved into place. That skips the OCCT cut (about 0.1 s) on every
  * artwork edit. The exported solid still cuts the seat at its real position (withSeat).
  */
-const seats = new Map<number, { removed: number; walls: Map<string, MeshData> }>();
-function seatEntry(d: number) {
-  let e = seats.get(d);
+const seats = new Map<string, { removed: number; walls: Map<string, MeshData> }>();
+function seatEntry(revision: SeatRevision, size: number) {
+  const id = `${revision}:${size}`;
+  let e = seats.get(id);
   if (!e) {
-    if (seats.size >= 8) seats.delete(seats.keys().next().value!);
-    e = { removed: withSeat(0, 0, d, (seat) => seat.removed), walls: new Map() };
-    seats.set(d, e);
+    e = { removed: withSeat(revision, size, 0, 0, (seat) => seat.removed), walls: new Map() };
+    seats.set(id, e);
   }
   return e;
 }
 
-/** Volume the V7 seat removes from the rear (mm³); the same wherever it sits. */
-export function seatRemoved(d: number): number {
-  return seatEntry(d).removed;
+/** Volume the WedgeLock seat removes from the rear (mm³); the same wherever it sits. */
+export function seatRemoved(revision: SeatRevision, size: number): number {
+  return seatEntry(revision, size).removed;
 }
 
 function moved(m: MeshData, x: number, y: number): MeshData {
@@ -87,11 +92,11 @@ function moved(m: MeshData, x: number, y: number): MeshData {
 
 /** Display only. Match the rear polygon to the circular rim sampled by OCCT.
  * Neither this ring nor the triangles participate in solid construction or measurement. */
-export function seatDisplay(faces: PolyFace[], x: number, y: number, d: number, tessellate: (s: Shape3D) => MeshData, key: string): MeshData {
-  const entry = seatEntry(d);
+export function seatDisplay(revision: SeatRevision, size: number, faces: PolyFace[], x: number, y: number, tessellate: (s: Shape3D) => MeshData, key: string): MeshData {
+  const entry = seatEntry(revision, size);
   let atOrigin = entry.walls.get(key);
   if (!atOrigin) {
-    atOrigin = withSeat(0, 0, d, (seat) => {
+    atOrigin = withSeat(revision, size, 0, 0, (seat) => {
       const patch = makeCompound(seat.walls.map(f => f.clone())) as Shape3D;
       try {
         return tessellate(patch);
@@ -108,7 +113,7 @@ export function seatDisplay(faces: PolyFace[], x: number, y: number, d: number, 
     if (Math.abs(p[i + 2]!) < 1e-6) rim.set([p[i], p[i + 1]].join(), [p[i]!, p[i + 1]!, 0]);
   }
   const ring = [...rim.values()].sort((a, b) => Math.atan2(a[1] - y, a[0] - x) - Math.atan2(b[1] - y, b[0] - x));
-  if (ring.length < 3) throw new Error('Missing V7 display rim.');
+  if (ring.length < 3) throw new Error('Missing seat display rim.');
   const bottom = faces[0]!;
   const flat = polyMesh([{ outer: bottom.outer, holes: [...bottom.holes, ring] }, ...faces.slice(1)]);
   const append = <T extends Float32Array | Uint32Array>(a: T, b: T): T => {

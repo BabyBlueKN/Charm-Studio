@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commands, createProject, DocumentStore, setPartsOf, type NodeId } from './index';
+import { commands, defaultHandleSettings, createProject, DocumentStore, setPartsOf, type NodeId } from './index';
 
 const square = (r: number) => ({ outer: [[-r, -r], [r, -r], [r, r], [-r, r]] as [number, number][], holes: [] });
 function set() {
@@ -39,7 +39,7 @@ describe('copying a cookie set', () => {
 
   it('an older handle without a link is told apart from its copy', () => {
     const { s, stampId, cutterId, handleId } = set();
-    s.transact('Older file', (d) => { delete (d.nodes[handleId] as { stampId?: NodeId }).stampId; });
+    s.transact('Older file', (d) => { const h = d.nodes[handleId]!; if (h.kind === 'handle') { h.settings = defaultHandleSettings('V7'); delete h.stampId; } });
     const [stamp, , handle] = commands.duplicate(s, [stampId, cutterId, handleId]) as [NodeId, NodeId, NodeId];
     expect(setPartsOf(s.project, stampId).handleIds).toEqual([handleId]);
     expect(setPartsOf(s.project, stamp).handleIds).toEqual([handle]);

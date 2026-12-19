@@ -3,22 +3,23 @@
  * stamp as the cookie it makes, the cutter as its outline, the handle from the side. Display only.
  */
 import { useMemo } from 'react';
-import { isTwistLock, twistLockSpec } from '@charm-studio/defaults';
+import { fixedHandleSpec, isFixedHandle } from '@charm-studio/defaults';
+import { handleSize } from '@charm-studio/document';
 import type { CookieDesign, DesignEntity, HandleNode, ProfileRegion, SceneNode, StampNode } from '@charm-studio/document';
 
 type Pt = readonly [number, number];
 /** A small picture never needs every traced point. */
 const MAX_POINTS = 160;
-function ring(points: readonly Pt[], close = true): string {
-  const step = Math.max(1, Math.ceil(points.length / MAX_POINTS));
+function ring(points: readonly Pt[], close = true, max = MAX_POINTS): string {
+  const step = Math.max(1, Math.ceil(points.length / max));
   let d = '';
   for (let i = 0; i < points.length; i += step) d += `${d ? 'L' : 'M'}${points[i]![0].toFixed(2)} ${(-points[i]![1]).toFixed(2)}`;
   return d + (close ? 'Z' : '');
 }
-const regionPath = (rs: readonly ProfileRegion[]) => rs.map((g) => [g.outer, ...g.holes].map((r) => ring(r as unknown as Pt[])).join('')).join('');
+export const regionPath = (rs: readonly ProfileRegion[], max = MAX_POINTS) => rs.map((g) => [g.outer, ...g.holes].map((r) => ring(r as unknown as Pt[], true, max)).join('')).join('');
 
 /** A square view box with a margin around these points (y down, as drawn). */
-function viewBox(points: Iterable<Pt>, margin = 0.06): { box: string; size: number } {
+export function viewBox(points: Iterable<Pt>, margin = 0.06): { box: string; size: number } {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of points) {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, -y); y1 = Math.max(y1, -y);
@@ -26,6 +27,11 @@ function viewBox(points: Iterable<Pt>, margin = 0.06): { box: string; size: numb
   if (!Number.isFinite(x0)) return { box: '0 0 1 1', size: 1 };
   const size = Math.max(x1 - x0, y1 - y0, 0.1) * (1 + 2 * margin);
   return { box: `${(x0 + x1 - size) / 2} ${(y0 + y1 - size) / 2} ${size} ${size}`, size };
+}
+
+/** The drawing of the cookie a stamp makes, as path data. */
+export function cookiePaths({ artwork: { silhouette, detail } }: StampNode, margin = 0.05): { outline: string; detail: string; box: string; size: number } {
+  return { outline: regionPath(silhouette), detail: regionPath(detail), ...viewBox(silhouette.flatMap((g) => g.outer as unknown as Pt[]), margin) };
 }
 
 /** The cookie a stamp makes: its shape in dough colour with the picture on it. */
@@ -48,7 +54,7 @@ export function CookiePicture({ stamp, size = 72, cutter }: { stamp: StampNode; 
 /** The handle from the side, from its own sizes. */
 function HandlePicture({ n, size }: { n: HandleNode; size: number }) {
   const s = n.settings;
-  const t = isTwistLock(s.standard) ? twistLockSpec(s.standard) : null;
+  const t = isFixedHandle(s.standard) ? fixedHandleSpec(s.standard, handleSize(s)) : null;
   const base = t ? t.diameter : s.baseWidthMm, foot = t ? t.base : s.baseThicknessMm;
   const knob = !t && s.style === 'knob';
   const grip = knob ? s.gripDiameterMm : base * 0.86;

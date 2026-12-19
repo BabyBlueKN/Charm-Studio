@@ -12,7 +12,7 @@ Read this file fully before changing anything. It preserves the non-negotiable r
 Full spec: `docs/SPEC_ORIGINAL.md` (verbatim, never edit). Numbered requirements: `docs/REQUIREMENTS.md`.
 
 ## Shared Charm manufacturing standard (effective 2026-12-12)
-For any cookie-cutter, stamp, handle, DuoLock, printer-profile or 3MF task, first read [reference/charm-cookie-cutter/CURRENT_STANDARD.md](reference/charm-cookie-cutter/CURRENT_STANDARD.md) and the linked R23.5 + Handle V7 standard and P1 release gates in full. This is the current owner-approved manufacturing authority for Claude and Codex. The legacy geometry and priority printer rows below and older docs/code may conflict; use the new standard as the target and migrate defaults/tests explicitly rather than silently changing saved projects. P1 requires complete native printer-specific profiles and actual slicing validation; unverified exports must be geometry-only with documented settings. Read the reference package status before assuming binary CAD/3MF files exist. Do not claim physical qualification or print readiness without evidence.
+For any cookie-cutter, stamp, handle, DuoLock, printer-profile or 3MF task, first read [reference/charm-cookie-cutter/CURRENT_STANDARD.md](reference/charm-cookie-cutter/CURRENT_STANDARD.md) and the linked R23.5 + Handle V7.1 standard and P1 release gates in full. This is the current owner-approved manufacturing authority for Claude and Codex. The legacy geometry and priority printer rows below and older docs/code may conflict; use the new standard as the target and migrate defaults/tests explicitly rather than silently changing saved projects. P1 requires complete native printer-specific profiles and actual slicing validation; unverified exports must be geometry-only with documented settings. Read the reference package status before assuming binary CAD/3MF files exist. Do not claim physical qualification or print readiness without evidence.
 
 ## Standard changes must ship in the program
 
@@ -22,7 +22,7 @@ Everyone changing a manufacturing standard, including Claude and Codex, must imp
 A professional, local-first, web-based CAD application for FDM 3D printing, with first-class Cookie Cutter Studio, Text & Stamp Studio, and Bambu Studio-compatible 3MF export. Production-quality, long-term. Not a prototype, not an STL toy.
 
 ## Hard rules
-1. **Exact geometry is the truth.** OCCT B-rep in `packages/kernel` is the source of manufacturing dimensions. Never measure or export from display meshes.
+1. **Exact geometry is the truth.** OCCT B-rep in `packages/kernel` is the source of manufacturing dimensions. Never measure or export from display meshes. A 3D model opened from a file (GLB, OBJ, STL) has no exact solid: there the stored triangles are the truth. It is never repaired, simplified or scaled without the user choosing that, and it is cut only by `packages/mesh`, whose gates must pass.
 2. **Millimetres** everywhere internally. Degrees in documents/UI, radians only inside math/kernel.
 3. **No heavy work on the UI thread.** Kernel runs in a Web Worker. Cancel stale jobs.
 4. **No placeholder UI.** Every visible control must work. Hide unfinished workspaces.

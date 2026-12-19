@@ -1,0 +1,19 @@
+.save-extras { display: grid; gap: 10px; font-size: 14px; overflow-wrap: anywhere; }
+.save-extras small { display: block; font-size: 12px; }
+.cookie-row, .cookie-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cookie-row { justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.save-extras :is(button, input, select) { min-height: 32px; font-size: 14px; }
+.save-extras input { width: 100px; }
+.cookie-preview { overflow: auto; padding: 12px; background: white; color: #352414; }
+.cookie-card, .cookie-paper { display: flex; flex-direction: column; align-items: center; gap: 3mm; text-align: center; margin: auto; font: 14px/1.35 sans-serif; overflow-wrap: anywhere; }
+.cookie-card { box-sizing: border-box; justify-content: center; width: 105mm; max-width: 100%; height: 148mm; border: 1px dashed #745339; padding: 6mm; }
+.cookie-card svg { width: 90%; height: 64mm; min-height: 0; }
+.cookie-preview svg { max-width: 100%; }
+.cookie-print { display: none; }
+@media print {
+  @page cookie { size: auto; margin: 10mm; }
+  body:has(.cookie-print) > :not(.cookie-print) { display: none !important; }
+  html:has(.cookie-print), body:has(.cookie-print) { display: block; background: white; height: auto; overflow: visible; margin: 0; padding: 0; }
+  .cookie-print { page: cookie; display: block; color: black; }
+  .cookie-paper svg { max-width: none; flex: none; }
+}

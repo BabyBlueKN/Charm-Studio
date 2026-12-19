@@ -1,0 +1,109 @@
+{
+  "note": "Hand estimates and CAD overlaps. Not measured.",
+  "v7": {
+    "stiffness_N_per_mm": 2933,
+    "spring_travel_mm_at_58N": 0.02,
+    "untwist_torque_Nmm": {
+      "clamp_58N": 247,
+      "clamp_31N": 132,
+      "clamp_8N": 34,
+      "clamp_4N": 17
+    }
+  },
+  "click": {
+    "normal": {
+      "overlap_mm": 0.25,
+      "arm_force_N": 5.0,
+      "arm_strain_pct": 1.29,
+      "extra_torque_to_lock_Nmm": 74,
+      "extra_torque_to_release_Nmm": 167,
+      "flank_pressure_MPa": 38
+    },
+    "firm": {
+      "overlap_mm": 0.35,
+      "arm_force_N": 7.0,
+      "arm_strain_pct": 1.8,
+      "extra_torque_to_lock_Nmm": 103,
+      "extra_torque_to_release_Nmm": 232,
+      "flank_pressure_MPa": 38
+    }
+  },
+  "overlap_by_handle_angle_0_is_locked_45_is_entry": {
+    "normal": {
+      "45": {
+        "ribs_mm3": 0,
+        "nubs_mm3": 0
+      },
+      "35": {
+        "ribs_mm3": 0,
+        "nubs_mm3": 0
+      },
+      "20": {
+        "ribs_mm3": 0.0167,
+        "nubs_mm3": 0
+      },
+      "12": {
+        "ribs_mm3": 0.0392,
+        "nubs_mm3": 0.2273
+      },
+      "8": {
+        "ribs_mm3": 0.0542,
+        "nubs_mm3": 0.3628
+      },
+      "4": {
+        "ribs_mm3": 0.0735,
+        "nubs_mm3": 0.238
+      },
+      "2": {
+        "ribs_mm3": 0.0887,
+        "nubs_mm3": 0.1237
+      },
+      "0": {
+        "ribs_mm3": 0.1093,
+        "nubs_mm3": 0.0046
+      },
+      "90": {
+        "ribs_mm3": 0.1093,
+        "nubs_mm3": 0
+      }
+    },
+    "firm": {
+      "45": {
+        "ribs_mm3": 0,
+        "nubs_mm3": 0
+      },
+      "35": {
+        "ribs_mm3": 0,
+        "nubs_mm3": 0
+      },
+      "20": {
+        "ribs_mm3": 0.0167,
+        "nubs_mm3": 0
+      },
+      "12": {
+        "ribs_mm3": 0.0392,
+        "nubs_mm3": 0.4426
+      },
+      "8": {
+        "ribs_mm3": 0.0542,
+        "nubs_mm3": 0.5155
+      },
+      "4": {
+        "ribs_mm3": 0.0735,
+        "nubs_mm3": 0.3127
+      },
+      "2": {
+        "ribs_mm3": 0.0887,
+        "nubs_mm3": 0.1567
+      },
+      "0": {
+        "ribs_mm3": 0.1093,
+        "nubs_mm3": 0
+      },
+      "90": {
+        "ribs_mm3": 0.1093,
+        "nubs_mm3": 0
+      }
+    }
+  }
+}

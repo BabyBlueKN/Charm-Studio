@@ -4,9 +4,9 @@
  * `commands.setStampDesign` in one undo step. Nothing is committed when any step reports a problem.
  */
 import { designArtwork } from '@charm-studio/contours';
-import { stampDefaults } from '@charm-studio/defaults';
-import { commands, designFromOutlines, type CookieDesign, type DesignIssue, type StampNode } from '@charm-studio/document';
+import { commands, type CookieDesign, type DesignIssue, type StampNode } from '@charm-studio/document';
 import { docStore } from './app';
+import { designOf } from './designOf';
 
 export type DesignResult = { ok: true } | { ok: false; message: string };
 
@@ -23,14 +23,7 @@ export function commitDesign(stampId: string, design: CookieDesign, label: strin
 
 /** Turn a stamp's current outlines into separately editable pieces. */
 export function makePiecesEditable(n: StampNode): DesignResult {
-  const s = n.settings;
-  const design = designFromOutlines(n.artwork.detail, {
-    heightMm: s.detailMm, draftDeg: s.draftDeg, crownMm: stampDefaults.debossing.minTopWidthMm,
-    ...(n.artwork.detailHeights ? { detailHeights: n.artwork.detailHeights } : {}),
-    origin: n.artwork.source?.kind === 'svg' ? 'svg' : n.artwork.text ? 'text' : 'trace',
-    silhouette: n.artwork.silhouette,
-  });
-  return commitDesign(n.id, design, `Make ${n.name} pieces editable`);
+  return commitDesign(n.id, designOf(n), `Make ${n.name} pieces editable`);
 }
 
 /** Copy the stamp's design, apply `edit`, and commit it. */

@@ -1,3 +1,5 @@
+import { lockPart } from './duolock';
+import { duolockParts } from './duolockParts';
 import { exportSTEP, getOC, measureShapeSurfaceProperties, measureShapeVolumeProperties, type Face, type Shape3D } from 'replicad';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { modelingDefaults } from '@charm-studio/defaults';
@@ -17,9 +19,10 @@ import {
   type PropertiesResult,
 } from '../types';
 import { buildProfile, buildPrimitive } from './primitives';
-import { type NodeBuild, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
+import { type NodeBuild, borrowedLocks, BuildIssuesError, buildCutterNode, buildHandleNode, buildStampNode, stampParams } from './stampNodes';
 import { backingInputs, stampBacking, type Issue, type PolyFace } from '@charm-studio/contours';
 import { polyMesh, polyVolume } from './meshFaces';
+import { loadHandleSize } from './twistLockParts';
 import { applyFeatures, buildLoft, buildSketchSolid, buildSweep, hasActiveFeatures } from './advanced';
 import { weldMesh } from '../meshClean';
 import { isWasmFault } from './fault';
@@ -131,6 +134,8 @@ interface ExportItem {
   faces?: PolyFace[];
   display?: NodeBuild['display'];
   matrix?: readonly number[];
+  /** The same solid earlier in the list: its mesh is used again, moved by `matrix`. */
+  like?: ExportItem;
 }
 
 /** Local mesh to world space (float64 maths); a mirroring placement reverses the triangles. */
@@ -268,7 +273,43 @@ export function displayTessellationFor(quality: 'performance' | 'quality', bound
   return { tolerance: Math.round(t * 2000) / 2000, angularTolerance: d.angularTolerance };
 }
 
-function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number): MeshData {
+/** Faces that meet at less than this are one surface to the eye; `polyMesh` uses the same angle. */
+const SMOOTH_DOT = Math.cos((25 * Math.PI) / 180);
+
+/**
+ * The outlines of a joined or cut part without the lines between faces that run on into each other. A
+ * stamp or cutter has thousands of small wall faces; drawn one by one they hide its shape.
+ */
+function feature(lines: ArrayLike<number>, pos: ArrayLike<number>, tri: ArrayLike<number>): Float32Array {
+  const f = Math.fround, at = (a: ArrayLike<number>, i: number) => `${f(a[i * 3]!)},${f(a[i * 3 + 1]!)},${f(a[i * 3 + 2]!)}`;
+  const want = new Map<string, number[][]>(), name = (p: string, q: string) => (p < q ? `${p}|${q}` : `${q}|${p}`);
+  for (let i = 0; i < lines.length / 3; i += 2) want.set(name(at(lines, i), at(lines, i + 1)), []);
+  for (let t = 0; t < tri.length; t += 3) {
+    const [a, b, c] = [tri[t]!, tri[t + 1]!, tri[t + 2]!];
+    const [ka, kb, kc] = [at(pos, a), at(pos, b), at(pos, c)];
+    let n: number[] | null = null;
+    for (const k of [name(ka, kb), name(kb, kc), name(kc, ka)]) {
+      const faces = want.get(k);
+      if (!faces) continue;
+      if (!n) {
+        const u = [0, 1, 2].map((x) => pos[b * 3 + x]! - pos[a * 3 + x]!), v = [0, 1, 2].map((x) => pos[c * 3 + x]! - pos[a * 3 + x]!);
+        n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+        const l = Math.hypot(...n) || 1;
+        n = n.map((x) => x / l);
+      }
+      faces.push(n);
+    }
+  }
+  const out: number[] = [];
+  for (let i = 0; i < lines.length / 3; i += 2) {
+    const n = want.get(name(at(lines, i), at(lines, i + 1)))!;
+    if (n.length === 2 && n[0]![0]! * n[1]![0]! + n[0]![1]! * n[1]![1]! + n[0]![2]! * n[1]![2]! > SMOOTH_DOT) continue;
+    for (let k = 0; k < 6; k++) out.push(lines[i * 3 + k]!);
+  }
+  return new Float32Array(out);
+}
+
+function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number, joined = false): MeshData {
   const m = shape.mesh({ tolerance, angularTolerance });
   const e = shape.meshEdges({ tolerance, angularTolerance });
   const faceGroups = new Uint32Array(m.faceGroups.length * 3);
@@ -282,7 +323,7 @@ function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number)
     normals: new Float32Array(m.normals),
     indices: new Uint32Array(m.triangles),
     faceGroups,
-    edges: new Float32Array(e.lines),
+    edges: joined ? feature(e.lines, m.vertices, m.triangles) : new Float32Array(e.lines),
   };
 }
 
@@ -377,9 +418,13 @@ export class Evaluator {
         // of the stamp leaves the cutter cached.
         // The cutter reads only the stamp's backing outline: key on that outline, so an artwork edit
         // that leaves the outline unchanged (a piece's height, a detail inside it) keeps the cutter.
-        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? this.backingKey(st) : ':none');
+        key = 'c' + hashString(stableStringify(n.settings)) + (st && st.kind === 'stamp' ? this.backingKey(st) : ':none')
+          // The locks stand clear of the handle, whose place follows the whole picture.
+          + (st?.kind === 'stamp' && (st.settings.duoLock || n.settings.keepLockHoles) ? ':' + this.geomKey(nodes, st.id, memo) + (borrowedLocks(nodes, n.id).length ? ':b' : '') : '');
       } else if (n.kind === 'handle') {
         key = 'h' + hashString(stableStringify(n.settings));
+      } else if (n.kind === 'lockPart') {
+        key = 'd' + duolockParts.revision + n.part;
       } else if (n.kind === 'text') {
         // The generated outlines define the geometry (the text settings only produced them).
         // With no outlines the cached error names the cause, which depends on the text and font.
@@ -449,12 +494,15 @@ export class Evaluator {
         shape = buildProfile(n.regions, n.heightMm);
       } else if (n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') {
         await cp();
+        await loadHandleSize(n);
         const b = n.kind === 'stamp' ? buildStampNode(n, true, this.draftsFor(id)) : n.kind === 'cutter' ? buildCutterNode(n, nodes) : buildHandleNode(n.settings);
         if (b.shape) shape = b.shape;
         else lazyMake = b.makeShape!;
         extra = { issues: b.issues, info: b.info, ...(b.faces ? { faces: b.faces, display: b.display } : {}) };
         // Exact blank volume minus the local OCCT cut, if present.
         if (b.faces) knownVolume = polyVolume(b.faces) - (b.removedVolume ?? 0);
+      } else if (n.kind === 'lockPart') {
+        shape = lockPart(n.part);
       } else if (n.kind === 'sketch') {
         shape = buildSketchSolid(n);
       } else if (n.kind === 'loft') {
@@ -650,7 +698,7 @@ export class Evaluator {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
           const tess = displayTessellationFor(req.quality, entry.localBounds);
-          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance), `${tess.tolerance}:${tess.angularTolerance}`) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance);
+          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance), `${tess.tolerance}:${tess.angularTolerance}`) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance, n.kind === 'group');
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
         }
@@ -708,6 +756,7 @@ export class Evaluator {
     const stats = { built: 0, hits: 0 };
     const ids = req.only ?? req.rootIds;
     const out: ExportItem[] = [];
+    const first = new Map<string, { item: ExportItem; back: number[] }>();
     try {
       for (const id of ids) {
         const n = req.nodes[id];
@@ -723,7 +772,14 @@ export class Evaluator {
         if (!entry.shape || entry.error || !(entry.volume !== null && entry.volume > 1e-9)) {
           throw new Error(`Cannot export "${n.name}": ${entry.error ? this.childNames(req.nodes, id, memo, entry.error) : 'it has no solid volume'}`);
         }
-        out.push({ id, name: n.name, color: n.color, shape: placedClone(entry.shape, n.transform) });
+        const own = transformToMatrix(n.transform), one = first.get(key);
+        if (faceted && one) {
+          out.push({ id, name: n.name, color: n.color, like: one.item, matrix: mat4.multiply(own as never, one.back as never) });
+          continue;
+        }
+        const item: ExportItem = { id, name: n.name, color: n.color, shape: placedClone(entry.shape, n.transform) };
+        first.set(key, { item, back: mat4.invertRigid(own as never) });
+        out.push(item);
       }
     } catch (e) {
       for (const s of out) safeDelete(s.shape);
@@ -754,11 +810,22 @@ export class Evaluator {
         const b = boundsOf(shape);
         tooFar(name, Math.max(...b.min.map(Math.abs), ...b.max.map(Math.abs)));
       }
-      return items.map(({ id, name, color, shape, faces, display, matrix }) => {
+      // A plate of 169 equal handles took 18 s when each was meshed on its own (2026-12-16).
+      const reused = new Set(items.flatMap((i) => (i.like ? [i.like] : [])));
+      const meshed = new Map<ExportItem, { positions: Float32Array; indices: Uint32Array }>();
+      return items.map((item) => {
+        const { id, name, color, shape, faces, display, matrix, like } = item;
         let raw: { positions: Float32Array; indices: Uint32Array };
         if (shape) {
           const m = shape.mesh({ tolerance, angularTolerance });
           raw = { positions: new Float32Array(m.vertices), indices: new Uint32Array(m.triangles) };
+        } else if (like) {
+          // Its own index list: the worker hands every mesh over with its memory.
+          const m = meshed.get(like)!;
+          raw = placeMesh(m.positions, m.indices.slice(), matrix!);
+          let far = 0;
+          for (const v of raw.positions) far = Math.max(far, Math.abs(v));
+          tooFar(name, far);
         } else {
           // Planar faces triangulate exactly; only curved seat walls are tessellated (export tolerance).
           const m = display ? display((s) => toMeshData(s, tolerance, angularTolerance), `${tolerance}:${angularTolerance}`) : polyMesh(faces!);
@@ -767,7 +834,9 @@ export class Evaluator {
           for (const v of raw.positions) far = Math.max(far, Math.abs(v));
           tooFar(name, far);
         }
-        const welded = weldMesh(raw.positions, raw.indices);
+        // A mesh used again was welded already.
+        const welded = like ? raw : weldMesh(raw.positions, raw.indices);
+        if (reused.has(item)) meshed.set(item, welded);
         if (welded.indices.length === 0) throw new Error(`Cannot export "${name}": tessellation produced no triangles`);
         return { id, name, color, positions: welded.positions, indices: welded.indices };
       });

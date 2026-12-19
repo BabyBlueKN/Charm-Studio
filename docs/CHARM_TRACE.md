@@ -1,5 +1,30 @@
 # Charm assignment delivery order and traceability
 
+## DuoLock · 16 December 2026
+
+[R23.5 section 3](../reference/charm-cookie-cutter/R23.5/STANDARD.md), [notes and audit](research/duolock/README.md). Optional on each stamp, off in a new set.
+- **Model.** `StampSettings.duoLock`, `CutterSettings.keepLockHoles`, node kind `lockPart`. Schema 15 to 16 preserves nodes.
+- **Places.** `placeLocks` (contours) from the stamp alone, for the standard cutter, clear of the handle. The stamp and the cutter use the same two places. A cutter with other sizes is checked and refused when the holes do not fit it. Also refused: a cutter shared with another locking stamp (the places follow each stamp's own picture), a cutter under 11.25 mm, and a mirrored set (the lever turns one way).
+- **Kernel.** `duolock.ts` works grooves and ears into the planar faces. `duolockParts.json` holds the loose parts, compiled from CadQuery.
+- **Program.** Switches in the stamp's settings (`LockChoices.tsx`), the Locks page of Handles (`LocksStart.tsx`, `lockPlate.ts`), `commands.setSetParts` and `addLockParts`. A stamp too thin for the grooves is made thick enough.
+- **Saving.** Shapes only, in the X2D file, as the standard prints the lock parts with the 0.2 mm nozzle.
+- **Open.** Nothing printed. The Ø3.20 clip cannot pass rigidly over the Ø4.85 shoulder: try one set of parts first.
+
+## V7.1 glued handle · 16 December 2026
+
+[V7.1 supplement](../reference/charm-cookie-cutter/V7.1/STANDARD.md), from the owner's print test and decision.
+- **New sets.** Every way to make a set selects V7.1. Saved V7, V6.1 and V6.0 projects keep their revision, also when their cutter or handle is switched off and on. Schema 14 to 15 preserves nodes.
+- **Kernel.** `v71Parts.json` holds the new recess tool; the handle is the released V7 one. The seat cache is kept for each revision.
+- **One handle for each stamp.** `isGluedMount`: a list of names and more sizes of a cookie add a handle for every stamp. V7 and push-on handles are still shared.
+- **Hole and handle apart.** `setPartDefaults`: a new set has a cutter and the recess, and no handle. `setSetParts` takes `hole` and `handle`; a handle follows the recess, and a backing too thin for the recess is made thick enough.
+- **Flat handle V7.1F.** `flatHandle`, `v71FlatHandle.json`, built by `fixedHandleBrep`. It is not a stamp standard: a stamp with no recess keeps V7.1 with the recess off.
+- **Sizes.** `handleSizes` (12 to 30, 15 standard), `twistLockSpec(standard, sizeMm)`, `fixedHandleSpec`. `packages/kernel/src/occt/sizes/v71-<mm>.json` is compiled by `research/v7/sizes.py` and loaded when a design uses the size. `handleSizes.test.ts` checks each against `sizes-audit.json`.
+- **Choosing.** `HandleChoice.tsx`: the hole, the design with a picture, and the size, on the start pages and in the stamp's properties.
+- **Handles page.** `HandlesStart.tsx`, `handlePlate.ts`, `commands.addHandles`: rows of a design, a size and a number or as many as fit, up to 256 handles.
+- **Print settings.** `handlePrintDefaults`, `packages/bambu3mf/src/handles.ts`: PLA Tough+, 0.4 nozzle, 0.08 layers to 2.12 mm and 0.20 above. Handles alone save as one 3MF; a set's handles get `A1-Handles.3mf`.
+- **Words.** The start pages, the part's properties, the check and the save page say how the handle is glued and where to make handles.
+- **Open.** Sizes other than 15, PLA Tough+ and the fine-layer recipe have not been printed. First full set, an X2D stamp, glue type, washing and wear. For V7.1F: a print, the joint and the thinnest backing.
+
 ## V7 WedgeLock handle · 14 December 2026
 
 [V7 supplement](../reference/charm-cookie-cutter/V7/STANDARD.md) and [design note](research/v7/WEDGE.md).
@@ -53,7 +78,7 @@ The current research coupon uses 4.00 backing and 2.50 recess depth. The 1.50 re
 
 New cutters use the R23.5 wall profile, 17 mm height, 0.50 mm edge and 0.35 mm bore clearance per side. Schema 10 preserves earlier cutter profiles and explicit dimensions. The inspector previews changes before adopting the current cutter profile.
 
-Handle V5.1, integrated DuoLock mounts and parking holes, and native three-plate process schedules remain pending. Stamps and handles retain their R23.3-P1 implementation. The cutter profile label refers to the wall section only. Geometry-only export remains in effect.
+Handle V5.1 and native three-plate process schedules remain pending. Stamps and handles retain their R23.3-P1 implementation. The cutter profile label refers to the wall section only. Geometry-only export remains in effect.
 
 Each row depends on the preceding validated operations. Independent diagnostics can run earlier.
 The baseline is main 5066966 including 1.1.8 area editing and the imported kit.

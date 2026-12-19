@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, ChevronRight, CircleAlert, Loader, Minus } from 'lucide-react';
-import { isTwistLock } from '@charm-studio/defaults';
+import { handleRevision } from '@charm-studio/document';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { cookieFlow, type FlowIssue, type FlowState, type FlowStepId } from '../state/flow';
@@ -14,6 +14,7 @@ import { showStamp } from '../state/artwork';
 import { closePages, openPage, usePage } from '../state/pages';
 import { useSimple } from '../state/uiMode';
 import { setPrefs, useWorkspace } from '../state/workspace';
+import { handleNote } from './handleWords';
 
 function Mark({ state, n }: { state: FlowState; n: number }) {
   if (state === 'done') return <Check size={12} strokeWidth={3} aria-hidden="true" />;
@@ -26,7 +27,7 @@ function Mark({ state, n }: { state: FlowState; n: number }) {
 
 const STATE_WORDS: Record<FlowState, string> = { todo: 'to do', done: 'done', warn: 'has warnings', error: 'has errors', off: 'left out', busy: 'building' };
 
-const PLAIN_LABELS: Record<FlowStepId, string> = { start: 'Choose a cookie', artwork: 'Picture', cutter: 'Cutter and handle', check: 'Check', export: 'Save for printing' };
+const PLAIN_LABELS: Record<FlowStepId, string> = { start: 'Choose a cookie', artwork: 'Picture', cutter: 'Cutter', check: 'Check', export: 'Save for printing' };
 
 /** What the check found, in plain words. */
 export function problemWords(errors: number, warnings: number): string {
@@ -154,12 +155,14 @@ export function FlowBar() {
                 <span className="flow-label">{simple ? PLAIN_LABELS[s.id] : s.label}</span>
                 {/* The state is a colour and an icon on screen; in words for a screen reader. */}
                 <span className="flow-sr">{simple ? (hint ? ', ' : '') : `, ${STATE_WORDS[s.state]}${hint ? ', ' : ''}`}</span>
-                {hint && <span className="flow-hint">{hint}</span>}
+                {/* The tick already says done: no room is spent on the word. */}
+                {hint && <span className={simple && hint === 'Done' && s.state === 'done' ? 'flow-sr' : 'flow-hint'}>{hint}</span>}
               </button>
             </li>
           );
         })}
       </ol>
+      <span className="sr-only" role="status">{checking ? current ? problemWords(errors, warnings) : 'Checking your parts...' : null}</span>
       {checking && simple && (
         <div className="flow-check" role="region" aria-label="Check results" data-testid="flow-check-list">
           {!current ? (
@@ -181,7 +184,7 @@ export function FlowBar() {
               ))}
             </ul>
           )}
-          {stamp && handleIds.length > 0 && isTwistLock(stamp.settings.standard) && <p className="hint">Twist-lock handle: not yet tested in print.</p>}
+          {stamp && handleIds.length > 0 && <p className="hint">{handleNote(handleRevision(stamp.settings.recess.enabled, stamp.settings.standard))}</p>}
         </div>
       )}
       {checking && !simple && (

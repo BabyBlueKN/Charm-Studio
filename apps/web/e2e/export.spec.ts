@@ -100,7 +100,9 @@ test('P1 exports only geometry and native preset instructions', async ({ page })
   expect(file.suggestedFilename()).toMatch(/GeometryOnly\.zip$/);
   const { readFileSync } = await import('node:fs');
   const zip = unzipSync(readFileSync(await file.path()));
-  for (const [name, count] of [['X2D', 1], ['A1', 2]] as const) {
+  // The handle is a project of its own, with its print settings (owner, 2026-12-16); the rest is shapes only.
+  expect(unzipSync(zip['A1-Handles.3mf']!)['Metadata/project_settings.config']).toBeDefined();
+  for (const [name, count] of [['X2D', 1], ['A1', 1]] as const) {
     const core = unzipSync(zip[name + '-GeometryOnly.3mf']!);
     expect(core['Metadata/project_settings.config']).toBeUndefined();
     const model = strFromU8(core['3D/3dmodel.model']!);

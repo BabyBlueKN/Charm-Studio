@@ -1,10 +1,11 @@
 # Current Charm cookie-cutter manufacturing standard
 
-**R23.5 with Handle V7 WedgeLock and the flat DuoLock lip** is the current design standard for new matched sets. The V7 supplement takes precedence for the handle, seat, backing and orientation. Geometry only. **Hold printing:** the coupon fit tests and owner print approval remain open.
+**R23.5 with Handle V7.1 WedgeLock, glued in, and the flat DuoLock lip** is the current design standard for new matched sets. The V7.1 supplement, then V7, takes precedence for the handle, seat, backing and orientation. Geometry only. **Hold printing:** the handle fit has been chosen by the owner's print test; the first full set and owner print approval remain open.
 
-- [V7 WedgeLock handle and seat supplement](V7/STANDARD.md): current for new sets. A Ø15 × 2.5 recess with a quarter-turn wedge lock that tightens toward its 45° stop, a flush tapered base and no springs or boss. The [handle placement rules](V6.1/STANDARD.md#handle-placement--14-december-2026) carry over and take precedence over other layout choices: the handle sits on the stamp's pressing balance point so force is spread evenly, its standard lock is horizontal, and the vertical lock remains an option.
+- [V7.1 WedgeLock supplement](V7.1/STANDARD.md): current for new sets. The V7 handle in a recess 0.10 mm tighter, glued in, one handle for each stamp. New sets come without a handle: handles are printed many to a plate. A stamp with no recess takes the flat handle V7.1F, glued on. Both kinds come in whole sizes from 12 to 30 mm, 15 being the standard and the only one printed.
+- [V7 WedgeLock handle and seat supplement](V7/STANDARD.md): the base that V7.1 changes; saved V7 projects keep and rebuild their V7 parts. A Ø15 × 2.5 recess with a quarter-turn wedge lock that tightens toward its 45° stop, a flush tapered base and no springs or boss. The [handle placement rules](V6.1/STANDARD.md#handle-placement--14-december-2026) carry over and take precedence over other layout choices: the handle sits on the stamp's pressing balance point so force is spread evenly, its standard lock is horizontal, and the vertical lock remains an option.
 - [V6.1 handle and seat supplement](V6.1/STANDARD.md): superseded for new sets. Saved V6.1 projects keep and rebuild their V6.1 parts.
-- [V6.0 handle and seat supplement](V6.0/STANDARD.md): superseded for new sets. Saved V6.0 projects keep and rebuild their V6.0 parts. V6.0, V6.1 and V7 parts do not interchange.
+- [V6.0 handle and seat supplement](V6.0/STANDARD.md): superseded for new sets. Saved V6.0 projects keep and rebuild their V6.0 parts. V6.0, V6.1 and V7 parts do not interchange; V7 and V7.1 use the same handle.
 
 - [R23.5 manufacturing instructions](R23.5/STANDARD.md)
 - [P1 printer-profile and 3MF release gates](R23.3-P1/Charm_R23_3_P1_Verified_Profile_Standard.md)
@@ -12,6 +13,10 @@
 Explicit owner job instructions take priority. Apply R23.5 for geometry, approval, plate assignment and slicing, and retain P1 verification requirements. The historical V3 master prompt and older archived targets are superseded. Migrate application defaults, schema and regression tests explicitly. Preserve saved projects.
 
 Maintain future standard and specification revisions in the public [Charm-Studio repository](https://github.com/BabyBlueKN/Charm-Studio) and update this index when the active revision changes. Apply every revision to the program and its regression tests in the same pull request as required by AGENTS.md. See [implementation status](../../docs/CHARM_TRACE.md).
+
+## Filament • 16 December 2026
+
+The owner prints every cookie-cutter part in **Bambu PLA Tough+** for now. This replaces PETG for handles and PLA for cutters and stamps wherever an older page names them. Raised details keep the filament chosen for them. Handles use fine layers up to the back face of the stamp and normal ones above it: see [Printing handles](V7.1/STANDARD.md#printing-handles). No fit has been tested in PLA Tough+.
 
 ## Cutter profile • 12 December 2026
 
@@ -26,6 +31,8 @@ Use **100% infill on every part**. Optimize total plate time with the section 4.
 Apply the [section 4.1 cutter recipe](R23.5/STANDARD.md#41-a1-cutter-printing--17-mm-profile) to 17 mm cutters only. The final 5 mm uses finer layers and slower walls. The sideways handle schedule applies only to historical handles. Retain P1 checks.
 
 ## DuoLock lip revision
+
+**The lock is optional on each stamp** (owner, 16 December 2026: "some stamps don't need that"). Without it the stamp has no grooves and its cutter has no ears and holes, unless the holes are kept on purpose for a cutter that is also used with a locking stamp. The lock parts have one size and are printed on plates of their own. The program starts a new set without the lock, because no lock has been printed and the clip is on hold. Geometry, choices and audit: [DuoLock notes](../../docs/research/duolock/README.md). A stamp with the lock needs at least 3.55 mm of backing, plus the depth of any engraving.
 
 Use the [Ø4.15 parking through-holes](R23.5/DuoLock_through.png) in section 3. Blind seats and swept channels are superseded.
 

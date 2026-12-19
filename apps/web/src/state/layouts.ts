@@ -1,18 +1,18 @@
 /**
  * Saved layouts (W-12): a named arrangement of the workspace, i.e. which panels are open, their
  * widths, the view and the split ratio. Browser preferences, like the rest of the workspace; the
- * theme and the 2D snap settings are not part of a layout.
+ * theme, the units, the view cube and the 2D snap settings are not part of a layout.
  */
 import { create } from 'zustand';
 import { parsePrefs, setPrefs, useWorkspace, type WorkspacePrefs } from './workspace';
 
-export type Arrangement = Omit<WorkspacePrefs, 'theme' | 'snap'>;
+export type Arrangement = Omit<WorkspacePrefs, 'theme' | 'snap' | 'units' | 'flatView' | 'cubeCorner' | 'cookieOnHover' | 'rulers'>;
 export interface SavedLayout { name: string; arrangement: Arrangement }
 
 export const LAYOUTS_STORAGE_KEY = 'charm-studio:layouts';
 export const LAYOUT_NAME_MAX = 40;
 
-const KEYS = ['view', 'leftOpen', 'rightOpen', 'leftWidth', 'rightWidth', 'split', 'flowOpen', 'printOpen'] as const satisfies readonly (keyof Arrangement)[];
+const KEYS = ['view', 'leftOpen', 'rightOpen', 'leftWidth', 'rightWidth', 'listWidth', 'split', 'flowOpen', 'printOpen'] as const satisfies readonly (keyof Arrangement)[];
 
 /** The arrangement part of a set of preferences, and nothing else. */
 export function arrangementOf(p: Arrangement): Arrangement {

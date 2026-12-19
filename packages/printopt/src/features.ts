@@ -3,7 +3,7 @@
  * object's own frame (Z = 0 on the build plate). Derived from the document's settings, never from
  * fixed heights, so they follow every change of backing, detail, engraving, cutter or handle size.
  */
-import { isTwistLock, cutterRevision, printOptDefaults } from '@charm-studio/defaults';
+import { flatHandle, isFixedHandle, takesPlateHandle, handleSeatMm, cutterRevision, printOptDefaults } from '@charm-studio/defaults';
 import type { Project, SceneNode } from '@charm-studio/document';
 
 export type FeatureKind =
@@ -150,8 +150,11 @@ export function featuresOf(project: Project, node: SceneNode, heightMm: number):
     }
     case 'handle': {
       if (!upright(node)) return notUpright('handle', 'handle');
-      if (isTwistLock(node.settings.standard))
-        return { ...base, role: 'handle', note: `${node.settings.standard} upright PETG (0.20 first layer, then 0.16). Geometry only. Coupon fit testing pending.`,
+      // Only the part that goes into the stamp needs fine layers (owner, 2026-12-16).
+      if (takesPlateHandle(node.settings.standard)) return { ...base, role: 'handle', note: null, regions: stack([{ kind: 'handle-base', cls: 'precision', top: handleSeatMm }, { kind: 'handle', cls: 'structural', top: heightMm }]) };
+      if (node.settings.standard === flatHandle.revision) return whole('handle', 'structural', 'handle');
+      if (isFixedHandle(node.settings.standard))
+        return { ...base, role: 'handle', note: `${node.settings.standard} upright (0.20 first layer, then 0.16). Geometry only. Coupon fit testing pending.`,
           regions: stack([{ kind: 'handle-base', cls: 'dimensional', top: node.settings.baseThicknessMm },
             { kind: 'handle', cls: 'structural', top: heightMm }]) };
       if (node.settings.style === 'fin')

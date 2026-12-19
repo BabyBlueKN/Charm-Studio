@@ -3,9 +3,9 @@
  * new part starts with. Simple mode hides most settings but never hides that one was changed
  * (docs/design/FRIENDLY_UI.md, "Two modes"). Read only: nothing here edits a document.
  */
-import { isTwistLock } from '@charm-studio/defaults';
+import { isTwistLock, lockParts } from '@charm-studio/defaults';
 import {
-  BACKING_SHAPE_NAMES, defaultCutterSettings, defaultHandleSettings, primitiveDefs, profileBounds, stampSettingsForMount,
+  BACKING_SHAPE_NAMES, defaultCutterSettings, defaultHandleSettings, handleSize, isPiece, stampHandleSize, primitiveDefs, profileBounds, stampSettingsForMount,
   type DesignEntity, type SceneNode, type StampNode,
 } from '@charm-studio/document';
 import { designBounds } from '../state/designOps';
@@ -17,10 +17,11 @@ export function plainKind(n: SceneNode): string {
     case 'stamp': return 'Stamp';
     case 'cutter': return 'Cookie cutter';
     case 'handle': return 'Handle';
+    case 'lockPart': return lockParts.find((p) => p.id === n.part)!.name;
     case 'text': return 'Words';
     case 'profile': return 'Shape';
     case 'primitive': return primitiveDefs[n.primitive].label;
-    case 'group': return 'Parts kept together';
+    case 'group': return isPiece(n) ? 'Cut piece' : 'Parts kept together';
     default: return 'Part';
   }
 }
@@ -30,6 +31,7 @@ export function plainPurpose(n: SceneNode): string | null {
   if (n.kind === 'stamp') return n.settings.mode === 'emboss' ? 'Makes the picture stand out on the cookie' : 'Presses the picture into the cookie';
   if (n.kind === 'cutter') return 'Cuts the cookie shape out of the dough';
   if (n.kind === 'handle') return 'Holds the stamp while you press';
+  if (n.kind === 'lockPart') return 'Part of the lock that holds the stamp in its cutter';
   return null;
 }
 
@@ -63,28 +65,27 @@ export function neededThickness(n: StampNode): number {
 const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
 
 /** Settings simple mode does not show up front that are not what a new part starts with. */
-export function changedSettings(n: SceneNode): string[] {
+export function changedSettings(n: SceneNode, len: (mm: number) => string = (mm) => `${fmt(mm)} mm`): string[] {
   const out: string[] = [];
   const t = n.transform;
   if (n.kind === 'stamp') {
     const s = n.settings;
-    const d = stampSettingsForMount(s.mode, !s.recess.enabled ? 'none' : isTwistLock(s.standard) ? 'lock' : 'pin', s.standard);
-    if (s.backingMm !== d.backingMm) out.push(`stamp thickness ${fmt(s.backingMm)} mm`);
+    const d = stampSettingsForMount(s.mode, !s.recess.enabled ? 'none' : isTwistLock(s.standard) ? 'lock' : 'pin', s.standard, stampHandleSize(s));
+    if (s.backingMm !== d.backingMm) out.push(`stamp thickness ${len(s.backingMm)}`);
     if (s.mirror !== d.mirror) out.push('picture not flipped');
     if (s.backing.shape !== d.backing.shape) out.push(`stamp shape ${BACKING_SHAPE_NAMES[s.backing.shape].toLowerCase()}`);
     if (s.draftDeg !== d.draftDeg) out.push(`side slope ${fmt(s.draftDeg)}°`);
     if (s.filletAuto !== d.filletAuto || s.filletMm !== d.filletMm) out.push('rounding around the picture');
-    if (s.backingClearanceMm !== d.backingClearanceMm) out.push(`stamp edge ${fmt(s.backingClearanceMm)} mm`);
+    if (s.backingClearanceMm !== d.backingClearanceMm) out.push(`stamp edge ${len(s.backingClearanceMm)}`);
     if (s.minFaceWallMm !== d.minFaceWallMm || s.minRemainingMm !== d.minRemainingMm) out.push('thinnest walls allowed');
     if (s.recess.enabled && differs(s.recess, d.recess)) out.push(s.recess.manual ? 'handle position' : 'handle fit');
   } else if (n.kind === 'cutter') {
     const s = n.settings, d = defaultCutterSettings(s.standard);
-    if (s.clearanceMm !== d.clearanceMm) out.push(`gap around the stamp ${fmt(s.clearanceMm)} mm`);
+    if (s.clearanceMm !== d.clearanceMm) out.push(`gap around the stamp ${len(s.clearanceMm)}`);
     if (s.cuttingEdgeMm !== d.cuttingEdgeMm || s.baseWallMm !== d.baseWallMm) out.push('wall thickness');
     if (s.lipExtensionMm !== d.lipExtensionMm || s.lipHeightMm !== d.lipHeightMm || s.lipFlangeMm !== d.lipFlangeMm || s.lipFilletMm !== d.lipFilletMm) out.push('rim size');
-  } else if (n.kind === 'handle' && differs(n.settings, defaultHandleSettings(n.settings.standard))) out.push('handle size and shape');
+  } else if (n.kind === 'handle' && differs(n.settings, defaultHandleSettings(n.settings.standard, handleSize(n.settings)))) out.push('handle size and shape');
   if (t.rotation.some((r) => r !== 0)) out.push('turned');
   if (t.mirror.some(Boolean)) out.push('mirrored');
-  if (n.filamentId) out.push('filament');
   return out;
 }

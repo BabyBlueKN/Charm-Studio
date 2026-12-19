@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { distanceFor, halfHeightAt } from './flatView';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeTurn } from './viewCube';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
@@ -27,6 +28,9 @@ export interface ViewMesh {
   /** Triangle ranges per exact face ([start, count, id]), for finding the face under the cursor. */
   faceGroups?: Uint32Array;
 }
+
+/** What the 3D view looks at, from which side, and half the height it shows, in mm. */
+export interface CameraView { target: Vec3; direction: Vec3; half: number }
 
 export interface ViewItem {
   id: string;
@@ -153,6 +157,7 @@ interface Entry {
 }
 
 const EDGE_COLOR = new THREE.Color('#1d2330');
+const POINTED_COLOR = new THREE.Color('#2f6bff');
 /**
  * Working light, set so that a surface facing up shows its own colour (checked by the "true colour"
  * test in render.spec.ts) and sides are evenly darker. White light only, so hues never shift.
@@ -166,6 +171,10 @@ const AXIS_NAMES = ['x', 'y', 'z'] as const;
 const AXIS_ARROW_MM = 30;
 /** The arrows keep a constant size on screen: their length is this fraction of the camera distance. */
 const AXIS_ARROW_VIEW_FRACTION = 0.1;
+
+const FOV_DEG = 40;
+/** The flat view's camera stands this far back, mm: size does not depend on it, and nothing in a design reaches behind it. */
+const FLAT_DISTANCE_MM = 5000;
 
 /** Default label text for overlay lengths: mm with up to two decimals. */
 const formatMm = (mm: number): string => `${Number(mm.toFixed(2))} mm`;
@@ -214,7 +223,11 @@ function fillLoop(loop: readonly Vec3[]): number[] {
 export class Viewport {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera: THREE.PerspectiveCamera;
+  private readonly depthCamera = new THREE.PerspectiveCamera(FOV_DEG, 1, 0.5, 20000);
+  private readonly flatCamera = new THREE.OrthographicCamera(-100, 100, 100, -100, 0.5, 20000);
+  private readonly headLight = new THREE.DirectionalLight('#ffffff', CAD_LIGHT.head);
+  /** The camera in use: with perspective, or flat (`setFlat`). */
+  camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.depthCamera;
   readonly controls: OrbitControls;
   readonly gizmo: TransformControls;
   private readonly pivot = new THREE.Object3D();
@@ -256,6 +269,7 @@ export class Viewport {
   private marksObj: THREE.Object3D | null = null;
   private marksKey = '';
   private highlightObj: THREE.Object3D | null = null;
+  private hoverObj: THREE.Object3D | null = null;
   private dropObj: THREE.Group | null = null;
   /** The parts of the placement preview that stay while the pointer moves, by what they were made from. */
   private dropParts = new Map<string, { from: unknown; obj: THREE.Object3D }>();
@@ -273,6 +287,14 @@ export class Viewport {
   onHover: (hit: PickHit | null) => void = () => {};
   /** Photorealistic progress: samples accumulated of the total. */
   onProgress: (samples: number, total: number) => void = () => {};
+  /** The photorealistic picture came up, or was put away. */
+  onPicture: (on: boolean) => void = () => {};
+  /** Photorealistic mode shows the working view until a picture is asked for. */
+  private pictureOn = false;
+  private pictureAt: string | null = null;
+  private get look(): RenderMode {
+    return this.renderMode === 'photoreal' && !this.pictureOn ? 'quality' : this.renderMode;
+  }
 
   constructor(private readonly container: HTMLElement) {
     // No preserveDrawingBuffer: it forces a full framebuffer copy per frame. screenshot()
@@ -291,8 +313,8 @@ export class Viewport {
     container.appendChild(this.labelLayer);
 
     this.scene.background = new THREE.Color('#e9edf3');
-    this.camera = new THREE.PerspectiveCamera(40, 1, 0.5, 20000);
-    this.camera.up.set(0, 0, 1);
+    this.depthCamera.up.set(0, 0, 1);
+    this.flatCamera.up.set(0, 0, 1);
     this.camera.position.set(180, -260, 200);
 
     const hemi = new THREE.HemisphereLight('#ffffff', '#9a9a9a', CAD_LIGHT.sky);
@@ -301,9 +323,9 @@ export class Viewport {
     key.position.set(150, -200, 300);
     const fill = new THREE.DirectionalLight('#ffffff', CAD_LIGHT.fill);
     fill.position.set(-200, 150, 100);
-    this.camera.add(new THREE.DirectionalLight('#ffffff', CAD_LIGHT.head));
+    this.camera.add(this.headLight);
     this.cadLights.add(hemi, key, fill);
-    this.scene.add(this.cadLights, this.camera, this.objects, this.cookies);
+    this.scene.add(this.cadLights, this.depthCamera, this.flatCamera, this.objects, this.cookies);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const room = new RoomEnvironment();
     this.envMap = pmrem.fromScene(room, 0.04).texture;
@@ -354,11 +376,14 @@ export class Viewport {
         if (this.frameTimes.length > 240) this.frameTimes.shift();
         this.lastFrame = t;
       };
-      if (this.renderMode === 'photoreal') {
-        if (this.needsRender) {
-          this.needsRender = false;
-          this.photo.reset();
-        }
+      // Moving the view or changing a part puts the picture away; the next one is made when asked for.
+      if (this.pictureOn && this.needsRender) {
+        const now = this.pictureOf();
+        this.pictureAt ??= now;
+        if (now !== this.pictureAt) this.setPicture(false);
+        else this.needsRender = false;
+      }
+      if (this.pictureOn) {
         if (!this.photo.done) {
           this.renderPhotoreal();
           record();
@@ -397,8 +422,11 @@ export class Viewport {
     this.renderer.setSize(w, h, false);
     const buf = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.photo.setSize(buf.x, buf.y);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.depthCamera.aspect = w / h;
+    this.depthCamera.updateProjectionMatrix();
+    this.flatCamera.right = this.flatCamera.top * (w / h);
+    this.flatCamera.left = -this.flatCamera.right;
+    this.flatCamera.updateProjectionMatrix();
     this.requestRender();
   }
 
@@ -410,7 +438,7 @@ export class Viewport {
 
   /** Quality mode: while frames take longer than 25 ms (under 40 FPS), draw at pixel ratio 1. */
   private adaptPixelRatio(): void {
-    if (this.renderMode !== 'quality' || this.reducedRatio || this.renderer.getPixelRatio() <= 1) return;
+    if (this.look !== 'quality' || this.reducedRatio || this.renderer.getPixelRatio() <= 1) return;
     const recent = this.frameTimes.slice(-8);
     if (recent.length < 8) return;
     if (recent.reduce((s, x) => s + x, 0) / recent.length > 25) {
@@ -430,6 +458,36 @@ export class Viewport {
   setRenderMode(mode: RenderMode): void {
     if (mode === this.renderMode) return;
     this.renderMode = mode;
+    if (this.pictureOn) this.onPicture((this.pictureOn = false));
+    this.restyle();
+  }
+
+  /** Make the photorealistic picture of the view as it is now. Only in photorealistic mode. */
+  takePicture(): void {
+    if (this.renderMode !== 'photoreal') return;
+    this.pictureAt = null;
+    this.photo.reset();
+    this.setPicture(true);
+  }
+
+  private setPicture(on: boolean): void {
+    if (on !== this.pictureOn) {
+      this.pictureOn = on;
+      this.restyle();
+      this.onPicture(on);
+    }
+    this.requestRender();
+  }
+
+  /** Everything a picture shows: the view, its size and the parts. */
+  private pictureOf(): string {
+    const parts = [...this.entries.values()].map(({ item, group }) => [item.id, item.meshKey, item.color, item.finish, item.role, item.error, group.visible, ...item.matrix]);
+    const c = this.camera;
+    // The size of the view is left out: a panel opening beside it makes the same picture again at the new size.
+    return JSON.stringify([...c.position.toArray(), ...c.quaternion.toArray(), c.zoom, 'fov' in c ? c.fov : this.flatCamera.top, parts, [...this.cookieKeys.keys()]]);
+  }
+
+  private restyle(): void {
     this.reducedRatio = false;
     this.applyLighting();
     for (const e of this.entries.values()) this.styleEntry(e);
@@ -439,7 +497,7 @@ export class Viewport {
 
   /** Lights, environment and shadows for the current mode. */
   private applyLighting(): void {
-    const mode = this.renderMode;
+    const mode = this.look;
     const photo = mode === 'photoreal';
     if (this.renderer.shadowMap.enabled !== photo) {
       this.renderer.shadowMap.enabled = photo;
@@ -469,14 +527,15 @@ export class Viewport {
     this.plate.traverse((o) => (o.receiveShadow = true));
   }
 
-  /** Photorealistic settings (background, samples); restarts the render. */
+  /** Photorealistic settings (background, samples) for the next picture. */
   setPhotoreal(s: Partial<PhotorealSettings>): void {
     this.photo.settings = { ...this.photo.settings, ...s };
+    if (this.pictureOn) this.setPicture(false);
     this.requestRender();
   }
 
-  get photoreal(): { settings: PhotorealSettings; samples: number; done: boolean } {
-    return { settings: { ...this.photo.settings }, samples: this.photo.count, done: this.photo.done };
+  get photoreal(): { settings: PhotorealSettings; on: boolean; samples: number; done: boolean } {
+    return { settings: { ...this.photo.settings }, on: this.pictureOn, samples: this.photo.count, done: this.pictureOn && this.photo.done };
   }
 
   private renderPhotoreal(): void {
@@ -591,7 +650,7 @@ export class Viewport {
     this.workplaneGrid?.traverse(apply);
     this.overlays.traverse(apply);
     for (const e of this.entries.values()) {
-      e.edges.visible = this.renderMode !== 'photoreal' && this.detail.edges;
+      e.edges.visible = this.look !== 'photoreal' && this.detail.edges;
       this.tintEntry(e);
     }
     this.syncGizmo();
@@ -615,7 +674,7 @@ export class Viewport {
 
   /** Place the HTML labels over their world points after a render. */
   private updateLabels(): void {
-    const show = this.renderMode !== 'photoreal';
+    const show = this.look !== 'photoreal';
     this.labelLayer.hidden = !show;
     if (!show) return;
     const w = this.container.clientWidth;
@@ -656,7 +715,7 @@ export class Viewport {
 
   private scaleAxisArrows(): void {
     if (!this.axisArrows) return;
-    const s = (this.camera.position.length() * AXIS_ARROW_VIEW_FRACTION) / AXIS_ARROW_MM;
+    const s = ((this.flat ? distanceFor(this.halfHeight(), FOV_DEG) : this.camera.position.length()) * AXIS_ARROW_VIEW_FRACTION) / AXIS_ARROW_MM;
     this.axisArrows.scale.setScalar(Math.max(1e-3, s));
   }
 
@@ -763,11 +822,12 @@ export class Viewport {
    * Outlines of the artwork pieces selected in the 2D view, drawn over the model (world-space
    * closed loops; null or empty clears them). A view aid only.
    */
-  setHighlight(loops: readonly (readonly Vec3[])[] | null): void {
-    if (this.highlightObj) {
-      this.overlays.remove(this.highlightObj);
-      disposeObject(this.highlightObj);
-      this.highlightObj = null;
+  setHighlight(loops: readonly (readonly Vec3[])[] | null, hover = false): void {
+    const key = hover ? 'hoverObj' : 'highlightObj';
+    if (this[key]) {
+      this.overlays.remove(this[key]);
+      disposeObject(this[key]);
+      this[key] = null;
     }
     const segs: number[] = [];
     for (const loop of loops ?? [])
@@ -778,10 +838,10 @@ export class Viewport {
     if (segs.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
-      const line = new THREE.LineSegments(g, overlayMaterial(new THREE.LineBasicMaterial({ color: '#ff8a00' })));
+      const line = new THREE.LineSegments(g, overlayMaterial(new THREE.LineBasicMaterial({ color: hover ? '#009eca' : '#ff8a00' })));
       line.renderOrder = 12;
-      line.name = 'piece-highlight';
-      this.highlightObj = line;
+      line.name = hover ? 'piece-hover' : 'piece-highlight';
+      this[key] = line;
       this.overlays.add(line);
     }
     this.requestRender();
@@ -1060,14 +1120,14 @@ export class Viewport {
   }
 
   private materialKey(item: ViewItem): string {
-    return `${this.renderMode}:${item.finish ?? 'basic'}`;
+    return `${this.look}:${item.finish ?? 'basic'}`;
   }
 
   private makeMaterial(item: ViewItem): THREE.MeshLambertMaterial | THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial {
     const f = FINISHES[item.finish ?? 'basic'];
     const common = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
-    if (this.renderMode === 'performance') return new THREE.MeshLambertMaterial(common);
-    if (this.renderMode === 'quality') {
+    if (this.look === 'performance') return new THREE.MeshLambertMaterial(common);
+    if (this.look === 'quality') {
       // A plain plastic sheen would lay white over the chosen colour; shiny finishes keep theirs.
       const shiny = f.metalness > 0 || f.sheen > 0 || f.clearcoat > 0.2;
       return new THREE.MeshPhysicalMaterial({ ...common, roughness: f.roughness, metalness: f.metalness, specularIntensity: shiny ? 1 : 0.1 });
@@ -1091,8 +1151,19 @@ export class Viewport {
    * selected object is tinted only while outlines are off.
    */
   private tintEntry(e: Entry): void {
-    const tint = e.item.selected && this.renderMode !== 'photoreal' && !this.detail.edges;
-    (e.mesh.material as THREE.MeshStandardMaterial).emissive.set(e.item.error ? '#7a0000' : tint ? '#4a3200' : '#000000');
+    const tint = e.item.selected && this.look !== 'photoreal' && !this.detail.edges;
+    const pointed = e.item.id === this.pointedId && !e.item.selected;
+    (e.mesh.material as THREE.MeshStandardMaterial).emissive.set(e.item.error ? '#7a0000' : tint ? '#4a3200' : pointed ? '#16264f' : '#000000');
+  }
+
+  private pointedId: string | null = null;
+  /** Make one part stand out because it is pointed at in a list; null for none. A view aid only. */
+  setPointed(id: string | null): void {
+    if (id === this.pointedId) return;
+    const was = this.pointedId;
+    this.pointedId = id;
+    for (const k of [was, id]) { const e = k ? this.entries.get(k) : undefined; if (e) this.styleEntry(e); }
+    this.requestRender();
   }
 
   private styleEntry(e: Entry): void {
@@ -1106,7 +1177,7 @@ export class Viewport {
     const lm = e.edges.material as THREE.LineBasicMaterial;
     const { item } = e;
     const f = FINISHES[item.finish ?? 'basic'];
-    const photo = this.renderMode === 'photoreal';
+    const photo = this.look === 'photoreal';
     if (item.role === 'hole') {
       m.color.set('#9aa3b2');
       m.transparent = true;
@@ -1124,7 +1195,7 @@ export class Viewport {
     e.edges.visible = !photo && this.detail.edges;
     // A clean image in photorealistic mode: only errors are tinted (the gizmo shows the selection).
     this.tintEntry(e);
-    lm.color.copy(item.selected ? SELECT_COLOR : EDGE_COLOR);
+    lm.color.copy(item.selected ? SELECT_COLOR : item.id === this.pointedId ? POINTED_COLOR : EDGE_COLOR);
     lm.linewidth = 1;
     m.needsUpdate = true;
   }
@@ -1289,7 +1360,8 @@ export class Viewport {
   /** Millimetres one screen pixel covers at a world point. */
   mmPerPixel(at: Vec3): number {
     const depth = new THREE.Vector3(...at).sub(this.camera.position).dot(this.camera.getWorldDirection(new THREE.Vector3()));
-    return (2 * Math.max(depth, this.camera.near) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / Math.max(1, this.container.clientHeight);
+    const half = this.flat ? this.halfHeight() : halfHeightAt(Math.max(depth, this.camera.near), FOV_DEG);
+    return (2 * half) / Math.max(1, this.container.clientHeight);
   }
 
   /** Point on the build plate (Z=0) under the cursor, or null if looking away from it. */
@@ -1309,9 +1381,15 @@ export class Viewport {
     return hit ? [p.x, p.y, p.z] : null;
   }
 
+  screenPoint(point: Vec3): [number, number] {
+    const v = new THREE.Vector3(...point).project(this.camera);
+    return [(1 + v.x) * this.container.clientWidth / 2, (1 - v.y) * this.container.clientHeight / 2];
+  }
+
   private installPointerHandlers(): void {
     const el = this.renderer.domElement;
     let down: { x: number; y: number; ev: PointerEvent } | null = null;
+    el.addEventListener('pointerleave', () => this.onHover(null));
     let marquee: HTMLDivElement | null = null;
     el.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || (this.gizmo as unknown as { axis: string | null }).axis) return;
@@ -1426,10 +1504,57 @@ export class Viewport {
     // OrbitControls keeps Z up; looking straight down is nudged slightly toward -Y so the
     // view stays well defined (top view shows +Y up on screen).
     if (Math.abs(dir.z) > 0.9999) dir.set(0, -0.002, Math.sign(dir.z)).normalize();
-    const dist = (radius / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2))) * 1.1;
+    const dist = (radius / Math.sin(THREE.MathUtils.degToRad(FOV_DEG / 2))) * 1.1;
     this.controls.target.copy(c);
-    this.camera.position.copy(c.clone().addScaledVector(dir, dist));
-    this.camera.lookAt(c);
+    this.frame(dir, halfHeightAt(dist, FOV_DEG));
+  }
+
+  get flat(): boolean {
+    return this.camera === this.flatCamera;
+  }
+
+  /**
+   * Draw without perspective, or with it again. The direction, and the size of what is looked at,
+   * stay: only what is nearer or further away changes size.
+   */
+  setFlat(flat: boolean): void {
+    if (flat === this.flat) return;
+    // A turn under way keeps the distance of the camera it started with.
+    this.turn = null;
+    const half = this.halfHeight();
+    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.camera = flat ? this.flatCamera : this.depthCamera;
+    this.camera.add(this.headLight);
+    this.controls.object = this.camera;
+    this.gizmo.camera = this.camera;
+    this.frame(dir, half);
+  }
+
+  /** Where the view looks from, to come back to it later. */
+  cameraView(): CameraView {
+    const d = this.camera.position.clone().sub(this.controls.target).normalize();
+    return { target: this.controls.target.toArray(), direction: d.toArray(), half: this.halfHeight() };
+  }
+
+  setCameraView(v: CameraView): void {
+    this.turn = null;
+    this.controls.target.set(...v.target);
+    this.frame(new THREE.Vector3(...v.direction), v.half);
+  }
+
+  /** Half the height, in mm, that the view shows where it looks. */
+  private halfHeight(): number {
+    return this.flat ? this.flatCamera.top / this.flatCamera.zoom : halfHeightAt(this.camera.position.distanceTo(this.controls.target), FOV_DEG);
+  }
+
+  /** Look at the target from a direction, showing `half` mm above and below it. */
+  private frame(dir: THREE.Vector3, half: number): void {
+    if (this.flat) {
+      this.flatCamera.zoom = this.flatCamera.top / half;
+      this.flatCamera.updateProjectionMatrix();
+    }
+    this.camera.position.copy(this.controls.target).addScaledVector(dir, this.flat ? FLAT_DISTANCE_MM : distanceFor(half, FOV_DEG));
+    this.camera.lookAt(this.controls.target);
     this.controls.update();
     this.requestRender();
   }
@@ -1469,7 +1594,7 @@ export class Viewport {
 
   /** PNG of the view. In photorealistic mode, the image accumulated so far (without the gizmo). */
   screenshot(): string {
-    if (this.renderMode === 'photoreal') {
+    if (this.pictureOn) {
       if (this.photo.count === 0) this.renderPhotoreal();
       this.photo.present();
     } else {

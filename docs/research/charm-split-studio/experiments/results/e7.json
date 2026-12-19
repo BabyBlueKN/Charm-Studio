@@ -1,0 +1,114 @@
+{
+ "env": {
+  "node": "v26.15.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "ramGB": 15.7
+ },
+ "rows": [
+  {
+   "figure": 1,
+   "tris": 713788,
+   "ms": 6472,
+   "islandsBeforeCleanup": 1999,
+   "regions": 10,
+   "sharePct": [
+    51.3,
+    26.9,
+    6.8,
+    3.2,
+    2.7,
+    2.1,
+    1.8,
+    1.8,
+    1.7,
+    1.6
+   ]
+  },
+  {
+   "figure": 2,
+   "tris": 525850,
+   "ms": 3851,
+   "islandsBeforeCleanup": 1896,
+   "regions": 5,
+   "sharePct": [
+    51,
+    22.1,
+    17.4,
+    7,
+    2.6
+   ]
+  },
+  {
+   "figure": 3,
+   "tris": 829518,
+   "ms": 5946,
+   "islandsBeforeCleanup": 1389,
+   "regions": 10,
+   "sharePct": [
+    51.8,
+    37.4,
+    4.9,
+    1.8,
+    0.8,
+    0.8,
+    0.7,
+    0.6,
+    0.6,
+    0.6
+   ]
+  },
+  {
+   "figure": 4,
+   "tris": 740024,
+   "ms": 5616,
+   "islandsBeforeCleanup": 2578,
+   "regions": 8,
+   "sharePct": [
+    58.4,
+    24.4,
+    8.2,
+    3.3,
+    2.4,
+    1.9,
+    0.7,
+    0.7
+   ]
+  },
+  {
+   "figure": 5,
+   "tris": 1109400,
+   "ms": 7092,
+   "islandsBeforeCleanup": 4694,
+   "regions": 11,
+   "sharePct": [
+    32.9,
+    29.6,
+    18.8,
+    6.1,
+    4.3,
+    3.5,
+    1.3,
+    1.2,
+    0.8,
+    0.8,
+    0.6
+   ]
+  },
+  {
+   "figure": 6,
+   "tris": 672438,
+   "ms": 4537,
+   "islandsBeforeCleanup": 1044,
+   "regions": 7,
+   "sharePct": [
+    46.7,
+    39.8,
+    9.2,
+    1.4,
+    1.1,
+    0.9,
+    0.9
+   ]
+  }
+ ]
+}

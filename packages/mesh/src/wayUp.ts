@@ -1,0 +1,216 @@
+/** How a part is best laid on the plate: how much support it needs each way, and which way needs least. Nothing is changed; numbers are estimates on a grid. */
+import { MeshError, type TriMesh, type Vec3 } from './types';
+import { edges, triangleArea, volumes } from './topology';
+
+export interface WaySizes {
+  /** A surface leaning over more than this, from upright, needs support. */
+  overhangDeg: number;
+  /** The least that another way has to save before a part is turned, mm3 and as a share. */
+  leastMm3: number;
+  leastShare: number;
+}
+export interface WayUp {
+  /** What points down to the plate, in the part as it is. */
+  down: Vec3;
+  /** Space below overhanging surfaces, mm3: what a slicer fills with support, loosely. */
+  supportMm3: number;
+  /** Surface that rests on support, mm2: it comes out rougher. */
+  touchedMm2: number;
+  /** Surface that lies flat on the plate, mm2. */
+  contactMm2: number;
+  heightMm: number;
+  /** Support that would be shut in inside, mm3: it can't be taken out. */
+  shutInMm3: number;
+  /** All of it together, to compare one way with another: in mm3 of support. */
+  costMm3: number;
+}
+
+/** Cells across the longest side of a part. */
+const CELLS = 110;
+/** Gaps lower than this need no support. */
+const LOW_MM = 0.3;
+/** What lies this near to the plate lies on it. */
+const ON_PLATE_MM = 0.15;
+
+type Seen = Omit<WayUp, 'costMm3'> & { shadeMm2: number };
+interface Ready { p: Float32Array; x: Uint32Array; n: Float32Array; inner: Uint8Array; cell: number }
+
+function readyFor(mesh: TriMesh, care = 1): Ready {
+  const { positions: p, indices: x } = mesh, tris = x.length / 3, n = new Float32Array(x.length), inner = new Uint8Array(tris), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  if (!tris) throw new MeshError('bad-file', 'This part is empty.');
+  for (let i = 0; i < p.length; i++) {
+    lo[i % 3] = Math.min(lo[i % 3]!, p[i]!);
+    hi[i % 3] = Math.max(hi[i % 3]!, p[i]!);
+  }
+  for (let t = 0; t < tris; t++) {
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
+    const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
+    n[3 * t] = nx / l;
+    n[3 * t + 1] = ny / l;
+    n[3 * t + 2] = nz / l;
+  }
+  const { shell, shells } = edges(x);
+  if (shells > 1) {
+    const space = volumes(mesh, shell, shells);
+    for (let t = 0; t < tris; t++) inner[t] = Number(space[shell[t]!]! < 0);
+  }
+  return { p, x, n, inner, cell: Math.max(0.25, Math.max(...hi.map((v, k) => v - lo[k]!)) / (CELLS * Math.max(0.5, care))) };
+}
+
+/** Two directions across `up`. */
+function across(up: Vec3): [Vec3, Vec3] {
+  const k = Math.abs(up[0]) < 0.6 ? 0 : 1, e: Vec3 = k ? [0, 1, 0] : [1, 0, 0], d = up[k]!, u = e.map((v, i) => v - d * up[i]!) as Vec3, l = Math.hypot(...u);
+  const a = u.map((v) => v / l) as Vec3;
+  return [a, [up[1] * a[2] - up[2] * a[1], up[2] * a[0] - up[0] * a[2], up[0] * a[1] - up[1] * a[0]]];
+}
+
+function look({ p, x, n, inner, cell }: Ready, down: Vec3, overhangDeg: number): Seen {
+  const up = down.map((v) => -v) as Vec3, [u, v] = across(up), points = p.length / 3, a = new Float32Array(points), b = new Float32Array(points), h = new Float32Array(points);
+  let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity, h0 = Infinity, h1 = -Infinity;
+  for (let i = 0; i < points; i++) {
+    const X = p[3 * i]!, Y = p[3 * i + 1]!, Z = p[3 * i + 2]!;
+    const A = (a[i] = X * u[0] + Y * u[1] + Z * u[2]), B = (b[i] = X * v[0] + Y * v[1] + Z * v[2]), H = (h[i] = X * up[0] + Y * up[1] + Z * up[2]);
+    if (A < a0) a0 = A;
+    if (A > a1) a1 = A;
+    if (B < b0) b0 = B;
+    if (B > b1) b1 = B;
+    if (H < h0) h0 = H;
+    if (H > h1) h1 = H;
+  }
+  // Cell middles, a hair off so that no edge of a technical part runs through them.
+  const wide = Math.ceil((a1 - a0) / cell) + 1, deep = Math.ceil((b1 - b0) / cell) + 1, ox = a0 + 0.5037 * cell, oy = b0 + 0.4981 * cell;
+  const first = new Int32Array(wide * deep).fill(-1), next: number[] = [], height: number[] = [], kind: number[] = [], steep = Math.sin((overhangDeg * Math.PI) / 180);
+  for (let t = 0; t < x.length / 3; t++) {
+    const i = x[3 * t]!, j = x[3 * t + 1]!, k = x[3 * t + 2]!, A = a[i]!, B = b[i]!, C = a[j]!, D = b[j]!, E = a[k]!, F = b[k]!, det = (C - A) * (F - B) - (E - A) * (D - B);
+    if (!det) continue;
+    const x0 = Math.ceil((Math.min(A, C, E) - ox) / cell), x1 = Math.floor((Math.max(A, C, E) - ox) / cell), y0 = Math.ceil((Math.min(B, D, F) - oy) / cell), y1 = Math.floor((Math.max(B, D, F) - oy) / cell);
+    if (x0 > x1 || y0 > y1) continue;
+    const lean = -(n[3 * t]! * up[0] + n[3 * t + 1]! * up[1] + n[3 * t + 2]! * up[2]);
+    for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) {
+      const X = ox + gx * cell - A, Y = oy + gy * cell - B, s = (X * (F - B) - Y * (E - A)) / det, q = (Y * (C - A) - X * (D - B)) / det;
+      if (s < 0 || q < 0 || s + q > 1) continue;
+      const c = gy * wide + gx;
+      next.push(first[c]!);
+      first[c] = height.length;
+      height.push(h[i]! + s * (h[j]! - h[i]!) + q * (h[k]! - h[i]!) - h0);
+      // 0: looks up, 1: looks down but holds itself, 2: needs support, +4: flat, +8: of a room inside.
+      kind.push((lean <= 0 ? 0 : lean > steep ? 2 : 1) + (lean > 0.99 ? 4 : 0) + 8 * inner[t]!);
+    }
+  }
+  let support = 0, touched = 0, contact = 0, shutIn = 0, shade = 0;
+  const list: number[] = [];
+  for (let c = 0; c < first.length; c++) {
+    if (first[c]! < 0) continue;
+    shade++;
+    list.length = 0;
+    for (let i = first[c]!; i >= 0; i = next[i]!) list.push(i);
+    list.sort((i, j) => height[i]! - height[j]!);
+    let floor = 0, solid = 0;
+    for (const i of list) {
+      const k = kind[i]!, z = height[i]!;
+      if (!(k & 3)) {
+        if (--solid <= 0) floor = z;
+        continue;
+      }
+      if (solid++ > 0) continue; // inside another piece
+      if (z <= ON_PLATE_MM && k & 4) contact++;
+      const gap = z - floor;
+      if (!(k & 2) || gap <= LOW_MM) continue;
+      if (k & 8) shutIn += gap;
+      else {
+        support += gap;
+        touched++;
+      }
+    }
+  }
+  const one = cell * cell;
+  return { down, supportMm3: support * one, touchedMm2: touched * one, contactMm2: contact * one, shutInMm3: shutIn * one, shadeMm2: shade * one, heightMm: h1 - h0 };
+}
+
+/** Support, a rough surface, support that stays inside, and hardly anything that holds the part on the plate, worse the taller it is: in mm3 of support. */
+const cost = (w: Seen): number => w.supportMm3 + w.touchedMm2 + 20 * w.shutInMm3 + (w.heightMm / 2) * Math.max(0, Math.min(0.05 * w.shadeMm2, 100) - w.contactMm2);
+
+/** What a part needs when a side of it points down. */
+export function wayOf(mesh: TriMesh, down: Vec3, { overhangDeg }: Pick<WaySizes, 'overhangDeg'>): WayUp {
+  return plain(look(readyFor(mesh), down, overhangDeg));
+}
+const plain = (w: Seen): WayUp => ({ down: w.down, supportMm3: w.supportMm3, touchedMm2: w.touchedMm2, contactMm2: w.contactMm2, heightMm: w.heightMm, shutInMm3: w.shutInMm3, costMm3: cost(w) });
+
+/** The part as it stands, and the way that needs least support; the same one when turning it would save little. `care`: less than 1 looks less closely, 0 only at its six sides. */
+export function bestWayUp(mesh: TriMesh, { overhangDeg, leastMm3, leastShare }: WaySizes, care = 1): { now: WayUp; best: WayUp } {
+  const ready = readyFor(mesh, care), now = look(ready, [0, 0, -1], overhangDeg), same = (a: Vec3, b: Vec3, cos: number): boolean => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > cos;
+  // The flat sides, such as cut faces: the normals that most of the surface shares.
+  const bins = new Map<number, { area: number; sum: Vec3 }>();
+  let all = 0;
+  for (let t = 0; t < mesh.indices.length / 3; t++) {
+    const area = triangleArea(mesh.positions, mesh.indices, t), m = [0, 1, 2].map((k) => ready.n[3 * t + k]!) as Vec3, name = m.reduce((s, q) => 100 * s + Math.round(20 * q) + 20, 0), b = bins.get(name) ?? { area: 0, sum: [0, 0, 0] as Vec3 };
+    b.area += area;
+    all += area;
+    m.forEach((q, k) => { b.sum[k] = b.sum[k]! + q * area; });
+    bins.set(name, b);
+  }
+  const ways: Vec3[] = [], add = (d: Vec3, cos: number): void => {
+    const l = Math.hypot(...d), w = d.map((q) => q / l) as Vec3;
+    if (l && !same(w, [0, 0, -1], 0.99999) && !ways.some((o) => same(o, w, cos))) ways.push(w);
+  };
+  if (!care) for (const d of [[0, 0, 1], [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0]] as Vec3[]) add(d, 1);
+  else for (const { area, sum } of [...bins.values()].sort((a, b) => b.area - a.area).slice(0, 16)) if (area > 0.004 * all) add(sum, 0.9999);
+  // And all around, evenly.
+  const N = Math.round(72 * care);
+  for (let i = 0; i < N; i++) {
+    const z = 1 - (2 * i + 1) / N, r = Math.sqrt(1 - z * z), f = i * Math.PI * (3 - Math.sqrt(5));
+    add([r * Math.cos(f), r * Math.sin(f), z], 0.995);
+  }
+  let best = now;
+  const attempt = (d: Vec3): void => {
+    const w = look(ready, d, overhangDeg);
+    if (cost(w) < cost(best)) best = w;
+  };
+  ways.forEach(attempt);
+  // A little to every side of the best, unless it lies on a flat side.
+  if (care) for (const lean of [0.16, 0.07]) if (best.contactMm2 < 0.2 * best.shadeMm2) {
+    const at = best.down, [u, v] = across(at);
+    for (let i = 0; i < 6; i++) {
+      const d = at.map((q, k) => q + lean * (Math.cos((i * Math.PI) / 3) * u[k]! + Math.sin((i * Math.PI) / 3) * v[k]!)) as Vec3, l = Math.hypot(...d);
+      attempt(d.map((q) => q / l) as Vec3);
+    }
+  }
+  const saved = cost(now) - cost(best);
+  return { now: plain(now), best: plain(saved >= leastMm3 && saved >= leastShare * cost(now) ? best : now) };
+}
+
+/** Puts a part on the plate: `down` points down, its lowest point is at 0, its footprint is as small as it can be turned, the longer side along x, the middle at 0. */
+export function layDown(positions: Float32Array, down: Vec3): { turn: [Vec3, Vec3, Vec3]; move: Vec3; size: Vec3 } {
+  const up = down.map((q) => -q) as Vec3, [u, v] = across(up);
+  let best = { area: Infinity, turn: [u, v, up] as [Vec3, Vec3, Vec3], lo: [0, 0], hi: [0, 0] };
+  // Upright already: it is not turned for nothing.
+  const upright = up[2] > 0.99999, step = 3;
+  for (let deg = 0; deg < (upright ? 1 : 180); deg += step) {
+    const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180), a = u.map((q, k) => c * q + s * v[k]!) as Vec3, b = v.map((q, k) => c * q - s * u[k]!) as Vec3, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+    for (let i = 0; i < positions.length; i += 3) {
+      const A = positions[i]! * a[0] + positions[i + 1]! * a[1] + positions[i + 2]! * a[2], B = positions[i]! * b[0] + positions[i + 1]! * b[1] + positions[i + 2]! * b[2];
+      if (A < lo[0]!) lo[0] = A;
+      if (A > hi[0]!) hi[0] = A;
+      if (B < lo[1]!) lo[1] = B;
+      if (B > hi[1]!) hi[1] = B;
+    }
+    const area = (hi[0]! - lo[0]!) * (hi[1]! - lo[1]!);
+    if (area < best.area * 0.999 && (upright || hi[0]! - lo[0]! >= hi[1]! - lo[1]! - 1e-6)) best = { area, turn: [a, b, up], lo, hi };
+  }
+  let low = Infinity, high = -Infinity;
+  for (let i = 0; i < positions.length; i += 3) {
+    const H = positions[i]! * up[0] + positions[i + 1]! * up[1] + positions[i + 2]! * up[2];
+    if (H < low) low = H;
+    if (H > high) high = H;
+  }
+  const { turn, lo, hi } = best;
+  return { turn, move: [-(lo[0]! + hi[0]!) / 2, -(lo[1]! + hi[1]!) / 2, -low], size: [hi[0]! - lo[0]!, hi[1]! - lo[1]!, high - low] };
+}
+
+/** The points of a part laid down. */
+export function laid(positions: Float32Array, { turn, move }: { turn: readonly [Vec3, Vec3, Vec3]; move: Vec3 }): Float32Array {
+  const out = new Float32Array(positions.length);
+  for (let i = 0; i < out.length; i += 3) for (let k = 0; k < 3; k++) out[i + k] = positions[i]! * turn[k]![0] + positions[i + 1]! * turn[k]![1] + positions[i + 2]! * turn[k]![2] + move[k]!;
+  return out;
+}

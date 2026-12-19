@@ -1,5 +1,5 @@
 import { newId } from '@charm-studio/core';
-import { modelingDefaults, printingDefaults } from '@charm-studio/defaults';
+import { isGluedMount, modelingDefaults, printingDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type PrintingSettings } from './printing';
 import { primitiveDefs } from './primitives';
 import { identityTransform } from './transform';
@@ -9,7 +9,7 @@ import type { NodeId, PrimitiveKind, PrimitiveNode, Project, SceneNode } from '.
  * 2: adds the 'profile' node kind (imported outlines). 3: adds 'stamp', 'cutter' and 'handle'.
  * 4: text nodes and stamp backing shapes. 5: printer, filaments and plates (`printing`).
  */
-export const CURRENT_SCHEMA_VERSION = 14;
+export const CURRENT_SCHEMA_VERSION = 18;
 
 export const PALETTE = ['#4f8cff', '#f2994a', '#27ae60', '#eb5757', '#9b51e0', '#2d9cdb', '#f2c94c', '#6fcf97'];
 export const HOLE_COLOR = '#8a94a6';
@@ -69,6 +69,29 @@ export function makePrimitiveNode(kind: PrimitiveKind, name: string, color: stri
     role: 'solid',
     color,
   };
+}
+
+/** One piece of a part that was cut in two (`commands.cutStraight`). */
+export const isPiece = (n: SceneNode | undefined): boolean => n?.kind === 'group' && n.cut !== undefined && n.op === 'intersect' && n.childIds.length === 2;
+
+/** The cut pieces a node is inside of, the innermost first. */
+export function piecesAround(project: Pick<Project, 'nodes'>, id: NodeId): NodeId[] {
+  const out: NodeId[] = [];
+  for (let cur = project.nodes[id]?.parentId; cur; cur = project.nodes[cur]?.parentId ?? null) if (isPiece(project.nodes[cur])) out.push(cur);
+  return out;
+}
+
+/**
+ * The outermost cut piece a cookie set is inside of: of its stamp, or of a cutter or handle that follows
+ * it. The pieces only fit each other as long as nothing about the set changes.
+ */
+export function cutPieceOfSet(project: Pick<Project, 'nodes'>, stampId: NodeId): NodeId | null {
+  const parts = Object.values(project.nodes).filter((n) => (n.kind === 'cutter' || n.kind === 'handle') && n.stampId === stampId);
+  for (const id of [stampId, ...parts.map((n) => n.id)]) {
+    const piece = piecesAround(project, id).at(-1);
+    if (piece) return piece;
+  }
+  return null;
 }
 
 /** Children list of a node (empty for primitives). */
@@ -135,9 +158,10 @@ export function nextColor(project: Project): string {
 /**
  * The parts of a cookie set: the cutters that follow the stamp, and its handles. A handle made
  * since 2026-12-15 names its stamp. An older one carries no reference: beside the only stamp at
- * its level it belongs to that set; beside several stamps nobody can say whose it is.
+ * its level it belongs to that set; beside several stamps nobody can say whose it is. A glued handle
+ * always names its stamp when it has one: without a name it is from a plate of handles and is nobody's.
  */
-export function setPartsOf(project: Project, stampId: NodeId): { cutterIds: NodeId[]; handleIds: NodeId[] } {
+export function setPartsOf(project: Pick<Project, 'nodes'>, stampId: NodeId): { cutterIds: NodeId[]; handleIds: NodeId[] } {
   const stamp = project.nodes[stampId];
   if (!stamp || stamp.kind !== 'stamp') return { cutterIds: [], handleIds: [] };
   const nodes = Object.values(project.nodes);
@@ -145,6 +169,35 @@ export function setPartsOf(project: Project, stampId: NodeId): { cutterIds: Node
   const linked = nodes.filter((n) => n.kind === 'handle' && n.stampId === stampId).map((n) => n.id);
   if (linked.length) return { cutterIds, handleIds: linked };
   const alone = nodes.filter((n) => n.kind === 'stamp' && n.parentId === stamp.parentId).length === 1;
-  const handleIds = alone ? nodes.filter((n) => n.kind === 'handle' && !n.stampId && n.parentId === stamp.parentId).map((n) => n.id) : [];
+  const handleIds = alone ? nodes.filter((n) => n.kind === 'handle' && !n.stampId && !isGluedMount(n.settings.standard) && n.parentId === stamp.parentId).map((n) => n.id) : [];
   return { cutterIds, handleIds };
+}
+
+/**
+ * The set whose cutter also fits this stamp: it has no cutter of its own, and a stamp that does has
+ * the same fixed shape and size. Shapes that follow the design are never shared. Null otherwise.
+ */
+export function sharedCutterOf(project: Pick<Project, 'nodes'>, stampId: NodeId): NodeId | null {
+  const stamp = project.nodes[stampId];
+  if (!stamp || stamp.kind !== 'stamp' || setPartsOf(project, stampId).cutterIds.length) return null;
+  const b = stamp.settings.backing;
+  if (b.sizing !== 'manual' || b.shape === 'auto') return null;
+  const same = JSON.stringify(b);
+  for (const n of Object.values(project.nodes)) {
+    if (n.kind !== 'cutter' || !n.stampId) continue;
+    const o = project.nodes[n.stampId];
+    if (o?.kind === 'stamp' && JSON.stringify(o.settings.backing) === same) return n.id;
+  }
+  return null;
+}
+
+/**
+ * The handle a stamp borrows: it has the place for one but none of its own, and another set's handle
+ * is made to the same standard (several names that share one handle). Null when it has its own, when
+ * it takes none, when no handle in the project fits it, or when its handle is glued in.
+ */
+export function sharedHandleOf(project: Project, stampId: NodeId): NodeId | null {
+  const stamp = project.nodes[stampId];
+  if (!stamp || stamp.kind !== 'stamp' || !stamp.settings.recess.enabled || isGluedMount(stamp.settings.standard) || setPartsOf(project, stampId).handleIds.length) return null;
+  return Object.values(project.nodes).find((n) => n.kind === 'handle' && !!n.stampId && n.settings.standard === stamp.settings.standard)?.id ?? null;
 }

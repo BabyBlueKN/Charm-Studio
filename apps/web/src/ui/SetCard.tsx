@@ -1,57 +1,39 @@
 /**
- * The top of the properties panel for a cookie set's parts (W-14): what the part is, its finished
- * size, and the two or three things people do next with it. Settings come below.
+ * Actions and set options for a cookie part. The stamp shows its settings before the set options.
  */
-import { aabb } from '@charm-studio/core';
-import { type CutterNode, type HandleNode, type StampNode } from '@charm-studio/document';
+import { LockChoices } from './LockChoices';
+import { isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
+import { type CutterNode, type HandleNode, type StampNode, sharedHandleOf } from '@charm-studio/document';
 import type { NodeResult } from '@charm-studio/kernel';
-import { Image, PenLine, Type } from 'lucide-react';
+import { Type } from 'lucide-react';
 import { toast, useApp } from '../state/app';
 import { Section } from './Section';
 import { SetParts, type SetPartsValue } from './SetParts';
 import * as A from '../state/actions';
 import { openPage } from '../state/pages';
-import { fmt } from './expr';
 import { changeSetParts, partsValue } from './setPartsChange';
-import { editPicture, stampFor } from './stampActions';
+import { stampFor } from './stampActions';
+import { useLengths } from '../state/units';
 
 type Part = StampNode | CutterNode | HandleNode;
 
 export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | undefined; locked: boolean }) {
+  const L = useLengths();
   const nodes = useApp((s) => s.project.nodes);
   const stamp = stampFor(n, nodes);
   const cutter = n.kind === 'stamp' ? Object.values(nodes).find((c): c is CutterNode => c?.kind === 'cutter' && c.stampId === n.id) : undefined;
   const info = result?.info;
-  const size = result?.bounds ? aabb.size(result.bounds) : null;
-  const what = n.kind === 'stamp' ? 'Stamp' : n.kind === 'cutter' ? 'Cutter' : 'Handle';
   return (
     <div className="set-card" data-testid="set-card">
-      {n.kind === 'stamp' && info && !result?.error ? (
-        <p className="set-size" data-testid="stamp-info">
-          Stamp {fmt(info.widthMm!, 2)} × {fmt(info.depthMm!, 2)} × {fmt(info.heightMm!, 2)} mm
-          {info.minRemainingMm !== undefined && <> · {fmt(info.minRemainingMm, 2)} mm left under the engravings</>}
-        </p>
-      ) : size && !result?.error ? (
-        <p className="set-size" data-testid="part-size">{what} {fmt(size[0], 2)} × {fmt(size[1], 2)} × {fmt(size[2], 2)} mm</p>
-      ) : null}
+      {n.kind === 'stamp' && n.settings.mode === 'emboss' && info?.minRemainingMm !== undefined && !result?.error && <p className="hint" data-testid="stamp-remaining">{L.len(info.minRemainingMm, 2)} left under the engravings</p>}
       {n.kind === 'stamp' && (
         <p className="set-source">
           {n.artwork.text
-            ? <>“{n.artwork.text.content.length > 40 ? n.artwork.text.content.slice(0, 40) + '…' : n.artwork.text.content}” · {n.artwork.text.fontName}, capitals {fmt(n.artwork.text.capHeightMm)} mm</>
+            ? <>“{n.artwork.text.content.length > 40 ? n.artwork.text.content.slice(0, 40) + '…' : n.artwork.text.content}” · {n.artwork.text.fontName}, capitals {L.len(n.artwork.text.capHeightMm)}</>
             : n.artwork.source ? <>From {n.artwork.source.fileName}</> : <>Drawn artwork</>}
         </p>
       )}
       <div className="set-actions">
-        {stamp && (
-          <button type="button" className="btn btn-primary" data-testid="set-edit-artwork" onClick={() => editPicture(stamp.id)}>
-            <PenLine size={14} aria-hidden /> Edit artwork
-          </button>
-        )}
-        {n.kind === 'stamp' && !n.artwork.text && (
-          <button type="button" className="btn" disabled={locked} data-testid="stamp-replace-artwork" title="Put another picture on this stamp; its settings, cutter and handle stay" onClick={() => openPage('picture', n.id)}>
-            <Image size={14} aria-hidden /> Replace picture…
-          </button>
-        )}
         {n.kind === 'stamp' && n.artwork.text && (
           <button type="button" className="btn" disabled={locked} data-testid="stamp-edit-text" onClick={() => openPage('text', n.id)}>
             <Type size={14} aria-hidden /> Edit text…
@@ -64,26 +46,36 @@ export function SetCard({ n, result, locked }: { n: Part; result: NodeResult | u
           ? <button type="button" className="link-btn" onClick={() => A.setSelection([stamp.id])}>Fits around {stamp.name}</button>
           : <span className="hint">Its stamp was deleted.</span>)}
       </p>
-      {stamp && <Section kind="parts" title="Parts in this set" id="set-parts"><SetSwitches stamp={stamp} locked={locked} /></Section>}
+      {stamp && n.kind !== 'stamp' && <SetOptions stamp={stamp} locked={locked} />}
     </div>
   );
 }
 
 /**
  * The set's parts on an existing set (owner 2026-12-15): the same Cutter, Handle and Twist lock
- * switches as when making one. Each change is one undo step; no handle means no recess.
+ * switches as when making one, and the hole for the handle. Each change is one undo step.
  */
+export function SetOptions({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
+  return <Section kind="parts" title="Parts in this set" id="set-parts"><SetSwitches stamp={stamp} locked={locked} /></Section>;
+}
+
 function SetSwitches({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   const project = useApp((s) => s.project);
-  const value: SetPartsValue = partsValue(project, stamp);
+  const value = partsValue(project, stamp);
   const change = (v: SetPartsValue) => {
-    const error = changeSetParts(stamp, v);
+    // Only what the user switched: the rest of the set stays exactly as it is.
+    const want = Object.fromEntries((Object.keys(v) as (keyof SetPartsValue)[]).filter((k) => v[k] !== value[k]).map((k) => [k, v[k]]));
+    const error = changeSetParts(stamp, want);
     if (error) toast(error, 'warning');
   };
   return (
     <fieldset className="set-switches" disabled={locked} data-testid="set-switches">
       <legend className="sr-only">Parts of this set</legend>
-      <SetParts value={value} onChange={change} prefix="set" />
+      <SetParts value={value} onChange={change} prefix="set" glued={isGluedMount(stamp.settings.standard)} plate={takesPlateHandle(stamp.settings.standard)} shared={!!sharedHandleOf(project, stamp.id)} />
+      <LockChoices value={value} prefix="set" onChange={(v) => {
+        const error = changeSetParts(stamp, v);
+        if (error) toast(error, 'warning');
+      }} />
     </fieldset>
   );
 }

@@ -1,9 +1,10 @@
 import { objectsChosen } from './workspace';
 import { closePages } from './pages';
+import { leaveModel } from '../split/model';
+import { planArrange, tellUnplaced } from '../printing/printing';
 import { aabb, mat4, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import {
   commands,
-  createProject,
   FILE_EXTENSION,
   matrixToTransform,
   parseProject,
@@ -26,11 +27,15 @@ import {
   type FeatureKind,
 } from '@charm-studio/document';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
-import { faceXDir, fileNameFor, restOnFace, type Transform } from '@charm-studio/document';
+import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
-import { boundsOf, DETAIL_STORAGE_KEY, docStore, initialRevision, kernel, localBoundsOf, markSaved, resultsAreCurrent, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
+import type { KeptLink } from '@charm-studio/persistence';
+import { designs, keepBeforeLeaving, openedDesign } from './designs';
+import { fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, showDesign, useTabs } from './tabs';
+import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
+import { lengths } from './units';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -48,7 +53,9 @@ function run(label: string, fn: () => void): void {
  * to run on results that do not match the current document (failed or stale evaluation).
  */
 async function withBounds(label: string, fn: () => void): Promise<void> {
+  const here = staysHere(label);
   const ok = await kernel.whenIdle();
+  if (!here()) return;
   if (!ok || !resultsAreCurrent()) {
     toast(partsNotReady(label, kernel.lastError), 'error', 7000);
     return;
@@ -108,7 +115,7 @@ export function toggleSelection(id: NodeId): void {
 }
 
 export function selectAll(): void {
-  setSelection(project().rootIds.filter((id) => project().nodes[id]?.visible && !project().nodes[id]?.locked));
+  setSelection(project().rootIds.filter((id) => onShownSide(id) && project().nodes[id]?.visible && !project().nodes[id]?.locked));
 }
 
 /** Place a new object in free space on the active workplane (or at a given plate point). */
@@ -119,7 +126,9 @@ export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void
   } else if (!project().settings.workplane) {
     // Find a free spot along +X so new objects don't overlap existing ones. Uses one snapshot:
     // the bounds and the object list must describe the same document state.
+    const here = staysHere('Add');
     const ok = await kernel.whenIdle();
+    if (!here()) return;
     const p = project();
     const size = primitiveDefs[kind].size(primitiveDefs[kind].defaults);
     const boxes = ok && resultsAreCurrent() ? p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
@@ -178,13 +187,13 @@ export function editableSelection(): NodeId[] {
 export function duplicateSelection(): void {
   const ids = editableSelection();
   if (ids.length === 0) return;
-  run('Duplicate', () => setSelection(commands.duplicate(docStore, ids)));
+  run('Copy', () => setSelection(commands.duplicate(docStore, ids)));
 }
 
 export async function groupSelection(): Promise<void> {
   const ids = topLevelOrSiblings(editableSelection());
-  if (ids.length < 2) return toast('Select two or more parts first, then group them.', 'warning');
-  await withBounds('Group', () => setSelection([commands.group(docStore, ids, boundsOf)]));
+  if (ids.length < 2) return toast('Select two or more parts first, then join them.', 'warning');
+  await withBounds('Join', () => setSelection([commands.group(docStore, ids, boundsOf)]));
 }
 
 /** Use the selection as-is if all share a parent; otherwise promote to top-level ancestors. */
@@ -196,8 +205,13 @@ function topLevelOrSiblings(ids: NodeId[]): NodeId[] {
 
 export function ungroupSelection(): void {
   const ids = editableSelection().filter((id) => project().nodes[id]?.kind === 'group');
-  if (ids.length === 0) return toast('Select a group first, then ungroup it.', 'warning');
-  run('Ungroup', () => setSelection(commands.ungroup(docStore, ids)));
+  if (ids.length === 0) return toast('Select joined parts first, then split them up.', 'warning');
+  run('Split up', () => setSelection(commands.ungroup(docStore, ids)));
+}
+
+/** Put a cut part back together, from one of its pieces. */
+export function putBackTogether(piece: NodeId): void {
+  run('Put back together', () => setSelection(commands.ungroup(docStore, [piece])));
 }
 
 export function setRole(role: Role): void {
@@ -342,6 +356,7 @@ export function commitGizmo(r: GizmoResult): void {
     }
     if (n.kind === 'stamp' && n.artwork.text) return toast('This stamp is as big as its letters. Change the letter size under Edit text, or choose a stamp shape and resize that.', 'warning');
     if (n.kind === 'handle') return toast('Change the size of the handle in its properties.', 'warning');
+    if (n.kind === 'lockPart') return toast('Lock parts come in one size, so that every lock fits every set.', 'warning');
     if (n.kind === 'stamp') {
       // The artwork scales in XY with its proportions; heights come from the stamp settings.
       const fs = profileSize(n.artwork.silhouette, 1);
@@ -371,7 +386,7 @@ export function commitGizmo(r: GizmoResult): void {
       const changedXY = factors[0] !== 1 || factors[1] !== 1;
       if (def.uniformXY && changedXY && factors[0] !== factors[1]) {
         const s = def.size((project().nodes[id] as typeof n).params);
-        toast(`${def.label} stays round, so width and depth change together. It is now ${fmtMm(s[0])} × ${fmtMm(s[1])} × ${fmtMm(s[2])} mm`, 'info', 6000);
+        toast(`${def.label} stays round, so width and depth change together. It is now ${lengths().size(s)}`, 'info', 6000);
       }
     });
     return;
@@ -393,50 +408,104 @@ export function commitGizmo(r: GizmoResult): void {
   run(r.mode === 'rotate' ? 'Rotate' : 'Move', () => commands.setTransforms(docStore, updates, r.mode === 'rotate' ? 'Rotate' : 'Move'));
 }
 
-const fmtMm = (v: number) => String(Math.round(v * 1000) / 1000);
-
 // ---------------------------------------------------------------- files
-
-/**
- * The file the open document was saved to. Bound to the document's load epoch (not its project
- * id, which copies of a file share): replacing the document (new, open, recover) invalidates it,
- * so Save can never write one document over another document's file.
- */
-let fileHandle: { handle: FileSystemFileHandleLike; epoch: number } | null = null;
-
-function releaseFileHandle(): void {
-  fileHandle = null;
-}
 
 /** Saves run one at a time, in order, so an older write can never land after a newer one. */
 let saveQueue: Promise<void> = Promise.resolve();
 
+/** The latest run; closing My designs ends it. `buildingRun` is the one whose shapes the kernel works on. */
+let togetherRun = 0, buildingRun = 0;
+useApp.subscribe((s, prev) => { if (prev.designsOpen && !s.designsOpen) togetherRun++; });
+
+/**
+ * Several kept designs as one new design, to print them together: stamps and cutters on plates of
+ * their own. The kept designs do not change. The shapes are built one design after another while My
+ * designs is still open, so a long list never meets the time limit of a single build; closing the
+ * page stops it. `told` hears which design is being built.
+ */
+export async function openTogether(ids: readonly string[], told: (n: number) => void): Promise<void> {
+  const epoch = docStore.loadEpoch, revision = docStore.revision, mine = ++togetherRun;
+  const stopped = () => togetherRun !== mine || docStore.loadEpoch !== epoch || docStore.revision !== revision;
+  const quality = () => tessellationFor(useApp.getState().renderMode);
+  let built = false;
+  try {
+    // First, so that the open design is joined as it is now when it is one of the chosen ones.
+    await keepBeforeLeaving();
+    if (stopped()) return;
+    const list: Project[] = [];
+    for (const id of ids) {
+      const d = await designs.open(id);
+      if (!d) throw new Error('One of these designs is not here any more.');
+      list.push(d.project);
+    }
+    const all = joinDesigns(list, `${list.length} designs together`);
+    let shown: Project | null = null;
+    // Parts come design by design, so the first parts of the list are the first designs.
+    let upTo = 0;
+    for (const [i, d] of list.entries()) {
+      if (stopped()) return;
+      told(i + 1);
+      upTo += d.rootIds.length;
+      built = true;
+      buildingRun = mine;
+      shown = { ...all, rootIds: all.rootIds.slice(0, upTo) };
+      kernel.update(shown, quality());
+      if (!(await kernel.whenIdle())) throw new Error(kernel.lastError ?? `“${d.name}” could not be built.`);
+    }
+    if (stopped()) return;
+    if (useApp.getState().resultsProject !== shown) throw new Error('The shapes were not ready. Please try again.');
+    const at = planArrange(all, useApp.getState().results);
+    const nodes = { ...all.nodes };
+    for (const m of at?.moves ?? []) nodes[m.id] = { ...nodes[m.id]!, transform: m.transform };
+    const ready: Project = { ...all, nodes, printing: { ...all.printing, plates: at?.plates ?? all.printing.plates } };
+    closePages();
+    built = false;
+    roomForDesign();
+    docStore.load(ready);
+    openedDesign(null, false);
+    useApp.setState({ selection: [], fileName: null });
+    await fitWhenReady();
+    if (at) tellUnplaced(ready, at);
+    const printer = ready.printing.printer?.modelName;
+    if (printer && list.some((d) => d.printing.printer?.modelId !== ready.printing.printer?.modelId)) toast(`Some of these designs were set to another printer. All are set to ${printer} now.`, 'info', 7000);
+  } catch (e) {
+    toast(withDetails('These designs did not open together.', e), 'error', 8000);
+  } finally {
+    // Stopped or failed: back to the shapes of the design that is still open.
+    if (built && buildingRun === mine) kernel.update(docStore.project, quality());
+  }
+}
+
+/** A new design in a tab of its own; an empty tab is used again. */
 export function newProject(): void {
-  if (useApp.getState().dirty && !confirm('Start a new project? Your changes are not saved and will be lost.')) return;
-  releaseFileHandle();
   closePages();
-  docStore.load(createProject());
-  // The previous design's snapshot is not this tab's design any more: recovery must not reopen it.
-  void storage.clearAutosave();
-  useApp.setState({ selection: [], fileName: null });
+  leaveModel();
+  roomForDesign();
+  loadEmpty();
+}
+
+/** Show the whole design once it is built, if it is still the one on screen. */
+export async function fitWhenReady(): Promise<void> {
+  const epoch = docStore.loadEpoch;
+  await kernel.whenIdle();
+  if (docStore.loadEpoch === epoch) fitAll();
 }
 
 export function saveProject(saveAs = false): Promise<void> {
-  const next = saveQueue.then(() => saveNow(saveAs));
+  // The design that is on screen now, also when an earlier save is still running and another one is shown by then.
+  const asked = toSave();
+  const next = saveQueue.then(() => saveNow(saveAs, docStore.loadEpoch === asked.epoch ? toSave() : asked));
   saveQueue = next.catch(() => undefined);
   return next;
 }
 
-async function saveNow(saveAs: boolean): Promise<void> {
-  // Captured when this save actually starts (after any earlier save in the queue finished).
-  const epoch = docStore.loadEpoch;
-  const p = project();
-  const revision = docStore.revision;
+const toSave = () => ({ epoch: docStore.loadEpoch, p: project(), revision: docStore.revision, tab: useTabs.getState().active, fileName: useApp.getState().fileName });
+
+async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: ReturnType<typeof toSave>): Promise<void> {
   const text = serializeProject(p);
-  const name = safeFileName(useApp.getState().fileName ?? fileNameFor(p), FILE_EXTENSION);
-  const sameDocument = () => docStore.loadEpoch === epoch;
+  const name = safeFileName(fileName ?? fileNameFor(p), FILE_EXTENSION);
   try {
-    let handle = fileHandle && fileHandle.epoch === epoch ? fileHandle.handle : null;
+    let handle = fileOfTab(tab, p.id);
     if (window.showSaveFilePicker && (saveAs || !handle)) {
       handle = await window.showSaveFilePicker({
         suggestedName: name,
@@ -450,14 +519,15 @@ async function saveNow(saveAs: boolean): Promise<void> {
     } else {
       downloadBytes(new TextEncoder().encode(text), name, 'application/json');
     }
-    if (!sameDocument()) {
-      // The document was replaced while writing: the file holds the old document, and nothing
-      // about the newly opened document (file link, name, saved state) may change.
-      toast(`Your earlier design is saved in ${handle?.name ?? name}. The design you have open now is not linked to that file: save it on its own.`, 'warning', 7000);
+    const savedAs = handle?.name ?? name;
+    if (docStore.loadEpoch !== epoch) {
+      // Another design is on screen by now: nothing about that one (file, name, saved state) may change.
+      savedInTab(tab, p, handle, savedAs);
+      toast(`Your earlier design is saved in ${savedAs}. The design you have open now is not linked to that file: save it on its own.`, 'info', 7000);
       return;
     }
-    if (handle) fileHandle = { handle, epoch };
-    useApp.setState({ fileName: handle?.name ?? name });
+    if (handle) linkFile(handle);
+    useApp.setState({ fileName: savedAs });
     // Edits made while the write was in progress keep the document dirty.
     markSaved(revision);
     toast('Your project is saved.', 'success');
@@ -475,30 +545,75 @@ export async function openProjectFile(file: File): Promise<void> {
     const p = parseProject(await file.text());
     // Validate first, then protect edits made while the file was being read.
     if (docStore.loadEpoch !== epoch) return;
-    if (useApp.getState().dirty && !confirm('Open the other project? Your changes are not saved and will be lost.')) return;
-    releaseFileHandle();
     closePages();
+    leaveModel();
+    roomForDesign();
     docStore.load(p);
+    openedDesign(null, true);
     // An empty project schedules no autosave, so the previous design's snapshot would stay this
     // tab's recovery record (review round 2, 2026-12-11). A non-empty one replaces it.
     if (p.rootIds.length === 0) void storage.clearAutosave();
     useApp.setState({ selection: [], fileName: file.name });
-    await kernel.whenIdle();
-    fitAll();
+    await fitWhenReady();
     toast(`Opened ${file.name}`, 'success');
   } catch (e) {
     toast(e instanceof Error ? e.message : String(e), 'error', 8000);
   }
 }
 
+/** Open one of "My designs": its own tab when it is open already. */
+export async function openDesign(id: string): Promise<void> {
+  const epoch = docStore.loadEpoch;
+  try {
+    closePages();
+    leaveModel();
+    if (await showDesign(id)) return;
+    const d = await designs.open(id);
+    if (!d) throw new Error('This design is not here any more.');
+    if (docStore.loadEpoch !== epoch) return;
+    roomForDesign();
+    docStore.load(d.project);
+    openedDesign(d.link, true);
+    useApp.setState({ selection: [], fileName: null });
+    await fitWhenReady();
+  } catch (e) {
+    toast(withDetails('This design did not open.', e), 'error', 8000);
+  }
+}
+
+/** What goes into each shape file: everything in one, or the stamps and the cutters in one each when they are apart (they share their places, so never in one file). */
+function shapeFiles(p: Project, onlySelection: boolean): { name: string; ids?: NodeId[] }[] {
+  const name = fileNameFor(p);
+  if (onlySelection) return [{ name, ids: topLevelSelection(p, sel()) }];
+  if (!p.printing.apart) return [{ name }];
+  return sidesOf(p).flatMap((side) => {
+    const v = onSide(p, side), ids = p.rootIds.filter((id) => v.nodes[id]!.visible && v.nodes[id]!.role === 'solid');
+    return ids.length ? [{ name: `${name.slice(0, 80)} - ${side === 'cutters' ? 'Cutters' : 'Stamps'}`, ids }] : [];
+  });
+}
+
+/** Save one after another: browsers can drop a download that starts in the same moment as another. */
+async function saveEach(files: { bytes: Uint8Array; name: string }[], type: string): Promise<void> {
+  for (const [i, f] of files.entries()) {
+    if (i) await new Promise((r) => setTimeout(r, 400));
+    downloadBytes(f.bytes, f.name, type);
+  }
+}
+
 export async function exportStl(onlySelection: boolean): Promise<void> {
   const p = project();
-  const ids = onlySelection ? topLevelSelection(p, sel()) : undefined;
   try {
-    toast('Making the STL file…', 'info', 1500);
-    const r = await kernel.exportStl(p, ids);
-    downloadBytes(r.bytes, safeFileName(fileNameFor(p), '.stl'), 'model/stl');
-    toast(`Saved the STL file with ${plural(r.objects, 'part')}. It holds shapes only and has not been checked for printing.`, 'success');
+    const files = shapeFiles(p, onlySelection);
+    toast(files.length > 1 ? 'Making the STL files…' : 'Making the STL file…', 'info', 1500);
+    let objects = 0;
+    const made: { bytes: Uint8Array; name: string }[] = [];
+    for (const f of files) {
+      const r = await kernel.exportStl(p, f.ids);
+      objects += r.objects;
+      made.push({ bytes: r.bytes, name: safeFileName(f.name, '.stl') });
+    }
+    await saveEach(made, 'model/stl');
+    toast(made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`, 'success');
   } catch (e) {
     toast(didNotWork('Saving the STL file', e), 'error', 8000);
   }
@@ -506,12 +621,13 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
 
 export async function exportStep(onlySelection: boolean): Promise<void> {
   const p = project();
-  const ids = onlySelection ? topLevelSelection(p, sel()) : undefined;
   try {
-    toast('Making the STEP file…', 'info', 1500);
-    const bytes = await kernel.exportStep(p, ids);
-    downloadBytes(bytes, safeFileName(fileNameFor(p), '.step'), 'model/step');
-    toast('Saved the STEP file, with exact shapes in millimetres.', 'success');
+    const files = shapeFiles(p, onlySelection);
+    toast(files.length > 1 ? 'Making the STEP files…' : 'Making the STEP file…', 'info', 1500);
+    const made: { bytes: Uint8Array; name: string }[] = [];
+    for (const f of files) made.push({ bytes: await kernel.exportStep(p, f.ids), name: safeFileName(f.name, '.step') });
+    await saveEach(made, 'model/step');
+    toast(made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.', 'success');
   } catch (e) {
     toast(didNotWork('Saving the STEP file', e), 'error', 8000);
   }
@@ -520,7 +636,7 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
 // ---------------------------------------------------------------- view
 
 export function fitAll(): void {
-  const boxes = project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+  const boxes = project().rootIds.filter(onShownSide).map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
   viewportRef.current?.fit(boxes.length ? aabb.unionAll(boxes) : null);
 }
 
@@ -531,7 +647,7 @@ export function fitSelection(): void {
 }
 
 export function viewFrom(dir: Vec3): void {
-  const boxes = project().rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+  const boxes = project().rootIds.filter(onShownSide).map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
   viewportRef.current?.fit(boxes.length ? aabb.unionAll(boxes) : null, dir);
 }
 
@@ -552,6 +668,13 @@ export function setDetail(flags: DetailFlags): void {
 export function setRenderMode(mode: RenderMode): void {
   useApp.setState({ renderMode: mode });
   kernel.update(project(), tessellationFor(mode));
+}
+
+/** Make the photorealistic picture of the view as it is now, once the finest shapes are there. */
+export async function takePicture(): Promise<void> {
+  await kernel.whenIdle();
+  await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+  viewportRef.current?.takePicture();
 }
 
 /** Download the current view as a PNG (the photorealistic image when that mode is on). */
@@ -579,7 +702,6 @@ export function redo(): void {
 export async function recover(accept: boolean): Promise<void> {
   const r = useApp.getState().recovery;
   if (!r) return;
-  if (accept && hasUnsavedWork() && !confirm('Replace the design you are working on with the one from last time? Your current changes will be lost.')) return;
   useApp.setState({ recovery: null });
   if (!accept) {
     // Declining removes the crashed tab's snapshot (only if that tab is really gone).
@@ -592,23 +714,21 @@ export async function recover(accept: boolean): Promise<void> {
   if (!adopted) {
     toast(withDetails('Your design is open, but this browser could not store it again. Save it as a file to be safe. The earlier copy was kept.', storage.error), 'warning', 8000);
   }
-  releaseFileHandle();
-  restoreSnapshot(r.project);
-  await kernel.whenIdle();
-  fitAll();
+  roomForDesign();
+  restoreSnapshot(r.project, r.kept);
+  // The other tabs of that window come back too, unless something was opened here since.
+  await restoreTabs(rowOf(r.sessionId));
+  await fitWhenReady();
   toast('Your design is back.', 'success');
 }
 
 /** Browser snapshots have no verified link to a saved project file. */
-export function restoreSnapshot(snapshot: typeof docStore.project): void {
+export function restoreSnapshot(snapshot: typeof docStore.project, kept?: KeptLink): void {
   closePages();
   docStore.load(snapshot);
+  // It can be newer than its entry in My designs, so it is kept again.
+  openedDesign(kept ?? null, false);
   markSaved(-1);
-}
-
-/** True if the user changed the document since this page opened. */
-export function hasUnsavedWork(): boolean {
-  return docStore.revision !== initialRevision && project().rootIds.length > 0;
 }
 
 // ---------------------------------------------------------------- advanced modelling (Phase 8)

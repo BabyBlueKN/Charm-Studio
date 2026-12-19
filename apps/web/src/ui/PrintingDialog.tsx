@@ -20,6 +20,7 @@ import { commands, type CustomFilament, type FilamentSlot, type PrinterSetup } f
 import { docStore, useApp } from '../state/app';
 import {
   addPlate,
+  partsOn,
   arrangeAll,
   checkProject,
   deleteCustomFilament,
@@ -353,7 +354,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
         Each plate is {check.geometry.widthMm} × {check.geometry.depthMm} mm{project.printing.printer ? ` (${project.printing.printer.modelName})` : ''}. A part is on the plate its middle is on.
       </p>
       {project.printing.plates.map((pl, k) => {
-        const parts = [...check.plateOf].filter(([, i]) => i === k).length;
+        const on = [...check.plateOf].filter(([, i]) => i === k).map(([id]) => id), parts = on.length;
         return (
           <div key={pl.id} className="list-row" data-testid="plate-row">
             <input
@@ -365,7 +366,7 @@ function PlatesTab({ cat }: { cat: BambuCatalog | null }) {
               onBlur={(e) => e.target.value.trim() !== pl.name && runPrinting('Plate', () => commands.renamePlate(docStore, pl.id, e.target.value))}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
             />
-            <span className="hint">{parts} part{parts === 1 ? '' : 's'}{model && model.extruders.length > 1 && parts ? ` · ${check.extruders[k]!.map((i) => model.extruders[i]?.name).join(' + ')}` : ''}</span>
+            <span className="hint">{partsOn(project, on)}{model && model.extruders.length > 1 && parts ? ` · ${check.extruders[k]!.map((i) => model.extruders[i]?.name).join(' + ')}` : ''}</span>
             <span className="list-actions">
               <button type="button" className="btn btn-small" onClick={() => showPlate(k)}>Show</button>
               <button type="button" className="icon-btn" aria-label={`Remove plate ${k + 1}`} disabled={project.printing.plates.length <= 1} onClick={() => void removePlate(k)}><Trash2 size={14} /></button>

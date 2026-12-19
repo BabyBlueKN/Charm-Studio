@@ -24,6 +24,7 @@ import { useSimple } from '../state/uiMode';
 import { NumberField } from './NumberField';
 import { Section } from './Section';
 import { fmt } from './expr';
+import { useLengths } from '../state/units';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -61,9 +62,10 @@ export function SketchSection({ n, locked }: { n: SketchNode; locked: boolean })
 }
 
 export function LoftSection({ n, locked }: { n: LoftNode; locked: boolean }) {
+  const L = useLengths();
   return (
     <Section title="Loft" kind="shape">
-      <p className="readout">{n.sections.length} sections, Z {n.sections[0]!.zMm} to {n.sections[n.sections.length - 1]!.zMm} mm</p>
+      <p className="readout">{n.sections.length} sections, Z {L.num(n.sections[0]!.zMm)} to {L.len(n.sections[n.sections.length - 1]!.zMm)}</p>
       <label className="check">
         <input type="checkbox" checked={n.ruled} disabled={locked} onChange={(e) => act(() => commands.updateLoft(docStore, n.id, { ruled: e.target.checked }))()} />
         Straight sides (ruled)
@@ -182,6 +184,7 @@ export function HistorySection({ n, locked }: { n: SceneNode; locked: boolean })
 
 /** Exact volume, area, centre of mass, and the distance between two objects. */
 export function MeasureSection({ count }: { count: number }) {
+  const L = useLengths();
   const [res, setRes] = useState<PropertiesResult | null>(null);
   const [busy, setBusy] = useState(false);
   const run = async () => {
@@ -198,10 +201,10 @@ export function MeasureSection({ count }: { count: number }) {
         <div data-testid="measure-result">
           {res.objects.map((o, i) => (
             <p key={o.id} className="readout">
-              {res.objects.length > 1 ? `${i + 1}: ` : ''}Volume {fmt(o.volume / 1000, 4)} cm³ · Area {fmt(o.area, 3)} mm² · Centre of mass {fmt(o.centreOfMass[0])}, {fmt(o.centreOfMass[1])}, {fmt(o.centreOfMass[2])} mm
+              {res.objects.length > 1 ? `${i + 1}: ` : ''}Volume {fmt(o.volume / 1000, 4)} cm³ · Area {fmt(o.area, 3)} mm² · Centre of mass {L.num(o.centreOfMass[0])}, {L.num(o.centreOfMass[1])}, {L.len(o.centreOfMass[2])}
             </p>
           ))}
-          {res.distance && <p className="readout" data-testid="measure-gap">Minimum distance between them: <strong>{fmt(res.distance.mm, 4)} mm</strong>{res.distance.mm === 0 ? ' (touching or overlapping)' : ''}</p>}
+          {res.distance && <p className="readout" data-testid="measure-gap">Minimum distance between them: <strong>{L.len(res.distance.mm)}</strong>{res.distance.mm === 0 ? ' (touching or overlapping)' : ''}</p>}
         </div>
       )}
     </Section>

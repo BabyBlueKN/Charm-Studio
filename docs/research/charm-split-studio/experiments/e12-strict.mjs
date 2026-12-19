@@ -1,0 +1,15 @@
+// Independent check of e11 output files (does not use Manifold): edge pairing, self-crossings anywhere near the cut, skin left in place.
+import * as T from 'three'; import {MeshBVH} from 'three-mesh-bvh'; import fs from 'node:fs'; import {r1,r3,env,meshVolume} from './lib.mjs';
+const tag=process.env.TAG??'',P='n',only=process.argv[2]?process.argv[2].split(',').map(Number):[1,2,3,4,5,6];
+export const rd=f=>{const b=fs.readFileSync(f),n=b.readUInt32LE(0),m=b.readUInt32LE(4),q=b.buffer.slice(b.byteOffset+8,b.byteOffset+b.length);return {pos:new Float32Array(q,0,n),idx:new Uint32Array(q,4*n,m),src:new Int32Array(q,4*(n+m),m/3)};};
+const orient=(a,b,c,d)=>{const ax=a[0]-d[0],ay=a[1]-d[1],az=a[2]-d[2],bx=b[0]-d[0],by=b[1]-d[1],bz=b[2]-d[2],cx=c[0]-d[0],cy=c[1]-d[1],cz=c[2]-d[2];return ax*(by*cz-bz*cy)-ay*(bx*cz-bz*cx)+az*(bx*cy-by*cx);};
+const out={env:env(),rows:[]};
+if(process.argv[1].endsWith('e12-strict.mjs')){for(const n of only)for(const side of ['a','b']){const m=rd(`out/${P}${n}${tag}-${side}.bin`),{pos,idx,src}=m,nF=src.length;
+ // 1. every edge used once in each direction
+ const E=new Map();let nV=pos.length/3;for(let f=0;f<nF;f++)for(let e=0;e<3;e++){const a=idx[3*f+e],b=idx[3*f+(e+1)%3],k=a*nV+b;E.set(k,(E.get(k)||0)+1);}let open=0;for(const [k,c] of E){const a=Math.floor(k/nV),b=k%nV;if(c!==1||E.get(b*nV+a)!==1)open++;}
+ // 2. inner triangles against every triangle: a real crossing has an edge passing strictly through a face
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(new T.BufferAttribute(idx.slice(),1));const V=new MeshBVH(g,{indirect:true});
+ const v=i=>[pos[3*i],pos[3*i+1],pos[3*i+2]],box=new T.Box3(),tv=[new T.Vector3(),new T.Vector3(),new T.Vector3()];const through=(p,q,A,B,C)=>{const s=orient(A,B,C,p),t=orient(A,B,C,q);if(s*t>=0)return 0;const x=orient(p,q,A,B),y=orient(p,q,B,C),z=orient(p,q,C,A);if(!((x>0&&y>0&&z>0)||(x<0&&y<0&&z<0)))return 0;const ar=new T.Vector3(...B).sub(new T.Vector3(...A)).cross(new T.Vector3(...C).sub(new T.Vector3(...A))).length();return Math.min(Math.abs(s),Math.abs(t))/(ar||1e-30);};
+ let cross=0,deep=0,maxDepth=0,caps=0;const where=[];for(let f=0;f<nF;f++){if(src[f]>=0)continue;caps++;const I=[idx[3*f],idx[3*f+1],idx[3*f+2]],Q=I.map(v);tv.forEach((t,i)=>t.fromArray(Q[i]));box.setFromPoints(tv);let d=0;V.shapecast({intersectsBounds:b=>b.intersectsBox(box),intersectsTriangle:(t,i)=>{const gI=i; /* shapecast already gives the real triangle number */const J=[idx[3*gI],idx[3*gI+1],idx[3*gI+2]];if(gI===f||J.some(j=>I.includes(j)))return false;const R=J.map(v);for(let e=0;e<3;e++){d=Math.max(d,through(Q[e],Q[(e+1)%3],...R),through(R[e],R[(e+1)%3],...Q));}return false;}});if(d>0){cross++;if(d>1e-4){deep++;if(where.length<5)where.push([...Q[0].map(r1),r3(d)]);}maxDepth=Math.max(maxDepth,d);}}
+ const row={figure:n,part:side==='a'?'hair':'body',tris:nF,innerTris:caps,badEdges:open,crossings:cross,crossingsDeeperThan0_0001mm:deep,maxDepthMm:maxDepth,volume:r1(meshVolume(pos,idx)),where};out.rows.push(row);console.log(JSON.stringify(row));}
+fs.writeFileSync(`out/e12${tag}.json`,JSON.stringify(out,null,1));}

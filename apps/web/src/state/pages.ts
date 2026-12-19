@@ -8,19 +8,19 @@ import type { NodeId } from '@charm-studio/document';
 import { usePrinting } from '../printing/printing';
 import { useApp, type ImportPreset } from './app';
 
-export type PageId = 'studio' | 'picture' | 'text' | 'printing' | 'export';
+export type PageId = 'studio' | 'picture' | 'text' | 'sizes' | 'designs' | 'printing' | 'export' | 'spools';
 export type PrintingTab = 'printer' | 'filaments' | 'plates' | 'optimise';
-type AppPages = Pick<ReturnType<typeof useApp.getState>, 'studioOpen' | 'importOpen' | 'textEditor'>;
-type PrintPages = Pick<ReturnType<typeof usePrinting.getState>, 'dialog' | 'exportOpen'>;
+type AppPages = Pick<ReturnType<typeof useApp.getState>, 'studioOpen' | 'importOpen' | 'textEditor' | 'sizesOf' | 'designsOpen'>;
+type PrintPages = Pick<ReturnType<typeof usePrinting.getState>, 'dialog' | 'exportOpen' | 'spoolsOpen'>;
 
 /**
  * Open one page and close the others. `arg` is the text to edit for 'text' (none: new text), the
  * stamp whose artwork is replaced for 'picture' (none: a new set), and the tab for 'printing'
- * (none: the printer).
+ * (none: the printer). 'sizes' needs the stamp to make in other sizes.
  */
 export function openPage(page: PageId, arg: NodeId | PrintingTab | null = null): void {
-  useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', importTarget: page === 'picture' ? arg : null, importPreset: null, textEditor: page === 'text' ? { id: arg } : null });
-  usePrinting.setState({ exportOpen: page === 'export', dialog: page === 'printing' ? ((arg as PrintingTab | null) ?? 'printer') : null });
+  useApp.setState({ studioOpen: page === 'studio', importOpen: page === 'picture', importTarget: page === 'picture' ? arg : null, importPreset: null, textEditor: page === 'text' ? { id: arg } : null, sizesOf: page === 'sizes' ? arg : null, designsOpen: page === 'designs' });
+  usePrinting.setState({ spoolsOpen: page === 'spools', exportOpen: page === 'export', dialog: page === 'printing' ? ((arg as PrintingTab | null) ?? 'printer') : null });
 }
 
 /**
@@ -36,13 +36,13 @@ export function openImport(preset: ImportPreset): void {
 }
 
 export function closePages(): void {
-  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, importTarget: null, importPreset: null, textEditor: null });
+  if (pageOf(useApp.getState(), { dialog: null, exportOpen: false, spoolsOpen: false })) useApp.setState({ studioOpen: false, importOpen: false, importTarget: null, importPreset: null, textEditor: null, sizesOf: null, designsOpen: false });
   const p = usePrinting.getState();
-  if (p.dialog || p.exportOpen) usePrinting.setState({ dialog: null, exportOpen: false });
+  if (p.dialog || p.exportOpen || p.spoolsOpen) usePrinting.setState({ dialog: null, exportOpen: false, spoolsOpen: false });
 }
 
 function pageOf(a: AppPages, p: PrintPages): PageId | null {
-  return a.studioOpen ? 'studio' : a.importOpen ? 'picture' : a.textEditor ? 'text' : p.dialog ? 'printing' : p.exportOpen ? 'export' : null;
+  return a.studioOpen ? 'studio' : a.importOpen ? 'picture' : a.textEditor ? 'text' : a.sizesOf ? 'sizes' : a.designsOpen ? 'designs' : p.dialog ? 'printing' : p.exportOpen ? 'export' : p.spoolsOpen ? 'spools' : null;
 }
 
 /** The page that is open, if any. */
@@ -52,7 +52,7 @@ export function openedPage(): PageId | null {
 
 /** The open page, as a hook. */
 export function usePage(): PageId | null {
-  const a = useApp((s) => pageOf(s, { dialog: null, exportOpen: false }));
-  const p = usePrinting((s) => (s.dialog ? 'printing' : s.exportOpen ? 'export' : null));
+  const a = useApp((s) => pageOf(s, { dialog: null, exportOpen: false, spoolsOpen: false }));
+  const p = usePrinting((s) => (s.dialog ? 'printing' : s.exportOpen ? 'export' : s.spoolsOpen ? 'spools' : null));
   return a ?? p;
 }

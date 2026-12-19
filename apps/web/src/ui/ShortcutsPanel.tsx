@@ -23,7 +23,7 @@ export function ShortcutsPanel() {
 
 const STEPS = [
   ['Choose a cookie', 'Press Create. Pick a shape, use a picture or a photo, or write a name.'],
-  ['Make it yours', 'Click the stamp or the cutter. Its size and parts are in the panel on the right.'],
+  ['Make it yours', 'Choose the stamp or cutter. Its size and parts appear beside the list.'],
   ['Check it', 'Press Check in the steps at the top. It lists anything that needs a fix.'],
   ['Print it', 'Press Save for printing, then open the file in the app of your 3D printer.'],
 ] as const;
@@ -59,6 +59,7 @@ function Guide() {
             <dl className="help-list help-keys">{HANDY.map(([t, id]) => <div key={id}><dt>{t}</dt><dd>{keysFor(overrides, id).length ? <kbd>{chordLabel(keysFor(overrides, id)[0]!)}</kbd> : 'No key'}</dd></div>)}</dl>
           </section>
         </div>
+        <p className="hint">In the parts list, use the up and down arrows to choose a part. Press Enter to change it or Tab to reach its buttons. Escape takes you back.</p>
         <p className="hint">Feel free to try things: Undo takes back your last steps. <button type="button" className="link-btn" data-testid="help-all" onClick={() => goToTab('editor')}>See and change every key in the 3D Editor</button></p>
       </div>
     </div>
@@ -233,11 +234,11 @@ function Panel() {
               solids and subtract their holes, and stay editable.
             </p>
             <p className="hint">
-              Build → New sketch draws a constrained profile to extrude (with draft) or revolve; Loft and Sweep build from
-              several sketches. Fillets, chamfers, shells and patterns are added to the selected object’s feature history,
-              which you can edit, suppress and reorder in the properties panel. The ruler tool measures between two exact faces.
-              The rendering menu switches between Performance, High-quality CAD and Photorealistic; the photorealistic
-              image refines while the view is still and can be saved as a PNG.
+              Sketch, on the left, draws a shape to extrude (with draft) or revolve; its other ways (loft and sweep) build from
+              several sketches. Round, Bevel, Hollow, In a row and In a ring are added to the selected object’s feature
+              history, which you can edit, suppress and reorder in the properties panel. The ruler tool measures between two
+              exact faces. The Quality menu switches between Fast, Smooth and Like a photo; the photo gets sharper while the
+              view is still and can be saved as a PNG.
             </p>
           </section>
         )}

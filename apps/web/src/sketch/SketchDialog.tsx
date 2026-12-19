@@ -11,6 +11,7 @@ import { docStore, toast, useApp } from '../state/app';
 import { NumberField } from '../ui/NumberField';
 import { SketchCanvas } from './SketchCanvas';
 import { dialogFocus } from '../ui/dialogFocus';
+import { useLengths } from '../state/units';
 
 const square = (w: number) => addRectangle(emptySketch(), -w / 2, -w / 2, w / 2, w / 2);
 
@@ -39,6 +40,7 @@ export function SketchDialog() {
 }
 
 function SketchDialogBody() {
+  const L = useLengths();
   const state = useApp((s) => s.sketchDialog)!;
   const node = state.id ? docStore.project.nodes[state.id] : undefined;
   const close = () => useApp.setState({ sketchDialog: null });
@@ -110,7 +112,7 @@ function SketchDialogBody() {
                 <div className="tab-row" role="tablist" aria-label="Sections">
                   {sections.map((s, i) => (
                     <button key={i} type="button" role="tab" aria-selected={i === active} className={`btn ${i === active ? 'on' : ''}`} onClick={() => setActive(i)} data-testid={`loft-tab-${i}`}>
-                      Section {i + 1} · Z {s.zMm} mm
+                      Section {i + 1} · Z {L.len(s.zMm)}
                     </button>
                   ))}
                 </div>

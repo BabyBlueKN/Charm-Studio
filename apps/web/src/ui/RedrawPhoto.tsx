@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { contourDefaults, stampDefaults } from '@charm-studio/defaults';
 import { pairingCode } from '../ai/pairing';
 import { openImport } from '../state/pages';
+import { NumberField } from './NumberField';
 import { useSimple } from '../state/uiMode';
 import { SizePicker } from './StartParts';
 
@@ -147,8 +148,7 @@ export function RedrawPhoto() {
         placeholder="The brown bear on the bottom left, with a smaller tie. Or: the sleigh and the plaque, as two cutters" onChange={(e) => setRequest(e.target.value)} /></label>
       {simple
         ? <SizePicker label="Cookie size" note={basis === 'bore' ? 'inside the cutter' : 'longest side'} value={longestMm} min={10} max={400} disabled={busy} onChange={setLongestMm} testId="redraw-size" />
-        : <label className="field"><span className="field-label">Size (mm)</span><input type="number" min={10} max={400} step={1} data-testid="redraw-size" disabled={busy} value={longestMm}
-          onChange={(e) => setLongestMm(Number(e.target.value))} /></label>}
+        : <NumberField label="Size" value={longestMm} min={10} max={400} disabled={busy} testId="redraw-size" onCommit={setLongestMm} />}
       {!simple && (
         <label className="field"><span className="field-label">Size applies to</span><select data-testid="redraw-basis" disabled={busy} value={basis} onChange={(e) => setBasis(e.target.value as 'stamp' | 'bore')}>
           <option value="stamp">Stamp footprint</option>

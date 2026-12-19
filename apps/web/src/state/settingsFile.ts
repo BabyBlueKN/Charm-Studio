@@ -31,7 +31,7 @@ export interface SettingsParts {
   workspace?: Partial<WorkspacePrefs>;
   detail?: Partial<DetailFlags>;
   keys?: KeyOverrides;
-  toolbar?: RibbonPrefs;
+  toolbar?: Pick<RibbonPrefs, 'order' | 'hidden'>;
   layouts?: SavedLayout[];
 }
 

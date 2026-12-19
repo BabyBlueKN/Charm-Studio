@@ -6,6 +6,7 @@
  *
  * Export and print wording makes manufacturing claims: "not done" always stays "not done" here.
  */
+import { charmProcessTargets } from '@charm-studio/defaults';
 
 export interface Plain {
   text: string;
@@ -155,7 +156,7 @@ export const GATES: readonly Gate[] = [
 
 export const NOT_TESTED = {
   title: 'Not tested in print yet',
-  hold: 'Printing is on hold: these parts have not been test-printed and checked yet, so we do not know if the handle locks or if the parts fit.',
+  hold: 'Printing is on hold: these parts have not been printed as a full set and checked yet, so we do not know if they all fit together.',
   saveAnyway: 'You can save the file and look at it in Bambu Studio.',
 } as const;
 
@@ -176,8 +177,32 @@ const PLANNED = ' X2D and A1 are the printers we plan to test these parts on; yo
 /** Shown beside the chosen printer when a set is saved as shapes only. */
 export const SHAPES_ONLY = 'The file is not made for this printer: it holds the shapes only, with no print settings. Here, the printer is used only to check that your parts fit.';
 
-/** What to do after saving, in three steps. `shapesOnly`: the ZIP of a new set, which is on hold. */
-export function nextSteps(file: string, o: { shapesOnly: boolean; files?: readonly { file: string; parts: string }[] }): Step[] {
+/** Handles alone are saved ready to slice (owner, 2026-12-16). */
+export const HANDLE_SETTINGS = 'The file has its own settings: a 0.4 mm nozzle and Bambu PLA Tough+. The part that goes into the stamp prints in fine layers, the rest in normal ones.';
+
+const list = (words: readonly string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+
+/** What to do after saving, step by step. `shapesOnly`: the ZIP of a new set, which is on hold. `glue`: how a handle goes on these stamps later; `handles`: the file has handles in it. */
+const FULL = `${charmProcessTargets.common.infillPercent}%`;
+export function nextSteps(file: string, o: { /** Stamps and cutters apart: every saved file, for a print each. */ apart?: readonly string[];  shapesOnly: boolean; /** The design is a plate of handles, saved with its settings. */ handlesOnly?: boolean; glue?: 'in' | 'on' | 'both'; handles?: boolean; files?: readonly { file: string; parts: string }[] }): Step[] {
+  const glue = o.glue ? [{ title: o.glue === 'both' ? 'Later: glue the handles' : `Later: glue the handle ${o.glue}`, body: `Once the parts are printed${o.glue === 'both' ? ', for a stamp with a hole' : ''}${o.glue === 'on' ? '' : ', put a little glue in the hole at the back of the stamp, push the handle in and turn it until it stops'}${o.glue === 'both' ? '. For a stamp with a flat back' : ''}${o.glue === 'in' ? '' : ', put a little glue on the flat side of the handle and press it onto the back of the stamp, in the middle of the picture'}. ${o.handles ? 'Each stamp needs its own handle.' : 'This file has no handle in it. Make handles many at once on the Handles page.'}` }] : [];
+  if (o.apart)
+    return [
+      { title: o.apart.length === 1 ? 'Open the file' : 'Open one file at a time', body: `Find ${list(o.apart)} in your Downloads folder. Double-click ${o.apart.length === 1 ? 'it' : 'the one you want to print first'} and Bambu Studio opens.${o.apart.length === 1 ? '' : ' Each file is a print of its own.'}` },
+      o.shapesOnly
+        ? { title: 'Choose your printer and arrange', body: `The files named GeometryOnly hold shapes only, with no print settings. Choose your printer and filament (we plan these parts in Bambu PLA Tough+), then press “Arrange” to place the parts; what does not fit goes on a second plate.${o.handles ? ' The handles have their settings already: a 0.4 mm nozzle and Bambu PLA Tough+.' : ''}` }
+        : { title: 'Check printer and filament', body: 'Make sure they match your printer and the filament you have loaded.' },
+      ...(o.shapesOnly ? [{ title: `Fill the parts: ${FULL}`, body: `Under “Strength”, set “Sparse infill density” to ${FULL} for every part. Bambu Studio starts lower.` }] : []),
+      { title: 'Press “Slice plate” and look', body: `Look through the layers and read any warning.${o.apart.length > 1 ? ' Then do the same with the next file.' : ''}${o.shapesOnly ? ' Print one set first and check that the parts fit before you print them all: these parts have not been tested as a full set yet.' : ''}` },
+      ...glue,
+    ];
+  if (o.handlesOnly)
+    return [
+      { title: 'Open the file', body: `Find ${file} in your Downloads folder and double-click it. Bambu Studio opens with the handles in place.` },
+      { title: 'Check printer and filament', body: 'The file is set to a 0.4 mm nozzle and Bambu PLA Tough+. Choose your own if yours are different.' },
+      { title: 'Press “Slice plate”', body: 'Look through the layers: fine at the bottom of a twist-in handle, normal above. Read any warning before you print, and try one handle in its stamp first.' },
+      ...glue,
+    ];
   if (!o.shapesOnly)
     return [
       { title: 'Open the file', body: `Find ${file} in your Downloads folder and double-click it. Bambu Studio opens.` },
@@ -187,7 +212,10 @@ export function nextSteps(file: string, o: { shapesOnly: boolean; files?: readon
   const inside = (o.files ?? []).map((f) => `${f.file} has ${f.parts}`).join(', and ');
   return [
     { title: 'Unpack and open', body: `Find ${file} in your Downloads folder, right-click it and choose “Extract all” (on a Mac, double-click it). Then open each 3MF file inside in Bambu Studio.${inside ? ` ${inside}.` : ''}${/X2D|A1/.test(inside) ? PLANNED : ''}` },
-    { title: 'Choose your printer and arrange', body: 'The files hold shapes only, with no print settings. In Bambu Studio, choose your printer and filament, then press “Arrange” to place the parts.' },
-    { title: 'Press “Slice plate” and look', body: 'Look through the layers for warnings. Please wait with printing: these parts have not been tested yet.' },
+    { title: 'Choose your printer and arrange', body: `The files${/A1-Handles/.test(inside) ? ' named GeometryOnly' : ''} hold shapes only, with no print settings. In Bambu Studio, choose your printer and filament${/X2D|A1/.test(inside) ? ' (we plan these parts in Bambu PLA Tough+)' : ''}, then press “Arrange” to place the parts.${/A1-Handles/.test(inside) ? ' A1-Handles has its settings already.' : ''}` },
+    // The files hold no settings, so Bambu Studio starts with its own, much lower filling.
+    ...(/X2D|A1/.test(inside) ? [{ title: `Fill the parts: ${FULL}`, body: `Under “Strength”, set “Sparse infill density” to ${FULL} for every part. Bambu Studio starts lower, and the handle is a lot stronger when it is solid.` }] : []),
+    { title: 'Press “Slice plate” and look', body: 'Look through the layers for warnings. Please wait with printing: these parts have not been tested as a full set yet.' },
+    ...glue,
   ];
 }

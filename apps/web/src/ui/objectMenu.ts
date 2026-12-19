@@ -3,7 +3,8 @@
  * offer the same actions with the same shortcuts. Every action works on the objects the menu was
  * opened for: they are made the selection again first, and nothing happens if one of them is gone.
  */
-import { commands, type NodeId } from '@charm-studio/document';
+import { AlignCenter, AlignHorizontalSpaceAround, Copy, Eye, EyeOff, FlipHorizontal2, Focus, Group, Hand, Lock, LockOpen, Palette, PenLine, Ruler, TextCursorInput, Trash, Ungroup } from 'lucide-react';
+import { commands, isPiece, type NodeId } from '@charm-studio/document';
 import { docStore, useApp } from '../state/app';
 import { setSelection } from '../state/actions';
 import * as A from '../state/actions';
@@ -11,7 +12,9 @@ import { pickUpSelection } from '../state/carry';
 import { stampOf } from '../state/workspace';
 import { useUiMode } from '../state/uiMode';
 import { keyLabel } from '../state/keyBindings';
+import { openPage } from '../state/pages';
 import { showMenu } from './ContextMenu';
+import { colourEntries, lineUpEntries, mirrorEntries, spaceEntries } from './partMenus';
 import { editPicture } from './stampActions';
 
 export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?: () => void } = {}): void {
@@ -35,19 +38,26 @@ export function showObjectMenu(x: number, y: number, id: NodeId, opts: { rename?
     act();
   };
   const simple = useUiMode.getState().mode === 'simple';
+  const many = ids.length > 1;
   showMenu(x, y, n.name, [
-    stamp && { label: simple ? 'Edit the picture' : 'Edit artwork', testId: 'menu-edit-artwork', run: on(() => editPicture(stamp.id)) },
+    { heading: many ? `${ids.length} parts` : n.name },
+    stamp && { label: 'Edit the picture', icon: PenLine, testId: 'menu-edit-artwork', run: on(() => editPicture(stamp.id)) },
+    stamp && { label: 'More sizes…', hint: 'Small, medium or large of this cookie', icon: Ruler, testId: 'menu-sizes', run: on(() => openPage('sizes', stamp.id)) },
     stamp && 'separator',
-    opts.rename && ids.length === 1 && { label: 'Rename', keys: keyLabel('rename'), testId: 'menu-rename', run: opts.rename },
-    { label: simple ? 'Copy' : 'Duplicate', keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
-    ids.length === 1 && { label: 'Pick up and place', keys: keyLabel('pickUp'), disabled: locked, testId: 'menu-pick-up', run: on(() => void pickUpSelection()) },
-    ids.length > 1 && !simple && { label: 'Group', keys: keyLabel('group'), disabled: locked, testId: 'menu-group', run: on(() => void A.groupSelection()) },
-    nodes.some((x) => x.kind === 'group') && { label: simple ? 'Take apart' : 'Ungroup', keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
+    opts.rename && !many && { label: 'Rename', icon: TextCursorInput, keys: keyLabel('rename'), testId: 'menu-rename', run: opts.rename },
+    { label: 'Copy', icon: Copy, keys: keyLabel('duplicate'), disabled: locked, testId: 'menu-duplicate', run: on(() => A.duplicateSelection()) },
+    !many && { label: 'Pick up and place', icon: Hand, keys: keyLabel('pickUp'), disabled: locked, testId: 'menu-pick-up', run: on(() => void pickUpSelection()) },
+    { label: 'Colour', icon: Palette, disabled: locked, testId: 'menu-colour', items: colourEntries(ids, on) },
+    many && { label: 'Line up', icon: AlignCenter, disabled: locked, testId: 'menu-line-up', items: lineUpEntries(on) },
+    ids.length > 2 && { label: 'Space evenly', icon: AlignHorizontalSpaceAround, disabled: locked, testId: 'menu-space', items: spaceEntries(on) },
+    !simple && { label: 'Mirror', icon: FlipHorizontal2, disabled: locked, testId: 'menu-mirror', items: mirrorEntries(on) },
+    many && !simple && { label: 'Join', icon: Group, keys: keyLabel('group'), disabled: locked, testId: 'menu-group', run: on(() => void A.groupSelection()) },
+    nodes.some((x) => x.kind === 'group') && { label: nodes.every((x) => x.kind !== 'group' || isPiece(x)) ? 'Put it back together' : 'Split up', icon: Ungroup, keys: keyLabel('ungroup'), disabled: locked, testId: 'menu-ungroup', run: on(() => A.ungroupSelection()) },
     'separator',
-    !simple && { label: 'Fit to view', keys: keyLabel('fit'), testId: 'menu-fit', run: on(() => A.fitSelection()) },
-    { label: hidden ? 'Show' : 'Hide', keys: keyLabel('hide'), testId: 'menu-hide', run: on(() => commands.setVisible(docStore, ids, hidden)) },
-    { label: locked ? 'Unlock' : 'Lock', testId: 'menu-lock', run: on(() => commands.setLocked(docStore, ids, !locked)) },
+    !simple && { label: many ? 'Zoom to these parts' : 'Zoom to this part', icon: Focus, keys: keyLabel('fit'), testId: 'menu-fit', run: on(() => A.fitSelection()) },
+    { label: hidden ? 'Show' : 'Hide', icon: hidden ? Eye : EyeOff, keys: keyLabel('hide'), testId: 'menu-hide', run: on(() => commands.setVisible(docStore, ids, hidden)) },
+    { label: locked ? 'Unlock' : 'Lock', icon: locked ? LockOpen : Lock, testId: 'menu-lock', run: on(() => commands.setLocked(docStore, ids, !locked)) },
     'separator',
-    { label: ids.length > 1 ? `Delete ${ids.length} ${simple ? 'parts' : 'objects'}` : 'Delete', keys: keyLabel('delete'), danger: true, disabled: locked, testId: 'menu-delete', run: on(() => A.deleteSelection()) },
+    { label: many ? `Delete ${ids.length} parts` : 'Delete', icon: Trash, keys: keyLabel('delete'), danger: true, why: locked && 'Locked. Unlock it first', testId: 'menu-delete', run: on(() => A.deleteSelection()) },
   ]);
 }

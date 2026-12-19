@@ -1,0 +1,28 @@
+/** How the handle goes on, in plain words, by the kind of handle. One place, so every page says the same. */
+import { flatHandle, isGluedMount, isTwistLock, twistLockSpec } from '@charm-studio/defaults';
+
+/** Where a plate of handles is made. */
+export const HANDLES_WHERE = 'Make handles many at once on the Handles page.';
+/** For a hole that those handles do not fit. */
+export const HANDLE_OWN = 'Switch on the handle here to get the one that fits this stamp.';
+
+/** Under the switch for the hole. */
+export const holeNote = (hole: boolean, glued: boolean): string =>
+  hole ? `In the back of the stamp.${glued ? ' The handle is glued in.' : ''}` : 'Off: the back of the stamp is flat and can be thinner. The flat handle is glued on.';
+
+/** One line under "You get": what the set leaves for later, or how its handle goes on. */
+export function handleLine(o: { hole: boolean; handle: boolean; lock: boolean }): string | null {
+  if (!o.handle && o.hole && !o.lock) return 'The stamp has a hole for a push-on handle. Add the handle under “More options”.';
+  if (!o.handle) return o.hole ? `The stamp has a hole for a handle. ${HANDLES_WHERE}` : `The back of the stamp is flat. ${HANDLES_WHERE}`;
+  if (!o.hole) return 'Glue the flat handle onto the back of the stamp.';
+  return o.lock ? 'Glue the handle in. Without glue it comes loose with use.' : null;
+}
+
+export function handleNote(standard: string): string {
+  if (standard === flatHandle.revision) return 'Glue this handle onto the flat back of the stamp, in the middle of the picture. Let it dry before you use it.';
+  if (isGluedMount(standard)) return 'Glue this handle in. Put a little glue in the hole at the back of the stamp, push the handle in and turn it until it stops. Let it dry before you use it.';
+  if (!isTwistLock(standard)) return 'Push-on handle: not yet tested in print. It sits on a small pin.';
+  return twistLockSpec(standard).name === 'WedgeLock'
+    ? 'Push the handle in and turn it until it stops. Without glue it comes loose with use.'
+    : 'Twist-lock handle: not yet tested in print. Push it in and turn it to lock.';
+}

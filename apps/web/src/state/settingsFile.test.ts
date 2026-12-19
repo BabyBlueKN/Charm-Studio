@@ -32,7 +32,7 @@ beforeEach(start);
 describe('settings file', () => {
   it('brings every setting back', () => {
     const groups = RIBBON_GROUPS.map((g) => g.id).reverse();
-    setPrefs({ theme: 'dark', leftWidth: 300, snap: { edges: false, points: true, spacing: false, inset: true, insetMm: 3 } });
+    setPrefs({ theme: 'dark', units: 'in', flatView: true, cubeCorner: 'bottom-right', leftWidth: 300, snap: { edges: false, points: true, spacing: false, inset: true, insetMm: 3 } });
     useApp.setState({ detail: { ...defaultDetail(), axes: true, grid: false } });
     replaceKeys({ fitAll: ['J'], undo: [] });
     setRibbon({ order: groups, hidden: ['measure'] });
@@ -47,7 +47,7 @@ describe('settings file', () => {
     expect(prefs().theme).toBe('dark');
     expect(useApp.getState().detail).toEqual(before.detail);
     expect(useKeyBindings.getState().overrides).toMatchObject({ fitAll: ['J'] });
-    expect(useRibbon.getState()).toEqual({ order: groups, hidden: ['measure'] });
+    expect(useRibbon.getState()).toEqual({ order: groups, hidden: ['measure'], folded: [] });
     expect(useLayouts.getState().saved).toEqual(before.saved);
     expect(settingsFileName(now)).toBe('charm-studio-settings-2026-12-15.json');
   });

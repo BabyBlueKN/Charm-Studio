@@ -1,0 +1,76 @@
+/** Parts laid out on the plates of a printer, and which printer that is. Only to look at: each part is saved as a file of its own. */
+import { create } from 'zustand';
+import { plateGeometry, printerById, type BambuCatalog } from '@charm-studio/catalog';
+import type { Vec3 } from '@charm-studio/core';
+import { modelingDefaults, splitterDefaults } from '@charm-studio/defaults';
+
+export interface PlateSize { name: string; widthMm: number; depthMm: number; heightMm: number }
+/** A part on a plate. `x`, `y`: its middle, from the middle of the plate. `quarter`: turned by 90 degrees to fit. */
+export interface OnPlate { id: string; plate: number; x: number; y: number; quarter: boolean; fits: boolean }
+
+/** Whether something fits on the plate, flat side down, as it is or turned by 90 degrees. Null when it is too big. */
+export function fitsHow([x, y, z]: Vec3, { widthMm, depthMm, heightMm }: PlateSize): 'straight' | 'quarter' | null {
+  if (z > heightMm) return null;
+  return x <= widthMm && y <= depthMm ? 'straight' : y <= widthMm && x <= depthMm ? 'quarter' : null;
+}
+
+/** In rows, the deepest parts first, on as many plates as needed. What is too big for a plate gets one to itself and is marked. */
+export function arrange(parts: readonly { id: string; size: Vec3 }[], plate: PlateSize, gapMm: number = splitterDefaults.plates.gapMm): OnPlate[] {
+  const out: OnPlate[] = [], rows: { plate: number; y: number; deep: number; used: number }[] = [], full: number[] = [], { widthMm: W, depthMm: D } = plate;
+  const list = parts.map(({ id, size }) => {
+    const how = fitsHow(size, plate), quarter = how === 'quarter';
+    return { id, fits: how !== null, quarter, w: size[quarter ? 1 : 0], d: size[quarter ? 0 : 1] };
+  }).sort((a, b) => Number(a.fits) - Number(b.fits) || b.d - a.d || (a.id < b.id ? -1 : 1));
+  for (const { id, fits, quarter, w, d } of list) {
+    if (!fits) {
+      out.push({ id, plate: full.length, x: 0, y: 0, quarter, fits });
+      full.push(Infinity);
+      continue;
+    }
+    let row = rows.find((r) => d <= r.deep && r.used + gapMm + w <= W);
+    if (!row) {
+      let at = full.findIndex((used) => used + gapMm + d <= D);
+      if (at < 0) at = full.push(-gapMm) - 1;
+      row = { plate: at, y: full[at]! + gapMm, deep: d, used: -gapMm };
+      full[at] = row.y + d;
+      rows.push(row);
+    }
+    const x = row.used + gapMm;
+    row.used = x + w;
+    out.push({ id, plate: row.plate, x: x + w / 2, y: row.y + d / 2, quarter, fits });
+  }
+  // Each plate's parts go to its middle.
+  full.forEach((used, i) => {
+    if (used === Infinity) return;
+    const wide = Math.max(...rows.filter((r) => r.plate === i).map((r) => r.used));
+    for (const o of out) if (o.plate === i) {
+      o.x -= wide / 2;
+      o.y -= used / 2;
+    }
+  });
+  return out;
+}
+
+/* ------------------------------------------------------------------ the printer */
+
+const KEY = 'charm-studio:splitter-printer';
+const kept = (): string | null => {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null; // storage is off in this browser
+  }
+};
+/** The printer the parts are for, by its name in the catalogue. A choice of this browser, not of a model. */
+export const useSplitPrinter = create<{ id: string | null }>(() => ({ id: kept() }));
+export function choosePrinter(id: string | null): void {
+  useSplitPrinter.setState({ id });
+  try {
+    if (id) localStorage.setItem(KEY, id);
+    else localStorage.removeItem(KEY);
+  } catch { /* kept until the page is closed */ }
+}
+export function plateOf(catalog: BambuCatalog | null, id: string | null): PlateSize {
+  const printer = catalog && id ? printerById(catalog, id) : undefined, { width, depth } = modelingDefaults.buildPlate, g = plateGeometry(printer ?? null, { width, depth, height: width }, 0);
+  return { name: printer?.name ?? `${width} mm plate`, widthMm: g.widthMm, depthMm: g.depthMm, heightMm: g.heightMm };
+}

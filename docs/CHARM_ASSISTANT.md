@@ -1,10 +1,33 @@
-# Local dimension assistant
+# Chat with Claude or Codex
 
-## Start Claude or Codex MCP
+Open **AI** in your usual local Charm Studio window. Charm checks for Codex signed in with ChatGPT or Claude Code signed in with Claude.ai when the page opens. No terminal, pairing code or API key is needed for chat. If neither is ready, sign in to one and choose **Check again** in Settings.
 
-Run `npm run mcp` from the repository root with Node 26 in a private terminal. This builds the app, starts the loopback preview and opens the browser. Merge the printed client settings into your private Codex TOML or Claude MCP JSON configuration and restart the client. Keep the terminal output private. The generated client token changes on restart unless you supply CHARM_MCP_TOKEN from your secret manager. The browser pairing code always changes.
+On Windows, the copy of Claude Code inside the Claude desktop app cannot be used here. Install the Claude Code command-line tool, run `claude` once in a terminal and sign in with your Claude.ai account. Charm finds it in `%USERPROFILE%\.local\bin`, in npm's global folder, or on PATH. To use another copy, set `CHARM_CLAUDE` to its full path before `npm run dev`.
 
-Select an unlocked stamp or cutter, expand **Charm design assistant**, enter the browser pairing code and choose **Share dimensions with local MCP**. Ask the paired client to inspect the selection and propose one change. Review the result in Charm Studio. The bridge status reports server availability only. No provider key or URL flag is required. Stop the preview with Ctrl+C.
+Choose **AI** near the upper right of Cookie Cutter, 3D Editor or 3D Splitter. Drag the title to move the window. Close it with **×** or Escape. Reopening it brings back the conversation for this design until you reload. Closing the window lets an answer finish. Use **Cancel** to stop waiting. Anything already sent may have reached the provider.
+
+**Settings → Claude and Codex** shows the connection and lets you pick a signed-in app. If both are available, Codex is selected first unless you chose Claude. Use **Check again** after signing in. The pairing code is a private introduction between this browser and the helper on the same computer. Normally they exchange it automatically. Only use **Connect by hand** if you were given a private helper code. Never put it in a message.
+
+Each send shares your message, up to ten recent conversation entries, the workspace, view, selected part names and sizes, and relevant piece, cookie step or Splitter details with the chosen provider. The **Sees** line summarizes the current selection. Chat sends no pictures. The separate Splitter link below has its own picture permission. Avoid typing private information or putting it in part names.
+
+### What you can ask for
+
+- **Cookie Cutter, with a cookie set open.** Change the stamp's pieces: add shapes, words or saved shapes, move, resize, delete, mirror, merge, cut one piece out of another, change heights or fix thin parts. This works for a stamp made from a picture too: the first applied change splits the picture into pieces in the same undo step. With the cutter, a handle or nothing selected, the change goes to the set's stamp. Size and height changes work as before.
+- **Cookie Cutter, empty project.** Start a cookie: “Make a 70 mm heart cookie with Emma on it.” Charm picks one of the ready-made shapes, sizes it, fits the words inside the border and thickens thin letters. The whole set is one undo step. A name-only cookie (“a cookie that says Mia”) uses the same builder as the phone screen.
+- **3D Editor.** Add boxes, cylinders, spheres, cones and the other basic shapes, or 3D letters (they can be shrunk to a maximum width). Resize, move, rotate, copy, recolour or delete parts, make a part a hole and combine parts (join, keep the overlap or cut one out of the others). Charm checks the whole request on a copy first and applies it as one undo step. Parts the chat places on purpose stay where it put them.
+- **3D Splitter.** The cutting steps described below.
+
+Ask for one change at a time. For example, select a stamp and ask “Make the raised detail 2 mm high.” Charm checks the draft, then offers **Apply** and **Reject**. Automatic application is off by default, lasts only for this session and requires a warning-free draft. Region moves always need review. Splitter steps run immediately as in the existing link. Use Undo to take a step back.
+
+For external MCP clients, run `npm run mcp` with Node 26 and use the companion preview it opens. Each address has its own local designs. **Stay connected** separately shares the current editable stamp or cutter with paired external clients after each change. It is optional for chat. The helper prints setup instructions for these clients. You can also share once for 45 seconds. Stop the helper with Ctrl+C.
+
+### How the helper works
+
+The normal Vite development server (`npm run dev`, normally http://localhost:5173) enables chat on loopback and generates a fresh in-memory secret each time it starts. Set `CHARM_CHAT=0` to disable it. A network listener requires explicit `CHARM_CHAT=1` and still accepts only local connections using localhost, 127.0.0.1 or [::1] on the listening port. Static builds have no helper. An exact-origin JSON POST obtains a random code valid once for 30 seconds. A second POST exchanges it for a browser session held in memory. Reloading pairs again. The existing external MCP adapter uses its own separate credential. Only use a trusted computer and trusted browser extensions.
+
+The helper checks subscription sign-in locally and starts a fresh CLI process for each message in an empty temporary folder. Prompts travel over standard input. Codex runs ephemeral and read-only with search disabled and user configuration ignored. Claude Code runs without built-in tools, extra MCP servers or session persistence. The helper accepts a text answer with at most one structured Charm proposal. The browser checks the target and uses the existing dimension, artwork, cookie-set, 3D Editor or Splitter commands. Large messages or unsupported CLI versions can fail. There is no automatic retry with another provider.
+
+## Older provider setup
 
 Build with `npm run build`. Use a private terminal on the same machine. Provide the following process environment variables from a local secret manager. Do not use VITE_ variables, store keys in this repository or paste provider keys in the browser.
 
@@ -25,6 +48,18 @@ The preview plugin uses fixed HTTPS endpoints for [OpenAI Responses](https://dev
 Use Node 26. Set CHARM_MCP_TOKEN to an independent random secret in the server environment in addition to CHARM_ASSISTANT and CHARM_PAIRING_CODE. Provider keys are unnecessary for MCP alone. Configure a trusted local [stdio](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) client to run `node` with the absolute path to `tools/charm-mcp.mjs` as its sole argument. Supply only CHARM_MCP_TOKEN from the client's secret manager. Never give that client the browser pairing secret or your provider keys.
 
 Open http://127.0.0.1:4173/?assistant&mcp and select the part. Enter the local pairing code and choose Share dimensions. Any client holding that token may now read the displayed dimensions for up to 45 seconds. Treat client data sharing as external disclosure. Cancel to end sharing. The adapter supports discovery and the 2025-11-25 initialize handshake. Use inspect_selection for a snapshot and ticket. Call set_dimensions with that ticket and changes to propose one edit. The client receives a delivery acknowledgment. The browser still rebuilds the draft and requires manual Apply even with live edit on. Changing the document expires the draft. Restart with a new token to revoke a client. No public endpoint, remote OAuth, file access or automatic approval. This subset was tested with a local JSON-RPC harness, not third-party clients.
+
+## The 3D Splitter
+
+Open a model in the 3D Splitter of the window that `npm run mcp` opened and turn on **Let Claude or Codex work on this model**. The same client and secrets are used; there is nothing more to set up. **Copy what to ask** gives a request for the whole way from a file to parts that can be printed.
+
+Five tools: `splitter_state`, `splitter_colours`, `splitter_views`, `splitter_step` and `splitter_advice` (`apps/web/src/ai/splitContract.ts`). Unlike the tools above, steps are carried out at once, since each is an ordinary step that undo takes back. There is no tool to open, save, delete or buy.
+
+- Sizes, colours, part names and the list of owned filaments can be read while the link is on. Pictures only after **It may see pictures of this model**, for that model only. Both go to the provider of the assistant.
+- The assistant points at things in numbered pictures (x and y from 0 to 1). A picture is refused once the parts have changed.
+- Every request is checked against its schema in the browser. Part names are data. Shop pages must be https, and everything the assistant writes is shown as plain words.
+- Prices and stock come from the assistant's own look at the web. Charm Studio does not check them, and says so.
+- An answer comes within 40 s. A longer step goes on, and `splitter_state` waits for it. One window and one request at a time (`apps/web/splitterBridge.ts`).
 
 ## Second opinion
 

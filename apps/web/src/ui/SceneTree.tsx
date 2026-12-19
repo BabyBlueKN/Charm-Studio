@@ -1,34 +1,39 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Type } from 'lucide-react';
-import { commands, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Scissors, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Trash2, Type } from 'lucide-react';
+import { commands, isEffectivelyLocked, isPiece, sideOf, type Project, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
-import { setSelection, toggleSelection } from '../state/actions';
+import { resetWorkplane, setSelection, toggleSelection } from '../state/actions';
+import { ArrangePieces } from './ArrangePieces';
 import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
 import { showObjectMenu } from './objectMenu';
-import * as A from '../state/actions';
+import { focusProperties } from './openPanel';
 import { openPage } from '../state/pages';
-import { renamePiece, setPiecesHidden, setPiecesLocked, showStamp } from '../state/artwork';
+import { NumberField } from './NumberField';
+import { removePieces, setPiecesHeight, renamePiece, setPiecesHidden, setPiecesLocked, showStamp } from '../state/artwork';
 import { useSimple } from '../state/uiMode';
 import { PiecePicture, partPicture } from './PartPicture';
 import { pieceName, plainKind } from './simpleParts';
-import { clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
+import { clearPieces, selectPieces, useWorkspace } from '../state/workspace';
+
 
 /**
  * Editable scene hierarchy with rename, visibility, locking and drag-to-reparent. In simple mode it
  * is the list of parts: a picture of each, and hide, lock and rename as words under the chosen one.
  */
-export function SceneTree() {
+export function SceneTree({ tools }: { /** Buttons at the end of its head. */ tools?: React.ReactNode }) {
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   const simple = useSimple();
+  const { rows, count } = useListed();
+  const idle = useApp((s) => s.selection.length === 0);
   return (
     <section className={`panel tree${simple ? ' simple' : ''}`} aria-label={simple ? 'Parts' : 'Objects'}>
       <div className="tree-head">
         <h2 className="panel-title">
-          {simple ? 'Parts' : 'Objects'} <span className="count">{Object.keys(project.nodes).length || (simple ? '' : 0)}</span>
+          {simple ? 'Parts' : 'Objects'} <span className="count">{count || (simple ? '' : 0)}</span>
         </h2>
-        <button type="button" className="btn btn-small" data-testid="add-panel-open" title={simple ? 'Add a cookie, a shape, words or a picture' : 'Add a shape or stamp artwork'} onClick={openAddPanel}><Plus size={14} aria-hidden /> Add</button>
+        {tools}
       </div>
       <div
         className="tree-body"
@@ -49,12 +54,28 @@ export function SceneTree() {
               : <button type="button" className="btn" data-testid="empty-add-shape" onClick={openAddPanel}><Plus size={15} aria-hidden /> Add a shape</button>}
           </div>
         )}
-        {project.rootIds.map((id) => (
-          <TreeRow key={id} id={id} depth={0} nodes={project.nodes} errors={results} first={id === project.rootIds[0]} />
+        {rows.map((id) => (
+          <TreeRow key={id} id={id} depth={0} nodes={project.nodes} errors={results} first={id === rows[0]} />
         ))}
       </div>
+      <ArrangePieces />
+      {idle && rows.length > 0 && <p className="hint parts-hint">Click a part to change it.</p>}
+      {!simple && project.settings.workplane && <button type="button" className="btn" onClick={resetWorkplane}>Build on the plate again</button>}
     </section>
   );
+}
+
+/** The parts in the list, and how many a person sees. With stamps and cutters apart the list has the parts that are shown. */
+export function useListed(): { rows: NodeId[]; count: number } {
+  const project = useApp((s) => s.project), side = useApp((s) => s.side), simple = useSimple();
+  const rows = project.rootIds.filter((id) => !project.printing.apart || sideOf(project, id) === side);
+  return { rows, count: project.printing.apart ? rows.length : simple ? shownParts(project) : Object.keys(project.nodes).length };
+}
+
+/** How many parts a person sees in the list. */
+function shownParts(p: Project): number {
+  const count = (id: NodeId): number => { const n = p.nodes[id]!; return 1 + (n.kind === 'group' && !isPiece(n) ? n.childIds.reduce((s, c) => s + count(c), 0) : 0); };
+  return p.rootIds.reduce((s, id) => s + count(id), 0);
 }
 
 function moveNode(id: NodeId, parent: NodeId | null) {
@@ -78,7 +99,12 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
   const [piecesOpen, setPiecesOpen] = useState(false);
   const piecesSelected = useWorkspace((s) => s.pieceSel.stampId === id && s.pieceSel.ids.length > 0);
   const simple = useSimple();
+  // What is chosen in the 3D view or elsewhere is always in sight here.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (tabStop && selected) row.current?.scrollIntoView({ block: 'nearest' }); }, [tabStop, selected]);
   if (!n) return null;
+  // A cut piece is one part to look at; what it is made of shows with all tools.
+  const whole = n.kind !== 'group' || (simple && isPiece(n));
   const pieces = n.kind === 'stamp' ? n.artwork.design?.entities ?? [] : [];
   const showPieces = pieces.length > 0 && (piecesOpen || piecesSelected);
   const err = errors.get(id)?.error;
@@ -90,6 +116,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
   return (
     <>
       <div
+        ref={row}
         role="treeitem"
         aria-selected={selected}
         className={`tree-row ${selected ? 'selected' : ''} ${hovered ? 'hovered' : ''} ${n.visible ? '' : 'hidden-node'}`}
@@ -97,15 +124,17 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
         draggable={!editing}
         data-testid={`tree-${n.name}`}
         onDragStart={(e) => e.dataTransfer.setData('application/x-charm-studio-node', id)}
-        onDragOver={(e) => n.kind === 'group' && e.preventDefault()}
+        onDragOver={(e) => n.kind === 'group' && !isPiece(n) && e.preventDefault()}
         onDrop={(e) => {
           const dragged = e.dataTransfer.getData('application/x-charm-studio-node');
-          if (dragged && dragged !== id && n.kind === 'group') {
+          if (dragged && dragged !== id && n.kind === 'group' && !isPiece(n)) {
             e.stopPropagation();
             moveNode(dragged, id);
           }
         }}
         tabIndex={tabStop ? 0 : -1}
+        onPointerEnter={() => useWorkspace.setState({ pointedRow: id })}
+        onPointerLeave={() => useWorkspace.setState({ pointedRow: null })}
         onClick={(e) => (e.shiftKey || e.ctrlKey || e.metaKey ? toggleSelection(id) : setSelection([id]))}
         onDoubleClick={() => setEditing(true)}
         onContextMenu={(e) => {
@@ -119,7 +148,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
           if (k) { e.preventDefault(); e.stopPropagation(); }
         }}
       >
-        {n.kind === 'group' ? (
+        {!whole ? (
           <button type="button" className="icon-btn tiny" aria-label={open ? 'Collapse' : 'Expand'} onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>
             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
@@ -136,6 +165,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
           <input
             className="tree-rename"
             autoFocus
+            aria-label="Part name"
             defaultValue={n.name}
             onClick={(e) => e.stopPropagation()}
             onBlur={(e) => {
@@ -144,14 +174,18 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
             }}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-              if (e.key === 'Escape') setEditing(false);
+              if (e.key !== 'Enter' && e.key !== 'Escape') return;
+              e.preventDefault();
+              const parent = e.currentTarget.closest<HTMLElement>('.tree-row');
+              if (e.key === 'Enter') e.currentTarget.blur();
+              else setEditing(false);
+              requestAnimationFrame(() => parent?.focus());
             }}
           />
         ) : (
           <span className="tree-name" title={err ? `Error: ${err}` : n.name}>
             <span className="tree-label">{n.name}</span>
-            {n.kind === 'group' && <span className="tag">{n.op === 'intersect' ? (simple ? 'overlap only' : 'intersect') : 'group'}</span>}
+            {!whole && <span className="tag">{n.kind === 'group' && n.op === 'intersect' ? 'intersect' : 'group'}</span>}
             {n.role === 'hole' && <span className="tag tag-hole">{simple ? 'cut-out' : 'hole'}</span>}
             {err && <span className="tag tag-error">{simple ? 'needs a fix' : 'error'}</span>}
             {simple && !n.visible && <span className="tag">hidden</span>}
@@ -187,19 +221,19 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
         </button>
         </>}
       </div>
-      {n.kind === 'group' && open && n.childIds.map((c) => <TreeRow key={c} id={c} depth={depth + 1} nodes={nodes} errors={errors} />)}
+      {n.kind === 'group' && !whole && open && n.childIds.map((c) => <TreeRow key={c} id={c} depth={depth + 1} nodes={nodes} errors={errors} />)}
       {n.kind === 'stamp' && showPieces && <div role="group" aria-label={`${simple ? 'Picture' : 'Artwork'} of ${n.name}`}>{pieces.map((e, i) => <PieceRow key={e.id} stamp={n} e={e} i={i} depth={depth + 1} />)}</div>}
     </>
   );
 }
 
 /** The picture of a part in simple mode; its icon otherwise, or when it has no picture. */
-function NodePicture({ n, nodes, simple }: { n: Exclude<SceneNode, { kind: 'group' }>; nodes: Record<NodeId, SceneNode>; simple: boolean }) {
+function NodePicture({ n, nodes, simple }: { n: SceneNode; nodes: Record<NodeId, SceneNode>; simple: boolean }) {
   const picture = simple ? partPicture(n, nodes, 28) : null;
   if (picture) return <span className="tree-icon picture" title={plainKind(n)}>{picture}</span>;
   return (
       <span className="tree-icon" style={{ color: n.role === 'hole' ? '#8a94a6' : n.color }}>
-        {n.kind === 'profile' ? <Shapes size={16} /> : n.kind === 'stamp' ? <Stamp size={16} /> : n.kind === 'cutter' ? <Cookie size={16} /> : n.kind === 'handle' ? <GripVertical size={16} /> : n.kind === 'text' ? <Type size={16} /> : n.kind === 'sketch' ? <PenTool size={16} /> : n.kind === 'loft' ? <Layers size={16} /> : n.kind === 'sweep' ? <Spline size={16} /> : <PrimitiveIcon kind={n.primitive} size={16} />}
+        {n.kind === 'profile' ? <Shapes size={16} /> : n.kind === 'stamp' ? <Stamp size={16} /> : n.kind === 'cutter' ? <Cookie size={16} /> : n.kind === 'handle' ? <GripVertical size={16} /> : n.kind === 'text' ? <Type size={16} /> : n.kind === 'sketch' ? <PenTool size={16} /> : n.kind === 'loft' ? <Layers size={16} /> : n.kind === 'sweep' ? <Spline size={16} /> : n.kind === 'lockPart' ? <Lock size={16} /> : n.kind === 'group' ? <Scissors size={16} /> : <PrimitiveIcon kind={n.primitive} size={16} />}
       </span>
   );
 }
@@ -210,7 +244,7 @@ function RowActions({ visible, locked, disabled = false, hide, lock, rename, pie
   const id = piece ? 'piece-row' : 'row';
   return (
     <span className="tree-actions" data-testid={`${id}-actions`} onDoubleClick={(e) => e.stopPropagation()}>
-      <button type="button" className="btn btn-small" disabled={disabled || (piece && locked)} data-testid={`${id}-hide`} onClick={go(hide)}>{visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {visible ? 'Hide' : 'Show'}</button>
+      {!piece && <button type="button" className="btn btn-small" disabled={disabled} data-testid={`${id}-hide`} onClick={go(hide)}>{visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {visible ? 'Hide' : 'Show'}</button>}
       <button type="button" className="btn btn-small" disabled={disabled} data-testid={`${id}-lock`} title={locked ? 'Let it change again' : 'Keep it as it is until you unlock it'} onClick={go(lock)}>{locked ? <LockOpen aria-hidden /> : <Lock aria-hidden />} {locked ? 'Unlock' : 'Lock'}</button>
       <button type="button" className="btn btn-small" disabled={disabled} data-testid={`${id}-rename`} onClick={go(rename)}><Pencil aria-hidden /> Name</button>
     </span>
@@ -219,11 +253,11 @@ function RowActions({ visible, locked, disabled = false, hide, lock, rename, pie
 
 /**
  * One artwork piece of a stamp (W-10): click selects it (Shift or Ctrl adds), the same selection as
- * the 2D view and the panel; double-click or F2 renames; lock and leave-out buttons. Its height
- * above the stamp's working face is shown beside the name.
+ * the 2D view and the panel. Double-click or F2 renames. Height, hide and delete have their own row.
  */
 function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i: number; depth: number }) {
-  const selected = useWorkspace((s) => livePieces(stamp, s.pieceSel).includes(e.id));
+  const locked = useApp((s) => isEffectivelyLocked(s.project, stamp.id));
+  const selected = useWorkspace((s) => s.pieceSel.stampId === stamp.id && s.pieceSel.ids.includes(e.id));
   const [editing, setEditing] = useState(false);
   const d = stamp.artwork.design!;
   const height = d.treatments.find((t) => t.id === e.treatmentId)?.heightMm;
@@ -240,10 +274,10 @@ function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i
       className={`tree-row piece-row ${selected ? 'selected' : ''} ${e.excluded ? 'hidden-node' : ''}`}
       style={{ paddingLeft: 6 + depth * 14 }} data-testid={`tree-piece-${i}`}
       onClick={(ev) => pick(ev.shiftKey || ev.ctrlKey || ev.metaKey)}
-      onDoubleClick={() => !stamp.locked && setEditing(true)}
+      onDoubleClick={() => !locked && setEditing(true)}
       onKeyDown={(ev) => {
         if (editing || ev.target !== ev.currentTarget) return;
-        if (ev.key === 'F2') { if (!stamp.locked) setEditing(true); ev.preventDefault(); ev.stopPropagation(); return; }
+        if (ev.key === 'F2') { if (!locked) setEditing(true); ev.preventDefault(); ev.stopPropagation(); return; }
         const k = rowKey(ev, ev.currentTarget, stamp.id, () => setEditing(true), true);
         if (k) { ev.preventDefault(); ev.stopPropagation(); }
       }}>
@@ -253,30 +287,38 @@ function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i
           onBlur={(ev) => { renamePiece(stamp.id, e.id, ev.target.value); setEditing(false); }}
           onKeyDown={(ev) => {
             ev.stopPropagation();
-            if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur();
-            if (ev.key === 'Escape') setEditing(false);
+            if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
+            ev.preventDefault();
+            const parent = ev.currentTarget.closest<HTMLElement>('.tree-row');
+            if (ev.key === 'Enter') ev.currentTarget.blur();
+            else setEditing(false);
+            requestAnimationFrame(() => parent?.focus());
           }} />
       ) : (
-        <span className="tree-name" title={simple ? name : `${name}${e.kind === 'stroke' ? ' (line)' : ''}${height !== undefined ? ` · ${height} mm above the stamp face` : ''}`}>
+        <span className="tree-name" title={name}>
           <span className="tree-label">{name}</span>
           {e.groupId && !simple && <span className="tag">group</span>}
           {simple && e.excluded && <span className="tag">hidden</span>}
           {simple && e.locked && <span className="tag">locked</span>}
-          {height !== undefined && !simple && <span className="tag tag-height">{height} mm</span>}
         </span>
       )}
+      {!editing && <div className="piece-controls" onClick={(ev) => ev.stopPropagation()} onDoubleClick={(ev) => ev.stopPropagation()}>
+        {height !== undefined && <NumberField label={name + (stamp.settings.mode === 'emboss' ? ' depth' : ' height')} description={stamp.settings.mode === 'emboss' ? 'Depth of this piece.' : 'Height above the stamp face.'}
+          value={height} min={0.1} step={0.1} disabled={locked || e.locked} testId={`design-height-${i}`} onCommit={(v) => setPiecesHeight(stamp.id, [e.id], v) ? undefined : 'Could not change this piece.'} />}
+        <button type="button" className="icon-btn" disabled={locked || e.locked} title={e.excluded ? 'Show piece' : 'Hide piece'}
+          aria-label={e.excluded ? 'Show piece' : 'Hide piece'} data-testid={`tree-piece-hide-${i}`} onClick={() => setPiecesHidden(stamp.id, [e.id], !e.excluded)}>
+          {e.excluded ? <EyeOff size={15} /> : <Eye size={15} />}
+        </button>
+        <button type="button" className="icon-btn" disabled={locked || e.locked} title="Delete piece" aria-label="Delete piece"
+          data-testid={`design-delete-${i}`} onClick={() => removePieces(stamp.id, [e.id])}><Trash2 size={15} /></button>
+      </div>}
       {simple ? selected && only && !editing && (
-        <RowActions piece visible={!e.excluded} locked={!!e.locked} disabled={stamp.locked} rename={() => setEditing(true)}
+        <RowActions piece visible={!e.excluded} locked={!!e.locked} disabled={locked} rename={() => setEditing(true)}
           hide={() => setPiecesHidden(stamp.id, [e.id], !e.excluded)} lock={() => setPiecesLocked(stamp.id, [e.id], !e.locked)} />
       ) : <>
-      <button type="button" className="icon-btn tiny" disabled={stamp.locked} title={e.locked ? 'Unlock piece' : 'Lock piece'} aria-label={e.locked ? 'Unlock piece' : 'Lock piece'}
+      <button type="button" className="icon-btn tiny" disabled={locked} title={e.locked ? 'Unlock piece' : 'Lock piece'} aria-label={e.locked ? 'Unlock piece' : 'Lock piece'}
         data-testid={`tree-piece-lock-${i}`} onClick={(ev) => { ev.stopPropagation(); setPiecesLocked(stamp.id, [e.id], !e.locked); }}>
         {e.locked ? <Lock size={12} /> : <LockOpen size={12} className="dim" />}
-      </button>
-      <button type="button" className="icon-btn tiny" disabled={stamp.locked || e.locked} title={e.excluded ? 'Build this piece again' : 'Leave this piece out of the stamp'}
-        aria-label={e.excluded ? 'Build piece' : 'Leave piece out'} data-testid={`tree-piece-hide-${i}`}
-        onClick={(ev) => { ev.stopPropagation(); setPiecesHidden(stamp.id, [e.id], !e.excluded); }}>
-        {e.excluded ? <EyeOff size={12} /> : <Eye size={12} />}
       </button>
       </>}
     </div>
@@ -285,8 +327,8 @@ function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i
 
 /**
  * Keys on a focused object row (W-14 S6). Up and Down move to the next row and select it, Home and
- * End go to the first and last row, F2 renames, Enter fits the object in the view, and the Menu
- * key or Shift+F10 opens the right-click menu. Returns whether the key was used. Delete, Ctrl+D and
+ * End go to the first and last row, F2 renames, Enter goes on to the properties beside it (Escape there
+ * comes back), and the Menu key or Shift+F10 opens the right-click menu. Returns whether the key was used. Delete, Ctrl+D and
  * the other object shortcuts are the app's own and work here as everywhere.
  */
 function rowKey(e: React.KeyboardEvent, row: HTMLElement, id: NodeId, rename: () => void, piece = false): boolean {
@@ -298,12 +340,13 @@ function rowKey(e: React.KeyboardEvent, row: HTMLElement, id: NodeId, rename: ()
     next.focus();
     next.click();
   };
-  if (e.key === 'ArrowDown') go(at + 1);
+  if (e.key === ' ') row.click();
+  else if (e.key === 'ArrowDown') go(at + 1);
   else if (e.key === 'ArrowUp') go(at - 1);
   else if (e.key === 'Home') go(0);
   else if (e.key === 'End') go(rows.length - 1);
   else if (e.key === 'F2') rename();
-  else if (e.key === 'Enter') { if (!piece) setSelection([id]); A.fitSelection(); }
+  else if (e.key === 'Enter') { if (!piece) setSelection([id]); requestAnimationFrame(focusProperties); }
   else if (!piece && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
     const r = row.getBoundingClientRect();
     showObjectMenu(r.left + 24, r.bottom, id, { rename });

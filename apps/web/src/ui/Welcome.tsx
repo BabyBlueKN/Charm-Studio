@@ -12,10 +12,12 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { openImport, openPage, usePage } from '../state/pages';
-import { useSimple } from '../state/uiMode';
+import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
+import { goToTab } from './AppTabs';
 import { openAddPanel } from './Library';
+import { DesignPictureView, useDesigns } from './MyDesigns';
 
 /** `booted`: the last design has been looked for, so the project really is empty. `leftFor`: the project whose welcome was closed. */
 const useWelcomeState = create<{ booted: boolean; leftFor: string | null }>(() => ({ booted: false, leftFor: null }));
@@ -28,6 +30,13 @@ export function useWelcome(): boolean {
   const left = useWelcomeState((s) => s.leftFor === id);
   const adding = useWorkspace((s) => s.addOpen);
   return usePage() === null && empty && !left && !adding;
+}
+
+/** The 3D Splitter has nothing to add parts with, so its start shows whenever there is nothing to cut. */
+export function useSplitStart(): boolean {
+  const empty = useApp((s) => s.project.rootIds.length === 0);
+  const splitter = useAppTab() === 'splitter';
+  return usePage() === null && empty && splitter;
 }
 
 /** The picture page with its photo part open: the photo is redrawn there, then built like a drawing. */
@@ -158,12 +167,15 @@ function ShapeCookie({ id }: { id: string }) {
 
 /** As many ready-made shapes as fit one row; the rest is in the Add panel. */
 const SHOWN = 8;
+/** And as many of the user's own, newest first. */
+const MINE = 2;
 
 export function Welcome() {
   const simple = useSimple();
   const booted = useWelcomeState((s) => s.booted);
   const [over, setOver] = useState(false);
   const [input, openProject] = useOpenProject('welcome-open-input');
+  const cards = useDesigns(booted);
 
   // With all tools the 3D view takes drops, so the card is out of the way during any drag.
   useEffect(() => {
@@ -211,6 +223,7 @@ export function Welcome() {
     else openImport({ file: f });
   };
   const more = libraryShapes.length > SHOWN;
+  const mine = cards?.slice(0, MINE) ?? [];
   return (
     <section
       className={`welcome${over ? ' over' : ''}`}
@@ -241,7 +254,7 @@ export function Welcome() {
             <section aria-labelledby="welcome-ready">
               <div className="welcome-head">
                 <h2 id="welcome-ready">Ready-made cookies</h2>
-                {more && <button type="button" className="link-btn" data-testid="welcome-all" onClick={openAddPanel}>See all {libraryShapes.length}</button>}
+                {more && <button type="button" className="link-btn" data-testid="welcome-all" onClick={() => { leave(); openAddPanel(); }}>See all {libraryShapes.length}</button>}
               </div>
               <div className={`welcome-shapes${libraryShapes.length <= 3 ? ' few' : ''}`}>
                 {libraryShapes.slice(0, SHOWN).map((s: LibraryShape) => (
@@ -254,9 +267,23 @@ export function Welcome() {
               </div>
             </section>
             <section aria-labelledby="welcome-back">
-              <h2 id="welcome-back">Made one before?</h2>
+              <div className="welcome-head">
+                <h2 id="welcome-back">{mine.length ? 'My designs' : 'Made one before?'}</h2>
+                {mine.length > 0 && <button type="button" className="link-btn" data-testid="welcome-designs" onClick={() => openPage('designs')}>See all {cards!.length > 1 ? cards!.length : ''}</button>}
+              </div>
+              {mine.length > 0 && (
+                <div className="welcome-mine">
+                  {mine.map((c) => (
+                    <button key={c.id} type="button" className="welcome-shape" data-testid="welcome-design" aria-label={`Open ${c.name}`} title={c.name} onClick={() => void A.openDesign(c.id)}>
+                      <span className="design-picture"><DesignPictureView card={c} /></span>
+                      <span>{c.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <button type="button" className="btn welcome-open" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a saved project</button>
               {input}
+              <button type="button" className="link-btn" data-testid="welcome-handles" onClick={() => goToTab('handles')}>Make handles only</button>
               <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leave}>Start with an empty workspace</button>
             </section>
           </div>

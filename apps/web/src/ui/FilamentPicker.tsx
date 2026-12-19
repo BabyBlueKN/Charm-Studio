@@ -9,21 +9,15 @@ import { checkFilament, checkSetup, filamentById, PLATE_TYPES, presetFor, slotFo
 import { printingDefaults } from '@charm-studio/defaults';
 import type { FilamentSlot, PrinterSetup } from '@charm-studio/document';
 import { coloursFor, readRecent, searchFilaments, storeRecent, withRecent, type RecentFilament } from '../printing/filamentSearch';
+import { ownedProducts, useOwned } from '../printing/ownedFilaments';
 import { loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useApp } from '../state/app';
+import { MineSwitch, MyFilamentTools, paint, useMine } from './MyFilaments';
 import './filamentPicker.css';
 
 const LIST_STEP = 40;
 const COLOUR_STEP = 36;
 const FIRST_MATERIALS = ['PLA', 'PETG', 'TPU', 'ABS', 'ASA'];
-
-/** A spool's colours: hard edges for several colours side by side, a blend for a gradient. */
-function paint(c: FilamentColour): string {
-  if (c.hex.length < 2) return c.hex[0] ?? 'transparent';
-  if (c.kind === 'gradient') return `linear-gradient(135deg, ${c.hex.join(', ')})`;
-  const step = 100 / c.hex.length;
-  return `linear-gradient(135deg, ${c.hex.map((h, i) => `${h} ${i * step}% ${(i + 1) * step}%`).join(', ')})`;
-}
 
 function Facts({ p, preset, machine, printer }: { p: FilamentProduct; preset: FilamentPreset | undefined; machine: MachinePreset | null; printer: PrinterSetup | null }) {
   const plate = PLATE_TYPES.find((t) => t.name === printer?.bedType);
@@ -85,7 +79,7 @@ function Detail({ cat, p, printer, machine, search, onPick }: { cat: BambuCatalo
 }
 
 /** `onAdd` puts the filament in the project and says whether that worked. */
-export function FilamentPicker({ cat, onAdd }: { cat: BambuCatalog; onAdd: (slot: Omit<FilamentSlot, 'id'>) => boolean }) {
+export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }: { cat: BambuCatalog; /** What it is added to, as words. */ to?: string; /** It fills the own list, so it always shows every brand. */ own?: boolean; onAdd: (slot: Omit<FilamentSlot, 'id'>) => boolean }) {
   const printer = useApp((s) => s.project.printing.printer);
   const vendors = usePrinting((s) => s.vendors);
   const [text, setText] = useState('');
@@ -99,12 +93,15 @@ export function FilamentPicker({ cat, onAdd }: { cat: BambuCatalog; onAdd: (slot
   useEffect(() => void loadVendorCatalog(), []);
 
   const machine = useMemo(() => (printer ? checkSetup(cat, printer).preset : null), [cat, printer]);
+  const mine = useMine() && !own;
+  const owned = useOwned((s) => s.list);
+  const source = useMemo(() => (mine ? ownedProducts(cat.filaments, owned) : cat.filaments), [cat, mine, owned]);
   const brands = useMemo(() => [...new Set(cat.filaments.map((f) => f.vendor))], [cat]);
   const materials = useMemo(() => {
     const types = [...new Set(cat.filaments.map((f) => f.type))].sort();
     return [...FIRST_MATERIALS.filter((t) => types.includes(t)), ...types.filter((t) => !FIRST_MATERIALS.includes(t))];
   }, [cat]);
-  const found = useMemo(() => searchFilaments(cat.filaments, { text, brand, material }), [cat, text, brand, material]);
+  const found = useMemo(() => searchFilaments(source, { text, brand, material }), [source, text, brand, material]);
   const usable = useMemo(() => (machine ? found.filter((f) => presetFor(f, machine.name)) : found), [found, machine]);
   const list = showAll ? found : usable;
   const without = found.length - usable.length;
@@ -124,7 +121,7 @@ export function FilamentPicker({ cat, onAdd }: { cat: BambuCatalog; onAdd: (slot
   };
   const pick = (p: FilamentProduct, c: FilamentColour | null) => {
     if (!onAdd(slotFor(p, c))) return;
-    setAdded(`Added ${p.name}${c ? ` ${c.name}` : ''} to this project.`);
+    setAdded(`Added ${p.name}${c ? ` ${c.name}` : ''} to ${to}.`);
     if (!c) return;
     const next = withRecent(recent, { productId: p.id, colour: c.name });
     setRecent(next);
@@ -134,6 +131,8 @@ export function FilamentPicker({ cat, onAdd }: { cat: BambuCatalog; onAdd: (slot
   return (
     <fieldset className="section filament-picker" data-testid="filament-picker">
       <legend>Add a filament</legend>
+      {!own && <MineSwitch onChange={() => change(() => { setBrand(''); setMaterial(''); })} />}
+      {mine && <MyFilamentTools />}
       <label className="filament-search">
         <Search size={16} aria-hidden="true" />
         <input type="search" className="text-input" placeholder="Brand, name or colour" aria-label="Search filaments by brand, name or colour" value={text} onChange={(e) => change(() => setText(e.target.value))} data-testid="filament-search" />
@@ -169,7 +168,7 @@ export function FilamentPicker({ cat, onAdd }: { cat: BambuCatalog; onAdd: (slot
           </label>
         ))}
         {list.length > limit && <button type="button" className="btn" onClick={() => setLimit(limit + LIST_STEP)} data-testid="filament-more">Show more ({list.length - limit} left)</button>}
-        {list.length === 0 && <p className="hint">{vendors === 'loading' ? 'Looking…' : 'No filament matches. Try fewer words, or add your own under "Custom filament".'}</p>}
+        {list.length === 0 && <p className="hint">{vendors === 'loading' ? 'Looking…' : mine && !owned.length ? 'Your list is empty.' : 'No filament matches. Try fewer words, or add your own under "Custom filament".'}</p>}
       </div>
       <p className="hint" role="status" data-testid="filament-status">
         {vendors === 'loading' ? 'Loading the other brands…' : vendors === 'failed' ? 'The other brands did not load. Reload the page to try again. Bambu Lab filaments still work.' : `${list.length} filament${list.length === 1 ? '' : 's'}`}

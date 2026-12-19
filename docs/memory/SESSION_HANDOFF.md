@@ -1,12 +1,166 @@
 # Session handoff
 
+**Session 2026-12-18 (Claude, lead), AI chat fixes and more edits** — PR 141 merged (Claude Code found on Windows); branch `claude/chat-more-edits`.
+
+- Chat failures were Claude Code not being installed as a command-line tool; the desktop app's bundled copy is not signed in outside the app. The owner installed it natively (`%USERPROFILE%\.local\bin\claude.exe`); Claude and Codex both answer live. [V]
+- Chat now edits picture stamps (split on apply), sends piece edits to the set's stamp from the cutter or with nothing selected, starts cookies in an empty project (`make_cookie`) and edits the 3D Editor (`edit_model`, one undo step). Tried live with Claude. [V]
+- The API-key and paired-app paths keep the old rule (pieces only for already-split stamps). [V]
+- Known: name-only cookies from the phone builder show a thin-letter warning; the 3D Editor tool cannot edit sketches/profiles or round edges yet. [P]
+
+**Session 2026-12-17 (Claude, lead), Claude link for the Splitter** — branch `claude/splitter-link`, on top of `claude/splitter-auto`.
+
+- Done: five MCP tools for the 3D Splitter (`splitContract.ts`, `splitterBridge.ts`, `split/link.ts`, `AssistantSection.tsx`). The assistant sees pictures, points at things, splits off, repairs, turns, compares colours and shows a buying list. Steps are done at once, each can be undone; saving and buying stay with the user. [V]
+- Tried for real with Claude as the assistant on a private figure: apple and hair (with bow and band) split off and named by pointing, the apple mended, the rest split by itself. Machine time about a minute and a half. [V]
+- The first guess for an object depends on what is left of the part: the apple was right on the whole figure and the whole upper body once the hair was off. So the widths of all sizes are given, and `resize` jumps to one. [V]
+- Colours project (branch `claude/splitter-colours`, on top of the link): `buildFigureProject` writes Bambu's `paint_color` marks (1→4, 2→8, n≥3→hex(n-3)+C). Bambu Studio's command line drops standard 3MF colour groups but keeps `paint_color`. [V]
+- MCP version 2026-07-28 requires `ttlMs` and `cacheScope` in the replies to `server/discover` and `tools/list`; without them Codex silently has no tools. Codex 0.177.4 did a whole job through the link. [V]
+- Only works in the window of `npm run mcp` (port 4173), whose models and filaments are separate from other addresses. [V]
+- Next: 3MF with colours; suggest objects by colour without an assistant. [P]
+
+**Session 2026-12-17 (Claude, lead), automatic split** — branch `claude/splitter-auto`, on top of `claude/splitter-wayup` (PR 125). PR 124 (smooth a spot) merged at `94b01e9`.
+
+- Done: `suggestCut` in `packages/mesh/src/autoSplit.ts`: judges 39 straight cuts on a simplified copy, the best 4 closely; `splitByItself` in the app makes them as ordinary steps. Limits in `splitterDefaults.autoSplit`, chosen on six figures by eye. [V]
+- Without weighing the front, the best cut for support goes right through the middle of the face; hence `frontTimes`. The front is -y. [V]
+- Manifold's `simplify` keeps triangles that have a `faceID` of their own: call `asOriginal()` first, or nothing gets simpler. [V]
+- Next: Claude link for the Splitter (stock and prices, checks); suggest objects (hair, arms) by colour in the automatic split. [P]
+
+**Session 2026-12-17 (Claude, lead), best way up and the plate** — branch `claude/splitter-wayup`, on top of `claude/splitter-spot` (PR 124). PR 122 (filaments) merged at `2b935ef`.
+
+- Done: `packages/mesh/src/wayUp.ts` (`bestWayUp`, `wayOf`, `layDown`, `laid`), `apps/web/src/split/plates.ts` (layout, printer kept in the browser), `PrintSection.tsx`, `PartsView.setLaid`. Recipe: `lay: { on, stay }`; which way follows from the shape and is not stored. [V]
+- Support is an estimate on a grid of about 110 cells: space under surfaces leaning over more than 50° (`splitterDefaults.wayUp`). Not compared with a slicer. [P]
+
+**Session 2026-12-17 (Claude, lead), smooth a spot of a whole model** — branch `claude/splitter-spot`, on top of `claude/splitter-filaments` (PR 122). PR 121 (deeper cut, lines) merged at `d59a3c6`.
+
+- Done: `smoothSpots` and `spotAround` in `packages/mesh/src/repair.ts`; recipe step `smooth: { spots, keepColours }`. [V]
+- `finer` works on the piece around the place and puts it back in the original order of triangles, corners and points: saved recipes keep triangle numbers, so this order must not change. [V]
+- `checkMesh(…, only)` looks for crossings only at new skin; the whole is compared only when the new skin crosses something. [V]
+- Next: best way up, automatic split (also for models larger than the printer), Claude link. [P]
+
+**Session 2026-12-17 (Claude, lead), filaments for the colours of a model** — branch `claude/splitter-filaments`, on top of `claude/splitter-deeper` (PR 121).
+
+- Done: `paletteOf` in `packages/mesh` (few colours of a model), `match.ts` in `packages/catalog` (CIEDE2000, nearest spool), `apps/web/src/printing/spools.ts` (owned spools in the browser, plan and buying list), page `spools`. [V]
+- Suggested to buy are only `splitterDefaults.filaments.products`; limits 4 (very close) and 10 (close) are judged on a screen, not on prints. [P]
+- Not there yet: stock and prices (needs the web, so Claude over the paired link), spools outside the catalogue, colours in the saved file. [P]
+
+**Session 2026-12-17 (Claude, lead), cut deeper and lines between parts** — branch `claude/splitter-deeper`, PR 120 (make whole again) merged at `328238c`.
+
+- Done: `cutObject(…, { depthMm, gapMm })` cuts twice with one worked-out shape, once with room (the rest) and once without (the object), each through all checks; `joinsOf` gives which parts were joined, for the dashed lines. Step `deeper` in the recipe. [V]
+- Straight back along the way out (`wayOut`), flat end, 0.2 mm inside the edge so that the edge rests on a ledge. Objects joined in several directions (arm, bow, held apple) are refused. [V]
+- Manifold is very slow with long thin boxes against a large model (50 s for one of 200 mm): keep helper solids short. [V]
+- Owner, 2026-12-17: likes lines between parts that are moved apart. [O]
+- Next: match colours to owned filaments (local part), repair at a chosen spot of a whole model, best way up, automatic split, Claude link. [P]
+
+**Session 2026-12-17 (Claude, lead), make a part whole again** — branch `claude/splitter-repair`, PR 119 (hollow parts) merged at `029ba00`.
+
+- Done: `packages/mesh/src/repair.ts`: `repairPart` makes the cut faces and a strip beside them new (even triangles, then the surface that bends least, solved exactly); `makeRoom` takes the gain out of the other parts. A step in the recipe (`repair`). [V]
+- `source` of a face is now -1 only for cut faces; made faces hold -2 - t, the original triangle that lends the colour (`madeLike`, `likeOf`). Test for `=== -1` when a cut face is meant. [V]
+- Lessons: the weights of the triangles may be below zero; kept above it, a flat side of long triangles counts as bent and the new skin becomes a balloon. Divide long triangles near the cut first, or the strip reaches across the model; halve only across the longest side, or it never ends. [V]
+- A sound mesh can still have a spike of a metre: also check how far the new skin went and what the part lost. [V]
+- Places to fill are numbered by `findScars` (largest first); what the part stands on is left out unless chosen. [V]
+- Owner, 2026-12-17: wants (1) repair on a whole model as it comes from an image-to-3D tool, not only where something was cut; (2) an automatic split for printability and for models larger than the printer, locally or with AI help; (3) an object cut that goes deeper below the surface, with a slider (example: an eye with 5 mm behind it), so that it plugs in without pegs. [V]
+- Owner, 2026-12-17: also wants (4) the colours of a model found by the app, matched to the filaments they own (basic, matte, silk), with a list of what is missing to buy; Claude over the MCP link may analyse, fix and look up filaments on the web; as hands-off as possible. [V]
+- For (4) there is: the filament catalogue (Bambu and ten brands, with colours) and the paired MCP link, which knows only cutter designs so far. Missing: a list of owned spools, colours of a model as a short list, Splitter tools on the link. A first count by area in Lab on one private figure gave the colours the owner named. [V]
+- Next: (3), then (4) its local part, then (1) by choosing a spot, best way up, (2), and the link for the Splitter. [P]
+
+**Session 2026-12-17 (Claude, lead), hollow parts in the Splitter** — branch `claude/splitter-hollow`; PR 118 (pegs) merged at `1e5fc13`.
+
+- Done: `packages/mesh/src/hollow.ts` (`hollowPart`): distances on a grid, exact where the wall ends; the room is made from the top down so that its roof rests on the walls; the skin is never touched. [V]
+- Like pegs, hollow is no step in the recipe: cuts go through solid parts, and `pegs.worker.ts` finishes them (pegs, then rooms). [V]
+- Lessons: a roof of many tents has points that begin in the air, although every ceiling is narrow: measure what each layer rests on. Simplifying a level-set surface can make it pass through itself. [V]
+- A grid misses what is thinner than its cells: hollows and holes are checked against the real triangles afterwards, from both sides. Sample triangles by area, not by edge length. [V]
+- Not print-tested. The inside is not shown in the view. [P]
+- Owner, 2026-12-17: wants repair next: a split-off object made whole where something covered it (fill by carrying on its curve), in the colour around it, without visible lines. [V]
+- Tried outside the app on one private object: a fair surface (least bending, weights from the real triangle shapes, solved again as the shape settles) over the cut faces and 1.2 mm around them, with the colour spread in from outside, leaves no visible line; weights that ignore the triangle shapes leave an edge. About 30 s unoptimised. [V]
+- The inside needs no supports only when the part stands as in the view; nothing warns yet when it is turned. Belongs to "best way up". [P]
+- Next: repair, then best way up. [P]
+
+**Session 2026-12-17 (Claude, lead), pegs in the Splitter** — branch `claude/splitter-pegs`, PR 117 (solid base) merged at `6c17f13`.
+
+- Done: `packages/mesh/src/pegs.ts` finds where finished parts touch and gives each place one or two loose square pegs (`pegParts`), and makes the test piece; a switch in the Splitter. [V]
+- Pegs are no step in the recipe: they follow from the parts, in a worker of their own (`pegs.worker.ts`), so cuts never see a hole. [V]
+- Decision: loose pegs, not printed-on ones, because cut faces must stay flat to print without supports (the owner's reason to split). [V]
+- Lessons: place and check pegs one by one, so that each knows the holes before it; a sound mesh does not show that two holes have met; pegs fix a direction, so check that the parts still come apart (`comesApart`). [V]
+- Not print-tested: the owner prints `Peg test piece.stl` and tells which gap fits; then `splitterDefaults.pegs.gapMm` gets that value. [P]
+- Next: hollow with a solid bottom, repair with consent, best way up. [P]
+
+**Session 2026-12-17 (Claude, lead), flat, solid base in the Splitter** — branch `claude/splitter-fill`; PR 115 (objects by a click) merged at `2829f3b`.
+
+- Done: `packages/mesh/src/base.ts` finds the hem above the feet (`guessBase`), cuts flat there and fills straight down from what can be seen from below (`flatBase`); the Splitter has "Flat, solid base". [V]
+- The owner's dresses are already solid inside; the feet and the slanted or ruffled underside were what stood in the way. [V]
+- Lessons: an underside that lies over itself has to be taken in pieces, or its column passes through itself; whether room is closed in is decided height by height, from the air that reaches in from the side, not from the rim or from what stands on the floor. Checking that a result is sound is not enough: check that it did what was asked. [V]
+- The same cuts in SnapSplit3D: [notes](../research/charm-split-studio/notes/snapsplit3d-pro-observed.md). It puts a peg in every joint and has smoother edges on simple rings; it could not cut objects held in the hands. [V]
+- Known: the ruffled figure takes about 58 s; the new surface has the part's colour, not the dress's. No part was sliced or printed. [V]
+- Next: pegs with a switch and a test piece (owner prints), hollow with a solid bottom, repair with consent, best way up. [P]
+
+**Session 2026-12-16 (Claude, lead), objects by a click in the Splitter** — branch `claude/splitter-objects`, on top of the merged PR 113.
+
+- Done: `packages/mesh` finds objects by colour and crease (`regions.ts`), pulls their edge into the crease and cuts them off with a curved cut (`object.ts`); the Splitter has "Split off an object". [V]
+- A kept object cut is the list of original triangles as text (`choice.ts`); always cut with what `unpackChoice` gives, so that it repeats exactly. [V]
+- Lessons: right behind a crease every point is as near to one side as to the other, so a soap film decides there, not the distance; tidy each chosen thing on its own, or a small one counts as a speck. [V]
+- Review found wrong parts that passed every gate, so each part is now compared with the choice (gate `choice`). Skin that crosses a grid link holds the film; without that a gap narrower than the grid lets the cut run through the object, and hairlines fray. [V]
+- Known: opening a model repeats its cuts (58 s for five objects on a 0.7 million triangle figure); keeping the finished parts would avoid it. [V]
+- Next: fill under the dress, pegs with a switch and a test piece (owner prints), hollow with a solid bottom, repair with consent, best way up. [P]
+
+**Session 2026-12-16 (Claude, lead), picture tools** — main at `c1ede73` (PRs 111, 112, 114 merged on green CI).
+
+- Line thickness (`contours/lineWidth.ts`, `changeLineWidth`), rulers (`ui/Rulers.tsx`) and the Push tool (`contours/push.ts`, `pushPieces`). With Cut, Eraser, Group and Merge this completes W-09 as far as planned before C4. Limits found by the reviews are in the change notes. [V]
+- Lessons: a raster centre line leaves spurs at corners (`TIP_CELLS`, `cornerTips`); a warp keeps shared edges only when both pieces get the same points first (`shareContacts`); a picture that passes the outline makes the cookie and cutter grow (`designArtwork`). [V]
+- Browser tests must not depend on speed: wait for theme colours to finish changing before a contrast check, and start waiting for a short message before the action that may hide it. [V]
+- Not done: no stamp with changed lines or pushes was sliced or printed. [V]
+- Next: C4, the owner's first full cookie set, which W-23 to W-27 and W-31 to W-39 wait for; W-28 drawings after Fri 18 Dec, 8:37 PM. Free before that: artwork presets, accessibility pass, faster rebuild of single pieces (rest of W-12). [P]
+
+**Session 2026-12-16 (Claude, lead), 3D models in the Splitter** — branch `claude/splitter-open-models`, `apps/web/src/split`.
+
+- Done: open GLB, OBJ and STL in colour, check, cut straight (three ways or a drawn line, all places or chosen ones), Together–Apart slider, undo, names, kept in the browser, parts saved as STL in a ZIP. [V]
+- A model is its file plus a recipe, in its own browser database (`charm-studio-models`), not in the project format. [V]
+- Lessons: one colour per corner point smears; draw the file's own picture instead. Cutting exactly to show the places took 2 to 6 s; `outlines` takes under 0.2 s and the exact cut checks it. [V]
+- Tried on a private figure holding an object (one fused body): the head comes off at the neck alone, hair whole, at the right height. Upright cuts at the sides only shave slices off the sleeves; arms, held object, eyes and hair cannot be split off as objects yet. [V]
+- Next, in order (owner's use, see DECISIONS): click an object and split it off along its edge (colour and crease, curved cut e11); switch for automatic pegs with a small test piece (owner prints); repair with consent; which way up needs least support; fit to printer; 3MF with colours. [P]
+
+**Session 2026-12-16 (Claude, lead), splitting engine, first slice** — branch `claude/mesh-engine`, package `packages/mesh`, not used by the app.
+
+- Done: `checkMesh`, `findPlaces`, `cutAtPlane` (all places or chosen ones), `checkCut` (eight gates, without Manifold). Cut result is never returned when a gate fails. [V]
+- Six private figures at full size pass, 2.5 to 7.8 s a cut in Node. `checkMesh` takes 4 to 6 s at 1.1M triangles; the plan wanted 3 s at 1M. [V]
+- Lessons from the review: cut one body at a time (Manifold fuses bodies that touch exactly); find shared space by intersecting bodies and looking for the deepest point, not by crossing triangles, total volume or average thickness; where something begins or ends at the plane's height, compare what hangs together just above and just below instead of judging the shape there. Compare which pieces, not how many, and look at everything the moved plane passes over. [V]
+- Known limit: nearly level faces under 1 mm2 at the plane's height are not noticed (lip of about 0.02 mm). [V]
+- Simplified copies of those figures have doubled triangles and are refused: repair is needed before splitting is useful for such files.
+- Next, in order: importer (GLB, OBJ, 3MF), repair with consent, pegs, then the curved cut (e11) as a module. Not yet: worker, browser run, second opinion by other code (task E), colours. [P]
+
+**Session 2026-12-16 (Claude, lead), other splitting tools** — branch `claude/splitter-ideas`, documents only.
+
+- Rivlo3D and Multipart3D tried with their own demo models, seven more read from public pages: [document 20](../research/charm-split-studio/20-OTHER-SPLITTERS-AND-IDEAS.md), with twelve ideas in order. First three: show the cut surface before cutting, always show what splitting gains, click a feature and it grows to its crease. [V for what was seen, P for the ideas]
+- Rivlo3D's terms forbid automated access beyond normal use and copying its features for a similar service: no more hands-on work there without the operator's permission. [V]
+
+**Session 2026-12-16 (Claude, lead), research on splitting imported models** — branch `claude/split-studio-research`, documents only.
+
+- Package: [docs/research/charm-split-studio](../research/charm-split-studio/00-EXECUTIVE-SUMMARY.md). Based on `4c9e7f8`; no app code changed. [V]
+- Owner wants the abilities of SnapSplit3D with our own code and design. [O] Parity table in document 05.
+- Curved cuts (spike S1, branch `claude/split-curved-cut-test`): the nearest-surface cut (e11) separates hair on all six test figures; 4 crossings of at most 0.0014 mm remain on two, against 7,568 before (e12; the first version of that check was broken, so always plant a fault). Open: those 4, crumbs, frayed edge, small catches when pulling off, browser speed, print. [V]
+- Waiting on the owner: decisions D1 to D6 in document 00, including whether this waits for C4. Proposed task ids `W-41` and up are not assigned yet. [P]
+- The owner's figures and pictures of them are private: never commit them. [L]
+
+**Session 2026-12-15 (Claude, lead), after the redesign** — main at `2ac14d0` (PRs 90, 91, 92 merged on green CI).
+
+- C2 done: `tools/bambu/start-routes.ts` makes a set from every starting point and slices it. Run it before a release (needs a development server and Bambu Studio). Not covered: a live ChatGPT redraw.
+- A main button that is off while the page works loses a real click (leaving a size box starts the work between mouse down and up). Use `ui/MainButton.tsx` for such buttons.
+- Handle: V7.1 is current (owner, 2026-12-16: glued by default). Number 3 fit, same handle solid as V7, one handle for each stamp (`isGluedMount` in defaults). New sets have the hole and no handle; the Handles page (`ui/HandlesStart.tsx`, `ui/handlePlate.ts`) makes a plate of any mix; sizes 12 to 30 mm (`handleSizes`, `occt/sizes/`), only 15 is printed; handles save with PLA Tough+ settings, 0.08 mm layers to 2.12 mm (`bambu3mf/src/handles.ts`); a stamp with no hole takes the flat V7.1F (`flatHandle`), not printed yet. All friction holds wore loose; details in docs/research/v7/DURABILITY.md. Next is C4, the owner's first full set. The kind of glue is not recorded.
+- Lock (DuoLock): optional on each stamp, off in a new set (`StampSettings.duoLock`; the cutter's holes follow it, or stay with `keepLockHoles`). Geometry in `contours/src/locks.ts` and `kernel/src/occt/duolock.ts`, loose parts on the Locks page of Handles, schema 16. CAD only: the clip cannot pass rigidly over its shoulder, so no parts are to be printed for now. A study (branch `claude/universal-lock-research-d9243c`, not merged) recommends replacing it with three springs in the cutter's rim and a notch in the stamp's edge; the owner has its test plate (A1, 0.4 nozzle, PLA Tough+). Build it only after that print works.
+- One menu style (W-40): `ui/ContextMenu.tsx` (`MenuButton`, `showMenu`, submenus, rows) and `ui/partMenus.tsx` (shared entries). `Unfold` in `BarControls.tsx` is only for folded ribbon groups; the Layouts panel keeps its own dialog. The rail has no Combine or Arrange any more; hidden ribbon groups show there.
+- My designs (W-38, first half): `persistence/src/designs.ts` keeps every design by itself; `state/designs.ts` ties it to New, Open and recovery. The question "your changes will be lost" comes only when keeping fails. A closing page also leaves its last unsaved second in localStorage (`web-cad:last:`).
+- Several designs together (W-60): `joinDesigns` makes one new design with `printing.apart`. Stamps and cutters then share the same plate positions in space, so anything that places, checks, shows or saves parts must work on `onSide(project, side)`, never on all parts at once. `useApp.side` is the side in view. `A.openTogether` builds the designs one after another, because one build of everything could meet the kernel's 60 s limit.
+- Names and text: a list of names makes a set with one cutter and one handle (W-32), ten open fonts are bundled (docs/FONT_LICENSES.md), and the text page was redrawn. The thin-letter check ignores sharp corners (`cornerTips`); the picture check still counts them.
+- More sizes (W-33): `state/setSizes.ts` makes the artwork again for each size, `commands.addSetSizes` adds the sets. Pieces, like letters, no longer count sharp corners as thin (`thinLines`, `crowdedGaps` in contours); the check while importing a picture still does. Inches, lining up and the flat view are on main (PR 97).
+- Workspaces (W-61): the document store holds one design; `state/tabs.ts` parks the others in memory (`docStore.park`/`resume`) and reads them from My designs after a reload. Anything that replaces the open design must call `roomForDesign()` right before the load, in the same step. `setAppTab` alone does not change the row: use `goToTab` (ui/AppTabs) or `enterWorkspace`. An action that waits (for the kernel, a trace) before it changes the design asks `staysHere(label)` first, so it never lands in another tab. A cut piece is an `intersect` group of the part and a box, marked with `cut` (schema 18, `isPiece`): it is deleted, copied and put back together (`commands.ungroup`) as a whole, simple lists show it as one part, and a cookie set with a cut part refuses changes until it is back together.
+- Cutting the picture by hand (W-09): `contours/slice.ts`, `slicePieces`/`erasePieces` in `state/designOps.ts`, tools in `ui/ArtworkView.tsx`. Parts of a cut touch exactly: `mergeOverlaps` (`contours/seams.ts`) joins touching pieces of one depth before drafting, and `stepBack` keeps touching pieces of different depths `depthStepGapMm` apart. A test of an edit that leaves pieces touching must compare volume and the STL's edges, not only errors.
+- PR 93 (draft): save button for the two-nozzle X2D stamp. Do not merge without the owner's OK: it relaxes the 2026-12-12 decision that unverified exports are geometry-only.
+
 **Session 2026-12-15 (Claude, lead), redesign merged** — main at `74b86de`, CI green (run 49676295734).
 
 - PR 86 brought in the whole redesign (W-15 to W-18, W-20a, W-20b, W-21), pick up and snap (W-17), the filament library (W-22), the feature comparison and the copied set fix (W-30). "Will it cut?" (W-29) is PR 90.
 - CI now runs the browser tests on three machines (about 15 minutes) and keeps the page record of a failed test for 7 days. Its Linux font is wider than Segoe UI: put `Verdana` first in `apps/web/src/styles.css` for a moment to see the same layout here, and never commit that.
 - The production build check (`playwright.preview.config.ts`) needs `charm-studio:mode` = full in its storage state, like the development config. Run it before a push that changes what a first visit shows.
 - Next: C2 (every way to start, through to saved files sliced in Bambu Studio), the two-nozzle stamp button on the simple Export page, W-28 drawings once Codex has quota (Fri 18 Dec, 8:37 PM).
-- C3 printed (owner, 2026-12-15): receiver 3 (tight) fits best; without glue it becomes much easier to undo after a couple of turns, with no wobble; with glue it holds well. The owner wants a separate session to study a joint that lasts without glue (analysis, test pieces, no change to the standard before a print). The standard still has its hold and its present default fit.
+- C3 printed (owner, 2026-12-15): receiver 3 (tight) fits best; without glue it becomes much easier to undo after a couple of turns, with no wobble; with glue it holds well. The owner wants a joint that lasts without glue (studied in PR 92). The standard still has its hold and its present default fit.
 
 **Session 2026-12-15 (Claude, side session), W-22 filament library** — branch `claude/w22-filaments-bf98ae`.
 

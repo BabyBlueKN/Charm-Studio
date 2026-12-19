@@ -1,0 +1,1127 @@
+/** 3D models in the 3D Splitter: open, cut, Together-Apart, save, and go on later. The models are made here. SHOTS=<folder> saves pictures. */
+import { readFileSync } from 'node:fs';
+import { crc32, deflateSync } from 'node:zlib';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
+import { ring, sphere } from '../../../packages/mesh/test/shapes';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
+test.setTimeout(150_000);
+const errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+});
+test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/model-${name}.png` }); };
+
+/** Two pixels: red on the left, blue on the right. */
+const PNG = (() => {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const size = Buffer.from([0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', size), chunk('IDAT', deflateSync(Buffer.from([0, 220, 20, 20, 20, 40, 220]))), chunk('IEND', Buffer.alloc(0))]);
+})();
+/** A standing ring, 50 units wide, with a picture on it. Lying on its side in the file when `tipped`. */
+function ringGlb(): Buffer {
+  const m = ring(), n = m.positions.length / 3, pos = new Float32Array(m.positions.length), uv = new Float32Array(2 * n);
+  // GLB has y up: the ring stands in the x-y plane.
+  for (let v = 0; v < n; v++) {
+    pos.set([m.positions[3 * v]!, m.positions[3 * v + 2]!, -m.positions[3 * v + 1]!], 3 * v);
+    uv.set([m.positions[3 * v]! < 0 ? 0.25 : 0.75, 0.5], 2 * v);
+  }
+  const parts = [pos, uv, m.indices, PNG].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)), views: object[] = [], chunks: Buffer[] = [];
+  let at = 0;
+  for (const p of parts) {
+    views.push({ buffer: 0, byteOffset: at, byteLength: p.length });
+    const pad = Buffer.alloc((4 - (p.length % 4)) % 4);
+    chunks.push(p, pad);
+    at += p.length + pad.length;
+  }
+  const json = JSON.stringify({
+    asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }], textures: [{ source: 0 }], images: [{ bufferView: 3, mimeType: 'image/png' }], buffers: [{ byteLength: at }], bufferViews: views,
+    accessors: [{ bufferView: 0, componentType: 5126, count: n, type: 'VEC3' }, { bufferView: 1, componentType: 5126, count: n, type: 'VEC2' }, { bufferView: 2, componentType: 5125, count: m.indices.length, type: 'SCALAR' }],
+  }), text = Buffer.from(json.padEnd(Math.ceil(json.length / 4) * 4)), bin = Buffer.concat(chunks), head = Buffer.alloc(20), mid = Buffer.alloc(8);
+  [0x46546c67, 2, 28 + text.length + bin.length, text.length, 0x4e4f534a].forEach((x, i) => head.writeUInt32LE(x, 4 * i));
+  mid.writeUInt32LE(bin.length, 0);
+  mid.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([head, text, mid, bin]);
+}
+const boxObj = (open = false) => `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 20 : 0} ${i & 4 ? 40 : 0} ${i & 2 ? 0 : 20} ${i & 4 ? '1 0.5 0' : '0 0.5 1'}`).join('\n')}\nf 1 3 4 2\n${open ? '' : 'f 5 6 8 7\n'}f 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
+
+async function start(page: Page, theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
+  await page.goto('/');
+  await page.getByTestId('tab-splitter').click();
+}
+async function open(page: Page, name: string, buffer: Buffer) {
+  await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+  await expect(page.getByTestId('model-height')).toBeVisible();
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+}
+async function fits(page: Page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+}
+/** The colour in the middle of a small square of the 3D view, at a share of its width and height. */
+const colourAt = async (page: Page, x: number, y: number) => {
+  const b = (await page.getByTestId('parts-view').boundingBox())!, png = await page.screenshot({ clip: { x: b.x + x * b.width, y: b.y + y * b.height, width: 4, height: 4 } });
+  return page.evaluate(async (src) => {
+    const i = new Image();
+    i.src = src;
+    await i.decode();
+    const c = document.createElement('canvas').getContext('2d')!;
+    c.drawImage(i, 0, 0);
+    return [...c.getImageData(1, 1, 1, 1).data].slice(0, 3);
+  }, `data:image/png;base64,${png.toString('base64')}`);
+};
+/** Volume of a binary STL, mm3. */
+function stlVolume(b: Uint8Array): number {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), p = (t: number, c: number) => [0, 1, 2].map((k) => v.getFloat32(84 + 50 * t + 12 + 12 * c + 4 * k, true)) as [number, number, number];
+  let sum = 0;
+  for (let t = 0; t < v.getUint32(80, true); t++) {
+    const [a, d, e] = [p(t, 0), p(t, 1), p(t, 2)];
+    sum += (a[0] * (d[1] * e[2] - d[2] * e[1]) + a[1] * (d[2] * e[0] - d[0] * e[2]) + a[2] * (d[0] * e[1] - d[1] * e[0])) / 6;
+  }
+  return sum;
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`open a coloured GLB, cut it, move the parts apart, save them (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await shot(page, `start-${theme}`);
+    await fits(page);
+    await open(page, 'My ring.glb', ringGlb());
+    // 50 units: metres by the book, which nothing is, so it is read as millimetres.
+    await expect(page.getByTestId('model-height')).toHaveValue(/^49\.98/);
+    await expect(page.getByTestId('model-size-note')).toContainText('This is the size in the file');
+    await page.getByTestId('model-height').fill('100');
+    await page.getByTestId('model-height').press('Enter');
+    await expect(page.getByTestId('model-size-note')).toContainText('100 × 20 × 100 mm');
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await page.getByTestId('model-cut-flat').click();
+    await expect(page.getByTestId('cut-place')).toHaveCount(2);
+    await shot(page, `places-${theme}`);
+    await fits(page);
+
+    // One place of a ring cannot come apart: it says so, and nothing is cut.
+    await page.getByTestId('cut-place').first().uncheck();
+    await expect(page.getByTestId('model-cut-go')).toHaveText('Cut 1 of 2 places');
+    await page.getByTestId('model-cut-go').click();
+    await expect(page.getByTestId('model-problem')).toContainText('still joined');
+    await page.getByTestId('cut-place').first().check();
+    await page.getByTestId('model-cut-go').click();
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    await expect(page.getByTestId('model-height')).toHaveCount(0); // its size belongs to the cuts now
+
+    // The slider.
+    const slider = page.getByTestId('apart');
+    await expect(slider).toHaveValue('25');
+    await slider.fill('100');
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Fully apart');
+    await page.getByTestId('model-fit').click();
+    await page.getByTestId('by-part').click();
+    await shot(page, `apart-${theme}`);
+    await fits(page);
+    await page.getByTestId('by-part').click();
+    await slider.fill('0');
+    await expect(slider).toHaveAttribute('aria-valuetext', 'Together');
+
+    // Undo, redo, names.
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('model-height')).toHaveValue('100');
+    await expect(slider).toHaveCount(0);
+    await page.keyboard.press('Control+y');
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    await page.getByRole('button', { name: 'Change the name of Part 1' }).click();
+    await page.getByLabel('Name of the part').fill('Top: "half"');
+    await page.keyboard.press('Enter');
+
+    const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+    expect(file.suggestedFilename()).toBe('My ring parts.zip');
+    const files = unzipSync(readFileSync(await file.path()));
+    expect(Object.keys(files)).toHaveLength(2);
+    // Both halves together are the whole ring, at the height typed.
+    const whole = Object.values(files).reduce((s, f) => s + stlVolume(f), 0), m = ring(), z = [...m.positions].filter((_, i) => i % 3 === 2), scale = 100 / (Math.max(...z) - Math.min(...z));
+    let asked = 0;
+    for (let t = 0; t < m.indices.length; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((d) => m.positions[3 * m.indices[t + k]! + d]!)) as [number[], number[], number[]];
+      asked += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) + a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
+    }
+    expect(Math.abs(whole / (scale ** 3 * asked) - 1)).toBeLessThan(1e-4);
+
+    // Another day: it is still there, with its cut and its names.
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await expect(page.getByTestId('kept-model')).toContainText('2 parts');
+    await shot(page, `kept-${theme}`);
+    await fits(page);
+    await page.getByTestId('kept-model').click();
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    await expect(page.getByTestId('model-parts')).toContainText('Top: "half"');
+  });
+}
+
+test('the colours of the file, a drawn line, and a click in the picture', async ({ page }) => {
+  await start(page);
+  await open(page, 'ring.glb', ringGlb());
+  await shot(page, 'opened');
+  // Straight from the front the ring is red on its left and blue on its right.
+  const red = await colourAt(page, 0.335, 0.5), blue = await colourAt(page, 0.665, 0.5);
+  expect(red[0]).toBeGreaterThan(red[2]! + 60);
+  expect(blue[2]).toBeGreaterThan(blue[0]! + 60);
+  const box = (await page.getByTestId('parts-view').boundingBox())!, at = (x: number, y: number) => [box.x + x * box.width, box.y + y * box.height] as const;
+  await page.getByTestId('model-cut-draw').click();
+  await page.mouse.move(...at(0.2, 0.52));
+  await page.mouse.down();
+  await page.mouse.move(...at(0.8, 0.48), { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByTestId('cut-place')).toHaveCount(2);
+  await page.waitForTimeout(600); // the view tips a little, so that the places show
+  await shot(page, 'drawn');
+  // A click on a red spot leaves that place whole; another click takes it back.
+  await page.mouse.click(...at(0.343, 0.487));
+  await expect(page.locator('[data-testid="cut-place"]:checked')).toHaveCount(1);
+  await page.mouse.click(...at(0.343, 0.487));
+  await expect(page.locator('[data-testid="cut-place"]:checked')).toHaveCount(2);
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await page.getByTestId('apart').fill('0');
+  await shot(page, 'cut');
+  // A click on a part chooses it; beside the model chooses nothing.
+  await page.mouse.click(...at(0.05, 0.1));
+  await expect(page.getByTestId('model-parts').locator('.on')).toHaveCount(0);
+  await page.mouse.click(...at(0.42, 0.28));
+  await expect(page.getByTestId('model-parts').locator('.on')).toHaveCount(1);
+  // Cutting a part again gives three, and Escape puts a cut away.
+  await page.getByTestId('model-cut-side').click();
+  await expect(page.getByTestId('model-cut-go')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('model-cut-go')).toHaveCount(0);
+  await page.getByTestId('model-cut-side').click();
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(3);
+  await page.getByTestId('apart').fill('100');
+  await page.getByTestId('model-fit').click();
+  await shot(page, 'three');
+});
+
+test('models that cannot be cut, files that are none, and the tab of a model', async ({ page }) => {
+  await start(page);
+  await page.getByTestId('model-input').setInputFiles({ name: 'notes.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('this is no model at all, only words') });
+  await expect(page.getByText('This is not a GLB file.')).toBeVisible();
+  await expect(page.getByTestId('split-start')).toBeVisible();
+  await page.getByTestId('model-input').setInputFiles({ name: 'open box.obj', mimeType: 'model/obj', buffer: Buffer.from(boxObj(true)) });
+  await expect(page.getByTestId('model-faults')).toContainText('holes');
+  await expect(page.getByTestId('model-cut-flat')).toHaveCount(0);
+  await shot(page, 'faults');
+  await page.getByTestId('model-close').click();
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await expect(page.getByTestId('model-height')).toHaveValue('40');
+  // Turned on its side it keeps its size.
+  await page.getByTestId('model-turn').click();
+  await expect(page.getByTestId('model-height')).toHaveValue('20');
+  await expect(page.getByTestId('model-size-note')).toContainText('20 × 40 × 20 mm');
+  // Going to a design and back leaves the model as it is.
+  await page.getByTestId('model-back').click();
+  await expect(page.getByTestId('split-start')).toBeVisible();
+  await page.getByTestId('tab-editor').click();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('model-tab').locator('.doc-name').click();
+  await expect(page.getByTestId('model-height')).toHaveValue('20');
+  await page.getByTestId('model-close').click();
+  await expect(page.getByTestId('kept-model')).toHaveCount(2);
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('button', { name: 'Delete box' }).click();
+  await expect(page.getByTestId('kept-model')).toHaveCount(1);
+});
+
+/** A box 40 high, with a cut-out for a post: a cup whose wall and post share their middle. */
+function cupObj(sides = 32): string {
+  const rings: [number, number][] = [[20, 0], [20, 40], [16, 40], [16, 10], [4, 10], [4, 40]], v: string[] = [], f: string[] = [];
+  for (const [r, z] of rings) for (let i = 0; i < sides; i++) v.push(`v ${r * Math.cos((2 * Math.PI * i) / sides)} ${z} ${-r * Math.sin((2 * Math.PI * i) / sides)}`);
+  for (let k = 0; k + 1 < rings.length; k++) for (let i = 0; i < sides; i++) f.push(`f ${[k * sides + i, k * sides + ((i + 1) % sides), (k + 1) * sides + ((i + 1) % sides), (k + 1) * sides + i].map((n) => n + 1).join(' ')}`);
+  const cap = (k: number) => Array.from({ length: sides }, (_, i) => k * sides + i + 1);
+  return [...v, ...f, `f ${cap(0).reverse().join(' ')}`, `f ${cap(5).join(' ')}`].join('\n');
+}
+/** Holds back one kind of question to the worker, or the end of writing to the store, for some time. */
+const slow = (page: Page, what: 'places' | 'cut' | 'store', ms: number) => page.evaluate(([what, ms]) => {
+  if (what === 'store') {
+    const listen = IDBTransaction.prototype.addEventListener;
+    IDBTransaction.prototype.addEventListener = function (this: IDBTransaction, type: string, f: never, o?: never) { return listen.call(this, type, type === 'complete' && this.db.name.includes('models') ? (e: Event) => setTimeout(f as TimerHandler, ms as number, e) : f, o); } as never;
+    return;
+  }
+  const post = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (this: Worker, m: { path?: string[] }, t: never) { if (m?.path?.[0] === what) setTimeout(() => post.call(this, m, t), ms as number); else post.call(this, m, t); } as never;
+}, [what, ms] as const);
+const cutFlat = async (page: Page, parts: number) => {
+  await page.getByTestId('model-cut-flat').click();
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(parts);
+};
+
+test('cuts the place that was chosen when two have the same middle', async ({ page }) => {
+  await start(page);
+  await open(page, 'cup.obj', Buffer.from(cupObj()));
+  await page.getByTestId('model-cut-flat').click();
+  await expect(page.getByTestId('cut-place')).toHaveCount(2);
+  await page.getByTestId('cut-place').first().uncheck(); // the wall stays whole
+  await page.getByTestId('model-cut-go').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await expect(page.getByTestId('model-part').nth(0)).toContainText('40 × 40 × 40');
+  await expect(page.getByTestId('model-part').nth(1)).toContainText('8 × 8 × 20');
+});
+
+test('closing a model while its cut is looked at does not stop the next one, and moving a cut while saving is looked at later', async ({ page }) => {
+  await start(page);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await slow(page, 'places', 1500);
+  await page.getByTestId('model-cut-flat').click();
+  await page.waitForTimeout(200);
+  await page.getByTestId('model-close').click();
+  await open(page, 'box 2.obj', Buffer.from(boxObj()));
+  await page.getByTestId('model-cut-flat').click();
+  await expect(page.getByTestId('model-cut-go')).toBeVisible();
+  // Escape while the parts are being made does not take the cut away.
+  await slow(page, 'cut', 600);
+  await page.getByTestId('model-cut-go').click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+});
+
+test('a name given while the cuts are made again does not lose the others, and they can still be undone', async ({ page }) => {
+  await start(page);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await cutFlat(page, 3);
+  await cutFlat(page, 4);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await slow(page, 'cut', 1500);
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-busy')).toContainText('Making cut 2 of 3 again');
+  await page.getByRole('button', { name: /Change the name of/ }).last().click();
+  await page.getByLabel('Name of the part').fill('Foot');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Change the name of Foot' })).toBeFocused();
+  await expect(page.getByTestId('model-part')).toHaveCount(4);
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await expect(page.getByTestId('kept-model')).toContainText('4 parts');
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(4);
+  await expect(page.getByTestId('model-parts')).toContainText('Foot');
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  for (const n of [3, 2]) {
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('model-part')).toHaveCount(n);
+  }
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('model-height')).toHaveValue('40');
+});
+
+test('work done while the file is still being written is kept, also when the model is closed', async ({ page }) => {
+  await start(page);
+  await slow(page, 'store', 2500);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await expect(page.getByTestId('model-kept')).toHaveCount(0);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
+  await expect(page.getByTestId('undo')).toBeEnabled();
+  await page.getByTestId('model-close').click();
+  await open(page, 'box 2.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await page.getByTestId('model-close').click();
+  await expect(page.getByTestId('kept-model')).toHaveCount(2);
+  await expect(page.getByTestId('kept-model').first()).toContainText('2 parts');
+});
+
+test('a file that cannot be opened leaves the open model as it is', async ({ page }) => {
+  await start(page);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await page.getByTestId('model-back').click();
+  await page.getByTestId('model-input').setInputFiles({ name: 'bad.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('this is no model at all, only words') });
+  await expect(page.getByText('This is not a GLB file.')).toBeVisible();
+  await expect(page.getByTestId('model-part')).toHaveCount(2);
+  await cutFlat(page, 3); // its worker is still there
+  await page.getByTestId('undo').click();
+  await page.getByTestId('undo').click();
+  await expect(page.getByTestId('model-height')).toHaveValue('40');
+  // The keys turn the picture.
+  const view = page.getByTestId('parts-view').locator('canvas'), was = await view.screenshot();
+  await view.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(100);
+  expect((await view.screenshot()).equals(was)).toBe(false);
+});
+
+test('cuts that cannot be made again stay stored, until the size is changed', async ({ page }) => {
+  await start(page);
+  await open(page, 'box.obj', Buffer.from(boxObj()));
+  await cutFlat(page, 2);
+  await page.waitForTimeout(500);
+  // A cut far above the model, as if the cutting had changed since.
+  const height = (z: number | null) => page.evaluate((z) => new Promise<number>((done, fail) => {
+    const r = indexedDB.open('charm-studio-models');
+    r.onerror = () => fail(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction('recipes', 'readwrite'), all = tx.objectStore('recipes').getAll();
+      all.onsuccess = () => {
+        const k = all.result[0] as { recipe: { cuts: { plane: { point: number[] } }[] } };
+        if (z !== null) { k.recipe.cuts[0]!.plane.point[2] = z; tx.objectStore('recipes').put(k); }
+        tx.oncomplete = () => { r.result.close(); done(k.recipe.cuts.length); };
+      };
+    };
+  }), z);
+  await height(500);
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-problem')).toContainText('Cut 1 of 1 could not be made again');
+  expect(await height(null)).toBe(1);
+  await page.getByTestId('model-height').fill('80');
+  await page.getByTestId('model-height').press('Enter');
+  await expect(page.getByTestId('model-size-note')).toContainText('80 mm');
+  await expect(page.getByTestId('model-problem')).toHaveCount(0);
+  await expect.poll(() => height(null)).toBe(0);
+});
+
+/** A blue ball of radius 50 with a red one of 20 half sunk in its top and a green one in its right side, as one closed surface. */
+function ballsObj(): string {
+  const m = sphere(1, 80), v: string[] = [], f: string[] = [], bumps = [{ at: [0, 0, 1], colour: '0.9 0.1 0.1' }, { at: [1, 0, 0], colour: '0.1 0.7 0.2' }];
+  for (let i = 0; i < m.positions.length; i += 3) {
+    const d = [...m.positions.subarray(i, i + 3)], r = { far: 50, colour: '0.2 0.3 0.8' };
+    for (const b of bumps) {
+      const to = d.reduce((s, x, k) => s + x * b.at[k]!, 0), inside = 45 * 45 * (to * to - 1) + 20 * 20, far = inside > 0 && to > 0 ? 45 * to + Math.sqrt(inside) : 0;
+      if (far > r.far) Object.assign(r, { far, colour: b.colour });
+    }
+    // OBJ has y up.
+    v.push(`v ${d[0]! * r.far} ${d[2]! * r.far} ${-d[1]! * r.far} ${r.colour}`);
+  }
+  for (let t = 0; t < m.indices.length; t += 3) f.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
+  return [...v, ...f].join('\n');
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`click objects, grow and shrink them, split them off, and find it all again (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    const box = (await page.getByTestId('parts-view').boundingBox())!;
+    const choice = page.getByTestId('choice'), part = page.getByTestId('model-part');
+    /** Looks for a spot of one colour in the view, and clicks its middle. */
+    const clickOn = async (is: (c: [number, number, number]) => boolean) => {
+      const spots = await page.screenshot({ clip: box }).then((png) => page.evaluate(async (src) => {
+        const i = new Image();
+        i.src = src;
+        await i.decode();
+        const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!, out: number[][] = [];
+        c.drawImage(i, 0, 0);
+        const { data } = c.getImageData(0, 0, i.width, i.height);
+        for (let y = 70; y < i.height - 90; y += 3) for (let x = 0; x < i.width; x += 3) out.push([x, y, ...data.subarray(4 * (y * i.width + x), 4 * (y * i.width + x) + 3)]);
+        return out;
+      }, `data:image/png;base64,${png.toString('base64')}`));
+      const all = spots.filter(([, , r, g, b]) => is([r!, g!, b!])), hits = all.filter(([x, y]) => Math.hypot(x! - all[0]![0]!, y! - all[0]![1]!) < 90), mid = [0, 1].map((k) => hits.reduce((s, h) => s + h[k]!, 0) / hits.length);
+      expect(hits.length).toBeGreaterThan(5);
+      await page.mouse.click(box.x + mid[0]!, box.y + mid[1]!);
+    };
+    const red = ([r, g, b]: [number, number, number]) => r > 1.6 * g && r > 1.6 * b && r > 90, green = ([r, g, b]: [number, number, number]) => g > 1.35 * r && g > 1.35 * b && g > 70;
+    const violet = ([r, g, b]: [number, number, number]) => r > 1.3 * g && b > 1.3 * g && r > 80;
+
+    await page.getByTestId('model-choose').click();
+    await expect(page.getByTestId('split-off')).toHaveCount(0);
+    await clickOn(red);
+    await expect(choice).toHaveCount(1);
+    await expect(choice).toContainText(/(39|4[01])(\.\d)? mm/); // 40 wide where it meets the large one
+    await clickOn(green);
+    await expect(choice).toHaveCount(2);
+    await shot(page, `chosen-${theme}`);
+    await fits(page);
+    // Clicked again it is not chosen any more.
+    await clickOn(violet);
+    await expect(choice).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(choice).toHaveCount(0);
+    // With the keys: turn the red one to the middle, and take it with Enter. The big ball cannot be missed, so this only has to choose something.
+    const canvas = page.getByTestId('parts-view').locator('canvas');
+    await canvas.focus();
+    await page.keyboard.press('Enter');
+    await expect(choice).toHaveCount(1);
+    await page.getByTestId('choice-drop').click();
+    await expect(choice).toHaveCount(0);
+
+    await clickOn(red);
+    await expect(choice).toHaveCount(1);
+    const wide = await choice.innerText();
+    await page.getByTestId('choice-smaller').click();
+    await expect(choice).not.toHaveText(wide, { useInnerText: true });
+    await page.getByTestId('choice-larger').click();
+    await expect.poll(() => choice.innerText()).toBe(wide);
+    await page.getByTestId('split-off').click();
+    await expect(part).toHaveCount(2);
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    await expect(page.getByTestId('choose-stop')).toBeFocused(); // the button that was pressed is gone
+    // It goes on with the rest: the green one, then undo and redo.
+    await clickOn(green);
+    await expect(choice).toHaveCount(1);
+    // With more of the inside behind it; far too deep is refused in words and changes nothing.
+    await page.getByTestId('choice-deep').fill('99');
+    await page.getByTestId('choice-deep').press('Enter');
+    await page.getByTestId('split-off').click();
+    await expect(page.getByTestId('model-problem')).toContainText(/Here it can be .* at most/);
+    await expect(part).toHaveCount(2);
+    await page.getByTestId('choice-deep').fill('8');
+    await page.getByTestId('choice-deep').press('Enter');
+    await shot(page, `deeper-${theme}`);
+    await page.getByTestId('split-off').click();
+    await expect(part).toHaveCount(3);
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await page.getByTestId('apart').fill('0');
+    await expect(canvas).toHaveAttribute('data-lines', '0');
+    await page.getByTestId('apart').fill('100');
+    // A line from each object to the rest it came from.
+    await expect(canvas).toHaveAttribute('data-lines', '2');
+    await page.getByTestId('model-fit').click();
+    await shot(page, `objects-${theme}`);
+    await fits(page);
+    await page.getByTestId('undo').click();
+    await expect(part).toHaveCount(2);
+    await page.keyboard.press('Control+y');
+    await expect(part).toHaveCount(3);
+    // A straight cut of what is left.
+    await page.getByTestId('choose-stop').click();
+    await part.filter({ hasText: /× 100 × 9\d|× 100 × 100/ }).first().click();
+    await page.getByTestId('model-cut-side').click();
+    await page.getByTestId('model-cut-go').click();
+    await expect(part).toHaveCount(4);
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      return Object.entries(unzipSync(readFileSync(await file.path()))).map(([name, b]) => [name, Buffer.from(b).toString('base64')] as const);
+    };
+    const was = await save();
+    expect(was.reduce((s, [, b]) => s + stlVolume(Buffer.from(b, 'base64')), 0)).toBeGreaterThan(520_000);
+    // Another day the same cuts give the same files, to the last byte.
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await expect(page.getByTestId('kept-model')).toContainText('4 parts');
+    await page.getByTestId('kept-model').click();
+    await expect(part).toHaveCount(4);
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    expect(await save()).toEqual(was);
+  });
+}
+
+/** A dress on one leg, turned on a lathe, in one piece: the hem 15 high and 40 wide, hollow below up to 25, 60 high. */
+function dressObj(): string {
+  const line = [[5, 0], [5, 25], [20, 15], [5, 60]], n = 64, v: string[] = [], f: string[] = [];
+  // OBJ has y up.
+  for (const [r, z] of line) for (let i = 0; i < n; i++) v.push(`v ${r! * Math.cos((2 * Math.PI * i) / n)} ${z} ${-r! * Math.sin((2 * Math.PI * i) / n)}`);
+  v.push('v 0 0 0', 'v 0 60 0');
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    for (let k = 0; k < 3; k++) f.push(`f ${k * n + i + 1} ${k * n + j + 1} ${(k + 1) * n + j + 1}`, `f ${k * n + i + 1} ${(k + 1) * n + j + 1} ${(k + 1) * n + i + 1}`);
+    f.push(`f ${4 * n + 1} ${j + 1} ${i + 1}`, `f ${4 * n + 2} ${3 * n + i + 1} ${3 * n + j + 1}`);
+  }
+  return [...v, ...f].join('\n');
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`a flat, solid base under a dress: the foot goes, the hollow is filled, and it is kept (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'dress.obj', Buffer.from(dressObj()));
+    await page.getByTestId('base-start').click();
+    // It finds the hem by itself.
+    await expect(page.getByTestId('base-at')).toHaveValue(/^15(\.\d+)?$/);
+    await fits(page);
+    await shot(page, `base-${theme}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('base-at')).toHaveCount(0);
+    await page.getByTestId('base-start').click();
+    await page.getByTestId('base-go').click();
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    await expect(page.getByTestId('base-start')).toBeFocused();
+    await expect(page.getByText(/The base is made: [\d.]+ cm³ filled/)).toBeVisible();
+    const saved = async () => {
+      const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      return stlVolume(readFileSync(await d.path()));
+    };
+    const solid = (Math.PI * 45 * (20 * 20 + 20 * 5 + 5 * 5)) / 3;
+    const made = await saved();
+    expect(Math.abs(made / solid - 1)).toBeLessThan(0.02);
+    await shot(page, `based-${theme}`);
+    // Undone, the foot is back; done again, and found again after the page was closed.
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('save-parts')).toHaveCount(0); // nothing was changed
+    await page.keyboard.press('Control+y');
+    expect(await saved()).toBeCloseTo(made, 0);
+    await expect(page.getByText('With a solid base')).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await expect(page.getByText('With a solid base')).toBeVisible();
+  });
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`a cut part made whole again, with and without room in the other one (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'dress.obj', Buffer.from(dressObj()));
+    await expect(page.getByTestId('repair-start')).toHaveCount(0); // nothing was cut yet
+    await page.getByTestId('model-cut-flat').click();
+    await page.getByTestId('model-cut-go').click();
+    const part = page.getByTestId('model-part');
+    await expect(part).toHaveCount(2);
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      return Object.fromEntries(Object.entries(unzipSync(readFileSync(await file.path()))).map(([name, b]) => [name, stlVolume(b)]));
+    };
+    const was = await save(), [one, two] = Object.keys(was) as [string, string];
+    await part.first().click();
+    await page.getByRole('button', { name: /^Change the name of/ }).first().click();
+    await page.getByLabel('Name of the part').fill('Skirt');
+    await page.getByLabel('Name of the part').press('Enter');
+    await page.getByTestId('repair-start').click();
+    const place = page.getByTestId('repair-place');
+    await expect(place).toHaveCount(1);
+    await shot(page, `repair-${theme}`);
+    await fits(page);
+    await page.keyboard.press('Escape');
+    await expect(place).toHaveCount(0);
+    await page.getByTestId('repair-start').click();
+    await place.uncheck();
+    await expect(page.getByTestId('repair-go')).toBeDisabled();
+    await place.check();
+    await page.getByTestId('repair-go').click();
+    await expect(page.getByText(/The part is whole again: [\d.]+ c?m+³ more than before\./)).toBeVisible();
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    await expect(page.getByTestId('repair-start')).toHaveCount(0); // no cut is left on it
+    const alone = await save();
+    expect(alone['Skirt.stl']).toBeGreaterThan(was[one]! + 10);
+    expect(alone[two]).toBeCloseTo(was[two]!, 0);
+    await shot(page, `repaired-${theme}`);
+    await fits(page);
+
+    // Undone, and once more so that both still fit together.
+    await page.keyboard.press('Control+z');
+    await part.first().click();
+    await page.getByTestId('repair-start').click();
+    await page.getByTestId('repair-fit').check();
+    await page.getByTestId('repair-go').click();
+    await expect(page.getByText(/One other part made room for it/)).toBeVisible();
+    const both = await save();
+    expect(both['Skirt.stl']).toBeCloseTo(alone['Skirt.stl']!, 0);
+    expect(both[two]).toBeLessThan(was[two]! - 10);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByTestId('kept-model').click();
+    await expect(part).toHaveCount(2);
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    expect(await save()).toEqual(both);
+  });
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`pegs between the parts: on, saved, off, and kept (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'My ring.glb', ringGlb());
+    await page.getByTestId('model-height').fill('100');
+    await page.getByTestId('model-height').press('Enter');
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(page.getByTestId('pegs-on')).toHaveCount(0); // nothing to join yet
+    await page.getByTestId('model-cut-flat').click();
+    await expect(page.getByTestId('cut-place')).toHaveCount(2);
+    await page.getByTestId('model-cut-go').click();
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      return unzipSync(readFileSync(await file.path()));
+    };
+    const total = (files: Record<string, Uint8Array>, pegs: boolean) => Object.entries(files).filter(([n]) => n.startsWith('Pegs') === pegs).reduce((s, [, f]) => s + stlVolume(f), 0);
+    const plain = await save();
+    expect(Object.keys(plain)).toHaveLength(2);
+
+    // Saved right away: it waits for the pegs.
+    await page.getByTestId('pegs-on').check();
+    const joined = await save();
+    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs\. They are saved/);
+    const pegFile = Object.keys(joined).find((n) => n.startsWith('Pegs'))!;
+    expect(Object.keys(joined)).toHaveLength(3);
+    expect(pegFile).toMatch(/^Pegs \([2-4]\)\.stl$/);
+    const holes = total(plain, false) - total(joined, false), pegs = total(joined, true);
+    expect(pegs).toBeGreaterThan(100);
+    expect(holes).toBeGreaterThan(pegs);
+    expect(holes).toBeLessThan(1.5 * pegs);
+    await page.getByTestId('apart').fill('100');
+    await page.getByTestId('pegs-on').scrollIntoViewIfNeeded();
+    await shot(page, `pegs-${theme}`);
+    await fits(page);
+
+    const [piece] = await Promise.all([page.waitForEvent('download'), page.getByTestId('pegs-test').click()]);
+    expect(piece.suggestedFilename()).toBe('Peg test piece.stl');
+    expect(stlVolume(readFileSync(await piece.path()))).toBeGreaterThan(10_000);
+
+    // More room: thinner is not needed, only a larger hole.
+    await page.getByTestId('pegs-gap').fill('0.3');
+    await page.getByTestId('pegs-gap').press('Enter');
+    const wide = await save();
+    expect(total(plain, false) - total(wide, false)).toBeGreaterThan(holes);
+
+    // Undone there is nothing to join; the cut made again brings the pegs back, also another day.
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('pegs-on')).toHaveCount(0);
+    await page.keyboard.press('Control+y');
+    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs/);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /My ring/ }).first().click();
+    await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] pegs/);
+    await expect(page.getByTestId('pegs-gap')).toHaveValue('0.3');
+    // Off: the parts as they were.
+    await page.getByTestId('pegs-on').uncheck();
+    expect(total(await save(), false)).toBeCloseTo(total(plain, false), 0);
+  });
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`hollow inside, with a solid bottom: saved, kept for parts cut later, and off again (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'My ring.glb', ringGlb());
+    await page.getByTestId('model-height').fill('100');
+    await page.getByTestId('model-height').press('Enter');
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]), data = readFileSync(await file.path());
+      return file.suggestedFilename().endsWith('.zip') ? Object.values(unzipSync(data)).reduce((s, f) => s + stlVolume(f), 0) : stlVolume(data);
+    };
+    await page.getByTestId('hollow-on').check();
+    const room = await save(); // right away: it waits for the room
+    await expect(page.getByTestId('hollow-found')).toContainText(/^\d+ % is hollow/);
+    await page.getByTestId('hollow-on').scrollIntoViewIfNeeded();
+    await shot(page, `hollow-${theme}`);
+    await fits(page);
+    await page.getByTestId('hollow-solid').fill('30');
+    await page.getByTestId('hollow-solid').press('Enter');
+    const bottom = await save();
+    expect(bottom).toBeGreaterThan(1.02 * room);
+    // A wall too thick for any room says so.
+    await page.getByTestId('hollow-wall').fill('20');
+    await page.getByTestId('hollow-wall').press('Enter');
+    await expect(page.getByTestId('hollow-found')).toContainText('there is no room left inside');
+    const full = await save();
+    expect(full).toBeGreaterThan(1.02 * bottom);
+    await page.getByTestId('hollow-wall').fill('2');
+    await page.getByTestId('hollow-wall').press('Enter');
+
+    // Cut in two, both parts are hollow, also another day.
+    await page.getByTestId('model-cut-flat').click();
+    await expect(page.getByTestId('cut-place')).toHaveCount(2);
+    await page.getByTestId('model-cut-go').click();
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    await expect(page.getByTestId('hollow-on')).toBeChecked();
+    expect(await save()).toBeLessThan(0.98 * full);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /My ring/ }).first().click();
+    await expect(page.getByTestId('model-part')).toHaveCount(2);
+    for (const part of await page.getByTestId('model-part').all()) {
+      await part.click();
+      await expect(page.getByTestId('hollow-on')).toBeChecked();
+      await page.getByTestId('hollow-on').uncheck();
+    }
+    expect(await save()).toBeCloseTo(full, -1);
+  });
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`which filaments the colours need: none at hand, one added, and the buying list (${theme}, ${width} px)`, async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    await page.getByTestId('inks-start').click();
+    // Between the balls the colours of the points run into each other: those few are left out.
+    await page.getByTestId('inks-most').fill('3');
+    await page.getByTestId('inks-most').press('Enter');
+    const verdict = page.getByTestId('inks-verdict'), ink = page.getByTestId('ink');
+    await expect(verdict).toContainText('The model has 3 colours');
+    await expect(ink).toHaveCount(3);
+    await expect(ink.first()).toContainText('Missing');
+    await expect(page.getByTestId('buy-list').locator('li')).toHaveCount(3);
+    // The nearest to the large blue ball goes on the list of what is at hand.
+    const name = (await page.getByTestId('buy-list').locator('li').first().innerText()).replace(/ \(\d+\)$/, '');
+    await page.getByTestId('spools-open').click();
+    await expect(page.getByTestId('spools-page')).toBeVisible();
+    const product = /^Bambu PLA (Basic|Matte|Silk\+?|Lite|Tough\+?|Pure|Palette|Dynamic)/.exec(name)![0], colour = name.slice(product.length + 1);
+    await page.getByTestId('filament-search').fill(product);
+    await page.getByTestId('filament-row').filter({ hasText: new RegExp(`^${product.replace('+', '\\+')}PLA`) }).click();
+    await page.getByTestId('filament-colours').getByRole('button', { name: `${product} ${colour}`, exact: true }).click();
+    await expect(page.getByTestId('spool')).toHaveCount(1);
+    await expect(page.getByTestId('filament-added')).toContainText('to your filaments');
+    await shot(page, `spools-${theme}`);
+    await fits(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('spools-page')).toHaveCount(0);
+    await expect(verdict).toContainText('2 of 3 colours are missing');
+    await expect(ink.first()).toContainText(`You have ${name}`);
+    await page.getByTestId('buy-copy').click();
+    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toHaveLength(2);
+    await ink.first().scrollIntoViewIfNeeded();
+    await shot(page, `filaments-${theme}`);
+    await fits(page);
+    // A colour that is not needed does not count.
+    await page.getByTestId('ink-on').nth(1).uncheck();
+    await expect(ink.nth(1)).toContainText('Not needed');
+    await expect(verdict).toContainText('1 of 2 colours is missing');
+    await page.getByTestId('ink-on').nth(1).check();
+    // All of it for Bambu Studio: one colour for the whole model, then painted.
+    await expect(page.getByTestId('project-save')).toBeDisabled();
+    await page.getByTestId('project-printer').selectOption('N2S');
+    await expect(page.getByTestId('project-colours')).toHaveValue('painted');
+    const project = async (): Promise<{ filaments: string[]; marks: Set<string | undefined> }> => {
+      const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('project-save').click()]);
+      expect(d.suggestedFilename()).toBe('balls.3mf');
+      const z = unzipSync(new Uint8Array(readFileSync((await d.path())!))), cfg = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { filament_colour: string[]; printer_settings_id: string };
+      expect(cfg.printer_settings_id).toBe('Bambu Lab A1 0.4 nozzle');
+      return { filaments: cfg.filament_colour, marks: new Set([...strFromU8(z['3D/Objects/object_1.model']!).matchAll(/paint_color="([^"]+)"/g)].map((m) => m[1])) };
+    };
+    const paintedFile = await project();
+    expect(paintedFile.filaments).toHaveLength(3);
+    expect(paintedFile.marks.size).toBe(2);
+    await expect(page.getByTestId('project-said')).toContainText('1 plate for the Bambu Lab A1. It changes filament while printing');
+    await page.getByTestId('project-save').scrollIntoViewIfNeeded();
+    await shot(page, `project-${theme}`);
+    await fits(page);
+    await page.getByTestId('project-colours').selectOption('plain');
+    const plain = await project();
+    expect([plain.filaments.length, plain.marks.size]).toEqual([1, 0]);
+    await expect(page.getByTestId('project-said')).toContainText('No plate changes filament');
+    // Fewer colours, then another kind of filament: what is at hand no longer counts.
+    await page.getByTestId('inks-most').fill('1');
+    await page.getByTestId('inks-most').press('Enter');
+    await expect(ink).toHaveCount(1);
+    await expect(verdict).toContainText('You have a filament for its one colour');
+    await page.getByTestId('inks-finish').selectOption(product.includes('Matte') ? 'Silk' : 'Matte');
+    await expect(verdict).toContainText('Its one colour is missing');
+    // Kept for another day, and taken away again.
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /balls/ }).first().click();
+    await page.getByTestId('inks-start').click();
+    await page.getByTestId('inks-most').fill('3');
+    await page.getByTestId('inks-most').press('Enter');
+    await expect(verdict).toContainText('2 of 3 colours are missing');
+    await page.getByTestId('spools-open').click();
+    // It is the same list as in the other workspaces.
+    await page.getByTestId('spool').getByRole('spinbutton').fill('3');
+    expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:my-filaments')!) as { rolls: number }[]).map((o) => o.rolls))).toEqual([3]);
+    await page.getByTestId('spool').getByRole('button').click();
+    await expect(page.getByTestId('spool')).toHaveCount(0);
+  });
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`spots made smooth: chosen, taken away, a ball gone, undone and kept (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    const count = page.getByTestId('spot-count'), canvas = page.getByTestId('parts-view').locator('canvas');
+    /** Height of the saved model, and its volume. */
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const b = readFileSync((await file.path())!), stl = b.readUInt32LE(0) === 0x04034b50 ? Object.entries(unzipSync(b)).find(([n]) => n.endsWith('.stl'))![1] : b, v = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+      let low = Infinity, high = -Infinity;
+      for (let c = 0; c < 3 * v.getUint32(80, true); c++) { const z = v.getFloat32(84 + 50 * Math.floor(c / 3) + 12 + 12 * (c % 3) + 8, true); low = Math.min(low, z); high = Math.max(high, z); }
+      return { tall: high - low, volume: stlVolume(stl) };
+    };
+    await page.getByTestId('spot-start').click();
+    await expect(count).toHaveText('Nothing chosen');
+    await expect(page.getByTestId('spot-go')).toBeDisabled();
+    await page.getByTestId('spot-size').fill('10');
+    await page.getByTestId('spot-size').press('Enter');
+    // With the keys, and the same place again takes it away.
+    await canvas.focus();
+    await page.keyboard.press('Enter');
+    await expect(count).toHaveText('1 spot chosen');
+    await page.keyboard.press('Enter');
+    await expect(count).toHaveText('Nothing chosen');
+    // The red ball at the top, somewhere in the upper middle of the view.
+    const box = (await page.getByTestId('parts-view').boundingBox())!, red = await page.screenshot({ clip: box }).then((png) => page.evaluate(async (src) => {
+      const i = new Image();
+      i.src = src;
+      await i.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!, hits: number[][] = [];
+      c.drawImage(i, 0, 0);
+      const { data } = c.getImageData(0, 0, i.width, i.height);
+      for (let y = 70; y < i.height - 90; y += 3) for (let x = 0; x < i.width; x += 3) { const [r, g, b] = data.subarray(4 * (y * i.width + x)); if (r! > 1.6 * g! && r! > 1.6 * b! && r! > 90) hits.push([x, y]); }
+      return hits[Math.floor(hits.length / 3)]!;
+    }, `data:image/png;base64,${png.toString('base64')}`));
+    await page.mouse.click(box.x + red[0]!, box.y + red[1]!);
+    await expect(count).toHaveText('1 spot chosen');
+    await page.getByTestId('spot-size').fill('42');
+    await page.getByTestId('spot-size').press('Enter');
+    await page.waitForTimeout(400);
+    await shot(page, `spot-${theme}`);
+    await fits(page);
+    await page.getByTestId('spot-go').click();
+    await expect(page.getByText(/The spot is smooth now/)).toBeVisible();
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    const smooth = await save();
+    expect(smooth.tall).toBeGreaterThan(94);
+    expect(smooth.tall).toBeLessThan(106);
+    await shot(page, `spot-done-${theme}`);
+    await page.getByTestId('undo').click();
+    await expect(page.getByTestId('redo')).toBeEnabled();
+    await page.keyboard.press('Control+y');
+    await expect(page.getByTestId('redo')).toBeDisabled();
+    expect(await save()).toEqual(smooth);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /balls/ }).first().click();
+    await expect(page.getByTestId('model-busy')).toHaveCount(0);
+    await expect(page.getByTestId('undo')).toBeEnabled();
+    expect((await save()).volume).toBeCloseTo(smooth.volume, 0);
+    await page.getByTestId('spot-start').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('spot-start')).toBeVisible();
+  });
+}
+
+/** Narrow below and wide above: 20 x 20 at the bottom, 60 x 60 at the top, 10 high. */
+const FUNNEL = `${[[0, 10], [10, 30]].map(([y, r]) => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, z]) => `v ${x! * r!} ${y} ${z! * r!}`).join('\n')).join('\n')}\nf 4 3 2 1\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n`;
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`parts turned for least support, shown on the plate and saved like that (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'funnel.obj', Buffer.from(FUNNEL));
+    const verdict = page.getByTestId('lay-verdict'), part = page.getByTestId('lay-part'), canvas = page.getByTestId('parts-view').locator('canvas');
+    /** How wide each saved part is on the plate, and its height. */
+    const save = async () => {
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const b = readFileSync((await file.path())!), files = b.readUInt32LE(0) === 0x04034b50 ? Object.values(unzipSync(b)) : [b];
+      return files.map((f) => {
+        const v = new DataView(f.buffer, f.byteOffset, f.byteLength), at = Array.from({ length: 3 * v.getUint32(80, true) }, (_, c) => [0, 1, 2].map((k) => v.getFloat32(84 + 50 * Math.floor(c / 3) + 12 + 12 * (c % 3) + 4 * k, true)));
+        const low = Math.min(...at.map((q) => q[2]!)), on = at.filter((q) => q[2]! < low + 0.01).map((q) => q[0]!);
+        return { low: Math.round(low * 100) / 100, high: Math.round(Math.max(...at.map((q) => q[2]!)) - low), wide: Math.round(Math.max(...on) - Math.min(...on)), volume: stlVolume(f) };
+      });
+    };
+    await page.getByTestId('lay-on').check();
+    await expect(verdict).toHaveText(/Now hardly any support instead of 19 cm³/);
+    await expect(part).toHaveCount(1);
+    await expect(part).toContainText('Turned');
+    const [turned] = await save();
+    expect(turned).toMatchObject({ low: 0, high: 10, wide: 60 });
+    expect(turned!.volume).toBeGreaterThan(17_000); // not mirrored, which would be less than nothing
+    await page.getByTestId('lay-turn').click();
+    await expect(part).toContainText('Stays as it stands');
+    expect((await save())[0]).toMatchObject({ low: 0, high: 10, wide: 20 });
+    await page.getByTestId('lay-turn').click();
+    // Cut in two: the halves are looked at again, and both lie on the plate.
+    await page.getByTestId('model-cut-side').click();
+    await page.getByTestId('model-cut-go').click();
+    await expect(part).toHaveCount(2);
+    await page.getByTestId('lay-show').click();
+    await expect(canvas).toHaveAttribute('data-plates', '1');
+    await page.waitForTimeout(400);
+    await shot(page, `plate-${theme}`);
+    await fits(page);
+    // A part is still chosen with a click, and setting up a cut puts them together again.
+    await page.getByTestId('model-part').first().click();
+    await expect(canvas).toHaveAttribute('data-plates', '1');
+    await page.getByTestId('model-cut-flat').click();
+    await expect(canvas).toHaveAttribute('data-plates', '0');
+    await page.keyboard.press('Escape');
+    for (const f of await save()) expect(f.low).toBe(0);
+    // Too big for the printer.
+    await page.getByTestId('lay-printer').selectOption({ label: 'Bambu Lab A1 mini' });
+    await expect(page.getByTestId('lay-big')).toHaveCount(0);
+    await page.waitForTimeout(500);
+    await page.reload();
+    await page.getByTestId('tab-splitter').click();
+    await page.getByRole('button', { name: /funnel/ }).first().click();
+    await expect(page.getByTestId('lay-on')).toBeChecked();
+    await expect(part).toHaveCount(2);
+    for (let i = 0; i < 2; i++) await page.getByTestId('undo').click({ timeout: 2000 }).catch(() => undefined);
+    await expect(page.getByTestId('model-part')).toHaveCount(0);
+    await page.getByTestId('model-height').fill('100');
+    await page.getByTestId('model-height').press('Enter');
+    await expect(page.getByTestId('lay-big')).toContainText('too big for this printer');
+    await page.getByTestId('lay-on').uncheck();
+    await expect(page.getByTestId('lay-show')).toHaveCount(0);
+  });
+}
+
+/** A long bar, 400 x 60 x 50. */
+const BAR = `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 400 : 0} ${i & 4 ? 50 : 0} ${i & 2 ? 0 : 60}`).join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`split by itself until it fits the printer, undone, stopped, and nothing to do (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'bar.obj', Buffer.from(BAR));
+    const go = page.getByTestId('auto-go'), parts = page.getByTestId('model-part');
+    await go.click();
+    await expect(page.getByText(/Made 1 cut\. Now there are 2 parts/)).toBeVisible();
+    await expect(parts).toHaveCount(2);
+    await expect(page.getByTestId('model-problem')).toHaveCount(0);
+    // The parts are then turned for printing, and fit.
+    await expect(page.getByTestId('lay-on')).toBeChecked();
+    await expect(page.getByTestId('lay-part')).toHaveCount(2);
+    await expect(page.getByTestId('lay-big')).toHaveCount(0);
+    await page.getByTestId('lay-show').click();
+    await page.waitForTimeout(400);
+    await shot(page, `auto-${theme}`);
+    await fits(page);
+    await page.getByTestId('lay-show').click();
+    // Again: nothing is left to do.
+    await go.click();
+    await expect(page.getByText(/Nothing was cut/)).toBeVisible();
+    await expect(parts).toHaveCount(2);
+    await page.getByTestId('undo').click();
+    await expect(parts).toHaveCount(0);
+    // A small printer needs more parts than two, which is said.
+    await page.getByTestId('auto-printer').selectOption({ label: 'Bambu Lab A1 mini' });
+    await page.getByTestId('auto-most').fill('2');
+    await page.getByTestId('auto-most').press('Enter');
+    await go.click();
+    await expect(page.getByText(/allow more parts/)).toBeVisible();
+    await expect(go).toBeDisabled();
+    await page.getByTestId('auto-most').fill('6');
+    await page.getByTestId('auto-most').press('Enter');
+    await go.click();
+    await expect(parts).toHaveCount(3);
+    await expect(page.getByTestId('lay-part')).toHaveCount(3);
+    await expect(page.getByTestId('lay-big')).toHaveCount(0);
+  });
+}
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
+  test(`an assistant looks, points, splits off and advises, only as far as it may (${theme}, ${width} px)`, async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.setViewportSize({ width, height });
+    // The companion, played by this test.
+    let companion = false, asking: ((job: object) => void) | null = null, answered: ((a: { ok: boolean; text: string; pictures?: string[] }) => void) | null = null, n = 0;
+    await page.route('**/__charm_status', (r) => r.fulfill({ json: { mcp: companion } }));
+    await page.route('**/__charm_splitter', async (r) => {
+      expect(r.request().headers()['authorization']).toBe(`Bearer ${'p'.repeat(40)}`);
+      const body = r.request().postDataJSON() as { wait?: true; answer: { ok: boolean; text: string } };
+      if (!body.wait) { answered!(body.answer); return r.fulfill({ json: {} }); }
+      const job = await new Promise<object>((ok) => { asking = ok; });
+      await r.fulfill({ json: job }).catch(() => undefined);
+    });
+    const ask = async (name: string, args: object = {}) => {
+      await expect.poll(() => !!asking).toBe(true);
+      const said = new Promise<{ ok: boolean; text: string; pictures?: string[] }>((ok) => { answered = ok; }), go = asking!;
+      asking = null;
+      go({ id: `${++n}`, name, args });
+      const a = await said;
+      return { ...a, json: () => JSON.parse(a.text) as Record<string, never> };
+    };
+    const step = (s: string, more: object = {}) => ask('splitter_step', { step: s, ...more });
+    type State = { parts: { key: string; name: string; supportCm3?: object }[]; stepsToUndo: number; choice?: object };
+    await page.addInitScript(() => localStorage.setItem('charm.mcp.pairing', 'p'.repeat(40)));
+    await start(page, theme);
+    await open(page, 'Balls.obj', Buffer.from(ballsObj()));
+
+    const on = page.getByTestId('link-on');
+    await on.click();
+    await expect(page.getByTestId('link-how')).toContainText('npm run mcp');
+    await expect(on).not.toBeChecked();
+    companion = true;
+    await on.click();
+    await expect(page.getByTestId('link-state')).toContainText('Connected');
+    expect((await ask('splitter_state')).json() as unknown as State).toMatchObject({ model: 'Balls', canBeCut: true, hasColours: true, stepsToUndo: 0 });
+    // No picture before the user says so.
+    expect(await ask('splitter_views')).toMatchObject({ ok: false, text: expect.stringContaining('has not allowed pictures') });
+    expect(await ask('splitter_save')).toMatchObject({ ok: false });
+    await page.getByTestId('link-pictures').check();
+    const seen = await ask('splitter_views', { sides: ['front', 'left'] }), [front] = (seen.json() as unknown as { pictures: { picture: number }[] }).pictures;
+    expect(seen.pictures).toHaveLength(2);
+    /** The middle of what is red in a picture, from 0 to 1. */
+    const redIn = (data: string) => page.evaluate(async (src) => {
+      const i = new Image();
+      i.src = src;
+      await i.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!;
+      c.drawImage(i, 0, 0);
+      const { data } = c.getImageData(0, 0, i.width, i.height);
+      let x = 0, y = 0, k = 0;
+      for (let p = 0; p < data.length; p += 4) if (data[p]! > 90 && data[p]! > 1.6 * data[p + 1]! && data[p]! > 1.6 * data[p + 2]!) { x += (p / 4) % i.width; y += Math.floor(p / 4 / i.width); k++; }
+      return { x: x / k / i.width, y: y / k / i.height, share: k / i.width / i.height };
+    }, `data:image/jpeg;base64,${data}`);
+    const red = await redIn(seen.pictures![0]!), at = { picture: front!.picture, x: red.x, y: red.y };
+    expect(red.share).toBeGreaterThan(0.005);
+    // Closer: the same thing is larger there, and can be pointed at there too.
+    const half = Math.min(0.15, red.y), box = [red.x - half, red.y - half, red.x + half, red.y + half].map((v) => Math.round(v * 1000) / 1000), near = await ask('splitter_views', { closer: { picture: front!.picture, box } });
+    const there = await redIn(near.pictures![0]!);
+    expect(there.share).toBeGreaterThan(3 * red.share);
+    expect(await step('choose', { at: [{ picture: front!.picture, x: 0.001, y: 0.001 }] })).toMatchObject({ ok: false, text: expect.stringContaining('shows nothing') });
+    const closer = (near.json() as unknown as { pictures: { picture: number }[] }).pictures[0]!.picture, choice = await step('choose', { at: [{ picture: closer, x: there.x, y: there.y }] });
+    expect(choice).toMatchObject({ ok: true, text: expect.stringMatching(/"widthsMm":\[.*\b(39|4[01])/) });
+    expect(choice.pictures).toHaveLength(3); // front, back, and where it was pointed at
+    await expect(page.getByTestId('choice')).toHaveCount(1);
+    await expect(page.getByTestId('choice')).toContainText(/(39|4[01])(\.\d)? mm/);
+    // A speck is no object, and the choice stays as it was.
+    const { size } = (choice.json() as unknown as { choice: { objects: { size: number }[] } }).choice.objects[0]!;
+    expect(size).toBeGreaterThan(1);
+    expect(await step('resize', { size: 1 })).toMatchObject({ ok: false, text: expect.stringContaining('too small to be split off') });
+    expect((await step('resize', { size: size - 1 })).text).toContain(`"size":${size - 1}`);
+    expect((await step('resize', { size })).text).toContain(`"size":${size}`);
+    expect(await step('resize', { size: 99 })).toMatchObject({ ok: false });
+    // Pointed at once more, it stays, unless it is to be let go.
+    expect((await step('choose', { at: [at] })).text).toContain('"object":1');
+    expect((await step('let_go', { at: [at] })).text).toContain('Nothing is chosen');
+    await step('choose', { at: [at] });
+    expect(((await step('split_off', { name: 'Nose' })).json() as unknown as State).parts.map((p) => p.name)).toEqual(['Nose', 'Part 2']);
+    await expect(page.getByTestId('link-done')).toContainText('Split off “Nose”.');
+    // Pictures of the model as it was no longer count.
+    expect(await step('choose', { at: [at] })).toMatchObject({ ok: false, text: expect.stringContaining('out of date') });
+    expect(await step('hollow', { part: '0.1', wallMm: 0.01 })).toMatchObject({ ok: false, text: expect.stringContaining('wallMm must be from') });
+    expect(await step('cut', { part: '7', direction: 'side' })).toMatchObject({ ok: false, text: expect.stringContaining('0.1, 0.2') });
+    const turned = (await step('turn_for_printing')).json() as unknown as State;
+    expect(turned.parts[0]!.supportCm3).toBeTruthy();
+    expect(((await step('cut', { part: '0.2', direction: 'flat', share: 0.5 })).json() as unknown as State).parts).toHaveLength(3);
+    expect(((await step('undo')).json() as unknown as State).stepsToUndo).toBe(1);
+
+    const inks = (await ask('splitter_colours')).json() as unknown as { colours: { toBuy: unknown[] }[]; userOwns: unknown[] };
+    expect(inks.colours.length).toBeGreaterThan(1);
+    expect(inks.userOwns).toEqual([]);
+    expect(await ask('splitter_advice', { filaments: [{ colour: '#ff0000', name: 'Red', have: false, shop: 'http://shop.example' }] })).toMatchObject({ ok: false });
+    await ask('splitter_advice', { filaments: [{ colour: '#c03020', name: 'PLA Matte Red', have: false, shop: 'https://shop.example/red', price: '20 a roll', note: '<b>In stock</b>' }, { colour: '#208040', name: 'PLA Green', have: true }], notes: ['Look at the seam.'] });
+    const advice = page.getByTestId('link-advice');
+    await expect(advice).toContainText('To buy: PLA Matte Red');
+    await expect(advice).toContainText('<b>In stock</b>'); // words, never markup
+    await expect(advice.getByRole('link')).toHaveAttribute('href', 'https://shop.example/red');
+    await page.getByTestId('link-copy').click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('PLA Matte Red https://shop.example/red');
+    await advice.scrollIntoViewIfNeeded();
+    await shot(page, `assistant-${theme}`);
+    await fits(page);
+    await on.click();
+    await expect(on).not.toBeChecked();
+  });
+}

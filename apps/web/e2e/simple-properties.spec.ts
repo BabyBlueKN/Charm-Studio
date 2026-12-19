@@ -4,6 +4,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { openView } from './ribbon';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 test.setTimeout(240_000);
@@ -29,14 +30,14 @@ const select = (page: Page, kind: string | null) => page.evaluate((k) => {
 const undoSteps = (page: Page) => page.evaluate(() => (window as unknown as W).__charmStudio.docStore.undoStack.length);
 const colourOf = (page: Page, kind: string) => page.evaluate((k) => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).find((n) => n.kind === k)!.color, kind);
 
-/** The left column of the word list in docs/design/FRIENDLY_UI.md. */
-const NOT_SAID = /deboss|emboss|footprint|longest side|backing|raised height|relief|\bregions?\b|entit(y|ies)|contours?\b|outlines?\b|silhouette|\brole\b|\bholes?\b|workplane|build plate|transform|\brotat|kernel|geometry|indexeddb|autosaved|threshold|smoothing|minimum feature|thin region|3mf|\bexport/i;
+/** The left column of the word list in docs/design/FRIENDLY_UI.md. The hole for the handle is a real hole, in the owner's own words. */
+const NOT_SAID = /deboss|emboss|footprint|longest side|backing|raised height|relief|\bregions?\b|entit(y|ies)|contours?\b|outlines?\b|silhouette|\brole\b|(?<!\block )\bholes?\b(?! (for the handle|at the back of the stamp))|workplane|build plate|transform|\brotat|kernel|geometry|indexeddb|autosaved|threshold|smoothing|minimum feature|thin region|3mf|\bexport/i;
 
 /** Every word on show in this task's panels, with the tooltips and accessible names. */
 async function plainWords(page: Page, where: string) {
   const said = await page.evaluate(() => {
     const out: string[] = [];
-    for (const root of document.querySelectorAll<HTMLElement>('.sidebar-left, .sidebar-right, .art-view, .ctx-menu')) {
+    for (const root of document.querySelectorAll<HTMLElement>('.sidebar-left, .parts-window, .props-window, .art-view, .ctx-menu')) {
       out.push(...root.innerText.split('\n'));
       for (const el of root.querySelectorAll<HTMLElement>('[title], [aria-label], [placeholder]')) {
         if (!el.checkVisibility()) continue;
@@ -46,19 +47,19 @@ async function plainWords(page: Page, where: string) {
     return out.map((s) => s.trim()).filter(Boolean);
   });
   expect(said.length, where).toBeGreaterThan(3);
-  expect(said.filter((s) => NOT_SAID.test(s)), where).toEqual([]);
+  expect(said.filter((s) => NOT_SAID.test(s.replace(/\((Deboss|Emboss)\)/g, ''))), where).toEqual([]);
 }
 
 /** Nothing in these panels is cut off sideways or too low in contrast. */
 async function fitsAndReads(page: Page, where: string) {
   // The panel's resize grip sits across its edge on purpose.
-  const wide = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.sidebar-left, .sidebar-right, .art-bar, .art-context')].filter((el) => el.checkVisibility()).flatMap((el) => {
+  const wide = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.sidebar-left, .parts-window, .props-window, .art-bar, .art-context')].filter((el) => el.checkVisibility()).flatMap((el) => {
     const edge = el.getBoundingClientRect().right + 0.5;
     return [...el.querySelectorAll('*')].filter((c) => !c.closest('.divider') && c.checkVisibility() && c.getBoundingClientRect().right > edge).map((c) => `${el.className}: ${c.getAttribute('class') ?? c.tagName}`);
   }));
   expect(wide, where).toEqual([]);
   let axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']);
-  for (const s of ['.sidebar-left', '.sidebar-right', '.art-view']) if (await page.locator(s).first().isVisible()) axe = axe.include(s);
+  for (const s of ['.sidebar-left', '.parts-window', '.props-window', '.art-view']) if (await page.locator(s).first().isVisible()) axe = axe.include(s);
   expect((await axe.analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`), where).toEqual([]);
 }
 
@@ -73,14 +74,14 @@ async function makeBunny(page: Page, theme: 'light' | 'dark') {
   });
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 90_000 });
   await page.getByTestId('import-add').click();
-  await expect.poll(() => kinds(page)).toEqual(['cutter', 'handle', 'stamp']);
+  await expect.poll(() => kinds(page)).toEqual(['cutter', 'stamp']);
   await idle(page);
 }
 
 for (const theme of ['light', 'dark'] as const) {
   test(`a first-time user changes a cookie (${theme})`, async ({ page }) => {
     await makeBunny(page, theme);
-    const panel = page.locator('.sidebar-right');
+    const panel = page.locator('.behind-page');
 
     // Nothing selected: help and the parts, not grid settings.
     await select(page, null);
@@ -89,9 +90,9 @@ for (const theme of ['light', 'dark'] as const) {
     await fitsAndReads(page, 'nothing selected');
 
     // Pick the stamp from that list. A fresh set has no changed settings to mention.
-    await page.getByTestId('next-parts').getByRole('button', { name: /Bunny stamp/ }).click();
+    await page.getByTestId('tree-Bunny stamp').click();
     await expect(page.getByTestId('part-name')).toHaveValue('Bunny stamp');
-    for (const kind of ['cutter', 'handle', 'stamp']) {
+    for (const kind of ['cutter', 'stamp']) {
       await select(page, kind);
       await expect(page.getByTestId('part-changed')).toHaveCount(0);
       await plainWords(page, kind);
@@ -110,12 +111,19 @@ for (const theme of ['light', 'dark'] as const) {
     })).toBe(80);
     await expect(page.getByTestId('cookie-size')).toHaveValue('80');
 
-    // Handle off and on again.
-    await page.getByTestId('set-with-handle').click();
-    await expect.poll(() => kinds(page)).toEqual(['cutter', 'stamp']);
-    await idle(page);
+    // A handle on and off again; the hole in the stamp stays.
+    await expect(page.getByTestId('set-handles-where')).toContainText('Make handles many at once');
     await page.getByTestId('set-with-handle').click();
     await expect.poll(() => kinds(page)).toEqual(['cutter', 'handle', 'stamp']);
+    await idle(page);
+    await select(page, 'handle');
+    await expect(page.getByTestId('part-changed')).toHaveCount(0);
+    await plainWords(page, 'handle');
+    await fitsAndReads(page, 'handle');
+    await select(page, 'stamp');
+    await page.getByTestId('set-with-handle').click();
+    await expect.poll(() => kinds(page)).toEqual(['cutter', 'stamp']);
+    await expect(page.getByTestId('set-with-hole')).toBeChecked();
     await idle(page);
     await expect(page.getByTestId('part-changed')).toHaveCount(0);
 
@@ -123,6 +131,8 @@ for (const theme of ['light', 'dark'] as const) {
     // The message about thin lines that a small size brings must not push the slider away.
     const size = page.getByTestId('cookie-size'), slider = page.getByTestId('cookie-size-slider');
     await slider.scrollIntoViewIfNeeded();
+    // Typing scrolls to the field, so that must have happened before the slider's place is noted.
+    await size.scrollIntoViewIfNeeded();
     const place = (await slider.boundingBox())!;
     await size.fill('50%');
     await size.press('Enter');
@@ -231,24 +241,28 @@ test('the section cards: one colour each, in both modes, and selecting opens the
   await page.getByTestId('tab-editor').click();
   await select(page, null);
   // In this narrow window the panel buttons are in the Layouts menu.
+  await openView(page);
   await page.getByTestId('layouts').click();
   await page.getByTestId('panel-rightOpen').click();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.sidebar-right')).toHaveCount(0);
+  await expect(page.locator('.props')).toHaveCount(0);
   await select(page, 'stamp');
-  await expect(page.locator('.sidebar-right')).toBeVisible();
+  await expect(page.locator('.props')).toBeVisible();
   await page.getByTestId('tab-cookie').click();
   await expect(page.getByTestId('section-simple-size')).toBeVisible();
   const tint = (id: string) => page.getByTestId(id).evaluate((el) => getComputedStyle(el.closest('.section')!).backgroundColor);
   const simple = { size: await tint('section-simple-size'), parts: await tint('section-set-parts') };
   expect(simple.size).not.toBe(simple.parts);
 
+  await page.getByTestId('set-with-handle').click();
+  await expect.poll(() => kinds(page)).toEqual(['cutter', 'handle', 'stamp']);
+  await idle(page);
   for (const theme of ['dark', 'light']) {
     await page.evaluate((t) => { document.documentElement.dataset['theme'] = t; }, theme);
     for (const kind of ['stamp', 'cutter', 'handle']) {
       await select(page, kind);
       if (await page.getByTestId('part-all-tools').isVisible()) await page.getByTestId('part-all-tools').click();
-      await expect.poll(() => page.locator('.sidebar-right').evaluate((el) => el.scrollTop)).toBe(0);
+      await expect.poll(() => page.locator('.props').evaluate((el) => el.scrollTop)).toBe(0);
       while (await page.locator('.inspector .section-toggle[aria-expanded="false"]').count()) await page.locator('.inspector .section-toggle[aria-expanded="false"]').first().click();
       await fitsAndReads(page, `all tools, ${kind}, ${theme}`);
     }
@@ -309,4 +323,20 @@ test('the size panel never shows a size the cookie does not get', async ({ page 
     return { shown: [...shown], built: String(Math.round(Math.max(i.widthMm!, i.depthMm!) * 100) / 100) };
   });
   expect(seen.shown).toEqual(['measuring', seen.built]);
+});
+
+test('common stamp settings fit without scrolling in both workspaces', async ({ page }) => {
+  await makeBunny(page, 'light');
+  for (const full of [false, true]) {
+    if (full) await page.getByTestId('part-all-tools').click();
+    for (const [width, height] of [[1440, 900], [1280, 800]] as const) {
+      await page.setViewportSize({ width, height });
+      const panel = page.locator('.props');
+      await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBe(0);
+      for (const id of [full ? 'stamp-backingMm' : 'cookie-size', 'set-keep-lock-holes']) {
+        await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      }
+      if (height === 900) await expect.poll(() => page.getByTestId('tool-rail').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    }
+  }
 });

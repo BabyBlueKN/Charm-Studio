@@ -11,14 +11,22 @@ import type { SnapKinds } from './snapping';
 
 export type WorkspaceView = '3d' | '2d' | 'split';
 export type ThemeChoice = 'system' | 'light' | 'dark';
+/** The unit of the sizes on screen; everything stored is in millimetres (state/units.ts). */
+export type LengthUnit = 'mm' | 'in';
+/** The corner of the 3D view that has the view cube. */
+export const CUBE_CORNERS = ['top-right', 'top-left', 'bottom-right', 'bottom-left'] as const;
+export type CubeCorner = (typeof CUBE_CORNERS)[number];
 
 export interface WorkspacePrefs {
   view: WorkspaceView;
   theme: ThemeChoice;
+  /** The parts list is pinned; else it waits behind a button at the right edge. */
   leftOpen: boolean;
   rightOpen: boolean;
   leftWidth: number;
   rightWidth: number;
+  /** Width of the parts list. */
+  listWidth: number;
   /** Share of the split view's width given to the 2D side (0..1). */
   split: number;
   /** The cookie-cutter flow bar under the top bar. */
@@ -27,6 +35,14 @@ export interface WorkspacePrefs {
   printOpen: boolean;
   /** What pieces snap to in the 2D view, and the margin kept inside the outline (mm). The grid is a project setting. */
   snap: SnapPrefs;
+  units: LengthUnit;
+  /** The 3D view without perspective: what is further away is drawn just as large. */
+  flatView: boolean;
+  cubeCorner: CubeCorner;
+  /** The cookie shows beside the pointer, not on the plate. */
+  cookieOnHover: boolean;
+  /** Rulers along the edges of the 2D view. */
+  rulers: boolean;
 }
 
 export interface SnapPrefs extends SnapKinds {
@@ -42,9 +58,11 @@ export interface WorkspaceState extends WorkspacePrefs {
   keysTo: 'art' | 'app';
   /** Text or pictures being outlined for new artwork pieces (count). */
   artBusy: number;
-  /** The Add panel over the left panel (W-14 S2), and whether it stays open after an add. */
+  /** The Add panel beside the tools (W-14 S2), and whether it stays open after an add. */
   addOpen: boolean;
   addPinned: boolean;
+  /** The row of the object list under the pointer: its part is outlined in the 3D view. */
+  pointedRow: NodeId | null;
   /** Deleting part of a line (W-09), shared by the 2D view, the 3D view and the panel. */
   lineCut: import('./lineCut').LineCut | null;
   /** How things dropped on the 3D view attach, and their gap from the surface (W-07); per session. */
@@ -59,7 +77,7 @@ const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, M
 /** Read stored preferences; anything missing or invalid falls back to the default. */
 export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
   const d = workspaceDefaults;
-  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, split: d.split, flowOpen: true, printOpen: false, snap: { ...d.snapKinds, insetMm: d.snapInsetMm } };
+  const base: WorkspacePrefs = { view: '3d', theme: 'system', leftOpen: true, rightOpen: true, leftWidth: d.leftWidthPx, rightWidth: d.rightWidthPx, listWidth: d.listWidthPx, split: d.split, flowOpen: true, printOpen: false, snap: { ...d.snapKinds, insetMm: d.snapInsetMm }, units: 'mm', flatView: false, cubeCorner: 'top-right', cookieOnHover: false, rulers: true };
   if (!raw) return base;
   try {
     const p = JSON.parse(raw) as Partial<WorkspacePrefs>;
@@ -73,10 +91,16 @@ export function parsePrefs(raw: string | null | undefined): WorkspacePrefs {
       rightOpen: p.rightOpen !== false,
       leftWidth: num(p.leftWidth, d.panelWidthRangePx, base.leftWidth),
       rightWidth: num(p.rightWidth, d.panelWidthRangePx, base.rightWidth),
+      listWidth: num(p.listWidth, d.listWidthRangePx, base.listWidth),
       split: num(p.split, d.splitRange, base.split),
       flowOpen: p.flowOpen !== false,
       printOpen: p.printOpen === true,
       snap: { edges: on('edges'), points: on('points'), spacing: on('spacing'), inset: on('inset'), insetMm: num(s.insetMm, d.snapInsetRangeMm, base.snap.insetMm) },
+      units: p.units === 'in' ? 'in' : 'mm',
+      flatView: p.flatView === true,
+      cubeCorner: CUBE_CORNERS.find((c) => c === p.cubeCorner) ?? 'top-right',
+      cookieOnHover: p.cookieOnHover === true,
+      rulers: p.rulers !== false,
     };
   } catch {
     return base;
@@ -91,7 +115,7 @@ function stored(): WorkspacePrefs {
   }
 }
 
-export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null, keysTo: 'app', artBusy: 0, addOpen: false, addPinned: false, lineCut: null, placeMode: 'auto', placeOffsetMm: 0 }));
+export const useWorkspace = create<WorkspaceState>(() => ({ ...stored(), pieceSel: { stampId: null, ids: [] }, cursorMm: null, keysTo: 'app', artBusy: 0, addOpen: false, addPinned: false, pointedRow: null, lineCut: null, placeMode: 'auto', placeOffsetMm: 0 }));
 
 /** Change view preferences and remember them. */
 export function setPrefs(patch: Partial<WorkspacePrefs>): void {
@@ -99,12 +123,13 @@ export function setPrefs(patch: Partial<WorkspacePrefs>): void {
   const next = { ...patch };
   if (next.leftWidth !== undefined) next.leftWidth = clamp(next.leftWidth, d.panelWidthRangePx);
   if (next.rightWidth !== undefined) next.rightWidth = clamp(next.rightWidth, d.panelWidthRangePx);
+  if (next.listWidth !== undefined) next.listWidth = clamp(next.listWidth, d.listWidthRangePx);
   if (next.split !== undefined) next.split = clamp(next.split, d.splitRange);
   if (next.snap) next.snap = { ...next.snap, insetMm: clamp(next.snap.insetMm, d.snapInsetRangeMm) };
   useWorkspace.setState(next);
-  const { view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen, printOpen, snap } = useWorkspace.getState();
+  const { view, theme, leftOpen, rightOpen, leftWidth, rightWidth, listWidth, split, flowOpen, printOpen, snap, units, flatView, cubeCorner, cookieOnHover, rulers } = useWorkspace.getState();
   try {
-    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ view, theme, leftOpen, rightOpen, leftWidth, rightWidth, split, flowOpen, printOpen, snap }));
+    globalThis.localStorage?.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify({ view, theme, leftOpen, rightOpen, leftWidth, rightWidth, listWidth, split, flowOpen, printOpen, snap, units, flatView, cubeCorner, cookieOnHover, rulers }));
   } catch {
     /* private mode: the layout just isn't remembered */
   }

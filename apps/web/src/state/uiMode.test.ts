@@ -11,8 +11,9 @@ describe('app tabs', () => {
     expect(parseAppTab('simple')).toBe('cookie');
     expect(parseAppTab('full')).toBe('editor');
   });
-  it('is simple on Cookie Cutter only, and switching keeps tab and mode together', () => {
+  it('is simple on Cookie Cutter and Handles only, and switching keeps tab and mode together', () => {
     expect(modeOf('sketch')).toBe('full');
+    expect(modeOf('handles')).toBe('simple');
     setAppTab('editor');
     expect(useUiMode.getState()).toEqual({ tab: 'editor', mode: 'full' });
     setUiMode('simple');

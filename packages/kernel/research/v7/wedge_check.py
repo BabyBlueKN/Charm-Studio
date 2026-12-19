@@ -1,9 +1,9 @@
-"""Audit Handle V7 WedgeLock CAD and write docs/research/v7/wedge-audit.json. Run after every change."""
+"""Audit WedgeLock CAD and write docs/research/v7/wedge-audit.json (V7) or wedge-audit-v7.1.json (WEDGE=v7.1). Run after every change."""
 import json, math
 
 import cadquery as cq
 
-from wedge import P, ROOT, LUGS, RAMPS, handle, handle_use, recess, stamp, tool, turned, clamp
+from wedge import NAME, P, ROOT, LUGS, RAMPS, handle, handle_use, recess, stamp, tool, turned, clamp
 
 s, h, r = stamp(), handle_use(), recess()
 layer = lambda z: abs((z - 0.20)/0.16 - round((z - 0.20)/0.16)) < 1e-6   # A1 PETG: 0.20 first, then 0.16
@@ -35,10 +35,11 @@ audit = dict(
 assert audit["stamp_valid"] and audit["handle_valid"] and audit["handle_solids"] == 1
 assert audit["recess_max_diameter_mm"] <= 15.0 + 1e-6 and audit["recess_depth_mm"] <= 2.5 + 1e-6
 assert audit["web_under_recess_mm"] >= 1.5 and audit["floor_gap_mm"] >= 0.3
-assert audit["overlap_mm3_by_handle_angle"]["45"] == 0 and audit["overlap_mm3_by_handle_angle"]["30"] == 0
+assert audit["overlap_mm3_by_handle_angle"]["45"] == 0  # drops in without force
+assert NAME != "v7" or audit["overlap_mm3_by_handle_angle"]["30"] == 0  # V7.1 bites earlier in the turn
 assert audit["lock_overlap_only_on_ribs"] and audit["lug_and_rib_faces_on_layer_boundaries"]
 c = audit["clamp_estimate_N"]["nominal"]
 assert c["0"] <= c["15"] <= c["30"] <= c["40"] <= c["45"] and c["45"] > 0
-out = ROOT/"docs/research/v7/wedge-audit.json"
+out = ROOT/("docs/research/v7/wedge-audit.json" if NAME == "v7" else f"docs/research/v7/wedge-audit-{NAME}.json")
 out.write_text(json.dumps(audit, indent=2) + "\n")
 print(json.dumps(audit, indent=2))

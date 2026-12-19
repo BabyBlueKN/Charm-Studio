@@ -111,12 +111,13 @@ export function objectItem(p: Project, selection: readonly NodeId[], bounds: (id
   if (n.parentId) return no(`${n.name} is part of a group. Pick up the whole group, or ungroup it first.`);
   if (n.kind === 'cutter') return no('A cutter is shaped to fit its stamp and stays flat for printing, so it cannot go on another face. Use Move to shift it.');
   if (n.kind === 'handle') return no('A handle is made to fit its stamp and keeps its printing position, so it cannot go on another face. Use Move to shift it.');
+  if (n.kind === 'lockPart') return no('A lock part keeps its printing position, so it cannot go on another face. Use Move to shift it.');
   const world = bounds(n.id), own = local(n.id);
   if (!world || !own) return no(`${n.name} is still being worked out. Try again in a moment.`);
   // Parts of a cookie set are modelled the way they are printed: they only move about on the plate.
   const holdsSet = (id: NodeId): boolean => {
     const c = p.nodes[id];
-    return !!c && (c.kind === 'stamp' || c.kind === 'cutter' || c.kind === 'handle' || (c.kind === 'group' && c.childIds.some(holdsSet)));
+    return !!c && (c.kind === 'stamp' || c.kind === 'cutter' || c.kind === 'handle' || c.kind === 'lockPart' || (c.kind === 'group' && c.childIds.some(holdsSet)));
   };
   return { ok: true, item: { kind: 'object', key: `object:${n.id}`, label: n.name, id: n.id, placing: { body: bodyOf(n.transform, world, own), except: n.id, plateOnly: holdsSet(n.id) } } };
 }

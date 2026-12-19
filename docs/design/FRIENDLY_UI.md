@@ -24,7 +24,7 @@ Owner direction, 2026-12-15: the app must look polished and modern, and must be 
 | Area | Simple | All tools adds |
 |---|---|---|
 | Top bar | Project name, new, open, save, undo, redo, Create, 3D / 2D / both, help, Export, switch to all tools | Layouts, rendering, detail level, view menu, printer, theme |
-| Tool rail | Move, turn, resize, copy, delete, with labels | Combine, arrange, build, measure, workplane, place on face |
+| Tool rail | Move, turn, resize, copy, delete, with labels | Sketch tools, measure, workplane, place on face, and any group hidden from the bar |
 | Status bar | Saved or not, problems found, selected size, "working…" | Units, grid, drop target, offset, cursor, timings |
 | Properties | Name, picture of the part, edit artwork, parts in the set, size, height | Walls, drafts, clearances, transforms, features, colour, materials |
 | Add panel | Cookie shapes, text, picture | Basic solids |
@@ -44,8 +44,14 @@ Hidden controls keep their values. Where a hidden value matters to the result, s
 | Regions, entities, contours | Pieces |
 | Outline, silhouette | Cookie shape |
 | Role: solid / hole | Solid / cut-out |
+| Handle recess, socket | Hole for the handle |
+| DuoLock, ears, parking holes | Lock the stamp to the cutter, lock holes |
 | Workplane, build plate | The surface you build on |
 | Transform, rotate | Move, turn |
+| Duplicate | Copy |
+| Group, ungroup | Join, split up |
+| Align, min / centre / max | Line up, left / middle / right |
+| Fit, fit all | Zoom to the part, show everything |
 | Kernel ready / busy | Ready / Working… |
 | Geometry valid / problem | No problems found / 1 thing to fix |
 | Autosaved to IndexedDB | Saved on this computer |
@@ -67,18 +73,26 @@ Warm light neutrals, one blue accent, soft 12 px corners, generous space, and on
 - Everything still reachable in "All tools", and the existing tests for it pass.
 - A browser test walks the screen as a first-time user, in simple mode.
 
-## Tabs, ribbon and settings (owner, 2026-12-15)
+## Workspaces, design tabs and panels (owner, 2026-12-16; W-61)
 
-The owner asked for Layerling's arrangement: tabs at the top for what you are doing, tools in labelled, coloured groups below, and one settings window. This replaces the "All tools" switch; where this page says "simple mode" read the Cookie Cutter tab, and "All tools" the 3D Editor tab.
+The owner asked for several designs open as tabs under each workspace, "similar to photoshop or browser tabs", tools on the left, and the objects on the right with a "seamless and intuitive" way from choosing one to its properties. This replaces the four tabs and the ribbon of 2026-12-15. Where this page says "simple mode" read Cookie Cutter and 3D Splitter, and "All tools" the 3D Editor.
 
-**Tabs** (`state/uiMode.ts`): Cookie Cutter (first, the default), Sketch, 3D Editor. One design runs through all three: changing tab never changes, hides or closes it, and Undo carries on. Large text, underline in the accent colour on the open tab, left of the project name. The app reopens on the tab last used.
-
-| Tab | Below the tabs | Notes |
+| Workspace | Left: tools | Under the tabs |
 |---|---|---|
-| Cookie Cutter | The steps (start, picture, cutter and handle, check, save for printing) | Simple mode as described above |
-| Sketch | A start page with what works today: draw a shape, loft, sweep. Each opens the existing tool | A full sketch workspace comes later; say so in one line and offer nothing that does not work |
-| 3D Editor | The ribbon | Everything the modeller has |
+| Cookie Cutter (first, the default) | Add, Move, Turn, Resize, Copy, Delete, Handles | The steps, from choosing a cookie to saving for printing |
+| 3D Editor | Add, the change tools, then the tool groups with their names | The steps, small; they can be hidden |
+| 3D Splitter | Cut, Move, Turn, Copy, Delete | Nothing |
 
-**Ribbon** (`state/ribbon.ts`): up to seven groups, each a rounded box with its name above in the group's colour. Colour marks the group only; icons stay neutral, and the name carries the meaning without the colour. Unlike Layerling, every button has a short word under its icon. A group that does not fit folds into one button with its name; nothing is cut off at 1024 px. Tools that cannot be used now are dimmed and say why on hover.
+**Places inside a workspace.** Handles (Cookie Cutter) and Sketch (3D Editor) open from the tools, fill the window under the bars, and have a way back. The workspace's name and its design tabs also go back.
+
+**Design tabs** (`state/tabs.ts`, `ui/DocTabs.tsx`). Each workspace has its own row. A tab keeps its design, undo steps, selection, file and view. New and Open use a tab of their own, so they never ask about changes. Closing a tab leaves the design in My designs; only when the browser cannot keep it does the app ask. The row comes back after a reload, without the older undo steps. A workspace with nothing open takes along the design on screen; one design can be open in two workspaces, and it is the same design.
+
+**Right side: from a part to its properties.** One column. The list of parts is on top, as high as its rows need; the properties of the chosen part are right under it, with a header in the colour of the chosen row that stays in sight while the rest scrolls. Choosing a part in the 3D view shows its row; pointing at a row lights up the part. Enter goes from a row to its properties, Escape back. The line between the two can be dragged, and a double-click makes it automatic again. Nothing about a part is ever on the left.
+
+**Tool groups of the 3D Editor** (`state/ribbon.ts`, `ui/ToolPanel.tsx`): each a rounded box with its name above in the group's colour; the name folds it. Colour marks the group only, icons stay neutral, and every button has a word. Settings chooses the groups and their order; a hidden group is one button at the end. What changes only the view is one button in the top bar. Tools that cannot be used now are dimmed and say why on hover.
+
+**3D Splitter** shows only what works, and its start page says what comes later. A Charm design gets a straight cut through a part, in three directions, at a typed or dragged place.
+
+**3D models in the Splitter** (`apps/web/src/split`). "Open a 3D model" is the one main button of the start page; a file can also be dropped there, and models opened before are listed under it. A model fills the window in a tab of its own: the 3D view with the Together–Apart slider at its foot, and on the right Size, Cut straight and the parts. Size asks for the height when the file has no usable one. The cut is aimed with three directions, a slider or a drawn line; a red line shows it on the surface and each place it goes through lights up and can be left whole, in the picture or in the list. After a cut the parts stand a little apart. Undo, Redo and the main button in the top bar ("Save the parts") belong to the model while it is in view.
 
 **Settings** (`state/settingsUi.ts`): one window from the gear at the top right. Sections down the left, a search box above them, one plain sentence under every option, changes at once. Only options that work are listed. Existing dialogs keep their content and are linked from here, not copied. Reset for one section, and all settings to a file and back.

@@ -86,9 +86,9 @@ test('a Bút Lụa text stamp: preview, thin-stroke options, heart backing, too-
   expect(summary).toContain('Bút Lụa');
   await expect(page.getByTestId('text-preview')).toBeVisible();
   // Bút Lụa's hairlines (about 0.3 mm) are thinner than the 0.5 mm minimum (1 mm before 1.1.4):
-  // warned, with a larger letter height offered.
+  // warned, with a way to fix it.
   await expect(page.getByTestId('text-issues')).toContainText('thinner than 0.5 mm');
-  await expect(page.getByTestId('text-use-cap')).toBeVisible();
+  await expect(page.getByTestId('text-fix-thin')).toBeVisible();
   await mark(page);
   await page.getByTestId('text-apply').click();
   let ps = await parts(page);
@@ -140,6 +140,7 @@ test('3D text on an arc in DejaVu Sans; an imported font is listed, used, and ke
   await expect(imported).toHaveCount(1, { timeout: 30_000 });
   await expect(imported).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('text-content').fill('TIỆM BÁNH');
+  await page.getByTestId('section-text-curve').click();
   await page.getByTestId('curve-arc').click();
   await page.getByTestId('text-create').selectOption('text');
   await page.getByTestId('text-cap').fill('8');
@@ -172,7 +173,9 @@ test('a name cookie without the twist lock gets the plain handle', async ({ page
   await page.getByTestId('add-text').click();
   await page.getByTestId('text-content').fill('Emma');
   await settled(page);
-  await page.getByTestId('text-with-lock').uncheck();
+  await page.getByTestId('text-handle-type').click();
+  await page.getByTestId('handle-type-pin').click();
+  await page.getByTestId('text-with-handle').check();
   await settled(page);
   await mark(page);
   await page.getByTestId('text-apply').click();
@@ -181,6 +184,26 @@ test('a name cookie without the twist lock gets the plain handle', async ({ page
     const w = window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; settings?: { standard?: string } }> } } } };
     return Object.values(w.__charmStudio.docStore.project.nodes).find((n) => n.kind === 'handle')?.settings?.standard;
   });
-  expect(standard).toBeDefined();
-  expect(standard).not.toBe('V7');
+  expect(standard).toBe('R23.3-P1');
+});
+
+test('a font is picked with the keyboard, drawn in its bold weight, and built on a heart', async ({ page }) => {
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('add-text').click();
+  await settled(page);
+  await page.getByTestId('font-but-lua').focus();
+  await page.keyboard.press('ArrowRight');
+  const baloo = page.getByTestId('font-baloo-2');
+  await expect(baloo).toBeFocused();
+  await expect(baloo).toHaveAttribute('aria-selected', 'true');
+  await expect(baloo.locator('.font-sample')).toHaveCSS('font-weight', '700');
+  await expect(page.getByTestId('text-summary')).toContainText('Baloo 2');
+  await settled(page);
+  await expect(page.getByTestId('text-fix-thin')).toHaveCount(0);
+
+  await page.getByTestId('text-backing-shape-heart').click();
+  await mark(page);
+  await page.getByTestId('text-apply').click();
+  const ps = await parts(page);
+  expect(ps.every((p) => p.error === undefined)).toBe(true);
 });

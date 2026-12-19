@@ -12,7 +12,7 @@
  * the material a disk can reach, which keeps right-angle corners out and keeps genuinely thin
  * spurs, strokes and sharp spikes in.
  */
-import { bounds, closing, countHoles, difference, offset, opening, rect, regionArea, totalArea, touching } from './clip';
+import { bounds, closing, countHoles, difference, intersection, offset, opening, rect, regionArea, totalArea, touching } from './clip';
 import type { Issue, Region } from './types';
 
 /** Numerical slack so a stroke exactly w wide is not reported as thinner than w. */
@@ -25,6 +25,43 @@ export function thinParts(rs: Region[], w: number, arcToleranceMm?: number): Reg
   if (t.length === 0) return [];
   const sig = difference(t, offset(open, 0.25 * w, arcToleranceMm));
   return touching(t, sig, 1e-5);
+}
+
+/**
+ * Thin parts (from `thinParts`) that are only the tip of a sharp corner on a thick stroke: they
+ * hang on full-width material on one side and end less than `w` away from it. Printing rounds such
+ * a corner a little; no stroke is lost. A hairline between two thick parts touches both, and a thin
+ * stroke or tail reaches farther, so neither is a corner tip. Parts can hang together by slivers a
+ * few thousandths of a millimetre wide along an edge, so each piece is judged without them.
+ */
+export function cornerTips(rs: Region[], thin: Region[], w: number, arcToleranceMm?: number): Region[] {
+  if (!thin.length) return [];
+  const open = opening(rs, Math.max(0, w / 2 - EPS), arcToleranceMm);
+  if (!open.length) return [];
+  const beyond = difference(thin, offset(open, w, arcToleranceMm));
+  const oneSided = (piece: Region) => intersection(offset([piece], 4 * EPS, arcToleranceMm), open).filter((c) => totalArea([c]) > 1e-6).length === 1;
+  return thin.filter((g) => {
+    if (beyond.length && touching([g], beyond, 1e-5).length) return false;
+    const pieces = opening([g], 2 * EPS, arcToleranceMm);
+    return pieces.length > 0 && pieces.every(oneSided);
+  });
+}
+
+/** Parts thinner than `w` that are strokes: `thinParts` without the tips of sharp corners. */
+export function thinLines(rs: Region[], w: number, arcToleranceMm?: number): Region[] {
+  const thin = thinParts(rs, w, arcToleranceMm);
+  const tips = new Set(cornerTips(rs, thin, w, arcToleranceMm));
+  return thin.filter((g) => !tips.has(g));
+}
+
+/** Gaps narrower than `g` between lines: `narrowGaps` without the ends of sharp notches, such as the top of a heart. */
+export function crowdedGaps(rs: Region[], g: number, arcToleranceMm?: number): Region[] {
+  const gaps = narrowGaps(rs, g, arcToleranceMm);
+  if (!gaps.length) return [];
+  const b = bounds(rs)!, pad = g * 2 + 1;
+  const empty = difference([rect(b.min[0] - pad, b.min[1] - pad, b.max[0] + pad, b.max[1] + pad)], rs);
+  const notches = new Set(cornerTips(empty, gaps, g, arcToleranceMm));
+  return gaps.filter((x) => !notches.has(x));
 }
 
 /**

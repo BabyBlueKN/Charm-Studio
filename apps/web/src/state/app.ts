@@ -1,9 +1,10 @@
 import { create } from 'zustand';
-import { createProject, DocumentStore, type NodeId, type Project } from '@charm-studio/document';
+import { createProject, DocumentStore, sideOf, type NodeId, type PrintSide, type Project } from '@charm-studio/document';
 import { KernelClient, type KernelSnapshot, type KernelStatus, type MeshData, type NodeResult } from '@charm-studio/kernel/browser';
 import { ProjectStorage, type RecoveryInfo } from '@charm-studio/persistence';
 import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
 import { modelingDefaults } from '@charm-studio/defaults';
+import { keepDesign } from './designs';
 
 /** What `openImport` hands the picture page. */
 export interface ImportPreset {
@@ -47,8 +48,10 @@ export interface AppState {
   tool: Tool;
   gizmoMode: GizmoMode;
   renderMode: RenderMode;
-  /** Show a display-only cookie next to each cutter (never exported). */
+  /** Show a display-only cookie: next to each cutter, or at the pointer (`cookieOnHover`). Never exported. */
   cookiePreview: boolean;
+  /** With stamps and cutters on plates of their own: which of them are shown. */
+  side: PrintSide;
   kernelStatus: KernelStatus;
   kernelError: string | null;
   results: Map<NodeId, NodeResult>;
@@ -71,12 +74,16 @@ export interface AppState {
   importPreset: ImportPreset | null;
   /** Text editor: adding (id null) or editing a text object / text stamp. */
   textEditor: { id: NodeId | null } | null;
+  /** The stamp whose cookie is being made in other sizes, while that page is open. */
+  sizesOf: NodeId | null;
+  /** The "My designs" page. */
+  designsOpen: boolean;
   recovery: RecoveryInfo | null;
   hoverId: NodeId | null;
   sketchDialog: SketchDialogState | null;
   measure: MeasureState;
   /** Photorealistic render progress (samples so far of the total). */
-  photoreal: { samples: number; total: number };
+  photoreal: { samples: number; total: number; /** A picture is on screen, or being made. */ on: boolean };
   /** Detail level: which view overlays are drawn (a view preference, kept in this browser). */
   detail: DetailFlags;
   detailOpen: boolean;
@@ -117,6 +124,7 @@ export const useApp = create<AppState>(() => ({
   gizmoMode: 'translate',
   renderMode: 'quality',
   cookiePreview: true,
+  side: 'stamps',
   kernelStatus: kernel.status,
   kernelError: null,
   results: new Map(),
@@ -133,17 +141,32 @@ export const useApp = create<AppState>(() => ({
   importTarget: null,
   importPreset: null,
   textEditor: null,
+  sizesOf: null,
+  designsOpen: false,
   recovery: null,
   hoverId: null,
   sketchDialog: null,
   measure: { a: null, b: null },
-  photoreal: { samples: 0, total: 0 },
+  photoreal: { samples: 0, total: 0, on: false },
   detail: storedDetail(),
   detailOpen: false,
   detailPeek: false,
 }));
 
 let toastSeq = 0;
+/**
+ * For work that takes a moment: ask at the start, and ask the answer again before changing anything. It
+ * is false, with a message, when another design is on screen by then: the work was not meant for that one.
+ */
+export function staysHere(label: string): () => boolean {
+  const epoch = docStore.loadEpoch;
+  return () => {
+    if (docStore.loadEpoch === epoch) return true;
+    toast(`${label}: another design was opened before this was ready, so nothing was changed.`, 'info', 7000);
+    return false;
+  };
+}
+
 export function toast(text: string, kind: Toast['kind'] = 'info', ms = 4000, action?: Toast['action']): void {
   const id = ++toastSeq;
   useApp.setState((s) => ({ toasts: [...s.toasts, { id, kind, text, ...(action ? { action } : {}) }] }));
@@ -189,6 +212,7 @@ docStore.subscribe((project, kind) => {
   if (kind === 'load') storage.cancelAutosave();
   if (kind !== 'load' || project.rootIds.length > 0) {
     storage.scheduleAutosave(project, modelingDefaults.autosaveDebounceMs, (at) => {
+      if (docStore.loadEpoch === epoch) void keepDesign();
       // A file save can supersede the status of a pending browser snapshot.
       if (docStore.loadEpoch === epoch && fileSaveGeneration === saveGeneration) {
         useApp.setState({ autosavedAt: at });
@@ -208,6 +232,9 @@ kernel.update(docStore.project, 'quality');
 export function resultsAreCurrent(): boolean {
   return useApp.getState().resultsProject === docStore.project;
 }
+
+/** False for a part on the side that is not shown now (stamps and cutters apart). */
+export const onShownSide = (id: NodeId): boolean => !docStore.project.printing.apart || sideOf(docStore.project, id) === useApp.getState().side;
 
 /** Exact world bounds from the latest kernel results. */
 export function boundsOf(id: NodeId) {

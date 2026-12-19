@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { hollowOf, defaultRecipe, reach, readRecipe, sizeFromFile } from './recipe';
+import type { Opened } from './worker';
+
+const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
+
+describe('first size of a model', () => {
+  it('takes the height in the file, exactly', () => {
+    expect(defaultRecipe(file([0.1, 0.1234567, 0.1]))).toMatchObject({ tallMm: 123.4567, turns: 1 });
+    expect(defaultRecipe(file([30, 40, 61.23456], 'z'))).toMatchObject({ tallMm: 61.23456, turns: 0 });
+  });
+  it('takes a GLB in millimetres for what it is', () => expect(defaultRecipe(file([40, 80, 30])).tallMm).toBe(80));
+  it('says so when the file does not have a usable one', () => {
+    const f = file([1.2, 1.9, 1.1]);
+    expect(defaultRecipe(f).tallMm).toBe(150);
+    expect(sizeFromFile(f, 150)).toBe(false);
+    expect(sizeFromFile(file([40, 80, 30]), 80)).toBe(true);
+    expect(sizeFromFile(file([40, 80, 30]), 90)).toBe(false);
+  });
+});
+
+it('reads back a recipe, and refuses one it does not understand', () => {
+  const cut = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null }, r = { version: 1, tallMm: 100, turns: 1, cuts: [cut, { ...cut, part: '0.1', at: [{ centre: [1, 2, 3], areaMm2: 4, reachMm: 2 }] }], names: { '0.1': 'Head' } };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const bad of [null, {}, { ...r, version: 2 }, { ...r, tallMm: 0 }, { ...r, cuts: 'x' }, { ...r, cuts: [cut, { part: '0.1' }, cut] }, { ...r, cuts: [{ ...cut, at: [[1, 2, 3]] }] }]) expect(readRecipe(bad)).toBeNull();
+});
+
+it('reads back an object that was split off, beside straight cuts', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', object: 'BQo=' }, { part: '0.2', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const object of ['', 'not text of ours!', 5, null]) expect(readRecipe({ ...r, cuts: [{ part: '0', object }] })).toBeNull();
+});
+
+it('reads back a flat base', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', base: { at: 5.5, upTo: 20 } }, { part: '0.1', object: 'BQo=' }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const base of [null, 5, {}, { at: 1 }, { at: 'a', upTo: 2 }]) expect(readRecipe({ ...r, cuts: [{ part: '0', base }] })).toBeNull();
+});
+
+it('reads back a part made whole', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', object: 'BQo=' }, { part: '0.1', repair: { places: [0, 2], aroundMm: 2.5, fit: true } }], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  const smoothed = (smooth: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', smooth }] });
+  expect(smoothed({ spots: [{ triangle: 4, radiusMm: 5 }], keepColours: true })).not.toBeNull();
+  for (const bad of [null, {}, { spots: [], keepColours: true }, { spots: [{ triangle: 4, radiusMm: 5 }] }, { spots: [{ triangle: -1, radiusMm: 5 }], keepColours: true }, { spots: [{ triangle: 1, radiusMm: 0 }], keepColours: true }]) expect(smoothed(bad)).toBeNull();
+  expect(readRecipe({ ...r, lay: { on: true, stay: ['0.1'] } })?.lay).toEqual({ on: true, stay: ['0.1'] });
+  for (const lay of [null, {}, { on: true }, { on: 1, stay: [] }, { on: true, stay: [3] }]) expect(readRecipe({ ...r, lay })).toBeNull();
+  const deep = (deeper: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', deeper }] });
+  expect(deep({ depthMm: 5, gapMm: 0 })).not.toBeNull();
+  for (const bad of [null, 5, {}, { depthMm: 5 }, { depthMm: 0, gapMm: 0.1 }, { depthMm: 5, gapMm: -1 }]) expect(deep(bad)).toBeNull();
+  for (const repair of [null, 5, {}, { aroundMm: 2, fit: true }, { places: [0], aroundMm: 0, fit: true }, { places: [0], aroundMm: 2, fit: 1 }, { places: [], aroundMm: 2, fit: true }, { places: [-1], aroundMm: 2, fit: true }]) expect(readRecipe({ ...r, cuts: [{ part: '0', repair }] })).toBeNull();
+});
+
+it('reads back the pegs', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, pegs: { on: true, gapMm: 0.2 } };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const pegs of [null, true, { on: 1, gapMm: 0.1 }, { on: true }, { on: true, gapMm: -1 }]) expect(readRecipe({ ...r, pegs })).toBeNull();
+});
+
+it('reads back hollow parts, and gives a part what was chosen for the one it came from', () => {
+  const whole = { on: true, wallMm: 2.5, solidMm: 10 }, off = { on: false, wallMm: 2, solidMm: 0 }, r = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {}, hollow: { '0': whole, '0.2': off } };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  for (const h of [null, 5, {}, { on: true, wallMm: 0, solidMm: 1 }, { on: true, wallMm: 1 }]) expect(readRecipe({ ...r, hollow: { '0': h } })).toBeNull();
+  expect(hollowOf(r.hollow, '0')).toBe(whole);
+  expect(hollowOf(r.hollow, '0.1.2')).toBe(whole);
+  expect(hollowOf(r.hollow, '0.2.1')).toBe(off);
+  expect(hollowOf({}, '0.1').on).toBe(false);
+});
+
+it('knows how far a plane can go through a part', () => {
+  const p = { min: [0, 0, 10], max: [10, 20, 40] } as { min: [number, number, number]; max: [number, number, number] };
+  expect(reach(p, [0, 0, 1])).toEqual([10, 40]);
+  expect(reach(p, [-1, 0, 0])).toEqual([-10, 0]);
+});

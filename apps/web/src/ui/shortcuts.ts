@@ -14,6 +14,9 @@ import { pickUpSelection } from '../state/carry';
 import { keyOverrides } from '../state/keyBindings';
 import { applyLayout, BUILT_IN_LAYOUTS } from '../state/layouts';
 import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type KeyLike, type Resolved, type ShortcutContext } from '../state/shortcutRegistry';
+import { chooseGizmo } from '../state/split';
+import { cancelModel, modelInView, redoModel, undoModel } from '../split/model';
+import { useUiMode } from '../state/uiMode';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -104,7 +107,7 @@ function run({ id, shift }: Resolved): boolean {
   const step = useApp.getState().project.settings.snapMm * (shift ? 10 : 1);
   const w = useWorkspace.getState();
   const actions: Record<Exclude<AppActionId, 'peek'>, () => void> = {
-    open: () => (document.querySelector('[data-testid="open-input"]') as HTMLInputElement | null)?.click(),
+    open: () => openPage('designs'),
     save: () => void A.saveProject(false),
     saveAs: () => void A.saveProject(true),
     newProject: () => void A.newProject(),
@@ -119,9 +122,9 @@ function run({ id, shift }: Resolved): boolean {
       else A.setSelection([]);
       useApp.setState({ detailOpen: false });
     },
-    move: () => useApp.setState({ gizmoMode: 'translate', tool: 'select' }),
-    rotate: () => useApp.setState({ gizmoMode: 'rotate', tool: 'select' }),
-    resize: () => useApp.setState({ gizmoMode: 'scale', tool: 'select' }),
+    move: () => chooseGizmo('translate'),
+    rotate: () => chooseGizmo('rotate'),
+    resize: () => chooseGizmo('scale'),
     workplane: () => A.setTool(useApp.getState().tool === 'workplane' ? 'select' : 'workplane'),
     measure: () => A.toggleMeasure(),
     placeOnFace: () => A.setTool(useApp.getState().tool === 'placeOnFace' ? 'select' : 'placeOnFace'),
@@ -185,9 +188,18 @@ export function useShortcuts(): void {
         }
         return;
       }
-      if (isTyping(e.target)) return;
       const r = resolve(e);
       if (!r) return;
+      // A 3D model covers the design: the keys that mean something for it work on it, the others do nothing.
+      if (useUiMode.getState().tab === 'splitter' && modelInView()) {
+        if (isTextEntry(e.target)) return;
+        const forModel: Partial<Record<string, () => void>> = { undo: undoModel, redo: redoModel, cancel: cancelModel, open: () => openPage('designs'), newProject: () => A.newProject(), help: () => useApp.setState({ helpOpen: true }) };
+        forModel[r.id]?.();
+        if (forModel[r.id] || ['save', 'saveAs', 'export'].includes(r.id)) e.preventDefault();
+        return;
+      }
+      // Switches and sliders keep their own keys, but Undo works right after one was used.
+      if (isTyping(e.target) && (isTextEntry(e.target) || (r.id !== 'undo' && r.id !== 'redo'))) return;
       const press = defaultPress(r);
       // A line cut in progress takes Escape, Enter, Delete and O first (W-09); then selected
       // artwork pieces take Delete, arrows, Ctrl+D and Escape before the 3D objects do.
@@ -202,12 +214,12 @@ export function useShortcuts(): void {
     };
     // The surface used last owns the object keys. A press or keyboard focus in the 2D artwork
     // editor gives them to it. They return to the 3D objects when an object is chosen (see
-    // objectsChosen), or on a press in the 3D view or left panel while no piece is selected, so
+    // objectsChosen), or on a press in the 3D view or the object list while no piece is selected, so
     // orbiting the model keeps the pieces being edited. Presses elsewhere change nothing.
     const onPress = (e: Event) => {
       const t = e.target instanceof Element ? e.target : null;
       const w = useWorkspace.getState();
-      const keysTo = t?.closest('.ws-2d') ? 'art' : e.type === 'pointerdown' && !w.pieceSel.ids.length && t?.closest('.ws-3d, .sidebar-left') ? 'app' : null;
+      const keysTo = t?.closest('.ws-2d') ? 'art' : e.type === 'pointerdown' && !w.pieceSel.ids.length && t?.closest('.ws-3d, .parts-window .tree') ? 'app' : null;
       if (keysTo && w.keysTo !== keysTo) useWorkspace.setState({ keysTo });
     };
     for (const t of ['pointerdown', 'pointerup', 'pointercancel']) window.addEventListener(t, onPointer, true);

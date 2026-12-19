@@ -19,6 +19,7 @@ Versions and licence identifiers are taken from each package's package.json in n
 | clipper2-ts             | 3.0.0   | BSL-1.0          | TypeScript port of Angus Johnson's Clipper2 (2D booleans and offsets). Source: https://github.com/countertype/clipper2-ts |
 | earcut                  | 3.2.4   | ISC              | Planar display meshes and sloped B-rep facets from independent contour offsets. Source: https://github.com/mapbox/earcut |
 | fflate                  | 0.8.4   | MIT              | ZIP compression for Bambu 3MF projects. Source: https://github.com/101arrowz/fflate |
+| manifold-3d             | 4.0.0   | Apache-2.0       | Cuts opened 3D models (packages/mesh). Compiled to WebAssembly, unmodified. Source: https://github.com/elalish/manifold |
 | harfbuzzjs              | 1.6.4   | MIT              | HarfBuzz text shaping compiled to WebAssembly (text worker); HarfBuzz itself is under the MIT-style "Old MIT" licence. Source: https://github.com/harfbuzz/harfbuzzjs |
 
 Development-only tools (not shipped): TypeScript, Vite, Vitest, Playwright, tsx, ESLint and typescript-eslint (MIT), @axe-core/playwright (MPL-2.0, accessibility tests), fake-indexeddb 6.2.9 (Apache-2.0, persistence tests), and, for
@@ -67,7 +68,7 @@ Source files adapted from it; each names its origin, the commit and what was cha
 - `packages/render/src/viewCube.ts`, `apps/web/src/ui/ViewCube.tsx`, `apps/web/src/ui/viewCube.css` (commit 84ab646b, 2026-12-15): the view cube.
 - `apps/web/src/state/settingsFile.ts` (commit 84ab646b, 2026-12-15): saving all settings to a file and reading them back.
 
-Fonts: Bút Lụa (SIL OFL 1.1) and DejaVu Sans (Bitstream Vera licence), each shipped with its licence file. Details in docs/FONT_LICENSES.md.
+Fonts: Bút Lụa, Baloo 2, Nunito, Quicksand, Grandstander, Mali, Itim, Patrick Hand and Pacifico (SIL OFL 1.1) and DejaVu Sans (Bitstream Vera licence), each shipped with its licence file. Details in docs/FONT_LICENSES.md.
 Development-only: dejavu-fonts-ttf 2.37.3 (source of the bundled DejaVu Sans file).
 
 V6 offline engineering study, optional local tools, no binaries redistributed.

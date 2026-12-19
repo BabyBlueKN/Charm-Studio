@@ -79,6 +79,7 @@ test('goat artwork becomes a debossing stamp, a fitting cutter and a handle, all
   await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
   await expect(page.getByTestId('import-create')).toHaveValue('deboss');
+  await page.getByTestId('import-with-handle').check();
   const t0 = Date.now();
   await mark(page);
   await page.getByTestId('import-add').click();
@@ -119,7 +120,7 @@ test('goat artwork becomes a debossing stamp, a fitting cutter and a handle, all
   expect(after[0]!.error).toBeUndefined();
   expect(height(after[0]!)).toBeCloseTo(7, 6);
   expect(after[0]!.info!.minRemainingMm).toBeGreaterThanOrEqual(1.5 - 1e-6);
-  await expect(page.getByTestId('stamp-info')).toContainText('left under the engravings');
+  await expect(page.getByTestId('stamp-remaining')).toContainText('left under the engravings');
   // A configuration that leaves too little material is refused, with the reason shown.
   await mark(page);
   await setField(page, 'stamp-backingMm', '5.5');
@@ -199,7 +200,7 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
   await expect(page.getByTestId('studio-summary')).toContainText('× 15 mm');
   await page.getByTestId('studio-create').click();
   const after = await parts(page);
-  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
   for (const p of after) expect(p.error, p.name).toBeUndefined();
   const cutter = after[1]!;
   expect(height(cutter)).toBeCloseTo(15, 6);
@@ -218,7 +219,7 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
     const exported = await w.__charmStudio.kernel.exportMeshes(w.__charmStudio.docStore.project);
     return { shown: w.__charmStudio.viewport?.cookieCount() ?? 0, nodes: Object.keys(w.__charmStudio.docStore.project.nodes).length, exported: exported.length };
   });
-  expect(cookies).toEqual({ shown: 1, nodes: 3, exported: 3 });
+  expect(cookies).toEqual({ shown: 1, nodes: 2, exported: 2 });
   await page.screenshot({ path: 'test-results/studio-heart-cookie.png' });
   await page.getByTestId('cookie-preview-toggle').click();
   await expect(page.getByTestId('cookie-preview-toggle')).toHaveAttribute('aria-pressed', 'false');
@@ -238,21 +239,21 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
   expect(hidden).toEqual([['stamp', false], ['cutter', true]]);
   expect(after[1]!.error).toBeUndefined();
 
-  // Dough stamp: the picture flow with the cutter and handle unticked.
+  // Dough stamp: the picture flow with the cutter unticked and no hole for a handle.
   await mark(page);
   await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
   await page.getByTestId('import-with-cutter').uncheck();
-  await page.getByTestId('import-with-handle').uncheck();
+  await page.getByTestId('import-with-hole').uncheck();
   await page.getByTestId('import-add').click();
   after = await parts(page);
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'stamp']);
   expect(after[2]!.error).toBeUndefined();
 });
 
-test('set toggles: no handle builds a stamp with no recess; lock off builds the pin handle (owner 2026-12-15)', async ({ page }) => {
+test('set toggles: a set has the hole and no handle; no hole builds a flat back with a flat handle; lock off builds the pin handle (owner 2026-12-16)', async ({ page }) => {
   const stampSettings = () => page.evaluate(() => {
     const nodes = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; settings: { standard: string; recess: { enabled: boolean } } }> } } } }).__charmStudio.docStore.project.nodes;
     return Object.values(nodes).filter((n) => n.kind === 'stamp' || n.kind === 'handle').map((n) => [n.kind, n.settings.standard, n.kind === 'stamp' ? n.settings.recess.enabled : null]);
@@ -261,31 +262,36 @@ test('set toggles: no handle builds a stamp with no recess; lock off builds the 
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
-  await page.getByTestId('import-with-handle').uncheck();
-  await expect(page.getByTestId('import-no-handle')).toContainText('the back of the stamp is flat');
-  await expect(page.getByTestId('import-with-lock')).toHaveCount(0);
+  await expect(page.getByTestId('import-with-hole')).toBeChecked();
+  await expect(page.getByTestId('import-with-handle')).not.toBeChecked();
+  await page.getByTestId('import-with-hole').uncheck();
+  await expect(page.getByTestId('import-handle-type')).toContainText('Flat handle');
+  await page.getByTestId('import-with-handle').check();
   await mark(page);
   await page.getByTestId('import-add').click();
   let after = await parts(page);
-  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
-  expect(after[0]!.error).toBeUndefined();
-  expect(await stampSettings()).toEqual([['stamp', 'R23.3-P1', false]]);
+  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(after.every((p) => !p.error)).toBe(true);
+  expect(height(after[2]!)).toBeCloseTo(15.1, 4);
+  expect(await stampSettings()).toEqual([['stamp', 'V7.1', false], ['handle', 'V7.1F', null]]);
 
-  // Handle on, twist lock off: the R23.3-P1 push-fit handle and its pin seat.
+  // A handle, twist lock off: the R23.3-P1 push-fit handle and its pin seat.
   await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
-  await page.getByTestId('import-with-lock').uncheck();
+  await page.getByTestId('import-handle-type').click();
+  await page.getByTestId('handle-type-pin').click();
+  await page.getByTestId('import-with-handle').check();
   await mark(page);
   await page.getByTestId('import-add').click();
   after = await parts(page);
-  expect(after.slice(2).map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
-  expect(after.slice(2).every((p) => !p.error)).toBe(true);
-  expect((await stampSettings()).slice(1)).toEqual([['stamp', 'R23.3-P1', true], ['handle', 'R23.3-P1', null]]);
+  expect(after.slice(3).map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(after.slice(3).every((p) => !p.error)).toBe(true);
+  expect((await stampSettings()).slice(2)).toEqual([['stamp', 'R23.3-P1', true], ['handle', 'R23.3-P1', null]]);
 });
 
-test('set switches on an existing set: handle off removes the recess, lock off makes the pin handle, the cutter comes and goes (owner 2026-12-15)', async ({ page }) => {
+test('set switches on an existing set: the hole, the handle, the twist lock and the cutter come and go on their own (owner 2026-12-16)', async ({ page }) => {
   const settings = () => page.evaluate(() => {
     const nodes = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; settings: { standard: string; recess: { enabled: boolean } } }> } } } }).__charmStudio.docStore.project.nodes;
     return Object.values(nodes).filter((n) => n.kind === 'stamp' || n.kind === 'handle').map((n) => [n.kind, n.settings.standard, n.kind === 'stamp' ? n.settings.recess.enabled : null]);
@@ -297,27 +303,43 @@ test('set switches on an existing set: handle off removes the recess, lock off m
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
   await mark(page);
   await page.getByTestId('import-add').click();
-  expect(await kinds()).toEqual(['stamp', 'cutter', 'handle']);
+  expect(await kinds()).toEqual(['stamp', 'cutter']);
   await page.getByTestId('tree-goat stamp').click();
   await expect(page.getByTestId('set-with-cutter')).toBeChecked();
-  await expect(page.getByTestId('set-with-handle')).toBeChecked();
-  await expect(page.getByTestId('set-with-lock')).toBeChecked();
+  await expect(page.getByTestId('set-with-hole')).toBeChecked();
+  await expect(page.getByTestId('set-handle-type')).toContainText('Twist-in handle');
+  await expect(page.getByTestId('set-with-handle')).not.toBeChecked();
 
-  // Handle off: the handle is removed and the stamp is rebuilt without a recess.
-  await mark(page);
-  await page.getByTestId('set-with-handle').uncheck();
-  await expect(page.getByTestId('set-no-handle')).toContainText('the back of the stamp is flat');
-  let after = await parts(page);
-  expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
-  expect(after.every((p) => !p.error)).toBe(true);
-  expect((await settings())[0]![2]).toBe(false);
-
-  // Handle on with the lock off: the R23.3-P1 pin handle and its pin seat, built without errors.
+  // A handle of its own leaves the stamp as it is.
   await mark(page);
   await page.getByTestId('set-with-handle').check();
-  await parts(page);
+  let after = await parts(page);
+  expect(after.every((p) => !p.error)).toBe(true);
+  expect(await settings()).toEqual([['stamp', 'V7.1', true], ['handle', 'V7.1', null]]);
+
+  // Hole off: the back is flat and the handle becomes the flat one; a thin stamp is then fine.
   await mark(page);
-  await page.getByTestId('set-with-lock').uncheck();
+  await page.getByTestId('set-with-hole').uncheck();
+  after = await parts(page);
+  expect(after.every((p) => !p.error)).toBe(true);
+  expect(await settings()).toEqual([['stamp', 'V7.1', false], ['handle', 'V7.1F', null]]);
+  await mark(page);
+  await setField(page, 'stamp-backingMm', '2');
+  after = await parts(page);
+  expect(after[0]!.error).toBeUndefined();
+  expect(height(after[0]!)).toBeCloseTo(5, 6);
+
+  // Hole on: the stamp is made thick enough for it again.
+  await mark(page);
+  await page.getByTestId('set-with-hole').check();
+  after = await parts(page);
+  expect(after.every((p) => !p.error)).toBe(true);
+  expect(height(after[0]!)).toBeCloseTo(7, 6);
+
+  // Lock off: the R23.3-P1 pin handle and its pin seat, built without errors.
+  await mark(page);
+  await page.getByTestId('set-handle-type').click();
+  await page.getByTestId('handle-type-pin').click();
   after = await parts(page);
   expect(after.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
   expect(after.every((p) => !p.error)).toBe(true);
@@ -351,16 +373,27 @@ test('artwork pieces (owner\'s goat): each piece gets its own height on the exac
   // Make the pieces editable: same solids, same cutter size.
   await mark(page);
   await page.getByTestId('design-make-pieces').click();
-  const pieces = page.getByTestId('design-pieces').locator('li');
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  const pieces = page.locator('.piece-row');
   const count = await pieces.count();
   expect(count).toBeGreaterThan(2);
   let ps = await parts(page);
   expect(height(ps[0]!)).toBeCloseTo(7, 6);
   expect(width(ps[1]!)).toBeCloseTo(width(cutter0), 3);
 
+  // Inline changes are per row and leave the selection alone.
+  const heightField = page.getByTestId('design-height-0');
+  await heightField.press('ArrowUp');
+  await expect(heightField).toHaveValue('3.1');
+  await expect(page.getByTestId('design-height-1')).toHaveValue('3');
+  await expect(pieces.first()).toHaveAttribute('aria-selected', 'false');
+  await heightField.press('ArrowDown');
+  await expect(heightField).toHaveValue('3');
+  await heightField.blur();
+
   // Two pieces at 4 mm: the stamp is now backing 4 + 4 tall; the rest stay at 3 mm.
-  await pieces.nth(0).getByRole('checkbox').check();
-  await pieces.nth(1).getByRole('checkbox').check();
+  await pieces.nth(0).locator('.tree-name').click();
+  await pieces.nth(1).locator('.tree-name').click({ modifiers: ['Shift'] });
   await mark(page);
   await setField(page, 'design-selected-height', '4');
   ps = await parts(page);
@@ -397,6 +430,8 @@ test('artwork pieces: a hollow button is filled solid in one undoable step', asy
     return st.artwork!.design!.entities.reduce((a, e) => a + (e.holes?.length ?? 0), 0);
   });
   expect(await holes()).toBe(1);
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  await page.getByTestId('tree-piece-0').locator('.tree-name').click();
   const fill = page.locator('[data-testid^="design-fill-"]');
   await expect(fill).toHaveCount(1);
   await mark(page);
@@ -425,14 +460,14 @@ test('cookie library: search, a shape becomes a whole cookie set, and a shape dr
   await expect(page.getByTestId('library-empty')).toBeVisible();
   await page.getByTestId('library-search').fill('');
 
-  // Click: the import preview opens with the shape; adding it builds stamp, cutter and handle.
+  // Click: the import preview opens with the shape; adding it builds the stamp and cutter.
   await page.getByTestId('library-pumpkin').click();
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
   await mark(page);
   await page.getByTestId('import-add').click();
   const ps = await parts(page);
-  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
   for (const p of ps) expect(p.error, p.name).toBeUndefined();
   expect(ps[0]!.name).toContain('Pumpkin');
 

@@ -14,6 +14,9 @@ export const workspaceDefaults = {
   leftWidthPx: 244,
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,
+  /** The window with the parts list. */
+  listWidthPx: 192,
+  listWidthRangePx: [180, 400] as const,
   /** Share of the split view given to the 2D side, and how far the divider can go. */
   split: 0.5,
   splitRange: [0.25, 0.75] as const,
@@ -34,6 +37,89 @@ export const workspaceDefaults = {
   fitMargin: 0.12,
   /** Rotation handle: angle step while Shift is held, degrees. */
   rotateStepDeg: 15,
+  /** Eraser sizes in the 2D view, mm: small, medium, large. An editing aid, not a manufacturing limit. */
+  eraserMm: [1, 2.5, 6] as const,
+  /** How far around the pointer the Push tool takes the picture along, mm: small, medium, large. */
+  pushMm: [2, 5, 12] as const,
+} as const;
+
+/** Models opened in the 3D Splitter (lead, 2026-12-16). How they are shown and first sized; no manufacturing dimension. */
+export const splitterDefaults = {
+  /** A height read from a file is believed between these; otherwise the model starts at the usual one and the user is told. */
+  height: { shortestMm: 10, tallestMm: 1000, usualMm: 150 },
+  heightRangeMm: [5, 2000] as const,
+  /** How long a cut has to stay still before its places are looked for. */
+  lookAfterMs: 40,
+  /** Fully apart: how far the parts of a cut go each way, as a share of the size of what was cut. */
+  apartShare: 0.25,
+  /** Where the Together-Apart slider goes after the first cut. */
+  apartAfterCut: 0.25,
+  /** Colour over what is chosen to be split off: one that figures seldom have. */
+  choiceColour: '#8b2cf5',
+  /** Colours of the parts, light enough for the shape to show. */
+  partColours: ['#e8a33d', '#4a9fd8', '#d96a9b', '#5bb37a', '#9a7fd1', '#d9705a', '#45b3ab', '#b5a642'] as const,
+  /**
+   * Loose square pegs, with a hole for them in both parts: the cut faces stay flat and print without support, and a peg prints lying down.
+   * Start values from docs/research/charm-split-studio/09 (0.4 mm nozzle, PLA). NOT TESTED: nothing has been printed with them yet.
+   */
+  pegs: {
+    /** Widths to choose from, the widest that fits first. */
+    widthsMm: [6, 5, 4, 3] as const,
+    /** How deep a peg goes into each part, times its width: the longest that fits first. */
+    deep: [1.5, 1] as const,
+    /** Room between peg and hole on each side. */
+    gapMm: 0.15,
+    /** The gaps the user can choose, and those of the test piece. */
+    gapRangeMm: [0, 0.6] as const,
+    testGapsMm: [0.05, 0.1, 0.15, 0.2, 0.25, 0.3] as const,
+    /** Holes are this much deeper than the peg. */
+    endGapMm: 0.4,
+    /** Material that stays around a hole. */
+    wallMm: 1.2,
+    /** The mouth of a hole is this much wider on each side, as the first layer spreads a little. */
+    mouthMm: 0.4,
+    /** Colour of the pegs in the view. */
+    colour: '#f2c230',
+    /** Slanted edges of the peg, times its width. */
+    edge: 0.15,
+  },
+  /** How much of the inside an object takes along, behind its edge. The room around that is the gap of the pegs. */
+  deeper: { usualMm: 0, rangeMm: [0, 100] as const, sliderMm: [0, 20] as const },
+  /** A spot of the surface made smooth: how far around a click. */
+  spot: { radiusMm: 5, radiusRangeMm: [0.5, 100] as const, sliderMm: [1, 25] as const },
+  /**
+   * The best way up. A surface leaning over more than `overhangDeg` from upright counts as needing support. A part is only turned when that saves
+   * at least `leastMm3` and `leastShare`. Estimates to choose by, NOT compared with a slicer or a print yet.
+   */
+  wayUp: { overhangDeg: 50, leastMm3: 50, leastShare: 0.1 },
+  /**
+   * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
+   */
+  autoSplit: { seamMm3: 8, detailTimes: 5, frontTimes: 6, partMm3: 500, leastSavedMm3: 1500, leastSavedShare: 0.12, mostParts: 6, mostRange: [2, 20] as const },
+  /** Room between parts shown on the plate, and between plates. */
+  plates: { gapMm: 5, betweenMm: 40 },
+  /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
+  filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, brand: 'Bambu Lab', type: 'PLA',
+    /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
+    products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[] },
+  /**
+   * The parts as a Bambu Studio project. Patches smaller than `leastPatchMm2` take the colour around them: a nozzle cannot print them cleanly, and
+   * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
+   */
+  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)' } as Record<string, string> },
+  /** A part made whole again: the strip beside a cut face that is made new with it, so that no line stays. */
+  repair: { aroundMm: 2.5, aroundRangeMm: [0.2, 20] as const },
+  /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */
+  hollow: {
+    wallMm: 2,
+    wallRangeMm: [0.8, 20] as const,
+    /** Solid from the bottom of the part up to here. */
+    solidMm: 0,
+    /** Rooms smaller than this stay filled. */
+    leastMm3: 200,
+    /** How far apart the ridges of the roof inside are, under a wide flat lid. */
+    ridgeMm: 20,
+  },
 } as const;
 
 export const modelingDefaults = {
@@ -123,6 +209,8 @@ export const studioDefaults = {
    * value: the jumpsuit's drawn lines are 0.5-1.2 mm after thickening (CX-09 used 1.5 mm).
    */
   lineMaxWidthMm: 1.5,
+  /** One click on Thicker or Thinner in the picture changes every line by this much (mm): one 0.2 mm nozzle line. */
+  lineWidthStepMm: 0.2,
   /** The stamp's outline imprint: a raised rim this far inside the edge, this wide. */
   borderInsetMm: 4.0,
   borderWidthMm: 1.2,
@@ -132,6 +220,11 @@ export const studioDefaults = {
 
 export const stampDefaults = {
   nominalLongestMm: 65,
+  /**
+   * Gap left where two pieces of different depths touch, so each keeps walls of its own (mm). Far
+   * narrower than a nozzle line. [Interp: not sliced or printed yet]
+   */
+  depthStepGapMm: 0.08,
   debossing: {
     backingThicknessMm: 4.0,
     detailHeightMm: 3.0,
@@ -223,14 +316,14 @@ export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm
 
 export const charmProcessTargets = {
   common: { infillPercent: 100, supports: false, wallGenerator: 'Arachne', xyCompensationMm: 0 },
-  X2D: { backing: 'White PLA Basic GFA00 AUX 0.4', artwork: 'Yellow PLA Tough+ GFA10 MAIN 0.2',
+  X2D: { backing: 'White PLA Tough+ GFA10 AUX 0.4', artwork: 'Yellow PLA Tough+ GFA10 MAIN 0.2',
     bulkLayerMm: 0.24, transitionLayerMm: [0.1, 0.16], reliefLayerMm: 0.12, crownLayerMaxMm: 0.08 },
-  A1: { material: 'White Generic PETG GFG99 0.4', layerMm: 0.16, firstLayerMm: 0.2, hardwareLayerMm: 0.12 },
+  A1: { material: 'White PLA Tough+ GFA10 0.4', layerMm: 0.16, firstLayerMm: 0.2, hardwareLayerMm: 0.12, handleLayerMm: { inTheStamp: 0.08, above: 0.2 } },
 } as const;
 
 /**
- * R23.5 sections 4 and 5, plate 1: debossing stamps on an X2D with 0.2 mm on MAIN (raised details,
- * PLA Tough+) and 0.4 mm on AUX (backing, PLA Basic). `ranges` is Stamp_source_ranges.xml, kept equal
+ * R23.5 sections 4 and 5, plate 1: debossing stamps on an X2D with 0.2 mm on MAIN (raised details)
+ * and 0.4 mm on AUX (backing), both PLA Tough+ (owner, 2026-12-16). `ranges` is Stamp_source_ranges.xml, kept equal
  * by a test. Its heights are source values for the mixed-nozzle utility, which prints MAIN layers at
  * half of them, so the project itself stays on the X2D 0.4 profile. Array settings are written once
  * per process variant of that profile.
@@ -239,7 +332,7 @@ export const fineStampDefaults = {
   modelId: 'N6', projectNozzleMm: 0.4, mainNozzleMm: 0.2, auxNozzleMm: 0.4,
   process: '0.20mm Standard @BBL X2D', bedType: 'Textured PEI Plate',
   backingMm: 4, detailMm: 3, layerMm: 0.24, firstLayerMm: 0.24,
-  backingFilament: { productId: 'GFA00', colourCode: '10100', extruder: 1 },
+  backingFilament: { productId: 'GFA10', colourCode: '12107', extruder: 1 },
   detailFilament: { productId: 'GFA10', colourCode: '12401', extruder: 0 },
   settings: {
     layer_height: '0.24', initial_layer_print_height: '0.24', wall_loops: '3', wall_generator: 'arachne',
@@ -278,11 +371,14 @@ export const charm = {
   cutter: p1CutterDefaults,
 } as const;
 import stampRanges from '../research/r23.5-stamp-ranges.json';
+import duoLockJson from '../research/duolock.json';
 import cone from '../research/v6-cone.json';
 import click from '../research/v6-click.json';
 import click61 from '../research/v6.1-click.json';
 import grip from '../research/v6.json';
 import wedge from '../research/v7-wedge.json';
+import wedge71 from '../research/v7.1-wedge.json';
+import sizes71 from '../research/v7.1-sizes.json';
 const twistLockOf = <R extends string>(revision: R, c: { land: number; endGap: number }) => ({
   revision, name: 'TwistLock', diameter: click.opening + 2 * c.land, opening: click.opening,
   depth: cone.depth, base: click.plate + cone.depth - c.endGap,
@@ -292,26 +388,115 @@ const twistLockOf = <R extends string>(revision: R, c: { land: number; endGap: n
 export const twistLock60 = twistLockOf('V6.0', click);
 /** V6.1 TwistLock: kept unchanged so saved V6.1 projects rebuild the same parts. */
 export const twistLock61 = twistLockOf('V6.1', click61);
+const wedgeLockOf = <R extends string>(revision: R, w: typeof wedge | typeof wedge71) => ({
+  revision, name: 'WedgeLock', diameter: 2 * w.radius, opening: 2 * w.radius, depth: w.depth,
+  base: w.edge - w.lugBottom, height: w.grip.height, hole: w.grip.hole, boss: 0,
+} as const);
+/** V7 WedgeLock: kept unchanged so saved V7 projects rebuild the same parts. */
+export const twistLock70 = wedgeLockOf('V7', wedge);
 /**
- * Current detachable handle mount for new matched sets: V7 WedgeLock. A Ø15 × 2.5 recess with two
- * ramped tabs and a solid handle with two ribbed lugs; it tightens all the way to a 45° stop. (The
- * `twistLock` names cover every detachable handle revision: all of them are pushed in and turned.)
+ * Current handle mount for new matched sets: V7.1 WedgeLock, glued in (owner, 2026-12-16). A Ø15 × 2.5
+ * recess with two ramped tabs and a solid handle with two ribbed lugs; it tightens all the way to a 45°
+ * stop. The tabs reach 0.10 mm deeper than in V7, the fit the owner's print test chose; the handle is
+ * the same. (The `twistLock` names cover every revision that is pushed in and turned.)
  */
-export const twistLock = {
-  revision: 'V7', name: 'WedgeLock', diameter: 2 * wedge.radius, opening: 2 * wedge.radius, depth: wedge.depth,
-  base: wedge.edge - wedge.lugBottom, height: wedge.grip.height, hole: wedge.grip.hole, boss: 0,
-} as const;
-export const twistLockRevisions = [twistLock60, twistLock61, twistLock] as const;
+export const twistLock = wedgeLockOf('V7.1', wedge71);
+export const twistLockRevisions = [twistLock60, twistLock61, twistLock70, twistLock] as const;
 export type TwistLockRevision = (typeof twistLockRevisions)[number]['revision'];
 export type TwistLockSpec = (typeof twistLockRevisions)[number];
 export const isTwistLock = (standard: unknown): standard is TwistLockRevision =>
   twistLockRevisions.some((t) => t.revision === standard);
-export const twistLockSpec = (standard: TwistLockRevision): TwistLockSpec =>
-  twistLockRevisions.find((t) => t.revision === standard)!;
-/** Revisions whose mount sits on the pressing balance point at 0° (V6.1 handle placement rules, kept by V7). */
-export const isBalancedMount = (standard: unknown): boolean => standard === twistLock61.revision || standard === twistLock.revision;
-export type ManufacturingStandard = typeof charm.revision | 'legacy' | TwistLockRevision;
-export type CutterStandard = Exclude<ManufacturingStandard, TwistLockRevision> | typeof cutterRevision;
+/** Diameter is the size. Without one, or for a revision made in one size only, the released Ø15 part. */
+export const twistLockSpec = (standard: TwistLockRevision, sizeMm?: number): TwistLockSpec =>
+  inSize(twistLockRevisions.find((t) => t.revision === standard)!, sizeMm) as TwistLockSpec;
+/** Revisions whose mount sits on the pressing balance point at 0° (V6.1 handle placement rules, kept by V7 and V7.1). */
+export const isBalancedMount = (standard: unknown): boolean => isTwistLock(standard) && standard !== twistLock60.revision;
+/**
+ * The flat handle (owner, 2026-12-16): the V7.1 handle without the part that goes into the stamp, for
+ * gluing onto a stamp with no recess, whose backing can then be thinner. Its grip stands as high above
+ * the stamp as the recessed one.
+ */
+export const flatHandle = {
+  revision: 'V7.1F', name: 'Flat base', diameter: 2 * wedge71.radius, base: wedge71.edge,
+  height: wedge71.grip.height, hole: wedge71.grip.hole,
+} as const;
+/** How much of the V7.1 handle is inside the stamp: the height of its lowest part up to the stamp's back (mm). */
+export const handleSeatMm = -wedge71.lugBottom;
+/** Handles with fixed dimensions, built from compiled solids: every twist lock and the flat one. */
+export type FixedHandleRevision = TwistLockRevision | typeof flatHandle.revision;
+export const isFixedHandle = (standard: unknown): standard is FixedHandleRevision => isTwistLock(standard) || standard === flatHandle.revision;
+export const fixedHandleSpec = (standard: FixedHandleRevision, sizeMm?: number): { revision: string; name: string; diameter: number; base: number; height: number; hole: number } =>
+  standard === flatHandle.revision ? inSize(flatHandle, sizeMm) : twistLockSpec(standard, sizeMm);
+/**
+ * Sizes of the V7.1 handle, its hole and the flat handle (owner, 2026-12-16): the diameter in whole mm.
+ * The grip and the hole through it grow with the diameter; the recess depth, the lugs, the ramps and
+ * every clearance stay as print tested at Ø15 (packages/kernel/research/v7/sizes.py).
+ */
+export const handleSizes = { ...sizes71, standard: twistLock.diameter } as const;
+export const hasHandleSizes = (standard: unknown): boolean => standard === twistLock.revision || standard === flatHandle.revision;
+export const isHandleSize = (mm: unknown): mm is number => typeof mm === 'number' && Number.isInteger(mm) && mm >= handleSizes.min && mm <= handleSizes.max;
+/** The parts exist for whole sizes in the range only, so anything else is refused rather than rounded. */
+function inSize<T extends { revision: string; diameter: number; height: number; hole: number }>(t: T, sizeMm?: number): T {
+  if (sizeMm === undefined || sizeMm === t.diameter || !hasHandleSizes(t.revision)) return t;
+  if (!isHandleSize(sizeMm)) throw new Error(`A handle is ${handleSizes.min} to ${handleSizes.max} mm wide, in whole millimetres`);
+  const k = sizeMm / t.diameter;
+  return { ...t, diameter: sizeMm, ...('opening' in t ? { opening: sizeMm } : {}), height: t.height * k, hole: t.hole * k };
+}
+/**
+ * The handle designs to choose from, in the order they are shown. A new design is a new row here.
+ * `hole`: it goes into a hole in the stamp. `plate`: the Handles tab makes it.
+ */
+export const handleTypes = [
+  { id: 'twist', revision: twistLock.revision, hole: true, plate: true, name: 'Twist-in handle', text: 'Goes into the stamp, turns until it stops, and is glued.' },
+  { id: 'flat', revision: flatHandle.revision, hole: false, plate: true, name: 'Flat handle', text: 'Flat underneath. Glued onto the flat back of a stamp.' },
+  { id: 'pin', revision: charm.revision, hole: true, plate: false, name: 'Push-on handle', text: 'Pushes onto a small pin in the hole. It does not lock.' },
+] as const;
+/**
+ * How handles print (owner, 2026-12-16): PLA Tough+ with a 0.4 mm nozzle. The part that goes into the stamp
+ * prints with fine, careful layers, everything above the stamp's back with the normal ones. 0.08 mm layers
+ * after the 0.20 mm first one end exactly on the lug, the ribs and the stamp's back.
+ */
+export const handlePrintDefaults = {
+  modelId: 'N2S', nozzleMm: 0.4, bedType: 'Textured PEI Plate',
+  filament: { productId: 'GFA10', colourCode: '12107' },
+  fineLayerMm: 0.08, normalLayerMm: 0.2, fineTopMm: handleSeatMm, normalProcess: '0.20mm Standard', fineProcess: '0.08mm High Quality',
+  settings: { wall_loops: '3', wall_generator: 'arachne', sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag', enable_support: '0', brim_type: 'no_brim' },
+} as const;
+export type HandleTypeId = (typeof handleTypes)[number]['id'];
+export const handleType = (id: HandleTypeId): (typeof handleTypes)[number] => handleTypes.find((t) => t.id === id)!;
+/** Handles that are glued to their stamp: each stamp has its own, so none is shared between stamps. */
+export const isGluedMount = (standard: unknown): boolean => standard === twistLock.revision || standard === flatHandle.revision;
+/** Holes that take a handle from the page that makes a plate of them: V7.1, and V7, which has the same handle. */
+export const takesPlateHandle = (standard: unknown): boolean => standard === twistLock.revision || standard === twistLock70.revision;
+/**
+ * What a new set gets (owner, 2026-12-16): a cutter, and a stamp with the hole for a twist-lock handle.
+ * No handle: printing a plate of handles at once is quicker.
+ */
+export const setPartDefaults = { cutter: true, hole: true, handle: false, lock: true } as const;
+/** The Handles tab: how many of a design to start with, the most in one design, and the space kept between two. */
+export const handlePlateDefaults = { count: 10, maxCount: 256, gapMm: 4 } as const;
+/**
+ * DuoLock (R23.5 section 3): two small latches that hold the stamp in its cutter. Off in a new set: some
+ * stamps need none (owner, 2026-12-16), and no lock has been printed. One size, so every lock fits every set.
+ */
+export const duoLock = duoLockJson;
+/** The thinnest stamp the lock's grooves leave enough of, with engravings this deep. `minRemainingMm`: more than the standard's least, when the stamp asks for it. */
+export const duoLockBackingMm = (engravingMm = 0, minRemainingMm = 0): number => Math.round((duoLock.groove.depth + Math.max(duoLock.backing.minRemaining, minRemainingMm) + engravingMm) * 1e6) / 1e6;
+/** How far the closed lock reaches from the back toward the cutting edge, and the dough that must fit under it: a habit for cookie dough, not a tested value. */
+export const duoLockCutter = { reachMm: 5.25, doughMm: 6 } as const;
+/** The loose parts of the locks as they print, each around its origin: the number for one stamp and the outline, mm. */
+export const lockParts = [
+  { id: 'lever', name: 'Lever', many: 'levers', count: duoLock.perSet.lever, widthMm: 22.6, depthMm: 7.8 },
+  { id: 'receiver', name: 'Lock holder', many: 'lock holders', count: duoLock.perSet.receiver, widthMm: 10.005, depthMm: 11.1 },
+  { id: 'pinHalf', name: 'Pin half', many: 'pin halves', count: duoLock.perSet.pinHalf, widthMm: 7.4, depthMm: 10.15 },
+  { id: 'clip', name: 'Clip', many: 'clips', count: duoLock.perSet.clip, widthMm: 6.494, depthMm: 7 },
+] as const;
+export type LockPartId = (typeof lockParts)[number]['id'];
+export const isLockPart = (v: unknown): v is LockPartId => lockParts.some((p) => p.id === v);
+/** The Locks page: sets to start with, and the most in one design. */
+export const lockPlateDefaults = { sets: 1, maxSets: 25 } as const;
+export type ManufacturingStandard = typeof charm.revision | 'legacy' | FixedHandleRevision;
+export type CutterStandard = Exclude<ManufacturingStandard, FixedHandleRevision> | typeof cutterRevision;
 
 export const textDefaults = {
   fontFamily: 'Bút Lụa',
@@ -465,6 +650,8 @@ export const printingDefaults = {
   maxPlates: 50,
   /** Most filaments one project may list (a limit against hostile files). */
   maxFilaments: 32,
+  /** Most designs opened together. A saved design is built in one go within 60 s; 30 traced pictures took 42 s (2026-12-16). */
+  maxJoinedDesigns: 24,
 } as const;
 
 /** Print optimisation (spec §15). Ratios scale with the nozzle; settings themselves come from Bambu Studio presets. */

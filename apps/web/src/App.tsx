@@ -1,14 +1,22 @@
-import { useEffect } from 'react';
+import { FloatingChat } from './ai/FloatingChat';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
+import { useCarry } from './state/carry';
+import { leaveTabs, restoreTabs, savedTabs } from './state/tabs';
 import { useAppTab } from './state/uiMode';
-import { useWelcome, Welcome, welcomeReady } from './ui/Welcome';
-import { Ribbon } from './ui/Ribbon';
+import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
+import { DocTabs } from './ui/DocTabs';
+import { backToList } from './ui/openPanel';
+import { SplitStart } from './ui/SplitStart';
+import { ModelSplit } from './split/ModelSplit';
+import { modelInView, useModel } from './split/model';
+import { ToolPanel } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
 import { Library } from './ui/Library';
-import { SceneTree } from './ui/SceneTree';
+import { PartsWindow } from './ui/PartsWindow';
 import { Inspector } from './ui/Inspector';
 import { Divider, Workspace } from './ui/Workspace';
 import { FlowBar } from './ui/FlowBar';
@@ -23,12 +31,34 @@ import { SettingsDialog } from './ui/SettingsDialog';
 import { ShortcutsPanel } from './ui/ShortcutsPanel';
 import { ImportArtworkDialog } from './ui/ImportArtwork';
 import { TextEditorDialog } from './ui/TextEditor';
+import { HandlesStart } from './ui/HandlesStart';
+import { MoreSizesPage } from './ui/MoreSizes';
+import { MyDesignsPage } from './ui/MyDesigns';
 import { PrintingDialog } from './ui/PrintingDialog';
 import { ExportDialog } from './ui/ExportDialog';
 import { SketchDialog } from './sketch/SketchDialog';
 import { MeasurePanel } from './ui/MeasurePanel';
 import { CookieStudio } from './ui/CookieStudio';
 import * as P from './printing/printing';
+import { Phone, usePhone } from './phone/Phone';
+
+// Button-based radio groups need the same arrow keys as native radio inputs.
+// Handle these before a dialog or a modelling shortcut can consume the key.
+function radioKeys(e: React.KeyboardEvent) {
+  if (!(e.target instanceof HTMLButtonElement) || e.target.role !== 'radio' || e.altKey || e.ctrlKey || e.metaKey) return;
+  const group = e.target.closest('[role="radiogroup"]');
+  if (!group || group.closest('.page-open .view-switch')) return;
+  const direction = ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : 0;
+  if (!direction) return;
+  const choices = [...group.querySelectorAll<HTMLButtonElement>('button[role="radio"]:enabled')].filter(b => b.getClientRects().length);
+  const index = choices.indexOf(e.target);
+  if (index < 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const next = choices[(index + direction + choices.length) % choices.length]!;
+  next.focus();
+  next.click();
+}
 
 export function App() {
   useShortcuts();
@@ -36,17 +66,31 @@ export function App() {
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const page = usePage() !== null;
   const tab = useAppTab();
-  const simple = tab === 'cookie', editor = tab === 'editor', sketch = tab === 'sketch';
-  // The Cookie Cutter tab has no buttons to bring a hidden panel back, so all of them show there.
-  const leftOpen = useWorkspace((s) => s.leftOpen) || simple;
-  const flowOpen = (useWorkspace((s) => s.flowOpen) || simple) && !sketch;
-  const rightOpen = useWorkspace((s) => s.rightOpen) || simple;
+  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles';
+  // Properties slide out beside the parts list when something is chosen. Only the 3D Editor can keep them closed.
+  const propsPref = useWorkspace((s) => s.rightOpen), chosen = useApp((s) => s.selection.some((id) => s.project.nodes[id]));
+  const propsOpen = chosen && (propsPref || !editor);
+  const flowPref = useWorkspace((s) => s.flowOpen);
+  const flowOpen = cookie || (flowPref && editor);
+  const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
+  const carried = useCarry((s) => s.item !== null);
   const welcome = useWelcome();
+  // Opening a start page unmounts Welcome, so dialogFocus loses its original button.
+  const startButton = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (page || !startButton.current) return;
+    if (welcome && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>(`[data-testid="welcome"] [data-testid="${CSS.escape(startButton.current)}"]`)?.focus();
+    }
+    startButton.current = null;
+  }, [page, welcome]);
+  // A 3D model in view covers the design, also its start page.
+  const model = useModel(modelInView) && splitter;
+  const splitStart = useSplitStart() && !model;
+  const start = (welcome && cookie) || splitStart || model;
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
-
-  // The rail is wider when its buttons have words under them.
-  const railWidth = simple ? 68 : 44;
+  const railWidth = editor || sketch ? 144 : 56;
 
   useEffect(() => {
     let cancelled = false;
@@ -59,34 +103,42 @@ export function App() {
         // snapshot is offered for recovery: otherwise declining the offer would leave this tab
         // empty and its next autosave would drop its own design.
         const last = await storage.loadAutosave();
+        // The other tabs: those of this window before a reload, or of the window whose design is reopened.
+        const mine = savedTabs(storage.sessionId), before = last ? savedTabs(last.sessionId) : null;
+        const more = !!mine && mine.tabs.length > 1;
         if (cancelled) return;
         const own = last && last.sessionId === storage.sessionId && last.project.rootIds.length > 0 ? last : null;
         if (own && docStore.revision === initialRevision) {
-          A.restoreSnapshot(own.project);
-          void kernel.whenIdle().then(() => A.fitAll());
+          A.restoreSnapshot(own.project, own.kept);
+          void A.fitWhenReady();
         }
         if (recovery && recovery.project.rootIds.length > 0) {
+          // Read now: this window writes its own row over it.
+          savedTabs(recovery.sessionId);
           useApp.setState({ recovery });
-        } else if (!own) {
+        } else if (!own && !more) {
           // Reopen the last autosaved project of a closed tab, like a desktop app.
           // Never replace work the user started while storage was loading.
-          if (!last || cancelled || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return;
+          if (!last || last.project.rootIds.length === 0 || docStore.revision !== initialRevision) return void (await restoreTabs(null));
           // A closed tab's snapshot is copied into this tab before its original is removed.
           if (last.sessionId !== storage.sessionId && !(await storage.adopt(last))) {
             toast('Reopened your last design; its original snapshot was kept because it could not be moved into this tab.', 'warning', 7000);
           }
-          if (docStore.revision !== initialRevision) return;
-          A.restoreSnapshot(last.project);
-          await kernel.whenIdle();
-          A.fitAll();
+          if (docStore.revision !== initialRevision) return void (await restoreTabs(null));
+          A.restoreSnapshot(last.project, last.kept);
+          await restoreTabs(before);
+          await A.fitWhenReady();
+          return;
         }
+        await restoreTabs(mine);
       } catch (e) {
+        void restoreTabs(null);
         toast(`Local storage unavailable: ${e instanceof Error ? e.message : String(e)}. Autosave is disabled.`, 'warning', 8000);
       } finally {
         if (!cancelled) welcomeReady();
       }
     })();
-    const onHide = () => storage.endSession(docStore.project);
+    const onHide = () => { leaveTabs(); storage.endSession(docStore.project); };
     const onShow = (e: PageTransitionEvent) => {
       if (e.persisted) void storage.resume();
     };
@@ -104,35 +156,48 @@ export function App() {
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
+  const computer = usePhone();
+  if (computer) return <Phone computer={computer} />;
+
   return (
     <div
-      className={`app tab-${tab}${simple ? ' simple' : ''}${page ? ' page-open' : ''}${leftOpen ? '' : ' left-closed'}${rightOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
+      onKeyDownCapture={radioKeys}
+      onClickCapture={(e) => {
+        if (e.target instanceof Element && welcome) {
+          startButton.current = e.target.closest<HTMLElement>('.welcome button')?.dataset['testid'] ?? null;
+        }
+      }}
+      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${propsOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `${railWidth}px` } as React.CSSProperties}
     >
       <Toolbar />
+      <DocTabs />
       {flowOpen && <FlowBar />}
-      <div className="behind-page" inert={page || (welcome && simple) || sketch}>
-      {editor && <Ribbon />}
-      <ToolRail />
-      {leftOpen && (
-        <aside className="sidebar sidebar-left">
-          <SceneTree />
+      <div className="behind-page" inert={page || start || sketch || handles}>
+      {editor || sketch ? <ToolPanel /> : <ToolRail />}
+      {addOpen && !splitter && (
+        <aside className={`sidebar sidebar-left${carried ? ' aside' : ''}`}>
           <Library />
-          <Divider className="edge-right" label="Resize the left panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth })} />
+          <Divider pref="leftWidth" className="edge-right" label="Resize the Add panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth })} />
         </aside>
       )}
       <main className="center">
         <Workspace>{welcome && editor && <Welcome />}</Workspace>
       </main>
-      {rightOpen && (
-        <aside className="sidebar sidebar-right">
-          <Divider className="edge-left" label="Resize the properties panel" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: window.innerWidth - x })} />
-          <Inspector />
+      {propsOpen && (
+        <aside className="sidebar props-window" aria-label="Properties" onKeyDown={backToList}>
+          <Divider pref="rightWidth" className="edge-left" label="Resize the properties" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: document.querySelector('.props-window')!.getBoundingClientRect().right - x })} />
+          <div className="props"><Inspector /></div>
         </aside>
       )}
+      <PartsWindow />
       </div>
-      {welcome && simple && <Welcome />}
+      {welcome && cookie && <Welcome />}
+      {splitStart && <SplitStart />}
+      {model && <ModelSplit />}
       {sketch && !page && <SketchStart />}
+      {handles && !page && <HandlesStart />}
+      <FloatingChat hidden={page || sketch || handles} />
       <StatusBar />
       <Toasts />
       <ContextMenu />
@@ -140,6 +205,8 @@ export function App() {
       <CookieStudio />
       <ImportArtworkDialog />
       <TextEditorDialog />
+      <MoreSizesPage />
+      <MyDesignsPage />
       <PrintingDialog />
       <ExportDialog />
       <SketchDialog />

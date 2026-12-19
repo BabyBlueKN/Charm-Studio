@@ -12,7 +12,7 @@ let gen = 0;
 async function evaluate(s: DocumentStore) {
   return new Evaluator().evaluate({ generation: ++gen, nodes: s.project.nodes, rootIds: s.project.rootIds, quality: 'performance', knownMeshKeys: [] });
 }
-function textStamp(content: string, backing: Partial<BackingSettings>, standard: 'R23.3-P1' | 'V6.1' | 'V7' = 'R23.3-P1') {
+function textStamp(content: string, backing: Partial<BackingSettings>, standard: 'R23.3-P1' | 'V6.1' | 'V7' | 'V7.1' = 'R23.3-P1') {
   const text = defaultTextSpec(content);
   const art = textArtwork(butLua, text);
   const s = new DocumentStore(createProject());
@@ -34,8 +34,8 @@ describe('text stamps', () => {
 
   // V6.0 could not mount on script text (no room for Ø34 on the auto backing). V6.1 and V7 grow the
   // backing for their mount, so new text sets build with their handle.
-  it('"Bánh quy" builds with the default V7 WedgeLock and with V6.1 on a backing grown for the mount', async () => {
-    for (const [shape, standard] of [['auto', 'V7'], ['pill', 'V7'], ['auto', 'V6.1']] as const) {
+  it('"Bánh quy" builds with the default V7.1 WedgeLock and with V6.1 on a backing grown for the mount', async () => {
+    for (const [shape, standard] of [['auto', 'V7.1'], ['pill', 'V7.1'], ['auto', 'V6.1']] as const) {
       const { s, ids } = textStamp('Bánh quy', { shape }, standard);
       const r = await evaluate(s);
       for (const x of r.results) expect(x.error, `${shape} ${x.id}`).toBeUndefined();

@@ -5,20 +5,22 @@
  * can be added; the whole design can be resized. Every change is one undo step through state/design.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookmarkPlus, CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, Eye, EyeOff, FlipHorizontal2, FlipVertical2, Link2, RefreshCcw, Scissors, Spline, Trash2 } from 'lucide-react';
+import { BookmarkPlus, CircleDashed, CircleDot, SquaresIntersect, SquaresSubtract, SquaresUnite, Copy, FlipHorizontal2, FlipVertical2, Link2, RefreshCcw, Scissors, Spline, Trash2 } from 'lucide-react';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, pathLength, type CookieShape, type Region } from '@charm-studio/contours';
 import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/defaults';
 import type { CookieDesign, DesignEntity, StampNode } from '@charm-studio/document';
-import { addPieces, closeLines, convertToLines, joinLines, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, commitDesign, makePiecesEditable, piecesRegions, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight, type DesignResult, type Placement } from '../state/design';
+import { addPieces, closeLines, convertToLines, joinLines, deletePieces, designBounds, duplicatePieces, editDesign, fillPieceHoles, combinePieces, commitDesign, makePiecesEditable, piecesRegions, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, type DesignResult, type Placement } from '../state/design';
 import { docStore, toast } from '../state/app';
 import { designChecks, pictureRegions, textRegions } from '../state/artworkSources';
 import { designOf, showStamp } from '../state/artwork';
 import { useWorkspace } from '../state/workspace';
 import { applyLineCut, cancelLineCut, complete, cutSpan, flipCutSide, putCutPoint, startLineCut, type LineCut, type XY } from '../state/lineCut';
 import { deleteShape, saveShape, useShapeLibrary } from '../state/shapeLibrary';
+import { GroupButtons } from './GroupButtons';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { Section } from './Section';
+import { useLengths } from '../state/units';
 
 const report = (r: DesignResult): boolean => {
   if (!r.ok) toast(r.message, 'error');
@@ -82,6 +84,7 @@ function DesignMap({ d, picked, onPick, cut, onPoint }: { d: CookieDesign; picke
 }
 
 export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
+  const L = useLengths();
   const d = n.artwork.design;
   // The selection is the application's piece selection, shared with the 2D artwork view.
   const pieceSel = useWorkspace((s) => s.pieceSel);
@@ -109,27 +112,24 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
     if (cutGone) cancelLineCut();
   }, [cutGone]);
   if (!d) {
+    const help = 'Move, resize, copy or delete individual pieces and change their heights. The cookie keeps its size.';
     return (
       <Section kind="picture" title="Artwork pieces">
-        <p className="hint">Edit each piece of the artwork on its own: select it on a map, move, resize, duplicate or delete it, change its height, and add shapes, text or pictures. The cookie keeps its size.</p>
-        <button type="button" className="btn" disabled={locked} data-testid="design-make-pieces" onClick={() => report(makePiecesEditable(n))}>
+        <button type="button" className="btn" disabled={locked} title={help} aria-description={help} data-testid="design-make-pieces" onClick={() => report(makePiecesEditable(n))}>
           Edit pieces separately
         </button>
       </Section>
     );
   }
-  const heightOf = new Map(d.treatments.map((t) => [t.id, t]));
   const live = picked.filter((id) => d.entities.some((e) => e.id === id));
   const sel = live.length ? piecesBounds(d, live) : null;
   const all = designBounds(d);
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const pick = (id: string | null, add: boolean) => {
     if (!id) return setPicked([]);
     const group = d.entities.find((e) => e.id === id)?.groupId;
     const ids = group ? d.entities.filter((e) => e.groupId === group).map((e) => e.id) : [id];
     setPicked((p) => (add ? (ids.every((x) => p.includes(x)) ? p.filter((x) => !ids.includes(x)) : [...new Set([...p, ...ids])]) : ids));
   };
-  const setHeight = (ids: string[], h: number) => report(editDesign(n, ids.length > 1 ? `Set ${ids.length} pieces to ${fmt(h)} mm` : `Set piece height ${fmt(h)} mm`, (x) => setPieceHeight(x, ids, h)));
   const place = (p: Placement, label: string) => report(editDesign(n, label, (x) => void placePieces(x, live, p)));
   const centre = (): [number, number] => {
     const b = sel ?? all;
@@ -150,7 +150,6 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       setBusy(false);
     }
   };
-  const firstHeight = live.length ? heightOf.get(d.entities.find((e) => e.id === live[0])!.treatmentId)!.heightMm : 0;
   const anyHoles = live.some((id) => {
     const e = d.entities.find((x) => x.id === id)!;
     return e.kind !== 'stroke' && e.holes.length > 0;
@@ -177,12 +176,12 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       {(view === '3d' || cutLive) && <DesignMap d={d} picked={live} onPick={pick} cut={cutLive && { ...cutLive, span }} onPoint={cutPoint} />}
       {cutLive ? (
         <div className="design-selection" data-testid="design-cut">
-          <p className="hint">{span ? 'The highlighted part will be removed. Click again to start over.' : 'Click the line or enter coordinates in mm. Points snap to the line.'}</p>
+          <p className="hint">{span ? 'The highlighted part will be removed. Click again to start over.' : `Click the line or enter coordinates in ${L.unit === 'in' ? 'inches' : 'mm'}. Points snap to the line.`}</p>
           {['From', 'To'].map((label, row) => (
             <div className="axes cut-row" role="group" aria-label={label} key={label}>
               <span>{label}</span>
               {['X', 'Y'].map((axis, i) => (
-                <NumberField key={axis} label={axis} unit="" step={0.1} decimals={2} disabled={locked}
+                <NumberField key={axis} label={axis} hideUnit step={0.1} decimals={2} disabled={locked}
                   testId={`design-cut-${axis.toLowerCase()}${row}`} value={cutLive.pts[row]?.[i] ?? null}
                   onCommit={(v) => {
                     const at: Partial<XY> = [...(cutLive.pts[row] ?? [])];
@@ -193,7 +192,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
             </div>
           ))}
           {removed !== null && total !== null && (
-            <p className="hint" data-testid="design-cut-length">Removes {removed.toFixed(2)} mm of the line ({Math.max(0, total - removed).toFixed(2)} mm left)</p>
+            <p className="hint" data-testid="design-cut-length">Removes {L.fixed(removed, 2)} {L.unit} of the line ({L.fixed(Math.max(0, total - removed), 2)} {L.unit} left)</p>
           )}
           <div className="row-buttons">
             <button type="button" className="btn" disabled={locked || !span} data-testid="design-cut-apply"
@@ -211,7 +210,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
       ) : sel ? (
         <div className={`design-selection${view === '3d' ? '' : ' compact'}`} data-testid="design-selection">
           <p className="hint" data-testid="design-sel-size">
-            {live.length} selected · {fmt(sel.max[0] - sel.min[0])} × {fmt(sel.max[1] - sel.min[1])} mm{' '}
+            {live.length} selected · {L.size([sel.max[0] - sel.min[0], sel.max[1] - sel.min[1]])}{' '}
             <button type="button" className="link-btn" onClick={() => setPicked([])} data-testid="design-select-none">Clear</button>
           </p>
           {saving !== null && (
@@ -236,7 +235,6 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
           <NumberField label="Width" value={sel.max[0] - sel.min[0]} min={0.1} step={0.1} disabled={lockedSel} testId="design-sel-width" onCommit={(v) => void place({ width: v }, 'Resize pieces')} />
           <NumberField label="Height" value={sel.max[1] - sel.min[1]} min={0.1} step={0.1} disabled={lockedSel} testId="design-sel-height" onCommit={(v) => void place({ height: v }, 'Resize pieces')} />
           <NumberField label="Rotate by" value={0} unit="°" step={5} disabled={lockedSel} testId="design-sel-rotate" onCommit={(v) => { if (v !== 0) place({ rotateDeg: v }, 'Rotate pieces'); }} />
-          <NumberField label={live.length > 1 ? `Raised height of ${live.length}` : 'Raised height'} value={firstHeight} min={0.1} step={0.1} disabled={lockedSel} testId="design-selected-height" onCommit={(v) => void setHeight(live, v)} />
           <div className="row-buttons">
             <button type="button" className="btn" disabled={lockedSel} data-testid="design-duplicate"
               onClick={() => {
@@ -258,7 +256,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
               <BookmarkPlus size={14} />
             </button>
             {anyShapes && (
-              <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-outline" title={`Make an outline ${studioDefaults.borderWidthMm} mm wide (keeps the outer size)`} aria-label="Make an outline"
+              <button type="button" className="icon-btn" disabled={lockedSel} data-testid="design-outline" title={`Make an outline ${L.len(studioDefaults.borderWidthMm)} wide (keeps the outer size)`} aria-label="Make an outline"
                 onClick={() => {
                   if (!outlinePieces(structuredClone(d), live).made.length) {
                     toast('These pieces are too narrow for an outline; they stay solid.', 'info');
@@ -272,7 +270,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
                 <CircleDashed size={14} />
               </button>
             )}
-            {live.length > 1 && live.every((id) => d.entities.find((x) => x.id === id)!.kind !== 'stroke') && ([
+            {live.length > 1 && ([
               ['union', 'Merge into one piece', SquaresUnite, 'Merge pieces'],
               ['subtract', 'Cut the others out of the first chosen piece', SquaresSubtract, 'Cut out pieces'],
               ['intersect', 'Keep only where the first chosen piece overlaps the others', SquaresIntersect, 'Intersect pieces'],
@@ -285,6 +283,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
                 <Icon size={14} />
               </button>
             ))}
+            <GroupButtons stampId={n.id} design={d} ids={live} disabled={lockedSel} />
             {anyShapes && (
               <button type="button" className="btn" disabled={lockedSel || busy} data-testid="design-make-lines" title="Turn drawn lines into editable lines (centre line and width); wider parts stay shapes"
                 onClick={() => {
@@ -383,38 +382,6 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
         <NumberField label="Design longest side" value={Math.max(all.max[0] - all.min[0], all.max[1] - all.min[1])} min={5} step={0.5} disabled={locked} testId="design-size"
           onCommit={(v) => void report(editDesign(n, `Resize design to ${fmt(v)} mm`, (x) => resizeDesign(x, v)))} />
       )}
-      <ul className="design-pieces" data-testid="design-pieces">
-        {d.entities.map((e, i) => {
-          const t = heightOf.get(e.treatmentId)!;
-          return (
-            <li key={e.id} className={live.includes(e.id) ? 'on' : ''} data-testid={`design-piece-${i}`}>
-              <label className="check">
-                <input type="checkbox" checked={live.includes(e.id)} onChange={() => toggle(e.id)} aria-label={`Select ${e.name ?? `piece ${i + 1}`}`} />
-                <span className={e.excluded ? 'muted' : ''}>{e.name ?? `Piece ${i + 1}`}{e.kind === 'stroke' ? ' (line)' : ''}{t.mode === 'hollow' ? ' (hollow)' : ''}</span>
-              </label>
-              <NumberField label="Height" value={t.heightMm} unit="mm" min={0.1} step={0.1} disabled={locked || e.locked === true} testId={`design-height-${i}`} onCommit={(v) => void setHeight([e.id], v)} />
-              {e.kind !== 'stroke' && e.holes.length > 0 ? (
-                <button type="button" className="icon-btn" disabled={locked || e.locked === true} title="Fill its holes (make it solid)" data-testid={`design-fill-${i}`}
-                  onClick={() => report(editDesign(n, `Fill ${e.name ?? 'piece'}`, (x) => void fillPieceHoles(x, [e.id])))}>
-                  <CircleDot size={14} />
-                </button>
-              ) : <span />}
-              <button type="button" className="icon-btn" disabled={locked || e.locked === true} title={e.excluded ? 'Build this piece' : 'Leave this piece out'} data-testid={`design-visible-${i}`}
-                onClick={() => report(editDesign(n, e.excluded ? 'Include piece' : 'Leave piece out', (x) => {
-                  const y = x.entities.find((z) => z.id === e.id)!;
-                  if (y.excluded) delete y.excluded;
-                  else y.excluded = true;
-                }))}>
-                {e.excluded ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
-              <button type="button" className="icon-btn" disabled={locked || e.locked === true} title="Delete this piece" data-testid={`design-delete-${i}`}
-                onClick={() => report(editDesign(n, `Delete ${e.name ?? 'piece'}`, (x) => deletePieces(x, [e.id])))}>
-                <Trash2 size={14} />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
       <p className="hint">Heights are measured from the top of the backing. Pieces of different heights must not overlap.</p>
     </Section>
   );
@@ -426,6 +393,7 @@ export function DesignPieces({ n, locked }: { n: StampNode; locked: boolean }) {
  * because there the cookie size is the main control and making it smaller thins every line.
  */
 export function ThinNotice({ n, picked = [], locked, simple = false }: { n: StampNode; picked?: readonly string[]; locked: boolean; simple?: boolean }) {
+  const L = useLengths();
   const [thin, setThin] = useState<{ art: StampNode['artwork']; design: CookieDesign; ids: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const art = n.artwork;
@@ -467,12 +435,12 @@ export function ThinNotice({ n, picked = [], locked, simple = false }: { n: Stam
     <div className="notice issue issue-warning design-thin" data-testid="design-thin">
       <p>{simple
         ? `${count === 1 ? 'One piece of the picture has lines' : `${count} pieces of the picture have lines`} too thin to print. Make them thicker, or make the cookie bigger.`
-        : `${count} ${scope ? 'selected ' : ''}piece${count === 1 ? ' has' : 's have'} parts thinner than ${contourDefaults.minFeatureWidthMm} mm and may not print.`}</p>
+        : `${count} ${scope ? 'selected ' : ''}piece${count === 1 ? ' has' : 's have'} parts thinner than ${L.len(contourDefaults.minFeatureWidthMm)} and may not print.`}</p>
       <div className="row-buttons">
         <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-thicken" title="Grow thin parts to the minimum width, keeping the minimum gap to other pieces" onClick={() => void fix('thicken')}>{simple ? 'Make thicker' : 'Thicken'}</button>
         <button type="button" className="btn" disabled={locked || busy} data-testid="design-fix-remove" title="Remove only the parts that are too thin to print" onClick={() => void fix('remove')}>{simple ? 'Leave them out' : 'Leave out thin parts'}</button>
       </div>
-      {simple && <details><summary>Details</summary><p>Thinner than {contourDefaults.minFeatureWidthMm} mm.</p></details>}
+      {simple && <details><summary>Details</summary><p>Thinner than {L.len(contourDefaults.minFeatureWidthMm)}.</p></details>}
     </div>
   );
 }

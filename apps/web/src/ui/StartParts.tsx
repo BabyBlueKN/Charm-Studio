@@ -8,10 +8,11 @@ import { CircleAlert, CircleCheck, Info } from 'lucide-react';
 import type { Region } from '@charm-studio/contours';
 import { studioDefaults, textDefaults } from '@charm-studio/defaults';
 import { defaultCutterSettings } from '@charm-studio/document';
-import { setUiMode } from '../state/uiMode';
+import { showAllTools } from '../state/tabs';
+import { handleLine } from './handleWords';
 import { NumberField } from './NumberField';
-import { fmt } from './expr';
 import type { PlainNote } from './plainIssues';
+import { useLengths } from '../state/units';
 
 export interface SizeChoice { id: 'small' | 'medium' | 'large'; label: string; mm: number }
 /** Friendly sizes. Medium is the standard's default, read from packages/defaults; small and large are only shortcuts. */
@@ -30,6 +31,7 @@ export const LETTER_SIZES: readonly SizeChoice[] = [
 export function SizePicker({ label, value, onChange, sizes = COOKIE_SIZES, min = 1, max = 2000, step = 1, testId, disabled, note }: {
   label: string; value: number; onChange: (mm: number) => void; sizes?: readonly SizeChoice[]; min?: number; max?: number; step?: number; testId: string; disabled?: boolean; note?: ReactNode;
 }) {
+  const L = useLengths();
   const id = useId();
   return (
     <div className="size-picker" role="group" aria-labelledby={id}>
@@ -37,7 +39,7 @@ export function SizePicker({ label, value, onChange, sizes = COOKIE_SIZES, min =
       <div className="size-choices" role="radiogroup" aria-labelledby={id}>
         {sizes.map((s) => (
           <button key={s.id} type="button" role="radio" aria-checked={value === s.mm} className={value === s.mm ? 'on' : ''} disabled={disabled} onClick={() => onChange(s.mm)} data-testid={`${testId}-${s.id}`}>
-            <b>{s.label}</b> <span>{fmt(s.mm)} mm</span>
+            <b>{s.label}</b> <span>{L.len(s.mm)}</span>
           </button>
         ))}
       </div>
@@ -72,7 +74,7 @@ export function CookiePicture({ outline, art, cutter = true, label, testId }: { 
   const b = boundsOfRegions(outline.length ? outline : art);
   if (!b) return null;
   const { rim, edge } = cutterRing();
-  const pad = rim + 2;
+  const pad = cutter ? rim + 2 : 2;
   const d = regionsPath(outline);
   return (
     <svg className="cookie-picture" role="img" aria-label={label} data-testid={testId} viewBox={`${b.x0 - pad} ${-b.y1 - pad} ${b.x1 - b.x0 + 2 * pad} ${b.y1 - b.y0 + 2 * pad}`}>
@@ -97,13 +99,13 @@ export function CookieLegend({ cutter = true, stamp = true, children }: { cutter
 }
 
 /** One line that says what the button makes, and honestly what has not been tried yet. */
-export function YouGet({ cutter = true, stamp = true, handle, lock }: { cutter?: boolean; stamp?: boolean; handle: boolean; lock: boolean }) {
-  const parts = [cutter && 'a cutter', stamp && 'a stamp', stamp && handle && (lock ? 'a twist-lock handle' : 'a push-on handle')].filter(Boolean) as string[];
+export function YouGet({ cutter = true, stamp = true, hole, handle, lock }: { cutter?: boolean; stamp?: boolean; hole: boolean; handle: boolean; lock: boolean }) {
+  const parts = [cutter && 'a cutter', stamp && 'a stamp', stamp && handle && (!hole ? 'a flat handle' : lock ? 'a handle' : 'a push-on handle')].filter(Boolean) as string[];
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? 'nothing yet';
   return (
     <p className="you-get" data-testid="you-get">
       <span>You get {list}. You can change everything later.</span>
-      {stamp && handle && lock && <small>The twist-lock handle is not yet tested in print.</small>}
+      {stamp && handleLine({ hole, handle, lock }) && <small>{handleLine({ hole, handle, lock })}</small>}
     </p>
   );
 }
@@ -145,7 +147,7 @@ export function MoreOptions({ children, what }: { children: ReactNode; what: str
       <summary>More options</summary>
       <div className="more-body">
         {children}
-        <p className="hint">{what} are in <button type="button" className="link-btn" onClick={() => setUiMode('full')} data-testid="start-all-tools">All tools</button>.</p>
+        <p className="hint">{what} are in <button type="button" className="link-btn" onClick={showAllTools} data-testid="start-all-tools">All tools</button>.</p>
       </div>
     </details>
   );
@@ -156,7 +158,7 @@ export function HiddenSettings({ show }: { show: boolean }) {
   if (!show) return null;
   return (
     <p className="hint hidden-settings" data-testid="hidden-settings">
-      Some settings were changed in All tools and are still in use. <button type="button" className="link-btn" onClick={() => setUiMode('full')}>Show them</button>
+      Some settings were changed in All tools and are still in use. <button type="button" className="link-btn" onClick={showAllTools}>Show them</button>
     </p>
   );
 }

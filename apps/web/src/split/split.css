@@ -1,0 +1,89 @@
+/* A 3D model in the 3D Splitter: the model on the left, its tools on the right. */
+.model-split { grid-area: 4 / 1 / 5 / -1; position: relative; z-index: 10; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); min-height: 0; background: var(--bg); }
+.model-view { position: relative; min-width: 0; min-height: 0; }
+.parts-view { position: absolute; inset: 0; overflow: hidden; }
+.parts-canvas { display: block; touch-action: none; }
+.parts-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.parts-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.parts-line line { stroke: #e02424; stroke-width: 3; stroke-dasharray: 8 5; }
+.model-lost { margin: 20vh auto 0; max-width: 360px; text-align: center; }
+.model-fit { position: absolute; top: var(--sp-3); right: var(--sp-3); display: inline-flex; align-items: center; gap: 6px; }
+.model-note { position: absolute; left: 0; right: 0; top: var(--sp-3); display: grid; justify-items: center; pointer-events: none; }
+.model-busy { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-md); pointer-events: auto; }
+.model-busy .spinner { width: 16px; height: 16px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: model-spin 0.9s linear infinite; }
+@keyframes model-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .model-busy .spinner { animation-duration: 4s; } }
+.model-bar { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); display: flex; align-items: center; gap: var(--sp-3); width: max-content; max-width: calc(100% - 24px); padding: 8px 14px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); }
+.apart { display: flex; align-items: center; gap: 10px; font-size: var(--fs-md); font-weight: 600; }
+.apart input { width: clamp(140px, 24vw, 340px); height: 32px; accent-color: var(--accent); cursor: pointer; }
+.model-bar .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.model-bar .btn.on { border-color: var(--accent); color: var(--accent); }
+.model-side { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; padding: var(--sp-3); overflow-y: auto; border-left: 1px solid var(--border); background: var(--panel); }
+.model-side > * { flex: none; }
+.model-side .place-back { align-self: flex-start; }
+.model-side .section { margin: 0; }
+.model-warning { display: flex; gap: 10px; margin: 0; padding: 10px 12px; border: 2px solid var(--border-strong); border-radius: var(--radius); color: var(--text); font-size: var(--fs-md); }
+.model-warning svg { flex: none; margin-top: 2px; }
+
+.cut-slider { width: 100%; height: 32px; margin: 0 0 6px; accent-color: var(--sec); cursor: pointer; }
+.cut-places { min-width: 0; margin: 8px 0; padding: 0; border: 0; font-size: var(--fs-md); }
+.cut-places legend { padding: 0; }
+.cut-places ul { max-height: 190px; margin: 4px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.cut-places .check { display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; }
+.cut-places small { margin-left: auto; color: var(--text-2); font-size: var(--fs-sm); }
+.split-ways button svg { width: 16px; height: 16px; vertical-align: -3px; }
+.split-ways button:disabled { opacity: 0.6; cursor: default; }
+.model-parts { margin: 0 0 8px; padding: 0; list-style: none; }
+.model-parts li { display: flex; align-items: center; gap: 2px; min-height: 44px; padding-right: 2px; border: 1px solid transparent; border-radius: var(--radius-sm); }
+.model-parts li.on { border-color: var(--sec); background: var(--panel); }
+.model-part { flex: 1; display: grid; grid-template-columns: 14px minmax(0, 1fr); column-gap: 8px; align-items: center; min-width: 0; min-height: 42px; padding: 2px 8px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.model-part i { grid-row: 1 / 3; width: 14px; height: 14px; border-radius: 50%; }
+.model-part span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.model-parts li.on .model-part span { font-weight: 600; }
+.model-part small { grid-column: 2; color: var(--text-2); font-size: var(--fs-sm); }
+.model-parts .hidden-part .model-part span { color: var(--text-2); text-decoration: line-through; }
+.model-parts .text-input { flex: 1; min-width: 0; height: 36px; margin-left: 4px; }
+.model-parts .icon-btn { flex: none; width: 32px; height: 32px; }
+/* The start page */
+.open-model { display: grid; justify-items: center; gap: var(--sp-2); padding: var(--sp-5); border: 2px dashed var(--border-strong); border-radius: calc(var(--radius) + 4px); background: var(--panel); text-align: center; }
+.open-model p { margin: 0; color: var(--text-2); font-size: var(--fs-md); }
+.open-model .btn-main { width: auto; padding: 0 24px; }
+.kept-model { position: relative; }
+.kept-model .icon-btn { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; background: var(--panel); }
+[data-theme='dark'] .kept-model .design-picture img { filter: none; }
+.welcome .split-start h2 { margin-bottom: var(--sp-2); text-align: center; }
+/* Choosing an object. The small ring shows what Enter takes, so only with the keyboard. */
+.parts-view.choosing:has(.parts-canvas:focus-visible)::after { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000; pointer-events: none; }
+.choice-list { margin: 8px 0; padding: 0; list-style: none; }
+.choice-list li { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.choice-list li > span { flex: 1; min-width: 0; font-size: 15px; }
+.choice-list small { display: block; color: var(--text-2); font-size: var(--fs-sm); }
+.choice-list .btn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 8px; font-size: var(--fs-sm); white-space: nowrap; }
+.choice-list .btn svg { width: 14px; height: 14px; }
+.choice-list .icon-btn { flex: none; width: 32px; height: 32px; }
+.choice-end { display: flex; gap: 8px; margin-top: 8px; }
+.peg-list { margin: 0 0 8px; font-size: var(--fs-md); }
+.peg-list summary { min-height: 32px; line-height: 32px; cursor: pointer; }
+.peg-list ul { margin: 0; padding-left: 18px; color: var(--text-2); }
+/* Colours and filaments */
+.inks-verdict { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+.inks, .buy-list, .spools { margin: 10px 0; padding: 0; list-style: none; }
+.inks li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: var(--fs-md); }
+.inks small, .spools small { display: block; color: var(--text-2); font-size: var(--fs-sm); }
+.ink-says { flex: 1; min-width: 0; }
+.inks .left-out .ink-pair { opacity: 0.4; }
+.ink-pair { display: flex; flex: none; width: 52px; height: 32px; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+.ink-pair i { flex: 1; }
+.buy-head { margin: 12px 0 0; font-size: 15px; }
+.buy-list li { padding: 3px 0; font-size: var(--fs-md); user-select: text; }
+.spools li { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--border); }
+.spools li > span:nth-child(2) { flex: 1; min-width: 0; }
+.lay-verdict { margin: 10px 0; font-size: 15px; font-weight: 600; }
+.lay-list { margin: 10px 0; padding: 0; list-style: none; }
+.lay-list li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); font-size: var(--fs-md); }
+.lay-list li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lay-list small { display: block; color: var(--text-2); font-size: var(--fs-sm); }
+.lay-list small.warn { color: var(--warn-text); }
+
+/* Choices with long names, such as printers. */
+.field.long-choice { --field-w: 68%; }

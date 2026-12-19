@@ -10,6 +10,7 @@
                     ".":  "./src/index.ts"
                 },
     "dependencies":  {
-                         "@charm-studio/core":  "*"
+                         "@charm-studio/core":  "*",
+                         "earcut":  "^3.2.4"
                      }
 }

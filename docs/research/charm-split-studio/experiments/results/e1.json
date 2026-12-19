@@ -1,0 +1,132 @@
+{
+ "env": {
+  "node": "v26.15.0",
+  "cpu": "11th Gen Intel(R) Core(TM) i7-11850H @ 2.50GHz",
+  "ramGB": 15.7
+ },
+ "rows": [
+  {
+   "tris": 99224,
+   "weldMs": 125.9,
+   "weldVerts": 49614,
+   "importMs": 116.3,
+   "status": "NoError",
+   "vol": 927433.4946776627,
+   "volErrRel": 1.0439845414156969e-12,
+   "partTris": [
+    49078,
+    52846
+   ],
+   "genus": [
+    0,
+    0
+   ],
+   "getMeshMs": 3.5,
+   "vertsBitIdentical": 23865,
+   "vertsNew": 676,
+   "newVertMaxDistToPlaneMm": 0.0000012479114683827675,
+   "splitMs": [
+    201,
+    154.6,
+    176
+   ],
+   "tenSlicesMs": 627.8,
+   "tenSlicesParts": 10,
+   "wasmHeapMB": 0,
+   "rssMB": 244.1
+  },
+  {
+   "tris": 299208,
+   "weldMs": 382,
+   "weldVerts": 149606,
+   "importMs": 240.1,
+   "status": "NoError",
+   "vol": 927620.7128948149,
+   "volErrRel": 2.5325665563635736e-13,
+   "partTris": [
+    146254,
+    157634
+   ],
+   "genus": [
+    0,
+    0
+   ],
+   "getMeshMs": 3.6,
+   "vertsBitIdentical": 71958,
+   "vertsNew": 1171,
+   "newVertMaxDistToPlaneMm": 0.0000013580228701570718,
+   "splitMs": [
+    458.8,
+    453.5,
+    495.2
+   ],
+   "tenSlicesMs": 1735.8,
+   "tenSlicesParts": 10,
+   "wasmHeapMB": 0,
+   "rssMB": 756
+  },
+  {
+   "tris": 998000,
+   "weldMs": 1469.8,
+   "weldVerts": 499002,
+   "importMs": 668.6,
+   "status": "NoError",
+   "vol": 927686.5708920647,
+   "volErrRel": 4.43230428890809e-13,
+   "partTris": [
+    484240,
+    522196
+   ],
+   "genus": [
+    0,
+    0
+   ],
+   "getMeshMs": 14.2,
+   "vertsBitIdentical": 239992,
+   "vertsNew": 2130,
+   "newVertMaxDistToPlaneMm": 0.0000013580228701570718,
+   "splitMs": [
+    1784.3,
+    2078.6,
+    2030.3
+   ],
+   "tenSlicesMs": 6873.5,
+   "tenSlicesParts": 10,
+   "wasmHeapMB": 0,
+   "rssMB": 2130.9
+  },
+  {
+   "tris": 1996568,
+   "weldMs": 3639.8,
+   "weldVerts": 998286,
+   "importMs": 1537.1,
+   "status": "NoError",
+   "vol": 927700.7412563717,
+   "volErrRel": 6.982152992222981e-13,
+   "partTris": [
+    966194,
+    1041934
+   ],
+   "genus": [
+    0,
+    0
+   ],
+   "getMeshMs": 71.6,
+   "vertsBitIdentical": 480096,
+   "vertsNew": 3003,
+   "newVertMaxDistToPlaneMm": 0.0000012479114666064106,
+   "splitMs": [
+    4852.8,
+    4411.5,
+    4896.3
+   ],
+   "error": "Aborted(). Build with -sASSERTIONS for more info."
+  },
+  {
+   "tris": 3996000,
+   "weldMs": 8779.7,
+   "weldVerts": 1998002,
+   "error": "Aborted(). Build with -sASSERTIONS for more info."
+  }
+ ]
+}

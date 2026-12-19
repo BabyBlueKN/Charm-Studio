@@ -9,7 +9,7 @@ import { workspaceDefaults } from '@charm-studio/defaults';
 import { commands, faceAxes, nextColor, rootOf, transformToMatrix, type FaceInfo, type NodeId, type ProfileRegion, type Project, type StampNode, type Transform } from '@charm-studio/document';
 import type { DropPreview } from '@charm-studio/render';
 import { exactHit, setSelection } from './actions';
-import { docStore, kernel, localBoundsOf, resultsAreCurrent, toast, useApp, viewportRef } from './app';
+import { docStore, kernel, localBoundsOf, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from './app';
 import { addArtwork, addRegionsPiece } from './artwork';
 import { worldPointFromArtwork } from './artworkFrame';
 import { artScene, snapArtwork } from './artSnap';
@@ -19,6 +19,7 @@ import { faceFromLoops, faceGaps, fromFace, gridLines, guideLines, shownStep, sn
 import { artTarget, artworkFaceAt, handPlaced, PLATE_SURFACE, placeOn, shapePlan, type Faces, type Hit, type PlacedPlan, type Placing, type ShapeOptions, type Surface } from './placement';
 import type { SnapGuides, SnapOptions, XY } from './snapping';
 import { activeStamp, useWorkspace } from './workspace';
+import { lengths } from './units';
 
 export interface PointerAt { clientX: number; clientY: number; altKey: boolean }
 export type Where = '3d' | '2d';
@@ -48,7 +49,7 @@ export type Plan =
     }
   | { ok: false; text: string };
 
-const mm = (v: number): string => `${Number(v.toFixed(2))} mm`;
+const mm = (v: number): string => lengths().len(v, 2);
 
 // ---------------------------------------------------------------- faces
 
@@ -284,8 +285,9 @@ const raisedThing = (item: Art): SolidThing => {
   return {
     label: item.label || 'Shape', placing: now.placing, solid: now.ghost, colour: nextColor(docStore.project),
     make: async (at) => {
+      const here = staysHere('Add');
       const ready = item.ready ?? (await prepare(item)).ready;
-      if (!ready) return null;
+      if (!ready || !here()) return null;
       const regions = ready.regions as ProfileRegion[], transform = at(artSolid({ ready, outlines: [] }).placing.body);
       if (item.payload.kind === 'text') return keepPlace(commands.addText(docStore, { text: addedTextSpec(item.payload.text.trim()), regions, heightMm: RAISED_MM, transform }));
       const name = item.label || ready.name;

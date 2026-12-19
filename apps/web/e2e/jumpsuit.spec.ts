@@ -85,7 +85,7 @@ async function designJson(page: Page): Promise<string> {
   });
 }
 
-/** Select exactly these pieces with the list's checkboxes. */
+/** Clear the shared selection before Shift-clicking the requested tree rows. */
 async function clearSelection(page: Page) {
   if (await page.getByTestId('design-select-none').isVisible()) await page.getByTestId('design-select-none').click();
 }
@@ -93,7 +93,9 @@ async function clearSelection(page: Page) {
 async function select(page: Page, ids: string[]) {
   await clearSelection(page);
   const ps = await pieces(page);
-  for (const id of ids) await page.getByTestId(`design-piece-${ps.find((p) => p.id === id)!.i}`).getByRole('checkbox').check();
+  const toggle = page.getByTestId(/^tree-pieces-toggle-/).first();
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  for (const id of ids) await page.getByTestId(`tree-piece-${ps.find((p) => p.id === id)!.i}`).locator('.tree-name').click({ modifiers: ['Shift'] });
   await expect(page.getByTestId('design-sel-size')).toContainText(`${ids.length} selected`);
 }
 
@@ -149,7 +151,7 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   await expect(page.getByTestId('import-add')).toBeEnabled();
   times.push(['import and trace', Date.now() - t0]);
   let ps = await step(page, 'build cookie set', () => page.getByTestId('import-add').click());
-  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
   ps = await step(page, 'make pieces editable', () => page.getByTestId('design-make-pieces').click());
   expect(height(ps[0]!)).toBeCloseTo(7, 4);
 
@@ -409,9 +411,9 @@ test('jumpsuit acceptance: replace the bear face, edit buttons, add text and a h
   const [stamp, cutter] = ps as [Part, Part];
   console.log('stamp', JSON.stringify(stamp.bounds), 'cutter', JSON.stringify(cutter.bounds), 'clearance', cutter.info?.clearanceMm);
 
-  // 16–17. Preview and the standard parts: stamp, R23.5 cutter (17 mm) and V7 handle, all exact solids.
+  // 16–17. Preview and the standard parts: stamp and R23.5 cutter (17 mm), both exact solids.
   await page.getByText('Cookie preview').click();
-  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter', 'handle']);
+  expect(ps.map((p) => p.kind)).toEqual(['stamp', 'cutter']);
   expect(height(cutter)).toBeCloseTo(17, 4);
   expect(cutter.info!.clearanceMm).toBeGreaterThanOrEqual(0.35);
   expect(cutter.info!.clearanceMm).toBeLessThanOrEqual(0.36);

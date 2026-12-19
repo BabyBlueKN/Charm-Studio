@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Cookie, Search, X } from 'lucide-react';
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
-import { cutterDefaults, cutterRevision, studioDefaults } from '@charm-studio/defaults';
+import { cutterDefaults, cutterRevision, studioDefaults, setPartDefaults, handleSizes } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape, type Region } from '@charm-studio/contours';
 import { commands, defaultCutterSettings, stampSettingsForMount } from '@charm-studio/document';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
@@ -23,7 +23,7 @@ import { START_TITLE, StudioTabs } from './StudioTabs';
 import { SetParts } from './SetParts';
 import { CookieLegend, CookiePicture, HiddenSettings, MoreOptions, SizePicker, YouGet, regionsPath } from './StartParts';
 import { plainError } from './plainIssues';
-import { fmt } from './expr';
+import { useLengths } from '../state/units';
 
 type Make = 'cutter' | 'cutter+stamp';
 type Pick = { kind: 'shape'; id: CookieShape } | { kind: 'library'; id: string };
@@ -100,6 +100,7 @@ function useLibraryTrial(id: string | null, settings: ArtworkSettings, cutter: {
 }
 
 export function CookieStudio() {
+  const L = useLengths();
   const open = useApp((s) => s.studioOpen);
   const simple = useSimple();
   const [pick, setPick] = useState<Pick>({ kind: 'shape', id: 'circle' });
@@ -109,14 +110,17 @@ export function CookieStudio() {
   const [height, setHeight] = useState<number>(cutterDefaults.heightMm);
   const [edge, setEdge] = useState<number>(cutterDefaults.cuttingEdgeMm);
   const [make, setMake] = useState<Make>('cutter+stamp');
-  const [handle, setHandle] = useState(true);
-  const [lock, setLock] = useState(true);
+  const [hole, setHole] = useState<boolean>(setPartDefaults.hole);
+  const [handle, setHandle] = useState<boolean>(setPartDefaults.handle);
+  const [lock, setLock] = useState<boolean>(setPartDefaults.lock);
+  const [handleSize, setHandleSize] = useState<number>(handleSizes.standard);
   const [busy, setBusy] = useState(false);
 
   const withHandle = make === 'cutter+stamp' && handle;
-  const mount = mountOf(withHandle, lock);
+  const withHole = make === 'cutter+stamp' && hole;
+  const mount = mountOf(withHole, lock);
   const shape = pick.kind === 'shape' ? pick.id : null;
-  const request = useMemo(() => ({ shape, longest, basis, mount, height, edge }), [shape, longest, basis, mount, height, edge]);
+  const request = useMemo(() => ({ shape, longest, basis, mount, height, edge, handleSize }), [shape, longest, basis, mount, height, edge, handleSize]);
   type Trial = Awaited<ReturnType<typeof kernel.shapeTrial>>;
   const [preview, setPreview] = useState<{ request: typeof request; trial?: Trial; error?: string }>();
   useEffect(() => {
@@ -125,7 +129,7 @@ export function CookieStudio() {
     let active = true;
     const timer = setTimeout(() => {
       void solveSize(request.basis, request.longest, async (mm) =>
-        active ? kernel.shapeTrial(id, mm, request.mount, { heightMm: request.height, cuttingEdgeMm: request.edge }) : null,
+        active ? kernel.shapeTrial(id, mm, request.mount, { heightMm: request.height, cuttingEdgeMm: request.edge }, request.handleSize) : null,
       ).then((trial) => {
         if (active && trial) setPreview({ request, trial });
       }).catch((e: unknown) => {
@@ -139,12 +143,12 @@ export function CookieStudio() {
   const border = make === 'cutter+stamp' ? trial?.artwork.detail ?? [] : [];
 
   const libraryId = open && pick.kind === 'library' ? pick.id : null;
-  const settings = useMemo<ArtworkSettings>(() => ({ ...initialSettings(), longestMm: longest, basis, withHandle, withLock: lock }), [longest, basis, withHandle, lock]);
+  const settings = useMemo<ArtworkSettings>(() => ({ ...initialSettings(), longestMm: longest, basis, withHole, withHandle, withLock: lock, handleSizeMm: handleSize }), [longest, basis, withHole, withHandle, lock, handleSize]);
   const profile = useMemo(() => ({ heightMm: height, cuttingEdgeMm: edge }), [height, edge]);
   const library = useLibraryTrial(libraryId, settings, profile);
   const design = library.shown?.result;
   const designArt = useMemo(() => (design ? { detail: design.detail, silhouette: design.artwork.silhouette } : null), [design]);
-  const stampSettings = useMemo(() => stampSettingsForMount('deboss', mount), [mount]);
+  const stampSettings = useMemo(() => stampSettingsForMount('deboss', mount, undefined, handleSize), [mount, handleSize]);
   const designOutline = useCookieOutline(designArt, stampSettings);
   if (!open) return null;
 
@@ -171,16 +175,18 @@ export function CookieStudio() {
           }
           // As the picture page adds it: the artwork, with every stamp setting at its default.
           : { artwork: { detail: ready!.result.detail, silhouette: ready!.result.artwork.silhouette, source: { kind: ready!.kind, fileName: `${label}.svg` } } }),
+        hole: withHole,
         handle: withHandle,
         lock,
+        handleSizeMm: handleSize,
         cutterSettings: { heightMm: height, cuttingEdgeMm: edge },
         // Cutter only: the stamp stays as the cutter's outline source, hidden (hidden parts are never exported).
         hideStamp: make === 'cutter',
       });
       close();
-      A.setSelection([ids.cutterId ?? ids.stampId]);
-      await kernel.whenIdle();
-      A.fitAll();
+      // With stamps and cutters apart the view stays with the stamps, as for a picture or words.
+      A.setSelection([docStore.project.printing.apart && make !== 'cutter' ? ids.stampId : ids.cutterId ?? ids.stampId]);
+      await A.fitWhenReady();
     } catch (e) {
       toast(`Shape cutter: ${e instanceof Error ? e.message : String(e)}`, 'error');
     } finally {
@@ -235,7 +241,7 @@ export function CookieStudio() {
         <button type="button" role="radio" aria-checked={make === 'cutter'} className={make === 'cutter' ? 'on' : ''} onClick={() => setMake('cutter')} data-testid="studio-make-cutter">Cutter only</button>
       </div>
       {make === 'cutter+stamp' && (
-        <SetParts prefix="studio" showCutter={false} value={{ cutter: true, handle, lock }} onChange={(v) => { setHandle(v.handle); setLock(v.lock); }} />
+        <SetParts prefix="studio" showCutter={false} value={{ cutter: true, hole, handle, lock, sizeMm: handleSize }} onChange={(v) => { setHole(v.hole); setHandle(v.handle); setLock(v.lock); setHandleSize(v.sizeMm); }} />
       )}
     </>
   );
@@ -278,7 +284,7 @@ export function CookieStudio() {
         </div>
       </div>,
       <>
-        <YouGet stamp={make !== 'cutter'} handle={handle} lock={lock} />
+        <YouGet stamp={make !== 'cutter'} hole={hole} handle={handle} lock={lock} />
         <button type="button" className="btn" onClick={close}>Cancel</button>
         <MainButton ready={ready} waiting={!size && !error && !busy} onPress={() => void build()} testId="studio-create">{busy ? 'Making it…' : size || error ? 'Make my cookie cutter' : 'Getting it ready…'}</MainButton>
       </>,
@@ -302,19 +308,19 @@ export function CookieStudio() {
             </select>
           </label>
           <label className="slider">
-            <span>{basis === 'stamp' ? 'Stamp footprint' : 'Cutter inside'} <b>{fmt(longest)} mm</b></span>
+            <span>{basis === 'stamp' ? 'Stamp footprint' : 'Cutter inside'} <b>{L.len(longest)}</b></span>
             <input type="range" min={studioDefaults.shapeLongestRangeMm[0]} max={studioDefaults.shapeLongestRangeMm[1]} step={1} value={longest} onChange={(e) => setLongest(Number(e.target.value))} data-testid="studio-size" />
           </label>
         </fieldset>
         <fieldset className="section">
           <legend>Cutter · {cutterRevision} profile</legend>
           <label className="slider">
-            <span>Height <b>{fmt(height)} mm</b></span>
+            <span>Height <b>{L.len(height)}</b></span>
             <input type="range" min={studioDefaults.cutterHeightRangeMm[0]} max={studioDefaults.cutterHeightRangeMm[1]} step={1} value={height} onChange={(e) => setHeight(Number(e.target.value))} data-testid="studio-height" />
             <small>Choose a height above the rolled dough thickness.</small>
           </label>
           <label className="slider">
-            <span>Cutting edge <b>{fmt(edge)} mm</b></span>
+            <span>Cutting edge <b>{L.len(edge)}</b></span>
             <input type="range" min={studioDefaults.cuttingEdgeRangeMm[0]} max={studioDefaults.cuttingEdgeRangeMm[1]} step={0.05} value={edge} onChange={(e) => setEdge(Number(e.target.value))} data-testid="studio-edge" />
             <small>Check edge continuity in the slicer and test strength on a sample.</small>
           </label>
@@ -327,7 +333,7 @@ export function CookieStudio() {
               ? 'Only the cutter is exported. Its outline is kept as a hidden stamp in the object list.'
               : pick.kind === 'library'
                 ? 'The stamp presses the drawing into the dough. Every size can be changed after adding.'
-                : `The stamp presses a ${fmt(studioDefaults.borderWidthMm)} mm rim ${fmt(studioDefaults.borderInsetMm)} mm inside the edge. Add your own artwork later by importing a picture.`}
+                : `The stamp presses a ${L.len(studioDefaults.borderWidthMm)} rim ${L.len(studioDefaults.borderInsetMm)} inside the edge. Add your own artwork later by importing a picture.`}
           </p>
         </fieldset>
       </div>
@@ -342,9 +348,9 @@ export function CookieStudio() {
         )}
         <dl className="facts studio-facts" data-testid="studio-summary">
           {size ? <>
-            <dt>Stamp footprint</dt><dd>{size.stamp.toFixed(2)} mm</dd>
-            <dt>Cutter inside</dt><dd>{size.bore.toFixed(2)} mm</dd>
-            <dt>Cutter outer × height</dt><dd>{size.outer.toFixed(2)} × {fmt(height)} mm</dd>
+            <dt>Stamp footprint</dt><dd>{L.fixed(size.stamp, 2)} {L.unit}</dd>
+            <dt>Cutter inside</dt><dd>{L.fixed(size.bore, 2)} {L.unit}</dd>
+            <dt>Cutter outer × height</dt><dd>{L.fixed(size.outer, 2)} × {L.len(height)}</dd>
           </> : <><dt>Size</dt><dd>{error ?? 'Calculating…'}</dd></>}
           <dt>Printing</dt><dd>designed to print without supports: cutter lip down, stamp face up</dd>
         </dl>

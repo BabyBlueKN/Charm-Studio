@@ -1,17 +1,19 @@
 import { useEffect } from 'react';
 import { aabb, type Vec3 } from '@charm-studio/core';
-import { commands, isEffectivelyLocked, primitiveDefs, profileSize, type NodeId, type SceneNode } from '@charm-studio/document';
+import { commands, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { NumberField, NumberHint, sliderEnds } from './NumberField';
 import { openPanelOnSelect } from './openPanel';
 import { fmt } from './expr';
+import { PartHead } from './PartHead';
 import { PartTools } from './PartTools';
 import { CutterSection, HandleSection, Issues, StampSection, TextSection } from './CookieInspector';
 import { SetCard } from './SetCard';
 import { HistorySection, LoftSection, MeasureSection, SketchSection, SweepSection } from './FeatureInspector';
 import { Section } from './Section';
 import { ColourRow } from './ColourRow';
+import { FilamentChoice } from './FilamentChoice';
 import { SimpleInspector } from './SimpleInspector';
 import { Cylinder } from 'lucide-react';
 import { stampFor } from './stampActions';
@@ -19,6 +21,7 @@ import { useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { openPage } from '../state/pages';
 import { ArtworkSelection } from './ArtworkSelection';
+import { useLengths } from '../state/units';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -42,35 +45,36 @@ export function Inspector() {
   const simple = useSimple();
   // Something else is selected: start reading at the top, not where the last part was left.
   const part = useApp((s) => s.selection.join());
-  const pieces = useWorkspace((s) => s.pieceSel.ids.length > 0);
-  const key = `${part} ${simple} ${simple && pieces}`;
-  useEffect(() => { document.querySelector('.sidebar-right')?.scrollTo(0, 0); }, [key]);
+  const pieces = useWorkspace((s) => s.pieceSel.ids.join());
+  const key = `${part} ${simple} ${pieces}`;
+  useEffect(() => { document.querySelector('.props')?.scrollTo(0, 0); }, [key]);
   return simple ? <SimpleInspector /> : <FullInspector />;
 }
 
 /** All tools: every property of the selection. */
 function FullInspector() {
+  const L = useLengths();
   const selection = useApp((s) => s.selection);
   const project = useApp((s) => s.project);
   const results = useApp((s) => s.results);
   const current = useApp((s) => s.resultsProject === s.project);
-  if (selection.length === 0) return <ProjectPanel />;
+  if (selection.length === 0) return null;
   if (selection.length > 1) {
     const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
     const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
     return (
       <section className="panel inspector" aria-label="Properties">
         <h2 className="panel-title">{selection.length} objects selected</h2>
-        {size && <p className="readout">Combined size: {fmt(size[0])} × {fmt(size[1])} × {fmt(size[2])} mm</p>}
+        {size && <p className="readout">Combined size: {L.size(size)}</p>}
         <div className="button-row">
-          <button type="button" className="btn" onClick={() => void A.groupSelection()}>Group</button>
+          <button type="button" className="btn" onClick={() => void A.groupSelection()}>Join</button>
           <button type="button" className="btn" onClick={() => A.setRole('solid')}>Solid</button>
           <button type="button" className="btn" onClick={() => A.setRole('hole')}>Hole</button>
         </div>
         <ColorRow ids={selection} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />
-        {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} />}
+        {selection.some((id) => project.nodes[id]?.parentId === null) && <FilamentRow ids={selection.filter((id) => project.nodes[id]?.parentId === null)} disabled={selection.some((id) => isEffectivelyLocked(project, id))} />}
         {selection.length === 2 && <MeasureSection count={2} />}
-        <p className="hint">Use Align in the toolbar to line objects up. The last selected object is the reference for "align to reference".</p>
+        <p className="hint">Use Line up on the left, or right-click the parts, to line them up.</p>
       </section>
     );
   }
@@ -81,6 +85,7 @@ function FullInspector() {
 }
 
 function NodeInspector({ node: n }: { node: SceneNode }) {
+  const L = useLengths();
   const project = useApp((s) => s.project);
   const kernelStatus = useApp((s) => s.kernelStatus);
   // Stale results (from before the latest edit, or from a failed evaluation) are never shown as
@@ -107,43 +112,9 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
 
   return (
     <section className="panel inspector" aria-label="Properties">
-      <h2 className="panel-title">
-        {n.kind === 'primitive'
-          ? primitiveDefs[n.primitive].label
-          : n.kind === 'profile'
-            ? 'Imported outline'
-            : n.kind === 'stamp'
-              ? n.settings.mode === 'emboss' ? 'Embossing stamp' : 'Debossing stamp'
-              : n.kind === 'cutter'
-                ? 'Cookie cutter'
-                : n.kind === 'handle'
-                  ? 'Stamp handle'
-                  : n.kind === 'text'
-                    ? '3D text'
-                  : n.kind === 'sketch'
-                    ? n.operation.kind === 'revolve' ? 'Revolved sketch' : 'Extruded sketch'
-                  : n.kind === 'loft'
-                    ? 'Loft'
-                  : n.kind === 'sweep'
-                    ? 'Sweep'
-                  : n.op === 'intersect' ? 'Intersection group' : 'Group'}
-        {locked && <span className="tag">{n.locked ? 'locked' : 'locked by group'}</span>}
-      </h2>
-      <label className="field">
-        <span className="field-label">Name</span>
-        <input
-          className="text-input"
-          defaultValue={n.name}
-          key={n.name}
-          disabled={locked}
-          onBlur={(e) => commands.rename(docStore, n.id, e.target.value)}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          }}
-        />
-      </label>
+      <PartHead n={n} locked={locked} />
 
+      {n.kind === 'stamp' && <ArtworkSelection />}
       {(n.kind === 'stamp' || n.kind === 'cutter' || n.kind === 'handle') && <SetCard n={n} result={result} locked={locked} />}
 
       {/* Solid or hole matters for modelling; a cookie set's parts are always solid parts. */}
@@ -152,11 +123,10 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
         <button type="button" role="radio" aria-checked={n.role === 'hole'} className={n.role === 'hole' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setRole(docStore, [n.id], 'hole'))}>Hole</button>
       </div>}
 
-      {n.kind === 'stamp' && <ArtworkSelection />}
-      <Issues result={result} stamp={stampFor(n, project.nodes)} />
+      {n.kind !== 'stamp' && <Issues result={result} stamp={stampFor(n, project.nodes)} />}
       {n.kind === 'stamp' && <StampSection n={n} result={result} locked={locked} />}
       {n.kind === 'cutter' && <CutterSection n={n} result={result} locked={locked} />}
-      {/* Region list and the design assistant: occasional tools, after the settings. */}
+      {/* Region list: occasional tools, after the settings. */}
       {!locked && (n.kind === 'stamp' || n.kind === 'cutter') && <PartTools key={n.id} node={n} />}
       {n.kind === 'handle' && <HandleSection n={n} locked={locked} />}
       {n.kind === 'text' && <TextSection n={n} locked={locked} />}
@@ -229,11 +199,11 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
             <button type="button" className={n.op === 'intersect' ? 'on' : ''} disabled={locked} onClick={act(() => commands.setGroupOp(docStore, n.id, 'intersect'))}>Intersect</button>
           </div>
           <p className="hint">Solids are combined, then holes are subtracted. Children stay editable in the object list.</p>
-          <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>Ungroup</button>
+          <button type="button" className="btn" disabled={locked} onClick={A.ungroupSelection}>{isPiece(n) ? 'Put it back together' : 'Split up'}</button>
         </Section>
       )}
 
-      <Section kind="position" title={`Position${n.parentId ? ' (in group)' : ''}`} id={part ? 'part-position' : 'Position'} defaultOpen={!part} hint={part ? `${fmt(t.position[0]!)}, ${fmt(t.position[1]!)}, ${fmt(t.position[2]!)} mm` : undefined}>
+      <Section kind="position" title={`Position${n.parentId ? ' (in group)' : ''}`} id={part ? 'part-position' : 'Position'} defaultOpen={!part} hint={part ? `${L.num(t.position[0]!)}, ${L.num(t.position[1]!)}, ${L.len(t.position[2]!)}` : undefined}>
         <div className="xyz axes">
           {[0, 1, 2].map((a) => (
             <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
@@ -269,8 +239,8 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
       <Section kind="size" title="Measured (exact B-rep)" id={part ? 'part-measured' : 'Measured (exact B-rep)'} defaultOpen={!part}>
         {size ? (
           <>
-            <p className="readout" data-testid="measured-size">{fmt(size[0])} × {fmt(size[1])} × {fmt(size[2])} mm</p>
-            <p className="readout">Min Z {fmt(result!.bounds!.min[2])} mm · Volume {result?.volume != null ? fmt(result.volume / 1000, 3) : '—'} cm³</p>
+            <p className="readout" data-testid="measured-size">{L.size(size)}</p>
+            <p className="readout">Min Z {L.len(result!.bounds!.min[2])} · Volume {result?.volume != null ? fmt(result.volume / 1000, 3) : '—'} cm³</p>
           </>
         ) : (
           <p className="readout dim">{kernelStatus === 'error' ? 'Exact geometry unavailable (kernel error)' : 'Computing…'}</p>
@@ -301,14 +271,14 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
   const value = values.size === 1 ? [...values][0]! : 'mixed';
   return (
     <Section kind="colour" icon={Cylinder} title="Filament" id={fold ? 'part-filament' : 'Filament'} defaultOpen={!fold}>
+      <FilamentChoice ids={ids} disabled={disabled} />
       {slots.length === 0 ? (
         <p className="hint">
-          No filaments in this project yet.{' '}
-          <button type="button" className="link-btn" onClick={() => openPage('printing', 'filaments')}>Add filaments…</button>
+          <button type="button" className="link-btn" onClick={() => openPage('printing', 'filaments')}>Project print settings</button>
         </p>
       ) : (
         <label className="field">
-          <span className="field-label">Prints with</span>
+          <span className="field-label">Project filament</span>
           <select value={value} disabled={disabled} data-testid="node-filament" onChange={(e) => act(() => commands.assignFilament(docStore, ids, e.target.value || null))()}>
             {value === 'mixed' && <option value="mixed" disabled>Several</option>}
             <option value="">First filament ({slots[0]!.name.replace('Bambu ', '')} {slots[0]!.colourName})</option>
@@ -319,32 +289,5 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
         </label>
       )}
     </Section>
-  );
-}
-
-function ProjectPanel() {
-  const settings = useApp((s) => s.project.settings);
-  const count = useApp((s) => s.project.rootIds.length);
-  return (
-    <section className="panel inspector" aria-label="Project">
-      <h2 className="panel-title">Project</h2>
-      <p className="hint">
-        {count === 0
-          ? 'Add a shape from the library, or drag one onto the build plate. Right-drag to orbit, middle-drag to pan, scroll to zoom.'
-          : 'Select an object to edit its dimensions. Shift-click or drag a box to select several.'}
-      </p>
-      <Section kind="more" title="Snapping">
-        <label className="check">
-          <input type="checkbox" checked={settings.snapEnabled} onChange={(e) => commands.setSettings(docStore, { snapEnabled: e.target.checked })} />
-          Snap to grid
-        </label>
-        <NumberField label="Grid step" value={settings.snapMm} min={0.001} max={100} onCommit={(v) => tryCommit(() => commands.setSettings(docStore, { snapMm: v }))} />
-        <NumberField label="Rotation step" value={settings.rotationSnapDeg} unit="deg" min={0.1} max={180} onCommit={(v) => tryCommit(() => commands.setSettings(docStore, { rotationSnapDeg: v }))} />
-      </Section>
-      <Section kind="position" title="Workplane">
-        <p className="readout">{settings.workplane ? 'Custom workplane active' : 'Build plate (Z = 0)'}</p>
-        {settings.workplane && <button type="button" className="btn" onClick={A.resetWorkplane}>Reset to build plate</button>}
-      </Section>
-    </section>
   );
 }

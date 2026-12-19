@@ -63,6 +63,15 @@ describe('setStampDesign', () => {
     expect(designOf(s, stampId)?.treatments.map((t) => t.heightMm)).toEqual([4, 2.5, 1.5]);
   });
 
+  it('can fold into the previous undo step, so a new set and its pieces undo together', () => {
+    const { s, stampId } = setup();
+    const steps = s.stepsSince(undefined);
+    expect(commands.setStampDesign(s, stampId, design(), { generated: gen, amendLast: true })).toEqual([]);
+    expect(s.stepsSince(undefined)).toBe(steps);
+    s.undo();
+    expect(s.project.nodes[stampId]).toBeUndefined();
+  });
+
   it('refuses a design without generated outlines, or with misaligned heights', () => {
     const { s, stampId } = setup();
     expect(commands.setStampDesign(s, stampId, design())[0]?.code).toBe('invalid');
@@ -111,12 +120,12 @@ describe('setStampDesign', () => {
     const n = reopened.nodes[stampId]!;
     expect(n.kind === 'stamp' && n.artwork.design).toEqual(design());
 
-    expect(CURRENT_SCHEMA_VERSION).toBe(14);
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(14);
     const raw = JSON.parse(serializeProject(setup().s.project)) as { project: Record<string, unknown> };
     const v13 = { ...structuredClone(raw.project), schemaVersion: 13 };
     expect(migrations[13]!(v13)).toEqual({ ...v13, schemaVersion: 14 });
     const p = parseProject(JSON.stringify({ ...raw, schemaVersion: 13, project: v13 }));
-    expect(p.schemaVersion).toBe(14);
+    expect(p.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(Object.values(p.nodes).every((x) => x.kind !== 'stamp' || x.artwork.design === undefined)).toBe(true);
   });
 

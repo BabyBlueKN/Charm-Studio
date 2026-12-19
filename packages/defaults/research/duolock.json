@@ -1,0 +1,35 @@
+{
+  "revision": "R23.5",
+  "name": "DuoLock",
+  "pivotX": -1.7,
+  "dimpleRadius": 9.8,
+  "stampEdgeX": 5.0,
+  "stampRearZ": -1.95,
+  "cutter": { "clearance": 0.35, "wall": 2.0, "lipExtension": 4.0, "lipFlange": 2.5, "lipHeight": 4.0, "height": 17.0, "edge": 0.5 },
+  "ear": {
+    "diameter": 10.6, "pad": 7.0, "thickness": 3.0, "pivotHole": 5.2, "parkingHole": 4.15,
+    "blendX": 2.55, "blendFrom": -5.3, "blendTo": 14.7, "blendWidth": 0.2,
+    "wallLand": 0.05, "clipRoom": 7.4, "clipPath": 10.0
+  },
+  "lever": {
+    "bore": 5.2, "hub": 7.8, "arm": 5.0, "thickness": 2.4, "underside": 1.15, "shoulder": 4.5, "pastDimple": 1.9, "finger": 7.0,
+    "dimple": 3.8, "dimpleTip": 2.65, "dimpleHeight": 1.5, "boss": 6.3, "bossTop": 7.5, "bossBottom": 0.12
+  },
+  "pin": {
+    "head": 7.4, "headHeight": 1.25, "shaft": 5.0, "shaftLength": 6.6, "groove": 3.0, "grooveLength": 1.4,
+    "shoulder": 4.85, "shoulderLength": 0.25, "taperLength": 0.65, "tip": 3.65, "headUnderside": 3.65
+  },
+  "clip": { "inside": 3.2, "outside": 7.0, "wrapDeg": 300, "thickness": 1.25, "round": 0.1, "earGap": 0.05 },
+  "receiver": {
+    "from": 5.2, "jawLength": 5.6, "side": -6.5, "width": 11.1, "wall": 2.2, "roof": 2.4, "ceiling": 3.68, "lower": 1.05,
+    "camFloor": -0.15, "camSeat": -0.5, "camWidth": 4.15, "camRampDeg": 3, "camToDeg": 57
+  },
+  "rail": { "length": 7.4, "neck": 2.6, "head": 3.7, "depth": 1.975, "leadLength": 0.6, "leadTip": 2.9, "leadWidth": 4.0 },
+  "groove": { "mouth": 2.7, "head": 3.8, "depth": 2.05, "length": 7.7, "from": -0.05, "shoulderStart": 0.95, "shoulderEnd": 1.2, "overcut": 1.0 },
+  "perSet": { "lever": 2, "receiver": 2, "pinHalf": 4, "clip": 2 },
+  "backing": { "nominal": 4.0, "minRemaining": 1.5 },
+  "placement": {
+    "maxInset": 0.5, "boreGap": 0.2, "grooveWall": 1.5, "holeToWall": 0.5, "siteGap": 1.0, "handleGap": 1.0,
+    "step": 1.0, "minSeparationRatio": 0.5, "insetPenalty": 5
+  }
+}

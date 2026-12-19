@@ -1,4 +1,4 @@
-import type { measureSet, shapeTrial } from './occt/sizing';
+import type { measureSet, shapeTrial, sharedShapeSize } from './occt/sizing';
 import * as Comlink from 'comlink';
 import type { Region } from '@charm-studio/contours';
 import type { Project, StampNode } from '@charm-studio/document';
@@ -322,6 +322,11 @@ export class KernelClient {
 
   measureSet(...args: Parameters<typeof measureSet>) {
     return this.call('Measure cookie set', (api) => api.measureSet(...args), this.hangTimeoutMs);
+  }
+
+  /** One stamp size for several designs of the same shape (a list of names with one cutter). */
+  sharedShapeSize(...args: Parameters<typeof sharedShapeSize>) {
+    return this.call('Size the names', (api) => api.sharedShapeSize(...args), this.hangTimeoutMs);
   }
 
   shapeTrial(...args: Parameters<typeof shapeTrial>) {

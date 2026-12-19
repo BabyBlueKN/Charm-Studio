@@ -4,7 +4,7 @@
  * to superseded requests are dropped.
  */
 import * as Comlink from 'comlink';
-import type { ContourOptions } from '@charm-studio/contours';
+import type { ContourOptions, Region } from '@charm-studio/contours';
 import type { CookieDesign } from '@charm-studio/document';
 import { contourDefaults } from '@charm-studio/defaults';
 import type { ContourWorkerApi, LoadedFile, ProcessResult, WidthOptions } from './worker';
@@ -89,9 +89,17 @@ export class ContourClient {
     return this.api.thinPieces(design);
   }
 
+  hasNarrowGaps(regions: Region[]) {
+    return this.api.hasNarrowGaps(regions);
+  }
+
   /** Printability fixes on a design, in the worker (see the worker's fixThin). */
   fixThin(design: CookieDesign, ids: string[] | null, mode: 'thicken' | 'remove') {
     return this.api.fixThin(design, ids, mode);
+  }
+
+  lineWidth(design: CookieDesign, ids: string[], deltaMm: number) {
+    return this.api.lineWidth(design, ids, deltaMm);
   }
 
   dispose(): void {

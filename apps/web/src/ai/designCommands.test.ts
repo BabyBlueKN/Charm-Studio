@@ -139,6 +139,26 @@ describe('assistant design commands', () => {
     expect(() => applyDesignOps(d, parseDesignOps(d, { operations: [op({ op: 'make_solid', pieces: ['p2'] })] }), 2)).toThrow('no holes');
   });
 
+  it('edits a picture stamp: offers the pieces it splits into and splits it on apply, in one undo step', async () => {
+    const s = new DocumentStore(createProject());
+    const gen = designArtwork(design());
+    const { stampId } = commands.addCookieSet(s, { name: 'Pic', artwork: { detail: gen.detail, silhouette: gen.silhouette, source: null } });
+    const picture = s.project.nodes[stampId] as { artwork: { design?: CookieDesign } };
+    expect(picture.artwork.design).toBeUndefined();
+    const c = designContext(s.project, stampId);
+    expect(c.splitOnApply).toBe(true);
+    expect(c.pieces.map((p) => p.ref)).toEqual(['p1', 'p2', 'p3']);
+    const before = JSON.stringify(s.project);
+    const draft = await draftDesignEdit(s, s.revision, stampId, { operations: [op({ op: 'add_shape', shape: 'star', centerXMm: 14, centerYMm: 10, widthMm: 6 })] });
+    expect(JSON.stringify(s.project)).toBe(before);
+    draft.commit();
+    const d = (s.project.nodes[stampId] as { artwork: { design: CookieDesign } }).artwork.design;
+    expect(d.entities).toHaveLength(4);
+    expect(designContext(s.project, stampId).splitOnApply).toBeUndefined();
+    s.undo();
+    expect(JSON.stringify(s.project)).toBe(before);
+  });
+
   it('drafts on a copy, commits as one undo step, and refuses once the document changed', async () => {
     const { s, stampId } = store();
     const rev = s.revision;

@@ -16,7 +16,8 @@ test('the pieces panel finds parts too thin to print and leaves them out', async
   await page.getByTestId('design-make-pieces').click();
   const notice = page.getByTestId('design-thin');
   await expect(notice).toContainText(/\d+ pieces have parts thinner than 0.5 mm/, { timeout: 60_000 });
-  const pieces = page.getByTestId('design-pieces').locator('li');
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  const pieces = page.locator('.piece-row');
   const count = await pieces.count();
   await page.getByTestId('design-fix-remove').click();
   await expect(notice).toBeHidden({ timeout: 60_000 });

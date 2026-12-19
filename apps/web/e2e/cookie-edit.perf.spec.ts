@@ -1,8 +1,8 @@
 /**
  * Cookie editor benchmark (PERF=1): how long one artwork piece edit on the owner's jumpsuit takes
  * from the field's Enter to the rebuilt exact stamp, cutter and handle (directive §8: typical 3D
- * preview regeneration under 1 s). Budgets leave headroom over the lead machine's figures
- * (2026-12-15, Chrome, dev server: height 0.6-0.7 s, move 1.3 s) so a slow CI runner does not fail.
+ * preview regeneration under 1 s). Budgets include about 30% headroom over the slower observed edits on the
+ * CX-17 worktree (Chrome dev server, 2026-12-18).
  */
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
@@ -54,13 +54,14 @@ test('jumpsuit: one piece edit rebuilds the exact set quickly', async ({ page })
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   const build = await timed(page, () => page.getByTestId('import-add').click());
   const editable = await timed(page, () => page.getByTestId('design-make-pieces').click());
-  await page.getByTestId('design-piece-3').getByRole('checkbox').check();
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  await page.getByTestId('tree-piece-3').locator('.tree-name').click();
   const heights: { total: number; worker: number }[] = [];
   for (const h of [2.5, 2, 1.5]) heights.push(await timed(page, () => enter(page, 'design-selected-height', () => h)));
   const move = await timed(page, () => enter(page, 'design-sel-x', (x) => x + 0.5));
   const rows: [string, { total: number; worker: number }][] = [['build set', build], ['make pieces editable', editable], ...heights.map((h, i) => [`piece height ${i + 1}`, h] as [string, typeof h]), ['move piece 0.5 mm', move]];
   console.log('COOKIE EDIT TIMES (ms, total / worker)');
   for (const [n, t] of rows) console.log(`  ${n}: ${t.total} / ${t.worker}`);
-  for (const h of heights) expect(h.total, 'piece height edit').toBeLessThan(1500);
-  expect(move.total, 'piece move').toBeLessThan(2500);
+  for (const h of heights) expect(h.total, 'piece height edit').toBeLessThan(1200);
+  expect(move.total, 'piece move').toBeLessThan(1700);
 });

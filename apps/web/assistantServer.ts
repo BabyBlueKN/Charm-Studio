@@ -1,4 +1,7 @@
+import { randomBytes } from 'node:crypto';
+import { chatBridge, devChatEnabled, localDevRequest } from './chatServer.ts';
 import { mcpBridge } from './mcpBridge.ts';
+import { splitterBridge } from './splitterBridge.ts';
 import { codexCommand, redrawBridge } from './redrawServer.ts';
 import type { Plugin } from 'vite';
 import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
@@ -47,29 +50,47 @@ export async function propose(data: RequestData, key: string, signal: AbortSigna
   return { usage, args };
 }
 
-// Preview server only. Keys are read at runtime and never passed into the web build.
+// API keys are preview-only. Keys are read at runtime and never passed into the web build.
 export function assistantServer(): Plugin {
   return {
     name: 'charm-local-assistant',
+    configureServer(server) {
+      const listener = server.httpServer;
+      if (!listener) return;
+      const bridge = chatBridge(randomBytes(32).toString('base64url'), undefined, localDevRequest);
+      server.middlewares.use((req, res, next) => {
+        if (!['/__charm_status', '/__charm_pair', '/__charm_chat'].includes(req.url ?? '')) return next();
+        const bound = listener.address();
+        if (!bound || typeof bound === 'string' || !devChatEnabled(server.config.server.host, bound.address, process.env.CHARM_CHAT)) return next();
+        if (req.url !== '/__charm_status') return bridge(req, res, next);
+        res.setHeader('Cache-Control', 'no-store');
+        if (req.method !== 'GET' || !localDevRequest(req)) {
+          res.statusCode = 403;
+          return res.end();
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ chat: true, mcp: false, redraw: false, providers: [] }));
+      });
+    },
     configurePreviewServer(server) {
       if (process.env.CHARM_ASSISTANT !== '1') return;
-      const models = {
+      const client = process.env.CHARM_MCP_TOKEN;
+      const chat = process.env.CHARM_CHAT === '1' && !!client;
+      const models: Partial<Record<Provider, string>> = chat ? {} : {
         OpenAI: process.env.OPENAI_API_KEY && process.env.CHARM_OPENAI_MODELS,
         Claude: process.env.ANTHROPIC_API_KEY && process.env.CHARM_CLAUDE_MODELS,
       };
       const secret = process.env.CHARM_PAIRING_CODE;
       if (!secret || !/^[a-zA-Z0-9_-]{32,128}$/.test(secret)) throw new Error('Set a random CHARM_PAIRING_CODE of at least 32 characters');
-      const client = process.env.CHARM_MCP_TOKEN;
+      if (chat) server.middlewares.use(chatBridge(secret));
       if (client) {
         if (client === secret || !/^[a-zA-Z0-9_-]{32,128}$/.test(client)) throw new Error('Use a separate random MCP token');
         server.middlewares.use('/__charm_mcp', mcpBridge(secret, client));
+        server.middlewares.use('/__charm_splitter', splitterBridge(secret, client));
       }
       server.middlewares.use('/__charm_redraw', redrawBridge(secret, '127.0.0.1:4173'));
-      let remaining = Number(process.env.CHARM_REQUEST_LIMIT ?? 10);
-      if (!Number.isSafeInteger(remaining) || remaining < 1 || remaining > 100) throw new Error('Invalid request limit');
-      let next = 0;
       const host = '127.0.0.1:4173';
-      console.info('Open http://' + host + '/ and enter the local pairing code.');
+      console.info('Open http://' + host + '/.');
       server.middlewares.use('/__charm_status', (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         if (req.method !== 'GET' || req.socket.remoteAddress !== '127.0.0.1' || req.headers.host !== host) {
@@ -77,8 +98,12 @@ export function assistantServer(): Plugin {
           return res.end();
         }
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ mcp: !!client, redraw: !!codexCommand(), providers: Object.keys(models).filter(name => models[name as Provider]) }));
+        res.end(JSON.stringify({ chat, mcp: !!client, redraw: !!codexCommand(), providers: chat ? [] : Object.keys(models).filter(name => models[name as Provider]) }));
       });
+      if (chat) return;
+      let remaining = Number(process.env.CHARM_REQUEST_LIMIT ?? 10);
+      if (!Number.isSafeInteger(remaining) || remaining < 1 || remaining > 100) throw new Error('Invalid request limit');
+      let next = 0;
       server.middlewares.use('/__charm', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Content-Type', 'application/json');

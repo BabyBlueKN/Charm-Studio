@@ -22,10 +22,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Every child keeps its own box: nothing is allowed to shrink under its neighbour (1.0 overlapped). */
 .toolbar > * { flex: none; }
 .toolbar > .tb-spacer { flex: 1 1 0; min-width: 8px; }
-.brand { display: flex; align-items: center; min-width: 0; flex: 0 1 auto !important; }
 .brand-mark { flex: none; background: linear-gradient(135deg, var(--accent) 0 58%, var(--brand-2) 58% 100%); }
-.project-name { flex: 0 1 auto; min-width: 48px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; font-weight: 600; text-overflow: ellipsis; }
-.project-name:hover, .project-name:focus { border-color: var(--border); background: var(--panel-2); }
 .dirty-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
 .tb-group { display: flex; align-items: center; }
 .tb-group + .tb-group { border-left: 1px solid var(--border); }
@@ -46,9 +43,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .menu-btn:disabled { opacity: 0.4; cursor: default; }
 .menu-sep { height: 1px; margin: 4px 0; background: var(--border); }
 .menu-note { max-width: 300px; padding: 4px 8px; color: var(--text-2); font-size: var(--fs-xs); white-space: normal; }
-.align-grid { display: flex; flex-direction: column; gap: 2px; }
-.align-row { display: flex; align-items: center; gap: 2px; }
-.align-axis { width: 18px; color: var(--text-2); font-weight: 600; text-align: center; }
 
 .tool-rail { display: flex; flex-direction: column; align-items: center; overflow-y: auto; scrollbar-width: none; }
 .tool-rail .tb-btn { padding: 0; }
@@ -57,7 +51,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------------------------------------------------------------- panels */
 .sidebar { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--panel); }
 .sidebar-left { grid-area: left; border-right: 1px solid var(--border); }
-.sidebar-right { grid-area: right; border-left: 1px solid var(--border); overflow-y: auto; overflow-x: hidden; }
+/* The parts list at the right edge, and beside it the properties of what is chosen. Each scrolls by itself.
+   No scroll anchoring: notes come and go below the sliders, and Chrome would keep what is under them in place and move the slider away from the pointer. */
+.props-window, .parts-window { position: relative; border-left: 1px solid var(--border); overflow: visible; }
+.parts-window { grid-area: parts; }
+/* What is scrolled to stops below the name of the part, which stays at the top. */
+.props { container: props / inline-size; scroll-padding-top: 96px; flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overflow-anchor: none; }
 .panel-title { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text); font-size: var(--fs-md); font-weight: 600; }
 .count { color: var(--text-3); font-size: var(--fs-sm); font-weight: 400; font-variant-numeric: tabular-nums; }
 .library { flex: none; border-bottom: 1px solid var(--border); }
@@ -91,7 +90,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   position: absolute; top: 10px; left: 50%; padding: 5px 12px; transform: translateX(-50%); border: 1px solid var(--border); border-radius: var(--radius);
   background: var(--overlay); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-sm); pointer-events: none;
 }
-.plate-bar { position: absolute; right: 12px; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: none; }
+.plate-bar { position: absolute; right: calc(12px + var(--over, 0px)); bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: none; }
 .plate-chip { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--border); font-size: var(--fs-sm); white-space: nowrap; pointer-events: auto; cursor: pointer; }
 .plate-chip:hover { border-color: var(--text-3); }
 .plate-chip.on { border-color: var(--accent); background: var(--accent); }

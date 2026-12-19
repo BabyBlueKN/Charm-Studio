@@ -1,6 +1,7 @@
 /** Phase 9: render modes, photorealistic progressive rendering and image export. */
 import { expect, test, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { openView } from './ribbon';
 
 const errors: string[] = [];
 
@@ -24,7 +25,7 @@ type W = {
     commands: Record<string, (...a: unknown[]) => unknown>;
     kernel: { whenIdle: () => Promise<void> };
     actions: { viewFrom: (d: number[]) => void };
-    viewport: { photoreal: { samples: number; done: boolean; settings: { samples: number } } };
+    viewport: { photoreal: { on: boolean; samples: number; done: boolean; settings: { samples: number } } };
   };
 };
 
@@ -59,18 +60,24 @@ test('render modes switch, and the photorealistic image refines, stops and saves
   await scene(page);
   // Performance and back to high quality: the kernel re-tessellates without errors.
   for (const mode of ['performance', 'quality']) {
+    await openView(page);
     await page.getByTestId('render-mode').click();
     await page.getByTestId(`render-${mode}`).click();
     await page.evaluate(() => (window as unknown as W).__charmStudio.kernel.whenIdle());
   }
   await expect(page.getByTestId('photoreal-panel')).toHaveCount(0);
 
+  await openView(page);
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();
   await expect(page.getByTestId('photoreal-panel')).toBeVisible();
+  // Nothing is made until it is asked for.
   await page.getByTestId('photoreal-samples').selectOption('64');
+  await page.waitForTimeout(600);
+  expect(await photo(page)).toMatchObject({ on: false, samples: 0 });
+  await expect(page.getByTestId('photoreal-save')).toBeDisabled();
+  await page.getByTestId('photoreal-make').click();
   await expect(page.getByTestId('photoreal-progress')).toContainText('Picture ready', { timeout: 60_000 });
-  await expect(page.getByTestId('photoreal-progress')).toContainText('64 / 64');
   // Finished: nothing more is drawn until something changes.
   const done = await photo(page);
   expect(done).toMatchObject({ samples: 64, done: true });
@@ -88,19 +95,25 @@ test('render modes switch, and the photorealistic image refines, stops and saves
   for (const [v, want] of light.corner.map((v, i) => [v, [0xe8, 0xeb, 0xf0][i]!])) expect(Math.abs(v! - want!)).toBeLessThanOrEqual(2);
   expect(light.levels).toBeGreaterThan(60);
 
-  // Moving the camera restarts the render.
+  // Moving the camera puts the picture away, and no new one starts by itself.
   await page.evaluate(() => (window as unknown as W).__charmStudio.actions.viewFrom([-1, -1, 0.6]));
-  await expect.poll(async () => (await photo(page)).done).toBe(false);
+  await expect.poll(async () => (await photo(page)).on).toBe(false);
+  await page.waitForTimeout(600);
+  expect((await photo(page)).on).toBe(false);
+  await page.getByTestId('photoreal-make').click();
   await expect(page.getByTestId('photoreal-progress')).toContainText('Picture ready', { timeout: 60_000 });
 
   // Dark studio background.
   await page.getByTestId('photoreal-bg').selectOption('studio-dark');
+  await expect.poll(async () => (await photo(page)).on).toBe(false);
+  await page.getByTestId('photoreal-make').click();
   await expect(page.getByTestId('photoreal-progress')).toContainText('Picture ready', { timeout: 60_000 });
   const [d2] = await Promise.all([page.waitForEvent('download'), page.getByTestId('photoreal-save').click()]);
   const dark = await analyse(page, await readFile((await d2.path())!));
   for (const [v, want] of dark.corner.map((v, i) => [v, [0x2b, 0x2f, 0x37][i]!])) expect(Math.abs(v! - want!)).toBeLessThanOrEqual(2);
 
   // Back to the CAD view: panel gone, edits still work.
+  await openView(page);
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-quality').click();
   await expect(page.getByTestId('photoreal-panel')).toHaveCount(0);
@@ -117,6 +130,7 @@ test('true colour: a surface facing up shows the colour that was chosen, also wh
   });
   const worst: Record<string, number> = {};
   for (const mode of ['quality', 'performance']) {
+    await openView(page);
     await page.getByTestId('render-mode').click();
     await page.getByTestId(`render-${mode}`).click();
     for (const hex of ['#FF6250', '#7DEFFF', '#3157E0', '#F2C94C', '#27AE60', '#8E44AD', '#FFFFFF', '#808080', '#202020']) {

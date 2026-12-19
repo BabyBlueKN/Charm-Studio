@@ -1,0 +1,69 @@
+/** What is kept of a model beside its file: its size, the cuts as a list of steps, and names. Plain functions, without the app around them. */
+import type { Vec3 } from '@charm-studio/core';
+import { splitterDefaults } from '@charm-studio/defaults';
+import type { Spot } from '@charm-studio/mesh';
+import type { Opened } from './worker';
+
+export interface Plane { normal: Vec3; point: Vec3 }
+/** One straight cut. `at`: the places that were cut, null for all of them. */
+export interface StraightStep { part: string; plane: Plane; at: Spot[] | null }
+/** An object split off along its own edge: which triangles of the file were chosen, as text (`packChoice`). `deeper`: it takes more of the inside along, with room around that. */
+export interface ObjectStep { part: string; object: string; deeper?: { depthMm: number; gapMm: number } }
+/** A part given a flat, solid base: flat at `at`, and filled under what is open to the side up to `upTo`, mm in the model. */
+export interface BaseStep { part: string; base: { at: number; upTo: number } }
+/** A part made whole where something was cut off it. `places`: which of the places that `findScars` gives. `fit`: the other parts make room for what it gained. */
+export interface RepairStep { part: string; repair: { places: number[]; aroundMm: number; fit: boolean } }
+/** Spots of a part made smooth, each around the middle of one of its triangles. `keepColours`: what was painted there stays. */
+export interface SmoothStep { part: string; smooth: { spots: { triangle: number; radiusMm: number }[]; keepColours: boolean } }
+/** Pegs that join the parts again. They are not a step: they follow from the parts. */
+export interface PegChoice { on: boolean; gapMm: number }
+/** Parts made hollow inside, by part. Not a step either: cuts always go through solid parts, and the rooms are made at the end. */
+export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
+/** Each part turned the way it needs least support when it is saved. Which way follows from its shape. `stay`: parts that are left as they stand. */
+export interface LayChoice { on: boolean; stay: string[] }
+export type CutStep = StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep;
+export interface Recipe { version: 1; tallMm: number; turns: number; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice }
+
+export const defaultRecipe = (o: Opened): Recipe => {
+  const turns = o.up === 'y' ? 1 : 0, high = o.size[turns ? 1 : 2]!, { shortestMm, tallestMm, usualMm } = splitterDefaults.height;
+  // Some programs write millimetres where the file kind says metres.
+  const likely = [high * o.unitMm, high].find((v) => v >= shortestMm && v <= tallestMm);
+  return { version: 1, tallMm: likely ?? usualMm, turns, cuts: [], names: {} };
+};
+/** Whether the size comes from the file, or is only the usual one. */
+export const sizeFromFile = (o: Opened, tallMm: number): boolean => Math.abs(tallMm - defaultRecipe(o).tallMm) < 1e-6 && defaultRecipe(o).tallMm !== splitterDefaults.height.usualMm;
+
+/** A recipe as it was kept, or null when any of it cannot be understood: a newer version may have written it. Never a part of it without saying so. */
+export function readRecipe(raw: unknown): Recipe | null {
+  const r = raw as Recipe | null, vec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => Number.isFinite(n));
+  if (!r || r.version !== 1 || !(r.tallMm > 0) || !Number.isInteger(r.turns) || !Array.isArray(r.cuts)) return null;
+  const spot = (s: Spot | null): boolean => vec(s?.centre) && s!.areaMm2 > 0 && s!.reachMm > 0;
+  const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot)));
+  const object = (c: ObjectStep): boolean => typeof c.object === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(c.object) && (c.deeper === undefined || (c.deeper?.depthMm > 0 && c.deeper.gapMm >= 0 && Number.isFinite(c.deeper.depthMm + c.deeper.gapMm)));
+  const base = (c: BaseStep): boolean => Number.isFinite(c.base?.at) && Number.isFinite(c.base.upTo);
+  const repair = (c: RepairStep): boolean => c.repair?.aroundMm > 0 && Number.isFinite(c.repair.aroundMm) && typeof c.repair.fit === 'boolean' && Array.isArray(c.repair.places) && c.repair.places.length > 0 && c.repair.places.every((i) => Number.isInteger(i) && i >= 0);
+  const smooth = (c: SmoothStep): boolean => typeof c.smooth?.keepColours === 'boolean' && Array.isArray(c.smooth.spots) && c.smooth.spots.length > 0 && c.smooth.spots.every((s) => Number.isInteger(s?.triangle) && s.triangle >= 0 && s.radiusMm > 0 && Number.isFinite(s.radiusMm));
+  if (!r.cuts.every((c) => typeof c?.part === 'string' && ('object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : straight(c)))) return null;
+  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0)) return null;
+  if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
+  if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string'))) return null;
+  return { version: 1, tallMm: r.tallMm, turns: r.turns, cuts: r.cuts, ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm } }), ...(r.hollow && { hollow: r.hollow }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+}
+
+/** What was chosen for a part, or else for the part it was cut from. */
+export function hollowOf(all: Record<string, HollowChoice>, key: string): HollowChoice {
+  for (let k = key; k; k = k.slice(0, Math.max(0, k.lastIndexOf('.')))) {
+    const h = all[k];
+    if (h) return h;
+  }
+  const { wallMm, solidMm } = splitterDefaults.hollow;
+  return { on: false, wallMm, solidMm };
+}
+
+export const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** How far the plane can go along its normal, for the box of a part. */
+export function reach(p: { min: Vec3; max: Vec3 }, n: Vec3): [number, number] {
+  const mid = p.min.map((v, k) => (v + p.max[k]!) / 2) as Vec3, half = p.min.reduce((s, v, k) => s + (Math.abs(n[k]!) * (p.max[k]! - v)) / 2, 0);
+  return [dot(mid, n) - half, dot(mid, n) + half];
+}

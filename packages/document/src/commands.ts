@@ -9,7 +9,7 @@ import {
   type Aabb,
   type Vec3,
 } from '@charm-studio/core';
-import { isTwistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
+import { duoLockBackingMm, type FixedHandleRevision, flatHandle, lockParts, lockPlateDefaults, type LockPartId, handlePlateDefaults, handleSizes, hasHandleSizes, isFixedHandle, isGluedMount, isTwistLock, modelingDefaults, stampDefaults, type ManufacturingStandard } from '@charm-studio/defaults';
 import type { Draft } from 'immer';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { regionCenter, type Point2, profileBounds, scaleProfile, validateProfile, type ProfileRegion, type ProfileSource } from './profile';
@@ -17,6 +17,9 @@ import {
   defaultCutterSettings,
   defaultHandleSettings,
   defaultStampSettings,
+  handleRevision,
+  handleSize,
+  stampHandleSize,
   mountRevision,
   stampSettingsForMount,
   type HandleMount,
@@ -31,9 +34,11 @@ import {
   type StampSettings,
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
-import { childrenOf, isEffectivelyLocked, makePrimitiveNode, nextColor, rootOf, setPartsOf, subtreeIds, uniqueName } from './project';
+import { childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import type { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
+import { alignOffsets, distributeOffsets, type AlignMode } from './arrange';
+import type { PrinterSetup } from './printing';
 import { printingCommands } from './printingCommands';
 import { featureCommands } from './featureCommands';
 import { matrixToTransform, parentWorldMatrix, transformToMatrix, worldMatrix } from './transform';
@@ -41,6 +46,7 @@ import type {
   CutterNode,
   GroupNode,
   HandleNode,
+  LockPartNode,
   StampNode,
   GroupOp,
   NodeId,
@@ -60,17 +66,52 @@ import type {
 export type BoundsProvider = (id: NodeId) => Aabb | undefined;
 
 export type Axis = 0 | 1 | 2;
-export type AlignMode = 'min' | 'center' | 'max';
 
 const fixVec = (v: Vec3): Vec3 => [cleanNumber(v[0]), cleanNumber(v[1]), cleanNumber(v[2])];
 
 /** Locks are enforced here, at the command boundary, so no UI path can bypass them. */
+/** A straight cut leaves at least this much on each side. A guard against empty pieces, not a printing limit. */
+const MIN_PIECE_MM = 0.1;
+
 function assertEditable(p: Project, ids: readonly NodeId[]): void {
   for (const id of ids) {
     if (p.nodes[id] && isEffectivelyLocked(p, id)) {
       throw new Error(`"${p.nodes[id]!.name}" is locked. Unlock it, or the group that contains it, to change it.`);
     }
   }
+}
+
+const CUT = 'This has been cut in two. Put the pieces back together first.';
+/** Refuse a change to a cookie set of which a part is cut: only one of the pieces would change. */
+function assertWhole(p: Project, id: NodeId): void {
+  const n = p.nodes[id];
+  const stampId = n?.kind === 'cutter' || n?.kind === 'handle' ? n.stampId : id;
+  if (piecesAround(p, id).length || (stampId && cutPieceOfSet(p, stampId))) throw new Error(CUT);
+}
+/** Nothing inside a cut piece is added, taken out or rearranged, however deep: the pieces of one cut hold the same. */
+function assertOutsidePieces(p: Project, ids: readonly NodeId[]): void {
+  if (ids.some((id) => piecesAround(p, id).length)) throw new Error(CUT);
+}
+/**
+ * What goes when this part goes: the cut piece it is the part of (a piece can be cut again), or the node
+ * itself. Refused when it is one of several parts in a group that was cut: the others are not asked about.
+ */
+function wholePiece(p: Project, id: NodeId): NodeId {
+  let cur = id;
+  for (let up = p.nodes[cur]?.parentId; up && isPiece(p.nodes[up]); up = p.nodes[cur]?.parentId) cur = up;
+  assertOutsidePieces(p, [cur]);
+  return cur;
+}
+
+/** The same node in each other piece of the cuts it is in, the nearest cut first. */
+function twinsOf(p: Project, id: NodeId): NodeId[] {
+  return piecesAround(p, id).flatMap((piece) => {
+    const g = p.nodes[piece] as GroupNode, at = subtreeIds(p, piece).indexOf(id);
+    return Object.values(p.nodes)
+      .filter((o) => o.kind === 'group' && o.id !== piece && o.cut === g.cut && isPiece(o))
+      .map((o) => subtreeIds(p, o.id)[at])
+      .filter((t): t is NodeId => !!t && p.nodes[t]!.kind === p.nodes[id]!.kind);
+  });
 }
 
 /** Drop ids whose ancestor is also in the list, so each selected subtree is changed once. */
@@ -143,6 +184,116 @@ export function workplaneTransform(wp: Workplane | null, offset: Vec3 = [0, 0, 0
   const m = [x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, 0, 0, 0, 1];
   const p = vec3.add(wp.origin, vec3.add(vec3.add(vec3.scale(x, offset[0]), vec3.scale(y, offset[1])), vec3.scale(z, offset[2])));
   return { position: fixVec(p), rotation: eulerDegFromMat4(m), mirror: [false, false, false] };
+}
+
+export interface CookieSetOptions {
+  standard?: ManufacturingStandard;
+  name: string;
+  artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null };
+  mode?: StampMode;
+  cutter?: boolean;
+  /** 'shared': the stamp takes a handle, but uses the one made with another stamp. */
+  handle?: boolean | 'shared';
+  /** The hole for a handle in the stamp's back. Without it a handle is the flat one, glued on. Follows `handle` when left out. */
+  hole?: boolean;
+  /** With the hole: false makes it for the R23.3-P1 pin handle instead of the V7.1 twist lock. */
+  lock?: boolean;
+  /** Diameter of the handle and its hole (whole mm); the standard Ø15 when left out. */
+  handleSizeMm?: number;
+  offset?: Vec3;
+  backing?: Partial<BackingSettings>;
+  stampSettings?: Partial<Omit<StampSettings, 'backing'>>;
+  cutterSettings?: Partial<CutterSettings>;
+  hideStamp?: boolean;
+  /** Names for a cutter and handle that serve several stamps; otherwise they are named after the stamp. */
+  partNames?: { cutter?: string; handle?: string };
+}
+export interface CookieSetIds { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null }
+
+const mountFor = (o: Pick<CookieSetOptions, 'handle' | 'hole' | 'lock'>): HandleMount => (!(o.hole ?? o.handle !== false) ? 'none' : o.lock === false ? 'pin' : 'lock');
+/** The deepest engraving, or 0 when the picture is raised. */
+const deepestOf = (n: StampNode): number => (n.settings.mode === 'emboss' ? Math.max(n.settings.detailMm, ...(n.artwork.design?.treatments.map((x) => x.heightMm) ?? [])) : 0);
+/** The lock and the cutter's holes for it. */
+const hasLock = (p: Project, n: SceneNode): boolean => n.kind === 'lockPart' || (n.kind === 'stamp' ? !!n.settings.duoLock : n.kind === 'cutter' && (!!n.settings.keepLockHoles || ((s) => s?.kind === 'stamp' && !!s.settings.duoLock)(n.stampId ? p.nodes[n.stampId] : undefined)));
+const isLeftHand = (t: Transform): boolean => t.mirror.filter(Boolean).length % 2 === 1;
+/** The lever turns one way only: a mirrored set would not close (review, 2026-12-16). */
+const NO_MIRROR = 'A cookie with the lock cannot be mirrored, because the lock turns one way only. Flip the picture in the stamp instead, or turn the lock off first.';
+function assertHand(p: Project, id: NodeId, next: Transform): void {
+  if (isLeftHand(next) && !isLeftHand(p.nodes[id]!.transform) && subtreeIds(p, id).some((k) => hasLock(p, p.nodes[k]!))) throw new Error(NO_MIRROR);
+}
+/** The lock on or off. A stamp too thin for its grooves is made thick enough; off leaves the thickness. */
+function withDuoLock(s: StampSettings, on: boolean, engravingMm: number): StampSettings {
+  const { duoLock: _, ...rest } = s;
+  return on ? { ...rest, duoLock: true, backingMm: Math.max(s.backingMm, duoLockBackingMm(engravingMm, s.minRemainingMm)) } : rest;
+}
+/** The cutter standard that goes with a stamp's; undefined is the current one. */
+const cutterFor = (s: ManufacturingStandard) => (isFixedHandle(s) ? undefined : s);
+
+/** The nodes of one cookie set. `used` holds names already given to parts that are not in the project yet. */
+function setNodes(p: Project, opts: CookieSetOptions, used: Set<string>): { stamp: StampNode; cutter: CutterNode | null; handle: HandleNode | null } {
+  const artwork: StampArtwork = {
+    detail: copyRegions(opts.artwork.detail),
+    silhouette: copyRegions(opts.artwork.silhouette),
+    source: opts.artwork.source ? { ...opts.artwork.source } : null,
+    text: opts.artwork.text ? structuredClone(opts.artwork.text) : null,
+  };
+  const err = validateStampArtwork(artwork);
+  if (err) throw new Error(err);
+  const base = opts.name.trim().slice(0, 100) || 'Cookie';
+  const mount = mountFor(opts);
+  const revision = opts.standard ?? mountRevision(mount);
+  const settings = stampSettingsForMount(opts.mode ?? 'deboss', mount, revision, opts.handleSizeMm);
+  if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
+  if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
+  const serr = validateStampSettings(settings);
+  if (serr) throw new Error(serr);
+  const cutter = { ...defaultCutterSettings(opts.standard && cutterFor(opts.standard)), ...opts.cutterSettings };
+  const cerr = validateCutterSettings(cutter);
+  if (cerr) throw new Error(cerr);
+  const handle = defaultHandleSettings(handleRevision(mount !== 'none', revision), opts.handleSizeMm);
+  // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
+  const b = profileBounds(artwork.silhouette, 1);
+  const w = b.max[0] - b.min[0];
+  const stampHalf = w / 2 + settings.backingClearanceMm + settings.detailMm;
+  const cutterHalf = stampHalf + cutter.clearanceMm + cutter.baseWallMm + cutter.lipExtensionMm;
+  const gap = 10;
+  const at = (dx: number) => {
+    const o = opts.offset ?? [0, 0, 0];
+    return workplaneTransform(p.settings.workplane, [o[0] + dx, o[1], o[2]]);
+  };
+  const common = (name: string, color: string, t: Transform) => ({ id: newId(), name, parentId: null, transform: t, visible: true, locked: false, role: 'solid' as const, color });
+  const name = (n: string) => {
+    let u = uniqueName(p, n);
+    for (let k = 2; used.has(u); k++) u = uniqueName(p, `${n} ${k}`);
+    used.add(u);
+    return u;
+  };
+  const stamp: StampNode = { ...common(name(`${base} stamp`), nextColor(p), at(0)), kind: 'stamp', artwork, settings, ...(opts.hideStamp ? { visible: false } : {}) };
+  const cutterNode: CutterNode | null = opts.cutter === false ? null : { ...common(name(opts.partNames?.cutter ?? `${base} cutter`), '#f2994a', at(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId: stamp.id, settings: cutter };
+  const handleNode: HandleNode | null = opts.handle === false || opts.handle === 'shared' ? null : { ...common(name(opts.partNames?.handle ?? `${base} handle`), '#27ae60', at(-(stampHalf + gap + (handle.style === 'fin' ? handle.baseWidthMm : handle.gripDiameterMm) / 2))), kind: 'handle', settings: handle, stampId: stamp.id };
+  return { stamp, cutter: cutterNode, handle: handleNode };
+}
+
+function addSets(store: DocumentStore, sets: readonly CookieSetOptions[], label: string): CookieSetIds[] {
+  const p = store.project;
+  const used = new Set<string>();
+  let y = 0;
+  const made = sets.map((opts, i) => {
+    // Rows below each other; parts that still touch are moved to free places after they are built.
+    const b = profileBounds(opts.artwork.silhouette, 1);
+    const depth = Math.max(b.max[1] - b.min[1], opts.backing?.sizing === 'manual' ? (opts.backing.heightMm ?? 0) : 0) + 30;
+    if (i > 0) y -= depth;
+    const o = opts.offset ?? [0, 0, 0];
+    return setNodes(p, { ...opts, offset: [o[0], o[1] + y, o[2]] }, used);
+  });
+  store.transact(label, (d) => {
+    for (const set of made) for (const n of [set.stamp, set.cutter, set.handle]) {
+      if (!n) continue;
+      d.nodes[n.id] = n;
+      d.rootIds.push(n.id);
+    }
+  });
+  return made.map((m) => ({ stampId: m.stamp.id, cutterId: m.cutter?.id ?? null, handleId: m.handle?.id ?? null }));
 }
 
 export const commands = {
@@ -242,6 +393,7 @@ export const commands = {
   setText(store: DocumentStore, id: NodeId, next: { text: TextSpec; regions: ProfileRegion[]; notes?: TextNote[] }, coalesceKey?: string): void {
     const n = store.project.nodes[id];
     if (!n || !(n.kind === 'text' || (n.kind === 'stamp' && n.artwork.text))) throw new Error('Not a text object');
+    if (n.kind === 'stamp') assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     const notes = next.notes ?? [];
     const err = validateTextSpec(next.text) ?? validateTextNotes(notes);
@@ -276,6 +428,7 @@ export const commands = {
   replaceStampArtwork(store: DocumentStore, id: NodeId, next: Pick<StampArtwork, 'detail' | 'silhouette' | 'source'>): void {
     const n = store.project.nodes[id];
     if (n?.kind !== 'stamp') throw new Error('Not a stamp');
+    assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     if (violatesLocks(n.artwork.design, undefined)) throw new Error('Unlock protected artwork in a separate edit first.');
     const artwork: StampArtwork = {
@@ -297,6 +450,7 @@ export const commands = {
     const n = store.project.nodes[id];
     if (n?.kind !== 'stamp' || n.artwork.text) throw new Error('Select an imported stamp');
     if (n.artwork.design) throw new Error('This stamp has an editable design: move the artwork in the design instead');
+    assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     const region = n.artwork.detail[index];
     if (!Number.isSafeInteger(index) || !region) throw new Error('Unknown artwork region');
@@ -332,94 +486,212 @@ export const commands = {
    */
   addCookieSet(
     store: DocumentStore,
-    opts: { standard?: ManufacturingStandard; name: string; artwork: Omit<StampArtwork, 'text'> & { text?: TextSpec | null }; mode?: StampMode; cutter?: boolean; handle?: boolean; /** With a handle: false makes the R23.3-P1 pin handle instead of the V7 twist lock. */ lock?: boolean; offset?: Vec3; backing?: Partial<BackingSettings>; stampSettings?: Partial<Omit<StampSettings, 'backing'>>; cutterSettings?: Partial<CutterSettings>; hideStamp?: boolean },
-  ): { stampId: NodeId; cutterId: NodeId | null; handleId: NodeId | null } {
-    const artwork: StampArtwork = {
-      detail: copyRegions(opts.artwork.detail),
-      silhouette: copyRegions(opts.artwork.silhouette),
-      source: opts.artwork.source ? { ...opts.artwork.source } : null,
-      text: opts.artwork.text ? structuredClone(opts.artwork.text) : null,
-    };
-    const err = validateStampArtwork(artwork);
-    if (err) throw new Error(err);
-    const p = store.project;
+    opts: CookieSetOptions,
+  ): CookieSetIds {
     const base = opts.name.trim().slice(0, 100) || 'Cookie';
-    // No handle means no recess; without the lock the handle is the R23.3-P1 pin handle.
-    const mount: HandleMount = opts.handle === false ? 'none' : opts.lock === false ? 'pin' : 'lock';
-    const revision = opts.standard ?? mountRevision(mount);
-    const settings = stampSettingsForMount(opts.mode ?? 'deboss', mount, revision);
-    if (opts.stampSettings) Object.assign(settings, opts.stampSettings);
-    if (opts.backing) settings.backing = { ...settings.backing, ...opts.backing };
-    const serr = validateStampSettings(settings);
-    if (serr) throw new Error(serr);
-    const cutter = { ...defaultCutterSettings(isTwistLock(opts.standard) ? undefined : opts.standard), ...opts.cutterSettings };
-    const cerr = validateCutterSettings(cutter);
-    if (cerr) throw new Error(cerr);
-    const handle = defaultHandleSettings(revision);
-    // Side-by-side layout from the artwork footprint plus every outward allowance (exact sizes come from the kernel).
-    const b = profileBounds(artwork.silhouette, 1);
-    const w = b.max[0] - b.min[0];
-    const stampHalf = w / 2 + settings.backingClearanceMm + settings.detailMm;
-    const cutterHalf = stampHalf + cutter.clearanceMm + cutter.baseWallMm + cutter.lipExtensionMm;
-    const gap = 10;
-    const at = (dx: number) => {
-      const o = opts.offset ?? [0, 0, 0];
-      return workplaneTransform(p.settings.workplane, [o[0] + dx, o[1], o[2]]);
-    };
-    const common = (name: string, color: string, t: Transform) => ({ id: newId(), name, parentId: null, transform: t, visible: true, locked: false, role: 'solid' as const, color });
-    const used = new Set<string>();
-    const name = (n: string) => {
-      let u = uniqueName(p, n);
-      for (let k = 2; used.has(u); k++) u = uniqueName(p, `${n} ${k}`);
-      used.add(u);
-      return u;
-    };
-    const stamp: StampNode = { ...common(name(`${base} stamp`), nextColor(p), at(0)), kind: 'stamp', artwork, settings, ...(opts.hideStamp ? { visible: false } : {}) };
-    const cutterNode: CutterNode | null = opts.cutter === false ? null : { ...common(name(`${base} cutter`), '#f2994a', at(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId: stamp.id, settings: cutter };
-    const handleNode: HandleNode | null = opts.handle === false ? null : { ...common(name(`${base} handle`), '#27ae60', at(-(stampHalf + gap + (handle.style === 'fin' ? handle.baseWidthMm : handle.gripDiameterMm) / 2))), kind: 'handle', settings: handle, stampId: stamp.id };
-    store.transact(`Add ${base} cookie set`, (d) => {
-      for (const n of [stamp, cutterNode, handleNode]) {
-        if (!n) continue;
+    return addSets(store, [opts], `Add ${base} cookie set`)[0]!;
+  },
+
+  /**
+   * Add several cookie sets in one undo step (a list of names). With `share`, all stamps have the
+   * same shape and the same handle mount, so one cutter and one handle are made, with the first. A
+   * handle that is glued in is never shared: each stamp gets its own.
+   */
+  addCookieSets(store: DocumentStore, sets: readonly CookieSetOptions[], share: { cutter?: boolean; handle?: boolean } = {}): CookieSetIds[] {
+    if (!sets.length) throw new Error('Add at least one name');
+    if (share.cutter && sets.some((s) => s.backing?.sizing !== 'manual' || !s.backing.shape || s.backing.shape === 'auto' || ['shape', 'widthMm', 'heightMm'].some((k) => s.backing![k as 'shape'] !== sets[0]!.backing![k as 'shape'])))
+      throw new Error('One cutter fits several stamps only when they all have the same shape and size');
+    const made = sets.map((s, i) => (i === 0 ? s : { ...s, ...(share.cutter ? { cutter: false } : {}), ...(share.handle && s.handle !== false && !isGluedMount(handleRevision(mountFor(s) !== 'none', s.standard ?? mountRevision(mountFor(s)))) ? { handle: 'shared' as const } : {}) }));
+    return addSets(store, made, `Add ${sets.length} cookie${sets.length === 1 ? '' : 's'}`);
+  },
+
+  /**
+   * Add handles on their own, to print many at once and glue into or onto stamps made earlier: any
+   * mix of designs and sizes, each at its place (`at`, mm on the workplane). `plates` names the plates they
+   * need, on `printer`; `projectName` names the design after them. One undo step.
+   */
+  addHandles(store: DocumentStore, handles: readonly { revision: FixedHandleRevision; sizeMm?: number; at: readonly [number, number] }[], opts: { plates?: number; projectName?: string; printer?: PrinterSetup | null } = {}): NodeId[] {
+    const { maxCount } = handlePlateDefaults;
+    if (!handles.length || handles.length > maxCount) throw new Error(`Choose between 1 and ${maxCount} handles`);
+    const p = store.project;
+    const used = new Set(Object.values(p.nodes).map((n) => n.name)), next = new Map<string, number>();
+    const made = handles.map((h): HandleNode => {
+      const settings = defaultHandleSettings(h.revision, h.sizeMm);
+      const err = validateHandleSettings(settings);
+      if (err) throw new Error(err);
+      const size = handleSize(settings);
+      const base = `${h.revision === flatHandle.revision ? 'Flat handle' : 'Handle'}${size === undefined || size === handleSizes.standard ? '' : ` ${size} mm,`}`;
+      let k = next.get(base) ?? 1;
+      while (used.has(`${base} ${k}`)) k++;
+      next.set(base, k + 1);
+      return { id: newId(), name: `${base} ${k}`, parentId: null, visible: true, locked: false, role: 'solid', color: '#27ae60', kind: 'handle', settings, transform: workplaneTransform(p.settings.workplane, [h.at[0], h.at[1], 0]) };
+    });
+    store.transact(`Add ${made.length} handle${made.length === 1 ? '' : 's'}`, (d) => {
+      if (opts.projectName) d.name = opts.projectName;
+      if (opts.printer) d.printing.printer = structuredClone(opts.printer);
+      for (let k = d.printing.plates.length; k < (opts.plates ?? 1); k++) d.printing.plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
+      for (const n of made) {
         d.nodes[n.id] = n;
         d.rootIds.push(n.id);
       }
     });
-    return { stampId: stamp.id, cutterId: cutterNode?.id ?? null, handleId: handleNode?.id ?? null };
+    return made.map((n) => n.id);
+  },
+
+  /** Add loose lock parts, to print apart from the sets (see `addHandles` for `at` and the options). One undo step. */
+  addLockParts(store: DocumentStore, parts: readonly { part: LockPartId; at: readonly [number, number] }[], opts: { plates?: number; projectName?: string; printer?: PrinterSetup | null } = {}): NodeId[] {
+    const most = lockPlateDefaults.maxSets * lockParts.reduce((n, x) => n + x.count, 0);
+    if (!parts.length || parts.length > most) throw new Error(`Choose locks for 1 to ${lockPlateDefaults.maxSets} stamps`);
+    const p = store.project;
+    const used = new Set(Object.values(p.nodes).map((n) => n.name)), next = new Map<LockPartId, number>();
+    const made = parts.map(({ part, at }): LockPartNode => {
+      const spec = lockParts.find((x) => x.id === part);
+      if (!spec) throw new Error('Unknown lock part');
+      let k = next.get(part) ?? 1;
+      while (used.has(`${spec.name} ${k}`)) k++;
+      next.set(part, k + 1);
+      return { id: newId(), name: `${spec.name} ${k}`, parentId: null, visible: true, locked: false, role: 'solid', color: '#f2c94c', kind: 'lockPart', part, transform: workplaneTransform(p.settings.workplane, [at[0], at[1], 0]) };
+    });
+    store.transact(`Add ${made.length} lock parts`, (d) => {
+      if (opts.projectName) d.name = opts.projectName;
+      if (opts.printer) d.printing.printer = structuredClone(opts.printer);
+      for (let k = d.printing.plates.length; k < (opts.plates ?? 1); k++) d.printing.plates.push({ id: newId('pl'), name: `Plate ${k + 1}` });
+      for (const n of made) {
+        d.nodes[n.id] = n;
+        d.rootIds.push(n.id);
+      }
+    });
+    return made.map((n) => n.id);
   },
 
   /**
-   * Add or remove a set's cutter and handle, or switch its handle between the V7 WedgeLock twist
-   * lock and the R23.3-P1 pin, in one undo step. No handle means no recess in the stamp; a handle
-   * brings back the recess of its kind; changing the lock changes the stamp's standard, its recess
-   * and the handle together, and keeps every other stamp setting the user chose. New parts are put
-   * beside the stamp. Returns the set's parts afterwards.
+   * Add the same cookie in other sizes, in one undo step: for each size a stamp with the artwork
+   * made for it and the first stamp's settings, and a cutter with the first cutter's settings. The
+   * cutter follows its own stamp, so walls, edge and clearances stay as they are. A handle does not
+   * depend on the cookie's size: the new stamps use the one the first stamp has, unless it is glued in;
+   * then each gets a copy. Returns the new stamps.
    */
-  setSetParts(store: DocumentStore, stampId: NodeId, want: { cutter?: boolean; handle?: boolean; lock?: boolean }): { cutterIds: NodeId[]; handleIds: NodeId[] } {
+  addSetSizes(store: DocumentStore, stampId: NodeId, sizes: readonly { name: string; artwork: StampArtwork; settings?: Partial<StampSettings> }[]): NodeId[] {
+    const p = store.project;
+    const from = p.nodes[stampId];
+    if (from?.kind !== 'stamp') throw new Error('Not a stamp');
+    assertWhole(p, stampId);
+    if (!sizes.length) throw new Error('Choose at least one size');
+    if (from.parentId) assertEditable(p, [from.parentId]);
+    const { cutterIds, handleIds } = setPartsOf(p, stampId);
+    const cutter = p.nodes[cutterIds[0] ?? sharedCutterOf(p, stampId) ?? ''];
+    const own = p.nodes[handleIds[0] ?? ''];
+    const glued = own?.kind === 'handle' && isGluedMount(own.settings.standard) ? own : undefined;
+    const used = new Set(Object.values(p.nodes).map((n) => n.name));
+    const named = (want: string) => {
+      let name = want;
+      for (let k = 2; used.has(name); k++) name = `${want} ${k}`;
+      used.add(name);
+      return name;
+    };
+    const b0 = profileBounds(from.artwork.silhouette, 1);
+    let y = from.transform.position[1], below = (b0.max[1] - b0.min[1]) / 2;
+    const added: SceneNode[] = [], stamps: NodeId[] = [];
+    for (const s of sizes) {
+      const artwork = structuredClone(s.artwork), settings = { ...structuredClone(from.settings), ...structuredClone(s.settings ?? {}) };
+      const err = validateStampArtwork(artwork) ?? validateStampSettings(settings);
+      if (err) throw new Error(err);
+      const base = s.name.trim().slice(0, 100) || 'Cookie';
+      // Rows below each other; parts that still touch are moved to free places after they are built.
+      const b = profileBounds(artwork.silhouette, 1);
+      const half = Math.max(b.max[1] - b.min[1], settings.backing.sizing === 'manual' ? settings.backing.heightMm : 0) / 2;
+      const width = Math.max(b.max[0] - b.min[0], settings.backing.sizing === 'manual' ? settings.backing.widthMm : 0);
+      y -= below + half + 30;
+      below = half;
+      const at = (dx: number): Transform => ({ ...structuredClone(from.transform), position: [from.transform.position[0] + dx, y, from.transform.position[2]] });
+      const stamp: StampNode = { ...structuredClone(from), id: newId(), name: named(`${base} stamp`), locked: false, transform: at(0), artwork, settings };
+      added.push(stamp);
+      stamps.push(stamp.id);
+      if (cutter?.kind === 'cutter') {
+        added.push({ ...structuredClone(cutter), id: newId(), name: named(`${base} cutter`), parentId: from.parentId, locked: false, stampId: stamp.id, transform: at(width + 30) });
+      }
+      if (glued) {
+        added.push({ ...structuredClone(glued), id: newId(), name: named(`${base} handle`), parentId: from.parentId, locked: false, stampId: stamp.id, transform: at(-(width / 2 + 20)) });
+      }
+    }
+    store.transact(`Add ${sizes.length} size${sizes.length === 1 ? '' : 's'} of ${from.name.replace(/\s*stamp$/i, '') || 'Cookie'}`, (d) => {
+      // An older handle is known only while its stamp is the only one: it gets its link now.
+      for (const id of handleIds) {
+        const h = d.nodes[id];
+        if (h?.kind === 'handle') h.stampId ??= stampId;
+      }
+      const parent = from.parentId ? d.nodes[from.parentId] : undefined;
+      for (const n of added) {
+        d.nodes[n.id] = n as Draft<SceneNode>;
+        if (parent?.kind === 'group') parent.childIds.push(n.id);
+        else d.rootIds.push(n.id);
+      }
+    });
+    return stamps;
+  },
+
+  /**
+   * Add or remove a set's cutter, its handle and the hole for a handle, or switch that hole between
+   * the V7.1 WedgeLock twist lock and the R23.3-P1 pin, in one undo step. The hole and the handle are
+   * separate (owner, 2026-12-16): a stamp can have the hole and no handle, and a handle for a stamp
+   * without a hole is the flat one. A handle that is there follows the hole. Every other stamp setting
+   * the user chose is kept, except that a stamp too thin for the hole is made thick enough; the hole
+   * switched off and on is the same hole. `sizeMm` is the diameter of the handle and its hole; a
+   * stamp of a kind that comes in one size only takes the current twist lock with it. New parts are put
+   * beside the stamp. `duoLock` gives the stamp the grooves for its two locks, and the cutter follows with its
+   * holes; `keepLockHoles` leaves the holes in the cutter when the stamp has no lock. A saved set that keeps its lock keeps its own revision. Returns the set's parts afterwards.
+   */
+  setSetParts(store: DocumentStore, stampId: NodeId, want: { cutter?: boolean; hole?: boolean; handle?: boolean; lock?: boolean; sizeMm?: number; duoLock?: boolean; keepLockHoles?: boolean }): { cutterIds: NodeId[]; handleIds: NodeId[] } {
     const p = store.project;
     const stamp = p.nodes[stampId];
     if (!stamp || stamp.kind !== 'stamp') throw new Error('Not a stamp');
+    assertWhole(p, stampId);
     const now = setPartsOf(p, stampId);
+    const old = stamp.settings;
     const hasCutter = now.cutterIds.length > 0, hasHandle = now.handleIds.length > 0;
-    const isLock = isTwistLock(stamp.settings.standard);
     const cutterOn = want.cutter ?? hasCutter;
-    const handleOn = want.handle ?? (hasHandle || stamp.settings.recess.enabled);
-    const lockOn = want.lock ?? isLock;
-    const mount: HandleMount = !handleOn ? 'none' : lockOn ? 'lock' : 'pin';
-    // The standard follows the handle kind; without a handle the stamp keeps its current one.
-    const revision = mount === 'none' ? stamp.settings.standard : mountRevision(mount);
-    const fresh = stampSettingsForMount(stamp.settings.mode, mount, revision);
-    const settings: StampSettings = { ...stamp.settings, standard: revision, recess: fresh.recess, backingMm: stamp.settings.backingMm };
-    // An engraved stamp needs room under the engraving for the twist-lock socket (as for new sets).
-    if (mount === 'lock' && settings.mode === 'emboss') settings.backingMm = Math.max(settings.backingMm, fresh.backingMm);
+    const handleOn = want.handle ?? hasHandle;
+    const holeOn = want.hole ?? old.recess.enabled;
+    const isLock = isTwistLock(old.standard);
+    const oldSize = stampHandleSize(old) ?? handleSizes.standard;
+    const resized = want.sizeMm !== undefined && want.sizeMm !== oldSize;
+    const size = want.sizeMm ?? oldSize;
+    const lockOn = want.lock ?? (resized ? true : isLock);
+    if (resized && holeOn && !lockOn) throw new Error('The push-on handle comes in one size');
+    // Other parts coming and going leave the stamp, and the revision it was made to, exactly as it is.
+    const changed = holeOn !== old.recess.enabled || (holeOn && lockOn !== isLock) || resized;
+    let settings = old;
+    if (changed) {
+      const mount: HandleMount = !holeOn ? 'none' : lockOn ? 'lock' : 'pin';
+      const revision = resized && !hasHandleSizes(old.standard) ? mountRevision('lock') : mount === 'none' || lockOn === isLock ? old.standard : mountRevision(mount);
+      const fresh = stampSettingsForMount(old.mode, mount, revision, size);
+      settings = { ...old, standard: revision, recess: revision === old.standard ? { ...old.recess, enabled: holeOn, ...(resized ? { widthMm: size, lengthMm: size } : {}) } : { ...fresh.recess, marginMm: old.recess.marginMm }, minRemainingMm: Math.max(old.minRemainingMm, holeOn ? fresh.minRemainingMm : 0) };
+      if (holeOn) {
+        // The hole needs its depth and a floor over it, and an engraved stamp needs both above the engraving.
+        settings.backingMm = Math.max(old.backingMm, Math.round((deepestOf(stamp) + settings.recess.depthMm + settings.minRemainingMm) * 1e6) / 1e6);
+      }
+    }
+    const duoLock = want.duoLock ?? !!old.duoLock;
+    if (duoLock !== !!old.duoLock) settings = withDuoLock(settings, duoLock, deepestOf(stamp));
+    const turnsOn = (duoLock && !old.duoLock) || want.keepLockHoles;
+    if (turnsOn && [stampId, ...now.cutterIds].some((id) => isLeftHand(p.nodes[id]!.transform))) throw new Error(NO_MIRROR);
+    // The places of the lock follow this stamp's own picture: in another cookie's cutter they would not line up.
+    if (duoLock && !old.duoLock && !cutterOn && sharedCutterOf(p, stampId)) throw new Error('This stamp uses the cutter of another cookie, where its lock would not line up. Give it a cookie cutter of its own first.');
     const serr = validateStampSettings(settings);
     if (serr) throw new Error(serr);
+    // Only cutters that stay: a new one gets the choice below.
+    const holes = cutterOn && want.keepLockHoles !== undefined ? now.cutterIds.filter((id) => { const c = p.nodes[id]; return c?.kind === 'cutter' && !!c.settings.keepLockHoles !== want.keepLockHoles; }) : [];
+    const handleStandard = handleRevision(holeOn, settings.standard);
+    const handleSettings = defaultHandleSettings(handleStandard, stampHandleSize(settings));
     const removeIds = [...(cutterOn ? [] : now.cutterIds), ...(handleOn ? [] : now.handleIds)];
-    // Switching the lock with the handle kept: its settings become the other kind's.
-    const retune = handleOn && hasHandle && revision !== stamp.settings.standard ? now.handleIds : [];
-    assertEditable(p, [stampId, ...removeIds, ...retune]);
-    const addCutter = cutterOn && !hasCutter, addHandle = handleOn && !hasHandle;
-    const settingsChanged = JSON.stringify(settings) !== JSON.stringify(stamp.settings);
-    if (!removeIds.length && !retune.length && !addCutter && !addHandle && !settingsChanged) return now;
+    // A handle that stays while the hole or the lock changes becomes the kind that fits.
+    const retune = changed && handleOn ? now.handleIds.filter((id) => { const h = p.nodes[id]; return h?.kind === 'handle' && (h.settings.standard !== handleStandard || handleSize(h.settings) !== handleSize(handleSettings)); }) : [];
+    assertEditable(p, [stampId, ...removeIds, ...retune, ...holes]);
+    const addCutter = cutterOn && !hasCutter;
+    // Asked for by name, so also for a stamp that uses another set's handle until now.
+    const addHandle = handleOn && !hasHandle;
+    const settingsChanged = (changed || duoLock !== !!old.duoLock) && JSON.stringify(settings) !== JSON.stringify(old);
+    if (!holes.length && !removeIds.length && !retune.length && !addCutter && !addHandle && !settingsChanged) return now;
 
     const b = profileBounds(stamp.artwork.silhouette, 1);
     const stampHalf = (b.max[0] - b.min[0]) / 2 + settings.backingClearanceMm + settings.detailMm;
@@ -429,17 +701,16 @@ export const commands = {
     const common = (name: string, color: string, t: Transform) => ({ id: newId(), name: uniqueName(p, name), parentId: stamp.parentId, transform: t, visible: true, locked: false, role: 'solid' as const, color });
     const added: SceneNode[] = [];
     if (addCutter) {
-      const cutter = defaultCutterSettings(isTwistLock(revision) ? undefined : revision);
+      const cutter: CutterSettings = { ...defaultCutterSettings(cutterFor(settings.standard)), ...(want.keepLockHoles ? { keepLockHoles: true } : {}) };
       const cutterHalf = stampHalf + cutter.clearanceMm + cutter.baseWallMm + cutter.lipExtensionMm;
       added.push({ ...common(`${base} cutter`, '#f2994a', beside(stampHalf + gap + cutterHalf)), kind: 'cutter', stampId, settings: cutter });
     }
-    const handleSettings = defaultHandleSettings(revision);
     if (addHandle) {
       const half = (handleSettings.style === 'fin' ? handleSettings.baseWidthMm : handleSettings.gripDiameterMm) / 2;
       added.push({ ...common(`${base} handle`, '#27ae60', beside(-(stampHalf + gap + half))), kind: 'handle', settings: handleSettings, stampId });
     }
-    const what = [addCutter && 'add cutter', addHandle && 'add handle', now.cutterIds.some((id) => removeIds.includes(id)) && 'remove cutter', now.handleIds.some((id) => removeIds.includes(id)) && 'remove handle',
-      retune.length && (lockOn ? 'twist lock on' : 'twist lock off')].filter(Boolean).join(', ');
+    const what = [duoLock !== !!old.duoLock && (duoLock ? 'lock' : 'no lock'), holes.length > 0 && (want.keepLockHoles ? 'keep the lock holes' : 'lock holes follow the stamp'), addCutter && 'add cutter', addHandle && 'add handle', now.cutterIds.some((id) => removeIds.includes(id)) && 'remove cutter', now.handleIds.some((id) => removeIds.includes(id)) && 'remove handle',
+      changed && (holeOn !== old.recess.enabled ? (holeOn ? 'hole for the handle' : 'no hole for the handle') : resized ? `handle ${size} mm` : lockOn ? 'twist lock on' : 'twist lock off')].filter(Boolean).join(', ');
     store.transact(`${stamp.name}: ${what || 'handle recess'}`, (d) => {
       const ds = d.nodes[stampId];
       if (ds?.kind === 'stamp') ds.settings = settings;
@@ -450,6 +721,12 @@ export const commands = {
       for (const id of retune) {
         const h = d.nodes[id];
         if (h?.kind === 'handle') { h.settings = structuredClone(handleSettings); h.stampId = stampId; }
+      }
+      for (const id of holes) {
+        const c = d.nodes[id];
+        if (c?.kind !== 'cutter') continue;
+        if (want.keepLockHoles) c.settings.keepLockHoles = true;
+        else delete c.settings.keepLockHoles;
       }
       for (const n of added) {
         d.nodes[n.id] = n;
@@ -470,11 +747,14 @@ export const commands = {
   setStampSettings(store: DocumentStore, id: NodeId, patch: Partial<StampSettings>, coalesceKey?: string): void {
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'stamp') throw new Error('Not a stamp');
+    assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     let next: StampSettings = { ...n.settings, ...patch, recess: { ...n.settings.recess, ...(patch.recess ?? {}) }, backing: { ...n.settings.backing, ...(patch.backing ?? {}) } };
     if (patch.mode && patch.mode !== n.settings.mode) {
-      const from = defaultStampSettings(n.settings.mode, n.settings.standard), to = defaultStampSettings(patch.mode, n.settings.standard);
+      const defaults = (mode: StampMode) => (n.settings.recess.enabled ? defaultStampSettings(mode, n.settings.standard) : stampSettingsForMount(mode, 'none', n.settings.standard));
+      const from = defaults(n.settings.mode), to = defaults(patch.mode);
       for (const k of ['backingMm', 'detailMm', 'draftDeg', 'filletMm'] as const) if (n.settings[k] === from[k] && !(k in patch)) next = { ...next, [k]: to[k] };
+      if (next.duoLock) next = withDuoLock(next, true, next.mode === 'emboss' ? deepestOf({ ...n, settings: next }) : 0);
     }
     const err = validateStampSettings(next);
     if (err) throw new Error(err);
@@ -491,11 +771,12 @@ export const commands = {
    * heights in the same step, so every consumer of the outlines follows the design. Returns issues
    * instead of throwing; nothing changes when any is returned. `expectRevision` rejects stale edits.
    */
-  setStampDesign(store: DocumentStore, id: NodeId, design: CookieDesign | null, opts: { label?: string; expectRevision?: number; coalesceKey?: string; generated?: { detail: ProfileRegion[]; silhouette: ProfileRegion[]; detailHeights: number[] } } = {}): DesignIssue[] {
+  setStampDesign(store: DocumentStore, id: NodeId, design: CookieDesign | null, opts: { label?: string; expectRevision?: number; coalesceKey?: string; amendLast?: boolean; generated?: { detail: ProfileRegion[]; silhouette: ProfileRegion[]; detailHeights: number[] } } = {}): DesignIssue[] {
     if (opts.expectRevision !== undefined && opts.expectRevision !== store.revision) return [{ code: 'stale', message: 'The project changed since this edit was prepared.' }];
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'stamp') return [{ code: 'invalid', message: 'Not a stamp.' }];
     if (isEffectivelyLocked(store.project, id)) return [{ code: 'locked', message: `${n.name} is locked.` }];
+    if (cutPieceOfSet(store.project, id)) return [{ code: 'locked', message: CUT }];
     if (design) {
       const issues = validateDesign(design);
       if (issues.length) return issues;
@@ -518,13 +799,14 @@ export const commands = {
         dn.artwork.silhouette = copyRegions(gen.silhouette);
         dn.artwork.detailHeights = [...gen.detailHeights];
       }
-    }, opts.coalesceKey ? { coalesceKey: opts.coalesceKey } : {});
+    }, opts.amendLast ? { amendLast: true } : opts.coalesceKey ? { coalesceKey: opts.coalesceKey } : {});
     return [];
   },
 
   setCutterSettings(store: DocumentStore, id: NodeId, patch: Partial<CutterSettings>, coalesceKey?: string): void {
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'cutter') throw new Error('Not a cutter');
+    assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     const next = { ...n.settings, ...patch };
     const err = validateCutterSettings(next);
@@ -538,6 +820,7 @@ export const commands = {
   setHandleSettings(store: DocumentStore, id: NodeId, patch: Partial<HandleSettings>, coalesceKey?: string): void {
     const n = store.project.nodes[id];
     if (!n || n.kind !== 'handle') throw new Error('Not a handle');
+    assertWhole(store.project, id);
     assertEditable(store.project, [id]);
     const next = { ...n.settings, ...patch };
     const err = validateHandleSettings(next);
@@ -578,6 +861,7 @@ export const commands = {
   /** Resize a primitive by per-axis factors (gizmo scale or size fields). */
   resize(store: DocumentStore, id: NodeId, factors: Vec3): void {
     const n = store.project.nodes[id];
+    if (n?.kind === 'stamp' || n?.kind === 'cutter' || n?.kind === 'handle') assertWhole(store.project, id);
     if (n && n.kind === 'profile') {
       assertEditable(store.project, [id]);
       const f = factors.map((x) => Math.abs(x)) as Vec3;
@@ -630,6 +914,7 @@ export const commands = {
     const n = store.project.nodes[id];
     if (!n) return;
     assertEditable(store.project, [id]);
+    if (t.mirror) assertHand(store.project, id, { ...n.transform, mirror: t.mirror });
     store.transact(`Move ${n.name}`, (d) => {
       const dn = d.nodes[id];
       if (!dn) return;
@@ -642,6 +927,7 @@ export const commands = {
   /** Set several transforms in one undo step (multi-object gizmo drags). */
   setTransforms(store: DocumentStore, updates: ReadonlyArray<{ id: NodeId; transform: Transform }>, label = 'Transform'): void {
     assertEditable(store.project, updates.map((u) => u.id));
+    for (const u of updates) if (store.project.nodes[u.id]) assertHand(store.project, u.id, u.transform);
     store.transact(label, (d) => {
       for (const u of updates) {
         const dn = d.nodes[u.id];
@@ -702,6 +988,7 @@ export const commands = {
   },
 
   setGroupOp(store: DocumentStore, id: NodeId, op: GroupOp): void {
+    if (isPiece(store.project.nodes[id])) throw new Error(CUT);
     assertEditable(store.project, [id]);
     store.transact(op === 'intersect' ? 'Intersect' : 'Union', (d) => {
       const n = d.nodes[id];
@@ -716,20 +1003,28 @@ export const commands = {
    */
   delete(store: DocumentStore, ids: readonly NodeId[]): NodeId[] {
     const p = store.project;
-    let roots = outermost(p, ids);
+    // Without its part, or without the side it keeps, a cut piece is nothing: it goes as a whole.
+    let roots = outermost(p, ids.filter((id) => p.nodes[id]).map((id) => wholePiece(p, id)));
     assertEditable(p, roots);
     const all = new Set<NodeId>();
     for (const id of roots) for (const s of subtreeIds(p, id)) all.add(s);
     if (all.size === 0) return [];
+    // Another piece of a cut stamp is the same stamp: what followed the one that goes follows that one now.
+    const heirs = new Map<NodeId, NodeId>();
+    for (const n of Object.values(p.nodes)) {
+      if ((n.kind !== 'cutter' && n.kind !== 'handle') || all.has(n.id) || !n.stampId || !all.has(n.stampId)) continue;
+      const heir = twinsOf(p, n.stampId).find((t) => !all.has(t));
+      if (heir) heirs.set(n.id, heir);
+    }
     const followers = Object.values(p.nodes)
-      .filter((n) => n.kind === 'cutter' && !all.has(n.id) && n.stampId && all.has(n.stampId))
+      .filter((n) => n.kind === 'cutter' && !all.has(n.id) && n.stampId && all.has(n.stampId) && !heirs.has(n.id))
       .map((n) => n.id);
     const lockedFollower = followers.find((id) => p.nodes[id]!.locked);
     if (lockedFollower) throw new Error(`"${p.nodes[lockedFollower]!.name}" follows this stamp and is locked. Unlock it, or delete it first.`);
     if (followers.length) {
-      roots = outermost(p, [...roots, ...followers]);
+      roots = outermost(p, [...roots, ...followers.map((id) => wholePiece(p, id))]);
       assertEditable(p, roots);
-      for (const id of followers) all.add(id);
+      for (const root of roots) for (const id of subtreeIds(p, root)) all.add(id);
     }
     // Deleting a group would also delete anything locked inside it.
     const lockedInside = [...all].find((id) => p.nodes[id]?.locked);
@@ -737,6 +1032,10 @@ export const commands = {
     store.transact(roots.length > 1 ? `Delete ${roots.length} objects` : 'Delete', (d) => {
       for (const id of roots) removeFromParent(d, id);
       for (const id of all) delete d.nodes[id];
+      for (const [id, heir] of heirs) {
+        const n = d.nodes[id];
+        if (n?.kind === 'cutter' || n?.kind === 'handle') n.stampId = heir;
+      }
     });
     return followers;
   },
@@ -747,6 +1046,9 @@ export const commands = {
     ids = outermost(p, ids);
     // A copy is inserted next to its source, so the source's parent group changes too.
     assertEditable(p, ids.map((id) => p.nodes[id]?.parentId).filter((x): x is NodeId => !!x));
+    assertOutsidePieces(p, ids);
+    /** Pieces copied together belong together; they are not pieces of the first part. */
+    const cuts = new Map<string, string>();
     const created: NodeId[] = [];
     const copies: SceneNode[] = [];
     const copyOf = new Map<NodeId, NodeId>();
@@ -757,7 +1059,13 @@ export const commands = {
       const copy: SceneNode = structuredClone(src) as SceneNode;
       copy.id = nid;
       copy.parentId = parentId;
-      if (copy.kind === 'group') copy.childIds = (src as GroupNode).childIds.map((c) => copySubtree(c, nid));
+      if (copy.kind === 'group') {
+        copy.childIds = (src as GroupNode).childIds.map((c) => copySubtree(c, nid));
+        if (copy.cut) {
+          if (!cuts.has(copy.cut)) cuts.set(copy.cut, newId());
+          copy.cut = cuts.get(copy.cut)!;
+        }
+      }
       copies.push(copy);
       copyOf.set(id, nid);
       return nid;
@@ -826,6 +1134,7 @@ export const commands = {
     const parentId = p.nodes[valid[0]!]!.parentId;
     if (valid.some((id) => p.nodes[id]!.parentId !== parentId)) throw new Error('Grouped objects must share the same parent');
     assertEditable(p, parentId ? [...valid, parentId] : valid);
+    assertOutsidePieces(p, valid);
     const siblings = parentId ? (p.nodes[parentId] as GroupNode).childIds : p.rootIds;
     const ordered = siblings.filter((s) => valid.includes(s));
     let origin: Vec3 = [0, 0, 0];
@@ -874,6 +1183,66 @@ export const commands = {
     return gid;
   },
 
+  /**
+   * Cut a top-level part in two along a flat plane across a world axis, in one undo step. Each piece is
+   * the part itself (the second a copy of it) kept only on its side of the plane, so the cut is exact and
+   * `ungroup` puts the part back together. Of a cut into top and bottom, the top comes down to where the
+   * part stood. `box` is the part's exact bounds. Returns the lower piece first.
+   */
+  cutStraight(store: DocumentStore, id: NodeId, axis: Axis, at: number, box: Aabb): [NodeId, NodeId] {
+    const p = store.project, src = p.nodes[id];
+    if (!src || src.parentId !== null) throw new Error('Choose a part that is not inside a group');
+    assertEditable(p, [id]);
+    if (src.role !== 'solid') throw new Error('A cut-out has nothing to cut. Choose a solid part.');
+    if (!(at > box.min[axis] + MIN_PIECE_MM && at < box.max[axis] - MIN_PIECE_MM)) throw new Error('The cut is at the very edge of the part. Move it further in.');
+    const copyOf = new Map(subtreeIds(p, id).map((k) => [k, newId()]));
+    const copies = [...copyOf].map(([from, to]) => {
+      const c = structuredClone(p.nodes[from]!) as SceneNode;
+      c.id = to;
+      c.parentId = c.parentId === null ? null : copyOf.get(c.parentId) ?? c.parentId;
+      if (c.kind === 'group') c.childIds = c.childIds.map((k) => copyOf.get(k)!);
+      if ((c.kind === 'cutter' || c.kind === 'handle') && c.stampId) c.stampId = copyOf.get(c.stampId) ?? c.stampId;
+      return c;
+    });
+    const cut = newId(), base = src.name.slice(0, 160), names = new Set(Object.values(p.nodes).map((n) => n.name));
+    const pieces = ([0, 1] as const).map((k) => {
+      const min = [...box.min] as Vec3, max = [...box.max] as Vec3;
+      if (k === 0) max[axis] = at; else min[axis] = at;
+      const origin = fixVec([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, min[2]]);
+      // The keeping box goes past the part everywhere but at the cut.
+      for (const a of [0, 1, 2] as const) {
+        if (a !== axis || k === 0) min[a] -= 1;
+        if (a !== axis || k === 1) max[a] += 1;
+      }
+      let name = `${base} part ${k + 1}`;
+      for (let i = 2; names.has(name); i++) name = `${base} part ${k + 1} (${i})`;
+      names.add(name);
+      const keep = makePrimitiveNode('box', `${name}: kept side`, src.color);
+      keep.params = { width: max[0] - min[0], depth: max[1] - min[1], height: max[2] - min[2] };
+      const group: GroupNode = {
+        id: newId(), kind: 'group', op: 'intersect', cut, childIds: [k === 0 ? id : copyOf.get(id)!, keep.id], name, parentId: null,
+        transform: { position: origin, rotation: [0, 0, 0], mirror: [false, false, false] }, visible: true, locked: false, role: 'solid',
+        color: k === 0 ? src.color : nextColor(p), ...(src.filamentId ? { filamentId: src.filamentId } : {}),
+      };
+      keep.parentId = group.id;
+      keep.transform.position = fixVec(vec3.sub([(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, min[2]], origin));
+      if (axis === 2) group.transform.position = fixVec([origin[0], origin[1], box.min[2]]);
+      return { group, keep, origin };
+    });
+    store.transact('Cut', (d) => {
+      for (const c of copies) d.nodes[c.id] = c as Draft<SceneNode>;
+      pieces.forEach(({ group, keep, origin }) => {
+        d.nodes[group.id] = group as Draft<GroupNode>;
+        d.nodes[keep.id] = keep;
+        const part = d.nodes[group.childIds[0]!]!;
+        part.parentId = group.id;
+        part.transform.position = fixVec(vec3.sub(part.transform.position, origin));
+      });
+      d.rootIds.splice(d.rootIds.indexOf(id), 1, pieces[0]!.group.id, pieces[1]!.group.id);
+    });
+    return [pieces[0]!.group.id, pieces[1]!.group.id];
+  },
+
   /** Dissolve groups; children keep their world placement. Returns the released child ids. */
   ungroup(store: DocumentStore, ids: readonly NodeId[]): NodeId[] {
     const p = store.project;
@@ -881,7 +1250,32 @@ export const commands = {
     const groupIds = ids.filter((id) => p.nodes[id]?.kind === 'group');
     if (groupIds.length === 0) return [];
     assertEditable(p, groupIds);
+    assertOutsidePieces(p, groupIds);
+    // A cut part comes back whole where the chosen piece is; its other pieces go.
+    const twins = new Map<NodeId, NodeId>();
+    const gone = new Set<NodeId>();
+    for (const gid of groupIds) {
+      if (!isPiece(p.nodes[gid]) || gone.has(gid)) continue;
+      const { cut } = p.nodes[gid] as GroupNode;
+      const others = Object.values(p.nodes).filter((n) => n.kind === 'group' && n.id !== gid && n.cut === cut && isPiece(n)).map((n) => wholePiece(p, n.id));
+      for (const id of subtreeIds(p, gid)) for (const t of twinsOf(p, id)) twins.set(t, id);
+      for (const o of others) if (o !== gid) gone.add(o);
+    }
+    assertEditable(p, [...gone]);
+    const lockedInside = [...gone].flatMap((id) => subtreeIds(p, id)).find((id) => p.nodes[id]!.locked);
+    if (lockedInside) throw new Error(`"${p.nodes[lockedInside]!.name}" is locked. Unlock it first.`);
     store.transact('Ungroup', (d) => {
+      for (const id of gone) {
+        removeFromParent(d, id);
+        for (const k of subtreeIds(p, id)) delete d.nodes[k];
+      }
+      for (const gid of groupIds) {
+        const g = d.nodes[gid];
+        if (g?.kind !== 'group' || !isPiece(p.nodes[gid])) continue;
+        delete d.nodes[g.childIds[1]!];
+        g.childIds = [g.childIds[0]!];
+      }
+      for (const n of Object.values(d.nodes)) if ((n.kind === 'cutter' || n.kind === 'handle') && n.stampId && !d.nodes[n.stampId]) n.stampId = twins.get(n.stampId) ?? n.stampId;
       // Read the *current* draft for every group: dissolving an outer group first changes the
       // parent and transform of a nested selected group (review finding: nested ungroup threw).
       for (const gid of groupIds) {
@@ -920,6 +1314,7 @@ export const commands = {
     // A selected group already carries its children: reflect each subtree once.
     const valid = outermost(p, ids);
     assertEditable(p, valid);
+    if (valid.some((id) => !isLeftHand(p.nodes[id]!.transform) && subtreeIds(p, id).some((k) => hasLock(p, p.nodes[k]!)))) throw new Error(NO_MIRROR);
     const boxes = valid.map((id) => bounds(id)).filter((b): b is Aabb => !!b);
     if (boxes.length === 0) return;
     const centre = aabb.center(aabb.unionAll(boxes))[axis];
@@ -952,16 +1347,14 @@ export const commands = {
     const items = roots.map((id) => ({ id, b: bounds(id) })).filter((x): x is { id: NodeId; b: Aabb } => !!x.b && !!p.nodes[x.id]);
     if (items.length === 0) return;
     const keyBox = keyId ? bounds(keyId) : undefined;
-    const ref = keyBox ?? aabb.unionAll(items.map((i) => i.b));
-    const target = mode === 'min' ? ref.min[axis] : mode === 'max' ? ref.max[axis] : (ref.min[axis] + ref.max[axis]) / 2;
+    const moves = alignOffsets(items.map((i) => i.b), axis, mode, keyBox ? [keyBox] : undefined);
     store.transact(`Align ${'XYZ'[axis]} ${mode}`, (d) => {
-      for (const { id, b } of items) {
-        if (id === keyId) continue;
-        const cur = mode === 'min' ? b.min[axis] : mode === 'max' ? b.max[axis] : (b.min[axis] + b.max[axis]) / 2;
+      items.forEach(({ id }, i) => {
+        if (id === keyId) return;
         const delta: [number, number, number] = [0, 0, 0];
-        delta[axis] = target - cur;
+        delta[axis] = moves[i]!;
         translateWorld(d, p, id, delta);
-      }
+      });
     });
   },
 
@@ -970,23 +1363,16 @@ export const commands = {
     const p = store.project;
     const items = outermost(p, ids)
       .map((id) => ({ id, b: bounds(id) }))
-      .filter((x): x is { id: NodeId; b: Aabb } => !!x.b && !!p.nodes[x.id])
-      .sort((a, b) => a.b.min[axis] - b.b.min[axis]);
+      .filter((x): x is { id: NodeId; b: Aabb } => !!x.b && !!p.nodes[x.id]);
     if (items.length < 3) throw new Error('Select at least three objects to distribute');
     assertEditable(p, items.map((i) => i.id));
-    const first = items[0]!.b;
-    const last = items[items.length - 1]!.b;
-    const span = last.max[axis] - first.min[axis];
-    const total = items.reduce((s, i) => s + (i.b.max[axis] - i.b.min[axis]), 0);
-    const gap = (span - total) / (items.length - 1);
+    const moves = distributeOffsets(items.map((i) => i.b), axis);
     store.transact(`Distribute ${'XYZ'[axis]}`, (d) => {
-      let cursor = first.min[axis];
-      for (const { id, b } of items) {
+      items.forEach(({ id }, i) => {
         const delta: [number, number, number] = [0, 0, 0];
-        delta[axis] = cursor - b.min[axis];
+        delta[axis] = moves[i]!;
         translateWorld(d, p, id, delta);
-        cursor += b.max[axis] - b.min[axis] + gap;
-      }
+      });
     });
   },
 
@@ -1010,7 +1396,9 @@ export const commands = {
       const np = p.nodes[newParentId];
       if (!np || np.kind !== 'group') throw new Error('Target is not a group');
       if (subtreeIds(p, id).includes(newParentId)) throw new Error('Cannot move a group into itself');
+      if (isPiece(np) || piecesAround(p, newParentId).length) throw new Error('Nothing can be put into a piece of a cut part.');
     }
+    assertOutsidePieces(p, [id]);
     // Moving out of or into a locked group changes that group's geometry.
     assertEditable(p, newParentId ? [id, newParentId] : [id]);
     const world = worldMatrix(p, id);

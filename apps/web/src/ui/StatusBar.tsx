@@ -6,15 +6,29 @@ import { commands } from '@charm-studio/document';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { docStore, useApp } from '../state/app';
 import { flowIssues } from '../state/flow';
+import { modelInView, useModel } from '../split/model';
 import { useAppTab } from '../state/uiMode';
-import { fmt } from './expr';
+import { shownStep, toStored, useLengths } from '../state/units';
 import { problemWords } from './FlowBar';
 import { piecesBounds } from '../state/design';
-import { activeStamp, livePieces, useWorkspace } from '../state/workspace';
+import { activeStamp, livePieces, setPrefs, useWorkspace } from '../state/workspace';
 import { PLACE_MODES, type PlaceMode } from '../state/placement';
 
 /** Everything the status bar says to someone who is not technical. */
+/** A 3D model in view: how it is kept, and how large it is. */
+function ModelStatus() {
+  const kept = useModel((s) => !!s.id && !s.unsaved), unsaved = useModel((s) => s.unsaved), triangles = useModel((s) => s.info?.triangles);
+  return (
+    <footer className="statusbar simple" aria-label="Status">
+      {kept && <span className="sb-item" data-testid="model-kept"><CloudCheck aria-hidden /> Kept on this computer</span>}
+      {unsaved && <span className="sb-item" data-testid="model-unsaved"><AlertTriangle aria-hidden /> Not kept in this browser</span>}
+      {triangles && <span className="sb-item">{triangles.toLocaleString()} triangles</span>}
+    </footer>
+  );
+}
+
 function SimpleStatus() {
+  const L = useLengths();
   const project = useApp((s) => s.project);
   const selection = useApp((s) => s.selection);
   const results = useApp((s) => s.results);
@@ -29,11 +43,10 @@ function SimpleStatus() {
   const errors = issues.filter((i) => i.severity === 'error').length;
   const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
   const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
-  const mm = (v: number) => String(Math.round(v * 10) / 10);
   return (
     <footer className="statusbar simple" aria-label="Status">
       {!empty && (
-        <span className="sb-item" data-testid="save-status" title={autosavedAt ? `Saved by itself at ${new Date(autosavedAt).toLocaleTimeString()}. Use Save to keep it as a file.` : undefined}>
+        <span className="sb-item" role="status" data-testid="save-status" title={autosavedAt ? `Saved by itself at ${new Date(autosavedAt).toLocaleTimeString()}. Use Save to keep it as a file.` : undefined}>
           {autosavedAt ? <><CloudCheck aria-hidden /> Saved on this computer</> : dirty ? 'Not saved yet' : <><CloudCheck aria-hidden /> Saved</>}
         </span>
       )}
@@ -42,10 +55,10 @@ function SimpleStatus() {
           {issues.length ? <AlertTriangle aria-hidden /> : <Check aria-hidden />} {problemWords(errors, issues.length - errors)}
         </span>
       )}
-      {size && <span className="sb-item" data-testid="selection-size">Selected: {mm(size[0])} × {mm(size[1])} × {mm(size[2])} mm</span>}
+      {size && <span className="sb-item" data-testid="selection-size">Selected: {L.size(size, 1)}</span>}
       <span className="sb-spacer" />
       {artBusy > 0 && <span className="sb-item" role="status" data-testid="art-busy">Working on your picture…</span>}
-      <span className={`sb-item kernel-${status}`} data-testid="kernel-status" title={kernelError ?? undefined}>
+      <span className={`sb-item kernel-${status}`} role="status" data-testid="kernel-status" title={kernelError ?? undefined}>
         <span className="dot" />
         {status === 'loading' ? 'Getting ready…' : status === 'busy' ? 'Working…' : status === 'ready' ? 'Ready' : 'Something went wrong. Reload this page; your work is kept.'}
       </span>
@@ -55,12 +68,14 @@ function SimpleStatus() {
 
 export function StatusBar() {
   // The Sketch start page places nothing, so the grid and drop settings wait for the 3D Editor.
-  return useAppTab() === 'editor' ? <FullStatus /> : <SimpleStatus />;
+  const tab = useAppTab(), model = useModel(modelInView);
+  return tab === 'editor' ? <FullStatus /> : tab === 'splitter' && model ? <ModelStatus /> : <SimpleStatus />;
 }
 
 const MODE = { '3d': '3D model', '2d': '2D artwork', split: '2D + 3D' } as const;
 
 function FullStatus() {
+  const L = useLengths();
   const selection = useApp((s) => s.selection);
   const results = useApp((s) => s.results);
   const settings = useApp((s) => s.project.settings);
@@ -87,7 +102,7 @@ function FullStatus() {
     <footer className="statusbar" aria-label="Status">
       <span className="sb-item sb-extra" data-testid="status-mode">{MODE[view]}</span>
       {artBusy > 0 && <span className="sb-item" role="status" data-testid="art-busy">Outlining artwork…</span>}
-      <span className="sb-item sb-extra">Units: mm</span>
+      <button type="button" className="sb-item sb-extra sb-btn" data-testid="units" title={L.unit === 'in' ? 'Show and type sizes in millimetres' : 'Show and type sizes in inches'} onClick={() => setPrefs({ units: L.unit === 'in' ? 'mm' : 'in' })}>Units: {L.unit}</button>
       <span className="sb-item">
         <label className="check">
           <input type="checkbox" checked={settings.snapEnabled} onChange={(e) => commands.setSettings(docStore, { snapEnabled: e.target.checked })} />
@@ -100,7 +115,7 @@ function FullStatus() {
           data-testid="snap-select"
         >
           {[...new Set([...modelingDefaults.snapIncrementsMm, settings.snapMm])].sort((a, b) => a - b).map((v) => (
-            <option key={v} value={v}>{v} mm</option>
+            <option key={v} value={v}>{L.len(v)}</option>
           ))}
         </select>
       </span>
@@ -113,28 +128,28 @@ function FullStatus() {
         </label>
         <label className="check" title="Gap between the surface and a dropped basic shape. Stamp artwork always sits on the stamp.">
           Offset
-          <input type="number" className="sb-num" step={0.1} value={placeOffset} aria-label="Placement offset in millimetres" data-testid="place-offset"
-            onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) useWorkspace.setState({ placeOffsetMm: v }); }} />
-          mm
+          <input type="number" className="sb-num" step={shownStep(0.1, L.unit)} value={L.num(placeOffset)} aria-label={`Placement offset in ${L.unit === 'in' ? 'inches' : 'millimetres'}`} data-testid="place-offset"
+            onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) useWorkspace.setState({ placeOffsetMm: toStored(v, L.unit) }); }} />
+          {L.unit}
         </label>
       </span>
-      <span className="sb-item sb-give" data-testid="selection-size" title={size ? `${fmt(size[0])} × ${fmt(size[1])} × ${fmt(size[2])} mm` : undefined}>
-        {size ? `Selection: ${fmt(size[0])} × ${fmt(size[1])} × ${fmt(size[2])} mm` : selection.length ? 'Selection: measuring…' : 'No selection'}
+      <span className="sb-item sb-give" data-testid="selection-size" title={size ? L.size(size) : undefined}>
+        {size ? `Selection: ${L.size(size)}` : selection.length ? 'Selection: measuring…' : 'No selection'}
       </span>
       {pb && (
         <span className="sb-item sb-give" data-testid="piece-size">
-          {pieces.length} piece{pieces.length > 1 ? 's' : ''}: {fmt(pb.max[0] - pb.min[0])} × {fmt(pb.max[1] - pb.min[1])} mm
+          {pieces.length} piece{pieces.length > 1 ? 's' : ''}: {L.size([pb.max[0] - pb.min[0], pb.max[1] - pb.min[1]])}
         </span>
       )}
-      {view !== '3d' && cursor && <span className="sb-item sb-cursor" data-testid="cursor-mm">X {fmt(cursor[0])} · Y {fmt(cursor[1])}</span>}
+      {view !== '3d' && cursor && <span className="sb-item sb-cursor" data-testid="cursor-mm">X {L.num(cursor[0])} · Y {L.num(cursor[1])}</span>}
       <span className={`sb-item ${errors.length ? 'sb-error' : 'sb-ok'}`} title={errors.map((e) => e.error).join('\n')}>
         {errors.length ? `${errors.length} geometry problem${errors.length > 1 ? 's' : ''}` : 'Geometry valid'}
       </span>
       <span className="sb-spacer" />
-      <span className="sb-item" title="Autosaved to this browser (IndexedDB)">
+      <span className="sb-item" role="status" title="Autosaved to this browser (IndexedDB)">
         {autosavedAt ? `Autosaved ${new Date(autosavedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not yet autosaved'}
       </span>
-      <span className={`sb-item kernel-${kernelStatus}`} data-testid="kernel-status" title={kernelError ?? undefined}>
+      <span className={`sb-item kernel-${kernelStatus}`} role="status" data-testid="kernel-status" title={kernelError ?? undefined}>
         <span className="dot" />
         {kernelStatus === 'loading' && 'Loading geometry kernel…'}
         {kernelStatus === 'busy' && 'Computing geometry…'}
