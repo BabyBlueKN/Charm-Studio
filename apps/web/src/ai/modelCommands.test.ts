@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { commands, createProject, defaultTextSpec, DocumentStore, primitiveDefs, type PrimitiveNode } from '@charm-studio/document';
+import { aabb } from '@charm-studio/core';
+import { commands, createProject, defaultTextSpec, DocumentStore, primitiveDefs, worldMatrix, type PrimitiveNode } from '@charm-studio/document';
 import { draftModelEdit, modelContext, parseModelOps } from './modelCommands';
 import { MODEL_SHAPES, looksLikeModelEdit } from './modelContract';
 
@@ -14,6 +15,38 @@ function store() {
 }
 
 describe('assistant 3D edits', () => {
+  it('places a combined part by its resized world box even when live bounds are stale', async () => {
+    const { s, box, ball } = store();
+    const bounds = (id: string) => {
+      const n = s.project.nodes[id] as PrimitiveNode;
+      const [w, d, h] = primitiveDefs[n.primitive].size(n.params);
+      return aabb.transform({ min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }, worldMatrix(s.project, id));
+    };
+    const draft = await draftModelEdit(s, s.revision, { operations: [
+      op({ op: 'set_size', parts: ['m1'], size: { width: 64 } }),
+      op({ op: 'combine', parts: ['m1', 'm2'], combine: 'union' }),
+      op({ op: 'place', parts: ['new1'], xMm: 0, yMm: 0, zMm: 0 }),
+    ] }, bounds);
+    draft.commit();
+    const world = aabb.union(bounds(box), bounds(ball));
+    expect(aabb.center(world).slice(0, 2)).toEqual([0, 0]);
+    expect(world.min[2]).toBe(0);
+    expect(modelContext(s.project, [], noBounds).parts[0]!.positionMm).toEqual([0, 0, 0]);
+  });
+
+  it('combines newly added shapes and rotated text using the offset of its outlines', async () => {
+    const s = new DocumentStore(createProject());
+    const letters = async () => ({ regions: [{ outer: [[10, 5], [30, 5], [30, 15], [10, 15]] as [number, number][], holes: [] }], spec: defaultTextSpec('HI') });
+    const draft = await draftModelEdit(s, s.revision, { operations: [
+      op({ op: 'add_shape', shape: 'box', size: { width: 10, depth: 10, height: 4 }, xMm: 0 }),
+      op({ op: 'add_text', text: 'HI', xMm: 60, yMm: 10, zMm: 3 }),
+      op({ op: 'rotate', parts: ['new2'], rotateZDeg: 90 }),
+      op({ op: 'combine', parts: ['new1', 'new2'], combine: 'union' }),
+    ] }, noBounds, letters);
+    // Rotating around (40, 0) puts the letters at X 25..35, Y 10..30.
+    expect(draft.project.nodes[draft.target!]!.transform.position).toEqual([15, 12.5, 0]);
+  });
+
   it('names the same shapes and size keys as the document', () => {
     expect(Object.keys(MODEL_SHAPES).sort()).toEqual(Object.keys(primitiveDefs).sort());
     for (const [k, keys] of Object.entries(MODEL_SHAPES)) expect([...keys]).toEqual(primitiveDefs[k as keyof typeof primitiveDefs].params.map((p) => p.key));
