@@ -15,6 +15,7 @@ import { GATES, NOT_TESTED } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
 import { Problem } from './Problem';
 import { SimpleExport } from './SimpleExport';
+import { SaveExtras } from './save/SaveExtras';
 
 export function ExportDialog() {
   const simple = useSimple();
@@ -50,6 +51,7 @@ export function ExportDialog() {
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><X size={18} /></button>
         </div>
         <div className="page-narrow">
+        {current && !failed && <SaveExtras />}
         {apart ? <p>Download two 3MF files: one with the stamps, one with the cutters. Lock parts and other solids go with the stamps.</p> : <p>Download a ZIP with separate 3MF files for X2D stamps and A1 cutters and handles. Other solids are grouped separately.</p>}
         <p>V7 and V7.1 handles get a project file of their own with print settings: 0.4 mm nozzle, Bambu PLA Tough+, 0.08 mm layers up to the stamp’s back and 0.20 mm above. A design of handles only is saved as that one file.</p>
         <p>For the other files, choose native presets and arrange parts in Bambu Studio.{!apart && ' Targets.json describes process targets.'} Stamps are single solids without material assignments.</p>
@@ -116,6 +118,7 @@ export function ExportDialog() {
                 </tr>
               </tbody>
             </table>
+            {current && !errors.length && <SaveExtras />}
             <p className="hint">Exact geometry, tessellated to 0.005 mm. Checked by loading and slicing exports in Bambu Studio {BAMBU_STUDIO_VERSION}.</p>
           </div>
           <div>
