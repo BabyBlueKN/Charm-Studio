@@ -11,6 +11,7 @@ import { contourDefaults, studioDefaults, textDefaults } from '@charm-studio/def
 import { DESIGN_MAX_OPS, DESIGN_OPS as OPS, DESIGN_SHAPES, type DesignOp, type DesignOpName } from './designContract';
 import { commands, DocumentStore, type CookieDesign, type Project, type StampNode } from '@charm-studio/document';
 import type { Region } from '@charm-studio/contours';
+import { designOf } from '../state/designOf';
 import { addPieces, closeLines, combinePieces, cutLine, joinLines, splitLine, removeThinFromPieces, thickenThinPieces, deletePieces, designBounds, duplicatePieces, fillPieceHoles, mirrorPieces, outlinePieces, piecesBounds, placePieces, resizeDesign, setPieceHeight } from '../state/designOps';
 
 const MAX_OPS = DESIGN_MAX_OPS;
@@ -24,8 +25,9 @@ export interface LibraryShape { name: string; regions: Region[] }
 /** What the model sees: every piece, the selection, the design size, the standard and the saved shape names. */
 export function designContext(p: Project, stampId: string, selected: readonly string[] = [], library: readonly LibraryShape[] = []) {
   const n = p.nodes[stampId];
-  if (!n || n.kind !== 'stamp' || !n.artwork.design) throw new Error('Select a stamp whose pieces are editable');
-  const d = n.artwork.design;
+  if (!n || n.kind !== 'stamp') throw new Error('Select a stamp');
+  // A picture stamp is offered the pieces it would split into; applying an edit splits it.
+  const d = designOf(n);
   const height = new Map(d.treatments.map((t) => [t.id, t.heightMm]));
   const pieces = d.entities.map((e, i) => {
     const b = piecesBounds(d, [e.id])!;
@@ -47,6 +49,7 @@ export function designContext(p: Project, stampId: string, selected: readonly st
   return {
     kind: 'design' as const,
     stamp: n.name,
+    ...(n.artwork.design ? {} : { splitOnApply: true }),
     mode: n.settings.mode,
     designSize: b ? [r2(b.max[0] - b.min[0]), r2(b.max[1] - b.min[1])] : null,
     standard: { name: n.settings.standard, minFeatureWidthMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm, defaultRaisedMm: n.settings.detailMm, newShapeMm: studioDefaults.addPieceShapeMm },
@@ -273,8 +276,9 @@ export async function draftDesignEdit(store: DocumentStore, revision: number, st
   };
   check();
   const n = store.project.nodes[stampId] as StampNode | undefined;
-  if (!n || n.kind !== 'stamp' || !n.artwork.design) throw new Error('Select a stamp whose pieces are editable');
-  const ops = parseDesignOps(n.artwork.design, input);
+  if (!n || n.kind !== 'stamp') throw new Error('Select a stamp');
+  const base = designOf(n);
+  const ops = parseDesignOps(base, input);
   // Lettering comes from the text worker first; the edit itself stays one synchronous step.
   const texts = new Map<string, Region[]>();
   for (const o of ops) if (o.op === 'add_text') {
@@ -283,7 +287,7 @@ export async function draftDesignEdit(store: DocumentStore, revision: number, st
     if (!texts.has(key)) texts.set(key, await makeText(o.text!.trim(), cap));
   }
   check();
-  const { design, lines } = applyDesignOps(n.artwork.design, ops, n.settings.detailMm, library, texts);
+  const { design, lines } = applyDesignOps(base, ops, n.settings.detailMm, library, texts);
   const gen = designArtwork(design);
   const errors = gen.issues.filter((i) => i.severity === 'error');
   if (errors.length) throw new Error(errors.map((e) => e.message).join(' '));

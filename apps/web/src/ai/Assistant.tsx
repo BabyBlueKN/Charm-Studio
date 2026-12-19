@@ -38,8 +38,8 @@ function useTyped(k: keyof typeof typed) {
   const v = useSyncExternalStore(subscribeTyped, () => typed[k]);
   return [v, (x: string) => { typed[k] = x; for (const f of typedListeners) f(); }] as const;
 }
-export function Assistant({ id, region, workspace, view, split, turns, append }: {
-  id: string; region?: number; workspace: WorkspaceId; view: WorkspaceView; split: boolean;
+export function Assistant({ id, designId = '', region, workspace, view, split, turns, append }: {
+  id: string; designId?: string; region?: number; workspace: WorkspaceId; view: WorkspaceView; split: boolean;
   turns: Turn[]; append: (turn: Turn) => void;
 }) {
   const connection = useHelper();
@@ -73,12 +73,14 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
   const project = useApp((s) => s.project);
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const node = project.nodes[id];
-  // A stamp with editable pieces gets piece edits (delete, heights, move, solid, add shapes, ...).
-  const designMode = region === undefined && node?.kind === 'stamp' && !!node.artwork.design;
+  // Every stamp gets piece edits (delete, heights, move, solid, add shapes, ...). A picture stamp is
+  // offered the pieces it would split into, and applying an edit splits it in the same undo step.
+  const designMode = region === undefined && project.nodes[designId]?.kind === 'stamp';
   const library = useShapeLibrary((s) => s.shapes);
-  const pieces = useMemo(() => designMode && connection.available
-    ? designContext(project, id, pieceSel.stampId === id ? pieceSel.ids : [], library) : null,
-  [designMode, connection.available, project, id, pieceSel, library]);
+  const pieces = useMemo(() => {
+    if (!designMode || !connection.available) return null;
+    try { return designContext(project, designId, pieceSel.stampId === designId ? pieceSel.ids : [], library); } catch { return null; }
+  }, [designMode, connection.available, project, designId, pieceSel, library]);
   const selected = id ? context(project, id, region) : undefined;
   const kind = pieces ? 'design' : selected?.kind;
   useEffect(() => {
@@ -122,7 +124,7 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
     try {
       const snapshot = useModel.getState();
       const app = useApp.getState();
-      const ids = id && pieceSel.ids.length ? [id] : selection;
+      const ids = [...new Set([...(id && pieceSel.ids.length ? [id] : selection), ...(pieces ? [designId] : [])])];
       const splitState = split ? {
         model: snapshot.name, selected: snapshot.selected, canCut: !!snapshot.health?.ready,
         cuts: snapshot.now.cuts.length, turned: snapshot.lay.on, pegs: snapshot.pegs.on, choice: snapshot.choice?.part,
@@ -153,12 +155,14 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
           append({ by: 'Charm', text: outcome.ok ? 'Step sent to the Splitter. Check the model or use Undo.' : outcome.text });
           return;
         }
-        if (!id || !(result.tool === 'set_dimensions' || (pieces && result.tool === 'edit_design')) || !result.args) throw new Error('This edit is unavailable.');
+        if (!((id && result.tool === 'set_dimensions') || (pieces && result.tool === 'edit_design')) || !result.args) throw new Error('This edit is unavailable.');
       }
       if (!chat && !external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       if (review) throw new Error('Reviewer cannot edit');
-      const proposal: Draft = pieces && (!chat || result.tool === 'edit_design') ? await draftDesignEdit(docStore, rev, id, result.args, library, textRegions) : draftEdit(docStore, rev, id, result.args, region);
+      const designing = !!pieces && (!chat || result.tool === 'edit_design');
+      const target = designing ? designId : id;
+      const proposal: Draft = designing ? await draftDesignEdit(docStore, rev, designId, result.args, library, textRegions) : draftEdit(docStore, rev, id, result.args, region);
       setStatus('Checking the new shape and sizes…');
       worker = new KernelClient();
       const validation = new Promise<KernelSnapshot>((resolve, reject) => {
@@ -171,12 +175,12 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
       abort.signal.throwIfAborted();
       const nodes = [...results.values()];
       const failed = nodes.find((n) => n.error);
-      if (failed || !results.get(id)?.bounds) throw new Error(failed?.error || 'Draft has no measured bounds');
+      if (failed || !results.get(target)?.bounds) throw new Error(failed?.error || 'Draft has no measured bounds');
       const warnings = nodes.flatMap((n) => n.issues ?? []).filter((x) => x.severity !== 'info');
       active.current = null;
       if (region === undefined && (!external || now.current.connected) && now.current.live && !warnings.length) apply(proposal);
       else {
-        const measured = results.get(id)!;
+        const measured = results.get(target)!;
         if (!chat && !external) setEvidence(JSON.stringify({ selected: pieces ? { designSize: pieces.designSize, pieces: pieces.pieces.length } : selected, changes: isDesignDraft(proposal) ? proposal.lines : proposal.patch, draftBounds: measured.bounds,
           volumeMm3: measured.volume, measurements: measured.info, warnings: warnings.slice(0, 5).map((w) => w.code) }));
         setDraft(proposal);
