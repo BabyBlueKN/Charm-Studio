@@ -9,6 +9,7 @@ import { cutterDefaults, handleSizes, setPartDefaults, studioDefaults } from '@c
 import { COOKIE_SHAPES, designArtwork, type Region } from '@charm-studio/contours';
 import { commands, createProject, DocumentStore, type CookieSetOptions, type CookieDesign, type StampNode } from '@charm-studio/document';
 import { designOf } from '../state/designOf';
+import { replaceProject } from './modelCommands';
 import { fitWords, wordArea } from './wordFit';
 import { kernel } from '../state/app';
 import { prepare } from '../phone/prepare';
@@ -81,19 +82,20 @@ export async function draftCookie(store: DocumentStore, revision: number, input:
     line = `Make a ${f(mm)} mm name cookie "${req.text}"`;
   }
   check();
-  // A new set keeps no design, so the lettering pieces go on in the same undo step.
-  const make = (target: DocumentStore) => {
-    const ids = commands.addCookieSet(target, options);
-    if (pieces) {
-      const issues = commands.setStampDesign(target, ids.stampId, pieces.design, { generated: pieces.generated, amendLast: true });
-      if (issues.length) throw new Error(issues.map((i) => i.message).join(' '));
-    }
-    return ids;
-  };
-  const draft = new DocumentStore(store.project);
-  const { stampId } = make(draft);
+  // Apply the validated preview once, so rejected lettering cannot leave a blank set in history.
+  const before = store.project;
+  const draft = new DocumentStore(before);
+  const ids = commands.addCookieSet(draft, options);
+  if (pieces) {
+    const issues = commands.setStampDesign(draft, ids.stampId, pieces.design, { generated: pieces.generated, amendLast: true });
+    if (issues.length) throw new Error(issues.map((i) => i.message).join(' '));
+  }
   return {
-    project: draft.project, lines: [line], target: stampId,
-    commit: () => { check(); return make(store); },
+    project: draft.project, lines: [line], target: ids.stampId,
+    commit: () => {
+      check();
+      replaceProject(store, before, draft.project, draft.undoLabel()!);
+      return ids;
+    },
   };
 }
