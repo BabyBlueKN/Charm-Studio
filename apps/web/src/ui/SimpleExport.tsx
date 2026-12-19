@@ -17,6 +17,7 @@ import { GATES, NOT_SLICED, NOT_TESTED, HANDLE_SETTINGS, SHAPES_ONLY, nextSteps,
 import { arrangeAll, checkProject, exportBambu, requiresGeometryOnly, savesHandles, slotOf, usePrinting, type ExportReport } from '../printing/printing';
 import { dialogFocus } from './dialogFocus';
 import { MeshPicture } from './MeshPicture';
+import { SaveExtras } from './save/SaveExtras';
 import { Problem } from './Problem';
 import { plateHandlesOf } from '@charm-studio/bambu3mf';
 import { PrinterPicture } from './PrinterPicture';
@@ -183,6 +184,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                 {notes.map((i, k) => <Problem key={k} severity="warning" message={i.message}><button type="button" className="btn btn-small" onClick={() => showPart(i.nodeId)}>Show {i.name}</button></Problem>)}
               </details>
             )}
+            {current && !failed.length && isSet && <SaveExtras />}
             {parts.length > 0 && !done && (
               <details className="disclosure finish-more" data-testid="export-more">
                 <summary>More options</summary>
