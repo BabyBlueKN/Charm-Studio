@@ -10,7 +10,45 @@ test.skip(!process.env.PERF, 'set PERF=1 to run the benchmark');
 interface Hook {
   docStore: { project: { nodes: Record<string, { kind: string; artwork?: { design?: { entities: unknown[] } } }> } };
   kernel: { whenIdle: () => Promise<unknown> };
-  useApp: { getState: () => { resultsProject: unknown; results: Map<string, { error?: string; bounds?: unknown }> } };
+  useApp: { getState: () => { resultsProject: unknown; results: Map<string, { error?: string; bounds?: unknown; volume?: number }> } };
+}
+
+// Exact kernel results at d4404cf6, in mm³ and mm. Run alone with --repeat-each=3.
+for (const [file, expected] of [
+  ['jumpsuit.jpg', [
+    ['stamp', 10824.552896897872, { min: [-22.1519, -32.435, 0], max: [22.3029, 32.5699, 7] }],
+    ['cutter', 8016.521006563807, { min: [36.522347158, -38.7889, 0], max: [93.687147158, 38.9249, 17] }],
+  ]],
+  ['goat.png', [
+    ['stamp', 12301.754336850128, { min: [-30.2427, -32.5014, 0], max: [30.24, 32.4986, 7] }],
+    ['cutter', 9402.140212749464, { min: [44.616977185, -38.8563, 0], max: [117.809377185, 38.8533, 17] }],
+  ]],
+] as const) {
+  test(`picture import to exact 3D set, ${file}`, async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+    for (const id of ['new-menu', 'open-studio', 'studio-picture']) await page.getByTestId(id).click();
+    const start = Date.now();
+    await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL(`../../../fixtures/artwork/${file}`, import.meta.url)));
+    await page.waitForFunction(() => {
+      const summary = document.querySelector('[data-testid="import-summary"]');
+      return summary && !summary.textContent?.includes('updating') && document.querySelector('[data-testid="import-add"]:enabled');
+    });
+    const ready = Date.now();
+    await page.getByTestId('import-add').click();
+    await page.waitForFunction(() => {
+      const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+      const state = cs.useApp.getState();
+      return state.resultsProject === cs.docStore.project && state.results.size >= 2;
+    });
+    const actual = await page.evaluate(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const cs = (window as unknown as { __charmStudio: Hook }).__charmStudio;
+      return Array.from(cs.useApp.getState().results, ([id, r]) => [cs.docStore.project.nodes[id]!.kind, r.volume, r.bounds]);
+    });
+    console.log(`PICTURE PERF ${file} ready ${ready - start} ms, visible ${Date.now() - start} ms`);
+    expect(actual).toEqual(expected);
+  });
 }
 
 test('2D artwork view on the goat: drag frame time and 3D follow time', async ({ page }) => {

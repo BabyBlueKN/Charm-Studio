@@ -13,7 +13,8 @@ import {
   removeThinParts,
   thicken,
   totalArea,
-  traceRaster,
+  tracePixels,
+  sizeRaster,
   type Alternative,
   type Artwork,
   type ContourOptions,
@@ -60,6 +61,8 @@ export interface ProcessResult {
 }
 
 let file: { kind: 'png' | 'svg'; raster?: Raster; text?: string } | null = null;
+let quick: { key: string; artwork: Artwork } | undefined;
+let pixels: { key: string; rings: ReturnType<typeof tracePixels> } | undefined;
 
 const MAX_PIXELS = 16_000_000;
 const tooLarge = (w: number, h: number) => new Error(`The image is ${(w * h / 1e6).toFixed(1)} megapixels; the limit is 16. Reduce its resolution first.`);
@@ -102,6 +105,8 @@ const api = {
 
   /** A raster decoded by the page (fallback when the worker cannot decode). */
   loadRaster(width: number, height: number, data: Uint8ClampedArray): LoadedFile {
+    pixels = undefined;
+    quick = undefined;
     file = null;
     if (width * height > MAX_PIXELS) throw tooLarge(width, height);
     if (data.length !== width * height * 4) throw new Error('This file could not be read as an image. Use a PNG, JPEG or SVG file.');
@@ -110,6 +115,8 @@ const api = {
   },
 
   async load(name: string, type: string, bytes: ArrayBuffer): Promise<LoadedFile> {
+    pixels = undefined;
+    quick = undefined;
     file = null;
     const isSvg = type === 'image/svg+xml' || /\.svg$/i.test(name);
     if (isSvg) {
@@ -136,10 +143,37 @@ const api = {
     return { kind: 'png', pixelWidth: img.width, pixelHeight: img.height };
   },
 
-  async process(options: ContourOptions, w: WidthOptions): Promise<ProcessResult> {
-    if (!file) throw new Error('No artwork loaded.');
+  sharePixels(port: MessagePort) {
+    port.postMessage(pixels);
+    port.close();
+  },
+
+  receivePixels(port: MessagePort) {
+    return new Promise<boolean>((resolve) => {
+      port.onmessage = (event) => {
+        pixels = event.data;
+        port.close();
+        resolve(!!pixels);
+      };
+    });
+  },
+
+  async process(options: ContourOptions, w: WidthOptions, hint?: MessagePort): Promise<ProcessResult> {
     const t0 = performance.now();
-    const artwork = file.kind === 'svg' ? importSvgArtwork(file.text!, options) : traceRaster(file.raster!, options);
+    // The plain preview and the first sizing trial use the same physical scale.
+    const key = JSON.stringify(options);
+    let artwork: Artwork;
+    if (quick?.key === key) artwork = quick.artwork;
+    else if (file?.kind === 'svg') artwork = importSvgArtwork(file.text!, options);
+    else {
+      const pixelKey = JSON.stringify({ ...options, size: undefined });
+      if (pixels?.key !== pixelKey) {
+        if (!file?.raster) throw new Error('No matching picture trace.');
+        pixels = { key: pixelKey, rings: tracePixels(file.raster, options) };
+      }
+      artwork = sizeRaster(pixels.rings, options);
+    }
+    quick = w.traceOnly ? { key, artwork } : undefined;
     const t1 = performance.now();
     let detail = artwork.detail;
     let added: Region[] = [];
@@ -153,6 +187,7 @@ const api = {
         stepMm: w.stepMm,
         extraOutlineMm: w.extraOutlineMm,
         longestMm: Math.max(artwork.widthMm, artwork.heightMm),
+        ...(hint ? { onCentreLine: (detail: Region[]) => hint.postMessage({ detail, silhouette: artwork.silhouette }) } : {}),
       });
       detail = r.regions;
       added = r.added;

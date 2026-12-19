@@ -224,11 +224,23 @@ export function borrowedLocks(nodes: Record<string, SceneNode>, cutterId: string
   return Object.values(nodes).filter((s) => s.kind === 'stamp' && s.settings.duoLock && sharedCutterOf({ nodes }, s.id) === cutterId).map((s) => s.id);
 }
 
+// Sizing already made the exact cutter. Keep just the latest one until the
+// next build, which takes ownership (lock ears can change its faces and size).
+let measured: { key: string; cutter: ReturnType<typeof silhouetteCutter> } | undefined;
+
+export function measureCutter(backing: Region[], settings: CutterSettings) {
+  const cutter = silhouetteCutter(backing, settings);
+  measured = { key: JSON.stringify([backing, settings]), cutter };
+  return cutter;
+}
+
 export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>): NodeBuild {
   const st = n.stampId ? nodes[n.stampId] : undefined;
   if (!st || st.kind !== 'stamp') throw new Error('This cutter has no stamp to fit: its stamp was deleted.');
   const backing = stampBacking(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings, st.artwork));
-  const r = silhouetteCutter(backing, n.settings);
+  const previous = measured;
+  measured = undefined;
+  const r = previous?.key === JSON.stringify([backing, n.settings]) ? previous.cutter : silhouetteCutter(backing, n.settings);
   if (st.settings.duoLock || n.settings.keepLockHoles) {
     const { sites, handle } = stampLocks(st, backing, stampParams(st.settings, st.artwork));
     const one = r.solids.length === 1 ? r.solids[0]! : null, size = lockCutter(n.settings);

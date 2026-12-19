@@ -16,7 +16,7 @@ export class ContourClient {
   private api: Comlink.Remote<ContourWorkerApi>;
   private seq = 0;
   private running = false;
-  private queued: { id: number; options: ContourOptions; width: WidthOptions; resolve: (r: ProcessResult | null) => void; reject: (e: unknown) => void } | null = null;
+  private queued: { id: number; options: ContourOptions; width: WidthOptions; hint?: MessagePort; resolve: (r: ProcessResult | null) => void; reject: (e: unknown) => void } | null = null;
 
   constructor() {
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'artwork' });
@@ -56,13 +56,22 @@ export class ContourClient {
   }
 
   /** Resolves with the result, or null if a newer request superseded this one. */
-  process(options: ContourOptions, width: WidthOptions): Promise<ProcessResult | null> {
+  process(options: ContourOptions, width: WidthOptions, hint?: MessagePort): Promise<ProcessResult | null> {
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       if (this.queued) this.queued.resolve(null);
-      this.queued = { id, options, width, resolve, reject };
+      this.queued = { id, options, width, ...(hint ? { hint } : {}), resolve, reject };
       void this.pump();
     });
+  }
+
+  /** Copy unsized contours directly between workers, keeping pixel data off the UI thread. */
+  copyTraceTo(other: ContourClient): Promise<boolean> {
+    const { port1, port2 } = new MessageChannel();
+    return Promise.all([
+      this.api.sharePixels(Comlink.transfer(port1, [port1])),
+      other.api.receivePixels(Comlink.transfer(port2, [port2])),
+    ]).then(([, received]) => received);
   }
 
   private async pump(): Promise<void> {
@@ -73,7 +82,7 @@ export class ContourClient {
         const job = this.queued;
         this.queued = null;
         try {
-          const r = await this.api.process(job.options, job.width);
+          const r = await this.api.process(job.options, job.width, job.hint && Comlink.transfer(job.hint, [job.hint]));
           job.resolve(job.id === this.seq ? r : null);
         } catch (e) {
           if (job.id === this.seq) job.reject(e);

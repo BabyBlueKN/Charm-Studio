@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { countHoles, defaultContourOptions, marchingSquares, ringArea, totalArea, traceRaster, validateRegions, type ContourOptions } from '../src/index';
 import { computeFields } from '../src/raster';
+import { sizeRaster, tracePixels } from '../src/pipeline';
 import { BLACK, BROWN, CLEAR, WHITE, box, disk, render, ring } from './fixtures';
 
 const opts = (o: Partial<ContourOptions> = {}): ContourOptions => ({ ...defaultContourOptions(), ...o });
+
+it('reuses pixel rings without carrying physical noise removal across size trials', () => {
+  const img = render(100, 100, CLEAR, [
+    { color: BLACK, inside: disk(50, 50, 32) },
+    { color: BLACK, inside: box(4, 4, 7, 7) },
+  ]);
+  const options = opts({ noiseAreaMm2: 1 });
+  const rings = tracePixels(img, options);
+  for (const longestMm of [12, 90, 12]) {
+    const trial = opts({ ...options, size: { mode: 'fit', longestMm } });
+    const resized = sizeRaster(structuredClone(rings), trial);
+    expect(resized).toEqual(traceRaster(img, trial));
+    expect(resized.detail).toHaveLength(longestMm === 12 ? 1 : 2);
+  }
+});
 
 describe('marching squares', () => {
   it('traces a filled 3 × 2 block exactly on pixel boundaries, closed against the image edge', () => {
