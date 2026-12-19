@@ -30,4 +30,18 @@
 
   It then checks that Shapes only gives the GeometryOnly ZIP, and that the choice is remembered after a reload.
 - Browser tests updated for the new first choice all passed: export, locks, phone, simple-finish, together, printing, save-extras.
-- **NOT RUN:** slicing the files in Bambu Studio, and printing. The files are not verified.
+- **Sliced in Bambu Studio 02.09** (`tools/bambu/slice-quality.ts`, on the files the browser test saved; Cross set, A1 with 0.2 mm nozzle). All three passed:
+
+  | Quality | Estimated time | Layers | Most common layer heights (mm) |
+  |---|---:|---:|---|
+  | Fast | 218 min | 661 | 0.14, 0.08 |
+  | Fine detail | 234 min | 813 | 0.12, 0.06 |
+  | Ultra fine detail | 294 min | 1153 | 0.04, 0.08 |
+
+  The many very thin layers in each file come from parts of different heights sharing plate layers, as in earlier exports.
+- **NOT RUN:**
+  - the P1 profile audit;
+  - on other printers and nozzles: only the A1 with the 0.2 mm nozzle was checked;
+  - printing.
+
+  The files are not verified.

@@ -1,5 +1,6 @@
 /** Print settings in saved cookie files, with a choice of quality (owner, 2026-12-19). */
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -35,6 +36,10 @@ test('a cookie set is saved with Fast, Fine detail or Ultra fine detail settings
     await expect(page.getByTestId('export-3mf')).toBeEnabled({ timeout: 60_000 });
     const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('export-3mf').click()]);
     expect(file.suggestedFilename()).toMatch(new RegExp(`-${name}-NotSliced\\.3mf$`));
+    // Kept for slicing in Bambu Studio (tools/bambu/slice-quality.ts).
+    const out = fileURLToPath(new URL('../../../tools/bambu/out/', import.meta.url));
+    mkdirSync(out, { recursive: true });
+    copyFileSync((await file.path())!, `${out}quality-${id}.3mf`);
     const z = unzipSync(readFileSync((await file.path())!));
     const model = strFromU8(z['Metadata/model_settings.config']!);
     // R23.5 section 4 on every part, whatever the quality.
