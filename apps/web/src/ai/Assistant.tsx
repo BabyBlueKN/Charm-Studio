@@ -16,9 +16,12 @@ import { designContext, draftDesignEdit } from './designCommands';
 import { useWorkspace } from '../state/workspace';
 import { useShapeLibrary } from '../state/shapeLibrary';
 import { textRegions } from '../state/artworkSources';
+import { draftCookie } from './makeCookie';
+import { COOKIE_TOOL } from './cookieContract';
+import { setSelection } from '../state/actions';
 
 type DimensionDraft = ReturnType<typeof draftEdit>;
-type DesignDraft = Awaited<ReturnType<typeof draftDesignEdit>>;
+type DesignDraft = Awaited<ReturnType<typeof draftDesignEdit>> | Awaited<ReturnType<typeof draftCookie>>;
 type Draft = DimensionDraft | DesignDraft;
 const isDesignDraft = (d: Draft): d is DesignDraft => 'lines' in d;
 /**
@@ -83,6 +86,8 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
   }, [designMode, connection.available, project, designId, pieceSel, library]);
   const selected = id ? context(project, id, region) : undefined;
   const kind = pieces ? 'design' : selected?.kind;
+  // In Cookie Cutter the chat can also start a new cookie set.
+  const creating = workspace === 'cookie' && !split;
   useEffect(() => {
     const unsubscribe = docStore.subscribe(() => {
       active.current?.abort();
@@ -101,7 +106,8 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
   }, [connected, sharing]);
   function apply(change: Draft) {
     try {
-      change.commit();
+      const made = change.commit();
+      if (made && 'stampId' in made) setSelection([made.stampId]);
       setStatus('Applied. Use Undo to revert this edit.');
     } catch (e) { setStatus(String(e)); }
     setDraft(undefined);
@@ -132,7 +138,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
           sizeMm: p.max.map((v, i) => v - p.min[i]!), hidden: snapshot.hidden.includes(p.key) })),
       } : undefined;
       const r = await post(chat ? '/__charm_chat' : external ? '/__charm_mcp' : '/__charm', chat ? {
-        message: message.trim(), agent, history: turns.slice(-10), kind: selected?.kind, design: !!pieces, split,
+        message: message.trim(), agent, history: turns.slice(-10), kind: selected?.kind, design: !!pieces, create: creating, split,
         context: { ...(workspace === 'splitter' && !split && { cut: useSplit.getState() }), ...chatContext(workspace, view, document.querySelector('.flowbar [aria-current=step]')?.getAttribute('data-testid')?.slice(5),
           project, ids, pieceSel.ids, key => app.resultsProject === project ? app.results.get(key)?.bounds : undefined, region, splitState) },
       } : review ? { review, provider: reviewer, model: reviewModel, prompt: 'Review this draft', kind, summary: evidence }
@@ -155,14 +161,16 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
           append({ by: 'Charm', text: outcome.ok ? 'Step sent to the Splitter. Check the model or use Undo.' : outcome.text });
           return;
         }
-        if (!((id && result.tool === 'set_dimensions') || (pieces && result.tool === 'edit_design')) || !result.args) throw new Error('This edit is unavailable.');
+        if (!((id && result.tool === 'set_dimensions') || (pieces && result.tool === 'edit_design') || (creating && result.tool === COOKIE_TOOL)) || !result.args) throw new Error('This edit is unavailable.');
       }
       if (!chat && !external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       if (review) throw new Error('Reviewer cannot edit');
       const designing = !!pieces && (!chat || result.tool === 'edit_design');
-      const target = designing ? designId : id;
-      const proposal: Draft = designing ? await draftDesignEdit(docStore, rev, designId, result.args, library, textRegions) : draftEdit(docStore, rev, id, result.args, region);
+      if (chat && result.tool === COOKIE_TOOL) setStatus('Making the cookie…');
+      const cookie = chat && result.tool === COOKIE_TOOL ? await draftCookie(docStore, rev, result.args, textRegions) : null;
+      const target = cookie ? cookie.target : designing ? designId : id;
+      const proposal: Draft = cookie ?? (designing ? await draftDesignEdit(docStore, rev, designId, result.args, library, textRegions) : draftEdit(docStore, rev, id, result.args, region));
       setStatus('Checking the new shape and sizes…');
       worker = new KernelClient();
       const validation = new Promise<KernelSnapshot>((resolve, reject) => {
