@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,20 @@ import { checkArgs, splitTools } from './src/ai/splitContract.ts';
 
 type Agent = 'Codex' | 'Claude';
 const agents: Agent[] = ['Codex', 'Claude'];
+
+// Windows cannot start npm's claude.cmd without a shell, and the native installer's folder is often not on PATH.
+// Plain 'claude' still finds a claude.exe on PATH. CHARM_CLAUDE overrides, like CHARM_CODEX.
+export function claudeCommand(env = process.env, platform = process.platform, exists = existsSync): { command: string; args: string[] } {
+  const given = env.CHARM_CLAUDE;
+  if (given) return given.endsWith('.js') ? { command: process.execPath, args: [given] } : { command: given, args: [] };
+  if (platform === 'win32') {
+    const native = join(env.USERPROFILE ?? '', '.local', 'bin', 'claude.exe');
+    if (env.USERPROFILE && exists(native)) return { command: native, args: [] };
+    const js = join(env.APPDATA ?? '', 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'cli.js');
+    if (env.APPDATA && exists(js)) return { command: process.execPath, args: [js] };
+  }
+  return { command: 'claude', args: [] };
+}
 // No inherited provider credentials, helper tokens, Node preload scripts or custom endpoints.
 export function chatCommand(agent: Agent, probe = false, source = process.env) {
   const env: NodeJS.ProcessEnv = {};
@@ -20,7 +35,7 @@ export function chatCommand(agent: Agent, probe = false, source = process.env) {
     if (source[key]) env[key] = source[key];
   }
   const codex = agent === 'Codex';
-  const base = codex ? codexCommand(source) ?? { command: 'codex', args: [] } : { command: 'claude', args: [] };
+  const base = codex ? codexCommand(source) ?? { command: 'codex', args: [] } : claudeCommand(source);
   // No native tools. A single structured proposal goes back to the browser for dispatch.
   const flags = codex ? probe ? ['login', 'status'] : [
     'exec', '--ephemeral', '--skip-git-repo-check', '--ignore-user-config', '--sandbox', 'read-only',

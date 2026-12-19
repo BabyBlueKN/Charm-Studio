@@ -2,6 +2,8 @@
 
 Open **AI** in your usual local Charm Studio window. Charm checks for Codex signed in with ChatGPT or Claude Code signed in with Claude.ai when the page opens. No terminal, pairing code or API key is needed for chat. If neither is ready, sign in to one and choose **Check again** in Settings.
 
+On Windows, the copy of Claude Code inside the Claude desktop app cannot be used here. Install the Claude Code command-line tool, run `claude` once in a terminal and sign in with your Claude.ai account. Charm finds it in `%USERPROFILE%\.local\bin`, in npm's global folder, or on PATH. To use another copy, set `CHARM_CLAUDE` to its full path before `npm run dev`.
+
 Choose **AI** near the upper right of Cookie Cutter, 3D Editor or 3D Splitter. Drag the title to move the window. Close it with **×** or Escape. Reopening it brings back the conversation for this design until you reload. Closing the window lets an answer finish. Use **Cancel** to stop waiting. Anything already sent may have reached the provider.
 
 **Settings → Claude and Codex** shows the connection and lets you pick a signed-in app. If both are available, Codex is selected first unless you chose Claude. Use **Check again** after signing in. The pairing code is a private introduction between this browser and the helper on the same computer. Normally they exchange it automatically. Only use **Connect by hand** if you were given a private helper code. Never put it in a message.
