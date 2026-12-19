@@ -1,6 +1,6 @@
 # Chat with Claude or Codex
 
-Sign in to Claude Code or Codex on this computer. Run `npm run mcp` in the Charm Studio folder with Node 26. The helper opens Charm Studio and connects it to your signed-in app. In a development window, save your design and open it in the window the helper opens. Each address has its own local designs.
+Open **AI** in your usual local Charm Studio window. Charm checks for Codex signed in with ChatGPT or Claude Code signed in with Claude.ai when the page opens. No terminal, pairing code or API key is needed for chat. If neither is ready, sign in to one and choose **Check again** in Settings.
 
 Choose **AI** near the upper right of Cookie Cutter, 3D Editor or 3D Splitter. Drag the title to move the window. Close it with **×** or Escape. Reopening it brings back the conversation for this design until you reload. Closing the window lets an answer finish. Use **Cancel** to stop waiting. Anything already sent may have reached the provider.
 
@@ -10,11 +10,11 @@ Each send shares your message, up to ten recent conversation entries, the worksp
 
 Ask for one change at a time. For example, select a stamp and ask “Make the raised detail 2 mm high.” Charm checks the draft, then offers **Apply** and **Reject**. Automatic application is off by default, lasts only for this session and requires a warning-free draft. Region moves always need review. Splitter steps run immediately as in the existing link. Use Undo to take a step back.
 
-**Stay connected** separately shares the current editable stamp or cutter with paired external clients after each change. It is optional for chat. The helper prints setup instructions for these clients. You can also share once for 45 seconds. Stop the helper with Ctrl+C.
+For external MCP clients, run `npm run mcp` with Node 26 and use the companion preview it opens. Each address has its own local designs. **Stay connected** separately shares the current editable stamp or cutter with paired external clients after each change. It is optional for chat. The helper prints setup instructions for these clients. You can also share once for 45 seconds. Stop the helper with Ctrl+C.
 
 ### How the helper works
 
-The launcher enables chat only on the loopback preview. An exact-origin JSON POST obtains a random code valid once for 30 seconds. A second POST exchanges it for a browser session held in memory. Reloading pairs again. The existing external MCP adapter uses its own separate credential. Only use a trusted computer and trusted browser extensions.
+The normal Vite development server (`npm run dev`, normally http://localhost:5173) enables chat on loopback and generates a fresh in-memory secret each time it starts. Set `CHARM_CHAT=0` to disable it. A network listener requires explicit `CHARM_CHAT=1` and still accepts only local connections using localhost, 127.0.0.1 or [::1] on the listening port. Static builds have no helper. An exact-origin JSON POST obtains a random code valid once for 30 seconds. A second POST exchanges it for a browser session held in memory. Reloading pairs again. The existing external MCP adapter uses its own separate credential. Only use a trusted computer and trusted browser extensions.
 
 The helper checks subscription sign-in locally and starts a fresh CLI process for each message in an empty temporary folder. Prompts travel over standard input. Codex runs ephemeral and read-only with search disabled and user configuration ignored. Claude Code runs without built-in tools, extra MCP servers or session persistence. The helper accepts a text answer with at most one structured Charm proposal. The browser checks the target and uses the existing dimension, artwork or Splitter commands. Large messages or unsupported CLI versions can fail. There is no automatic retry with another provider.
 

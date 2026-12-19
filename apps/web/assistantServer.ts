@@ -1,4 +1,5 @@
-import { chatBridge } from './chatServer.ts';
+import { randomBytes } from 'node:crypto';
+import { chatBridge, devChatEnabled, localDevRequest } from './chatServer.ts';
 import { mcpBridge } from './mcpBridge.ts';
 import { splitterBridge } from './splitterBridge.ts';
 import { codexCommand, redrawBridge } from './redrawServer.ts';
@@ -49,10 +50,28 @@ export async function propose(data: RequestData, key: string, signal: AbortSigna
   return { usage, args };
 }
 
-// Preview server only. Keys are read at runtime and never passed into the web build.
+// API keys are preview-only. Keys are read at runtime and never passed into the web build.
 export function assistantServer(): Plugin {
   return {
     name: 'charm-local-assistant',
+    configureServer(server) {
+      const listener = server.httpServer;
+      if (!listener) return;
+      const bridge = chatBridge(randomBytes(32).toString('base64url'), undefined, localDevRequest);
+      server.middlewares.use((req, res, next) => {
+        if (!['/__charm_status', '/__charm_pair', '/__charm_chat'].includes(req.url ?? '')) return next();
+        const bound = listener.address();
+        if (!bound || typeof bound === 'string' || !devChatEnabled(server.config.server.host, bound.address, process.env.CHARM_CHAT)) return next();
+        if (req.url !== '/__charm_status') return bridge(req, res, next);
+        res.setHeader('Cache-Control', 'no-store');
+        if (req.method !== 'GET' || !localDevRequest(req)) {
+          res.statusCode = 403;
+          return res.end();
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ chat: true, mcp: false, redraw: false, providers: [] }));
+      });
+    },
     configurePreviewServer(server) {
       if (process.env.CHARM_ASSISTANT !== '1') return;
       const client = process.env.CHARM_MCP_TOKEN;
