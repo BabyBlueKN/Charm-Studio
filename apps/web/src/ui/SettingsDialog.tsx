@@ -1,10 +1,11 @@
+import { AssistantSettings } from '../ai/AssistantSettings';
 /**
  * Settings (W-20b): one window with a search box, sections down the left and one plain sentence
  * under every option. A change applies at once. Every option is read from and written to the state
  * that already owns it; nothing is kept here. Printing, keys and layouts keep their own windows.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Magnet, Monitor, Mouse, PanelTop, Printer, Save, Search, Settings, X, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, Sparkles, Magnet, Monitor, Mouse, PanelTop, Printer, Save, Search, Settings, X, type LucideIcon } from 'lucide-react';
 import { commands, createProject } from '@charm-studio/document';
 import { printerById } from '@charm-studio/catalog';
 import { workspaceDefaults } from '@charm-studio/defaults';
@@ -31,7 +32,7 @@ export function SettingsDialog() {
   return section ? <SettingsWindow section={section} /> : null;
 }
 
-const ICONS: Record<SettingsSection, LucideIcon> = { look: Monitor, mouse: Mouse, toolbar: PanelTop, snapping: Magnet, printer: Printer, saving: Save };
+const ICONS: Record<SettingsSection, LucideIcon> = { look: Monitor, mouse: Mouse, toolbar: PanelTop, snapping: Magnet, printer: Printer, saving: Save, assistant: Sparkles };
 const NOTES: Partial<Record<SettingsSection, string>> = {
   toolbar: 'The groups of tools on the left of the 3D Editor.',
   snapping: 'Parts jump to the nearest useful place while you move them.',
@@ -230,6 +231,7 @@ function useOptions(say: Say): Option[] {
     },
     ...(model ? [{ id: 'plate', section: 'printer', title: 'Plate size', text: 'The biggest space this printer can print in: width, depth and height. It comes with the printer.', words: 'bed area', control: <span data-testid="set-plate">{Object.values(plateSize(model)).join(' × ')} mm</span> } satisfies Option] : []),
 
+    { id: 'assistant', section: 'assistant', title: 'Chat on this computer', text: 'The helper connects Charm Studio to Claude Code or Codex using your usual sign-in on this computer.', words: 'AI pairing connection stay connected apply automatically warnings', more: <AssistantSettings /> },
     { id: 'copy', section: 'saving', title: 'Automatic copy', text: 'The app keeps a copy of your design in this browser while you work, and brings it back after a crash. Clearing your browser data deletes it.', words: 'autosave backup recovery last saved', control: <span data-testid="set-copy">{savedAt ? `Last copy at ${new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'No new copy yet'}</span> },
     { id: 'file', section: 'saving', title: 'Keep your design safe', text: 'Save it as a file that you can open again later, or on another computer.', words: 'backup project', control: <button type="button" className="btn" onClick={() => void saveProject()} data-testid="set-save-design">Save design</button> },
     { id: 'layouts', section: 'saving', title: 'Layouts', text: 'A layout remembers which panels are open and how wide they are.', words: 'arrangement workspace', more: <Layouts say={say} /> },

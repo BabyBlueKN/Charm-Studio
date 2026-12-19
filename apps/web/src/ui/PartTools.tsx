@@ -1,36 +1,10 @@
 import { useEffect, useState } from 'react';
-import { commands, isEffectivelyLocked, regionCenter, REGION_EDIT_POINT_LIMIT, profilePointCount, type CutterNode, type StampNode } from '@charm-studio/document';
+import { commands, regionCenter, REGION_EDIT_POINT_LIMIT, profilePointCount, type CutterNode, type StampNode } from '@charm-studio/document';
 import { create } from 'zustand';
-import { Sparkles } from 'lucide-react';
-import { Assistant } from '../ai/Assistant';
-import { docStore, useApp } from '../state/app';
+import { docStore } from '../state/app';
 import { NumberField } from './NumberField';
 
-const useRegion = create<{ id?: string; index?: number; blocked?: boolean }>(() => ({}));
-
-export function AssistantButton() {
-  const node = useApp((s) => s.selection.length === 1 && !isEffectivelyLocked(s.project, s.selection[0]!) ? s.project.nodes[s.selection[0]!] : undefined);
-  const selected = useRegion();
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && document.querySelector('#design-assistant:popover-open')) event.stopPropagation();
-    };
-    document.addEventListener('keydown', escape);
-    return () => document.removeEventListener('keydown', escape);
-  }, []);
-  if (!node || (node.kind !== 'stamp' && node.kind !== 'cutter')) return null;
-  const region = selected.id === node.id ? selected : undefined;
-  return <>
-    <button type="button" className="tb-btn" popoverTarget="design-assistant" disabled={region?.blocked}
-      title="Charm design assistant" aria-label="Charm design assistant" data-testid="open-assistant"><Sparkles aria-hidden /></button>
-    <div id="design-assistant" popover="auto" key={node.id} onToggle={(e) => {
-      const panel = e.currentTarget.querySelector('details');
-      if (panel) panel.open = e.currentTarget.matches(':popover-open');
-    }}>
-      {!region?.blocked && <Assistant key={region?.index ?? 'part'} id={node.id} region={region?.index} />}
-    </div>
-  </>;
-}
+export const useRegion = create<{ id?: string; index?: number; blocked?: boolean }>(() => ({}));
 
 export function PartTools({ node }: { node: StampNode | CutterNode }) {
   const [open, setOpen] = useState(false);
