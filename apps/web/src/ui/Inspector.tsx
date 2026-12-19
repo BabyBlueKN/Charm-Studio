@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { aabb, type Vec3 } from '@charm-studio/core';
 import { commands, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, type NodeId, type SceneNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
@@ -209,6 +209,7 @@ function NodeInspector({ node: n }: { node: SceneNode }) {
             <NumberField key={a} label={'XYZ'[a]!} value={t.position[a]!} disabled={locked} testId={`pos-${'xyz'[a]}`} step={1} onCommit={setPos(a)} />
           ))}
         </div>
+        {!n.parentId && <MoveBy disabled={locked} />}
       </Section>
       <Section kind="turn" title="Rotation" id={part ? 'part-rotation' : 'Rotation'} defaultOpen={!part}>
         <div className="xyz axes">
@@ -289,5 +290,24 @@ function FilamentRow({ ids, disabled, fold = false }: { ids: NodeId[]; disabled?
         </label>
       )}
     </Section>
+  );
+}
+
+/** Type how far to move the selected parts (W-39). Each Move is one undo step; the distances stay for the next one. */
+function MoveBy({ disabled }: { disabled: boolean }) {
+  const [d, setD] = useState<Vec3>([0, 0, 0]);
+  const L = useLengths();
+  return (
+    <div className="move-by" data-testid="move-by">
+      <span className="hint">Move by</span>
+      <div className="xyz axes">
+        {[0, 1, 2].map((a) => (
+          <NumberField key={a} label={'XYZ'[a]!} value={d[a]!} disabled={disabled} testId={`move-by-${'xyz'[a]}`} step={1}
+            onCommit={(v) => setD((old) => { const next: Vec3 = [...old]; next[a] = v; return next; })} />
+        ))}
+      </div>
+      <button type="button" className="btn" disabled={disabled || d.every((v) => v === 0)} data-testid="move-by-go"
+        title={`Move by ${L.num(d[0])}, ${L.num(d[1])}, ${L.len(d[2])}`} onClick={() => A.moveBy(d)}>Move</button>
+    </div>
   );
 }
