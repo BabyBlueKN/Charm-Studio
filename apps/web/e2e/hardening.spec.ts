@@ -81,13 +81,16 @@ test('memory stays bounded over repeated modelling rounds', async ({ page, brows
     expect(r.geometries).toBe(rounds[0]!.geometries);
     expect(r.geometries).toBeLessThanOrEqual(baseline.geometries + 2);
     // Environment, shadow maps and render targets are created once; the browser may also release some.
-    expect(r.textures).toBeLessThanOrEqual(rounds[0]!.textures);
+    // One of them can first appear in the second round (seen locally and in CI on 2026-12-18:
+    // 9, then 10 every round after), so the second round is the reference, as for shader programs.
+    expect(r.textures).toBeLessThanOrEqual(Math.max(rounds[0]!.textures, rounds[1]!.textures));
     // Kernel caches are bounded.
     expect(r.kernel.shapes).toBeLessThanOrEqual(400);
     expect(r.kernel.meshes).toBeLessThanOrEqual(400);
   }
   // Shader programs do not pile up, and the WebAssembly heap levels off.
   expect(rounds[5]!.programs).toBe(rounds[1]!.programs);
+  expect(rounds[5]!.textures).toBe(rounds[1]!.textures);
   expect(rounds[0]!.kernel.wasmHeapBytes).toBeGreaterThan(0);
   expect(rounds[5]!.kernel.wasmHeapBytes - rounds[2]!.kernel.wasmHeapBytes).toBeLessThanOrEqual(64 * 2 ** 20);
   if (cdp) expect(heaps[5]! - heaps[1]!).toBeLessThan(15e6);
