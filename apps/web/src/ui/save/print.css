@@ -17,3 +17,7 @@
   .cookie-print { page: cookie; display: block; color: black; }
   .cookie-paper svg { max-width: none; flex: none; }
 }
+.save-extras select { max-width: 100%; }
+.cookie-paper strong, .card-material { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cookie-card svg { flex: 1; }
+.cookie-tools [aria-pressed="true"] { outline: 2px solid currentColor; }
