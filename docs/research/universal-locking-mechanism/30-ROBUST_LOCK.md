@@ -1,5 +1,11 @@
 # Plate 25 | Captive direct bolt
 
+> **Dropped by the owner on 18 December 2026, before printing.** The owner chose instead to give plate 24's slide a wide cap on its button ([plate 26](31-CAP_BUTTON.md)). Kept as a record.
+
+Designed by Codex (LK-04) on the owner's request for a more robust lock: "high tolerance, printability, simple to operate, not preventing normal use, and compact". Round 1 used a glued loose spring and reached 7.7 beyond the rim; Claude returned it; revision 1 builds the springs into the rim. Reviewed by Claude (end of this note).
+
+![Plate 25](figures/lock6.png)
+
 LK-04 research for review. No change to the standard. [A] assumed inputs, [C] calculated, [E] estimates, [M] owner observations. Dimensions in mm. Plate, task, software and preset identifiers are names. No web access or external files used.
 
 ## Original concept comparison
