@@ -119,8 +119,11 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
       const made = change.commit();
       if (made && 'stampId' in made) setSelection([made.stampId]);
       if (made && 'placed' in made) for (const placedId of made.placed) handPlaced.add(placedId);
+      // Selecting what was made remounts this panel, so the confirmation goes into the conversation.
+      const selects = !!made && ('stampId' in made || ('selection' in made && made.selection.length > 0));
       if (made && 'selection' in made && made.selection.length) setSelection(made.selection);
-      setStatus('Applied. Use Undo to revert this edit.');
+      if (selects) append({ by: 'Charm', text: 'Applied. Use Undo to revert this edit.' });
+      else setStatus('Applied. Use Undo to revert this edit.');
     } catch (e) { setStatus(String(e)); }
     setDraft(undefined);
   }

@@ -71,7 +71,7 @@ export function parseModelOps(input: unknown): ModelOp[] {
       return v;
     };
     const str = (k: string) => (o[k] === null || o[k] === undefined ? null : typeof o[k] === 'string' ? (o[k] as string) : (() => { throw new Error(`${k} must be text`); })());
-    const parts = o.parts === null || o.parts === undefined ? [] : Array.isArray(o.parts) && o.parts.every((x) => typeof x === 'string') ? (o.parts as string[]).map((x) => x.trim()) : (() => { throw new Error('parts must be a list of part names'); })();
+    const parts = o.parts === null || o.parts === undefined ? [] : Array.isArray(o.parts) && o.parts.every((x) => typeof x === 'string') ? [...new Set((o.parts as string[]).map((x) => x.trim()))] : (() => { throw new Error('parts must be a list of part names'); })();
     const shape = o.shape === null || o.shape === undefined ? null : Object.hasOwn(MODEL_SHAPES, o.shape as string) ? (o.shape as ModelShape) : (() => { throw new Error(`Unknown shape ${String(o.shape)}`); })();
     let size: Record<string, number> | null = null;
     if (o.size !== null && o.size !== undefined) {
@@ -126,10 +126,13 @@ function outlineCentre(regions: readonly Region[]): [number, number] {
 }
 
 /** Beside everything else on the plate, along +X, as the editor's Add does. */
-function freeSpot(p: Project, bounds: Bounds, width: number): Vec3 {
-  let right = -Infinity;
+/** Beside everything already on the plate and everything this edit placed there so far. */
+function freeSpot(p: Project, bounds: Bounds, width: number, edge: { right: number }): Vec3 {
+  let right = edge.right;
   for (const id of p.rootIds) { const b = bounds(id); if (b) right = Math.max(right, b.max[0]!); }
-  return [right === -Infinity ? 0 : r2(right + 5 + width / 2), 0, 0];
+  const x = right === -Infinity ? 0 : r2(right + 5 + width / 2);
+  edge.right = x + width / 2;
+  return [x, 0, 0];
 }
 
 export async function draftModelEdit(store: DocumentStore, revision: number, input: unknown, bounds: Bounds, makeLetters?: MakeLetters) {
@@ -159,6 +162,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
   // Parts given a place on purpose (an explicit position, a copy's offset, a combined group): the
   // plate's tidy-up must not move them, as for parts placed by hand.
   const placed = new Set<NodeId>();
+  const edge = { right: -Infinity };
   const lines: string[] = [];
   const ref = (r: string): NodeId => {
     const m = /^(m|new)(\d+)$/.exec(r);
@@ -176,7 +180,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
       case 'add_shape': {
         const kind = o.shape!;
         const params = { ...primitiveDefs[kind].defaults, ...sizeFor(kind, o.size ?? {}) };
-        const at = xyz(o).some((v) => v !== null) ? [o.xMm ?? 0, o.yMm ?? 0, o.zMm ?? 0] as Vec3 : freeSpot(draft.project, (id) => bounds(id) ?? undefined, primitiveDefs[kind].size(params)[0]);
+        const at = xyz(o).some((v) => v !== null) ? [o.xMm ?? 0, o.yMm ?? 0, o.zMm ?? 0] as Vec3 : freeSpot(draft.project, (id) => bounds(id) ?? undefined, primitiveDefs[kind].size(params)[0], edge);
         const id = commands.addPrimitive(draft, kind, { params: sizeFor(kind, o.size ?? {}), transform: { position: at, rotation: [0, 0, 0], mirror: [false, false, false] } });
         if (o.color) commands.setColor(draft, [id], o.color);
         added.push(id);
@@ -186,7 +190,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
       }
       case 'add_text': {
         const { cap, made } = letters.get(o)!;
-        const at: Vec3 = xyz(o).some((v) => v !== null) ? [o.xMm ?? 0, o.yMm ?? 0, o.zMm ?? 0] : freeSpot(draft.project, (id) => bounds(id) ?? undefined, 0);
+        const at: Vec3 = xyz(o).some((v) => v !== null) ? [o.xMm ?? 0, o.yMm ?? 0, o.zMm ?? 0] : freeSpot(draft.project, (id) => bounds(id) ?? undefined, outlineSize(made.regions)[0], edge);
         // Letters are not drawn around their origin: centre them on the point asked for (their bottom at its Z).
         const c = outlineCentre(made.regions);
         const origin: Vec3 = [r2(at[0] - c[0]), r2(at[1] - c[1]), at[2]];
@@ -267,7 +271,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
   const survivors = added.filter((id) => after.nodes[id] && !after.nodes[id]!.parentId);
   const label = `Assistant: ${lines[0]}${lines.length > 1 ? ` (+${lines.length - 1})` : ''}`;
   return {
-    project: after, lines, ops, target: survivors[0] ?? null,
+    project: after, lines, ops, target: survivors.find((id) => after.nodes[id]!.visible) ?? null,
     commit: () => {
       check();
       replaceProject(store, before, after, label);

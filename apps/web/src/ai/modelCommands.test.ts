@@ -88,6 +88,16 @@ describe('assistant 3D edits', () => {
     await expect(draftModelEdit(s, s.revision, { operations: [op({ op: 'add_text', text: 'CHARM', maxWidthMm: 5 })] }, noBounds, letters)).rejects.toThrow('cannot fit');
   });
 
+  it('puts unplaced new parts side by side and uses a repeated part only once', async () => {
+    const s = new DocumentStore(createProject());
+    const d = await draftModelEdit(s, s.revision, { operations: [op({ op: 'add_shape', shape: 'box', size: { width: 10, depth: 10, height: 10 } }),
+      op({ op: 'add_shape', shape: 'box', size: { width: 10, depth: 10, height: 10 } })] }, noBounds);
+    d.commit();
+    const xs = Object.values(s.project.nodes).map((n) => n.transform.position[0]);
+    expect(xs).toEqual([0, 15]);
+    expect(parseModelOps({ operations: [op({ op: 'move', parts: ['m1', ' m1'], xMm: 1 })] })[0]!.parts).toEqual(['m1']);
+  });
+
   it('checks the shape of each operation', () => {
     for (const bad of [{}, { operations: [] }, { operations: [op({ op: 'explode', parts: ['m1'] })] }, { operations: [op({ op: 'move' })] },
       { operations: [op({ op: 'add_shape' })] }, { operations: [op({ op: 'color', parts: ['m1'], color: 'red' })] },
