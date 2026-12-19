@@ -21,9 +21,9 @@ if __name__ == "__main__":
     views = [("The parts: cap, button, cover, bolt", [(k.cap(h), CAP, (0, 0, 5)), (k.button(h), MOVE, at), (cv, LC, (0, 0, -2)), (k.bolt(h), GOLD, (0, 0, -6))], iso),
              ("Shut", [(c, CUT, at), (k.bolt(h), GOLD, at), (cv, LC, at), (k.button(h), MOVE, at), (k.cap(h), CAP, at)], iso),
              ("Open", [(c, CUT, at), (k.bolt(o), GOLD, at), (cv, LC, at), (k.button(o), MOVE, at), (k.cap(o), CAP, at)], iso),
-             ("The cap from above: slot, two tongues, barb pockets", [(k.cap(0), CAP, at), (k.button(0).intersect(box(-9, 30, -40, 40, k.Z0, 30)), MOVE, at)], top),
-             ("Cut across at a barb: the cap snapped onto the post", sec(h, 3.0), side),
-             ("Pressing the cap on: the tongues bend aside", [(k.cap(0, k.K["flex"]).translate(V(0, 0, .5)), CAP, at), (k.button(0).intersect(box(-9, 30, -40, 40, k.Z0 - .5, 30)), MOVE, at)], top)]
+             ("The cap from below: socket for the post and glue", [(k.cap(0), CAP, at)], ((.3, .4, -1.2), (0, 0, 1))),
+             ("Cut across: cover between cap and flanges", sec(h, 0.0), side),
+             ("Gluing: cap straight down onto the post", [(c, CUT, at), (k.bolt(0), GOLD, at), (cv, LC, at), (k.button(0), MOVE, at), (k.cap(0), CAP, (0, 0, 3))], iso)]
     fig = plt.figure(figsize=(17, 9.5))
     for i, (name, items, view) in enumerate(views):
         show(fig.add_subplot(2, 3, i + 1), items, view, name, zoom=1.2)

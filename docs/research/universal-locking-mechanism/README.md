@@ -12,7 +12,7 @@ Every number is marked: **[C]** calculated from the drawings, **[E]** estimated 
 
 **Plate 23 tried on 18 December ([results](TEST_SHEET_23.md)):** the knob failed (hard to print, turns past its stop and draws the bolt back; weak cover) and is dropped. The slide's cover barely stays in: its short end walls need to be thicker and its catch bigger. The lower bolt window works great. Codex is reviewing and optimizing the slide (LK-03).
 
-**Print next: [plate 26](31-CAP_BUTTON.md)**: plate 24's stronger slide with a wide cap (9.1 by 11) snapped onto the button, riding over the cover, so the thumb gets a big grip without a wider housing (the owner's idea). Straight test rim, two housings, one spare of each part: 26 minutes, 4.15 g of PLA Tough+. [Test sheet 26](TEST_SHEET_26.md). Plate 24 ([Codex's stronger slide](29-SLIDE_V5.md)) is the same slide without the cap.
+**Print next: [plate 26](31-CAP_BUTTON.md)**: plate 24's stronger slide with a solid wide cap (9.1 by 11) glued onto the button, riding over the cover, so the thumb gets a big grip without a wider housing (the owner's idea). Straight test rim, two housings, one spare of each part: 26 minutes, 4.19 g of PLA Tough+. [Test sheet 26](TEST_SHEET_26.md). Plate 24 ([Codex's stronger slide](29-SLIDE_V5.md)) is the same slide without the cap.
 
 **Dropped: [plate 25](30-ROBUST_LOCK.md)**, Codex's push bolt (LK-04), set aside by the owner before printing in favour of a wide cap on plate 24's button.
 

@@ -30,7 +30,7 @@ const NAME = (cap6 ? 'Capped slide test plate 26 - A1 0.4 - PLA Tough+' : lock6 
 const parts: [string, string, number, number, number][] = cap6 ? [
   ['Rim', 'coupon24-rim', -22, 0, 8],
   ...[0, 1, 2].map((i): [string, string, number, number, number] => [`Cover ${i + 1}`, 'coupon24-cover', 12 * i - 6, 12, 2.45]),
-  ...[0, 1, 2].map((i): [string, string, number, number, number] => [`Button ${i + 1}`, 'coupon26-button', 12 * i - 6, -2, 5.05]),
+  ...[0, 1, 2].map((i): [string, string, number, number, number] => [`Button ${i + 1}`, 'coupon26-button', 12 * i - 6, -2, 4.5]),
   ...[0, 1, 2].map((i): [string, string, number, number, number] => [`Cap ${i + 1}`, 'coupon26-cap', 12 * i - 6, -14, 1.55]),
   ...[0, 1, 2].map((i): [string, string, number, number, number] => [`Bolt ${i + 1}`, 'coupon24-bolt', 14 * i - 6, -26, 4]),
 ] : lock6 ? [

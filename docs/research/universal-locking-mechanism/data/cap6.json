@@ -1,19 +1,7 @@
 {
-  "note": "Calculated from the nominal CAD unless marked estimated. Nothing printed.",
+  "note": "Calculated from the nominal CAD. Nothing printed.",
   "checks": {
-    "button_valid": {
-      "value": true,
-      "passed": true
-    },
-    "cap_valid": {
-      "value": true,
-      "passed": true
-    },
-    "bent_cap_valid": {
-      "value": true,
-      "passed": true
-    },
-    "cap_and_button_assembled": {
+    "cap_on_the_post_glue_gap": {
       "value": {
         "max_mm3": 0,
         "min_mm": 0.05
@@ -91,23 +79,19 @@
       },
       "passed": true
     },
-    "cap_pressed_on_with_its_tongues_bent": {
+    "cap_lowered_onto_the_post": {
       "value": {
         "max_mm3": 0,
-        "min_mm": 0.041
+        "min_mm": 0.05
       },
       "passed": true
     },
-    "cap_held_when_lifted_0_2_mm3": {
-      "value": 0.0561,
-      "passed": true
-    },
-    "cap_drives_the_button_pushed_0_2_mm3": {
-      "value": 0.1563,
+    "cap_drives_the_post_pushed_0_15_mm3": {
+      "value": 0.0385,
       "passed": true
     },
     "cap_pressed_down_0_15_rests_on_the_shoulder_mm3": {
-      "value": 0.24,
+      "value": 1.36,
       "passed": true
     },
     "cap_pressed_down_0_15_clear_of_the_cover": {
@@ -130,19 +114,11 @@
       },
       "passed": true
     },
-    "tongue_bend_at_its_barb_mm": {
-      "value": {
-        "needed_mm": 0.2,
-        "bent_at_the_barb_mm": 0.33,
-        "bent_at_the_end_of_the_barb_nearest_the_root_mm": 0.241
-      },
-      "passed": true
-    },
     "button_one_valid_solid_closed_mesh_size_mm": {
       "value": [
         4.2,
         8.0,
-        5.05
+        4.5
       ],
       "passed": true
     },
@@ -155,10 +131,10 @@
       "passed": true
     }
   },
+  "glue_area_mm2": 21.5,
   "estimated": {
-    "tongue_strain_once_pct": 1.89,
     "cover_snap_strain_once_pct_from_plate_24": 3.17,
-    "note": "Simple beam estimates. Plate 24's cover snap strain (about 3.2 %) was estimated for PETG; PLA Tough+ is stiffer and may whiten or crack there."
+    "note": "Plate 24's cover snap strain (about 3.2 %) was estimated for PETG; PLA Tough+ is stiffer and may whiten or crack there."
   },
   "size_mm": {
     "cap": [
