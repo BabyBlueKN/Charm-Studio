@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Scissors, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Type } from 'lucide-react';
-import { commands, isPiece, sideOf, type Project, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
+import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, GripVertical, Image, Pencil, Layers, Scissors, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, Trash2, Type } from 'lucide-react';
+import { commands, isEffectivelyLocked, isPiece, sideOf, type Project, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
 import { resetWorkplane, setSelection, toggleSelection } from '../state/actions';
 import { ArrangePieces } from './ArrangePieces';
@@ -9,12 +9,13 @@ import { openAddPanel } from './Library';
 import { showObjectMenu } from './objectMenu';
 import { focusProperties } from './openPanel';
 import { openPage } from '../state/pages';
-import { renamePiece, setPiecesHidden, setPiecesLocked, showStamp } from '../state/artwork';
+import { NumberField } from './NumberField';
+import { removePieces, setPiecesHeight, renamePiece, setPiecesHidden, setPiecesLocked, showStamp } from '../state/artwork';
 import { useSimple } from '../state/uiMode';
 import { PiecePicture, partPicture } from './PartPicture';
 import { pieceName, plainKind } from './simpleParts';
-import { clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
-import { useLengths } from '../state/units';
+import { clearPieces, selectPieces, useWorkspace } from '../state/workspace';
+
 
 /**
  * Editable scene hierarchy with rename, visibility, locking and drag-to-reparent. In simple mode it
@@ -164,6 +165,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
           <input
             className="tree-rename"
             autoFocus
+            aria-label="Part name"
             defaultValue={n.name}
             onClick={(e) => e.stopPropagation()}
             onBlur={(e) => {
@@ -172,8 +174,12 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
             }}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-              if (e.key === 'Escape') setEditing(false);
+              if (e.key !== 'Enter' && e.key !== 'Escape') return;
+              e.preventDefault();
+              const parent = e.currentTarget.closest<HTMLElement>('.tree-row');
+              if (e.key === 'Enter') e.currentTarget.blur();
+              else setEditing(false);
+              requestAnimationFrame(() => parent?.focus());
             }}
           />
         ) : (
@@ -238,7 +244,7 @@ function RowActions({ visible, locked, disabled = false, hide, lock, rename, pie
   const id = piece ? 'piece-row' : 'row';
   return (
     <span className="tree-actions" data-testid={`${id}-actions`} onDoubleClick={(e) => e.stopPropagation()}>
-      <button type="button" className="btn btn-small" disabled={disabled || (piece && locked)} data-testid={`${id}-hide`} onClick={go(hide)}>{visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {visible ? 'Hide' : 'Show'}</button>
+      {!piece && <button type="button" className="btn btn-small" disabled={disabled} data-testid={`${id}-hide`} onClick={go(hide)}>{visible ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {visible ? 'Hide' : 'Show'}</button>}
       <button type="button" className="btn btn-small" disabled={disabled} data-testid={`${id}-lock`} title={locked ? 'Let it change again' : 'Keep it as it is until you unlock it'} onClick={go(lock)}>{locked ? <LockOpen aria-hidden /> : <Lock aria-hidden />} {locked ? 'Unlock' : 'Lock'}</button>
       <button type="button" className="btn btn-small" disabled={disabled} data-testid={`${id}-rename`} onClick={go(rename)}><Pencil aria-hidden /> Name</button>
     </span>
@@ -247,12 +253,11 @@ function RowActions({ visible, locked, disabled = false, hide, lock, rename, pie
 
 /**
  * One artwork piece of a stamp (W-10): click selects it (Shift or Ctrl adds), the same selection as
- * the 2D view and the panel; double-click or F2 renames; lock and leave-out buttons. Its height
- * above the stamp's working face is shown beside the name.
+ * the 2D view and the panel. Double-click or F2 renames. Height, hide and delete have their own row.
  */
 function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i: number; depth: number }) {
-  const L = useLengths();
-  const selected = useWorkspace((s) => livePieces(stamp, s.pieceSel).includes(e.id));
+  const locked = useApp((s) => isEffectivelyLocked(s.project, stamp.id));
+  const selected = useWorkspace((s) => s.pieceSel.stampId === stamp.id && s.pieceSel.ids.includes(e.id));
   const [editing, setEditing] = useState(false);
   const d = stamp.artwork.design!;
   const height = d.treatments.find((t) => t.id === e.treatmentId)?.heightMm;
@@ -269,10 +274,10 @@ function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i
       className={`tree-row piece-row ${selected ? 'selected' : ''} ${e.excluded ? 'hidden-node' : ''}`}
       style={{ paddingLeft: 6 + depth * 14 }} data-testid={`tree-piece-${i}`}
       onClick={(ev) => pick(ev.shiftKey || ev.ctrlKey || ev.metaKey)}
-      onDoubleClick={() => !stamp.locked && setEditing(true)}
+      onDoubleClick={() => !locked && setEditing(true)}
       onKeyDown={(ev) => {
         if (editing || ev.target !== ev.currentTarget) return;
-        if (ev.key === 'F2') { if (!stamp.locked) setEditing(true); ev.preventDefault(); ev.stopPropagation(); return; }
+        if (ev.key === 'F2') { if (!locked) setEditing(true); ev.preventDefault(); ev.stopPropagation(); return; }
         const k = rowKey(ev, ev.currentTarget, stamp.id, () => setEditing(true), true);
         if (k) { ev.preventDefault(); ev.stopPropagation(); }
       }}>
@@ -282,30 +287,38 @@ function PieceRow({ stamp, e, i, depth }: { stamp: StampNode; e: DesignEntity; i
           onBlur={(ev) => { renamePiece(stamp.id, e.id, ev.target.value); setEditing(false); }}
           onKeyDown={(ev) => {
             ev.stopPropagation();
-            if (ev.key === 'Enter') (ev.target as HTMLInputElement).blur();
-            if (ev.key === 'Escape') setEditing(false);
+            if (ev.key !== 'Enter' && ev.key !== 'Escape') return;
+            ev.preventDefault();
+            const parent = ev.currentTarget.closest<HTMLElement>('.tree-row');
+            if (ev.key === 'Enter') ev.currentTarget.blur();
+            else setEditing(false);
+            requestAnimationFrame(() => parent?.focus());
           }} />
       ) : (
-        <span className="tree-name" title={simple ? name : `${name}${e.kind === 'stroke' ? ' (line)' : ''}${height !== undefined ? ` · ${L.len(height)} above the stamp face` : ''}`}>
+        <span className="tree-name" title={name}>
           <span className="tree-label">{name}</span>
           {e.groupId && !simple && <span className="tag">group</span>}
           {simple && e.excluded && <span className="tag">hidden</span>}
           {simple && e.locked && <span className="tag">locked</span>}
-          {height !== undefined && !simple && <span className="tag tag-height">{L.len(height)}</span>}
         </span>
       )}
+      {!editing && <div className="piece-controls" onClick={(ev) => ev.stopPropagation()} onDoubleClick={(ev) => ev.stopPropagation()}>
+        {height !== undefined && <NumberField label={name + (stamp.settings.mode === 'emboss' ? ' depth' : ' height')} description={stamp.settings.mode === 'emboss' ? 'Depth of this piece.' : 'Height above the stamp face.'}
+          value={height} min={0.1} step={0.1} disabled={locked || e.locked} testId={`design-height-${i}`} onCommit={(v) => setPiecesHeight(stamp.id, [e.id], v) ? undefined : 'Could not change this piece.'} />}
+        <button type="button" className="icon-btn" disabled={locked || e.locked} title={e.excluded ? 'Show piece' : 'Hide piece'}
+          aria-label={e.excluded ? 'Show piece' : 'Hide piece'} data-testid={`tree-piece-hide-${i}`} onClick={() => setPiecesHidden(stamp.id, [e.id], !e.excluded)}>
+          {e.excluded ? <EyeOff size={15} /> : <Eye size={15} />}
+        </button>
+        <button type="button" className="icon-btn" disabled={locked || e.locked} title="Delete piece" aria-label="Delete piece"
+          data-testid={`design-delete-${i}`} onClick={() => removePieces(stamp.id, [e.id])}><Trash2 size={15} /></button>
+      </div>}
       {simple ? selected && only && !editing && (
-        <RowActions piece visible={!e.excluded} locked={!!e.locked} disabled={stamp.locked} rename={() => setEditing(true)}
+        <RowActions piece visible={!e.excluded} locked={!!e.locked} disabled={locked} rename={() => setEditing(true)}
           hide={() => setPiecesHidden(stamp.id, [e.id], !e.excluded)} lock={() => setPiecesLocked(stamp.id, [e.id], !e.locked)} />
       ) : <>
-      <button type="button" className="icon-btn tiny" disabled={stamp.locked} title={e.locked ? 'Unlock piece' : 'Lock piece'} aria-label={e.locked ? 'Unlock piece' : 'Lock piece'}
+      <button type="button" className="icon-btn tiny" disabled={locked} title={e.locked ? 'Unlock piece' : 'Lock piece'} aria-label={e.locked ? 'Unlock piece' : 'Lock piece'}
         data-testid={`tree-piece-lock-${i}`} onClick={(ev) => { ev.stopPropagation(); setPiecesLocked(stamp.id, [e.id], !e.locked); }}>
         {e.locked ? <Lock size={12} /> : <LockOpen size={12} className="dim" />}
-      </button>
-      <button type="button" className="icon-btn tiny" disabled={stamp.locked || e.locked} title={e.excluded ? 'Build this piece again' : 'Leave this piece out of the stamp'}
-        aria-label={e.excluded ? 'Build piece' : 'Leave piece out'} data-testid={`tree-piece-hide-${i}`}
-        onClick={(ev) => { ev.stopPropagation(); setPiecesHidden(stamp.id, [e.id], !e.excluded); }}>
-        {e.excluded ? <EyeOff size={12} /> : <Eye size={12} />}
       </button>
       </>}
     </div>
@@ -327,7 +340,8 @@ function rowKey(e: React.KeyboardEvent, row: HTMLElement, id: NodeId, rename: ()
     next.focus();
     next.click();
   };
-  if (e.key === 'ArrowDown') go(at + 1);
+  if (e.key === ' ') row.click();
+  else if (e.key === 'ArrowDown') go(at + 1);
   else if (e.key === 'ArrowUp') go(at - 1);
   else if (e.key === 'Home') go(0);
   else if (e.key === 'End') go(rows.length - 1);

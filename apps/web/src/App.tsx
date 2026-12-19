@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { FloatingChat } from './ai/FloatingChat';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { commands } from '@charm-studio/document';
 import { docStore, initialRevision, kernel, storage, toast, useApp } from './state/app';
 import * as A from './state/actions';
@@ -39,6 +40,25 @@ import { SketchDialog } from './sketch/SketchDialog';
 import { MeasurePanel } from './ui/MeasurePanel';
 import { CookieStudio } from './ui/CookieStudio';
 import * as P from './printing/printing';
+import { Phone, usePhone } from './phone/Phone';
+
+// Button-based radio groups need the same arrow keys as native radio inputs.
+// Handle these before a dialog or a modelling shortcut can consume the key.
+function radioKeys(e: React.KeyboardEvent) {
+  if (!(e.target instanceof HTMLButtonElement) || e.target.role !== 'radio' || e.altKey || e.ctrlKey || e.metaKey) return;
+  const group = e.target.closest('[role="radiogroup"]');
+  if (!group || group.closest('.page-open .view-switch')) return;
+  const direction = ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : ['ArrowRight', 'ArrowDown'].includes(e.key) ? 1 : 0;
+  if (!direction) return;
+  const choices = [...group.querySelectorAll<HTMLButtonElement>('button[role="radio"]:enabled')].filter(b => b.getClientRects().length);
+  const index = choices.indexOf(e.target);
+  if (index < 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const next = choices[(index + direction + choices.length) % choices.length]!;
+  next.focus();
+  next.click();
+}
 
 export function App() {
   useShortcuts();
@@ -55,13 +75,22 @@ export function App() {
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
   const carried = useCarry((s) => s.item !== null);
   const welcome = useWelcome();
+  // Opening a start page unmounts Welcome, so dialogFocus loses its original button.
+  const startButton = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (page || !startButton.current) return;
+    if (welcome && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>(`[data-testid="welcome"] [data-testid="${CSS.escape(startButton.current)}"]`)?.focus();
+    }
+    startButton.current = null;
+  }, [page, welcome]);
   // A 3D model in view covers the design, also its start page.
   const model = useModel(modelInView) && splitter;
   const splitStart = useSplitStart() && !model;
   const start = (welcome && cookie) || splitStart || model;
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
-  const railWidth = editor || sketch ? 168 : 60;
+  const railWidth = editor || sketch ? 144 : 56;
 
   useEffect(() => {
     let cancelled = false;
@@ -127,8 +156,17 @@ export function App() {
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
+  const computer = usePhone();
+  if (computer) return <Phone computer={computer} />;
+
   return (
     <div
+      onKeyDownCapture={radioKeys}
+      onClickCapture={(e) => {
+        if (e.target instanceof Element && welcome) {
+          startButton.current = e.target.closest<HTMLElement>('.welcome button')?.dataset['testid'] ?? null;
+        }
+      }}
       className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${propsOpen ? '' : ' right-closed'}${flowOpen ? '' : ' flow-closed'}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': `${railWidth}px` } as React.CSSProperties}
     >
@@ -140,7 +178,7 @@ export function App() {
       {addOpen && !splitter && (
         <aside className={`sidebar sidebar-left${carried ? ' aside' : ''}`}>
           <Library />
-          <Divider className="edge-right" label="Resize the Add panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth })} />
+          <Divider pref="leftWidth" className="edge-right" label="Resize the Add panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth })} />
         </aside>
       )}
       <main className="center">
@@ -148,7 +186,7 @@ export function App() {
       </main>
       {propsOpen && (
         <aside className="sidebar props-window" aria-label="Properties" onKeyDown={backToList}>
-          <Divider className="edge-left" label="Resize the properties" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: document.querySelector('.props-window')!.getBoundingClientRect().right - x })} />
+          <Divider pref="rightWidth" className="edge-left" label="Resize the properties" testId="right-divider" onDrag={(x) => setPrefs({ rightWidth: document.querySelector('.props-window')!.getBoundingClientRect().right - x })} />
           <div className="props"><Inspector /></div>
         </aside>
       )}
@@ -159,6 +197,7 @@ export function App() {
       {model && <ModelSplit />}
       {sketch && !page && <SketchStart />}
       {handles && !page && <HandlesStart />}
+      <FloatingChat hidden={page || sketch || handles} />
       <StatusBar />
       <Toasts />
       <ContextMenu />

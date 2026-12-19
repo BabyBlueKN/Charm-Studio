@@ -13,8 +13,10 @@ import { neededThickness, pictureDepth } from './simpleParts';
 import { changeSetParts } from './setPartsChange';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
+import { PictureLooks } from './PictureLooks';
 import { Section } from './Section';
 import { openPage } from '../state/pages';
+import { SetOptions } from './SetCard';
 import { DesignPieces } from './DesignPieces';
 import { lengths, useLengths } from '../state/units';
 
@@ -131,21 +133,24 @@ export function StampSection({ n, result, locked }: { n: StampNode; result: Node
   return (
     <>
       <Section kind="size" title="Stamp" id="stamp-main">
+        <PictureLooks key={n.id} stamp={n} locked={locked} />
         <div className="segmented" role="radiogroup" aria-label="Stamp type">
           <button type="button" role="radio" aria-checked={!emboss} className={!emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-deboss" title="Debossing stamp: the artwork stands up and presses into the dough" onClick={() => void set({ mode: 'deboss' })}>Raised</button>
           <button type="button" role="radio" aria-checked={emboss} className={emboss ? 'on' : ''} disabled={locked} data-testid="stamp-mode-emboss" title="Embossing stamp: the artwork is cut into the face and stands up on the cookie" onClick={() => void set({ mode: 'emboss' })}>Engraved</button>
         </div>
-        {n.artwork.design ? <p className="hint">Each artwork piece has its own {emboss ? 'depth' : 'height'}: see Artwork pieces.</p> : field(emboss ? 'Engraving depth' : 'Raised height', 'detailMm', 'mm', 0.1, [0.5, 6])}
+        {n.artwork.design ? <p className="hint">Edit each piece in the parts list.</p> : field(emboss ? 'Engraving depth' : 'Raised height', 'detailMm', 'mm', 0.1, [0.5, 6])}
         {field('Backing', 'backingMm', 'mm', 0.1, [2, 12])}
         {emboss && info?.delicateDepthMm !== undefined && (
           <button className="btn" disabled={locked} onClick={() => void set({ detailMm: info.delicateDepthMm })}>
             Use {L.len(info.delicateDepthMm)} depth for delicate strokes
           </button>
         )}
-        <label className="check">
-          <input type="checkbox" checked={s.mirror} disabled={locked} onChange={(e) => void set({ mirror: e.target.checked })} data-testid="stamp-mirror" /> Mirror so the imprint reads correctly
+        <label className="check" title="Mirror so the imprint reads correctly">
+          <input type="checkbox" aria-description="Mirror so the imprint reads correctly" checked={s.mirror} disabled={locked} onChange={(e) => void set({ mirror: e.target.checked })} data-testid="stamp-mirror" /> Flip picture
         </label>
       </Section>
+      <SetOptions stamp={n} locked={locked} />
+      <Issues result={result} stamp={n} />
       <DesignPieces n={n} locked={locked} />
       <Section kind="shape" title="Shape details" id="stamp-advanced" defaultOpen={false} hint={`${s.standard} · draft ${fmt(s.draftDeg)}°`}>
         <StandardSelector key={n.id} n={n} locked={locked} />

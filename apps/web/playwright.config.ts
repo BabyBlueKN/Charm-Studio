@@ -37,7 +37,7 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev',
     url: devUrl,
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CHARM_CODEX,
     timeout: 120_000,
   },
 });

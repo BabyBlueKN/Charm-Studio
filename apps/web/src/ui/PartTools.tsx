@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { commands, regionCenter, REGION_EDIT_POINT_LIMIT, profilePointCount, type CutterNode, type StampNode } from '@charm-studio/document';
-import { Assistant } from '../ai/Assistant';
+import { create } from 'zustand';
 import { docStore } from '../state/app';
 import { NumberField } from './NumberField';
+
+export const useRegion = create<{ id?: string; index?: number; blocked?: boolean }>(() => ({}));
 
 export function PartTools({ node }: { node: StampNode | CutterNode }) {
   const [open, setOpen] = useState(false);
@@ -19,6 +21,10 @@ export function PartTools({ node }: { node: StampNode | CutterNode }) {
   }, [detail, silhouette, open]);
   const region = selection === undefined ? undefined : detail?.[selection];
   const editable = !!region && profilePointCount([region]) <= REGION_EDIT_POINT_LIMIT;
+  useEffect(() => {
+    useRegion.setState({ id: node.id, index: region ? selection : undefined, blocked: !!region && !editable });
+    return () => useRegion.setState({}, true);
+  }, [node.id, selection, region, editable]);
   const [centerX, centerY] = region && editable ? regionCenter(region) : [0, 0];
   const move = (x: number, y: number) => {
     try { commands.moveStampRegion(docStore, node.id, selection!, x, y); }
@@ -42,6 +48,5 @@ export function PartTools({ node }: { node: StampNode | CutterNode }) {
         <NumberField label="Centre Y" value={centerY} step={0.1} onCommit={(y) => move(centerX, y)} testId="region-y" />
       </> : region && <p>Regions over {REGION_EDIT_POINT_LIMIT.toLocaleString()} vertices are read-only.</p>}
     </details>}
-    {(!region || editable) && <Assistant key={selection ?? 'part'} id={node.id} region={selection} />}
   </>;
 }

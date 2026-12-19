@@ -14,7 +14,7 @@ import { bounds, difference, intersection, mapRegions, offset, regionArea, regio
 import { backingDefaults, stampDefaults } from '@charm-studio/defaults';
 import { bridgePoints, joinTouching } from './seams';
 import { connectBacking, fitBacking, type BackingSpec } from './backing';
-import { boundaryGrid, crossingPoints, draftInfluenceMm, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
+import { boundaryGrid, crossingPoints, possibleCrossings, draftInfluenceMm, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
 import type { Bounds2, Issue, Region, Ring, Vec2 } from './types';
 
 export type P3 = [number, number, number];
@@ -429,7 +429,13 @@ function innermost(p: Vec2, rings: { ring: Ring; area: number }[]): number {
  * near neighbours, not the whole design.
  */
 interface DraftCache {
+  // Only the previous assembly is retained. Shared faces (perforated top and
+  // floors inside holes) depend on nesting, so they are always joined afresh.
+  body?: { key: string; blocks: PolyFace[][] };
+  relief?: Map<DraftResult, PolyFace[]>;
+  stepped?: { key: string; groups: Region[][] };
   pieces: Map<string, DraftResult>;
+  shared?: string;
   /**
    * The last draft of each outline, profile and margin, whatever its neighbours were, with those
    * neighbours' keys and every outline's box: a piece whose neighbour moved redrafts only the
@@ -451,6 +457,10 @@ function hash53(str: string): string {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
+
+// Self intersections of a draft never depend on the group it is joined to.
+// An enclosing frame can occur in dozens of groups in the same edit.
+const selfCrossings = new WeakMap<DraftResult, Set<string>>();
 
 export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: StampParams, cache?: DraftCache): DebossResult {
   const emboss = p.mode === 'emboss';
@@ -482,8 +492,19 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
           break;
         }
   }
-  for (const [h, rs] of byHeight) byHeight.set(h, mergeOverlaps(rs));
-  if (byHeight.size > 1) stepBack(byHeight);
+  // Planar step-back depends on height ordering, not the actual Z values.
+  // Keep insertion order for face numbering and run overlap diagnostics above every time.
+  const levels = [...byHeight.keys()];
+  const order = levels.map((_, i) => i).sort((a, b) => levels[b]! - levels[a]!);
+  const stepKey = cache ? JSON.stringify([order, [...byHeight.values()]]) : '';
+  if (cache?.stepped?.key === stepKey) {
+    const groups = cache.stepped.groups;
+    levels.forEach((h, i) => byHeight.set(h, groups[i]!));
+  } else {
+    for (const [h, rs] of byHeight) byHeight.set(h, mergeOverlaps(rs));
+    if (byHeight.size > 1) stepBack(byHeight);
+    if (cache) cache.stepped = { key: stepKey, groups: [...byHeight.values()] };
+  }
   const detail: Region[] = [], heights: number[] = [];
   for (const [h, rs] of byHeight) for (const g of rs) { detail.push(g); heights.push(h); }
   const B = p.backingMm, H = heights.length ? Math.max(...heights) : p.detailMm;
@@ -596,8 +617,10 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   holeRings.forEach((h, hr) => groups.push([h.owner, ...detail.map((_, j) => j).filter((j) => parentHole[j] === hr)]));
   for (let round = 0; round < 8; round++) {
     const redo = new Set<number>();
+    const possible = cache && groups.some(g => g.length > 1) ? possibleCrossings(drafted) : null;
     for (const grp of groups) {
       if (grp.length < 2) continue;
+      if (possible && !grp.some(i => possible[i]!.size && grp.some(j => possible[i]!.has(j)))) continue;
       const rings: Ring[] = [], owner: number[] = [];
       // A detail's own rings may touch each other (artwork that touches itself, common after
       // thickening); draftRegion already handles those, and redrafting cannot change them
@@ -607,7 +630,10 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       for (const i of grp) {
         const own = [drafted[i]!.base.outer, ...drafted[i]!.base.holes];
         const offset = rings.length;
-        for (const k of crossingPoints(own)) {
+        const draft = drafted[i]!;
+        let ownHits = selfCrossings.get(draft);
+        if (!ownHits) selfCrossings.set(draft, ownHits = crossingPoints(own));
+        for (const k of ownHits) {
           const [r, j] = k.split(':');
           self.add(`${Number(r) + offset}:${j}`);
         }
@@ -672,7 +698,10 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
     }
   }
 
-  const solids: StampSolidFaces[] = backing.map((bk, bi) => {
+  const bodyKey = cache ? JSON.stringify([backing, B, emboss, recess, p.recess]) : '';
+  const previous = cache?.body?.key === bodyKey ? cache : undefined;
+  const relief = new Map<DraftResult, PolyFace[]>();
+  const blocks = previous?.body?.blocks ?? backing.map((bk) => {
     const faces: PolyFace[] = [];
     // Bottom (faces down), with the recess opening.
     const recessHere = recess && pointInRing(recess.center, bk.outer) ? recessRing(recess, p.recess!.widthMm, p.recess!.lengthMm) : null;
@@ -713,6 +742,10 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
         const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
         faces.push({ outer: [[a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], B], [a[0], a[1], B]], holes: [] });
       }
+    return faces;
+  });
+  const solids: StampSolidFaces[] = backing.map((bk, bi) => {
+    const faces = blocks[bi]!.slice();
     // Backing top (faces up): minus the bases of the details standing directly on it.
     const onTop = detail.map((_, i) => i).filter((i) => backingOf[i] === bi && parentHole[i]! < 0);
     faces.push({ outer: at(bk.outer, B), holes: [...bk.holes.map((h) => at(h, B)), ...onTop.map((i) => rev(at(drafted[i]!.base.outer, B)))] });
@@ -721,9 +754,14 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
       if (backingOf[i] !== bi) return;
       const d = drafted[i]!;
       // Mirroring z for engravings keeps each facet's vertex order valid: its normal then points into the pocket.
-      for (const f of d.walls) faces.push({ outer: f.map(([x, y, z]) => [x, y, zAbs(z)] as P3), holes: [] });
-      const zArt = zArtOf(i);
-      faces.push({ outer: at(g.outer, zArt), holes: g.holes.map((h) => at(h, zArt)) });
+      let block = previous?.relief?.get(d);
+      if (!block) {
+        block = d.walls.map((f) => ({ outer: f.map(([x, y, z]) => [x, y, zAbs(z)] as P3), holes: [] }));
+        const zArt = zArtOf(i);
+        block.push({ outer: at(g.outer, zArt), holes: g.holes.map((h) => at(h, zArt)) });
+      }
+      if (cache) relief.set(d, block);
+      for (const face of block) faces.push(face);
       // Backing visible inside each hole of this detail (faces up), minus the details standing in it.
       g.holes.forEach((_, k) => {
         const hr = holeRings.findIndex((h) => h.owner === i && h.hole === k);
@@ -734,6 +772,10 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
     return { faces };
   });
 
+  if (cache) {
+    cache.body = { key: bodyKey, blocks };
+    cache.relief = relief;
+  }
   const bb: Bounds2 = bounds(backing)!;
   const width = bb.max[0] - bb.min[0], depth = bb.max[1] - bb.min[1];
   if (backingOf.some((b) => b < 0)) issues.push({ severity: 'error', code: 'detail-off-backing', message: 'Part of the detail lies outside the backing.' });

@@ -4,6 +4,7 @@
  * list. In simple mode: cookies first, then what can go on a stamp; basic solids are in all tools.
  * The panel closes after an add unless pinned, so the object list shows the new object.
  */
+import { useLayoutEffect, useRef } from 'react';
 import { Image, Pin, PinOff, Shapes, Type, X } from 'lucide-react';
 import { primitiveDefs, primitiveKinds } from '@charm-studio/document';
 import { addPrimitive } from '../state/actions';
@@ -27,15 +28,28 @@ export function Library() {
   const pinned = useWorkspace((s) => s.addPinned);
   const simple = useSimple();
   const stamps = useApp((s) => Object.values(s.project.nodes).some((n) => n.kind === 'stamp'));
+  const trigger = useRef<HTMLElement | null>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!open || document.activeElement === close.current) return;
+    const from = document.activeElement;
+    trigger.current = from instanceof HTMLElement && from !== document.body ? from : null;
+    close.current?.focus();
+  }, [open]);
+  const dismiss = () => {
+    closeAddPanel();
+    const back = trigger.current;
+    (back?.isConnected ? back : document.querySelector<HTMLElement>('[data-testid="add-panel-open"]'))?.focus();
+  };
   if (!open) return null;
   return (
-    <section className={`panel library add-panel${simple ? ' simple' : ''}`} aria-label="Add" data-testid="add-panel" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeAddPanel(); } }}>
+    <section className={`panel library add-panel${simple ? ' simple' : ''}`} aria-label="Add" data-testid="add-panel" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); dismiss(); } }}>
       <div className="add-head">
         <h2 className="panel-title">Add</h2>
         {!simple && <button type="button" className={`icon-btn${pinned ? ' on' : ''}`} aria-pressed={pinned} title={pinned ? 'Unpin: close after each add' : 'Pin: keep open to add several'} data-testid="add-panel-pin" onClick={() => useWorkspace.setState({ addPinned: !pinned })}>
           {pinned ? <PinOff size={14} /> : <Pin size={14} />}
         </button>}
-        <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" data-testid="add-panel-close" onClick={closeAddPanel}><X size={15} /></button>
+        <button type="button" className="icon-btn" aria-label="Close" title="Close (Esc)" ref={close} data-testid="add-panel-close" onClick={dismiss}><X size={15} /></button>
       </div>
       <CookieLibrary onPicked={addDone} />
       {simple && (

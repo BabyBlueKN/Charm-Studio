@@ -12,6 +12,7 @@ import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm,
 import { sharedCutterOf, stampHandleSize } from '@charm-studio/document';
 import { addLockEars, cutLockGrooves } from './duolock';
 import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
+import { registerRelief } from './meshFaces';
 import { buildPolySolid } from './faceted';
 import { buildHandle } from './handle';
 
@@ -112,7 +113,20 @@ const lockIssue = <T>(work: () => T, info: Record<string, number>): T => {
 
 export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<typeof debossStamp>[3]): NodeBuild {
   const p = stampParams(n.settings, n.artwork);
+  if (cache) {
+    const shared = JSON.stringify([n.settings, n.artwork.silhouette]);
+    if (cache.shared !== shared) {
+      cache.shared = shared;
+      // Reassemble every face on a shared change. Keep the original 2D draft
+      // memo: its keys already include the outline, profile and neighbours,
+      // and converting an import to pieces can reorder the silhouette.
+      delete cache.body;
+      delete cache.relief;
+      delete cache.stepped;
+    }
+  }
   const r = debossStamp(n.artwork.detail, n.artwork.silhouette, p, cache);
+  cache?.relief?.forEach(registerRelief);
   const info: Record<string, number> = {
     widthMm: r.sizeMm.width,
     depthMm: r.sizeMm.depth,

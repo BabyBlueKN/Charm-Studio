@@ -216,7 +216,70 @@ function inwardCorner(q: readonly P3[], u: V3): number {
   return -1;
 }
 
+type Border = { a: P3; b: P3; normal: V3 };
+type Patch = { mesh: MeshData; border: Border[] };
+const patches = new WeakMap<PolyFace, { faces: PolyFace[]; patch?: Patch }>();
+
+/** Immutable wall and crown faces stay together through seat and groove construction. */
+export function registerRelief(faces: PolyFace[]) {
+  if (faces.length && !patches.has(faces[0]!)) patches.set(faces[0]!, { faces });
+}
+
+function meshPatch(faces: readonly PolyFace[], sharpDeg: number): Patch {
+  const border: Border[] = [];
+  return { mesh: triangulate(faces, sharpDeg, border), border };
+}
+
 export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
+  if (sharpDeg !== 25 || !faces.some(f => patches.has(f))) return triangulate(faces, sharpDeg);
+  const parts: Patch[] = [];
+  let start = 0;
+  for (let i = 0; i < faces.length; i++) {
+    const entry = patches.get(faces[i]!);
+    if (!entry || !entry.faces.every((f, j) => faces[i + j] === f)) continue;
+    if (start < i) parts.push(meshPatch(faces.slice(start, i), sharpDeg));
+    parts.push(entry.patch ??= meshPatch(entry.faces, sharpDeg));
+    i += entry.faces.length - 1;
+    start = i + 1;
+  }
+  if (start < faces.length) parts.push(meshPatch(faces.slice(start), sharpDeg));
+
+  // Join in original face order. Compare open edges in double precision before
+  // conversion to display coordinates, including seams against nested floors.
+  const length = (key: keyof MeshData) => parts.reduce((n, p) => n + p.mesh[key].length, 0);
+  const positions = new Float32Array(length('positions')), normals = new Float32Array(positions.length);
+  const indices = new Uint32Array(length('indices')), faceGroups = new Uint32Array(length('faceGroups'));
+  const open = new Map<string, Border>(), lines: number[] = [];
+  const cos = Math.cos(sharpDeg * Math.PI / 180);
+  let v = 0, t = 0, g = 0;
+  for (const { mesh, border } of parts) {
+    positions.set(mesh.positions, v);
+    normals.set(mesh.normals, v);
+    for (let i = 0; i < mesh.indices.length; i++) indices[t + i] = mesh.indices[i]! + v / 3;
+    for (let i = 0; i < mesh.faceGroups.length; i += 3) {
+      faceGroups[g + i] = mesh.faceGroups[i]! + t;
+      faceGroups[g + i + 1] = mesh.faceGroups[i + 1]!;
+      faceGroups[g + i + 2] = mesh.faceGroups[i + 2]! + g / 3;
+    }
+    v += mesh.positions.length;
+    t += mesh.indices.length;
+    g += mesh.faceGroups.length;
+    for (const x of mesh.edges) lines.push(x);
+    for (const edge of border) {
+      const { a, b, normal: n } = edge;
+      const x = a.join(), y = b.join(), key = x < y ? x + '/' + y : y + '/' + x;
+      const other = open.get(key);
+      if (!other) { open.set(key, edge); continue; }
+      open.delete(key);
+      const m = other.normal;
+      if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < cos) lines.push(...a, ...b);
+    }
+  }
+  for (const { a, b } of open.values()) lines.push(...a, ...b);
+  return { positions, normals, indices, faceGroups, edges: new Float32Array(lines) };
+}
+
+function triangulate(faces: readonly PolyFace[], sharpDeg: number, border?: Border[]): MeshData {
   const pos: number[] = [], nrm: number[] = [], idx: number[] = [], groups: number[] = [];
   const unitNormals: V3[] = [];
   faces.forEach((f, faceId) => {
@@ -310,7 +373,9 @@ export function polyMesh(faces: readonly PolyFace[], sharpDeg = 25): MeshData {
       }
     }
   });
-  for (const { a, b } of seen.values()) lines.push(a[0], a[1], a[2], b[0], b[1], b[2]); // open edges (none in a closed solid)
+  if (border) {
+    for (const { a, b, f } of seen.values()) border.push({ a, b, normal: unitNormals[f]! });
+  } else for (const { a, b } of seen.values()) lines.push(a[0], a[1], a[2], b[0], b[1], b[2]); // open edges (none in a closed solid)
   return {
     positions: new Float32Array(pos),
     normals: new Float32Array(nrm),

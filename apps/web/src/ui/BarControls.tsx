@@ -40,7 +40,7 @@ export function Unfold({ label, title, children, testId, side = 'below', classNa
     else setPos({ left: r.left, top: r.bottom + 6 });
   };
   return (
-    <div className="tb-menu" ref={host} onBlur={(e) => e.relatedTarget && !inside(e.relatedTarget) && setPos(null)} onKeyDown={(e) => { if (e.key === 'Escape' && pos) { setPos(null); trigger.current?.focus(); } }}>
+    <div className="tb-menu" ref={host} onBlur={(e) => e.relatedTarget && !inside(e.relatedTarget) && setPos(null)} onKeyDown={(e) => { if (e.key === 'Escape' && pos) { e.stopPropagation(); setPos(null); trigger.current?.focus(); } }}>
       <button ref={trigger} type="button" className={`${className}${pos ? ' active' : ''}`} title={title} aria-label={typeof label === 'string' || hasText(label) ? undefined : title} aria-expanded={!!pos} onClick={toggle} data-testid={testId}>
         {label}
       </button>

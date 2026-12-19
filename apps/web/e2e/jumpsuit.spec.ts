@@ -85,7 +85,7 @@ async function designJson(page: Page): Promise<string> {
   });
 }
 
-/** Select exactly these pieces with the list's checkboxes. */
+/** Clear the shared selection before Shift-clicking the requested tree rows. */
 async function clearSelection(page: Page) {
   if (await page.getByTestId('design-select-none').isVisible()) await page.getByTestId('design-select-none').click();
 }
@@ -93,7 +93,9 @@ async function clearSelection(page: Page) {
 async function select(page: Page, ids: string[]) {
   await clearSelection(page);
   const ps = await pieces(page);
-  for (const id of ids) await page.getByTestId(`design-piece-${ps.find((p) => p.id === id)!.i}`).getByRole('checkbox').check();
+  const toggle = page.getByTestId(/^tree-pieces-toggle-/).first();
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  for (const id of ids) await page.getByTestId(`tree-piece-${ps.find((p) => p.id === id)!.i}`).locator('.tree-name').click({ modifiers: ['Shift'] });
   await expect(page.getByTestId('design-sel-size')).toContainText(`${ids.length} selected`);
 }
 

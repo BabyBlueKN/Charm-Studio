@@ -35,7 +35,7 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () =>
   fs.copyFileSync(${JSON.stringify(resolve('fixtures/artwork/goat.png'))}, 'redraw.png');
   fs.writeFileSync('angle.txt', '-10');
 });`);
-Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair, CHARM_CODEX: fakeCodex, CHARM_HOME: scratch });
+Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_CHAT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair, CHARM_CODEX: fakeCodex, CHARM_HOME: scratch });
 const server = await preview({ root: 'apps/web', preview: { host: '127.0.0.1', port: 4173, strictPort: true } });
 const child = spawn(process.execPath, ['tools/charm-mcp.mjs'], { env: { CHARM_MCP_TOKEN: token, SystemRoot: process.env.SystemRoot }, stdio: ['pipe', 'pipe', 'inherit'] });
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -60,6 +60,7 @@ try {
     });
     assert.equal(await load(false), null);
     const first = await load(true);
+    assert.deepEqual(Object.keys(first), ['token']);
     assert.match(first.token, /^[A-Za-z0-9_-]{43}$/);
     assert.deepEqual(await load(true), first); // kept, not remade
     rmSync(home, { recursive: true, force: true });
@@ -68,7 +69,9 @@ try {
   const status = await fetch('http://127.0.0.1:4173/__charm_status');
   const capabilities = await status.json();
   assert.equal(capabilities.mcp, true);
-  assert.deepEqual(Object.keys(capabilities).sort(), ['mcp', 'providers', 'redraw']);
+  assert.equal(capabilities.chat, true);
+  assert.deepEqual(capabilities.providers, []);
+  assert.deepEqual(Object.keys(capabilities).sort(), ['chat', 'mcp', 'providers', 'redraw']);
   assert.equal((await post(token, {})).status, 403);
   assert.equal((await post(pair, {}, 'https://example.com')).status, 403);
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
@@ -136,10 +139,11 @@ try {
       const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
       // A first visit shows the simple cookie tab; these checks use the tools of the 3D Editor tab.
       await page.addInitScript(() => localStorage.setItem('charm-studio:mode', 'full'));
-      // Paired by the address `npm run mcp` opens: the code is kept and removed from the address.
-      await page.goto('http://127.0.0.1:4173/#charm-pair=' + pair);
-      await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
-      assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.pairing')), pair);
+      await page.goto('http://127.0.0.1:4173/');
+      await page.getByTestId('open-settings').click();
+      await page.getByTestId('settings-assistant').click();
+      await expect(page.getByTestId('assistant-connect')).toBeEnabled();
+      assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.pairing')), null);
       await page.reload();
       await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
       await page.getByTestId('new-menu').click();
@@ -149,9 +153,8 @@ try {
       await page.getByTestId('import-add').click();
       const info = page.getByTestId('stamp-info');
       await expect(info).toContainText('× 7 mm', { timeout: 60000 });
-      await page.getByText('Charm design assistant').click();
-      await expect(page.getByLabel('Local pairing code')).toHaveValue(pair);
-      await page.getByText(/Share dimensions with local MCP/).click();
+      await page.getByTestId('open-assistant').click();
+      await page.getByText(/Share dimensions with paired apps/).click();
       let shared;
       await expect.poll(async () => {
         const { result } = await inspect();
@@ -173,8 +176,11 @@ try {
       const list = page.getByTestId('design-pieces').locator('li');
       await expect(list.first()).toBeVisible({ timeout: 60000 });
       const count = await list.count();
+      await page.getByTestId('open-settings').click();
+      await page.getByTestId('settings-assistant').click();
       await page.getByTestId('assistant-connect').check();
       await page.getByTestId('assistant-auto-apply').check();
+      await page.keyboard.press('Escape');
       assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.connected')), '1'); // remembered for next time
       const blank = { pieces: [], dxMm: null, dyMm: null, centerXMm: null, centerYMm: null, widthMm: null, heightMm: null, rotateDeg: null, raisedMm: null, longestMm: null, shape: null, axis: null, x1Mm: null, y1Mm: null, x2Mm: null, y2Mm: null, side: null, savedShape: null, text: null };
       const designShare = async (pieces) => {
@@ -196,7 +202,10 @@ try {
       await expect(list).toHaveCount(count, { timeout: 60000 });
       await page.getByTestId('undo').click();
       await expect(list).toHaveCount(count + 1);
+      await page.getByTestId('open-settings').click();
+      await page.getByTestId('settings-assistant').click();
       await page.getByTestId('assistant-connect').uncheck();
+      await page.keyboard.press('Escape');
       assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.connected')), null);
       await expect.poll(async () => (await inspect()).result.isError, { timeout: 10000 }).toBe(true);
       console.log('Stay connected: two edits in a row, auto-applied, undo, and disconnect passed');

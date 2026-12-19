@@ -1,0 +1,27 @@
+.chat-area { position: fixed; pointer-events: none; z-index: 18; }
+.chat-area > * { position: absolute; pointer-events: auto; right: 0; top: 0; }
+.chat-area .chat-bubble { border-radius: 24px; height: 40px; padding: 0 14px; gap: 6px; font-size: 14px; box-shadow: 0 3px 12px #0002; }
+#design-assistant {
+  --w: min(360px, 100%); --h: min(486px, 100%);
+  width: var(--w); height: var(--h); overflow: auto; padding: 14px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+  border-radius: 16px; box-shadow: 0 10px 30px #0003; font-size: 14px; line-height: 1.45;
+  white-space: normal; overflow-wrap: anywhere;
+}
+#design-assistant:has(.chat-start) { height: fit-content; max-height: 100%; }
+#design-assistant header, #design-assistant header div, .chat-settings label { display: flex; align-items: center; gap: 8px; }
+#design-assistant header { position: sticky; top: -14px; background: var(--panel); padding: 5px 0; border-bottom: 1px solid var(--border); }
+#design-assistant header div { flex: 1; min-height: 34px; cursor: move; touch-action: none; user-select: none; font-weight: 600; }
+#design-assistant :is(button, input, select, textarea), .chat-settings :is(label, select, button, summary, input[type=password]) { min-height: 32px; font-size: 14px; }
+#design-assistant .icon-btn { min-width: 32px; }
+#design-assistant .hint, #design-assistant small { font-size: 13px; }
+.chat-settings { display: grid; gap: 10px; font-size: 14px; }
+.chat-settings summary { cursor: pointer; }
+.chat-settings label { flex-wrap: wrap; }
+.chat-settings label:has([type=checkbox]) { flex-wrap: nowrap; }
+.chat-start pre, .chat-settings pre, .chat-log p { background: var(--bg); padding: 10px; border-radius: 10px; white-space: pre-wrap; }
+.chat-log { max-height: 180px; overflow: auto; }
+.chat-log p.mine { margin-left: 22px; background: var(--accent-2); }
+.chat-compose { display: grid; gap: 8px; margin: 12px 0; }
+.chat-compose textarea { width: 100%; resize: vertical; }
+.chat-compose .btn { min-height: 44px; }

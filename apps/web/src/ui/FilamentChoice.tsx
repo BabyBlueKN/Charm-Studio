@@ -65,6 +65,7 @@ export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disa
   const [limit, setLimit] = useState(PRODUCTS);
   const [open, setOpen] = useState<readonly string[]>([]);
   useOwnedData();
+  useEffect(() => { if (mine) { setText(''); setLimit(PRODUCTS); setOpen([]); } }, [mine, owned]);
   useEffect(() => void (mine ? loadCatalog() : loadVendorCatalog()), [mine]);
 
   const list = useMemo(() => (cat ? searchFilaments(mine ? ownedProducts(cat.filaments, owned) : cat.filaments.filter((f) => !f.support && f.colours.length), { text, brand: '', material: '' }) : []), [cat, mine, owned, text]);
@@ -131,8 +132,10 @@ export function FilamentChoice({ ids, disabled }: { ids: readonly NodeId[]; disa
 export function ColourOrFilament({ ids, disabled }: { ids: readonly NodeId[]; disabled?: boolean }) {
   const used = useApp((s) => s.project.printing.filaments.length > 0);
   const any = useRef<HTMLButtonElement>(null);
-  const [filament, setFilament] = useState(used);
+  const haveList = useOwned((s) => s.list.length > 0);
+  const [filament, setFilament] = useState(used || haveList);
   useEffect(() => setFilament(used), [used]);
+  useEffect(() => { if (haveList) setFilament(true); }, [haveList]);
   return (
     <>
       <div className="segmented" role="group" aria-label="What sets the colour">

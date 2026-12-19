@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+import { chatBridge, runChat } from '../chatServer';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
@@ -24,7 +26,7 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
   await page.getByTestId('import-add').click();
   const info = page.getByTestId('stamp-info');
   await expect(info).toContainText('× 7 mm');
-  await page.getByText('Charm design assistant').click();
+  await page.getByTestId('open-assistant').click();
   for (const provider of ['OpenAI', 'Claude']) {
     await page.getByLabel('Provider', { exact: true }).selectOption(provider);
     await page.getByLabel('Model', { exact: true }).fill('test-model');
@@ -74,7 +76,7 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await x.press('Tab');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
   await expect(x).toHaveValue('0.25');
-  await page.getByText('Charm design assistant').click();
+  await page.getByTestId('open-assistant').click();
   // On CI the model field has come back empty with the request intact (cause not found; it never
   // happens locally). Type again until the panel shows both.
   await expect(async () => {
@@ -118,11 +120,12 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
   await page.getByTestId('design-make-pieces').click();
-  const list = page.getByTestId('design-pieces').locator('li');
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  const list = page.locator('.piece-row');
   await expect(list.first()).toBeVisible({ timeout: 60000 });
   const count = await list.count();
-  await page.getByTestId('design-piece-0').locator('input[type=checkbox]').check();
-  await page.getByText('Charm design assistant').click();
+  await page.getByTestId('tree-piece-0').locator('.tree-name').click();
+  await page.getByTestId('open-assistant').click();
   await expect(page.getByText(/pieces · .* mm · 1 selected/)).toBeVisible();
   await page.getByLabel('Model', { exact: true }).fill('test-model');
   await page.getByLabel('Request', { exact: true }).fill('Make the selected piece 1.5 mm high and add a small heart in the middle');
@@ -150,16 +153,17 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await expect(page.getByTestId('design-sel-x')).toHaveValue(x);
   await expect(list).toHaveCount(count + 1);
   // Solid to outline on the added heart: same outer size, now an outline.
-  await page.getByTestId('design-piece-0').locator('input[type=checkbox]').uncheck();
-  await page.getByTestId(`design-piece-${count}`).locator('input[type=checkbox]').check();
+  await page.getByTestId(`tree-piece-${count}`).locator('.tree-name').click();
+  // The heart was added 8 mm wide; wait for the selection to reach the fields before reading them.
+  await expect(page.getByTestId('design-sel-width')).toHaveValue('8');
   const w = await page.getByTestId('design-sel-width').inputValue();
   await page.getByTestId('design-outline').click();
-  await expect(page.getByTestId(`design-piece-${count}`)).toContainText('heart outline');
+  await expect(page.getByTestId(`tree-piece-${count}`)).toContainText('heart outline');
   await expect(page.getByTestId('design-sel-width')).toHaveValue(w);
   // Duplicate it (the copy overlaps, 5 mm over), choose both, merge into one piece.
   await page.getByTestId('design-duplicate').click();
   await expect(list).toHaveCount(count + 2);
-  await page.getByTestId(`design-piece-${count}`).locator('input[type=checkbox]').check();
+  await page.getByTestId(`tree-piece-${count}`).locator('.tree-name').click({ modifiers: ['Shift'] });
   await expect(page.getByTestId('design-sel-size')).toContainText('2 selected');
   await page.getByTestId('design-union').click();
   await expect(list).toHaveCount(count + 1);
@@ -184,10 +188,11 @@ test('assistant adds lettering made by the text worker at the asked letter heigh
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('import-add').click();
   await page.getByTestId('design-make-pieces').click();
-  const list = page.getByTestId('design-pieces').locator('li');
+  await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+  const list = page.locator('.piece-row');
   await expect(list.first()).toBeVisible({ timeout: 60000 });
   const count = await list.count();
-  await page.getByText('Charm design assistant').click();
+  await page.getByTestId('open-assistant').click();
   await expect(async () => {
     const model = page.getByLabel('Model', { exact: true }), request = page.getByLabel('Request', { exact: true });
     if (await model.inputValue() !== 'test-model') await model.fill('test-model');
@@ -213,4 +218,138 @@ test('assistant adds lettering made by the text worker at the asked letter heigh
   expect((Math.max(...ys) + Math.min(...ys)) / 2).toBeCloseTo(-34, 6);
   await page.getByTestId('undo').click();
   await expect(list).toHaveCount(count);
+});
+
+test('dev chat pairs automatically and answers through the local fake CLI', async ({ page, baseURL }) => {
+  const fake = fileURLToPath(new URL('./fakeChat.js', import.meta.url));
+  test.skip(!baseURL?.startsWith('http://localhost:') || process.env.CHARM_CODEX !== fake, 'Requires the fake CLI override');
+  await page.goto('/');
+  await page.getByTestId('open-assistant').click();
+  const chat = page.locator('#design-assistant');
+  await expect(chat).toContainText('Connected to Codex');
+  await chat.getByLabel('Message').fill('Where am I?');
+  await chat.getByText('Send to Codex').click();
+  await expect(chat.getByRole('log')).toContainText(' / 0');
+});
+
+test('dev chat explains how to sign in when neither assistant is available', async ({ page, baseURL }) => {
+  test.skip(!baseURL?.startsWith('http://localhost:'), 'Dev helper only');
+  await page.route('**/__charm_chat', route => route.fulfill({ json: { agents: [] } }));
+  await page.goto('/');
+  await page.getByTestId('open-assistant').click();
+  const chat = page.locator('#design-assistant');
+  await expect(chat).toContainText('sign in to Codex or Claude Code');
+  await expect(chat).not.toContainText('npm run');
+  await expect(chat.getByLabel('Message')).toHaveCount(0);
+});
+
+test('the floating AI bubble opens the assistant and Escape keeps the stamp selected', async ({ page, baseURL }) => {
+  test.skip(baseURL === 'http://127.0.0.1:4173', 'Checks the dev companion instructions');
+  await page.route('**/__charm_status', route => route.fulfill({ status: 404 }));
+  await page.goto('/');
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('open-studio').click();
+  await page.getByTestId('studio-picture').click();
+  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
+  await page.getByTestId('import-add').click();
+  await expect(page.locator('.props .assistant')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Charm design assistant' }).click();
+  await expect(page.locator('.assistant')).toContainText('open it in the companion window');
+  await expect(page.locator('.assistant')).toContainText('npm run mcp');
+  await expect(page.locator('.assistant input')).toHaveCount(0);
+  await expect(page.locator('.assistant')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.assistant')).toBeHidden();
+  await expect(page.getByTestId('open-assistant')).toBeFocused();
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('settings-assistant').click();
+  await expect(page.getByTestId('assistant-connect')).toBeVisible();
+  await expect(page.getByTestId('assistant-auto-apply')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('stamp-info')).toBeVisible();
+});
+
+test('assistant exchanges a one-time code and reviews a fake CLI edit with undo', async ({ page, baseURL }) => {
+  test.skip(baseURL === 'http://127.0.0.1:4173', 'Uses the dev browser with an in-memory helper');
+  const fake = fileURLToPath(new URL('./fakeChat.js', import.meta.url));
+  const bridge = chatBridge('test-only', (agent, prompt, signal) => agent === 'Claude'
+    ? Promise.resolve(JSON.stringify(prompt ? { reply: 'Claude saw the question.' } : { loggedIn: true, authMethod: 'claude.ai' }))
+    : runChat(agent, prompt, signal, { CHARM_CODEX: fake, SystemRoot: process.env.SystemRoot }));
+  // Exercise the real middleware without starting a second listener or calling any provider.
+  async function send(path: string, data: object, authorization = '', origin = 'http://127.0.0.1:4173') {
+    const req = Object.assign(Readable.from([JSON.stringify(data)]), { method: 'POST', url: path, socket: { remoteAddress: '127.0.0.1' },
+      headers: { authorization, origin, host: '127.0.0.1:4173', 'content-type': 'application/json' } });
+    return new Promise<{ status: number; json: Record<string,string> }>((resolve, reject) => {
+      const res = { statusCode: 0, setHeader() {}, on() {}, end(body: string) { resolve({ status: res.statusCode, json: JSON.parse(body) }); } };
+      bridge(req as never, res as never, reject);
+    });
+  }
+  expect((await send('/__charm_pair', {}, '', 'http://elsewhere.invalid')).status).toBe(403);
+  const ticket = (await send('/__charm_pair', {})).json;
+  expect((await send('/__charm_pair', ticket)).status).toBe(200);
+  expect((await send('/__charm_pair', ticket)).status).toBe(403);
+  expect((await send('/__charm_chat', { detect: true })).status).toBe(403);
+  await page.route('**/__charm_status', route => route.fulfill({ json: { chat: true, mcp: true, providers: [] } }));
+  await page.route(/__charm_(pair|chat)$/, async route => {
+    const r = route.request();
+    await route.fulfill(await send(new URL(r.url()).pathname, r.postDataJSON(), r.headers()['authorization']));
+  });
+  await page.goto('/');
+  const id = (key: string) => page.getByTestId(key);
+  await id('new-menu').click();
+  await id('open-studio').click();
+  await id('studio-picture').click();
+  await id('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
+  await id('import-add').click();
+  await expect(id('stamp-info')).toContainText('7 mm');
+  await id('open-assistant').click();
+  const chat = page.locator('#design-assistant');
+  await expect(chat).toContainText('Sees:');
+  const box = (await chat.boundingBox())!;
+  for (const other of [id('view-cube'), page.locator('.props-window')]) {
+    const b = await other.boundingBox();
+    if (b) expect(box.x + box.width <= b.x || box.y >= b.y + b.height).toBeTruthy();
+  }
+  await page.mouse.move(box.x + 45, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 60, box.y + 70);
+  await page.mouse.up();
+  expect((await chat.boundingBox())!.x).toBeLessThan(box.x);
+  const ask = async (message: string) => {
+    await chat.getByLabel('Message').fill(message);
+    await chat.getByText('Send to Codex').click();
+  };
+  await ask('Change the detail to 2 mm');
+  await expect(chat).toContainText('Draft rebuilt', { timeout: 60000 });
+  await expect(id('stamp-info')).toContainText('7 mm');
+  await chat.getByRole('button', { name: 'Apply', exact: true }).click();
+  await expect(id('stamp-info')).toContainText('6 mm');
+  await chat.getByLabel('Close chat').click();
+  await id('undo').click();
+  await expect(id('stamp-info')).toContainText('7 mm');
+  await id('open-assistant').click();
+  await expect(chat).toContainText('Check the new height.');
+  await ask('Where am I?');
+  await expect(chat).toContainText(/3D Editor \/ .+ \/ 2/);
+  await chat.getByText('Claude and Codex settings').click();
+  await page.getByLabel('Chat with', { exact: false }).selectOption('Claude');
+  await page.keyboard.press('Escape');
+  await chat.getByLabel('Message').fill('Which assistant is answering?');
+  await chat.getByText('Send to Claude').click();
+  await expect(chat).toContainText('Claude saw the question.');
+  await expect(chat).toContainText('Check the new height.');
+  expect(await page.evaluate(() => localStorage.getItem('charm.mcp.pairing'))).toBeNull();
+});
+
+test('assistant stays available on the empty Cookie Cutter, Editor and Splitter screens', async ({ page }) => {
+  await page.goto('/');
+  for (const tab of ['cookie', 'editor', 'splitter']) {
+    await page.getByTestId('tab-' + tab).click();
+    const bubble = page.getByTestId('open-assistant');
+    await bubble.click();
+    const chat = page.getByRole('dialog', { name: 'Charm design assistant' });
+    await expect(chat).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(bubble).toBeFocused();
+  }
 });
