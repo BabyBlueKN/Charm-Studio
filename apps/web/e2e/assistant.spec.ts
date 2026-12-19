@@ -220,8 +220,32 @@ test('assistant adds lettering made by the text worker at the asked letter heigh
   await expect(list).toHaveCount(count);
 });
 
+test('dev chat pairs automatically and answers through the local fake CLI', async ({ page, baseURL }) => {
+  const fake = fileURLToPath(new URL('./fakeChat.js', import.meta.url));
+  test.skip(!baseURL?.startsWith('http://localhost:') || process.env.CHARM_CODEX !== fake, 'Requires the fake CLI override');
+  await page.goto('/');
+  await page.getByTestId('open-assistant').click();
+  const chat = page.locator('#design-assistant');
+  await expect(chat).toContainText('Connected to Codex');
+  await chat.getByLabel('Message').fill('Where am I?');
+  await chat.getByText('Send to Codex').click();
+  await expect(chat.getByRole('log')).toContainText(' / 0');
+});
+
+test('dev chat explains how to sign in when neither assistant is available', async ({ page, baseURL }) => {
+  test.skip(!baseURL?.startsWith('http://localhost:'), 'Dev helper only');
+  await page.route('**/__charm_chat', route => route.fulfill({ json: { agents: [] } }));
+  await page.goto('/');
+  await page.getByTestId('open-assistant').click();
+  const chat = page.locator('#design-assistant');
+  await expect(chat).toContainText('sign in to Codex or Claude Code');
+  await expect(chat).not.toContainText('npm run');
+  await expect(chat.getByLabel('Message')).toHaveCount(0);
+});
+
 test('the floating AI bubble opens the assistant and Escape keeps the stamp selected', async ({ page, baseURL }) => {
   test.skip(baseURL === 'http://127.0.0.1:4173', 'Checks the dev companion instructions');
+  await page.route('**/__charm_status', route => route.fulfill({ status: 404 }));
   await page.goto('/');
   await page.getByTestId('new-menu').click();
   await page.getByTestId('open-studio').click();

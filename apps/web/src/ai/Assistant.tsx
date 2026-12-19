@@ -213,8 +213,8 @@ export function Assistant({ id, region, workspace, view, split, turns, append }:
         <textarea className="text-input" aria-label="Message" rows={3} maxLength={2000} disabled={busy || !!draft}
           placeholder="What would you like to do?" value={message} onChange={e => setMessage(e.target.value)} />
         <button className="btn btn-primary" disabled={busy || !message.trim() || !!draft}>Send to {agent}</button>
-        <small>Sends this chat and design details to {agent}. No pictures.{split && ' Steps run right away. Use Undo to take one back.'}</small>
-      </form> : <p>{checking ? 'Checking your sign-in...' : 'Sign in to Claude Code or Codex on this computer, then check again in Settings.'}</p>}
+        <small><span role="status">Connected to {agent}.</span> Sending shares this chat and design details. No pictures.{split && ' Steps run right away. Use Undo to take one back.'}</small>
+      </form> : <p>{checking ? 'Checking your sign-in...' : 'To chat, sign in to Codex or Claude Code on this computer and choose Check again in Settings.'}</p>}
       <button className="link-btn" onClick={() => openSettings('assistant')}>Claude and Codex settings</button>
     </>}
     {sharing && <p className="hint" data-testid="assistant-connected">Connected and waiting for an edit from Claude or Codex</p>}

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { IncomingMessage } from 'node:http';
 import type { Connect } from 'vite';
 import { readJson } from './mcpBridge.ts';
 import { codexCommand } from './redrawServer.ts';
@@ -93,17 +94,37 @@ export async function chatTurn(data: Record<string, unknown>, run: Run, signal: 
   return { reply, tool, args };
 }
 
-// Only the launcher enables this. Exchange a short-lived nonce for an in-memory browser session.
+const loopback = (address?: string) => address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+
+export function devChatEnabled(host: string | boolean | undefined, address: string, flag?: string) {
+  if (flag !== undefined) return flag === '1';
+  return loopback(address) && (host === undefined || host === false || host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]');
+}
+
+export function localDevRequest({ socket, headers, method }: IncomingMessage) {
+  const port = socket.localPort;
+  if (!port || !loopback(socket.remoteAddress) || !loopback(socket.localAddress)) return false;
+  const host = headers.host;
+  if (!['localhost', '127.0.0.1', '[::1]'].some(name => host === name + ':' + port)) return false;
+  // Same-origin status GETs normally omit Origin.
+  return (method === 'GET' && headers.origin === undefined) || headers.origin === 'http://' + host;
+}
+
+function localPreviewRequest(req: IncomingMessage) {
+  return req.socket.remoteAddress === '127.0.0.1' && req.headers.host === '127.0.0.1:4173'
+    && req.headers.origin === 'http://127.0.0.1:4173';
+}
+
+// Exchange a short-lived nonce for an in-memory browser session.
 // Translate sessions only on authenticated browser routes, never on the origin-less MCP client path.
-export function chatBridge(secret: string, run: Run = runChat): Connect.NextHandleFunction {
+export function chatBridge(secret: string, run: Run = runChat, localRequest = localPreviewRequest): Connect.NextHandleFunction {
   const codes = new Map<string, number>(), sessions = new Set<string>();
   const random = () => randomBytes(32).toString('base64url');
   let busy = false;
   return async (req, res, next) => {
     const path = req.url;
     if (!path?.startsWith('/__charm')) return next();
-    const local = req.method === 'POST' && req.socket.remoteAddress === '127.0.0.1' && req.headers.host === '127.0.0.1:4173'
-      && req.headers.origin === 'http://127.0.0.1:4173' && req.headers['content-type'] === 'application/json';
+    const local = req.method === 'POST' && localRequest(req) && req.headers['content-type'] === 'application/json';
     const auth = req.headers.authorization ?? '';
     if (local && sessions.has(auth) && ['/__charm_chat', '/__charm_mcp', '/__charm_redraw', '/__charm_splitter'].includes(path)) req.headers.authorization = 'Bearer ' + secret;
     if (path !== '/__charm_pair' && path !== '/__charm_chat') return next();
