@@ -1,3 +1,4 @@
+import { useStampPreview } from './useStampPreview';
 import { pointInRing } from '@charm-studio/contours';
 import { showStamp } from '../state/artwork';
 import { PictureActions, PieceSliders } from './PieceSliders';
@@ -122,6 +123,8 @@ export function ViewportPanel() {
   const detail = useApp((s) => s.detail);
   const detailPeek = useApp((s) => s.detailPeek);
   const resultsProject = useApp((s) => s.resultsProject);
+  const failed = useApp(s => s.kernelStatus === 'error');
+  const preview = useStampPreview(project, failed ? null : resultsProject);
   const measure = useApp((s) => s.measure);
   const lineCut = useWorkspace((s) => s.lineCut);
   const [pointedPiece, setHover] = useState<ReturnType<typeof pictureHit>>(null);
@@ -309,9 +312,11 @@ export function ViewportPanel() {
       const r = results.get(id);
       let key = r?.meshKey ?? undefined;
       if (!key || !meshes.has(key)) key = shownMeshKey.get(id);
-      const mesh = key ? meshes.get(key) : undefined;
+      const provisional = preview?.id === id ? preview : null;
+      const mesh = provisional?.mesh ?? (key ? meshes.get(key) : undefined);
+      if (provisional) key = provisional.key;
       if (!key || !mesh) continue;
-      shownMeshKey.set(id, key);
+      if (!provisional) shownMeshKey.set(id, key);
       const slot = slotOf(project, id);
       items.push({
         id,
@@ -328,7 +333,7 @@ export function ViewportPanel() {
       });
     }
     vp.setItems(items);
-  }, [project, results, meshes, selection, side]);
+  }, [project, results, meshes, selection, side, preview]);
 
   // Plates: size from the printer, one per project plate, with excluded zones.
   useEffect(() => {
@@ -440,6 +445,7 @@ export function ViewportPanel() {
         </div>
       )}
       {picture && view !== '2d' && !splitter && !cutting && tool === 'select' && selectedPieces.length > 0 && <StampSliders stamp={picture} ids={selectedPieces} />}
+      {preview && view !== '2d' && <span className="viewport-hint" style={{ top: 'auto', bottom: 40 }}>Quick preview &middot; Building exact stamp&hellip;</span>}
       {ready && <ViewCube />}
       <DetailPanel />
       {!splitter && <CookieHover host={host} />}
