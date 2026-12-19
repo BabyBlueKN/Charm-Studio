@@ -1,7 +1,10 @@
+import { pointInRing } from '@charm-studio/contours';
+import { showStamp } from '../state/artwork';
+import { PictureActions, PieceSliders } from './PieceSliders';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aabb, quatFromEulerDeg, mat4, type Vec3 } from '@charm-studio/core';
-import { onSide, rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
-import { Viewport, everythingDetail, finishFromFilament, type ViewItem } from '@charm-studio/render';
+import { cutPieceOfSet, worldMatrix, type StampNode, onSide, rootOf, topLevelSelection, transformToMatrix, type PrimitiveKind } from '@charm-studio/document';
+import { Viewport, everythingDetail, finishFromFilament, type ViewItem, type PickHit } from '@charm-studio/render';
 import { DetailPanel } from './DetailPanel';
 import { useLengths } from '../state/units';
 import { docStore, useApp, viewportRef } from '../state/app';
@@ -13,8 +16,8 @@ import { dragEnd, dragTo, dropAt } from '../state/carry';
 import { keyLabel } from '../state/keyBindings';
 import { artworkPointFromWorld, worldPointFromArtwork } from '../state/artworkFrame';
 import { activeLineCut, complete, cutSpan, lineCutPick } from '../state/lineCut';
-import { piecesRegions } from '../state/design';
-import { livePieces, useWorkspace } from '../state/workspace';
+import { piecesBounds, piecesRegions } from '../state/design';
+import { livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { cutLine, useSplit } from '../state/split';
 import { useAppTab, useSimple, useUiMode } from '../state/uiMode';
 import { BoxSelect, Compass, Maximize, Plus } from 'lucide-react';
@@ -40,6 +43,68 @@ const shownMeshKey = new Map<string, string>();
 
 const rightClick = rightClickTracker();
 
+// Cache the outlines while the immutable design stays the same, including expanded strokes.
+const hitBoxes = new WeakMap<object, ReturnType<typeof piecesBounds>>();
+const outlines = new WeakMap<object, ReturnType<typeof piecesRegions>>();
+function pictureHit(hit: PickHit | null) {
+  const p = docStore.project;
+  const target = hit && artworkPointFromWorld(p, hit.id, hit.point);
+  if (!target || !hit) return null;
+  const { stamp, at } = target;
+  const d = stamp.artwork.design;
+  if (!d || stamp.parentId || stamp.locked || useUiMode.getState().tab === 'splitter' || cutPieceOfSet(p, stamp.id)) return null;
+  const z = mat4.transformPoint(mat4.invertRigid(worldMatrix(p, stamp.id)), hit.point)[2] - stamp.settings.backingMm;
+  if (stamp.settings.mode === 'emboss' ? z >= -0.001 : z <= 0.001) return null;
+  for (const e of d.entities) {
+    if (e.excluded) continue;
+    if (!hitBoxes.has(e)) hitBoxes.set(e, piecesBounds({ ...d, entities: [e] }, [e.id]));
+    const box = hitBoxes.get(e);
+    if (!box || at[0] < box.min[0] || at[0] > box.max[0] || at[1] < box.min[1] || at[1] > box.max[1]) continue;
+    let regions = outlines.get(e);
+    if (!regions) {
+      regions = piecesRegions({ ...d, entities: [e] }, [e.id]);
+      outlines.set(e, regions);
+    }
+    if (regions.some(g => pointInRing(at, g.outer) && !g.holes.some(h => pointInRing(at, h)))) return { stamp, id: e.id };
+  }
+  return null;
+}
+
+function StampSliders({ stamp, ids }: { stamp: StampNode; ids: string[] }) {
+  const [anchor, setAnchor] = useState<[number, number] | null>(null);
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const d = stamp.artwork.design!;
+    const box = piecesBounds(d, ids);
+    if (!box) return;
+    const heights = new Map(d.treatments.map(t => [t.id, t.heightMm]));
+    const levels = d.entities.filter(e => ids.includes(e.id)).map(e => heights.get(e.treatmentId) ?? 0);
+    const points = [box.min[0], box.max[0]].flatMap(x => [box.min[1], box.max[1]].flatMap(y =>
+      [Math.min(...levels), Math.max(...levels)].map(h => worldPointFromArtwork(docStore.project, stamp, [x, y], stamp.settings.mode === 'emboss' ? -h : h))));
+    const update = () => {
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+      for (const point of points) {
+        const [x, y] = vp.screenPoint(point);
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+      setAnchor(points.length ? [(left + right) / 2, top > 132 ? top - 88 : bottom + 16] : null);
+    };
+    update();
+    vp.controls.addEventListener('change', update);
+    const observer = new ResizeObserver(update);
+    observer.observe(vp.renderer.domElement);
+    return () => {
+      observer.disconnect();
+      vp.controls.removeEventListener('change', update);
+    };
+  }, [stamp, ids]);
+  return anchor && <PieceSliders stamp={stamp} ids={ids} x={anchor[0]} y={anchor[1]} />;
+}
+
 export function ViewportPanel() {
   const L = useLengths();
   /** The view exists: children connect to it only then, since their effects run before this one's. */
@@ -59,7 +124,14 @@ export function ViewportPanel() {
   const resultsProject = useApp((s) => s.resultsProject);
   const measure = useApp((s) => s.measure);
   const lineCut = useWorkspace((s) => s.lineCut);
+  const [pointedPiece, setHover] = useState<ReturnType<typeof pictureHit>>(null);
+  const hover = pointedPiece && project.nodes[pointedPiece.stamp.id] === pointedPiece.stamp ? pointedPiece : null;
+  const hoverId = useApp(s => s.hoverId);
+  const view = useWorkspace(s => s.view);
+  const chosen = selection.length === 1 ? project.nodes[selection[0]!] : null;
+  const picture = chosen?.kind === 'stamp' && !cutPieceOfSet(project, chosen.id) ? chosen : null;
   const pieceSel = useWorkspace((s) => s.pieceSel);
+  const selectedPieces = useMemo(() => livePieces(picture, pieceSel), [picture, pieceSel]);
   const splitter = useAppTab() === 'splitter';
   const split = useSplit();
   const cutting = !!lineCut || (splitter && split.cutting);
@@ -110,6 +182,12 @@ export function ViewportPanel() {
         setSelection([id]);
         return;
       }
+      const piece = pictureHit(hit);
+      if (piece) {
+        selectPieces(piece.stamp, [piece.id], additive);
+        showStamp(piece.stamp.id);
+        return;
+      }
       if (additive) toggleSelection(id);
       else setSelection([id]);
     };
@@ -124,6 +202,8 @@ export function ViewportPanel() {
     };
     vp.onPicture = (on) => useApp.setState({ photoreal: { samples: 0, total: 0, on } });
     vp.onHover = (hit) => {
+      const next = useApp.getState().tool === 'select' ? pictureHit(hit) : null;
+      setHover(old => old?.stamp === next?.stamp && old?.id === next?.id ? old : next);
       const id = hit ? rootOf(docStore.project, hit.id) : null;
       if (useApp.getState().hoverId !== id) useApp.setState({ hoverId: id });
     };
@@ -188,14 +268,27 @@ export function ViewportPanel() {
       const e = d.entities.find((x) => x.id === id);
       if (!e || e.excluded) continue;
       const h = height.get(e.treatmentId) ?? 0;
-      for (const g of piecesRegions(d, [id])) for (const ring of [g.outer, ...g.holes]) loops.push(ring.map((q) => worldPointFromArtwork(project, stamp, [q[0], q[1]], h)));
+      for (const g of piecesRegions(d, [id])) for (const ring of [g.outer, ...g.holes]) loops.push(ring.map((q) => worldPointFromArtwork(project, stamp, [q[0], q[1]], stamp.settings.mode === 'emboss' ? -h : h)));
     }
     vp.setHighlight(loops);
   }, [pieceSel, project]);
 
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    if (!hover || tool !== 'select') return vp.setHighlight(null, true);
+    const { stamp, id } = hover;
+    const d = stamp.artwork.design!;
+    const e = d.entities.find(e => e.id === id)!;
+    const h = d.treatments.find(t => t.id === e.treatmentId)?.heightMm ?? 0;
+    const loops = (outlines.get(e) ?? []).flatMap(g => [g.outer, ...g.holes].map(ring =>
+      ring.map(q => worldPointFromArtwork(project, stamp, [q[0], q[1]], stamp.settings.mode === 'emboss' ? -h : h))));
+    vp.setHighlight(loops, true);
+  }, [hover, project, tool]);
+
   // The row under the pointer in the object list: its part stands out here.
   const pointedRow = useWorkspace((s) => s.pointedRow);
-  useEffect(() => { viewportRef.current?.setPointed(pointedRow && project.nodes[pointedRow] ? rootOf(project, pointedRow) : null); }, [pointedRow, project]);
+  useEffect(() => { viewportRef.current?.setPointed(pointedRow && project.nodes[pointedRow] ? rootOf(project, pointedRow) : hover ? null : hoverId); }, [pointedRow, project, hoverId, hover]);
 
   // Measure tool: the picked exact points and the distance between them.
   useEffect(() => {
@@ -273,7 +366,7 @@ export function ViewportPanel() {
       return n && n.visible && !n.locked;
     });
     // While a line is being cut the clicks on the stamp pick points, so the move handles are hidden.
-    if (tool !== 'select' || roots.length === 0 || cutting) {
+    if (tool !== 'select' || roots.length === 0 || cutting || selectedPieces.length) {
       vp.setGizmo([], gizmoMode, null, { move: null, rotateDeg: null });
       return;
     }
@@ -285,7 +378,7 @@ export function ViewportPanel() {
       move: s.snapEnabled ? s.snapMm : null,
       rotateDeg: s.snapEnabled ? s.rotationSnapDeg : null,
     });
-  }, [project, selection, gizmoMode, tool, cutting, side]);
+  }, [project, selection, gizmoMode, tool, cutting, side, selectedPieces]);
 
   // Dropped from the Add panel or from outside: the same plan as the preview (state/carry).
   const onDrop = (e: React.DragEvent) => {
@@ -341,6 +434,12 @@ export function ViewportPanel() {
       onContextMenu={onMenu}
     >
       <PlateBar />
+      {picture && !splitter && view === '3d' && (
+        <div role="toolbar" aria-label="Picture tools" style={{ position: 'absolute', left: 'calc((100% - var(--over, 0px)) / 2)', transform: 'translateX(-50%)', top: 8, display: 'flex', gap: 4, zIndex: 2 }}>
+          <PictureActions stamp={picture} />
+        </div>
+      )}
+      {picture && view !== '2d' && !splitter && !cutting && tool === 'select' && selectedPieces.length > 0 && <StampSliders stamp={picture} ids={selectedPieces} />}
       {ready && <ViewCube />}
       <DetailPanel />
       {!splitter && <CookieHover host={host} />}
