@@ -19,7 +19,7 @@ it('accepts a shape, a name or words on a shape, and refuses anything else', () 
     expect(() => parseCookie(bad)).toThrow();
 });
 
-it('offers make_cookie and design edits only when the browser asks for them', async () => {
+it('offers make_cookie, edit_model and design edits only when the browser asks for them', async () => {
   const signal = new AbortController().signal;
   const seen: string[][] = [];
   const run = (reply: object) => async (_: unknown, prompt?: string) => {
@@ -33,5 +33,9 @@ it('offers make_cookie and design edits only when the browser asks for them', as
   await expect(chatTurn({ message: 'a heart', agent: 'Claude', create: true }, run({ ...cookie, args: { shape: 'skull', text: null, sizeMm: null } }), signal)).rejects.toThrow();
   await chatTurn({ message: 'add a star', agent: 'Claude', kind: 'cutter', design: true }, run({ reply: 'ok' }), signal);
   await chatTurn({ message: 'add a star', agent: 'Claude', split: true, create: true, design: true }, run({ reply: 'ok' }), signal);
-  expect(seen).toEqual([['make_cookie'], [], ['make_cookie'], ['set_dimensions', 'edit_design'], ['splitter_step']]);
+  const model = { reply: 'ok', tool: 'edit_model', args: { operations: [{ op: 'add_shape', shape: 'box' }] } };
+  await expect(chatTurn({ message: 'a box', agent: 'Claude', model: true }, run(model), signal)).resolves.toMatchObject({ tool: 'edit_model' });
+  await expect(chatTurn({ message: 'a box', agent: 'Claude', model: true }, run({ ...model, args: { operations: [{ op: 'Bash' }] } }), signal)).rejects.toThrow();
+  await expect(chatTurn({ message: 'a box', agent: 'Claude' }, run(model), signal)).rejects.toThrow();
+  expect(seen).toEqual([['make_cookie'], [], ['make_cookie'], ['set_dimensions', 'edit_design'], ['splitter_step'], ['edit_model'], ['edit_model'], []]);
 });

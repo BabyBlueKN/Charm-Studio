@@ -17,11 +17,15 @@ import { useWorkspace } from '../state/workspace';
 import { useShapeLibrary } from '../state/shapeLibrary';
 import { textRegions } from '../state/artworkSources';
 import { draftCookie } from './makeCookie';
+import { draftModelEdit, modelContext } from './modelCommands';
+import { MODEL_TOOL } from './modelContract';
+import { addedTextSpec } from '../state/artworkSources';
+import { boundsOf } from '../state/app';
 import { COOKIE_TOOL } from './cookieContract';
 import { setSelection } from '../state/actions';
 
 type DimensionDraft = ReturnType<typeof draftEdit>;
-type DesignDraft = Awaited<ReturnType<typeof draftDesignEdit>> | Awaited<ReturnType<typeof draftCookie>>;
+type DesignDraft = Awaited<ReturnType<typeof draftDesignEdit>> | Awaited<ReturnType<typeof draftCookie>> | Awaited<ReturnType<typeof draftModelEdit>>;
 type Draft = DimensionDraft | DesignDraft;
 const isDesignDraft = (d: Draft): d is DesignDraft => 'lines' in d;
 /**
@@ -88,6 +92,8 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
   const kind = pieces ? 'design' : selected?.kind;
   // In Cookie Cutter the chat can also start a new cookie set.
   const creating = workspace === 'cookie' && !split;
+  // In the 3D Editor the chat can add and change any top-level part.
+  const modelling = workspace === 'editor' && !split;
   useEffect(() => {
     const unsubscribe = docStore.subscribe(() => {
       active.current?.abort();
@@ -108,6 +114,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
     try {
       const made = change.commit();
       if (made && 'stampId' in made) setSelection([made.stampId]);
+      if (made && 'selection' in made && made.selection.length) setSelection(made.selection);
       setStatus('Applied. Use Undo to revert this edit.');
     } catch (e) { setStatus(String(e)); }
     setDraft(undefined);
@@ -138,9 +145,10 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
           sizeMm: p.max.map((v, i) => v - p.min[i]!), hidden: snapshot.hidden.includes(p.key) })),
       } : undefined;
       const r = await post(chat ? '/__charm_chat' : external ? '/__charm_mcp' : '/__charm', chat ? {
-        message: message.trim(), agent, history: turns.slice(-10), kind: selected?.kind, design: !!pieces, create: creating, split,
+        message: message.trim(), agent, history: turns.slice(-10), kind: selected?.kind, design: !!pieces, create: creating, model: modelling, split,
         context: { ...(workspace === 'splitter' && !split && { cut: useSplit.getState() }), ...chatContext(workspace, view, document.querySelector('.flowbar [aria-current=step]')?.getAttribute('data-testid')?.slice(5),
-          project, ids, pieceSel.ids, key => app.resultsProject === project ? app.results.get(key)?.bounds : undefined, region, splitState) },
+          project, ids, pieceSel.ids, key => app.resultsProject === project ? app.results.get(key)?.bounds : undefined, region, splitState),
+          ...(modelling && { model: modelContext(project, selection, key => app.resultsProject === project ? app.results.get(key)?.bounds ?? undefined : undefined) }) },
       } : review ? { review, provider: reviewer, model: reviewModel, prompt: 'Review this draft', kind, summary: evidence }
         : { ...(external ? (hold ? { hold: true } : {}) : { prompt, model, provider }), kind, summary: JSON.stringify(pieces ?? selected) }, abort.signal);
       if (chat && !r.ok) throw new Error(r.status === 429 ? 'Another chat is busy. Try again shortly.' : r.status === 413 ? 'Choose fewer pieces and try again.' : 'Could not get an answer. Check your sign-in in Settings and try again.');
@@ -161,14 +169,16 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
           append({ by: 'Charm', text: outcome.ok ? 'Step sent to the Splitter. Check the model or use Undo.' : outcome.text });
           return;
         }
-        if (!((id && result.tool === 'set_dimensions') || (pieces && result.tool === 'edit_design') || (creating && result.tool === COOKIE_TOOL)) || !result.args) throw new Error('This edit is unavailable.');
+        if (!((id && result.tool === 'set_dimensions') || (pieces && result.tool === 'edit_design') || (creating && result.tool === COOKIE_TOOL) || (modelling && result.tool === MODEL_TOOL)) || !result.args) throw new Error('This edit is unavailable.');
       }
       if (!chat && !external) setUsage(result.usage.input + ' input · ' + result.usage.output + ' output tokens · ' + result.remaining + ' requests left');
       if (!result.args) { setStatus(result.reply); return; }
       if (review) throw new Error('Reviewer cannot edit');
       const designing = !!pieces && (!chat || result.tool === 'edit_design');
       if (chat && result.tool === COOKIE_TOOL) setStatus('Making the cookie…');
-      const cookie = chat && result.tool === COOKIE_TOOL ? await draftCookie(docStore, rev, result.args, textRegions) : null;
+      const cookie = chat && result.tool === COOKIE_TOOL ? await draftCookie(docStore, rev, result.args, textRegions)
+        : chat && result.tool === MODEL_TOOL ? await draftModelEdit(docStore, rev, result.args, boundsOf,
+          async (text, cap) => ({ regions: await textRegions(text, cap), spec: addedTextSpec(text, cap) })) : null;
       const target = cookie ? cookie.target : designing ? designId : id;
       const proposal: Draft = cookie ?? (designing ? await draftDesignEdit(docStore, rev, designId, result.args, library, textRegions) : draftEdit(docStore, rev, id, result.args, region));
       setStatus('Checking the new shape and sizes…');
@@ -183,12 +193,12 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
       abort.signal.throwIfAborted();
       const nodes = [...results.values()];
       const failed = nodes.find((n) => n.error);
-      if (failed || !results.get(target)?.bounds) throw new Error(failed?.error || 'Draft has no measured bounds');
+      if (failed || (target && !results.get(target)?.bounds)) throw new Error(failed?.error || 'Draft has no measured bounds');
       const warnings = nodes.flatMap((n) => n.issues ?? []).filter((x) => x.severity !== 'info');
       active.current = null;
       if (region === undefined && (!external || now.current.connected) && now.current.live && !warnings.length) apply(proposal);
       else {
-        const measured = results.get(target)!;
+        const measured = results.get(target ?? '') ?? { bounds: null, volume: null, info: null };
         if (!chat && !external) setEvidence(JSON.stringify({ selected: pieces ? { designSize: pieces.designSize, pieces: pieces.pieces.length } : selected, changes: isDesignDraft(proposal) ? proposal.lines : proposal.patch, draftBounds: measured.bounds,
           volumeMm3: measured.volume, measurements: measured.info, warnings: warnings.slice(0, 5).map((w) => w.code) }));
         setDraft(proposal);
