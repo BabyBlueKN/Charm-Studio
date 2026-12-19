@@ -29,16 +29,28 @@ export function modelContext(p: Project, selection: readonly NodeId[], bounds: B
       ref: `m${i + 1}`, name: n.name,
       kind: n.kind === 'primitive' ? n.primitive : n.kind,
       ...(n.kind === 'primitive' ? { size: Object.fromEntries(Object.entries(n.params).map(([k, v]) => [k, r2(v)])) } : {}),
+      ...(n.kind === 'text' ? { text: n.text.content, letterHeightMm: r2(n.text.capHeightMm), depthMm: r2(n.heightMm) } : {}),
       positionMm: v3(n.transform.position), rotationDeg: v3(n.transform.rotation),
       ...(b ? { boundsMm: { min: v3(b.min), max: v3(b.max) } } : {}),
       ...(n.role === 'hole' ? { hole: true } : {}), color: n.color,
       ...(selection.includes(id) ? { selected: true } : {}),
       ...(isEffectivelyLocked(p, id) ? { locked: true } : {}),
       ...(n.visible ? {} : { hidden: true }),
-      ...(n.kind === 'group' ? { combined: n.op, parts: n.childIds.length } : {}),
+      ...(n.kind === 'group' ? { combined: n.op, contents: n.childIds.slice(0, 12).map((c) => inside(p, c)) } : {}),
     };
   });
   return { parts, ...(p.rootIds.length > MAX_PARTS ? { morePartsNotListed: p.rootIds.length - MAX_PARTS } : {}) };
+}
+
+/** A part inside a combined group, as it sits in the group (position relative to the group's origin). */
+function inside(p: Project, id: NodeId) {
+  const n = p.nodes[id]!;
+  return {
+    name: n.name, kind: n.kind === 'primitive' ? n.primitive : n.kind,
+    ...(n.kind === 'primitive' ? { size: Object.fromEntries(Object.entries(n.params).map(([k, v]) => [k, r2(v)])) } : {}),
+    positionInGroupMm: v3(n.transform.position), rotationDeg: v3(n.transform.rotation),
+    ...(n.role === 'hole' ? { hole: true } : {}),
+  };
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -76,7 +88,7 @@ export function parseModelOps(input: unknown): ModelOp[] {
       xMm: num('xMm'), yMm: num('yMm'), zMm: num('zMm'),
       rotateXDeg: num('rotateXDeg', 360), rotateYDeg: num('rotateYDeg', 360), rotateZDeg: num('rotateZDeg', 360),
       factor: num('factor', 100), color: str('color'), combine, text: str('text'),
-      letterHeightMm: num('letterHeightMm', 500), depthMm: num('depthMm', 500),
+      letterHeightMm: num('letterHeightMm', 500), maxWidthMm: num('maxWidthMm'), depthMm: num('depthMm', 500),
     };
     const one = ['set_size', 'place'].includes(op.op), none = ['add_shape', 'add_text'].includes(op.op);
     if (none && parts.length) throw new Error(`${op.op} takes no parts`);
@@ -91,6 +103,7 @@ export function parseModelOps(input: unknown): ModelOp[] {
     if (op.op === 'add_text' && (!op.text?.trim() || op.text.length > 60)) throw new Error('add_text needs 1 to 60 characters');
     if (op.letterHeightMm !== null && op.letterHeightMm < 2) throw new Error('letterHeightMm must be at least 2');
     if (op.depthMm !== null && op.depthMm <= 0) throw new Error('depthMm must be above 0');
+    if (op.maxWidthMm !== null && op.maxWidthMm <= 0) throw new Error('maxWidthMm must be above 0');
     return op;
   });
 }
@@ -100,6 +113,16 @@ function sizeFor(kind: PrimitiveKind, size: Record<string, number>) {
   const keys = primitiveDefs[kind].params.map((d) => d.key);
   for (const k of Object.keys(size)) if (!keys.includes(k)) throw new Error(`${primitiveDefs[kind].label} has no size "${k}"; use ${keys.join(', ')}`);
   return size;
+}
+
+function outlineSize(regions: readonly Region[]): [number, number] {
+  const xs = regions.flatMap((r) => r.outer.map((q) => q[0])), ys = regions.flatMap((r) => r.outer.map((q) => q[1]));
+  return xs.length ? [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)] : [0, 0];
+}
+
+function outlineCentre(regions: readonly Region[]): [number, number] {
+  const xs = regions.flatMap((r) => r.outer.map((q) => q[0])), ys = regions.flatMap((r) => r.outer.map((q) => q[1]));
+  return xs.length ? [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2] : [0, 0];
 }
 
 /** Beside everything else on the plate, along +X, as the editor's Add does. */
@@ -117,15 +140,25 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
   const before = store.project;
   const ops = parseModelOps(input);
   // Lettering is made first; the edit itself then runs in one synchronous pass.
-  const letters = new Map<string, Awaited<ReturnType<MakeLetters>>>();
+  // A maximum width makes the letters smaller to fit: measured on real outlines, then made again.
+  const letters = new Map<ModelOp, { cap: number; made: Awaited<ReturnType<MakeLetters>> }>();
   for (const o of ops) if (o.op === 'add_text') {
     if (!makeLetters) throw new Error('add_text is not available here');
-    const cap = o.letterHeightMm ?? 10, key = `${cap}|${o.text!.trim()}`;
-    if (!letters.has(key)) letters.set(key, await makeLetters(o.text!.trim(), cap));
+    let cap = o.letterHeightMm ?? 10, made = await makeLetters(o.text!.trim(), cap);
+    const width = outlineSize(made.regions)[0];
+    if (o.maxWidthMm !== null && width > o.maxWidthMm) {
+      cap = Math.floor(((cap * o.maxWidthMm) / width) * 100) / 100;
+      if (cap < 2) throw new Error(`"${o.text!.trim()}" cannot fit in ${f(o.maxWidthMm)} mm with letters at least 2 mm high`);
+      made = await makeLetters(o.text!.trim(), cap);
+    }
+    letters.set(o, { cap, made });
   }
   check();
   const draft = new DocumentStore(before);
   const added: NodeId[] = [];
+  // Parts given a place on purpose (an explicit position, a copy's offset, a combined group): the
+  // plate's tidy-up must not move them, as for parts placed by hand.
+  const placed = new Set<NodeId>();
   const lines: string[] = [];
   const ref = (r: string): NodeId => {
     const m = /^(m|new)(\d+)$/.exec(r);
@@ -147,16 +180,22 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
         const id = commands.addPrimitive(draft, kind, { params: sizeFor(kind, o.size ?? {}), transform: { position: at, rotation: [0, 0, 0], mirror: [false, false, false] } });
         if (o.color) commands.setColor(draft, [id], o.color);
         added.push(id);
+        if (xyz(o).some((v) => v !== null)) placed.add(id);
         lines.push(`Add a ${primitiveDefs[kind].label.toLowerCase()} (${primitiveDefs[kind].size(params).map(f).join(' × ')} mm) at ${at.map(f).join(', ')}`);
         break;
       }
       case 'add_text': {
-        const cap = o.letterHeightMm ?? 10, made = letters.get(`${cap}|${o.text!.trim()}`)!;
+        const { cap, made } = letters.get(o)!;
         const at: Vec3 = xyz(o).some((v) => v !== null) ? [o.xMm ?? 0, o.yMm ?? 0, o.zMm ?? 0] : freeSpot(draft.project, (id) => bounds(id) ?? undefined, 0);
-        const id = commands.addText(draft, { text: made.spec, regions: made.regions, heightMm: o.depthMm ?? 3, transform: { position: at, rotation: [0, 0, 0], mirror: [false, false, false] } });
+        // Letters are not drawn around their origin: centre them on the point asked for (their bottom at its Z).
+        const c = outlineCentre(made.regions);
+        const origin: Vec3 = [r2(at[0] - c[0]), r2(at[1] - c[1]), at[2]];
+        const id = commands.addText(draft, { text: made.spec, regions: made.regions, heightMm: o.depthMm ?? 3, transform: { position: origin, rotation: [0, 0, 0], mirror: [false, false, false] } });
         if (o.color) commands.setColor(draft, [id], o.color);
         added.push(id);
-        lines.push(`Add the 3D text "${o.text!.trim()}" (${f(cap)} mm letters, ${f(o.depthMm ?? 3)} mm thick) at ${at.map(f).join(', ')}`);
+        if (xyz(o).some((v) => v !== null)) placed.add(id);
+        const [w, h] = outlineSize(made.regions);
+        lines.push(`Add the 3D text "${o.text!.trim()}" (${f(cap)} mm letters, ${f(w)} × ${f(h)} mm, ${f(o.depthMm ?? 3)} mm thick) centred at ${at.map(f).join(', ')}`);
         break;
       }
       case 'set_size': {
@@ -200,6 +239,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
       case 'duplicate': {
         const copies = commands.duplicate(draft, ids, ...(xyz(o).some((v) => v !== null) ? [[o.xMm ?? 0, o.yMm ?? 0, o.zMm ?? 0] as Vec3] : []));
         added.push(...copies);
+        for (const c of copies) placed.add(c);
         lines.push(`Copy ${names(ids)}`);
         break;
       }
@@ -217,6 +257,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
         if (o.combine === 'subtract') commands.setRole(draft, ids.slice(1), 'hole');
         const id = commands.group(draft, ids, (x) => bounds(x) ?? undefined, o.combine === 'intersect' ? 'intersect' : 'union');
         added.push(id);
+        placed.add(id);
         lines.push(o.combine === 'union' ? `Join ${list}` : o.combine === 'intersect' ? `Keep only where ${list} overlap` : `Cut ${names(ids.slice(1))} out of ${name(ids[0]!)}`);
         break;
       }
@@ -230,7 +271,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
     commit: () => {
       check();
       replaceProject(store, before, after, label);
-      return { selection: survivors };
+      return { selection: survivors, placed: [...placed].filter((id) => after.nodes[id]) };
     },
   };
 }

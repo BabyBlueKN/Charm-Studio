@@ -21,6 +21,7 @@ import { draftModelEdit, modelContext } from './modelCommands';
 import { MODEL_TOOL } from './modelContract';
 import { addedTextSpec } from '../state/artworkSources';
 import { boundsOf } from '../state/app';
+import { handPlaced } from '../state/placement';
 import { COOKIE_TOOL } from './cookieContract';
 import { setSelection } from '../state/actions';
 
@@ -114,6 +115,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
     try {
       const made = change.commit();
       if (made && 'stampId' in made) setSelection([made.stampId]);
+      if (made && 'placed' in made) for (const placedId of made.placed) handPlaced.add(placedId);
       if (made && 'selection' in made && made.selection.length) setSelection(made.selection);
       setStatus('Applied. Use Undo to revert this edit.');
     } catch (e) { setStatus(String(e)); }
@@ -176,6 +178,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
       if (review) throw new Error('Reviewer cannot edit');
       const designing = !!pieces && (!chat || result.tool === 'edit_design');
       if (chat && result.tool === COOKIE_TOOL) setStatus('Making the cookie…');
+      if (chat && result.tool === MODEL_TOOL) setStatus('Preparing the change…');
       const cookie = chat && result.tool === COOKIE_TOOL ? await draftCookie(docStore, rev, result.args, textRegions)
         : chat && result.tool === MODEL_TOOL ? await draftModelEdit(docStore, rev, result.args, boundsOf,
           async (text, cap) => ({ regions: await textRegions(text, cap), spec: addedTextSpec(text, cap) })) : null;

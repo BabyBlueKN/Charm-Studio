@@ -36,15 +36,16 @@ export interface ModelOp {
   combine: 'union' | 'intersect' | 'subtract' | null;
   text: string | null;
   letterHeightMm: number | null;
+  maxWidthMm: number | null;
   depthMm: number | null;
 }
 
 export const modelInstructions = [
   'Propose one edit_model call whose operations do exactly what was asked in the 3D Editor and nothing else. When the request says "this", "these" or "selected", use the selected parts.',
   'Millimetres and degrees. X right, Y back, Z up; the build plate is Z = 0. Parts are m1, m2, … as listed; parts added by earlier operations in the same call are new1, new2, … in order.',
-  'A part\'s position is its origin: for basic shapes the centre of the bottom of the shape. boundsMm is the exact current box in the world.',
+  'A part\'s position is its origin: for basic shapes the centre of the bottom of the shape. boundsMm is the exact current box in the world; use it for where a part really is. A combined part lists its contents (holes included) with positions relative to its origin.',
   'Operations: add_shape(shape, size: only the keys of that shape, others keep their defaults; xMm/yMm/zMm position or null to place it beside the other parts on the plate; color or null).',
-  'add_text(text, letterHeightMm capital height or null for 10, depthMm thickness or null for 3, xMm/yMm/zMm or null) adds raised 3D letters.',
+  'add_text(text, letterHeightMm capital height or null for 10, maxWidthMm or null: the letters are made smaller if needed so the whole text is at most this wide, depthMm thickness or null for 3, xMm/yMm/zMm: the centre of the letters, their bottom at zMm, or null) adds 3D letters lying flat. To fit text in a space, give maxWidthMm instead of guessing letter widths.',
   'set_size(one basic-shape part, size: the keys to change). scale(parts, factor) scales uniformly about the part (not text). move(parts, xMm/yMm/zMm as offsets, null = 0). place(one part, xMm/yMm/zMm absolute position, null keeps that axis).',
   'rotate(parts, rotateXDeg/rotateYDeg/rotateZDeg absolute angles, null keeps that axis). delete(parts). duplicate(parts, xMm/yMm/zMm offset of the copy or null for the default). color(parts, color "#rrggbb").',
   'make_hole(parts) turns parts into holes that cut whatever solid they are joined with; make_solid(parts) turns them back. combine(parts, combine: union joins them into one, intersect keeps only the overlap, subtract cuts the 2nd and later parts out of the first). Parts to combine must overlap to have an effect.',
@@ -61,7 +62,7 @@ export function modelSchema() {
         type: 'array', minItems: 1, maxItems: MODEL_MAX_OPS,
         items: {
           type: 'object', additionalProperties: false,
-          required: ['op', 'parts', 'shape', 'size', 'xMm', 'yMm', 'zMm', 'rotateXDeg', 'rotateYDeg', 'rotateZDeg', 'factor', 'color', 'combine', 'text', 'letterHeightMm', 'depthMm'],
+          required: ['op', 'parts', 'shape', 'size', 'xMm', 'yMm', 'zMm', 'rotateXDeg', 'rotateYDeg', 'rotateZDeg', 'factor', 'color', 'combine', 'text', 'letterHeightMm', 'maxWidthMm', 'depthMm'],
           properties: {
             op: { type: 'string', enum: [...MODEL_OPS] },
             parts: { type: 'array', items: { type: 'string' } },
@@ -71,7 +72,7 @@ export function modelSchema() {
             color: { type: ['string', 'null'] },
             combine: { type: ['string', 'null'], enum: ['union', 'intersect', 'subtract', null] },
             text: { type: ['string', 'null'] },
-            letterHeightMm: num, depthMm: num,
+            letterHeightMm: num, maxWidthMm: num, depthMm: num,
           },
         },
       },

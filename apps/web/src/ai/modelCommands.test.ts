@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { commands, createProject, DocumentStore, primitiveDefs, type PrimitiveNode } from '@charm-studio/document';
+import { commands, createProject, defaultTextSpec, DocumentStore, primitiveDefs, type PrimitiveNode } from '@charm-studio/document';
 import { draftModelEdit, modelContext, parseModelOps } from './modelCommands';
 import { MODEL_SHAPES, looksLikeModelEdit } from './modelContract';
 
 const op = (o: Record<string, unknown>) => ({ parts: [], shape: null, size: null, xMm: null, yMm: null, zMm: null, rotateXDeg: null, rotateYDeg: null, rotateZDeg: null,
-  factor: null, color: null, combine: null, text: null, letterHeightMm: null, depthMm: null, ...o });
+  factor: null, color: null, combine: null, text: null, letterHeightMm: null, maxWidthMm: null, depthMm: null, ...o });
 const noBounds = () => undefined;
 function store() {
   const s = new DocumentStore(createProject());
@@ -38,7 +38,9 @@ describe('assistant 3D edits', () => {
     ] }, noBounds);
     expect(s.project).toBe(before);
     expect(draft.lines[1]).toBe('Cut Cylinder out of Box');
-    const { selection } = draft.commit();
+    const { selection, placed } = draft.commit();
+    expect(placed).toHaveLength(2); // the cylinder, placed on purpose, and the group it went into
+    expect(placed).toContain(selection[0]);
     const p = s.project;
     const group = p.nodes[selection[0]!]!;
     expect(group.kind === 'group' && group.childIds).toEqual([box, expect.any(String)]);
@@ -60,6 +62,30 @@ describe('assistant 3D edits', () => {
     commands.setLocked(s, [box], true);
     expect(() => stale.commit()).toThrow('changed');
     await expect(draftModelEdit(s, s.revision, { operations: [op({ op: 'move', parts: ['m1'], xMm: 1 })] }, noBounds)).rejects.toThrow('locked');
+  });
+
+  it('centres new 3D letters on the point asked for, and shows what a combined part holds', async () => {
+    const { s } = store();
+    // Letters drawn 10..30 by 5..15 around their origin, as fonts do.
+    const letters = async () => ({ regions: [{ outer: [[10, 5], [30, 5], [30, 15], [10, 15]] as [number, number][], holes: [] }], spec: defaultTextSpec('HI') });
+    const d = await draftModelEdit(s, s.revision, { operations: [op({ op: 'add_text', text: 'HI', xMm: 0, yMm: -12.5, zMm: 40 }),
+      op({ op: 'combine', parts: ['m1', 'm2'], combine: 'subtract' })] }, noBounds, letters);
+    d.commit();
+    const text = Object.values(s.project.nodes).find((n) => n.kind === 'text')!;
+    expect(text.transform.position).toEqual([-20, -22.5, 40]);
+    const group = modelContext(s.project, [], noBounds).parts.find((p) => p.kind === 'group')!;
+    expect(group.contents!.map((c) => [c.kind, 'hole' in c])).toEqual([['box', false], ['sphere', true]]);
+  });
+
+  it('makes letters smaller to fit a maximum width, measured on the real outlines', async () => {
+    const { s } = store();
+    const caps: number[] = [];
+    // A word 6 mm wide per millimetre of capital height.
+    const letters = async (_: string, cap: number) => { caps.push(cap); return { regions: [{ outer: [[0, 0], [6 * cap, 0], [6 * cap, cap], [0, cap]] as [number, number][], holes: [] }], spec: defaultTextSpec('CHARM') }; };
+    const d = await draftModelEdit(s, s.revision, { operations: [op({ op: 'add_text', text: 'CHARM', letterHeightMm: 8, maxWidthMm: 36, xMm: 0, yMm: 0, zMm: 0 })] }, noBounds, letters);
+    expect(caps).toEqual([8, 6]);
+    expect(d.lines[0]).toBe('Add the 3D text "CHARM" (6 mm letters, 36 × 6 mm, 3 mm thick) centred at 0, 0, 0');
+    await expect(draftModelEdit(s, s.revision, { operations: [op({ op: 'add_text', text: 'CHARM', maxWidthMm: 5 })] }, noBounds, letters)).rejects.toThrow('cannot fit');
   });
 
   it('checks the shape of each operation', () => {
