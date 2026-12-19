@@ -50,3 +50,5 @@
 - V6 spring/dimple/cone seat studies → V6.0/V6.1 → V7 wedge; do not revive springs without new justification.
 - Readable-face onesie withdrawn in R23.5 (impression reverses).
 - `text.spec.ts` “a Bút Lụa text stamp” fails now and then on GitHub (PR 124 and 125, 2026-12-17): the last click on Apply does nothing, the dialog stays open with the button ready and no error. Passes when run again and locally, also 12 of 12 with the browser slowed six times. Cause not found. [V]
+
+- **Intermittent CI: `text.spec.ts` "a Bút Lụa text stamp"** (2026-12-19, PR 145 run): "The edit never reached the document" with the text dialog open and Apply enabled, so a click on Apply was lost. Not reproduced locally; which of the five Apply clicks is not yet known. The page dump in the error is the starting point.

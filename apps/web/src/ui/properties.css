@@ -277,3 +277,7 @@
 .quality-picker { display: grid; gap: 6px; margin: 10px 0; }
 .quality-picker h4 { margin: 0; }
 .quality-picker .segmented { flex-wrap: wrap; }
+
+/* W-39: move the selection by a typed distance. */
+.move-by { display: grid; gap: 6px; margin-top: 10px; }
+.move-by > .btn { justify-self: start; }
